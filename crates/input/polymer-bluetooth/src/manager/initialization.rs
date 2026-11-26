@@ -112,7 +112,7 @@ impl BluetoothActor {
 
         let wake_gate = Arc::new(tokio::sync::Mutex::new(()));
         let mut wake_tasks = HashMap::<DeviceAddr, JoinHandle<()>>::new();
-        for record in config.store.records().unwrap_or_default() {
+        for record in config.store.records().await.unwrap_or_default() {
             let controller = config.controllers.get(&record.profile_id);
             if controller.is_none() {
                 let _ = events.send(ManagerEvent::Error {

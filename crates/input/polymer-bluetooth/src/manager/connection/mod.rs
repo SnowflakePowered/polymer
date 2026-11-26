@@ -225,9 +225,9 @@ impl Handler<Forget> for BluetoothActor {
                     });
                 }
                 if let Some(pairing) = pairing {
-                    let _ = pairing.forget(controller_id.address);
+                    let _ = pairing.forget(controller_id.address).await;
                 }
-                store.remove(controller_id.address)
+                store.remove(controller_id.address).await
             }
             .into_actor(self),
         ))

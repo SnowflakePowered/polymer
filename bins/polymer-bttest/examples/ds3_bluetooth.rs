@@ -21,11 +21,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ok_or("usage: ds3_bluetooth <controller Bluetooth address>")?
         .parse()?;
     let dirs = polymer_library::Directories::discover()?;
-    let store = Arc::new(SqliteControllerStore::open(
-        dirs.storage().join("input.db"),
-    )?);
+    let store = Arc::new(SqliteControllerStore::open(dirs.storage().join("input.db")).await?);
     let record = store
-        .records()?
+        .records()
+        .await?
         .into_iter()
         .find(|record| {
             record.address == addr

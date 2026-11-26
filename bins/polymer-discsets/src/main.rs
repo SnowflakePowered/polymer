@@ -1,6 +1,5 @@
 use std::{collections::BTreeSet, error::Error, fs, path::PathBuf};
 
-use rusqlite::{Connection, OpenFlags};
 use shiratsu_naming::naming::{
     TokenizedName,
     nointro::{NoIntroName, NoIntroToken},
@@ -21,14 +20,18 @@ struct DiscSetGenerator {
 }
 
 impl DiscSetGenerator {
-    fn read(database: &PathBuf) -> Result<Self, Box<dyn Error>> {
-        let connection = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        let mut statement = connection.prepare(QUERY)?;
-        let mut rows = statement.query(())?;
+    async fn read(database: &PathBuf) -> Result<Self, Box<dyn Error>> {
+        let path = database.to_str().ok_or("database path is not UTF-8")?;
+        let connection = turso::Builder::new_local(path)
+            .read_only(true)
+            .build()
+            .await?
+            .connect()?;
+        let mut rows = connection.query(QUERY, ()).await?;
         let mut generator = Self {
             rows: BTreeSet::new(),
         };
-        while let Some(row) = rows.next()? {
+        while let Some(row) = rows.next().await? {
             let platform: String = row.get(0)?;
             let name: String = row.get(1)?;
             let convention: Option<String> = row.get(2)?;
@@ -97,7 +100,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let (Some(database), Some(output)) = (arguments.next(), arguments.next()) else {
         return Err("usage: polymer-discsets <shiragame.db> <discsets.tsv>".into());
     };
-    let generator = DiscSetGenerator::read(&database)?;
+    let generator = pollster::block_on(DiscSetGenerator::read(&database))?;
     generator.write(&output)?;
     println!(
         "wrote {} rows to {}",

@@ -65,7 +65,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut session = selected.ok_or("requested USB controller not found")?;
     let directories = polymer_library::Directories::discover()?;
     let path = directories.storage().join("input.db");
-    let coordinator = CablePairing::new(Arc::new(SqliteControllerStore::open(&path)?));
+    let coordinator = CablePairing::new(Arc::new(SqliteControllerStore::open(&path).await?));
     let adapter;
     let address = if session.identity().wireless_transport() == TransportKind::Ble {
         polymer_bluetooth::transport::ble::default_adapter_address().await?

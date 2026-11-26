@@ -19,6 +19,7 @@
 * Make only the smallest change needed for a request or feature. 
 * Follow existing conventions for Actors and JS <-> Rust messaging.
 * Do not leave explanatory comments in your code. 
+* `turso` is the sole SQLite crate. Do not add `rusqlite` as a dependency.
 * This is a **pre-release** project that has not shipped to any end users. Do not include migration code in the core app. Do one-time migrations instead to keep test databases updated, and collapse database schema versions.
 Read ARCHITECTURE.md for a high level overview of the architecture.
 

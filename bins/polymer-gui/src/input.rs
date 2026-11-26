@@ -87,6 +87,7 @@ impl InputRouter {
         let bluetooth_store = polymer_bluetooth::store::SqliteControllerStore::open(
             directories.storage().join("input.db"),
         )
+        .await
         .map_err(|error| error.to_string())?;
         let bluetooth_config = polymer_bluetooth::ManagerConfig {
             store: Arc::new(bluetooth_store),

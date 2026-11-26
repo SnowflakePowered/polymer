@@ -22,5 +22,8 @@ rt-format = "0.3.1"
 crc = "3.4"
 uuid = "1.24"
 petgraph = "0.8"
+turso.workspace = true
+tempfile.workspace = true
+pollster = "0.4"
 [lints]
 workspace = true

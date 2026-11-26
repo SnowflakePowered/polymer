@@ -7,8 +7,8 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+use async_trait::async_trait;
 use atomic_write_file::AtomicWriteFile;
-use rusqlite::{Connection, params};
 
 use crate::transport::bredr::{LinkKey, LinkKeyStore};
 use crate::{
@@ -31,10 +31,11 @@ pub struct ControllerRecord {
     pub player_index: u8,
 }
 
+#[async_trait]
 pub trait ControllerStore: Send + Sync {
-    fn records(&self) -> Result<Vec<ControllerRecord>>;
-    fn put(&self, record: ControllerRecord) -> Result<()>;
-    fn remove(&self, address: DeviceAddr) -> Result<()>;
+    async fn records(&self) -> Result<Vec<ControllerRecord>>;
+    async fn put(&self, record: ControllerRecord) -> Result<()>;
+    async fn remove(&self, address: DeviceAddr) -> Result<()>;
 }
 
 #[derive(Default)]
@@ -42,8 +43,9 @@ pub struct MemoryControllerStore {
     records: Mutex<BTreeMap<String, ControllerRecord>>,
 }
 
+#[async_trait]
 impl ControllerStore for MemoryControllerStore {
-    fn records(&self) -> Result<Vec<ControllerRecord>> {
+    async fn records(&self) -> Result<Vec<ControllerRecord>> {
         Ok(self
             .records
             .lock()
@@ -52,14 +54,14 @@ impl ControllerStore for MemoryControllerStore {
             .cloned()
             .collect())
     }
-    fn put(&self, record: ControllerRecord) -> Result<()> {
+    async fn put(&self, record: ControllerRecord) -> Result<()> {
         self.records
             .lock()
             .map_err(|_| Error::ChannelClosed)?
             .insert(key(record.address, record.transport), record);
         Ok(())
     }
-    fn remove(&self, address: DeviceAddr) -> Result<()> {
+    async fn remove(&self, address: DeviceAddr) -> Result<()> {
         self.records
             .lock()
             .map_err(|_| Error::ChannelClosed)?
@@ -80,41 +82,43 @@ pub struct FileControllerStore {
 }
 
 pub struct SqliteControllerStore {
-    connection: Mutex<Connection>,
+    connection: turso::Connection,
 }
 
 pub struct ControllerLinkKeyStore {
     store: Arc<dyn ControllerStore>,
-    updates: Mutex<()>,
+    updates: tokio::sync::Mutex<()>,
 }
 
 impl ControllerLinkKeyStore {
     pub fn new(store: Arc<dyn ControllerStore>) -> Self {
         Self {
             store,
-            updates: Mutex::new(()),
+            updates: tokio::sync::Mutex::new(()),
         }
     }
 
-    pub fn register(&self, mut record: ControllerRecord) -> Result<()> {
-        let _update = self.updates.lock().map_err(|_| Error::ChannelClosed)?;
-        if let Some(existing) = self.store.records()?.into_iter().find(|existing| {
+    pub async fn register(&self, mut record: ControllerRecord) -> Result<()> {
+        let _update = self.updates.lock().await;
+        if let Some(existing) = self.store.records().await?.into_iter().find(|existing| {
             existing.address == record.address && existing.transport == record.transport
         }) {
             record.link_key = existing.link_key;
             record.link_key_type = existing.link_key_type;
             record.vendor_product = record.vendor_product.or(existing.vendor_product);
         }
-        self.store.put(record)
+        self.store.put(record).await
     }
 }
 
+#[async_trait]
 impl LinkKeyStore for ControllerLinkKeyStore {
-    fn get(&self, addr: DeviceAddr) -> Result<Option<LinkKey>> {
-        let _update = self.updates.lock().map_err(|_| Error::ChannelClosed)?;
+    async fn get(&self, addr: DeviceAddr) -> Result<Option<LinkKey>> {
+        let _update = self.updates.lock().await;
         Ok(self
             .store
-            .records()?
+            .records()
+            .await?
             .into_iter()
             .find(|record| record.address == addr && record.transport == TransportKind::BrEdr)
             .and_then(|record| {
@@ -124,11 +128,12 @@ impl LinkKeyStore for ControllerLinkKeyStore {
                 })
             }))
     }
-    fn put(&self, addr: DeviceAddr, key: LinkKey) -> Result<()> {
-        let _update = self.updates.lock().map_err(|_| Error::ChannelClosed)?;
+    async fn put(&self, addr: DeviceAddr, key: LinkKey) -> Result<()> {
+        let _update = self.updates.lock().await;
         let mut record = self
             .store
-            .records()?
+            .records()
+            .await?
             .into_iter()
             .find(|record| record.address == addr && record.transport == TransportKind::BrEdr)
             .unwrap_or(ControllerRecord {
@@ -144,13 +149,14 @@ impl LinkKeyStore for ControllerLinkKeyStore {
             });
         record.link_key = Some(key.value);
         record.link_key_type = Some(key.key_type);
-        self.store.put(record)
+        self.store.put(record).await
     }
-    fn remove(&self, addr: DeviceAddr) -> Result<()> {
-        let _update = self.updates.lock().map_err(|_| Error::ChannelClosed)?;
+    async fn remove(&self, addr: DeviceAddr) -> Result<()> {
+        let _update = self.updates.lock().await;
         let Some(mut record) = self
             .store
-            .records()?
+            .records()
+            .await?
             .into_iter()
             .find(|record| record.address == addr && record.transport == TransportKind::BrEdr)
         else {
@@ -158,7 +164,7 @@ impl LinkKeyStore for ControllerLinkKeyStore {
         };
         record.link_key = None;
         record.link_key_type = None;
-        self.store.put(record)
+        self.store.put(record).await
     }
 }
 
@@ -213,12 +219,19 @@ impl FileControllerStore {
 }
 
 impl SqliteControllerStore {
-    pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+    pub async fn open(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let connection = Connection::open(path).map_err(Self::database_error)?;
+        let path = path
+            .to_str()
+            .ok_or_else(|| Error::Store(format!("input database path {} is not UTF-8", path.display())))?;
+        let database = turso::Builder::new_local(path)
+            .build()
+            .await
+            .map_err(Self::database_error)?;
+        let connection = database.connect().map_err(Self::database_error)?;
         connection
             .busy_timeout(std::time::Duration::from_secs(5))
             .map_err(Self::database_error)?;
@@ -242,13 +255,12 @@ impl SqliteControllerStore {
                 ) STRICT;
                 "#,
             )
+            .await
             .map_err(Self::database_error)?;
-        Ok(Self {
-            connection: Mutex::new(connection),
-        })
+        Ok(Self { connection })
     }
 
-    fn database_error(error: rusqlite::Error) -> Error {
+    fn database_error(error: turso::Error) -> Error {
         Error::Store(format!("input database error: {error}"))
     }
 
@@ -286,63 +298,47 @@ impl SqliteControllerStore {
         }
     }
 
-    fn record(row: &rusqlite::Row<'_>) -> Result<ControllerRecord> {
-        let address = row.get::<_, Vec<u8>>(0).map_err(Self::database_error)?;
-        let address: [u8; 6] = address.try_into().map_err(|address: Vec<u8>| {
-            Error::Store(format!(
-                "Bluetooth address in input database has {} bytes",
-                address.len()
-            ))
-        })?;
-        let kind = Self::address_kind(&row.get::<_, String>(1).map_err(Self::database_error)?)?;
-        let transport = Self::transport(&row.get::<_, String>(2).map_err(Self::database_error)?)?;
-        let link_key = row
-            .get::<_, Option<Vec<u8>>>(4)
-            .map_err(Self::database_error)?
-            .map(|key| {
-                key.try_into().map_err(|key: Vec<u8>| {
-                    Error::Store(format!(
-                        "Bluetooth link key in input database has {} bytes",
-                        key.len()
-                    ))
+    fn narrow<T: TryFrom<i64>>(value: Option<i64>, column: &str) -> Result<Option<T>> {
+        value
+            .map(|value| {
+                T::try_from(value).map_err(|_| {
+                    Error::Store(format!("Bluetooth {column} in input database is out of range"))
                 })
             })
-            .transpose()?;
-        let adapter_index = row
-            .get::<_, Option<i64>>(6)
-            .map_err(Self::database_error)?
-            .map(|index| {
-                usize::try_from(index)
-                    .map_err(|_| Error::Store("Bluetooth adapter index is out of range".to_owned()))
-            })
-            .transpose()?;
-        let player_index = u8::try_from(row.get::<_, i64>(8).map_err(Self::database_error)?)
-            .map_err(|_| Error::Store("Bluetooth player index is out of range".to_owned()))?;
-        let vendor_id = row.get::<_, Option<u16>>(9).map_err(Self::database_error)?;
-        let product_id = row
-            .get::<_, Option<u16>>(10)
-            .map_err(Self::database_error)?;
+            .transpose()
+    }
+
+    fn record(row: &turso::Row) -> Result<ControllerRecord> {
+        let address = row.get::<[u8; 6]>(0).map_err(Self::database_error)?;
+        let kind = Self::address_kind(&row.get::<String>(1).map_err(Self::database_error)?)?;
+        let transport = Self::transport(&row.get::<String>(2).map_err(Self::database_error)?)?;
+        let integer = |index| row.get::<Option<i64>>(index).map_err(Self::database_error);
+        let vendor_id = Self::narrow::<u16>(integer(9)?, "vendor ID")?;
+        let product_id = Self::narrow::<u16>(integer(10)?, "product ID")?;
         Ok(ControllerRecord {
             address: DeviceAddr::new(address, kind),
             transport,
-            profile_id: ProfileId::new(row.get::<_, String>(3).map_err(Self::database_error)?),
+            profile_id: ProfileId::new(row.get::<String>(3).map_err(Self::database_error)?),
             vendor_product: vendor_id
                 .zip(product_id)
                 .map(|(vendor_id, product_id)| VendorProductId::new(vendor_id, product_id)),
-            link_key,
-            link_key_type: row.get::<_, Option<u8>>(5).map_err(Self::database_error)?,
-            adapter_index,
-            auto_reconnect: row.get::<_, bool>(7).map_err(Self::database_error)?,
-            player_index,
+            link_key: row
+                .get::<Option<[u8; 16]>>(4)
+                .map_err(Self::database_error)?,
+            link_key_type: Self::narrow(integer(5)?, "link key type")?,
+            adapter_index: Self::narrow(integer(6)?, "adapter index")?,
+            auto_reconnect: row.get::<bool>(7).map_err(Self::database_error)?,
+            player_index: Self::narrow(integer(8)?, "player index")?.unwrap_or_default(),
         })
     }
 }
 
+#[async_trait]
 impl ControllerStore for SqliteControllerStore {
-    fn records(&self) -> Result<Vec<ControllerRecord>> {
-        let connection = self.connection.lock().map_err(|_| Error::ChannelClosed)?;
-        let mut statement = connection
-            .prepare(
+    async fn records(&self) -> Result<Vec<ControllerRecord>> {
+        let mut rows = self
+            .connection
+            .query(
                 r#"
                 SELECT address, address_kind, transport, profile_id, link_key,
                        link_key_type, adapter_index, auto_reconnect, player_index,
@@ -350,24 +346,24 @@ impl ControllerStore for SqliteControllerStore {
                 FROM bluetooth_controllers
                 ORDER BY transport, address
                 "#,
+                (),
             )
+            .await
             .map_err(Self::database_error)?;
-        let mut rows = statement.query(()).map_err(Self::database_error)?;
         let mut records = Vec::new();
-        while let Some(row) = rows.next().map_err(Self::database_error)? {
-            records.push(Self::record(row)?);
+        while let Some(row) = rows.next().await.map_err(Self::database_error)? {
+            records.push(Self::record(&row)?);
         }
         Ok(records)
     }
 
-    fn put(&self, record: ControllerRecord) -> Result<()> {
+    async fn put(&self, record: ControllerRecord) -> Result<()> {
         let adapter_index = record
             .adapter_index
             .map(i64::try_from)
             .transpose()
             .map_err(|_| Error::Store("Bluetooth adapter index is out of range".to_owned()))?;
-        let connection = self.connection.lock().map_err(|_| Error::ChannelClosed)?;
-        connection
+        self.connection
             .execute(
                 r#"
                 INSERT INTO bluetooth_controllers (
@@ -385,7 +381,7 @@ impl ControllerStore for SqliteControllerStore {
                     vendor_id = excluded.vendor_id,
                     product_id = excluded.product_id
                 "#,
-                params![
+                turso::params![
                     record.address.bytes().as_slice(),
                     Self::address_kind_name(record.address.kind()),
                     Self::transport_name(record.transport),
@@ -399,27 +395,29 @@ impl ControllerStore for SqliteControllerStore {
                     record.vendor_product.map(|value| value.product_id),
                 ],
             )
+            .await
             .map_err(Self::database_error)?;
         Ok(())
     }
 
-    fn remove(&self, address: DeviceAddr) -> Result<()> {
-        let connection = self.connection.lock().map_err(|_| Error::ChannelClosed)?;
-        connection
+    async fn remove(&self, address: DeviceAddr) -> Result<()> {
+        self.connection
             .execute(
                 "DELETE FROM bluetooth_controllers WHERE address = ?1 AND address_kind = ?2",
-                params![
+                turso::params![
                     address.bytes().as_slice(),
                     Self::address_kind_name(address.kind())
                 ],
             )
+            .await
             .map_err(Self::database_error)?;
         Ok(())
     }
 }
 
+#[async_trait]
 impl ControllerStore for FileControllerStore {
-    fn records(&self) -> Result<Vec<ControllerRecord>> {
+    async fn records(&self) -> Result<Vec<ControllerRecord>> {
         Ok(self
             .records
             .lock()
@@ -428,7 +426,7 @@ impl ControllerStore for FileControllerStore {
             .cloned()
             .collect())
     }
-    fn put(&self, record: ControllerRecord) -> Result<()> {
+    async fn put(&self, record: ControllerRecord) -> Result<()> {
         let mut records = self.records.lock().map_err(|_| Error::ChannelClosed)?;
         let mut updated = records.clone();
         updated.insert(key(record.address, record.transport), record);
@@ -436,7 +434,7 @@ impl ControllerStore for FileControllerStore {
         *records = updated;
         Ok(())
     }
-    fn remove(&self, address: DeviceAddr) -> Result<()> {
+    async fn remove(&self, address: DeviceAddr) -> Result<()> {
         let mut records = self.records.lock().map_err(|_| Error::ChannelClosed)?;
         let mut updated = records.clone();
         updated.retain(|_, record| record.address != address);
