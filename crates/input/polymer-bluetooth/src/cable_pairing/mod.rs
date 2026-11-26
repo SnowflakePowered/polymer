@@ -215,7 +215,7 @@ impl CablePairing {
             ));
         }
         // Surface an unreadable registry before changing controller hardware.
-        let previous = self.store.records()?;
+        let previous = self.store.records().await?;
         let verified = session.pair(host).await?;
         if verified.state.host_address != Some(host.address) {
             return Err(Error::InvalidPacket(
@@ -242,7 +242,7 @@ impl CablePairing {
             auto_reconnect: true,
             player_index,
         };
-        self.store.put(record).map_err(|error| Error::Store(format!(
+        self.store.put(record).await.map_err(|error| Error::Store(format!(
             "controller {address} is paired to {}, but wireless registration failed: {error}; retry cable pairing",
             host.address,
         )))?;

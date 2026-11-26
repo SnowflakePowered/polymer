@@ -172,7 +172,7 @@ impl BrEdrHid {
             Ok(key) => key,
             Err(error) => return self.abandon(error).await,
         };
-        if let Err(error) = self.persist(key) {
+        if let Err(error) = self.persist(key).await {
             return self.abandon(error).await;
         }
         let report_events = hci_events.resubscribe();
@@ -342,8 +342,8 @@ impl BrEdrHid {
             .authenticate(handle, self.addr, true, events)
             .await
         {
-            Err(Error::HciStatus { status: 0x06, .. }) if self.keys.get(self.addr)?.is_some() => {
-                self.keys.remove(self.addr)?;
+            Err(Error::HciStatus { status: 0x06, .. }) if self.keys.get(self.addr).await?.is_some() => {
+                self.keys.remove(self.addr).await?;
                 let events = self.host.events();
                 self.host
                     .authenticate(handle, self.addr, true, events)
@@ -351,12 +351,12 @@ impl BrEdrHid {
             }
             result => result?,
         };
-        self.persist(key)
+        self.persist(key).await
     }
 
-    fn persist(&self, key: Option<LinkKey>) -> Result<()> {
+    async fn persist(&self, key: Option<LinkKey>) -> Result<()> {
         match key {
-            Some(key) => self.keys.put(self.addr, key),
+            Some(key) => self.keys.put(self.addr, key).await,
             None => Ok(()),
         }
     }

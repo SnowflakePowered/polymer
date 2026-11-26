@@ -59,7 +59,8 @@ impl BluetoothActor {
                 .then_some(config.ble_adapter_index),
             auto_reconnect: options.auto_reconnect,
             player_index: options.player_index,
-        })?;
+        })
+        .await?;
         let controller_id = ControllerId::new(identity.transport, address);
         let _ = events.send(ManagerEvent::Connecting {
             controller_id,
@@ -158,7 +159,8 @@ impl BluetoothActor {
                 .then_some(config.ble_adapter_index),
             auto_reconnect: options.auto_reconnect,
             player_index: options.player_index,
-        })?;
+        })
+        .await?;
         let sensor_calibration = controller_session.sensor_calibration();
         let ds3_motion = controller_session.ds3_motion();
         let session = Session {
@@ -193,7 +195,8 @@ impl BluetoothActor {
     ) -> Result<Session> {
         let mut record = config
             .store
-            .records()?
+            .records()
+            .await?
             .into_iter()
             .find(|record| {
                 record.address == address
@@ -214,7 +217,7 @@ impl BluetoothActor {
                     .identify(identity)?
                     .ok_or_else(|| Error::MissingProfile(record.profile_id.to_string()))?;
                 record.profile_id = controller.id();
-                config.store.put(record.clone())?;
+                config.store.put(record.clone()).await?;
                 controller
             }
         };

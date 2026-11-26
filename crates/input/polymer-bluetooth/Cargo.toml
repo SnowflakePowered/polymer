@@ -15,7 +15,7 @@ futures = "0.3.32"
 hidapi = { version = "2.6.7", features = ["windows-native"] }
 nusb = { version = "0.2.7", features = ["tokio"] }
 rand.workspace = true
-rusqlite.workspace = true
+turso.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 actix.workspace = true

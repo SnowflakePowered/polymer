@@ -1,9 +1,9 @@
 use super::*;
 
-pub(super) fn load_known_ble_controllers(
+pub(super) async fn load_known_ble_controllers(
     store: &dyn ControllerStore,
 ) -> HashMap<DeviceAddr, KnownBle> {
-    let Ok(records) = store.records() else {
+    let Ok(records) = store.records().await else {
         return HashMap::new();
     };
     records
@@ -34,16 +34,16 @@ pub(super) fn load_known_ble_controllers(
         .collect()
 }
 
-pub(super) fn save_known_ble_controllers(
+pub(super) async fn save_known_ble_controllers(
     store: &dyn ControllerStore,
     controllers: &HashMap<DeviceAddr, KnownBle>,
 ) -> polymer_bluetooth::Result<()> {
-    for record in store.records()? {
+    for record in store.records().await? {
         if record.transport == TransportKind::Ble
             && record.profile_id.as_str().starts_with("nintendo.switch2.")
             && !controllers.contains_key(&record.address)
         {
-            store.remove(record.address)?;
+            store.remove(record.address).await?;
         }
     }
     for known in controllers.values() {
@@ -57,16 +57,18 @@ pub(super) fn save_known_ble_controllers(
             adapter_index: Some(known.adapter_index),
             auto_reconnect: true,
             player_index: u8::try_from(known.slot).unwrap_or(u8::MAX),
-        })?;
+        })
+        .await?;
     }
     Ok(())
 }
 
-pub(super) fn load_controller_identities(
+pub(super) async fn load_controller_identities(
     store: &dyn ControllerStore,
 ) -> HashMap<DeviceAddr, BrIdentity> {
     store
         .records()
+        .await
         .unwrap_or_default()
         .into_iter()
         .filter_map(|record| {
@@ -80,7 +82,7 @@ pub(super) fn load_controller_identities(
         .collect()
 }
 
-pub(super) fn save_controller_identities(
+pub(super) async fn save_controller_identities(
     store: &dyn ControllerStore,
     identities: &HashMap<DeviceAddr, BrIdentity>,
 ) -> polymer_bluetooth::Result<()> {
@@ -89,7 +91,8 @@ pub(super) fn save_controller_identities(
             continue;
         };
         let previous = store
-            .records()?
+            .records()
+            .await?
             .into_iter()
             .find(|record| record.address == *addr);
         store.put(ControllerRecord {
@@ -102,7 +105,8 @@ pub(super) fn save_controller_identities(
             adapter_index: None,
             auto_reconnect: true,
             player_index: previous.as_ref().map_or(0, |record| record.player_index),
-        })?;
+        })
+        .await?;
     }
     Ok(())
 }

@@ -80,6 +80,8 @@ impl Handler<SetPlayerIndex> for BluetoothActor {
                 "controller session is not connected",
             )))));
         };
+        let store = self.config.store.clone();
+        let events = self.events.clone();
         AtomicResponse::new(Box::pin(
             async move {
                 let result = if session.externally_owned {
@@ -90,19 +92,19 @@ impl Handler<SetPlayerIndex> for BluetoothActor {
                         .set_player_led(session.transport.as_mut(), index)
                         .await
                 };
-                (session, result)
-            }
-            .into_actor(self)
-            .map(move |(mut session, result), actor, _| {
                 if result.is_ok() && !session.externally_owned {
                     session.info.player_index = index;
-                    if let Err(error) = Self::persist_session(&actor.config, &session) {
-                        let _ = actor.events.send(ManagerEvent::Error {
+                    if let Err(error) = Self::persist_session(store.as_ref(), &session).await {
+                        let _ = events.send(ManagerEvent::Error {
                             address: Some(session.info.controller_id.address),
                             message: format!("failed to persist player index: {error}"),
                         });
                     }
                 }
+                (session, result)
+            }
+            .into_actor(self)
+            .map(move |(session, result), actor, _| {
                 actor
                     .sessions
                     .insert(session.info.controller_id.address, session);
@@ -224,12 +226,13 @@ impl BluetoothActor {
         };
         let controller_id = session.info.controller_id;
         let events = self.events.clone();
+        let store = self.config.store.clone();
         AtomicResponse::new(Box::pin(
             async move {
                 if sleep
                     && let Err(error) = session.controller.sleep(session.transport.as_mut()).await
                 {
-                    return (Some(session), Err(error));
+                    return (Some(session), Err(error), None);
                 }
                 session.stop_reports();
                 let result = session.transport.disconnect().await;
@@ -244,19 +247,10 @@ impl BluetoothActor {
                     .into(),
                     reconnecting: false,
                 });
-                (None, result)
-            }
-            .into_actor(self)
-            .map(move |(session, result), actor, _| {
-                if let Some(session) = session {
-                    actor.sessions.insert(controller_id.address, session);
-                }
-                if sleep
-                    && result.is_ok()
-                    && let Some(record) = actor
-                        .config
-                        .store
+                let wake = if sleep && result.is_ok() {
+                    store
                         .records()
+                        .await
                         .unwrap_or_default()
                         .into_iter()
                         .find(|record| {
@@ -264,7 +258,17 @@ impl BluetoothActor {
                                 && record.transport == TransportKind::Ble
                                 && record.auto_reconnect
                         })
-                {
+                } else {
+                    None
+                };
+                (None, result, wake)
+            }
+            .into_actor(self)
+            .map(move |(session, result, wake), actor, _| {
+                if let Some(session) = session {
+                    actor.sessions.insert(controller_id.address, session);
+                }
+                if let Some(record) = wake {
                     Self::arm_ble_wake(
                         record,
                         actor.config.controllers.clone(),
@@ -280,7 +284,7 @@ impl BluetoothActor {
 }
 
 impl Handler<SessionEnded> for BluetoothActor {
-    type Result = ();
+    type Result = AtomicResponse<Self, ()>;
     fn handle(
         &mut self,
         SessionEnded {
@@ -289,51 +293,54 @@ impl Handler<SessionEnded> for BluetoothActor {
             reason,
         }: SessionEnded,
         _: &mut Context<Self>,
-    ) {
-        let Self {
-            config,
-            internal,
-            events,
-            sessions,
-            wake_gate,
-            wake_tasks,
-            ..
-        } = self;
-
-        let is_current = sessions
+    ) -> Self::Result {
+        let is_current = self
+            .sessions
             .get(&controller_id.address)
             .is_some_and(|session| session.info.session_id == session_id);
         if !is_current {
-            return;
+            return AtomicResponse::new(Box::pin(fut::ready(())));
         }
-        let session = sessions
+        let session = self
+            .sessions
             .remove(&controller_id.address)
             .expect("session checked above");
-        let wake_record = (session.info.identity.transport == TransportKind::Ble)
-            .then(|| {
-                config
-                    .store
-                    .records()
-                    .unwrap_or_default()
-                    .into_iter()
-                    .find(|record| record.address == controller_id.address && record.auto_reconnect)
-            })
-            .flatten();
-        let _ = events.send(ManagerEvent::Disconnected {
-            controller_id,
-            session_id,
-            reason,
-            reconnecting: wake_record.is_some(),
-        });
-        if let Some(record) = wake_record {
-            Self::arm_ble_wake(
-                record,
-                config.controllers.clone(),
-                internal.clone(),
-                wake_gate.clone(),
-                wake_tasks,
-            );
-        }
+        let store = self.config.store.clone();
+        AtomicResponse::new(Box::pin(
+            async move {
+                let wake_record = if session.info.identity.transport == TransportKind::Ble {
+                    store
+                        .records()
+                        .await
+                        .unwrap_or_default()
+                        .into_iter()
+                        .find(|record| {
+                            record.address == controller_id.address && record.auto_reconnect
+                        })
+                } else {
+                    None
+                };
+                (session, wake_record)
+            }
+            .into_actor(self)
+            .map(move |(_session, wake_record), actor, _| {
+                let _ = actor.events.send(ManagerEvent::Disconnected {
+                    controller_id,
+                    session_id,
+                    reason,
+                    reconnecting: wake_record.is_some(),
+                });
+                if let Some(record) = wake_record {
+                    Self::arm_ble_wake(
+                        record,
+                        actor.config.controllers.clone(),
+                        actor.internal.clone(),
+                        actor.wake_gate.clone(),
+                        &mut actor.wake_tasks,
+                    );
+                }
+            }),
+        ))
     }
 }
 
@@ -400,10 +407,13 @@ impl BluetoothActor {
 }
 
 impl BluetoothActor {
-    pub(super) fn persist_session(config: &ManagerConfig, session: &Session) -> Result<()> {
-        let Some(mut record) = config
-            .store
-            .records()?
+    pub(super) async fn persist_session(
+        store: &dyn ControllerStore,
+        session: &Session,
+    ) -> Result<()> {
+        let Some(mut record) = store
+            .records()
+            .await?
             .into_iter()
             .find(|record| record.address == session.info.controller_id.address)
         else {
@@ -412,6 +422,6 @@ impl BluetoothActor {
             ));
         };
         record.player_index = session.info.player_index;
-        config.store.put(record)
+        store.put(record).await
     }
 }

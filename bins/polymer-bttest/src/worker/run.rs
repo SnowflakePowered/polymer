@@ -5,12 +5,12 @@ pub(super) async fn run(
     events: mpsc::Sender<Event>,
 ) {
     let (controller_store, cable_registry_error): (Arc<dyn ControllerStore>, Option<String>) =
-        match polymer_library::Directories::discover()
-            .map_err(|error| error.to_string())
-            .and_then(|directories| {
-                SqliteControllerStore::open(directories.storage().join("input.db"))
-                    .map_err(|error| error.to_string())
-            }) {
+        match match polymer_library::Directories::discover() {
+            Ok(directories) => SqliteControllerStore::open(directories.storage().join("input.db"))
+                .await
+                .map_err(|error| error.to_string()),
+            Err(error) => Err(error.to_string()),
+        } {
             Ok(store) => (Arc::new(store), None),
             Err(error) => {
                 let _ = events.send(Event::Log(format!(
@@ -116,7 +116,7 @@ pub(super) async fn run(
     // WinRT exposes scanning as adapter-wide state. Every discovery path must
     // share this gate or one controller's stop_scan cancels another's wake.
     let ble_scan_gate = Arc::new(Mutex::new(()));
-    let mut known_ble = load_known_ble_controllers(controller_store.as_ref());
+    let mut known_ble = load_known_ble_controllers(controller_store.as_ref()).await;
     let mut restored_ble = known_ble.values().cloned().collect::<Vec<_>>();
     restored_ble.sort_by_key(|known| known.slot);
     for known in restored_ble {
@@ -173,7 +173,7 @@ pub(super) async fn run(
     let mut br_scan_task: Option<JoinHandle<()>> = None;
     let mut ble_scan_task: Option<(usize, JoinHandle<()>)> = None;
     let mut controller_order_adapter = None;
-    let mut identities = load_controller_identities(controller_store.as_ref());
+    let mut identities = load_controller_identities(controller_store.as_ref()).await;
     let cable_ble_host = default_adapter_address().await.ok().map(|address| {
         polymer_bluetooth::cable_pairing::CablePairingHost {
             address,
@@ -221,7 +221,7 @@ pub(super) async fn run(
                             slot,
                         };
                         known_ble.insert(addr, known.clone());
-                        if let Err(error) = save_known_ble_controllers(controller_store.as_ref(), &known_ble) {
+                        if let Err(error) = save_known_ble_controllers(controller_store.as_ref(), &known_ble).await {
                             let _ = events.send(Event::Log(format!("Could not save cable-paired player slot: {error}")));
                         }
                         if !pending_ble.contains_key(&addr) && !active.contains_key(&addr) {
@@ -268,7 +268,7 @@ pub(super) async fn run(
                     known.label()
                 )));
                 known_ble.insert(addr, known.clone());
-                if let Err(error) = save_known_ble_controllers(controller_store.as_ref(), &known_ble) {
+                if let Err(error) = save_known_ble_controllers(controller_store.as_ref(), &known_ble).await {
                     let _ = events.send(Event::Log(format!(
                         "Could not persist recovered Switch 2 controller: {error}"
                     )));
@@ -311,7 +311,7 @@ pub(super) async fn run(
                                 slot: completion.slot,
                             },
                         );
-                        if let Err(error) = save_known_ble_controllers(controller_store.as_ref(), &known_ble) {
+                        if let Err(error) = save_known_ble_controllers(controller_store.as_ref(), &known_ble).await {
                             let _ = events.send(Event::Log(format!(
                                 "Could not persist bonded Switch 2 controller: {error}"
                             )));
@@ -473,7 +473,7 @@ pub(super) async fn run(
                         listen_inbound = true;
                         if completion.identity.token().is_some() {
                             identities.insert(completion.addr, completion.identity.clone());
-                            if let Err(error) = save_controller_identities(controller_store.as_ref(), &identities) {
+                            if let Err(error) = save_controller_identities(controller_store.as_ref(), &identities).await {
                                 let _ = events.send(Event::Log(format!(
                                     "Could not persist controller identity: {error}"
                                 )));
@@ -707,7 +707,7 @@ pub(super) async fn run(
                             .and_then(|identity| identity.profile_id.clone()).or(profile_id);
                         let mut identity = BrIdentity::new(profile_id);
                         if identity.is_switch() || identity.is_wii_remote() {
-                            if let Err(error) = pairing.forget(device.addr) {
+                            if let Err(error) = pairing.forget(device.addr).await {
                                 let _ = events.send(Event::Error(format!(
                                     "could not clear the previous Nintendo bond: {error}"
                                 )));
@@ -1016,10 +1016,10 @@ pub(super) async fn run(
                             let _ = events.send(Event::Error("BR/EDR pairing store is unavailable".into()));
                             continue;
                         };
-                        match pairing.forget(addr) {
+                        match pairing.forget(addr).await {
                             Ok(()) => {
                                 identities.remove(&addr);
-                                if let Err(error) = save_controller_identities(controller_store.as_ref(), &identities) {
+                                if let Err(error) = save_controller_identities(controller_store.as_ref(), &identities).await {
                                     let _ = events.send(Event::Log(format!("Could not update controller identities: {error}")));
                                 }
                                 let _ = events.send(Event::Idle(format!("Forgot link key and controller identity for {addr}")));

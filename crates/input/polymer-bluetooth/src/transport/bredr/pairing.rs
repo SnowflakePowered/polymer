@@ -5,6 +5,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+use async_trait::async_trait;
 use tokio::sync::broadcast;
 
 use crate::{
@@ -18,10 +19,11 @@ pub struct LinkKey {
     pub key_type: u8,
 }
 
+#[async_trait]
 pub trait LinkKeyStore: Send + Sync {
-    fn get(&self, addr: DeviceAddr) -> Result<Option<LinkKey>>;
-    fn put(&self, addr: DeviceAddr, key: LinkKey) -> Result<()>;
-    fn remove(&self, addr: DeviceAddr) -> Result<()>;
+    async fn get(&self, addr: DeviceAddr) -> Result<Option<LinkKey>>;
+    async fn put(&self, addr: DeviceAddr, key: LinkKey) -> Result<()>;
+    async fn remove(&self, addr: DeviceAddr) -> Result<()>;
 }
 
 pub struct FileLinkKeyStore {
@@ -88,8 +90,9 @@ impl FileLinkKeyStore {
     }
 }
 
+#[async_trait]
 impl LinkKeyStore for FileLinkKeyStore {
-    fn get(&self, addr: DeviceAddr) -> Result<Option<LinkKey>> {
+    async fn get(&self, addr: DeviceAddr) -> Result<Option<LinkKey>> {
         Ok(self
             .keys
             .lock()
@@ -98,7 +101,7 @@ impl LinkKeyStore for FileLinkKeyStore {
             .copied())
     }
 
-    fn put(&self, addr: DeviceAddr, key: LinkKey) -> Result<()> {
+    async fn put(&self, addr: DeviceAddr, key: LinkKey) -> Result<()> {
         let mut keys = self.keys.lock().map_err(|_| Error::ChannelClosed)?;
         let mut updated = keys.clone();
         updated.insert(addr, key);
@@ -107,7 +110,7 @@ impl LinkKeyStore for FileLinkKeyStore {
         Ok(())
     }
 
-    fn remove(&self, addr: DeviceAddr) -> Result<()> {
+    async fn remove(&self, addr: DeviceAddr) -> Result<()> {
         let mut keys = self.keys.lock().map_err(|_| Error::ChannelClosed)?;
         let mut updated = keys.clone();
         updated.remove(&addr);
@@ -169,9 +172,9 @@ impl PairingAgent {
         Ok(())
     }
 
-    pub fn forget(&self, addr: DeviceAddr) -> Result<()> {
+    pub async fn forget(&self, addr: DeviceAddr) -> Result<()> {
         self.clear_pin(addr)?;
-        self.keys.remove(addr)
+        self.keys.remove(addr).await
     }
 
     pub async fn run(self: Arc<Self>) -> Result<()> {
@@ -194,7 +197,7 @@ impl PairingAgent {
     pub async fn handle(&self, event: Event) -> Result<()> {
         match event {
             Event::LinkKeyRequest { addr } => {
-                let command = match self.keys.get(addr)? {
+                let command = match self.keys.get(addr).await? {
                     Some(key) => Command::link_key_reply(addr, key.value),
                     None => Command::address_only(Opcode::LINK_KEY_REQUEST_NEGATIVE_REPLY, addr),
                 };
@@ -212,7 +215,7 @@ impl PairingAgent {
                     value: key,
                     key_type,
                 },
-            )?,
+            ).await?,
             Event::PinCodeRequest { addr } => {
                 let pin = self
                     .pins

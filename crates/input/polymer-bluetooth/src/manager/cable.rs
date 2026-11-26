@@ -140,7 +140,7 @@ impl CableProvisioner {
         let mut session = device.open().await?;
         let verified = self.coordinator.pair(session.as_mut(), host).await?;
         let transport = device.wireless_transport();
-        Ok(self.store.records()?.into_iter().find(|record| {
+        Ok(self.store.records().await?.into_iter().find(|record| {
             record.address == verified.state.controller_address && record.transport == transport
         }))
     }
