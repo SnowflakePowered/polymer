@@ -13,7 +13,7 @@ use crate::{
 };
 
 use super::{
-    BmlEmitter, DocumentRef, EmittedAttribute, EmittedValue, Emitter, IniEmitter, RenderOptions, TomlEmitter, YamlEmitter,
+    BmlEmitter, DocumentRef, EmittedAttribute, EmittedValue, Emitter, IniEmitter, RenderOptions, SqliteEmitter, TomlEmitter, YamlEmitter,
     ScalarValue, SectionRef, XmlEmitter,
 };
 use crate::input::{
@@ -205,6 +205,7 @@ impl<'a> Serializer<'a> {
         match format {
             "bml" => Some(Box::new(BmlEmitter::new())),
             "ini" => Some(Box::new(IniEmitter::new(options.ini))),
+            "sqlite" => Some(Box::new(SqliteEmitter::new())),
             "toml" => Some(Box::new(TomlEmitter::new())),
             "yaml" => Some(Box::new(YamlEmitter::new())),
             "xml" => Some(Box::new(XmlEmitter::new())),
