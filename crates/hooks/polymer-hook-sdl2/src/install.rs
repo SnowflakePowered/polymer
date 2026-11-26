@@ -192,12 +192,15 @@ pub unsafe extern "system" fn PolymerInstallSdl2Hook() -> i32 {
     0
 }
 
+fn dynamic_api_runtime() -> Option<Vec<u16>> {
+    let path = std::env::var_os("SDL_DYNAMIC_API")?;
+    Some(path.encode_wide().chain(Some(0)).collect())
+}
+
 fn preload_dynamic_api() {
-    let Some(path) = std::env::var_os("SDL_DYNAMIC_API") else {
+    let Some(wide) = dynamic_api_runtime() else {
         return;
     };
-    let mut wide = path.encode_wide().collect::<Vec<_>>();
-    wide.push(0);
     if unsafe { LoadLibraryW(wide.as_ptr()) }.is_null() {
         tracing::debug!("failed to preload SDL_DYNAMIC_API runtime");
     }
@@ -212,7 +215,10 @@ fn discover_loaded_module() {
 }
 
 fn loaded_sdl2_module() -> Option<HMODULE> {
-    module::loaded(SDL2_DLL).or_else(|| module::loaded(SDL2_COMPAT_DLL))
+    dynamic_api_runtime()
+        .and_then(|path| module::loaded(&path))
+        .or_else(|| module::loaded(SDL2_DLL))
+        .or_else(|| module::loaded(SDL2_COMPAT_DLL))
 }
 
 fn install() {
