@@ -48,6 +48,11 @@ SETTINGS_FILE = "inis/PCSX2.ini"
 BOOL_STYLE = "lower"
 FLOAT_STYLE = "{:.2}"
 FLOAT_SETTINGS = {
+    ("EmuCore/GS", "FramerateNTSC"),
+    ("EmuCore/GS", "FrameratePAL"),
+    ("EmuCore/GS", "OsdMargin"),
+    ("EmuCore/GS", "OsdScale"),
+    ("EmuCore/GS", "StretchY"),
     ("EmuCore/GS", "upscale_multiplier"),
     ("Framerate", "NominalScalar"),
     ("Framerate", "SlomoScalar"),
