@@ -236,14 +236,14 @@ emit = { key = "FMVAspectRatioSwitch" }
 [[sections.emucore-gs.options]]
 key = "framerate_ntsc"
 title = "Framerate NTSC"
-type = "string"
-emit = { key = "FramerateNTSC" }
+type = "float"
+emit = { key = "FramerateNTSC", float_style = "{:.2}" }
 
 [[sections.emucore-gs.options]]
 key = "framerate_pal"
 title = "Framerate PAL"
-type = "string"
-emit = { key = "FrameratePAL" }
+type = "float"
+emit = { key = "FrameratePAL", float_style = "{:.2}" }
 
 [[sections.emucore-gs.options]]
 key = "fxaa"
@@ -380,8 +380,8 @@ emit = { key = "OsdFontPath" }
 [[sections.emucore-gs.options]]
 key = "osd_margin"
 title = "Osd Margin"
-type = "string"
-emit = { key = "OsdMargin" }
+type = "float"
+emit = { key = "OsdMargin", float_style = "{:.2}" }
 
 [[sections.emucore-gs.options]]
 key = "osd_messages_pos"
@@ -398,8 +398,8 @@ emit = { key = "OsdPerformancePos" }
 [[sections.emucore-gs.options]]
 key = "osd_scale"
 title = "Osd Scale"
-type = "string"
-emit = { key = "OsdScale" }
+type = "float"
+emit = { key = "OsdScale", float_style = "{:.2}" }
 
 [[sections.emucore-gs.options]]
 key = "osd_show_cpu"
@@ -722,8 +722,8 @@ emit = { key = "SkipDuplicateFrames", bool_style = "lower" }
 [[sections.emucore-gs.options]]
 key = "stretch_y"
 title = "Stretch Y"
-type = "string"
-emit = { key = "StretchY" }
+type = "float"
+emit = { key = "StretchY", float_style = "{:.2}" }
 
 [[sections.emucore-gs.options]]
 key = "sw_dump_directory"
