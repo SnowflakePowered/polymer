@@ -9,12 +9,14 @@ use crate::{
 
 mod bml;
 mod ini;
+mod sqlite;
 mod toml;
 mod xml;
 mod yaml;
 
 pub use bml::BmlEmitter;
 pub use ini::{IniEmitter, IniOptions, IniQuote};
+pub use sqlite::SqliteEmitter;
 pub use toml::TomlEmitter;
 pub use xml::XmlEmitter;
 pub use yaml::YamlEmitter;
