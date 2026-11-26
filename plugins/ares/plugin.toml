@@ -23,7 +23,6 @@ label = "Save files"
 
 [emulator]
 platforms = [
-    "ATARI_2600",
     "BANDAI_WS",
     "BANDAI_WSC",
     "COLECO_CV",

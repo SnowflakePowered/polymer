@@ -47,18 +47,6 @@ device = "{guid}/{index}"
 "trigger.left"          = "{device}/0/4/Hi"
 "trigger.right"         = "{device}/0/5/Hi"
 
-[input.layouts.A2600_JOYSTICK_CONTROLLER]
-"button.a" = "A..South"
-"directional.e" = "Pad.Right"
-"directional.n" = "Pad.Up"
-"directional.s" = "Pad.Down"
-"directional.w" = "Pad.Left"
-
-[input.layouts.A2600_PADDLE_CONTROLLER]
-"analog.rotary.x+" = "L-Right"
-"analog.rotary.x-" = "L-Left"
-"button.a" = "A..South"
-
 [input.layouts.COLECOVISION_CONTROLLER]
 "analog.rotary.x+" = "L-Right"
 "analog.rotary.x-" = "L-Left"
@@ -276,16 +264,6 @@ device = "{guid}/{index}"
 "button.b" = "B..East"
 "button.select" = "Select"
 "button.start" = "Start"
-
-[platforms.ATARI_2600.ports.controller.0]
-target = "settings.VirtualPad1"
-layouts = ["A2600_JOYSTICK_CONTROLLER", "A2600_PADDLE_CONTROLLER"]
-emit = {}
-
-[platforms.ATARI_2600.ports.controller.1]
-target = "settings.VirtualPad2"
-layouts = ["A2600_JOYSTICK_CONTROLLER", "A2600_PADDLE_CONTROLLER"]
-emit = {}
 
 [platforms.BANDAI_WS.ports.layout.0]
 target = "settings.VirtualPad1"

@@ -70,7 +70,7 @@ DYNAMIC_DEFAULTS = {"video.driver"}
 # additional regional/computer variants; those share these machines' virtual
 # pad configuration and do not need separate plugin platform declarations.
 PLATFORMS = (
-    "ATARI_2600", "BANDAI_WS", "BANDAI_WSC", "COLECO_CV", "NEC_SGFX",
+    "BANDAI_WS", "BANDAI_WSC", "COLECO_CV", "NEC_SGFX",
     "NEC_TG16", "NEC_TGCD", "NINTENDO_FDS", "NINTENDO_GB", "NINTENDO_GBA",
     "NINTENDO_GBC", "NINTENDO_N64", "NINTENDO_N64DD", "NINTENDO_NES",
     "NINTENDO_SNES", "SEGA_32X", "SEGA_32X_CD", "SEGA_CD", "SEGA_GEN",

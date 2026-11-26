@@ -1,0 +1,24 @@
+[plugin]
+id = "stella"
+version = "0.0.1"
+class = "emulator"
+api = "^0.1"
+main = "stella.ts"
+
+[plugin.permissions.net]
+allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "jsr.io"]
+
+[[plugin.caches]]
+key = "runtime"
+label = "Stella Runtime"
+
+[plugin.config.channel]
+display = "Update channel"
+default = "stable"
+choices = ["stable", "preview", "nightly"]
+
+[emulator]
+platforms = ["ATARI_2600"]
+
+[emulator.configuration]
+definitions = ["config/settings.toml", "config/input.toml"]
