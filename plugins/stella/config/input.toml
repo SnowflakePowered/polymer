@@ -1,0 +1,29 @@
+[targets.input]
+
+[input]
+driver = "sdl2"
+device = "{index}"
+
+[input.mapping]
+"button.a" = 0
+"directional.n" = 11
+"directional.s" = 12
+"directional.w" = 13
+"directional.e" = 14
+
+[input.layouts.A2600_JOYSTICK_CONTROLLER]
+"button.a" = "Fire"
+"directional.e" = "Right"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+
+[platforms.ATARI_2600.ports.controller.0]
+target = "input"
+layouts = ["A2600_JOYSTICK_CONTROLLER"]
+emit = {}
+
+[platforms.ATARI_2600.ports.controller.1]
+target = "input"
+layouts = ["A2600_JOYSTICK_CONTROLLER"]
+emit = {}

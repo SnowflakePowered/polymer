@@ -2,7 +2,6 @@
 export type AresSystem = { name: string, firmwareSystem?: string, battery?: readonly [string, string], firmware: readonly (readonly [string, string?])[] };
 
 export const systems: Readonly<Record<string, AresSystem>> = {
-    ATARI_2600: { name: "Atari 2600", firmware: [] },
     BANDAI_WS: { name: "WonderSwan", firmware: [] },
     BANDAI_WSC: { name: "WonderSwan Color", firmware: [] },
     COLECO_CV: { name: "ColecoVision", firmware: [["BIOS.World", "990bf1956f10207d8781b619eb74f89b00d921c8d45c95c334c16c8cceca09ad"]] },

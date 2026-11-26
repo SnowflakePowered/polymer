@@ -1,0 +1,40 @@
+[bool_style.numeric]
+true = "1"
+false = "0"
+
+[targets.stella]
+output = { format = "sqlite", path = "stella.sqlite3" }
+
+[targets.stella.settings]
+
+[sections.settings]
+title = "settings"
+target = "stella.settings"
+
+[[sections.settings.options]]
+key = "column"
+title = "column"
+type = "string"
+default = "setting"
+emit = { key = "key", attribute = true }
+
+[[sections.settings.options]]
+key = "video"
+title = "video"
+type = "string"
+default = "opengl"
+emit = { key = "video" }
+
+[[sections.settings.options]]
+key = "vsync"
+title = "vsync"
+type = "bool"
+default = false
+emit = { key = "vsync", bool_style = "numeric" }
+
+[[sections.settings.options]]
+key = "fullscreen"
+title = "fullscreen"
+type = "bool"
+default = false
+emit = { key = "fullscreen", bool_style = "numeric" }
