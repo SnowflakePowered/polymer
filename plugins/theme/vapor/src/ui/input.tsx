@@ -1,5 +1,6 @@
 import { createContext, createEffect, createSignal, onCleanup, onMount, useContext, type Accessor, type ParentProps } from "solid-js";
-import { NavigationRouter, type ScopeOptions } from "@polymer-fe/frontend/navigation";
+import { NavigationRouter, type InputAction, type ScopeOptions } from "@polymer-fe/frontend/navigation";
+import { SoundBoard, type SoundName } from "./sounds";
 export { embeddedRuntime } from "@polymer-fe/frontend/navigation";
 export type { ActionHint, ActionName, Direction, InputAction, ScopeOptions } from "@polymer-fe/frontend/navigation";
 
@@ -13,12 +14,21 @@ export class NavigationController extends NavigationRouter {
   readonly origin = this.signals.origin[0];
   readonly hints = () => { this.version(); this.signals.active[0](); return this.activeHints(); };
   readonly hasOverlay = () => { this.version(); return this.overlayOpen(); };
+  readonly sounds = new SoundBoard();
+  quiet = false;
 
   constructor() {
     super();
     this.addEventListener("revision", () => this.signals.revision[1](this.revision));
     this.addEventListener("origin", () => this.signals.origin[1](this.modality));
     this.addEventListener("active", () => this.signals.active[1](this.active));
+  }
+
+  dispatch(action: InputAction) {
+    const handled = super.dispatch(action);
+    const sound: SoundName | null = action.type === "move" ? handled ? "move" : "blocked" : !handled ? null : action.type === "activate" ? "select" : action.type === "back" ? "back" : null;
+    if (sound && !this.quiet) this.sounds.play(sound);
+    return handled;
   }
 }
 
@@ -30,7 +40,7 @@ export function NavigationProvider(props: ParentProps<{ controller: NavigationCo
     document.addEventListener("focusout", focusout);
     onCleanup(() => { document.removeEventListener("keydown", props.controller.trapTab); document.removeEventListener("focusout", focusout); });
   });
-  return <NavigationContext.Provider value={props.controller}>{props.children}</NavigationContext.Provider>;
+  return <NavigationContext.Provider value={props.controller}><props.controller.sounds.Players />{props.children}</NavigationContext.Provider>;
 }
 export function useNavigation() {
   const value = useContext(NavigationContext);

@@ -7,3 +7,4 @@ export * from "./overlays";
 export * from "./navigation";
 export * from "./media";
 export * from "./feedback";
+export * from "./sounds";
