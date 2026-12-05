@@ -8,6 +8,7 @@ import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/start
 import { PauseRegistry } from "@polymer-fe/frontend/pause";
 import { PlatformShaders, type PlatformShader } from "@polymer-fe/frontend/shaders";
 import type { EmulatorConfiguration, LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
+import { useNavigation, type SoundBoard } from "../ui";
 
 const RECENT_KEY = "polymer.vapor.recent";
 const RECENT_LIMIT = 30;
@@ -57,7 +58,7 @@ export class Shell {
   private preparation: AbortController | null = null;
   private queryTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(readonly navigate: (path: string, replace?: boolean) => void) {
+  constructor(readonly navigate: (path: string, replace?: boolean) => void, private readonly sounds: SoundBoard) {
     const [state, set] = createStore<ShellState>({
       phase: { kind: "idle" }, games: [], total: 0, filtered: false, activities: [], platforms: [],
       query: { text: "", platform: null, sort: "title" }, recent: [],
@@ -117,6 +118,7 @@ export class Shell {
   async launch() {
     const { launchableId, draft } = this.state;
     if (!launchableId || !draft) return;
+    this.sounds.play("launch");
     this.set("phase", { kind: "launching", name: draft.name });
     this.navigate("/game", true);
     try {
@@ -238,7 +240,7 @@ const ShellContext = createContext<Shell>();
 
 export function ShellProvider(props: ParentProps) {
   const navigate = useNavigate();
-  const shell = new Shell((path, replace = false) => navigate(path, { replace }));
+  const shell = new Shell((path, replace = false) => navigate(path, { replace }), useNavigation().sounds);
   let recentLoaded = false;
   onMount(() => {
     shell.library.start();

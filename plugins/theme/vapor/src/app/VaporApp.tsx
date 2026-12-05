@@ -1,7 +1,7 @@
-import { For, Show, createMemo, onCleanup, onMount, type ParentProps } from "solid-js";
+import { For, Show, createEffect, createMemo, onCleanup, onMount, type ParentProps } from "solid-js";
 import { MemoryRouter, Route, createMemoryHistory, useLocation } from "@solidjs/router";
 import { InputActionSource } from "@polymer-fe/frontend/input-actions";
-import { FooterLegend, NavigationController, NavigationProvider, Toast, TopBar, useInputScope } from "../ui";
+import { FooterLegend, NavigationController, NavigationProvider, Toast, TopBar, useInputScope, useNavigation } from "../ui";
 import { HomePage } from "../pages/library/HomePage";
 import { LibraryPage } from "../pages/library/LibraryPage";
 import { DetailsPage } from "../pages/details/DetailsPage";
@@ -33,6 +33,8 @@ function Frame(props: ParentProps) {
   const location = useLocation();
   const playing = () => location.pathname === "/game";
   const jobs = useJobs();
+  const navigation = useNavigation();
+  createEffect(() => { navigation.quiet = playing() && !shell.state.menu; });
   const toggleMenu = () => shell.update("menu", (menu: string | null) => menu === "order" ? menu : menu ? null : playing() ? "quick" : "main");
   useInputScope(() => ({ root: document.body, handle: action => {
     if (action.type !== "pause" || playing()) return false;
