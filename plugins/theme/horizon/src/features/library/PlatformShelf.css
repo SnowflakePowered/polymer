@@ -1,5 +1,5 @@
 @layer horizon {
-.horizon-shelf { display: flex; flex: none; align-items: center; height: 10rem; overflow: hidden; border-bottom: 1px solid var(--hz-divider); background: var(--hz-panel); animation: horizon-shelf-in 180ms ease-in; }
+.horizon-shelf { display: flex; flex: none; align-items: center; height: 10rem; overflow: hidden; border-bottom: 1px solid var(--hz-divider); background: var(--hz-panel); animation: horizon-shelf-in var(--hz-motion) var(--hz-ease); }
 @keyframes horizon-shelf-in { from { height: 0; } to { height: 10rem; } }
 .horizon-shelf-arrow { display: grid; width: 2.25rem; height: 2.25rem; flex: none; place-items: center; margin: 0 .25rem; padding: 0; border: 0; border-radius: 50%; color: var(--hz-muted); background: transparent; cursor: pointer; }
 .horizon-shelf-arrow:hover { background: var(--hz-divider); }
@@ -12,7 +12,6 @@
 .horizon-shelf-all svg:last-child { grid-column: 1 / 3; }
 .horizon-shelf-name { max-width: 100%; overflow: hidden; color: var(--hz-text); font-size: 1rem; text-overflow: ellipsis; white-space: nowrap; }
 .horizon-shelf-card[aria-pressed="true"] .horizon-shelf-name { color: var(--hz-action); }
-.horizon-shelf-card:focus .horizon-shelf-square, .horizon-shelf-card[data-focus-ring] .horizon-shelf-square { width: 6.65rem; height: 6.65rem; margin-bottom: -.4rem; border: 4px solid var(--hz-focus); }
 .horizon-shelf-card:focus .horizon-shelf-name, .horizon-shelf-card[data-focus-ring] .horizon-shelf-name { color: var(--hz-action); }
 }
 .horizon-shelf-card:focus { outline: none; }

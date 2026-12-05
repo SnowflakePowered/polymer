@@ -44,12 +44,12 @@ export function PlatformShelf(props: { onExit(): void }) {
     <Chevron direction="left" onClick={() => scroll(-1)} />
     <div ref={track} class="horizon-shelf-track" role="group" aria-label="Systems">
       <button type="button" class="horizon-shelf-card" aria-pressed={current() === null} onClick={() => choose(null)}>
-        <span class="horizon-shelf-square horizon-shelf-all" aria-hidden="true"><Icon name="gamepad" tone="muted" strokeWidth={1.4} /><Icon name="gamepad" tone="muted" strokeWidth={1.4} /><Icon name="gamepad" tone="muted" strokeWidth={1.4} /></span>
+        <span class="horizon-shelf-square horizon-shelf-all" data-select-ring="outer" aria-hidden="true"><Icon name="gamepad" tone="muted" strokeWidth={1.4} /><Icon name="gamepad" tone="muted" strokeWidth={1.4} /><Icon name="gamepad" tone="muted" strokeWidth={1.4} /></span>
         <span class="horizon-shelf-name">All systems</span>
       </button>
       <For each={platforms()}>{platform =>
         <button type="button" class="horizon-shelf-card" aria-pressed={current() === platform} onClick={() => choose(platform)}>
-          <span class="horizon-shelf-square" aria-hidden="true"><Icon name="gamepad" tone="muted" strokeWidth={1.2} /></span>
+          <span class="horizon-shelf-square" data-select-ring="outer" aria-hidden="true"><Icon name="gamepad" tone="muted" strokeWidth={1.2} /></span>
           <span class="horizon-shelf-name">{window.Polymer.machine(platform)?.name ?? platform}</span>
         </button>
       }</For>

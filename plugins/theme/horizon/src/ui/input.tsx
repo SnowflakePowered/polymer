@@ -1,5 +1,6 @@
 import { createContext, createEffect, createSignal, onCleanup, onMount, useContext, type Accessor, type Context, type ParentProps } from "solid-js";
-import { NavigationRouter, type ScopeOptions } from "@polymer-fe/frontend/navigation";
+import { NavigationRouter, type InputAction, type ScopeOptions } from "@polymer-fe/frontend/navigation";
+import { SoundBoard } from "./sounds";
 export { embeddedRuntime } from "@polymer-fe/frontend/navigation";
 export type { ActionHint, ActionName, Direction, FocusRingDelegate, InputAction, ScopeOptions } from "@polymer-fe/frontend/navigation";
 
@@ -14,12 +15,21 @@ export class NavigationController extends NavigationRouter {
   readonly origin = this.signals.origin[0];
   readonly hints = () => { this.version(); this.signals.active[0](); return this.activeHints(); };
   readonly hasOverlay = () => { this.version(); return this.overlayOpen(); };
+  readonly sounds = new SoundBoard();
 
   constructor() {
     super();
     this.addEventListener("revision", () => this.signals.revision[1](this.revision));
     this.addEventListener("origin", () => this.signals.origin[1](this.modality));
     this.addEventListener("active", () => this.signals.active[1](this.active));
+  }
+
+  override dispatch(action: InputAction) {
+    const editing = action.origin === "keyboard" && !!document.activeElement?.closest("input:not([type='checkbox']), textarea, [contenteditable='true']");
+    this.sounds.played = editing || action.event.defaultPrevented;
+    const routed = super.dispatch(action);
+    this.sounds.routed(action.type, action.event.defaultPrevented);
+    return routed;
   }
 }
 
@@ -30,6 +40,7 @@ export function NavigationProvider(props: ParentProps<{ controller?: NavigationC
   const focusout = () => queueMicrotask(controller.updateRing);
   onMount(() => {
     document.addEventListener("keydown", controller.trapTab); document.addEventListener("focusout", focusout);
+    onCleanup(controller.sounds.mount(document.body));
     onCleanup(() => { document.removeEventListener("keydown", controller.trapTab); document.removeEventListener("focusout", focusout); });
   });
   return <NavigationContext.Provider value={controller}>{props.children}</NavigationContext.Provider>;

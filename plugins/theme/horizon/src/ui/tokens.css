@@ -10,8 +10,8 @@
   --hz-space-1: .25rem; --hz-space-2: .5rem; --hz-space-3: .75rem; --hz-space-4: 1rem; --hz-space-6: 1.5rem; --hz-space-8: 2rem;
   --hz-small: .875rem; --hz-body: clamp(1rem, 1.45vw, 1.5rem); --hz-title: clamp(1.6rem, 2.5vw, 2.25rem);
   --hz-radius: var(--hz-radii-control); --hz-radius-card: var(--hz-radii-card); --hz-radius-panel: var(--hz-radii-panel);
-  --hz-focus-width: 3px;
-  --hz-motion: var(--hz-durations-motion); --hz-overlay-layer: 100;
+  --hz-focus-width: 3px; --hz-ring-gap: calc(var(--hz-focus-width) + 4px); --hz-ring-turn: 6.7s;
+  --hz-motion: var(--hz-durations-motion); --hz-ease: var(--hz-easings-motion); --hz-overlay-layer: 100;
   color-scheme: light;
 }
 [data-color-mode=dark] { color-scheme: dark; }

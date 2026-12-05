@@ -8,7 +8,7 @@ import type { ControllerDevice } from "@polymer-fe/frontend";
 import { NotificationProvider } from "../components/notifications/NotificationProvider";
 import { ToastRegion } from "../components/notifications/ToastRegion";
 import { InputNavigation } from "../components/InputNavigation";
-import { ColorModeProvider, type ColorMode } from "../ui";
+import { ColorModeProvider, useNavigation, type ColorMode } from "../ui";
 import { GameLauncher } from "@polymer-fe/frontend/launch";
 import { PlatformShaders } from "@polymer-fe/frontend/shaders";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
@@ -44,6 +44,7 @@ async function readColorMode(): Promise<ColorMode> {
 
 export function ShellProvider(props: ParentProps) {
   const navigate = useNavigate();
+  const navigation = useNavigation();
   const [model, updateModel] = createStore<ShellModel>({
     launcher: { kind: "idle" },
     launchableId: null,
@@ -177,7 +178,11 @@ export function ShellProvider(props: ParentProps) {
   const launchDraft = (draft = model.draft || undefined) => {
     if (model.launchableId && draft) void beginLaunch(model.launchableId, draft);
   };
-  const launchRecent = (game: RecentGame) => { if (model.closingGame !== game.path) void prepare(game.path, game.emulator || undefined, "launch"); };
+  const launchRecent = (game: RecentGame) => {
+    if (model.closingGame === game.path) return;
+    navigation.sounds.play("launch");
+    void prepare(game.path, game.emulator || undefined, "launch");
+  };
   const showDetails = (game: RecentGame) => void prepare(game.path, game.emulator || undefined, "details");
   const cancelDetails = () => {
     detection?.abort();

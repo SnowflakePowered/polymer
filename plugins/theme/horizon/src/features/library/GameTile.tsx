@@ -28,7 +28,7 @@ export function GameTile(props: {
     ref={(element) => props.register(id(), element)}
     type="button"
     class="horizon-game-tile"
-    data-select-ring
+    data-select-ring="frame"
     classList={{ "has-artwork-ratio": ready() || !!props.game.artworkBlurhash, scraping: !!props.game.scraping }}
     data-controller={props.players.length ? props.players[0] % 8 : undefined}
     style={{ left: `${props.placement.x}px`, top: `${props.placement.y}px`, width: `${props.placement.width}px`, height: `${props.placement.height}px`, "--tile-color": tileColor(id()) }}

@@ -1,5 +1,5 @@
 @layer horizon {
-.horizon-key-drop { display: flex; min-height: 10rem; flex-direction: column; align-items: center; justify-content: center; gap: 0.6rem; border: 2px dashed var(--hz-divider); border-radius: var(--hz-radius-panel); color: var(--hz-muted); background: var(--hz-panel); text-align: center; transition: border-color 120ms ease, background 120ms ease; }
+.horizon-key-drop { display: flex; min-height: 10rem; flex-direction: column; align-items: center; justify-content: center; gap: 0.6rem; border: 2px dashed var(--hz-divider); border-radius: var(--hz-radius-panel); color: var(--hz-muted); background: var(--hz-panel); text-align: center; transition: border-color var(--hz-motion) var(--hz-ease), background var(--hz-motion) var(--hz-ease); }
 .horizon-key-drop[data-active="true"] { border-color: var(--hz-focus); color: var(--hz-text); background: var(--hz-raised); }
 .horizon-key-drop-icon { width: 2.6rem; height: 2.6rem; }
 .horizon-key-drop p { margin: 0; font-size: 1rem; }

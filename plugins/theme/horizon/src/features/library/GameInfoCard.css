@@ -11,7 +11,7 @@
 .horizon-info-frame { position: relative; outline: none; min-height: 0; flex: 1; margin-top: 2.25rem; font-size: clamp(1rem, 1.7vw, 1.6rem); line-height: 1.5; }
 .horizon-info-probe { position: absolute; visibility: hidden; }
 .horizon-info-window { overflow: hidden; }
-.horizon-info-description { white-space: pre-line; overflow-wrap: anywhere; transition: transform var(--hz-motion); }
+.horizon-info-description { white-space: pre-line; overflow-wrap: anywhere; transition: transform var(--hz-motion) var(--hz-ease); }
 .horizon-info-description[data-empty] { color: var(--hz-muted); }
 .horizon-info-page { min-height: 1.5em; margin: 1rem 0 0; color: var(--hz-muted); text-align: center; }
 @media (max-width: 700px) {
