@@ -13,7 +13,7 @@
 .hz-toggle, .hz-checkbox { position: relative; justify-self: end; display: inline-flex; align-items: center; }
 .hz-toggle [data-part='control'] { display: block; width: 3rem; height: 1.6rem; padding: .15rem; border-radius: 1rem; background: var(--hz-track); }
 .hz-toggle [data-part='control'][data-state='checked'] { background: var(--hz-action); }
-.hz-toggle [data-part='thumb'] { display: block; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: #fff; transition: transform var(--hz-motion); }
+.hz-toggle [data-part='thumb'] { display: block; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: #fff; transition: transform var(--hz-motion) var(--hz-ease); }
 .hz-toggle [data-part='thumb'][data-state='checked'] { transform: translateX(1.4rem); }
 .hz-checkbox [data-part='control'] { display: flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border: 2px solid var(--hz-action); border-radius: var(--hz-radius); background: var(--hz-raised); color: var(--hz-action); }
 .hz-checkbox [data-part='indicator'], .hz-checkbox [data-part='indicator'] svg { display: block; width: 18px; height: 18px; }

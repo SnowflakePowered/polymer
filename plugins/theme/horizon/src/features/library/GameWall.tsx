@@ -41,6 +41,20 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void; onTop
     shell.setModel("selectedGame", id);
     requestAnimationFrame(() => elements.get(id)?.focus());
   };
+  const reveal = (id: string) => requestAnimationFrame(() => {
+    const element = elements.get(id);
+    if (!element) return;
+    const rect = element.getBoundingClientRect(), view = wall.getBoundingClientRect();
+    const above = rect.top - view.top - 16, below = rect.bottom - view.bottom + 80;
+    const offset = above < 0 ? above : below > 0 ? Math.min(below, above) : 0;
+    if (offset) wall.scrollTo({ top: wall.scrollTop + offset, behavior: "smooth" });
+  });
+  const bump = (id: string, direction: Direction) => {
+    const element = elements.get(id);
+    navigation.sounds.play("blocked");
+    element?.removeAttribute("data-bump");
+    requestAnimationFrame(() => { if (element && document.activeElement === element) element.setAttribute("data-bump", direction); });
+  };
   const launch = () => { const game = gameFor(selected()); if (game) shell.launchRecent(game); };
   const playerIndex = (sourceId: string) => {
     const assigned = window.Polymer.controllers.players.find((player) => player.controller?.id === sourceId);
@@ -88,7 +102,7 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void; onTop
         const index = entries.findIndex(([id]) => id === current);
         const page = Math.max(1, entries.filter(([, element]) => Math.abs(element.offsetTop - (elements.get(current)?.offsetTop ?? 0)) < wall.clientHeight).length);
         const next = entries[Math.max(0, Math.min(entries.length - 1, index + (action.type === "previous" ? -page : page)))]?.[0];
-        if (next) { if (sourceId) setControllerSelections(values => ({ ...values, [sourceId]: next })); else choose(next); elements.get(next)?.scrollIntoView?.({ block: "nearest" }); }
+        if (next) { if (sourceId) setControllerSelections(values => ({ ...values, [sourceId]: next })); else choose(next); reveal(next); }
         return true;
       }
       if (action.type === "move") {
@@ -96,11 +110,13 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void; onTop
         if (!next && action.direction === "up" && !sourceId && props.onTopEdge) { props.onTopEdge(); return true; }
         if (!next) {
           if (sourceId) setControllerSelections(({ [sourceId]: _, ...values }) => values);
-          return false;
+          if (sourceId || action.direction === "left") return false;
+          bump(current, action.direction as Direction);
+          return true;
         }
         if (sourceId) setControllerSelections(values => ({ ...values, [sourceId]: next }));
         else choose(next);
-        elements.get(next)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+        reveal(next);
         return true;
       }
       if (action.type === "activate" && action.origin === "keyboard" && (action.event as KeyboardEvent).key === " ") { shell.setModel("librarySearchOpen", true); return true; }
