@@ -5,6 +5,12 @@ class = "emulator"
 api = "^0.1"
 main = "duckstation.ts"
 
+[plugin.meta]
+name = "DuckStation"
+
+[plugin.credentials]
+uses = ["retroachievements"]
+
 [plugin.permissions.net]
 allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "jsr.io"]
 
@@ -26,5 +32,6 @@ definitions = [
     "config/actions.toml",
     "config/runtime.toml",
     "config/input.toml",
+    "config/achievements.toml",
     "config/sections/*.toml",
 ]
