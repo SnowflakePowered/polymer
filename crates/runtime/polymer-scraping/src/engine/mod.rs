@@ -122,6 +122,7 @@ impl ScrapingEngine {
             PluginRuntimeOptions {
                 max_concurrent_calls: 8,
                 jobs: Some(jobs.clone()),
+                library: None,
             },
         ));
         Self::with_runtime(catalog, jobs, runtime)

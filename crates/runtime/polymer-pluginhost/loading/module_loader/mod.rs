@@ -25,6 +25,8 @@ const JOBS_MODULE: &str = "polymer:jobs";
 const UNARCHIVE_MODULE: &str = "polymer:unarchive";
 const PLUGIN_MODULE: &str = "polymer:plugin";
 const IPC_MODULE: &str = "polymer:ipc";
+const LIBRARY_MODULE: &str = "polymer:library";
+const CONSOLESPEC_MODULE: &str = "polymer:consolespec";
 const JSR_ORIGIN: &str = "https://jsr.io";
 
 /// Module resolver and source transformer bound permanently to one package.
@@ -278,6 +280,8 @@ impl ModuleLoader for PluginModuleLoader {
                 | UNARCHIVE_MODULE
                 | PLUGIN_MODULE
                 | IPC_MODULE
+                | LIBRARY_MODULE
+                | CONSOLESPEC_MODULE
         ) {
             return ModuleSpecifier::parse(specifier).map_err(ModuleLoaderError::from_err);
         }
@@ -440,6 +444,20 @@ export const pid = {};",
             Ok(ModuleSource::new(
                 ModuleType::JavaScript,
                 ModuleSourceCode::String(include_str!("js/13_ipc.js").to_owned().into()),
+                module_specifier,
+                None,
+            ))
+        } else if module_specifier.as_str() == LIBRARY_MODULE {
+            Ok(ModuleSource::new(
+                ModuleType::JavaScript,
+                ModuleSourceCode::String(include_str!("js/14_library.js").to_owned().into()),
+                module_specifier,
+                None,
+            ))
+        } else if module_specifier.as_str() == CONSOLESPEC_MODULE {
+            Ok(ModuleSource::new(
+                ModuleType::JavaScript,
+                ModuleSourceCode::String(include_str!("js/15_consolespec.js").to_owned().into()),
                 module_specifier,
                 None,
             ))

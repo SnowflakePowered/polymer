@@ -79,6 +79,25 @@ impl Handler<LaunchablesFind> for LibraryReader {
     }
 }
 
+impl Handler<LaunchablesGet> for LibraryReader {
+    type Result = ResponseActFuture<Self, Result<Value, LibraryError>>;
+
+    fn handle(
+        &mut self,
+        LaunchablesGet { id }: LaunchablesGet,
+        _: &mut Context<Self>,
+    ) -> Self::Result {
+        let catalog = self.catalog.clone();
+        self.read(async move {
+            match catalog.launchable(Self::uuid(&id)?).await {
+                Ok(launchable) => Ok(Self::launchable_value(&launchable)),
+                Err(polymer_library::GameCatalogError::NotFound(_)) => Ok(Value::Null),
+                Err(error) => Err(error.to_string()),
+            }
+        })
+    }
+}
+
 impl Handler<GamesDelete> for LibraryBackend {
     type Result = AtomicResponse<Self, Result<(), LibraryError>>;
 

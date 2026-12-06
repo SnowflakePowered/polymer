@@ -52,6 +52,7 @@ struct RuntimeState {
     plugins: Mutex<HashMap<Box<str>, Arc<PluginLifecycle>>>,
     shutdown: AtomicBool,
     jobs: Option<Arc<polymer_library::jobs::JobStore>>,
+    library: crate::library::LibraryBinding,
     services: dashmap::DashMap<Box<str>, service_session::ServiceQueue>,
 }
 
@@ -239,6 +240,7 @@ impl PluginRuntime {
                     plugins: Mutex::new(HashMap::new()),
                     shutdown: AtomicBool::new(false),
                     jobs: options.jobs,
+                    library: crate::library::LibraryBinding(options.library),
                     services: dashmap::DashMap::new(),
                 }),
             },
@@ -348,7 +350,7 @@ impl PluginRuntimeHandle {
         storage: StorageFactories,
         quick_resume: Option<QuickResumeData>,
     ) -> Result<WorkerOptions, PluginInvocationError> {
-        WorkerOptions::for_plugin(
+        let mut options = WorkerOptions::for_plugin(
             plugin,
             self.directories(),
             storage,
@@ -356,7 +358,9 @@ impl PluginRuntimeHandle {
             &self.saved_config(plugin.id()).await,
             self.registry().jsr_overrides(),
         )
-        .map_err(PluginInvocationError::worker)
+        .map_err(PluginInvocationError::worker)?;
+        options.library = self.state.library.clone();
+        Ok(options)
     }
 
     /// The current value of each of a plugin's user-facing options.
