@@ -68,25 +68,25 @@ emit = { key = "CASSharpness" }
 [[sections.emucore-gs.options]]
 key = "crop_bottom"
 title = "Crop Bottom"
-type = "string"
+type = "int"
 emit = { key = "CropBottom" }
 
 [[sections.emucore-gs.options]]
 key = "crop_left"
 title = "Crop Left"
-type = "string"
+type = "int"
 emit = { key = "CropLeft" }
 
 [[sections.emucore-gs.options]]
 key = "crop_right"
 title = "Crop Right"
-type = "string"
+type = "int"
 emit = { key = "CropRight" }
 
 [[sections.emucore-gs.options]]
 key = "crop_top"
 title = "Crop Top"
-type = "string"
+type = "int"
 emit = { key = "CropTop" }
 
 [[sections.emucore-gs.options]]
@@ -674,7 +674,7 @@ emit = { key = "ScreenshotFormat" }
 [[sections.emucore-gs.options]]
 key = "screenshot_quality"
 title = "Screenshot Quality"
-type = "string"
+type = "int"
 emit = { key = "ScreenshotQuality" }
 
 [[sections.emucore-gs.options]]
@@ -992,5 +992,5 @@ emit = { key = "VsyncEnable", bool_style = "lower" }
 [[sections.emucore-gs.options]]
 key = "vsync_queue_size"
 title = "Vsync Queue Size"
-type = "string"
+type = "int"
 emit = { key = "VsyncQueueSize" }

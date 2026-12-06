@@ -26,19 +26,19 @@ emit = { key = "DriverName" }
 [[sections.spu2-output.options]]
 key = "fast_forward_volume"
 title = "Fast Forward Volume"
-type = "string"
+type = "int"
 emit = { key = "FastForwardVolume" }
 
 [[sections.spu2-output.options]]
 key = "output_muted"
 title = "Output Muted"
-type = "string"
-emit = { key = "OutputMuted" }
+type = "bool"
+emit = { key = "OutputMuted", bool_style = "lower" }
 
 [[sections.spu2-output.options]]
 key = "standard_volume"
 title = "Standard Volume"
-type = "string"
+type = "int"
 emit = { key = "StandardVolume" }
 
 [[sections.spu2-output.options]]

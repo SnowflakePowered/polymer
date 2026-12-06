@@ -128,43 +128,43 @@ emit = { key = "ManuallySetRealTimeClock", bool_style = "lower" }
 [[sections.emucore.options]]
 key = "pine_slot"
 title = "Pine Slot"
-type = "string"
+type = "int"
 emit = { key = "PINESlot" }
 
 [[sections.emucore.options]]
 key = "rtc_day"
 title = "Rtc Day"
-type = "string"
+type = "int"
 emit = { key = "RtcDay" }
 
 [[sections.emucore.options]]
 key = "rtc_hour"
 title = "Rtc Hour"
-type = "string"
+type = "int"
 emit = { key = "RtcHour" }
 
 [[sections.emucore.options]]
 key = "rtc_minute"
 title = "Rtc Minute"
-type = "string"
+type = "int"
 emit = { key = "RtcMinute" }
 
 [[sections.emucore.options]]
 key = "rtc_month"
 title = "Rtc Month"
-type = "string"
+type = "int"
 emit = { key = "RtcMonth" }
 
 [[sections.emucore.options]]
 key = "rtc_second"
 title = "Rtc Second"
-type = "string"
+type = "int"
 emit = { key = "RtcSecond" }
 
 [[sections.emucore.options]]
 key = "rtc_year"
 title = "Rtc Year"
-type = "string"
+type = "int"
 emit = { key = "RtcYear" }
 
 [[sections.emucore.options]]
