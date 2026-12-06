@@ -1,0 +1,31 @@
+[sections.retroachievements]
+title = "RetroAchievements Account"
+target = "settings.Cheevos"
+
+[[sections.retroachievements.options]]
+key = "username"
+title = "Username"
+type = "string"
+default = ""
+emit = { key = "Username" }
+
+[[sections.retroachievements.options]]
+key = "token"
+title = "Token"
+type = "string"
+default = ""
+emit = { key = "Token" }
+
+[[sections.retroachievements.options]]
+key = "login_timestamp"
+title = "Login Timestamp"
+type = "string"
+default = ""
+emit = { key = "LoginTimestamp" }
+
+[[sections.retroachievements.options]]
+key = "host"
+title = "Host"
+type = "string"
+default = ""
+emit = { key = "Host" }

@@ -1,3 +1,6 @@
+import { credentials } from "polymer:credentials";
+import { sha256 } from "jsr:@noble/hashes@^2.4.0/sha2.js";
+import { cbc } from "jsr:@noble/ciphers@^2.4.0/aes.js";
 import { caches, config } from "polymer:plugin";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
@@ -9,6 +12,8 @@ import type { ConfigurationResult, DiscChangeContext, EmulatorLaunchArgs, Packag
 import { HotkeyParser } from "pkg:hotkeys.ts";
 
 type Options = {
+        cheevos: { enabled: boolean, challenge_mode: boolean },
+        retroachievements: { username: string, token: string, login_timestamp: string, host: string },
         main: {
             settings_version: number,
             setup_wizard_incomplete: boolean,
@@ -72,6 +77,19 @@ export const onPluginLoad = () => runtime.ready();
 
 export const onUpdateContents = async () => runtime.update([await runtime.release("duckstation")]);
 
+const ACHIEVEMENTS_GROUP = {
+    key: "achievements",
+    title: "Achievements",
+    options: [{
+        key: "retroachievements",
+        title: "RetroAchievements",
+        description: "Earn achievements with your RetroAchievements account.",
+        type: "bool",
+        default: false,
+        credentials: ["retroachievements"],
+    }],
+} as const;
+
 export const onConfigure = (_pkg: Package, userConfiguration?: UserConfiguration): ConfigurationResult => ({
     schema: "duckstation/v1",
     groups: [{
@@ -91,7 +109,7 @@ export const onConfigure = (_pkg: Package, userConfiguration?: UserConfiguration
         key: "cpu",
         title: "CPU",
         options: [CPU_CLOCK_OPTION],
-    }],
+    }, ACHIEVEMENTS_GROUP],
     values: {
         graphics: {
             api: graphicsApi(userConfiguration)?.hook ?? null,
@@ -100,6 +118,7 @@ export const onConfigure = (_pkg: Package, userConfiguration?: UserConfiguration
             frameLimit: frameLimit(userConfiguration),
         },
         cpu: { clock: cpuClock(userConfiguration) },
+        achievements: { retroachievements: userConfiguration?.achievements?.retroachievements === true },
     },
 });
 
@@ -170,6 +189,16 @@ function internalResolution(configuration?: UserConfiguration): number {
     return typeof value === "number" && Number.isInteger(value) ? Math.min(MAX_RESOLUTION, Math.max(1, value)) : 1;
 }
 
+function encryptLoginToken(token: string, username: string): string {
+    let key = sha256(new TextEncoder().encode(username));
+    for (let round = 0; round < 100; round++) key = sha256(key);
+    const bytes = new TextEncoder().encode(token);
+    const padded = new Uint8Array(Math.ceil(bytes.length / 16) * 16);
+    padded.set(bytes);
+    const encrypted: Uint8Array = cbc(key.subarray(0, 16), key.subarray(16, 32), { disablePadding: true }).encrypt(padded);
+    return btoa(String.fromCharCode(...encrypted));
+}
+
 export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card1?: Storage, card2?: Storage }>>) => {
     const biosFiles = (await args.firmwareStore.list()).filter(entry => entry.platform === "SONY_PSX");
     if (biosFiles.length === 0) {
@@ -236,6 +265,15 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
     options.input_sources.sdl = true;
     options.gamelist.recursive_paths = path("/Game");
     options.autoupdater.check_at_startup = false;
+    const account = args.retroAchievements && await credentials.get("retroachievements");
+    options.cheevos.enabled = Boolean(account);
+    if (args.retroAchievements && account) {
+        options.cheevos.challenge_mode = account.options.hardcore === true;
+        options.retroachievements.username = account.username;
+        options.retroachievements.token = encryptLoginToken(account.secrets.token, account.username);
+        options.retroachievements.login_timestamp = String(Math.floor(Date.now() / 1000));
+        options.retroachievements.host = args.retroAchievements.host;
+    }
     const settings = args.configuration.render()["settings.ini"];
     if (!settings) throw new TypeError("DuckStation configuration did not render settings.ini");
     args.filesystem.mount("/DuckStation/settings.ini", settings, { mode: "rw" });
