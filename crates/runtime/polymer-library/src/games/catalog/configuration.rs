@@ -1,4 +1,5 @@
 use super::{GameCatalog, GameCatalogError, IdentifiedLaunchable, Launchable, LaunchableUri, Uuid};
+use crate::games::RetroAchievementsGame;
 
 impl GameCatalog {
     pub async fn launchables_for_binary(
@@ -46,7 +47,7 @@ impl GameCatalog {
     pub async fn launchable(&self, id: Uuid) -> Result<Launchable, GameCatalogError> {
         let connection = self.connection().await?;
         let mut rows = connection.query(
-            "SELECT l.binary_id, l.path, b.blake3, b.serial, b.title_id, b.parent_binary_id, b.platform, m.manifest_json, l.entrypoint, l.package, b.disc_number, b.requires_license FROM launchables l JOIN binaries b ON b.id = l.binary_id LEFT JOIN launchable_manifests m ON m.launchable_id = l.id WHERE l.id = ?1",
+            "SELECT l.binary_id, l.path, b.blake3, b.serial, b.title_id, b.parent_binary_id, b.platform, m.manifest_json, l.entrypoint, l.package, b.disc_number, b.requires_license, r.game_id, r.hash FROM launchables l JOIN binaries b ON b.id = l.binary_id LEFT JOIN launchable_manifests m ON m.launchable_id = l.id LEFT JOIN retroachievements r ON r.launchable_id = l.id WHERE l.id = ?1",
             [Self::id(id)],
         ).await?;
         let row = rows
@@ -71,6 +72,45 @@ impl GameCatalog {
                 parent_binary_id: Self::optional_uuid(row.get_value(5)?)?,
                 platform: row.get(6)?,
             },
+            retro_achievements: Self::retro_achievements(row.get_value(12)?, row.get_value(13)?)?,
         })
+    }
+
+    /// Records the RetroAchievements game and hash an emulator reported for a launchable.
+    pub async fn set_retro_achievements(
+        &self,
+        id: Uuid,
+        game: &RetroAchievementsGame,
+    ) -> Result<(), GameCatalogError> {
+        let game_id = i64::try_from(game.game_id)
+            .map_err(|_| GameCatalogError::InvalidData("game ID is out of range".to_owned()))?;
+        self.connection()
+            .await?
+            .execute(
+                "INSERT INTO retroachievements (launchable_id, game_id, hash) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (launchable_id) DO UPDATE SET game_id = excluded.game_id, hash = excluded.hash",
+                vec![Self::id(id), turso::Value::from(game_id), turso::Value::from(game.hash.clone())],
+            )
+            .await?;
+        Ok(())
+    }
+
+    pub(super) fn retro_achievements(
+        game_id: turso::Value,
+        hash: turso::Value,
+    ) -> Result<Option<RetroAchievementsGame>, GameCatalogError> {
+        match (game_id, hash) {
+            (turso::Value::Integer(game_id), turso::Value::Text(hash)) => {
+                Ok(Some(RetroAchievementsGame {
+                    game_id: u64::try_from(game_id).map_err(|_| {
+                        GameCatalogError::InvalidData(
+                            "invalid RetroAchievements game ID".to_owned(),
+                        )
+                    })?,
+                    hash,
+                }))
+            }
+            _ => Ok(None),
+        }
     }
 }

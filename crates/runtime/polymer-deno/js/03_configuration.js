@@ -157,6 +157,7 @@ export function createConfiguration(pluginApi) {
             })
           : null,
         quickResumeCache: plugin.quickResumeCache ?? null,
+        achievements: plugin.achievements ?? null,
       });
       return launch;
     },

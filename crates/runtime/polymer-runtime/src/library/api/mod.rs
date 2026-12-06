@@ -51,6 +51,10 @@ pub(crate) trait LibraryApi {
             "titleId": launchable.identified.title_id,
             "parentBinaryId": launchable.identified.parent_binary_id.map(|id| id.simple().to_string()),
             "platform": launchable.identified.platform,
+            "retroAchievements": launchable.retro_achievements.as_ref().map(|game| json!({
+                "gameId": game.game_id,
+                "hash": game.hash,
+            })),
             "preparation": launchable.identified.manifest.as_ref().map(|manifest| json!({
                 "state": if manifest.template.is_some() { "ready" } else if manifest.error.is_some() { "failed" } else { "pending" },
                 "error": manifest.error,

@@ -82,6 +82,7 @@ export function createEmulator() {
       canChangeDisc: options.canChangeDisc === true,
       saveStates: options.saveStates ?? null,
       quickResumeCache: options.quickResumeCache ?? null,
+      achievements: options.achievements ?? null,
     };
   }
 
@@ -205,6 +206,7 @@ export function createEmulator() {
       this.#currentDiscIndex = options.initialDiscIndex ?? 0;
       this.request = Object.freeze(options);
       this.quickResume = options.quickResume ?? null;
+      this.achievements = null;
       this.requested = Object.freeze([...options.surfaces]);
       this.surfaces = Object.freeze([]);
       this.audio = Object.freeze({ available: false, volume: 1, muted: false });
@@ -367,6 +369,8 @@ export function createEmulator() {
         });
       } else if (eventName === "discchange") {
         this.#currentDiscIndex = payload.index;
+      } else if (eventName === "achievementsessionchange") {
+        this.achievements = payload ? Object.freeze(payload) : null;
       } else if (eventName === "error") {
         const error = new Error(payload?.message || "Emulator launch failed");
         this.#error = error;
@@ -379,6 +383,7 @@ export function createEmulator() {
         }
         this.#state = "closed";
         this.saveStates?.__clear();
+        this.achievements = null;
         this.surfaces = Object.freeze([]);
         if (activeLaunch === this) publishActiveLaunch(null);
         this.#resolveClosed();

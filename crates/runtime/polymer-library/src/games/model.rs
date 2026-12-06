@@ -51,6 +51,14 @@ pub struct Launchable {
     pub id: Uuid,
     pub binary_id: Uuid,
     pub identified: IdentifiedLaunchable,
+    pub retro_achievements: Option<RetroAchievementsGame>,
+}
+
+/// The RetroAchievements game and hash the emulator reported for a launchable.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RetroAchievementsGame {
+    pub game_id: u64,
+    pub hash: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

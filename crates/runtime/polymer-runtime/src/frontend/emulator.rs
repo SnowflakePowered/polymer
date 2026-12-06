@@ -9,6 +9,7 @@ pub struct Launch {
     pub options: Value,
     pub prepared_filesystem: Option<polymer_vfs::PreparedFilesystemLaunch>,
     pub controller_session: Option<polymer_pluginhost::controller::ControllerSession>,
+    pub relay: Option<polymer_retroachievements::RelayLaunch>,
 }
 
 #[derive(actix::Message)]

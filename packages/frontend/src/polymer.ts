@@ -291,6 +291,8 @@ type LaunchFields = {
   saveStates?: Readonly<{ max: number; revision?: string }> | null;
   quickResume?: Readonly<{ screenshot: Blob | null }> | null;
   quickResumeCache?: Readonly<{ key: string; revision: string }> | null;
+  /** Handle from onLaunch when RetroAchievements is active for the launch. */
+  achievements?: string | null;
 };
 
 export type LaunchRequest = LaunchFields & RenderSelection<Omit<TrackedSurface, "attach">>;
@@ -309,6 +311,8 @@ export interface LaunchInstance extends EventTarget {
   /** Null when the emulator plugin does not support save states. */
   readonly saveStates: SaveStateStore | null;
   readonly quickResume: Readonly<{ screenshot: Blob | null }> | null;
+  /** Null until the emulator starts a RetroAchievements session, and for launches without RetroAchievements. */
+  readonly achievements: AchievementSession | null;
   readonly canChangeDisc: boolean;
   /** Last successfully selected disc; initialized before the emulator starts. */
   readonly currentDiscIndex: number;
@@ -324,6 +328,35 @@ export interface LaunchInstance extends EventTarget {
   setPauseState(pauseState: "pause" | "resume", timeoutMs?: number): Promise<void>;
   close(): void;
 }
+
+export type Achievement = Readonly<{
+  id: number;
+  title: string;
+  description: string;
+  points: number;
+  badgeUrl: string;
+  badgeLockedUrl: string;
+  unofficial: boolean;
+  unlocked: Readonly<{ at: string; hardcore: boolean }> | null;
+}>;
+
+export type AchievementSession = Readonly<{
+  game: Readonly<{ id: number; title: string; icon: string; hash: string }>;
+  hardcore: boolean;
+  achievements: readonly Achievement[];
+  /** Latest rich presence text the emulator reported. */
+  presence: string | null;
+  /** Account score after the latest unlock in this session. */
+  score: Readonly<{ hardcore: number; softcore: number }> | null;
+}>;
+
+export type AchievementUnlock = Readonly<{
+  achievement: Achievement;
+  hardcore: boolean;
+  /** True when rcheevos submitted a queued unlock after reconnecting. */
+  delayed: boolean;
+  remaining: number | null;
+}>;
 
 export interface EmulatorApi extends EventTarget {
   readonly activeLaunch: LaunchInstance | null;
@@ -671,6 +704,8 @@ export type LibraryLaunchableData = Readonly<{
   titleId: string | null;
   parentBinaryId: string | null;
   platform: string;
+  /** Null until the game has been launched once with RetroAchievements active. */
+  retroAchievements?: Readonly<{ gameId: number; hash: string }> | null;
 }>;
 
 export type LibraryLaunchable = Digestible & LibraryLaunchableData & Readonly<{ binary: Digestible }>;
