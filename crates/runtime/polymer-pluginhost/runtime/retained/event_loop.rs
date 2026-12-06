@@ -1,4 +1,4 @@
-use super::{ControllerActor, deadline::IsolateDeadline};
+use super::{RetainedIsolate, deadline::IsolateDeadline};
 use crate::runtime::js::ExtensionFunction;
 use actix::{ActorContext, ActorFuture, ActorFutureExt, AtomicResponse, Context, fut};
 use deno_core::{PollEventLoopOptions, v8};
@@ -12,7 +12,7 @@ use std::{
 
 /// Drives one callback while AtomicResponse holds the actor's mailbox.
 /// The promise future owns its V8 handles but never borrows the runtime.
-pub(super) struct DenoCall {
+pub(crate) struct DenoCall {
     promise: LocalBoxFuture<'static, Result<v8::Global<v8::Value>, Box<deno_core::error::JsError>>>,
     deadline: Option<IsolateDeadline>,
     timeout: Pin<Box<tokio::time::Sleep>>,
@@ -21,27 +21,27 @@ pub(super) struct DenoCall {
 
 impl DenoCall {
     /// Preserve callback errors and mailbox ordering when no JS return value is needed.
-    pub(super) fn completion(
+    pub(crate) fn completion<A: RetainedIsolate>(
         call: Result<Self, String>,
-    ) -> AtomicResponse<ControllerActor, Result<(), String>> {
+    ) -> AtomicResponse<A, Result<(), String>> {
         match call {
             Ok(call) => AtomicResponse::new(Box::pin(call.map(|result, _, _| result.map(|_| ())))),
             Err(error) => AtomicResponse::new(Box::pin(fut::ready(Err(error)))),
         }
     }
 
-    pub(super) fn start(
-        actor: &mut ControllerActor,
+    pub(crate) fn start<A: RetainedIsolate>(
+        actor: &mut A,
         method: &str,
         arguments: &[v8::Global<v8::Value>],
         timeout: Duration,
         callback: &str,
     ) -> Result<Self, String> {
-        if actor.control.is_cancelled() {
-            return Err("controller plugin session is closed".to_owned());
+        if actor.control().is_cancelled() {
+            return Err(A::CLOSED.to_owned());
         }
-        let runtime = actor.runtime.js_runtime_mut();
-        let function = ExtensionFunction::get(runtime, "__polymerEmulator", method)
+        let runtime = actor.runtime().js_runtime_mut();
+        let function = ExtensionFunction::get(runtime, A::NAMESPACE, method)
             .map_err(|e| e.to_string())?;
         // Calling JS can block before it returns a promise, so arm the watchdog first.
         let deadline = IsolateDeadline::start(runtime.v8_isolate().thread_safe_handle(), timeout)
@@ -56,16 +56,16 @@ impl DenoCall {
         })
     }
 
-    fn poll_promise(
+    fn poll_promise<A: RetainedIsolate>(
         &mut self,
-        actor: &mut ControllerActor,
+        actor: &mut A,
         cx: &mut task::Context<'_>,
     ) -> Poll<Result<v8::Global<v8::Value>, String>> {
         if let Poll::Ready(value) = self.promise.as_mut().poll(cx) {
             return Poll::Ready(value.map_err(|e| e.to_string()));
         }
         if let Poll::Ready(result) = actor
-            .runtime
+            .runtime()
             .js_runtime_mut()
             .poll_event_loop(cx, PollEventLoopOptions::default())
         {
@@ -84,26 +84,26 @@ impl DenoCall {
     }
 }
 
-impl ActorFuture<ControllerActor> for DenoCall {
+impl<A: RetainedIsolate> ActorFuture<A> for DenoCall {
     type Output = Result<v8::Global<v8::Value>, String>;
 
     fn poll(
         self: Pin<&mut Self>,
-        actor: &mut ControllerActor,
-        ctx: &mut Context<ControllerActor>,
+        actor: &mut A,
+        ctx: &mut Context<A>,
         cx: &mut task::Context<'_>,
     ) -> Poll<Self::Output> {
         let this = self.get_mut();
-        let result = if actor.control.is_cancelled() {
+        let result = if actor.control().is_cancelled() {
             ctx.stop();
-            Poll::Ready(Err("controller plugin session is closed".to_owned()))
+            Poll::Ready(Err(A::CLOSED.to_owned()))
         } else if this.timeout.as_mut().poll(cx).is_ready() {
             Poll::Ready(Err(this.timeout_error.clone()))
         } else {
             this.poll_promise(actor, cx)
         };
         // Cancellation may arrive while poll_event_loop is executing JavaScript.
-        if actor.control.is_cancelled() {
+        if actor.control().is_cancelled() {
             ctx.stop();
         }
         let Poll::Ready(result) = result else {
@@ -113,7 +113,7 @@ impl ActorFuture<ControllerActor> for DenoCall {
             .deadline
             .take()
             .expect("callback polled after completion")
-            .finish(actor.runtime.js_runtime_mut());
+            .finish(actor.runtime().js_runtime_mut());
         Poll::Ready(if expired {
             Err(this.timeout_error.clone())
         } else {
@@ -123,27 +123,27 @@ impl ActorFuture<ControllerActor> for DenoCall {
 }
 
 /// Poll timers, asynchronous ops, and inspector traffic between messages too.
-pub(super) struct IdleEventLoop;
+pub(crate) struct IdleEventLoop;
 
-impl ActorFuture<ControllerActor> for IdleEventLoop {
+impl<A: RetainedIsolate> ActorFuture<A> for IdleEventLoop {
     type Output = ();
 
     fn poll(
         self: Pin<&mut Self>,
-        actor: &mut ControllerActor,
-        ctx: &mut Context<ControllerActor>,
+        actor: &mut A,
+        ctx: &mut Context<A>,
         cx: &mut task::Context<'_>,
     ) -> Poll<()> {
-        if actor.control.is_cancelled() {
+        if actor.control().is_cancelled() {
             ctx.stop();
             return Poll::Ready(());
         }
         if let Poll::Ready(Err(error)) = actor
-            .runtime
+            .runtime()
             .js_runtime_mut()
             .poll_event_loop(cx, PollEventLoopOptions::default())
         {
-            tracing::error!(plugin = %actor.plugin.id(), "polymer: plugin event loop failed: {error}");
+            tracing::error!(plugin = %actor.plugin_id(), "polymer: plugin event loop failed: {error}");
             ctx.stop();
             return Poll::Ready(());
         }
