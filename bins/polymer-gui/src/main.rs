@@ -135,6 +135,7 @@ fn run(
         options.local_storage.clone(),
         options.library.clone(),
         options.jobs.clone(),
+        options.credentials.clone(),
         proxy.clone(),
     );
     tracing::debug!("polymer: shell renderers are ready");

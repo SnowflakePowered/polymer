@@ -24,6 +24,7 @@ const DOWNLOAD_MODULE: &str = "polymer:download";
 const JOBS_MODULE: &str = "polymer:jobs";
 const UNARCHIVE_MODULE: &str = "polymer:unarchive";
 const PLUGIN_MODULE: &str = "polymer:plugin";
+const CREDENTIALS_MODULE: &str = "polymer:credentials";
 const IPC_MODULE: &str = "polymer:ipc";
 const LIBRARY_MODULE: &str = "polymer:library";
 const CONSOLESPEC_MODULE: &str = "polymer:consolespec";
@@ -279,6 +280,7 @@ impl ModuleLoader for PluginModuleLoader {
                 | JOBS_MODULE
                 | UNARCHIVE_MODULE
                 | PLUGIN_MODULE
+                | CREDENTIALS_MODULE
                 | IPC_MODULE
                 | LIBRARY_MODULE
                 | CONSOLESPEC_MODULE
@@ -430,6 +432,13 @@ export const pid = {};",
             Ok(ModuleSource::new(
                 ModuleType::JavaScript,
                 ModuleSourceCode::String(include_str!("js/11_plugin.js").to_owned().into()),
+                module_specifier,
+                None,
+            ))
+        } else if module_specifier.as_str() == CREDENTIALS_MODULE {
+            Ok(ModuleSource::new(
+                ModuleType::JavaScript,
+                ModuleSourceCode::String(include_str!("js/12_credentials.js").to_owned().into()),
                 module_specifier,
                 None,
             ))

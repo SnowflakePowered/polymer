@@ -26,6 +26,16 @@ pub trait PluginInstance: Send + Sync + 'static {
     /// The parsed `plugin.toml`.
     fn manifest(&self) -> &serde_json::Value;
 
+    /// The credentials the plugin declares.
+    fn credentials(&self) -> &[polymer_pluginmanifest::CredentialDeclaration] {
+        &[]
+    }
+
+    /// The credential IDs the plugin reads through `polymer:credentials`.
+    fn credential_uses(&self) -> &[String] {
+        &[]
+    }
+
     /// Glob patterns of the local pipes the plugin may connect to through `polymer:ipc`.
     fn ipc_pipes(&self) -> &[String] {
         &[]

@@ -97,6 +97,9 @@ async fn successful_plugins_commit_repeated_values_and_publish_events() {
         jobs.clone(),
         registry,
         polymer_library::Directories::rooted(directory.path(), directory.path()),
+        std::sync::Arc::new(polymer_pluginhost::credentials::CredentialState::new(
+            directory.path().join("credentials"),
+        )),
     );
     let mut events = engine.subscribe();
     let mut changes = jobs.subscribe();
@@ -257,6 +260,9 @@ async fn child_packages_keep_their_own_identity_and_scrape_results() {
         store.clone(),
         registry,
         polymer_library::Directories::rooted(directory.path(), directory.path()),
+        std::sync::Arc::new(polymer_pluginhost::credentials::CredentialState::new(
+            directory.path().join("credentials"),
+        )),
     );
     engine.resume().await.unwrap();
     tokio::time::timeout(Duration::from_secs(10), async {
@@ -369,6 +375,9 @@ async fn overlapping_refreshes_share_one_job_that_parents_the_plugins_jobs() {
         jobs.clone(),
         registry,
         polymer_library::Directories::rooted(directory.path(), directory.path()),
+        std::sync::Arc::new(polymer_pluginhost::credentials::CredentialState::new(
+            directory.path().join("credentials"),
+        )),
     );
     let first = engine.refresh("contents").await.unwrap();
     let second = engine.refresh("contents").await.unwrap();
@@ -478,6 +487,9 @@ async fn scraping_refreshes_contents_a_plugin_reports_missing_before_its_first_s
         jobs.clone(),
         registry,
         polymer_library::Directories::rooted(directory.path(), directory.path()),
+        std::sync::Arc::new(polymer_pluginhost::credentials::CredentialState::new(
+            directory.path().join("credentials"),
+        )),
     );
     let job = engine
         .enqueue(launchable.binary_id, launchable.binary_id)

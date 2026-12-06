@@ -15,6 +15,7 @@ use std::{collections::BTreeSet, future::Future, rc::Rc, sync::Arc};
 const MAX_SCRAPE_RESULTS: usize = 4096;
 
 pub(super) struct WorkerOptions {
+    pub(super) credentials: crate::credentials::CredentialsBinding,
     pub(super) firmware: crate::firmware::FirmwareBinding,
     pub(super) keys: crate::keys::KeyBinding,
     loader: PluginModuleLoader,
@@ -36,6 +37,7 @@ impl WorkerOptions {
         quick_resume: Option<QuickResumeData>,
         saved: &serde_json::Map<String, Value>,
         jsr_overrides: Arc<dashmap::DashMap<String, std::path::PathBuf>>,
+        credentials: crate::credentials::CredentialsBinding,
     ) -> Result<Self, PackageError> {
         let mut filesystem =
             crate::filesystem::FilesystemOptions::new(plugin.module_loader().source().clone());
@@ -45,6 +47,7 @@ impl WorkerOptions {
         let cache = crate::cache::CacheOptions::for_plugin(directories, plugin);
         filesystem.caches = cache.filesystem_caches();
         Ok(Self {
+            credentials,
             firmware: crate::firmware::FirmwareBinding::new(directories.firmware()),
             keys: crate::keys::KeyBinding::new(directories.keys()),
             platform: crate::platform::PlatformBinding {
@@ -103,6 +106,7 @@ pub(super) fn create_worker_runtime(
     storage: Arc<crate::plugin_storage::PluginStorage>,
 ) -> Result<polymer_deno::Runtime, PluginInvocationError> {
     let WorkerOptions {
+        credentials,
         firmware,
         keys,
         loader,
@@ -126,6 +130,7 @@ pub(super) fn create_worker_runtime(
         main_module,
         module_loader: Rc::new(loader),
         extensions: vec![
+            crate::credentials::extension(credentials),
             crate::firmware::extension(firmware),
             crate::keys::extension(keys),
             crate::digest::extension(),

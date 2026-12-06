@@ -1,3 +1,4 @@
+pub mod credentials;
 pub mod digest;
 pub mod directories;
 pub mod firmware;

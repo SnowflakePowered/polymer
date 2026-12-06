@@ -115,6 +115,7 @@ impl ShellCoordinator {
             local_storage: _,
             library: _,
             jobs: _,
+            credentials: _,
         } = options;
 
         let compositor_proxy = proxy.clone();

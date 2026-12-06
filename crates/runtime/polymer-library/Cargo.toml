@@ -22,6 +22,7 @@ blake3 = { workspace = true, features = ["traits-preview"] }
 blurhash = "0.2.3"
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png"] }
 futures-util = "0.3.32"
+keyring = "4.2"
 language-tags = "0.3.2"
 mime = "0.3.17"
 object_store.workspace = true

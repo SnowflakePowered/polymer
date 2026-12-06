@@ -80,6 +80,14 @@ where
         self.manifest.document()
     }
 
+    fn credentials(&self) -> &[polymer_pluginmanifest::CredentialDeclaration] {
+        self.manifest.credentials()
+    }
+
+    fn credential_uses(&self) -> &[String] {
+        self.manifest.credential_uses()
+    }
+
     fn ipc_pipes(&self) -> &[String] {
         self.manifest.ipc_pipes()
     }

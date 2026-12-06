@@ -8,6 +8,7 @@ pub use service_session::{ServiceEvent, ServicePluginInstance};
 pub(crate) mod controller_session;
 mod retained;
 mod service_session;
+mod credentials;
 mod invocation;
 pub(crate) mod js;
 mod worker;
@@ -52,6 +53,7 @@ struct RuntimeState {
     plugins: Mutex<HashMap<Box<str>, Arc<PluginLifecycle>>>,
     shutdown: AtomicBool,
     jobs: Option<Arc<polymer_library::jobs::JobStore>>,
+    credentials: Arc<crate::credentials::CredentialState>,
     library: crate::library::LibraryBinding,
     services: dashmap::DashMap<Box<str>, service_session::ServiceQueue>,
 }
@@ -229,6 +231,11 @@ impl PluginRuntime {
             options.max_concurrent_calls > 0,
             "plugin runtime must allow at least one active call"
         );
+        let credentials = options.credentials.unwrap_or_else(|| {
+            Arc::new(crate::credentials::CredentialState::new(
+                directories.credentials(),
+            ))
+        });
         Self {
             handle: PluginRuntimeHandle {
                 state: Arc::new(RuntimeState {
@@ -240,6 +247,7 @@ impl PluginRuntime {
                     plugins: Mutex::new(HashMap::new()),
                     shutdown: AtomicBool::new(false),
                     jobs: options.jobs,
+                    credentials,
                     library: crate::library::LibraryBinding(options.library),
                     services: dashmap::DashMap::new(),
                 }),
@@ -357,6 +365,7 @@ impl PluginRuntimeHandle {
             quick_resume,
             &self.saved_config(plugin.id()).await,
             self.registry().jsr_overrides(),
+            self.credentials_binding(plugin).await,
         )
         .map_err(PluginInvocationError::worker)?;
         options.library = self.state.library.clone();

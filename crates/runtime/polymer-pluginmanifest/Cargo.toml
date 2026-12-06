@@ -18,7 +18,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 toml.workspace = true
 toml-spanner = { version = "1", features = ["derive"] }
-url = "2"
+url = { version = "2", features = ["serde"] }
 
 [lints]
 workspace = true

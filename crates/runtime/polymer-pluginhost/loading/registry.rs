@@ -271,10 +271,50 @@ impl PluginRegistry {
             .collect()
     }
 
+    /// The plugin declaring a credential, and its declaration.
+    pub fn credential(
+        &self,
+        id: &str,
+    ) -> Option<(
+        Arc<dyn PluginInstance>,
+        polymer_pluginmanifest::CredentialDeclaration,
+    )> {
+        self.plugins::<dyn PluginInstance>()
+            .into_iter()
+            .find_map(|plugin| {
+                let declaration = plugin
+                    .credentials()
+                    .iter()
+                    .find(|declaration| declaration.id == id)?
+                    .clone();
+                Some((plugin, declaration))
+            })
+    }
+
     fn register(&self, id: &str, registered: RegisteredPlugin) -> Result<(), PluginRegistryError> {
         let mut plugins = self.plugins.write().unwrap();
         if plugins.contains_key(id) {
             return Err(PluginRegistryError::DuplicatePlugin(id.to_owned()));
+        }
+        if let Some(incoming) = registered.get::<dyn PluginInstance>() {
+            for declaration in incoming.credentials() {
+                if let Some(existing) = plugins
+                    .values()
+                    .filter_map(RegisteredPlugin::get::<dyn PluginInstance>)
+                    .find(|plugin| {
+                        plugin
+                            .credentials()
+                            .iter()
+                            .any(|existing| existing.id == declaration.id)
+                    })
+                {
+                    return Err(PluginRegistryError::DuplicateCredential {
+                        credential: declaration.id.clone(),
+                        existing: existing.id().to_owned(),
+                        incoming: id.to_owned(),
+                    });
+                }
+            }
         }
         if let Some(provider) = registered.get::<dyn PlatformPluginInstance>() {
             for existing in plugins
@@ -320,6 +360,12 @@ pub enum PluginRegistryError {
     #[error("platform '{platform}' has duplicate providers '{existing}' and '{incoming}'")]
     DuplicatePlatform {
         platform: String,
+        existing: String,
+        incoming: String,
+    },
+    #[error("credential '{credential}' is declared by both '{existing}' and '{incoming}'")]
+    DuplicateCredential {
+        credential: String,
         existing: String,
         incoming: String,
     },

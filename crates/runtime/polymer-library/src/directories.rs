@@ -111,4 +111,8 @@ impl Directories {
     pub fn keys(&self) -> PathBuf {
         self.storage.join("keys")
     }
+
+    pub fn credentials(&self) -> PathBuf {
+        self.storage.join("credentials")
+    }
 }

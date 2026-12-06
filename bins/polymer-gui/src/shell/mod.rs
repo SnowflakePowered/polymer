@@ -205,6 +205,7 @@ impl ShellSessionFactory {
         local_storage: Option<polymer_deno::webstorage::LocalStorage>,
         library: Option<polymer_runtime::LibraryService>,
         jobs: Option<std::sync::Arc<polymer_library::jobs::JobStore>>,
+        credentials: std::sync::Arc<polymer_pluginhost::credentials::CredentialState>,
         event_proxy: EventLoopProxy<UserEvent>,
     ) -> Self {
         let document = ShellDocumentFactory::new(event_proxy.clone(), directories.clone());
@@ -213,6 +214,7 @@ impl ShellSessionFactory {
             directories,
             polymer_pluginhost::runtime::PluginRuntimeOptions {
                 jobs,
+                credentials: Some(credentials),
                 library: library.as_ref().map(polymer_runtime::LibraryService::client),
                 ..Default::default()
             },
