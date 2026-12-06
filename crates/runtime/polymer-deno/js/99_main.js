@@ -9,6 +9,7 @@ import { createControllers } from "./07_controllers.js";
 import { createLibrary } from "./09_library.js";
 import { createJobs } from "./10_jobs.js";
 import { createShaders } from "./11_shaders.js";
+import { createCredentials } from "./12_credentials.js";
 import { op_controller_api_snapshot, op_machine, op_polymer_next_notification } from "ext:core/ops";
 
 const scraping = createScraping();
@@ -22,6 +23,7 @@ const library = createLibrary();
 const consolestorage = createConsoleStorage(library);
 const jobs = createJobs();
 const shaders = createShaders();
+const credentials = createCredentials();
 
 const Polymer = Object.freeze({
   meta: { debug: false },
@@ -35,6 +37,7 @@ const Polymer = Object.freeze({
   library: library.Library,
   jobs: jobs.Jobs,
   shaders,
+  credentials: credentials.Credentials,
   machine: (id) => op_machine(String(id)),
 });
 
@@ -73,6 +76,9 @@ function dispatch(event) {
       break;
     case "librarySourcesChanged":
       library.sourcesChanged(event.detail);
+      break;
+    case "credentialsChanged":
+      credentials.changed();
       break;
     default:
       throw new TypeError(`Unknown Polymer event '${event?.type}'`);

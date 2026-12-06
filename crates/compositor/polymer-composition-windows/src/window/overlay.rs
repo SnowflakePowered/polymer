@@ -30,7 +30,11 @@ impl DerefMut for EguiOverlay {
     }
 }
 impl EguiOverlay {
-    pub(crate) fn new(window: &Window, recorder: RecorderHandle) -> Result<Self, Box<dyn Error>> {
+    pub(crate) fn new(
+        window: &Window,
+        recorder: RecorderHandle,
+        debug: bool,
+    ) -> Result<Self, Box<dyn Error>> {
         let size = window.inner_size();
         let render_window = SurfaceWindow::new(window, size.width.max(1), size.height.max(1));
         let compositor = D3d12Compositor::new_default_for_transparent_composition(&render_window)?;
@@ -50,6 +54,7 @@ impl EguiOverlay {
                 "d3d12",
                 performance_frequency().unwrap_or(1),
                 performance_counter,
+                debug,
             ),
         })
     }

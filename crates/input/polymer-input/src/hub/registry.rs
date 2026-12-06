@@ -164,7 +164,7 @@ impl HubInner {
             if let Some(pointer) = pointer {
                 published.pointer = pointer;
             }
-            (self.listeners(), index, sequence, published)
+            (self.state_listeners(), index, sequence, published)
         };
         for listener in event.0 {
             listener.on_input(InputEvent::State {

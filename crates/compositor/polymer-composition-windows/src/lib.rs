@@ -105,6 +105,18 @@ impl polymer_composition::Compositor for WindowsCompositor {
     fn set_overlay_note(&mut self, note: &str) {
         self.window.set_overlay_note(note)
     }
+    fn show_prompt(
+        &mut self,
+        prompt: polymer_composition::overlay::OverlayPrompt,
+    ) -> Result<(), Box<dyn Error>> {
+        self.window.show_prompt(prompt)
+    }
+    fn prompt_action(&mut self, action: polymer_composition::overlay::PromptAction) {
+        self.window.prompt_action(action)
+    }
+    fn prompt_open(&self) -> bool {
+        self.window.prompt_open()
+    }
     fn set_input_diagnostics(&mut self, diagnostics: InputDiagnostics) {
         self.window.set_input_diagnostics(diagnostics)
     }

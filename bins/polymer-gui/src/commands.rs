@@ -8,6 +8,10 @@ pub(crate) enum UserEvent {
     InspectorWindowRequested {
         address: std::net::SocketAddr,
     },
+    LoginWindowRequested(crate::login::LoginRequest),
+    Login(crate::login::LoginCommand),
+    Grant(crate::login::GrantRequest),
+    Prompt(polymer_composition::overlay::PromptAction),
     /// Interrupts native waiting so the main-thread Actix executor can run.
     WakeActors,
 }

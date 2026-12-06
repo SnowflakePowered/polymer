@@ -33,7 +33,9 @@ mod application;
 mod coordinator_commands;
 mod coordinator_game;
 mod coordinator_input;
+mod coordinator_login;
 mod coordinator_presentation;
+mod coordinator_prompt;
 mod held_input;
 
 pub(crate) use application::ShellApplication;
@@ -72,6 +74,8 @@ struct ShellCoordinator {
     input: InputRouter,
     held: InputHold,
     inspector: Option<InspectorWindow>,
+    logins: Vec<crate::login::LoginWindowHost>,
+    prompt_input: Option<polymer_input::ListenerHandle>,
     notifications: Option<PolymerNotificationSender>,
     theme: crate::theme::SelectedTheme,
     quitting: bool,
@@ -151,6 +155,8 @@ impl ShellCoordinator {
             input,
             held: InputHold::default(),
             inspector: None,
+            logins: Vec::new(),
+            prompt_input: None,
             notifications: None,
             theme,
             quitting: false,
@@ -208,6 +214,7 @@ impl ShellCoordinator {
         }
         self.game_host.clear_shaders();
         self.inspector = None;
+        self.logins.clear();
         let (source, error) = match self.theme.reload_document().await {
             Ok(source) => (Some(source), None),
             Err(error) => (None, Some(error.to_string())),

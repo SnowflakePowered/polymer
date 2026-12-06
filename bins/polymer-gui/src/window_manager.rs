@@ -129,6 +129,25 @@ impl ApplicationHandler<crate::app::UserEvent> for EventLoopApplication<'_> {
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: crate::app::UserEvent) {
+        if let crate::app::UserEvent::LoginWindowRequested(request) = event {
+            let attributes = Window::default_attributes()
+                .with_title("Sign in")
+                .with_inner_size(LogicalSize::new(520.0, 760.0))
+                .with_visible(false);
+            let attributes = self
+                .inner
+                .compositor_handle()
+                .map_or(attributes.clone(), |host| {
+                    host.borrow().owned_window_attributes(attributes)
+                });
+            match event_loop.create_window(attributes) {
+                Ok(window) => self.inner.accept_login_window(window, request),
+                Err(error) => {
+                    let _ = request.reply.send(Err(error.to_string()));
+                }
+            }
+            return;
+        }
         if let crate::app::UserEvent::InspectorWindowRequested { address } = event {
             if self.inner.inspector_window_id().is_some() {
                 return;
@@ -172,6 +191,9 @@ impl ApplicationHandler<crate::app::UserEvent> for EventLoopApplication<'_> {
     ) {
         if self.inner.inspector_window_id() == Some(window_id) {
             self.inner.handle_inspector_window_event(&event);
+            return;
+        }
+        if self.inner.handle_login_window_event(window_id, &event) {
             return;
         }
         let Some(manager_handle) = self.inner.compositor_handle() else {

@@ -99,6 +99,7 @@ pub(crate) struct HubInner {
     pub(crate) listeners: DashMap<ListenerId, Listener>,
     pub(crate) host_listeners: DashMap<ListenerId, HostListener>,
     pub(crate) feedback_priority: RwLock<Option<ListenerId>>,
+    pub(crate) exclusive: RwLock<Option<ListenerId>>,
     pub(crate) next_listener: AtomicU64,
     pub(crate) home_led: DashMap<DeviceId, u8>,
     pub(crate) calibration_sessions: DashMap<DeviceId, CalibrationSession>,
@@ -138,6 +139,7 @@ impl InputHub {
                 listeners: DashMap::new(),
                 host_listeners: DashMap::new(),
                 feedback_priority: RwLock::new(None),
+                exclusive: RwLock::new(None),
                 next_listener: AtomicU64::new(1),
                 home_led: DashMap::new(),
                 calibration_sessions: DashMap::new(),
@@ -373,6 +375,11 @@ impl InputHub {
         self.inner.decompose(composite)
     }
 
+    /// Sends controller state only to `listener` until cleared, as a modal prompt does.
+    pub fn set_exclusive_listener(&self, listener: Option<ListenerId>) {
+        *self.inner.exclusive.write() = listener;
+    }
+
     pub fn set_feedback_priority(&self, listener: Option<ListenerId>) {
         *self.inner.feedback_priority.write() = listener;
     }
@@ -528,6 +535,17 @@ impl HubInner {
         (0..self.policy.read().max_players)
             .map(PlayerIndex::new)
             .find(|index| !self.assignments.contains_key(index))
+    }
+
+    pub(crate) fn state_listeners(&self) -> Vec<Listener> {
+        match *self.exclusive.read() {
+            Some(id) => self
+                .listeners
+                .get(&id)
+                .map(|listener| vec![listener.clone()])
+                .unwrap_or_else(|| self.listeners()),
+            None => self.listeners(),
+        }
     }
 
     pub(crate) fn listeners(&self) -> Vec<Listener> {

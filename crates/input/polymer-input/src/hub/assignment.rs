@@ -338,9 +338,11 @@ impl HubInner {
                     });
                 }
             }
-            if let (Some(index), Some(sequence)) = (event.1, event.2)
-                && event.4
-            {
+        }
+        if let (Some(index), Some(sequence)) = (event.1, event.2)
+            && event.4
+        {
+            for listener in self.state_listeners() {
                 listener.on_input(InputEvent::State {
                     index,
                     sequence,
