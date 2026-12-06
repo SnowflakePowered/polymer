@@ -147,6 +147,7 @@ polymer-runtime = { path = "crates/runtime/polymer-runtime" }
 polymer-controllers = { path = "crates/runtime/polymer-controllers" }
 polymer-library = { path = "crates/runtime/polymer-library" }
 polymer-scraping = { path = "crates/runtime/polymer-scraping" }
+polymer-retroachievements = { path = "crates/runtime/polymer-retroachievements" }
 polymer-vfs = { path = "crates/filesystem/polymer-vfs" }
 polymer-vfs-winfsp = { path = "crates/filesystem/polymer-vfs-winfsp" }
 polymer-vfs-fskit = { path = "crates/filesystem/polymer-vfs-fskit" }

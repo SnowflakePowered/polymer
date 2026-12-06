@@ -1,0 +1,25 @@
+[plugin]
+id = "retroachievements"
+version = "0.0.1"
+class = "service"
+api = "^0.1"
+main = "retroachievements.ts"
+
+[plugin.meta]
+name = "RetroAchievements"
+
+[plugin.permissions.net]
+allowed-hosts = ["retroachievements.org"]
+
+[plugin.config.hardcore]
+display = "Hardcore mode"
+default = false
+
+[[credentials]]
+id = "retroachievements"
+display = "RetroAchievements"
+login = "https://retroachievements.org/login"
+origins = ["https://retroachievements.org"]
+fields = { username = "username", password = "password" }
+success = '^https://retroachievements\.org/(?!login)'
+stylesheet = "login/retroachievements.css"
