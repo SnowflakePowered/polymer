@@ -1,0 +1,33 @@
+[targets.secrets]
+output = { format = "ini", path = "inis/secrets.ini" }
+
+[targets.secrets.Achievements]
+
+[sections.retroachievements]
+title = "RetroAchievements Account"
+target = "ini.Achievements"
+
+[[sections.retroachievements.options]]
+key = "username"
+title = "Username"
+type = "string"
+default = ""
+emit = { key = "Username" }
+
+[[sections.retroachievements.options]]
+key = "host"
+title = "Host"
+type = "string"
+default = ""
+emit = { key = "Host" }
+
+[sections.retroachievements_secrets]
+title = "RetroAchievements Secrets"
+target = "secrets.Achievements"
+
+[[sections.retroachievements_secrets.options]]
+key = "token"
+title = "Token"
+type = "string"
+default = ""
+emit = { key = "Token" }

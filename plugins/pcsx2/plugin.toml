@@ -5,6 +5,12 @@ class = "emulator"
 api = "^0.1"
 main = "pcsx2.ts"
 
+[plugin.meta]
+name = "PCSX2"
+
+[plugin.credentials]
+uses = ["retroachievements"]
+
 [plugin.permissions.net]
 allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "jsr.io"]
 
@@ -30,5 +36,6 @@ definitions = [
     "config/actions.toml",
     "config/input.toml",
     "config/runtime.toml",
+    "config/achievements.toml",
     "config/sections/*.toml",
 ]
