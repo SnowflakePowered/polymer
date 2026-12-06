@@ -48,6 +48,7 @@ export function AppSidebar() {
         <SidebarButton icon="saves" iconSize={42} label="Saves" active={location.pathname === "/saves"} onClick={() => navigate("/saves")} />
         <SidebarButton icon="storage" iconSize={42} label="System Storage" active={location.pathname === "/storage"} onClick={() => navigate("/storage")} />
         <SidebarButton icon="gamepad" iconSize={42} label="Controllers" active={location.pathname === "/controllers"} onClick={() => navigate("/controllers")} />
+        <SidebarButton icon="user" iconSize={42} label="Accounts" active={location.pathname === "/accounts"} onClick={() => navigate("/accounts")} />
         <SidebarButton icon="settings" iconSize={44} label="Settings" active={location.pathname === "/settings"} onClick={() => navigate("/settings")} />
       </nav>
     </div>

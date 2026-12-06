@@ -15,6 +15,7 @@ import { ControllerOrderModal } from "../pages/controllers/ControllerOrderModal"
 import { ShaderModal } from "../pages/game/ShaderModal";
 import { SaveStatesModal } from "../pages/game/SaveStatesModal";
 import { JobsPage } from "../pages/jobs/JobsPage";
+import { AccountsPage } from "../pages/accounts/AccountsPage";
 import { active, useJobs } from "../pages/jobs/jobs";
 import { ShellProvider, useShell } from "./shell";
 
@@ -48,6 +49,7 @@ function Frame(props: ParentProps) {
       { icon: "storage", label: "System Storage", active: at("/storage"), run: () => shell.navigate("/storage") },
     ]} footer={[
       { icon: "download", label: "Updates", active: at("/downloads"), badge: jobs().some(active), run: () => shell.navigate("/downloads") },
+      { icon: "user", label: "Accounts", active: at("/accounts"), run: () => shell.navigate("/accounts") },
       { icon: "settings", label: "Settings", active: at("/settings"), run: () => shell.navigate("/settings") },
     ]} /></Show>
     <div class="mc-main">
@@ -79,6 +81,7 @@ export function MicaApp() {
     <Route path="/storage" component={StoragePage} />
     <Route path="/saves" component={SavesPage} />
     <Route path="/downloads" component={JobsPage} />
+    <Route path="/accounts" component={AccountsPage} />
     <Route path="/game" component={GamePage} />
   </MemoryRouter>;
 }

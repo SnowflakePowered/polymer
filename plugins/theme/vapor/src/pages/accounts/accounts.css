@@ -1,0 +1,3 @@
+.vp-accounts { background: var(--vp-content); }
+.vp-accounts-body { display: flex; flex-direction: column; width: 100%; max-width: 1180px; margin: 0 auto; padding: 64px var(--vp-gutter) 62px; }
+.vp-accounts-title { margin-bottom: 10px; font-size: 22px; line-height: 28px; font-weight: 700; color: var(--vp-white); }

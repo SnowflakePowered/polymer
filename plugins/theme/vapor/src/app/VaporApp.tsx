@@ -15,6 +15,7 @@ import { ControllerOrderModal } from "../pages/controllers/ControllerOrderModal"
 import { ShaderModal } from "../pages/game/ShaderModal";
 import { SaveStatesModal } from "../pages/game/SaveStatesModal";
 import { JobsPage } from "../pages/jobs/JobsPage";
+import { AccountsPage } from "../pages/accounts/AccountsPage";
 import { active, useJobs } from "../pages/jobs/jobs";
 import { ShellProvider, useShell } from "./shell";
 
@@ -73,6 +74,7 @@ export function VaporApp() {
     <Route path="/storage" component={StoragePage} />
     <Route path="/saves" component={SavesPage} />
     <Route path="/downloads" component={JobsPage} />
+    <Route path="/accounts" component={AccountsPage} />
     <Route path="/game" component={GamePage} />
   </MemoryRouter>;
 }
