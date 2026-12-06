@@ -41,8 +41,9 @@ impl PreparedAchievementsStore {
 }
 
 impl PreparedAchievements {
-    /// Registers an `onLaunch` with the relay when RetroAchievements is active for the launch,
-    /// and passes the relay address, or null, to the plugin.
+    /// Registers an `onLaunch` with the relay when the game's configuration turned
+    /// RetroAchievements on and it is active for the launch, and passes the relay address, or
+    /// null, to the plugin.
     pub(super) async fn prepare(
         plugins: &PluginRuntimeHandle,
         plugin_id: &str,
@@ -55,7 +56,15 @@ impl PreparedAchievements {
             return None;
         }
         let argument = arguments.first_mut()?.as_object_mut()?;
-        let options = plugins.launch_credential(plugin_id, CREDENTIAL).await;
+        let enabled = argument
+            .get("credentials")
+            .and_then(Value::as_array)
+            .is_some_and(|credentials| credentials.iter().any(|id| id == CREDENTIAL));
+        let options = if enabled {
+            plugins.launch_credential(plugin_id, CREDENTIAL).await
+        } else {
+            None
+        };
         let prepared = match options {
             Some(options) => match Relay::shared() {
                 Ok(relay) => {

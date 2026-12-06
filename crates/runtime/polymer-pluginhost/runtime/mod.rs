@@ -598,11 +598,12 @@ impl PluginRuntimeHandle {
         let Some(value) = result else {
             return Ok(None);
         };
-        plugin
+        let mut layout = plugin
             .configuration_definition()
             .expand_layout(value)
-            .map(Some)
-            .map_err(PluginInvocationError::worker)
+            .map_err(PluginInvocationError::worker)?;
+        self.settle_credentials(plugin.as_ref(), &mut layout).await?;
+        Ok(Some(layout))
     }
 
     /// Invokes a callable export using JSON-compatible structured data.

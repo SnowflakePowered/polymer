@@ -12,6 +12,8 @@ export type ConfigurationLayoutOption = Readonly<{
   min?: number;
   max?: number;
   choices?: readonly ConfigurationChoice[];
+  /** Credentials the plugin uses that this bool option turns on for the game. Turning it on asks the user for access to each, and turns it back off if they deny any. */
+  credentials?: readonly string[];
 }>;
 
 export type ConfigurationGroup<Option = ConfigurationLayoutOption> = Readonly<{

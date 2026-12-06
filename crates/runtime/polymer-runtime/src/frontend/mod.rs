@@ -947,6 +947,10 @@ impl PolymerHost for FrontendServices {
                     .collect(),
             );
             prepared["arguments"]["initialDiscIndex"] = initial_index.into();
+            prepared["arguments"]["credentials"] = configuration
+                .get("credentials")
+                .cloned()
+                .unwrap_or_else(|| serde_json::json!([]));
             Ok(prepared)
         })
     }

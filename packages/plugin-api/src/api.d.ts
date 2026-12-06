@@ -336,7 +336,9 @@ export type EmulatorLaunchArgs<Options = unknown, Storages = Readonly<Record<str
         storage: Storages,
         userConfiguration?: UserConfiguration,
         saveStates: SaveStates,
-        /** The relay address to give the emulator as its RetroAchievements server, or null when RetroAchievements is not active for the launch. */
+        /** The credentials the game's configuration turned on. */
+        credentials: readonly string[],
+        /** The relay address to give the emulator as its RetroAchievements server, or null when the game's configuration did not turn RetroAchievements on or it is not active for the launch. */
         retroAchievements: Readonly<{ host: string }> | null,
     }>;
 
