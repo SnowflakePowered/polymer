@@ -18,6 +18,7 @@ polymer-consolestorage = { path = "../crates/filesystem/polymer-consolestorage" 
 polymer-pluginhost = { path = "../crates/runtime/polymer-pluginhost" }
 polymer-pluginmanifest.workspace = true
 polymer-scraping.workspace = true
+polymer-retroachievements.workspace = true
 polymer-vfs.workspace = true
 semver = "1"
 serde_json.workspace = true

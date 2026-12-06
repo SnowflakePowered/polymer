@@ -11332,6 +11332,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "polymer-retroachievements"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "dashmap",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "jiff",
+ "parking_lot",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "polymer-runtime"
 version = "0.1.0"
 dependencies = [
@@ -11431,6 +11451,7 @@ dependencies = [
  "polymer-platform-windows",
  "polymer-pluginhost",
  "polymer-pluginmanifest",
+ "polymer-retroachievements",
  "polymer-scraping",
  "polymer-vfs",
  "polymer-vfs-winfsp",
