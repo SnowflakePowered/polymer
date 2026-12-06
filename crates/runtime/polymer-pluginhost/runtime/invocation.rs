@@ -18,6 +18,8 @@ pub struct PluginRuntimeOptions {
     pub max_concurrent_calls: usize,
     /// Where jobs started by plugins are reported.
     pub jobs: Option<Arc<polymer_library::jobs::JobStore>>,
+    /// The game library plugins read through `polymer:library`.
+    pub library: Option<polymer_deno::polymer::Library>,
 }
 
 impl Default for PluginRuntimeOptions {
@@ -25,6 +27,7 @@ impl Default for PluginRuntimeOptions {
         Self {
             max_concurrent_calls: 2,
             jobs: None,
+            library: None,
         }
     }
 }

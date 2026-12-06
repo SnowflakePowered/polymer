@@ -213,6 +213,7 @@ impl ShellSessionFactory {
             directories,
             polymer_pluginhost::runtime::PluginRuntimeOptions {
                 jobs,
+                library: library.as_ref().map(polymer_runtime::LibraryService::client),
                 ..Default::default()
             },
         );
