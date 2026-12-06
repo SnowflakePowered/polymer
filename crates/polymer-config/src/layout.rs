@@ -48,6 +48,7 @@ impl LayoutOption {
         "min",
         "max",
         "choices",
+        "credentials",
     ];
 
     fn parse(option: &Value) -> Result<Self, ConfigurationLayoutError> {
@@ -70,6 +71,19 @@ impl LayoutOption {
             )));
         }
         let kind = ConfigurationDefinition::required_text(option, "type")?;
+        if let Some(credentials) = option.get("credentials")
+            && (kind != "bool"
+                || !credentials.as_array().is_some_and(|credentials| {
+                    !credentials.is_empty()
+                        && credentials.iter().all(|credential| {
+                            credential.as_str().is_some_and(|id| !id.trim().is_empty())
+                        })
+                }))
+        {
+            return Err(ConfigurationLayoutError::invalid(format!(
+                "option '{key}' has invalid credentials"
+            )));
+        }
         let default = option.get("default").ok_or_else(|| {
             ConfigurationLayoutError::invalid(format!("option '{key}' has no default"))
         })?;

@@ -72,6 +72,86 @@ impl PluginRuntimeHandle {
         }
     }
 
+    /// Asks the user for access to every credential of each configuration option that names
+    /// some and is on, even if they denied it before, and turns the option off when they deny
+    /// any. Lists the credentials left on in the layout's `credentials`.
+    pub(super) async fn settle_credentials(
+        &self,
+        plugin: &dyn PluginInstance,
+        layout: &mut Value,
+    ) -> Result<(), PluginInvocationError> {
+        let requested = layout["groups"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|group| {
+                let options = group["options"].as_array().into_iter().flatten();
+                options.filter_map(|option| {
+                    let credentials = option["credentials"].as_array()?;
+                    Some((
+                        group["key"].as_str()?.to_owned(),
+                        option["key"].as_str()?.to_owned(),
+                        credentials
+                            .iter()
+                            .filter_map(|id| id.as_str().map(str::to_owned))
+                            .collect::<Vec<_>>(),
+                    ))
+                })
+            })
+            .collect::<Vec<_>>();
+        let mut enabled = Vec::<String>::new();
+        for (group, key, credentials) in requested {
+            if let Some(credential) = credentials
+                .iter()
+                .find(|credential| !plugin.credential_uses().contains(credential))
+            {
+                return Err(PluginInvocationError::new(
+                    "TypeError",
+                    "UNDECLARED_CREDENTIAL",
+                    format!(
+                        "option '{group}.{key}' names credential '{credential}', which the plugin does not use"
+                    ),
+                ));
+            }
+            if layout["values"][&group][&key] != Value::Bool(true) {
+                continue;
+            }
+            if !self.grant_all(plugin, &credentials).await? {
+                layout["values"][&group][&key] = Value::Bool(false);
+                continue;
+            }
+            for credential in credentials {
+                if !enabled.contains(&credential) {
+                    enabled.push(credential);
+                }
+            }
+        }
+        layout["credentials"] = Value::from(enabled);
+        Ok(())
+    }
+
+    /// Asks for each credential in turn, stopping at the first the user denies.
+    async fn grant_all(
+        &self,
+        plugin: &dyn PluginInstance,
+        credentials: &[String],
+    ) -> Result<bool, PluginInvocationError> {
+        let binding = self.credentials_binding(plugin).await;
+        for credential in credentials {
+            let (_, declaration) = self.declaring_plugin(credential)?;
+            if !self
+                .state
+                .credentials
+                .granted(&binding, credential, &declaration.display, true)
+                .await
+                .map_err(PluginInvocationError::worker)?
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     /// Every declared credential and its current status. Never includes secrets.
     pub fn credentials(&self) -> Vec<CredentialSummary> {
         self.registry()

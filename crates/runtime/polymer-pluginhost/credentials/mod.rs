@@ -109,16 +109,21 @@ impl CredentialState {
     }
 
     /// Whether the user lets the binding's plugin read `credential`, asking when they have not
-    /// answered.
-    async fn granted(
+    /// answered, or when `ask_denied` and they denied it before.
+    pub(crate) async fn granted(
         &self,
         binding: &CredentialsBinding,
         credential: &str,
         display: &str,
+        ask_denied: bool,
     ) -> Result<bool, CredentialError> {
         let _prompting = self.prompting.lock().await;
         let store = self.store().await?;
-        if let Some(granted) = store.grant(&binding.plugin, credential).await? {
+        if let Some(granted) = store
+            .grant(&binding.plugin, credential)
+            .await?
+            .filter(|granted| *granted || !ask_denied)
+        {
             return Ok(granted);
         }
         let Some(prompt) = self.prompt.get() else {
@@ -172,7 +177,7 @@ impl CredentialsBinding {
         let Some(StoredCredentials { username, secrets }) = store.secrets(id).await? else {
             return Ok(None);
         };
-        if !readable.own && !self.state.granted(self, id, &readable.display).await? {
+        if !readable.own && !self.state.granted(self, id, &readable.display, false).await? {
             return Ok(None);
         }
         Ok(Some(serde_json::json!({
