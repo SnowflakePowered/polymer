@@ -5,6 +5,12 @@ class = "emulator"
 api = "^0.1"
 main = "ppsspp.ts"
 
+[plugin.meta]
+name = "PPSSPP"
+
+[plugin.credentials]
+uses = ["retroachievements"]
+
 [plugin.permissions.net]
 allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "jsr.io"]
 

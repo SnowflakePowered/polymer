@@ -9,6 +9,7 @@ output = { format = "ini", path = "ppsspp.ini" }
 [targets.settings.Graphics]
 [targets.settings.Control]
 [targets.settings.CPU]
+[targets.settings.Achievements]
 
 [sections.general]
 title = "General"
@@ -143,3 +144,35 @@ title = "AllowHIDInput"
 type = "bool"
 default = false
 emit = { key = "AllowHIDInput", bool_style = "ppsspp" }
+
+[sections.achievements]
+title = "Achievements"
+target = "settings.Achievements"
+
+[[sections.achievements.options]]
+key = "AchievementsEnable"
+title = "AchievementsEnable"
+type = "bool"
+default = false
+emit = { key = "AchievementsEnable", bool_style = "ppsspp" }
+
+[[sections.achievements.options]]
+key = "AchievementsChallengeMode"
+title = "AchievementsChallengeMode"
+type = "bool"
+default = false
+emit = { key = "AchievementsChallengeMode", bool_style = "ppsspp" }
+
+[[sections.achievements.options]]
+key = "AchievementsUserName"
+title = "AchievementsUserName"
+type = "string"
+default = ""
+emit = { key = "AchievementsUserName" }
+
+[[sections.achievements.options]]
+key = "AchievementsHost"
+title = "AchievementsHost"
+type = "string"
+default = ""
+emit = { key = "AchievementsHost" }
