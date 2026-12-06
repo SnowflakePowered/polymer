@@ -1,4 +1,5 @@
-use super::{ControllerActor, event_loop::DenoCall};
+use super::ControllerActor;
+use crate::runtime::retained::DenoCall;
 use crate::{controller::*, runtime::js::ExtensionFunction};
 use actix::{ActorFutureExt, AtomicResponse, Context, Handler, fut};
 use deno_core::{serde_v8, v8};
@@ -59,7 +60,7 @@ impl Handler<DiscChange> for ControllerActor {
                 )
             });
         match call {
-            Ok(call) => AtomicResponse::new(Box::pin(call.map(move |result, actor, _| {
+            Ok(call) => AtomicResponse::new(Box::pin(call.map(move |result, actor: &mut ControllerActor, _| {
                 result?;
                 // Commit only after the host accepts completion. A timed-out JS promise
                 // may finish later, but must not change the disc used by onQuit.
@@ -93,7 +94,7 @@ impl Handler<SaveCheckpoint> for ControllerActor {
                 )
             });
         match call {
-            Ok(call) => AtomicResponse::new(Box::pin(call.map(|result, actor, _| {
+            Ok(call) => AtomicResponse::new(Box::pin(call.map(|result, actor: &mut ControllerActor, _| {
                 let value = result?;
                 deno_core::scope!(scope, actor.runtime.js_runtime_mut());
                 let value = v8::Local::new(scope, value);
@@ -137,7 +138,7 @@ impl Handler<Quit> for ControllerActor {
     type Result = AtomicResponse<Self, Result<Option<Vec<u8>>, String>>;
     fn handle(&mut self, message: Quit, _: &mut Context<Self>) -> Self::Result {
         match DenoCall::start(self, "quit", &[], message.timeout, "onQuit") {
-            Ok(call) => AtomicResponse::new(Box::pin(call.map(|result, actor, _| {
+            Ok(call) => AtomicResponse::new(Box::pin(call.map(|result, actor: &mut ControllerActor, _| {
                 let value = result?;
                 deno_core::scope!(scope, actor.runtime.js_runtime_mut());
                 let value = v8::Local::new(scope, value);
@@ -162,7 +163,7 @@ impl Handler<ControllerChanged> for ControllerActor {
         };
         let call = self.prepare_change(&message.0);
         match call {
-            Ok(call) => AtomicResponse::new(Box::pin(call.map(move |result, actor, _| {
+            Ok(call) => AtomicResponse::new(Box::pin(call.map(move |result, actor: &mut ControllerActor, _| {
                 let result = result.and_then(|value| {
                     deno_core::scope!(scope, actor.runtime.js_runtime_mut());
                     let value = v8::Local::new(scope, value);

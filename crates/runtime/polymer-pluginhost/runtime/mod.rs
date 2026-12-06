@@ -4,6 +4,7 @@ mod platform;
 pub use events::{EventEmitter, PluginEvent};
 pub use platform::UpdateTarget;
 pub(crate) mod controller_session;
+mod retained;
 mod invocation;
 pub(crate) mod js;
 mod worker;

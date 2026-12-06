@@ -1,7 +1,6 @@
 mod callbacks;
-mod deadline;
-mod event_loop;
 
+use super::retained::{IdleEventLoop, RetainedIsolate};
 use super::worker::{WorkerOptions, create_worker_runtime};
 use super::{InvocationControl, PluginInvocationError, PluginLifecycle};
 use crate::{
@@ -140,11 +139,28 @@ impl Actor for ControllerActor {
     type Context = Context<Self>;
 
     fn started(&mut self, ctx: &mut Self::Context) {
-        ctx.spawn(event_loop::IdleEventLoop);
+        ctx.spawn(IdleEventLoop);
     }
 
     fn stopped(&mut self, _: &mut Self::Context) {
         System::current().stop();
+    }
+}
+
+impl RetainedIsolate for ControllerActor {
+    const NAMESPACE: &'static str = "__polymerEmulator";
+    const CLOSED: &'static str = "controller plugin session is closed";
+
+    fn runtime(&mut self) -> &mut polymer_deno::Runtime {
+        &mut self.runtime
+    }
+
+    fn control(&self) -> &InvocationControl {
+        &self.control
+    }
+
+    fn plugin_id(&self) -> &str {
+        self.plugin.id()
     }
 }
 

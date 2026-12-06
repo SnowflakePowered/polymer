@@ -1,4 +1,4 @@
-use super::PluginInvocationError;
+use crate::runtime::PluginInvocationError;
 use std::{
     sync::{
         Arc,
