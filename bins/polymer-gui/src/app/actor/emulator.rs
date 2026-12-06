@@ -20,6 +20,7 @@ impl Handler<Launch> for GuiActor {
                         message.options,
                         message.prepared_filesystem,
                         message.controller_session,
+                        message.relay,
                         surface_groups,
                     )
                 })

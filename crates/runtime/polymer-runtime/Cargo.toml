@@ -30,6 +30,7 @@ polymer-controllers.workspace = true
 polymer-input-bluetooth = { path = "../../input/polymer-input-bluetooth" }
 polymer-library.workspace = true
 polymer-scraping.workspace = true
+polymer-retroachievements.workspace = true
 polymer-ipc = { workspace = true, features = ["input-host"] }
 polymer-platform.workspace = true
 polymer-pluginhost = { path = "../polymer-pluginhost" }

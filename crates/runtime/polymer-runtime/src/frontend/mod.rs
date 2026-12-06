@@ -3,6 +3,7 @@
 //! Domain policy lives here. The shell supplies only thread-affine platform
 //! mechanics such as presentation, input routing, and window attachment.
 
+mod achievements;
 mod commands;
 pub mod credentials;
 pub mod emulator;
@@ -222,6 +223,7 @@ pub struct FrontendServices {
     job_service: Result<crate::JobService, String>,
     prepared_filesystems: PreparedFilesystemStore,
     controller_sessions: ControllerSessionStore,
+    achievements: achievements::PreparedAchievementsStore,
     /// The launchable of each launch, for the events published to service plugins.
     launches: dashmap::DashMap<u32, Option<String>>,
     input_sources: InputHub,
@@ -665,6 +667,7 @@ impl FrontendServices {
             job_service,
             prepared_filesystems: PreparedFilesystemStore::default(),
             controller_sessions: ControllerSessionStore::default(),
+            achievements: achievements::PreparedAchievementsStore::default(),
             launches: dashmap::DashMap::new(),
             input_sources,
             controller_api,
@@ -1060,6 +1063,7 @@ impl PolymerHost for FrontendServices {
         let catalog = self.library.as_ref().map(LibraryService::catalog);
         let prepared_filesystems = self.prepared_filesystems.clone();
         let controller_sessions = self.controller_sessions.clone();
+        let achievements = self.achievements.clone();
         let notifications = self.notifications.clone();
         Box::pin(async move {
             if matches!(path.as_slice(), [name] if name == "onLaunch")
@@ -1077,8 +1081,21 @@ impl PolymerHost for FrontendServices {
                     }
                 };
             }
-            let (quick_resume, quick_resume_cache) =
-                quickresume::QuickResume::prepare(&handle, &plugin, &path, &mut arguments).await;
+            let prepared_achievements = achievements::PreparedAchievements::prepare(
+                &handle,
+                &plugin,
+                &path,
+                &mut arguments,
+            )
+            .await;
+            let hardcore = prepared_achievements
+                .as_ref()
+                .is_some_and(achievements::PreparedAchievements::hardcore);
+            let (quick_resume, quick_resume_cache) = if hardcore {
+                (None, None)
+            } else {
+                quickresume::QuickResume::prepare(&handle, &plugin, &path, &mut arguments).await
+            };
             let checkpoints = crate::CheckpointSession::default();
             let storage = match crate::launch_storage(
                 storage,
@@ -1129,6 +1146,17 @@ impl PolymerHost for FrontendServices {
                     {
                         object.insert("quickResumeCache".to_owned(), cache);
                     }
+                    if let Some(prepared) = prepared_achievements
+                        && let Some(object) = result.value.as_object_mut()
+                    {
+                        if hardcore {
+                            object.insert("saveStates".to_owned(), Value::Null);
+                        }
+                        object.insert(
+                            "achievements".to_owned(),
+                            Value::String(achievements.insert(prepared)),
+                        );
+                    }
                     serde_json::json!({ "ok": true, "value": result.value })
                 }
                 Err(error) => serde_json::json!({ "ok": false, "error": error }),
@@ -1174,6 +1202,21 @@ impl PolymerHost for FrontendServices {
             token.0,
             options["launchable"].as_str().map(str::to_owned),
         );
+        let relay = options
+            .get("achievements")
+            .and_then(Value::as_str)
+            .and_then(|handle| self.achievements.take(handle))
+            .map(|prepared| {
+                let launchable = options["launchable"]
+                    .as_str()
+                    .and_then(|id| uuid::Uuid::parse_str(id).ok());
+                prepared.forward(
+                    token,
+                    launchable,
+                    self.library.as_ref().map(LibraryService::catalog),
+                    self.notifications.clone(),
+                )
+            });
         let prepared = match options.get("preparedFilesystem").and_then(Value::as_str) {
             Some(handle) => match self.prepared_filesystems.take(handle) {
                 Some(filesystem) => Some(filesystem),
@@ -1209,6 +1252,7 @@ impl PolymerHost for FrontendServices {
                 options,
                 prepared_filesystem: prepared,
                 controller_session,
+                relay,
             },
             "emulator host is unavailable",
         )

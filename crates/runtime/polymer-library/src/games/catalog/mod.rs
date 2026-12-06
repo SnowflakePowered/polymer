@@ -189,9 +189,10 @@ impl GameCatalog {
                        launchable.id, binary.id, launchable.path, binary.blake3,
                        binary.serial, binary.title_id, binary.parent_binary_id, manifest.manifest_json,
                        launchable.entrypoint, launchable.package, COALESCE(titles.title, ''),
-                       binary.disc_number, binary.requires_license
+                       binary.disc_number, binary.requires_license, achievements.game_id, achievements.hash
                 FROM launchables AS launchable
                 LEFT JOIN launchable_manifests AS manifest ON manifest.launchable_id = launchable.id
+                LEFT JOIN retroachievements AS achievements ON achievements.launchable_id = launchable.id
                 JOIN binaries AS binary ON binary.id = launchable.binary_id
                 JOIN binaries AS root ON root.id = COALESCE(binary.parent_binary_id, binary.id)
                 LEFT JOIN game_titles AS titles ON titles.root_binary_id = root.id
@@ -245,6 +246,10 @@ impl GameCatalog {
                     parent_binary_id: Self::optional_uuid(row.get_value(8)?)?,
                     platform: root_platform,
                 },
+                retro_achievements: Self::retro_achievements(
+                    row.get_value(15)?,
+                    row.get_value(16)?,
+                )?,
             });
         }
         drop(rows);
@@ -453,6 +458,7 @@ impl GameCatalog {
                 id,
                 binary_id,
                 identified: input,
+                retro_achievements: None,
             },
             !binary_existed,
         ))

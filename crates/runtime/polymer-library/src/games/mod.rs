@@ -16,4 +16,5 @@ pub use discs::{DiscSets, Serial};
 pub use model::{
     Game, GamePage, GameQuery, GameSort, IdentifiedLaunchable, Launchable, MediaData,
     MediaResource, Metadata, MetadataData, MetadataInput, MetadataInputData, MetadataValue,
+    RetroAchievementsGame,
 };

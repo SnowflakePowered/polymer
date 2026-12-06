@@ -109,6 +109,7 @@ impl ShellCoordinator {
         let Some(finished) = self.game_host.finish_active_game() else {
             return;
         };
+        self.relay = None;
         for connection in finished.connections {
             self.cancel_pointer_connection(connection);
             self.compositor.borrow_mut().remove_target(connection);

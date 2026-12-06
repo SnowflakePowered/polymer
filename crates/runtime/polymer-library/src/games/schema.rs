@@ -97,6 +97,11 @@ CREATE TABLE IF NOT EXISTS game_titles (
     sort_title TEXT NOT NULL,
     added_key BLOB NOT NULL
 ) STRICT;
+CREATE TABLE IF NOT EXISTS retroachievements (
+    launchable_id BLOB PRIMARY KEY NOT NULL REFERENCES launchables(id) ON DELETE CASCADE,
+    game_id INTEGER NOT NULL CHECK (game_id > 0),
+    hash TEXT NOT NULL CHECK (length(hash) > 0)
+) STRICT;
 CREATE TABLE IF NOT EXISTS game_title_changes (
     root_binary_id BLOB PRIMARY KEY NOT NULL
 ) STRICT;

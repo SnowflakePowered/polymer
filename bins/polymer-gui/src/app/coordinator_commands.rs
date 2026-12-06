@@ -16,6 +16,7 @@ impl ShellCoordinator {
         options: serde_json::Value,
         prepared_filesystem: Option<polymer_vfs::PreparedFilesystemLaunch>,
         controller_session: Option<polymer_pluginhost::controller::ControllerSession>,
+        relay: Option<polymer_retroachievements::RelayLaunch>,
         surface_groups: Result<LaunchSurfaceGroups, u32>,
     ) -> Result<(), String> {
         let options = serde_json::from_value::<AttachedLaunchPlan>(options)
@@ -24,15 +25,17 @@ impl ShellCoordinator {
                 options.validate()?;
                 Ok(options)
             });
-        options.and_then(|options| {
-            self.launch_game(
-                token,
-                options,
-                prepared_filesystem,
-                controller_session,
-                surface_groups,
-            )
-        })
+        options
+            .and_then(|options| {
+                self.launch_game(
+                    token,
+                    options,
+                    prepared_filesystem,
+                    controller_session,
+                    surface_groups,
+                )
+            })
+            .inspect(|()| self.relay = relay)
     }
 
     pub(super) fn finish_quit(

@@ -17,7 +17,7 @@ pub use games::{
     GameSort, IdentifiedLaunchable, ImportOrigin, InstalledArtifact, InstalledLocation, Launchable,
     LaunchableUri, LibrarySource, MediaData, MediaPreview, MediaResource, Metadata, MetadataData,
     MetadataInput, MetadataInputData, MetadataValue, MountedTitle, MountedTitleRow, PackageFile,
-    PackageManifest, ResolvedLaunchable,
+    PackageManifest, ResolvedLaunchable, RetroAchievementsGame,
 };
 pub use inputstore::{
     InputGameKey, InputGameOverride, InputIdentityScope, InputMappingMode, InputMappingProfile,

@@ -336,6 +336,8 @@ export type EmulatorLaunchArgs<Options = unknown, Storages = Readonly<Record<str
         storage: Storages,
         userConfiguration?: UserConfiguration,
         saveStates: SaveStates,
+        /** The relay address to give the emulator as its RetroAchievements server, or null when RetroAchievements is not active for the launch. */
+        retroAchievements: Readonly<{ host: string }> | null,
     }>;
 
 export type DepotType = "system" | "app" | "appcontent" | "appupdate";
