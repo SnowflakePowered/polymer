@@ -1,3 +1,4 @@
+import { credentials } from "polymer:credentials";
 import { caches, config } from "polymer:plugin";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
@@ -8,7 +9,10 @@ import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
 import discScript from "pkg:disc.lua";
 import type { ConfigurationResult, DiscChangeContext, EmulatorLaunchArgs, Package, Storage, GraphicsHook, UserConfiguration } from "polymer:api";
 
-type Options = { runtime: { resolution: number, renderer: string, sh4_clock: number, vsync: boolean } };
+type Options = {
+    runtime: { resolution: number, renderer: string, sh4_clock: number, vsync: boolean },
+    achievements: { enabled: boolean, hardcore: boolean, username: string, token: string, host: string },
+};
 
 const DISC_REQUEST = "/Flycast/polymer-disc.txt";
 let discPaths: string[] = [];
@@ -27,6 +31,19 @@ const runtime = new EmulatorUpdates({
 export const onPluginLoad = () => runtime.ready();
 
 export const onUpdateContents = async () => runtime.update([await runtime.release("flycast")]);
+
+const ACHIEVEMENTS_GROUP = {
+    key: "achievements",
+    title: "Achievements",
+    options: [{
+        key: "retroachievements",
+        title: "RetroAchievements",
+        description: "Earn achievements with your RetroAchievements account.",
+        type: "bool",
+        default: false,
+        credentials: ["retroachievements"],
+    }],
+} as const;
 
 export const onConfigure = (_pkg: Package, userConfiguration?: UserConfiguration): ConfigurationResult => ({
     schema: "flycast/v1",
@@ -53,7 +70,7 @@ export const onConfigure = (_pkg: Package, userConfiguration?: UserConfiguration
         key: "cpu",
         title: "CPU",
         options: [CPU_CLOCK_OPTION],
-    }],
+    }, ACHIEVEMENTS_GROUP],
     values: {
         graphics: {
             api: graphicsApi(userConfiguration)?.hook ?? null,
@@ -61,6 +78,7 @@ export const onConfigure = (_pkg: Package, userConfiguration?: UserConfiguration
             vsync: userConfiguration?.graphics?.vsync !== false,
         },
         cpu: { clock: cpuClock(userConfiguration) },
+        achievements: { retroachievements: userConfiguration?.achievements?.retroachievements === true },
     },
 });
 
@@ -134,6 +152,15 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ vmu?
     args.configuration.options().runtime.renderer = graphicsApi(args.userConfiguration).value;
     args.configuration.options().runtime.sh4_clock = Math.round(2 * cpuClock(args.userConfiguration));
     args.configuration.options().runtime.vsync = args.userConfiguration?.graphics?.vsync !== false;
+    const account = args.retroAchievements && await credentials.get("retroachievements");
+    const achievements = args.configuration.options().achievements;
+    achievements.enabled = Boolean(account);
+    if (args.retroAchievements && account) {
+        achievements.hardcore = account.options.hardcore === true;
+        achievements.username = account.username;
+        achievements.token = account.secrets.token;
+        achievements.host = args.retroAchievements.host;
+    }
     for (const [name, bytes] of Object.entries(args.configuration.render())) {
         args.filesystem.mount(`/Flycast/${name}`, bytes, { mode: "rw" });
     }
