@@ -11059,6 +11059,7 @@ dependencies = [
  "deno_core",
  "deno_error",
  "futures-util",
+ "glob",
  "gumshoe",
  "md-5 0.11.0",
  "parking_lot",

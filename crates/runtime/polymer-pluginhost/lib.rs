@@ -19,6 +19,7 @@ pub mod filesystem;
 mod firmware;
 mod handle;
 mod host;
+mod ipc;
 mod keys;
 pub mod loading;
 pub mod platform;

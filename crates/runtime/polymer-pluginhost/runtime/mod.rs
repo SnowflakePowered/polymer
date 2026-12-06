@@ -3,8 +3,11 @@ pub(crate) mod jobs;
 mod platform;
 pub use events::{EventEmitter, PluginEvent};
 pub use platform::UpdateTarget;
+pub use polymer_pluginmanifest::ServiceEventName;
+pub use service_session::{ServiceEvent, ServicePluginInstance};
 pub(crate) mod controller_session;
 mod retained;
+mod service_session;
 mod invocation;
 pub(crate) mod js;
 mod worker;
@@ -49,6 +52,7 @@ struct RuntimeState {
     plugins: Mutex<HashMap<Box<str>, Arc<PluginLifecycle>>>,
     shutdown: AtomicBool,
     jobs: Option<Arc<polymer_library::jobs::JobStore>>,
+    services: dashmap::DashMap<Box<str>, service_session::ServiceQueue>,
 }
 
 struct PluginLifecycle {
@@ -235,6 +239,7 @@ impl PluginRuntime {
                     plugins: Mutex::new(HashMap::new()),
                     shutdown: AtomicBool::new(false),
                     jobs: options.jobs,
+                    services: dashmap::DashMap::new(),
                 }),
             },
         }
@@ -249,6 +254,7 @@ impl Drop for PluginRuntime {
     fn drop(&mut self) {
         self.handle.state.shutdown.store(true, Ordering::Release);
         self.handle.cancel_all();
+        self.handle.state.services.clear();
         self.handle.state.permits.close();
     }
 }
@@ -387,6 +393,7 @@ impl PluginRuntimeHandle {
             )
             .await
             .map_err(PluginInvocationError::worker)?;
+        self.stop_service(plugin_id);
         Ok(())
     }
 

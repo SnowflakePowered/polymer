@@ -22,7 +22,7 @@ polymer-vfs.workspace = true
 semver = "1"
 serde_json.workspace = true
 tempfile.workspace = true
-tokio = { version = "1.53.0", features = ["macros", "rt", "time"] }
+tokio = { version = "1.53.0", features = ["macros", "rt", "time", "net", "io-util"] }
 
 [target.'cfg(windows)'.dependencies]
 polymer-platform-windows = { path = "../crates/runtime/polymer-platform-windows" }

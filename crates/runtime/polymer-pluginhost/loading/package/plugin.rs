@@ -79,4 +79,8 @@ where
     fn manifest(&self) -> &serde_json::Value {
         self.manifest.document()
     }
+
+    fn ipc_pipes(&self) -> &[String] {
+        self.manifest.ipc_pipes()
+    }
 }

@@ -2,6 +2,7 @@ mod emulator;
 mod platform;
 mod plugin;
 mod scraper;
+mod service;
 mod theme;
 
 pub(crate) use emulator::EmulatorPlugin;
@@ -11,4 +12,5 @@ pub use polymer_pluginmanifest::{
     ScrapeRequirement, ThemeDebug,
 };
 pub(crate) use scraper::ScraperPlugin;
+pub(crate) use service::ServicePlugin;
 pub(crate) use theme::ThemePlugin;

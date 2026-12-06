@@ -190,6 +190,8 @@ pub trait PolymerHost: Send + Sync {
     fn controller_device_command(&self, _command: Value) -> Result<Value, String> {
         Err("controller devices are unavailable".to_owned())
     }
+    /// Sees each notification as the frontend realm takes it.
+    fn observe_notification(&self, _notification: &PolymerNotification) {}
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
@@ -253,7 +255,12 @@ async fn op_polymer_next_notification(state: Rc<RefCell<OpState>>) -> Option<Pol
         .borrow()
         .borrow::<Rc<PolymerNotificationInbox>>()
         .clone();
-    poll_fn(|context| inbox.borrow_mut().poll_recv(context)).await
+    let notification = poll_fn(|context| inbox.borrow_mut().poll_recv(context)).await;
+    if let Some(notification) = &notification {
+        let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
+        host.observe_notification(notification);
+    }
+    notification
 }
 
 #[op2]
