@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 240"><title>Famicom controller II</title>
+  <rect x="10" y="22" width="480" height="196" rx="15" fill="#91162b" stroke="#520016" stroke-width="4"/>
+  <path d="M31,37.5 H78 Q83,37.5 83,42.5 V57.5 Q83,62.5 88,62.5 H154.5 Q159.5,62.5 159.5,57.5 V42.5 Q159.5,37.5 164.5,37.5 H195 Q202,37.5 202,44.5 V98.5 Q202,105.5 209,105.5 H469 Q476,105.5 476,112.5 V196.5 Q476,203.5 469,203.5 H31 Q24,203.5 24,196.5 V44.5 Q24,37.5 31,37.5 Z" fill="#e1cca1"/>
+  <path d="M24,171.2 H476 M24,179.6 H476" stroke="#18150c" stroke-width="2.4"/>
+  <rect x="30" y="47.5" width="37" height="38" rx="1.5" fill="#262420"/>
+  <rect x="41.1" y="56.5" width="4.8" height="20" fill="#e8d2a4"/>
+  <rect x="51.1" y="56.5" width="4.8" height="20" fill="#e8d2a4"/>
+  <rect x="37.5" y="55.0" width="22" height="2.6" fill="#e8d2a4"/>
+  <rect x="37.5" y="75.4" width="22" height="2.6" fill="#e8d2a4"/>
+  <path d="M79.5,96.8 Q79.5,91.8 84.5,91.8 L116.5,91.8 Q121.5,91.8 121.5,96.8 L121.5,121.8 L146.5,121.8 Q151.5,121.8 151.5,126.8 L151.5,158.8 Q151.5,163.8 146.5,163.8 L121.5,163.8 L121.5,188.8 Q121.5,193.8 116.5,193.8 L84.5,193.8 Q79.5,193.8 79.5,188.8 L79.5,163.8 L54.5,163.8 Q49.5,163.8 49.5,158.8 L49.5,126.8 Q49.5,121.8 54.5,121.8 L79.5,121.8 Z" fill="#93162c"/>
+  <path d="M83,98.3 Q83,95.3 86,95.3 L115,95.3 Q118,95.3 118,98.3 L118,125.3 L145,125.3 Q148,125.3 148,128.3 L148,157.3 Q148,160.3 145,160.3 L118,160.3 L118,187.3 Q118,190.3 115,190.3 L86,190.3 Q83,190.3 83,187.3 L83,160.3 L56,160.3 Q53,160.3 53,157.3 L53,128.3 Q53,125.3 56,125.3 L83,125.3 Z" fill="#000000"/>
+  <g fill="#2c2c2c"><path d="M100.5,105.8 L110.5,117.8 L105,117.8 L105,124.8 L96,124.8 L96,117.8 L90.5,117.8 Z"/><path d="M100.5,179.8 L90.5,167.8 L96,167.8 L96,160.8 L105,160.8 L105,167.8 L110.5,167.8 Z"/><path d="M63.5,142.8 L75.5,132.8 L75.5,138.3 L82.5,138.3 L82.5,147.3 L75.5,147.3 L75.5,152.8 Z"/><path d="M137.5,142.8 L125.5,152.8 L125.5,147.3 L118.5,147.3 L118.5,138.3 L125.5,138.3 L125.5,132.8 Z"/><circle cx="100.5" cy="142.8" r="10"/></g>
+  <rect x="89.5" y="49.5" width="63.5" height="9.5" fill="#2a2c2b"/>
+  <rect x="125" y="49.5" width="28" height="9.5" fill="#000000"/>
+  <path d="M85,77.6 L150,72.3 V82.9 Z" fill="#000000"/>
+  <text x="170" y="80.6" font-family="Helvetica, Arial, sans-serif" font-weight="700" text-anchor="middle" font-size="8" fill="#2b241a" letter-spacing="-0.2">VOLUME</text>
+  <rect x="203.5" y="46.5" width="100" height="57.5" rx="5" fill="#840017"/>
+  <g fill="#560015"><circle cx="211.8" cy="55.4" r="3.2"/><circle cx="232.3" cy="55.4" r="3.2"/><circle cx="252.8" cy="55.4" r="3.2"/><circle cx="273.3" cy="55.4" r="3.2"/><circle cx="293.8" cy="55.4" r="3.2"/><circle cx="222.05" cy="65.65" r="3.2"/><circle cx="242.55" cy="65.65" r="3.2"/><circle cx="263.05" cy="65.65" r="3.2"/><circle cx="283.55" cy="65.65" r="3.2"/><circle cx="211.8" cy="75.9" r="3.2"/><circle cx="232.3" cy="75.9" r="3.2"/><circle cx="252.8" cy="75.9" r="3.2"/><circle cx="273.3" cy="75.9" r="3.2"/><circle cx="293.8" cy="75.9" r="3.2"/><circle cx="222.05" cy="86.15" r="3.2"/><circle cx="242.55" cy="86.15" r="3.2"/><circle cx="263.05" cy="86.15" r="3.2"/><circle cx="283.55" cy="86.15" r="3.2"/><circle cx="211.8" cy="96.4" r="3.2"/><circle cx="232.3" cy="96.4" r="3.2"/><circle cx="252.8" cy="96.4" r="3.2"/><circle cx="273.3" cy="96.4" r="3.2"/><circle cx="293.8" cy="96.4" r="3.2"/></g>
+  <path d="M238.5,125.5 A14,13 0 0 1 266.5,125.5" fill="none" stroke="#2b241a" stroke-width="1.6"/>
+  <path d="M242.5,125.5 A10,9 0 0 1 262.5,125.5 Z" fill="#2b241a"/>
+  <text x="252.5" y="137.5" font-family="Helvetica, Arial, sans-serif" font-weight="700" text-anchor="middle" font-size="8" fill="#2b241a">MIC.</text>
+  <rect x="343" y="115.5" width="33" height="16" rx="8.0" fill="#262628"/>
+  <circle cx="359.5" cy="167.5" r="24.75" fill="#000000" stroke="#93162c" stroke-width="3.5"/>
+  <rect x="409" y="115.5" width="33" height="16" rx="8.0" fill="#262628"/>
+  <circle cx="425.5" cy="167.5" r="24.75" fill="#000000" stroke="#93162c" stroke-width="3.5"/>
+  <g fill="#e8d2a4" font-family="Helvetica, Arial, sans-serif" font-weight="700" text-anchor="middle" font-size="12"><text x="359.5" y="127.8">B</text><text x="425.5" y="127.8">A</text></g>
+</svg>

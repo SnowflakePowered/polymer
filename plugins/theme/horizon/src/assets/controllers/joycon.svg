@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 460"><title>Nintendo Switch Joy-Con</title>
+  <path d="M140,40 H180 A10,10 0 0 1 190,50 V410 A10,10 0 0 1 180,420 H140 A100,100 0 0 1 40,320 V140 A100,100 0 0 1 140,40 Z" fill="#f0cbec"/>
+  <path d="M140,40 H180 A10,10 0 0 1 190,50 V410 A10,10 0 0 1 180,420 H140 A100,100 0 0 1 40,320 V140 A100,100 0 0 1 140,40 Z" fill="none" stroke="#d6a9cf" stroke-width="4"/>
+  <path d="M260,40 H220 A10,10 0 0 0 210,50 V410 A10,10 0 0 0 220,420 H260 A100,100 0 0 0 360,320 V140 A100,100 0 0 0 260,40 Z" fill="#bcffc9"/>
+  <path d="M260,40 H220 A10,10 0 0 0 210,50 V410 A10,10 0 0 0 220,420 H260 A100,100 0 0 0 360,320 V140 A100,100 0 0 0 260,40 Z" fill="none" stroke="#93dda3" stroke-width="4"/>
+  <path d="M156,74 H172" stroke="#3a323a" stroke-width="5" stroke-linecap="round"/>
+  <path d="M244,74 H228 M236,66 V82" stroke="#2e352f" stroke-width="5" stroke-linecap="round" fill="none"/>
+  <circle cx="115" cy="145" r="34" fill="#3a323a"/>
+  <circle cx="285" cy="255" r="34" fill="#2e352f"/>
+  <circle cx="115" cy="225" r="15" fill="#3a323a"/>
+  <circle cx="145" cy="255" r="15" fill="#3a323a"/>
+  <circle cx="115" cy="285" r="15" fill="#3a323a"/>
+  <circle cx="85" cy="255" r="15" fill="#3a323a"/>
+  <circle cx="285" cy="115" r="15" fill="#2e352f"/>
+  <circle cx="315" cy="145" r="15" fill="#2e352f"/>
+  <circle cx="285" cy="175" r="15" fill="#2e352f"/>
+  <circle cx="255" cy="145" r="15" fill="#2e352f"/>
+  <rect x="105" y="320" width="20" height="20" rx="4" fill="#3a323a"/>
+</svg>

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 280"><title>Wii U GamePad</title>
+  <rect x="15" y="20" width="470" height="240" rx="72" fill="#f4f5f7" stroke="#b8bcc4" stroke-width="4"/>
+  <rect x="185" y="32" width="130" height="16" rx="8" fill="#3a3d44"/>
+  <circle cx="250" cy="40" r="4.5" fill="#1f2125" stroke="#6b6f78" stroke-width="1.5"/>
+  <circle cx="248.7" cy="38.7" r="1.1" fill="#8d929b"/>
+  <rect x="119" y="58" width="262" height="152" rx="7" fill="#e6e8ec" stroke="#c3c7ce" stroke-width="1.5"/>
+  <rect x="126" y="65" width="248" height="138" rx="2" fill="#33363c"/>
+  <circle cx="62" cy="76" r="25" fill="#dfe1e5"/>
+  <circle cx="62" cy="76" r="21" fill="#eceef1" stroke="#c3c7ce" stroke-width="1.5"/>
+  <circle cx="62" cy="76" r="14.5" fill="#e4e6ea" stroke="#c3c7ce" stroke-width="1.5"/>
+  <circle cx="438" cy="76" r="25" fill="#dfe1e5"/>
+  <circle cx="438" cy="76" r="21" fill="#eceef1" stroke="#c3c7ce" stroke-width="1.5"/>
+  <circle cx="438" cy="76" r="14.5" fill="#e4e6ea" stroke="#c3c7ce" stroke-width="1.5"/>
+  <path d="M74.5,106 H85.5 Q90,106 90,110.5 V120 H99.5 Q104,120 104,124.5 V135.5 Q104,140 99.5,140 H90 V149.5 Q90,154 85.5,154 H74.5 Q70,154 70,149.5 V140 H60.5 Q56,140 56,135.5 V124.5 Q56,120 60.5,120 H70 V110.5 Q70,106 74.5,106 Z" fill="#dfe1e5"/>
+  <path d="M75.5,109 H84.5 Q87,109 87,111.5 V123 H98.5 Q101,123 101,125.5 V134.5 Q101,137 98.5,137 H87 V148.5 Q87,151 84.5,151 H75.5 Q73,151 73,148.5 V137 H61.5 Q59,137 59,134.5 V125.5 Q59,123 61.5,123 H73 V111.5 Q73,109 75.5,109 Z" fill="#eceef1" stroke="#c3c7ce" stroke-width="1.5" stroke-linejoin="round"/>
+  <circle cx="420" cy="109" r="13" fill="#dfe1e5"/>
+  <circle cx="420" cy="109" r="10" fill="#eceef1" stroke="#c3c7ce" stroke-width="1.5"/>
+  <path d="M417.15,104.66 L422.85,113.34 M422.85,104.66 L417.15,113.34" fill="none" stroke="#9a9ea7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="399" cy="130" r="13" fill="#dfe1e5"/>
+  <circle cx="399" cy="130" r="10" fill="#eceef1" stroke="#c3c7ce" stroke-width="1.5"/>
+  <path d="M395.9,125.66 L399,130.37 L402.1,125.66 M399,130.37 V134.34" fill="none" stroke="#9a9ea7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="441" cy="130" r="13" fill="#dfe1e5"/>
+  <circle cx="441" cy="130" r="10" fill="#eceef1" stroke="#c3c7ce" stroke-width="1.5"/>
+  <path d="M437.9,134.34 L441,125.66 L444.1,134.34 M439.14,131.36 H442.86" fill="none" stroke="#9a9ea7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="420" cy="151" r="13" fill="#dfe1e5"/>
+  <circle cx="420" cy="151" r="10" fill="#eceef1" stroke="#c3c7ce" stroke-width="1.5"/>
+  <path d="M417.4,151 V146.66 H420.25 Q422.73,146.66 422.73,148.83 Q422.73,151 420.25,151 H417.4 V155.34 H420.56 Q423.1,155.34 423.1,153.17 Q423.1,151 420.56,151" fill="none" stroke="#9a9ea7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="396" cy="176" r="6.5" fill="#eceef1" stroke="#c3c7ce" stroke-width="1.5"/>
+  <circle cx="396" cy="198" r="6.5" fill="#eceef1" stroke="#c3c7ce" stroke-width="1.5"/>
+  <path d="M393,176 H399 M396,173 V179 M393,198 H399" fill="none" stroke="#9a9ea7" stroke-width="1.8" stroke-linecap="round"/>
+  <rect x="71" y="178" width="18" height="12" rx="3" fill="none" stroke="#9a9ea7" stroke-width="1.8"/>
+  <path d="M96,236 H102 M398,236 H404" stroke="#62666e" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="250" cy="236" r="12.0" fill="#dfe1e5"/>
+  <circle cx="250" cy="236" r="9.5" fill="#eceef1" stroke="#22a8e6" stroke-width="1.8"/>
+  <path d="M250,231 L255,236 H253.75 V241 H246.25 V236 H245 Z M248.75,236 V238.5 H251.25 V236 Z" fill="#22a8e6" fill-rule="evenodd"/>
+  <rect x="335" y="231" width="10" height="10" rx="2.5" fill="#eceef1" stroke="#22a8e6" stroke-width="1.5"/>
+  <path d="M336.4,234 H339.4 M337.9,234 V238 M340.4,234 L341.9,238 L343.4,234" fill="none" stroke="#22a8e6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="363" cy="236" r="6.5" fill="#eceef1" stroke="#c3c7ce" stroke-width="1.5"/>
+  <path d="M365.12,234.48 A3,3 0 1 1 360.88,234.48 M363,232 V235.4" fill="none" stroke="#e0453c" stroke-width="1.5" stroke-linecap="round"/>
+  <g fill="#62666e">
+    <circle cx="220" cy="236" r="1.6"/>
+    <circle cx="318" cy="236" r="1.6"/>
+  </g>
+  <path d="M41.4 0c1.8 0 3.2 1.3 3.2 3s-1.4 3-3.2 3c-1.7 0-3.1-1.4-3.1-3s1.4-3 3.1-3m-2.6 9.1v17.3h5.3V9.1zM49.2 3c0 1.7 1.4 3 3.1 3 1.8 0 3.2-1.3 3.2-3s-1.4-3-3.2-3c-1.7 0-3.1 1.4-3.1 3m.5 6.1v17.3H55V9.1zM30.3 1.5l-4.7 18.4S22 6.1 21.4 4.1s-1.8-2.8-3.5-2.8-2.9.9-3.5 2.8c-.6 2-4.2 15.8-4.2 15.8L5.6 1.5H0s5.4 19.6 6.2 21.9c.6 1.8 1.9 3.2 3.9 3.2 2.3 0 3.4-1.7 3.9-3.2s4-14.5 4-14.5 3.5 13 4 14.5 1.6 3.2 3.9 3.2c2 0 3.4-1.5 3.9-3.2.8-2.3 6.2-21.9 6.2-21.9z M75 13.2c2 0 3.5-1.6 3.5-4V0h-7v9.2c0 2.5 1.5 4 3.5 4M84.8 0h-3v9.3c0 4.5-2.6 6.9-6.8 6.9s-6.8-2.4-6.8-6.9V0h-3c-2.2 0-3.5 1.3-3.5 3.5v11.4c0 3.3 1.7 5 5 5h16.5c3.3 0 5-1.7 5-5V3.5C88.3 1.3 87 0 84.8 0" transform="matrix(0.43035 0 0 0.43035 125.000 230.276)" fill="#a1a0a4" stroke="none"/>
+</svg>
