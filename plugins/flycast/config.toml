@@ -7,6 +7,7 @@ output = { format = "ini", path = "emu.cfg" }
 
 [targets.emu.config]
 [targets.emu.window]
+[targets.emu.achievements]
 
 [sections.runtime]
 title = "Runtime"
@@ -107,3 +108,42 @@ title = "Height"
 type = "int"
 default = 720
 emit = { key = "height" }
+
+[sections.achievements]
+title = "Achievements"
+target = "emu.achievements"
+
+[[sections.achievements.options]]
+key = "enabled"
+title = "Enabled"
+type = "bool"
+default = false
+emit = { key = "Enabled", bool_style = "yes_no" }
+
+[[sections.achievements.options]]
+key = "hardcore"
+title = "Hardcore Mode"
+type = "bool"
+default = false
+emit = { key = "HardcoreMode", bool_style = "yes_no" }
+
+[[sections.achievements.options]]
+key = "username"
+title = "User Name"
+type = "string"
+default = ""
+emit = { key = "UserName" }
+
+[[sections.achievements.options]]
+key = "token"
+title = "Token"
+type = "string"
+default = ""
+emit = { key = "Token" }
+
+[[sections.achievements.options]]
+key = "host"
+title = "Host URL"
+type = "string"
+default = ""
+emit = { key = "HostUrl" }
