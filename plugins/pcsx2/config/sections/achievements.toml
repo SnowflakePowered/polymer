@@ -62,7 +62,7 @@ emit = { key = "LeaderboardNotifications", bool_style = "lower" }
 [[sections.achievements.options]]
 key = "leaderboards_duration"
 title = "Leaderboards Duration"
-type = "string"
+type = "int"
 emit = { key = "LeaderboardsDuration" }
 
 [[sections.achievements.options]]
@@ -80,7 +80,7 @@ emit = { key = "Notifications", bool_style = "lower" }
 [[sections.achievements.options]]
 key = "notifications_duration"
 title = "Notifications Duration"
-type = "string"
+type = "int"
 emit = { key = "NotificationsDuration" }
 
 [[sections.achievements.options]]

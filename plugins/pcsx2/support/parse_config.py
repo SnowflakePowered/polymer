@@ -47,16 +47,42 @@ cppconfig.NOOP_MACROS = ("TRANSLATE_NOOP", "TRANSLATE_SV", "FSUI_NSTR")
 SETTINGS_FILE = "inis/PCSX2.ini"
 BOOL_STYLE = "lower"
 FLOAT_STYLE = "{:.2}"
-FLOAT_SETTINGS = {
-    ("EmuCore/GS", "FramerateNTSC"),
-    ("EmuCore/GS", "FrameratePAL"),
-    ("EmuCore/GS", "OsdMargin"),
-    ("EmuCore/GS", "OsdScale"),
-    ("EmuCore/GS", "StretchY"),
-    ("EmuCore/GS", "upscale_multiplier"),
-    ("Framerate", "NominalScalar"),
-    ("Framerate", "SlomoScalar"),
-    ("Framerate", "TurboScalar"),
+TYPED_SETTINGS = {
+    ("Achievements", "LeaderboardsDuration"): "int",
+    ("Achievements", "NotificationsDuration"): "int",
+    ("DEV9/Eth", "AutoGateway"): "bool",
+    ("DEV9/Eth", "AutoMask"): "bool",
+    ("DEV9/Eth", "EthEnable"): "bool",
+    ("DEV9/Eth", "EthLogDHCP"): "bool",
+    ("DEV9/Eth", "EthLogDNS"): "bool",
+    ("DEV9/Eth", "InterceptDHCP"): "bool",
+    ("DEV9/Hdd", "HddEnable"): "bool",
+    ("EmuCore", "PINESlot"): "int",
+    ("EmuCore", "RtcDay"): "int",
+    ("EmuCore", "RtcHour"): "int",
+    ("EmuCore", "RtcMinute"): "int",
+    ("EmuCore", "RtcMonth"): "int",
+    ("EmuCore", "RtcSecond"): "int",
+    ("EmuCore", "RtcYear"): "int",
+    ("EmuCore/GS", "CropBottom"): "int",
+    ("EmuCore/GS", "CropLeft"): "int",
+    ("EmuCore/GS", "CropRight"): "int",
+    ("EmuCore/GS", "CropTop"): "int",
+    ("EmuCore/GS", "FramerateNTSC"): "float",
+    ("EmuCore/GS", "FrameratePAL"): "float",
+    ("EmuCore/GS", "OsdMargin"): "float",
+    ("EmuCore/GS", "OsdScale"): "float",
+    ("EmuCore/GS", "ScreenshotQuality"): "int",
+    ("EmuCore/GS", "StretchY"): "float",
+    ("EmuCore/GS", "VsyncQueueSize"): "int",
+    ("EmuCore/GS", "upscale_multiplier"): "float",
+    ("EmuCore/TraceLog", "Enabled"): "bool",
+    ("Framerate", "NominalScalar"): "float",
+    ("Framerate", "SlomoScalar"): "float",
+    ("Framerate", "TurboScalar"): "float",
+    ("SPU2/Output", "FastForwardVolume"): "int",
+    ("SPU2/Output", "OutputMuted"): "bool",
+    ("SPU2/Output", "StandardVolume"): "int",
 }
 FILESYSTEM_SETTINGS = {
     ("DEV9/Hdd", "HddFile"),
@@ -329,8 +355,7 @@ def build_definition(settings: list[dict], defaults: dict[tuple[str, str], str],
                 typed += 1
             if (section, setting["key"]) in FILESYSTEM_SETTINGS:
                 kind = "path"
-            if (section, setting["key"]) in FLOAT_SETTINGS:
-                kind = "float"
+            kind = TYPED_SETTINGS.get((section, setting["key"]), kind)
             emit = {"key": setting["key"]}
             if kind == "bool":
                 emit["bool_style"] = BOOL_STYLE

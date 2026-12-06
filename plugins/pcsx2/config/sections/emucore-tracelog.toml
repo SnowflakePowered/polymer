@@ -122,8 +122,8 @@ emit = { key = "EE.vifcode", bool_style = "lower" }
 [[sections.emucore-tracelog.options]]
 key = "enabled"
 title = "Enabled"
-type = "string"
-emit = { key = "Enabled" }
+type = "bool"
+emit = { key = "Enabled", bool_style = "lower" }
 
 [[sections.emucore-tracelog.options]]
 key = "iop_bios"

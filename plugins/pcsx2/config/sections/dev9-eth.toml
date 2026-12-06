@@ -8,14 +8,14 @@ target = "ini.DEV9/Eth"
 [[sections.dev9-eth.options]]
 key = "auto_gateway"
 title = "Auto Gateway"
-type = "string"
-emit = { key = "AutoGateway" }
+type = "bool"
+emit = { key = "AutoGateway", bool_style = "lower" }
 
 [[sections.dev9-eth.options]]
 key = "auto_mask"
 title = "Auto Mask"
-type = "string"
-emit = { key = "AutoMask" }
+type = "bool"
+emit = { key = "AutoMask", bool_style = "lower" }
 
 [[sections.dev9-eth.options]]
 key = "dns1"
@@ -44,20 +44,20 @@ emit = { key = "EthDevice" }
 [[sections.dev9-eth.options]]
 key = "eth_enable"
 title = "Eth Enable"
-type = "string"
-emit = { key = "EthEnable" }
+type = "bool"
+emit = { key = "EthEnable", bool_style = "lower" }
 
 [[sections.dev9-eth.options]]
 key = "eth_log_dhcp"
 title = "Eth Log Dhcp"
-type = "string"
-emit = { key = "EthLogDHCP" }
+type = "bool"
+emit = { key = "EthLogDHCP", bool_style = "lower" }
 
 [[sections.dev9-eth.options]]
 key = "eth_log_dns"
 title = "Eth Log Dns"
-type = "string"
-emit = { key = "EthLogDNS" }
+type = "bool"
+emit = { key = "EthLogDNS", bool_style = "lower" }
 
 [[sections.dev9-eth.options]]
 key = "gateway"
@@ -68,8 +68,8 @@ emit = { key = "Gateway" }
 [[sections.dev9-eth.options]]
 key = "intercept_dhcp"
 title = "Intercept Dhcp"
-type = "string"
-emit = { key = "InterceptDHCP" }
+type = "bool"
+emit = { key = "InterceptDHCP", bool_style = "lower" }
 
 [[sections.dev9-eth.options]]
 key = "mask"

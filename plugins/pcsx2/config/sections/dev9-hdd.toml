@@ -8,8 +8,8 @@ target = "ini.DEV9/Hdd"
 [[sections.dev9-hdd.options]]
 key = "hdd_enable"
 title = "HDD Enable"
-type = "string"
-emit = { key = "HddEnable" }
+type = "bool"
+emit = { key = "HddEnable", bool_style = "lower" }
 
 [[sections.dev9-hdd.options]]
 key = "hdd_file"
