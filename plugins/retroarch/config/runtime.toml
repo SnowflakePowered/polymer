@@ -16,6 +16,41 @@ title = "RetroArch"
 target = "retroarch"
 
 [[sections.retroarch.options]]
+key = "cheevos_enable"
+title = "cheevos_enable"
+type = "bool"
+default = false
+emit = { key = "cheevos_enable", bool_style = "lower" }
+
+[[sections.retroarch.options]]
+key = "cheevos_hardcore_mode_enable"
+title = "cheevos_hardcore_mode_enable"
+type = "bool"
+default = false
+emit = { key = "cheevos_hardcore_mode_enable", bool_style = "lower" }
+
+[[sections.retroarch.options]]
+key = "cheevos_username"
+title = "cheevos_username"
+type = "string"
+default = ""
+emit = { key = "cheevos_username" }
+
+[[sections.retroarch.options]]
+key = "cheevos_token"
+title = "cheevos_token"
+type = "string"
+default = ""
+emit = { key = "cheevos_token" }
+
+[[sections.retroarch.options]]
+key = "cheevos_custom_host"
+title = "cheevos_custom_host"
+type = "string"
+default = ""
+emit = { key = "cheevos_custom_host" }
+
+[[sections.retroarch.options]]
 key = "config_save_on_exit"
 title = "config_save_on_exit"
 type = "bool"

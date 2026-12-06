@@ -1,4 +1,5 @@
-import type { EmulatorLaunchArgs } from "polymer:api";
+import { credentials } from "polymer:credentials";
+import type { ConfigurationResult, EmulatorLaunchArgs, Package, UserConfiguration } from "polymer:api";
 import { caches, config } from "polymer:plugin";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
@@ -26,6 +27,25 @@ export const onUpdateContents = async () => runtime.update([await runtime.releas
     directory: "cores",
 }]);
 
+export const onConfigure = (_pkg: Package, userConfiguration?: UserConfiguration): ConfigurationResult => ({
+    schema: "retroarch/v1",
+    groups: [{
+        key: "achievements",
+        title: "Achievements",
+        options: [{
+            key: "retroachievements",
+            title: "RetroAchievements",
+            description: "Earn achievements with your RetroAchievements account.",
+            type: "bool",
+            default: false,
+            credentials: ["retroachievements"],
+        }],
+    }],
+    values: {
+        achievements: { retroachievements: userConfiguration?.achievements?.retroachievements === true },
+    },
+});
+
 export const onLaunch = async (args: EmulatorLaunchArgs<{
     retroarch: {
         core_options_path: string,
@@ -36,6 +56,11 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
         libretro_directory: string,
         libretro_info_path: string,
         assets_directory: string,
+        cheevos_enable: boolean,
+        cheevos_hardcore_mode_enable: boolean,
+        cheevos_username: string,
+        cheevos_token: string,
+        cheevos_custom_host: string,
     },
     core: { pcsx2_bios: string },
 }>) => {
@@ -66,6 +91,14 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
     options.retroarch.libretro_info_path = args.filesystem.path("/RetroArch/info");
     options.retroarch.assets_directory = args.filesystem.path("/RetroArch/assets");
     options.core.pcsx2_bios = biosName;
+    const account = args.retroAchievements && await credentials.get("retroachievements");
+    options.retroarch.cheevos_enable = Boolean(account);
+    if (args.retroAchievements && account) {
+        options.retroarch.cheevos_hardcore_mode_enable = account.options.hardcore === true;
+        options.retroarch.cheevos_username = account.username;
+        options.retroarch.cheevos_token = account.secrets.token;
+        options.retroarch.cheevos_custom_host = args.retroAchievements.host;
+    }
     for (const [name, bytes] of Object.entries(args.configuration.render({ ini: { quote: "all", spaces: true } }))) {
         args.filesystem.mount(`/User/${name}`, bytes, { mode: "rw" });
     }
@@ -96,4 +129,4 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
     };
 };
 
-export default { onPluginLoad, onUpdateContents, onLaunch };
+export default { onPluginLoad, onUpdateContents, onConfigure, onLaunch };
