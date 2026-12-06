@@ -1,3 +1,4 @@
+import { credentials } from "polymer:credentials";
 import { caches, config } from "polymer:plugin";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
@@ -9,6 +10,9 @@ import type { ConfigurationResult, EmulatorLaunchArgs, Package, PauseResumeConte
 import { HotkeyParser } from "pkg:hotkeys.ts";
 
 type Options = {
+        achievements: { enabled: boolean, challenge_mode: boolean },
+        retroachievements: { username: string, host: string },
+        retroachievements_secrets: { token: string },
         ui: {
             settings_version: number,
             setup_wizard_incomplete: boolean,
@@ -60,6 +64,19 @@ export const onPluginLoad = () => runtime.ready();
 
 export const onUpdateContents = async () => runtime.update([await runtime.release("pcsx2")]);
 
+const ACHIEVEMENTS_GROUP = {
+    key: "achievements",
+    title: "Achievements",
+    options: [{
+        key: "retroachievements",
+        title: "RetroAchievements",
+        description: "Earn achievements with your RetroAchievements account.",
+        type: "bool",
+        default: false,
+        credentials: ["retroachievements"],
+    }],
+} as const;
+
 export const onConfigure = (_pkg: Package, userConfiguration?: UserConfiguration): ConfigurationResult => ({
     schema: "pcsx2/v1",
     groups: [{
@@ -79,7 +96,7 @@ export const onConfigure = (_pkg: Package, userConfiguration?: UserConfiguration
         key: "cpu",
         title: "CPU",
         options: [CPU_CLOCK_OPTION],
-    }],
+    }, ACHIEVEMENTS_GROUP],
     values: {
         graphics: {
             api: graphicsApi(userConfiguration)?.hook ?? null,
@@ -88,6 +105,7 @@ export const onConfigure = (_pkg: Package, userConfiguration?: UserConfiguration
             frameLimit: frameLimit(userConfiguration),
         },
         cpu: { clock: cpuClock(userConfiguration).key },
+        achievements: { retroachievements: userConfiguration?.achievements?.retroachievements === true },
     },
 });
 
@@ -218,6 +236,14 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ mem1
     options["emucore-gs"].upscale_multiplier = internalResolution(args.userConfiguration);
     options["emucore-gs"].vsync_enable = args.userConfiguration?.graphics?.vsync === true;
     options.framerate.nominal_scalar = frameLimit(args.userConfiguration) / 100;
+    const account = args.retroAchievements && await credentials.get("retroachievements");
+    options.achievements.enabled = Boolean(account);
+    if (args.retroAchievements && account) {
+        options.achievements.challenge_mode = account.options.hardcore === true;
+        options.retroachievements.username = account.username;
+        options.retroachievements.host = args.retroAchievements.host;
+        options.retroachievements_secrets.token = account.secrets.token;
+    }
     args.filesystem.mount("/PCSX2", args.configuration, { mode: "rw" });
 
     return {
