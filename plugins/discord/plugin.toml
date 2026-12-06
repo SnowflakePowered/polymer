@@ -1,0 +1,24 @@
+[plugin]
+id = "discord"
+version = "0.0.1"
+class = "service"
+api = "^0.1"
+main = "discord.ts"
+
+[plugin.meta]
+name = "Discord"
+description = "Shows the game you are playing on your Discord profile."
+
+[plugin.permissions.ipc]
+pipes = [
+    "discord-ipc-*",
+    "app/com.discordapp.Discord/discord-ipc-*",
+    "snap.discord/discord-ipc-*",
+]
+
+[plugin.config.enabled]
+display = "Show the game you are playing on Discord"
+default = true
+
+[service]
+events = ["launch.ready", "launch.closed", "launch.achievementsessionchange"]
