@@ -33,6 +33,24 @@ export type PluginStorage = Readonly<{
 
 export type OnUpdateContents = () => void | Promise<void>;
 export type OnPluginLoad = () => void | boolean | Promise<void | boolean>;
+
+/** A host event listed in a service plugin's `[service].events`. */
+export type ServiceEvent = Readonly<{
+  name:
+    | "launch.start" | "launch.ready" | "launch.closed" | "launch.error"
+    | "launch.surfacesChanged" | "launch.audioChanged" | "launch.discchange" | "launch.message"
+    | "launch.achievementsessionchange" | "launch.achievement"
+    | "launch.quickresumeerror" | "launch.controllerchangeerror" | "launch.pauseresumeerror";
+  /** The launch the event belongs to. */
+  launch: number;
+  launchable: string | null;
+  /** When the host published the event, in milliseconds since the Unix epoch. */
+  at: number;
+  /** The payload the frontend receives for the same launch event. */
+  detail: unknown;
+}>;
+/** Receives a service plugin's events in order, in a worker that lives between events. */
+export type OnEvent = (event: ServiceEvent) => void | Promise<void>;
 export type JobProgress = { readonly message?: string; readonly completed?: number; readonly total?: number };
 
 export type PluginCacheFile = Digestible & Readonly<{

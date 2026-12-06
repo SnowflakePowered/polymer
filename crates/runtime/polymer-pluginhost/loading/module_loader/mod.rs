@@ -24,6 +24,7 @@ const DOWNLOAD_MODULE: &str = "polymer:download";
 const JOBS_MODULE: &str = "polymer:jobs";
 const UNARCHIVE_MODULE: &str = "polymer:unarchive";
 const PLUGIN_MODULE: &str = "polymer:plugin";
+const IPC_MODULE: &str = "polymer:ipc";
 const JSR_ORIGIN: &str = "https://jsr.io";
 
 /// Module resolver and source transformer bound permanently to one package.
@@ -276,6 +277,7 @@ impl ModuleLoader for PluginModuleLoader {
                 | JOBS_MODULE
                 | UNARCHIVE_MODULE
                 | PLUGIN_MODULE
+                | IPC_MODULE
         ) {
             return ModuleSpecifier::parse(specifier).map_err(ModuleLoaderError::from_err);
         }
@@ -367,7 +369,9 @@ impl ModuleLoader for PluginModuleLoader {
                         ModuleSourceCode::String(
                             format!(
                                 "export const osIdentifier = '{os}-{architecture}';
-export const graphicsApis = Object.freeze({graphics});"
+export const graphicsApis = Object.freeze({graphics});
+export const pid = {};",
+                                std::process::id()
                             )
                             .into(),
                         ),
@@ -429,6 +433,13 @@ export const graphicsApis = Object.freeze({graphics});"
             Ok(ModuleSource::new(
                 ModuleType::JavaScript,
                 ModuleSourceCode::String(include_str!("js/02_database.js").to_owned().into()),
+                module_specifier,
+                None,
+            ))
+        } else if module_specifier.as_str() == IPC_MODULE {
+            Ok(ModuleSource::new(
+                ModuleType::JavaScript,
+                ModuleSourceCode::String(include_str!("js/13_ipc.js").to_owned().into()),
                 module_specifier,
                 None,
             ))

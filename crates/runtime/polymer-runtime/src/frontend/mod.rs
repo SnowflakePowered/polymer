@@ -219,6 +219,8 @@ pub struct FrontendServices {
     job_service: Result<crate::JobService, String>,
     prepared_filesystems: PreparedFilesystemStore,
     controller_sessions: ControllerSessionStore,
+    /// The launchable of each launch, for the events published to service plugins.
+    launches: dashmap::DashMap<u32, Option<String>>,
     input_sources: InputHub,
     controller_api: ControllerApiState,
     commands: FrontendCommands,
@@ -659,6 +661,7 @@ impl FrontendServices {
             job_service,
             prepared_filesystems: PreparedFilesystemStore::default(),
             controller_sessions: ControllerSessionStore::default(),
+            launches: dashmap::DashMap::new(),
             input_sources,
             controller_api,
             commands,
@@ -672,6 +675,34 @@ impl FrontendServices {
 }
 
 impl PolymerHost for FrontendServices {
+    fn observe_notification(&self, notification: &PolymerNotification) {
+        use polymer_pluginhost::runtime::{ServiceEvent, ServiceEventName};
+        let PolymerNotification::EmulatorInstance(event) = notification else {
+            return;
+        };
+        let (Some(launch), Some(name)) = (
+            event["instanceId"].as_u64().and_then(|id| u32::try_from(id).ok()),
+            event["eventName"].as_str().and_then(ServiceEventName::from_launch),
+        ) else {
+            return;
+        };
+        let launchable = if name.as_str() == "launch.closed" {
+            self.launches.remove(&launch).and_then(|(_, launchable)| launchable)
+        } else {
+            self.launches.get(&launch).and_then(|launchable| launchable.clone())
+        };
+        let at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_millis() as u64);
+        self.plugins.handle().publish_service_event(ServiceEvent {
+            name,
+            launch,
+            launchable,
+            at,
+            detail: event["payload"].clone(),
+        });
+    }
+
     fn scrape(&self, path: String) -> ApiFuture<Result<Value, String>> {
         Box::pin(async move {
             tokio::task::spawn_blocking(move || polymer_scraping::Package::from_path(path))
@@ -1034,6 +1065,10 @@ impl PolymerHost for FrontendServices {
         token: InstanceToken,
         options: Value,
     ) -> ApiFuture<Result<(), String>> {
+        self.launches.insert(
+            token.0,
+            options["launchable"].as_str().map(str::to_owned),
+        );
         let prepared = match options.get("preparedFilesystem").and_then(Value::as_str) {
             Some(handle) => match self.prepared_filesystems.take(handle) {
                 Some(filesystem) => Some(filesystem),

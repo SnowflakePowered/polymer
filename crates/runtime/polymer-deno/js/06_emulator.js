@@ -236,7 +236,6 @@ export function createEmulator() {
       }
       await op_emulator_change_disc(this.id, index);
       this.#currentDiscIndex = index;
-      if (this.#state === "ready") this.#publish("discchange", { index });
     }
     #canControl() { return this.#state !== "closing" && this.#state !== "closed"; }
 
@@ -366,6 +365,8 @@ export function createEmulator() {
           volume: Math.max(0, Math.min(1, Number(payload?.volume) || 0)),
           muted: Boolean(payload?.muted),
         });
+      } else if (eventName === "discchange") {
+        this.#currentDiscIndex = payload.index;
       } else if (eventName === "error") {
         const error = new Error(payload?.message || "Emulator launch failed");
         this.#error = error;

@@ -7,6 +7,7 @@ mod id;
 mod manifest;
 mod platform;
 mod scraper;
+mod service;
 mod source;
 mod theme;
 
@@ -18,5 +19,6 @@ pub use manifest::{
 };
 pub use platform::PlatformBlock;
 pub use scraper::{ScrapeRequirement, ScraperBlock};
+pub use service::{ServiceBlock, ServiceEventName};
 pub use source::{PackageArchive, PackageEntry, PackageSource};
 pub use theme::{ThemeBlock, ThemeDebug};

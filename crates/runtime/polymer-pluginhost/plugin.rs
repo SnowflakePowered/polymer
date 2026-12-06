@@ -25,4 +25,9 @@ pub trait PluginInstance: Send + Sync + 'static {
 
     /// The parsed `plugin.toml`.
     fn manifest(&self) -> &serde_json::Value;
+
+    /// Glob patterns of the local pipes the plugin may connect to through `polymer:ipc`.
+    fn ipc_pipes(&self) -> &[String] {
+        &[]
+    }
 }

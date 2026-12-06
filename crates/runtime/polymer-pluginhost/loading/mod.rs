@@ -10,4 +10,6 @@ pub use module_loader::PluginModuleLoader;
 pub use package::{PackageError, PluginCache, PluginConfig, PluginConfigError, PluginOption};
 pub use registry::{PluginRegistry, PluginRegistryError};
 
-pub(crate) use package::{EmulatorPlugin, PlatformPlugin, ScraperPlugin, ThemePlugin};
+pub(crate) use package::{
+    EmulatorPlugin, PlatformPlugin, ScraperPlugin, ServicePlugin, ThemePlugin,
+};

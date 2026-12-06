@@ -8,3 +8,5 @@ mod disc_change;
 mod package_mount;
 #[path = "pluginhost/platform_storage.rs"]
 mod platform_storage;
+#[path = "pluginhost/service_events.rs"]
+mod service_events;

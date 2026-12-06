@@ -16,7 +16,13 @@ impl Handler<ChangeDisc> for StateActor {
                     "emulator plugin session closed during disc change".to_owned()
                 })??;
                 state.with_active(message.token, |state| {
-                    state.game_host.commit_disc_change(message.index)
+                    state.game_host.commit_disc_change(message.index)?;
+                    state.emit_instance_event(
+                        message.token,
+                        "discchange",
+                        &serde_json::json!({ "index": message.index }),
+                    );
+                    Ok(())
                 })
             }
             .into_actor(self),

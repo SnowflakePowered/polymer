@@ -2,7 +2,10 @@ use serde::{Deserialize, de::DeserializeOwned};
 use std::{collections::BTreeSet, path::PathBuf};
 use thiserror::Error;
 
-use crate::{EmulatorBlock, PackageSource, PlatformBlock, PluginConfig, ScraperBlock, ThemeBlock};
+use crate::{
+    EmulatorBlock, PackageSource, PlatformBlock, PluginConfig, ScraperBlock, ServiceBlock,
+    ThemeBlock,
+};
 
 /// Keys owned by the generic `[plugin]` block.
 #[derive(Debug, Deserialize)]
@@ -39,6 +42,33 @@ pub struct PluginMeta {
 struct PluginPermissions {
     #[serde(default)]
     net: NetworkPermissions,
+    #[serde(default)]
+    ipc: IpcPermissions,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct IpcPermissions {
+    /// Glob patterns of the local pipe names the plugin may connect to through `polymer:ipc`.
+    #[serde(default)]
+    pipes: Vec<String>,
+}
+
+impl IpcPermissions {
+    fn validate(&self) -> Result<(), PackageError> {
+        match self.pipes.iter().find(|pipe| {
+            glob::Pattern::new(pipe).is_err()
+                || pipe.split('/').any(|segment| {
+                    segment.is_empty()
+                        || segment == "."
+                        || segment == ".."
+                        || segment.contains(['\\', ':'])
+                })
+        }) {
+            Some(pipe) => Err(PackageError::InvalidIpcPipe(pipe.clone())),
+            None => Ok(()),
+        }
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -110,6 +140,7 @@ pub struct PluginManifest<B> {
 
 pub trait PluginClass: DeserializeOwned + Send + Sync + Sized + 'static {
     const CLASS: &'static str;
+    const BLOCK_REQUIRED: bool = true;
 
     fn prepare(manifest: &mut PluginManifest<Self>) -> Result<(), PackageError>;
 }
@@ -135,12 +166,14 @@ impl<B: PluginClass> PluginManifest<B> {
         PluginCache::validate_all(&plugin.caches)?;
         plugin.config.validate()?;
         plugin.permissions.net.validate()?;
+        plugin.permissions.ipc.validate()?;
         let main = PackageSource::relative(&plugin.main)
             .map_err(|_| PackageError::InvalidPluginMain(plugin.main.clone()))?;
-        let block: B = table
-            .remove(B::CLASS)
-            .ok_or_else(|| PackageError::MissingBlock(B::CLASS.to_owned()))?
-            .try_into()?;
+        let block: B = match table.remove(B::CLASS) {
+            Some(block) => block.try_into()?,
+            None if !B::BLOCK_REQUIRED => toml::Table::new().try_into()?,
+            None => return Err(PackageError::MissingBlock(B::CLASS.to_owned())),
+        };
         let mut manifest = Self {
             source,
             main,
@@ -208,6 +241,11 @@ impl<B> PluginManifest<B> {
         &self.plugin.permissions.net.insecure_hosts
     }
 
+    /// Glob patterns of the local pipes the plugin may connect to.
+    pub fn ipc_pipes(&self) -> &[String] {
+        &self.plugin.permissions.ipc.pipes
+    }
+
     /// The whole `plugin.toml`.
     pub fn document(&self) -> &serde_json::Value {
         &self.document
@@ -219,6 +257,7 @@ pub enum AnyPluginManifest {
     Emulator(PluginManifest<EmulatorBlock>),
     Platform(PluginManifest<PlatformBlock>),
     Scraper(PluginManifest<ScraperBlock>),
+    Service(PluginManifest<ServiceBlock>),
     Theme(PluginManifest<ThemeBlock>),
 }
 
@@ -238,6 +277,7 @@ impl AnyPluginManifest {
             EmulatorBlock::CLASS => Self::Emulator(PluginManifest::load(source)?),
             PlatformBlock::CLASS => Self::Platform(PluginManifest::load(source)?),
             ScraperBlock::CLASS => Self::Scraper(PluginManifest::load(source)?),
+            ServiceBlock::CLASS => Self::Service(PluginManifest::load(source)?),
             ThemeBlock::CLASS => Self::Theme(PluginManifest::load(source)?),
             class => return Err(PackageError::UnknownClass(class.to_owned())),
         })
@@ -248,6 +288,7 @@ impl AnyPluginManifest {
             Self::Emulator(manifest) => manifest.id(),
             Self::Platform(manifest) => manifest.id(),
             Self::Scraper(manifest) => manifest.id(),
+            Self::Service(manifest) => manifest.id(),
             Self::Theme(manifest) => manifest.id(),
         }
     }
@@ -257,6 +298,7 @@ impl AnyPluginManifest {
             Self::Emulator(manifest) => manifest.class(),
             Self::Platform(manifest) => manifest.class(),
             Self::Scraper(manifest) => manifest.class(),
+            Self::Service(manifest) => manifest.class(),
             Self::Theme(manifest) => manifest.class(),
         }
     }
@@ -266,6 +308,7 @@ impl AnyPluginManifest {
             Self::Emulator(manifest) => manifest.version(),
             Self::Platform(manifest) => manifest.version(),
             Self::Scraper(manifest) => manifest.version(),
+            Self::Service(manifest) => manifest.version(),
             Self::Theme(manifest) => manifest.version(),
         }
     }
@@ -275,6 +318,7 @@ impl AnyPluginManifest {
             Self::Emulator(manifest) => manifest.api(),
             Self::Platform(manifest) => manifest.api(),
             Self::Scraper(manifest) => manifest.api(),
+            Self::Service(manifest) => manifest.api(),
             Self::Theme(manifest) => manifest.api(),
         }
     }
@@ -307,6 +351,8 @@ pub enum PackageError {
     EscapesPackage(PathBuf),
     #[error("insecure host '{0}' is not an allowed host")]
     InsecureHost(String),
+    #[error("IPC pipe '{0}' must be a glob of plain relative name segments")]
+    InvalidIpcPipe(String),
     #[error("emulator package has no input definition")]
     NoInputDefinition,
     #[error("emulator package does not support platform '{0}'")]
