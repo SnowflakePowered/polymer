@@ -36,6 +36,7 @@ impl EguiOverlay {
         recorder: RecorderHandle,
         device: Retained<ProtocolObject<dyn MTLDevice>>,
         wake: std::sync::Arc<dyn Fn() + Send + Sync>,
+        debug: bool,
     ) -> Result<Self, Box<dyn Error>> {
         let size = window.inner_size();
         let mut compositor = MetalCompositor::for_layer(
@@ -55,6 +56,7 @@ impl EguiOverlay {
                 "metal",
                 performance_frequency().unwrap_or(1),
                 performance_counter,
+                debug,
             ),
         })
     }

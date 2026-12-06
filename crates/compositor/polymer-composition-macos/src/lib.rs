@@ -6,13 +6,14 @@ mod surfaces;
 mod tree;
 use objc2_quartz_core::CATransaction;
 use overlay::EguiOverlay;
+use polymer_composition::overlay::{OverlayPrompt, PromptAction};
 use polymer_composition::*;
 use polymer_renderer::egui::InputDiagnostics;
 use polymer_renderer::{ReceivedSurface, Renderer};
 use polymer_runtime::{RgbaScreenshot, SurfaceFrameReceiver, SurfaceOffer};
 use raster::{RasterLayer, Rasterizer};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::HashMap,
     error::Error,
     rc::Rc,
@@ -35,6 +36,9 @@ pub struct MacosCompositor {
     published: Option<CompositionScene>,
     window: Window,
     reconciled: Option<(u64, u64, u64)>,
+    recorder: polymer_statistics::RecorderHandle,
+    debug: bool,
+    cursor: Cell<Option<cursor_icon::CursorIcon>>,
 }
 impl MacosCompositor {
     pub async fn prepare() -> Result<CompositorFactory, Box<dyn Error>> {
@@ -49,9 +53,10 @@ impl MacosCompositor {
             let overlay = if debug {
                 Some(EguiOverlay::new(
                     &window,
-                    recorder,
+                    recorder.clone(),
                     rasterizer.native.clone(),
                     redraw.clone(),
+                    true,
                 )?)
             } else {
                 None
@@ -66,6 +71,9 @@ impl MacosCompositor {
                 published: None,
                 window,
                 reconciled: None,
+                recorder,
+                debug,
+                cursor: Cell::new(Some(cursor_icon::CursorIcon::Default)),
             };
             value.resize_overlay()?;
             Ok(Rc::new(RefCell::new(value)))
@@ -89,9 +97,12 @@ impl Compositor for MacosCompositor {
         self.window.request_redraw();
     }
     fn set_cursor(&self, icon: Option<cursor_icon::CursorIcon>) {
+        self.cursor.set(icon);
         if let Some(overlay) = &self.overlay {
             overlay.set_shell_cursor(&self.window, icon);
-            return;
+            if !overlay.idle() {
+                return;
+            }
         }
         self.window.set_cursor_visible(icon.is_some());
         if let Some(icon) = icon {
@@ -119,7 +130,7 @@ impl Compositor for MacosCompositor {
     fn handle_window_event(&mut self, event: &WindowEvent) -> bool {
         self.overlay
             .as_mut()
-            .is_some_and(|o| o.on_window_event(&self.window, event).consumed)
+            .is_some_and(|o| o.on_window_event(&self.window, event).consumed || o.prompt_open())
     }
     fn note_overlay_interaction(&mut self, now: Instant) {
         if let Some(o) = &mut self.overlay {
@@ -144,20 +155,61 @@ impl Compositor for MacosCompositor {
         Ok(())
     }
     fn draw_overlay(&mut self) -> Result<bool, Box<dyn Error>> {
-        self.overlay
+        let presented = self
+            .overlay
             .as_mut()
-            .map_or(Ok(false), |o| o.draw(&self.window))
+            .map_or(Ok(false), |o| o.draw(&self.window))?;
+        if !self.debug
+            && let Some(overlay) = self.overlay.take_if(|o| o.idle())
+        {
+            overlay.layer().removeFromSuperlayer();
+            self.set_cursor(self.cursor.get());
+        }
+        Ok(presented)
     }
     fn overlay_repaint_due(&self, now: Instant) -> bool {
         self.overlay.as_ref().is_some_and(|o| o.repaint_due(now))
     }
     fn next_overlay_repaint(&self) -> Option<Instant> {
-        self.overlay.as_ref().map(|o| o.next_repaint())
+        self.overlay.as_ref().and_then(|o| o.next_repaint())
     }
     fn request_overlay_repaint(&mut self) {
         if let Some(o) = &mut self.overlay {
             o.request_immediate_repaint();
         }
+    }
+    fn show_prompt(&mut self, prompt: OverlayPrompt) -> Result<(), Box<dyn Error>> {
+        if self.overlay.is_none() {
+            let wake = self
+                .rasterizer
+                .wake
+                .clone()
+                .ok_or("the compositor has no wake handle")?;
+            let overlay = EguiOverlay::new(
+                &self.window,
+                self.recorder.clone(),
+                self.rasterizer.native.clone(),
+                wake,
+                false,
+            )?;
+            overlay.set_shell_cursor(&self.window, self.cursor.get());
+            self.overlay = Some(overlay);
+            self.resize_overlay()?;
+        }
+        if let Some(overlay) = self.overlay.as_mut() {
+            overlay.push_prompt(prompt);
+        }
+        self.window.request_redraw();
+        Ok(())
+    }
+    fn prompt_action(&mut self, action: PromptAction) {
+        if let Some(overlay) = self.overlay.as_mut() {
+            overlay.prompt_action(action);
+            self.window.request_redraw();
+        }
+    }
+    fn prompt_open(&self) -> bool {
+        self.overlay.as_ref().is_some_and(|o| o.prompt_open())
     }
     fn set_overlay_note(&mut self, note: &str) {
         if let Some(o) = &mut self.overlay {

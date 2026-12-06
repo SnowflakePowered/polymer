@@ -68,6 +68,10 @@ pub(crate) struct InputRouter {
 }
 
 impl InputRouter {
+    pub fn hub(&self) -> &InputHub {
+        &self.hub
+    }
+
     pub async fn runtime(
         hub: InputHub,
         controller_api: polymer_runtime::ControllerApiState,

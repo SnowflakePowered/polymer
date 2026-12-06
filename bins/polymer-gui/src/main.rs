@@ -11,6 +11,7 @@ mod input;
 mod inspector;
 mod instance_events;
 mod launch;
+mod login;
 mod metrics;
 mod shell;
 mod theme;
@@ -128,6 +129,11 @@ fn run(
     #[cfg(windows)]
     let mut event_loop = event_loop;
     let proxy = event_loop.create_proxy();
+    options
+        .credentials
+        .set_prompt(std::sync::Arc::new(login::GrantDialog {
+            proxy: proxy.clone(),
+        }));
     let shell_factory = shell::ShellSessionFactory::new(
         options.debug,
         options.plugins.clone(),

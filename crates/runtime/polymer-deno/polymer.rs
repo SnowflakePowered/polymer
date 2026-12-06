@@ -133,6 +133,9 @@ pub trait PolymerHost: Send + Sync {
         settings: PlatformSettings,
     ) -> ApiFuture<Result<Value, String>>;
     fn list_plugins(&self) -> Value;
+    fn credentials_list(&self) -> Value;
+    fn credentials_login(&self, id: String) -> ApiFuture<Result<(), String>>;
+    fn credentials_logout(&self, id: String) -> ApiFuture<Result<(), String>>;
     fn plugin_options(&self, plugin: String) -> ApiFuture<Result<Value, String>>;
     fn set_plugin_option(
         &self,
@@ -232,6 +235,7 @@ pub enum PolymerNotification {
         root_binary_id: String,
     },
     LibrarySourcesChanged(Value),
+    CredentialsChanged,
 }
 
 /// Cloneable native-to-JavaScript notification endpoint.
@@ -357,6 +361,34 @@ fn op_machine(#[string] id: String) -> Option<consolespec::MachineSpec> {
 #[serde]
 fn op_plugin_list(state: &mut OpState) -> Result<serde_json::Value, JsErrorBox> {
     Ok(state.borrow::<Arc<dyn PolymerHost>>().list_plugins())
+}
+
+#[op2]
+#[serde]
+fn op_credentials_list(state: &mut OpState) -> serde_json::Value {
+    state.borrow::<Arc<dyn PolymerHost>>().credentials_list()
+}
+
+#[op2]
+async fn op_credentials_login(
+    state: Rc<RefCell<OpState>>,
+    #[string] id: String,
+) -> Result<(), JsErrorBox> {
+    let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
+    host.credentials_login(id)
+        .await
+        .map_err(JsErrorBox::generic)
+}
+
+#[op2]
+async fn op_credentials_logout(
+    state: Rc<RefCell<OpState>>,
+    #[string] id: String,
+) -> Result<(), JsErrorBox> {
+    let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
+    host.credentials_logout(id)
+        .await
+        .map_err(JsErrorBox::generic)
 }
 
 #[op2]
@@ -591,6 +623,9 @@ deno_core::extension!(
         op_configuration_platforms,
         op_configuration_update_platform,
         op_plugin_list,
+        op_credentials_list,
+        op_credentials_login,
+        op_credentials_logout,
         op_plugin_options,
         op_plugin_set_option,
         op_plugin_cache_size,
@@ -667,6 +702,7 @@ deno_core::extension!(
         "09_library.js",
         "10_jobs.js",
         "11_shaders.js",
+        "12_credentials.js",
         "99_main.js",
     ],
     options = {

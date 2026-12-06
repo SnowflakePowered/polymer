@@ -60,6 +60,10 @@ pub trait Compositor {
     fn next_overlay_repaint(&self) -> Option<Instant>;
     fn request_overlay_repaint(&mut self);
     fn set_overlay_note(&mut self, note: &str);
+    /// Queues a modal prompt over the whole window, creating the overlay when needed.
+    fn show_prompt(&mut self, prompt: overlay::OverlayPrompt) -> Result<(), Box<dyn Error>>;
+    fn prompt_action(&mut self, action: overlay::PromptAction);
+    fn prompt_open(&self) -> bool;
     fn set_input_diagnostics(&mut self, diagnostics: InputDiagnostics);
     fn set_backend(&mut self, backend: String);
     fn add_surface(

@@ -1,5 +1,6 @@
 //! Main-thread command actor sharing the coordinator with native callbacks.
 
+mod credentials;
 mod emulator;
 mod input;
 mod state;
@@ -140,6 +141,9 @@ impl GuiActors {
                 input: frontend::InputRecipients {
                     configure: self.input.clone().recipient(),
                     controller_api: self.input.clone().recipient(),
+                },
+                credentials: frontend::CredentialRecipients {
+                    login: self.control.clone().recipient(),
                 },
             },
             move || {

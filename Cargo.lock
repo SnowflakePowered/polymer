@@ -10635,6 +10635,7 @@ dependencies = [
  "tokio-tungstenite",
  "tracing",
  "tracing-subscriber",
+ "url",
  "uuid",
  "velopack",
  "webview2-com",

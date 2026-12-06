@@ -4,11 +4,12 @@ mod clock;
 mod overlay;
 use clock::CompositorClock;
 use overlay::EguiOverlay;
+use polymer_composition::overlay::{OverlayPrompt, PromptAction};
 use polymer_renderer::Extent;
 use polymer_renderer::egui::InputDiagnostics;
 use polymer_statistics::RecorderHandle;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use std::{error::Error, ffi::c_void, sync::Arc, time::Instant};
+use std::{cell::Cell, error::Error, ffi::c_void, sync::Arc, time::Instant};
 use windows::{
     UI::Composition::{
         CompositionStretch, Compositor, ContainerVisual, Core::CompositorController,
@@ -34,6 +35,9 @@ pub(crate) struct WindowManager {
     composition: CompositionTree,
     overlay: Option<EguiOverlay>,
     clock: CompositorClock,
+    recorder: RecorderHandle,
+    debug: bool,
+    cursor: Cell<Option<cursor_icon::CursorIcon>>,
 }
 
 impl WindowManager {
@@ -45,7 +49,7 @@ impl WindowManager {
     ) -> Result<Self, Box<dyn Error>> {
         let composition = CompositionTree::new(&window)?;
         let overlay = if debug {
-            let mut overlay = EguiOverlay::new(&window, recorder)?;
+            let mut overlay = EguiOverlay::new(&window, recorder.clone(), true)?;
             composition.set_egui_overlay_content(&overlay.content()?)?;
             overlay.draw(&window)?;
             Some(overlay)
@@ -58,6 +62,9 @@ impl WindowManager {
             composition,
             overlay,
             clock: CompositorClock::spawn(wake)?,
+            recorder,
+            debug,
+            cursor: Cell::new(Some(cursor_icon::CursorIcon::Default)),
         })
     }
 
@@ -90,9 +97,12 @@ impl WindowManager {
     }
 
     pub fn set_cursor(&self, icon: Option<cursor_icon::CursorIcon>) {
+        self.cursor.set(icon);
         if let Some(overlay) = &self.overlay {
             overlay.set_shell_cursor(&self.window, icon);
-            return;
+            if !overlay.idle() {
+                return;
+            }
         }
         self.window.set_cursor(icon.unwrap_or_default());
         self.window.set_cursor_visible(icon.is_some());
@@ -137,7 +147,7 @@ impl WindowManager {
         if response.repaint && !matches!(event, WindowEvent::RedrawRequested) {
             self.window.request_redraw();
         }
-        response.consumed
+        response.consumed || overlay.prompt_open()
     }
 
     pub fn note_overlay_interaction(&mut self, now: Instant) {
@@ -153,9 +163,46 @@ impl WindowManager {
     }
 
     pub fn draw_overlay(&mut self) -> Result<bool, Box<dyn Error>> {
-        self.overlay
+        let presented = self
+            .overlay
             .as_mut()
-            .map_or(Ok(false), |overlay| overlay.draw(&self.window))
+            .map_or(Ok(false), |overlay| overlay.draw(&self.window))?;
+        if !self.debug && self.overlay.as_ref().is_some_and(|overlay| overlay.idle()) {
+            self.composition.clear_egui_overlay_content()?;
+            self.composition.commit()?;
+            self.overlay = None;
+            self.set_cursor(self.cursor.get());
+        }
+        Ok(presented)
+    }
+
+    pub fn show_prompt(&mut self, prompt: OverlayPrompt) -> Result<(), Box<dyn Error>> {
+        if self.overlay.is_none() {
+            let overlay = EguiOverlay::new(&self.window, self.recorder.clone(), false)?;
+            self.composition
+                .set_egui_overlay_content(&overlay.content()?)?;
+            self.composition.commit()?;
+            overlay.set_shell_cursor(&self.window, self.cursor.get());
+            self.overlay = Some(overlay);
+        }
+        if let Some(overlay) = self.overlay.as_mut() {
+            overlay.push_prompt(prompt);
+        }
+        self.window.request_redraw();
+        Ok(())
+    }
+
+    pub fn prompt_action(&mut self, action: PromptAction) {
+        if let Some(overlay) = self.overlay.as_mut() {
+            overlay.prompt_action(action);
+            self.window.request_redraw();
+        }
+    }
+
+    pub fn prompt_open(&self) -> bool {
+        self.overlay
+            .as_ref()
+            .is_some_and(|overlay| overlay.prompt_open())
     }
 
     pub fn overlay_repaint_due(&self, now: Instant) -> bool {
@@ -165,7 +212,9 @@ impl WindowManager {
     }
 
     pub fn next_overlay_repaint(&self) -> Option<Instant> {
-        self.overlay.as_ref().map(|overlay| overlay.next_repaint())
+        self.overlay
+            .as_ref()
+            .and_then(|overlay| overlay.next_repaint())
     }
 
     pub fn request_overlay_repaint(&mut self) {
@@ -310,6 +359,10 @@ impl CompositionTree {
     pub fn set_egui_overlay_content(&self, content: &IUnknown) -> Result<(), windows::core::Error> {
         let brush = self.surface_brush(content)?;
         self.overlay.SetBrush(&brush)
+    }
+
+    pub fn clear_egui_overlay_content(&self) -> Result<(), windows::core::Error> {
+        self.overlay.SetBrush(None)
     }
 
     pub fn set_shell_root(&self, shell: &ContainerVisual) -> windows::core::Result<()> {

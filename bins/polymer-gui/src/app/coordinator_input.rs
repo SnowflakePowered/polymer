@@ -341,6 +341,7 @@ impl ShellCoordinator {
         if let Err(error) = self.compositor.borrow_mut().draw_overlay() {
             tracing::error!("polymer: drawing egui composition overlay failed: {error}");
         }
+        self.settle_prompt();
         self.profile.record(TurnPhase::Overlay, entered);
     }
 

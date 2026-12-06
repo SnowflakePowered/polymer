@@ -5,10 +5,27 @@ use polymer_renderer::egui::{
 use polymer_statistics::{FrameMetrics, LiveStatistics, PresentationMetrics, RecorderHandle};
 use std::{
     cell::Cell,
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     time::{Duration, Instant},
 };
 use winit::{event::WindowEvent, window::Window};
+/// A modal question drawn over the whole window, answered once.
+pub struct OverlayPrompt {
+    pub title: String,
+    pub message: String,
+    pub confirm: String,
+    pub cancel: String,
+    pub reply: Box<dyn FnOnce(bool) + Send>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PromptAction {
+    Activate,
+    Confirm,
+    Cancel,
+    Toggle,
+}
+
 pub struct OverlayFrame {
     pub output: egui::FullOutput,
     pub primitives: Vec<egui::ClippedPrimitive>,
@@ -26,8 +43,13 @@ pub struct OverlayState {
     next_repaint: Instant,
     interactive_until: Option<Instant>,
     counter: fn() -> std::io::Result<u64>,
+    debug: bool,
+    prompts: VecDeque<OverlayPrompt>,
+    confirm_focused: bool,
+    cleared: bool,
 }
 impl OverlayState {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         window: &Window,
         recorder: RecorderHandle,
@@ -35,8 +57,10 @@ impl OverlayState {
         backend: &'static str,
         frequency: u64,
         counter: fn() -> std::io::Result<u64>,
+        debug: bool,
     ) -> Self {
         let context = egui::Context::default();
+        Self::install_prompt_fonts(&context);
         let state = egui_winit::State::new(
             context.clone(),
             egui::ViewportId::ROOT,
@@ -63,6 +87,10 @@ impl OverlayState {
             next_repaint: Instant::now(),
             interactive_until: None,
             counter,
+            debug,
+            prompts: VecDeque::new(),
+            confirm_focused: false,
+            cleared: true,
         }
     }
 
@@ -189,10 +217,227 @@ impl OverlayState {
         self.interactive_until.is_some_and(|until| now < until)
     }
     pub fn repaint_due(&self, now: Instant) -> bool {
-        self.cursor_dirty.get() || self.next_repaint <= now
+        !self.idle() && (self.cursor_dirty.get() || self.next_repaint <= now)
     }
-    pub fn next_repaint(&self) -> Instant {
-        self.next_repaint
+    pub fn next_repaint(&self) -> Option<Instant> {
+        (!self.idle()).then_some(self.next_repaint)
+    }
+    /// Whether a window without the debug overlay has nothing left to draw.
+    pub fn idle(&self) -> bool {
+        !self.debug && self.prompts.is_empty() && self.cleared
+    }
+    pub fn prompt_open(&self) -> bool {
+        !self.prompts.is_empty()
+    }
+    pub fn push_prompt(&mut self, prompt: OverlayPrompt) {
+        self.prompts.push_back(prompt);
+        self.cleared = false;
+        self.request_immediate_repaint();
+    }
+    pub fn prompt_action(&mut self, action: PromptAction) {
+        if self.prompts.is_empty() {
+            return;
+        }
+        match action {
+            PromptAction::Activate => self.answer(self.confirm_focused),
+            PromptAction::Confirm => self.answer(true),
+            PromptAction::Cancel => self.answer(false),
+            PromptAction::Toggle => self.confirm_focused = !self.confirm_focused,
+        }
+        self.request_immediate_repaint();
+    }
+    fn answer(&mut self, confirmed: bool) {
+        if let Some(prompt) = self.prompts.pop_front() {
+            (prompt.reply)(confirmed);
+        }
+        self.confirm_focused = false;
+    }
+    fn install_prompt_fonts(context: &egui::Context) {
+        let mut fonts = egui::FontDefinitions::default();
+        let fallback = fonts.families[&egui::FontFamily::Proportional].clone();
+        let directory = std::env::var_os("WINDIR")
+            .map(|windows| std::path::PathBuf::from(windows).join("Fonts"));
+        for (family, file) in [
+            (PROMPT_FONT, "segoeui.ttf"),
+            (PROMPT_TITLE_FONT, "seguisb.ttf"),
+        ] {
+            let mut names = fallback.clone();
+            if let Some(bytes) = directory
+                .as_ref()
+                .and_then(|directory| std::fs::read(directory.join(file)).ok())
+            {
+                fonts
+                    .font_data
+                    .insert(family.to_owned(), egui::FontData::from_owned(bytes));
+                names.insert(0, family.to_owned());
+            }
+            fonts
+                .families
+                .insert(egui::FontFamily::Name(family.into()), names);
+        }
+        context.set_fonts(fonts);
+    }
+    fn draw_prompt(
+        context: &egui::Context,
+        prompt: &OverlayPrompt,
+        confirm_focused: bool,
+    ) -> Option<PromptAction> {
+        let screen = context.screen_rect();
+        egui::Area::new(egui::Id::new("polymer-prompt-scrim"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(screen.min)
+            .show(context, |ui| {
+                ui.painter().rect_filled(screen, 0.0, SMOKE);
+                ui.allocate_rect(screen, egui::Sense::click_and_drag());
+            });
+        let mut action = context.input(|input| {
+            if input.key_pressed(egui::Key::Escape) {
+                Some(PromptAction::Cancel)
+            } else if input.key_pressed(egui::Key::Enter) || input.key_pressed(egui::Key::Space) {
+                Some(PromptAction::Activate)
+            } else {
+                [egui::Key::ArrowLeft, egui::Key::ArrowRight, egui::Key::Tab]
+                    .into_iter()
+                    .any(|key| input.key_pressed(key))
+                    .then_some(PromptAction::Toggle)
+            }
+        });
+        let width = (screen.width() - 48.0).clamp(280.0, 448.0);
+        let inner = width - 2.0 * DIALOG_PADDING;
+        egui::Area::new(egui::Id::new("polymer-prompt"))
+            .order(egui::Order::Tooltip)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .show(context, |ui| {
+                ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+                egui::Frame::none()
+                    .fill(DIALOG_FILL)
+                    .rounding(8.0)
+                    .stroke(egui::Stroke::new(1.0_f32, DIALOG_STROKE))
+                    .shadow(egui::epaint::Shadow {
+                        offset: egui::vec2(0.0, 8.0),
+                        blur: 32.0,
+                        spread: 0.0,
+                        color: egui::Color32::from_black_alpha(140),
+                    })
+                    .show(ui, |ui| {
+                        ui.set_width(width);
+                        egui::Frame::none()
+                            .inner_margin(egui::Margin::same(DIALOG_PADDING))
+                            .show(ui, |ui| {
+                                ui.set_width(inner);
+                                ui.label(
+                                    egui::RichText::new(prompt.title.as_str())
+                                        .family(egui::FontFamily::Name(PROMPT_TITLE_FONT.into()))
+                                        .size(20.0)
+                                        .color(TEXT_PRIMARY),
+                                );
+                                ui.add_space(12.0);
+                                ui.label(
+                                    egui::RichText::new(prompt.message.as_str())
+                                        .family(egui::FontFamily::Name(PROMPT_FONT.into()))
+                                        .size(14.0)
+                                        .color(TEXT_SECONDARY),
+                                );
+                            });
+                        let footer = egui::Frame::none()
+                            .fill(FOOTER_FILL)
+                            .rounding(egui::Rounding {
+                                nw: 0.0,
+                                ne: 0.0,
+                                sw: 8.0,
+                                se: 8.0,
+                            })
+                            .inner_margin(egui::Margin::same(DIALOG_PADDING))
+                            .show(ui, |ui| {
+                                ui.set_width(inner);
+                                ui.spacing_mut().item_spacing.x = 8.0;
+                                let button = (inner - 8.0) / 2.0;
+                                ui.horizontal(|ui| {
+                                    if Self::fluent_button(
+                                        ui,
+                                        &prompt.confirm,
+                                        button,
+                                        true,
+                                        confirm_focused,
+                                    )
+                                    .clicked()
+                                    {
+                                        action = Some(PromptAction::Confirm);
+                                    }
+                                    if Self::fluent_button(
+                                        ui,
+                                        &prompt.cancel,
+                                        button,
+                                        false,
+                                        !confirm_focused,
+                                    )
+                                    .clicked()
+                                    {
+                                        action = Some(PromptAction::Cancel);
+                                    }
+                                });
+                            });
+                        let top = footer.response.rect;
+                        ui.painter().hline(
+                            top.x_range(),
+                            top.top(),
+                            egui::Stroke::new(1.0_f32, DIALOG_STROKE),
+                        );
+                    });
+            });
+        action
+    }
+    fn fluent_button(
+        ui: &mut egui::Ui,
+        text: &str,
+        width: f32,
+        accent: bool,
+        focused: bool,
+    ) -> egui::Response {
+        let (rect, response) =
+            ui.allocate_exact_size(egui::vec2(width, 32.0), egui::Sense::click());
+        let pressed = response.is_pointer_button_down_on();
+        let hovered = response.hovered();
+        let (fill, stroke, text_color) = if accent {
+            let fill = match (pressed, hovered) {
+                (true, _) => ACCENT.gamma_multiply(0.8),
+                (false, true) => ACCENT.gamma_multiply(0.9),
+                _ => ACCENT,
+            };
+            (fill, egui::Stroke::NONE, ACCENT_TEXT)
+        } else {
+            let fill = match (pressed, hovered) {
+                (true, _) => egui::Color32::from_white_alpha(8),
+                (false, true) => egui::Color32::from_white_alpha(21),
+                _ => egui::Color32::from_white_alpha(15),
+            };
+            (
+                fill,
+                egui::Stroke::new(1.0_f32, egui::Color32::from_white_alpha(24)),
+                TEXT_PRIMARY,
+            )
+        };
+        let painter = ui.painter();
+        painter.rect(rect, 4.0, fill, stroke);
+        if focused {
+            painter.rect_stroke(
+                rect.expand(3.0),
+                7.0,
+                egui::Stroke::new(2.0_f32, egui::Color32::WHITE),
+            );
+        }
+        painter.text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            text,
+            egui::FontId::new(14.0, egui::FontFamily::Name(PROMPT_FONT.into())),
+            if pressed {
+                text_color.gamma_multiply(0.8)
+            } else {
+                text_color
+            },
+        );
+        response
     }
     pub fn request_immediate_repaint(&mut self) {
         self.next_repaint = Instant::now();
@@ -203,13 +448,33 @@ impl OverlayState {
         if !interactive && !self.repaint_due(now) {
             return None;
         }
+        if self.idle() {
+            return None;
+        }
         self.next_repaint = now + EGUI_STATISTICS_REFRESH;
-        self.diagnostics.statistics = self.statistics.sample().clone();
+        if self.debug {
+            self.diagnostics.statistics = self.statistics.sample().clone();
+        }
         let input = self.state.take_egui_input(window);
         let diagnostics = &self.diagnostics;
-        let mut output = self
-            .context
-            .run(input, |context| draw_debug_overlay(context, diagnostics));
+        let debug = self.debug;
+        let prompt = self.prompts.front();
+        let confirm_focused = self.confirm_focused;
+        let mut action = None;
+        let mut output = self.context.run(input, |context| {
+            if debug {
+                draw_debug_overlay(context, diagnostics);
+            }
+            if let Some(prompt) = prompt {
+                action = Self::draw_prompt(context, prompt, confirm_focused);
+            }
+        });
+        if let Some(action) = action {
+            self.prompt_action(action);
+        }
+        if self.prompts.is_empty() && action.is_none() {
+            self.cleared = true;
+        }
         // Egui owns the cursor only over its UI (or during a drag). Feed the
         // shell cursor through the same writer/cache when returning to the DOM.
         if !self.context.wants_pointer_input() && !self.context.is_using_pointer() {
@@ -234,5 +499,16 @@ impl OverlayState {
         Some(OverlayFrame { output, primitives })
     }
 }
+const PROMPT_FONT: &str = "polymer-prompt";
+const PROMPT_TITLE_FONT: &str = "polymer-prompt-title";
+const DIALOG_PADDING: f32 = 24.0;
+const SMOKE: egui::Color32 = egui::Color32::from_black_alpha(102);
+const DIALOG_FILL: egui::Color32 = egui::Color32::from_rgb(0x2b, 0x2b, 0x2b);
+const FOOTER_FILL: egui::Color32 = egui::Color32::from_rgb(0x20, 0x20, 0x20);
+const DIALOG_STROKE: egui::Color32 = egui::Color32::from_rgba_premultiplied(0x0f, 0x0f, 0x0f, 0x0f);
+const TEXT_PRIMARY: egui::Color32 = egui::Color32::WHITE;
+const TEXT_SECONDARY: egui::Color32 = egui::Color32::from_rgb(0xc5, 0xc5, 0xc5);
+const ACCENT: egui::Color32 = egui::Color32::from_rgb(0x60, 0xcd, 0xff);
+const ACCENT_TEXT: egui::Color32 = egui::Color32::BLACK;
 const EGUI_STATISTICS_REFRESH: Duration = Duration::from_millis(100);
 const EGUI_INTERACTION_GRACE: Duration = Duration::from_millis(250);

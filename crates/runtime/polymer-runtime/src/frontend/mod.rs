@@ -4,11 +4,14 @@
 //! mechanics such as presentation, input routing, and window attachment.
 
 mod commands;
+pub mod credentials;
 pub mod emulator;
 pub mod input;
 mod packages;
 mod quickresume;
-pub use commands::{EmulatorRecipients, FrontendCommands, FrontendRecipients, InputRecipients};
+pub use commands::{
+    CredentialRecipients, EmulatorRecipients, FrontendCommands, FrontendRecipients, InputRecipients,
+};
 
 use crate::ControllerProfiles;
 use crate::{ConfigurationDefaults, LibraryService};
@@ -597,6 +600,7 @@ impl FrontendServices {
                 }
             }
         });
+        Self::watch_credentials(plugins.handle(), notifications.clone());
         plugins
             .handle()
             .load::<dyn polymer_pluginhost::emulator::EmulatorPluginInstance>();
@@ -671,6 +675,77 @@ impl FrontendServices {
             calibration_captures: Mutex::new(HashMap::new()),
             shaders,
         }
+    }
+}
+
+impl FrontendServices {
+    fn watch_credentials(
+        handle: polymer_pluginhost::runtime::PluginRuntimeHandle,
+        notifications: PolymerNotificationSender,
+    ) {
+        let mut changes = handle.subscribe_credentials();
+        tokio::spawn(async move {
+            if let Err(error) = handle.load_credentials().await {
+                tracing::warn!(%error, "could not load credentials");
+            }
+            let _ = notifications.send(PolymerNotification::CredentialsChanged);
+            loop {
+                tokio::select! {
+                    _ = notifications.closed() => break,
+                    change = changes.recv() => match change {
+                        Ok(()) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                    },
+                }
+                if notifications
+                    .send(PolymerNotification::CredentialsChanged)
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        });
+    }
+
+    async fn run_login(
+        handle: polymer_pluginhost::runtime::PluginRuntimeHandle,
+        id: String,
+        mut window: credentials::LoginWindow,
+    ) -> Result<(), String> {
+        let mut captured = None;
+        while let Some(event) = window.events.recv().await {
+            match event {
+                credentials::LoginEvent::Captured(fields) => captured = Some(fields),
+                credentials::LoginEvent::Loaded => {
+                    let Some(fields) = captured.take() else {
+                        continue;
+                    };
+                    match handle
+                        .authenticate(
+                            &id,
+                            fields,
+                            window.session.clone(),
+                            handle.cancellation_token(),
+                        )
+                        .await
+                    {
+                        Ok(()) => {
+                            (window.close)();
+                            return Ok(());
+                        }
+                        Err(error) if error.code == "CREDENTIAL_STORE_FAILED" => {
+                            (window.close)();
+                            return Err(error.message);
+                        }
+                        Err(error) => {
+                            tracing::info!(credential = %id, error = %error.message, "login was not accepted");
+                        }
+                    }
+                }
+                credentials::LoginEvent::Closed => break,
+            }
+        }
+        Err("the login window was closed before logging in".to_owned())
     }
 }
 
@@ -896,6 +971,36 @@ impl PolymerHost for FrontendServices {
     fn list_plugins(&self) -> Value {
         serde_json::to_value(self.plugins.handle().registry().descriptors())
             .expect("plugin descriptors are JSON-compatible")
+    }
+
+    fn credentials_list(&self) -> Value {
+        serde_json::to_value(self.plugins.handle().credentials())
+            .expect("credential summaries are JSON-compatible")
+    }
+
+    fn credentials_login(&self, id: String) -> ApiFuture<Result<(), String>> {
+        let handle = self.plugins.handle();
+        let Some((_, declaration)) = handle.registry().credential(&id) else {
+            return Box::pin(async move { Err(format!("unknown credential '{id}'")) });
+        };
+        let window = self.commands.request(
+            |recipients| &recipients.credentials.login,
+            credentials::Login {
+                page: credentials::LoginPage {
+                    login: declaration.login.to_string(),
+                    origins: declaration.origins.clone(),
+                    fields: declaration.fields.clone(),
+                    stylesheet: declaration.stylesheet().map(str::to_owned),
+                },
+            },
+            "login windows are unavailable",
+        );
+        Box::pin(async move { Self::run_login(handle, id, window.await?).await })
+    }
+
+    fn credentials_logout(&self, id: String) -> ApiFuture<Result<(), String>> {
+        let handle = self.plugins.handle();
+        Box::pin(async move { handle.logout(&id).await.map_err(|error| error.message) })
     }
 
     fn plugin_options(&self, plugin: String) -> ApiFuture<Result<Value, String>> {

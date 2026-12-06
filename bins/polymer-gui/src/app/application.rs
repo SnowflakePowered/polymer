@@ -166,6 +166,33 @@ impl ShellApplication {
         }
     }
 
+    pub(crate) fn accept_login_window(
+        &mut self,
+        window: Window,
+        request: crate::login::LoginRequest,
+    ) {
+        match self.state.borrow_mut().as_mut() {
+            Some(state) => state.accept_login_window(window, request),
+            None => {
+                let _ = request
+                    .reply
+                    .send(Err("GUI host is unavailable".to_owned()));
+            }
+        }
+    }
+
+    /// Handles an event for a login window. Returns false when the window is not one.
+    pub(crate) fn handle_login_window_event(
+        &self,
+        window: winit::window::WindowId,
+        event: &winit::event::WindowEvent,
+    ) -> bool {
+        self.state
+            .borrow_mut()
+            .as_mut()
+            .is_some_and(|state| state.handle_login_window_event(window, event))
+    }
+
     pub(crate) fn inspector_window_id(&self) -> Option<winit::window::WindowId> {
         self.state
             .borrow()
@@ -221,7 +248,10 @@ impl ShellApplication {
                 .compositor
                 .borrow_mut()
                 .set_ime_cursor_area(x, y, width, height),
-            UserEvent::InspectorWindowRequested { .. } => {}
+            UserEvent::Login(command) => state.handle_login_command(command),
+            UserEvent::Grant(request) => state.show_grant(request),
+            UserEvent::Prompt(action) => state.prompt_action(action),
+            UserEvent::InspectorWindowRequested { .. } | UserEvent::LoginWindowRequested(_) => {}
             UserEvent::WakeActors => {}
         }
     }
@@ -275,7 +305,8 @@ impl ShellApplication {
             state.open_inspector();
             return false;
         }
-        let consumed = overlay_consumed && !keyboard_owned_by_game;
+        let consumed = overlay_consumed
+            && (!keyboard_owned_by_game || state.compositor.borrow().prompt_open());
         if consumed {
             // egui took this event, so it is being interacted with and gets to
             // set its own repaint rate until the interaction settles.
