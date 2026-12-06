@@ -5,6 +5,12 @@ class = "emulator"
 api = "^0.1"
 main = "dolphin.ts"
 
+[plugin.meta]
+name = "Dolphin"
+
+[plugin.credentials]
+uses = ["retroachievements"]
+
 [plugin.permissions.net]
 allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "dl.dolphin-emu.org", "jsr.io"]
 
@@ -26,6 +32,7 @@ definitions = [
     "config/actions.toml",
     "config/input.toml",
     "config/logger.toml",
+    "config/achievements.toml",
     "config/sections/main.toml",
     "config/sections/gfx.toml",
     "config/sections/gfx/*.toml",

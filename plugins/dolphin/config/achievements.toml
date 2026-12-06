@@ -1,0 +1,43 @@
+[targets.achievements]
+output = { format = "ini", path = "Config/RetroAchievements.ini" }
+
+[targets.achievements.Achievements]
+
+[sections.achievements]
+title = "RetroAchievements"
+target = "achievements.Achievements"
+
+[[sections.achievements.options]]
+key = "enabled"
+title = "Enabled"
+type = "bool"
+default = false
+emit = { key = "Enabled", bool_style = "upper" }
+
+[[sections.achievements.options]]
+key = "hardcore_enabled"
+title = "Hardcore Enabled"
+type = "bool"
+default = false
+emit = { key = "HardcoreEnabled", bool_style = "upper" }
+
+[[sections.achievements.options]]
+key = "username"
+title = "Username"
+type = "string"
+default = ""
+emit = { key = "Username" }
+
+[[sections.achievements.options]]
+key = "api_token"
+title = "API Token"
+type = "string"
+default = ""
+emit = { key = "ApiToken" }
+
+[[sections.achievements.options]]
+key = "host_url"
+title = "Host URL"
+type = "string"
+default = ""
+emit = { key = "HostUrl" }

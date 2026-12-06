@@ -1,5 +1,6 @@
 import { graphicsApis, osIdentifier } from "polymer:sys";
 import { caches, config } from "polymer:plugin";
+import { credentials } from "polymer:credentials";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
@@ -38,6 +39,13 @@ import type {
 import { HotkeyParser } from "pkg:hotkeys.ts";
 
 type Options = {
+        achievements: {
+            enabled: boolean,
+            hardcore_enabled: boolean,
+            username: string,
+            api_token: string,
+            host_url: string,
+        },
         main: {
             analytics: {
                 enabled: boolean,
@@ -107,6 +115,19 @@ function quickResumeEnabled(configuration?: UserConfiguration): boolean {
     return configuration?.quickResume?.enabled !== false;
 }
 
+const ACHIEVEMENTS_GROUP = {
+    key: "achievements",
+    title: "Achievements",
+    options: [{
+        key: "retroachievements",
+        title: "RetroAchievements",
+        description: "Earn achievements with your RetroAchievements account.",
+        type: "bool",
+        default: false,
+        credentials: ["retroachievements"],
+    }],
+} as const;
+
 export const onConfigure = (
     pkg: Package,
     userConfiguration?: UserConfiguration,
@@ -139,7 +160,7 @@ export const onConfigure = (
         key: "cpu",
         title: "CPU",
         options: [CPU_CLOCK_OPTION],
-    }],
+    }, ACHIEVEMENTS_GROUP],
     values: {
         quickResume: {
             enabled: !isNKit(pkg.filename) && quickResumeEnabled(userConfiguration),
@@ -152,6 +173,7 @@ export const onConfigure = (
             frameLimit: frameLimit(userConfiguration),
         },
         cpu: { clock: cpuClock(userConfiguration) },
+        achievements: { retroachievements: userConfiguration?.achievements?.retroachievements === true },
     },
 });
 
@@ -633,6 +655,16 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
     // launches Dolphin unattended, so the warning must never block startup.
     options.interface.confirm_stop = false;
     options.interface.skip_n_kit_warning = true;
+
+    const achievements = args.configuration.options().achievements;
+    const account = args.retroAchievements && await credentials.get("retroachievements");
+    achievements.enabled = Boolean(account);
+    if (args.retroAchievements && account) {
+        achievements.username = account.username;
+        achievements.api_token = account.secrets.token;
+        achievements.hardcore_enabled = account.options.hardcore === true;
+        achievements.host_url = args.retroAchievements.host;
+    }
 
     if (isWii) {
         console.info(`polymer dolphin: launch Wii assignments=${JSON.stringify(wiimoteDiagnostics(controllerTopology))}`);
