@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 510"><title>Nintendo DS Lite</title>
+  <path d="M24,257 V476 A14,14 0 0 0 38,490 H462 A14,14 0 0 0 476,476 V257 Z" fill="#34353a" stroke="#131316" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M38,20 H462 A14,14 0 0 1 476,34 V230 A6,6 0 0 1 470,236 H30 A6,6 0 0 1 24,230 V34 A14,14 0 0 1 38,20 Z" fill="#34353a" stroke="#131316" stroke-width="3" stroke-linejoin="round"/>
+  <rect x="83" y="41" width="8" height="8" rx="2" fill="#24252a"/>
+  <rect x="409" y="41" width="8" height="8" rx="2" fill="#24252a"/>
+  <rect x="83" y="222" width="8" height="8" rx="2" fill="#24252a"/>
+  <rect x="409" y="222" width="8" height="8" rx="2" fill="#24252a"/>
+  <rect x="133" y="43" width="234" height="181" rx="4" fill="#18181b"/>
+  <rect x="145" y="55" width="210" height="157" rx="1.5" fill="#5b5f68"/>
+  <g fill="#0f0f11">
+    <circle cx="61" cy="129" r="2.2"/>
+    <circle cx="439" cy="129" r="2.2"/>
+    <circle cx="78" cy="129" r="2.2"/>
+    <circle cx="422" cy="129" r="2.2"/>
+    <circle cx="95" cy="129" r="2.2"/>
+    <circle cx="405" cy="129" r="2.2"/>
+    <circle cx="61" cy="146" r="2.2"/>
+    <circle cx="439" cy="146" r="2.2"/>
+    <circle cx="78" cy="146" r="2.2"/>
+    <circle cx="422" cy="146" r="2.2"/>
+    <circle cx="95" cy="146" r="2.2"/>
+    <circle cx="405" cy="146" r="2.2"/>
+  </g>
+  <rect x="24" y="242" width="452" height="30" rx="15" fill="#3c3d43" stroke="#131316" stroke-width="3"/>
+  <path d="M39,243.5 H79 V270.5 H39 A13.5,13.5 0 0 1 39,243.5 Z M461,243.5 H421 V270.5 H461 A13.5,13.5 0 0 0 461,243.5 Z" fill="#303136"/>
+  <path d="M79,242 V272 M421,242 V272" stroke="#131316" stroke-width="2"/>
+  <rect x="248.5" y="253" width="3" height="8" rx="1.5" fill="#0f0f11"/>
+  <path d="M445,251.0 V263.0 M451,251.0 V263.0" stroke="#6fd33f" stroke-width="2.5" stroke-linecap="round"/>
+  <rect x="133" y="283" width="234" height="181" rx="4" fill="#18181b"/>
+  <rect x="145" y="295" width="210" height="157" rx="1.5" fill="#5b5f68"/>
+  <path d="M69,322.5 H85 Q87.5,322.5 87.5,325 V343.5 H106 Q108.5,343.5 108.5,346 V362 Q108.5,364.5 106,364.5 H87.5 V383 Q87.5,385.5 85,385.5 H69 Q66.5,385.5 66.5,383 V364.5 H48 Q45.5,364.5 45.5,362 V346 Q45.5,343.5 48,343.5 H66.5 V325 Q66.5,322.5 69,322.5 Z" fill="#1c1d21" stroke="#5a5c64" stroke-width="1.5" stroke-linejoin="round"/>
+  <circle cx="423" cy="318" r="12" fill="#1c1d21" stroke="#5a5c64" stroke-width="1.5"/>
+  <path d="M419.58,312.79 L426.42,323.21 M426.42,312.79 L419.58,323.21" fill="none" stroke="#c9ccd3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="397" cy="344" r="12" fill="#1c1d21" stroke="#5a5c64" stroke-width="1.5"/>
+  <path d="M393.28,338.79 L397,344.44 L400.72,338.79 M397,344.44 L397,349.21" fill="none" stroke="#c9ccd3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="449" cy="344" r="12" fill="#1c1d21" stroke="#5a5c64" stroke-width="1.5"/>
+  <path d="M445.28,349.21 L449,338.79 L452.72,349.21 M446.77,345.63 L451.23,345.63" fill="none" stroke="#c9ccd3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="423" cy="370" r="12" fill="#1c1d21" stroke="#5a5c64" stroke-width="1.5"/>
+  <path d="M419.88,370 L419.88,364.79 L423.3,364.79 Q426.28,364.79 426.28,367.4 Q426.28,370 423.3,370 L419.88,370 L419.88,375.21 L423.67,375.21 Q426.72,375.21 426.72,372.6 Q426.72,370 423.67,370" fill="none" stroke="#c9ccd3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="391" cy="428" r="6.5" fill="#1c1d21" stroke="#5a5c64" stroke-width="1.5"/>
+  <circle cx="391" cy="454" r="6.5" fill="#1c1d21" stroke="#5a5c64" stroke-width="1.5"/>
+</svg>
