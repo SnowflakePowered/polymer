@@ -8,6 +8,7 @@ use polymer_library::{
     },
 };
 use polymer_pluginhost::{
+    credentials::CredentialState,
     emulator::EmulatorPluginInstance,
     loading::PluginRegistry,
     plugin::PluginInstance,
@@ -115,6 +116,7 @@ impl ScrapingEngine {
         jobs: Arc<JobStore>,
         registry: PluginRegistry,
         directories: polymer_library::Directories,
+        credentials: Arc<CredentialState>,
     ) -> Self {
         let runtime = Arc::new(PluginRuntime::new(
             registry,
@@ -122,6 +124,7 @@ impl ScrapingEngine {
             PluginRuntimeOptions {
                 max_concurrent_calls: 8,
                 jobs: Some(jobs.clone()),
+                credentials: Some(credentials),
                 library: None,
             },
         ));

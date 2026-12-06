@@ -117,6 +117,7 @@ pub struct ShellOptions {
     pub local_storage: Option<polymer_deno::webstorage::LocalStorage>,
     pub library: Option<polymer_runtime::LibraryService>,
     pub jobs: Option<std::sync::Arc<polymer_library::jobs::JobStore>>,
+    pub credentials: std::sync::Arc<polymer_pluginhost::credentials::CredentialState>,
 }
 
 pub async fn parse() -> Result<ShellOptions, Box<dyn Error>> {
@@ -155,11 +156,15 @@ pub async fn parse() -> Result<ShellOptions, Box<dyn Error>> {
             None
         }
     };
+    let credentials = std::sync::Arc::new(polymer_pluginhost::credentials::CredentialState::new(
+        directories.credentials(),
+    ));
     let library = match &jobs {
         Some(jobs) => match polymer_runtime::LibraryService::open_with_plugins(
             &directories,
             plugins.clone(),
             jobs.clone(),
+            credentials.clone(),
         )
         .await
         {
@@ -182,6 +187,7 @@ pub async fn parse() -> Result<ShellOptions, Box<dyn Error>> {
         local_storage,
         library,
         jobs,
+        credentials,
     })
 }
 

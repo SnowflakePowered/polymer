@@ -2,6 +2,7 @@
 //! executes plugins.
 
 mod config;
+mod credentials;
 mod emulator;
 mod id;
 mod manifest;
@@ -12,6 +13,7 @@ mod source;
 mod theme;
 
 pub use config::{PluginConfig, PluginConfigError, PluginOption};
+pub use credentials::{CredentialDeclaration, CredentialUses};
 pub use emulator::{EmulatorBlock, SaveStateConfig};
 pub use id::PluginId;
 pub use manifest::{

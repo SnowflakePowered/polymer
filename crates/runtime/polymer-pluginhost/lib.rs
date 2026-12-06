@@ -11,6 +11,7 @@ mod automation;
 mod cache;
 mod configuration;
 pub mod controller;
+pub mod credentials;
 mod database;
 pub mod digest;
 mod download;

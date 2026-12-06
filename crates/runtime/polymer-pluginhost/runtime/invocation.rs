@@ -18,6 +18,9 @@ pub struct PluginRuntimeOptions {
     pub max_concurrent_calls: usize,
     /// Where jobs started by plugins are reported.
     pub jobs: Option<Arc<polymer_library::jobs::JobStore>>,
+    /// Credential state shared with the process's other plugin runtimes. A runtime without one
+    /// keeps its own.
+    pub credentials: Option<Arc<crate::credentials::CredentialState>>,
     /// The game library plugins read through `polymer:library`.
     pub library: Option<polymer_deno::polymer::Library>,
 }
@@ -27,6 +30,7 @@ impl Default for PluginRuntimeOptions {
         Self {
             max_concurrent_calls: 2,
             jobs: None,
+            credentials: None,
             library: None,
         }
     }

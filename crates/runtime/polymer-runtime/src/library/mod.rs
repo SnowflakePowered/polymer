@@ -65,6 +65,7 @@ impl LibraryService {
         directories: &Directories,
         plugins: polymer_pluginhost::loading::PluginRegistry,
         jobs: Arc<JobStore>,
+        credentials: Arc<polymer_pluginhost::credentials::CredentialState>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let catalog = Arc::new(GameCatalog::open_local(directories).await?);
         catalog
@@ -72,7 +73,7 @@ impl LibraryService {
                 directories.consolestorage(),
             ))
             .await?;
-        Ok(Self::start(catalog, plugins, jobs, directories.clone()).await?)
+        Ok(Self::start(catalog, plugins, jobs, directories.clone(), credentials).await?)
     }
 
     async fn start(
@@ -80,15 +81,18 @@ impl LibraryService {
         plugins: polymer_pluginhost::loading::PluginRegistry,
         jobs: Arc<JobStore>,
         directories: Directories,
+        credentials: Arc<polymer_pluginhost::credentials::CredentialState>,
     ) -> Result<Self, std::io::Error> {
         let firmware_root = directories.firmware();
         let key_root = directories.keys();
         let source_jobs = jobs.clone();
-        let scraping =
-            polymer_scraping::ScrapingEngine::new(catalog.clone(), jobs, plugins, directories);
-        if let Err(error) = scraping.resume().await {
-            tracing::warn!(%error, "could not resume scrape jobs");
-        }
+        let scraping = polymer_scraping::ScrapingEngine::new(
+            catalog.clone(),
+            jobs,
+            plugins,
+            directories,
+            credentials,
+        );
         let actor_catalog = catalog.clone();
         let actor_scraping = scraping.clone();
         let (source_events, _) = tokio::sync::broadcast::channel(16);
@@ -158,6 +162,15 @@ impl LibraryService {
             scraping,
             catalog,
         })
+    }
+
+    /// Loads scrapers, resumes scrape and refresh jobs interrupted by the previous process, and
+    /// refreshes emulator contents. Hosts call this once their main window has loaded, so any
+    /// prompt a resumed job raises appears over it.
+    pub async fn resume_scraping(&self) {
+        if let Err(error) = self.scraping.resume().await {
+            tracing::warn!(%error, "could not resume scrape jobs");
+        }
     }
 
     pub fn client(&self) -> Library {

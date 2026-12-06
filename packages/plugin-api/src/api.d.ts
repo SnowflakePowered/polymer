@@ -419,3 +419,16 @@ export interface KeyWriter extends KeyReader {
 }
 export interface KeyReaderContext { readonly keyStore: KeyReader }
 export interface KeyWriterContext { readonly keyStore: KeyWriter }
+
+/** What `onAuthenticate` returns and the host stores in the platform keyring. */
+export type Credentials = Readonly<{ username: string; secrets: Readonly<Record<string, string>> }>;
+
+/** The login window's browser session, for requests made as the logged-in user. */
+export interface LoginSession {
+  /** Runs `fetch` inside the login page; limited to the credential's `origins`. */
+  fetch(url: string, init?: Readonly<{
+    method?: "GET" | "POST";
+    headers?: Readonly<Record<string, string>>;
+    body?: string;
+  }>): Promise<Readonly<{ status: number; url: string; text: string }>>;
+}

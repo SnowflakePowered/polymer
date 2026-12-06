@@ -56,6 +56,7 @@ impl ShellApplication {
                 .take()
                 .expect("shell options are consumed exactly once");
             let shell_document = options.theme.load_document().await;
+            let library = options.library.clone();
             let statistics_recorder = self
                 .statistics_recorder
                 .take()
@@ -83,7 +84,12 @@ impl ShellApplication {
                         .activate_shell(Some(document), None, self.commands.clone())
                         .await
                     {
-                        Ok(()) => *self.state.borrow_mut() = Some(state),
+                        Ok(()) => {
+                            *self.state.borrow_mut() = Some(state);
+                            if let Some(library) = library {
+                                tokio::spawn(async move { library.resume_scraping().await });
+                            }
+                        }
                         Err(error) => self.error = Some(error),
                     },
                     Err(error) => self.error = Some(error),

@@ -3,8 +3,8 @@ use std::{collections::BTreeSet, path::PathBuf};
 use thiserror::Error;
 
 use crate::{
-    EmulatorBlock, PackageSource, PlatformBlock, PluginConfig, ScraperBlock, ServiceBlock,
-    ThemeBlock,
+    CredentialDeclaration, CredentialUses, EmulatorBlock, PackageSource, PlatformBlock,
+    PluginConfig, ScraperBlock, ServiceBlock, ThemeBlock,
 };
 
 /// Keys owned by the generic `[plugin]` block.
@@ -23,6 +23,8 @@ struct PluginBlock {
     config: PluginConfig,
     #[serde(default)]
     meta: PluginMeta,
+    #[serde(default)]
+    credentials: CredentialUses,
 }
 
 /// Human-facing description of a package from `[plugin.meta]`.
@@ -135,6 +137,7 @@ pub struct PluginManifest<B> {
     main: String,
     plugin: PluginBlock,
     block: B,
+    credentials: Vec<CredentialDeclaration>,
     document: serde_json::Value,
 }
 
@@ -174,11 +177,18 @@ impl<B: PluginClass> PluginManifest<B> {
             None if !B::BLOCK_REQUIRED => toml::Table::new().try_into()?,
             None => return Err(PackageError::MissingBlock(B::CLASS.to_owned())),
         };
+        let mut credentials: Vec<CredentialDeclaration> = table
+            .remove("credentials")
+            .map(toml::Value::try_into)
+            .transpose()?
+            .unwrap_or_default();
+        CredentialDeclaration::prepare_all(&mut credentials, &source)?;
         let mut manifest = Self {
             source,
             main,
             plugin,
             block,
+            credentials,
             document,
         };
         B::prepare(&mut manifest)?;
@@ -244,6 +254,16 @@ impl<B> PluginManifest<B> {
     /// Glob patterns of the local pipes the plugin may connect to.
     pub fn ipc_pipes(&self) -> &[String] {
         &self.plugin.permissions.ipc.pipes
+    }
+
+    /// The credentials the plugin declares with `[[credentials]]`.
+    pub fn credentials(&self) -> &[CredentialDeclaration] {
+        &self.credentials
+    }
+
+    /// The credential IDs the plugin reads, from `[plugin.credentials].uses`.
+    pub fn credential_uses(&self) -> &[String] {
+        &self.plugin.credentials.uses
     }
 
     /// The whole `plugin.toml`.
@@ -378,6 +398,10 @@ pub enum PackageError {
     DuplicateCache(String),
     #[error("plugin config option '{0}' needs a display name and a default among its choices")]
     InvalidConfigOption(String),
+    #[error("duplicate credential '{0}'")]
+    DuplicateCredential(String),
+    #[error("credential '{id}': {reason}")]
+    InvalidCredential { id: String, reason: String },
     #[error("invalid namespaced scrape key '{0}'")]
     InvalidScrapeKey(String),
     #[error("duplicate scraper provides key '{0}'")]
