@@ -5,6 +5,7 @@ import { ShellProvider } from "./ShellProvider";
 import { StoragePage } from "../features/storage/StoragePage";
 import { SavesPage } from "../features/saves/SavesPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
+import { AccountsPage } from "../features/accounts/AccountsPage";
 import { ControllersPage } from "../features/controllers/ControllersPage";
 import { MappingPage } from "../features/controllers/MappingPage";
 import { LibraryPage } from "../features/library/LibraryPage";
@@ -33,6 +34,7 @@ export function ShellRouter() {
     <Route path="/storage" component={StoragePage} />
     <Route path="/controllers" component={ControllersPage} />
     <Route path="/controllers/mapping" component={MappingPage} />
+    <Route path="/accounts" component={AccountsPage} />
     <Route path="/settings" component={SettingsPage} />
     <Route path="/game" component={GameLayout}>
       <Route path="/launching" component={() => null} />

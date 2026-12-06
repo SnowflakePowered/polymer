@@ -12,6 +12,7 @@ export function MainMenu() {
     <MenuItem icon="disc" label="Saves" active={location.pathname === "/saves"} data-autofocus={location.pathname === "/saves"} onClick={() => go("/saves")} />
     <MenuItem icon="storage" label="System Storage" active={location.pathname === "/storage"} data-autofocus={location.pathname === "/storage"} onClick={() => go("/storage")} />
     <MenuItem icon="download" label="Updates" active={location.pathname === "/downloads"} data-autofocus={location.pathname === "/downloads"} onClick={() => go("/downloads")} />
+    <MenuItem icon="user" label="Accounts" active={location.pathname === "/accounts"} data-autofocus={location.pathname === "/accounts"} onClick={() => go("/accounts")} />
     <MenuItem icon="settings" label="Settings" active={location.pathname === "/settings"} data-autofocus={location.pathname === "/settings"} onClick={() => go("/settings")} />
   </SidePanel>;
 }
