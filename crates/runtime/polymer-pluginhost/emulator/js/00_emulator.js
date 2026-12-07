@@ -26,6 +26,10 @@ async function launch(entrypoint, args, configurationId, explicitDefault) {
   })));
   args.launchSet = discs;
   args.initialDiscIndex = initialDiscIndex;
+  args.addons = Object.freeze((args.addons ?? []).map(addon => Object.freeze({
+    ...addon,
+    installed: Object.freeze({ ...addon.installed }),
+  })));
 
   const configuration = __polymerPluginHost.configuration(configurationId);
   args.configuration = configuration;

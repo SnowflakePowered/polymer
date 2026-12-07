@@ -28,6 +28,9 @@ pub trait InPlaceDepot: Sized {
     /// The base title this depot belongs to.
     fn title(&self) -> String;
 
+    /// The artifact ID this depot would have if it were installed.
+    fn id(&self) -> String;
+
     fn kind(&self) -> DepotType;
 
     fn install_path(&self) -> String;
@@ -44,6 +47,7 @@ pub trait InPlaceDepot: Sized {
 #[serde(rename_all = "camelCase")]
 pub struct InPlaceTitle {
     pub platform: String,
+    pub id: String,
     pub title: String,
     pub kind: DepotType,
     pub install_path: String,
@@ -95,6 +99,7 @@ impl InPlaceTitle {
     fn from_depot<D: InPlaceDepot>(depot: D) -> Result<Self, Error> {
         Ok(Self {
             platform: D::PLATFORM.to_owned(),
+            id: depot.id(),
             title: depot.title(),
             kind: depot.kind(),
             install_path: depot.install_path(),

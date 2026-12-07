@@ -10,6 +10,7 @@ use polymer_consolestorage::impls::{
 };
 use polymer_consolestorage::installable::{Depot, InstallEvent, artifacts::Artifact};
 use polymer_consolestorage::nand::VirtualNand;
+use polymer_consolestorage::savegame::Package;
 use polymer_consolestorage::{
     Error, GitVolumeStorage, PlatformRepository, Storage, StorageKind, VolumeStorage,
 };
@@ -358,4 +359,62 @@ async fn partial_ctr_dlc_extends_same_version_and_rolls_back() {
         fixture.read(&format!("{root}/00000000/0000000b.app")),
         b"two"
     );
+}
+
+#[tokio::test]
+async fn nintendo_addons_follow_the_launched_title() {
+    let wiiu = NintendoFixture::new(WiiUNand::PLATFORM).await;
+    let mut expected = Vec::new();
+    for (id, files) in [
+        (
+            0x0005000e12345600,
+            &[("content/update.bin", b"update".as_slice())][..],
+        ),
+        (
+            0x0005000c12345600,
+            &[("content/dlc.bin", b"addon".as_slice())][..],
+        ),
+    ] {
+        let path = wiiu.wiiu(id, 1, files);
+        expected.push(wiiu.install(&path).await.unwrap().id().to_owned());
+    }
+    let other = wiiu.wiiu(0x0005000e12345700, 1, &[]);
+    wiiu.install(&other).await.unwrap();
+    let launched = Package::new(None, Some("0005000012345600".to_owned()));
+    let mut found: Vec<_> = wiiu
+        .nand
+        .addons(&launched, &[])
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|addon| addon.id)
+        .collect();
+    found.sort();
+    expected.sort();
+    assert_eq!(found, expected);
+
+    let ctr = NintendoFixture::new(CtrNand::PLATFORM).await;
+    let update = ctr.cia(0x0004000e12345600, 1, &[(1, b"update")], &[0]);
+    let update = ctr.install(&update).await.unwrap();
+    let other = ctr.cia(0x0004000e12345700, 1, &[(1, b"other")], &[0]);
+    ctr.install(&other).await.unwrap();
+    let launched = Package::new(None, Some("0004000012345600".to_owned()));
+    let found = ctr.nand.addons(&launched, &[]).await.unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].id, update.id());
+}
+
+#[tokio::test]
+async fn wiiu_addons_include_titles_mounted_beside_the_game() {
+    let wiiu = NintendoFixture::new(WiiUNand::PLATFORM).await;
+    let host = wiiu.wiiu(0x0005000e12345600, 1, &[]);
+    let mounts = [polymer_consolestorage::TitleMount {
+        install_path: WiiUMetaXmlDepot::open(&host).unwrap().install_path(),
+        host,
+    }];
+    let launched = Package::new(None, Some("0005000012345600".to_owned()));
+    let found = wiiu.nand.addons(&launched, &mounts).await.unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].id, "0005000e12345600");
+    assert_eq!(found[0].path, "usr/title/0005000e/12345600");
 }

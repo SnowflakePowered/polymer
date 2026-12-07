@@ -108,6 +108,10 @@ impl VirtualNand for Ps3Nand {
         Ok(Arc::new(crate::ComposedStorage::with_layers(layers)?))
     }
 
+    fn addon_title(&self, package: &crate::savegame::Package) -> Option<String> {
+        crate::impls::sony::TitleId::code(package).map(|code| format!("dev_hdd0/game/{code}"))
+    }
+
     fn platform(&self) -> &str {
         Self::PLATFORM
     }

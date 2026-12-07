@@ -95,6 +95,10 @@ impl VirtualNand for VitaNand {
         self.storage.clone()
     }
 
+    fn addon_title(&self, package: &crate::savegame::Package) -> Option<String> {
+        crate::impls::sony::TitleId::code(package)
+    }
+
     fn platform(&self) -> &str {
         Self::PLATFORM
     }

@@ -7,6 +7,8 @@ use polymer_consolestorage::impls::gamecube::GameCubeMemoryCard;
 use polymer_consolestorage::impls::ps1::PlaystationMemoryCard;
 use polymer_consolestorage::impls::ps2::Playstation2MemoryCard;
 use polymer_consolestorage::installable::InPlaceTitle;
+use polymer_consolestorage::keys::{KeyQuery, KeyReader};
+use polymer_consolestorage::nand::VirtualNand;
 use polymer_consolestorage::savegame::{Package, SaveGameSink};
 use polymer_consolestorage::{
     BatteryIdentity, BatterySaveRepo, CheckpointGate, CheckpointRequest, SaveRepo, TitleMount,
@@ -274,6 +276,90 @@ async fn select_artifact(
     Ok(())
 }
 
+struct LaunchAddons<'a> {
+    catalog: Option<&'a polymer_library::GameCatalog>,
+    console: &'a str,
+    device: Option<&'a str>,
+    title: Option<String>,
+    launched: Option<(String, std::path::PathBuf)>,
+    package: Option<Package>,
+}
+
+impl LaunchAddons<'_> {
+    async fn title_id(keys: &dyn KeyReader, uri: &LaunchableUri) -> Option<String> {
+        let path = uri.binary_path().ok()?;
+        let query = KeyQuery {
+            namespace: Some("content".to_owned()),
+            title_id: None,
+        };
+        let mut discs = Vec::new();
+        for description in keys.list(&query).await.ok()? {
+            if description.title_id.is_none()
+                && let Ok(record) = keys.read(&description.identity).await
+            {
+                discs.push(record.bytes);
+            }
+        }
+        tokio::task::spawn_blocking(move || {
+            polymer_scraping::Package::title_id_with_keys(&path, &discs)
+        })
+        .await
+        .ok()
+        .flatten()
+    }
+
+    async fn mounts(&self, name: &str, nand: &dyn VirtualNand) -> Result<Vec<TitleMount>, String> {
+        if self.device != Some(name) {
+            return Ok(Vec::new());
+        }
+        let title = self.title.clone().or_else(|| {
+            self.package
+                .as_ref()
+                .and_then(|package| nand.addon_title(package))
+        });
+        let rows = match (self.catalog, title) {
+            (Some(catalog), Some(title)) => catalog
+                .mounted_titles(self.console, &title)
+                .await
+                .map_err(|error| error.to_string())?,
+            _ => Vec::new(),
+        };
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.install_path, row.host))
+            .chain(self.launched.clone())
+            .collect::<BTreeMap<_, _>>()
+            .into_iter()
+            .map(|(install_path, host)| TitleMount { install_path, host })
+            .collect())
+    }
+
+    async fn installed(
+        &self,
+        nand: &dyn VirtualNand,
+        name: &str,
+        mounts: &[TitleMount],
+    ) -> Vec<Value> {
+        let Some(package) = &self.package else {
+            return Vec::new();
+        };
+        nand.addons(package, mounts)
+            .await
+            .inspect_err(|error| tracing::warn!(%error, "could not list installed add-ons"))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|addon| {
+                serde_json::json!({
+                    "id": addon.id,
+                    "depotType": addon.depot_type,
+                    "version": addon.version,
+                    "installed": { "device": name, "path": addon.path },
+                })
+            })
+            .collect()
+    }
+}
+
 pub async fn launch_storage(
     manager: Option<Arc<StorageManager>>,
     catalog: Option<Arc<polymer_library::GameCatalog>>,
@@ -281,13 +367,13 @@ pub async fn launch_storage(
     arguments: &[Value],
     notifications: PolymerNotificationSender,
     checkpoints: &CheckpointSession,
-) -> Result<StorageFactories, String> {
+) -> Result<(StorageFactories, Vec<Value>), String> {
     if !is_emulator_launch(export_path) {
-        return Ok(BTreeMap::new());
+        return Ok(Default::default());
     }
 
     let Some(arguments) = arguments.first() else {
-        return Ok(BTreeMap::new());
+        return Ok(Default::default());
     };
     let requested = arguments
         .get("storage")
@@ -299,7 +385,7 @@ pub async fn launch_storage(
         .transpose()?;
     let Some(console) = arguments.get("console").and_then(Value::as_str) else {
         if requested.is_none_or(serde_json::Map::is_empty) {
-            return Ok(BTreeMap::new());
+            return Ok(Default::default());
         }
         return Err("launch storage requires a string console".to_owned());
     };
@@ -309,7 +395,7 @@ pub async fn launch_storage(
         && !battery_supported
         && default_device.is_none()
     {
-        return Ok(BTreeMap::new());
+        return Ok(Default::default());
     }
     let machine = MachineSpec::try_from(console).map_err(|error| error.to_string())?;
     let declared = machine
@@ -346,34 +432,6 @@ pub async fn launch_storage(
         requested.insert(device.to_owned(), selection);
     }
     let uri = metadata.as_ref().map(|package| &package.uri);
-    let title = uri
-        .and_then(LaunchableUri::install_path)
-        .and_then(|install_path| InPlaceTitle::title_at(console, install_path));
-    let rows = match (&catalog, title) {
-        (Some(catalog), Some(title)) => catalog
-            .mounted_titles(console, &title)
-            .await
-            .map_err(|error| error.to_string())?,
-        _ => Vec::new(),
-    };
-    let launched = match uri {
-        Some(LaunchableUri::Mounted(mounted)) => {
-            Some((mounted.install_path.clone(), mounted.host.clone()))
-        }
-        _ => None,
-    };
-    let mounts: Vec<_> = rows
-        .into_iter()
-        .map(|row| (row.install_path, row.host))
-        .chain(launched)
-        .collect::<BTreeMap<_, _>>()
-        .into_iter()
-        .map(|(install_path, host)| TitleMount { install_path, host })
-        .collect();
-    let device_mounts = |name: &str| match default_device {
-        Some((device, _)) if device == name => mounts.clone(),
-        _ => Vec::new(),
-    };
     let key_store = KeyStore::open(manager.root().join("keys"))
         .await
         .map_err(|e| e.to_string())?;
@@ -382,8 +440,34 @@ pub async fn launch_storage(
         Package::new(package.serial.clone(), package.title_id.clone())
             .with_binary_digest(package.binary_digest.clone())
     });
+    let title_id = match (&metadata, default_device) {
+        (Some(metadata), Some((_, StorageKind::Nand))) if metadata.title_id.is_none() => {
+            LaunchAddons::title_id(&*keys, &metadata.uri).await
+        }
+        _ => metadata
+            .as_ref()
+            .and_then(|metadata| metadata.title_id.clone()),
+    };
+    let launch_addons = LaunchAddons {
+        catalog: catalog.as_deref(),
+        console,
+        device: default_device.map(|(device, _)| device),
+        title: uri
+            .and_then(LaunchableUri::install_path)
+            .and_then(|install_path| InPlaceTitle::title_at(console, install_path)),
+        launched: match uri {
+            Some(LaunchableUri::Mounted(mounted)) => {
+                Some((mounted.install_path.clone(), mounted.host.clone()))
+            }
+            _ => None,
+        },
+        package: metadata
+            .as_ref()
+            .map(|metadata| Package::new(metadata.serial.clone(), title_id)),
+    };
 
     let mut storage = StorageFactories::new();
+    let mut addons = Vec::new();
     if battery_supported {
         let selection = requested.get("battery");
         let (id, volume) = match selection {
@@ -463,6 +547,8 @@ pub async fn launch_storage(
             let (ConsoleStorage::SaveRepo(save), ConsoleStorage::Nand(nand)) = (save, nand) else {
                 return Err(format!("storage device '{name}' requires [save, nand]"));
             };
+            let mounts = launch_addons.mounts(name, &*nand).await?;
+            addons.extend(launch_addons.installed(&*nand, name, &mounts).await);
             if let (Some(package), Some(path)) = (
                 package.as_ref(),
                 metadata
@@ -473,7 +559,7 @@ pub async fn launch_storage(
                 tracing::warn!(%error, "could not describe saves from the launched game");
             }
             let composed = nand
-                .compose_mounted(Some(save.clone()), keys.clone(), device_mounts(name))
+                .compose_mounted(Some(save.clone()), keys.clone(), mounts)
                 .await
                 .map_err(|error| error.to_string())?;
             storage.insert(
@@ -513,8 +599,10 @@ pub async fn launch_storage(
             .map_err(|error| error.to_string())?;
         match volume {
             ConsoleStorage::Nand(nand) => {
+                let mounts = launch_addons.mounts(name, &*nand).await?;
+                addons.extend(launch_addons.installed(&*nand, name, &mounts).await);
                 let root = nand
-                    .compose_mounted(None, keys.clone(), device_mounts(name))
+                    .compose_mounted(None, keys.clone(), mounts)
                     .await
                     .map_err(|e| e.to_string())?;
                 storage.insert(
@@ -578,7 +666,7 @@ pub async fn launch_storage(
         }
     }
 
-    Ok(storage)
+    Ok((storage, addons))
 }
 
 fn parse_id(name: &str, value: &Value) -> Result<Uuid, String> {

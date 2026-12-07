@@ -28,7 +28,7 @@ async fn failed_final_checkpoint_retains_nand_and_profile_until_retry_finishes()
     saves.install_bytes(b"original", save_path).unwrap();
     saves.set_label(Some("baseline")).await.unwrap();
     let (notifications, _received) = tokio::sync::mpsc::unbounded_channel();
-    let factories = polymer_runtime::launch_storage(
+    let (factories, _) = polymer_runtime::launch_storage(
         Some(manager.clone()),
         None,
         &["onLaunch".to_owned()],

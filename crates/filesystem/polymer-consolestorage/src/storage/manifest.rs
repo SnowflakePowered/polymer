@@ -85,6 +85,13 @@ pub trait ArtifactRegistry: Send + Sync {
         Box::pin(async { Err(Error::Unsupported("component restore".into())) })
     }
 
+    /// Every installed artifact with the component it was installed as.
+    fn components(
+        &self,
+    ) -> BoxFuture<'_, Result<Vec<(ArtifactComponent, ArtifactSummary)>, Error>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
     fn revision(&self) -> Result<String, Error>;
     fn affected<'a>(&'a self, ids: &'a [&'a str]) -> BoxFuture<'a, Result<Vec<String>, Error>>;
     /// Commit the artifact and pending files, reporting a finalizing phase while blobs are written.

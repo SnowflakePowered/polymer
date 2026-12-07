@@ -30,6 +30,27 @@ impl ComponentHistory<'_> {
             .collect())
     }
 
+    pub(in crate::storage::git) fn components(
+        &self,
+    ) -> Result<Vec<(ArtifactComponent, ArtifactSummary)>, Error> {
+        self.recover()?;
+        let contributions = self.contributions(&self.states()?)?;
+        Ok(contributions
+            .into_iter()
+            .map(|revision| {
+                (
+                    revision.artifact.id().to_owned(),
+                    (
+                        revision.component,
+                        ArtifactSummary::from(&revision.artifact),
+                    ),
+                )
+            })
+            .collect::<BTreeMap<_, _>>()
+            .into_values()
+            .collect())
+    }
+
     pub(in crate::storage::git) fn restore(&self, id: &str, revision: &str) -> Result<(), Error> {
         let old_tip = self.clean_tip()?;
         let before = self.states()?;

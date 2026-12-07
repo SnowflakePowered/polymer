@@ -117,6 +117,11 @@ impl VirtualNand for CtrNand {
     fn root(&self) -> Arc<dyn VolumeStorage> {
         self.storage.clone()
     }
+    fn addon_title(&self, package: &crate::savegame::Package) -> Option<String> {
+        let id = u64::from_str_radix(package.title_id()?.trim_start_matches("0x"), 16).ok()?;
+        Some(super::depots::cia::CiaDepot::component(id).title)
+    }
+
     fn platform(&self) -> &str {
         &self.platform
     }

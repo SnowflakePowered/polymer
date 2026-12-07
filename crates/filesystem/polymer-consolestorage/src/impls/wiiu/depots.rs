@@ -118,6 +118,10 @@ impl InPlaceDepot for WiiUMetaXmlDepot {
         Self::component(self.title_id).title
     }
 
+    fn id(&self) -> String {
+        format!("{:016x}", self.title_id)
+    }
+
     fn kind(&self) -> DepotType {
         Self::title_kind(self.title_id)
     }

@@ -2,7 +2,7 @@ pub(crate) mod import;
 pub(crate) mod metadata;
 pub(crate) mod save_repo;
 
-use crate::savegame::SaveDepotId;
+use crate::savegame::{Package, SaveDepotId};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct TitleId {
@@ -25,6 +25,20 @@ impl TitleId {
         Some(Self {
             depot: SaveDepotId((letters << 17) | number),
         })
+    }
+
+    /// The title ID a package names, from its content ID or its serial.
+    pub(crate) fn code(package: &Package) -> Option<String> {
+        [package.title_id(), package.serial()]
+            .into_iter()
+            .flatten()
+            .find_map(|value| {
+                let code = match value.as_bytes().get(6) {
+                    Some(b'-') => value.get(7..16)?.to_owned(),
+                    _ => value.replace('-', ""),
+                };
+                Self::parse(&code).map(|_| code)
+            })
     }
 
     pub(crate) fn from_directory(name: &str) -> Option<Self> {
