@@ -183,6 +183,13 @@ export async function onLaunch(args: EmulatorLaunchArgs<Options, Storages>) {
     if (args.storage.mlc) {
         args.filesystem.mount("/Cemu/mlc01", args.storage.mlc, { mode: "rwx" });
     }
+    const escape = (text: string) => text.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+    const titles = args.addons
+        .filter(addon => args.storage.mlc && addon.installed.device === "mlc")
+        .map(addon => `<title titleId="${escape(addon.id)}"><format>1</format><path>${escape(args.filesystem.path(`/Cemu/mlc01/${addon.installed.path}`))}</path></title>`);
+    args.filesystem.mount("/Cemu/title_list_cache.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>
+<title_list>${titles.join("")}</title_list>
+`), { mode: "rw" });
     const game = args.filesystem.mount("/Game", args.launchSet[0].package, { mode: "rx" });
     args.filesystem.mount("/User");
 

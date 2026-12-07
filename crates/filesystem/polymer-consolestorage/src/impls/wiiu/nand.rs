@@ -101,6 +101,11 @@ impl VirtualNand for WiiUNand {
         self.storage.clone()
     }
 
+    fn addon_title(&self, package: &crate::savegame::Package) -> Option<String> {
+        let id = u64::from_str_radix(package.title_id()?.trim_start_matches("0x"), 16).ok()?;
+        Some(super::depots::WiiUMetaXmlDepot::component(id).title)
+    }
+
     fn platform(&self) -> &str {
         Self::PLATFORM
     }

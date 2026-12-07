@@ -65,6 +65,20 @@ impl ArtifactRegistry for GitArtifactRegistry {
         })
     }
 
+    fn components(
+        &self,
+    ) -> BoxFuture<'_, Result<Vec<(crate::ArtifactComponent, crate::ArtifactSummary)>, Error>> {
+        Box::pin(async move {
+            let storage = self.storage();
+            if !storage.has_component_histories() {
+                return Ok(Vec::new());
+            }
+            let _guard = self.0.platform.0.operation.lock();
+            let repo = self.0.platform.repository().to_thread_local();
+            component::ComponentHistory::new(&storage, &repo).components()
+        })
+    }
+
     fn revision(&self) -> Result<String, Error> {
         self.storage().recover_components()?;
         let repo = self.0.platform.repository().to_thread_local();

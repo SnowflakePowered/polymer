@@ -327,9 +327,20 @@ export type SaveStates = Readonly<{
     quickResume: Readonly<{ state: FileEntry, screenshot: FileEntry | null }> | null,
 }>;
 
+/** An update or DLC installed for the launched title, at `path` within the storage device `device`. */
+export type InstalledAddon = Readonly<{
+    /** The installed artifact's ID. On Nintendo platforms this is the add-on's 16-digit title ID. */
+    id: string,
+    depotType: "appupdate" | "appcontent",
+    version: string | null,
+    installed: Readonly<{ device: string, path: string }>,
+}>;
+
 export type EmulatorLaunchArgs<Options = unknown, Storages = Readonly<Record<string, Storage | undefined>>> =
     EmulatorLaunchSet & FirmwareContext & KeyReaderContext & Readonly<{
         console: string,
+        /** Updates and DLC installed beside the launched title. */
+        addons: readonly InstalledAddon[],
         controllerTopology: ControllerTopology,
         configuration: Configuration<Options>,
         filesystem: Filesystem,

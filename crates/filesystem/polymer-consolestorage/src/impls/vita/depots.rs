@@ -111,6 +111,10 @@ impl InPlaceDepot for VitaDirectoryDepot {
         self.title_id.clone()
     }
 
+    fn id(&self) -> String {
+        format!("{}:{}", self.destination, self.content_id)
+    }
+
     fn kind(&self) -> DepotType {
         self.kind
     }

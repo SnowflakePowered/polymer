@@ -61,6 +61,10 @@ impl InPlaceDepot for Ps3GameDirectory {
         self.title_id.clone()
     }
 
+    fn id(&self) -> String {
+        self.install_path.clone()
+    }
+
     fn kind(&self) -> DepotType {
         DepotType::App
     }

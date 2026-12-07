@@ -4,7 +4,7 @@ mod identity;
 use gumshoe::{
     GeneralIdentifier, IdentifyPackage, PlatformIdentifier,
     banner::{BannerKind, DecodedBanner, Sample},
-    binary::NormalizationOptions,
+    binary::{CommonKey, NormalizationOptions},
 };
 use image::{DynamicImage, ImageFormat, codecs::gif::GifEncoder};
 use polymer_library::{Launchable, LaunchableUri, MetadataInput, MetadataInputData, MetadataValue};
@@ -126,6 +126,23 @@ impl Package {
 
     pub fn launch_entry(&self) -> serde_json::Value {
         serde_json::json!({ "package": self })
+    }
+
+    /// The title ID of the package at `path`, reading identities encrypted with one of `keys`.
+    pub fn title_id_with_keys(path: &Path, keys: &[Vec<u8>]) -> Option<String> {
+        let package = GeneralIdentifier.identify_path(path).ok()?;
+        package.titleid().or_else(|| {
+            keys.iter().find_map(|key| {
+                package.internal_name(
+                    None,
+                    NormalizationOptions::Normalized {
+                        common: Some(CommonKey::Inferred),
+                        content: Some(key),
+                    },
+                )?;
+                package.titleid()
+            })
+        })
     }
 
     pub fn from_path(path: impl AsRef<Path>) -> Result<Self, crate::ScrapingError> {

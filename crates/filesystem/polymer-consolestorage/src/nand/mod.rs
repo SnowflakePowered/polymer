@@ -6,11 +6,23 @@ use async_trait::async_trait;
 use uuid::Uuid;
 
 use crate::installable::artifacts::Artifact;
+use crate::installable::{DepotType, InPlaceTitle};
 use crate::keys::KeyReader;
-use crate::storage::manifest::{ArtifactSummary, VolumeInfo};
+use crate::savegame::Package;
+use crate::storage::manifest::{ArtifactComponent, ArtifactSummary, VolumeInfo};
 use crate::storage::{ComposedLayer, VolumeStorage};
 use crate::{ComposedStorage, ExternalTitleStorage, TitleMount};
 use crate::{Error, MountableStorage, Permissions, SaveRepo};
+
+/// An update or DLC for a game, and where it lives in the NAND.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TitleAddon {
+    pub id: String,
+    pub depot_type: DepotType,
+    pub version: Option<String>,
+    pub path: String,
+}
 
 pub enum NandCompletion {
     /// The NAND is complete as far as minimally required to run a game.
@@ -121,6 +133,46 @@ pub trait VirtualNand: Send + Sync {
 
     async fn set_label(&self, label: Option<&str>) -> Result<(), Error> {
         self.root().set_label(label).await
+    }
+
+    /// The title a game's updates and DLC are installed under.
+    fn addon_title(&self, _package: &Package) -> Option<String> {
+        None
+    }
+
+    /// The updates and DLC for a game, installed here or among `mounts`.
+    async fn addons(
+        &self,
+        package: &Package,
+        mounts: &[TitleMount],
+    ) -> Result<Vec<TitleAddon>, Error> {
+        let Some(title) = self.addon_title(package) else {
+            return Ok(Vec::new());
+        };
+        let addon = |kind| matches!(kind, DepotType::AppUpdate | DepotType::AppContent);
+        let root = self.root();
+        let installed = root.artifacts().components().await?.into_iter().filter_map(
+            |(component, summary): (ArtifactComponent, ArtifactSummary)| {
+                (component.title == title && addon(summary.depot_type)).then_some(TitleAddon {
+                    id: summary.id,
+                    depot_type: summary.depot_type,
+                    version: summary.version,
+                    path: component.root,
+                })
+            },
+        );
+        let mounted = mounts
+            .iter()
+            .filter(|mount| !root.exists(&mount.install_path))
+            .filter_map(|mount| InPlaceTitle::locate(&mount.host).ok())
+            .filter(|located| located.title == title && addon(located.kind))
+            .map(|located| TitleAddon {
+                id: located.id,
+                depot_type: located.kind,
+                version: None,
+                path: located.install_path,
+            });
+        Ok(installed.chain(mounted).collect())
     }
 
     /// Everything installed, without reading any manifest.

@@ -1070,9 +1070,9 @@ impl PolymerHost for FrontendServices {
         let achievements = self.achievements.clone();
         let notifications = self.notifications.clone();
         Box::pin(async move {
-            if matches!(path.as_slice(), [name] if name == "onLaunch")
-                || matches!(path.as_slice(), [default, name] if default == "default" && name == "onLaunch")
-            {
+            let launch = matches!(path.as_slice(), [name] if name == "onLaunch")
+                || matches!(path.as_slice(), [default, name] if default == "default" && name == "onLaunch");
+            if launch {
                 arguments = match Self::prepare_launch_packages(arguments).await {
                     Ok(arguments) => arguments,
                     Err(error) => {
@@ -1101,7 +1101,7 @@ impl PolymerHost for FrontendServices {
                 quickresume::QuickResume::prepare(&handle, &plugin, &path, &mut arguments).await
             };
             let checkpoints = crate::CheckpointSession::default();
-            let storage = match crate::launch_storage(
+            let (storage, addons) = match crate::launch_storage(
                 storage,
                 catalog,
                 &path,
@@ -1121,6 +1121,9 @@ impl PolymerHost for FrontendServices {
                     return serde_json::json!({ "ok": false, "error": error });
                 }
             };
+            if launch && let Some(Value::Object(argument)) = arguments.first_mut() {
+                argument.insert("addons".to_owned(), Value::Array(addons));
+            }
             match handle
                 .invoke_emulator_with_storage_owned(
                     &plugin,
