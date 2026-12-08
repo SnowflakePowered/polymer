@@ -7,6 +7,8 @@ import { Job } from "polymer:jobs";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
 import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.1.0";
+import { controllers } from "pkg:hooks/controllers.ts";
+import { Channel } from "polymer:channel";
 const isMacos = osIdentifier.startsWith("macos-");
 const runtime = new EmulatorUpdates({
     name: "Dolphin",
@@ -288,6 +290,9 @@ async function openDolphinWindow(button: UiLocator, query: WindowQuery) {
 
 const DOLPHIN_WINDOW_CLOSE_SELECTOR = isMacos ? 'button[name="Close"]' : 'button[name="Close"][stable_id="Close"]';
 let loadedWiimoteMappings: Array<ControllerMapping | undefined> | null = null;
+// Windows applies controller changes inside Dolphin through the controllers hook script.
+let controllerChannel: Channel | null = null;
+const CONTROLLER_SCRIPT_TIMEOUT_MS = 10_000;
 
 function usesRealWiimote(mapping: ControllerMapping): boolean {
     if (!mapping.connected || mapping.target.group !== "wii") return false;
@@ -418,6 +423,23 @@ async function applyWiiConnectionChanges(
     if (current.every((source, port) => source === previousSources[port])
         && mappingReloadPorts.size === 0) {
         console.info("polymer dolphin: UIA controller configuration skipped; live sources and mappings are unchanged");
+        return;
+    }
+    if (controllerChannel) {
+        const reload = [...mappingReloadPorts][0] ?? 255;
+        const reply = await Promise.race([
+            controllerChannel.request(new Uint8Array([...current, reload])),
+            new Promise<never>((_, reject) => setTimeout(
+                () => reject(new Error("Dolphin's controllers hook script did not answer")),
+                CONTROLLER_SCRIPT_TIMEOUT_MS,
+            )),
+        ]);
+        const applied = Array.from(reply);
+        if (applied.length !== WII_REMOTE_SLOT_COUNT || applied.some((source, port) => source !== current[port])) {
+            throw new Error(`Dolphin shows Wii Remote sources ${JSON.stringify(applied)}, expected ${JSON.stringify(current)}`);
+        }
+        for (const port of mappingReloadPorts) loadedWiimoteMappings[port] = mappings[port];
+        console.info(`polymer dolphin: hook script applied Wii sources=${JSON.stringify(applied)} reload=${reload} elapsed_ms=${Date.now() - automationStarted}`);
         return;
     }
 
@@ -703,6 +725,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
         args.filesystem.mount("/QuickResume/state.sav", quickResume.state, { mode: "r" });
         argv.push("--save_state", args.filesystem.path("/QuickResume/state.sav"));
     }
+    controllerChannel = isMacos ? null : new Channel();
     const configuration = isMacos ? {
         ...args.configuration,
         render() {
@@ -740,7 +763,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
         hooks: {
             graphics: [graphicsApi(args.userConfiguration).hook],
             input: isMacos ? ["sdl3"] : ["sdl3", "bluetooth-api-win32"],
-            scripts: isMacos ? [] : [qtDialogs],
+            scripts: controllerChannel ? [qtDialogs, { script: controllers, channel: controllerChannel }] : [],
         },
         controllerTopology,
         surfaces: [
