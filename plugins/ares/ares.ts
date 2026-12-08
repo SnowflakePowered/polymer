@@ -6,7 +6,7 @@ import { osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
 import { systems } from "pkg:systems.ts";
-import type { BatteryStorage, ConfigurationResult, EmulatorLaunchArgs, Package, Storage, UserConfiguration } from "polymer:api";
+import type { BatteryStorage, ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, Package, Storage, UserConfiguration } from "polymer:api";
 
 type LaunchArgs = EmulatorLaunchArgs<{
     video: { driver: string, quality: string, blocking: boolean },
@@ -15,6 +15,8 @@ type LaunchArgs = EmulatorLaunchArgs<{
     paths: { home: string, saves: string, firmware: string, screenshots: string },
     [firmware: `${string}_firmware`]: Record<string, string>,
 }, BatteryStorage & Readonly<{ card1?: Storage }>>;
+
+const isMacos = osIdentifier.startsWith("macos-");
 
 const runtime = new EmulatorUpdates({
     name: "ares",
@@ -74,7 +76,13 @@ export const onLaunch = async (args: LaunchArgs) => {
     const system = systems[args.console];
     if (!system) throw new Error(`ares does not support ${args.console}`);
     const fs = args.filesystem;
-    fs.mount("/ares", await runtime.launch(), { mode: "rx" });
+    let ares: DirectoryResource = await runtime.launch();
+    if (isMacos) {
+        for await (const entry of ares) {
+            if (entry.kind === "directory" && entry.name === "ares.app") ares = entry;
+        }
+    }
+    fs.mount(isMacos ? "/ares.app" : "/ares", ares, { mode: "rx" });
     fs.mount("/User");
     fs.mount("/User/saves", caches.saves, { mode: "rw" });
     const game = fs.mount("/Game", args.launchSet[0].package, { mode: "rx" });
@@ -88,7 +96,7 @@ export const onLaunch = async (args: LaunchArgs) => {
     }
 
     const options = args.configuration.options();
-    options.video.driver = "OpenGL 3.2";
+    options.video.driver = isMacos ? "Metal" : "OpenGL 3.2";
     options.video.blocking = args.userConfiguration?.graphics?.vsync === true;
     if (N64_PLATFORMS.includes(args.console)) options.video.quality = n64Resolution(args.userConfiguration);
     options.input.defocus = "Allow";
@@ -104,15 +112,15 @@ export const onLaunch = async (args: LaunchArgs) => {
     await AresFirmware.mount(args);
     fs.mount("/User/settings.bml", args.configuration.render()["settings.bml"], { mode: "rw" });
     return {
-        command: fs.path("/ares/ares.exe"),
-        workingDirectory: fs.path("/ares"),
+        command: fs.path(isMacos ? "/ares.app/Contents/MacOS/ares" : "/ares/ares.exe"),
+        workingDirectory: fs.path(isMacos ? "/ares.app/Contents/MacOS" : "/ares"),
         argv: ["--kiosk", "--settings-file", fs.path("/User/settings.bml"), "--system", system.name, game],
-        env: [["USERPROFILE", fs.path("/User")], ["APPDATA", fs.path("/User/AppData/Roaming")],
+        env: isMacos ? [] : [["USERPROFILE", fs.path("/User")], ["APPDATA", fs.path("/User/AppData/Roaming")],
             ["LOCALAPPDATA", fs.path("/User/AppData/Local")], ["TEMP", fs.path("/User/Temp")],
             ["TMP", fs.path("/User/Temp")]],
         isolate: true,
-        hooks: { graphics: ["opengl"], input: ["sdl3"] },
-        surfaces: [{ index: 0, pattern: "ares" }],
+        hooks: { graphics: [isMacos ? "metal" : "opengl"], input: ["sdl3"] },
+        surfaces: [isMacos ? { index: 0 } : { index: 0, pattern: "ares" }],
     };
 };
 
