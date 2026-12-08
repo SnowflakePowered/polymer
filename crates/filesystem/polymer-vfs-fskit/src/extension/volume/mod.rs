@@ -133,6 +133,21 @@ define_class!(
                 );
                 stats.setBlockSize(4096);
                 stats.setIoSize(MAX_IO as isize);
+                let mut host: libc::statfs = std::mem::zeroed();
+                if libc::statfs(c"/System/Volumes/Data".as_ptr(), &mut host) == 0 {
+                    let block = u64::from(host.f_bsize);
+                    let total = host.f_blocks * block;
+                    let available = host.f_bavail * block;
+                    let free = host.f_bfree * block;
+                    stats.setTotalBytes(total);
+                    stats.setAvailableBytes(available);
+                    stats.setFreeBytes(free);
+                    stats.setUsedBytes(total - free);
+                    stats.setTotalBlocks(total / 4096);
+                    stats.setAvailableBlocks(available / 4096);
+                    stats.setFreeBlocks(free / 4096);
+                    stats.setUsedBlocks((total - free) / 4096);
+                }
                 stats
             }
         }
