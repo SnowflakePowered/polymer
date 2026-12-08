@@ -136,7 +136,9 @@ impl Importer {
             Some("installables") => {
                 for item in result["installables"].as_array().into_iter().flatten() {
                     let installed = self.install(job, item, true).await?;
-                    self.add(job, item, &installed).await?;
+                    if installed["artifact"]["depotType"] == "app" {
+                        self.add(job, item, &installed).await?;
+                    }
                 }
                 Ok(())
             }
