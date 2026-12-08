@@ -13,6 +13,7 @@ impl Volume {
         let this = Self::alloc().set_ivars(State {
             connection: Mutex::new(connection),
             items: DashMap::new(),
+            ids: DashSet::new(),
             next: AtomicU64::new(3),
             namespace: Mutex::new(()),
             readonly,
@@ -64,14 +65,26 @@ impl Volume {
     }
     pub(super) fn item(&self, path: Vec<u8>) -> io::Result<Retained<Item>> {
         // Validate before publishing the item, even if its ID is already cached.
-        self.call(Request::Stat { path: path.clone() })?;
+        let Response::Attributes(attributes) = self.call(Request::Stat { path: path.clone() })?
+        else {
+            return Err(Error::protocol());
+        };
         Ok(self
             .ivars()
             .items
             .entry(path.clone())
             .or_insert_with(|| {
+                let mut hasher = blake3::Hasher::new();
+                hasher.update(&path).update(&attributes.size.to_le_bytes());
+                let hashed = u64::from_le_bytes(
+                    hasher.finalize().as_bytes()[..8]
+                        .try_into()
+                        .expect("eight hash bytes"),
+                ) | 1 << 63;
                 let id = if path == b"/" {
                     2
+                } else if self.ivars().ids.insert(hashed) {
+                    hashed
                 } else {
                     self.ivars().next.fetch_add(1, Ordering::Relaxed)
                 };
@@ -251,7 +264,9 @@ impl Volume {
             path: path.clone(),
             directory: attrs.directory,
         })?;
-        self.ivars().items.remove(&path);
+        if let Some((_, item)) = self.ivars().items.remove(&path) {
+            self.ivars().ids.remove(&item.ivars().id);
+        }
         Ok(())
     }
     pub(super) fn rename(
@@ -272,7 +287,9 @@ impl Volume {
             target: target.clone(),
             replace,
         })?;
-        self.ivars().items.remove(&target);
+        if let Some((_, item)) = self.ivars().items.remove(&target) {
+            self.ivars().ids.remove(&item.ivars().id);
+        }
         let changed: Vec<_> = self
             .ivars()
             .items

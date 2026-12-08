@@ -6,8 +6,8 @@ use objc2_foundation::{
 };
 use objc2_fs_kit::{FSClient, FSGenericURLResource, FSModuleIdentity};
 use polymer_vfs::{
-    FilesystemEndpoint, FilesystemHost, FinalizationReason, MountedFilesystem, PreparedFilesystem,
-    VfsError, VfsPathBuf, VfsResult,
+    BindingKind, FilesystemEndpoint, FilesystemHost, FinalizationReason, MountedFilesystem,
+    PreparedFilesystem, ResourceOrigin, VfsError, VfsPathBuf, VfsResult,
 };
 use std::{
     io,
@@ -27,7 +27,46 @@ impl FsKitFilesystemHost {
             bundle_identifier: bundle_identifier.into(),
         }
     }
-    fn mount_volume(&self, endpoint: &FilesystemEndpoint, server: &Server) -> io::Result<Mount> {
+    fn volume_identifier(filesystem: &PreparedFilesystem, server: &Server) -> String {
+        let mut hasher = blake3::Hasher::new();
+        let mut stable = false;
+        for binding in filesystem.compiled().bindings() {
+            let origin = match binding.kind() {
+                BindingKind::Tree(resource) | BindingKind::Storage { resource, .. } => {
+                    resource.origin()
+                }
+                BindingKind::File(resource) => resource.origin(),
+            };
+            let (ResourceOrigin::Cache(source)
+            | ResourceOrigin::Package(source)
+            | ResourceOrigin::Asar(source)) = origin
+            else {
+                continue;
+            };
+            if binding.permissions().can_execute() {
+                stable = true;
+                hasher.update(binding.at().to_string().as_bytes());
+                hasher.update(&[0]);
+                hasher.update(source.as_bytes());
+                hasher.update(&[0]);
+            }
+        }
+        let identifier = if stable {
+            *hasher.finalize().as_bytes()
+        } else {
+            server.token
+        };
+        identifier[..16]
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
+    fn mount_volume(
+        &self,
+        endpoint: &FilesystemEndpoint,
+        filesystem: &PreparedFilesystem,
+        server: &Server,
+    ) -> io::Result<Mount> {
         let root = PathBuf::from(endpoint.project(VfsPathBuf::root().as_path()));
         let name = root
             .file_name()
@@ -39,7 +78,8 @@ impl FsKitFilesystemHost {
             .map(|byte| format!("{byte:02x}"))
             .collect();
         let url = NSURL::URLWithString(&NSString::from_str(&format!(
-            "polymer-vfs://xpc/{name}/{token}"
+            "polymer-vfs://xpc/{name}/{token}/{}",
+            Self::volume_identifier(filesystem, server)
         )))
         .ok_or_else(|| io::Error::other("invalid FSKit resource URL"))?;
         let resource =
@@ -124,7 +164,7 @@ impl FilesystemHost for FsKitFilesystemHost {
         filesystem.materialize()?;
         let result = (|| {
             let server = Server::start(filesystem.clone())?;
-            let mount = self.mount_volume(&endpoint, &server)?;
+            let mount = self.mount_volume(&endpoint, &filesystem, &server)?;
             Ok::<_, io::Error>(MountedFilesystem::new(
                 endpoint,
                 filesystem.clone(),
