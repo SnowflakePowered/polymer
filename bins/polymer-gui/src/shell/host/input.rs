@@ -4,6 +4,7 @@ use crate::shell::{
     protocol::{InputOutcome, PointerSample, ShellInput},
     runtime::CoalescedPointer,
 };
+use blitz_traits::events::UiEvent;
 use std::time::Instant;
 
 impl ShellHost {
@@ -101,7 +102,13 @@ impl ShellHost {
                 over_tracked_surface: false,
             },
             ShellInput::Ime(event) => {
-                self.document.ime_event(&mut self.runtime, event);
+                self.document
+                    .ui_event(&mut self.runtime, UiEvent::Ime(event));
+                InputOutcome::default()
+            }
+            ShellInput::Paste(text) => {
+                self.document
+                    .ui_event(&mut self.runtime, UiEvent::Paste(text));
                 InputOutcome::default()
             }
             ShellInput::PointerLeft => {

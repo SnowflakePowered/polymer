@@ -1,4 +1,4 @@
-use blitz_traits::events::{BlitzPointerEvent, BlitzPointerId, BlitzWheelDelta, DomEventData};
+use blitz_traits::events::{BlitzPointerEvent, BlitzWheelDelta, DomEventData, PointerKind};
 
 /// A pointer position in CSS pixels, received `age_ms` before dispatch.
 pub(crate) struct CoalescedPointer {
@@ -41,11 +41,12 @@ fn pointer_init(event: &BlitzPointerEvent) -> serde_json::Value {
         init.insert("buttons".into(), event.buttons.bits().into());
         init.insert("isPrimary".into(), event.is_primary.into());
         init.insert("pressure".into(), event.details.pressure.into());
-        let (pointer_id, pointer_type) = match event.id {
-            BlitzPointerId::Mouse => (1, "mouse"),
-            BlitzPointerId::Pen => (2, "pen"),
-            BlitzPointerId::Finger(id) => (id.saturating_add(2), "touch"),
+        let pointer_type = match event.id.kind() {
+            PointerKind::Mouse => "mouse",
+            PointerKind::Pen => "pen",
+            PointerKind::Finger => "touch",
         };
+        let pointer_id = event.id.as_i32() + 1;
         init.insert("pointerId".into(), pointer_id.into());
         init.insert("pointerType".into(), pointer_type.into());
     }
@@ -58,6 +59,8 @@ pub(super) fn event_init(event: &DomEventData) -> (&'static str, serde_json::Val
         | DomEventData::PointerDown(value)
         | DomEventData::PointerUp(value)
         | DomEventData::PointerCancel(value)
+        | DomEventData::GotPointerCapture(value)
+        | DomEventData::LostPointerCapture(value)
         | DomEventData::PointerEnter(value)
         | DomEventData::PointerLeave(value)
         | DomEventData::PointerOver(value)
@@ -116,7 +119,7 @@ pub(super) fn event_init(event: &DomEventData) -> (&'static str, serde_json::Val
         | DomEventData::Blur(_)
         | DomEventData::FocusIn(_)
         | DomEventData::FocusOut(_) => ("focus", serde_json::json!({})),
-        DomEventData::Scroll(value) => (
+        DomEventData::Scroll(value) | DomEventData::ScrollEnd(value) => (
             "event",
             serde_json::json!({
                 "scrollTop": value.scroll_top,
@@ -127,6 +130,11 @@ pub(super) fn event_init(event: &DomEventData) -> (&'static str, serde_json::Val
         | DomEventData::TouchMove(value)
         | DomEventData::TouchEnd(value)
         | DomEventData::TouchCancel(value) => ("pointer", pointer_init(value)),
+        DomEventData::Resize(_)
+        | DomEventData::DragEnter(_)
+        | DomEventData::DragOver(_)
+        | DomEventData::DragLeave(_)
+        | DomEventData::Drop(_) => ("event", serde_json::json!({})),
         DomEventData::AppleStandardKeybinding(value) => {
             ("event", serde_json::json!({ "binding": value.as_str() }))
         }

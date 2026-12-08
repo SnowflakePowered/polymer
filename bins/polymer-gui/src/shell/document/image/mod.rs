@@ -3,7 +3,7 @@ mod loader;
 use anyrender::PaintScene as _;
 use base64::Engine as _;
 use blitz_dom::node::{ComputedStyles, Widget};
-use blitz_dom::{BaseDocument, IntrinsicSizes, LocalName, NodeId, local_name};
+use blitz_dom::{BaseDocument, CopyStyleGetters, IntrinsicSizes, LocalName, NodeId, local_name};
 use loader::ImageEntry;
 pub(super) use loader::ImageLoader;
 use peniko::{Blob, ImageAlphaType, ImageData, ImageFormat, ImageQuality};
@@ -117,7 +117,7 @@ impl ImageWidget {
             ObjectFit::None => (1.0, 1.0),
             ObjectFit::ScaleDown => (contain.min(1.0), contain.min(1.0)),
         };
-        let position = styles.clone_object_position();
+        let position = styles.slow_clone_object_position();
         let offset = |free: f64, axis: &style::values::computed::LengthPercentage| {
             f64::from(axis.resolve(CSSPixelLength::new(free as f32)).px())
         };

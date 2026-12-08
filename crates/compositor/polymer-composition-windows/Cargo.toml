@@ -14,8 +14,8 @@ polymer-mipmap = { workspace = true, features = ["render"] }
 polymer-renderer = { path = "../../consumer/polymer-renderer" }
 polymer-consumer-d3d12 = { path = "../../consumer/polymer-consumer-d3d12" }
 polymer-renderer-d3d12 = { path = "../../consumer/polymer-renderer-d3d12" }
-anyrender = "0.14.0"
-anyrender_vello = "0.15.0"
+anyrender = "0.16.0"
+anyrender_vello = "0.17.0"
 egui = "0.29.1"
 egui-winit = "0.29.1"
 kurbo = "0.13.1"
@@ -57,7 +57,7 @@ windows = { workspace = true, features = [
 windows-core.workspace = true
 windows-numerics = "0.3.1"
 winit.workspace = true
-vello = "0.11"
-vello_encoding = "0.11"
+vello = "0.12"
+vello_encoding = "0.12"
 wgpu-hal = { version = "30", features = ["dx12", "static-dxc"] }
 tracing.workspace = true
