@@ -25,6 +25,7 @@ pub(crate) enum Request {
     Write {
         handle: u64,
         offset: u64,
+        #[serde(with = "serde_bytes")]
         data: Vec<u8>,
     },
     Close {
@@ -68,7 +69,7 @@ pub(crate) enum Response {
     Attributes(Attributes),
     Entries(Vec<Entry>),
     Handle(u64),
-    Data(Vec<u8>),
+    Data(#[serde(with = "serde_bytes")] Vec<u8>),
     Count(usize),
     Error(i32),
 }
