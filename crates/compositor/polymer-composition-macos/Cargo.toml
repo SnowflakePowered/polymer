@@ -9,6 +9,8 @@ workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 polymer-composition.workspace = true
+polymer-banner = { workspace = true, features = ["render"] }
+polymer-mipmap = { workspace = true, features = ["render"] }
 polymer-renderer = { path = "../../consumer/polymer-renderer" }
 polymer-renderer-metal = { path = "../../consumer/polymer-renderer-metal" }
 polymer-platform-macos.workspace = true
@@ -32,6 +34,7 @@ anyrender = "0.14.0"
 anyrender_vello = "0.15.0"
 kurbo = "0.13.1"
 vello = "0.11"
+vello_encoding = "0.11"
 wgpu-hal = { version = "30", features = ["metal"] }
 tracing.workspace = true
 

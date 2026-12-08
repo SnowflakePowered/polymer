@@ -10301,7 +10301,9 @@ dependencies = [
  "objc2-metal 0.3.2",
  "objc2-quartz-core 0.3.2",
  "pollster",
+ "polymer-banner",
  "polymer-composition",
+ "polymer-mipmap",
  "polymer-platform-macos",
  "polymer-protocol",
  "polymer-renderer",
@@ -10311,6 +10313,7 @@ dependencies = [
  "raw-window-handle",
  "tracing",
  "vello",
+ "vello_encoding",
  "wgpu-hal",
  "winit",
 ]

@@ -120,6 +120,7 @@ impl LayerTree {
         &mut self,
         scene: Option<&CompositionScene>,
         rasters: &HashMap<RasterChunkId, RasterLayer>,
+        retired: &mut Vec<RasterLayer>,
         surfaces: &[SurfaceLayer],
         streams: &Surfaces,
         scale: f64,
@@ -132,6 +133,9 @@ impl LayerTree {
             self.update_rasters(scene, rasters, scale);
         }
         self.update_surfaces(groups, surfaces, streams, scale);
+        for layer in retired.drain(..) {
+            layer.renderer.layer().removeFromSuperlayer();
+        }
         CATransaction::commit();
     }
     fn parent<'a>(
