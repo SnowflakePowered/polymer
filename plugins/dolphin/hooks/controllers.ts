@@ -1,0 +1,144 @@
+import type { HookApi, HookChannel } from "polymer:hook";
+
+/**
+ * Applies Wii Remote sources inside Dolphin. A request is `[source × 4, reload port or 255]`; the
+ * reply is the four sources Dolphin shows afterwards, or an empty array when its settings are missing.
+ */
+export function controllers(hook: HookApi, channel?: HookChannel) {
+    const widgets = hook.module("Qt6Widgets.dll");
+    const gui = hook.module("Qt6Gui.dll");
+    const core = hook.module("Qt6Core.dll");
+    const user = hook.module("user32.dll");
+    if (!channel || !widgets || !gui || !core || !user) {
+        return hook.log("Qt or the plugin channel is missing; controller hooks are disabled");
+    }
+    const symbols = {
+        exec: [widgets, "?exec@QApplication@@SAHXZ"],
+        topLevelWidgets: [widgets, "?topLevelWidgets@QApplication@@SA?AV?$QList@PEAVQWidget@@@@XZ"],
+        setCurrentIndex: [widgets, "?setCurrentIndex@QComboBox@@QEAAXH@Z"],
+        currentIndex: [widgets, "?currentIndex@QComboBox@@QEBAHXZ"],
+        comboCount: [widgets, "?count@QComboBox@@QEBAHXZ"],
+        itemText: [widgets, "?itemText@QComboBox@@QEBA?AVQString@@H@Z"],
+        buttonText: [widgets, "?text@QAbstractButton@@QEBA?AVQString@@XZ"],
+        click: [widgets, "?click@QAbstractButton@@QEAAXXZ"],
+        close: [widgets, "?close@QWidget@@QEAA_NXZ"],
+        window: [widgets, "?window@QWidget@@QEBAPEAV1@XZ"],
+        actionText: [gui, "?text@QAction@@QEBA?AVQString@@XZ"],
+        activate: [gui, "?activate@QAction@@QEAAXW4ActionEvent@1@@Z"],
+        className: [core, "?className@QMetaObject@@QEBAPEBDXZ"],
+        inherits: [core, "?inherits@QMetaObject@@QEBA_NPEBU1@@Z"],
+        deallocate: [core, "?deallocate@QArrayData@@SAXPEAU1@_J1@Z"],
+        combo: [widgets, "?staticMetaObject@QComboBox@@2UQMetaObject@@B"],
+        button: [widgets, "?staticMetaObject@QAbstractButton@@2UQMetaObject@@B"],
+        action: [gui, "?staticMetaObject@QAction@@2UQMetaObject@@B"],
+        setTimer: [user, "SetTimer"],
+    } as const;
+    const qt = {} as Record<keyof typeof symbols, number>;
+    for (const [name, [module, symbol]] of Object.entries(symbols)) {
+        qt[name as keyof typeof symbols] = hook.symbol(module, symbol);
+        if (!qt[name as keyof typeof symbols]) return hook.log(`missing ${symbol}`);
+    }
+
+    const PORTS = [0, 1, 2, 3];
+    const REAL = 2;
+    const NO_RELOAD = 255;
+
+    const release = (array: number, unit: number) => {
+        const header = hook.read(array, "pointer");
+        if (header && hook.atomicAdd(header, -1) === 1) hook.call(qt.deallocate, "void", header, unit, 8);
+    };
+    const list = (array: number) => {
+        const data = hook.read(array + 8, "pointer");
+        return Array.from({ length: hook.read(array + 16, "pointer") }, (_, index) => hook.read(data + index * 8, "pointer"));
+    };
+    const string = (getter: number, object: number, ...args: number[]) => {
+        const value = hook.alloc(24);
+        hook.call(getter, "pointer", object, value, ...args);
+        const text = hook.readUtf16(hook.read(value + 8, "pointer"), hook.read(value + 16, "pointer"));
+        release(value, 2);
+        hook.free(value);
+        return text;
+    };
+    const meta = (object: number) => hook.call(hook.read(hook.read(object, "pointer"), "pointer"), "pointer", object);
+    const inherits = (object: number, type: number) => hook.call(qt.inherits, "bool", meta(object), type);
+    const className = (object: number) => hook.readUtf8(hook.call(qt.className, "pointer", meta(object)));
+    const children = (object: number) => list(hook.read(object + 8, "pointer") + 24);
+    const descendants = (object: number) => {
+        const found: number[] = [];
+        for (let pending = children(object); pending.length;) {
+            const next = pending.shift()!;
+            found.push(next);
+            pending.push(...children(next));
+        }
+        return found;
+    };
+    const topLevel = () => {
+        const value = hook.alloc(24);
+        hook.call(qt.topLevelWidgets, "pointer", value);
+        const found = list(value);
+        release(value, 8);
+        hook.free(value);
+        return found;
+    };
+    const find = (name: string) => topLevel().flatMap((window) => [window, ...descendants(window)])
+        .find((object) => className(object) === name);
+
+    const controllersWidget = () => {
+        const existing = find("WiimoteControllersWidget");
+        if (existing) return { widget: existing, opened: false };
+        const action = topLevel().flatMap(descendants)
+            .find((object) => inherits(object, qt.action) && string(qt.actionText, object) === "Controllers");
+        if (!action) return undefined;
+        hook.call(qt.activate, "void", action, 0);
+        const widget = find("WiimoteControllersWidget");
+        return widget ? { widget, opened: true } : undefined;
+    };
+
+    const apply = (request: Uint8Array) => {
+        const started = Date.now();
+        const wanted = PORTS.map((port) => request[port]);
+        const found = controllersWidget();
+        if (!found) {
+            hook.log("Dolphin's Wii Remote settings were not found");
+            return new Uint8Array();
+        }
+        const inside = descendants(found.widget);
+        const sources = inside.filter((object) => inherits(object, qt.combo)
+            && hook.call(qt.comboCount, "i32", object) === 3 && string(qt.itemText, object, 0) === "None");
+        const configure = inside.filter((object) => inherits(object, qt.button) && string(qt.buttonText, object) === "Configure");
+        if (sources.length !== PORTS.length || configure.length !== PORTS.length) {
+            hook.log(`expected 4 Wii Remote sources, found ${sources.length} sources and ${configure.length} buttons`);
+            return new Uint8Array();
+        }
+        const order = [...PORTS.filter((port) => wanted[port] === REAL), ...PORTS.filter((port) => wanted[port] !== REAL)];
+        for (const port of order) {
+            if (hook.call(qt.currentIndex, "i32", sources[port]) !== wanted[port]) {
+                hook.call(qt.setCurrentIndex, "void", sources[port], wanted[port]);
+            }
+        }
+        const sourcesAt = Date.now();
+        const reload = request[PORTS.length];
+        if (reload !== NO_RELOAD) {
+            hook.call(qt.click, "void", configure[reload]);
+            const mapping = children(found.widget).find((object) => className(object) === "MappingWindow");
+            if (mapping) hook.call(qt.close, "bool", mapping);
+            else hook.log(`Wii Remote ${reload + 1} mapping window did not open`);
+        }
+        const after = sources.map((combo) => hook.call(qt.currentIndex, "i32", combo));
+        if (found.opened) hook.call(qt.close, "bool", hook.call(qt.window, "pointer", found.widget));
+        hook.log(`applied Wii Remote sources ${JSON.stringify(after)} reload=${reload} opened=${found.opened} sourcesMs=${sourcesAt - started} totalMs=${Date.now() - started}`);
+        return new Uint8Array(after);
+    };
+
+    const queue: { request: Uint8Array, resolve: (reply: Uint8Array) => void }[] = [];
+    channel.handle((request) => new Promise((resolve) => queue.push({ request, resolve })));
+    const timer = hook.callback(["pointer", "u32", "pointer", "u32"], "void", () => {
+        const next = queue.shift();
+        if (next) next.resolve(apply(next.request));
+    });
+    const exec = hook.intercept(qt.exec, [], "i32", () => {
+        hook.call(qt.setTimer, "pointer", 0, 0, 50, timer);
+        return hook.next;
+    });
+    hook.log(`serving Wii Remote sources: ${exec && timer !== 0}`);
+}
