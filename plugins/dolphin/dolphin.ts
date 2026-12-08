@@ -6,6 +6,7 @@ import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
+import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.1.0";
 const isMacos = osIdentifier.startsWith("macos-");
 const runtime = new EmulatorUpdates({
     name: "Dolphin",
@@ -739,6 +740,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
         hooks: {
             graphics: [graphicsApi(args.userConfiguration).hook],
             input: isMacos ? ["sdl3"] : ["sdl3", "bluetooth-api-win32"],
+            scripts: isMacos ? [] : [qtDialogs],
         },
         controllerTopology,
         surfaces: [
