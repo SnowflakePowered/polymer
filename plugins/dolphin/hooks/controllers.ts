@@ -5,14 +5,31 @@ import type { HookApi, HookChannel } from "polymer:hook";
  * reply is the four sources Dolphin shows afterwards, or an empty array when its settings are missing.
  */
 export function controllers(hook: HookApi, channel?: HookChannel) {
-    const widgets = hook.module("Qt6Widgets.dll");
-    const gui = hook.module("Qt6Gui.dll");
-    const core = hook.module("Qt6Core.dll");
-    const user = hook.module("user32.dll");
-    if (!channel || !widgets || !gui || !core || !user) {
+    const macos = hook.platform.os === "macos";
+    const [widgets, gui, core] = (macos ? ["QtWidgets", "QtGui", "QtCore"] : ["Qt6Widgets.dll", "Qt6Gui.dll", "Qt6Core.dll"])
+        .map((name) => hook.module(name));
+    if (!channel || !widgets || !gui || !core) {
         return hook.log("Qt or the plugin channel is missing; controller hooks are disabled");
     }
-    const symbols = {
+    const symbols: Record<string, readonly [number, string]> = macos ? {
+        topLevelWidgets: [widgets, "_ZN12QApplication15topLevelWidgetsEv"],
+        setCurrentIndex: [widgets, "_ZN9QComboBox15setCurrentIndexEi"],
+        currentIndex: [widgets, "_ZNK9QComboBox12currentIndexEv"],
+        comboCount: [widgets, "_ZNK9QComboBox5countEv"],
+        itemText: [widgets, "_ZNK9QComboBox8itemTextEi"],
+        buttonText: [widgets, "_ZNK15QAbstractButton4textEv"],
+        click: [widgets, "_ZN15QAbstractButton5clickEv"],
+        close: [widgets, "_ZN7QWidget5closeEv"],
+        window: [widgets, "_ZNK7QWidget6windowEv"],
+        actionText: [gui, "_ZNK7QAction4textEv"],
+        activate: [gui, "_ZN7QAction8activateENS_11ActionEventE"],
+        className: [core, "_ZNK11QMetaObject9classNameEv"],
+        inherits: [core, "_ZNK11QMetaObject8inheritsEPKS_"],
+        deallocate: [core, "_ZN10QArrayData10deallocateEPS_xx"],
+        combo: [widgets, "_ZN9QComboBox16staticMetaObjectE"],
+        button: [widgets, "_ZN15QAbstractButton16staticMetaObjectE"],
+        action: [gui, "_ZN7QAction16staticMetaObjectE"],
+    } : {
         exec: [widgets, "?exec@QApplication@@SAHXZ"],
         topLevelWidgets: [widgets, "?topLevelWidgets@QApplication@@SA?AV?$QList@PEAVQWidget@@@@XZ"],
         setCurrentIndex: [widgets, "?setCurrentIndex@QComboBox@@QEAAXH@Z"],
@@ -31,12 +48,12 @@ export function controllers(hook: HookApi, channel?: HookChannel) {
         combo: [widgets, "?staticMetaObject@QComboBox@@2UQMetaObject@@B"],
         button: [widgets, "?staticMetaObject@QAbstractButton@@2UQMetaObject@@B"],
         action: [gui, "?staticMetaObject@QAction@@2UQMetaObject@@B"],
-        setTimer: [user, "SetTimer"],
-    } as const;
-    const qt = {} as Record<keyof typeof symbols, number>;
+        setTimer: [hook.module("user32.dll"), "SetTimer"],
+    };
+    const qt: Record<string, number> = {};
     for (const [name, [module, symbol]] of Object.entries(symbols)) {
-        qt[name as keyof typeof symbols] = hook.symbol(module, symbol);
-        if (!qt[name as keyof typeof symbols]) return hook.log(`missing ${symbol}`);
+        qt[name] = hook.symbol(module, symbol);
+        if (!qt[name]) return hook.log(`missing ${symbol}`);
     }
 
     const PORTS = [0, 1, 2, 3];
@@ -53,7 +70,8 @@ export function controllers(hook: HookApi, channel?: HookChannel) {
     };
     const string = (getter: number, object: number, ...args: number[]) => {
         const value = hook.alloc(24);
-        hook.call(getter, "pointer", object, value, ...args);
+        if (macos) hook.callStruct(getter, value, object, ...args);
+        else hook.call(getter, "pointer", object, value, ...args);
         const text = hook.readUtf16(hook.read(value + 8, "pointer"), hook.read(value + 16, "pointer"));
         release(value, 2);
         hook.free(value);
@@ -74,7 +92,7 @@ export function controllers(hook: HookApi, channel?: HookChannel) {
     };
     const topLevel = () => {
         const value = hook.alloc(24);
-        hook.call(qt.topLevelWidgets, "pointer", value);
+        hook.callStruct(qt.topLevelWidgets, value);
         const found = list(value);
         release(value, 8);
         hook.free(value);
@@ -130,6 +148,10 @@ export function controllers(hook: HookApi, channel?: HookChannel) {
         return new Uint8Array(after);
     };
 
+    if (macos) {
+        channel.handle((request) => new Promise((resolve) => hook.main!(() => resolve(apply(request)))));
+        return hook.log("serving Wii Remote sources on the main queue");
+    }
     const queue: { request: Uint8Array, resolve: (reply: Uint8Array) => void }[] = [];
     channel.handle((request) => new Promise((resolve) => queue.push({ request, resolve })));
     const timer = hook.callback(["pointer", "u32", "pointer", "u32"], "void", () => {

@@ -725,7 +725,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
         args.filesystem.mount("/QuickResume/state.sav", quickResume.state, { mode: "r" });
         argv.push("--save_state", args.filesystem.path("/QuickResume/state.sav"));
     }
-    controllerChannel = isMacos ? null : new Channel();
+    controllerChannel = new Channel();
     const configuration = isMacos ? {
         ...args.configuration,
         render() {
