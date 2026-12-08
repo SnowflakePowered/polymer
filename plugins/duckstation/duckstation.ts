@@ -8,6 +8,7 @@ import { Job } from "polymer:jobs";
 import { graphicsApis, osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
+import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.1.0";
 import type { ConfigurationResult, DiscChangeContext, EmulatorLaunchArgs, Package, PauseResumeContext, Storage, GraphicsHook, UserConfiguration } from "polymer:api";
 import { HotkeyParser } from "pkg:hotkeys.ts";
 
@@ -289,7 +290,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
         ],
         argv: ["-fastboot", "--", discPaths[args.initialDiscIndex]],
         isolate: true,
-        hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: ["sdl3"] },
+        hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: ["sdl3"], scripts: [qtDialogs] },
         surfaces: [{ index: 0 }],
     };
 };
