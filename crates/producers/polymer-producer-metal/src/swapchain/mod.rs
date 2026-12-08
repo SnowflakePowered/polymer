@@ -32,6 +32,13 @@ unsafe impl Send for MetalVirtualBackend {}
 /// The owner worker waits for completion before publishing, never a driver callback.
 pub struct PresentWork(pub Vec<Retained<ProtocolObject<dyn MTLCommandBuffer>>>);
 unsafe impl Send for PresentWork {}
+impl PresentWork {
+    pub fn wait(&self) {
+        for buffer in &self.0 {
+            buffer.waitUntilCompleted();
+        }
+    }
+}
 
 impl SwapchainBackend for MetalVirtualBackend {
     type CreateInfo = CreateInfo;
@@ -127,18 +134,20 @@ impl SwapchainBackend for MetalVirtualBackend {
     }
     fn submit_present(
         &mut self,
-        _: ImageSlot,
+        slot: ImageSlot,
         info: PresentWork,
         signal: PublicationSignal,
     ) -> SubmitOutcome<u64, ImageSlot, PresentWork, io::Error> {
-        for buffer in &info.0 {
-            buffer.waitUntilCompleted();
-            if buffer.status() == MTLCommandBufferStatus::Error {
-                return SubmitOutcome::Indeterminate {
-                    work: info,
-                    error: io::Error::other("guest Metal command buffer failed"),
-                };
-            }
+        info.wait();
+        if info
+            .0
+            .iter()
+            .any(|buffer| buffer.status() == MTLCommandBufferStatus::Error)
+        {
+            return SubmitOutcome::NotSubmitted {
+                token: slot,
+                error: io::Error::other("guest Metal command buffer failed; frame skipped"),
+            };
         }
         self.ready.setSignaledValue(signal.value());
         SubmitOutcome::Submitted(signal.value())
