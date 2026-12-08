@@ -1,7 +1,8 @@
 import { For, Show, createResource, createSignal, onCleanup, onMount } from "solid-js";
 import type { PlatformShader } from "@polymer-fe/frontend/shaders";
 import { useShell } from "../../app/shell-context";
-import { SettingRow, TextField, Toggle, useNavigation } from "../../ui";
+import { SettingRow, TextField, Toggle, useInputScope, useNavigation } from "../../ui";
+import { SoftwareKeyboard } from "./SoftwareKeyboard";
 import "./ShaderPicker.css";
 
 const RESULT_LIMIT = 30;
@@ -14,12 +15,18 @@ function currentShader(preset: string | null) {
 export function ShaderPanel() {
   const shell = useShell();
   const [query, setQuery] = createSignal("");
+  const [typing, setTyping] = createSignal(false);
   const search = () => query().trim();
   const [results] = createResource(search, text => window.Polymer.shaders.search(text, { limit: RESULT_LIMIT }), { initialValue: [] });
   const update = (pending: Promise<PlatformShader>) => pending.then(setting => shell.setModel("shader", setting), error => console.error("Failed to change shader", error));
   const current = () => currentShader(shell.model.shader.preset);
   const navigation = useNavigation();
   let panel!: HTMLDivElement;
+  useInputScope(() => ({ root: panel, handle: action => {
+    if (action.origin !== "controller" || action.type !== "activate" || !document.activeElement?.matches(".horizon-shader-panel input")) return false;
+    setTyping(true);
+    return true;
+  } }));
   onMount(() => {
     const keydown = (event: KeyboardEvent) => {
       const direction = VERTICAL[event.key as keyof typeof VERTICAL];
@@ -47,5 +54,6 @@ export function ShaderPanel() {
         </Show>
       </Show>
     </div>
+    <Show when={typing()}><SoftwareKeyboard request={{ id: 0, kind: "keyboard", title: "Find a shader", text: "crt, lcd, bezel", initialText: query(), error: null, buttons: [] }} onFinish={(result, text) => { setTyping(false); if (result === "submit") setQuery(text); }} /></Show>
   </div>;
 }
