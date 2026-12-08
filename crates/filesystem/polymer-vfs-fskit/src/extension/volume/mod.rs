@@ -4,7 +4,7 @@ use super::{
     item::Item,
 };
 use crate::wire::{Attributes, Entry, MAX_IO, Request, Response};
-use dashmap::DashMap;
+use dashmap::{DashMap, DashSet};
 use objc2::{AnyThread, DefinedClass, define_class, msg_send, rc::Retained};
 use objc2_foundation::{NSData, NSError, NSObjectProtocol};
 use objc2_fs_kit::*;
@@ -17,6 +17,7 @@ use std::{
 pub(super) struct State {
     connection: Mutex<Connection>,
     items: DashMap<Vec<u8>, Retained<Item>>,
+    ids: DashSet<u64>,
     next: AtomicU64,
     // FSKit can call concurrently; serialize namespace changes with lookup and I/O.
     namespace: Mutex<()>,
@@ -115,6 +116,7 @@ define_class!(
             unsafe {
                 let caps = FSVolumeSupportedCapabilities::new();
                 caps.setSupports64BitObjectIDs(true);
+                caps.setSupportsPersistentObjectIDs(true);
                 caps.setDoesNotSupportVolumeSizes(true);
                 caps.setDoesNotSupportSettingFilePermissions(true);
                 caps.setCaseFormat(FSVolumeCaseFormat::Sensitive);
@@ -381,7 +383,10 @@ define_class!(
             reply: &block2::DynBlock<dyn Fn(*mut NSError)>,
         ) {
             unsafe {
-                self.with_namespace(|| self.ivars().items.clear());
+                self.with_namespace(|| {
+                    self.ivars().items.clear();
+                    self.ivars().ids.clear();
+                });
                 reply.call((ptr::null_mut(),));
             }
         }

@@ -8,6 +8,7 @@ use std::{io, time::Duration};
 pub(super) struct Resource {
     pub name: String,
     pub token: [u8; 32],
+    volume: [u8; 16],
 }
 impl Resource {
     pub fn parse(resource: &FSResource) -> io::Result<Self> {
@@ -23,28 +24,39 @@ impl Resource {
             .split('/');
         let name = parts.next().unwrap_or("").to_owned();
         let encoded = parts.next().unwrap_or("");
+        let volume = parts.next().unwrap_or("");
         if parts.next().is_some()
             || encoded.len() != 64
+            || volume.len() != 32
             || !name.starts_with("Polymer-")
             || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
         {
             return Err(io::Error::from_raw_os_error(libc::EINVAL));
         }
         let mut token = [0; 32];
-        for (byte, chunk) in token.iter_mut().zip(encoded.as_bytes().chunks_exact(2)) {
+        let mut identifier = [0; 16];
+        for (byte, chunk) in token
+            .iter_mut()
+            .chain(identifier.iter_mut())
+            .zip(encoded.as_bytes().chunks_exact(2).chain(volume.as_bytes().chunks_exact(2)))
+        {
             let hex = std::str::from_utf8(chunk)
                 .map_err(|_| io::Error::from_raw_os_error(libc::EINVAL))?;
             *byte = u8::from_str_radix(hex, 16)
                 .map_err(|_| io::Error::from_raw_os_error(libc::EINVAL))?;
         }
-        Ok(Self { name, token })
+        Ok(Self {
+            name,
+            token,
+            volume: identifier,
+        })
     }
     pub fn identifier(&self) -> Retained<FSVolumeIdentifier> {
-        // Stable for probe and load, without a persisted global identity.
         unsafe {
             // Avoid the byte initializer's array-pointer encoding mismatch
             // with the runtime observed on macOS 27.
-            let hex: String = self.token[..16]
+            let hex: String = self
+                .volume
                 .iter()
                 .map(|byte| format!("{byte:02x}"))
                 .collect();
@@ -57,7 +69,7 @@ impl Resource {
                 &hex[20..]
             );
             let uuid = NSUUID::initWithUUIDString(NSUUID::alloc(), &NSString::from_str(&text))
-                .expect("valid UUID derived from resource token");
+                .expect("valid UUID derived from resource volume");
             FSVolumeIdentifier::initWithUUID(FSVolumeIdentifier::alloc(), &uuid)
         }
     }

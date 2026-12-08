@@ -615,7 +615,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
             if (entry.kind === "directory" && entry.name === "Dolphin.app") dolphin = entry;
         }
     }
-    args.filesystem.mount("/Dolphin", dolphin, { mode: "rx" });
+    args.filesystem.mount(isMacos ? "/Dolphin.app" : "/Dolphin", dolphin, { mode: "rx" });
     args.filesystem.mount("/User/StateSaves", args.saveStates.directory, { mode: "rwx" });
     args.filesystem.mount("/User/Logs/dolphin.log", new Uint8Array(), { mode: "rw" });
     if (args.storage.slotA) {
@@ -749,8 +749,8 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
     args.filesystem.mount("/User", configuration, { mode: "rw" });
 
     return {
-        command: args.filesystem.path(isMacos ? "/Dolphin/Contents/MacOS/Dolphin" : "/Dolphin/Dolphin.exe"),
-        workingDirectory: args.filesystem.path(isMacos ? "/Dolphin/Contents/MacOS" : "/Dolphin"),
+        command: args.filesystem.path(isMacos ? "/Dolphin.app/Contents/MacOS/Dolphin" : "/Dolphin/Dolphin.exe"),
+        workingDirectory: args.filesystem.path(isMacos ? "/Dolphin.app/Contents/MacOS" : "/Dolphin"),
         env: isMacos ? [] : [
             ["USERPROFILE", args.filesystem.path("/User")],
             ["APPDATA", args.filesystem.path("/User/AppData/Roaming")],

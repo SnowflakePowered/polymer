@@ -11530,6 +11530,7 @@ name = "polymer-vfs-fskit"
 version = "0.1.0"
 dependencies = [
  "bincode 2.0.1",
+ "blake3",
  "block2 0.6.2",
  "dashmap",
  "libc",
