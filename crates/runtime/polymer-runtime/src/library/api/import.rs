@@ -3,7 +3,8 @@ use crate::library::LicenseReader;
 use actix::{AtomicResponse, Context, Handler, ResponseActFuture, WrapFuture};
 use polymer_consolestorage::impls::ctr::{CtrNand, seeddb::CtrSeedDb};
 use polymer_consolestorage::impls::ps3::{Ps3Nand, depots::Ps3PupDepot, rap::Rap};
-use polymer_consolestorage::installable::Depot;
+use polymer_consolestorage::impls::wiiu::{depots::WiiUMetaXmlDepot, nand::WiiUNand};
+use polymer_consolestorage::installable::{Depot, DepotType};
 use polymer_consolestorage::keys::{KeyIdentity, KeyQuery, KeyReader, KeyRecord, KeyWriter};
 use polymer_deno::polymer::library::{
     ImportedKey, KeysLicensed, KeysList, KeysPlatforms, KeysRemove, LibraryError, LibraryImport,
@@ -34,6 +35,21 @@ impl Handler<LibraryImport> for LibraryBackend {
                 store.for_platform(Ps3Nand::PLATFORM).map_err(|error| error.to_string())?
                     .put(&[record]).await.map_err(|error| error.to_string())?;
                 return Ok(json!({ "kind": "keys", "platform": Ps3Nand::PLATFORM, "count": 1 }));
+            }
+            let probe = path.clone();
+            let component = tokio::task::spawn_blocking(move || WiiUMetaXmlDepot::open(&probe))
+                .await.map_err(|error| format!("package detection task failed: {error}"))?
+                .ok().filter(|depot| matches!(depot.depot_type(), DepotType::AppUpdate | DepotType::AppContent));
+            if let Some(depot) = component {
+                return Ok(json!({
+                    "kind": "installables",
+                    "installables": [{
+                        "path": path,
+                        "filename": path.file_name().map(|name| name.to_string_lossy()),
+                        "platform": WiiUNand::PLATFORM,
+                        "titleId": format!("{:016x}", depot.title_id()),
+                    }],
+                }));
             }
             let identification_path = path.clone();
             let detected = tokio::task::spawn_blocking(move || Ingestor::identify(&identification_path, None, None))
