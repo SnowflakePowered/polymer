@@ -2,7 +2,8 @@ import { For, Show, createEffect, createResource, createSignal, onCleanup, onMou
 import type { ShaderPresetEntry } from "@polymer-fe/frontend";
 import type { PlatformShader } from "@polymer-fe/frontend/shaders";
 import { useShell } from "../../app/shell";
-import { Button, Modal, TextField, ToggleField, useNavigation } from "../../ui";
+import { Button, Modal, TextField, ToggleField, useInputScope, useNavigation } from "../../ui";
+import { TouchKeyboard } from "./TouchKeyboard";
 
 const RESULT_LIMIT = 20;
 const VERTICAL = { ArrowUp: "up", ArrowDown: "down" } as const;
@@ -11,6 +12,13 @@ function Shaders(props: { onDone(): void }) {
   const shell = useShell();
   const navigation = useNavigation();
   const [query, setQuery] = createSignal("");
+  const [typing, setTyping] = createSignal(false);
+  let search!: HTMLDivElement;
+  useInputScope(() => ({ root: search, handle: action => {
+    if (action.origin !== "controller" || action.type !== "activate") return false;
+    setTyping(true);
+    return true;
+  } }));
   const [results] = createResource(() => query().trim(), text => text ? window.Polymer.shaders.search(text, { limit: RESULT_LIMIT }) : [], { initialValue: [] });
   const update = (pending: Promise<PlatformShader>) => pending.then(setting => shell.update("shader", setting), shell.fail);
   const current = () => shell.state.shader.preset?.split("/").pop()?.replace(/\.slangp$/i, "");
@@ -30,7 +38,7 @@ function Shaders(props: { onDone(): void }) {
     buttons={<Button primary onClick={props.onDone}>Done</Button>}>
     <ToggleField label="Shader" description={current() ?? "No shader selected"} checked={shell.state.shader.enabled && !!shell.state.shader.preset} disabled={!shell.state.shader.preset}
       onChange={enabled => update(shell.shaders.setEnabled(enabled))} />
-    <TextField label="Find a shader" value={query()} placeholder="crt, lcd, bezel" bottomSeparator="none" onChange={setQuery} />
+    <div ref={search} style={{ display: "contents" }}><TextField label="Find a shader" value={query()} placeholder="crt, lcd, bezel" bottomSeparator="none" onChange={setQuery} /></div>
     <div class="mc-shader-results">
       <For each={results()}>{entry =>
         <Button class="mc-shader-result" data-active={shell.state.shader.preset === entry.relativePath || undefined} onClick={() => apply(entry)}>
@@ -38,6 +46,7 @@ function Shaders(props: { onDone(): void }) {
         </Button>
       }</For>
     </div>
+    <Show when={typing()}><TouchKeyboard request={{ id: 0, kind: "keyboard", title: "Find a shader", text: "crt, lcd, bezel", initialText: query(), error: null, buttons: [] }} onFinish={(result, text) => { setTyping(false); if (result === "submit") setQuery(text); }} /></Show>
   </Modal>;
 }
 
