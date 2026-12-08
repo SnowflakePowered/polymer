@@ -196,6 +196,18 @@ impl InputIpcListener {
         self.0.control.send(message)
     }
 
+    /// Text input requests that hook clients sent since the last call.
+    pub fn take_text_input_requests(&self) -> Vec<Vec<u8>> {
+        std::mem::take(&mut *self.0.control.text_input.lock())
+    }
+
+    pub fn reply_text_input(&self, reply: Vec<u8>) -> bool {
+        self.0.control.send(crate::Message::Blob {
+            kind: crate::BlobKind::TextInputReply,
+            data: reply,
+        })
+    }
+
     pub fn open_raw_hid(
         &self,
         index: polymer_input::PlayerIndex,
@@ -255,8 +267,9 @@ impl InputIpcListener {
             return;
         }
         let feedback = self.0.hub.clone();
+        let text_input = self.0.control.text_input.clone();
         drop(self);
-        Control::forward_feedback(socket, &feedback);
+        Control::forward_feedback(socket, &feedback, &text_input);
     }
 
     fn accept(&self, socket: &mut crate::LocalSocket) -> io::Result<()> {

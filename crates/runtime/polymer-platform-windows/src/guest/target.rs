@@ -15,6 +15,7 @@ pub(super) struct TargetProcess {
     desktop: Option<PrivateDesktop>,
     pub(super) architecture: ProcessArchitecture,
     pub(super) vulkan_manifest: Option<tempfile::TempDir>,
+    pub(super) hook_scripts: Option<tempfile::TempDir>,
 }
 
 impl TargetProcess {
@@ -66,6 +67,7 @@ impl TargetProcess {
             desktop,
             architecture,
             vulkan_manifest: None,
+            hook_scripts: None,
         })
     }
 
@@ -78,6 +80,7 @@ impl TargetProcess {
             desktop,
             architecture: _,
             vulkan_manifest,
+            hook_scripts,
         } = self;
         let job_termination = job.terminate(0);
         // Some emulator launch configurations keep an additional job handle
@@ -89,6 +92,7 @@ impl TargetProcess {
         let result = child.wait();
         drop(desktop);
         drop(vulkan_manifest);
+        drop(hook_scripts);
         if job_termination.is_err() && process_termination.is_err() {
             job_termination.and(process_termination).and(result)
         } else {

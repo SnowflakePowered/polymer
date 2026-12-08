@@ -109,8 +109,12 @@ async function launch(entrypoint, args, configurationId, explicitDefault) {
     });
   }
 
+  const scripts = (result?.hooks?.scripts ?? []).map((entry) => {
+    if (typeof entry !== "function") throw new TypeError("a hook script must be a function");
+    return `(${entry})(Hook);`;
+  });
   return {
-    result,
+    result: result?.hooks ? { ...result, hooks: { ...result.hooks, scripts } } : result,
     configuration,
     controllerChanges,
     pauseResume,

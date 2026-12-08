@@ -68,6 +68,21 @@ impl Handler<Message> for GuiActor {
     }
 }
 
+impl Handler<TextInputReply> for GuiActor {
+    type Result = ();
+    fn handle(&mut self, message: TextInputReply, _: &mut Context<Self>) {
+        let _ = self.state.with_active(message.token, |state| {
+            if !state
+                .game_host
+                .reply_text_input(message.token, &message.reply)
+            {
+                tracing::warn!("text input reply had no guest to receive it");
+            }
+            Ok(())
+        });
+    }
+}
+
 impl Handler<Input> for GuiActor {
     type Result = ();
     fn handle(&mut self, message: Input, _: &mut Context<Self>) {

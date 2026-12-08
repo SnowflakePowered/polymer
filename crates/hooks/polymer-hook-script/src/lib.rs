@@ -1,0 +1,37 @@
+//! Runs plugin-provided JavaScript hooks inside the guest process.
+#![allow(unsafe_code)]
+
+mod api;
+mod engine;
+mod image;
+mod interceptor;
+mod native;
+
+use polymer_hook::config;
+use windows_sys::core::HRESULT;
+
+#[unsafe(no_mangle)]
+pub extern "system" fn PolymerInstallScriptHook() -> HRESULT {
+    polymer_hook::telemetry::init_file_tracing(config::log_file(config::SCRIPT_LOG_FILE));
+    let Some(directory) = std::env::var_os(config::HOOK_SCRIPTS) else {
+        return 0;
+    };
+    let mut scripts = std::fs::read_dir(directory)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .collect::<Vec<_>>();
+    scripts.sort();
+    for script in scripts {
+        let name = script.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let started = std::fs::read_to_string(&script)
+            .map_err(|error| error.to_string())
+            .and_then(|source| engine::Engine::start(name.clone(), source).map_err(|error| error.to_string()));
+        match started {
+            Ok(()) => tracing::debug!("started hook script {name}"),
+            Err(error) => tracing::warn!("failed to start hook script {name}: {error}"),
+        }
+    }
+    0
+}

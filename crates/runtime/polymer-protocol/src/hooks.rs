@@ -53,4 +53,6 @@ pub enum InputHook {
 pub struct Hooks {
     pub graphics: Vec<GraphicsHook>,
     pub input: Vec<InputHook>,
+    #[serde(default)]
+    pub scripts: Vec<String>,
 }

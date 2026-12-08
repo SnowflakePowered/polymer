@@ -1,0 +1,87 @@
+use rquickjs::{Ctx, Exception, Value};
+
+pub(crate) type Native =
+    unsafe extern "system" fn(usize, usize, usize, usize, usize, usize, usize, usize) -> usize;
+
+#[derive(Clone, Copy)]
+pub(crate) enum Kind {
+    Void,
+    Bool,
+    I32,
+    U32,
+    Pointer,
+}
+
+impl Kind {
+    pub(crate) fn parse(ctx: &Ctx<'_>, name: &str) -> rquickjs::Result<Self> {
+        match name {
+            "void" => Ok(Self::Void),
+            "bool" => Ok(Self::Bool),
+            "i32" => Ok(Self::I32),
+            "u32" => Ok(Self::U32),
+            "pointer" => Ok(Self::Pointer),
+            _ => Err(Exception::throw_type(ctx, &format!("unknown native type {name}"))),
+        }
+    }
+
+    pub(crate) fn to_js<'js>(self, ctx: &Ctx<'js>, word: usize) -> Value<'js> {
+        match self {
+            Self::Void => Value::new_undefined(ctx.clone()),
+            Self::Bool => Value::new_bool(ctx.clone(), word as u8 != 0),
+            Self::I32 => Value::new_int(ctx.clone(), word as i32),
+            Self::U32 => Value::new_number(ctx.clone(), f64::from(word as u32)),
+            Self::Pointer => Value::new_number(ctx.clone(), word as f64),
+        }
+    }
+
+    pub(crate) fn word(value: &Value<'_>) -> usize {
+        if let Some(flag) = value.as_bool() {
+            return usize::from(flag);
+        }
+        value.as_number().map_or(0, |number| match number < 0.0 {
+            true => number as i64 as usize,
+            false => number as u64 as usize,
+        })
+    }
+
+    pub(crate) unsafe fn read(self, address: usize) -> usize {
+        unsafe {
+            match self {
+                Self::Void => 0,
+                Self::Bool => usize::from(*(address as *const u8)),
+                Self::I32 | Self::U32 => *(address as *const u32) as usize,
+                Self::Pointer => *(address as *const usize),
+            }
+        }
+    }
+
+    pub(crate) unsafe fn write(self, address: usize, word: usize) {
+        unsafe {
+            match self {
+                Self::Void => {}
+                Self::Bool => *(address as *mut u8) = word as u8,
+                Self::I32 | Self::U32 => *(address as *mut u32) = word as u32,
+                Self::Pointer => *(address as *mut usize) = word,
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Words(pub(crate) [usize; 8]);
+
+impl Words {
+    pub(crate) fn from_js(values: &[Value<'_>]) -> Self {
+        let mut words = Self::default();
+        for (word, value) in words.0.iter_mut().zip(values) {
+            *word = Kind::word(value);
+        }
+        words
+    }
+
+    pub(crate) unsafe fn call(&self, address: usize) -> usize {
+        let function = unsafe { std::mem::transmute::<usize, Native>(address) };
+        let [a, b, c, d, e, f, g, h] = self.0;
+        unsafe { function(a, b, c, d, e, f, g, h) }
+    }
+}

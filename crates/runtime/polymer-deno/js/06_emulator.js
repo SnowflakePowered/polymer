@@ -3,6 +3,7 @@ import {
   op_emulator_input,
   op_emulator_launch,
   op_emulator_message,
+  op_emulator_text_input,
   op_emulator_pause_state,
   op_emulator_change_disc,
   op_emulator_state_action,
@@ -56,6 +57,7 @@ export function createEmulator() {
       hooks: {
         graphics: [...options.hooks.graphics],
         input: [...options.hooks.input],
+        scripts: [...(options.hooks.scripts || [])],
       },
       surfaces: options.surfaces.map((surface) => ({
         index: surface.index,
@@ -290,6 +292,13 @@ export function createEmulator() {
 
     send(name, args) {
       if (this.#canControl()) op_emulator_message(this.id, String(name), args ?? null);
+    }
+
+    answerTextInput(id, answer) {
+      if (!this.#canControl()) return;
+      const button = answer?.button ?? null;
+      const text = answer?.text ?? null;
+      op_emulator_text_input(this.id, { id: Number(id), button: button === null ? null : Number(button), text: text === null ? null : String(text) });
     }
 
     setVolume(volume) {

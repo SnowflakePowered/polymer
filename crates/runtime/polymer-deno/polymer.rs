@@ -165,6 +165,7 @@ pub trait PolymerHost: Send + Sync {
     fn emulator_set_volume(&self, token: InstanceToken, volume: f64);
     fn emulator_set_muted(&self, token: InstanceToken, muted: bool);
     fn emulator_message(&self, token: InstanceToken, name: String, args: Value);
+    fn emulator_text_input(&self, token: InstanceToken, reply: Value);
     fn emulator_input(&self, token: InstanceToken, active: bool);
     fn emulator_pause_state(
         &self,
@@ -494,6 +495,13 @@ fn op_emulator_set_muted(state: &mut OpState, token: u32, muted: bool) {
 }
 
 #[op2]
+fn op_emulator_text_input(state: &mut OpState, token: u32, #[serde] reply: serde_json::Value) {
+    state
+        .borrow::<Arc<dyn PolymerHost>>()
+        .emulator_text_input(InstanceToken(token), reply);
+}
+
+#[op2]
 fn op_emulator_message(
     state: &mut OpState,
     token: u32,
@@ -677,6 +685,7 @@ deno_core::extension!(
         op_emulator_set_volume,
         op_emulator_set_muted,
         op_emulator_message,
+        op_emulator_text_input,
         op_emulator_input,
         op_emulator_pause_state,
         op_emulator_change_disc,

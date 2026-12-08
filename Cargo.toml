@@ -54,6 +54,7 @@ parking_lot = "0.12.5"
 rkyv = "0.8.18"
 raw-window-handle = "0.6.2"
 regex = "1.13"
+rquickjs = { version = "0.15", features = ["parallel"] }
 sdl3 = { version = "0.18.4", features = ["hidapi"] }
 seqlock = "0.2.0"
 serde = { version = "1.0", features = ["derive"] }
@@ -153,6 +154,7 @@ polymer-vfs-winfsp = { path = "crates/filesystem/polymer-vfs-winfsp" }
 polymer-vfs-fskit = { path = "crates/filesystem/polymer-vfs-fskit" }
 
 polymer-hook = { path = "crates/hooks/polymer-hook" }
+polymer-hook-prompt = { path = "crates/hooks/polymer-hook-prompt" }
 
 thiserror = "2"
 arrayref = "=0.3.4"

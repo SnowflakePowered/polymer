@@ -1293,6 +1293,13 @@ impl PolymerHost for FrontendServices {
         );
     }
 
+    fn emulator_text_input(&self, token: InstanceToken, reply: Value) {
+        self.commands.notify(
+            |recipients| &recipients.emulator.text_input,
+            emulator::TextInputReply { token, reply },
+        );
+    }
+
     fn emulator_input(&self, token: InstanceToken, active: bool) {
         self.commands.notify(
             |recipients| &recipients.emulator.input,

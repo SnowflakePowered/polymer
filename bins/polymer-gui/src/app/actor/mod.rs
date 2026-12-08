@@ -133,6 +133,7 @@ impl GuiActors {
                     set_volume: self.control.clone().recipient(),
                     set_muted: self.control.clone().recipient(),
                     message: self.control.clone().recipient(),
+                    text_input: self.control.clone().recipient(),
                     input: self.control.clone().recipient(),
                     pause_state: self.control.clone().recipient(),
                     change_disc: self.state.clone().recipient(),

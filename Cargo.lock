@@ -10829,6 +10829,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "polymer-hook-prompt"
+version = "0.1.0"
+dependencies = [
+ "dashmap",
+ "polymer-hook",
+ "polymer-ipc",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
+name = "polymer-hook-script"
+version = "0.1.0"
+dependencies = [
+ "dashmap",
+ "polymer-hook",
+ "polymer-hook-prompt",
+ "polymer-platform-windows",
+ "rquickjs",
+ "serde_json",
+ "tracing",
+ "windows-sys 0.61.2",
+ "zerocopy",
+]
+
+[[package]]
 name = "polymer-hook-sdl2"
 version = "0.1.0"
 dependencies = [
@@ -12178,6 +12204,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
+name = "relative-path"
+version = "2.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "860463dbb4c1d8d2df5b9938771d671ec6f30a8acea945add969ad74987b2ff0"
+dependencies = [
+ "serde_core",
+]
+
+[[package]]
 name = "renderdoc-sys"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -12367,6 +12402,35 @@ dependencies = [
  "libc",
  "rtoolbox",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "rquickjs"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7a4dcc7db1e888829a16605ecec1c3a9a77aced8f768f2edd8206aabfeeef5eb"
+dependencies = [
+ "rquickjs-core",
+]
+
+[[package]]
+name = "rquickjs-core"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4e1d41096cc0f517c0549e590c4aeca7ddde905b5e8db4a30b184210378f5bc5"
+dependencies = [
+ "hashbrown 0.17.1",
+ "relative-path",
+ "rquickjs-sys",
+]
+
+[[package]]
+name = "rquickjs-sys"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a0204d8d85764c3e52c58764a91cfcd962d4f3eeb7cba6f37f570e86d4c3a940"
+dependencies = [
+ "cc",
 ]
 
 [[package]]

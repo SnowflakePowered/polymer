@@ -155,6 +155,22 @@ impl GameHost {
         self.session.set_muted(token.0, muted)
     }
 
+    pub fn text_input_requests(
+        &self,
+    ) -> Option<(crate::shell::runtime::InstanceToken, Vec<Vec<u8>>)> {
+        self.session
+            .text_input_requests()
+            .map(|(token, requests)| (crate::shell::runtime::InstanceToken(token), requests))
+    }
+
+    pub fn reply_text_input(
+        &self,
+        token: crate::shell::runtime::InstanceToken,
+        reply: &serde_json::Value,
+    ) -> bool {
+        self.session.reply_text_input(token.0, reply)
+    }
+
     pub fn audio_change(
         &mut self,
         force: bool,

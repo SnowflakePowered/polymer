@@ -14,6 +14,7 @@ import { MappingPage } from "../pages/controllers/MappingPage";
 import { ControllerOrderModal } from "../pages/controllers/ControllerOrderModal";
 import { ShaderModal } from "../pages/game/ShaderModal";
 import { SaveStatesModal } from "../pages/game/SaveStatesModal";
+import { TextInputModal } from "../pages/game/TextInputModal";
 import { JobsPage } from "../pages/jobs/JobsPage";
 import { AccountsPage } from "../pages/accounts/AccountsPage";
 import { active, useJobs } from "../pages/jobs/jobs";
@@ -60,6 +61,7 @@ function Frame(props: ParentProps) {
     <ControllerOrderModal />
     <ShaderModal />
     <SaveStatesModal />
+    <TextInputModal />
     <Toasts />
   </div>;
 }
