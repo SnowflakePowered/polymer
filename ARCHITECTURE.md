@@ -317,6 +317,22 @@ Platform plugins handle platform specific logic related to system software and g
 - `onCheckUpdates` -- Called to check updates for a title that is added to the library.
 - `onFetchUpdate` -- Called to download updates from a server.
 
+#### `service` plugins
+
+Service plugins provide exports and credentials to the frontend, and can react to host events. Their exports run in a fresh worker per call like every other plugin.
+
+A service plugin that lists events under `[service].events` must export `onEvent`. It receives those events in order in one long-lived worker, which starts on the first event and keeps running timers and open connections between events. The worker stops when the plugin's options change; the next event starts a new one.
+
+* `onEvent` -- Called with `{ name, launch, launchable, at, detail }` for each listed event. `launch` identifies the launch, `launchable` is its library launchable ID, `at` is when the host published the event in milliseconds since the Unix epoch, and `detail` is the launch event's payload.
+
+Every event a launch instance publishes to the frontend is also published to service plugins as `launch.<event>`, with the same payload: `launch.start`, `launch.ready`, `launch.closed`, `launch.error`, `launch.surfacesChanged`, `launch.audioChanged`, `launch.discchange`, `launch.message`, `launch.achievementsessionchange`, `launch.achievement`, `launch.quickresumeerror`, `launch.controllerchangeerror`, and `launch.pauseresumeerror`. A plugin receives only the events it lists.
+
+Service plugins commonly use these modules, which every plugin can import:
+
+* `polymer:library` -- Read access to the game library: `library.games.get`, `library.games.list`, and `library.launchables.get`.
+* `polymer:consolespec` -- `machine(id)` and `machines()` return consolespec machine specifications, such as a platform's name, regions, and storage devices.
+* `polymer:ipc` -- `connect(name)` opens a local pipe as a `{ readable, writable, closed, close }` stream pair. On Windows the name is a named pipe under `\\.\pipe\`; elsewhere it is a Unix socket in the user's runtime directory. Names must match a glob in `[plugin.permissions.ipc].pipes`.
+
 ### Frontend Runtime (GUI)
 
 **This section is incomplete**
