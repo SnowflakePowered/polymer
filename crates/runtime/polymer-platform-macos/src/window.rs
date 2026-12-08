@@ -99,6 +99,9 @@ impl GuestEvents {
                 }),
             );
         }
+        if pointer.target_window == 0 {
+            return Ok(());
+        }
         let bounds = Self::bounds(pid, GuestWindowId(pointer.target_window))?;
         let button = match pointer.button {
             2 => CGMouseButton::Right,
