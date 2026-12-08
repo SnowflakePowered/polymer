@@ -1,4 +1,4 @@
-use blitz_dom::{BaseDocument, NodeId, ScrollBehavior};
+use blitz_dom::{BaseDocument, CopyStyleGetters, NodeId, ScrollBehavior};
 use style::values::computed::Overflow;
 
 use crate::shell::runtime::deno::{ScrollAlignment, ScrollCommand};

@@ -1,6 +1,6 @@
 use super::tracked_surface::is_tracked_surface_element;
 use blitz_dom::node::Node;
-use blitz_dom::{NodeData, NodeId, local_name};
+use blitz_dom::{CopyStyleGetters, NodeData, NodeId, local_name};
 use style::values::computed::{Overflow, PointerEvents};
 
 struct PointerGeometry<'a> {
@@ -138,9 +138,8 @@ fn painted_pointer_target_is_valid(
         return false;
     }
     let clips_overflow = node.primary_styles().is_some_and(|styles| {
-        let box_style = styles.get_box();
-        !matches!(box_style.clone_overflow_x(), Overflow::Visible)
-            || !matches!(box_style.clone_overflow_y(), Overflow::Visible)
+        !matches!(styles.clone_overflow_x(), Overflow::Visible)
+            || !matches!(styles.clone_overflow_y(), Overflow::Visible)
     });
     if !clips_overflow || node.transform().is_some() {
         return true;
@@ -202,9 +201,8 @@ fn pointer_hit_node(
         return None;
     }
     let clips_overflow = node.primary_styles().is_some_and(|styles| {
-        let box_style = styles.get_box();
-        !matches!(box_style.clone_overflow_x(), Overflow::Visible)
-            || !matches!(box_style.clone_overflow_y(), Overflow::Visible)
+        !matches!(styles.clone_overflow_x(), Overflow::Visible)
+            || !matches!(styles.clone_overflow_y(), Overflow::Visible)
     });
     if clips_overflow && !matches_self {
         return None;

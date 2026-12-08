@@ -3,7 +3,7 @@ use super::{GamePlacement, GameViewStyle};
 use crate::shell::protocol::{ShellEvent, SurfaceCapture, SurfaceGroupBounds, TrackedSource};
 use anyrender::PaintScene as _;
 use blitz_dom::node::{ElementData, Widget};
-use blitz_dom::{LocalName, NodeId, local_name};
+use blitz_dom::{CopyStyleGetters, LocalName, NodeId, local_name};
 use std::collections::HashMap;
 
 const VIDEO_SOURCE_BIT: u64 = 1 << 62;
@@ -107,6 +107,7 @@ impl Widget for TrackedSurfaceWidget {
                 &paint,
                 None,
                 &kurbo::Rect::new(0.0, 0.0, f64::from(width), f64::from(height)),
+                anyrender::AntiAliasing::Enabled,
             );
         }
         scene
@@ -153,7 +154,7 @@ pub(super) fn apply_tracked_surface_styles(
                     radius,
                     style: GameViewStyle {
                         object_fit: styles.clone_object_fit(),
-                        object_position: styles.clone_object_position(),
+                        object_position: styles.slow_clone_object_position(),
                     },
                     origin: kurbo::Point::new(f64::from(origin.x), f64::from(origin.y)),
                     surface_group,

@@ -21,8 +21,9 @@
 //! established before a game view would stop applying after it.
 
 use anyrender::{
-    Filter, Glyph, NormalizedCoord, Paint, PaintRef, PaintScene, RenderContext,
-    filters::FilterEffect, recording::RenderCommand,
+    AntiAliasing, BoxShadowKind, Filter, Glyph, GlyphPixelSnap, MaskMode, NonUniformRoundedRect,
+    NormalizedCoord, Paint, PaintRef, PaintScene, RenderContext, filters::FilterEffect,
+    recording::RenderCommand,
 };
 use kurbo::{Affine, BezPath, Rect, Shape, Stroke, Vec2};
 use peniko::{BlendMode, Color, Fill, FontData, ImageBrush, ImageQuality, StyleRef};
@@ -316,7 +317,10 @@ impl BandedScene<'_, anyrender::Scene> {
                             && let Some(shadow) = (0..index)
                                 .rev()
                                 .find(|candidate| matches!(metadata[*candidate], CommandMeta::Draw))
-                            && matches!(commands[shadow], RenderCommand::BoxShadow(_))
+                            && matches!(
+                                &commands[shadow],
+                                RenderCommand::BoxShadow(command) if command.kind != BoxShadowKind::Inset
+                            )
                         {
                             prelude_owner.insert(shadow, group_id);
                             let RenderCommand::BoxShadow(shadow_command) = &commands[shadow] else {
@@ -329,13 +333,17 @@ impl BandedScene<'_, anyrender::Scene> {
                             };
                             let shadow_transform = shadow_command.transform.as_coeffs();
                             let layer_transform = layer_transform.as_coeffs();
-                            let color = shadow_command.brush.to_rgba8().to_u8_array();
+                            let color = shadow_command.color.to_rgba8().to_u8_array();
                             let style = CompositionShadowStyle {
                                 offset: [
-                                    (shadow_transform[4] - layer_transform[4]) as f32,
-                                    (shadow_transform[5] - layer_transform[5]) as f32,
+                                    (shadow_transform[4] - layer_transform[4]
+                                        + shadow_command.offset.x)
+                                        as f32,
+                                    (shadow_transform[5] - layer_transform[5]
+                                        + shadow_command.offset.y)
+                                        as f32,
                                 ],
-                                blur_radius: shadow_command.std_dev.max(0.0) as f32,
+                                blur_radius: (shadow_command.std_dev * 2.0).max(0.0) as f32,
                                 color,
                             };
                             native_shadows.insert(group_id, style);
@@ -444,7 +452,7 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
         self.next_layer_id += 1;
         let blur = backdrop_filter.as_ref().and_then(|filter| {
             filter.nodes().iter().find_map(|node| match &node.effect {
-                FilterEffect::GaussianBlur(blur) => Some(blur.std_deviation),
+                FilterEffect::GaussianBlur(blur) => Some(blur.std_deviation_x),
                 _ => None,
             })
         });
@@ -497,6 +505,30 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
         self.record(CommandMeta::Push(id));
     }
 
+    fn push_mask_layer(
+        &mut self,
+        fill: Fill,
+        mode: MaskMode,
+        transform: Affine,
+        clip: &impl Shape,
+    ) {
+        let clip = clip.into_path(CLIP_TOLERANCE);
+        let id = self.next_layer_id;
+        self.next_layer_id += 1;
+        self.band().push_mask_layer(fill, mode, transform, &clip);
+        self.stack.push(OpenLayer {
+            id,
+            fill,
+            blend: None,
+            alpha: 1.0,
+            transform,
+            clip,
+            filter: None,
+            backdrop_filter: None,
+        });
+        self.record(CommandMeta::Push(id));
+    }
+
     fn pop_layer(&mut self) {
         self.stack.pop();
         self.band().pop_layer();
@@ -510,9 +542,16 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
         brush: impl Into<PaintRef<'a>>,
         brush_transform: Option<Affine>,
         shape: &impl Shape,
+        anti_aliasing: AntiAliasing,
     ) {
-        self.band()
-            .stroke(style, transform, brush, brush_transform, shape);
+        self.band().stroke(
+            style,
+            transform,
+            brush,
+            brush_transform,
+            shape,
+            anti_aliasing,
+        );
         self.record(CommandMeta::Draw);
     }
 
@@ -523,6 +562,7 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
         brush: impl Into<PaintRef<'a>>,
         brush_transform: Option<Affine>,
         shape: &impl Shape,
+        anti_aliasing: AntiAliasing,
     ) {
         let brush = brush.into();
         if let Paint::Resource(resource) = brush {
@@ -596,12 +636,19 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
                 reduced,
                 Some(brush_transform.unwrap_or_default() * stretch),
                 shape,
+                anti_aliasing,
             );
             self.record(CommandMeta::Draw);
             return;
         }
-        self.band()
-            .fill(style, transform, brush, brush_transform, shape);
+        self.band().fill(
+            style,
+            transform,
+            brush,
+            brush_transform,
+            shape,
+            anti_aliasing,
+        );
         self.record(CommandMeta::Draw);
     }
 
@@ -609,7 +656,7 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
         &'b mut self,
         font: &'a FontData,
         font_size: f32,
-        hint: bool,
+        pixel_snap: GlyphPixelSnap,
         normalized_coords: &'a [NormalizedCoord],
         embolden: Vec2,
         style: impl Into<StyleRef<'a>>,
@@ -618,12 +665,13 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
         transform: Affine,
         glyph_transform: Option<Affine>,
         glyphs: impl Iterator<Item = Glyph> + Clone,
+        anti_aliasing: AntiAliasing,
     ) {
         self.record(CommandMeta::Draw);
         self.bands[self.current].draw_glyphs(
             font,
             font_size,
-            hint,
+            pixel_snap,
             normalized_coords,
             embolden,
             style,
@@ -632,19 +680,22 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
             transform,
             glyph_transform,
             glyphs,
+            anti_aliasing,
         );
     }
 
     fn draw_box_shadow(
         &mut self,
         transform: Affine,
-        rect: Rect,
-        brush: Color,
-        radius: f64,
+        box_shape: &NonUniformRoundedRect,
+        offset: Vec2,
+        spread: f64,
         std_dev: f64,
+        color: Color,
+        kind: BoxShadowKind,
     ) {
         self.band()
-            .draw_box_shadow(transform, rect, brush, radius, std_dev);
+            .draw_box_shadow(transform, box_shape, offset, spread, std_dev, color, kind);
         self.record(CommandMeta::Draw);
     }
 }

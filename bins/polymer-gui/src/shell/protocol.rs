@@ -111,6 +111,7 @@ pub(crate) enum ShellInput {
         shift_key: bool,
     },
     Ime(blitz_traits::events::BlitzImeEvent),
+    Paste(String),
     PointerLeft,
 }
 

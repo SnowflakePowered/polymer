@@ -141,13 +141,20 @@ impl ShellProvider for NativeShellProvider {
         });
     }
 
-    fn get_clipboard_text(&self) -> Result<String, ClipboardError> {
-        self.clipboard
+    fn request_clipboard_text(&self) -> Result<(), ClipboardError> {
+        let text = self
+            .clipboard
             .lock()
             .as_mut()
             .ok_or(ClipboardError)?
             .get_text()
-            .map_err(|_| ClipboardError)
+            .map_err(|_| ClipboardError)?;
+        self.shell
+            .send(crate::shell::protocol::ShellCommand::Input {
+                sequence: None,
+                input: crate::shell::protocol::ShellInput::Paste(text),
+            });
+        Ok(())
     }
 
     fn set_clipboard_text(&self, text: String) -> Result<(), ClipboardError> {

@@ -1,7 +1,7 @@
 //! CSS stylesheet discovery, parsing, and CDP style projection.
 
 use super::protocol::DocumentProtocol;
-use blitz_dom::{BaseDocument, Node, NodeId};
+use blitz_dom::{BaseDocument, CopyStyleGetters, Node, NodeId};
 use serde_json::{Value, json};
 
 #[derive(Clone)]

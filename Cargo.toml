@@ -162,6 +162,19 @@ xa11y-core = "0.16"
 xa11y-macos = "0.16"
 xa11y-windows = "0.16"
 
+[patch.crates-io]
+stylo = { git = "https://github.com/chyyran/stylo", rev = "48771085232da319bb4897dd85e152a417f8a737" }
+stylo_atoms = { git = "https://github.com/chyyran/stylo", rev = "48771085232da319bb4897dd85e152a417f8a737" }
+stylo_dom = { git = "https://github.com/chyyran/stylo", rev = "48771085232da319bb4897dd85e152a417f8a737" }
+stylo_traits = { git = "https://github.com/chyyran/stylo", rev = "48771085232da319bb4897dd85e152a417f8a737" }
+stylo_derive = { git = "https://github.com/chyyran/stylo", rev = "48771085232da319bb4897dd85e152a417f8a737" }
+stylo_static_prefs = { git = "https://github.com/chyyran/stylo", rev = "48771085232da319bb4897dd85e152a417f8a737" }
+stylo_malloc_size_of = { git = "https://github.com/chyyran/stylo", rev = "48771085232da319bb4897dd85e152a417f8a737" }
+selectors = { git = "https://github.com/chyyran/stylo", rev = "48771085232da319bb4897dd85e152a417f8a737" }
+servo_arc = { git = "https://github.com/chyyran/stylo", rev = "48771085232da319bb4897dd85e152a417f8a737" }
+to_shmem = { git = "https://github.com/chyyran/stylo", rev = "48771085232da319bb4897dd85e152a417f8a737" }
+to_shmem_derive = { git = "https://github.com/chyyran/stylo", rev = "48771085232da319bb4897dd85e152a417f8a737" }
+
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 

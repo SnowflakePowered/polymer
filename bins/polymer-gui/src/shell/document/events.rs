@@ -3,9 +3,9 @@ use crate::shell::protocol::PointerKind;
 use crate::shell::runtime::{CoalescedPointer, ShellRuntime};
 use blitz_dom::{BaseDocument, EventDriver, EventHandler, NodeId, local_name};
 use blitz_traits::events::{
-    BlitzImeEvent, BlitzKeyEvent, BlitzPointerEvent, BlitzPointerId, BlitzWheelDelta,
-    BlitzWheelEvent, DomEvent, DomEventData, EventState, KeyState, MouseEventButton,
-    MouseEventButtons, Point, PointerCoords, PointerDetails, UiEvent,
+    BlitzKeyEvent, BlitzPointerEvent, BlitzPointerId, BlitzWheelDelta, BlitzWheelEvent,
+    BlitzWheelPhase, BlitzWheelSource, DomEvent, DomEventData, EventDispatchSource, EventState,
+    KeyState, MouseEventButton, MouseEventButtons, Point, PointerCoords, PointerDetails, UiEvent,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -253,7 +253,7 @@ impl SharedShellDocument {
             shift_key,
         } = event;
         let data = BlitzPointerEvent {
-            id: BlitzPointerId::Mouse,
+            id: BlitzPointerId::MOUSE,
             is_primary: true,
             coords: PointerCoords {
                 page_x: x,
@@ -333,6 +333,8 @@ impl SharedShellDocument {
             hit.node_id,
             DomEventData::Wheel(BlitzWheelEvent {
                 delta: BlitzWheelDelta::Pixels(event.horizontal, event.vertical),
+                phase: BlitzWheelPhase::Moved,
+                source: BlitzWheelSource::Unknown,
                 coords: PointerCoords {
                     page_x: event.x,
                     page_y: event.y,
@@ -345,6 +347,7 @@ impl SharedShellDocument {
                 mods: modifiers,
                 element: Point::default(),
             }),
+            EventDispatchSource::Input,
         ));
         // Native wheel default actions mutate Blitz scroll offsets without a
         // script mutation, so explicitly schedule the resulting repaint.
@@ -352,9 +355,9 @@ impl SharedShellDocument {
         claimed.get()
     }
 
-    pub fn ime_event(&mut self, runtime: &mut ShellRuntime, event: BlitzImeEvent) {
+    pub fn ui_event(&mut self, runtime: &mut ShellRuntime, event: UiEvent) {
         let handler = self.handler(runtime, Rc::new(Cell::new(false)), false);
-        EventDriver::new(self, handler).handle_ui_event(UiEvent::Ime(event));
+        EventDriver::new(self, handler).handle_ui_event(event);
     }
 
     /// Dispatches a regular keyboard event to the shell window.
@@ -363,8 +366,9 @@ impl SharedShellDocument {
         modifiers.set(keyboard_types::Modifiers::ALT, event.alt_key);
         modifiers.set(keyboard_types::Modifiers::CONTROL, event.ctrl_key);
         modifiers.set(keyboard_types::Modifiers::SHIFT, event.shift_key);
-        let key =
-            keyboard_types::Key::from_str(&event.key).unwrap_or(keyboard_types::Key::Unidentified);
+        let key = keyboard_types::Key::from_str(&event.key).unwrap_or(keyboard_types::Key::Named(
+            keyboard_types::NamedKey::Unidentified,
+        ));
         let text = match &key {
             keyboard_types::Key::Character(text) if event.pressed => Some(text.as_str().into()),
             _ => None,
