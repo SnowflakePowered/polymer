@@ -1,6 +1,7 @@
 // Plugin-worker filesystem API. This is intentionally separate from Polymer.*.
 import {
   op_vfs_mount,
+  op_vfs_mount_channel,
   op_vfs_cache_resource,
   op_vfs_path,
   op_vfs_resource_bytes,
@@ -142,12 +143,16 @@ const filesystem = Object.freeze({
       configurationMounts.push({ root, configuration: source, permissions, names });
       return filesystem.path(root || "/");
     }
+    const channel = globalThis.__polymerChannels?.id(source);
+    if (channel !== undefined) {
+      return op_vfs_mount_channel(target, channel, permissions);
+    }
     if (source instanceof Uint8Array) {
       return op_vfs_mount(target, { type: "bytes", contents: source }, permissions);
     }
     const handle = handles.get(source);
     if (handle === undefined || (source.kind !== "directory" && source.kind !== "file")) {
-      throw new TypeError("mount source must be a directory entry, file entry, configuration, package, storage, or Uint8Array");
+      throw new TypeError("mount source must be a directory entry, file entry, configuration, package, storage, channel, or Uint8Array");
     }
     return op_vfs_mount(target, {
       type: "entry", kind: handle.kind, token: handle.handle,

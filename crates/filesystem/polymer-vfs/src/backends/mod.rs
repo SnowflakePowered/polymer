@@ -5,6 +5,7 @@ mod memory;
 mod memorycard;
 mod nand;
 mod storage;
+mod channel;
 
 pub use archive::AsarVolumeFactory;
 pub use battery::BatteryStorageFactory;
@@ -14,3 +15,4 @@ pub use host::{
 pub use memory::MemoryFileFactory;
 pub use memorycard::{MemoryCardFileFactory, MemoryCardStorageFactory};
 pub use nand::NandVolumeFactory;
+pub use channel::ChannelVolume;

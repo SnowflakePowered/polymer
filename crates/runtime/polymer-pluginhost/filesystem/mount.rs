@@ -103,4 +103,26 @@ impl FilesystemState {
         self.used = true;
         Ok(target)
     }
+
+    pub(super) fn mount_channel(
+        &mut self,
+        target: VfsPathBuf,
+        channel: polymer_vfs::ChannelVolume,
+        permissions: Permissions,
+    ) -> Result<VfsPathBuf, VfsError> {
+        if self.sealed {
+            return Err(VfsError::Unsupported(
+                "the launch filesystem is sealed; channels must be mounted during launch".into(),
+            ));
+        }
+        let handle = self.insert_volume(Resource::new(
+            Arc::new(channel),
+            permissions,
+            ResourceOrigin::Memory,
+        ));
+        self.plan
+            .mount_tree(target.clone(), self.volume(handle)?, permissions);
+        self.used = true;
+        Ok(target)
+    }
 }

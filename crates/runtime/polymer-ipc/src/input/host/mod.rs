@@ -196,9 +196,9 @@ impl InputIpcListener {
         self.0.control.send(message)
     }
 
-    /// Text input requests that hook clients sent since the last call.
-    pub fn take_text_input_requests(&self) -> Vec<Vec<u8>> {
-        std::mem::take(&mut *self.0.control.text_input.lock())
+    /// Text input requests and channel replies that hook clients sent since the last call.
+    pub fn take_guest_blobs(&self) -> Vec<(crate::BlobKind, Vec<u8>)> {
+        std::mem::take(&mut *self.0.control.guest.lock())
     }
 
     pub fn reply_text_input(&self, reply: Vec<u8>) -> bool {
@@ -267,9 +267,9 @@ impl InputIpcListener {
             return;
         }
         let feedback = self.0.hub.clone();
-        let text_input = self.0.control.text_input.clone();
+        let guest = self.0.control.guest.clone();
         drop(self);
-        Control::forward_feedback(socket, &feedback, &text_input);
+        Control::forward_feedback(socket, &feedback, &guest);
     }
 
     fn accept(&self, socket: &mut crate::LocalSocket) -> io::Result<()> {

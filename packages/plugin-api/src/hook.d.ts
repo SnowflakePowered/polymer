@@ -52,4 +52,10 @@ export type HookApi = {
     readonly next: symbol,
 };
 
-export type HookScript = (hook: HookApi) => void;
+/** The script's end of a plugin `Channel`, passed when the plugin lists `{ script, channel }`. */
+export type HookChannel = {
+    /** Answers the plugin's `channel.request` calls; one request is handled at a time. */
+    handle(handler: (request: Uint8Array) => Uint8Array | void | Promise<Uint8Array | void>): void,
+};
+
+export type HookScript = (hook: HookApi, channel?: HookChannel) => void;

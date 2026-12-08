@@ -35,6 +35,7 @@ async function launch(entrypoint, args, configurationId, explicitDefault) {
   args.configuration = configuration;
   args.filesystem = __polymerFilesystem.filesystem;
   args.storage = __polymerFilesystem.storage;
+  args.prompt = __polymerChannels.prompt;
   args.firmwareStore = __polymerFirmware.store;
   args.keyStore = __polymerKeys.reader;
   const parserReceiver = typeof module.onParseHotkey === "function" ? module : receiver;
@@ -110,8 +111,12 @@ async function launch(entrypoint, args, configurationId, explicitDefault) {
   }
 
   const scripts = (result?.hooks?.scripts ?? []).map((entry) => {
-    if (typeof entry !== "function") throw new TypeError("a hook script must be a function");
-    return `(${entry})(Hook);`;
+    if (typeof entry === "function") return `(${entry})(Hook);`;
+    const channel = __polymerChannels.id(entry?.channel);
+    if (typeof entry?.script !== "function" || channel === undefined) {
+      throw new TypeError("a hook script must be a function or { script, channel }");
+    }
+    return `(${entry.script})(Hook, Hook.channel(${channel}));`;
   });
   return {
     result: result?.hooks ? { ...result, hooks: { ...result.hooks, scripts } } : result,
@@ -123,6 +128,7 @@ async function launch(entrypoint, args, configurationId, explicitDefault) {
     quit,
     discChanges,
     initialDiscIndex,
+    channels: __polymerChannels.hasChannels(),
     quickResumeAccepted,
     quickResumeScreenshot,
   };

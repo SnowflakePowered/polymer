@@ -1,6 +1,8 @@
 /** Host API types. Shared configuration references are declaration-only. */
 export type DigestAlgorithm = import("@polymer-fe/types").DigestAlgorithm;
 export type Digestible = import("@polymer-fe/types").Digestible;
+export type PromptRequest = import("./hook.d.ts").PromptRequest;
+export type PromptReply = import("./hook.d.ts").PromptReply;
 /** Shared host-owned values exposed to emulator plugins. */
 export type Storage = Readonly<{
     kind: "storage",
@@ -104,7 +106,7 @@ export type ScrapeInlineMedia = Readonly<{
 export type ScrapeResult = Readonly<{ key: string, value: ScrapeScalar | ScrapeInlineMedia, source: string }>;
 export type OnScrape = (input: ScrapeInput) => AsyncGenerator<ScrapeResult, void, void>;
 
-export type Mountable = DirEntry | Uint8Array | Configuration | Storage | Package;
+export type Mountable = DirEntry | Uint8Array | Configuration | Storage | Package | import("polymer:channel").Channel;
 
 export type Filesystem = {
     /** Mounts a temporary scratch directory; mode defaults to rwx. */
@@ -345,6 +347,8 @@ export type EmulatorLaunchArgs<Options = unknown, Storages = Readonly<Record<str
         configuration: Configuration<Options>,
         filesystem: Filesystem,
         storage: Storages,
+        /** Asks the theme for text or a choice while the game runs. */
+        prompt(request: Omit<PromptRequest, "error"> & { error?: string | null }): Promise<PromptReply>,
         userConfiguration?: UserConfiguration,
         saveStates: SaveStates,
         /** The credentials the game's configuration turned on. */

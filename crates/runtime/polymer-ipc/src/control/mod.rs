@@ -4,6 +4,8 @@ mod macos;
 #[cfg(windows)]
 mod windows;
 mod wire;
+mod channel;
+pub use channel::ChannelFrame;
 #[cfg(windows)]
 use windows::Stream;
 #[cfg(windows)]
@@ -38,6 +40,10 @@ pub enum BlobKind {
     MacosAutomationEvent = 2,
     TextInputRequest = 3,
     TextInputReply = 4,
+    /// A [`ChannelFrame`] from a plugin to the hook scripts attached to its channel.
+    ChannelRequest = 5,
+    /// A [`ChannelFrame`] answering a `ChannelRequest`.
+    ChannelReply = 6,
 }
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
