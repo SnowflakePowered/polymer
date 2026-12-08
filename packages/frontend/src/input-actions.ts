@@ -2,7 +2,7 @@ import type { ControllersApi, InputApi } from "./polymer";
 import type { Direction, InputAction, NavigationRouter } from "./navigation";
 
 const BUTTONS = [
-  [0, "activate"], [1, "back"], [2, "details"], [5, "pause"], [9, "previous"], [10, "next"],
+  [0, "activate"], [1, "back"], [2, "details"], [3, "option"], [5, "pause"], [6, "confirm"], [9, "previous"], [10, "next"],
   [11, "up"], [12, "down"], [13, "left"], [14, "right"],
 ] as const;
 const DIRECTIONS: Record<string, Direction> = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };

@@ -1,5 +1,5 @@
 export type Direction = "left" | "right" | "up" | "down";
-export type ActionName = "move" | "activate" | "back" | "details" | "pause" | "previous" | "next";
+export type ActionName = "move" | "activate" | "back" | "details" | "option" | "confirm" | "pause" | "previous" | "next";
 export type InputAction = { type: ActionName; direction?: Direction; origin: "controller" | "keyboard"; sourceId: string | null; event: Event };
 export type ActionHint = { action: ActionName; label: string; keyboard?: string };
 export type ScopeOptions = {
