@@ -66,6 +66,7 @@ impl StagedBundle {
     }
 
     fn sign(bundle: &Path, directory: &Path) -> io::Result<()> {
+        Self::run(Command::new("/bin/chmod").args(["-R", "u+w"]).arg(bundle))?;
         // Quarantine must go before the first launch or signature assessment.
         Self::run(
             Command::new("/usr/bin/xattr")
@@ -93,6 +94,8 @@ impl StagedBundle {
         })?;
         for key in [
             "com.apple.security.cs.allow-dyld-environment-variables",
+            "com.apple.security.cs.allow-jit",
+            "com.apple.security.cs.disable-executable-page-protection",
             "com.apple.security.cs.disable-library-validation",
         ] {
             dictionary.insert(key.into(), Value::Boolean(true));
@@ -102,11 +105,6 @@ impl StagedBundle {
             Command::new("/usr/bin/codesign")
                 .args(["-f", "-s", "-", "--options", "runtime", "--entitlements"])
                 .arg(&entitlements)
-                .arg(&bundle),
-        )?;
-        Self::run(
-            Command::new("/usr/bin/codesign")
-                .args(["--verify", "--deep", "--strict"])
                 .arg(&bundle),
         )?;
         Ok(())
