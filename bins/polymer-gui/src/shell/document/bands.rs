@@ -543,10 +543,20 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
                 .placements
                 .iter()
                 .any(|placement| placement.group == Some(source_id));
-            let group = match (self.stack.is_empty(), shared) {
-                (true, _) => None,
-                (false, true) => Some(self.isolated_group()),
-                (false, false) => Some(source_id),
+            let enclosing = self
+                .stack
+                .last()
+                .and_then(|layer| self.promoted_layers.get(&layer.id).copied())
+                .filter(|group| {
+                    self.placements
+                        .iter()
+                        .any(|placement| placement.group == Some(*group))
+                });
+            let group = match (self.stack.is_empty(), enclosing, shared) {
+                (true, _, _) => None,
+                (false, Some(group), _) => Some(group),
+                (false, None, true) => Some(self.isolated_group()),
+                (false, None, false) => Some(source_id),
             };
             self.placements.push(GamePlacement {
                 node_id: None,

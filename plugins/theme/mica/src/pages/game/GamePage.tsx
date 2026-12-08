@@ -4,7 +4,7 @@ import type { LaunchInstance } from "@polymer-fe/frontend";
 import type { LibraryShowcase } from "@polymer-fe/frontend/library-state";
 import type { ShaderTarget } from "@polymer-fe/frontend/shaders";
 import { DUAL_SCREEN_PLATFORMS, useShell } from "../../app/shell";
-import { Throbber, useInputScope } from "../../ui";
+import { Icon, Throbber, useInputScope } from "../../ui";
 import { QuickAccess } from "./QuickAccess";
 import "./game.css";
 
@@ -60,11 +60,16 @@ export function GamePage() {
 
   const register = (index: number) => (element: HTMLElement) => { element.setAttribute("src", String(index)); elements.set(index, element); };
   return <main class="mc-game">
-    <Show when={dualScreen()} fallback={
-      <For each={surfaces().length ? surfaces() : [{ index: 0 }]}>{surface =>
+    <Show when={dualScreen()} fallback={<>
+      <For each={surfaces().length ? surfaces().slice(0, 1) : [{ index: 0 }]}>{surface =>
         <tracked-surface ref={register(surface.index)} src={String(surface.index)} class="mc-game-surface" data-index={String(surface.index)} />
       }</For>
-    }>
+      <Show when={shell.state.secondScreen}>
+        <For each={surfaces().slice(1)}>{surface =>
+          <SurfaceWidget ref={register(surface.index)} index={surface.index} onClose={() => shell.update("secondScreen", false)} />
+        }</For>
+      </Show>
+    </>}>
       <section class="mc-dual-screen">
         <tracked-surface-group ref={element => { group = element; }} class="mc-dual-screen-frame" attr:data-layout={shell.state.screenLayout}>
           <tracked-surface ref={register(0)} src="0" data-index="0" class="mc-dual-screen-surface" attr:data-screen="top" />
@@ -86,4 +91,29 @@ export function GamePage() {
     </Show>
     <QuickAccess />
   </main>;
+}
+
+function SurfaceWidget(props: { ref: (element: HTMLElement) => void; index: number; onClose: () => void }) {
+  const [position, setPosition] = createSignal<{ x: number; y: number } | null>(null);
+  let widget!: HTMLElement;
+  const drag = (event: MouseEvent) => {
+    if (event.button !== 0 || (event.target as Element).closest("button")) return;
+    event.preventDefault();
+    const bounds = widget.getBoundingClientRect(), parent = widget.parentElement!.getBoundingClientRect();
+    const dx = event.clientX - bounds.left, dy = event.clientY - bounds.top;
+    const move = (moved: MouseEvent) => setPosition({
+      x: Math.min(Math.max(moved.clientX - dx - parent.left, 0), parent.width - bounds.width),
+      y: Math.min(Math.max(moved.clientY - dy - parent.top, 0), parent.height - bounds.height),
+    });
+    const release = () => { window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", release); };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", release);
+  };
+  return <section ref={widget} class="mc-widget" style={position() ? { left: `${position()!.x}px`, top: `${position()!.y}px`, right: "auto", bottom: "auto" } : undefined}>
+    <header class="mc-widget-bar" onMouseDown={drag}>
+      <span>Second screen</span>
+      <button type="button" class="mc-widget-close" aria-label="Close" title="Close" onClick={() => props.onClose()}><Icon name="close" size={14} color="#ffffff" /></button>
+    </header>
+    <tracked-surface ref={props.ref} src={String(props.index)} class="mc-widget-surface" data-index={String(props.index)} />
+  </section>;
 }
