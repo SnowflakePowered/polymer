@@ -23,6 +23,8 @@ import {
     type GraphicsApi,
     type GraphicsPack,
 } from "pkg:graphics-packs.ts";
+import { SWKBD_RPL } from "pkg:swkbd.ts";
+import { Channel } from "polymer:channel";
 import { HotkeyParser } from "pkg:hotkeys.ts";
 
 type Options = {
@@ -187,9 +189,31 @@ export async function onLaunch(args: EmulatorLaunchArgs<Options, Storages>) {
     const titles = args.addons
         .filter(addon => args.storage.mlc && addon.installed.device === "mlc")
         .map(addon => `<title titleId="${escape(addon.id)}"><format>1</format><path>${escape(args.filesystem.path(`/Cemu/mlc01/${addon.installed.path}`))}</path></title>`);
-    args.filesystem.mount("/Cemu/title_list_cache.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>
-<title_list>${titles.join("")}</title_list>
-`), { mode: "rw" });
+    args.filesystem.mount("/Cemu/title_list_cache.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>\n<title_list>${titles.join("")}</title_list>\n`), { mode: "rw" });
+    args.filesystem.mount("/Cemu/cafeLibs/swkbd.rpl", SWKBD_RPL, { mode: "r" });
+    args.filesystem.mount("/Cemu/mlc01/sys/title/0005001b/1004f000/content/00/swkbd/swkbd.pack", new Uint8Array(), { mode: "r" });
+    args.filesystem.mount("/Cemu/mlc01/sys/title/0005001b/1004f000/content/00/swkbd/polymer", new Channel(async (request) => {
+        const header = new DataView(request.buffer, request.byteOffset, request.byteLength);
+        const maxLength = header.getUint32(0);
+        const initialLength = header.getUint32(4);
+        const hintLength = header.getUint32(8);
+        const decode = (offset: number, length: number) => String.fromCharCode(
+            ...Array.from({ length }, (_, index) => header.getUint16(12 + (offset + index) * 2)));
+        const reply = await args.prompt({
+            kind: "keyboard",
+            title: "",
+            text: decode(initialLength, hintLength),
+            initialText: decode(0, initialLength),
+            maxLength,
+            buttons: [{ label: "OK", role: "accept" }, { label: "Cancel", role: "reject" }],
+        });
+        const text = (reply.text ?? "").slice(0, maxLength);
+        const answer = new DataView(new ArrayBuffer(8 + text.length * 2));
+        answer.setUint32(0, reply.button === 0 ? 0 : 1);
+        answer.setUint32(4, text.length);
+        for (let index = 0; index < text.length; index++) answer.setUint16(8 + index * 2, text.charCodeAt(index));
+        return new Uint8Array(answer.buffer);
+    }), { mode: "rwx" });
     const game = args.filesystem.mount("/Game", args.launchSet[0].package, { mode: "rx" });
     args.filesystem.mount("/User");
 
@@ -208,7 +232,7 @@ export async function onLaunch(args: EmulatorLaunchArgs<Options, Storages>) {
         ],
         argv: ["-g", game, "--mlc", mlc],
         isolate: true,
-        hooks: { graphics: [api], input: ["sdl3"] },
+        hooks: { graphics: [api], input: ["sdl2"] },
         surfaces: [
             { index: 0, pattern: "Cemu+", },
             { index: 1, pattern: "GamePad+", },
