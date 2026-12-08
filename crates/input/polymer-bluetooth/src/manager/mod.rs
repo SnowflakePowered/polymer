@@ -13,6 +13,7 @@ use actix::{
 };
 use bytes::Bytes;
 use futures::future::{AbortHandle, Abortable};
+use polymer_iobluetooth::SystemBluetooth;
 use tokio::{sync::broadcast, task::JoinHandle, time};
 
 const ADAPTER_INITIALIZATION_ATTEMPTS: usize = 3;
@@ -104,6 +105,7 @@ impl Drop for Session {
 pub struct BluetoothActor {
     config: ManagerConfig,
     bredr: Option<Arc<HciHost>>,
+    system: Option<Arc<SystemBluetooth>>,
     pairing: Option<Arc<PairingAgent>>,
     keys: Arc<ControllerLinkKeyStore>,
     internal: Internal,

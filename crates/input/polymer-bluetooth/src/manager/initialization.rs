@@ -46,6 +46,7 @@ impl BluetoothActor {
             }),
             Self::initialize_adapter("BLE adapter", BleGatt::adapter_names),
         );
+        let mut system = None;
         let bredr = match bredr {
             Ok(host) => {
                 let host = Arc::new(host);
@@ -65,10 +66,25 @@ impl BluetoothActor {
                 Some(host)
             }
             Err(error) => {
-                let _ = events.send(ManagerEvent::AdapterUnavailable {
-                    transport: TransportKind::BrEdr,
-                    error: error.to_string(),
-                });
+                match SystemBluetooth::start() {
+                    Ok(host) => {
+                        let _ = events.send(ManagerEvent::AdapterReady {
+                            transport: TransportKind::BrEdr,
+                            name: format!(
+                                "{} ({})",
+                                host.name(),
+                                DeviceAddr::public(host.address())
+                            ),
+                        });
+                        system = Some(Arc::new(host));
+                    }
+                    Err(_) => {
+                        let _ = events.send(ManagerEvent::AdapterUnavailable {
+                            transport: TransportKind::BrEdr,
+                            error: error.to_string(),
+                        });
+                    }
+                }
                 None
             }
         };
@@ -162,6 +178,7 @@ impl BluetoothActor {
         Self {
             config,
             bredr,
+            system,
             pairing,
             keys,
             internal,

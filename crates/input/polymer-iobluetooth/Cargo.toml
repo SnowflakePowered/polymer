@@ -1,0 +1,24 @@
+[package]
+name = "polymer-iobluetooth"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+tokio = { version = "1.47", features = ["sync"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+dispatch2 = "0.3.1"
+objc2.workspace = true
+objc2-io-bluetooth = { version = "0.3.2", default-features = false, features = ["std", "objc2", "objc2-foundation", "Bluetooth", "IOBluetoothDevice", "IOBluetoothDeviceInquiry", "IOBluetoothDevicePair", "IOBluetoothHostController", "IOBluetoothObject", "IOBluetoothUserLib"] }
+objc2-foundation.workspace = true
+
+[dev-dependencies]
+tokio = { version = "1.47", features = ["rt"] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2-core-foundation = { version = "0.3.2", features = ["CFRunLoop"] }
+
+[lints]
+workspace = true

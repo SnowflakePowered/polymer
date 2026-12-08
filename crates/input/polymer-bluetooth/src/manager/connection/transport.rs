@@ -79,16 +79,10 @@ impl BluetoothActor {
                     policy.host_identity.class_of_device,
                 )
                 .await?;
-                if let Some(pairing) = pairing.as_ref() {
-                    let pin = match policy.pairing {
-                        PairingPolicy::FixedPin(pin) => Some(PinCode::Fixed(pin.to_vec())),
-                        PairingPolicy::RemoteAddressPin => Some(PinCode::RemoteAddress),
-                        PairingPolicy::LocalAddressPin => Some(PinCode::LocalAddress),
-                        _ => None,
-                    };
-                    if let Some(pin) = pin {
-                        pairing.set_pin(address, pin)?;
-                    }
+                if let Some(pairing) = pairing.as_ref()
+                    && let Some(pin) = PinCode::for_policy(policy.pairing)
+                {
+                    pairing.set_pin(address, pin)?;
                 }
                 let (mut hid, identified_handle) = match identified.take() {
                     Some((hid, handle)) => (hid, Some(handle)),

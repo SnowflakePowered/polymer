@@ -66,6 +66,12 @@ impl Error {
     }
 }
 
+impl From<polymer_iobluetooth::Error> for Error {
+    fn from(value: polymer_iobluetooth::Error) -> Self {
+        Self::Platform(value.to_string())
+    }
+}
+
 impl From<std::io::Error> for Error {
     fn from(value: std::io::Error) -> Self {
         Self::Io(value)

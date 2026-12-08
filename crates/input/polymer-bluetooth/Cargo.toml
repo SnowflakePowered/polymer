@@ -14,6 +14,7 @@ dashmap.workspace = true
 futures = "0.3.32"
 hidapi = { version = "2.6.7", features = ["windows-native"] }
 nusb = { version = "0.2.7", features = ["tokio"] }
+polymer-iobluetooth = { path = "../polymer-iobluetooth" }
 rand.workspace = true
 turso.workspace = true
 serde.workspace = true

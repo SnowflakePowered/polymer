@@ -1,3 +1,4 @@
+mod system;
 mod transport;
 
 use super::*;
@@ -50,6 +51,12 @@ impl BluetoothActor {
         }
         let device = device.expect("discovered device checked above");
         let transport = device.identity.transport;
+        if transport == TransportKind::BrEdr
+            && self.bredr.is_none()
+            && let Some(system) = self.system.clone()
+        {
+            return self.begin_system_pair(system, address, options, device);
+        }
         self.connecting_transports.insert(transport);
         let suspend = self.active_scans.remove(&transport);
         self.scan_tasks.remove(&transport);

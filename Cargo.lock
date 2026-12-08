@@ -9151,6 +9151,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-io-bluetooth"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "558b52e7b77f6a68e1e2cc700ff2266779ede47bacb260a33d363b9a623cc761"
+dependencies = [
+ "objc2 0.6.5",
+ "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
+]
+
+[[package]]
 name = "objc2-io-surface"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10238,6 +10249,7 @@ dependencies = [
  "hidapi",
  "nusb",
  "polymer-dshidmini",
+ "polymer-iobluetooth",
  "rand 0.10.2",
  "serde",
  "serde_json",
@@ -10847,6 +10859,9 @@ name = "polymer-hook-script"
 version = "0.1.0"
 dependencies = [
  "dashmap",
+ "dispatch2",
+ "libc",
+ "mach2",
  "polymer-hook",
  "polymer-hook-prompt",
  "polymer-ipc",
@@ -10979,6 +10994,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "polymer-iobluetooth"
+version = "0.1.0"
+dependencies = [
+ "dispatch2",
+ "objc2 0.6.5",
+ "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
+ "objc2-io-bluetooth",
+ "thiserror 2.0.20",
+ "tokio",
+]
+
+[[package]]
 name = "polymer-ipc"
 version = "0.1.0"
 dependencies = [
@@ -11100,6 +11128,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "plist",
  "polymer-automation",
+ "polymer-hook",
  "polymer-input",
  "polymer-ipc",
  "polymer-platform",
