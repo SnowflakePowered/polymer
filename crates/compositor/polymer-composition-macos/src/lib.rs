@@ -318,6 +318,7 @@ impl Compositor for MacosCompositor {
         self.tree.reconcile(
             self.published.as_ref(),
             &self.rasters,
+            &mut self.rasterizer.retired,
             surfaces,
             &self.surfaces,
             self.window.scale_factor(),

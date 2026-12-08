@@ -2,7 +2,9 @@ use anyrender::PaintScene;
 use anyrender_vello::VelloScenePainter;
 use objc2::{Message, rc::Retained, runtime::ProtocolObject};
 use objc2_metal::{MTLCommandBuffer, MTLCommandQueue, MTLDevice, MTLScissorRect};
+use polymer_banner::BannerTextures;
 use polymer_composition::{CompositionScene, RasterChunkId};
+use polymer_mipmap::MipTextures;
 use polymer_renderer::{CompositingPlan, Extent};
 use polymer_renderer_metal::{MetalCompositor, MetalVertex};
 use std::{collections::HashMap, error::Error, sync::Arc};
@@ -12,8 +14,11 @@ pub(crate) struct Rasterizer {
     device: wgpu::Device,
     queue: wgpu::Queue,
     renderer: Renderer,
+    banners: BannerTextures,
+    mips: MipTextures,
     native_queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
     pending: Option<(u64, Vec<(RasterChunkId, RasterLayer)>)>,
+    pub retired: Vec<RasterLayer>,
     pub wake: Option<Arc<dyn Fn() + Send + Sync>>,
     pub native: Retained<ProtocolObject<dyn MTLDevice>>,
 }
@@ -61,10 +66,13 @@ impl Rasterizer {
         Ok(Self {
             native_queue,
             pending: None,
+            retired: Vec::new(),
             wake: None,
             device,
             queue,
             renderer,
+            banners: BannerTextures::default(),
+            mips: MipTextures::default(),
             native,
         })
     }
@@ -95,12 +103,15 @@ impl Rasterizer {
             if matches {
                 for (id, layer) in updates {
                     if let Some(old) = layers.insert(id, layer) {
-                        old.renderer.layer().removeFromSuperlayer();
+                        self.retired.push(old);
                     }
                 }
             }
         }
         let mut updates = Vec::new();
+        for image in self.mips.begin_frame(scene.mip_generation) {
+            self.renderer.override_image(&image, None);
+        }
         for chunk in &scene.raster_chunks {
             let extent = Extent::new(
                 chunk.bounds.width().ceil().max(1.0) as u32,
@@ -129,6 +140,7 @@ impl Rasterizer {
             let mut encoded = vello::Scene::new();
             VelloScenePainter::new(&mut encoded)
                 .append_scene(chunk.scene.clone(), kurbo::Affine::IDENTITY);
+            self.override_images(&encoded);
             self.renderer.render_to_texture(
                 &self.device,
                 &self.queue,
@@ -161,18 +173,51 @@ impl Rasterizer {
             }
             updates.push((chunk.id, layer));
         }
+        for image in self
+            .banners
+            .release_stale()
+            .into_iter()
+            .chain(self.mips.release_stale())
+        {
+            self.renderer.override_image(&image, None);
+        }
         if !updates.is_empty() {
             self.pending = Some((scene.revision, updates));
             return Ok(false);
         }
-        layers.retain(|id, layer| {
-            let keep = scene.raster_chunks.iter().any(|chunk| chunk.id == *id);
-            if !keep {
-                layer.renderer.layer().removeFromSuperlayer();
-            }
-            keep
-        });
+        let stale = layers
+            .keys()
+            .filter(|id| !scene.raster_chunks.iter().any(|chunk| chunk.id == **id))
+            .copied()
+            .collect::<Vec<_>>();
+        self.retired
+            .extend(stale.iter().filter_map(|id| layers.remove(id)));
         Ok(true)
+    }
+}
+impl Rasterizer {
+    fn override_images(&mut self, scene: &vello::Scene) {
+        for patch in &scene.encoding().resources.patches {
+            let vello_encoding::Patch::Image { image, .. } = patch else {
+                continue;
+            };
+            if let Some(texture) = self
+                .banners
+                .prepare(&self.device, &self.queue, image)
+                .or_else(|| self.mips.prepare(&self.device, &self.queue, image))
+            {
+                self.renderer.override_image(
+                    image,
+                    Some(wgpu::TexelCopyTextureInfoBase {
+                        texture,
+                        mip_level: 0,
+                        origin: wgpu::Origin3d::ZERO,
+                        aspect: wgpu::TextureAspect::All,
+                    }),
+                );
+            }
+            self.renderer.mark_override_image_dirty(image);
+        }
     }
 }
 impl RasterLayer {
