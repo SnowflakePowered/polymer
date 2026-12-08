@@ -11,11 +11,15 @@ cargo build --manifest-path "$workspace_dir/Cargo.toml" -p polymer-vfs-fskit
 bundle="$output_dir/PolymerFilesystem.appex"
 mkdir -p "$bundle/Contents/MacOS"
 cp "$extension_dir/Info.plist" "$bundle/Contents/Info.plist"
-xcrun swiftc -parse-as-library -application-extension -target arm64-apple-macos27.0 -sdk "$sdk_path" \
-    -import-objc-header "$extension_dir/PolymerFileSystem.h" \
-    "$extension_dir/PolymerExtension.swift" \
-    "$workspace_dir/target/debug/libpolymer_vfs_fskit.a" \
-    -framework FSKit -framework Foundation -framework Security -framework Metal -framework IOSurface \
-    -framework SystemConfiguration -lc++ -liconv -lz \
-    -Xlinker -e -Xlinker _NSExtensionMain \
-    -o "$bundle/Contents/MacOS/PolymerFilesystem"
+binary="$bundle/Contents/MacOS/PolymerFilesystem"
+if [ ! -f "$binary" ] || [ -n "$(find "$workspace_dir/target/debug/libpolymer_vfs_fskit.a" \
+    "$extension_dir/PolymerExtension.swift" "$extension_dir/PolymerFileSystem.h" -newer "$binary")" ]; then
+    xcrun swiftc -parse-as-library -application-extension -target arm64-apple-macos27.0 -sdk "$sdk_path" \
+        -import-objc-header "$extension_dir/PolymerFileSystem.h" \
+        "$extension_dir/PolymerExtension.swift" \
+        "$workspace_dir/target/debug/libpolymer_vfs_fskit.a" \
+        -framework FSKit -framework Foundation -framework Security -framework Metal -framework IOSurface \
+        -framework SystemConfiguration -lc++ -liconv -lz \
+        -Xlinker -e -Xlinker _NSExtensionMain \
+        -o "$binary"
+fi
