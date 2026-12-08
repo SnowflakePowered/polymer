@@ -6,6 +6,7 @@ import { graphicsApis, osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
 import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.1.0";
+import { osk } from "pkg:hooks/osk.ts";
 import type { ConfigurationResult, EmulatorLaunchArgs, GraphicsHook, Package, SaveCheckpointContext, Storage, UserConfiguration } from "polymer:api";
 
 const runtime = new EmulatorUpdates({
@@ -118,7 +119,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
             ["LOCALAPPDATA", fs.path("/User/AppData/Local")], ["TEMP", fs.path("/User/Temp")],
             ["TMP", fs.path("/User/Temp")]],
         isolate: false,
-        hooks: { graphics: [api.hook], input: ["sdl3"], scripts: [qtDialogs] },
+        hooks: { graphics: [api.hook], input: ["sdl3"], scripts: [qtDialogs, osk] },
         surfaces: [{ index: 0, pattern: `RPCS3|FPS.*${api.value}` }],
     };
 };
