@@ -11541,6 +11541,7 @@ dependencies = [
  "polymer-vfs",
  "rand 0.10.2",
  "serde",
+ "serde_bytes",
  "tempfile",
 ]
 

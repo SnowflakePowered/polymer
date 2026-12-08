@@ -130,12 +130,20 @@ impl Volume {
         self.stat(item)
     }
     pub(super) fn open(&self, item: &FSItem, modes: FSVolumeOpenModes) -> io::Result<()> {
+        let read = modes.contains(FSVolumeOpenModes::Read);
+        let write = modes.contains(FSVolumeOpenModes::Write);
+        if Self::checked(item)?
+            .ivars()
+            .handle
+            .lock()
+            .is_some_and(|(_, r, w)| (!read || r) && (!write || w))
+        {
+            return Ok(());
+        }
         if unsafe { self.stat(item)?.r#type() == FSItemType::Directory } {
             return Ok(());
         }
         let item = Self::checked(item)?;
-        let read = modes.contains(FSVolumeOpenModes::Read);
-        let write = modes.contains(FSVolumeOpenModes::Write);
         if write {
             self.writable()?;
         }
