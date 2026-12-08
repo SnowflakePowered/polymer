@@ -29,7 +29,7 @@ pub struct ControllerAssignmentSnapshot {
 
 impl ControllerAssignmentSnapshot {
     pub(crate) fn from_manager(manager: &ControllerManager) -> Self {
-        let assignments = manager
+        let mut assignments: BTreeMap<usize, SourceSelector> = manager
             .hub
             .as_ref()
             .map(|hub| {
@@ -46,6 +46,13 @@ impl ControllerAssignmentSnapshot {
                     .collect()
             })
             .unwrap_or_default();
+        for assignment in manager.configuration.snapshot().assignments {
+            if assignment.source == SourceSelector::KeyboardMouse {
+                assignments
+                    .entry(usize::from(assignment.index))
+                    .or_insert(assignment.source);
+            }
+        }
         let has_connected_controllers = manager.hub.as_ref().is_some_and(|hub| {
             hub.device_snapshots()
                 .into_iter()
@@ -361,26 +368,32 @@ impl ControllerManager {
                 })
             })
             .collect::<Vec<_>>();
-        let keyboard = self
-            .session
-            .as_ref()
-            .and_then(|session| session.keyboard)
-            .map(|index| {
-                serde_json::json!({
-                    "index": index,
-                    "id": "keyboardMouse",
-                    "name": "Keyboard and mouse",
-                    "profile": null,
-                    "vendorId": null,
-                    "productId": null,
-                    "serial": null,
-                    "role": "Whole",
-                    "capabilities": [],
-                    "connected": true,
-                    "pairing": false,
-                    "battery": null,
-                })
-            });
+        let keyboard = match &self.session {
+            Some(session) => session.keyboard,
+            None => self
+                .configuration
+                .snapshot()
+                .assignments
+                .into_iter()
+                .find(|assignment| assignment.source == SourceSelector::KeyboardMouse)
+                .map(|assignment| assignment.index),
+        }
+        .map(|index| {
+            serde_json::json!({
+                "index": index,
+                "id": "keyboardMouse",
+                "name": "Keyboard and mouse",
+                "profile": null,
+                "vendorId": null,
+                "productId": null,
+                "serial": null,
+                "role": "Whole",
+                "capabilities": [],
+                "connected": true,
+                "pairing": false,
+                "battery": null,
+            })
+        });
         let controllers = devices.iter().chain(keyboard.iter()).collect::<Vec<_>>();
         let player_count = if controllers.iter().any(|device| {
             device["connected"].as_bool() == Some(true)
