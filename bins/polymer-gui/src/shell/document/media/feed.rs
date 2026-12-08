@@ -18,6 +18,7 @@ struct FeedState {
     attached: bool,
     epoch: u64,
     played: u64,
+    pending: Option<FeedSource>,
 }
 
 impl FeedState {
@@ -49,16 +50,28 @@ impl AudioFeed {
         })))
     }
 
+    fn update<T>(&self, change: impl FnOnce(&Self, &mut FeedState) -> T) -> T {
+        let mut state = self.0.lock();
+        let result = change(self, &mut state);
+        let pending = state.pending.take().zip(state.mixer.clone());
+        drop(state);
+        if let Some((source, mixer)) = pending {
+            mixer.add(source);
+        }
+        result
+    }
+
     fn attach(&self, state: &mut FeedState) {
         state.epoch += 1;
         state.attached = false;
-        let (Some(mixer), Some(format)) = (&state.mixer, state.format) else {
+        state.pending = None;
+        let (Some(_), Some(format)) = (&state.mixer, state.format) else {
             return;
         };
         if state.closed || state.idle() {
             return;
         }
-        mixer.add(FeedSource {
+        state.pending = Some(FeedSource {
             feed: self.clone(),
             epoch: state.epoch,
             format,
@@ -82,9 +95,10 @@ impl AudioFeed {
     }
 
     pub fn set_mixer(&self, mixer: Option<Mixer>) {
-        let mut state = self.0.lock();
-        state.mixer = mixer;
-        self.attach(&mut state);
+        self.update(|feed, state| {
+            state.mixer = mixer;
+            feed.attach(state);
+        });
     }
 
     pub fn set_gain(&self, gain: f32) {
@@ -92,24 +106,26 @@ impl AudioFeed {
     }
 
     pub fn pause(&self, paused: bool) {
-        let mut state = self.0.lock();
-        state.paused = paused;
-        self.wake(&mut state);
+        self.update(|feed, state| {
+            state.paused = paused;
+            feed.wake(state);
+        });
     }
 
     pub fn reset(&self, channels: ChannelCount, sample_rate: SampleRate) {
-        let mut state = self.0.lock();
-        state.sources.clear();
-        state.played = 0;
-        state.paused = false;
-        if state.format != Some((channels, sample_rate)) {
-            state.format = Some((channels, sample_rate));
-            self.attach(&mut state);
-        }
+        self.update(|feed, state| {
+            state.sources.clear();
+            state.played = 0;
+            state.paused = false;
+            if state.format != Some((channels, sample_rate)) {
+                state.format = Some((channels, sample_rate));
+                feed.attach(state);
+            }
+        });
     }
 
     pub fn append(&self, source: impl Source + Send + 'static) {
-        self.enqueue(&mut self.0.lock(), Box::new(source));
+        self.update(|feed, state| feed.enqueue(state, Box::new(source)));
     }
 
     pub fn clear(&self) {
@@ -128,10 +144,11 @@ impl AudioFeed {
     }
 
     pub fn close(&self) {
-        let mut state = self.0.lock();
-        state.closed = true;
-        state.sources.clear();
-        self.attach(&mut state);
+        self.update(|feed, state| {
+            state.closed = true;
+            state.sources.clear();
+            feed.attach(state);
+        });
     }
 }
 
@@ -143,11 +160,12 @@ impl VideoAudio for AudioFeed {
     }
 
     fn push(&mut self, samples: Vec<f32>) {
-        let mut state = self.0.lock();
-        if let Some((channels, rate)) = state.format {
-            let source = Box::new(SamplesBuffer::new(channels, rate, samples));
-            self.enqueue(&mut state, source);
-        }
+        self.update(|feed, state| {
+            if let Some((channels, rate)) = state.format {
+                let source = Box::new(SamplesBuffer::new(channels, rate, samples));
+                feed.enqueue(state, source);
+            }
+        });
     }
 
     fn pause(&mut self, paused: bool) {
