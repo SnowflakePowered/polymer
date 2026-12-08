@@ -8,12 +8,46 @@
 import type { HookApi, PromptReply, PromptRequest } from "polymer:hook";
 
 export function qtDialogs(hook: HookApi) {
-    const widgets = hook.module("Qt6Widgets.dll");
-    const core = hook.module("Qt6Core.dll");
+    const macos = hook.platform.os === "macos";
+    const widgets = hook.module(macos ? "QtWidgets" : "Qt6Widgets.dll");
+    const core = hook.module(macos ? "QtCore" : "Qt6Core.dll");
     if (!widgets || !core) {
         return hook.log("Qt widgets are not loaded; dialog hooks are disabled");
     }
-    const symbols = {
+    const symbols: Record<string, readonly [number, string]> = macos ? {
+        exec: [widgets, "_ZN7QDialog4execEv"],
+        setVisible: [widgets, "_ZN7QDialog10setVisibleEb"],
+        reject: [widgets, "_ZN7QDialog6rejectEv"],
+        result: [widgets, "_ZNK7QDialog6resultEv"],
+        setResult: [widgets, "_ZN7QDialog9setResultEi"],
+        windowTitle: [widgets, "_ZNK7QWidget11windowTitleEv"],
+        labelText: [widgets, "_ZNK6QLabel4textEv"],
+        lineEditText: [widgets, "_ZNK9QLineEdit4textEv"],
+        lineEditSetText: [widgets, "_ZN9QLineEdit7setTextERK7QString"],
+        lineEditAcceptable: [widgets, "_ZNK9QLineEdit18hasAcceptableInputEv"],
+        lineEditMaxLength: [widgets, "_ZNK9QLineEdit9maxLengthEv"],
+        textEditText: [widgets, "_ZNK9QTextEdit11toPlainTextEv"],
+        textEditSetText: [widgets, "_ZN9QTextEdit12setPlainTextERK7QString"],
+        buttonText: [widgets, "_ZNK15QAbstractButton4textEv"],
+        click: [widgets, "_ZN15QAbstractButton5clickEv"],
+        boxButtons: [widgets, "_ZNK16QDialogButtonBox7buttonsEv"],
+        boxRole: [widgets, "_ZNK16QDialogButtonBox10buttonRoleEP15QAbstractButton"],
+        messageText: [widgets, "_ZNK11QMessageBox4textEv"],
+        messageDetail: [widgets, "_ZNK11QMessageBox15informativeTextEv"],
+        messageButtons: [widgets, "_ZNK11QMessageBox7buttonsEv"],
+        messageRole: [widgets, "_ZNK11QMessageBox10buttonRoleEP15QAbstractButton"],
+        className: [core, "_ZNK11QMetaObject9classNameEv"],
+        inherits: [core, "_ZNK11QMetaObject8inheritsEPKS_"],
+        string: [core, "_ZN7QStringC1EPK5QCharx"],
+        deallocate: [core, "_ZN10QArrayData10deallocateEPS_xx"],
+        processEvents: [core, "_ZN16QCoreApplication13processEventsE6QFlagsIN10QEventLoop17ProcessEventsFlagEEi"],
+        label: [widgets, "_ZN6QLabel16staticMetaObjectE"],
+        lineEdit: [widgets, "_ZN9QLineEdit16staticMetaObjectE"],
+        textEdit: [widgets, "_ZN9QTextEdit16staticMetaObjectE"],
+        button: [widgets, "_ZN15QAbstractButton16staticMetaObjectE"],
+        buttonBox: [widgets, "_ZN16QDialogButtonBox16staticMetaObjectE"],
+        messageBox: [widgets, "_ZN11QMessageBox16staticMetaObjectE"],
+    } : {
         exec: [widgets, "?exec@QDialog@@UEAAHXZ"],
         setVisible: [widgets, "?setVisible@QDialog@@UEAAX_N@Z"],
         reject: [widgets, "?reject@QDialog@@UEAAXXZ"],
@@ -46,11 +80,11 @@ export function qtDialogs(hook: HookApi) {
         button: [widgets, "?staticMetaObject@QAbstractButton@@2UQMetaObject@@B"],
         buttonBox: [widgets, "?staticMetaObject@QDialogButtonBox@@2UQMetaObject@@B"],
         messageBox: [widgets, "?staticMetaObject@QMessageBox@@2UQMetaObject@@B"],
-    } as const;
-    const qt = {} as Record<keyof typeof symbols, number>;
+    };
+    const qt: Record<string, number> = {};
     for (const [name, [module, symbol]] of Object.entries(symbols)) {
-        qt[name as keyof typeof symbols] = hook.symbol(module, symbol);
-        if (!qt[name as keyof typeof symbols]) return hook.log(`Qt is missing ${symbol}`);
+        qt[name] = hook.symbol(module, symbol);
+        if (!qt[name]) return hook.log(`Qt is missing ${symbol}`);
     }
 
     type Button = { button: number, label: string, role: number };
@@ -72,9 +106,13 @@ export function qtDialogs(hook: HookApi) {
         const data = hook.read(array + 8, "pointer");
         return Array.from({ length: hook.read(array + 16, "pointer") }, (_, index) => hook.read(data + index * 8, "pointer"));
     };
+    const getValue = (getter: number, object: number, value: number) => {
+        if (macos) hook.callStruct(getter, value, object);
+        else hook.call(getter, "pointer", object, value);
+    };
     const string = (getter: number, object: number) => {
         const value = hook.alloc(24);
-        hook.call(getter, "pointer", object, value);
+        getValue(getter, object, value);
         const text = hook.readUtf16(hook.read(value + 8, "pointer"), hook.read(value + 16, "pointer"));
         release(value, 2);
         hook.free(value);
@@ -91,7 +129,7 @@ export function qtDialogs(hook: HookApi) {
     };
     const buttons = (owner: number, getter: number, role: number): Button[] => {
         const value = hook.alloc(24);
-        hook.call(getter, "pointer", owner, value);
+        getValue(getter, owner, value);
         const found = list(value).map((button) => ({
             button,
             label: string(qt.buttonText, button),
