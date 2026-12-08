@@ -107,7 +107,7 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void; onTop
       }
       if (action.type === "move") {
         const next = nearestInDirection([...elements].map(([id, element]) => ({ id, rect: element.getBoundingClientRect() })), current, action.direction as Direction);
-        if (!next && action.direction === "up" && !sourceId && props.onTopEdge) { props.onTopEdge(); return true; }
+        if (!next && action.direction === "up" && props.onTopEdge) { props.onTopEdge(); return true; }
         if (!next) {
           if (sourceId) setControllerSelections(({ [sourceId]: _, ...values }) => values);
           if (sourceId || action.direction === "left") return false;
