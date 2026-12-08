@@ -39,7 +39,16 @@ impl SurfaceManager {
         events: SurfaceEventSender,
     ) -> Self {
         Self {
-            hooks: Arc::from(config.hooks.graphics.clone()),
+            hooks: config
+                .hooks
+                .graphics
+                .iter()
+                .map(|hook| match hook {
+                    #[cfg(target_os = "macos")]
+                    GraphicsHook::Vulkan => GraphicsHook::Metal,
+                    hook => *hook,
+                })
+                .collect(),
             tracked_surfaces: Arc::from(config.tracked_surfaces.clone()),
             guest,
             router: RwLock::new(None),
