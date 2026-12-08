@@ -20,6 +20,19 @@ title = "Shader Mode"
 type = "string"
 emit = { key = "Shader Mode" }
 
+[targets.config."Core"]
+
+[sections.core]
+title = "core"
+target = "config.Core"
+
+[[sections.core.options]]
+key = "SPU Decoder"
+title = "SPU Decoder"
+type = "string"
+default = "Recompiler (LLVM)"
+emit = { key = "SPU Decoder" }
+
 [targets.config."Miscellaneous"]
 
 [sections.misc]
