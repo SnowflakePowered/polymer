@@ -1,6 +1,11 @@
 .mc-game { position: absolute; inset: var(--mc-caption) 0 0 0; background: #000000; }
 .mc-game-surface { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; object-position: center; background: transparent; }
-.mc-game-surface + .mc-game-surface { inset: auto 1.5rem 1.5rem auto; width: 30%; height: 30%; box-shadow: 0 0 0 2px #3d4450; }
+.mc-widget { position: absolute; right: 1.5rem; bottom: 1.5rem; display: flex; flex-direction: column; width: 30%; overflow: hidden; border: 1px solid rgba(255, 255, 255, .12); border-radius: 8px; background: rgba(32, 32, 32, .94); box-shadow: 0 8px 32px rgba(0, 0, 0, .55); }
+.mc-widget-bar { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 4px 0 12px; background: rgba(44, 44, 44, .96); color: #ffffff; font-size: 12px; font-weight: 600; cursor: move; user-select: none; }
+.mc-widget-bar > span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mc-widget-close { display: flex; align-items: center; justify-content: center; width: 32px; height: 24px; border-radius: 4px; background: transparent; }
+.mc-widget-close:hover { background: rgba(255, 255, 255, .1); }
+.mc-widget-surface { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000000; }
 .mc-launching { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; background: var(--mc-page); font-size: 1.25rem; color: var(--mc-secondary); animation: mc-fade .3s ease-out both; }
 .mc-launching[data-leaving] { animation: mc-fade-out .5s ease-in both; }
 .mc-launching::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, .35) 0%, rgba(0, 0, 0, .9) 100%); }

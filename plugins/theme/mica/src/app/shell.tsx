@@ -38,6 +38,7 @@ export type ShellState = {
   notifications: Record<string, Notification>;
   menu: "main" | "quick" | "order" | "shader" | "states" | null;
   screenLayout: ScreenLayout;
+  secondScreen: boolean;
   shader: PlatformShader;
 };
 
@@ -62,7 +63,7 @@ export class Shell {
       phase: { kind: "idle" }, games: [], total: 0, filtered: false, activities: [], platforms: [],
       query: { text: "", platform: null, sort: "title" }, recent: [],
       launchableId: null, draft: null, request: null, launch: window.Polymer.emulator.activeLaunch, closing: null,
-      audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null, screenLayout: "stacked",
+      audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null, screenLayout: "stacked", secondScreen: true,
       shader: { preset: null, enabled: true },
     });
     this.state = state;

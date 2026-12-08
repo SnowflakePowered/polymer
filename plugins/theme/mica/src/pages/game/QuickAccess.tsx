@@ -21,6 +21,7 @@ export function QuickAccess() {
       <PanelSection title="Game">
         <Button primary data-autofocus onClick={close}>Resume game</Button>
         <Show when={shell.state.launch?.saveStates}><Button onClick={() => shell.update("menu", "states")}>Save states</Button></Show>
+        <Show when={!shell.state.secondScreen}><Button onClick={() => { shell.update("secondScreen", true); close(); }}>Show second screen</Button></Show>
         <Button onClick={() => shell.update("menu", "order")}>Controller order</Button>
         <Button onClick={() => shell.update("menu", "shader")}>Shader</Button>
         <Button danger onClick={() => setConfirm(true)}>Exit game</Button>
