@@ -11,7 +11,7 @@ pub(super) struct BundleCache;
 
 impl BundleCache {
     // Bump when the entitlement or signing policy changes.
-    const POLICY: &[u8] = b"polymer-signed-bundle-v1";
+    const POLICY: &[u8] = b"polymer-signed-bundle-v3";
 
     pub(super) fn prepare(source: &Path, root: &Path) -> io::Result<StagedBundle> {
         let source = source.canonicalize()?;
