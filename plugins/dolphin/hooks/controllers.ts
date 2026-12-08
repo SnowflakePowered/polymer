@@ -1,7 +1,7 @@
 import type { HookApi, HookChannel } from "polymer:hook";
 
 /**
- * Applies Wii Remote sources inside Dolphin. A request is `[source × 4, reload port or 255]`; the
+ * Applies Wii Remote sources inside Dolphin. A request is `[source × 4, reload port or 255, relative input]`; the
  * reply is the four sources Dolphin shows afterwards, or an empty array when its settings are missing.
  */
 export function controllers(hook: HookApi, channel?: HookChannel) {
@@ -18,6 +18,8 @@ export function controllers(hook: HookApi, channel?: HookChannel) {
         comboCount: [widgets, "_ZNK9QComboBox5countEv"],
         itemText: [widgets, "_ZNK9QComboBox8itemTextEi"],
         buttonText: [widgets, "_ZNK15QAbstractButton4textEv"],
+        isChecked: [widgets, "_ZNK15QAbstractButton9isCheckedEv"],
+        groupTitle: [widgets, "_ZNK9QGroupBox5titleEv"],
         click: [widgets, "_ZN15QAbstractButton5clickEv"],
         close: [widgets, "_ZN7QWidget5closeEv"],
         window: [widgets, "_ZNK7QWidget6windowEv"],
@@ -28,6 +30,8 @@ export function controllers(hook: HookApi, channel?: HookChannel) {
         deallocate: [core, "_ZN10QArrayData10deallocateEPS_xx"],
         combo: [widgets, "_ZN9QComboBox16staticMetaObjectE"],
         button: [widgets, "_ZN15QAbstractButton16staticMetaObjectE"],
+        checkBox: [widgets, "_ZN9QCheckBox16staticMetaObjectE"],
+        groupBox: [widgets, "_ZN9QGroupBox16staticMetaObjectE"],
         action: [gui, "_ZN7QAction16staticMetaObjectE"],
     } : {
         exec: [widgets, "?exec@QApplication@@SAHXZ"],
@@ -37,6 +41,8 @@ export function controllers(hook: HookApi, channel?: HookChannel) {
         comboCount: [widgets, "?count@QComboBox@@QEBAHXZ"],
         itemText: [widgets, "?itemText@QComboBox@@QEBA?AVQString@@H@Z"],
         buttonText: [widgets, "?text@QAbstractButton@@QEBA?AVQString@@XZ"],
+        isChecked: [widgets, "?isChecked@QAbstractButton@@QEBA_NXZ"],
+        groupTitle: [widgets, "?title@QGroupBox@@QEBA?AVQString@@XZ"],
         click: [widgets, "?click@QAbstractButton@@QEAAXXZ"],
         close: [widgets, "?close@QWidget@@QEAA_NXZ"],
         window: [widgets, "?window@QWidget@@QEBAPEAV1@XZ"],
@@ -47,6 +53,8 @@ export function controllers(hook: HookApi, channel?: HookChannel) {
         deallocate: [core, "?deallocate@QArrayData@@SAXPEAU1@_J1@Z"],
         combo: [widgets, "?staticMetaObject@QComboBox@@2UQMetaObject@@B"],
         button: [widgets, "?staticMetaObject@QAbstractButton@@2UQMetaObject@@B"],
+        checkBox: [widgets, "?staticMetaObject@QCheckBox@@2UQMetaObject@@B"],
+        groupBox: [widgets, "?staticMetaObject@QGroupBox@@2UQMetaObject@@B"],
         action: [gui, "?staticMetaObject@QAction@@2UQMetaObject@@B"],
         setTimer: [hook.module("user32.dll"), "SetTimer"],
     };
@@ -139,8 +147,17 @@ export function controllers(hook: HookApi, channel?: HookChannel) {
         if (reload !== NO_RELOAD) {
             hook.call(qt.click, "void", configure[reload]);
             const mapping = children(found.widget).find((object) => className(object) === "MappingWindow");
+            const point = mapping && descendants(mapping)
+                .find((object) => inherits(object, qt.groupBox) && string(qt.groupTitle, object) === "Point");
+            const relative = point && descendants(point).find((object) => inherits(object, qt.checkBox));
+            if (relative) {
+                const before = hook.call(qt.isChecked, "bool", relative);
+                if (before !== !!request[PORTS.length + 1]) hook.call(qt.click, "void", relative);
+                hook.log(`Wii Remote ${reload + 1} Relative Input ${before} -> ${hook.call(qt.isChecked, "bool", relative)}`);
+            } else {
+                hook.log(`Wii Remote ${reload + 1} Relative Input was not found`);
+            }
             if (mapping) hook.call(qt.close, "bool", mapping);
-            else hook.log(`Wii Remote ${reload + 1} mapping window did not open`);
         }
         const after = sources.map((combo) => hook.call(qt.currentIndex, "i32", combo));
         if (found.opened) hook.call(qt.close, "bool", hook.call(qt.window, "pointer", found.widget));
