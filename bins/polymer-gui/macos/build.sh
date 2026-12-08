@@ -14,21 +14,26 @@ mkdir -p "$output_dir"
 output_dir=$(CDPATH= cd -- "$output_dir" && pwd)
 "$extension_dir/build.sh" "$output_dir"
 cargo build --manifest-path "$workspace_dir/Cargo.toml" -p polymer-gui \
-    -p polymer-hook-metal -p polymer-hook-appkit -p polymer-hook-sdl3
+    -p polymer-hook-metal -p polymer-hook-appkit -p polymer-hook-sdl3 -p polymer-hook-script
 
 
-python3 - "$extension_dir" "$output_dir" "$host_profile" "$extension_profile" "$workspace_dir" <<'PY'
+python3 - "$extension_dir" "$output_dir" "$host_profile" "$extension_profile" "$workspace_dir" "$identity" <<'PY'
+import hashlib
 import json
+import os
 import pathlib
 import plistlib
 import shutil
 import subprocess
 import sys
+import tempfile
 
-source, output, host_profile, extension_profile, workspace = map(pathlib.Path, sys.argv[1:])
+source, output, host_profile, extension_profile, workspace = map(pathlib.Path, sys.argv[1:6])
+identity = sys.argv[6]
 app = output / "Polymer.app"
-if app.exists():
-    raise SystemExit(f"Choose a fresh output directory; {app} already exists")
+stamps_path = output / "stamps.json"
+stamps = json.loads(stamps_path.read_text()) if stamps_path.exists() else {}
+fresh = {}
 profiles = []
 for path, identifier, capability in [
     (host_profile, "gg.polymer", "mount"),
@@ -44,23 +49,84 @@ for path, identifier, capability in [
 if profiles[0][1] != profiles[1][1]:
     raise SystemExit("Host and extension profiles must use the same team")
 
+entitlements = {}
+for name, (profile, team, identifier) in zip(["Host", "Extension"], profiles):
+    values = plistlib.loads((source / f"{name}.entitlements").read_bytes())
+    values.update({"com.apple.application-identifier": f"{team}.{identifier}",
+                   "com.apple.developer.team-identifier": team})
+    if name == "Host":
+        values.update({"com.apple.security.cs.allow-jit": True,
+                       "com.apple.security.cs.allow-unsigned-executable-memory": True})
+    entitlements[name] = plistlib.dumps(values)
+    (output / f"{name}.entitlements").write_bytes(entitlements[name])
+
+
+def changed(target, *inputs):
+    digest = hashlib.sha256(identity.encode())
+    for item in inputs:
+        digest.update(item if isinstance(item, bytes) else item.read_bytes())
+    key = str(target.relative_to(output))
+    fresh[key] = digest.hexdigest()
+    return not target.exists() or stamps.get(key) != fresh[key]
+
+
+def sign(path, *arguments):
+    subprocess.check_call(["codesign", "--force", "--sign", identity, "--options", "runtime", *arguments, str(path)])
+
+
+def replace(target, prepare):
+    with tempfile.TemporaryDirectory(dir=output, prefix=".staging-") as staging:
+        staged = pathlib.Path(staging) / target.name
+        prepare(staged)
+        if target.is_dir():
+            shutil.rmtree(target)
+        os.replace(staged, target)
+
+
+def prepare_library(library):
+    def prepare(path):
+        shutil.copy2(library, path)
+        sign(path)
+    return prepare
+
+
+def prepare_executable(path):
+    shutil.copy2(executable, path)
+    subprocess.check_call(["install_name_tool", "-change", sdl, "@executable_path/../Frameworks/libSDL3.dylib", str(path)])
+
+
+def prepare_extension(path):
+    shutil.copytree(built, path)
+    shutil.copy2(extension_profile, path / "Contents/embedded.provisionprofile")
+    sign(path, "--entitlements", str(output / "Extension.entitlements"))
+
+
 executable = workspace / "target/debug/polymer-gui"
-(app / "Contents/MacOS").mkdir(parents=True)
-shutil.copy2(executable, app / "Contents/MacOS/polymer-gui")
-for name in ["metal", "appkit", "sdl3"]:
-    shutil.copy2(workspace / f"target/debug/libpolymer_hook_{name}.dylib", app / f"Contents/MacOS/libpolymer_hook_{name}.dylib")
-# Bundle SDL rather than relying on a Homebrew installation at launch.
+macos = app / "Contents/MacOS"
 frameworks = app / "Contents/Frameworks"
-frameworks.mkdir()
+(app / "Contents/Extensions").mkdir(parents=True, exist_ok=True)
+macos.mkdir(exist_ok=True)
+frameworks.mkdir(exist_ok=True)
+# Bundle SDL rather than relying on a Homebrew installation at launch.
 loads = subprocess.check_output(["otool", "-L", str(executable)], text=True)
 sdl, = [line.strip().split(" (")[0] for line in loads.splitlines() if "libSDL3" in line]
-shutil.copy2(sdl, frameworks / "libSDL3.dylib")
+libraries = [(workspace / f"target/debug/libpolymer_hook_{name}.dylib", macos / f"libpolymer_hook_{name}.dylib")
+             for name in ["metal", "appkit", "sdl3", "script"]]
+libraries.append((pathlib.Path(sdl), frameworks / "libSDL3.dylib"))
+for library, target in libraries:
+    if changed(target, library):
+        replace(target, prepare_library(library))
+if changed(macos / "polymer-gui", executable, sdl.encode()):
+    replace(macos / "polymer-gui", prepare_executable)
 # Guest artifacts resolve beside the host executable. Share the bundled runtime.
-(app / "Contents/MacOS/libSDL3.dylib").symlink_to("../Frameworks/libSDL3.dylib")
-subprocess.check_call(["install_name_tool", "-change", sdl, "@executable_path/../Frameworks/libSDL3.dylib", str(app / "Contents/MacOS/polymer-gui")])
+if not (macos / "libSDL3.dylib").is_symlink():
+    (macos / "libSDL3.dylib").symlink_to("../Frameworks/libSDL3.dylib")
+built = output / "PolymerFilesystem.appex"
 extension = app / "Contents/Extensions/PolymerFilesystem.appex"
-shutil.copytree(output / "PolymerFilesystem.appex", extension)
-(app / "Contents/Info.plist").write_bytes(plistlib.dumps({
+if changed(extension, built / "Contents/MacOS/PolymerFilesystem", built / "Contents/Info.plist",
+           extension_profile, entitlements["Extension"]):
+    replace(extension, prepare_extension)
+info = plistlib.dumps({
     "CFBundleExecutable": "polymer-gui",
     "CFBundleIdentifier": "gg.polymer",
     "CFBundleName": "Polymer",
@@ -69,27 +135,12 @@ shutil.copytree(output / "PolymerFilesystem.appex", extension)
     "CFBundleShortVersionString": "0.1.0",
     "LSMinimumSystemVersion": "27.0",
     "NSBluetoothAlwaysUsageDescription": "Polymer connects to game controllers.",
-}))
-for bundle, name, (profile, team, identifier) in zip(
-    [app, extension], ["Host", "Extension"], profiles
-):
-    shutil.copy2(profile, bundle / "Contents/embedded.provisionprofile")
-    entitlements = plistlib.loads((source / f"{name}.entitlements").read_bytes())
-    entitlements.update({"com.apple.application-identifier": f"{team}.{identifier}",
-                         "com.apple.developer.team-identifier": team})
-    if name == "Host":
-        entitlements.update({"com.apple.security.cs.allow-jit": True,
-                             "com.apple.security.cs.allow-unsigned-executable-memory": True})
-    (output / f"{name}.entitlements").write_bytes(plistlib.dumps(entitlements))
+})
+if changed(app / "Contents/Info.plist", info):
+    (app / "Contents/Info.plist").write_bytes(info)
+if changed(app / "Contents/embedded.provisionprofile", host_profile):
+    shutil.copy2(host_profile, app / "Contents/embedded.provisionprofile")
+if changed(app, json.dumps(fresh, sort_keys=True).encode(), entitlements["Host"]):
+    sign(app, "--entitlements", str(output / "Host.entitlements"))
+stamps_path.write_text(json.dumps(fresh, sort_keys=True))
 PY
-
-bundle="$output_dir/Polymer.app"
-for library in "$bundle"/Contents/MacOS/*.dylib "$bundle"/Contents/Frameworks/*.dylib; do
-    codesign --force --sign "$identity" --options runtime "$library"
-done
-codesign --force --sign "$identity" --options runtime \
-    --entitlements "$output_dir/Extension.entitlements" \
-    "$bundle/Contents/Extensions/PolymerFilesystem.appex"
-codesign --force --sign "$identity" --options runtime \
-    --entitlements "$output_dir/Host.entitlements" "$bundle"
-codesign --verify --deep --strict "$bundle"

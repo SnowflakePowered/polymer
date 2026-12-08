@@ -11042,6 +11042,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "polymer-macos"
+version = "0.1.0"
+dependencies = [
+ "plist",
+ "sha1 0.11.0",
+]
+
+[[package]]
 name = "polymer-mipmap"
 version = "0.1.0"
 dependencies = [

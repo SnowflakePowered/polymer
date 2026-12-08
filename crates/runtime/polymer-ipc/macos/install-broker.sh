@@ -21,6 +21,13 @@ agent.write_bytes(plistlib.dumps({
     "ProcessType": "Interactive",
 }))
 PY
+stamp="$workspace_dir/target/macos/broker.stamp"
+current=$(cat "$broker_path" "$agent_path" | shasum -a 256)
+if launchctl print "gui/$(id -u)/gg.polymer.ipc" >/dev/null 2>&1 && [ "$(cat "$stamp" 2>/dev/null)" = "$current" ]; then
+    exit 0
+fi
 launchctl bootout "gui/$(id -u)/gg.polymer.ipc" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$agent_path"
+mkdir -p "$(dirname -- "$stamp")"
+printf '%s\n' "$current" > "$stamp"
 printf '%s\n' "Registered gg.polymer.ipc from $broker_path"
