@@ -65,6 +65,8 @@ pub(crate) struct InputRouter {
     input_hooks: Vec<polymer_runtime::InputHook>,
     input_namespace: String,
     raw_hid: Vec<RawHidChannel>,
+    retain_raw_hid: bool,
+    reopen_raw_hid: bool,
 }
 
 impl InputRouter {
@@ -140,6 +142,8 @@ impl InputRouter {
             input_hooks: Vec::new(),
             input_namespace: String::new(),
             raw_hid: Vec::new(),
+            retain_raw_hid: false,
+            reopen_raw_hid: false,
         })
     }
 
@@ -524,11 +528,13 @@ impl InputRouter {
             requested = %transaction.requested_topology().assignment_diagnostics(),
             "polymer: staging controller topology transaction"
         );
-        self.apply_controller_topology(
+        self.retain_raw_hid = true;
+        let staged = self.apply_controller_topology(
             transaction.requested_topology(),
             transaction.candidate_configuration(),
-        )
-        .map_err(|error| self.rollback_controller_transaction(transaction, error))
+        );
+        self.retain_raw_hid = false;
+        staged.map_err(|error| self.rollback_controller_transaction(transaction, error))
     }
 
     pub fn finish_controller_transaction(
@@ -540,9 +546,8 @@ impl InputRouter {
             Ok(applied) => applied,
             Err(error) => return Err(self.rollback_controller_transaction(&transaction, error)),
         };
-        if &applied != transaction.requested_topology()
-            && let Err(error) =
-                self.apply_controller_topology(&applied, transaction.candidate_configuration())
+        if let Err(error) =
+            self.apply_controller_topology(&applied, transaction.candidate_configuration())
         {
             return Err(self.rollback_controller_transaction(&transaction, error));
         }
@@ -591,6 +596,12 @@ impl InputRouter {
             .controllers
             .settle_connection_session(session_id, committed)?;
         self.apply_controller_manager_effect(effect)?;
+        if committed && std::mem::take(&mut self.reopen_raw_hid) {
+            self.raw_hid.clear();
+            if let Some(topology) = self.controllers.applied().cloned() {
+                self.rebuild_input_hooks(&topology)?;
+            }
+        }
         self.publish_controller_api();
         Ok(self.controller_api.controllers())
     }
@@ -601,6 +612,7 @@ impl InputRouter {
     ) -> Result<(), String> {
         match effect {
             ControllerManagerEffect::SessionDiscovery(active) => {
+                self.reopen_raw_hid |= active && !self.raw_hid.is_empty();
                 self.bluetooth_ui.set_session_active(active);
             }
             ControllerManagerEffect::DisconnectSources(sources) => {
@@ -713,7 +725,7 @@ impl InputRouter {
             .input_hooks
             .contains(&polymer_runtime::InputHook::BluetoothApiWin32);
         let devices = self.hub.devices();
-        let bindings = if enabled {
+        let mut bindings = if enabled {
             controller_topology
                 .mappings
                 .iter()
@@ -760,6 +772,14 @@ impl InputRouter {
         let Some(topology) = &mut self.topology else {
             return Ok(());
         };
+        if self.retain_raw_hid {
+            for binding in &topology.raw_hid {
+                if !bindings.iter().any(|kept| kept.port == binding.port) {
+                    bindings.push(binding.clone());
+                }
+            }
+            bindings.sort_by_key(|binding| binding.port);
+        }
         tracing::info!(
             hook_enabled = enabled,
             previous = ?topology.raw_hid,
