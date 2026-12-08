@@ -256,6 +256,14 @@ impl Engine {
             .unwrap_or_default()
     }
 
+    #[cfg(target_os = "macos")]
+    pub(crate) fn run(&'static self, task: Held) {
+        self.enter(|ctx| {
+            let result = task.get(ctx).and_then(|task| Function::from_value(task)?.call::<_, ()>(()));
+            self.report(ctx, result);
+        });
+    }
+
     pub(crate) fn spawn(&'static self, task: Held) {
         let _ = thread::Builder::new()
             .name("polymer-hook-script".to_owned())

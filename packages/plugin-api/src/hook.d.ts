@@ -40,6 +40,11 @@ export type HookApi = {
     call(address: number, returns: "void", ...args: (number | boolean)[]): undefined,
     call(address: number, returns: "bool", ...args: (number | boolean)[]): boolean,
     call(address: number, returns: "i32" | "u32" | "pointer", ...args: (number | boolean)[]): number,
+    /**
+     * Calls a function that returns an object by value into `result`: through x8 on arm64, as the first
+     * argument elsewhere. MSVC member functions take it after `this`; pass it explicitly with `call`.
+     */
+    callStruct(address: number, result: number, ...args: (number | boolean)[]): void,
     /** Atomically adds `delta` to the 32-bit integer at `address` and returns its previous value. */
     atomicAdd(address: number, delta: number): number,
     intercept(address: number, params: NativeType[], returns: NativeType, callback: Interceptor, options?: InterceptOptions): boolean,
@@ -47,9 +52,12 @@ export type HookApi = {
     callback(params: NativeType[], returns: NativeType, callback: Interceptor): number,
     patch(slot: number, params: NativeType[], returns: NativeType, callback: Interceptor, options?: InterceptOptions): boolean,
     thread(task: () => unknown): void,
+    /** Runs `task` on the main thread through the main dispatch queue. macOS only. */
+    main?(task: () => void): void,
     prompt(request: PromptRequest): Promise<PromptReply>,
     log(message: string): void,
     readonly next: symbol,
+    readonly platform: { os: "windows" | "macos", arch: "x86_64" | "aarch64" },
 };
 
 /** The script's end of a plugin `Channel`, passed when the plugin lists `{ script, channel }`. */
