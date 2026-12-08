@@ -150,7 +150,7 @@ impl Handler<CablePaired> for BluetoothActor {
     type Result = ();
 
     fn handle(&mut self, CablePaired(record, name): CablePaired, _: &mut Context<Self>) {
-        let _ = self.events.send(ManagerEvent::CablePaired {
+        let _ = self.events.send(ManagerEvent::Paired {
             controller_id: ControllerId::new(record.transport, record.address),
             profile_id: record.profile_id.clone(),
             vendor_product: record.vendor_product,

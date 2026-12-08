@@ -88,7 +88,7 @@ pub enum ManagerEvent {
         profile_id: ProfileId,
     },
     Connected(ConnectedController),
-    CablePaired {
+    Paired {
         controller_id: ControllerId,
         profile_id: ProfileId,
         vendor_product: Option<crate::devices::VendorProductId>,

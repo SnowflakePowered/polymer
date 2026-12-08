@@ -296,7 +296,7 @@ impl BluetoothUi {
                     },
                 );
             }
-            ManagerEvent::CablePaired {
+            ManagerEvent::Paired {
                 controller_id,
                 profile_id,
                 vendor_product,
@@ -304,6 +304,7 @@ impl BluetoothUi {
             } => {
                 let id = Self::device_id(controller_id);
                 self.identities.insert(id.clone(), controller_id);
+                self.devices.remove(&id);
                 self.paired_sequence += 1;
                 if self.paired.len() == PAIRED_HISTORY {
                     self.paired.pop_front();

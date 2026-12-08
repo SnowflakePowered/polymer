@@ -24,6 +24,7 @@ impl Handler<Scan> for BluetoothActor {
         });
         let config = self.config.clone();
         let host = self.bredr.clone();
+        let system = self.system.clone();
         let gate = self.wake_gate.clone();
         let wii_liac = transport == TransportKind::BrEdr && self.next_wii_liac;
         if transport == TransportKind::BrEdr {
@@ -36,8 +37,12 @@ impl Handler<Scan> for BluetoothActor {
             .insert(transport, PendingOperation { id, abort });
         let scan = async move {
             let mut found = HashMap::new();
-            let result =
-                Self::scan(&config, host.as_ref(), request, wii_liac, &mut found, &gate).await;
+            let result = match (&host, system, request) {
+                (None, Some(system), ScanRequest::BrEdr { duration_units }) => {
+                    Self::scan_system(&system, duration_units, &mut found).await
+                }
+                _ => Self::scan(&config, host.as_ref(), request, wii_liac, &mut found, &gate).await,
+            };
             (found, result)
         };
         Box::pin(Abortable::new(scan, registration).into_actor(self).map(
@@ -59,15 +64,20 @@ impl Handler<StopScan> for BluetoothActor {
         self.scan_tasks.remove(&transport);
         let adapter = self.config.ble_adapter_index;
         let host = self.bredr.clone();
+        let system = self.system.clone();
         let events = self.events.clone();
         AtomicResponse::new(Box::pin(
             async move {
                 let result = if active {
                     match transport {
                         TransportKind::Ble => stop_scan(adapter).await,
-                        TransportKind::BrEdr => match host {
-                            Some(host) => host.cancel_inquiry().await,
-                            None => Err(Error::AdapterNotFound),
+                        TransportKind::BrEdr => match (host, system) {
+                            (Some(host), _) => host.cancel_inquiry().await,
+                            (None, Some(system)) => {
+                                system.stop_inquiry();
+                                Ok(())
+                            }
+                            (None, None) => Err(Error::AdapterNotFound),
                         },
                     }
                 } else {
@@ -315,6 +325,45 @@ impl BluetoothActor {
 }
 
 impl BluetoothActor {
+    async fn scan_system(
+        system: &SystemBluetooth,
+        duration_units: u8,
+        discovered: &mut HashMap<DeviceAddr, Discovered>,
+    ) -> Result<()> {
+        let seconds = (u16::from(duration_units) * 128).div_ceil(100);
+        for device in system
+            .inquiry(u8::try_from(seconds).unwrap_or(u8::MAX))
+            .await?
+        {
+            let address = DeviceAddr::public(device.address);
+            let [class_low, class_mid, class_high, _] = device.class_of_device.to_le_bytes();
+            let identity = DeviceIdentity {
+                address,
+                transport: TransportKind::BrEdr,
+                name: device.name,
+                class_of_device: Some(device.class_of_device),
+                service_uuids: Vec::new(),
+                manufacturer_data: Vec::new(),
+                pnp: None,
+            };
+            let inquiry = InquiryResult {
+                addr: address,
+                class_of_device: [class_low, class_mid, class_high],
+                clock_offset: 0,
+                rssi: Some(device.rssi),
+            };
+            discovered.insert(
+                address,
+                Discovered {
+                    identity,
+                    bredr: Some(inquiry),
+                    ble: None,
+                },
+            );
+        }
+        Ok(())
+    }
+
     pub(super) fn ble_identity(device: &BleDevice) -> DeviceIdentity {
         DeviceIdentity {
             address: device.addr,

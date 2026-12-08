@@ -131,7 +131,17 @@ pub enum PinCode {
 }
 
 impl PinCode {
-    fn resolve(&self, local: DeviceAddr, remote: DeviceAddr) -> Option<Vec<u8>> {
+    pub fn for_policy(policy: crate::devices::PairingPolicy) -> Option<Self> {
+        use crate::devices::PairingPolicy;
+        match policy {
+            PairingPolicy::FixedPin(pin) => Some(Self::Fixed(pin.to_vec())),
+            PairingPolicy::RemoteAddressPin => Some(Self::RemoteAddress),
+            PairingPolicy::LocalAddressPin => Some(Self::LocalAddress),
+            PairingPolicy::SecureSimplePairing | PairingPolicy::PseudoOob => None,
+        }
+    }
+
+    pub(crate) fn resolve(&self, local: DeviceAddr, remote: DeviceAddr) -> Option<Vec<u8>> {
         let pin = match self {
             Self::LocalAddress => local.hci_bytes().to_vec(),
             Self::RemoteAddress => remote.hci_bytes().to_vec(),

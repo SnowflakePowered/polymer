@@ -12,6 +12,7 @@ impl BluetoothActor {
             events,
             internal,
             bredr: None,
+            system: None,
             pairing: None,
             discovered: HashMap::new(),
             active_scans: HashSet::new(),
