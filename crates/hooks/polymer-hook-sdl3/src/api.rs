@@ -49,12 +49,6 @@ fn sdl_sensor_type(sensor: Sensor) -> i32 {
         _ => unreachable!("output layouts contain only SDL-supported sensors"),
     }
 }
-const SDL_GAMEPAD_AXIS_COUNT: usize = 6;
-
-fn dense_mask_index(mask: u32, semantic_index: usize) -> Option<i32> {
-    let bit = 1u32.checked_shl(semantic_index as u32)?;
-    (mask & bit != 0).then(|| (mask & (bit - 1)).count_ones() as i32)
-}
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -94,7 +88,6 @@ struct VirtualJoystickDesc {
 
 impl VirtualJoystickDesc {
     fn new(
-        layout: OutputLayout,
         name: *const c_char,
         sensors: &[VirtualJoystickSensorDesc],
         userdata: *mut c_void,
@@ -112,8 +105,8 @@ impl VirtualJoystickDesc {
             ntouchpads: 0,
             nsensors: sensors.len() as u16,
             padding2: [0; 2],
-            button_mask: layout.button_mask,
-            axis_mask: layout.axis_mask,
+            button_mask: (1 << GAMEPAD_BUTTON_COUNT) - 1,
+            axis_mask: (1 << GAMEPAD_AXIS_COUNT) - 1,
             name,
             touchpads: std::ptr::null(),
             sensors: sensors.as_ptr().cast(),
@@ -290,7 +283,6 @@ impl SdlBackend for Api {
                 continue;
             }
             let description = VirtualJoystickDesc::new(
-                self.layouts[slot],
                 self.names[slot].as_ptr(),
                 &self.sensors[slot],
                 (&mut self.feedback[slot] as *mut FeedbackContext).cast(),
@@ -332,29 +324,14 @@ impl SdlBackend for Api {
         };
         let layout = self.layouts[frame.slot.index()];
         let axes = state.sdl_axes();
-        for (semantic_axis, value) in axes[..SDL_GAMEPAD_AXIS_COUNT].iter().copied().enumerate() {
-            let Some(raw_axis) = dense_mask_index(layout.axis_mask, semantic_axis) else {
-                continue;
-            };
-            if !unsafe { (self.set_axis)(handle, raw_axis, value) } {
+        for (axis, value) in axes.iter().copied().enumerate() {
+            if !unsafe { (self.set_axis)(handle, axis as i32, value) } {
                 return Err(BackendError("SDL3 rejected a virtual axis update"));
             }
         }
-        // The two Polymer pointer axes are deliberately raw joystick axes,
-        // outside SDL's six standard gamepad axes, so they retain indices 6/7.
-        for (raw_axis, value) in axes[SDL_GAMEPAD_AXIS_COUNT..].iter().copied().enumerate() {
-            if !unsafe {
-                (self.set_axis)(handle, (SDL_GAMEPAD_AXIS_COUNT + raw_axis) as i32, value)
-            } {
-                return Err(BackendError("SDL3 rejected a virtual axis update"));
-            }
-        }
-        for semantic_button in 0..GAMEPAD_BUTTON_COUNT {
-            let Some(raw_button) = dense_mask_index(layout.button_mask, semantic_button) else {
-                continue;
-            };
-            let pressed = (state.buttons >> semantic_button) & 1 != 0;
-            if !unsafe { (self.set_button)(handle, raw_button, pressed) } {
+        for button in 0..GAMEPAD_BUTTON_COUNT {
+            let pressed = (state.buttons >> button) & 1 != 0;
+            if !unsafe { (self.set_button)(handle, button as i32, pressed) } {
                 return Err(BackendError("SDL3 rejected a virtual button update"));
             }
         }
