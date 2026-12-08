@@ -26,8 +26,8 @@ export function Glyph(props: { name: GlyphName }) {
 
 export function KeyCap(props: ParentProps) { return <kbd class="mc-keycap">{props.children}</kbd>; }
 
-const GLYPHS: Record<ActionName, GlyphName> = { move: "dpad", activate: "a", back: "b", details: "x", pause: "polymer", previous: "lb", next: "rb" };
-const KEYS: Record<ActionName, string> = { move: "arrows", activate: "enter", back: "escape", details: "shift", pause: "escape", previous: "page-up", next: "page-down" };
+const GLYPHS: Record<ActionName, GlyphName> = { move: "dpad", activate: "a", back: "b", details: "x", option: "y", confirm: "options", pause: "polymer", previous: "lb", next: "rb" };
+const KEYS: Record<ActionName, string> = { move: "arrows", activate: "enter", back: "escape", details: "shift", option: "shift", confirm: "enter", pause: "escape", previous: "page-up", next: "page-down" };
 
 export function FooterLegend(props: { hints?: readonly ActionHint[]; menuLabel?: string; onMenu?: () => void }) {
   const navigation = useNavigation();

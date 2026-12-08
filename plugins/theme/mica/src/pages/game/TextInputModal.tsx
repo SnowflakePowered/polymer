@@ -1,46 +1,24 @@
 import { For, Show, createEffect, createSignal, onCleanup } from "solid-js";
-import type { TextInputRequest } from "@polymer-fe/frontend";
+import { TextInputQueue } from "@polymer-fe/frontend/text-input";
 import { useShell } from "../../app/shell";
-import { Button, Modal, TextField } from "../../ui";
+import { Button, Modal } from "../../ui";
+import { TouchKeyboard } from "./TouchKeyboard";
 
 export function TextInputModal() {
   const shell = useShell();
-  const [queue, setQueue] = createSignal<readonly TextInputRequest[]>([]);
-  const [text, setText] = createSignal("");
-  const request = () => queue()[0] ?? null;
-  createEffect(() => {
-    const launch = shell.state.launch;
-    if (!launch) return setQueue([]);
-    const received = (event: Event) => {
-      const detail = (event as CustomEvent<TextInputRequest>).detail;
-      if (!request()) setText(detail.initialText ?? "");
-      setQueue(pending => [...pending.filter(entry => entry.id !== detail.id), detail]);
-      launch.deactivateInput();
-    };
-    launch.addEventListener("textinput", received);
-    onCleanup(() => launch.removeEventListener("textinput", received));
-  });
-  const answer = (button: number | null) => {
-    const current = request();
-    const launch = shell.state.launch;
-    if (!current || !launch) return;
-    const value = current.kind === "keyboard" ? text() : null;
-    const remaining = queue().slice(1);
-    setQueue(remaining);
-    setText(remaining[0]?.initialText ?? "");
-    if (!remaining.length && !shell.state.menu) launch.activateInput();
-    launch.answerTextInput(current.id, { button, text: value });
-  };
+  const queue = new TextInputQueue();
+  const [request, setRequest] = createSignal(queue.current);
+  queue.addEventListener("change", () => setRequest(queue.current));
+  createEffect(() => onCleanup(queue.watch(shell.state.launch)));
+  const resume = () => !shell.state.menu;
   return <Show when={request()}>{current =>
-    <Modal open class="mc-text-input-modal" onClose={() => answer(null)}
-      title={current().title || (current().kind === "keyboard" ? "Enter text" : "Message")}
-      description={current().kind === "message" ? current().text : current().error ?? undefined}
-      initialFocus={() => document.querySelector<HTMLElement>(".mc-text-input-modal input, .mc-text-input-modal button")}
-      buttons={<For each={current().buttons}>{(button, index) =>
-        <Button primary={button.role === "accept" || button.role === "yes"} onClick={() => answer(index())}>{button.label}</Button>}</For>}>
-      <Show when={current().kind === "keyboard"}>
-        <TextField label={current().text || "Text"} value={text()} bottomSeparator="none" onChange={setText} />
-      </Show>
-    </Modal>}
+    <Show when={current().kind === "keyboard"} fallback={
+      <Modal open class="mc-text-input-modal" onClose={() => queue.answer({ button: null }, resume())}
+        title={current().title || "Message"} description={current().text}
+        initialFocus={() => document.querySelector<HTMLElement>(".mc-text-input-modal button")}
+        buttons={<For each={current().buttons}>{(button, index) =>
+          <Button primary={button.role === "accept" || button.role === "yes"} onClick={() => queue.answer({ button: index() }, resume())}>{button.label}</Button>}</For>} />}>
+      <TouchKeyboard request={current()} onFinish={(result, text) => queue.finish(result, text, resume())} />
+    </Show>}
   </Show>;
 }

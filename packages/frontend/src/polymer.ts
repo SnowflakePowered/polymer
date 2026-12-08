@@ -310,6 +310,7 @@ export type TextInputRequest = Readonly<{
   title: string;
   text: string;
   initialText?: string;
+  maxLength?: number | null;
   error: string | null;
   buttons: readonly TextInputButton[];
 }>;

@@ -31,8 +31,8 @@ export function DetailList(props: { items: readonly { label: string; value: JSX.
   return <dl class="hz-details"><For each={props.items}>{item => <div><dt>{item.label}</dt><dd>{item.value}</dd></div>}</For></dl>;
 }
 export function Divider() { return <hr class="hz-divider" />; }
-const keys = { move: "arrows", activate: "enter", back: "escape", details: "shift", pause: "escape", previous: "page-up", next: "page-down" } as const;
-const glyphs = { move: "dpad", activate: "a", back: "b", details: "x", pause: "home", previous: "l", next: "r" } as const;
+const keys = { move: "arrows", activate: "enter", back: "escape", details: "shift", option: "shift", confirm: "enter", pause: "escape", previous: "page-up", next: "page-down" } as const;
+const glyphs = { move: "dpad", activate: "a", back: "b", details: "x", option: "y", confirm: "plus", pause: "home", previous: "l", next: "r" } as const;
 export function ActionHints(props: { hints?: readonly ActionHint[]; floating?: boolean }) {
   const navigation = useNavigation();
   const hints = () => props.hints ?? navigation.hints();
