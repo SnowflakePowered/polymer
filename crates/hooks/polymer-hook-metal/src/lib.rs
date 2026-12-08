@@ -14,7 +14,10 @@ use objc2::{
 use objc2_app_kit::{NSApplication, NSView};
 use objc2_foundation::{NSObject, NSObjectProtocol, NSSize};
 use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
-use polymer_presentation::swapchain::{Candidate, OwnerCell, SourceIdentity, WindowIdentity};
+use polymer_presentation::{
+    producer::ConnectionRetry,
+    swapchain::{Candidate, OwnerCell, SourceIdentity, WindowIdentity},
+};
 use std::{
     ffi::c_void,
     io,
@@ -29,6 +32,7 @@ static ATTACH: Mutex<()> = Mutex::new(());
 type UpdateWindows = unsafe extern "C-unwind" fn(&NSApplication, Sel);
 struct LayerState {
     frontend: OwnerCell<Option<Arc<Frontend>>>,
+    retry: Mutex<ConnectionRetry>,
     window: Mutex<Option<(u64, String)>>,
 }
 define_class!(
@@ -111,6 +115,12 @@ impl Hook {
             Ok(None) => polymer_hook::next!(next, layer, selector),
             Err(error) => {
                 eprintln!("Polymer Metal nextDrawable: {error}");
+                if error.kind() == io::ErrorKind::ConnectionAborted
+                    && let Some(mut owner) = Self::association(layer).ivars().frontend.enter()
+                    && let Some(frontend) = owner.take()
+                {
+                    frontend.registration.release();
+                }
                 std::ptr::null_mut()
             }
         }
@@ -127,6 +137,7 @@ impl Hook {
             } else {
                 let value = LayerOwner::alloc().set_ivars(LayerState {
                     frontend: OwnerCell::new(None),
+                    retry: Mutex::new(ConnectionRetry::default()),
                     window: Mutex::new(None),
                 });
                 let value: Retained<LayerOwner> = unsafe { msg_send![super(value), init] };
@@ -150,7 +161,7 @@ impl Hook {
             .frontend
             .enter()
             .ok_or_else(|| io::Error::from(io::ErrorKind::WouldBlock))?;
-        if owner.is_none() {
+        if owner.is_none() && object.ivars().retry.lock().unwrap().begin() {
             *owner = Frontend::create(layer)?;
         }
         Ok(owner.clone())

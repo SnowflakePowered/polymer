@@ -40,14 +40,14 @@ impl Submissions {
         self.gpu.load(Ordering::Acquire) != 0
     }
     pub fn can_submit(&self) -> io::Result<bool> {
-        if let Some(error) = &*self.error.lock() {
-            return Err(io::Error::other(error.clone()));
+        if let Some(error) = self.error.lock().take() {
+            return Err(io::Error::other(error));
         }
         Ok(self.gpu.load(Ordering::Acquire) < 2)
     }
     pub fn available(&self) -> io::Result<bool> {
-        if let Some(error) = &*self.error.lock() {
-            return Err(io::Error::other(error.clone()));
+        if let Some(error) = self.error.lock().take() {
+            return Err(io::Error::other(error));
         }
         // Leave a spare drawable in CAMetalLayer's three-buffer pool. A slot is
         // returned only after both GPU completion and compositor presentation.

@@ -20,7 +20,7 @@ static ASSIGNMENTS: OnceLock<Arc<AssignmentRegistry>> = OnceLock::new();
 static SERIAL: AtomicUsize = AtomicUsize::new(1);
 pub(super) struct Frontend {
     owner: Option<OwnerCell<SwapchainController<MetalVirtualBackend>>>,
-    _registration: SourceRegistration,
+    pub(super) registration: SourceRegistration,
     jobs: mpsc::Sender<Job>,
 }
 impl Frontend {
@@ -77,7 +77,7 @@ impl Frontend {
         let (jobs, receiver) = mpsc::channel::<Job>();
         let frontend = Arc::new(Self {
             owner: Some(OwnerCell::new(controller)),
-            _registration: registration,
+            registration,
             jobs,
         });
         let weak = Arc::downgrade(&frontend);
@@ -88,17 +88,21 @@ impl Frontend {
                     let Some(frontend) = weak.upgrade() else {
                         break;
                     };
-                    let result = frontend
+                    let result = match frontend
                         .owner
                         .as_ref()
                         .unwrap()
                         .enter_until(AcquireDeadline::after(Duration::from_secs(2)))
-                        .map_err(|error| format!("{error:?}"))
-                        .and_then(|mut owner| {
-                            owner
-                                .present(lease, work)
-                                .map_err(|error| format!("{error:?}"))
-                        });
+                    {
+                        Ok(mut owner) => owner
+                            .present(lease, work)
+                            .map(drop)
+                            .map_err(|error| format!("{error:?}")),
+                        Err(error) => {
+                            frontend.cancel(lease);
+                            Err(format!("{error:?}"))
+                        }
+                    };
                     if let Err(error) = result {
                         eprintln!("Polymer Metal publication failed: {error}");
                     }
@@ -128,6 +132,12 @@ impl Frontend {
                         )));
                     }
                     Err(ControllerError::WouldBlock) => {}
+                    Err(ControllerError::Retiring(reason)) => {
+                        return Err(io::Error::new(
+                            io::ErrorKind::ConnectionAborted,
+                            format!("{reason:?}"),
+                        ));
+                    }
                     Err(error) => return Err(io::Error::other(format!("{error:?}"))),
                 }
             }
