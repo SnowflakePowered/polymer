@@ -22,6 +22,7 @@ pub struct Control {
     handshaking: DashMap<u64, LocalSocket>,
     next_handshake: AtomicU64,
     topology: Arc<Mutex<Vec<u8>>>,
+    pub(super) text_input: Arc<Mutex<Vec<Vec<u8>>>>,
     stopping: Arc<AtomicBool>,
 }
 
@@ -79,10 +80,22 @@ impl Control {
         Ok(())
     }
 
-    pub fn forward_feedback(mut reader: LocalSocket, feedback: &Mutex<Option<ListenerHandle>>) {
+    pub fn forward_feedback(
+        mut reader: LocalSocket,
+        feedback: &Mutex<Option<ListenerHandle>>,
+        text_input: &Mutex<Vec<Vec<u8>>>,
+    ) {
         while let Ok(message) = reader.receive() {
-            let Message::GamepadFeedback(value) = message else {
-                continue;
+            let value = match message {
+                Message::GamepadFeedback(value) => value,
+                Message::Blob {
+                    kind: BlobKind::TextInputRequest,
+                    data,
+                } => {
+                    text_input.lock().push(data);
+                    continue;
+                }
+                _ => continue,
             };
             if let Some(handle) = feedback.lock().as_ref() {
                 let _ = handle.feedback(

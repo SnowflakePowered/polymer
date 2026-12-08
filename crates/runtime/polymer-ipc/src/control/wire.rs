@@ -244,6 +244,8 @@ pub(super) fn decode(wire: &WireMessage, data: Vec<u8>) -> io::Result<Message> {
             let kind = match value.kind.get() {
                 1 => BlobKind::Topology,
                 2 => BlobKind::MacosAutomationEvent,
+                3 => BlobKind::TextInputRequest,
+                4 => BlobKind::TextInputReply,
                 _ => return Err(invalid_data("unknown blob kind")),
             };
             Ok(Message::Blob { kind, data })

@@ -279,6 +279,7 @@ type LaunchFields = {
   hooks: Readonly<{
     graphics: GraphicsHook[];
     input: InputHook[];
+    scripts?: string[];
   }>;
   controllerTopology: ControllerTopology;
   machine: string;
@@ -296,6 +297,24 @@ type LaunchFields = {
 };
 
 export type LaunchRequest = LaunchFields & RenderSelection<Omit<TrackedSurface, "attach">>;
+
+export type TextInputButton = Readonly<{
+  label: string;
+  role: "accept" | "reject" | "destructive" | "action" | "help" | "yes" | "no" | "reset" | "apply" | null;
+}>;
+
+/** Detail of the `textinput` launch event, raised when the emulator asks for text or a choice. */
+export type TextInputRequest = Readonly<{
+  id: number;
+  kind: "keyboard" | "message";
+  title: string;
+  text: string;
+  initialText?: string;
+  error: string | null;
+  buttons: readonly TextInputButton[];
+}>;
+
+export type TextInputAnswer = Readonly<{ button: number | null; text?: string | null }>;
 
 export type LaunchState = "pending" | "starting" | "ready" | "closing" | "closed" | "error";
 
@@ -321,6 +340,8 @@ export interface LaunchInstance extends EventTarget {
   /** Resolves after onDiscChange completes; rejects if unavailable, not ready, or invalid. */
   changeDisc(index: number): Promise<void>;
   send(messageName: string, args?: unknown): void;
+  /** Answers a `textinput` event. A null button cancels the dialog. */
+  answerTextInput(id: number, answer: TextInputAnswer): void;
   setVolume(volume: number): void;
   setMuted(muted: boolean): void;
   activateInput(): void;

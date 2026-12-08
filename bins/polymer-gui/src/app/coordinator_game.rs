@@ -127,6 +127,18 @@ impl ShellCoordinator {
         self.emit_instance_event(finished.token, "closed", &serde_json::Value::Null);
     }
 
+    pub(super) fn publish_text_input(&mut self) {
+        let Some((token, requests)) = self.game_host.text_input_requests() else {
+            return;
+        };
+        for request in requests {
+            match serde_json::from_slice::<serde_json::Value>(&request) {
+                Ok(request) => self.emit_instance_event(token, "textinput", &request),
+                Err(error) => tracing::warn!("ignoring malformed text input request: {error}"),
+            }
+        }
+    }
+
     pub(super) fn publish_audio_state(&mut self, force: bool) {
         let Some((token, audio)) = self.game_host.audio_change(force) else {
             return;

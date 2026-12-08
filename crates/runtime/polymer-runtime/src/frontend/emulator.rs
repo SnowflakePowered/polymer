@@ -42,6 +42,13 @@ pub struct Message {
 
 #[derive(actix::Message)]
 #[rtype(result = "()")]
+pub struct TextInputReply {
+    pub token: InstanceToken,
+    pub reply: Value,
+}
+
+#[derive(actix::Message)]
+#[rtype(result = "()")]
 pub struct Input {
     pub token: InstanceToken,
     pub active: bool,

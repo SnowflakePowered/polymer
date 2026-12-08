@@ -379,6 +379,7 @@ impl ShellCoordinator {
             self.finish_active_game();
         } else {
             self.publish_audio_state(false);
+            self.publish_text_input();
         }
     }
 }

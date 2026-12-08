@@ -36,6 +36,8 @@ pub enum BlobKind {
     Topology = 1,
     /// Serialized CGEvent for process-scoped AppKit automation.
     MacosAutomationEvent = 2,
+    TextInputRequest = 3,
+    TextInputReply = 4,
 }
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);

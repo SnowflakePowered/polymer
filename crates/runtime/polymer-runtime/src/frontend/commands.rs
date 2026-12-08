@@ -25,6 +25,7 @@ pub struct EmulatorRecipients {
     pub set_volume: Recipient<emulator::SetVolume>,
     pub set_muted: Recipient<emulator::SetMuted>,
     pub message: Recipient<emulator::Message>,
+    pub text_input: Recipient<emulator::TextInputReply>,
     pub input: Recipient<emulator::Input>,
     pub pause_state: Recipient<emulator::PauseState>,
     pub change_disc: Recipient<emulator::ChangeDisc>,

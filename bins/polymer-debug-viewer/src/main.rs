@@ -1223,6 +1223,7 @@ fn start_target_session(
                 input: vec![polymer_runtime::InputHook::Sdl3],
                 #[cfg(target_os = "macos")]
                 input: Vec::new(),
+                scripts: Vec::new(),
             },
             consumer: match viewer_api {
                 ViewerApi::D3d12 => polymer_runtime::ConsumerPreference::D3d12,

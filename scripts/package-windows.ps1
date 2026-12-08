@@ -17,6 +17,7 @@ $hooks = @(
     'polymer-hook-dinput',
     'polymer-hook-dxgi',
     'polymer-hook-opengl32',
+    'polymer-hook-script',
     'polymer-hook-sdl2',
     'polymer-hook-sdl3',
     'polymer-hook-vulkan-layer',

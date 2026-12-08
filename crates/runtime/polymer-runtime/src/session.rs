@@ -135,6 +135,23 @@ impl SessionController {
         true
     }
 
+    /// Returns the text input requests waiting for the theme.
+    pub fn text_input_requests(&self) -> Option<(u32, Vec<Vec<u8>>)> {
+        let active = self.active.as_ref()?;
+        let requests = active.instance.input().take_text_input_requests();
+        (!requests.is_empty()).then_some((active.token, requests))
+    }
+
+    pub fn reply_text_input(&self, token: u32, reply: &serde_json::Value) -> bool {
+        let Some(active) = self.active.as_ref().filter(|active| active.token == token) else {
+            return false;
+        };
+        active
+            .instance
+            .input()
+            .reply_text_input(reply.to_string().into_bytes())
+    }
+
     pub fn audio_change(&mut self, force: bool) -> Option<(u32, AudioState)> {
         let active = self.active.as_mut()?;
         let audio = active.instance.audio_state();

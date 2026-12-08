@@ -1,0 +1,55 @@
+/**
+ * The API a hook script receives inside the emulator process. A plugin lists the hook function in
+ * `hooks.scripts`; the function is sent as source text, so it cannot capture anything from the
+ * plugin module.
+ */
+
+export type NativeType = "void" | "bool" | "i32" | "u32" | "pointer";
+
+export type PromptButton = { label: string, role: string | null };
+
+export type PromptRequest = {
+    kind: "keyboard" | "message",
+    title: string,
+    text: string,
+    initialText?: string,
+    maxLength?: number | null,
+    error: string | null,
+    buttons: PromptButton[],
+};
+
+export type PromptReply = { button: number | null, text?: string | null };
+
+/** Receives the hooked call's arguments; return a value, a promise of one, or `Hook.next` to run the original. */
+export type Interceptor = (args: any[], original: (...args: (number | boolean)[]) => number) => unknown;
+
+export type InterceptOptions = { pump?: number };
+
+export type HookApi = {
+    module(name?: string): number,
+    symbol(module: number, name: string): number,
+    vtables(module: number, typeName: string): { offset: number, address: number }[],
+    read(address: number, type: NativeType): number,
+    write(address: number, type: NativeType, value: number | boolean): void,
+    readUtf8(address: number, length?: number): string,
+    readUtf16(address: number, length?: number): string,
+    alloc(size: number): number,
+    free(address: number): void,
+    utf8(text: string): number,
+    utf16(text: string): number,
+    call(address: number, returns: "void", ...args: (number | boolean)[]): undefined,
+    call(address: number, returns: "bool", ...args: (number | boolean)[]): boolean,
+    call(address: number, returns: "i32" | "u32" | "pointer", ...args: (number | boolean)[]): number,
+    /** Atomically adds `delta` to the 32-bit integer at `address` and returns its previous value. */
+    atomicAdd(address: number, delta: number): number,
+    intercept(address: number, params: NativeType[], returns: NativeType, callback: Interceptor, options?: InterceptOptions): boolean,
+    /** Returns a native function pointer that runs `callback`, for APIs that take one such as `SetTimer`. */
+    callback(params: NativeType[], returns: NativeType, callback: Interceptor): number,
+    patch(slot: number, params: NativeType[], returns: NativeType, callback: Interceptor, options?: InterceptOptions): boolean,
+    thread(task: () => unknown): void,
+    prompt(request: PromptRequest): Promise<PromptReply>,
+    log(message: string): void,
+    readonly next: symbol,
+};
+
+export type HookScript = (hook: HookApi) => void;

@@ -133,6 +133,7 @@ export function createConfiguration(pluginApi) {
         hooks: {
           graphics: [...plugin.hooks.graphics],
           input: [...plugin.hooks.input],
+          scripts: [...(plugin.hooks.scripts || [])],
         },
         surfaces: (plugin.surfaces || []).map((surface) => Object.freeze({
           index: surface.index,

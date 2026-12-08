@@ -80,7 +80,19 @@ impl GuestPlatform {
             ));
         }
 
-        let libraries = Self::hook_libraries(&config.hooks.graphics, &config.hooks.input);
+        let hook_scripts = Self::write_hook_scripts(&config.hooks.scripts)?;
+        let mut libraries = Self::hook_libraries(&config.hooks.graphics, &config.hooks.input);
+        if let Some(directory) = &hook_scripts {
+            environment.push((
+                OsString::from(polymer_hook::config::HOOK_SCRIPTS),
+                directory.path().as_os_str().to_owned(),
+            ));
+            libraries.push(InjectionLibrary::new(
+                "Script",
+                "polymer_hook_script.dll",
+                c"PolymerInstallScriptHook",
+            ));
+        }
         let mut process = TargetProcess::launch(
             &command_line,
             &config.artifact_root,
@@ -90,6 +102,7 @@ impl GuestPlatform {
             &libraries,
         )?;
         process.vulkan_manifest = vulkan_manifest;
+        process.hook_scripts = hook_scripts;
         Ok(process)
     }
 
@@ -131,6 +144,19 @@ impl GuestPlatform {
             polymer_ipc::LocalSocketListener::directory().into_os_string(),
         ));
         environment
+    }
+
+    fn write_hook_scripts(scripts: &[String]) -> std::io::Result<Option<tempfile::TempDir>> {
+        if scripts.is_empty() {
+            return Ok(None);
+        }
+        let directory = tempfile::Builder::new()
+            .prefix("polymer-hook-scripts-")
+            .tempdir()?;
+        for (index, script) in scripts.iter().enumerate() {
+            std::fs::write(directory.path().join(format!("{index:02}.js")), script)?;
+        }
+        Ok(Some(directory))
     }
 
     fn create_vulkan_layer_manifest(layer_dll: &Path) -> std::io::Result<tempfile::TempDir> {
