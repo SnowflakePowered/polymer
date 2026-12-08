@@ -427,8 +427,9 @@ async function applyWiiConnectionChanges(
     }
     if (controllerChannel) {
         const reload = [...mappingReloadPorts][0] ?? 255;
+        const relative = mappings[reload] && usesRelativeInput(mappings[reload]) ? 1 : 0;
         const reply = await Promise.race([
-            controllerChannel.request(new Uint8Array([...current, reload])),
+            controllerChannel.request(new Uint8Array([...current, reload, relative])),
             new Promise<never>((_, reject) => setTimeout(
                 () => reject(new Error("Dolphin's controllers hook script did not answer")),
                 CONTROLLER_SCRIPT_TIMEOUT_MS,
@@ -439,7 +440,7 @@ async function applyWiiConnectionChanges(
             throw new Error(`Dolphin shows Wii Remote sources ${JSON.stringify(applied)}, expected ${JSON.stringify(current)}`);
         }
         for (const port of mappingReloadPorts) loadedWiimoteMappings[port] = mappings[port];
-        console.info(`polymer dolphin: hook script applied Wii sources=${JSON.stringify(applied)} reload=${reload} elapsed_ms=${Date.now() - automationStarted}`);
+        console.info(`polymer dolphin: hook script applied Wii sources=${JSON.stringify(applied)} reload=${reload} relative=${relative} elapsed_ms=${Date.now() - automationStarted}`);
         return;
     }
 
