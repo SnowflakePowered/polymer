@@ -36,9 +36,15 @@ impl ResourceFactory<dyn FileNode> for MemoryFileFactory {
     }
 }
 
-struct MemoryFile {
+pub(super) struct MemoryFile {
     file: StorageMemoryFile,
     writable: bool,
+}
+
+impl MemoryFile {
+    pub(super) fn new(file: StorageMemoryFile, writable: bool) -> Self {
+        Self { file, writable }
+    }
 }
 
 impl FileNode for MemoryFile {

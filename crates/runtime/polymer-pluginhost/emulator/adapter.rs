@@ -50,6 +50,9 @@ impl<'runtime> EmulatorWorker<'runtime> {
         let disc_changes = self
             .supports(&pending, "discChanges")
             .map_err(|error| EmulatorHostError::Runtime(error.to_string()))?;
+        let channels = self
+            .supports(&pending, "channels")
+            .map_err(|error| EmulatorHostError::Runtime(error.to_string()))?;
         if save_states.is_some() && (!state_save || !state_resume) {
             return Err(EmulatorHostError::Runtime(
                 "emulator.savestates requires onStateSave and onStateResume".to_owned(),
@@ -78,7 +81,8 @@ impl<'runtime> EmulatorWorker<'runtime> {
                 || state_save
                 || state_resume
                 || quit
-                || disc_changes,
+                || disc_changes
+                || channels,
         })
     }
 

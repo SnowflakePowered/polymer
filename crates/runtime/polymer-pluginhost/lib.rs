@@ -9,6 +9,7 @@
 pub mod actions;
 mod automation;
 mod cache;
+pub mod channel;
 mod configuration;
 pub mod controller;
 pub mod credentials;

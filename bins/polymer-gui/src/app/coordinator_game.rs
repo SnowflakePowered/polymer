@@ -128,7 +128,7 @@ impl ShellCoordinator {
     }
 
     pub(super) fn publish_text_input(&mut self) {
-        let Some((token, requests)) = self.game_host.text_input_requests() else {
+        let Some((token, requests)) = self.game_host.exchange_guest_messages() else {
             return;
         };
         for request in requests {

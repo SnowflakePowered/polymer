@@ -178,6 +178,27 @@ fn op_vfs_mount(
 
 #[op2]
 #[string]
+fn op_vfs_mount_channel(
+    state: &mut OpState,
+    #[string] target: String,
+    channel: u32,
+    #[string] mode: String,
+) -> Result<String, JsErrorBox> {
+    let target = VfsPathBuf::new(target).map_err(js_error)?;
+    let permissions = Permissions::from_str(&mode).map_err(js_error)?;
+    let channel = state
+        .borrow::<crate::channel::Channels>()
+        .volume(channel)
+        .ok_or_else(|| JsErrorBox::type_error("unknown channel"))?;
+    let vfs = state.borrow_mut::<FilesystemState>();
+    let mounted = vfs
+        .mount_channel(target, channel, permissions)
+        .map_err(js_error)?;
+    Ok(vfs.endpoint.project(mounted.as_path()))
+}
+
+#[op2]
+#[string]
 fn op_vfs_path(state: &mut OpState, #[string] path: String) -> Result<String, JsErrorBox> {
     let path = VfsPathBuf::new(path).map_err(js_error)?;
     Ok(state
@@ -199,7 +220,7 @@ deno_core::extension!(polymer_filesystem,
         op_vfs_import_package, op_vfs_storage, op_vfs_quick_resume,
         op_vfs_resource_entries, op_vfs_resource_bytes,
         op_vfs_resource_remove, op_vfs_scratch_resource,
-        op_vfs_cache_resource, op_vfs_mount, op_vfs_path,
+        op_vfs_cache_resource, op_vfs_mount, op_vfs_mount_channel, op_vfs_path,
         op_vfs_flush,
     ],
     esm_entry_point = "ext:polymer_filesystem/00_filesystem.js",

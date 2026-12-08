@@ -10,6 +10,7 @@ crate-type = ["cdylib"]
 [dependencies]
 dashmap.workspace = true
 polymer-hook.workspace = true
+polymer-ipc.workspace = true
 polymer-hook-prompt.workspace = true
 polymer-platform-windows.workspace = true
 rquickjs.workspace = true

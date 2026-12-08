@@ -60,6 +60,13 @@ impl Api {
             Self::interceptor(&ctx, engine, params, returns, callback, Opt(None))
                 .map(|interceptor| interceptor.callback().map_or(0.0, |address| address as f64))
         })?)?;
+        hook.set("channel", Function::new(ctx.clone(), move |ctx: Ctx<'js>, channel: u32| {
+            let object = Object::new(ctx.clone())?;
+            object.set("handle", Function::new(ctx.clone(), move |ctx: Ctx<'js>, handler: Function<'js>| {
+                engine.serve_channel(channel, Held::new(engine, &ctx, handler.into_value()));
+            })?)?;
+            rquickjs::Result::Ok(object)
+        })?)?;
         hook.set("thread", Function::new(ctx.clone(), move |ctx: Ctx<'js>, task: Function<'js>| {
             engine.spawn(Held::new(engine, &ctx, task.into_value()));
         })?)?;

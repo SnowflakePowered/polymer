@@ -1,8 +1,10 @@
 use crate::api::Api;
 use dashmap::DashMap;
 use polymer_hook_prompt::Relay;
+use polymer_ipc::ChannelFrame;
 use rquickjs::{
-    CatchResultExt, Context, Ctx, Exception, Function, Persistent, Runtime, Value, qjs,
+    CatchResultExt, Context, Ctx, Exception, FromJs, Function, Persistent, Runtime, TypedArray,
+    Value, qjs,
 };
 use std::{
     cell::RefCell,
@@ -212,6 +214,46 @@ impl Engine {
                 Some(None)
             }
         }
+    }
+
+    pub(crate) fn serve_channel(&'static self, channel: u32, handler: Held) {
+        let _ = thread::Builder::new()
+            .name("polymer-hook-channel".to_owned())
+            .spawn(move || {
+                loop {
+                    let Some(frame) = RELAY.take_channel_request(channel) else {
+                        thread::sleep(POLL);
+                        continue;
+                    };
+                    let data = self.answer(&handler, frame.data.clone());
+                    RELAY.reply_channel(&ChannelFrame { data, ..frame });
+                }
+            });
+    }
+
+    fn answer(&'static self, handler: &Held, request: Vec<u8>) -> Vec<u8> {
+        let answered = self.enter(|ctx| {
+            let result = handler.get(ctx).and_then(|handler| {
+                let request = TypedArray::<u8>::new(ctx.clone(), request)?;
+                Function::from_value(handler)?.call::<_, Value>((request,))
+            });
+            self.report(ctx, result).map(|value| match value.is_promise() {
+                true => Err(Held::new(self, ctx, value)),
+                false => Ok(Self::bytes(ctx, value)),
+            })
+        });
+        match answered {
+            Some(Ok(bytes)) => bytes,
+            Some(Err(promise)) => self.wait(promise, None, Self::bytes).unwrap_or_default(),
+            None => Vec::new(),
+        }
+    }
+
+    fn bytes<'js>(ctx: &Ctx<'js>, value: Value<'js>) -> Vec<u8> {
+        TypedArray::<u8>::from_js(ctx, value)
+            .ok()
+            .and_then(|array| unsafe { array.as_bytes() }.map(<[u8]>::to_vec))
+            .unwrap_or_default()
     }
 
     pub(crate) fn spawn(&'static self, task: Held) {

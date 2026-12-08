@@ -10846,6 +10846,7 @@ dependencies = [
  "dashmap",
  "polymer-hook",
  "polymer-hook-prompt",
+ "polymer-ipc",
  "polymer-platform-windows",
  "rquickjs",
  "serde_json",

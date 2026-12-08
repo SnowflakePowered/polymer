@@ -1,8 +1,9 @@
-//! Sends text and choice prompts from a guest hook to the Polymer theme and waits for the answer.
+//! Carries a guest hook's traffic with the host over the session's input socket: text and choice
+//! prompts for the theme, and requests on plugin channels.
 
 use dashmap::DashMap;
 use polymer_hook::config;
-use polymer_ipc::{BlobKind, LocalSocket, Message, input::InputSubscriber};
+use polymer_ipc::{BlobKind, ChannelFrame, LocalSocket, Message, input::InputSubscriber};
 use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
@@ -19,25 +20,31 @@ use std::{
 const POLL: Duration = Duration::from_millis(10);
 
 pub struct Relay {
-    outgoing: mpsc::Sender<Vec<u8>>,
-    replies: Arc<DashMap<u64, Value>>,
+    outgoing: mpsc::Sender<(BlobKind, Vec<u8>)>,
+    inbox: Arc<Inbox>,
     next: AtomicU64,
+}
+
+#[derive(Default)]
+struct Inbox {
+    replies: DashMap<u64, Value>,
+    channels: DashMap<u32, VecDeque<ChannelFrame>>,
 }
 
 impl Relay {
     pub fn start() -> Self {
         let (outgoing, incoming) = mpsc::channel();
-        let replies = Arc::new(DashMap::new());
+        let inbox = Arc::new(Inbox::default());
         if let Ok(session) = config::session() {
             let name = format!("{session}-input");
-            let shared = replies.clone();
+            let shared = inbox.clone();
             let _ = thread::Builder::new()
                 .name("polymer-hook-prompt".to_owned())
                 .spawn(move || Self::serve(&name, &incoming, &shared));
         }
         Self {
             outgoing,
-            replies,
+            inbox,
             next: AtomicU64::new(
                 SystemTime::UNIX_EPOCH
                     .elapsed()
@@ -50,15 +57,25 @@ impl Relay {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         request["id"] = json!(id);
         tracing::debug!("requesting dialog input: {request}");
-        let _ = self.outgoing.send(request.to_string().into_bytes());
+        let _ = self
+            .outgoing
+            .send((BlobKind::TextInputRequest, request.to_string().into_bytes()));
         id
     }
 
     pub fn take(&self, id: u64) -> Option<Value> {
-        self.replies.remove(&id).map(|(_, reply)| reply)
+        self.inbox.replies.remove(&id).map(|(_, reply)| reply)
     }
 
-    fn serve(name: &str, incoming: &mpsc::Receiver<Vec<u8>>, replies: &DashMap<u64, Value>) {
+    pub fn take_channel_request(&self, channel: u32) -> Option<ChannelFrame> {
+        self.inbox.channels.get_mut(&channel)?.pop_front()
+    }
+
+    pub fn reply_channel(&self, frame: &ChannelFrame) {
+        let _ = self.outgoing.send((BlobKind::ChannelReply, frame.encode()));
+    }
+
+    fn serve(name: &str, incoming: &mpsc::Receiver<(BlobKind, Vec<u8>)>, inbox: &Inbox) {
         let mut unsent = VecDeque::new();
         loop {
             let Ok(subscriber) = InputSubscriber::connect(name) else {
@@ -69,20 +86,20 @@ impl Relay {
             if control.set_read_timeout(Some(POLL)).is_err() {
                 continue;
             }
-            while Self::exchange(&mut control, incoming, &mut unsent, replies).is_ok() {}
+            while Self::exchange(&mut control, incoming, &mut unsent, inbox).is_ok() {}
         }
     }
 
     fn exchange(
         control: &mut LocalSocket,
-        incoming: &mpsc::Receiver<Vec<u8>>,
-        unsent: &mut VecDeque<Vec<u8>>,
-        replies: &DashMap<u64, Value>,
+        incoming: &mpsc::Receiver<(BlobKind, Vec<u8>)>,
+        unsent: &mut VecDeque<(BlobKind, Vec<u8>)>,
+        inbox: &Inbox,
     ) -> io::Result<()> {
         unsent.extend(incoming.try_iter());
-        while let Some(data) = unsent.front() {
+        while let Some((kind, data)) = unsent.front() {
             control.send(Message::Blob {
-                kind: BlobKind::TextInputRequest,
+                kind: *kind,
                 data: data.clone(),
             })?;
             unsent.pop_front();
@@ -95,7 +112,16 @@ impl Relay {
                 if let Ok(reply) = serde_json::from_slice::<Value>(&data)
                     && let Some(id) = reply["id"].as_u64()
                 {
-                    replies.insert(id, reply);
+                    inbox.replies.insert(id, reply);
+                }
+                Ok(())
+            }
+            Ok(Message::Blob {
+                kind: BlobKind::ChannelRequest,
+                data,
+            }) => {
+                if let Some(frame) = ChannelFrame::decode(&data) {
+                    inbox.channels.entry(frame.channel).or_default().push_back(frame);
                 }
                 Ok(())
             }

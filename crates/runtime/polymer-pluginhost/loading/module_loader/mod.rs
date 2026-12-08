@@ -28,6 +28,7 @@ const CREDENTIALS_MODULE: &str = "polymer:credentials";
 const IPC_MODULE: &str = "polymer:ipc";
 const LIBRARY_MODULE: &str = "polymer:library";
 const CONSOLESPEC_MODULE: &str = "polymer:consolespec";
+const CHANNEL_MODULE: &str = "polymer:channel";
 const JSR_ORIGIN: &str = "https://jsr.io";
 
 /// Module resolver and source transformer bound permanently to one package.
@@ -284,6 +285,7 @@ impl ModuleLoader for PluginModuleLoader {
                 | IPC_MODULE
                 | LIBRARY_MODULE
                 | CONSOLESPEC_MODULE
+                | CHANNEL_MODULE
         ) {
             return ModuleSpecifier::parse(specifier).map_err(ModuleLoaderError::from_err);
         }
@@ -446,6 +448,13 @@ export const pid = {};",
             Ok(ModuleSource::new(
                 ModuleType::JavaScript,
                 ModuleSourceCode::String(include_str!("js/02_database.js").to_owned().into()),
+                module_specifier,
+                None,
+            ))
+        } else if module_specifier.as_str() == CHANNEL_MODULE {
+            Ok(ModuleSource::new(
+                ModuleType::JavaScript,
+                ModuleSourceCode::String(include_str!("js/16_channel.js").to_owned().into()),
                 module_specifier,
                 None,
             ))

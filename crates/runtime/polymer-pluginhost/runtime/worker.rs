@@ -135,6 +135,7 @@ pub(super) fn create_worker_runtime(
             crate::keys::extension(keys),
             crate::digest::extension(),
             crate::actions::extension(),
+            crate::channel::extension(),
             crate::automation::extension(),
             crate::controller::extension(),
             crate::configuration::extension(),

@@ -135,10 +135,27 @@ impl SessionController {
         true
     }
 
-    /// Returns the text input requests waiting for the theme.
-    pub fn text_input_requests(&self) -> Option<(u32, Vec<Vec<u8>>)> {
+    /// Moves plugin channel traffic between the plugin host and hook clients, and returns the text
+    /// input requests waiting for the theme.
+    pub fn exchange_guest_messages(&self) -> Option<(u32, Vec<Vec<u8>>)> {
         let active = self.active.as_ref()?;
-        let requests = active.instance.input().take_text_input_requests();
+        let input = active.instance.input();
+        for frame in polymer_pluginhost::channel::ChannelRequests::take() {
+            input.send_control(polymer_ipc::Message::Blob {
+                kind: polymer_ipc::BlobKind::ChannelRequest,
+                data: frame,
+            });
+        }
+        let mut requests = Vec::new();
+        for (kind, data) in input.take_guest_blobs() {
+            match kind {
+                polymer_ipc::BlobKind::ChannelReply => {
+                    polymer_pluginhost::channel::ChannelRequests::reply(&data)
+                }
+                _ => requests.push(data),
+            }
+        }
+        requests.extend(polymer_pluginhost::channel::Prompts::take_requests());
         (!requests.is_empty()).then_some((active.token, requests))
     }
 
@@ -146,6 +163,7 @@ impl SessionController {
         let Some(active) = self.active.as_ref().filter(|active| active.token == token) else {
             return false;
         };
+        polymer_pluginhost::channel::Prompts::reply(reply);
         active
             .instance
             .input()

@@ -155,11 +155,11 @@ impl GameHost {
         self.session.set_muted(token.0, muted)
     }
 
-    pub fn text_input_requests(
+    pub fn exchange_guest_messages(
         &self,
     ) -> Option<(crate::shell::runtime::InstanceToken, Vec<Vec<u8>>)> {
         self.session
-            .text_input_requests()
+            .exchange_guest_messages()
             .map(|(token, requests)| (crate::shell::runtime::InstanceToken(token), requests))
     }
 

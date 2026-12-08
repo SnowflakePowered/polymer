@@ -246,6 +246,8 @@ pub(super) fn decode(wire: &WireMessage, data: Vec<u8>) -> io::Result<Message> {
                 2 => BlobKind::MacosAutomationEvent,
                 3 => BlobKind::TextInputRequest,
                 4 => BlobKind::TextInputReply,
+                5 => BlobKind::ChannelRequest,
+                6 => BlobKind::ChannelReply,
                 _ => return Err(invalid_data("unknown blob kind")),
             };
             Ok(Message::Blob { kind, data })

@@ -16,13 +16,15 @@ use std::{
 
 const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
 
+pub(super) type GuestBlobs = Mutex<Vec<(BlobKind, Vec<u8>)>>;
+
 #[derive(Default)]
 pub struct Control {
     clients: Arc<Mutex<Vec<LocalSocket>>>,
     handshaking: DashMap<u64, LocalSocket>,
     next_handshake: AtomicU64,
     topology: Arc<Mutex<Vec<u8>>>,
-    pub(super) text_input: Arc<Mutex<Vec<Vec<u8>>>>,
+    pub(super) guest: Arc<GuestBlobs>,
     stopping: Arc<AtomicBool>,
 }
 
@@ -83,16 +85,16 @@ impl Control {
     pub fn forward_feedback(
         mut reader: LocalSocket,
         feedback: &Mutex<Option<ListenerHandle>>,
-        text_input: &Mutex<Vec<Vec<u8>>>,
+        guest: &GuestBlobs,
     ) {
         while let Ok(message) = reader.receive() {
             let value = match message {
                 Message::GamepadFeedback(value) => value,
                 Message::Blob {
-                    kind: BlobKind::TextInputRequest,
+                    kind: kind @ (BlobKind::TextInputRequest | BlobKind::ChannelReply),
                     data,
                 } => {
-                    text_input.lock().push(data);
+                    guest.lock().push((kind, data));
                     continue;
                 }
                 _ => continue,
