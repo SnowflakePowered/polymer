@@ -12,12 +12,19 @@ dashmap.workspace = true
 polymer-hook.workspace = true
 polymer-ipc.workspace = true
 polymer-hook-prompt.workspace = true
-polymer-platform-windows.workspace = true
 rquickjs.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+polymer-platform-windows.workspace = true
 windows-sys = { workspace = true, features = ["Win32_System_LibraryLoader", "Win32_System_Memory"] }
 zerocopy.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+dispatch2 = "0.3.1"
+libc = "0.2"
+mach2 = "0.5"
 
 [lints]
 workspace = true

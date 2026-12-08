@@ -1,9 +1,8 @@
 use crate::{
     engine::{Engine, Held},
-    image::Image,
     native::{Kind, Native, Words},
+    platform::{Detour, Platform},
 };
-use polymer_platform_windows::InlineDetour;
 use rquickjs::{Array, Ctx, Function, Value, function::Rest};
 use std::sync::{
     OnceLock,
@@ -24,7 +23,7 @@ const THUNKS: [Native; CAPACITY] = thunks!(
 );
 
 enum Original {
-    Detour(InlineDetour<Native>),
+    Detour(Detour),
     Slot(usize),
 }
 
@@ -72,11 +71,10 @@ impl Interceptor {
         let Some((index, interceptor)) = self.claim() else {
             return false;
         };
-        let target = unsafe { std::mem::transmute::<usize, Native>(target) };
         let original = interceptor
             .original
-            .get_or_init(|| Original::Detour(InlineDetour::new(target, THUNKS[index])));
-        matches!(original, Original::Detour(detour) if detour.enable().is_ok())
+            .get_or_init(|| Original::Detour(Detour::new(target, THUNKS[index])));
+        matches!(original, Original::Detour(detour) if detour.enable())
     }
 
     pub(crate) fn callback(self) -> Option<usize> {
@@ -89,7 +87,7 @@ impl Interceptor {
         };
         let slot = slot as *mut usize;
         let _ = interceptor.original.set(Original::Slot(unsafe { slot.read() }));
-        unsafe { Image::patch(slot, THUNKS[index] as usize) }.is_some()
+        unsafe { Platform::patch(slot, THUNKS[index] as usize) }.is_some()
     }
 
     unsafe extern "system" fn thunk<const INDEX: usize>(
@@ -122,7 +120,7 @@ impl Interceptor {
 
     fn original(&self) -> usize {
         match self.original.get() {
-            Some(Original::Detour(detour)) => detour.trampoline() as usize,
+            Some(Original::Detour(detour)) => detour.trampoline(),
             Some(Original::Slot(address)) => *address,
             None => 0,
         }

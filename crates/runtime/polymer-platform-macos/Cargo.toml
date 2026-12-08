@@ -13,6 +13,7 @@ libc = "0.2"
 mach2 = "0.5"
 serde_json.workspace = true
 polymer-vfs.workspace = true
+polymer-hook.workspace = true
 polymer-protocol.workspace = true
 polymer-input.workspace = true
 polymer-ipc = { workspace = true, features = ["input-host"] }

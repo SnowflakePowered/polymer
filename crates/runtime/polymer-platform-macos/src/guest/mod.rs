@@ -10,6 +10,7 @@ struct MacGuest {
     process: Process,
     architecture: ProcessArchitecture,
     input: InputIpcListener,
+    _scripts: Option<tempfile::TempDir>,
 }
 impl GuestPlatform {
     pub fn launch(
@@ -70,6 +71,10 @@ impl GuestPlatform {
             libraries.push(artifacts.join("libpolymer_hook_metal.dylib"));
         }
         libraries.push(artifacts.join("libpolymer_hook_appkit.dylib"));
+        let scripts = Self::write_hook_scripts(&request.hooks.scripts)?;
+        if scripts.is_some() {
+            libraries.push(artifacts.join("libpolymer_hook_script.dylib"));
+        }
         let libraries = libraries
             .iter()
             .map(|path| {
@@ -97,6 +102,9 @@ impl GuestPlatform {
                     .as_deref()
                     .unwrap_or_else(|| Path::new(&executable).parent().unwrap()),
             );
+        if let Some(directory) = &scripts {
+            command.env(polymer_hook::config::HOOK_SCRIPTS, directory.path());
+        }
         if request.hooks.input.contains(&InputHook::Sdl3) {
             command
                 .env(
@@ -115,7 +123,20 @@ impl GuestPlatform {
             process,
             architecture,
             input,
+            _scripts: scripts,
         }))
+    }
+    fn write_hook_scripts(scripts: &[String]) -> io::Result<Option<tempfile::TempDir>> {
+        if scripts.is_empty() {
+            return Ok(None);
+        }
+        let directory = tempfile::Builder::new()
+            .prefix("polymer-hook-scripts-")
+            .tempdir()?;
+        for (index, script) in scripts.iter().enumerate() {
+            std::fs::write(directory.path().join(format!("{index:02}.js")), script)?;
+        }
+        Ok(Some(directory))
     }
     fn architecture(path: &Path) -> io::Result<ProcessArchitecture> {
         // lipo understands thin and universal Mach-O, including swapped headers.

@@ -35,7 +35,7 @@ jobs:
             packages: --workspace
           - name: macOS
             os: macos-latest
-            packages: -p polymer-gui -p polymer-hook-metal -p polymer-hook-appkit -p polymer-hook-sdl3
+            packages: -p polymer-gui -p polymer-hook-metal -p polymer-hook-appkit -p polymer-hook-sdl3 -p polymer-hook-script
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -66,7 +66,7 @@ jobs:
             packages: --workspace
           - name: macOS
             os: macos-latest
-            packages: -p polymer-gui -p polymer-hook-metal -p polymer-hook-appkit -p polymer-hook-sdl3 -p polymer-tests
+            packages: -p polymer-gui -p polymer-hook-metal -p polymer-hook-appkit -p polymer-hook-sdl3 -p polymer-hook-script -p polymer-tests
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

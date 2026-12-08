@@ -84,4 +84,33 @@ impl Words {
         let [a, b, c, d, e, f, g, h] = self.0;
         unsafe { function(a, b, c, d, e, f, g, h) }
     }
+
+    #[cfg(target_arch = "aarch64")]
+    pub(crate) unsafe fn call_into(&self, address: usize, result: usize) {
+        let [a, b, c, d, e, f, g, h] = self.0;
+        unsafe {
+            std::arch::asm!(
+                "blr {function}",
+                function = in(reg) address,
+                in("x8") result,
+                in("x0") a,
+                in("x1") b,
+                in("x2") c,
+                in("x3") d,
+                in("x4") e,
+                in("x5") f,
+                in("x6") g,
+                in("x7") h,
+                clobber_abi("C"),
+            );
+        }
+    }
+
+    #[cfg(not(target_arch = "aarch64"))]
+    pub(crate) unsafe fn call_into(&self, address: usize, result: usize) {
+        let mut words = Self::default();
+        words.0[0] = result;
+        words.0[1..].copy_from_slice(&self.0[..7]);
+        unsafe { words.call(address) };
+    }
 }

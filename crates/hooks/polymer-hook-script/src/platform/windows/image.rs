@@ -1,4 +1,3 @@
-use windows_sys::Win32::System::Memory::{PAGE_READWRITE, VirtualProtect};
 use zerocopy::{FromBytes, Immutable, KnownLayout};
 
 const NAME_OFFSET: usize = 16;
@@ -55,15 +54,5 @@ impl Image {
                 Some((locator.offset, self.base + (slot + 1) * 8))
             })
             .collect()
-    }
-
-    pub(crate) unsafe fn patch(slot: *mut usize, value: usize) -> Option<usize> {
-        let mut previous = 0;
-        if unsafe { VirtualProtect(slot.cast(), 8, PAGE_READWRITE, &mut previous) } == 0 {
-            return None;
-        }
-        let original = unsafe { slot.replace(value) };
-        unsafe { VirtualProtect(slot.cast(), 8, previous, &mut previous) };
-        Some(original)
     }
 }
