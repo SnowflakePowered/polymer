@@ -117,7 +117,7 @@ export abstract class EsdePrimary extends Component implements Updatable {
 }
 
 export class EsdeCarousel extends EsdePrimary {
-  private items = new Map<number, Item>();
+  private items = new Map<number, Item & { reflection: HTMLElement }>();
   private surface = document.createElement("div");
 
   applyTheme(element: ThemeElement) {
@@ -158,6 +158,22 @@ export class EsdeCarousel extends EsdePrimary {
     return [center - inclusion - before, center + inclusion + after];
   }
 
+  private get reflections() {
+    return this.bool("reflections", false) && this.string("type", "horizontal") === "horizontal";
+  }
+
+  private reflect(item: Item & { reflection: HTMLElement }) {
+    const image = item.image.style, style = item.reflection.style;
+    style.display = this.reflections && image.display !== "none" ? "" : "none";
+    if (style.display === "none") return;
+    const falloff = Math.min(10, Math.max(0, this.number("reflectionsFalloff", 1)));
+    const mask = falloff > 0 ? `linear-gradient(to top, black, transparent ${100 / falloff}%)` : "none";
+    Object.assign(style, { left: image.left, width: image.width, height: image.height, top: `${parseFloat(image.top) + parseFloat(image.height)}px` });
+    Object.assign(style, { backgroundImage: image.backgroundImage, backgroundSize: image.backgroundSize, backgroundPosition: image.backgroundPosition, borderRadius: image.borderRadius });
+    style.opacity = String(Math.min(1, Math.max(0.1, this.number("reflectionsOpacity", 0.5))));
+    style.setProperty("mask-image", mask);
+  }
+
   private static lerp(focused: number, unfocused: number, distance: number) {
     return unfocused + (focused - unfocused) * Math.max(0, 1 - Math.abs(distance));
   }
@@ -175,7 +191,8 @@ export class EsdeCarousel extends EsdePrimary {
     const spacing = vertical ? H / maxItems : W / maxItems;
     const offset = vertical ? this.number("verticalOffset", 0) : this.number("horizontalOffset", 0);
     let xOff = vertical ? (W - iw) * origin[0] : (W - iw) / 2 - this.camera * spacing + W * offset;
-    let yOff = vertical ? (H - ih) / 2 - this.camera * spacing + H * offset : (H - ih) * origin[1];
+    const reflected = this.reflections ? [0, (H - ih * 2) / 2, H - ih - ih * scale][origin[1] * 2] : (H - ih) * origin[1];
+    let yOff = vertical ? (H - ih) / 2 - this.camera * spacing + H * offset : reflected;
     if (count === 1) [xOff, yOff] = vertical ? [xOff, (H - ih) / 2] : [(W - iw) / 2 + W * offset, yOff];
     const [first, last] = count === 1 ? [0, 1] : this.visible(spacing, vertical ? ih : iw, vertical ? H : W, offset);
     const margins = this.pair("selectedItemMargins") ?? [0, 0], shift = this.pair("selectedItemOffset") ?? [0, 0];
@@ -191,7 +208,12 @@ export class EsdeCarousel extends EsdePrimary {
       const y = yOff + (vertical ? along : 0) + shift[1] * this.screen.height * near;
       const itemScale = scale >= 1 ? Math.min(scale, Math.max(1, 1 + (scale - 1) * near)) : Math.max(scale, Math.min(1, 1 + (1 - scale) * (Math.abs(distance) - 1)));
       let item = this.items.get(i);
-      if (!item) this.items.set(i, item = this.createItem(this.surface));
+      if (!item) {
+        const created = this.createItem(this.surface), reflection = document.createElement("div");
+        reflection.style.cssText = "position:absolute;background-repeat:no-repeat;transform:scaleY(-1)";
+        created.node.insertBefore(reflection, created.text);
+        this.items.set(i, item = { ...created, reflection });
+      }
       used.add(i);
       const style = item.node.style;
       Object.assign(style, { left: `${x}px`, top: `${y}px`, width: `${iw}px`, height: `${ih}px`, zIndex: String(1000 - Math.round(Math.abs(distance) * 10)) });
@@ -202,6 +224,7 @@ export class EsdeCarousel extends EsdePrimary {
       const saturation = EsdeCarousel.lerp(this.number("imageSaturation", 1), this.number("unfocusedItemSaturation", this.number("imageSaturation", 1)), distance);
       style.filter = [dimming !== 1 ? `brightness(${dimming})` : "", saturation !== 1 ? `saturate(${saturation})` : ""].filter(Boolean).join(" ");
       this.paintItem(item, entry, iw, ih, origin, Math.abs(distance) < 0.5);
+      this.reflect(item);
     }
     for (const [key, item] of this.items) {
       if (used.has(key)) continue;
