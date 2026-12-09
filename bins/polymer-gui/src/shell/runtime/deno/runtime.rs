@@ -13,8 +13,8 @@ use super::dom::{
     op_dom_create_text, op_dom_element_by_id, op_dom_focus, op_dom_focused, op_dom_get_attribute,
     op_dom_image_size, op_dom_insert_before, op_dom_is_connected, op_dom_matches, op_dom_node_info,
     op_dom_query, op_dom_rect, op_dom_relative, op_dom_remove_attribute, op_dom_remove_child,
-    op_dom_scroll_metrics, op_dom_set_attribute, op_dom_set_inner_html, op_dom_set_text,
-    op_dom_take_layout, op_dom_template_content, op_dom_text, op_dom_text_content,
+    op_dom_replace_children, op_dom_scroll_metrics, op_dom_set_attribute, op_dom_set_inner_html,
+    op_dom_set_text, op_dom_take_layout, op_dom_template_content, op_dom_text, op_dom_text_content,
 };
 use super::filesystem::{
     op_fs_child, op_fs_entries, op_fs_modified, op_fs_pick, op_fs_read, op_fs_remove, op_fs_write,
@@ -69,6 +69,7 @@ deno_core::extension!(
         op_dom_insert_before,
         op_dom_remove_child,
         op_dom_set_text,
+        op_dom_replace_children,
         op_dom_set_attribute,
         op_dom_remove_attribute,
         op_dom_focus,

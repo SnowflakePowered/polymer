@@ -355,39 +355,12 @@ impl ModuleLoader for PluginModuleLoader {
             return ModuleLoadResponse::Sync(source);
         }
         let source = if module_specifier.as_str() == SYS_MODULE {
-            let os = match std::env::consts::OS {
-                "windows" => "win",
-                os => os,
-            };
-            let architecture = match std::env::consts::ARCH {
-                "x86_64" => "x64",
-                "aarch64" => "arm64",
-                architecture => architecture,
-            };
-            #[cfg(windows)]
-            let graphics = polymer_platform_windows::GraphicsSupport::available();
-            #[cfg(target_os = "macos")]
-            let graphics = polymer_platform_macos::GraphicsSupport::available();
-            #[cfg(not(any(windows, target_os = "macos")))]
-            let graphics: &[polymer_protocol::GraphicsHook] = &[];
-            serde_json::to_string(graphics)
-                .map(|graphics| {
-                    ModuleSource::new(
-                        ModuleType::JavaScript,
-                        ModuleSourceCode::String(
-                            format!(
-                                "export const osIdentifier = '{os}-{architecture}';
-export const graphicsApis = Object.freeze({graphics});
-export const pid = {};",
-                                std::process::id()
-                            )
-                            .into(),
-                        ),
-                        module_specifier,
-                        None,
-                    )
-                })
-                .map_err(ModuleLoaderError::from_err)
+            Ok(ModuleSource::new(
+                ModuleType::JavaScript,
+                ModuleSourceCode::String(include_str!("js/17_sys.js").to_owned().into()),
+                module_specifier,
+                None,
+            ))
         } else if module_specifier.as_str() == API_MODULE {
             Ok(ModuleSource::new(
                 ModuleType::JavaScript,

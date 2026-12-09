@@ -145,3 +145,6 @@ impl FrameReady {
 
 mod hooks;
 pub use hooks::{GraphicsHook, Hooks, InputHook};
+
+mod system;
+pub use system::{BatteryStatus, NetworkKind, NetworkStatus};

@@ -14,6 +14,7 @@ use std::{path::Path, rc::Rc, sync::Arc, time::Duration};
 
 pub mod digest;
 pub mod polymer;
+mod sys;
 pub mod webstorage;
 
 pub use deno_inspector_server::{InspectPublishUid, InspectorServerError, create_inspector_server};
@@ -190,6 +191,7 @@ impl Runtime {
             deno_websocket::deno_websocket::init(),
             webstorage::extension(options.local_storage),
             polymer_web_runtime::init(user_agent),
+            sys::polymer_sys::init(),
         ];
         extensions.append(&mut options.extensions);
 

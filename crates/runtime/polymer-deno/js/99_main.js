@@ -38,6 +38,7 @@ const Polymer = Object.freeze({
   jobs: jobs.Jobs,
   shaders,
   credentials: credentials.Credentials,
+  sys: globalThis.__polymerSys,
   machine: (id) => op_machine(String(id)),
 });
 

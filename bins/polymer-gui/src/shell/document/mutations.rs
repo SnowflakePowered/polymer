@@ -192,6 +192,32 @@ impl ShellDocument {
         self.mark_structure_changed();
     }
 
+    pub(crate) fn replace_children(&mut self, parent: NodeId, children: &[NodeId]) {
+        if !self.exists(&[parent]) || !self.exists(children) {
+            return;
+        }
+        let current = self
+            .document
+            .as_ref()
+            .get_node(parent)
+            .map(|node| node.children.clone())
+            .unwrap_or_default();
+        for child in current
+            .into_iter()
+            .filter(|child| !children.contains(child))
+        {
+            self.remove_child(parent, child);
+        }
+        self.document
+            .as_mut()
+            .mutate()
+            .append_children(parent, children);
+        for &child in children {
+            self.attach_custom_widgets(child);
+        }
+        self.mark_structure_changed();
+    }
+
     pub(crate) fn set_text(&mut self, node: NodeId, text: &str) {
         if !self.exists(&[node]) {
             return;

@@ -355,6 +355,14 @@
       return child;
     }
 
+    replaceChildren(...items) {
+      const nodes = items.map(asNode).flatMap(node => node instanceof DocumentFragment ? node.childNodes : [node]);
+      for (const node of nodes) this.__checkInsertion(node);
+      const removed = this.childNodes.filter(child => !nodes.includes(child));
+      ops.op_dom_replace_children(this.__id, nodes.map(node => node.__id));
+      notifyMutation(this, { type: "childList", addedNodes: nodes, removedNodes: removed });
+    }
+
     replaceChild(child, replaced) {
       this.insertBefore(child, replaced);
       this.removeChild(replaced);
@@ -423,7 +431,7 @@
     set textContent(value) {
       for (const child of this.childNodes) this.removeChild(child);
       const text = String(value ?? "");
-      if (text) this.appendChild(documentNode.createTextNode(text));
+      this.replaceChildren(...(text ? [documentNode.createTextNode(text)] : []));
     }
   }
 

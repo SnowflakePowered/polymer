@@ -26,10 +26,17 @@ consolespec.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 polymer-library.workspace = true
+polymer-protocol.workspace = true
 sys_traits = { version = "0.1.28", features = ["real", "winapi", "libc"] }
 thiserror.workspace = true
 tokio = { version = "1.53.0", features = ["fs", "rt", "sync", "time"] }
 turso.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+polymer-platform-macos.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+polymer-platform-windows.workspace = true
 
 [lints]
 workspace = true
