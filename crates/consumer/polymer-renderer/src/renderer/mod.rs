@@ -6,6 +6,7 @@ use polymer_runtime::SurfaceOffer;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 pub mod frame_ownership;
+pub mod shader;
 
 /// Which part of a composed box a shader preset renders into.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
