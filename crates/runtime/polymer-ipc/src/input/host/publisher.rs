@@ -2,7 +2,9 @@ use crate::input::{
     InputMessage, InputPublisher, WireDeviceConnected, WireDeviceState, WireHostKey,
     WireHostPointer, WireHostWheel,
 };
-use polymer_input::{DeviceDescriptor, DeviceState, HostInputEvent, InputEvent, PlayerIndex};
+use polymer_protocol::input::{
+    DeviceDescriptor, DeviceState, HostInputEvent, InputEvent, PlayerIndex,
+};
 use std::io;
 
 pub struct InputPublication {
@@ -99,7 +101,7 @@ impl InputPublication {
 
     pub fn publish_action(&mut self, index: PlayerIndex, buttons: u32) {
         let state = DeviceState {
-            gamepad: polymer_input::GamepadReport {
+            gamepad: polymer_protocol::input::GamepadReport {
                 buttons,
                 ..Default::default()
             },

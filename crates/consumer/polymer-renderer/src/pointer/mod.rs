@@ -3,7 +3,7 @@ use crate::{
     input::map_pointer,
     layout::{Point, Rect},
 };
-use polymer_input::PointerSample;
+use polymer_protocol::input::PointerSample;
 use polymer_protocol::input::{PointerInput, PointerPhase, PointerSource};
 use std::time::Instant;
 

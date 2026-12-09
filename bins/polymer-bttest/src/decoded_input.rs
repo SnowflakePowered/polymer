@@ -82,7 +82,7 @@ impl BluetoothTestApp {
             }
         }
         if input.state.pressure.mask != 0 {
-            use polymer_input::GamepadButton::*;
+            use polymer_protocol::input::GamepadButton::*;
             ui.label("Pressure · 0–255");
             egui::Grid::new("button-pressure")
                 .num_columns(2)

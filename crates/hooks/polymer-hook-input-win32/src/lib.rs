@@ -145,7 +145,7 @@ impl Runtime {
 
     fn apply_wire_key(&self, event: WireHostKey) {
         let action =
-            polymer_input::KeyCode::from_wire(event.code) == polymer_input::KeyCode::new("hotkey");
+            polymer_protocol::input::KeyCode::from_wire(event.code) == polymer_protocol::input::KeyCode::new("hotkey");
         self.apply_raw_key(
             action,
             RawKeyInput {

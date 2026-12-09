@@ -9,7 +9,7 @@ bincode.workspace = true
 consolespec.workspace = true
 parking_lot.workspace = true
 polymer-config.workspace = true
-polymer-input.workspace = true
+polymer-protocol.workspace = true
 polymer-controllers.workspace = true
 polymer-ipc.workspace = true
 

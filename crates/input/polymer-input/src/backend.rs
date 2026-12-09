@@ -1,9 +1,8 @@
 use crate::{
-    BackendId, DeviceDescriptor, DeviceId, DeviceState, Feedback, HdRumbleFormat, HdRumbleSink,
-    PointerSample, hub::HubInner,
+    BackendId, DeviceDescriptor, DeviceId, DeviceState, Feedback, HdRumbleFormat, PointerSample,
+    RawHidFilter, hub::HubInner,
 };
 use std::{
-    borrow::Cow,
     fmt,
     sync::{Arc, Weak},
 };
@@ -26,9 +25,8 @@ impl fmt::Display for BackendError {
 
 impl std::error::Error for BackendError {}
 
-pub trait RawHidFilter: Send + Sync {
-    fn filter_input(&self, report: &mut [u8], capture: bool);
-    fn filter_output<'a>(&self, report: &'a [u8], capture: bool) -> Cow<'a, [u8]>;
+pub trait HdRumbleSink: Send {
+    fn submit(&mut self, samples: &[f32]) -> Result<(), BackendError>;
 }
 
 pub trait InputBackend: Send + Sync + 'static {

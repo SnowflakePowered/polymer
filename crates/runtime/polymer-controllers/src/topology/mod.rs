@@ -43,7 +43,7 @@ pub struct ControllerDevice {
 }
 
 impl ControllerDevice {
-    pub fn from_descriptor(descriptor: &polymer_input::DeviceDescriptor) -> Self {
+    pub fn from_descriptor(descriptor: &polymer_protocol::input::DeviceDescriptor) -> Self {
         Self {
             id: descriptor.id.to_string(),
             name: descriptor.name.to_string(),
@@ -56,61 +56,61 @@ impl ControllerDevice {
         }
     }
 
-    fn capabilities(capabilities: polymer_input::Capabilities) -> Vec<String> {
+    fn capabilities(capabilities: polymer_protocol::input::Capabilities) -> Vec<String> {
         [
-            (polymer_input::Capabilities::RUMBLE, "rumble"),
-            (polymer_input::Capabilities::HD_RUMBLE, "hdRumble"),
-            (polymer_input::Capabilities::PLAYER_LED, "playerLed"),
-            (polymer_input::Capabilities::HOME_LED, "homeLed"),
-            (polymer_input::Capabilities::ACCELEROMETER, "accelerometer"),
-            (polymer_input::Capabilities::GYROSCOPE, "gyroscope"),
-            (polymer_input::Capabilities::ORIENTATION, "orientation"),
-            (polymer_input::Capabilities::TOUCHPAD, "touchpad"),
-            (polymer_input::Capabilities::BATTERY, "battery"),
-            (polymer_input::Capabilities::RAW_HID, "rawHid"),
-            (polymer_input::Capabilities::RECENTER, "recenter"),
+            (polymer_protocol::input::Capabilities::RUMBLE, "rumble"),
+            (polymer_protocol::input::Capabilities::HD_RUMBLE, "hdRumble"),
+            (polymer_protocol::input::Capabilities::PLAYER_LED, "playerLed"),
+            (polymer_protocol::input::Capabilities::HOME_LED, "homeLed"),
+            (polymer_protocol::input::Capabilities::ACCELEROMETER, "accelerometer"),
+            (polymer_protocol::input::Capabilities::GYROSCOPE, "gyroscope"),
+            (polymer_protocol::input::Capabilities::ORIENTATION, "orientation"),
+            (polymer_protocol::input::Capabilities::TOUCHPAD, "touchpad"),
+            (polymer_protocol::input::Capabilities::BATTERY, "battery"),
+            (polymer_protocol::input::Capabilities::RAW_HID, "rawHid"),
+            (polymer_protocol::input::Capabilities::RECENTER, "recenter"),
             (
-                polymer_input::Capabilities::POINTER_RELATIVE,
+                polymer_protocol::input::Capabilities::POINTER_RELATIVE,
                 "pointerRelative",
             ),
             (
-                polymer_input::Capabilities::POINTER_ANGULAR,
+                polymer_protocol::input::Capabilities::POINTER_ANGULAR,
                 "pointerAngular",
             ),
             (
-                polymer_input::Capabilities::POINTER_SURFACE,
+                polymer_protocol::input::Capabilities::POINTER_SURFACE,
                 "pointerSurface",
             ),
             (
-                polymer_input::Capabilities::POINTER_CONTACT,
+                polymer_protocol::input::Capabilities::POINTER_CONTACT,
                 "pointerContact",
             ),
             (
-                polymer_input::Capabilities::CALIBRATE_STICK_CENTER,
+                polymer_protocol::input::Capabilities::CALIBRATE_STICK_CENTER,
                 "calibrateStickCenter",
             ),
             (
-                polymer_input::Capabilities::CALIBRATE_STICK_RANGE,
+                polymer_protocol::input::Capabilities::CALIBRATE_STICK_RANGE,
                 "calibrateStickRange",
             ),
             (
-                polymer_input::Capabilities::CALIBRATE_DEAD_ZONE,
+                polymer_protocol::input::Capabilities::CALIBRATE_DEAD_ZONE,
                 "calibrateDeadZone",
             ),
             (
-                polymer_input::Capabilities::CALIBRATE_TRIGGER,
+                polymer_protocol::input::Capabilities::CALIBRATE_TRIGGER,
                 "calibrateTrigger",
             ),
             (
-                polymer_input::Capabilities::CALIBRATE_MOTION_BIAS,
+                polymer_protocol::input::Capabilities::CALIBRATE_MOTION_BIAS,
                 "calibrateMotionBias",
             ),
             (
-                polymer_input::Capabilities::CALIBRATE_MOTION_SCALE,
+                polymer_protocol::input::Capabilities::CALIBRATE_MOTION_SCALE,
                 "calibrateMotionScale",
             ),
             (
-                polymer_input::Capabilities::CALIBRATE_POINTER,
+                polymer_protocol::input::Capabilities::CALIBRATE_POINTER,
                 "calibratePointer",
             ),
         ]

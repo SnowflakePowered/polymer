@@ -36,7 +36,6 @@ actix.workspace = true
 polymer-controllers.workspace = true
 polymer-automation.workspace = true
 polymer-deno = { path = "../polymer-deno" }
-polymer-input.workspace = true
 
 polymer-ipc.workspace = true
 polymer-library.workspace = true

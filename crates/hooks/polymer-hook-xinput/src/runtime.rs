@@ -4,7 +4,7 @@ use crate::hooks::{
 use parking_lot::Mutex;
 use polymer_hook::config;
 use polymer_hook_input::HookInput;
-use polymer_input::{Feedback, GamepadButton, GamepadReport};
+use polymer_protocol::input::{Feedback, GamepadButton, GamepadReport};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},

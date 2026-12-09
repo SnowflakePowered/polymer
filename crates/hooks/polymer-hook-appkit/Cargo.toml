@@ -15,7 +15,7 @@ objc2-foundation.workspace = true
 objc2-app-kit.workspace = true
 polymer-platform-macos.workspace = true
 polymer-platform.workspace = true
-polymer-input.workspace = true
+polymer-protocol.workspace = true
 polymer-ipc.workspace = true
 dispatch2 = "0.3.1"
 

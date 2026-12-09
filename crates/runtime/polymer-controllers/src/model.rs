@@ -1,6 +1,6 @@
 use consolespec::input::{Alignment, AnalogClass, BindingKey, Component, Sign};
 pub use polymer_config::input::gamepad::StandardGamepad;
-use polymer_input::GamepadButton;
+use polymer_protocol::input::GamepadButton;
 
 /// A channel in Polymer's backend-neutral controller report.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
