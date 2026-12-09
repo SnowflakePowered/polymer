@@ -165,14 +165,14 @@ impl ShellSession {
 
     /// Stops the current shell thread when script asked for a reload, leaving
     /// the session ready to activate a fresh document.
-    pub fn take_reload(&mut self) -> bool {
-        if !self.reload_pending() {
+    pub fn take_reload(&mut self, force: bool) -> bool {
+        if !force && !self.reload_pending() {
             return false;
         }
         let ShellDocumentSlot::Active(active) =
             std::mem::replace(&mut self.slot, ShellDocumentSlot::Disabled)
         else {
-            unreachable!();
+            return false;
         };
         self.slot = ShellDocumentSlot::Awaiting(Box::new(active.factory.clone()));
         true

@@ -136,6 +136,7 @@ pub trait PolymerHost: Send + Sync {
     fn credentials_list(&self) -> Value;
     fn credentials_login(&self, id: String) -> ApiFuture<Result<(), String>>;
     fn credentials_logout(&self, id: String) -> ApiFuture<Result<(), String>>;
+    fn pick_theme(&self) -> ApiFuture<Result<Option<String>, String>>;
     fn plugin_options(&self, plugin: String) -> ApiFuture<Result<Value, String>>;
     fn set_plugin_option(
         &self,
@@ -383,6 +384,13 @@ async fn op_credentials_login(
     host.credentials_login(id)
         .await
         .map_err(JsErrorBox::generic)
+}
+
+#[op2]
+#[string]
+async fn op_plugin_pick_theme(state: Rc<RefCell<OpState>>) -> Result<Option<String>, JsErrorBox> {
+    let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
+    host.pick_theme().await.map_err(JsErrorBox::generic)
 }
 
 #[op2]
@@ -635,6 +643,7 @@ deno_core::extension!(
         op_configuration_platforms,
         op_configuration_update_platform,
         op_plugin_list,
+        op_plugin_pick_theme,
         op_credentials_list,
         op_credentials_login,
         op_credentials_logout,

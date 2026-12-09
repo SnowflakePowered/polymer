@@ -79,6 +79,8 @@ struct ShellCoordinator {
     prompt_input: Option<polymer_input::ListenerHandle>,
     notifications: Option<PolymerNotificationSender>,
     theme: crate::theme::SelectedTheme,
+    themes: crate::theme::ThemeCatalog,
+    pending_theme: Option<(crate::theme::SelectedTheme, ShellDocumentSource)>,
     quitting: bool,
 }
 
@@ -115,9 +117,9 @@ impl ShellCoordinator {
         let ShellOptions {
             debug,
             theme,
-            plugins: _,
-            directories: _,
-            local_storage: _,
+            plugins,
+            directories,
+            local_storage,
             library: _,
             jobs: _,
             credentials: _,
@@ -161,6 +163,8 @@ impl ShellCoordinator {
             prompt_input: None,
             notifications: None,
             theme,
+            themes: crate::theme::ThemeCatalog::new(plugins, directories, local_storage, debug),
+            pending_theme: None,
             quitting: false,
         };
         Ok(state)
@@ -211,19 +215,51 @@ impl ShellCoordinator {
     }
 
     async fn reload_shell(&mut self, commands: FrontendCommands) {
-        if !self.shell.take_reload() {
+        let pending = self.pending_theme.take();
+        if !self.shell.take_reload(pending.is_some()) {
             return;
         }
         self.game_host.clear_shaders();
         self.inspector = None;
         self.logins.clear();
-        let (source, error) = match self.theme.reload_document().await {
+        let reloaded = match pending {
+            Some((theme, source)) => {
+                self.switch_theme(theme);
+                Ok(source)
+            }
+            None => self.theme.reload_document().await,
+        };
+        let (source, error) = match reloaded {
             Ok(source) => (Some(source), None),
             Err(error) => (None, Some(error.to_string())),
         };
         if let Err(error) = self.activate_shell(source, error, commands).await {
             tracing::error!("polymer: reloading the shell document failed: {error}");
         }
+    }
+}
+
+impl ShellCoordinator {
+    fn switch_theme(&mut self, theme: crate::theme::SelectedTheme) {
+        #[cfg(windows)]
+        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        #[cfg(windows)]
+        if theme.titlebar() != self.theme.titlebar()
+            && let Some(parent) = self.compositor.borrow().dialog_parent()
+            && let Ok(RawWindowHandle::Win32(handle)) =
+                parent.window_handle().map(|handle| handle.as_raw())
+        {
+            let window = polymer_platform_windows::NativeWindow(handle.hwnd.get());
+            let changed = if theme.titlebar() {
+                polymer_platform_windows::ExtendedTitleBar::remove(window)
+            } else {
+                polymer_platform_windows::ExtendedTitleBar::install(window)
+            };
+            if let Err(error) = changed {
+                tracing::warn!(%error, "polymer: could not change the shell title bar");
+            }
+        }
+        self.theme = theme;
     }
 }
 

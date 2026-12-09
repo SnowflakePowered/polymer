@@ -17,6 +17,9 @@ pub(crate) struct ShellArguments {
     #[arg(long)]
     pick_theme: bool,
 
+    #[arg(long, hide = true, value_name = "CURRENT_ID")]
+    choose_theme: Option<String>,
+
     /// Show the setup window for WinFsp and Bluetooth adapters, even when WinFsp is installed.
     #[cfg(windows)]
     #[arg(long)]
@@ -52,6 +55,10 @@ pub(crate) struct ShellArguments {
 impl ShellArguments {
     pub(crate) fn pick_theme_requested() -> bool {
         Self::parse().pick_theme
+    }
+
+    pub(crate) fn theme_choice_requested() -> Option<String> {
+        Self::parse().choose_theme
     }
 
     #[cfg(windows)]

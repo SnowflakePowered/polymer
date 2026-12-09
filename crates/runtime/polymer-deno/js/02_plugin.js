@@ -1,7 +1,7 @@
 import { Package } from "./00_package.js";
 import {
   op_contents_refresh, op_plugin_cache_clear, op_plugin_cache_size, op_plugin_invoke, op_plugin_list,
-  op_plugin_options, op_plugin_set_option,
+  op_plugin_options, op_plugin_pick_theme, op_plugin_set_option,
 } from "ext:core/ops";
 
 // Same-realm plugin facade. Calls cross only the Deno op boundary; pluginhost
@@ -110,6 +110,7 @@ export function createPlugin() {
   const api = Object.assign(target, {
     events: () => Object.freeze([...latest.values()]),
     list,
+    pickTheme: () => op_plugin_pick_theme(),
     get(id) {
       id = pluginId(id);
       return list().find((plugin) => plugin.id === id);

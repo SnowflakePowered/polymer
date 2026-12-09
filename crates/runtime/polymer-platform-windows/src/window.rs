@@ -120,18 +120,32 @@ pub struct ExtendedTitleBar;
 #[cfg(windows)]
 impl ExtendedTitleBar {
     pub fn install(window: NativeWindow) -> std::io::Result<()> {
-        use windows::Win32::UI::{
-            Shell::SetWindowSubclass,
-            WindowsAndMessaging::{
-                SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-                SetWindowPos,
-            },
-        };
+        use windows::Win32::UI::Shell::SetWindowSubclass;
         let window = hwnd(window);
         if unsafe { SetWindowSubclass(window, Some(Self::subclass), 0, 0) } == false {
             return Err(std::io::Error::last_os_error());
         }
         Self::extend_frame(window);
+        Self::reframe(window)
+    }
+
+    pub fn remove(window: NativeWindow) -> std::io::Result<()> {
+        use windows::Win32::{
+            Graphics::Dwm::DwmExtendFrameIntoClientArea, UI::Controls::MARGINS,
+            UI::Shell::RemoveWindowSubclass,
+        };
+        let window = hwnd(window);
+        if unsafe { RemoveWindowSubclass(window, Some(Self::subclass), 0) } == false {
+            return Err(std::io::Error::last_os_error());
+        }
+        let _ = unsafe { DwmExtendFrameIntoClientArea(window, &MARGINS::default()) };
+        Self::reframe(window)
+    }
+
+    fn reframe(window: HWND) -> std::io::Result<()> {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos,
+        };
         unsafe {
             SetWindowPos(
                 window,
