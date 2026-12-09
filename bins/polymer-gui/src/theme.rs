@@ -1,14 +1,17 @@
 use crate::commands::ShellDocumentSource;
 use crate::shell::document::{ThemeFiles, ThemeLocation};
 use deno_core::ModuleSpecifier;
-use polymer_pluginhost::theme::ThemePluginInstance;
+use polymer_pluginhost::{loading::PluginRegistry, theme::ThemePluginInstance};
 use polymer_pluginmanifest::PackageSource;
 use std::{
     error::Error,
     ffi::OsString,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -21,22 +24,26 @@ pub(crate) struct SelectedTheme {
     debug: bool,
     server: Option<ThemeServer>,
     url: Option<ModuleSpecifier>,
+    storage: PathBuf,
 }
 
 impl SelectedTheme {
-    storage: PathBuf,
     pub(crate) fn new(plugin: Arc<dyn ThemePluginInstance>, debug: bool, storage: PathBuf) -> Self {
         Self {
             plugin,
             debug,
+            storage,
             server: None,
             url: None,
         }
-            storage,
     }
 
     pub(crate) fn titlebar(&self) -> bool {
         self.plugin.titlebar()
+    }
+
+    pub(crate) fn id(&self) -> &str {
+        self.plugin.id()
     }
 
     pub(crate) async fn load_document(&mut self) -> Result<ShellDocumentSource, Box<dyn Error>> {
@@ -159,6 +166,7 @@ impl SelectedTheme {
                     let directory = ThemeFiles::Directory(package.join(&assets));
                     (format!("{assets}/"), directory)
                 }),
+                storage: Some(self.storage.clone()),
             },
             PackageSource::Archive(archive) => ThemeLocation {
                 root: Some(ThemeFiles::Archive(archive.clone(), self.archived_root())),
@@ -174,7 +182,6 @@ impl SelectedTheme {
 
     pub(crate) async fn reload_document(&self) -> Result<ShellDocumentSource, Box<dyn Error>> {
         let url = self
-                storage: Some(self.storage.clone()),
             .url
             .as_ref()
             .ok_or("the theme document was never loaded")?;
@@ -257,6 +264,91 @@ async fn ensure_debug_address_available(url: &ModuleSpecifier) -> Result<(), Box
         .into());
     }
     Ok(())
+}
+
+#[derive(Clone)]
+pub(crate) struct ThemeCatalog {
+    plugins: PluginRegistry,
+    directories: polymer_library::Directories,
+    storage: Option<polymer_deno::webstorage::LocalStorage>,
+    debug: bool,
+    picking: Arc<AtomicBool>,
+}
+
+impl ThemeCatalog {
+    pub(crate) fn new(
+        plugins: PluginRegistry,
+        directories: polymer_library::Directories,
+        storage: Option<polymer_deno::webstorage::LocalStorage>,
+        debug: bool,
+    ) -> Self {
+        Self {
+            plugins,
+            directories,
+            storage,
+            debug,
+            picking: Arc::default(),
+        }
+    }
+
+    pub(crate) async fn pick(
+        &self,
+        current: &str,
+    ) -> Result<Option<(SelectedTheme, ShellDocumentSource)>, String> {
+        if self.picking.swap(true, Ordering::AcqRel) {
+            return Err("the theme picker is already open".to_owned());
+        }
+        let chosen = self.choose(current).await;
+        self.picking.store(false, Ordering::Release);
+        let Some(id) = chosen?.filter(|id| id != current) else {
+            return Ok(None);
+        };
+        let plugin = self
+            .plugins
+            .plugin::<dyn ThemePluginInstance>(&id)
+            .ok_or_else(|| format!("plugin '{id}' is not a loaded theme plugin"))?;
+        let mut theme = SelectedTheme::new(plugin, self.debug, self.directories.theme_storage(&id));
+        let source = theme
+            .load_document()
+            .await
+            .map_err(|error| error.to_string())?;
+        if let Some(storage) = &self.storage {
+            storage
+                .set_item(STORAGE_KEY, &id)
+                .await
+                .map_err(|error| error.to_string())?;
+        }
+        Ok(Some((theme, source)))
+    }
+
+    async fn choose(&self, current: &str) -> Result<Option<String>, String> {
+        let executable = std::env::current_exe().map_err(|error| error.to_string())?;
+        let child = tokio::process::Command::new(executable)
+            .arg("--choose-theme")
+            .arg(current)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .kill_on_drop(true)
+            .spawn()
+            .map_err(|error| format!("could not open the theme picker: {error}"))?;
+        #[cfg(windows)]
+        let _job = {
+            let job = polymer_platform_windows::KillOnCloseJob::new()
+                .map_err(|error| error.to_string())?;
+            if let Some(handle) = child.raw_handle() {
+                job.assign_process(handle as isize)
+                    .map_err(|error| error.to_string())?;
+            }
+            job
+        };
+        let output = child
+            .wait_with_output()
+            .await
+            .map_err(|error| format!("the theme picker failed: {error}"))?;
+        let id = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        Ok(Some(id).filter(|id| !id.is_empty()))
+    }
 }
 
 struct ThemeServer {

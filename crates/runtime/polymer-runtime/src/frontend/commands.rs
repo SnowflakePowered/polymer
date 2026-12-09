@@ -1,6 +1,6 @@
 //! Native Actix recipients for the application-owned GUI services.
 
-use super::{credentials, emulator, input};
+use super::{credentials, emulator, input, themes};
 use actix::{Message, Recipient};
 use polymer_deno::polymer::ApiFuture;
 use std::sync::Arc;
@@ -11,6 +11,12 @@ pub struct FrontendRecipients {
     pub emulator: EmulatorRecipients,
     pub input: InputRecipients,
     pub credentials: CredentialRecipients,
+    pub themes: ThemeRecipients,
+}
+
+#[derive(Clone)]
+pub struct ThemeRecipients {
+    pub pick: Recipient<themes::PickTheme>,
 }
 
 #[derive(Clone)]

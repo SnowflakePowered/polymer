@@ -10,8 +10,10 @@ pub mod emulator;
 pub mod input;
 mod packages;
 mod quickresume;
+pub mod themes;
 pub use commands::{
-    CredentialRecipients, EmulatorRecipients, FrontendCommands, FrontendRecipients, InputRecipients,
+    CredentialRecipients, EmulatorRecipients, FrontendCommands, FrontendRecipients,
+    InputRecipients, ThemeRecipients,
 };
 
 use crate::ControllerProfiles;
@@ -1040,6 +1042,14 @@ impl PolymerHost for FrontendServices {
             "login windows are unavailable",
         );
         Box::pin(async move { Self::run_login(handle, id, window.await?).await })
+    }
+
+    fn pick_theme(&self) -> ApiFuture<Result<Option<String>, String>> {
+        self.commands.request(
+            |recipients| &recipients.themes.pick,
+            themes::PickTheme,
+            "the theme picker is unavailable",
+        )
     }
 
     fn credentials_logout(&self, id: String) -> ApiFuture<Result<(), String>> {

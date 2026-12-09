@@ -450,6 +450,8 @@ export interface PluginApi extends EventTarget {
   events(): readonly PluginEvent[];
   get(id: string): Plugin | undefined;
   list(): readonly Plugin[];
+  /** Opens the theme picker. Resolves with the chosen theme's plugin ID right before the shell reloads into it, or `null` when dismissed. */
+  pickTheme(): Promise<string | null>;
 }
 
 export type PluginEvent<T = unknown> = Readonly<{

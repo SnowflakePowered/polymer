@@ -101,7 +101,7 @@ impl ShellApplication {
             .state
             .borrow()
             .as_ref()
-            .is_some_and(|state| state.shell.reload_pending());
+            .is_some_and(|state| state.shell.reload_pending() || state.pending_theme.is_some());
         if reload {
             // Move the coordinator out so no RefCell borrow crosses the
             // reload's await, then return it before the next actor turn.

@@ -4,6 +4,7 @@ mod credentials;
 mod emulator;
 mod input;
 mod state;
+mod themes;
 
 use super::{ControllerChange, ShellCoordinator, UserEvent};
 use actix::{Actor, ActorContext, Addr, Context, Handler, Message};
@@ -145,6 +146,9 @@ impl GuiActors {
                 },
                 credentials: frontend::CredentialRecipients {
                     login: self.control.clone().recipient(),
+                },
+                themes: frontend::ThemeRecipients {
+                    pick: self.control.clone().recipient(),
                 },
             },
             move || {
