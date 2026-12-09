@@ -80,6 +80,28 @@ export interface FilterChain {
 }
 
 export type GraphicsHook = "vulkan" | "d3d11" | "d3d12" | "opengl" | "metal";
+
+/** The machine's battery. `level` runs from 0 to 1 and is null when the system does not report it. */
+export type BatteryStatus = Readonly<{ level: number | null; charging: boolean; pluggedIn: boolean }>;
+
+/** The machine's network connection. `strength` is the 0 to 1 signal of a wireless link. */
+export type NetworkStatus = Readonly<{
+  connected: boolean;
+  internet: boolean;
+  kind: "wifi" | "ethernet" | "cellular" | "other" | null;
+  strength: number | null;
+}>;
+
+/** The Polymer host's process and machine, mirroring the `polymer:sys` plugin module. */
+export type SystemApi = Readonly<{
+  osIdentifier: string;
+  graphicsApis: readonly GraphicsHook[];
+  pid: number;
+  /** The battery, or null when the machine has none or its state is unknown. */
+  battery(): Promise<BatteryStatus | null>;
+  /** The network connection, or null when this platform cannot report it. */
+  network(): Promise<NetworkStatus | null>;
+}>;
 export type InputHook = "sdl2" | "sdl3" | "bluetooth-api-win32" | "xinput";
 export type ProjectionMode = "name" | "position" | "custom";
 export type Orientation = "vertical" | "horizontal";
@@ -918,6 +940,7 @@ declare global {
   }
 
   interface HTMLElementTagNameMap {
+      readonly sys: SystemApi;
     "tracked-surface": HTMLTrackedSurfaceElement;
     "tracked-surface-group": HTMLTrackedSurfaceGroupElement;
   }

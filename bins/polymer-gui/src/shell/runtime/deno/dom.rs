@@ -396,6 +396,14 @@ pub(super) fn op_dom_insert_before(state: &OpState, parent: f64, child: f64, bef
     );
 }
 
+#[op2]
+pub(super) fn op_dom_replace_children(state: &OpState, parent: f64, #[serde] children: Vec<f64>) {
+    let shared = state.borrow::<SharedShellDocument>();
+    let mut shell = shared.0.borrow_mut();
+    let children: Vec<NodeId> = children.into_iter().map(NodeId::from_script).collect();
+    shell.replace_children(NodeId::from_script(parent), &children);
+}
+
 #[op2(fast)]
 pub(super) fn op_dom_remove_child(state: &OpState, parent: f64, child: f64) {
     let shared = state.borrow::<SharedShellDocument>();

@@ -38,5 +38,8 @@ pub use guest::GuestPlatform;
 mod graphics;
 pub use graphics::GraphicsSupport;
 
+mod system_status;
+pub use system_status::SystemStatus;
+
 mod output_watcher;
 pub use output_watcher::DefaultOutputWatcher;
