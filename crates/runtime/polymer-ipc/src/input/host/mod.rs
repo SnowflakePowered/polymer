@@ -11,9 +11,9 @@ use crate::LocalSocketListener;
 use control::Control;
 use parking_lot::Mutex;
 use polymer_controllers::topology::InputTopology;
-use polymer_input::{
-    DeviceState, HostInputEvent, HostInputListener, HostListenerHandle, InputEvent, InputHub,
-    InputListener, ListenerHandle, PlayerIndex,
+use polymer_protocol::input::{
+    DeviceState, HostInputEvent, HostInputListener, InputEvent, InputListener, InputSource,
+    InputSubscription, PlayerIndex,
 };
 use publisher::InputPublication;
 use std::collections::{BTreeMap, BTreeSet};
@@ -33,11 +33,11 @@ struct Inner {
     publication: Mutex<InputPublication>,
     control: Control,
     listener: LocalSocketListener,
-    hub: Arc<Mutex<Option<ListenerHandle>>>,
-    host: Mutex<Option<HostListenerHandle>>,
+    hub: Arc<Mutex<Option<Arc<dyn InputSubscription>>>>,
+    host: Mutex<Option<Box<dyn Send + Sync>>>,
     stopping: AtomicBool,
     worker: Mutex<Option<JoinHandle<()>>>,
-    raw_hid: Mutex<BTreeMap<polymer_input::PlayerIndex, RawHidChannel>>,
+    raw_hid: Mutex<BTreeMap<polymer_protocol::input::PlayerIndex, RawHidChannel>>,
     forwarding: Mutex<ForwardingState>,
 }
 
@@ -82,11 +82,11 @@ impl InputIpcListener {
         Ok(value)
     }
 
-    pub fn attach(&self, hub: &InputHub) {
-        let handle = hub.add_listener(Arc::new(self.clone()));
-        hub.set_feedback_priority(Some(handle.id()));
-        *self.0.hub.lock() = Some(handle);
-        *self.0.host.lock() = Some(hub.add_host_listener(Arc::new(self.clone())));
+    pub fn attach(&self, source: &dyn InputSource) {
+        let subscription = source.subscribe(Arc::new(self.clone()));
+        subscription.prioritize_feedback();
+        *self.0.hub.lock() = Some(subscription);
+        *self.0.host.lock() = Some(source.subscribe_host(Arc::new(self.clone())));
     }
 
     pub fn publish_topology(&self, topology: &InputTopology) -> io::Result<()> {
@@ -94,8 +94,8 @@ impl InputIpcListener {
     }
 
     /// Enables or suspends all guest-facing input publication.
-    pub fn set_forwarding(&self, enabled: bool, hub: &InputHub) {
-        let snapshots = enabled.then(|| hub.device_snapshots());
+    pub fn set_forwarding(&self, enabled: bool, source: &dyn InputSource) {
+        let snapshots = enabled.then(|| source.device_snapshots());
         let mut forwarding = self.0.forwarding.lock();
         if forwarding.enabled == enabled {
             return;
@@ -141,7 +141,7 @@ impl InputIpcListener {
 
     pub fn publish_host(&self, event: HostInputEvent) {
         if let Some(handle) = self.0.hub.lock().as_ref() {
-            handle.hub().publish_host(event);
+            handle.publish_host(event);
         }
     }
 
@@ -159,7 +159,7 @@ impl InputIpcListener {
             .hub
             .lock()
             .as_ref()
-            .map(|handle| handle.hub().clone())
+            .cloned()
             .ok_or_else(|| "input action endpoint is not attached".to_owned())?;
         let device = hub
             .devices()
@@ -210,16 +210,11 @@ impl InputIpcListener {
 
     pub fn open_raw_hid(
         &self,
-        index: polymer_input::PlayerIndex,
+        index: polymer_protocol::input::PlayerIndex,
         spec: RawHidSpec,
     ) -> io::Result<RawHidChannel> {
         let channel = RawHidChannel::open(index, spec, self.0.hub.clone())?;
-        let hub = self
-            .0
-            .hub
-            .lock()
-            .as_ref()
-            .map(|handle| handle.hub().clone());
+        let hub = self.0.hub.lock().as_ref().cloned();
         let mut forwarding = self.0.forwarding.lock();
         channel.set_capture(true);
         if forwarding.enabled {
@@ -336,10 +331,10 @@ impl InputListener for InputIpcListener {
         self.0.publication.lock().on_input(event);
     }
 
-    fn wants_raw_hid(&self, device: &polymer_input::DeviceDescriptor) -> bool {
+    fn wants_raw_hid(&self, device: &polymer_protocol::input::DeviceDescriptor) -> bool {
         device
             .capabilities
-            .contains(polymer_input::Capabilities::RAW_HID)
+            .contains(polymer_protocol::input::Capabilities::RAW_HID)
     }
 }
 

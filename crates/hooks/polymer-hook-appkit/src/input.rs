@@ -1,5 +1,5 @@
 use dispatch2::DispatchQueue;
-use polymer_input::{HostInputEvent, HostPointerInput, KeyCode};
+use polymer_protocol::input::{HostInputEvent, HostPointerInput, KeyCode};
 use polymer_ipc::{
     Message,
     input::{InputMessage, InputSubscriber},

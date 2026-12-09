@@ -4,7 +4,7 @@ use polymer_controllers::{
     projection::Projection,
 };
 use polymer_hook_input::HookInput;
-use polymer_input::{Feedback, GamepadReport};
+use polymer_protocol::input::{Feedback, GamepadReport};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, AtomicU32, Ordering},
@@ -228,7 +228,7 @@ impl Runtime {
         Ok(layouts.len())
     }
 
-    fn state(gamepad: GamepadReport, raw: polymer_input::DeviceState) -> GamepadState {
+    fn state(gamepad: GamepadReport, raw: polymer_protocol::input::DeviceState) -> GamepadState {
         GamepadState {
             buttons: gamepad.buttons,
             left_stick: gamepad.left_stick,

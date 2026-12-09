@@ -12,7 +12,6 @@ crate-type = ["cdylib", "rlib"]
 tracing.workspace = true
 parking_lot.workspace = true
 polymer-hook.workspace = true
-polymer-input.workspace = true
 polymer-controllers.workspace = true
 polymer-ipc.workspace = true
 polymer-hook-input-sdl.workspace = true

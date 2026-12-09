@@ -49,7 +49,7 @@ impl HostState {
         let mut sample = self.sample.write();
         match event {
             InputMessage::HostKey(value) => sample.keys.set(
-                polymer_input::KeyCode::from_wire(value.code).as_str(),
+                polymer_protocol::input::KeyCode::from_wire(value.code).as_str(),
                 value.pressed,
             ),
             InputMessage::HostPointer(value) => {

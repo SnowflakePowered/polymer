@@ -6,7 +6,7 @@ mod topology;
 pub use host::HostState;
 pub use topology::TopologyGuard;
 
-use polymer_input::{DeviceState, Feedback, GamepadReport};
+use polymer_protocol::input::{DeviceState, Feedback, GamepadReport};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 

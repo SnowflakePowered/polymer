@@ -3,7 +3,7 @@ use crate::{BlobKind, LocalSocket, Message};
 use dashmap::DashMap;
 use parking_lot::Mutex;
 use polymer_controllers::topology::InputTopology;
-use polymer_input::{Feedback, ListenerHandle, PlayerIndex};
+use polymer_protocol::input::{Feedback, InputSubscription, PlayerIndex};
 use std::{
     io,
     sync::{
@@ -84,7 +84,7 @@ impl Control {
 
     pub fn forward_feedback(
         mut reader: LocalSocket,
-        feedback: &Mutex<Option<ListenerHandle>>,
+        feedback: &Mutex<Option<Arc<dyn InputSubscription>>>,
         guest: &GuestBlobs,
     ) {
         while let Ok(message) = reader.receive() {

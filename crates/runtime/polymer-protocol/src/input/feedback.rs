@@ -1,4 +1,4 @@
-use crate::{BackendError, Calibration};
+use super::Calibration;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HdRumbleChannel {
@@ -54,8 +54,4 @@ impl Feedback {
             Self::Recenter => FeedbackClass::Transient,
         }
     }
-}
-
-pub trait HdRumbleSink: Send {
-    fn submit(&mut self, samples: &[f32]) -> Result<(), BackendError>;
 }

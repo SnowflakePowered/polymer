@@ -5,7 +5,7 @@ mod windows;
 #[cfg(target_os = "macos")]
 use macos::Server;
 use parking_lot::Mutex;
-use polymer_input::{ListenerHandle, PlayerIndex, RawHidFilter};
+use polymer_protocol::input::{InputSubscription, PlayerIndex, RawHidFilter};
 use std::{
     io,
     sync::{
@@ -37,7 +37,7 @@ struct Inner {
     spec: RawHidSpec,
     reports: mpsc::UnboundedSender<Vec<u8>>,
     capture: Arc<AtomicBool>,
-    listener: Arc<Mutex<Option<ListenerHandle>>>,
+    listener: Arc<Mutex<Option<Arc<dyn InputSubscription>>>>,
     worker: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -56,7 +56,7 @@ impl RawHidChannel {
     pub(crate) fn open(
         index: PlayerIndex,
         spec: RawHidSpec,
-        listener: Arc<Mutex<Option<ListenerHandle>>>,
+        listener: Arc<Mutex<Option<Arc<dyn InputSubscription>>>>,
     ) -> io::Result<Self> {
         if spec.report_size == 0 {
             return Err(io::Error::new(
@@ -68,7 +68,7 @@ impl RawHidChannel {
         let filter = listener
             .lock()
             .as_ref()
-            .and_then(|handle| handle.hub().raw_hid_filter(index));
+            .and_then(|handle| handle.raw_hid_filter(index));
         let (reports, receiver) = mpsc::unbounded_channel();
         let capture = Arc::new(AtomicBool::new(true));
         let inner = Arc::new(Inner {
@@ -111,7 +111,7 @@ impl RawHidChannel {
         mut reports: mpsc::UnboundedReceiver<Vec<u8>>,
         capture: Arc<AtomicBool>,
         filter: Option<Arc<dyn RawHidFilter>>,
-        listener: Arc<Mutex<Option<ListenerHandle>>>,
+        listener: Arc<Mutex<Option<Arc<dyn InputSubscription>>>>,
     ) {
         let (mut reader, mut writer) = match server.connect().await {
             Ok(channel) => channel,

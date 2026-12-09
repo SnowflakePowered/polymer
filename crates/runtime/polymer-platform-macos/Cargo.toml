@@ -15,7 +15,6 @@ serde_json.workspace = true
 polymer-vfs.workspace = true
 polymer-hook.workspace = true
 polymer-protocol.workspace = true
-polymer-input.workspace = true
 polymer-ipc = { workspace = true, features = ["input-host"] }
 objc2-core-foundation = "0.3.2"
 objc2-core-graphics = "0.3.2"

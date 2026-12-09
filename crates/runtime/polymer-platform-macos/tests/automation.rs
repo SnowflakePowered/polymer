@@ -92,8 +92,8 @@ fn xa11y_discovers_and_clicks_an_isolated_guest_window() {
     }
     // Exercise the same native state polling that Dolphin uses for hotkeys.
     for pressed in [true, false] {
-        input.publish_host_action(polymer_input::HostInputEvent::Key {
-            code: polymer_input::KeyCode::new("Unidentified"),
+        input.publish_host_action(polymer_protocol::input::HostInputEvent::Key {
+            code: polymer_protocol::input::KeyCode::new("Unidentified"),
             scan_code: 0x6d,
             virtual_key: 0x6d,
             pressed,

@@ -1,5 +1,5 @@
 use parking_lot::RwLock;
-use polymer_input::{
+use polymer_protocol::input::{
     BatteryState, DeviceState, GamepadReport, PointerFlags, PointerKind, PointerReport,
     SensorReport,
 };
@@ -41,7 +41,7 @@ impl InputState {
         *self.slots[index].write() = Some(DeviceState {
             gamepad: GamepadReport {
                 buttons: value.buttons,
-                pressure: polymer_input::ButtonPressure {
+                pressure: polymer_protocol::input::ButtonPressure {
                     mask: value.pressure_mask,
                     values: value.pressure_values,
                 },

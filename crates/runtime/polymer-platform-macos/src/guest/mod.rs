@@ -186,8 +186,8 @@ impl Guest for MacGuest {
                 for pressed in [true, false] {
                     for &key in &keys {
                         self.input
-                            .publish_host_action(polymer_input::HostInputEvent::Key {
-                                code: polymer_input::KeyCode::new("Unidentified"),
+                            .publish_host_action(polymer_protocol::input::HostInputEvent::Key {
+                                code: polymer_protocol::input::KeyCode::new("Unidentified"),
                                 scan_code: key,
                                 virtual_key: key,
                                 pressed,

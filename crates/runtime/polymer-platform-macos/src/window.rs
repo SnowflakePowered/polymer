@@ -2,7 +2,7 @@ use objc2::runtime::AnyObject;
 use objc2_core_foundation::{CFArray, CGPoint};
 use objc2_core_graphics::*;
 use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSString};
-use polymer_input::{HostInputEvent, HostPointerInput};
+use polymer_protocol::input::{HostInputEvent, HostPointerInput};
 use polymer_platform::{GuestInput, GuestWindowId};
 use std::io;
 

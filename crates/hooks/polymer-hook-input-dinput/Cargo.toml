@@ -8,7 +8,6 @@ license.workspace = true
 tracing.workspace = true
 dashmap.workspace = true
 parking_lot.workspace = true
-polymer-input.workspace = true
 polymer-hook-input.workspace = true
 polymer-ipc.workspace = true
 polymer-protocol.workspace = true

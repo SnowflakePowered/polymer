@@ -5,7 +5,7 @@ use polymer_controllers::{
     mapping::{HostSample, Mapping},
     model::Control,
 };
-use polymer_input::GamepadReport;
+use polymer_protocol::input::GamepadReport;
 
 fn key(text: &str) -> BindingKey {
     text.parse().expect("valid binding key")

@@ -10,7 +10,6 @@ crate-type = ["cdylib"]
 [dependencies]
 tracing.workspace = true
 polymer-hook.workspace = true
-polymer-input.workspace = true
 polymer-hook-input-dinput.workspace = true
 polymer-platform-windows.workspace = true
 polymer-protocol.workspace = true

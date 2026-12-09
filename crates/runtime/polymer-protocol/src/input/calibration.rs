@@ -1,4 +1,4 @@
-use crate::DeviceState;
+use super::DeviceState;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StickCalibration {

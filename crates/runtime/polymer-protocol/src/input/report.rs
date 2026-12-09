@@ -1,4 +1,4 @@
-use crate::BatteryState;
+use super::BatteryState;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]

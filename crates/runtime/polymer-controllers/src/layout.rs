@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 use consolespec::input::{Alignment, AnalogClass, BindingKey, Component, Sign};
 use polymer_config::input::{ControllerBindings, InputSource, Orientation, ProjectionMode};
-use polymer_input::{GamepadButton, KeyCode};
+use polymer_protocol::input::{GamepadButton, KeyCode};
 
 use crate::model::{self, Control, Sensor};
 use crate::projection::{Projection, Target};

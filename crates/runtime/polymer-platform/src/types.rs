@@ -37,7 +37,7 @@ pub struct HotkeyChord {
 }
 
 pub enum GuestInput {
-    Host(polymer_input::HostInputEvent),
+    Host(polymer_protocol::input::HostInputEvent),
     Hotkey {
         window: GuestWindowId,
         chord: HotkeyChord,

@@ -2,7 +2,7 @@ use consolespec::input::{BindingKey, Component, Sign};
 use polymer_config::input::{
     ControllerBindings, InputSource, Orientation, PointerAxis, ProjectionMode,
 };
-use polymer_input::{GamepadButton, GamepadReport, KeyCode};
+use polymer_protocol::input::{GamepadButton, GamepadReport, KeyCode};
 use std::collections::BTreeSet;
 use std::fmt;
 

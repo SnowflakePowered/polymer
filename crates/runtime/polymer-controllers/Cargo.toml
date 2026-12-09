@@ -10,7 +10,7 @@ parking_lot.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 polymer-config.workspace = true
-polymer-input.workspace = true
+polymer-protocol.workspace = true
 
 toml.workspace = true
 
