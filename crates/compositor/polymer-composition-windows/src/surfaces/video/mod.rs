@@ -2,7 +2,7 @@ mod reader;
 mod ring;
 
 use super::group::{GroupEvents, GroupFeed, SurfaceGroup};
-use polymer_composition::{VideoControl, VideoEvent, VideoSink, VideoSource};
+use polymer_composition::{PlaybackClock, VideoControl, VideoEvent, VideoSink, VideoSource};
 use polymer_renderer_d3d12::D3d12Compositor;
 use reader::{MediaReader, VideoFrame};
 use ring::FrameRing;
@@ -80,39 +80,6 @@ impl VideoSurface {
 
     pub fn control(&self, control: VideoControl) {
         let _ = self.controls.send(control);
-    }
-}
-
-#[derive(Default)]
-struct PlaybackClock {
-    started: Option<Instant>,
-    offset: Duration,
-}
-
-impl PlaybackClock {
-    fn playing(&self) -> bool {
-        self.started.is_some()
-    }
-
-    fn now(&self) -> Duration {
-        self.offset
-            + self
-                .started
-                .map_or(Duration::ZERO, |started| started.elapsed())
-    }
-
-    fn play(&mut self) {
-        self.started.get_or_insert_with(Instant::now);
-    }
-
-    fn pause(&mut self) {
-        self.offset = self.now();
-        self.started = None;
-    }
-
-    fn set(&mut self, position: Duration) {
-        self.offset = position;
-        self.started = self.started.map(|_| Instant::now());
     }
 }
 

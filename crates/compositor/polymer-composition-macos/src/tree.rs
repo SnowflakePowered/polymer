@@ -212,9 +212,8 @@ impl LayerTree {
         streams: &Surfaces,
         scale: f64,
     ) {
-        for (connection, presenter) in &streams.presenters {
-            let layer = presenter.renderer.layer();
-            let Some(surface) = surfaces.iter().find(|s| s.connection == *connection) else {
+        for (connection, layer) in streams.layers() {
+            let Some(surface) = surfaces.iter().find(|s| s.connection == connection) else {
                 layer.removeFromSuperlayer();
                 continue;
             };

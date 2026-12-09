@@ -1,4 +1,8 @@
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    path::PathBuf,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 #[derive(Clone, Copy, Debug)]
 pub enum VideoControl {
@@ -35,4 +39,38 @@ pub struct VideoSink {
 pub enum VideoSource {
     Memory(Box<dyn AsRef<[u8]> + Send>),
     File(PathBuf),
+}
+
+/// Media time that runs from a wall-clock start while playing.
+#[derive(Default)]
+pub struct PlaybackClock {
+    started: Option<Instant>,
+    offset: Duration,
+}
+
+impl PlaybackClock {
+    pub fn playing(&self) -> bool {
+        self.started.is_some()
+    }
+
+    pub fn now(&self) -> Duration {
+        self.offset
+            + self
+                .started
+                .map_or(Duration::ZERO, |started| started.elapsed())
+    }
+
+    pub fn play(&mut self) {
+        self.started.get_or_insert_with(Instant::now);
+    }
+
+    pub fn pause(&mut self) {
+        self.offset = self.now();
+        self.started = None;
+    }
+
+    pub fn set(&mut self, position: Duration) {
+        self.offset = position;
+        self.started = self.started.map(|_| Instant::now());
+    }
 }

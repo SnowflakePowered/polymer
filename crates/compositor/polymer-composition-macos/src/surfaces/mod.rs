@@ -1,8 +1,13 @@
 mod presenter;
 
+use crate::video::VideoSurface;
+
 use objc2::{rc::Retained, runtime::ProtocolObject};
 use objc2_metal::MTLDevice;
-use polymer_composition::{ShaderContent, ShaderControl, SurfaceGroupLayout};
+use objc2_quartz_core::CALayer;
+use polymer_composition::{
+    ShaderContent, ShaderControl, SurfaceGroupLayout, VideoControl, VideoSink, VideoSource,
+};
 use polymer_protocol::FrameReady;
 use polymer_renderer::{ReceivedSurface, Renderer};
 use polymer_runtime::{RgbaScreenshot, SurfaceOffer};
@@ -14,7 +19,8 @@ use std::{
 };
 
 pub(crate) struct Surfaces {
-    pub presenters: HashMap<u64, Presenter>,
+    presenters: HashMap<u64, Presenter>,
+    videos: HashMap<u64, VideoSurface>,
     owners: HashMap<u64, u64>,
     pub device: Retained<ProtocolObject<dyn MTLDevice>>,
     wake: Arc<dyn Fn() + Send + Sync>,
@@ -29,6 +35,7 @@ impl Surfaces {
             device,
             wake,
             presenters: HashMap::new(),
+            videos: HashMap::new(),
             owners: HashMap::new(),
             contents: mpsc::channel(),
         }
@@ -61,6 +68,33 @@ impl Surfaces {
     pub fn clear(&mut self) {
         self.owners.clear();
         self.presenters.clear();
+    }
+    pub fn layers(&self) -> impl Iterator<Item = (u64, &CALayer)> {
+        let presenters = self
+            .presenters
+            .iter()
+            .map(|(&id, presenter)| (id, &**presenter.renderer.layer()));
+        let videos = self.videos.iter().map(|(&id, video)| (id, &*video.layer));
+        presenters.chain(videos)
+    }
+    pub fn open_video(
+        &mut self,
+        id: u64,
+        source: VideoSource,
+        sink: VideoSink,
+    ) -> Result<(), Box<dyn Error>> {
+        self.videos.remove(&id);
+        let video = VideoSurface::spawn(id, source, sink, self.wake.clone())?;
+        self.videos.insert(id, video);
+        Ok(())
+    }
+    pub fn control_video(&self, id: u64, control: VideoControl) {
+        if let Some(video) = self.videos.get(&id) {
+            video.control(control);
+        }
+    }
+    pub fn close_video(&mut self, id: u64) {
+        self.videos.remove(&id);
     }
     pub fn remove(&mut self, connection: u64) {
         let Some(id) = self.owners.remove(&connection) else {
@@ -106,6 +140,7 @@ impl Surfaces {
     }
     pub fn pending(&self) -> bool {
         self.presenters.values().any(Presenter::pending)
+            || self.videos.values().any(VideoSurface::pending)
     }
     pub fn arrange(&mut self, id: u64, layout: SurfaceGroupLayout) {
         if let Some(presenter) = self.presenters.get_mut(&id) {
@@ -131,6 +166,9 @@ impl Surfaces {
             presented |= presenter
                 .present(radius, scale)
                 .map_err(|error| error.to_string())?;
+        }
+        for video in self.videos.values_mut() {
+            presented |= video.present();
         }
         Ok(presented.then_some(true))
     }

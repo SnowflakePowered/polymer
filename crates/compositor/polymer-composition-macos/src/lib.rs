@@ -4,6 +4,7 @@ mod overlay;
 mod raster;
 mod surfaces;
 mod tree;
+mod video;
 use objc2_quartz_core::CATransaction;
 use overlay::EguiOverlay;
 use polymer_composition::overlay::{OverlayPrompt, OverlayStyle};
@@ -363,14 +364,20 @@ impl Compositor for MacosCompositor {
     }
     fn open_video(
         &mut self,
-        _id: u64,
-        _source: VideoSource,
-        _sink: VideoSink,
+        id: u64,
+        source: VideoSource,
+        sink: VideoSink,
     ) -> Result<(), Box<dyn Error>> {
-        Err("video playback is not supported on macOS yet".into())
+        self.reconciled = None;
+        self.surfaces.open_video(id, source, sink)
     }
-    fn control_video(&mut self, _id: u64, _control: VideoControl) {}
-    fn close_video(&mut self, _id: u64) {}
+    fn control_video(&mut self, id: u64, control: VideoControl) {
+        self.surfaces.control_video(id, control);
+    }
+    fn close_video(&mut self, id: u64) {
+        self.reconciled = None;
+        self.surfaces.close_video(id);
+    }
     fn control_shader(&mut self, target: u64, control: ShaderControl) -> bool {
         self.surfaces.control_shader(target, control)
     }
