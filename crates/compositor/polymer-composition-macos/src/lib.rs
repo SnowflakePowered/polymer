@@ -8,7 +8,8 @@ use objc2_quartz_core::CATransaction;
 use overlay::EguiOverlay;
 use polymer_composition::overlay::{OverlayPrompt, OverlayStyle};
 use polymer_composition::*;
-use polymer_renderer::{ReceivedSurface, Renderer};
+use polymer_renderer::ReceivedSurface;
+pub use polymer_renderer_metal::ShaderStage;
 use polymer_runtime::{RgbaScreenshot, SurfaceFrameReceiver, SurfaceOffer};
 use raster::{RasterLayer, Rasterizer};
 use std::{
@@ -321,7 +322,9 @@ impl Compositor for MacosCompositor {
         self.reconciled = None;
         self.surfaces.import(offer, quarter_turns).map(|()| None)
     }
-    fn arrange_surface_group(&mut self, _group: u64, _layout: SurfaceGroupLayout) {}
+    fn arrange_surface_group(&mut self, group: u64, layout: SurfaceGroupLayout) {
+        self.surfaces.arrange(group, layout);
+    }
     fn accepts_detached_frames(&self) -> bool {
         false
     }
@@ -337,24 +340,16 @@ impl Compositor for MacosCompositor {
         self.surfaces.remove(connection);
     }
     fn set_latest(&mut self, connection: u64, frame: polymer_protocol::FrameReady) {
-        if let Some(s) = self.surfaces.streams.get_mut(&connection) {
-            s.renderer.set_latest(connection, frame);
-        }
+        self.surfaces.set_latest(connection, frame);
     }
     fn received_surfaces(&self, connection: u64) -> Vec<ReceivedSurface> {
-        self.surfaces
-            .streams
-            .get(&connection)
-            .map_or_else(Vec::new, |s| s.renderer.received_surfaces())
+        self.surfaces.received(connection)
     }
     fn try_surface_event(&mut self) -> Option<SurfaceFrameEvent> {
         None
     }
     fn has_pending_frame(&self) -> bool {
-        self.surfaces
-            .streams
-            .values()
-            .any(|s| s.renderer.has_pending_frame())
+        self.surfaces.pending()
     }
     fn present_surfaces(
         &mut self,
@@ -364,12 +359,7 @@ impl Compositor for MacosCompositor {
         self.surfaces.present(corners, self.window.scale_factor())
     }
     fn snapshot(&mut self, connection: u64) -> Result<Option<RgbaScreenshot>, String> {
-        self.surfaces
-            .streams
-            .get(&connection)
-            .map_or(Ok(None), |s| {
-                s.renderer.snapshot(connection).map_err(|e| e.to_string())
-            })
+        self.surfaces.snapshot(connection)
     }
     fn open_video(
         &mut self,
@@ -381,10 +371,10 @@ impl Compositor for MacosCompositor {
     }
     fn control_video(&mut self, _id: u64, _control: VideoControl) {}
     fn close_video(&mut self, _id: u64) {}
-    fn control_shader(&mut self, _target: u64, _control: ShaderControl) -> bool {
-        false
+    fn control_shader(&mut self, target: u64, control: ShaderControl) -> bool {
+        self.surfaces.control_shader(target, control)
     }
     fn try_shader_content(&mut self) -> Option<ShaderContent> {
-        None
+        self.surfaces.try_shader_content()
     }
 }

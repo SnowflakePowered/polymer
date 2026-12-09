@@ -1,4 +1,5 @@
 mod pass;
+mod shader;
 mod snapshot;
 mod submission;
 use objc2::{MainThreadMarker, rc::Retained, runtime::ProtocolObject};
@@ -14,6 +15,7 @@ use polymer_renderer::renderer::{
     frame_ownership::{Retention, SurfaceFrames},
 };
 use raw_window_handle::RawWindowHandle;
+pub use shader::ShaderStage;
 use std::{collections::BTreeMap, error::Error, sync::Arc};
 use submission::Submissions;
 
@@ -37,6 +39,7 @@ pub struct MetalCompositor {
     surfaces: BTreeMap<u64, Surface>,
     extent: Extent,
     submissions: Arc<Submissions>,
+    shader: Option<ShaderStage>,
 }
 impl MetalCompositor {
     pub fn new(window: &impl RenderWindow) -> Result<Self, Box<dyn Error>> {
@@ -82,6 +85,7 @@ impl MetalCompositor {
             surfaces: BTreeMap::new(),
             extent,
             submissions: Arc::new(Submissions::default()),
+            shader: None,
         };
         value.resize_layer(extent);
         Ok(value)
@@ -128,6 +132,7 @@ impl MetalCompositor {
         if !self.submissions.can_submit()? {
             return Ok(false);
         }
+        let carried = self.has_pending_frame();
         // Presentation may stop while the window is occluded. Continue consuming
         // guest frames on the same queue so old leases can still be released.
         let drawable =
@@ -141,7 +146,7 @@ impl MetalCompositor {
             .commandBuffer()
             .ok_or("Metal command buffer unavailable")?;
         if let Some(drawable) = &drawable {
-            self.paint_drawable(plan, &commands, drawable, paint)?;
+            self.paint_drawable(plan, &commands, drawable, paint, carried)?;
         }
         let frames = self
             .surfaces
@@ -180,19 +185,42 @@ impl MetalCompositor {
         Ok(true)
     }
     fn paint_drawable(
-        &self,
+        &mut self,
         plan: &CompositingPlan,
         commands: &ProtocolObject<dyn MTLCommandBuffer>,
         drawable: &ProtocolObject<dyn objc2_quartz_core::CAMetalDrawable>,
+        paint: impl FnOnce(&mut MetalRenderPass<'_>) -> Result<(), Box<dyn Error>>,
+        carried: bool,
+    ) -> Result<(), Box<dyn Error>> {
+        let target = drawable.texture();
+        match self.draw_shaded(plan, commands, carried)? {
+            Some((output, viewport)) => self.encode_into(
+                &target,
+                &CompositingPlan::new(plan.clear_color(), Vec::new()),
+                plan.clear_color(),
+                commands,
+                |pass| {
+                    Self::draw_output(pass, &output, viewport)?;
+                    paint(pass)
+                },
+            ),
+            None => self.encode_into(&target, plan, plan.clear_color(), commands, paint),
+        }
+    }
+    fn encode_into(
+        &self,
+        target: &ProtocolObject<dyn MTLTexture>,
+        plan: &CompositingPlan,
+        clear: [f32; 4],
+        commands: &ProtocolObject<dyn MTLCommandBuffer>,
         paint: impl FnOnce(&mut MetalRenderPass<'_>) -> Result<(), Box<dyn Error>>,
     ) -> Result<(), Box<dyn Error>> {
         let description = MTLRenderPassDescriptor::new();
         // Attachment zero is within Metal's fixed color attachment array.
         let color = unsafe { description.colorAttachments().objectAtIndexedSubscript(0) };
-        color.setTexture(Some(&drawable.texture()));
+        color.setTexture(Some(target));
         color.setLoadAction(MTLLoadAction::Clear);
         color.setStoreAction(MTLStoreAction::Store);
-        let clear = plan.clear_color();
         color.setClearColor(MTLClearColor {
             red: clear[0] as f64,
             green: clear[1] as f64,
@@ -203,10 +231,11 @@ impl MetalCompositor {
             .renderCommandEncoderWithDescriptor(&description)
             .ok_or("Metal render encoder unavailable")?;
         encoder.setRenderPipelineState(&self.pipeline);
+        let extent = [target.width() as u32, target.height() as u32];
         let mut pass = MetalRenderPass {
             device: &self.device,
             encoder: &encoder,
-            extent: [self.extent.width, self.extent.height],
+            extent,
         };
         for placement in plan.placements() {
             let Some(surface) = self.surfaces.get(&placement.connection) else {
@@ -233,8 +262,8 @@ impl MetalCompositor {
                 MTLScissorRect {
                     x: 0,
                     y: 0,
-                    width: self.extent.width as usize,
-                    height: self.extent.height as usize,
+                    width: extent[0] as usize,
+                    height: extent[1] as usize,
                 },
             )?;
         }

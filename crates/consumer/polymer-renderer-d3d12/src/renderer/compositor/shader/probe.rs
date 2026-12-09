@@ -1,13 +1,7 @@
 use super::*;
+use polymer_renderer::renderer::shader::ShaderProbe;
 use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
 use windows::Win32::System::Threading::CreateEventW;
-
-const PROBE_INPUT: (u32, u32) = (640, 480);
-const PROBE_OUTPUT: (u32, u32) = (1920, 1080);
-const PROBE_INSET: f32 = 0.1;
-const PROBE_FRAMES: usize = 4;
-const PROBE_FIRST_FRAME: usize = 1 << 20;
-const STRETCHED_WIDTH: f32 = 0.7;
 
 /// Runs a filter chain over a black input, with or without a white inset
 /// rectangle, to find where the chain draws its input.
@@ -44,15 +38,16 @@ impl ShaderStage {
                     ..Default::default()
                 })
                 .map_err(|error| error.to_string())?;
-            let bounds = Probe::new(&device, &queue, &mut chain, PROBE_INPUT, PROBE_OUTPUT)
-                .and_then(|mut probe| probe.bounds())
-                .map_err(|error| error.to_string())?;
-            Ok(match bounds {
-                Some([left, _, right, _]) if right - left < STRETCHED_WIDTH => {
-                    ShaderViewport::Element
-                }
-                _ => ShaderViewport::Content,
-            })
+            let bounds = Probe::new(
+                &device,
+                &queue,
+                &mut chain,
+                ShaderProbe::INPUT,
+                ShaderProbe::OUTPUT,
+            )
+            .and_then(|mut probe| probe.bounds())
+            .map_err(|error| error.to_string())?;
+            Ok(ShaderProbe::viewport(bounds))
         }
     }
 }
@@ -86,18 +81,8 @@ impl D3d12Compositor {
         );
         let bounds =
             unsafe { Probe::new(&device, &queue, &mut stage.chain, canvas, output)?.bounds()? };
-        stage.fresh = true;
-        let grow = 0.5 / (1.0 - 2.0 * PROBE_INSET);
-        Ok(bounds.map(|[left, top, right, bottom]| {
-            let (x, y) = ((left + right) * 0.5, (top + bottom) * 0.5);
-            let (width, height) = ((right - left) * grow, (bottom - top) * grow);
-            [
-                (x - width) * output.0 as f32,
-                (y - height) * output.1 as f32,
-                (x + width) * output.0 as f32,
-                (y + height) * output.1 as f32,
-            ]
-        }))
+        stage.clock.clear_history();
+        Ok(ShaderProbe::content(bounds, output))
     }
 }
 
@@ -159,36 +144,7 @@ impl<'a> Probe<'a> {
     unsafe fn bounds(&mut self) -> Result<Option<[f32; 4]>, Box<dyn Error>> {
         let dark = unsafe { self.render(false)? };
         let lit = unsafe { self.render(true)? };
-        let (width, height) = (self.output.1.0 as usize, self.output.1.1 as usize);
-        let response = |index: usize| {
-            (0..3)
-                .map(|channel| {
-                    u16::from(lit[index * 4 + channel].saturating_sub(dark[index * 4 + channel]))
-                })
-                .max()
-                .unwrap_or_default()
-        };
-        let strongest = (0..width * height).map(response).max().unwrap_or_default();
-        if strongest < 16 {
-            return Ok(None);
-        }
-        let (mut left, mut top, mut right, mut bottom) = (width, height, 0, 0);
-        for y in 0..height {
-            for x in 0..width {
-                if response(y * width + x) * 10 >= strongest * 9 {
-                    left = left.min(x);
-                    top = top.min(y);
-                    right = right.max(x + 1);
-                    bottom = bottom.max(y + 1);
-                }
-            }
-        }
-        Ok(Some([
-            left as f32 / width as f32,
-            top as f32 / height as f32,
-            right as f32 / width as f32,
-            bottom as f32 / height as f32,
-        ]))
+        Ok(ShaderProbe::bounds(&dark, &lit, self.output.1))
     }
 
     /// Renders the chain over the probe input and reads the final frame back
@@ -198,14 +154,15 @@ impl<'a> Probe<'a> {
         let output_rtv = cpu_handle(&self.rtv_heap, self.rtv_stride, 1);
         let (input, output) = (self.input.1, self.output.1);
         let size = Size::new(output.0, output.1);
+        let [left, top, right, bottom] = ShaderProbe::inset(input);
         let inset = RECT {
-            left: (input.0 as f32 * PROBE_INSET) as i32,
-            top: (input.1 as f32 * PROBE_INSET) as i32,
-            right: (input.0 as f32 * (1.0 - PROBE_INSET)) as i32,
-            bottom: (input.1 as f32 * (1.0 - PROBE_INSET)) as i32,
+            left: left as i32,
+            top: top as i32,
+            right: right as i32,
+            bottom: bottom as i32,
         };
         let readback = unsafe { Readback::new(self.device, &self.output.0)? };
-        for frame in 0..PROBE_FRAMES {
+        for frame in 0..ShaderProbe::FRAMES {
             unsafe {
                 self.allocator.Reset()?;
                 self.list.Reset(&self.allocator, None)?;
@@ -242,13 +199,13 @@ impl<'a> Probe<'a> {
                         output: D3D12OutputView::new_from_raw(output_rtv, size, SWAPCHAIN_FORMAT),
                         size,
                     },
-                    PROBE_FIRST_FRAME + frame,
+                    ShaderProbe::FIRST_FRAME + frame,
                     Some(&FrameOptions {
                         clear_history: frame == 0,
                         ..Default::default()
                     }),
                 )?;
-                if frame + 1 == PROBE_FRAMES {
+                if frame + 1 == ShaderProbe::FRAMES {
                     readback.record(
                         &self.list,
                         &self.output.0,
