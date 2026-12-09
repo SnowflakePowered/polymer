@@ -318,10 +318,10 @@ impl Compositor for MacosCompositor {
         &mut self,
         offer: &SurfaceOffer,
         quarter_turns: u8,
-        _group: Option<u64>,
+        group: Option<u64>,
     ) -> Result<Option<u64>, Box<dyn Error>> {
         self.reconciled = None;
-        self.surfaces.import(offer, quarter_turns).map(|()| None)
+        self.surfaces.import(offer, quarter_turns, group)
     }
     fn arrange_surface_group(&mut self, group: u64, layout: SurfaceGroupLayout) {
         self.surfaces.arrange(group, layout);
