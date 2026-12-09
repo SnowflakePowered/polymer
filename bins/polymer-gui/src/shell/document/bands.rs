@@ -29,7 +29,7 @@ use kurbo::{Affine, BezPath, Rect, Shape, Stroke, Vec2};
 use peniko::{BlendMode, Color, Fill, FontData, ImageBrush, ImageQuality, StyleRef};
 use std::{collections::HashMap, sync::Arc};
 
-use super::image_levels::ImageLevels;
+use super::{color_filter::ColorFilter, image_levels::ImageLevels};
 use style::{
     properties::generated::longhands::object_fit::computed_value::T as ObjectFit,
     values::computed::position::Position,
@@ -46,6 +46,8 @@ const ISOLATED_GROUP: u64 = 1 << 63;
 /// Compositing group ids for layers whose backdrop blur is applied by the
 /// native compositor, disjoint from isolated and tracked-surface ids.
 const BACKDROP_GROUP: u64 = 1 << 62;
+
+const FILTER_GROUP: u64 = 1 << 61;
 
 /// Computed CSS properties the GPU compositor needs for a game view.
 #[derive(Debug, Clone, PartialEq)]
@@ -106,6 +108,7 @@ pub struct CompositingGroup {
     pub opacity: f32,
     pub shadow: Option<CompositionShadowStyle>,
     pub backdrop_blur: Option<f32>,
+    pub color_matrix: Option<[f32; 20]>,
 }
 
 pub struct CompositingOutput {
@@ -155,6 +158,8 @@ pub struct BandedScene<'a, S> {
     /// Guest frames are not part of any chrome scene, so only the native
     /// compositor can sample them beneath a `backdrop-filter`.
     backdrop_blurs: HashMap<u64, f32>,
+    next_filter_group: u64,
+    color_filters: HashMap<u64, ColorFilter>,
 }
 
 impl<'a, S: PaintScene + Default> BandedScene<'a, S> {
@@ -179,6 +184,8 @@ impl<'a, S: PaintScene + Default> BandedScene<'a, S> {
             next_isolated_group: 0,
             next_backdrop_group: 0,
             backdrop_blurs: HashMap::new(),
+            next_filter_group: 0,
+            color_filters: HashMap::new(),
         }
     }
 
@@ -308,6 +315,10 @@ impl BandedScene<'_, anyrender::Scene> {
                                 opacity: 1.0,
                                 shadow: None,
                                 backdrop_blur: self.backdrop_blurs.get(&group_id).copied(),
+                                color_matrix: self
+                                    .color_filters
+                                    .get(&group_id)
+                                    .map(|filter| filter.0),
                             });
                             source_groups.push(Some(group_id));
                         } else {
@@ -426,8 +437,10 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
         self.next_layer_id = 1;
         self.next_isolated_group = 0;
         self.next_backdrop_group = 0;
+        self.next_filter_group = 0;
         self.promoted_layers.clear();
         self.backdrop_blurs.clear();
+        self.color_filters.clear();
         for metadata in &mut self.command_meta {
             metadata.clear();
         }
@@ -464,6 +477,18 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
             None
         } else {
             backdrop_filter
+        };
+        let filter = match filter.as_deref().and_then(ColorFilter::from_filter) {
+            Some(color) => {
+                let group = *self
+                    .promoted_layers
+                    .entry(id)
+                    .or_insert(FILTER_GROUP | self.next_filter_group);
+                self.next_filter_group += 1;
+                self.color_filters.insert(group, color);
+                None
+            }
+            None => filter,
         };
         self.band().push_layer(
             fill,
@@ -612,9 +637,13 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
             });
             if let (Some(layer), Some(group)) = (self.stack.last(), group)
                 && let Some(previous) = self.promoted_layers.insert(layer.id, group)
-                && let Some(blur) = self.backdrop_blurs.remove(&previous)
             {
-                self.backdrop_blurs.insert(group, blur);
+                if let Some(blur) = self.backdrop_blurs.remove(&previous) {
+                    self.backdrop_blurs.insert(group, blur);
+                }
+                if let Some(color) = self.color_filters.remove(&previous) {
+                    self.color_filters.insert(group, color);
+                }
             }
             self.advance_band();
             return;

@@ -10,6 +10,7 @@
 //! around them.
 
 mod bands;
+mod color_filter;
 mod events;
 mod hit_test;
 mod image;
@@ -693,6 +694,7 @@ impl ShellDocument {
                     .backdrop_blur
                     .filter(|_| group_first_z.contains_key(&group.id))
                     .map(|blur| blur * self.scale_factor),
+                color_matrix: group.color_matrix,
             })
             .collect();
         Some(ShellFrame {
