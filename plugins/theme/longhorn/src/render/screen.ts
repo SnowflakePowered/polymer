@@ -5,6 +5,7 @@ import { ImageComponent } from "./image";
 import { CarouselComponent, ImageGridComponent, TextListComponent } from "./lists";
 import { HelpComponent } from "./help";
 import { DateTimeComponent, NinePatchComponent, RatingComponent, RectangleComponent, StackPanelComponent, VideoComponent } from "./shapes";
+import { BatteryIconComponent, BatteryIndicatorComponent, BatteryTextComponent, NetworkIconComponent } from "./status";
 import { TextComponent } from "./text";
 
 type ComponentClass = new (screen: Screen, type: string, name: string) => Component;
@@ -14,23 +15,42 @@ const classes: Readonly<Record<string, ComponentClass>> = {
   gamecarousel: CarouselComponent, rectangle: RectangleComponent, ninepatch: NinePatchComponent,
   rating: RatingComponent, datetime: DateTimeComponent, video: VideoComponent, clock: TextComponent,
   imagegrid: ImageGridComponent, helpsystem: HelpComponent, stackpanel: StackPanelComponent, webimage: ImageComponent,
+  networkIcon: NetworkIconComponent, batteryIcon: BatteryIconComponent, batteryText: BatteryTextComponent,
+  batteryIndicator: BatteryIndicatorComponent,
 };
 
 export class ThemeScreen implements Screen {
-  readonly width: number;
-  readonly height: number;
+  width = 0;
+  height = 0;
   private fonts = new Map<string, string>();
+  private faces = document.createElement("style");
+  private faceCount = 0;
   private sounds = new Map<string, HTMLAudioElement>();
   private speakers: HTMLElement;
   private level = 1;
 
   constructor(readonly root: HTMLElement) {
-    this.width = window.innerWidth || 1920;
-    this.height = window.innerHeight || 1080;
-    root.style.cssText = `position:absolute;left:0;top:0;width:${this.width}px;height:${this.height}px;overflow:hidden;background:#000`;
+    this.resize();
     this.speakers = document.createElement("div");
     this.speakers.hidden = true;
     document.body.appendChild(this.speakers);
+    document.head.appendChild(this.faces);
+  }
+
+  clear(...keep: Node[]) {
+    this.root.replaceChildren(...keep);
+    this.speakers.replaceChildren();
+    this.sounds.clear();
+    this.faces.textContent = "";
+    this.fonts.clear();
+  }
+
+  resize() {
+    const width = window.innerWidth || 1920, height = window.innerHeight || 1080;
+    if (width === this.width && height === this.height) return false;
+    [this.width, this.height] = [width, height];
+    this.root.style.cssText = `position:absolute;left:0;top:0;width:${width}px;height:${height}px;overflow:hidden;background:#000`;
+    return true;
   }
 
   get volume() {
@@ -66,11 +86,9 @@ export class ThemeScreen implements Screen {
   font(path: string) {
     let family = this.fonts.get(path);
     if (family) return family;
-    family = `es-font-${this.fonts.size}`;
+    family = `es-font-${this.faceCount++}`;
     this.fonts.set(path, family);
-    const style = document.createElement("style");
-    style.textContent = `@font-face { font-family: "${family}"; src: url("${ThemeFiles.url(path)}"); }`;
-    document.head.appendChild(style);
+    this.faces.textContent += `@font-face { font-family: "${family}"; src: url("${ThemeFiles.url(path)}"); }\n`;
     return family;
   }
 }

@@ -1,6 +1,7 @@
 import { Expression } from "../theme/expression";
 import type { PropertyType } from "../theme/properties";
 import { Color } from "../theme/color";
+import { DeviceStatus } from "../data/status";
 import { ThemeFiles } from "../theme/files";
 import type { PropertyValue } from "../theme/model";
 
@@ -19,7 +20,7 @@ export class GlobalBinding implements Bindable {
   get(name: string): Bound {
     const values: Record<string, Bound> = {
       help: true, clock: false, architecture: "x86_64", cheevos: false, cheevosUser: "", netplay: "false",
-      network: true, battery: false, screenWidth: this.screen.width, width: this.screen.width,
+      network: !!DeviceStatus.shared.network?.connected, battery: DeviceStatus.shared.battery !== null, screenWidth: this.screen.width, width: this.screen.width,
       screenHeight: this.screen.height, height: this.screen.height, vertical: this.screen.height > this.screen.width,
     };
     return values[name] ?? null;

@@ -24,7 +24,7 @@ export abstract class View {
     return zIndexDefaults[name] ?? (name.startsWith("md_") ? 40 : 10);
   }
 
-  protected build(view: ThemeView, include: (name: string, element: ThemeElement) => boolean) {
+  protected build(view: ThemeView, include: (name: string, element: ThemeElement) => boolean, overlay?: ThemeView) {
     this.components.forEach(component => { component.stop(false); component.node.remove(); });
     this.components.clear();
     this.root.clear();
@@ -33,6 +33,17 @@ export abstract class View {
       const component = this.screen.create(name, element);
       component.defaultZIndex = View.zIndex(name, element);
       this.components.set(name, component);
+      this.root.add(component);
+    }
+    const indicator = new ThemeElement();
+    indicator.type = "batteryIndicator";
+    const screen = new Map(overlay?.elements);
+    if (!screen.get("batteryIndicator")) screen.set("batteryIndicator", indicator);
+    for (const [name, element] of screen) {
+      if (!element.extra && element.type !== "batteryIndicator") continue;
+      const component = this.screen.create(name, element);
+      component.defaultZIndex = 1e6;
+      this.components.set(`screen:${name}`, component);
       this.root.add(component);
     }
     let help = this.components.get("help");

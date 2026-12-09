@@ -45,6 +45,7 @@ export class Shell {
   private presets: Promise<ShaderPresetEntry[]> | null = null;
   style!: MenuStyle;
   private notice = document.createElement("div");
+  private resizing = 0;
 
   constructor(private host: HTMLElement) {
     this.screen = new ThemeScreen(host);
@@ -56,6 +57,10 @@ export class Shell {
       if (event.key === "F1" && !event.repeat) this.router.dispatch({ type: "pause", origin: "keyboard", sourceId: null, event });
     });
     this.textInput.addEventListener("change", () => this.textRequested());
+    window.addEventListener("resize", () => {
+      clearTimeout(this.resizing);
+      this.resizing = setTimeout(() => { if (this.settings && this.screen.resize()) this.reload(); }, 150);
+    });
     window.Polymer.library.addEventListener("metadatachange", event => void this.metadataChanged((event as CustomEvent<{ rootBinaryId: string; keys: readonly string[] }>).detail));
   }
 
@@ -106,6 +111,7 @@ export class Shell {
   private replace(view: View | EsdeView | null) {
     this.view?.dispose();
     this.view = view;
+    if (this.overlay) this.screen.root.appendChild(this.overlay.node);
     this.syncVideos();
   }
 
@@ -242,6 +248,9 @@ export class Shell {
 
   private async useTheme(theme: InstalledTheme) {
     await ThemeFiles.load(theme);
+    this.overlay?.close();
+    this.replace(null);
+    this.screen.clear(this.notice);
     this.change(() => { this.preferences.theme = theme.id; this.preferences.subsets = {}; this.preferences.view = ""; });
   }
 
@@ -294,7 +303,12 @@ export class Shell {
   private change(update: () => void) {
     update();
     void this.preferences.save();
-    Object.assign(this.settings, { root: ThemeFiles.root, subsets: this.preferences.subsets, region: this.preferences.region, esde: this.preferences.selection(ThemeFiles.current?.id ?? "") });
+    this.reload();
+  }
+
+  private reload() {
+    const screen = { width: this.screen.width, height: this.screen.height };
+    Object.assign(this.settings, { root: ThemeFiles.root, subsets: this.preferences.subsets, region: this.preferences.region, screen, esde: this.preferences.selection(ThemeFiles.current?.id ?? "") });
     this.systems.forEach(system => system.reset());
     this.style = this.menuStyle();
     if (this.system && (this.view instanceof GamelistView || this.view instanceof EsdeGamelistView)) this.showGames(this.system, this.view.cursor);
