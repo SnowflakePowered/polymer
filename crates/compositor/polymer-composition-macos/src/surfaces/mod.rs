@@ -40,30 +40,34 @@ impl Surfaces {
             contents: mpsc::channel(),
         }
     }
-    pub fn import(&mut self, offer: &SurfaceOffer, turns: u8) -> Result<(), Box<dyn Error>> {
+    /// Imports a stream into its group's presenter, or into one of its own.
+    pub fn import(
+        &mut self,
+        offer: &SurfaceOffer,
+        turns: u8,
+        group: Option<u64>,
+    ) -> Result<Option<u64>, Box<dyn Error>> {
         let connection = offer.connection_id();
+        let id = group.unwrap_or(connection);
         self.remove(connection);
-        if !self.presenters.contains_key(&connection) {
+        if !self.presenters.contains_key(&id) {
             let presenter = Presenter::new(
-                connection,
+                id,
                 self.device.clone(),
                 self.wake.clone(),
                 self.contents.0.clone(),
             )?;
-            self.presenters.insert(connection, presenter);
+            self.presenters.insert(id, presenter);
         }
-        let presenter = self
-            .presenters
-            .get_mut(&connection)
-            .expect("presenter was created");
+        let presenter = self.presenters.get_mut(&id).expect("presenter was created");
         if let Err(error) = presenter.import(offer, turns) {
             if presenter.remove(connection) {
-                self.presenters.remove(&connection);
+                self.presenters.remove(&id);
             }
             return Err(error);
         }
-        self.owners.insert(connection, connection);
-        Ok(())
+        self.owners.insert(connection, id);
+        Ok(group)
     }
     pub fn clear(&mut self) {
         self.owners.clear();
