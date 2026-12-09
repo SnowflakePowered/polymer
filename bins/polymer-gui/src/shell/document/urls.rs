@@ -38,6 +38,7 @@ impl ThemeFiles {
 pub(crate) struct ThemeLocation {
     pub root: Option<ThemeFiles>,
     pub assets: Option<(String, ThemeFiles)>,
+    pub storage: Option<PathBuf>,
 }
 
 enum ThemeRoot {
@@ -48,6 +49,7 @@ enum ThemeRoot {
 pub(crate) struct ShellUrls {
     theme_root: Option<ThemeRoot>,
     theme_assets: Option<(Vec<String>, ThemeFiles)>,
+    theme_storage: Option<PathBuf>,
     directories: Directories,
 }
 
@@ -73,8 +75,14 @@ impl ShellUrls {
         Self {
             theme_root,
             theme_assets,
+            theme_storage: theme.storage,
             directories,
         }
+    }
+
+    /// The directory the theme keeps its own files in, served as `theme-data:` URLs.
+    pub fn theme_storage(&self) -> Option<&std::path::Path> {
+        self.theme_storage.as_deref()
     }
 
     pub fn directories(&self) -> &Directories {
@@ -85,12 +93,13 @@ impl ShellUrls {
         match url.scheme() {
             "theme" => self.theme(url),
             "library" => self.library(url),
+            "theme-data" => self.theme_data(url),
             _ => Some(url.clone()),
         }
     }
 
     pub fn local_file(&self, url: &Url) -> Option<PathBuf> {
-        if !matches!(url.scheme(), "theme" | "library") {
+        if !matches!(url.scheme(), "theme" | "library" | "theme-data") {
             return None;
         }
         self.resolve(url)
@@ -152,6 +161,16 @@ impl ShellUrls {
             ThemeRoot::Remote(root) => root.join(path.trim_start_matches('/')).ok(),
             ThemeRoot::Files(_) => None,
         }
+    }
+
+    fn theme_data(&self, url: &Url) -> Option<Url> {
+        let (_, segments) = self.theme_segments(url)?;
+        Url::from_file_path(
+            self.theme_storage
+                .as_ref()?
+                .join(segments.iter().collect::<PathBuf>()),
+        )
+        .ok()
     }
 
     fn library(&self, url: &Url) -> Option<Url> {

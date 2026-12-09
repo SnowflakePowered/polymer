@@ -6,7 +6,7 @@
   const { defineEventHandler } = webEvents;
   const eventDispatch = globalThis.__polymerCreateEventDispatch(webEvents, ops);
   delete globalThis.__polymerCreateEventDispatch;
-  globalThis.__polymerInstallFileSystem(ops, globalThis.__polymerApi.registerFileSystemHandle);
+  const storage = globalThis.__polymerInstallFileSystem(ops, globalThis.__polymerApi.registerFileSystemHandle);
   delete globalThis.__polymerInstallFileSystem;
   const { MouseEvent, PointerEvent, WheelEvent, KeyboardEvent, FocusEvent, InputEvent, CompositionEvent, createPointerEvent, dispatch, dispatchNativeEvent } = eventDispatch;
   delete globalThis.__polymerRuntime;
@@ -1360,13 +1360,14 @@
     clearImageMipChains: { value: function clearImageMipChains() { ops.op_dom_clear_image_mip_chains(); }, enumerable: true },
   }));
   Object.defineProperty(globalThis, "navigator", { value: shellNavigator, configurable: false });
+    storage: { value: storage, enumerable: true },
   Object.defineProperty(globalThis, "CSS", { value: Object.freeze({
     escape(value) { return String(value).replace(/[^a-zA-Z0-9_-]/g, (character) => `\\${character}`); },
   }) });
   const nativeFetch = globalThis.fetch;
   globalThis.fetch = async function fetch(input, init) {
     const url = input instanceof Request ? input.url : String(input);
-    if (!/^(theme|library):/i.test(url)) return nativeFetch(input, init);
+    if (!/^(theme|library|theme-data):/i.test(url)) return nativeFetch(input, init);
     const resolved = ops.op_shell_resolve_asset(url);
     if (resolved === null) throw new TypeError(`Failed to fetch ${url}`);
     if (!resolved.startsWith("file:")) return nativeFetch(new Request(resolved, new Request(input, init)));

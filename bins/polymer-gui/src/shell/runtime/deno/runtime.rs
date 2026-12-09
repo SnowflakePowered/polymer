@@ -17,7 +17,8 @@ use super::dom::{
     op_dom_set_text, op_dom_take_layout, op_dom_template_content, op_dom_text, op_dom_text_content,
 };
 use super::filesystem::{
-    op_fs_child, op_fs_entries, op_fs_modified, op_fs_pick, op_fs_read, op_fs_remove, op_fs_write,
+    op_fs_child, op_fs_entries, op_fs_modified, op_fs_pick, op_fs_read, op_fs_remove,
+    op_fs_storage, op_fs_write,
 };
 use super::input::{EventResult, op_event_result};
 use super::media::{
@@ -100,6 +101,7 @@ deno_core::extension!(
         op_fs_read,
         op_fs_modified,
         op_fs_write,
+        op_fs_storage,
         op_fs_remove,
     ],
     esm_entry_point = "ext:polymer_shell_runtime/bootstrap.js",

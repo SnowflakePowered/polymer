@@ -24,13 +24,15 @@ pub(crate) struct SelectedTheme {
 }
 
 impl SelectedTheme {
-    pub(crate) fn new(plugin: Arc<dyn ThemePluginInstance>, debug: bool) -> Self {
+    storage: PathBuf,
+    pub(crate) fn new(plugin: Arc<dyn ThemePluginInstance>, debug: bool, storage: PathBuf) -> Self {
         Self {
             plugin,
             debug,
             server: None,
             url: None,
         }
+            storage,
     }
 
     pub(crate) fn titlebar(&self) -> bool {
@@ -164,6 +166,7 @@ impl SelectedTheme {
                     let directory = ThemeFiles::Archive(archive.clone(), assets.clone());
                     (format!("{assets}/"), directory)
                 }),
+                storage: Some(self.storage.clone()),
             },
         };
         ShellDocumentSource { theme, ..source }
@@ -171,6 +174,7 @@ impl SelectedTheme {
 
     pub(crate) async fn reload_document(&self) -> Result<ShellDocumentSource, Box<dyn Error>> {
         let url = self
+                storage: Some(self.storage.clone()),
             .url
             .as_ref()
             .ok_or("the theme document was never loaded")?;

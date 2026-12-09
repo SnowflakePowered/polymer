@@ -178,7 +178,8 @@ pub async fn parse() -> Result<ShellOptions, Box<dyn Error>> {
     };
     let saved_theme = saved_theme(local_storage.as_ref()).await;
     let theme = select_theme(&plugins, arguments.theme.as_deref(), saved_theme.as_deref())?;
-    let theme = crate::theme::SelectedTheme::new(theme, arguments.debug);
+    let storage = directories.theme_storage(theme.id());
+    let theme = crate::theme::SelectedTheme::new(theme, arguments.debug, storage);
     Ok(ShellOptions {
         debug: arguments.debug,
         theme,
