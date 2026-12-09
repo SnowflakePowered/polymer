@@ -166,7 +166,8 @@ impl VideoSession {
     ) -> Result<(FrameRing, CompositingPlan), Box<dyn Error>> {
         let (width, height) = (reader.video.width, reader.video.height);
         compositor.resize_to(Extent::new(width, height))?;
-        let (ring, stream) = FrameRing::new(compositor.d3d12_device(), &reader.video)?;
+        let (ring, stream) =
+            FrameRing::new(compositor.d3d12_device(), &reader.device, &reader.video)?;
         compositor.import_local_stream(id, stream)?;
         let rectangle = Rect::new(0, 0, width, height);
         let mut placement = SurfacePlacement::new(id, id, rectangle, 0.0);

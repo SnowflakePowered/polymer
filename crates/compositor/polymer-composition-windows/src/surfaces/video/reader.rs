@@ -2,8 +2,13 @@ use polymer_composition::VideoSource;
 use std::{ffi::c_void, mem::size_of, ptr, time::Duration};
 use windows::{
     Win32::{
-        Foundation::{E_FAIL, E_POINTER, HGLOBAL},
-        Graphics::Direct3D12::{D3D12_BOX, ID3D12Device, ID3D12Resource},
+        Foundation::{E_FAIL, E_POINTER, HGLOBAL, HMODULE},
+        Graphics::{
+            Direct3D::D3D_DRIVER_TYPE_UNKNOWN,
+            Direct3D11::*,
+            Direct3D12::ID3D12Device,
+            Dxgi::{CreateDXGIFactory1, IDXGIAdapter1, IDXGIFactory4},
+        },
         Media::MediaFoundation::*,
         System::Com::{STREAM_SEEK_SET, StructuredStorage::CreateStreamOnHGlobal},
     },
@@ -16,7 +21,7 @@ const AUDIO_STREAM: u32 = MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32;
 pub(super) struct VideoFormat {
     pub width: u32,
     pub height: u32,
-    pub crop: D3D12_BOX,
+    pub crop: D3D11_BOX,
 }
 
 impl VideoFormat {
@@ -50,7 +55,7 @@ impl VideoFormat {
         Ok(Self {
             width: right.saturating_sub(left).max(1),
             height: bottom.saturating_sub(top).max(1),
-            crop: D3D12_BOX {
+            crop: D3D11_BOX {
                 left,
                 top,
                 front: 0,
@@ -77,8 +82,8 @@ impl AudioFormat {
 
 pub(super) struct VideoFrame {
     _sample: IMFSample,
-    pub resource: ID3D12Resource,
-    pub sync: IMFD3D12SynchronizationObjectCommands,
+    pub texture: ID3D11Texture2D,
+    pub subresource: u32,
     pub time: Duration,
     pub end: Duration,
 }
@@ -86,6 +91,7 @@ pub(super) struct VideoFrame {
 pub(super) struct MediaReader {
     reader: IMFSourceReader,
     _manager: IMFDXGIDeviceManager,
+    pub device: ID3D11Device,
     pub video: VideoFormat,
     pub audio: Option<AudioFormat>,
     pub duration: Option<Duration>,
@@ -123,7 +129,8 @@ impl MediaReader {
             let mut manager = None;
             MFCreateDXGIDeviceManager(&mut token, &mut manager)?;
             let manager = manager.ok_or_else(|| windows::core::Error::from_hresult(E_POINTER))?;
-            manager.ResetDevice(device, token)?;
+            let device = Self::decoder(device)?;
+            manager.ResetDevice(&device, token)?;
             let byte_stream = Self::byte_stream(source)?;
 
             let mut attributes = None;
@@ -154,11 +161,37 @@ impl MediaReader {
             Ok(Self {
                 reader,
                 _manager: manager,
+                device,
                 video,
                 audio,
                 duration,
                 reformatted: false,
             })
+        }
+    }
+
+    unsafe fn decoder(device: &ID3D12Device) -> windows::core::Result<ID3D11Device> {
+        unsafe {
+            let factory: IDXGIFactory4 = CreateDXGIFactory1()?;
+            let adapter: IDXGIAdapter1 = factory.EnumAdapterByLuid(device.GetAdapterLuid())?;
+            let mut decoder = None;
+            D3D11CreateDevice(
+                &adapter,
+                D3D_DRIVER_TYPE_UNKNOWN,
+                HMODULE::default(),
+                D3D11_CREATE_DEVICE_VIDEO_SUPPORT | D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                None,
+                D3D11_SDK_VERSION,
+                Some(&mut decoder),
+                None,
+                None,
+            )?;
+            let decoder: ID3D11Device =
+                decoder.ok_or_else(|| windows::core::Error::from_hresult(E_POINTER))?;
+            let _ = decoder
+                .cast::<ID3D11Multithread>()?
+                .SetMultithreadProtected(true);
+            Ok(decoder)
         }
     }
 
@@ -221,21 +254,15 @@ impl MediaReader {
                 self.reformatted = true;
             }
             let buffer: IMFDXGIBuffer = sample.GetBufferByIndex(0)?.cast()?;
-            let mut resource: *mut c_void = ptr::null_mut();
-            buffer.GetResource(&ID3D12Resource::IID, &mut resource)?;
-            let resource = ID3D12Resource::from_raw(resource);
-            let mut sync: *mut c_void = ptr::null_mut();
-            buffer.GetUnknown(
-                &MF_D3D12_SYNCHRONIZATION_OBJECT,
-                &IMFD3D12SynchronizationObjectCommands::IID,
-                &mut sync,
-            )?;
-            let sync = IMFD3D12SynchronizationObjectCommands::from_raw(sync);
+            let mut texture: *mut c_void = ptr::null_mut();
+            buffer.GetResource(&ID3D11Texture2D::IID, &mut texture)?;
+            let texture = ID3D11Texture2D::from_raw(texture);
+            let subresource = buffer.GetSubresourceIndex()?;
             let duration = sample.GetSampleDuration().unwrap_or_default();
             Ok(Some(VideoFrame {
                 _sample: sample,
-                resource,
-                sync,
+                texture,
+                subresource,
                 time: Self::time(timestamp),
                 end: Self::time(timestamp + duration),
             }))
