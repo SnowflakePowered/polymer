@@ -7665,6 +7665,9 @@ dependencies = [
  "librashader-reflect",
  "librashader-runtime",
  "librashader-runtime-d3d12",
+ "librashader-runtime-mtl",
+ "objc2 0.6.5",
+ "objc2-metal 0.3.2",
  "windows 0.62.2",
 ]
 
@@ -7697,6 +7700,8 @@ dependencies = [
  "bitflags 2.13.1",
  "halfbrown",
  "num-traits",
+ "objc2 0.6.5",
+ "objc2-metal 0.3.2",
  "rustc-hash 2.1.3",
  "serde",
  "strumbra",
@@ -7814,6 +7819,27 @@ dependencies = [
  "thiserror 2.0.20",
  "widestring",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "librashader-runtime-mtl"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dbe09b170436f464fcdc77bdafb890e818a7af67745e640b25d522ddb3c29579"
+dependencies = [
+ "array-concat",
+ "bytemuck",
+ "librashader-common",
+ "librashader-pack",
+ "librashader-preprocess",
+ "librashader-presets",
+ "librashader-reflect",
+ "librashader-runtime",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+ "objc2-metal 0.3.2",
+ "rayon",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -11353,6 +11379,7 @@ version = "0.1.0"
 dependencies = [
  "block2 0.6.2",
  "egui",
+ "librashader",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",

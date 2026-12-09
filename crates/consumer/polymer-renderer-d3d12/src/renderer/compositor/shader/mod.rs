@@ -6,11 +6,11 @@ use librashader::runtime::d3d12::{
     D3D12InputImage, D3D12OutputView, FilterChain, FilterChainOptions, FrameOptions,
 };
 use librashader::runtime::{FilterChainParameters, Size, Viewport};
-use polymer_renderer::renderer::ShaderViewport;
+use polymer_renderer::renderer::{
+    ShaderViewport,
+    shader::{ShaderCanvas, ShaderClock},
+};
 
-const MAXIMUM_CANVAS: f32 = 4096.0;
-const SETTLE_FRAMES: u32 = 120;
-const IDLE_FRAME: Duration = Duration::from_millis(100);
 const CANVAS_TARGET: u32 = FRAME_COUNT as u32;
 const OUTPUT_TARGET: u32 = FRAME_COUNT as u32 + 1;
 pub(super) const SHADER_TARGETS: u32 = 2;
@@ -21,11 +21,7 @@ pub struct ShaderStage {
     chain: FilterChain,
     viewport: ShaderViewport,
     aspect_ratio: f32,
-    frame_count: usize,
-    fresh: bool,
-    settle: u32,
-    last_frame: Option<std::time::Instant>,
-    frame_delta: Duration,
+    clock: ShaderClock,
     canvas: Option<ShaderTarget>,
     output: Option<ShaderTarget>,
 }
@@ -59,11 +55,7 @@ impl ShaderStage {
             chain,
             viewport,
             aspect_ratio,
-            frame_count: 0,
-            fresh: true,
-            settle: 0,
-            last_frame: None,
-            frame_delta: Duration::ZERO,
+            clock: ShaderClock::default(),
             canvas: None,
             output: None,
         })
@@ -80,37 +72,23 @@ impl ShaderStage {
     /// Whether the chain still needs redraws to converge after its history
     /// was cleared, while no guest frames arrive to drive it.
     pub fn settling(&self) -> bool {
-        self.settle > 0
-            && self
-                .last_frame
-                .is_none_or(|last| last.elapsed() >= IDLE_FRAME)
+        self.clock.settling()
     }
 
-    /// Options for the next frame; presents carrying a guest frame advance
-    /// time, as do redraws while the chain settles.
-    fn advance(&mut self, carried: bool) -> FrameOptions {
-        let clear_history = std::mem::take(&mut self.fresh);
-        if clear_history {
-            self.settle = SETTLE_FRAMES;
-        }
-        if carried {
-            let now = std::time::Instant::now();
-            if let Some(last) = self.last_frame.replace(now) {
-                self.frame_delta = now - last;
-            }
-        }
-        if carried || self.settle > 0 {
-            self.frame_count += 1;
-        }
-        self.settle = self.settle.saturating_sub(1);
-        let seconds = self.frame_delta.as_secs_f32();
-        FrameOptions {
-            clear_history,
-            aspect_ratio: self.aspect_ratio,
-            frametime_delta: self.frame_delta.as_millis() as u32,
-            frames_per_second: if seconds > 0.0 { seconds.recip() } else { 1.0 },
-            ..Default::default()
-        }
+    /// The frame count and options for the next frame; presents carrying a
+    /// guest frame advance time, as do redraws while the chain settles.
+    fn advance(&mut self, carried: bool) -> (usize, FrameOptions) {
+        let frame = self.clock.advance(carried);
+        (
+            frame.count,
+            FrameOptions {
+                clear_history: frame.clear_history,
+                aspect_ratio: self.aspect_ratio,
+                frametime_delta: frame.frametime_delta,
+                frames_per_second: frame.frames_per_second,
+                ..Default::default()
+            },
+        )
     }
 
     fn target(
@@ -269,32 +247,15 @@ impl D3d12Compositor {
         plan: &CompositingPlan,
         carried: bool,
     ) -> Result<(), Box<dyn Error>> {
-        let Some(content) = plan
-            .placements()
-            .map(|placement| placement.content.destination)
-            .filter(|[left, top, right, bottom]| right > left && bottom > top)
-            .reduce(|[l0, t0, r0, b0], [l1, t1, r1, b1]| {
-                [l0.min(l1), t0.min(t1), r0.max(r1), b0.max(b1)]
-            })
+        let Some(ShaderCanvas {
+            plan: stitched,
+            canvas,
+            viewport,
+            output,
+        }) = ShaderCanvas::new(plan, self.native_scale(plan), self.extent, stage.viewport)
         else {
             return Ok(());
         };
-        let (width, height) = (content[2] - content[0], content[3] - content[1]);
-        let scale = self
-            .native_scale(plan)
-            .min(MAXIMUM_CANVAS / width.max(height));
-        let canvas = (
-            (width * scale).ceil().max(1.0) as u32,
-            (height * scale).ceil().max(1.0) as u32,
-        );
-        let viewport = match stage.viewport {
-            ShaderViewport::Content => content,
-            ShaderViewport::Element => [0.0, 0.0, self.extent.0 as f32, self.extent.1 as f32],
-        };
-        let output = (
-            (viewport[2] - viewport[0]).round().max(1.0) as u32,
-            (viewport[3] - viewport[1]).round().max(1.0) as u32,
-        );
         self.ensure_shader_targets(stage, canvas, output)?;
         let canvas_texture = stage
             .canvas
@@ -309,23 +270,6 @@ impl D3d12Compositor {
             .resource
             .clone();
 
-        let stitched = CompositingPlan::new(
-            plan.clear_color(),
-            plan.placements()
-                .map(|placement| {
-                    let mut placement = *placement;
-                    let [left, top, right, bottom] = placement.content.destination;
-                    placement.content.destination = [
-                        (left - content[0]) * scale,
-                        (top - content[1]) * scale,
-                        (right - content[0]) * scale,
-                        (bottom - content[1]) * scale,
-                    ];
-                    placement.corner_radius *= scale;
-                    placement
-                })
-                .collect(),
-        );
         unsafe {
             transition(
                 &self.command_list,
@@ -356,7 +300,7 @@ impl D3d12Compositor {
                 D3D12_RESOURCE_STATE_RENDER_TARGET,
             );
             let size = Size::new(output.0, output.1);
-            let options = stage.advance(carried);
+            let (frame_count, options) = stage.advance(carried);
             stage.chain.frame(
                 &self.command_list,
                 D3D12InputImage::from(canvas_texture.to_ref()),
@@ -371,7 +315,7 @@ impl D3d12Compositor {
                     ),
                     size,
                 },
-                stage.frame_count,
+                frame_count,
                 Some(&options),
             )?;
             transition(

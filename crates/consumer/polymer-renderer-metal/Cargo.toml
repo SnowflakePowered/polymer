@@ -20,6 +20,7 @@ parking_lot.workspace = true
 objc2-quartz-core = "0.3.2"
 objc2-app-kit.workspace = true
 objc2-foundation.workspace = true
+librashader = { workspace = true, features = ["runtime-metal", "presets", "preprocess"] }
 
 [lints]
 workspace = true
