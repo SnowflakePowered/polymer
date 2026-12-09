@@ -1,3 +1,4 @@
+use super::animated_images::AnimatedSources;
 use kurbo::Affine;
 use peniko::{Blob, ImageAlphaType, ImageData, WeakBlob};
 use std::{
@@ -72,10 +73,11 @@ pub(super) struct ImageLevels {
     bytes: usize,
     frame: u64,
     scale_factor: f64,
+    animated: Arc<AnimatedSources>,
 }
 
 impl ImageLevels {
-    pub(super) fn new(wake: impl Fn() + Send + 'static) -> Self {
+    pub(super) fn new(wake: impl Fn() + Send + 'static, animated: Arc<AnimatedSources>) -> Self {
         let (jobs, job_queue) = channel::<LevelJob>();
         let (results, finished) = channel();
         std::thread::Builder::new()
@@ -98,6 +100,7 @@ impl ImageLevels {
             bytes: 0,
             frame: 0,
             scale_factor: 1.0,
+            animated,
         }
     }
 
@@ -150,7 +153,7 @@ impl ImageLevels {
     ) -> Option<(ImageData, Affine)> {
         let [a, b, c, d, _, _] = transform.as_coeffs();
         let scale = a.hypot(b).max(c.hypot(d)) * self.scale_factor;
-        if !(scale > 0.0 && scale <= 0.5) {
+        if !(scale > 0.0 && scale <= 0.5) || self.animated.is_frame(image.data.id()) {
             return None;
         }
         let size_limit = image.width.max(image.height).ilog2();

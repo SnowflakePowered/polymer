@@ -9,14 +9,15 @@
 //! and splits the remaining chrome into bands, which the compositor stacks
 //! around them.
 
+mod animated_images;
 mod bands;
-mod color_filter;
 mod events;
 mod hit_test;
 mod image;
 mod image_levels;
 mod media;
 mod mutations;
+mod native_filter;
 mod providers;
 mod scrolling;
 mod shaders;
@@ -38,7 +39,9 @@ pub use events::{DomKeyboardEvent, DomMouseEvent, DomWheelEvent};
 use hit_test::{node_is_within_tracked_surface, pointer_hit};
 use image_levels::ImageLevels;
 pub(crate) use media::{MediaEvents, MediaPlayers, MediaSignal, MediaState};
-use polymer_composition::{RasterChunkId, ShellCompositionGroup, ShellRasterChunk};
+use polymer_composition::{
+    CompositionFilterStep, RasterChunkId, ShellCompositionGroup, ShellRasterChunk,
+};
 use providers::NativeShellProvider;
 pub(crate) use shaders::{LoadedPreset, PresetOptions, PresetParameter, ShaderPresets};
 use std::{
@@ -112,6 +115,8 @@ pub struct ShellDocument {
     bands: Vec<anyrender::Scene>,
     placements: Vec<GamePlacement>,
     images: ImageLevels,
+    animated_images: animated_images::AnimatedImages,
+    next_image_frame: Option<std::time::Instant>,
     image_loader: Arc<image::ImageLoader>,
     media: MediaPlayers,
     shaders: ShaderPresets,
@@ -217,12 +222,18 @@ impl ShellDocumentFactory {
             source.theme.clone(),
             self.directories.clone(),
         ));
+        let animated_shell = shell.clone();
+        let animated_sources = Arc::new(animated_images::AnimatedSources::new(move || {
+            animated_shell.wake()
+        }));
         let net: Arc<dyn NetProvider> = Arc::new(providers::ShellNetProvider::new(
             waker.clone(),
             urls.clone(),
+            animated_sources.clone(),
         ));
         let level_shell = shell.clone();
-        let images = ImageLevels::new(move || level_shell.wake());
+        let images = ImageLevels::new(move || level_shell.wake(), animated_sources.clone());
+        let animated_images = animated_images::AnimatedImages::new(animated_sources, &base_url);
         let media_shell = shell.clone();
         let shell_provider: Arc<dyn blitz_traits::shell::ShellProvider> =
             Arc::new(NativeShellProvider::new(self.event_proxy.clone(), shell));
@@ -259,6 +270,8 @@ impl ShellDocumentFactory {
             bands: vec![anyrender::Scene::new()],
             placements: Vec::new(),
             images,
+            animated_images,
+            next_image_frame: None,
             image_loader,
             media,
             shaders,
@@ -382,15 +395,28 @@ impl ShellDocument {
     }
 
     pub fn needs_paint(&self) -> bool {
-        self.dirty || self.animation_frame_due()
+        self.dirty
+            || self.animation_frame_due()
+            || self.image_frame_due()
+            || self.animated_images.ready()
     }
 
-    /// When the next animation frame is due, while Blitz is animating.
+    /// When the next animation frame is due, while Blitz or an animated image is animating.
     pub fn next_animation_frame(&self) -> Option<std::time::Instant> {
-        self.document
+        let blitz = self
+            .document
             .as_ref()
             .is_animating()
-            .then(|| self.last_animation_frame + ANIMATION_FRAME_INTERVAL)
+            .then(|| self.last_animation_frame + ANIMATION_FRAME_INTERVAL);
+        match (blitz, self.next_image_frame) {
+            (Some(blitz), Some(image)) => Some(blitz.min(image)),
+            (blitz, image) => blitz.or(image),
+        }
+    }
+
+    fn image_frame_due(&self) -> bool {
+        self.next_image_frame
+            .is_some_and(|due| due <= std::time::Instant::now())
     }
 
     fn animation_frame_due(&self) -> bool {
@@ -496,7 +522,13 @@ impl ShellDocument {
         let levels_arrived = self.images.begin_frame(f64::from(self.scale_factor));
         let animating = self.document.as_ref().is_animating();
         self.scroll_animating &= animating;
-        if !assets_arrived && !levels_arrived && !self.dirty && !self.animation_frame_due() {
+        if !assets_arrived
+            && !levels_arrived
+            && !self.dirty
+            && !self.animation_frame_due()
+            && !self.image_frame_due()
+            && !self.animated_images.ready()
+        {
             return None;
         }
         self.last_animation_frame = std::time::Instant::now();
@@ -511,6 +543,7 @@ impl ShellDocument {
         if assets_arrived || self.scroll_animating {
             self.needs_geometry_sync = true;
         }
+        let elements_changed = assets_arrived || self.needs_resolve;
         if assets_arrived || self.needs_resolve || animating {
             let invalidate_layout =
                 assets_arrived || (self.needs_resolve && self.needs_geometry_sync);
@@ -551,6 +584,10 @@ impl ShellDocument {
         // document forever. Script mutations and native UI events explicitly
         // invalidate the shell when its chrome actually changes.
 
+        self.next_image_frame = self
+            .animated_images
+            .advance(self.document.as_mut(), elements_changed)
+            .map(|due| due.max(self.last_animation_frame + ANIMATION_FRAME_INTERVAL));
         let started = std::time::Instant::now();
         let (logical_width, logical_height) = self.logical_size();
         let (used, output) = {
@@ -694,7 +731,14 @@ impl ShellDocument {
                     .backdrop_blur
                     .filter(|_| group_first_z.contains_key(&group.id))
                     .map(|blur| blur * self.scale_factor),
-                color_matrix: group.color_matrix,
+                filter: group.filter.map(|mut filter| {
+                    for step in &mut filter.steps {
+                        if let CompositionFilterStep::Blur(deviation) = step {
+                            *deviation *= self.scale_factor;
+                        }
+                    }
+                    filter
+                }),
             })
             .collect();
         Some(ShellFrame {

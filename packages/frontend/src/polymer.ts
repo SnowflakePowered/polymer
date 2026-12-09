@@ -766,7 +766,22 @@ export type LibraryGameQuery = Readonly<{
   limit?: number;
   /** Only these metadata keys are returned for each game. */
   metadataKeys?: readonly string[];
+  /** Only games with a metadata value equal to each of these scalars. */
+  where?: Readonly<Record<string, string | number | boolean>>;
 }>;
+
+/**
+ * Keys every frontend shares. `user.*` values are set with `library.metadata.set`; `play.*`
+ * values are recorded by the host when a launch becomes ready and when it closes.
+ */
+export type LibraryUserKey = "user.favorite" | "user.hidden" | "user.rating";
+export type LibraryPlayKey =
+  /** Launches that reached `ready`. */
+  | "play.count"
+  /** When the last launch became ready, in milliseconds since the Unix epoch. */
+  | "play.last"
+  /** Seconds between `ready` and `closed`, summed over launches. */
+  | "play.time";
 
 export type FirmwareDescription = Readonly<{
   platform: string;
@@ -807,6 +822,7 @@ export interface LibrarySourcesApi extends EventTarget {
   scan(id: string): Promise<void>;
 }
 // Events: `change` (detail LibrarySource[])
+// LibraryApi events: `metadatachange` (detail { rootBinaryId, keys })
 
 export interface LibraryApi extends EventTarget {
   readonly sources: LibrarySourcesApi;
@@ -856,6 +872,8 @@ export interface LibraryApi extends EventTarget {
     update(id: string, input: LibraryMetadataInput & { source: string }): Promise<LibraryMetadata>;
     delete(id: string): Promise<void>;
     replace(rootBinaryId: string, source: string, inputs: readonly LibraryMetadataInput[]): Promise<LibraryMetadata[]>;
+    /** Sets or, with `null`, clears one scalar the user owns on a game, visible to every frontend. `play.*` keys are rejected. */
+    set(rootBinaryId: string, key: LibraryUserKey | (string & {}), value: string | number | boolean | null): Promise<void>;
     text(id: string): Promise<string>;
     url(id: string): Promise<string>;
   }>;

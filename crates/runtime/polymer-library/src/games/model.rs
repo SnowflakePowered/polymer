@@ -38,6 +38,8 @@ pub struct GameQuery {
     pub limit: usize,
     #[serde(default)]
     pub metadata_keys: Option<Vec<String>>,
+    #[serde(default, rename = "where")]
+    pub matching: std::collections::BTreeMap<String, MetadataValue>,
 }
 
 #[derive(Clone, Debug)]

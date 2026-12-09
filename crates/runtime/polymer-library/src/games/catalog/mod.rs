@@ -21,10 +21,12 @@ mod identity;
 mod manifest;
 mod metadata;
 mod objects;
+mod scalars;
 mod sources;
 mod titles;
 mod updates;
 
+pub use scalars::{PLAY_COUNT, PLAY_LAST, PLAY_TIME, PlayEvent};
 pub use sources::{ImportOrigin, LibrarySource, MountedTitleRow};
 use titles::TitleIndex;
 

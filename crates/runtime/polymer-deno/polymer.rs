@@ -56,9 +56,9 @@ use library::{
     op_library_keys_list, op_library_keys_platforms, op_library_keys_remove,
     op_library_launchables_add, op_library_launchables_delete, op_library_launchables_find,
     op_library_metadata_add, op_library_metadata_delete, op_library_metadata_replace,
-    op_library_metadata_text, op_library_metadata_update, op_library_metadata_url,
-    op_library_sources_add, op_library_sources_list, op_library_sources_remove,
-    op_library_sources_scan, op_scraping_scrapers, op_scraping_start,
+    op_library_metadata_set, op_library_metadata_text, op_library_metadata_update,
+    op_library_metadata_url, op_library_sources_add, op_library_sources_list,
+    op_library_sources_remove, op_library_sources_scan, op_scraping_scrapers, op_scraping_start,
 };
 
 pub type ApiFuture<T> = Pin<Box<dyn Future<Output = T> + 'static>>;
@@ -234,6 +234,10 @@ pub enum PolymerNotification {
     JobChanged(Value),
     LibraryContentChanged {
         root_binary_id: String,
+    },
+    LibraryMetadataChanged {
+        root_binary_id: String,
+        keys: Vec<String>,
     },
     LibrarySourcesChanged(Value),
     CredentialsChanged,
@@ -675,6 +679,7 @@ deno_core::extension!(
         op_library_metadata_update,
         op_library_metadata_delete,
         op_library_metadata_replace,
+        op_library_metadata_set,
         op_library_metadata_text,
         op_library_metadata_url,
         op_scraping_start, op_scraping_scrapers, op_contents_refresh,

@@ -74,6 +74,9 @@ function dispatch(event) {
     case "libraryContentChanged":
       library.contentChanged(event.detail);
       break;
+    case "libraryMetadataChanged":
+      library.metadataChanged(event.detail);
+      break;
     case "librarySourcesChanged":
       library.sourcesChanged(event.detail);
       break;

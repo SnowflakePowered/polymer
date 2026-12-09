@@ -1,6 +1,6 @@
 use super::{LibraryApi, LibraryBackend};
 use crate::library::LibraryReader;
-use actix::{AtomicResponse, Context, Handler, ResponseActFuture};
+use actix::{AtomicResponse, Context, Handler, ResponseActFuture, WrapFuture as _};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use polymer_deno::polymer::library::*;
 use polymer_library::MediaData;
@@ -17,13 +17,18 @@ impl Handler<MetadataAdd> for LibraryBackend {
         }: MetadataAdd,
         _: &mut Context<Self>,
     ) -> Self::Result {
-        let catalog = self.catalog.clone();
+        let (catalog, scraping) = (self.catalog.clone(), self.scraping.clone());
         self.mutate(async move {
-            catalog
+            let metadata = catalog
                 .add_metadata(Self::uuid(&parent_binary_id)?, Self::metadata_input(input)?)
                 .await
-                .map(|metadata| Self::metadata_value(&metadata))
-                .map_err(|error| error.to_string())
+                .map_err(|error| error.to_string())?;
+            let root = catalog
+                .root_binary(metadata.parent_binary_id)
+                .await
+                .map_err(|error| error.to_string())?;
+            scraping.publish_library_metadata(root, vec![metadata.key.clone()]);
+            Ok::<_, LibraryError>(Self::metadata_value(&metadata))
         })
     }
 }
@@ -36,13 +41,23 @@ impl Handler<MetadataUpdate> for LibraryBackend {
         MetadataUpdate { id, input }: MetadataUpdate,
         _: &mut Context<Self>,
     ) -> Self::Result {
-        let catalog = self.catalog.clone();
+        let (catalog, scraping) = (self.catalog.clone(), self.scraping.clone());
         self.mutate(async move {
-            catalog
-                .update_metadata(Self::uuid(&id)?, Self::metadata_input(input)?)
+            let id = Self::uuid(&id)?;
+            let (root, old) = catalog
+                .metadata_owner(id)
                 .await
-                .map(|metadata| Self::metadata_value(&metadata))
-                .map_err(|error| error.to_string())
+                .map_err(|error| error.to_string())?;
+            let metadata = catalog
+                .update_metadata(id, Self::metadata_input(input)?)
+                .await
+                .map_err(|error| error.to_string())?;
+            let mut keys = vec![old];
+            if metadata.key != keys[0] {
+                keys.push(metadata.key.clone());
+            }
+            scraping.publish_library_metadata(root, keys);
+            Ok::<_, LibraryError>(Self::metadata_value(&metadata))
         })
     }
 }
@@ -55,12 +70,19 @@ impl Handler<MetadataDelete> for LibraryBackend {
         MetadataDelete { id }: MetadataDelete,
         _: &mut Context<Self>,
     ) -> Self::Result {
-        let catalog = self.catalog.clone();
+        let (catalog, scraping) = (self.catalog.clone(), self.scraping.clone());
         self.mutate(async move {
-            catalog
-                .remove_metadata(Self::uuid(&id)?)
+            let id = Self::uuid(&id)?;
+            let (root, key) = catalog
+                .metadata_owner(id)
                 .await
-                .map_err(|error| error.to_string())
+                .map_err(|error| error.to_string())?;
+            catalog
+                .remove_metadata(id)
+                .await
+                .map_err(|error| error.to_string())?;
+            scraping.publish_library_metadata(root, vec![key]);
+            Ok::<_, LibraryError>(())
         })
     }
 }
@@ -77,22 +99,92 @@ impl Handler<MetadataReplace> for LibraryBackend {
         }: MetadataReplace,
         _: &mut Context<Self>,
     ) -> Self::Result {
-        let catalog = self.catalog.clone();
+        let (catalog, scraping) = (self.catalog.clone(), self.scraping.clone());
         self.mutate(async move {
+            let parent = Self::uuid(&parent_binary_id)?;
+            let producer = format!("manual:{source}");
             let inputs = inputs
                 .into_iter()
                 .map(Self::metadata_input)
                 .collect::<Result<Vec<_>, _>>()?;
-            catalog
-                .replace_metadata(
-                    Self::uuid(&parent_binary_id)?,
-                    &format!("manual:{source}"),
-                    inputs,
-                )
+            let mut keys = catalog
+                .metadata_keys(parent, &producer)
                 .await
-                .map(|metadata| Value::Array(metadata.iter().map(Self::metadata_value).collect()))
-                .map_err(|error| error.to_string())
+                .map_err(|error| error.to_string())?;
+            let metadata = catalog
+                .replace_metadata(parent, &producer, inputs)
+                .await
+                .map_err(|error| error.to_string())?;
+            keys.extend(metadata.iter().map(|metadata| metadata.key.clone()));
+            let root = catalog
+                .root_binary(parent)
+                .await
+                .map_err(|error| error.to_string())?;
+            if !keys.is_empty() {
+                scraping.publish_library_metadata(root, keys.into_iter().collect());
+            }
+            Ok::<_, LibraryError>(Value::Array(
+                metadata.iter().map(Self::metadata_value).collect(),
+            ))
         })
+    }
+}
+
+impl Handler<MetadataSet> for LibraryBackend {
+    type Result = AtomicResponse<Self, Result<(), LibraryError>>;
+
+    fn handle(
+        &mut self,
+        MetadataSet {
+            root_binary_id,
+            key,
+            value,
+        }: MetadataSet,
+        _: &mut Context<Self>,
+    ) -> Self::Result {
+        let catalog = self.catalog.clone();
+        let scraping = self.scraping.clone();
+        self.mutate(async move {
+            let root = Self::uuid(&root_binary_id)?;
+            catalog
+                .set_user_metadata(root, key.clone(), value)
+                .await
+                .map_err(|error| error.to_string())?;
+            scraping.publish_library_metadata(root, vec![key]);
+            Ok::<_, LibraryError>(())
+        })
+    }
+}
+
+impl Handler<crate::library::RecordPlay> for LibraryBackend {
+    type Result = AtomicResponse<Self, ()>;
+
+    fn handle(
+        &mut self,
+        crate::library::RecordPlay { launchable, event }: crate::library::RecordPlay,
+        _: &mut Context<Self>,
+    ) -> Self::Result {
+        let (catalog, scraping) = (self.catalog.clone(), self.scraping.clone());
+        AtomicResponse::new(Box::pin(
+            async move {
+                let recorded = async {
+                    let binary = catalog.launchable(launchable).await?.binary_id;
+                    let root = catalog.root_binary(binary).await?;
+                    Ok::<_, polymer_library::GameCatalogError>((
+                        root,
+                        catalog.record_play(root, event).await?,
+                    ))
+                };
+                match recorded.await {
+                    Ok((root, keys)) => scraping.publish_library_metadata(
+                        root,
+                        keys.iter().map(|key| (*key).to_owned()).collect(),
+                    ),
+                    Err(error) => tracing::warn!(%error, "could not record play statistics"),
+                }
+            }
+            .into_actor(self),
+        ))
     }
 }
 

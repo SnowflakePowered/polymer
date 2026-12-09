@@ -30,7 +30,13 @@ pub struct ScrapingEngine {
 
 #[derive(Clone, Debug)]
 pub enum ScrapingEvent {
-    LibraryContentChanged { root_binary_id: Uuid },
+    LibraryContentChanged {
+        root_binary_id: Uuid,
+    },
+    LibraryMetadataChanged {
+        root_binary_id: Uuid,
+        keys: Vec<String>,
+    },
 }
 
 struct EngineInner {
@@ -176,6 +182,16 @@ impl ScrapingEngine {
             .inner
             .events
             .send(ScrapingEvent::LibraryContentChanged { root_binary_id });
+    }
+
+    pub fn publish_library_metadata(&self, root_binary_id: Uuid, keys: Vec<String>) {
+        let _ = self
+            .inner
+            .events
+            .send(ScrapingEvent::LibraryMetadataChanged {
+                root_binary_id,
+                keys,
+            });
     }
 
     pub fn scrapers(&self) -> Vec<Arc<dyn ScraperPluginInstance>> {

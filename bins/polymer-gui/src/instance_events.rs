@@ -16,10 +16,14 @@ pub(crate) fn envelope(
     event_name: &str,
     payload: &serde_json::Value,
 ) -> serde_json::Value {
+    let at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as u64);
     serde_json::json!({
         "instanceId": token,
         "eventName": event_name,
         "payload": payload,
+        "at": at,
     })
 }
 

@@ -12,7 +12,7 @@ import {
   op_library_games_list, op_library_games_platforms, op_library_games_get, op_library_games_delete,
   op_library_launchables_add, op_library_launchables_find, op_library_launchables_delete,
   op_library_metadata_add, op_library_metadata_update, op_library_metadata_delete,
-  op_library_metadata_replace, op_library_metadata_text, op_library_metadata_url,
+  op_library_metadata_replace, op_library_metadata_set, op_library_metadata_text, op_library_metadata_url,
   op_library_sources_list, op_library_sources_add, op_library_sources_remove, op_library_sources_scan,
 } from "ext:core/ops";
 
@@ -76,12 +76,15 @@ function gameQuery(options) {
   if (options.text != null && typeof options.text !== "string") throw new TypeError("text must be a string");
   const platforms = options.platforms ?? [];
   if (!Array.isArray(platforms) || !platforms.every(platform => typeof platform === "string" && platform.length > 0)) throw new TypeError("platforms must be an array of non-empty strings");
+  const where = options.where ?? {};
+  if (typeof where !== "object" || Array.isArray(where)) throw new TypeError("where must be an object of metadata keys to scalar values");
   const sort = options.sort ?? "title";
   if (!["title", "platform", "added"].includes(sort)) throw new TypeError("sort must be 'title', 'platform', or 'added'");
   return {
     text: options.text ?? null, platforms: [...platforms], sort, descending: Boolean(options.descending),
     offset: count(options.offset, "offset", 0), limit: count(options.limit, "limit", 100),
     metadataKeys: options.metadataKeys == null ? null : metadataKeys(options.metadataKeys),
+    where: Object.fromEntries(Object.entries(where).map(([key, value]) => [key, scalar(value)])),
   };
 }
 
@@ -133,6 +136,11 @@ export function createLibrary() {
       source = optionalString(source, "source");
       if (source === null) throw new TypeError("source is required");
       return op_library_metadata_replace(uuid(root, "rootBinaryId"), source, inputs.map(input => metadataInput(input, source)));
+    },
+    set(root, key, value) {
+      key = optionalString(key, "key");
+      if (key === null || !key.split(".").every(part => /^[A-Za-z0-9_-]+$/.test(part))) throw new TypeError("key must be a namespaced dotted identifier");
+      return op_library_metadata_set(uuid(root, "rootBinaryId"), key, value == null ? null : scalar(value));
     },
     text(id) { return op_library_metadata_text(uuid(id, "id")); },
     url(id) { return op_library_metadata_url(uuid(id, "id")); },
@@ -200,6 +208,9 @@ export function createLibrary() {
   });
   return Object.freeze({
     Library,
+    metadataChanged(detail) {
+      Library.dispatchEvent(new CustomEvent("metadatachange", { detail: Object.freeze({ ...detail, keys: Object.freeze(detail.keys) }) }));
+    },
     contentChanged(detail) {
       Library.dispatchEvent(new CustomEvent("contentchange", { detail: Object.freeze(detail) }));
     },

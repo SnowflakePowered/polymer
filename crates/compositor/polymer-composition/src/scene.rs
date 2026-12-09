@@ -77,5 +77,32 @@ pub struct ShellCompositionGroup {
     /// Standard deviation, in physical pixels, of a blur applied by the native
     /// compositor to everything beneath the group's bounds.
     pub backdrop_blur: Option<f32>,
-    pub color_matrix: Option<[f32; 20]>,
+    pub filter: Option<CompositionFilter>,
+}
+
+/// CSS filter functions the compositor applies to a group, in CSS order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CompositionFilter {
+    pub steps: Vec<CompositionFilterStep>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CompositionFilterStep {
+    /// Standard deviation of a Gaussian blur.
+    Blur(f32),
+    ColorMatrix([f32; 20]),
+}
+
+impl CompositionFilter {
+    /// The standard deviation of every blur step combined.
+    pub fn blur(&self) -> f32 {
+        self.steps
+            .iter()
+            .map(|step| match step {
+                CompositionFilterStep::Blur(deviation) => deviation * deviation,
+                CompositionFilterStep::ColorMatrix(_) => 0.0,
+            })
+            .sum::<f32>()
+            .sqrt()
+    }
 }
