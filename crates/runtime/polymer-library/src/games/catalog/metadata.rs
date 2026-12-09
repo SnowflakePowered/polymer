@@ -46,8 +46,57 @@ impl GameCatalog {
         let ordinal = u32::try_from(row.get::<i64>(2)?)
             .map_err(|_| GameCatalogError::InvalidData("invalid metadata ordinal".to_owned()))?;
         drop(rows);
+        Self::require_editable(&producer)?;
         self.write_metadata(id, parent, &producer, ordinal, input, true)
             .await
+    }
+
+    fn require_editable(producer: &str) -> Result<(), GameCatalogError> {
+        match producer == super::scalars::HOST {
+            true => Err(GameCatalogError::InvalidData(
+                "play statistics are recorded by the host".to_owned(),
+            )),
+            false => Ok(()),
+        }
+    }
+
+    /// The keys one producer has written on a binary.
+    pub async fn metadata_keys(
+        &self,
+        parent: Uuid,
+        producer: &str,
+    ) -> Result<std::collections::BTreeSet<String>, GameCatalogError> {
+        let connection = self.connection().await?;
+        let mut rows = connection
+            .query(
+                "SELECT DISTINCT key FROM metadata WHERE parent_binary_id = ?1 AND producer = ?2",
+                vec![Self::id(parent), turso::Value::from(producer)],
+            )
+            .await?;
+        let mut keys = std::collections::BTreeSet::new();
+        while let Some(row) = rows.next().await? {
+            keys.insert(row.get(0)?);
+        }
+        Ok(keys)
+    }
+
+    /// The root binary and key of one metadata value.
+    pub async fn metadata_owner(&self, id: Uuid) -> Result<(Uuid, String), GameCatalogError> {
+        let connection = self.connection().await?;
+        let mut rows = connection
+            .query(
+                "SELECT parent_binary_id, key FROM metadata WHERE id = ?1",
+                [Self::id(id)],
+            )
+            .await?;
+        let row = rows
+            .next()
+            .await?
+            .ok_or_else(|| GameCatalogError::NotFound(id.simple().to_string()))?;
+        let parent = Self::uuid(row.get_value(0)?)?;
+        let key = row.get(1)?;
+        drop(rows);
+        Ok((self.root_binary(parent).await?, key))
     }
 
     pub async fn remove_metadata(&self, id: Uuid) -> Result<(), GameCatalogError> {
@@ -57,16 +106,16 @@ impl GameCatalog {
             .await?;
         let mut rows = transaction
             .query(
-                "SELECT object_blake3 FROM metadata WHERE id = ?1",
+                "SELECT object_blake3, producer FROM metadata WHERE id = ?1",
                 [Self::id(id)],
             )
             .await?;
-        let old = rows
+        let row = rows
             .next()
             .await?
-            .map(|row| Self::optional_digest(row.get_value(0)?))
-            .transpose()?
             .ok_or_else(|| GameCatalogError::NotFound(id.simple().to_string()))?;
+        let old = Self::optional_digest(row.get_value(0)?)?;
+        Self::require_editable(&row.get::<String>(1)?)?;
         drop(rows);
         transaction
             .execute("DELETE FROM metadata WHERE id = ?1", [Self::id(id)])
@@ -255,6 +304,11 @@ impl GameCatalog {
         input: MetadataInput,
     ) -> Result<PreparedMetadata, GameCatalogError> {
         Self::validate_key(&input.key)?;
+        if input.key.starts_with("play.") && producer != super::scalars::HOST {
+            return Err(GameCatalogError::InvalidData(
+                "play statistics are recorded by the host".to_owned(),
+            ));
+        }
         Self::validate_context("source", &input.source)?;
         Self::validate_context("producer", producer)?;
         let data = match input.data {

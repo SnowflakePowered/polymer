@@ -1,4 +1,4 @@
-use std::{cmp::Ordering, sync::Arc};
+use std::{cmp::Ordering, collections::HashSet, sync::Arc};
 
 use dashmap::DashMap;
 use nucleo_matcher::{
@@ -9,7 +9,7 @@ use rayon::prelude::*;
 use turso::Value;
 use uuid::Uuid;
 
-use super::{GameCatalog, GameCatalogError, GamePage, GameQuery, GameSort};
+use super::{GameCatalog, GameCatalogError, GamePage, GameQuery, GameSort, MetadataValue};
 
 const RESOLVE_TITLES: &str = r#"
 INSERT INTO game_titles (root_binary_id, platform, title, sort_title, added_key)
@@ -89,13 +89,20 @@ impl TitleIndex {
         }
     }
 
-    fn search(&self, text: &str, platforms: &[String], end: usize) -> (Vec<Uuid>, usize) {
+    fn search(
+        &self,
+        text: &str,
+        platforms: &[String],
+        allowed: Option<&HashSet<Uuid>>,
+        end: usize,
+    ) -> (Vec<Uuid>, usize) {
         let pattern = Pattern::parse(text, CaseMatching::Ignore, Normalization::Smart);
         let mut config = Config::DEFAULT;
         config.prefer_prefix = true;
         let mut matches = self
             .entries
             .par_iter()
+            .filter(|entry| allowed.is_none_or(|allowed| allowed.contains(entry.key())))
             .filter(|entry| {
                 platforms.is_empty()
                     || platforms
@@ -145,12 +152,14 @@ impl GameCatalog {
             let titles = self.titles.clone();
             let platforms = query.platforms.clone();
             let end = query.offset.saturating_add(query.limit);
-            let (matches, total) =
-                tokio::task::spawn_blocking(move || titles.search(&text, &platforms, end))
-                    .await
-                    .map_err(|error| {
-                        GameCatalogError::InvalidData(format!("title search failed: {error}"))
-                    })?;
+            let allowed = self.matching_roots(&query).await?;
+            let (matches, total) = tokio::task::spawn_blocking(move || {
+                titles.search(&text, &platforms, allowed.as_ref(), end)
+            })
+            .await
+            .map_err(|error| {
+                GameCatalogError::InvalidData(format!("title search failed: {error}"))
+            })?;
             (matches.into_iter().skip(query.offset).collect(), total)
         };
         Ok(GamePage {
@@ -176,6 +185,64 @@ impl GameCatalog {
         Ok(platforms)
     }
 
+    fn conditions(query: &GameQuery) -> (String, Vec<Value>) {
+        let mut conditions = Vec::new();
+        let mut parameters = Vec::new();
+        if !query.platforms.is_empty() {
+            conditions.push(format!(
+                "platform IN ({})",
+                (1..=query.platforms.len())
+                    .map(|index| format!("?{index}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+            parameters.extend(query.platforms.iter().cloned().map(Value::from));
+        }
+        for (key, value) in &query.matching {
+            let (column, value) = match value {
+                MetadataValue::String(value) => ("string_value", Value::from(value.clone())),
+                MetadataValue::Number(value) => ("number_value", Value::from(*value)),
+                MetadataValue::Boolean(value) => ("boolean_value", Value::from(i64::from(*value))),
+            };
+            parameters.push(Value::from(key.clone()));
+            parameters.push(value);
+            conditions.push(format!(
+                "EXISTS (SELECT 1 FROM metadata JOIN binaries ON binaries.id = metadata.parent_binary_id WHERE (binaries.id = game_titles.root_binary_id OR binaries.parent_binary_id = game_titles.root_binary_id) AND metadata.key = ?{} AND metadata.{column} = ?{})",
+                parameters.len() - 1,
+                parameters.len()
+            ));
+        }
+        match conditions.is_empty() {
+            true => (String::new(), parameters),
+            false => (format!("WHERE {}", conditions.join(" AND ")), parameters),
+        }
+    }
+
+    async fn matching_roots(
+        &self,
+        query: &GameQuery,
+    ) -> Result<Option<HashSet<Uuid>>, GameCatalogError> {
+        if query.matching.is_empty() {
+            return Ok(None);
+        }
+        let (filter, parameters) = Self::conditions(&GameQuery {
+            platforms: Vec::new(),
+            ..query.clone()
+        });
+        let connection = self.connection().await?;
+        let mut rows = connection
+            .query(
+                &format!("SELECT root_binary_id FROM game_titles {filter}"),
+                parameters,
+            )
+            .await?;
+        let mut roots = HashSet::new();
+        while let Some(row) = rows.next().await? {
+            roots.insert(Self::uuid(row.get_value(0)?)?);
+        }
+        Ok(Some(roots))
+    }
+
     async fn sorted_roots(
         &self,
         query: &GameQuery,
@@ -191,22 +258,7 @@ impl GameCatalog {
             .map(|column| format!("{column} {direction}"))
             .collect::<Vec<_>>()
             .join(", ");
-        let filter = match query.platforms.len() {
-            0 => String::new(),
-            count => format!(
-                "WHERE platform IN ({})",
-                (1..=count)
-                    .map(|index| format!("?{index}"))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-        };
-        let mut parameters = query
-            .platforms
-            .iter()
-            .cloned()
-            .map(Value::from)
-            .collect::<Vec<_>>();
+        let (filter, mut parameters) = Self::conditions(query);
         let connection = self.connection().await?;
         let mut rows = connection
             .query(

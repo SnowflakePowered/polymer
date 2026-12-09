@@ -27,7 +27,8 @@
 
   function parseDeclarations(value) {
     const declarations = new Map();
-    for (const part of String(value || "").split(";")) {
+    const parts = String(value || "").match(/(?:"[^"]*"|'[^']*'|\((?:"[^"]*"|'[^']*'|[^)"'])*\)|[^;])+/g) ?? [];
+    for (const part of parts) {
       const split = part.indexOf(":");
       if (split < 0) continue;
       const name = part.slice(0, split).trim();

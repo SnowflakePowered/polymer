@@ -13,8 +13,8 @@ use windows::{
     Win32::{
         Foundation::{E_BOUNDS, E_INVALIDARG},
         System::WinRT::Graphics::Direct2D::{
-            GRAPHICS_EFFECT_PROPERTY_MAPPING, IGraphicsEffectD2D1Interop,
-            IGraphicsEffectD2D1Interop_Impl,
+            GRAPHICS_EFFECT_PROPERTY_MAPPING, GRAPHICS_EFFECT_PROPERTY_MAPPING_DIRECT,
+            IGraphicsEffectD2D1Interop, IGraphicsEffectD2D1Interop_Impl,
         },
     },
     core::{GUID, HSTRING, Interface, PCWSTR, implement},
@@ -25,17 +25,21 @@ const D2D1_GAUSSIANBLUR_OPTIMIZATION_BALANCED: u32 = 1;
 /// Samples outside the backdrop clamp to its edge instead of fading to
 /// transparent, so the blurred region keeps a solid border.
 const D2D1_BORDER_MODE_HARD: u32 = 1;
+pub(super) const D2D1_BORDER_MODE_SOFT: u32 = 0;
 const SOURCE: &str = "Backdrop";
+pub(super) const DEVIATION: &str = "Deviation";
 
 #[implement(IGraphicsEffect, IGraphicsEffectSource, IGraphicsEffectD2D1Interop)]
-struct GaussianBlurEffect {
-    deviation: f32,
-    source: IGraphicsEffectSource,
+pub(super) struct GaussianBlurEffect {
+    pub name: HSTRING,
+    pub deviation: f32,
+    pub border: u32,
+    pub source: IGraphicsEffectSource,
 }
 
 impl IGraphicsEffect_Impl for GaussianBlurEffect_Impl {
     fn Name(&self) -> windows::core::Result<HSTRING> {
-        Ok(HSTRING::from("Blur"))
+        Ok(self.name.clone())
     }
 
     fn SetName(&self, _: &HSTRING) -> windows::core::Result<()> {
@@ -52,11 +56,18 @@ impl IGraphicsEffectD2D1Interop_Impl for GaussianBlurEffect_Impl {
 
     fn GetNamedPropertyMapping(
         &self,
-        _: &PCWSTR,
-        _: *mut u32,
-        _: *mut GRAPHICS_EFFECT_PROPERTY_MAPPING,
+        name: &PCWSTR,
+        index: *mut u32,
+        mapping: *mut GRAPHICS_EFFECT_PROPERTY_MAPPING,
     ) -> windows::core::Result<()> {
-        Err(E_INVALIDARG.into())
+        if unsafe { name.to_string() }.ok().as_deref() != Some(DEVIATION) {
+            return Err(E_INVALIDARG.into());
+        }
+        unsafe {
+            *index = 0;
+            *mapping = GRAPHICS_EFFECT_PROPERTY_MAPPING_DIRECT;
+        }
+        Ok(())
     }
 
     fn GetPropertyCount(&self) -> windows::core::Result<u32> {
@@ -67,7 +78,7 @@ impl IGraphicsEffectD2D1Interop_Impl for GaussianBlurEffect_Impl {
         match index {
             0 => PropertyValue::CreateSingle(self.deviation)?.cast(),
             1 => PropertyValue::CreateUInt32(D2D1_GAUSSIANBLUR_OPTIMIZATION_BALANCED)?.cast(),
-            2 => PropertyValue::CreateUInt32(D2D1_BORDER_MODE_HARD)?.cast(),
+            2 => PropertyValue::CreateUInt32(self.border)?.cast(),
             _ => Err(E_BOUNDS.into()),
         }
     }
@@ -142,7 +153,9 @@ impl BackdropBlurs {
             Some(factory) => factory.clone(),
             None => {
                 let effect: IGraphicsEffect = GaussianBlurEffect {
+                    name: HSTRING::from("Blur"),
                     deviation,
+                    border: D2D1_BORDER_MODE_HARD,
                     source: CompositionEffectSourceParameter::Create(&HSTRING::from(SOURCE))?
                         .cast()?,
                 }

@@ -60,6 +60,13 @@ impl Actor for LibraryBackend {
     type Context = Context<Self>;
 }
 
+#[derive(actix::Message)]
+#[rtype(result = "()")]
+pub(crate) struct RecordPlay {
+    pub launchable: uuid::Uuid,
+    pub event: polymer_library::PlayEvent,
+}
+
 impl LibraryService {
     pub async fn open_with_plugins(
         directories: &Directories,
@@ -193,6 +200,7 @@ impl LibraryService {
             metadata_update: self.actor.clone().recipient(),
             metadata_delete: self.actor.clone().recipient(),
             metadata_replace: self.actor.clone().recipient(),
+            metadata_set: self.actor.clone().recipient(),
             metadata_text: self.reader.clone().recipient(),
             metadata_url: self.reader.clone().recipient(),
             scraping_start: self.actor.clone().recipient(),
@@ -213,6 +221,10 @@ impl LibraryService {
         &self,
     ) -> crate::launchable_configuration::ConfigurationLocks {
         self.configuration_locks.clone()
+    }
+
+    pub(crate) fn record_play(&self, launchable: uuid::Uuid, event: polymer_library::PlayEvent) {
+        self.actor.do_send(RecordPlay { launchable, event });
     }
 
     pub fn subscribe(&self) -> tokio::sync::broadcast::Receiver<polymer_scraping::ScrapingEvent> {

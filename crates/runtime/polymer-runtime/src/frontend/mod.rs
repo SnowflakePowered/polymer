@@ -226,6 +226,7 @@ pub struct FrontendServices {
     achievements: achievements::PreparedAchievementsStore,
     /// The launchable of each launch, for the events published to service plugins.
     launches: dashmap::DashMap<u32, Option<String>>,
+    played: dashmap::DashMap<u32, u64>,
     input_sources: InputHub,
     controller_api: ControllerApiState,
     commands: FrontendCommands,
@@ -576,6 +577,13 @@ impl FrontendServices {
                         } => PolymerNotification::LibraryContentChanged {
                             root_binary_id: root_binary_id.simple().to_string(),
                         },
+                        polymer_scraping::ScrapingEvent::LibraryMetadataChanged {
+                            root_binary_id,
+                            keys,
+                        } => PolymerNotification::LibraryMetadataChanged {
+                            root_binary_id: root_binary_id.simple().to_string(),
+                            keys,
+                        },
                     };
                     if notifications.send(notification).is_err() {
                         break;
@@ -669,6 +677,7 @@ impl FrontendServices {
             controller_sessions: ControllerSessionStore::default(),
             achievements: achievements::PreparedAchievementsStore::default(),
             launches: dashmap::DashMap::new(),
+            played: dashmap::DashMap::new(),
             input_sources,
             controller_api,
             commands,
@@ -752,6 +761,31 @@ impl FrontendServices {
     }
 }
 
+impl FrontendServices {
+    fn record_play(&self, launch: u32, name: &str, launchable: Option<&str>, at: u64) {
+        let (Some(library), Some(launchable)) = (
+            &self.library,
+            launchable.and_then(|id| uuid::Uuid::parse_str(id).ok()),
+        ) else {
+            return;
+        };
+        let event = match name {
+            "launch.ready" => {
+                self.played.insert(launch, at);
+                polymer_library::PlayEvent::Started { at: at as f64 }
+            }
+            "launch.closed" => match self.played.remove(&launch) {
+                Some((_, started)) => polymer_library::PlayEvent::Stopped {
+                    seconds: at.saturating_sub(started) as f64 / 1000.0,
+                },
+                None => return,
+            },
+            _ => return,
+        };
+        library.record_play(launchable, event);
+    }
+}
+
 impl PolymerHost for FrontendServices {
     fn observe_notification(&self, notification: &PolymerNotification) {
         use polymer_pluginhost::runtime::{ServiceEvent, ServiceEventName};
@@ -769,9 +803,12 @@ impl PolymerHost for FrontendServices {
         } else {
             self.launches.get(&launch).and_then(|launchable| launchable.clone())
         };
-        let at = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_millis() as u64);
+        let at = event["at"].as_u64().unwrap_or_else(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |elapsed| elapsed.as_millis() as u64)
+        });
+        self.record_play(launch, name.as_str(), launchable.as_deref(), at);
         self.plugins.handle().publish_service_event(ServiceEvent {
             name,
             launch,

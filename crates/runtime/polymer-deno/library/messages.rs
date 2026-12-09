@@ -43,6 +43,7 @@ pub struct Library {
     pub metadata_update: Recipient<MetadataUpdate>,
     pub metadata_delete: Recipient<MetadataDelete>,
     pub metadata_replace: Recipient<MetadataReplace>,
+    pub metadata_set: Recipient<MetadataSet>,
     pub metadata_text: Recipient<MetadataText>,
     pub metadata_url: Recipient<MetadataUrl>,
     pub scraping_start: Recipient<ScrapingStart>,
@@ -210,6 +211,14 @@ pub struct MetadataReplace {
     pub parent_binary_id: String,
     pub source: String,
     pub inputs: Vec<Value>,
+}
+
+#[derive(Debug, actix::Message)]
+#[rtype(result = "Result<(), LibraryError>")]
+pub struct MetadataSet {
+    pub root_binary_id: String,
+    pub key: String,
+    pub value: Option<polymer_library::MetadataValue>,
 }
 
 #[derive(Debug, actix::Message)]

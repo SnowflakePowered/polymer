@@ -1,3 +1,4 @@
+use super::animated_images::AnimatedSources;
 use super::urls::ShellUrls;
 use blitz_traits::net::{Bytes, NetHandler, NetProvider, NetWaker, Request};
 use blitz_traits::shell::{ClipboardError, ShellProvider};
@@ -8,14 +9,20 @@ pub(super) struct ShellNetProvider {
     remote: Arc<dyn NetProvider>,
     waker: Arc<dyn NetWaker>,
     urls: Arc<ShellUrls>,
+    animated: Arc<AnimatedSources>,
 }
 
 impl ShellNetProvider {
-    pub(super) fn new(waker: Arc<dyn NetWaker>, urls: Arc<ShellUrls>) -> Self {
+    pub(super) fn new(
+        waker: Arc<dyn NetWaker>,
+        urls: Arc<ShellUrls>,
+        animated: Arc<AnimatedSources>,
+    ) -> Self {
         Self {
             remote: blitz_net::Provider::shared(Some(waker.clone())),
             waker,
             urls,
+            animated,
         }
     }
 }
@@ -25,10 +32,12 @@ struct CompletedAssetHandler {
     requested: String,
     waker: Arc<dyn NetWaker>,
     doc_id: usize,
+    animated: Arc<AnimatedSources>,
 }
 
 impl NetHandler for CompletedAssetHandler {
     fn bytes(self: Box<Self>, _resolved_url: String, bytes: Bytes) {
+        self.animated.observe(&self.requested, &bytes);
         self.handler.bytes(self.requested, bytes);
         // blitz-net wakes before decoding; wake again once the image is available.
         self.waker.wake(self.doc_id);
@@ -45,7 +54,9 @@ impl NetProvider for ShellNetProvider {
         };
         let requested = std::mem::replace(&mut request.url, url).to_string();
         if let Some(bytes) = self.urls.archived(&request.url) {
-            handler.bytes(requested, Bytes::from(bytes));
+            let bytes = Bytes::from(bytes);
+            self.animated.observe(&requested, &bytes);
+            handler.bytes(requested, bytes);
             self.waker.wake(doc_id);
             return;
         }
@@ -58,11 +69,13 @@ impl NetProvider for ShellNetProvider {
                     requested,
                     waker: self.waker.clone(),
                     doc_id,
+                    animated: self.animated.clone(),
                 }),
             );
             return;
         }
         let waker = self.waker.clone();
+        let animated = self.animated.clone();
         rayon::spawn(move || {
             // URL paths retain percent escapes and a leading slash before Windows
             // drive letters. Convert the URL instead of passing its path to read.
@@ -82,6 +95,7 @@ impl NetProvider for ShellNetProvider {
                     Bytes::new()
                 }
             };
+            animated.observe(&requested, &bytes);
             handler.bytes(requested, bytes);
             waker.wake(doc_id);
         });

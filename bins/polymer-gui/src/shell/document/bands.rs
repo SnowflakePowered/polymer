@@ -29,7 +29,7 @@ use kurbo::{Affine, BezPath, Rect, Shape, Stroke, Vec2};
 use peniko::{BlendMode, Color, Fill, FontData, ImageBrush, ImageQuality, StyleRef};
 use std::{collections::HashMap, sync::Arc};
 
-use super::{color_filter::ColorFilter, image_levels::ImageLevels};
+use super::{image_levels::ImageLevels, native_filter::NativeFilter};
 use style::{
     properties::generated::longhands::object_fit::computed_value::T as ObjectFit,
     values::computed::position::Position,
@@ -56,7 +56,7 @@ pub struct GameViewStyle {
     pub object_position: Position,
 }
 
-pub use polymer_composition::CompositionShadowStyle;
+pub use polymer_composition::{CompositionFilter, CompositionShadowStyle};
 
 /// Where one game view landed, and which chrome band it is drawn over.
 #[derive(Debug, Clone, PartialEq)]
@@ -108,7 +108,7 @@ pub struct CompositingGroup {
     pub opacity: f32,
     pub shadow: Option<CompositionShadowStyle>,
     pub backdrop_blur: Option<f32>,
-    pub color_matrix: Option<[f32; 20]>,
+    pub filter: Option<CompositionFilter>,
 }
 
 pub struct CompositingOutput {
@@ -159,7 +159,7 @@ pub struct BandedScene<'a, S> {
     /// compositor can sample them beneath a `backdrop-filter`.
     backdrop_blurs: HashMap<u64, f32>,
     next_filter_group: u64,
-    color_filters: HashMap<u64, ColorFilter>,
+    native_filters: HashMap<u64, NativeFilter>,
 }
 
 impl<'a, S: PaintScene + Default> BandedScene<'a, S> {
@@ -185,7 +185,7 @@ impl<'a, S: PaintScene + Default> BandedScene<'a, S> {
             next_backdrop_group: 0,
             backdrop_blurs: HashMap::new(),
             next_filter_group: 0,
-            color_filters: HashMap::new(),
+            native_filters: HashMap::new(),
         }
     }
 
@@ -303,7 +303,14 @@ impl BandedScene<'_, anyrender::Scene> {
                                 }
                                 _ => unreachable!("push metadata must describe a push command"),
                             };
-                            let bounds = transform.transform_rect_bbox(clip.bounding_box());
+                            let halo = self
+                                .native_filters
+                                .get(&group_id)
+                                .and_then(|filter| filter.layer.as_ref())
+                                .map_or(0.0, |filter| 3.0 * f64::from(filter.blur()));
+                            let bounds = transform
+                                .transform_rect_bbox(clip.bounding_box())
+                                .inflate(halo, halo);
                             group_bounds.insert(group_id, bounds);
                             groups.entry(group_id).or_insert_with(|| CompositingGroup {
                                 id: group_id,
@@ -313,12 +320,15 @@ impl BandedScene<'_, anyrender::Scene> {
                                 // group opacity stays neutral until effect layers are emitted
                                 // separately from raster content.
                                 opacity: 1.0,
-                                shadow: None,
-                                backdrop_blur: self.backdrop_blurs.get(&group_id).copied(),
-                                color_matrix: self
-                                    .color_filters
+                                shadow: self
+                                    .native_filters
                                     .get(&group_id)
-                                    .map(|filter| filter.0),
+                                    .and_then(|filter| filter.shadow),
+                                backdrop_blur: self.backdrop_blurs.get(&group_id).copied(),
+                                filter: self
+                                    .native_filters
+                                    .get(&group_id)
+                                    .and_then(|filter| filter.layer.clone()),
                             });
                             source_groups.push(Some(group_id));
                         } else {
@@ -337,6 +347,24 @@ impl BandedScene<'_, anyrender::Scene> {
                             let RenderCommand::BoxShadow(shadow_command) = &commands[shadow] else {
                                 unreachable!("the shadow command was checked above")
                             };
+                            if self
+                                .native_filters
+                                .get(&group_id)
+                                .is_some_and(|filter| filter.shadow.is_some())
+                            {
+                                let reach = shadow_command
+                                    .offset
+                                    .x
+                                    .abs()
+                                    .max(shadow_command.offset.y.abs())
+                                    + shadow_command.spread.max(0.0)
+                                    + 3.0 * shadow_command.std_dev;
+                                if let Some(group) = groups.get_mut(&group_id) {
+                                    group.bounds = group.bounds.inflate(reach, reach);
+                                    group_bounds.insert(group_id, group.bounds);
+                                }
+                                continue;
+                            }
                             let layer_transform = match &commands[index] {
                                 RenderCommand::PushLayer(layer) => layer.transform,
                                 RenderCommand::PushClipLayer(layer) => layer.transform,
@@ -440,7 +468,7 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
         self.next_filter_group = 0;
         self.promoted_layers.clear();
         self.backdrop_blurs.clear();
-        self.color_filters.clear();
+        self.native_filters.clear();
         for metadata in &mut self.command_meta {
             metadata.clear();
         }
@@ -478,14 +506,14 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
         } else {
             backdrop_filter
         };
-        let filter = match filter.as_deref().and_then(ColorFilter::from_filter) {
-            Some(color) => {
+        let filter = match filter.as_deref().and_then(NativeFilter::from_filter) {
+            Some(native) => {
                 let group = *self
                     .promoted_layers
                     .entry(id)
                     .or_insert(FILTER_GROUP | self.next_filter_group);
                 self.next_filter_group += 1;
-                self.color_filters.insert(group, color);
+                self.native_filters.insert(group, native);
                 None
             }
             None => filter,
@@ -641,8 +669,8 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
                 if let Some(blur) = self.backdrop_blurs.remove(&previous) {
                     self.backdrop_blurs.insert(group, blur);
                 }
-                if let Some(color) = self.color_filters.remove(&previous) {
-                    self.color_filters.insert(group, color);
+                if let Some(native) = self.native_filters.remove(&previous) {
+                    self.native_filters.insert(group, native);
                 }
             }
             self.advance_band();

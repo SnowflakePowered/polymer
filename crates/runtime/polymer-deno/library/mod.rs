@@ -252,6 +252,23 @@ pub(super) async fn op_library_metadata_replace(
 }
 
 #[op2]
+pub(super) async fn op_library_metadata_set(
+    state: Rc<RefCell<OpState>>,
+    #[string] root_binary_id: String,
+    #[string] key: String,
+    #[serde] value: Option<polymer_library::MetadataValue>,
+) -> Result<(), JsErrorBox> {
+    Library::from_state(&state)?
+        .metadata_set
+        .call(MetadataSet {
+            root_binary_id,
+            key,
+            value,
+        })
+        .await
+}
+
+#[op2]
 #[string]
 pub(super) async fn op_library_metadata_text(
     state: Rc<RefCell<OpState>>,
