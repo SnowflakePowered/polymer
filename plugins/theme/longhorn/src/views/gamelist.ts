@@ -29,7 +29,7 @@ export class GamelistView extends View {
     if (!view) return;
     const hasLogo = !!view.element("logo")?.string("path");
     this.build(view, (name, element) => element.extra > 0 || builtins.has(name)
-      || (name === "logoText" && !hasLogo) || (name.startsWith("md_") && element.has("pos")));
+      || (name === "logoText" && !hasLogo) || (name.startsWith("md_") && element.has("pos")), theme.view("screen"));
     for (const [name, label] of Object.entries(labels)) this.components.get(name)?.set("text", label);
     this.components.get("logoText")?.set("text", system.fullName);
     this.list = (this.components.get("gamegrid") ?? this.components.get("gamelist")) as ListComponent | undefined ?? null;

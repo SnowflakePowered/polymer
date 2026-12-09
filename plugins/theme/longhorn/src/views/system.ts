@@ -37,7 +37,7 @@ export class SystemView extends View {
     if (!view) return;
     const carouselElement = view.element("systemcarousel", "carousel");
     if (carouselElement && !carouselElement.child("itemTemplate")) carouselElement.children.push(["itemTemplate", SystemView.fallbackTemplate()]);
-    this.build(view, (name, element) => element.extra > 0 || name === "systemcarousel" || name === "systemInfo" || name === "help");
+    this.build(view, (name, element) => element.extra > 0 || name === "systemcarousel" || name === "systemInfo" || name === "help", system.theme().view("screen"));
     this.carousel = this.components.get("systemcarousel") as CarouselComponent | undefined ?? null;
     const entries: ListEntry[] = this.systems.map(item => ({ name: item.fullName, folder: false, binder: this.global.with(item) }));
     this.carousel?.setEntries(entries, cursor);

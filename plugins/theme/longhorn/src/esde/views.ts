@@ -5,6 +5,7 @@ import { ThemeElement, ThemeView } from "../theme/model";
 import { EsdeMedia, type EsdeData, type Updatable } from "./data";
 import { EsdeBadges, EsdeClock, EsdeDateTime, EsdeGamelistInfo, EsdeHelp, EsdeImage, EsdeRating, EsdeText, EsdeVideo } from "./render/elements";
 import { EsdeCarousel, EsdeGrid, EsdePrimary, EsdeTextList } from "./render/lists";
+import { EsdeSystemStatus } from "./render/status";
 import type { EsdeTheme } from "./theme";
 
 type ComponentClass = new (screen: Screen, type: string, name: string) => Component;
@@ -13,6 +14,7 @@ const classes: Readonly<Record<string, readonly [ComponentClass, number]>> = {
   image: [EsdeImage, 30], video: [EsdeVideo, 30], animation: [EsdeImage, 35], badges: [EsdeBadges, 35],
   text: [EsdeText, 40], datetime: [EsdeDateTime, 40], gamelistinfo: [EsdeGamelistInfo, 45], rating: [EsdeRating, 45],
   carousel: [EsdeCarousel, 50], grid: [EsdeGrid, 50], textlist: [EsdeTextList, 50], helpsystem: [EsdeHelp, 1e6], clock: [EsdeClock, 1e6],
+  systemstatus: [EsdeSystemStatus, 1e6],
 };
 
 const primaries = new Set(["carousel", "grid", "textlist"]);
@@ -78,6 +80,11 @@ export abstract class EsdeView {
       this.root.add(this.help);
     }
     this.help.prompt(this.prompts());
+    if (!this.components.some(component => component instanceof EsdeSystemStatus) && !view?.elements.has("systemstatus_systemstatus")) {
+      const status = this.create("systemstatus", "systemstatus", new ThemeElement());
+      this.components.push(status);
+      this.root.add(status);
+    }
   }
 
   protected get defaultPrimary() {
