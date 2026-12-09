@@ -103,6 +103,12 @@ impl Presenter {
     }
 
     fn native_layout(&self) -> SurfaceGroupLayout {
+        if !self.members.contains_key(&self.id) {
+            return SurfaceGroupLayout {
+                extent: Extent::new(1, 1),
+                members: Vec::new(),
+            };
+        }
         let members = self
             .members
             .iter()
