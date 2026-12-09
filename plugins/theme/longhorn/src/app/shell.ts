@@ -178,6 +178,7 @@ export class Shell {
           { kind: "slider", label: "Interface volume", value: Math.round(shell.screen.volume * 100), min: 0, max: 100, step: 5, format: value => `${value}%`, change: value => { shell.screen.volume = shell.preferences.volume = value / 100; void shell.preferences.save(); } },
         ];
         if (ThemeFiles.current) entries.push({ kind: "submenu", label: "UI settings", open: () => shell.uiSettings() });
+        entries.push({ kind: "action", label: "Switch Polymer theme", run: () => { shell.overlay?.close(); window.Polymer.plugin.pickTheme().catch(error => shell.message("Switch Polymer theme", error)); } });
         return entries;
       },
     });
