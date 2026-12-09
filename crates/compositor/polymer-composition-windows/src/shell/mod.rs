@@ -3,6 +3,7 @@
 mod backdrop;
 mod chrome;
 mod chunk;
+mod color_filter;
 mod raster;
 
 pub(crate) use raster::ShellRasterizer;
@@ -85,6 +86,7 @@ struct CompositionGroup {
     opacity: f32,
     shadow: Option<CompositionShadowStyle>,
     backdrop_blur: Option<f32>,
+    color_matrix: Option<[f32; 20]>,
 }
 
 struct CompositionContents {
@@ -156,6 +158,7 @@ pub(crate) struct ShellCompositor {
     swapchain_surfaces: HashMap<usize, (IUnknown, windows::UI::Composition::ICompositionSurface)>,
     group_visuals: HashMap<u64, CompositionGroupVisual>,
     backdrops: BackdropBlurs,
+    color_filters: color_filter::ColorFilters,
     child_orders: HashMap<Option<u64>, Vec<CompositionNodeId>>,
     raster: RasterDomain,
     publication_ready: Arc<dyn Fn() + Send + Sync>,
@@ -183,6 +186,7 @@ impl ShellCompositor {
             swapchain_surfaces: HashMap::new(),
             group_visuals: HashMap::new(),
             backdrops: BackdropBlurs::default(),
+            color_filters: color_filter::ColorFilters::default(),
             child_orders: HashMap::new(),
             raster,
             publication_ready,
@@ -324,6 +328,7 @@ impl ShellCompositor {
                     opacity: group.opacity,
                     shadow: group.shadow,
                     backdrop_blur: group.backdrop_blur,
+                    color_matrix: group.color_matrix,
                 }
             })
             .collect();
@@ -458,6 +463,12 @@ impl ShellCompositor {
                 Y: group.height.max(0.0),
             })?;
             retained.visual.SetOpacity(group.opacity.clamp(0.0, 1.0))?;
+            self.color_filters.apply(
+                &self.compositor,
+                group.id,
+                &retained.visual,
+                group.color_matrix,
+            )?;
             retained.clip.SetLeftInset(0.0)?;
             retained.clip.SetTopInset(0.0)?;
             retained.clip.SetRightInset(0.0)?;
@@ -641,6 +652,7 @@ impl ShellCompositor {
             .map(|layer| layer.id)
             .collect::<HashSet<_>>();
         self.group_visuals.retain(|id, _| live_groups.contains(id));
+        self.color_filters.retain(|id| live_groups.contains(&id));
         let blurred = content
             .groups
             .iter()

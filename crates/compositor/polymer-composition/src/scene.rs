@@ -77,4 +77,5 @@ pub struct ShellCompositionGroup {
     /// Standard deviation, in physical pixels, of a blur applied by the native
     /// compositor to everything beneath the group's bounds.
     pub backdrop_blur: Option<f32>,
+    pub color_matrix: Option<[f32; 20]>,
 }
