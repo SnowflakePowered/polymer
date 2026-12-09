@@ -39,6 +39,11 @@ impl Directories {
         &self.storage
     }
 
+    /// Files a theme keeps for itself, served to it as `theme-data:` URLs.
+    pub fn theme_storage(&self, theme: &str) -> PathBuf {
+        self.storage.join("themes").join(theme)
+    }
+
     pub fn plugin_cache(&self, plugin: &str) -> PathBuf {
         self.cache.join("plugins").join(plugin)
     }

@@ -133,6 +133,18 @@ pub(super) async fn op_fs_pick(
 }
 
 /// Resolves `name` inside `directory` as an entry of `kind`, creating it when asked.
+/// The directory the theme keeps its own files in, created on first use.
+#[op2]
+#[string]
+pub(super) fn op_fs_storage(state: &mut OpState) -> Result<String, JsErrorBox> {
+    let urls = state.borrow::<SharedShellDocument>().0.borrow().urls();
+    let storage = urls
+        .theme_storage()
+        .ok_or_else(|| JsErrorBox::new("DOMExceptionSecurityError", "this theme has no storage"))?;
+    std::fs::create_dir_all(storage).map_err(|error| HostFiles::error(error, storage))?;
+    Ok(storage.to_string_lossy().into_owned())
+}
+
 #[op2]
 #[string]
 pub(super) async fn op_fs_child(

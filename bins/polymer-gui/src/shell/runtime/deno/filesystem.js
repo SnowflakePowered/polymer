@@ -167,5 +167,10 @@
     define("showDirectoryPicker", async function showDirectoryPicker(options) {
       return make(FileSystemDirectoryHandle, (await pick("directory", options))[0]);
     });
+    return Object.freeze({
+      async getDirectory() { return make(FileSystemDirectoryHandle, ops.op_fs_storage()); },
+      async persist() { return true; },
+      async persisted() { return true; },
+    });
   };
 })();
