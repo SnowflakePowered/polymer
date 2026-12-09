@@ -1,0 +1,18 @@
+[plugin]
+id = "longhorn"
+version = "0.1.0"
+class = "theme"
+api = "^0.1"
+main = "dist/index.html"
+
+[plugin.meta]
+name = "Longhorn"
+author = "chyyran"
+description = "Renders installed Batocera EmulationStation themes."
+
+[theme]
+root = "dist"
+
+[theme.debug]
+serve = "vite --host 127.0.0.1 --port 5177"
+url = "http://127.0.0.1:5177"
