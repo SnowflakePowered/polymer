@@ -1,4 +1,5 @@
 import type { Selection } from "../esde/theme";
+import type { ScreenLayout } from "../views/game";
 
 const KEY = "es.settings";
 
@@ -8,6 +9,7 @@ export class Preferences {
   view = "";
   region = "eu";
   volume = 1;
+  screens: ScreenLayout = "stacked";
   subsets: Record<string, string> = {};
   esde: Record<string, Selection> = {};
 
@@ -21,7 +23,7 @@ export class Preferences {
   }
 
   async save() {
-    const { theme, view, region, volume, subsets, esde } = this;
-    await localStorage.setItem(KEY, JSON.stringify({ theme, view, region, volume, subsets, esde }));
+    const { theme, view, region, volume, screens, subsets, esde } = this;
+    await localStorage.setItem(KEY, JSON.stringify({ theme, view, region, volume, screens, subsets, esde }));
   }
 }

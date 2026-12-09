@@ -14,7 +14,7 @@ import { KeyboardOverlay, MenuOverlay, MenuStyle, type MenuEntry, type MenuPage 
 import { ThemeScreen } from "../render/screen";
 import { ThemeFiles, type InstalledTheme } from "../theme/files";
 import { ThemeInstaller } from "../theme/installer";
-import { GameView } from "../views/game";
+import { GameView, SCREEN_LAYOUTS, type ScreenLayout } from "../views/game";
 import { GamelistView } from "../views/gamelist";
 import { SystemView } from "../views/system";
 import type { View } from "../views/view";
@@ -332,13 +332,13 @@ export class Shell {
   }
 
   private play(request: LaunchRequest, title: string, platform: string) {
-    this.game = new GameView(this, this.host, title, platform);
+    this.game = new GameView(this, this.host, title, platform, this.preferences.screens);
     this.syncVideos();
     void this.game.launch(request);
   }
 
   private resume(instance: LaunchInstance) {
-    this.game = new GameView(this, this.host, "", instance.request.machine);
+    this.game = new GameView(this, this.host, "", instance.request.machine, this.preferences.screens);
     this.syncVideos();
     this.game.attach(instance);
   }
@@ -402,6 +402,7 @@ export class Shell {
       get entries(): MenuEntry[] {
         const entries: MenuEntry[] = [{ kind: "action", label: "Resume game", run: close }];
         if (launch.audio.available) entries.push({ kind: "slider", label: "Volume", value: Math.round(launch.audio.volume * 100), min: 0, max: 100, step: 5, format: value => `${value}%`, change: value => { launch.setVolume(value / 100); shell.overlay instanceof MenuOverlay && shell.overlay.refresh(); } });
+        if (game.dual) entries.push({ kind: "choice", label: "Screen layout", value: game.screenLayout, choices: Object.entries(SCREEN_LAYOUTS).map(([value, label]) => ({ value, label })), change: value => { game.screenLayout = shell.preferences.screens = value as ScreenLayout; void shell.preferences.save(); } });
         if (store) entries.push({ kind: "submenu", label: "Save state", open: () => slots(false) }, { kind: "submenu", label: "Load state", open: () => slots(true) });
         entries.push({ kind: "submenu", label: "Shader", open: shaders });
         entries.push({ kind: "action", label: "Quit game", run: () => { close(); shell.quit(launch); } });

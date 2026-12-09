@@ -5,6 +5,16 @@ import type { MenuStyle } from "../render/menu";
 
 const DUAL_SCREEN = new Set(["NINTENDO_3DS", "NINTENDO_N3DS"]);
 
+export const SCREEN_LAYOUTS = { stacked: "Stacked", "side-by-side": "Side by side", hybrid: "Hybrid" } as const;
+export type ScreenLayout = keyof typeof SCREEN_LAYOUTS;
+
+const LAYOUTS: Record<ScreenLayout, Readonly<{ aspect: number; frame: string; top: string; bottom: string; mirror?: string }>> = {
+  stacked: { aspect: 5 / 6, frame: "grid-template-rows:1fr 1fr;grid-template-columns:1fr", top: "grid-row:1;grid-column:1", bottom: "grid-row:2;grid-column:1;width:80%;justify-self:center" },
+  "side-by-side": { aspect: 3, frame: "grid-template-rows:1fr;grid-template-columns:5fr 4fr", top: "grid-row:1;grid-column:1", bottom: "grid-row:1;grid-column:2" },
+  hybrid: { aspect: 5 / 2, frame: "grid-template-rows:1fr 1fr;grid-template-columns:2fr 1fr", top: "grid-row:1 / 3;grid-column:1", bottom: "grid-row:2;grid-column:2;width:80%;justify-self:start", mirror: "grid-row:1;grid-column:2" },
+};
+const SCREEN = "display:block;background:transparent;width:100%;height:100%;min-width:0;min-height:0;object-fit:cover;object-position:center";
+
 export type GameHost = Readonly<{
   launcher: GameLauncher;
   shaders: PlatformShaders;
@@ -13,17 +23,21 @@ export type GameHost = Readonly<{
   finished(error?: string): void;
 }>;
 
-/** The running game: one tracked surface per emulator output, or both 3DS screens stacked. */
 export class GameView {
   readonly node = document.createElement("div");
   private surfaces = new Map<number, HTMLElement>();
   private target: HTMLElement | undefined;
+  private group: HTMLElement | undefined;
+  private mirror: HTMLElement | undefined;
+  private screens: ScreenLayout;
+  private fit = () => this.layout();
   private loading = document.createElement("div");
   private unwatch = () => {};
   private cancelled = false;
   instance: LaunchInstance | null = null;
 
-  constructor(private host: GameHost, parent: HTMLElement, title: string, readonly platform: string) {
+  constructor(private host: GameHost, parent: HTMLElement, title: string, readonly platform: string, screens: ScreenLayout = "stacked") {
+    this.screens = screens in LAYOUTS ? screens : "stacked";
     this.node.style.cssText = "position:absolute;inset:0;background:#000";
     if (DUAL_SCREEN.has(platform)) this.dualScreen();
     else this.target = this.surface(0, "position:absolute;inset:0;width:100%;height:100%;object-fit:contain");
@@ -43,13 +57,48 @@ export class GameView {
     return surface;
   }
 
+  get dual() {
+    return this.group !== undefined;
+  }
+
+  get screenLayout() {
+    return this.screens;
+  }
+
+  set screenLayout(screens: ScreenLayout) {
+    this.screens = screens;
+    this.layout();
+  }
+
   private dualScreen() {
-    const group = document.createElement("tracked-surface-group");
-    group.style.cssText = "position:absolute;left:50%;top:0;height:100%;aspect-ratio:5/6;transform:translateX(-50%);display:grid;grid-template-rows:1fr 1fr";
+    const group = this.group = document.createElement("tracked-surface-group");
     this.node.appendChild(group);
-    this.surface(0, "width:100%;height:100%;object-fit:cover", group);
-    this.surface(1, "width:80%;height:100%;justify-self:center;object-fit:cover", group);
+    this.surface(0, "", group);
+    this.surface(1, "", group);
     this.target = group;
+    this.layout();
+    window.addEventListener("resize", this.fit);
+  }
+
+  private layout() {
+    const group = this.group;
+    if (!group) return;
+    const layout = LAYOUTS[this.screens];
+    const width = Math.min(innerWidth, innerHeight * layout.aspect), height = width / layout.aspect;
+    group.style.cssText = `position:absolute;left:${(innerWidth - width) / 2}px;top:${(innerHeight - height) / 2}px;width:${width}px;height:${height}px;display:grid;${layout.frame}`;
+    this.surfaces.get(0)!.style.cssText = `${SCREEN};${layout.top}`;
+    this.surfaces.get(1)!.style.cssText = `${SCREEN};${layout.bottom}`;
+    if (layout.mirror) {
+      if (!this.mirror) {
+        this.mirror = document.createElement("tracked-surface");
+        this.mirror.setAttribute("src", "0");
+        group.appendChild(this.mirror);
+      }
+      this.mirror.style.cssText = `${SCREEN};${layout.mirror}`;
+    } else {
+      this.mirror?.remove();
+      this.mirror = undefined;
+    }
   }
 
   async launch(request: LaunchRequest) {
@@ -80,6 +129,7 @@ export class GameView {
   }
 
   dispose() {
+    window.removeEventListener("resize", this.fit);
     this.cancelled = true;
     this.unwatch();
     this.node.remove();
