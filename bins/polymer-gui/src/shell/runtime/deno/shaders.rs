@@ -1,4 +1,4 @@
-use blitz_dom::NodeId;
+use crate::shell::document::ShellDocuments;
 use deno_core::{OpState, op2};
 use deno_error::JsErrorBox;
 use polymer_composition::ShaderControl;
@@ -6,7 +6,6 @@ use polymer_renderer::ShaderViewport;
 use serde::Serialize;
 use std::{cell::RefCell, rc::Rc};
 
-use super::dom::ScriptNodeId;
 use crate::shell::document::{LoadedPreset, PresetOptions, PresetParameter, SharedShellDocument};
 
 #[derive(Serialize)]
@@ -48,10 +47,12 @@ pub(super) async fn op_shader_preset_load(
 
 #[op2(fast)]
 pub(super) fn op_shader_attach(state: &OpState, node: f64, preset: u32) -> Result<(), JsErrorBox> {
-    let shared = state.borrow::<SharedShellDocument>();
+    let Some((shared, node)) = state.borrow::<ShellDocuments>().node(node) else {
+        return Err(JsErrorBox::type_error("no such node"));
+    };
     let mut shell = shared.0.borrow_mut();
     shell
-        .attach_shader(NodeId::from_script(node), preset)
+        .attach_shader(node, preset)
         .map_err(JsErrorBox::type_error)
 }
 
@@ -63,9 +64,11 @@ pub(super) fn op_shader_preset_drop(state: &OpState, preset: u32) {
 
 #[op2(fast)]
 pub(super) fn op_shader_attached(state: &OpState, node: f64, attachment: u32) -> bool {
-    let shared = state.borrow::<SharedShellDocument>();
+    let Some((shared, node)) = state.borrow::<ShellDocuments>().node(node) else {
+        return Default::default();
+    };
     let shell = shared.0.borrow();
-    shell.shader_attached(NodeId::from_script(node), attachment)
+    shell.shader_attached(node, attachment)
 }
 
 #[op2(fast)]
@@ -76,29 +79,27 @@ pub(super) fn op_shader_parameter(
     #[string] name: String,
     value: f32,
 ) {
-    let shared = state.borrow::<SharedShellDocument>();
+    let Some((shared, node)) = state.borrow::<ShellDocuments>().node(node) else {
+        return Default::default();
+    };
     let mut shell = shared.0.borrow_mut();
-    shell.control_shader(
-        NodeId::from_script(node),
-        attachment,
-        ShaderControl::Parameter(name, value),
-    );
+    shell.control_shader(node, attachment, ShaderControl::Parameter(name, value));
 }
 
 #[op2(fast)]
 pub(super) fn op_shader_passes(state: &OpState, node: f64, attachment: u32, passes: u32) {
-    let shared = state.borrow::<SharedShellDocument>();
+    let Some((shared, node)) = state.borrow::<ShellDocuments>().node(node) else {
+        return Default::default();
+    };
     let mut shell = shared.0.borrow_mut();
-    shell.control_shader(
-        NodeId::from_script(node),
-        attachment,
-        ShaderControl::Passes(passes as usize),
-    );
+    shell.control_shader(node, attachment, ShaderControl::Passes(passes as usize));
 }
 
 #[op2(fast)]
 pub(super) fn op_shader_detach(state: &OpState, node: f64, attachment: u32) {
-    let shared = state.borrow::<SharedShellDocument>();
+    let Some((shared, node)) = state.borrow::<ShellDocuments>().node(node) else {
+        return Default::default();
+    };
     let mut shell = shared.0.borrow_mut();
-    shell.control_shader(NodeId::from_script(node), attachment, ShaderControl::Detach);
+    shell.control_shader(node, attachment, ShaderControl::Detach);
 }

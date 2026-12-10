@@ -151,6 +151,12 @@ pub trait Compositor {
         &self,
         attributes: winit::window::WindowAttributes,
     ) -> winit::window::WindowAttributes;
+    /// Presents the content of the window root group `root` (see
+    /// [`window_root`]) in `window`, which must outlive the attachment.
+    fn attach_window(&mut self, _root: u64, _window: &Window) -> Result<(), Box<dyn Error>> {
+        Err("this compositor presents a single window".into())
+    }
+    fn detach_window(&mut self, _root: u64) {}
     /// Returns the revision of a queued scene superseded before rasterization.
     fn submit_scene(&mut self, scene: CompositionScene) -> Option<u64>;
     /// Returns a revision only once all raster layers for it have been published.

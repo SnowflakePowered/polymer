@@ -148,6 +148,25 @@ impl ApplicationHandler<crate::app::UserEvent> for EventLoopApplication<'_> {
             }
             return;
         }
+        if let crate::app::UserEvent::ShellWindowRequested {
+            slot,
+            title,
+            width,
+            height,
+        } = event
+        {
+            let attributes = Window::default_attributes()
+                .with_title(title)
+                .with_inner_size(winit::dpi::PhysicalSize::new(width.max(1), height.max(1)))
+                .with_visible(false);
+            match event_loop.create_window(attributes) {
+                Ok(window) => self.inner.accept_shell_window(slot, window),
+                Err(error) => {
+                    tracing::error!(%error, "polymer: creating shell window {slot} failed")
+                }
+            }
+            return;
+        }
         if let crate::app::UserEvent::InspectorWindowRequested { address } = event {
             if self.inner.inspector_window_id().is_some() {
                 return;
@@ -194,6 +213,11 @@ impl ApplicationHandler<crate::app::UserEvent> for EventLoopApplication<'_> {
             return;
         }
         if self.inner.handle_login_window_event(window_id, &event) {
+            return;
+        }
+        if let Some(slot) = self.inner.shell_window_slot(window_id) {
+            self.inner
+                .handle_shell_window_event(slot, translate_window_event(event));
             return;
         }
         let Some(manager_handle) = self.inner.compositor_handle() else {

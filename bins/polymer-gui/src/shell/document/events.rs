@@ -44,12 +44,12 @@ impl EventHandler for DenoEventHandler<'_> {
         }
         let target = self.target_override.unwrap_or_else(|| {
             let shell = self.document.borrow();
-            chain
+            let node = chain
                 .iter()
                 .copied()
                 .find(|node| shell.is_script_node(*node))
-                .unwrap_or(event.target)
-                .as_u64() as usize
+                .unwrap_or(event.target);
+            shell.script_id(node) as usize
         });
         let result = self.runtime.dispatch_event(
             event.name(),
@@ -204,7 +204,7 @@ impl ShellDocument {
             })
             .find(|node| self.is_script_node(*node))
         });
-        (Some(hit.node_id) != native_script_target).then_some(hit.node_id.as_u64() as usize)
+        (Some(hit.node_id) != native_script_target).then_some(self.script_id(hit.node_id) as usize)
     }
 
     pub(super) fn mark_changed(&mut self) {

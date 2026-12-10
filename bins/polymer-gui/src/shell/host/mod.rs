@@ -6,12 +6,15 @@ mod input;
 
 use super::{
     ShellSessionFactory, ShellSource,
-    document::SharedShellDocument,
-    protocol::{LaunchSurfaceGroups, ShellCommand, ShellEvent, ShellInbox, ShellOutbox},
-    runtime::{PolymerNotificationSender, ShellRuntime, ShellRuntimeOptions},
+    document::{SharedShellDocument, ShellDocument, ShellDocuments},
+    protocol::{
+        LaunchSurfaceGroups, ShellCommand, ShellEvent, ShellFrame, ShellInbox, ShellOutbox,
+    },
+    runtime::{PolymerNotificationSender, ShellRuntime, ShellRuntimeOptions, deno::WindowOpener},
 };
 use std::{
     cell::RefCell,
+    collections::BTreeMap,
     error::Error,
     future::Future,
     pin::Pin,
@@ -46,7 +49,13 @@ type StartReply = oneshot::Sender<Result<ShellStarted, String>>;
 type StartReceiver = oneshot::Receiver<Result<ShellStarted, String>>;
 
 pub(super) struct ShellHost {
-    document: SharedShellDocument,
+    documents: ShellDocuments,
+    /// The window that last received input, which takes input not addressed
+    /// to a window.
+    active_window: u8,
+    /// The newest frame of each window, republished together whenever any
+    /// of them changes.
+    frames: BTreeMap<u8, ShellFrame>,
     runtime: ShellRuntime,
     commands: UnboundedReceiver<ShellCommand>,
     outbox: ShellOutbox,
@@ -101,13 +110,20 @@ impl ShellHost {
             received,
             outbox,
         } = start;
-        let document = SharedShellDocument(Rc::new(RefCell::new(factory.document.create(
-            &source,
-            inbox,
-            outbox.clone(),
+        let opener = WindowOpener {
+            factory: factory.document.clone(),
+            base_url: source.base_url.clone(),
+            theme: source.theme.clone(),
+            inbox: inbox.clone(),
+            outbox: outbox.clone(),
+        };
+        let documents = ShellDocuments::default();
+        documents.insert(SharedShellDocument(Rc::new(RefCell::new(
+            factory.document.create(&source, 0, inbox, outbox.clone()),
         ))));
         let (runtime, notifications) = ShellRuntime::start(
-            document.clone(),
+            documents.clone(),
+            opener,
             ShellRuntimeOptions {
                 debug: factory.debug,
                 html: source.html,
@@ -126,7 +142,9 @@ impl ShellHost {
             inspector_address: runtime.inspector_address(),
         };
         let host = Self {
-            document,
+            documents,
+            active_window: 0,
+            frames: BTreeMap::new(),
             runtime,
             commands: received,
             outbox,
@@ -171,10 +189,16 @@ impl ShellHost {
         let mut batch = batch.into_iter().peekable();
         while let Some(command) = batch.next() {
             match command {
-                ShellCommand::Input { sequence, input } => {
+                ShellCommand::Input {
+                    sequence,
+                    window,
+                    input,
+                } => {
+                    let window = window.unwrap_or(self.active_window);
                     let superseded = input.pointer_move().filter(|_| {
                         batch.peek().is_some_and(|next| {
-                            matches!(next, ShellCommand::Input { input, .. } if input.pointer_move().is_some())
+                            matches!(next, ShellCommand::Input { input, window: next_window, .. }
+                                if input.pointer_move().is_some() && *next_window == Some(window))
                         })
                     });
                     if let Some(sample) = superseded {
@@ -182,7 +206,8 @@ impl ShellHost {
                         coalesced.push(sample);
                         continue;
                     }
-                    let outcome = self.dispatch(input, std::mem::take(&mut coalesced));
+                    self.active_window = window;
+                    let outcome = self.dispatch(window, input, std::mem::take(&mut coalesced));
                     for sequence in replaced.drain(..).chain(sequence) {
                         self.outbox
                             .send(ShellEvent::InputSettled { sequence, outcome });
@@ -198,24 +223,37 @@ impl ShellHost {
     fn handle(&mut self, command: ShellCommand) {
         match command {
             ShellCommand::Resize {
+                window,
                 width,
                 height,
                 scale_factor,
-            } => self
-                .document
-                .resize(&mut self.runtime, width, height, scale_factor),
-            ShellCommand::Invalidate => self.document.0.borrow_mut().invalidate(),
+            } => {
+                if let Some(document) = self.documents.get(window) {
+                    document.resize(&mut self.runtime, width, height, scale_factor);
+                }
+            }
+            ShellCommand::Invalidate => {
+                for document in self.documents.all() {
+                    document.0.borrow_mut().invalidate();
+                }
+            }
             ShellCommand::ValidateLaunch { options, reply } => {
                 let _ = reply.send(self.launch_surface_groups(options));
             }
             ShellCommand::Inspect { dispatch, reply } => {
-                let _ = reply.send(Ok(dispatch.handle(&self.document.0.borrow())));
+                let _ = reply.send(Ok(dispatch.handle(&self.documents.primary().0.borrow())));
             }
             ShellCommand::Media(signal) => {
-                let events = self.document.0.borrow_mut().media_signal(signal);
+                let events = self.documents.primary().0.borrow_mut().media_signal(signal);
                 if let Some(events) = events {
-                    self.runtime.dispatch_media(events);
+                    self.runtime.dispatch_media(0, events);
                 }
+            }
+            ShellCommand::CloseWindow(window) => {
+                if window != 0 && self.documents.remove(window).is_some() {
+                    self.runtime.window_closed(window);
+                }
+                self.paint_requested = true;
             }
             ShellCommand::Wake => self.paint_requested = true,
             ShellCommand::Input { .. } | ShellCommand::Shutdown => {}
@@ -229,10 +267,16 @@ impl ShellHost {
         let Ok(plan) = serde_json::from_value::<crate::launch::AttachedLaunchPlan>(options) else {
             return Ok(LaunchSurfaceGroups::new());
         };
-        let document = self.document.0.borrow();
         plan.surfaces
             .iter()
             .filter_map(|surface| {
+                let document = self
+                    .documents
+                    .get(ShellDocument::slot_of(surface.attach as u64));
+                let Some(document) = document else {
+                    return Some(Err(surface.index));
+                };
+                let document = document.0.borrow();
                 if !document.validates_attachment(surface.attach, surface.index) {
                     return Some(Err(surface.index));
                 }
@@ -253,10 +297,17 @@ impl ShellHost {
     /// sooner than `MIN_FRAME_SPACING` after the last frame, and on Blitz's
     /// animation clock while it animates.
     fn paint_due(&self, now: Instant) -> Option<Instant> {
-        let document = self.document.0.borrow();
-        let changed = (self.paint_requested || document.needs_paint())
+        let documents = self.documents.all();
+        let needs_paint = documents
+            .iter()
+            .any(|document| document.0.borrow().needs_paint());
+        let changed = (self.paint_requested || needs_paint)
             .then(|| (self.last_frame + MIN_FRAME_SPACING).max(now));
-        match (changed, document.next_animation_frame()) {
+        let animation = documents
+            .iter()
+            .filter_map(|document| document.0.borrow().next_animation_frame())
+            .min();
+        match (changed, animation) {
             (Some(changed), Some(animation)) => Some(changed.min(animation)),
             (changed, animation) => changed.or(animation),
         }
@@ -278,7 +329,23 @@ impl ShellHost {
         }
         self.paint_requested = false;
         self.last_frame = Instant::now();
-        if let Some(frame) = self.document.produce_frame(&mut self.runtime) {
+        let mut changed = false;
+        for document in self.documents.all() {
+            if let Some(frame) = document.produce_frame(&mut self.runtime) {
+                self.frames.insert(document.slot(), frame);
+                changed = true;
+            }
+        }
+        let windows = self.frames.len();
+        self.frames
+            .retain(|window, _| self.documents.get(*window).is_some());
+        changed |= windows != self.frames.len();
+        if changed && let Some(main) = self.frames.get(&0) {
+            let windows = self
+                .frames
+                .range(1..)
+                .map(|(window, frame)| (*window, frame.clone()));
+            let frame = ShellFrame::merge(main.clone(), windows);
             self.outbox.send(ShellEvent::Frame(frame));
         }
         true

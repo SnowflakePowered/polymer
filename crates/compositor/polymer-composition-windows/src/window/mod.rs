@@ -140,6 +140,16 @@ impl WindowManager {
         self.composition.set_shell_root(root)
     }
 
+    /// A composition target for another window, drawn by this window's
+    /// compositor so visuals can move between the two. The target must not
+    /// outlive `window`.
+    pub fn window_target(&self, window: &Window) -> Result<DesktopWindowTarget, Box<dyn Error>> {
+        let host = WindowTarget::new(window)?;
+        let desktop: ICompositorDesktopInterop = self.composition.compositor.cast()?;
+        // SAFETY: the caller drops the target before the window it was made for.
+        Ok(unsafe { desktop.CreateDesktopWindowTarget(host.0, true)? })
+    }
+
     pub fn commit(&self) -> windows::core::Result<()> {
         self.composition.commit()
     }

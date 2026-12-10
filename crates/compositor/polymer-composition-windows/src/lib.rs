@@ -127,6 +127,18 @@ impl polymer_composition::Compositor for WindowsCompositor {
             Err(_) => attributes,
         }
     }
+    fn attach_window(
+        &mut self,
+        root: u64,
+        window: &winit::window::Window,
+    ) -> Result<(), Box<dyn Error>> {
+        let target = self.window.window_target(window)?;
+        self.shell.attach_window(root, target)?;
+        Ok(())
+    }
+    fn detach_window(&mut self, root: u64) {
+        self.shell.detach_window(root);
+    }
     fn submit_scene(&mut self, scene: CompositionScene) -> Option<u64> {
         self.shell.submit(scene)
     }

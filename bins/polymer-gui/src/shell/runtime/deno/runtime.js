@@ -13,6 +13,12 @@
   const wrappers = new Map();
   const pointerCaptures = new Map();
   let documentNode = null;
+  const documents = new Map();
+  const windowProxies = new Map();
+  const SLOT_SIZE = 2 ** 26;
+  function slotOf(id) {
+    return Math.floor(id / SLOT_SIZE) % 64;
+  }
   function sendShellMessage(message) {
     ops.op_post_message(message);
   }

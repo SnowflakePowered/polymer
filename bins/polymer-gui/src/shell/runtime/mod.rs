@@ -6,7 +6,7 @@
 pub(crate) mod deno;
 mod events;
 
-use crate::shell::document::SharedShellDocument;
+use crate::shell::document::ShellDocuments;
 use blitz_dom::BaseDocument;
 use deno::EventResult;
 pub(crate) use events::CoalescedPointer;
@@ -35,7 +35,8 @@ pub(crate) struct ShellRuntimeOptions {
 
 impl ShellRuntime {
     pub async fn start(
-        document: SharedShellDocument,
+        documents: ShellDocuments,
+        opener: deno::WindowOpener,
         options: ShellRuntimeOptions,
     ) -> Result<(Self, PolymerNotificationSender), Box<dyn Error>> {
         let ShellRuntimeOptions {
@@ -51,7 +52,8 @@ impl ShellRuntime {
         } = options;
         let (runtime, notifications) = deno::Runtime::start(
             debug,
-            document,
+            documents,
+            opener,
             html,
             source_name,
             commands,
@@ -65,8 +67,8 @@ impl ShellRuntime {
         Ok((Self { runtime }, notifications))
     }
 
-    pub fn resize(&mut self, width: u32, height: u32, scale_factor: f32) {
-        if let Err(error) = self.runtime.resize(width, height, scale_factor) {
+    pub fn resize(&mut self, slot: u8, width: u32, height: u32, scale_factor: f32) {
+        if let Err(error) = self.runtime.resize(slot, width, height, scale_factor) {
             tracing::error!("polymer: resizing the shell window failed: {error}");
         }
     }
@@ -106,11 +108,12 @@ impl ShellRuntime {
         self.dispatch_dom(kind, target, event_class, &init, bubbles, cancelable)
     }
 
-    pub fn dispatch_media(&mut self, events: crate::shell::document::MediaEvents) {
+    pub fn dispatch_media(&mut self, slot: u8, events: crate::shell::document::MediaEvents) {
         let Ok(state) = serde_json::to_value(events.state) else {
             return;
         };
-        let target = events.node.as_u64() as usize;
+        let target =
+            crate::shell::document::ShellDocument::script_id_in(slot, events.node) as usize;
         for kind in events.kinds {
             self.dispatch_dom(kind, target, "media", &state, false, false);
         }
@@ -125,12 +128,19 @@ impl ShellRuntime {
     pub fn stage_layout(
         &mut self,
         document: &BaseDocument,
+        slot: u8,
         width: u32,
         height: u32,
         scale_factor: f32,
     ) {
         self.runtime
-            .stage_layout(document, width, height, scale_factor);
+            .stage_layout(document, slot, width, height, scale_factor);
+    }
+
+    pub fn window_closed(&mut self, slot: u8) {
+        if let Err(error) = self.runtime.window_closed(slot) {
+            tracing::error!("polymer: closing shell window {slot} failed: {error}");
+        }
     }
 
     pub fn publish_layout(&mut self) {

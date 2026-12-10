@@ -181,6 +181,70 @@ impl ShellApplication {
         }
     }
 
+    pub(crate) fn accept_shell_window(&mut self, slot: u8, window: Window) {
+        if let Some(state) = self.state.borrow_mut().as_mut() {
+            state.accept_shell_window(slot, window);
+        }
+    }
+
+    pub(crate) fn shell_window_slot(&self, window: winit::window::WindowId) -> Option<u8> {
+        self.state
+            .borrow()
+            .as_ref()
+            .and_then(|state| state.shell_window_slot(window))
+    }
+
+    /// Handles an event for a window script opened. Input goes to that
+    /// window's document; everything else concerns the native window.
+    pub(crate) fn handle_shell_window_event(&mut self, slot: u8, event: ShellWindowEvent) {
+        let mut state_slot = self.state.borrow_mut();
+        let Some(state) = state_slot.as_mut() else {
+            return;
+        };
+        match event {
+            ShellWindowEvent::CloseRequested => state.close_shell_window(slot, true),
+            ShellWindowEvent::Resized { .. } | ShellWindowEvent::ScaleFactorChanged => {
+                state.resize_shell_window(slot)
+            }
+            ShellWindowEvent::FocusLost => state.handle_focus_lost(),
+            ShellWindowEvent::Keyboard {
+                physical_key: Some(code),
+                logical_key,
+                pressed,
+                repeat,
+            } => {
+                state.input_window = slot;
+                state.shell_keyboard(pressed, logical_key, code, repeat);
+            }
+            ShellWindowEvent::Modifiers {
+                alt,
+                shift,
+                control,
+            } => state.input.set_modifiers(alt, shift, control),
+            ShellWindowEvent::CursorMoved { x, y } => {
+                state.input_window = slot;
+                state.handle_cursor_moved(x, y, false);
+            }
+            ShellWindowEvent::CursorLeft => state.shell.input(None, slot, ShellInput::PointerLeft),
+            ShellWindowEvent::MouseInput { button, pressed } => {
+                state.input_window = slot;
+                state.handle_mouse_button(button, pressed, false);
+            }
+            ShellWindowEvent::MouseWheel {
+                horizontal,
+                vertical,
+            } => {
+                state.input_window = slot;
+                state.handle_mouse_wheel(horizontal, vertical);
+            }
+            ShellWindowEvent::Ime(event) => {
+                state.input_window = slot;
+                state.handle_ime(event);
+            }
+            _ => {}
+        }
+    }
+
     /// Handles an event for a login window. Returns false when the window is not one.
     pub(crate) fn handle_login_window_event(
         &self,
@@ -240,9 +304,7 @@ impl ShellApplication {
             UserEvent::Window(WindowCommand::SetTitle(title)) => {
                 state.compositor.borrow_mut().set_title(&title)
             }
-            UserEvent::Window(WindowCommand::Minimize) => {
-                state.compositor.borrow().minimize()
-            }
+            UserEvent::Window(WindowCommand::Minimize) => state.compositor.borrow().minimize(),
             UserEvent::Window(WindowCommand::ToggleMaximize) => {
                 state.compositor.borrow().toggle_maximized()
             }
@@ -262,7 +324,9 @@ impl ShellApplication {
             UserEvent::Login(command) => state.handle_login_command(command),
             UserEvent::Grant(request) => state.show_grant(request),
             UserEvent::Prompt(action) => state.prompt_action(action),
-            UserEvent::InspectorWindowRequested { .. } | UserEvent::LoginWindowRequested(_) => {}
+            UserEvent::InspectorWindowRequested { .. }
+            | UserEvent::LoginWindowRequested(_)
+            | UserEvent::ShellWindowRequested { .. } => {}
             UserEvent::WakeActors => {}
         }
     }
@@ -298,6 +362,7 @@ impl ShellApplication {
         let Some(state) = state_slot.as_mut() else {
             return false;
         };
+        state.input_window = 0;
         // At game priority the virtual pad owns keyboard events. egui reports
         // them consumed while its diagnostic overlay is focused, which used
         // to starve keyboard-backed controllers even though the overlay has no
@@ -368,7 +433,11 @@ impl ShellApplication {
             {
                 state.handle_cursor_moved(x, y, consumed);
             }
-            ShellWindowEvent::CursorLeft => state.shell.input(None, ShellInput::PointerLeft),
+            ShellWindowEvent::CursorLeft => {
+                state
+                    .shell
+                    .input(None, state.input_window, ShellInput::PointerLeft)
+            }
             ShellWindowEvent::MouseInput { button, pressed }
                 if !consumed || state.input.has_active_pointer_sequence() =>
             {

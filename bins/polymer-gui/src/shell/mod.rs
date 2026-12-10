@@ -128,8 +128,12 @@ impl ShellSession {
         }
     }
 
-    pub fn input(&self, sequence: Option<u64>, input: ShellInput) {
-        self.send(ShellCommand::Input { sequence, input });
+    pub fn input(&self, sequence: Option<u64>, window: u8, input: ShellInput) {
+        self.send(ShellCommand::Input {
+            sequence,
+            window: Some(window),
+            input,
+        });
     }
 
     /// Collects every event the shell thread published since the last drain.

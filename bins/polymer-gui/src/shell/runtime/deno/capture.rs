@@ -1,11 +1,8 @@
-use blitz_dom::NodeId;
+use crate::shell::document::ShellDocuments;
 use deno_core::{OpState, op2};
 use deno_error::JsErrorBox;
 use image::ImageFormat;
 use std::{cell::RefCell, rc::Rc};
-
-use super::dom::ScriptNodeId;
-use crate::shell::document::SharedShellDocument;
 
 #[op2]
 #[buffer]
@@ -22,12 +19,15 @@ pub(super) async fn op_surface_capture(
             )
         })
         .ok_or_else(|| JsErrorBox::type_error(format!("{mime} is not a supported capture type")))?;
-    let response = state
+    let (document, node) = state
         .borrow()
-        .borrow::<SharedShellDocument>()
+        .borrow::<ShellDocuments>()
+        .node(node)
+        .ok_or_else(|| JsErrorBox::type_error("the surface is not in a document"))?;
+    let response = document
         .0
         .borrow()
-        .capture_surface(NodeId::from_script(node))
+        .capture_surface(node)
         .map_err(JsErrorBox::type_error)?;
     let Some(screenshot) = response
         .await

@@ -113,6 +113,14 @@ struct CompositionGroupVisual {
     shadow: Option<DropShadow>,
 }
 
+/// A secondary window's composition target, showing the content of its root
+/// group.
+struct WindowRoot {
+    _target: windows::UI::Composition::Desktop::DesktopWindowTarget,
+    container: ContainerVisual,
+    content: usize,
+}
+
 struct ShellDeviceContext {
     adapter: AdapterLuid,
     device: IUnknown,
@@ -160,6 +168,7 @@ pub(crate) struct ShellCompositor {
     backdrops: BackdropBlurs,
     layer_filters: layer_filter::LayerFilters,
     child_orders: HashMap<Option<u64>, Vec<CompositionNodeId>>,
+    windows: HashMap<u64, WindowRoot>,
     raster: RasterDomain,
     publication_ready: Arc<dyn Fn() + Send + Sync>,
     content_dirty: bool,
@@ -188,6 +197,7 @@ impl ShellCompositor {
             backdrops: BackdropBlurs::default(),
             layer_filters: layer_filter::LayerFilters::default(),
             child_orders: HashMap::new(),
+            windows: HashMap::new(),
             raster,
             publication_ready,
             content_dirty: true,
@@ -224,6 +234,54 @@ impl ShellCompositor {
 
     pub(crate) fn root_visual(&self) -> &ContainerVisual {
         &self.root
+    }
+
+    /// Shows the content of the window root group `root` in `target`.
+    pub(crate) fn attach_window(
+        &mut self,
+        root: u64,
+        target: windows::UI::Composition::Desktop::DesktopWindowTarget,
+    ) -> windows::core::Result<()> {
+        let container = self.compositor.CreateContainerVisual()?;
+        container.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })?;
+        target.SetRoot(&container)?;
+        self.windows.insert(
+            root,
+            WindowRoot {
+                _target: target,
+                container,
+                content: 0,
+            },
+        );
+        self.content_dirty = true;
+        Ok(())
+    }
+
+    pub(crate) fn detach_window(&mut self, root: u64) {
+        if let Some(window) = self.windows.remove(&root) {
+            let _ = window
+                .container
+                .Children()
+                .and_then(|children| children.RemoveAll());
+        }
+        self.content_dirty = true;
+    }
+
+    fn place_window_roots(&mut self) -> windows::core::Result<()> {
+        for (root, window) in &mut self.windows {
+            let visual = self.group_visuals.get(root).map(|group| &group.visual);
+            let identity = visual.map_or(0, |visual| visual.as_raw() as usize);
+            if identity == window.content {
+                continue;
+            }
+            let children = window.container.Children()?;
+            children.RemoveAll()?;
+            if let Some(visual) = visual {
+                children.InsertAtTop(visual)?;
+            }
+            window.content = identity;
+        }
+        Ok(())
     }
 
     pub(crate) fn submit(&self, frame: ShellFrame) -> Option<u64> {
@@ -436,7 +494,7 @@ impl ShellCompositor {
         }
         self.reconcile_children(content)?;
         self.prune_stale(content);
-        Ok(())
+        self.place_window_roots()
     }
 
     fn reconcile_group(&mut self, group: &CompositionGroup) -> windows::core::Result<()> {
@@ -578,6 +636,9 @@ impl ShellCompositor {
     fn reconcile_children(&mut self, content: &CompositionContents) -> windows::core::Result<()> {
         let mut desired = HashMap::<Option<u64>, Vec<(i32, CompositionNodeId)>>::new();
         for group in &content.groups {
+            if group.parent.is_none() && polymer_composition::root_window(group.id).is_some() {
+                continue;
+            }
             let children = desired.entry(group.parent).or_default();
             if group.backdrop_blur.is_some() {
                 children.push((group.z_order, CompositionNodeId::Backdrop(group.id)));

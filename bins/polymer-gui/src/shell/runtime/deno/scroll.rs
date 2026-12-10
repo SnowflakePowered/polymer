@@ -1,9 +1,7 @@
+use crate::shell::document::ShellDocuments;
 use blitz_dom::{BaseDocument, Node};
 use deno_core::{OpState, op2};
 use serde::{Deserialize, Serialize};
-
-use super::dom::ScriptNodeId;
-use crate::shell::document::SharedShellDocument;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -80,11 +78,9 @@ impl ScrollCommand {
 
 #[op2]
 pub(super) fn op_dom_scroll(state: &mut OpState, node: f64, #[serde] command: ScrollCommand) {
-    state
-        .borrow::<SharedShellDocument>()
-        .0
-        .borrow_mut()
-        .scroll(blitz_dom::NodeId::from_script(node), command);
+    if let Some((document, node)) = state.borrow::<ShellDocuments>().node(node) {
+        document.0.borrow_mut().scroll(node, command);
+    }
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Serialize)]
