@@ -55,6 +55,7 @@ function Frame(props: ParentProps) {
     <ShaderModal />
     <SaveStatesModal />
     <TextInputModal />
+    <TextInputModal source={navigation.fields} />
     <Toasts />
   </div>;
 }
