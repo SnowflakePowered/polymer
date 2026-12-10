@@ -54,8 +54,13 @@ h1, h2, h3, p { margin: 0; font-weight: normal; }
 .sk-spacer { flex: 1; }
 
 .sk-stage { position: absolute; inset: 0; z-index: 0; }
-.sk-top, .sk-platforms, .sk-bottom, .sk-focus { z-index: 1; transition: opacity .3s ease-out; }
-.sk-screen[data-inserting] :is(.sk-top, .sk-platforms, .sk-bottom, .sk-focus) { opacity: 0; }
+.sk-search { position: absolute; top: 4.2rem; left: 50%; display: flex; align-items: center; gap: 0.5rem; width: min(28rem, 60vw); height: 2.6rem; padding: 0 0.4rem 0 1rem; border-radius: var(--sk-radius); background: rgba(255, 255, 255, .92); box-shadow: 0 0.15rem 0.6rem rgba(0, 0, 0, .18); transform: translateX(-50%); }
+.sk-search .sk-icon { width: 1.2rem; height: 1.2rem; flex: none; }
+.sk-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--sk-ink); font-family: inherit; font-size: 1.05rem; outline: none; }
+.sk-search-close { display: flex; flex: none; padding: 0.2rem; }
+.sk-search-close .sk-glyph { filter: invert(1); }
+.sk-top, .sk-platforms, .sk-bottom, .sk-focus, .sk-search { z-index: 1; transition: opacity .3s ease-out; }
+.sk-screen[data-inserting] :is(.sk-top, .sk-platforms, .sk-bottom, .sk-focus, .sk-search) { opacity: 0; }
 .sk-iris { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; }
 .sk-iris-label { color: #8a8a8a; font-size: 1rem; }
 .sk-toasts { z-index: 3; }

@@ -3,6 +3,7 @@ import type { LibraryEntry } from "@polymer-fe/frontend/library-state";
 import { platformName, useShell } from "../app/shell";
 import { ActionButton, Glyph, Icon, Page } from "../ui/controls";
 import { CartStage } from "../ui/cart";
+import { useNavigation } from "../ui/input";
 
 const wrap = (value: number, count: number) => ((value % count) + count) % count;
 
@@ -53,6 +54,21 @@ function Cart(props: { slot: number; game: LibraryEntry; position: () => number;
     attr:camera-orbit={orbit()} attr:orientation={orientation()} style={{ transform: transform(), "z-index": layer(), width: size(), height: size(), "margin-left": margin(), "margin-top": margin() }} onClick={() => props.onClick()} />;
 }
 
+function Search(props: { onClose(): void }) {
+  const shell = useShell();
+  const navigation = useNavigation();
+  let input!: HTMLInputElement;
+  onMount(() => requestAnimationFrame(() => {
+    input.focus();
+    if (navigation.origin() === "controller") navigation.fields.open(input);
+  }));
+  return <div class="sk-search" role="search">
+    <Icon name="search" />
+    <input ref={input} type="search" aria-label="Search" placeholder="Search titles" value={shell.state.search} onInput={event => shell.search(event.currentTarget.value)} />
+    <button type="button" tabIndex={-1} class="sk-search-close" onClick={() => props.onClose()}><Glyph action="back" /></button>
+  </div>;
+}
+
 export function CarouselPage() {
   const shell = useShell();
   const games = () => shell.state.games;
@@ -96,6 +112,9 @@ export function CarouselPage() {
     setTarget(value => value + step);
     shell.select(wrap(target(), count()));
   };
+  const [searching, setSearching] = createSignal(!!shell.state.search);
+  const closeSearch = () => { setSearching(false); shell.search(""); };
+  createEffect(on(() => shell.state.search, () => { setTarget(0); setPosition(0); }, { defer: true }));
   const play = () => { const game = selected(); if (game) void shell.open(game, "launch"); };
   const inspect = () => { const game = selected(); if (game) void shell.open(game, "inspect"); };
   const lastPlayed = () => { const at = selected() && shell.lastPlayed(selected()!.path); return at ? `Last played ${new Date(at).toLocaleDateString()}` : undefined; };
@@ -105,7 +124,8 @@ export function CarouselPage() {
     if (action.type === "previous" || action.type === "next") { shell.stepPlatform(action.type === "previous" ? -1 : 1); return true; }
     if (action.type === "activate") { play(); return true; }
     if (action.type === "details") { inspect(); return true; }
-    if (action.type === "option") { shell.navigate("/settings"); return true; }
+    if (action.type === "option") { setSearching(true); return true; }
+    if (action.type === "back" && searching()) { closeSearch(); return true; }
     return false;
   }}>
     <div class="sk-stage">
@@ -113,7 +133,7 @@ export function CarouselPage() {
         <Cart slot={slot} game={game()} position={position} time={time} selected={slot === target()} onClick={() => slot === target() ? play() : move(slot - target())} />
       }</Show>}</For>
     </div>
-    <Show when={selected()} fallback={<p class="sk-empty">Add a library folder in Settings to begin!</p>}>{game =>
+    <Show when={selected()} fallback={<p class="sk-empty">{shell.state.search ? "No games match your search." : "Add a library folder in Settings to begin!"}</p>}>{game =>
       <div class="sk-focus">
         <button type="button" tabIndex={-1} class="sk-focus-name" onClick={play}><Glyph action="activate" /><span>{game().name}</span></button>
         <Show when={lastPlayed()}>{text => <span class="sk-focus-meta">{text()}</span>}</Show>
@@ -121,8 +141,10 @@ export function CarouselPage() {
     }</Show>
     <div class="sk-top"><Clock /><Status /></div>
     <PlatformSelect />
+    <Show when={searching()}><Search onClose={closeSearch} /></Show>
     <div class="sk-bottom">
-      <ActionButton action="option" icon="settings" label="Settings" onClick={() => shell.navigate("/settings")} />
+      <ActionButton action="pause" icon="settings" label="Settings" onClick={() => shell.navigate("/settings")} />
+      <ActionButton action="option" icon="search" label="Search" onClick={() => setSearching(true)} />
       <div class="sk-spacer" />
       <ActionButton action="details" icon="info" label="Inspect" onClick={inspect} />
     </div>
