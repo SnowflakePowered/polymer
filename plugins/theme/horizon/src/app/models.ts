@@ -41,4 +41,5 @@ export type ShellModel = {
   shader: PlatformShader;
   controllerToast: { name: string; index: number } | null;
   colorMode: ColorMode;
+  moireBackground: boolean;
 };

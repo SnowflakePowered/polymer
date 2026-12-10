@@ -17,6 +17,7 @@ import "./ShellProvider.css";
 
 const RECENT_KEY = "polymer.recentGames.v2";
 const COLOR_MODE_KEY = "polymer.horizon.colorMode";
+const MOIRE_KEY = "polymer.horizon.moireBackground";
 const RECENT_LIMIT = 100;
 const DEFAULT_AUDIO = { available: false, volume: 1, muted: false };
 
@@ -39,6 +40,14 @@ async function readColorMode(): Promise<ColorMode> {
     return await localStorage.getItem(COLOR_MODE_KEY) === "dark" ? "dark" : "light";
   } catch {
     return "light";
+  }
+}
+
+async function readMoireBackground(): Promise<boolean> {
+  try {
+    return await localStorage.getItem(MOIRE_KEY) !== "off";
+  } catch {
+    return true;
   }
 }
 
@@ -69,14 +78,20 @@ export function ShellProvider(props: ParentProps) {
     shader: { preset: null, enabled: true },
     controllerToast: null,
     colorMode: "light",
+    moireBackground: true,
   });
   const setModel = (...path: any[]) => (updateModel as (...args: any[]) => void)(...path);
   let recentLoaded = false;
   let colorModeLoaded = false;
+  let moireLoaded = false;
   onMount(() => {
     void readColorMode().then((mode) => {
       colorModeLoaded = true;
       setModel("colorMode", mode);
+    });
+    void readMoireBackground().then((enabled) => {
+      moireLoaded = true;
+      setModel("moireBackground", enabled);
     });
     if (model.launch) navigate(gamePath("play"), { replace: true });
     void readRecent().then((recent) => {
@@ -276,6 +291,12 @@ export function ShellProvider(props: ParentProps) {
     const mode = model.colorMode;
     if (colorModeLoaded) {
       void Promise.resolve(localStorage.setItem(COLOR_MODE_KEY, mode)).catch(() => {});
+    }
+  });
+  createEffect(() => {
+    const enabled = model.moireBackground;
+    if (moireLoaded) {
+      void Promise.resolve(localStorage.setItem(MOIRE_KEY, enabled ? "on" : "off")).catch(() => {});
     }
   });
   onCleanup(() => {
