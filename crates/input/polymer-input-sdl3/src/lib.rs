@@ -2,8 +2,8 @@
 
 mod source_registry;
 
-use dashmap::DashSet;
-use parking_lot::{Mutex, RwLock};
+use dashmap::{DashMap, DashSet};
+use parking_lot::Mutex;
 use polymer_input::{
     BackendError, BackendHandle, BackendId, BatteryState, Calibration, Capabilities,
     DeviceDescriptor, DeviceId, DeviceRole, DeviceState, Feedback, GamepadReport, InputBackend,
@@ -17,7 +17,7 @@ use sdl3::{
 };
 use source_registry::{DeviceFingerprint, DeviceIdentity, SourceRegistry};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashSet,
     path::PathBuf,
     sync::{
         Arc,
@@ -62,7 +62,7 @@ pub struct Sdl3Backend {
     stop: Arc<AtomicBool>,
     thread: Mutex<Option<thread::JoinHandle<()>>>,
     commands: Mutex<Option<mpsc::Sender<Command>>>,
-    calibrations: Arc<RwLock<HashMap<DeviceId, Calibration>>>,
+    calibrations: Arc<DashMap<DeviceId, Calibration>>,
 }
 
 impl Sdl3Backend {
@@ -77,7 +77,7 @@ impl Sdl3Backend {
             stop: Arc::new(AtomicBool::new(false)),
             thread: Mutex::new(None),
             commands: Mutex::new(None),
-            calibrations: Arc::new(RwLock::new(HashMap::new())),
+            calibrations: Arc::new(DashMap::new()),
         })
     }
 }
@@ -148,7 +148,6 @@ impl InputBackend for Sdl3Backend {
                 .map_err(|error| BackendError::Failed(error.to_string())),
             Feedback::Calibrate(calibration) => {
                 self.calibrations
-                    .write()
                     .insert(device.clone(), calibration.clone());
                 Ok(())
             }
@@ -182,7 +181,7 @@ struct Worker {
     subsystem: sdl3::GamepadSubsystem,
     event_pump: sdl3::EventPump,
     stop: Arc<AtomicBool>,
-    calibrations: Arc<RwLock<HashMap<DeviceId, Calibration>>>,
+    calibrations: Arc<DashMap<DeviceId, Calibration>>,
     commands: mpsc::Receiver<Command>,
     handle: BackendHandle,
     pads: Vec<Pad>,
@@ -196,7 +195,7 @@ impl Worker {
     fn run(
         config: Sdl3Config,
         stop: Arc<AtomicBool>,
-        calibrations: Arc<RwLock<HashMap<DeviceId, Calibration>>>,
+        calibrations: Arc<DashMap<DeviceId, Calibration>>,
         commands: mpsc::Receiver<Command>,
         handle: BackendHandle,
         started: mpsc::SyncSender<Result<(), BackendError>>,
@@ -238,7 +237,7 @@ impl Worker {
     fn new(
         config: Sdl3Config,
         stop: Arc<AtomicBool>,
-        calibrations: Arc<RwLock<HashMap<DeviceId, Calibration>>>,
+        calibrations: Arc<DashMap<DeviceId, Calibration>>,
         commands: mpsc::Receiver<Command>,
         handle: BackendHandle,
     ) -> Result<Self, BackendError> {
@@ -482,7 +481,7 @@ impl Worker {
     fn publish(&mut self) {
         for pad in &mut self.pads {
             let mut state = Self::state(pad);
-            if let Some(calibration) = self.calibrations.read().get(&pad.device) {
+            if let Some(calibration) = self.calibrations.get(&pad.device) {
                 calibration.correct(&mut state);
                 calibration.shape(&mut state);
             }

@@ -29,10 +29,9 @@ use crate::{
     scraper::{ScrapeInput, ScrapeResult, ScraperPluginInstance},
 };
 use controller_session::ControllerActor;
-use parking_lot::Mutex;
 use serde_json::Value;
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet},
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -49,8 +48,8 @@ struct RuntimeState {
     directories: polymer_library::Directories,
     permits: Arc<Semaphore>,
     next_call: AtomicU64,
-    active: Mutex<HashMap<u64, Arc<InvocationControl>>>,
-    plugins: Mutex<HashMap<Box<str>, Arc<PluginLifecycle>>>,
+    active: dashmap::DashMap<u64, Arc<InvocationControl>>,
+    plugins: dashmap::DashMap<Box<str>, Arc<PluginLifecycle>>,
     shutdown: AtomicBool,
     jobs: Option<Arc<polymer_library::jobs::JobStore>>,
     credentials: Arc<crate::credentials::CredentialState>,
@@ -243,8 +242,8 @@ impl PluginRuntime {
                     directories,
                     permits: Arc::new(Semaphore::new(options.max_concurrent_calls)),
                     next_call: AtomicU64::new(1),
-                    active: Mutex::new(HashMap::new()),
-                    plugins: Mutex::new(HashMap::new()),
+                    active: dashmap::DashMap::new(),
+                    plugins: dashmap::DashMap::new(),
                     shutdown: AtomicBool::new(false),
                     jobs: options.jobs,
                     credentials,
@@ -537,7 +536,6 @@ impl PluginRuntimeHandle {
     fn lifecycle(&self, plugin_id: &str) -> Arc<PluginLifecycle> {
         self.state
             .plugins
-            .lock()
             .entry(plugin_id.into())
             .or_insert_with(|| Arc::new(PluginLifecycle::new(plugin_id, self.state.jobs.clone())))
             .clone()
@@ -933,7 +931,13 @@ impl PluginRuntimeHandle {
     /// Cancels queued and executing calls. Executing V8 isolates receive a
     /// thread-safe termination request.
     pub fn cancel_all(&self) {
-        for control in self.state.active.lock().values() {
+        let controls = self
+            .state
+            .active
+            .iter()
+            .map(|entry| entry.value().clone())
+            .collect::<Vec<_>>();
+        for control in controls {
             control.cancel();
         }
     }
@@ -951,7 +955,7 @@ impl PluginRuntimeHandle {
             return Err(PluginInvocationError::cancelled());
         }
         let call_id = self.state.next_call.fetch_add(1, Ordering::Relaxed);
-        self.state.active.lock().insert(call_id, control.clone());
+        self.state.active.insert(call_id, control.clone());
         let mut guard = ActiveCallGuard {
             state: self.state.clone(),
             call_id,
@@ -996,7 +1000,7 @@ struct ActiveCallGuard {
 
 impl Drop for ActiveCallGuard {
     fn drop(&mut self) {
-        if let Some(control) = self.state.active.lock().remove(&self.call_id)
+        if let Some((_, control)) = self.state.active.remove(&self.call_id)
             && !self.complete
         {
             control.cancel();

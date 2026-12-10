@@ -18,7 +18,7 @@ pub use commands::{
 
 use crate::ControllerProfiles;
 use crate::{ConfigurationDefaults, LibraryService};
-use parking_lot::{Mutex, RwLock};
+use parking_lot::RwLock;
 use polymer_config::input::gamepad::StandardGamepad;
 use polymer_deno::polymer::{
     ApiFuture, ConsoleStorage, InstanceToken, Library, PolymerHost, PolymerNotification,
@@ -32,7 +32,6 @@ use polymer_input::{
 use polymer_library::StorageManager;
 use serde_json::Value;
 use std::{
-    collections::HashMap,
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -171,7 +170,7 @@ struct PreparedFilesystemStore(Arc<PreparedFilesystemStoreInner>);
 #[derive(Default)]
 struct PreparedFilesystemStoreInner {
     next: AtomicU64,
-    filesystems: Mutex<HashMap<u64, polymer_vfs::PreparedFilesystemLaunch>>,
+    filesystems: dashmap::DashMap<u64, polymer_vfs::PreparedFilesystemLaunch>,
 }
 
 #[derive(Clone, Default)]
@@ -180,32 +179,35 @@ struct ControllerSessionStore(Arc<ControllerSessionStoreInner>);
 #[derive(Default)]
 struct ControllerSessionStoreInner {
     next: AtomicU64,
-    sessions: Mutex<HashMap<u64, polymer_pluginhost::controller::ControllerSession>>,
+    sessions: dashmap::DashMap<u64, polymer_pluginhost::controller::ControllerSession>,
 }
 
 impl ControllerSessionStore {
     fn insert(&self, session: polymer_pluginhost::controller::ControllerSession) -> String {
         let token = self.0.next.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
-        self.0.sessions.lock().insert(token, session);
+        self.0.sessions.insert(token, session);
         format!("{token:016x}")
     }
 
     fn take(&self, token: &str) -> Option<polymer_pluginhost::controller::ControllerSession> {
         let token = u64::from_str_radix(token, 16).ok()?;
-        self.0.sessions.lock().remove(&token)
+        self.0.sessions.remove(&token).map(|(_, session)| session)
     }
 }
 
 impl PreparedFilesystemStore {
     fn insert(&self, filesystem: polymer_vfs::PreparedFilesystemLaunch) -> String {
         let token = self.0.next.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
-        self.0.filesystems.lock().insert(token, filesystem);
+        self.0.filesystems.insert(token, filesystem);
         format!("{token:016x}")
     }
 
     fn take(&self, token: &str) -> Option<polymer_vfs::PreparedFilesystemLaunch> {
         let token = u64::from_str_radix(token, 16).ok()?;
-        self.0.filesystems.lock().remove(&token)
+        self.0
+            .filesystems
+            .remove(&token)
+            .map(|(_, filesystem)| filesystem)
     }
 
     fn release(&self, token: &str) -> bool {
@@ -235,7 +237,7 @@ pub struct FrontendServices {
     notifications: PolymerNotificationSender,
     deno_input: Arc<DenoInputListener>,
     input_listener: ListenerHandle,
-    calibration_captures: Mutex<HashMap<DeviceId, CalibrationCapture>>,
+    calibration_captures: dashmap::DashMap<DeviceId, CalibrationCapture>,
     shaders: polymer_library::ShaderLibrary,
 }
 
@@ -300,7 +302,7 @@ impl ControllerDeviceCommandDecoder {
         &self,
         hub: &InputHub,
         listener: &ListenerHandle,
-        captures: &Mutex<HashMap<DeviceId, CalibrationCapture>>,
+        captures: &dashmap::DashMap<DeviceId, CalibrationCapture>,
     ) -> Result<Value, String> {
         match self.string("type")? {
             "rumble" => {
@@ -354,19 +356,18 @@ impl ControllerDeviceCommandDecoder {
                 let capture = hub
                     .begin_calibration(&device, kind)
                     .map_err(|error| error.to_string())?;
-                captures.lock().insert(device, capture);
+                captures.insert(device, capture);
                 Ok(serde_json::json!({ "progress": 0.0 }))
             }
             "calibrationProgress" => {
                 let device = self.device(hub)?;
                 Ok(
-                    serde_json::json!({ "progress": captures.lock().get(&device).map_or(0.0, CalibrationCapture::progress) }),
+                    serde_json::json!({ "progress": captures.get(&device).map_or(0.0, |capture| capture.progress()) }),
                 )
             }
             "finishCalibration" => {
                 let device = self.device(hub)?;
-                let capture = captures
-                    .lock()
+                let (_, capture) = captures
                     .remove(&device)
                     .ok_or_else(|| "calibration capture is not active".to_owned())?;
                 capture.finish().map_err(|error| error.to_string())?;
@@ -374,7 +375,7 @@ impl ControllerDeviceCommandDecoder {
             }
             "cancelCalibration" => {
                 let device = self.device(hub)?;
-                if let Some(capture) = captures.lock().remove(&device) {
+                if let Some((_, capture)) = captures.remove(&device) {
                     capture.cancel();
                 }
                 Ok(Value::Null)
@@ -686,7 +687,7 @@ impl FrontendServices {
             notifications,
             deno_input,
             input_listener,
-            calibration_captures: Mutex::new(HashMap::new()),
+            calibration_captures: dashmap::DashMap::new(),
             shaders,
         }
     }

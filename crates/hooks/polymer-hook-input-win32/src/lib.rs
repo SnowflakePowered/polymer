@@ -4,6 +4,7 @@ mod raw;
 
 pub use raw::RawKeyboard;
 
+use dashmap::DashMap;
 use parking_lot::{Mutex, RwLock};
 use polymer_hook_input::HookInput;
 use polymer_ipc::input::{InputMessage, WireHostKey, WireHostPointer};
@@ -12,7 +13,6 @@ use polymer_platform_windows::{
 };
 use polymer_protocol::input::{PointerInput, PointerPhase, RawKeyInput};
 use std::{
-    collections::HashMap,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -35,7 +35,7 @@ use windows_sys::Win32::{
 
 #[derive(Default)]
 pub struct WindowMessageForwarder {
-    pointer_buttons: Mutex<HashMap<(u64, u32), u32>>,
+    pointer_buttons: DashMap<(u64, u32), u32>,
 }
 
 pub struct Runtime {
@@ -144,8 +144,8 @@ impl Runtime {
     }
 
     fn apply_wire_key(&self, event: WireHostKey) {
-        let action =
-            polymer_protocol::input::KeyCode::from_wire(event.code) == polymer_protocol::input::KeyCode::new("hotkey");
+        let action = polymer_protocol::input::KeyCode::from_wire(event.code)
+            == polymer_protocol::input::KeyCode::new("hotkey");
         self.apply_raw_key(
             action,
             RawKeyInput {
@@ -314,9 +314,8 @@ impl WindowMessageForwarder {
             PointerPhase::Cancel => {
                 let mut buttons = self
                     .pointer_buttons
-                    .lock()
                     .remove(&key)
-                    .unwrap_or(event.buttons);
+                    .map_or(event.buttons, |(_, buttons)| buttons);
                 for button in 1..=5 {
                     let bit = 1 << (button - 1);
                     if buttons & bit == 0 {
@@ -338,11 +337,10 @@ impl WindowMessageForwarder {
     }
 
     fn remember_buttons(&self, key: (u64, u32), buttons: u32) {
-        let mut state = self.pointer_buttons.lock();
         if buttons == 0 {
-            state.remove(&key);
+            self.pointer_buttons.remove(&key);
         } else {
-            state.insert(key, buttons);
+            self.pointer_buttons.insert(key, buttons);
         }
     }
 }
