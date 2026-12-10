@@ -6,11 +6,12 @@ license.workspace = true
 
 [features]
 default = []
-producer = ["dep:parking_lot", "dep:polymer-ipc", "dep:polymer-platform-windows", "dep:windows", "dep:tracing"]
+producer = ["dep:parking_lot", "dep:polymer-hook", "dep:polymer-ipc", "dep:polymer-platform-windows", "dep:windows", "dep:tracing"]
 
 [dependencies]
 regex.workspace = true
 parking_lot = { workspace = true, optional = true }
+polymer-hook = { workspace = true, optional = true }
 polymer-ipc = { workspace = true, optional = true }
 polymer-protocol.workspace = true
 tracing = { workspace = true, optional = true }

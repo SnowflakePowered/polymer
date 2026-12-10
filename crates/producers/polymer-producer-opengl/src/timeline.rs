@@ -7,14 +7,11 @@ use crate::interop::{
         GlFunctions,
     },
 };
-use windows::Win32::{
-    Foundation::{CloseHandle, GENERIC_ALL, HANDLE},
-    Graphics::Direct3D12::{D3D12_FENCE_FLAG_SHARED, ID3D12Device, ID3D12Fence},
-};
+use polymer_presentation::producer::d3d12::{SharedD3d12Error, SharedD3d12Fence};
+use windows::Win32::{Foundation::HANDLE, Graphics::Direct3D12::ID3D12Device};
 
 pub(crate) struct Timeline {
-    fence: ID3D12Fence,
-    handle: HANDLE,
+    shared: SharedD3d12Fence,
     semaphore: Gluint,
     functions: GlFunctions,
 }
@@ -26,29 +23,33 @@ impl Timeline {
         device: &ID3D12Device,
         functions: &GlFunctions,
     ) -> Result<Self, String> {
-        let fence = unsafe { device.CreateFence(0, D3D12_FENCE_FLAG_SHARED) }
-            .map_err(|error| format!("ID3D12Device::CreateFence: {error}"))?;
-        let handle = unsafe { device.CreateSharedHandle(&fence, None, GENERIC_ALL.0, None) }
-            .map_err(|error| format!("CreateSharedHandle(fence): {error}"))?;
+        let shared = SharedD3d12Fence::new(device).map_err(|error| match error {
+            SharedD3d12Error::Share(error) => format!("CreateSharedHandle(fence): {error}"),
+            SharedD3d12Error::Create(error) => format!("ID3D12Device::CreateFence: {error}"),
+            SharedD3d12Error::Missing => "ID3D12Device::CreateFence returned no fence".into(),
+        })?;
         let mut semaphore = 0;
         unsafe {
             (functions.gen_semaphores)(1, &mut semaphore);
-            (functions.import_semaphore)(semaphore, GL_HANDLE_TYPE_D3D12_FENCE_EXT, handle.0);
+            (functions.import_semaphore)(
+                semaphore,
+                GL_HANDLE_TYPE_D3D12_FENCE_EXT,
+                shared.raw_handle() as *mut _,
+            );
         }
         Ok(Self {
-            fence,
-            handle,
+            shared,
             semaphore,
             functions: *functions,
         })
     }
 
     pub(crate) fn handle(&self) -> HANDLE {
-        self.handle
+        HANDLE(self.shared.raw_handle() as *mut _)
     }
 
     pub(crate) unsafe fn completed_value(&self) -> u64 {
-        unsafe { self.fence.GetCompletedValue() }
+        unsafe { self.shared.fence.GetCompletedValue() }
     }
 
     pub(crate) unsafe fn signal(&self, functions: &GlFunctions, texture: Gluint, value: u64) {
@@ -82,7 +83,6 @@ impl Drop for Timeline {
     fn drop(&mut self) {
         unsafe {
             (self.functions.delete_semaphores)(1, &self.semaphore);
-            let _ = CloseHandle(self.handle);
         }
     }
 }

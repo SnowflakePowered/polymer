@@ -10,6 +10,10 @@ mod backend;
 #[cfg(feature = "producer")]
 mod controller;
 #[cfg(all(feature = "producer", windows))]
+mod fence;
+#[cfg(all(feature = "producer", windows))]
+pub use fence::{FenceSubmission, Win32Fence};
+#[cfg(all(feature = "producer", windows))]
 mod maintenance;
 mod pacing;
 #[cfg(feature = "producer")]

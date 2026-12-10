@@ -5,24 +5,17 @@ use super::{
     GlDeleteFramebuffers, GlFramebufferTexture2D, GlGenFramebuffers, Glenum, Glint, Glsizei,
     Gluint, glBindTexture, glDeleteTextures, glGenTextures, glGetIntegerv, proc,
 };
-use polymer_protocol::AdapterLuid;
+use polymer_presentation::{
+    Extent2D,
+    producer::d3d12::{SharedD3d12Error, SharedD3d12Image},
+};
 use std::ffi::c_void;
-use windows::Win32::{
-    Foundation::{CloseHandle, GENERIC_ALL, HANDLE},
-    Graphics::{
-        Direct3D::D3D_FEATURE_LEVEL_11_0,
-        Direct3D12::{
-            D3D12_CPU_PAGE_PROPERTY_UNKNOWN, D3D12_HEAP_FLAG_SHARED, D3D12_HEAP_PROPERTIES,
-            D3D12_HEAP_TYPE_DEFAULT, D3D12_MEMORY_POOL_UNKNOWN, D3D12_RESOURCE_DESC,
-            D3D12_RESOURCE_DIMENSION_TEXTURE2D, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
-            D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS, D3D12_RESOURCE_STATE_COMMON,
-            D3D12_TEXTURE_LAYOUT_UNKNOWN, D3D12CreateDevice, ID3D12Device, ID3D12Resource,
-        },
-        Dxgi::{
-            Common::{DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_SAMPLE_DESC},
-            CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter1, IDXGIFactory4,
-        },
+use windows::Win32::Graphics::{
+    Direct3D12::{
+        D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS,
+        ID3D12Device,
     },
+    Dxgi::Common::DXGI_FORMAT_R8G8B8A8_UNORM,
 };
 
 type Gluint64 = u64;
@@ -128,8 +121,7 @@ impl GlFunctions {
 }
 
 pub(crate) struct ExternalImage {
-    _resource: ID3D12Resource,
-    pub(crate) handle: HANDLE,
+    pub(crate) shared: SharedD3d12Image,
     memory: Gluint,
     pub(crate) texture: Gluint,
     functions: GlFunctions,
@@ -138,81 +130,25 @@ pub(crate) struct ExternalImage {
 unsafe impl Send for ExternalImage {}
 
 impl ExternalImage {
-    pub(crate) unsafe fn create_device(
-        luid: AdapterLuid,
-    ) -> Result<(ID3D12Device, IDXGIAdapter1), String> {
-        let factory = unsafe { CreateDXGIFactory2::<IDXGIFactory4>(DXGI_CREATE_FACTORY_FLAGS(0)) }
-            .map_err(|error| format!("CreateDXGIFactory2: {error}"))?;
-        for index in 0.. {
-            let Ok(adapter) = (unsafe { factory.EnumAdapters1(index) }) else {
-                break;
-            };
-            let desc = unsafe { adapter.GetDesc1() }
-                .map_err(|error| format!("IDXGIAdapter1::GetDesc1: {error}"))?;
-            if desc.AdapterLuid.LowPart != luid.low_part
-                || desc.AdapterLuid.HighPart != luid.high_part
-            {
-                continue;
-            }
-            let mut device = None;
-            unsafe { D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device) }
-                .map_err(|error| format!("D3D12CreateDevice: {error}"))?;
-            return device
-                .map(|device| (device, adapter))
-                .ok_or_else(|| "D3D12CreateDevice returned no device".into());
-        }
-        Err(format!(
-            "no DXGI adapter matched OpenGL LUID {:08x}:{:08x}",
-            luid.high_part as u32, luid.low_part
-        ))
-    }
-}
-
-impl ExternalImage {
     pub(crate) unsafe fn new(
         device: &ID3D12Device,
         functions: &GlFunctions,
         width: u32,
         height: u32,
     ) -> Result<Self, String> {
-        let heap = D3D12_HEAP_PROPERTIES {
-            Type: D3D12_HEAP_TYPE_DEFAULT,
-            CPUPageProperty: D3D12_CPU_PAGE_PROPERTY_UNKNOWN,
-            MemoryPoolPreference: D3D12_MEMORY_POOL_UNKNOWN,
-            CreationNodeMask: 1,
-            VisibleNodeMask: 1,
-        };
-        let desc = D3D12_RESOURCE_DESC {
-            Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
-            Alignment: 0,
-            Width: width as u64,
-            Height: height,
-            DepthOrArraySize: 1,
-            MipLevels: 1,
-            Format: DXGI_FORMAT_R8G8B8A8_UNORM,
-            SampleDesc: DXGI_SAMPLE_DESC {
-                Count: 1,
-                Quality: 0,
-            },
-            Layout: D3D12_TEXTURE_LAYOUT_UNKNOWN,
-            Flags: D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET
-                | D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS,
-        };
-        let mut resource = None;
-        unsafe {
-            device.CreateCommittedResource(
-                &heap,
-                D3D12_HEAP_FLAG_SHARED,
-                &desc,
-                D3D12_RESOURCE_STATE_COMMON,
-                None,
-                &mut resource,
-            )
-        }
-        .map_err(|error| format!("ID3D12Device::CreateCommittedResource: {error}"))?;
-        let resource = resource.ok_or("CreateCommittedResource returned no resource")?;
-        let handle = unsafe { device.CreateSharedHandle(&resource, None, GENERIC_ALL.0, None) }
-            .map_err(|error| format!("CreateSharedHandle(resource): {error}"))?;
+        let shared = SharedD3d12Image::new(
+            device,
+            Extent2D { width, height },
+            DXGI_FORMAT_R8G8B8A8_UNORM,
+            D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET | D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS,
+        )
+        .map_err(|error| match error {
+            SharedD3d12Error::Create(error) => {
+                format!("ID3D12Device::CreateCommittedResource: {error}")
+            }
+            SharedD3d12Error::Missing => "CreateCommittedResource returned no resource".into(),
+            SharedD3d12Error::Share(error) => format!("CreateSharedHandle(resource): {error}"),
+        })?;
         let mut memory = 0;
         let mut texture = 0;
         let dedicated = 1;
@@ -220,7 +156,12 @@ impl ExternalImage {
         unsafe {
             (functions.create_memory_objects)(1, &mut memory);
             (functions.memory_object_parameter)(memory, GL_DEDICATED_MEMORY_OBJECT_EXT, &dedicated);
-            (functions.import_memory)(memory, 0, GL_HANDLE_TYPE_D3D12_RESOURCE_EXT, handle.0);
+            (functions.import_memory)(
+                memory,
+                0,
+                GL_HANDLE_TYPE_D3D12_RESOURCE_EXT,
+                shared.raw_handle() as *mut c_void,
+            );
             glGetIntegerv(GL_TEXTURE_BINDING_2D, &mut old_texture);
             glGenTextures(1, &mut texture);
             glBindTexture(GL_TEXTURE_2D, texture);
@@ -236,8 +177,7 @@ impl ExternalImage {
             glBindTexture(GL_TEXTURE_2D, old_texture as u32);
         }
         Ok(Self {
-            _resource: resource,
-            handle,
+            shared,
             memory,
             texture,
             functions: *functions,
@@ -250,7 +190,6 @@ impl Drop for ExternalImage {
         unsafe {
             glDeleteTextures(1, &self.texture);
             (self.functions.delete_memory_objects)(1, &self.memory);
-            let _ = CloseHandle(self.handle);
         }
     }
 }
