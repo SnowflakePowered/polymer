@@ -813,7 +813,10 @@ impl ShellDocument {
                 backdrop_blur: group
                     .backdrop_blur
                     .filter(|_| group_first_z.contains_key(&group.id))
-                    .map(|blur| blur * self.scale_factor),
+                    .map(|blur| polymer_composition::BackdropBlur {
+                        deviation: blur.deviation * self.scale_factor,
+                        radius: blur.radius * self.scale_factor,
+                    }),
                 filter: group.filter.map(|mut filter| {
                     for step in &mut filter.steps {
                         if let CompositionFilterStep::Blur(deviation) = step {

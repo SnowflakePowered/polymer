@@ -108,7 +108,7 @@ pub struct CompositingGroup {
     pub bounds: Rect,
     pub opacity: f32,
     pub shadow: Option<CompositionShadowStyle>,
-    pub backdrop_blur: Option<f32>,
+    pub backdrop_blur: Option<polymer_composition::BackdropBlur>,
     pub filter: Option<CompositionFilter>,
 }
 
@@ -158,7 +158,7 @@ pub struct BandedScene<'a, S> {
     /// Compositing group id to the standard deviation of its backdrop blur.
     /// Guest frames are not part of any chrome scene, so only the native
     /// compositor can sample them beneath a `backdrop-filter`.
-    backdrop_blurs: HashMap<u64, f32>,
+    backdrop_blurs: HashMap<u64, polymer_composition::BackdropBlur>,
     next_filter_group: u64,
     native_filters: HashMap<u64, NativeFilter>,
 }
@@ -279,7 +279,10 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
         self.next_layer_id += 1;
         let blur = backdrop_filter.as_ref().and_then(|filter| {
             filter.nodes().iter().find_map(|node| match &node.effect {
-                FilterEffect::GaussianBlur(blur) => Some(blur.std_deviation_x),
+                FilterEffect::GaussianBlur(blur) => Some(polymer_composition::BackdropBlur {
+                    deviation: blur.std_deviation_x.max(0.0),
+                    radius: 0.0,
+                }),
                 _ => None,
             })
         });
@@ -287,7 +290,7 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
             let group = BACKDROP_GROUP | self.next_backdrop_group;
             self.next_backdrop_group += 1;
             self.promoted_layers.insert(id, group);
-            self.backdrop_blurs.insert(group, blur.max(0.0));
+            self.backdrop_blurs.insert(group, blur);
             None
         } else {
             backdrop_filter
@@ -461,6 +464,18 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
             }
             self.advance_band();
             return;
+        }
+        if let Paint::Image(image) = &brush
+            && let Some(params) = polymer_glass::GlassImages::params(image.image)
+            && let Some(blur) = self
+                .stack
+                .iter()
+                .rev()
+                .find_map(|layer| self.promoted_layers.get(&layer.id))
+                .and_then(|group| self.backdrop_blurs.get_mut(group))
+        {
+            let scale = (transform * brush_transform.unwrap_or_default()).as_coeffs()[0].abs();
+            blur.radius = params.radii[0] * scale as f32;
         }
         if let Paint::Image(image) = &brush
             && image.sampler.quality != ImageQuality::Low

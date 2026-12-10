@@ -85,7 +85,7 @@ struct CompositionGroup {
     height: f32,
     opacity: f32,
     shadow: Option<CompositionShadowStyle>,
-    backdrop_blur: Option<f32>,
+    backdrop_blur: Option<polymer_composition::BackdropBlur>,
     filter: Option<polymer_composition::CompositionFilter>,
 }
 
@@ -563,15 +563,17 @@ impl ShellCompositor {
             None
         };
         if let Some(blur) = group.backdrop_blur {
-            let backdrop = self.backdrops.update(&self.compositor, group.id, blur)?;
+            let size = Vector2 {
+                X: group.width.max(0.0),
+                Y: group.height.max(0.0),
+            };
+            let backdrop = self
+                .backdrops
+                .update(&self.compositor, group.id, blur, size)?;
             backdrop.SetOffset(Vector3 {
                 X: group.x,
                 Y: group.y,
                 Z: 0.0,
-            })?;
-            backdrop.SetSize(Vector2 {
-                X: group.width.max(0.0),
-                Y: group.height.max(0.0),
             })?;
         }
         Ok(())

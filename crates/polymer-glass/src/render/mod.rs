@@ -22,7 +22,12 @@ struct Uniforms {
     radii: [f32; 4],
     tint: f32,
     rim: f32,
-    padding: [f32; 2],
+    frost: f32,
+    saturation: f32,
+    brightness: f32,
+    tone: f32,
+    lens: f32,
+    margin: f32,
 }
 
 /// A rasterized chrome chunk painted beneath glass. `view` is the chunk's
@@ -80,7 +85,10 @@ impl Pipelines {
                         multisampled: false,
                     },
                 ),
-                entry(2, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering)),
+                entry(
+                    2,
+                    wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                ),
             ],
         });
         let pipeline = |label, source: &str, layout: &wgpu::BindGroupLayout, blend| {
@@ -126,7 +134,12 @@ impl Pipelines {
                 &composite_layout,
                 Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
             ),
-            glass: pipeline("polymer glass", include_str!("glass.wgsl"), &glass_layout, None),
+            glass: pipeline(
+                "polymer glass",
+                include_str!("glass.wgsl"),
+                &glass_layout,
+                None,
+            ),
             composite_layout,
             glass_layout,
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
@@ -141,6 +154,7 @@ impl Pipelines {
 
 struct GlassTarget {
     image: ImageData,
+    margin: f32,
     output: wgpu::Texture,
     output_view: wgpu::TextureView,
     backdrop_view: wgpu::TextureView,
@@ -149,13 +163,13 @@ struct GlassTarget {
 }
 
 impl GlassTarget {
-    fn new(device: &wgpu::Device, pipelines: &Pipelines, image: &ImageData) -> Self {
-        let texture = |label, usage| {
+    fn new(device: &wgpu::Device, pipelines: &Pipelines, image: &ImageData, margin: f32) -> Self {
+        let texture = |label, usage, border: u32| {
             device.create_texture(&wgpu::TextureDescriptor {
                 label: Some(label),
                 size: wgpu::Extent3d {
-                    width: image.width.max(1),
-                    height: image.height.max(1),
+                    width: image.width.max(1) + 2 * border,
+                    height: image.height.max(1) + 2 * border,
                     depth_or_array_layers: 1,
                 },
                 mip_level_count: 1,
@@ -171,10 +185,12 @@ impl GlassTarget {
             wgpu::TextureUsages::RENDER_ATTACHMENT
                 | wgpu::TextureUsages::COPY_SRC
                 | wgpu::TextureUsages::TEXTURE_BINDING,
+            0,
         );
         let backdrop = texture(
             "polymer glass backdrop",
             wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            margin as u32,
         );
         let backdrop_view = backdrop.create_view(&Default::default());
         let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
@@ -203,6 +219,7 @@ impl GlassTarget {
         });
         Self {
             image: image.clone(),
+            margin,
             output_view: output.create_view(&Default::default()),
             output,
             backdrop_view,
@@ -255,15 +272,26 @@ impl GlassTarget {
                 radii: params.radii,
                 tint: params.tint,
                 rim: params.rim,
-                padding: [0.0; 2],
+                frost: params.frost,
+                saturation: params.saturation,
+                brightness: params.brightness,
+                tone: params.tone,
+                lens: params.lens,
+                margin: self.margin,
             }),
         );
+        let origin = [
+            origin[0] - self.margin * scale[0],
+            origin[1] - self.margin * scale[1],
+        ];
+        let size = [size[0] + 2.0 * self.margin, size[1] + 2.0 * self.margin];
         let extent = [
             origin[0] + size[0] * scale[0],
             origin[1] + size[1] * scale[1],
         ];
         let chunks = below
             .iter()
+            .filter(|_| params.refracts)
             .filter(|chunk| {
                 chunk.origin[0] < extent[0]
                     && chunk.origin[1] < extent[1]
@@ -348,11 +376,16 @@ impl GlassTextures {
         let params = GlassImages::params(image)?;
         let pipelines = self.pipelines.get_or_insert_with(|| Pipelines::new(device));
         let id = image.data.id();
-        let created = !self.rendered.contains_key(&id);
-        let target = self
+        let margin = params.margin();
+        let created = self
             .rendered
-            .entry(id)
-            .or_insert_with(|| GlassTarget::new(device, pipelines, image));
+            .get(&id)
+            .is_none_or(|target| target.margin != margin);
+        if created {
+            self.rendered
+                .insert(id, GlassTarget::new(device, pipelines, image, margin));
+        }
+        let target = self.rendered.get(&id)?;
         target.draw(device, queue, pipelines, params, origin, scale, below);
         created.then(|| target.output.clone())
     }

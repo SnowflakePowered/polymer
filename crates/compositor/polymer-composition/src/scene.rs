@@ -106,10 +106,16 @@ pub struct ShellCompositionGroup {
     pub z_order: i32,
     pub opacity: f32,
     pub shadow: Option<CompositionShadowStyle>,
-    /// Standard deviation, in physical pixels, of a blur applied by the native
-    /// compositor to everything beneath the group's bounds.
-    pub backdrop_blur: Option<f32>,
+    pub backdrop_blur: Option<BackdropBlur>,
     pub filter: Option<CompositionFilter>,
+}
+
+/// A blur the native compositor applies to everything beneath a group's
+/// bounds, rounded to the group's border radius. Both are in physical pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BackdropBlur {
+    pub deviation: f32,
+    pub radius: f32,
 }
 
 /// CSS filter functions the compositor applies to a group, in CSS order.

@@ -19,6 +19,24 @@ pub struct GlassParams {
     pub dispersion: f32,
     pub tint: f32,
     pub rim: f32,
+    /// Blur radius of the backdrop, in pixels.
+    pub frost: f32,
+    pub saturation: f32,
+    pub brightness: f32,
+    /// Luminance the tint mixes towards.
+    pub tone: f32,
+    /// Width of the refracting band along the edge, in pixels.
+    pub lens: f32,
+    /// Whether the glass refracts the shell beneath it. Without it the body
+    /// is see-through, for glass over a native backdrop blur.
+    pub refracts: bool,
+}
+
+impl GlassParams {
+    /// How far outside its bounds the glass samples its backdrop.
+    pub fn margin(&self) -> f32 {
+        (self.frost + self.lens * self.bend * (1.0 + self.dispersion * 0.35)).ceil() + 1.0
+    }
 }
 
 /// Transparent placeholder images that the shell rasterizer replaces with
