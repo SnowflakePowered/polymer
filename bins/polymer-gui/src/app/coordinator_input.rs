@@ -166,10 +166,13 @@ impl ShellCoordinator {
         }
     }
 
-    pub(super) fn pointer_presentation(&self) -> (polymer_renderer::Presentation, CompositingPlan) {
-        let size = self.compositor.borrow_mut().size();
+    pub(super) fn pointer_presentation(
+        &self,
+        window: u8,
+    ) -> (polymer_renderer::Presentation, CompositingPlan) {
+        let size = self.window_size(window);
         self.game_host
-            .pointer_presentation(Extent::new(size.width, size.height))
+            .pointer_presentation(Extent::new(size.width, size.height), window)
     }
 
     pub(super) fn route_pointer(
@@ -179,7 +182,7 @@ impl ShellCoordinator {
         horizontal: i32,
         vertical: i32,
     ) {
-        let (presentation, plan) = self.pointer_presentation();
+        let (presentation, plan) = self.pointer_presentation(self.input_window);
         self.input.route_game_pointer(
             phase,
             button,
@@ -222,7 +225,7 @@ impl ShellCoordinator {
     }
 
     pub(super) fn cancel_pointer_connection(&mut self, connection: u64) {
-        let (presentation, plan) = self.pointer_presentation();
+        let (presentation, plan) = self.pointer_presentation(self.input_window);
         self.input.cancel_pointer_connection(
             connection,
             &presentation,
@@ -351,7 +354,7 @@ impl ShellCoordinator {
         if !self.input.publication_due(Instant::now()) {
             return;
         }
-        let (presentation, plan) = self.pointer_presentation();
+        let (presentation, plan) = self.pointer_presentation(self.game_window_slot());
         self.input
             .route_device_pointers(&presentation, &plan, self.game_host.pointer_sender());
         let applied_topology = self.input.applied_controller_topology().unwrap_or_default();
