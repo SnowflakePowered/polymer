@@ -1,11 +1,19 @@
 use super::DeviceState;
+use serde::{
+    Deserialize, Deserializer, Serialize,
+    de::{IgnoredAny, MapAccess, SeqAccess, Visitor},
+};
+use std::marker::PhantomData;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StickCalibration {
     pub center: [i16; 2],
     pub min: [i16; 2],
     pub max: [i16; 2],
+    #[serde(deserialize_with = "finite")]
     pub dead_zone: f32,
+    #[serde(deserialize_with = "finite")]
     pub outer_dead_zone: f32,
 }
 
@@ -21,10 +29,12 @@ impl Default for StickCalibration {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TriggerCalibration {
     pub min: u16,
     pub max: u16,
+    #[serde(deserialize_with = "finite")]
     pub dead_zone: f32,
 }
 
@@ -38,7 +48,8 @@ impl Default for TriggerCalibration {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MotionCalibration {
     pub accelerometer_bias: [f32; 3],
     pub accelerometer_scale: [f32; 3],
@@ -57,14 +68,16 @@ impl Default for MotionCalibration {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum SensorBarPosition {
     #[default]
     Above,
     Below,
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(try_from = "u64", into = "u8")]
 pub enum IrSensitivity {
     Level1,
     Level2,
@@ -74,7 +87,8 @@ pub enum IrSensitivity {
     Level5,
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum IrMode {
     #[default]
     Basic,
@@ -82,19 +96,139 @@ pub enum IrMode {
     Full,
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PointerSetup {
+    #[serde(default, deserialize_with = "Lenient::or_default")]
     pub sensor_bar: SensorBarPosition,
+    #[serde(default, deserialize_with = "Lenient::or_default")]
     pub sensitivity: IrSensitivity,
+    #[serde(default, deserialize_with = "Lenient::or_default")]
     pub mode: IrMode,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(default)]
 pub struct Calibration {
+    #[serde(deserialize_with = "pair")]
     pub sticks: [Option<StickCalibration>; 2],
+    #[serde(deserialize_with = "pair")]
     pub triggers: [Option<TriggerCalibration>; 2],
     pub motion: Option<MotionCalibration>,
+    #[serde(deserialize_with = "pointer")]
     pub pointer: Option<PointerSetup>,
+}
+
+impl TryFrom<u64> for IrSensitivity {
+    type Error = &'static str;
+
+    fn try_from(level: u64) -> Result<Self, Self::Error> {
+        match level {
+            1 => Ok(Self::Level1),
+            2 => Ok(Self::Level2),
+            3 => Ok(Self::Level3),
+            4 => Ok(Self::Level4),
+            5 => Ok(Self::Level5),
+            _ => Err("IR sensitivity must be from 1 to 5"),
+        }
+    }
+}
+
+impl From<IrSensitivity> for u8 {
+    fn from(sensitivity: IrSensitivity) -> Self {
+        sensitivity as u8 + 1
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Lenient<T> {
+    Known(T),
+    Unknown(IgnoredAny),
+}
+
+impl<T: Default> Lenient<T> {
+    fn or_default<'de, D>(deserializer: D) -> Result<T, D::Error>
+    where
+        D: Deserializer<'de>,
+        T: Deserialize<'de>,
+    {
+        Ok(match Self::deserialize(deserializer)? {
+            Self::Known(value) => value,
+            Self::Unknown(_) => T::default(),
+        })
+    }
+}
+
+fn finite<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+    Some(f64::deserialize(deserializer)? as f32)
+        .filter(|value| value.is_finite())
+        .ok_or_else(|| serde::de::Error::custom("expected a finite number"))
+}
+
+fn pointer<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<PointerSetup>, D::Error> {
+    Ok(
+        Option::<Lenient<PointerSetup>>::deserialize(deserializer)?.map(|pointer| match pointer {
+            Lenient::Known(pointer) => pointer,
+            Lenient::Unknown(_) => PointerSetup::default(),
+        }),
+    )
+}
+
+fn pair<'de, D, T>(deserializer: D) -> Result<[Option<T>; 2], D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    deserializer.deserialize_any(Pair(PhantomData))
+}
+
+struct Pair<T>(PhantomData<T>);
+
+impl<'de, T: Deserialize<'de>> Visitor<'de> for Pair<T> {
+    type Value = [Option<T>; 2];
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("an array")
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+        let Some(first) = seq.next_element::<Option<T>>()? else {
+            return Ok([None, None]);
+        };
+        let second = seq.next_element::<Option<T>>()?.flatten();
+        while seq.next_element::<IgnoredAny>()?.is_some() {}
+        Ok([first, second])
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+        while map.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
+        Ok([None, None])
+    }
+
+    fn visit_bool<E>(self, _: bool) -> Result<Self::Value, E> {
+        Ok([None, None])
+    }
+
+    fn visit_i64<E>(self, _: i64) -> Result<Self::Value, E> {
+        Ok([None, None])
+    }
+
+    fn visit_u64<E>(self, _: u64) -> Result<Self::Value, E> {
+        Ok([None, None])
+    }
+
+    fn visit_f64<E>(self, _: f64) -> Result<Self::Value, E> {
+        Ok([None, None])
+    }
+
+    fn visit_str<E>(self, _: &str) -> Result<Self::Value, E> {
+        Ok([None, None])
+    }
+
+    fn visit_unit<E>(self) -> Result<Self::Value, E> {
+        Ok([None, None])
+    }
 }
 
 impl Calibration {
@@ -222,7 +356,8 @@ impl Calibration {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub enum CalibrationKind {
     StickCenter,
     StickRange,
