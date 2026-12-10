@@ -98,60 +98,24 @@ impl ExtCapture {
                 slot.release_value.load(Ordering::Relaxed),
             );
         }
-        let mut old_read = 0;
-        let mut old_draw = 0;
-        let mut old_buffer = 0;
-        let mut double_buffered = 0;
-        let scissor_enabled = unsafe { glIsEnabled(GL_SCISSOR_TEST) } != 0;
-        let srgb_enabled = unsafe { glIsEnabled(crate::interop::GL_FRAMEBUFFER_SRGB) } != 0;
-        unsafe {
-            glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &mut old_read);
-            glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &mut old_draw);
-            (self.functions.bind_framebuffer)(GL_READ_FRAMEBUFFER, 0);
-            (self.functions.bind_framebuffer)(GL_DRAW_FRAMEBUFFER, 0);
-            glGetIntegerv(crate::interop::GL_READ_BUFFER, &mut old_buffer);
-            glGetIntegerv(crate::interop::GL_DOUBLEBUFFER, &mut double_buffered);
-            crate::interop::glReadBuffer(if double_buffered != 0 {
-                crate::interop::GL_BACK
-            } else {
-                crate::interop::GL_FRONT
-            });
-            (self.functions.bind_framebuffer)(GL_DRAW_FRAMEBUFFER, self.framebuffer);
-            (self.functions.framebuffer_texture_2d)(
-                GL_DRAW_FRAMEBUFFER,
-                GL_COLOR_ATTACHMENT0,
-                GL_TEXTURE_2D,
-                slot.image.texture,
-                0,
-            );
-            if scissor_enabled {
-                glDisable(GL_SCISSOR_TEST);
+        {
+            let _state = unsafe {
+                BlitStateGuard::enter(self.functions, self.framebuffer, slot.image.texture)
+            };
+            unsafe {
+                (self.functions.blit_framebuffer)(
+                    0,
+                    0,
+                    self.width as i32,
+                    self.height as i32,
+                    0,
+                    0,
+                    self.width as i32,
+                    self.height as i32,
+                    GL_COLOR_BUFFER_BIT,
+                    GL_NEAREST,
+                );
             }
-            if srgb_enabled {
-                glDisable(crate::interop::GL_FRAMEBUFFER_SRGB);
-            }
-
-            (self.functions.blit_framebuffer)(
-                0,
-                0,
-                self.width as i32,
-                self.height as i32,
-                0,
-                0,
-                self.width as i32,
-                self.height as i32,
-                GL_COLOR_BUFFER_BIT,
-                GL_NEAREST,
-            );
-            crate::interop::glReadBuffer(old_buffer as u32);
-            if scissor_enabled {
-                glEnable(GL_SCISSOR_TEST);
-            }
-            if srgb_enabled {
-                glEnable(crate::interop::GL_FRAMEBUFFER_SRGB);
-            }
-            (self.functions.bind_framebuffer)(GL_READ_FRAMEBUFFER, old_read as u32);
-            (self.functions.bind_framebuffer)(GL_DRAW_FRAMEBUFFER, old_draw as u32);
         }
         unsafe {
             self.ready
@@ -164,6 +128,79 @@ impl ExtCapture {
         self.sync_value = sync_value;
         if !self.connected() {
             self.ipc = None;
+        }
+    }
+}
+
+/// Saves the application's framebuffer state and targets the slot texture;
+/// restores the application state when dropped.
+struct BlitStateGuard {
+    functions: GlFunctions,
+    read: i32,
+    draw: i32,
+    buffer: i32,
+    scissor: bool,
+    srgb: bool,
+}
+
+impl BlitStateGuard {
+    unsafe fn enter(functions: GlFunctions, framebuffer: u32, texture: u32) -> Self {
+        let mut read = 0;
+        let mut draw = 0;
+        let mut buffer = 0;
+        let mut double_buffered = 0;
+        let scissor = unsafe { glIsEnabled(GL_SCISSOR_TEST) } != 0;
+        let srgb = unsafe { glIsEnabled(crate::interop::GL_FRAMEBUFFER_SRGB) } != 0;
+        unsafe {
+            glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &mut read);
+            glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &mut draw);
+            (functions.bind_framebuffer)(GL_READ_FRAMEBUFFER, 0);
+            (functions.bind_framebuffer)(GL_DRAW_FRAMEBUFFER, 0);
+            glGetIntegerv(crate::interop::GL_READ_BUFFER, &mut buffer);
+            glGetIntegerv(crate::interop::GL_DOUBLEBUFFER, &mut double_buffered);
+            crate::interop::glReadBuffer(if double_buffered != 0 {
+                crate::interop::GL_BACK
+            } else {
+                crate::interop::GL_FRONT
+            });
+            (functions.bind_framebuffer)(GL_DRAW_FRAMEBUFFER, framebuffer);
+            (functions.framebuffer_texture_2d)(
+                GL_DRAW_FRAMEBUFFER,
+                GL_COLOR_ATTACHMENT0,
+                GL_TEXTURE_2D,
+                texture,
+                0,
+            );
+            if scissor {
+                glDisable(GL_SCISSOR_TEST);
+            }
+            if srgb {
+                glDisable(crate::interop::GL_FRAMEBUFFER_SRGB);
+            }
+        }
+        Self {
+            functions,
+            read,
+            draw,
+            buffer,
+            scissor,
+            srgb,
+        }
+    }
+}
+
+impl Drop for BlitStateGuard {
+    fn drop(&mut self) {
+        unsafe {
+            crate::interop::glReadBuffer(self.buffer as u32);
+            if self.scissor {
+                glEnable(GL_SCISSOR_TEST);
+            }
+            if self.srgb {
+                glEnable(crate::interop::GL_FRAMEBUFFER_SRGB);
+            }
+            (self.functions.bind_framebuffer)(GL_READ_FRAMEBUFFER, self.read as u32);
+            (self.functions.bind_framebuffer)(GL_DRAW_FRAMEBUFFER, self.draw as u32);
         }
     }
 }
