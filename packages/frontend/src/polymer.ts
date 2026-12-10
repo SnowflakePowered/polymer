@@ -972,6 +972,12 @@ export type FilePickerOptions = {
 };
 
 declare global {
+  interface Window {
+    /** Window controls for themes that draw their own title bar. `close` closes a running game first, like the window's own close button. */
+    minimize(): Promise<void>;
+    toggleMaximize(): Promise<void>;
+  }
+
   /** Rejects with an `AbortError` DOMException when the dialog is dismissed. */
   function showOpenFilePicker(options?: FilePickerOptions & { multiple?: boolean }): Promise<FileSystemFileHandle[]>;
   function showSaveFilePicker(options?: FilePickerOptions & { suggestedName?: string }): Promise<FileSystemFileHandle>;

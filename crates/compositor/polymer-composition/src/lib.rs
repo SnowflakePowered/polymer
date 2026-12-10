@@ -48,6 +48,8 @@ pub trait Compositor {
     fn request_redraw(&self);
     fn set_cursor(&self, icon: Option<cursor_icon::CursorIcon>);
     fn set_title(&self, title: &str);
+    fn minimize(&self);
+    fn toggle_maximized(&self);
     fn dialog_parent(&self) -> Option<DialogParent>;
     fn set_ime_enabled(&self, enabled: bool);
     fn set_ime_cursor_area(&self, x: f32, y: f32, width: f32, height: f32);

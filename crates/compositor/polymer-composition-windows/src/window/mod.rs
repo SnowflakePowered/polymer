@@ -118,6 +118,14 @@ impl WindowManager {
         self.window.set_title(title);
     }
 
+    pub fn minimize(&self) {
+        self.window.set_minimized(true);
+    }
+
+    pub fn toggle_maximized(&self) {
+        self.window.set_maximized(!self.window.is_maximized());
+    }
+
     pub fn set_ime_enabled(&self, enabled: bool) {
         self.window.set_ime_allowed(enabled);
     }

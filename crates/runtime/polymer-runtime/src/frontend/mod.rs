@@ -1064,6 +1064,17 @@ impl PolymerHost for FrontendServices {
         )
     }
 
+    fn control_window(
+        &self,
+        control: polymer_deno::polymer::overlay::WindowControl,
+    ) -> ApiFuture<Result<(), String>> {
+        self.commands.request(
+            |recipients| &recipients.themes.window,
+            themes::ControlWindow(control),
+            "the shell window is unavailable",
+        )
+    }
+
     fn credentials_logout(&self, id: String) -> ApiFuture<Result<(), String>> {
         let handle = self.plugins.handle();
         Box::pin(async move { handle.logout(&id).await.map_err(|error| error.message) })

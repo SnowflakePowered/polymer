@@ -78,6 +78,26 @@ pub enum OverlayButtonOrder {
     CancelFirst,
 }
 
+/// A request from the theme to the shell window, for themes that draw their own title bar.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WindowControl {
+    Minimize,
+    ToggleMaximize,
+    Close,
+}
+
+#[op2]
+pub(super) async fn op_window_control(
+    state: Rc<RefCell<OpState>>,
+    #[serde] control: WindowControl,
+) -> Result<(), JsErrorBox> {
+    let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
+    host.control_window(control)
+        .await
+        .map_err(JsErrorBox::generic)
+}
+
 #[op2]
 pub(super) async fn op_chrome_set_style(
     state: Rc<RefCell<OpState>>,

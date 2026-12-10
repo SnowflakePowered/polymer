@@ -69,6 +69,12 @@ impl polymer_composition::Compositor for WindowsCompositor {
     fn set_title(&self, title: &str) {
         self.window.set_title(title)
     }
+    fn minimize(&self) {
+        self.window.minimize()
+    }
+    fn toggle_maximized(&self) {
+        self.window.toggle_maximized()
+    }
     fn dialog_parent(&self) -> Option<polymer_composition::DialogParent> {
         self.window.dialog_parent()
     }

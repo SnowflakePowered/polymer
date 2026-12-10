@@ -8,3 +8,8 @@ pub struct PickTheme;
 #[derive(actix::Message)]
 #[rtype(result = "Result<(), String>")]
 pub struct SetOverlayStyle(pub polymer_deno::polymer::overlay::OverlayStyle);
+
+/// Minimizes, maximizes or closes the shell window for a theme that draws its own title bar.
+#[derive(actix::Message)]
+#[rtype(result = "Result<(), String>")]
+pub struct ControlWindow(pub polymer_deno::polymer::overlay::WindowControl);
