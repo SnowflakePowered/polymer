@@ -1,6 +1,7 @@
 use super::ShellDocument;
 use super::css::CssParser;
 use super::image::ImageWidget;
+use super::liquid_glass::LiquidGlassWidget;
 use super::model_viewer::ModelViewerWidget;
 use super::scrolling::Scroller;
 use super::tracked_surface::TrackedSurfaceWidget;
@@ -47,6 +48,10 @@ impl ShellDocument {
                     id,
                     Box::new(ModelViewerWidget::new(self.model_loader.clone())),
                 ));
+            } else if element.custom_widget_data().is_none()
+                && &*element.name.local == LiquidGlassWidget::TAG
+            {
+                widgets.push((id, Box::new(LiquidGlassWidget::default())));
             }
             if element.name.local == local_name!("img") {
                 images.push(id);

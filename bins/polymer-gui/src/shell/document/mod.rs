@@ -16,6 +16,7 @@ mod events;
 mod hit_test;
 mod image;
 mod image_levels;
+mod liquid_glass;
 mod media;
 mod model_viewer;
 mod mutations;

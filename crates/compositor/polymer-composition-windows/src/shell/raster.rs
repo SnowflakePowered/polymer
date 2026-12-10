@@ -10,6 +10,7 @@ use polymer_composition::{
     CompositionScene as ShellFrame, RasterChunkId, RasterChunkLayout, ShellCompositionGroup,
 };
 use polymer_consumer_d3d12::D3d12ConsumerDevice;
+use polymer_glass::{GlassBackdrop, GlassImages, GlassTextures};
 use polymer_mipmap::MipTextures;
 use polymer_protocol::AdapterLuid;
 use std::{
@@ -37,6 +38,8 @@ pub(crate) struct ShellRasterizer {
     banners: BannerTextures,
     mips: MipTextures,
     banner_chunks: HashMap<RasterChunkId, Vec<vello::peniko::ImageData>>,
+    glass: GlassTextures,
+    glass_chunks: HashSet<RasterChunkId>,
     atlas_images: HashSet<u64>,
 }
 
@@ -245,6 +248,8 @@ impl ShellRasterizer {
             banners: BannerTextures::default(),
             mips: MipTextures::default(),
             banner_chunks: HashMap::new(),
+            glass: GlassTextures::default(),
+            glass_chunks: HashSet::new(),
             atlas_images: HashSet::new(),
         })
     }
@@ -333,9 +338,11 @@ impl ShellRasterizer {
             self.renderer.override_image(&image, None);
         }
         let mut timings = Vec::with_capacity(chunk_count);
+        let mut below = Vec::with_capacity(chunk_count);
         for layer in frame.raster_chunks.drain(..) {
             let id = layer.id;
             let bounds = layer.bounds;
+            below.push((id, bounds));
             let target_width = bounds.width().ceil().max(1.0) as u32;
             let target_height = bounds.height().ceil().max(1.0) as u32;
             let parameters = RenderParams {
@@ -348,10 +355,10 @@ impl ShellRasterizer {
             let target_is_current_size = self.targets.get(&id).is_some_and(|target| {
                 (target.width, target.height) == (target_width, target_height)
             });
-            let animated = self
-                .banner_chunks
-                .get(&id)
-                .is_some_and(|images| images.iter().any(|image| self.banners.is_animated(image)));
+            let animated = self.glass_chunks.contains(&id)
+                || self.banner_chunks.get(&id).is_some_and(|images| {
+                    images.iter().any(|image| self.banners.is_animated(image))
+                });
             if target_is_current_size
                 && !animated
                 && let Some(retained) = self.recorded_scenes.get(&id)
@@ -388,10 +395,6 @@ impl ShellRasterizer {
                 };
                 self.targets.insert(id, target);
             }
-            let target = self
-                .targets
-                .get_mut(&id)
-                .expect("chunk target was inserted");
             // One Vello renderer rasterizes several independent retained
             // chunks. Reassert an image only when it is animated or has not
             // been written since the atlas texture was last replaced.
@@ -399,13 +402,65 @@ impl ShellRasterizer {
                 self.atlas_images.clear();
             }
             let mut banner_images = Vec::new();
+            let mut glass = false;
             for image in scene_images(&scene) {
-                let changed = self.banners.is_animated(image);
-                if let Some(texture) = self
-                    .banners
-                    .prepare(&self.device, &self.queue, image)
-                    .or_else(|| self.mips.prepare(&self.device, &self.queue, image))
-                {
+                let is_glass = GlassImages::params(image).is_some();
+                glass |= is_glass;
+                let changed = is_glass || self.banners.is_animated(image);
+                let texture = if is_glass {
+                    let Some(transform) =
+                        recorded_scene.commands.iter().find_map(|command| match command {
+                            anyrender::recording::RenderCommand::Fill(fill) => match &fill.brush {
+                                anyrender::Paint::Image(brush)
+                                    if brush.image.data.id() == image.data.id() =>
+                                {
+                                    Some(fill.transform.as_coeffs())
+                                }
+                                _ => None,
+                            },
+                            _ => None,
+                        })
+                    else {
+                        continue;
+                    };
+                    let backdrops = below[..below.len() - 1]
+                        .iter()
+                        .filter_map(|(chunk, chunk_bounds)| {
+                            self.targets.get(chunk).map(|target| GlassBackdrop {
+                                view: &target.view,
+                                origin: [chunk_bounds.x0 as f32, chunk_bounds.y0 as f32],
+                                size: [target.width, target.height],
+                            })
+                        })
+                        .collect::<Vec<_>>();
+                    if std::env::var_os("POLYMER_GAME_LAYER_TIMING").is_some() {
+                        tracing::error!(
+                            ?id,
+                            group = ?layer.group,
+                            ?bounds,
+                            z = layer.z_order,
+                            ?transform,
+                            below = backdrops.len(),
+                            "polymer: glass chunk"
+                        );
+                    }
+                    self.glass.prepare(
+                        &self.device,
+                        &self.queue,
+                        image,
+                        [
+                            (bounds.x0 + transform[4]) as f32,
+                            (bounds.y0 + transform[5]) as f32,
+                        ],
+                        [transform[0] as f32, transform[3] as f32],
+                        &backdrops,
+                    )
+                } else {
+                    self.banners
+                        .prepare(&self.device, &self.queue, image)
+                        .or_else(|| self.mips.prepare(&self.device, &self.queue, image))
+                };
+                if let Some(texture) = texture {
                     self.renderer.override_image(
                         image,
                         Some(wgpu::TexelCopyTextureInfoBase {
@@ -428,6 +483,15 @@ impl ShellRasterizer {
             } else {
                 self.banner_chunks.insert(id, banner_images);
             }
+            if glass {
+                self.glass_chunks.insert(id);
+            } else {
+                self.glass_chunks.remove(&id);
+            }
+            let target = self
+                .targets
+                .get_mut(&id)
+                .expect("chunk target was inserted");
             // Retained WUC visuals make translated and unchanged scenes free
             // above. When pixels truly change, redraw the complete local
             // fragment into a transparently cleared target. Partial copies
@@ -459,11 +523,13 @@ impl ShellRasterizer {
             .release_stale()
             .into_iter()
             .chain(self.mips.release_stale())
+            .chain(self.glass.release_stale())
         {
             self.renderer.override_image(&image, None);
         }
         self.targets.retain(|id, _| live.contains(id));
         self.banner_chunks.retain(|id, _| live.contains(id));
+        self.glass_chunks.retain(|id| live.contains(id));
         self.rendered_scenes.retain(|id, _| live.contains(id));
         self.recorded_scenes.retain(|id, _| live.contains(id));
         if std::env::var_os("POLYMER_GAME_LAYER_TIMING").is_some() {

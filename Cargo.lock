@@ -10344,6 +10344,7 @@ dependencies = [
  "polymer-banner",
  "polymer-composition",
  "polymer-consumer-d3d12",
+ "polymer-glass",
  "polymer-mipmap",
  "polymer-platform-windows",
  "polymer-protocol",
@@ -10574,6 +10575,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "polymer-glass"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "dashmap",
+ "peniko",
+ "wgpu",
+]
+
+[[package]]
 name = "polymer-gui"
 version = "0.1.0"
 dependencies = [
@@ -10619,6 +10630,7 @@ dependencies = [
  "polymer-controllers",
  "polymer-deno",
  "polymer-distribution",
+ "polymer-glass",
  "polymer-hook-input-dinput",
  "polymer-input",
  "polymer-input-bluetooth",

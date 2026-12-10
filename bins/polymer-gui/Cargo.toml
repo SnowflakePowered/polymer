@@ -9,6 +9,7 @@ repository.workspace = true
 polymer-composition.workspace = true
 librashader = { workspace = true, features = ["presets", "preprocess"] }
 polymer-banner = { workspace = true, features = ["render"] }
+polymer-glass.workspace = true
 polymer-mipmap.workspace = true
 actix.workspace = true
 anyrender = "0.16.0"
