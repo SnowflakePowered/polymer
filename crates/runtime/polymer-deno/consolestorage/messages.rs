@@ -1,4 +1,3 @@
-use actix::{Message, Recipient};
 pub use polymer_library::{ArtifactSummary as StorageArtifact, StorageInspection};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -79,155 +78,52 @@ pub struct StorageVolume {
     pub path: String,
 }
 
-/// Typed storage endpoints exposed to Deno without depending on the backend.
-#[derive(Clone, Debug)]
-pub struct ConsoleStorage {
-    pub platforms: Recipient<Platforms>,
-    pub inspect: Recipient<Inspect>,
-    pub recover: Recipient<Recover>,
-    pub install: Recipient<Install>,
-    pub bootstrap: Recipient<Bootstrap>,
-    pub uninstall: Recipient<Uninstall>,
-    pub plan_removal: Recipient<PlanRemoval>,
-    pub list: Recipient<List>,
-    pub supports: Recipient<Supports>,
-    pub create: Recipient<Create>,
-    pub delete: Recipient<Delete>,
-    pub set_label: Recipient<SetLabel>,
-    pub fork: Recipient<Fork>,
-    pub saves: Recipient<ListSaves>,
-    pub save_history: Recipient<SaveHistory>,
-    pub restore_save: Recipient<RestoreSave>,
-    pub copy_save: Recipient<CopySave>,
-    pub delete_save: Recipient<DeleteSave>,
-}
-
-#[derive(Debug, Message)]
-#[rtype(result = "Result<Vec<StoragePlatform>, StorageError>")]
-pub struct Platforms;
-
-#[derive(Debug, Message)]
-#[rtype(result = "Result<StorageInspection, StorageError>")]
-pub struct Inspect {
-    pub platform: String,
-    pub id: String,
-}
-
-#[derive(Debug, Message)]
-#[rtype(result = "Result<StorageInspection, StorageError>")]
-pub struct Recover {
-    pub platform: String,
-    pub id: String,
-}
-
-#[derive(Debug, Message)]
-#[rtype(result = "Result<StorageArtifact, StorageError>")]
-pub struct Install {
-    pub platform: String,
-    pub id: String,
-    pub path: std::path::PathBuf,
-}
-
-#[derive(Debug, Message)]
-#[rtype(result = "Result<StorageInspection, StorageError>")]
-pub struct Bootstrap {
-    pub platform: String,
-    pub id: String,
-    pub settings: Value,
-}
-
-#[derive(Debug, Message)]
-#[rtype(result = "Result<Vec<StorageArtifact>, StorageError>")]
-pub struct Uninstall {
-    pub platform: String,
-    pub id: String,
-    pub ids: Vec<String>,
-    pub revision: String,
-}
-
-#[derive(Debug, Message)]
-#[rtype(result = "Result<StorageRemovalPlan, StorageError>")]
-pub struct PlanRemoval {
-    pub platform: String,
-    pub id: String,
-    pub ids: Vec<String>,
-}
-
-#[derive(Debug, Message)]
-#[rtype(result = "Result<Vec<StorageVolume>, StorageError>")]
-pub struct List;
-
-#[derive(Debug, Message)]
-#[rtype(result = "Result<bool, StorageError>")]
-pub struct Supports {
-    pub kind: String,
-    pub platform: String,
-}
-
-#[derive(Debug, Message)]
-#[rtype(result = "Result<StorageVolume, StorageError>")]
-pub struct Create {
-    pub kind: String,
-    pub platform: String,
-    pub label: Option<String>,
-}
-
-#[derive(Debug, Message)]
-#[rtype(result = "Result<(), StorageError>")]
-pub struct Delete {
-    pub kind: String,
-    pub platform: String,
-    pub id: String,
-}
-
-#[derive(Debug, Message)]
-#[rtype(result = "Result<StorageVolume, StorageError>")]
-pub struct SetLabel {
-    pub kind: String,
-    pub platform: String,
-    pub id: String,
-    pub label: Option<String>,
-}
-
-#[derive(Debug, Message)]
-#[rtype(result = "Result<StorageVolume, StorageError>")]
-pub struct Fork {
-    pub volume: VolumeRef,
-    pub label: Option<String>,
-}
-
-#[derive(Debug, Message)]
-#[rtype(result = "Result<Vec<StorageSave>, StorageError>")]
-pub struct ListSaves {
-    pub volume: VolumeRef,
-}
-
-#[derive(Debug, Message)]
-#[rtype(result = "Result<Vec<StorageSaveCommit>, StorageError>")]
-pub struct SaveHistory {
-    pub volume: VolumeRef,
-    pub save: String,
-}
-
-#[derive(Debug, Message)]
-#[rtype(result = "Result<StorageSaveCommit, StorageError>")]
-pub struct RestoreSave {
-    pub volume: VolumeRef,
-    pub save: String,
-    pub commit: String,
-}
-
-#[derive(Debug, Message)]
-#[rtype(result = "Result<StorageSaveCommit, StorageError>")]
-pub struct CopySave {
-    pub volume: VolumeRef,
-    pub save: String,
-    pub destination: VolumeRef,
-}
-
-#[derive(Debug, Message)]
-#[rtype(result = "Result<(), StorageError>")]
-pub struct DeleteSave {
-    pub volume: VolumeRef,
-    pub save: String,
+service_messages! {
+    /// Typed storage endpoints exposed to Deno without depending on the backend.
+    pub struct ConsoleStorage(StorageError) {
+        platforms: Platforms -> Vec<StoragePlatform>,
+        inspect: Inspect { platform: String, id: String } -> StorageInspection,
+        recover: Recover { platform: String, id: String } -> StorageInspection,
+        install: Install {
+            platform: String,
+            id: String,
+            path: std::path::PathBuf,
+        } -> StorageArtifact,
+        bootstrap: Bootstrap { platform: String, id: String, settings: Value } -> StorageInspection,
+        uninstall: Uninstall {
+            platform: String,
+            id: String,
+            ids: Vec<String>,
+            revision: String,
+        } -> Vec<StorageArtifact>,
+        plan_removal: PlanRemoval {
+            platform: String,
+            id: String,
+            ids: Vec<String>,
+        } -> StorageRemovalPlan,
+        list: List -> Vec<StorageVolume>,
+        supports: Supports { kind: String, platform: String } -> bool,
+        create: Create { kind: String, platform: String, label: Option<String> } -> StorageVolume,
+        delete: Delete { kind: String, platform: String, id: String } -> (),
+        set_label: SetLabel {
+            kind: String,
+            platform: String,
+            id: String,
+            label: Option<String>,
+        } -> StorageVolume,
+        fork: Fork { volume: VolumeRef, label: Option<String> } -> StorageVolume,
+        saves: ListSaves { volume: VolumeRef } -> Vec<StorageSave>,
+        save_history: SaveHistory { volume: VolumeRef, save: String } -> Vec<StorageSaveCommit>,
+        restore_save: RestoreSave {
+            volume: VolumeRef,
+            save: String,
+            commit: String,
+        } -> StorageSaveCommit,
+        copy_save: CopySave {
+            volume: VolumeRef,
+            save: String,
+            destination: VolumeRef,
+        } -> StorageSaveCommit,
+        delete_save: DeleteSave { volume: VolumeRef, save: String } -> (),
+    }
 }
