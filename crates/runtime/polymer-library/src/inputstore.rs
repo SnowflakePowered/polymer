@@ -1,3 +1,4 @@
+use crate::VersionedDatabase;
 use std::{
     collections::BTreeMap,
     path::Path,
@@ -144,10 +145,8 @@ pub struct InputGameOverride {
 }
 #[derive(Debug, thiserror::Error)]
 pub enum InputStoreError {
-    #[error("could not create the input database directory: {0}")]
-    CreateDirectory(#[source] std::io::Error),
-    #[error("the input database path is not valid UTF-8")]
-    InvalidPath,
+    #[error("could not open the input database: {0}")]
+    Open(#[from] crate::VersionedDatabaseError),
     #[error("input database error: {0}")]
     Database(#[from] turso::Error),
     #[error("invalid input database data: {0}")]
@@ -163,34 +162,8 @@ pub struct InputStore {
 
 impl InputStore {
     pub async fn open(path: impl AsRef<Path>) -> Result<Self, InputStoreError> {
-        let path = path.as_ref();
-        if let Some(parent) = path.parent() {
-            tokio::fs::create_dir_all(parent)
-                .await
-                .map_err(InputStoreError::CreateDirectory)?;
-        }
-        let path = path.to_str().ok_or(InputStoreError::InvalidPath)?;
-        let database = turso::Builder::new_local(path).build().await?;
-        let connection = database.connect()?;
-        connection.execute("PRAGMA foreign_keys = ON", ()).await?;
-        let mut rows = connection.query("PRAGMA user_version", ()).await?;
-        let version = rows
-            .next()
-            .await?
-            .ok_or_else(|| {
-                InputStoreError::InvalidData("input database has no schema version".to_owned())
-            })?
-            .get::<i64>(0)?;
-        drop(rows);
-        match version {
-            0 => connection.execute_batch(SCHEMA).await?,
-            1 => {}
-            version => {
-                return Err(InputStoreError::InvalidData(format!(
-                    "input database schema version {version} is not supported"
-                )));
-            }
-        }
+        let VersionedDatabase { connection, .. } =
+            VersionedDatabase::open(path.as_ref(), SCHEMA, 1, true).await?;
         Ok(Self { connection })
     }
 

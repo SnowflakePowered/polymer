@@ -13,7 +13,7 @@ use super::{
     MediaData, MediaPreview, MediaResource, Metadata, MetadataData, MetadataInput,
     MetadataInputData, MetadataValue, schema::SCHEMA,
 };
-use crate::Directories;
+use crate::{Directories, VersionedDatabase, VersionedDatabaseError};
 
 mod artifacts;
 mod configuration;
@@ -34,8 +34,8 @@ use titles::TitleIndex;
 pub enum GameCatalogError {
     #[error("could not create the library directory: {0}")]
     CreateDirectory(#[source] std::io::Error),
-    #[error("the library database path is not valid UTF-8")]
-    InvalidDatabasePath,
+    #[error("could not open the library database: {0}")]
+    Open(#[from] VersionedDatabaseError),
     #[error("library database error: {0}")]
     Database(#[from] turso::Error),
     #[error("library object storage error: {0}")]
@@ -102,22 +102,13 @@ impl GameCatalog {
         database_path: impl AsRef<Path>,
         objects: Arc<dyn ObjectStore>,
     ) -> Result<Self, GameCatalogError> {
-        let database_path = database_path.as_ref();
-        if let Some(parent) = database_path.parent() {
-            tokio::fs::create_dir_all(parent)
-                .await
-                .map_err(GameCatalogError::CreateDirectory)?;
-        }
-        let path = database_path
-            .to_str()
-            .ok_or(GameCatalogError::InvalidDatabasePath)?;
-        let database = turso::Builder::new_local(path).build().await?;
+        let VersionedDatabase { database, .. } =
+            VersionedDatabase::open(database_path.as_ref(), SCHEMA, 1, true).await?;
         let store = Self {
             database,
             objects,
             titles: Arc::default(),
         };
-        store.initialize().await?;
         store.reconcile_objects().await?;
         store.sync_titles(true).await?;
         Ok(store)
@@ -539,27 +530,6 @@ impl GameCatalog {
             .await?;
         transaction.commit().await?;
         self.collect_objects(objects).await;
-        Ok(())
-    }
-
-    async fn initialize(&self) -> Result<(), GameCatalogError> {
-        let connection = self.connection().await?;
-        let mut rows = connection.query("PRAGMA user_version", ()).await?;
-        let version = rows
-            .next()
-            .await?
-            .ok_or_else(|| GameCatalogError::InvalidData("missing schema version".to_owned()))?
-            .get::<i64>(0)?;
-        drop(rows);
-        match version {
-            0 => connection.execute_batch(SCHEMA).await?,
-            13 => {}
-            version => {
-                return Err(GameCatalogError::InvalidData(format!(
-                    "library database schema version {version} is not supported"
-                )));
-            }
-        }
         Ok(())
     }
 

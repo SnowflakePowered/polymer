@@ -69,6 +69,7 @@ fn query(text: Option<&str>, platforms: &[&str], sort: GameSort) -> GameQuery {
         offset: 0,
         limit: 10,
         metadata_keys: None,
+        matching: Default::default(),
     }
 }
 

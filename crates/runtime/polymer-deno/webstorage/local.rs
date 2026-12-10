@@ -1,5 +1,5 @@
 use super::{MAX_STORAGE_BYTES, WebStorageError};
-use polymer_library::Directories;
+use polymer_library::{Directories, VersionedDatabase};
 
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS webstorage (
@@ -17,27 +17,8 @@ pub struct LocalStorage {
 
 impl LocalStorage {
     pub async fn open(directories: &Directories) -> Result<Self, WebStorageError> {
-        let path = directories.webstorage();
-        if let Some(parent) = path.parent() {
-            tokio::fs::create_dir_all(parent)
-                .await
-                .map_err(WebStorageError::CreateDirectory)?;
-        }
-        let path = path.to_str().ok_or(WebStorageError::InvalidPath)?;
-        let database = turso::Builder::new_local(path).build().await?;
-        let connection = database.connect()?;
-        let mut rows = connection.query("PRAGMA user_version", ()).await?;
-        let version = rows
-            .next()
-            .await?
-            .ok_or(WebStorageError::StateUnavailable)?
-            .get::<i64>(0)?;
-        drop(rows);
-        match version {
-            0 => connection.execute_batch(SCHEMA).await?,
-            1 => {}
-            version => return Err(WebStorageError::UnsupportedSchema(version)),
-        }
+        let VersionedDatabase { connection, .. } =
+            VersionedDatabase::open(&directories.webstorage(), SCHEMA, 1, false).await?;
         Ok(Self { connection })
     }
 
