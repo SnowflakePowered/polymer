@@ -2,6 +2,7 @@
 
 mod command;
 mod credits;
+mod dispatch;
 mod event;
 mod host;
 mod packet;

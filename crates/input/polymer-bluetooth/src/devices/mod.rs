@@ -10,6 +10,6 @@ pub mod sony;
 
 pub use profile::{
     ConnectOptions, ConnectionPolicy, ControllerDevice, ControllerRegistry, ControllerSession,
-    DeviceIdentity, HostIdentity, IrCameraSetup, IrMode, IrSensitivity, MatchConfidence,
-    PairingPolicy, PnpIdentity, ProfileId, ReconnectPolicy, VendorProductId,
+    DeviceIdentity, HostIdentity, InboundHidMode, IrCameraSetup, IrMode, IrSensitivity,
+    MatchConfidence, PairingPolicy, PnpIdentity, ProfileId, ReconnectPolicy, VendorProductId,
 };

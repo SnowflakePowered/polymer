@@ -8,7 +8,8 @@ use tokio::sync::broadcast;
 
 use crate::devices::{
     ConnectOptions, ConnectionPolicy, ControllerDevice, ControllerSession, DeviceIdentity,
-    HostIdentity, MatchConfidence, PairingPolicy, ProfileId, ReconnectPolicy, VendorProductId,
+    HostIdentity, InboundHidMode, MatchConfidence, PairingPolicy, ProfileId, ReconnectPolicy,
+    VendorProductId,
 };
 use crate::{Error, ReportReceiver, Result, Transport};
 
@@ -302,8 +303,7 @@ impl ControllerDevice for SwitchDevice {
             pairing: PairingPolicy::FixedPin(b"0000"),
             reconnect: ReconnectPolicy::ControllerInitiated,
             controller_opens_hid: false,
-            wait_for_encryption_before_inbound_hid: true,
-            host_opens_hid_on_reconnect: false,
+            inbound_hid: InboundHidMode::WaitEncryptionThenAccept,
             become_master: false,
             automatic_flush_slots: None,
             host_identity: HostIdentity::NINTENDO,

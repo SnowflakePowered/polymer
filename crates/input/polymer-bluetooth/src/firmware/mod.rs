@@ -4,7 +4,9 @@ mod realtek;
 
 use std::sync::Arc;
 
-use crate::Result;
+use async_trait::async_trait;
+
+use crate::{Result, transport::bredr::hci::HciHost};
 
 pub use realtek::{EmbeddedRealtek, REALTEK_FAMILIES};
 
@@ -25,18 +27,11 @@ pub struct PreparedFirmware {
     pub bytes: Vec<u8>,
 }
 
+#[async_trait]
 pub trait FirmwareLoader: Send + Sync {
     fn name(&self) -> &'static str;
     fn recognizes(&self, identity: &FirmwareIdentity) -> bool;
-    fn requires_security_key(&self, _identity: &FirmwareIdentity) -> bool {
-        false
-    }
-    fn prepare(
-        &self,
-        identity: &FirmwareIdentity,
-        rom_version: Option<u8>,
-        security_key_id: Option<u8>,
-    ) -> Result<Option<PreparedFirmware>>;
+    async fn load(&self, host: &HciHost, identity: &FirmwareIdentity) -> Result<String>;
 }
 
 #[derive(Clone, Default)]

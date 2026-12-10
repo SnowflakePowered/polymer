@@ -39,13 +39,7 @@ impl BluetoothActor {
         };
         if let Some(error) = error {
             if let Some(record) = reconnect {
-                Self::arm_ble_wake(
-                    record,
-                    self.config.controllers.clone(),
-                    self.internal.clone(),
-                    self.wake_gate.clone(),
-                    &mut self.wake_tasks,
-                );
+                self.arm_ble_wake(record);
             }
             return Box::pin(fut::ready(Err(Error::Unsupported(error))));
         }
@@ -171,13 +165,7 @@ impl BluetoothActor {
                     message: error.to_string(),
                 });
                 if let Some(record) = reconnect {
-                    Self::arm_ble_wake(
-                        record,
-                        self.config.controllers.clone(),
-                        self.internal.clone(),
-                        self.wake_gate.clone(),
-                        &mut self.wake_tasks,
-                    );
+                    self.arm_ble_wake(record);
                 }
                 Err(error)
             }

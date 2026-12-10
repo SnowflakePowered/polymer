@@ -5,7 +5,13 @@ use zerocopy::{
     byteorder::little_endian::{U16, U32},
 };
 
-use crate::{Error, Result};
+use async_trait::async_trait;
+use bytes::Bytes;
+
+use crate::{
+    Error, Result,
+    transport::bredr::hci::{Command, HciHost, Opcode},
+};
 
 use super::{FirmwareIdentity, FirmwareLoader, PreparedFirmware};
 
@@ -197,6 +203,7 @@ const ASSETS: &[Asset] = &[
 #[derive(Clone, Copy, Debug, Default)]
 pub struct EmbeddedRealtek;
 
+#[async_trait]
 impl FirmwareLoader for EmbeddedRealtek {
     fn name(&self) -> &'static str {
         "embedded-realtek"
@@ -206,6 +213,68 @@ impl FirmwareLoader for EmbeddedRealtek {
         identity.manufacturer == 93 && asset_name(identity).is_some()
     }
 
+    async fn load(&self, host: &HciHost, identity: &FirmwareIdentity) -> Result<String> {
+        const READ_ROM_VERSION: Opcode = Opcode(0xfc6d);
+        const READ_REG16: Opcode = Opcode(0xfc61);
+        const DOWNLOAD_FIRMWARE: Opcode = Opcode(0xfc20);
+        const DOWNLOAD_FRAGMENT_LENGTH: usize = 252;
+
+        let rom_version = if identity.lmp_subversion == 0x1200 {
+            None
+        } else {
+            let rom = host
+                .execute(Command::new(READ_ROM_VERSION, Bytes::new()))
+                .await?;
+            Some(
+                *rom.get(1)
+                    .ok_or(Error::InvalidPacket("short firmware ROM version response"))?,
+            )
+        };
+        let security_key_id = if self.requires_security_key(identity) {
+            let response = host
+                .execute(Command::new(
+                    READ_REG16,
+                    Bytes::from_static(&[0x10, 0xa4, 0xad, 0x00, 0xb0]),
+                ))
+                .await?;
+            Some(*response.get(1).ok_or(Error::InvalidPacket(
+                "short firmware security project response",
+            ))?)
+        } else {
+            None
+        };
+        let prepared = self
+            .prepare(identity, rom_version, security_key_id)?
+            .ok_or_else(|| Error::Firmware(format!("{} did not provide firmware", self.name())))?;
+        let patch = prepared.bytes;
+
+        let fragment_count = patch.len().div_ceil(DOWNLOAD_FRAGMENT_LENGTH);
+        let mut packet_index = 0u8;
+        for fragment in 0..fragment_count {
+            let start = fragment * DOWNLOAD_FRAGMENT_LENGTH;
+            let end = (start + DOWNLOAD_FRAGMENT_LENGTH).min(patch.len());
+            let last = fragment + 1 == fragment_count;
+            let mut parameters = Vec::with_capacity(1 + end - start);
+            parameters.push(packet_index | if last { 0x80 } else { 0 });
+            parameters.extend_from_slice(&patch[start..end]);
+            let response = host
+                .execute(Command::new(DOWNLOAD_FIRMWARE, Bytes::from(parameters)))
+                .await?;
+            if response.get(1).copied() != Some(packet_index | if last { 0x80 } else { 0 }) {
+                return Err(Error::InvalidPacket(
+                    "firmware fragment acknowledgement mismatch",
+                ));
+            }
+            packet_index = packet_index.wrapping_add(1);
+            if packet_index == 0x7f {
+                packet_index = 1;
+            }
+        }
+        Ok(format!("{}:{}", prepared.loader, prepared.family))
+    }
+}
+
+impl EmbeddedRealtek {
     fn requires_security_key(&self, identity: &FirmwareIdentity) -> bool {
         asset_name(identity)
             .and_then(|name| ASSETS.iter().find(|asset| asset.family == name))

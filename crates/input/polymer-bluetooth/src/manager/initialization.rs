@@ -127,7 +127,7 @@ impl BluetoothActor {
         let next_session_id = 1_u64;
 
         let wake_gate = Arc::new(tokio::sync::Mutex::new(()));
-        let mut wake_tasks = HashMap::<DeviceAddr, JoinHandle<()>>::new();
+        let mut wake_records = Vec::new();
         for record in config.store.records().await.unwrap_or_default() {
             let controller = config.controllers.get(&record.profile_id);
             if controller.is_none() {
@@ -140,13 +140,7 @@ impl BluetoothActor {
                 && controller
                     .is_some_and(|controller| controller.supports_transport(TransportKind::Ble))
             {
-                Self::arm_ble_wake(
-                    record,
-                    config.controllers.clone(),
-                    internal.clone(),
-                    wake_gate.clone(),
-                    &mut wake_tasks,
-                );
+                wake_records.push(record);
             }
         }
 
@@ -175,7 +169,7 @@ impl BluetoothActor {
             bredr.as_ref(),
             internal.clone(),
         ));
-        Self {
+        let mut actor = Self {
             config,
             bredr,
             system,
@@ -193,11 +187,15 @@ impl BluetoothActor {
             sessions,
             next_session_id,
             wake_gate,
-            wake_tasks,
+            wake_tasks: HashMap::new(),
             pairing_task,
             event_task,
             cable_task,
             shutdown_complete: false,
+        };
+        for record in wake_records {
+            actor.arm_ble_wake(record);
         }
+        actor
     }
 }

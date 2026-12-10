@@ -162,12 +162,6 @@ impl Handler<CablePaired> for BluetoothActor {
         if let Some(task) = self.wake_tasks.remove(&record.address) {
             task.abort();
         }
-        Self::arm_ble_wake(
-            record,
-            self.config.controllers.clone(),
-            self.internal.clone(),
-            self.wake_gate.clone(),
-            &mut self.wake_tasks,
-        );
+        self.arm_ble_wake(record);
     }
 }

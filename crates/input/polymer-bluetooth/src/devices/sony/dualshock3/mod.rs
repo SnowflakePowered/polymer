@@ -3,7 +3,8 @@ use crate::{
     Error, Result, Transport, TransportKind,
     devices::{
         ConnectOptions, ConnectionPolicy, ControllerDevice, ControllerSession, DeviceIdentity,
-        MatchConfidence, PairingPolicy, ProfileId, ReconnectPolicy, VendorProductId,
+        InboundHidMode, MatchConfidence, PairingPolicy, ProfileId, ReconnectPolicy,
+        VendorProductId,
     },
     transport::HidReportType,
 };
@@ -49,7 +50,7 @@ impl ControllerDevice for DualShock3 {
             pairing: PairingPolicy::PseudoOob,
             reconnect: ReconnectPolicy::ControllerInitiated,
             controller_opens_hid: true,
-            wait_for_encryption_before_inbound_hid: false,
+            inbound_hid: InboundHidMode::AcceptPlain,
             automatic_flush_slots: Some(0),
             ..ConnectionPolicy::default()
         }

@@ -7,8 +7,8 @@ use tokio::sync::broadcast;
 
 use crate::devices::{
     ConnectOptions, ConnectionPolicy, ControllerDevice, ControllerSession, DeviceIdentity,
-    HostIdentity, IrCameraSetup, IrMode, IrSensitivity, MatchConfidence, PairingPolicy, ProfileId,
-    ReconnectPolicy, VendorProductId,
+    HostIdentity, InboundHidMode, IrCameraSetup, IrMode, IrSensitivity, MatchConfidence,
+    PairingPolicy, ProfileId, ReconnectPolicy, VendorProductId,
 };
 use crate::{Error, ReportReceiver, Result, Transport};
 
@@ -343,8 +343,7 @@ impl ControllerDevice for WiimoteDevice {
             // Button-wake reconnects are controller-initiated, but those enter
             // through Manager::accept_inbound rather than this outbound policy.
             controller_opens_hid: false,
-            wait_for_encryption_before_inbound_hid: false,
-            host_opens_hid_on_reconnect: false,
+            inbound_hid: InboundHidMode::AcceptPlain,
             become_master: true,
             automatic_flush_slots: Some(0),
             host_identity: HostIdentity::POLYMER,
