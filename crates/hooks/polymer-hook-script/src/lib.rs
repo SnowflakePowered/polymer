@@ -6,6 +6,7 @@ mod engine;
 mod interceptor;
 mod native;
 mod platform;
+mod relay;
 
 use polymer_hook::config;
 

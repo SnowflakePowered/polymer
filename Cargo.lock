@@ -10856,17 +10856,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "polymer-hook-prompt"
-version = "0.1.0"
-dependencies = [
- "dashmap",
- "polymer-hook",
- "polymer-ipc",
- "serde_json",
- "tracing",
-]
-
-[[package]]
 name = "polymer-hook-script"
 version = "0.1.0"
 dependencies = [
@@ -10875,7 +10864,6 @@ dependencies = [
  "libc",
  "mach2",
  "polymer-hook",
- "polymer-hook-prompt",
  "polymer-ipc",
  "polymer-platform-windows",
  "rquickjs",

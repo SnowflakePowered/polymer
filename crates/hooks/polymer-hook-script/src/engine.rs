@@ -1,6 +1,6 @@
 use crate::api::Api;
 use dashmap::DashMap;
-use polymer_hook_prompt::Relay;
+use crate::relay::Relay;
 use polymer_ipc::ChannelFrame;
 use rquickjs::{
     CatchResultExt, Context, Ctx, Exception, FromJs, Function, Persistent, Runtime, TypedArray,
