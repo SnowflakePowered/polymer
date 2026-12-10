@@ -166,7 +166,6 @@ impl RetainedIsolate for ControllerActor {
 
 impl Drop for ControllerActor {
     fn drop(&mut self) {
-        crate::automation::close(self.runtime.js_runtime_mut());
         crate::actions::close(self.runtime.js_runtime_mut());
         crate::emulator::adapter::discard_configuration(
             self.runtime.js_runtime_mut(),

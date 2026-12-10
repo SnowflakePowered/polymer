@@ -132,7 +132,6 @@ objc2-app-kit = "0.3.2"
 objc2-core-audio = "0.3.2"
 objc2-fs-kit = "0.3.2"
 block2 = "0.6.2"
-polymer-automation = { path = "crates/runtime/polymer-automation" }
 polymer-input = { path = "crates/input/polymer-input" }
 polymer-config = { version = "0.1.0", path = "crates/polymer-config" }
 polymer-hook-input-dinput = { path = "crates/hooks/polymer-hook-input-dinput" }
@@ -157,9 +156,6 @@ polymer-hook = { path = "crates/hooks/polymer-hook" }
 
 thiserror = "2"
 arrayref = "=0.3.4"
-xa11y-core = "0.16"
-xa11y-macos = "0.16"
-xa11y-windows = "0.16"
 
 [patch.crates-io]
 stylo = { git = "https://github.com/chyyran/stylo", rev = "48771085232da319bb4897dd85e152a417f8a737" }

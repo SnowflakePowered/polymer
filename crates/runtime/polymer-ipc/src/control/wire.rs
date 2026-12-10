@@ -243,7 +243,6 @@ pub(super) fn decode(wire: &WireMessage, data: Vec<u8>) -> io::Result<Message> {
             let value = payload::<WireBlob>(wire)?;
             let kind = match value.kind.get() {
                 1 => BlobKind::Topology,
-                2 => BlobKind::MacosAutomationEvent,
                 3 => BlobKind::TextInputRequest,
                 4 => BlobKind::TextInputReply,
                 5 => BlobKind::ChannelRequest,

@@ -7,7 +7,6 @@
 #![forbid(unsafe_code)]
 
 pub mod actions;
-mod automation;
 mod cache;
 pub mod channel;
 mod configuration;

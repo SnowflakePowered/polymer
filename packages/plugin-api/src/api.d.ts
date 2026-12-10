@@ -202,55 +202,6 @@ export type ControllerTopology = Readonly<{
 export type GraphicsHook = "vulkan" | "d3d11" | "d3d12" | "opengl" | "metal";
 export type InputHook = "sdl2" | "sdl3" | "bluetooth-api-win32" | "xinput";
 
-export type UiNodeSnapshot = Readonly<{
-    role: string,
-    name: string | null,
-    value: string | null,
-    stableId: string | null,
-    states: Readonly<Record<string, unknown>>,
-}>;
-
-export type UiLocator = {
-    nth(index: number): UiLocator,
-    all(options?: { limit?: number }): Promise<readonly UiNodeSnapshot[]>,
-    snapshot(): Promise<UiNodeSnapshot>,
-    click(options?: { button?: string, count?: number }): Promise<void>,
-    press(): Promise<void>,
-    select(): Promise<void>,
-    toggle(): Promise<void>,
-    selectOption(name: string): Promise<void>,
-};
-
-export type UiWindow = {
-    readonly id: number,
-    readonly keyboard: {
-        press(
-            code: string,
-            options?: { modifiers?: readonly string[], repeat?: boolean },
-        ): Promise<void>,
-    },
-    locator(selector: string): UiLocator,
-    setLogicalFocus(): Promise<void>,
-};
-
-export type UiAutomation = {
-    windows(query?: {
-        /** Rust-regex pattern matched against the window title. */
-        pattern?: string,
-        /** Accessibility selector that must match within the window. */
-        selector?: string,
-    }): Promise<readonly UiWindow[]>,
-    waitForWindow(
-        query: {
-            /** Rust-regex pattern matched against the window title. */
-            pattern?: string,
-            /** Accessibility selector that must match within the window. */
-            selector?: string,
-        },
-        options?: { timeoutMs?: number },
-    ): Promise<UiWindow>,
-};
-
 export type ParsedHotkey =
     | Readonly<{ kind: "keyboard", code: string, modifiers?: readonly string[] }>
     | Readonly<{ kind: "binding", player: number, keys: readonly string[] }>;

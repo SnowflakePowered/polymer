@@ -12,7 +12,6 @@ use polymer_composition::{
     CompositorHandle, SurfaceGroupLayout, SurfaceGroupMember,
     SurfaceLayer as CapturedSurfaceSnapshot,
 };
-use polymer_pluginhost::controller::AttachAutomation;
 use polymer_pluginhost::controller::{
     AttachActions, ControllerChanged, DiscChange, PauseResume, PendingReply, Quit, StateAction,
 };
@@ -126,7 +125,6 @@ struct ActivePresentation {
     token: crate::shell::runtime::InstanceToken,
     options: AttachedLaunchPlan,
     controller_session: Option<polymer_pluginhost::controller::ControllerSession>,
-    automation: Option<polymer_automation::AutomationSession>,
     current_disc_index: u32,
     closing: bool,
 }

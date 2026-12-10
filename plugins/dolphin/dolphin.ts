@@ -20,7 +20,6 @@ const runtime = new EmulatorUpdates({
     unarchive,
     Job,
 });
-import { uiAutomation, UiAutomationError, type UiLocator, type WindowQuery } from "polymer:uiautomation";
 import type {
     Actions,
     ControllerChangeContext as HostControllerChangeContext,
@@ -35,7 +34,6 @@ import type {
     Storage,
     PauseResumeContext,
     StateContext,
-    UiNodeSnapshot,
     UserConfiguration,
     GraphicsHook,
 } from "polymer:api";
@@ -270,25 +268,6 @@ function internalResolution(configuration?: UserConfiguration): number {
 
 const WII_REMOTE_SLOT_COUNT = 4;
 const WII_REMOTE_SOURCE_NAMES = ["None", "Emulated Wii Remote", "Real Wii Remote"] as const;
-// Qt modal exec() can keep AXPress waiting after the dialog is already open.
-// Only accept that transport error when the expected window is observable.
-async function openDolphinWindow(button: UiLocator, query: WindowQuery) {
-    let pressError: unknown;
-    try {
-        await button.press();
-    } catch (error) {
-        if (!isMacos || !(error instanceof UiAutomationError)
-            || error.kind !== "platform" || !error.message.includes("-25204")) throw error;
-        pressError = error;
-    }
-    try {
-        return await uiAutomation.waitForWindow(query);
-    } catch (error) {
-        throw pressError ?? error;
-    }
-}
-
-const DOLPHIN_WINDOW_CLOSE_SELECTOR = isMacos ? 'button[name="Close"]' : 'button[name="Close"][stable_id="Close"]';
 let loadedWiimoteMappings: Array<ControllerMapping | undefined> | null = null;
 // Windows applies controller changes inside Dolphin through the controllers hook script.
 let controllerChannel: Channel | null = null;
@@ -312,13 +291,6 @@ function usesRelativeInput(mapping: ControllerMapping): boolean {
     // This configures the persistent emulated mapping for the slot. Keep it
     // while the source is None so reconnecting a gamepad cannot reset it.
     return mapping.pointer.mode === "relative";
-}
-
-function checkedState(snapshot: UiNodeSnapshot): boolean {
-    const checked = snapshot.states.checked;
-    if (checked === true || checked === "On") return true;
-    if (checked === false || checked === "Off") return false;
-    throw new TypeError(`UIA checkbox reported invalid checked state ${JSON.stringify(checked)}`);
 }
 
 function requiresWiimoteMappingReload(
@@ -403,7 +375,7 @@ async function applyWiiConnectionChanges(
     context: ControllerChangeContext,
     topology: ControllerTopology,
 ): Promise<void> {
-    const automationStarted = Date.now();
+    const started = Date.now();
     const mappings = wiimoteMappings(topology);
     const previousMappings = wiimoteMappings(pointerTopology(context.previousTopology));
     if (mappings.every(mapping => mapping === undefined)) return;
@@ -422,179 +394,25 @@ async function applyWiiConnectionChanges(
     console.info(`polymer dolphin: controller topology previous=${JSON.stringify(wiimoteDiagnostics(context.previousTopology))} requested=${JSON.stringify(wiimoteDiagnostics(topology))}`);
     if (current.every((source, port) => source === previousSources[port])
         && mappingReloadPorts.size === 0) {
-        console.info("polymer dolphin: UIA controller configuration skipped; live sources and mappings are unchanged");
+        console.info("polymer dolphin: controller configuration skipped; live sources and mappings are unchanged");
         return;
     }
-    if (controllerChannel) {
-        const reload = [...mappingReloadPorts][0] ?? 255;
-        const relative = mappings[reload] && usesRelativeInput(mappings[reload]) ? 1 : 0;
-        const reply = await Promise.race([
-            controllerChannel.request(new Uint8Array([...current, reload, relative])),
-            new Promise<never>((_, reject) => setTimeout(
-                () => reject(new Error("Dolphin's controllers hook script did not answer")),
-                CONTROLLER_SCRIPT_TIMEOUT_MS,
-            )),
-        ]);
-        const applied = Array.from(reply);
-        if (applied.length !== WII_REMOTE_SLOT_COUNT || applied.some((source, port) => source !== current[port])) {
-            throw new Error(`Dolphin shows Wii Remote sources ${JSON.stringify(applied)}, expected ${JSON.stringify(current)}`);
-        }
-        for (const port of mappingReloadPorts) loadedWiimoteMappings[port] = mappings[port];
-        console.info(`polymer dolphin: hook script applied Wii sources=${JSON.stringify(applied)} reload=${reload} relative=${relative} elapsed_ms=${Date.now() - automationStarted}`);
-        return;
+    if (!controllerChannel) throw new Error("Dolphin's controllers hook script is not attached");
+    const reload = [...mappingReloadPorts][0] ?? 255;
+    const relative = mappings[reload] && usesRelativeInput(mappings[reload]) ? 1 : 0;
+    const reply = await Promise.race([
+        controllerChannel.request(new Uint8Array([...current, reload, relative])),
+        new Promise<never>((_, reject) => setTimeout(
+            () => reject(new Error("Dolphin's controllers hook script did not answer")),
+            CONTROLLER_SCRIPT_TIMEOUT_MS,
+        )),
+    ]);
+    const applied = Array.from(reply);
+    if (applied.length !== WII_REMOTE_SLOT_COUNT || applied.some((source, port) => source !== current[port])) {
+        throw new Error(`Dolphin shows Wii Remote sources ${JSON.stringify(applied)}, expected ${JSON.stringify(current)}`);
     }
-
-    // The control window title is Dolphin's source revision. The render window
-    // appends pipe-delimited CPU, graphics, audio, and optional game details.
-    const dolphin = await uiAutomation.waitForWindow({
-        pattern: "^Dolphin [^|]+$",
-        selector: 'button[name="Controllers"]',
-    });
-    const settings = await openDolphinWindow(dolphin.locator('button[name="Controllers"]').nth(1), {
-        pattern: "^Settings$",
-        selector: 'group[name="Wii Remotes"] combo_box[enabled="true"]',
-    });
-    const settingsReadyAt = Date.now();
-    try {
-        const sources = settings.locator(
-            'group[name="Wii Remotes"] combo_box[enabled="true"]',
-        );
-        const before = (await sources.all({ limit: WII_REMOTE_SLOT_COUNT }))
-            .map((snapshot, port) => ({
-                port,
-                name: snapshot.name,
-                value: snapshot.value,
-                stableId: snapshot.stableId,
-            }));
-        if (before.length < WII_REMOTE_SLOT_COUNT) {
-            throw new RangeError(`Dolphin exposed ${before.length} enabled Wii Remote source controls, expected at least ${WII_REMOTE_SLOT_COUNT}`);
-        }
-        console.info(`polymer dolphin: UIA Wii sources before=${JSON.stringify(before)} desired=${JSON.stringify(current.map(source => WII_REMOTE_SOURCE_NAMES[source]))}`);
-        const sourcesStarted = Date.now();
-        const observed = before.map(snapshot => snapshot.value ?? snapshot.name);
-        // Arm destination real slots before releasing their old slots. Dolphin
-        // moves a released remote through a pool that expires after five
-        // seconds; arming first lets HandleWiimoteSourceChange transfer it
-        // immediately instead of leaving it in the pool while UIA configures
-        // an emulated slot.
-        for (let port = 0; port < WII_REMOTE_SLOT_COUNT; port++) {
-            if (current[port] === 2 && observed[port] !== "Real Wii Remote") {
-                const previousSource = observed[port];
-                const sourceStarted = Date.now();
-                await sources.nth(port + 1).selectOption("Real Wii Remote");
-                observed[port] = "Real Wii Remote";
-                console.info(`polymer dolphin: selected Wii Remote ${port + 1} source ${JSON.stringify(previousSource)}->"Real Wii Remote" elapsed_ms=${Date.now() - sourceStarted}`);
-            }
-        }
-        for (const [port, source] of current.entries()) {
-            const desired = WII_REMOTE_SOURCE_NAMES[source];
-            if (observed[port] !== desired) {
-                const previousSource = observed[port];
-                const sourceStarted = Date.now();
-                await sources.nth(port + 1).selectOption(desired);
-                observed[port] = desired;
-                console.info(`polymer dolphin: selected Wii Remote ${port + 1} source ${JSON.stringify(previousSource)}->${JSON.stringify(desired)} elapsed_ms=${Date.now() - sourceStarted}`);
-            }
-        }
-        const sourcesAppliedAt = Date.now();
-
-        // Dolphin loads every emulated slot from WiimoteNew.ini at startup, so
-        // None -> Emulated only needs the source combo. Reopen a mapping window
-        // when the generated mapping itself changed; constructing these Qt
-        // dialogs is by far the most expensive part of this callback.
-        const configure = settings.locator(
-            'group[name="Wii Remotes"] button[name="Configure"]',
-        );
-        const reloadedPorts: number[] = [];
-        for (const [port, source] of current.entries()) {
-            if (source !== 1) continue;
-            const currentMapping = mappings[port];
-            if (!currentMapping) continue;
-            if (!mappingReloadPorts.has(port)) continue;
-            const mappingStarted = Date.now();
-            const mappingQuery = isMacos
-                ? { pattern: "^$", selector: 'radio_button[name="Motion Simulation"]' }
-                : { pattern: `^Wii Remote ${port + 1}$` };
-            const staleWindows = await uiAutomation.windows(mappingQuery);
-            for (const stale of staleWindows) {
-                await stale.locator(DOLPHIN_WINDOW_CLOSE_SELECTOR).nth(1).press();
-            }
-            if (staleWindows.length !== 0) {
-                const cleanupStarted = Date.now();
-                while ((await uiAutomation.windows(mappingQuery)).length !== 0) {
-                    if (Date.now() - cleanupStarted >= 2_000) {
-                        throw new Error(`Dolphin Wii Remote ${port + 1} configuration did not close`);
-                    }
-                    await new Promise(resolve => setTimeout(resolve, 25));
-                }
-            }
-            const mapping = await openDolphinWindow(configure.nth(port + 1), mappingQuery);
-            try {
-                const motionTab = mapping.locator(isMacos ? 'radio_button[name="Motion Simulation"]' : 'tab[name="Motion Simulation"]').nth(1);
-                if (isMacos) await motionTab.press();
-                else await motionTab.click();
-                // Dolphin puts empty QCheckBoxes beside separate QFormLayout
-                // labels. Qt UIA consequently names both Cursor bool settings
-                // "Point". Cursor defines Relative Input before Auto-Hide, so
-                // the first of the two Point checkboxes is deterministic.
-                const pointSettings = mapping.locator('check_box[name="Point"]');
-                const pointSettingSnapshots = await pointSettings.all({ limit: 3 });
-                if (pointSettingSnapshots.length !== 2) {
-                    throw new Error(`Dolphin Wii Remote ${port + 1} exposed ${pointSettingSnapshots.length} Point checkboxes, expected Relative Input and Auto-Hide`);
-                }
-                const relativeInput = pointSettings.nth(1);
-                const desired = mappings[port] ? usesRelativeInput(mappings[port]) : false;
-                let snapshot = pointSettingSnapshots[0];
-                const previousRelativeInput = checkedState(snapshot);
-                let observed = previousRelativeInput;
-                if (observed !== desired) {
-                    await relativeInput.toggle();
-                    const toggleStarted = Date.now();
-                    do {
-                        snapshot = await relativeInput.snapshot();
-                        observed = checkedState(snapshot);
-                        if (observed === desired) break;
-                        await new Promise(resolve => setTimeout(resolve, 25));
-                    } while (Date.now() - toggleStarted < 1_000);
-                }
-                if (observed !== desired) {
-                    throw new Error(`Dolphin Wii Remote ${port + 1} Relative Input is ${JSON.stringify(snapshot.states.checked)}, expected ${desired}`);
-                }
-                reloadedPorts.push(port + 1);
-                console.info(`polymer dolphin: reloaded Wii Remote ${port + 1} mappings relativeInput=${JSON.stringify(previousRelativeInput)}->${desired} elapsed_ms=${Date.now() - mappingStarted}`);
-            } finally {
-                await mapping.locator(DOLPHIN_WINDOW_CLOSE_SELECTOR).nth(1).press();
-            }
-            loadedWiimoteMappings[port] = currentMapping;
-        }
-        const mappingWindowsAppliedAt = Date.now();
-        const after = (await sources.all({ limit: WII_REMOTE_SLOT_COUNT }))
-            .map((snapshot, port) => ({
-                port,
-                name: snapshot.name,
-                value: snapshot.value,
-                stableId: snapshot.stableId,
-            }));
-        if (after.length < WII_REMOTE_SLOT_COUNT) {
-            throw new RangeError(`Dolphin exposed ${after.length} enabled Wii Remote source controls after applying changes, expected at least ${WII_REMOTE_SLOT_COUNT}`);
-        }
-        for (const [port, snapshot] of after.entries()) {
-            const observed = snapshot.value ?? snapshot.name;
-            if (observed !== WII_REMOTE_SOURCE_NAMES[current[port]]) {
-                throw new Error(`Dolphin Wii Remote ${port + 1} source is ${JSON.stringify(observed)}, expected ${JSON.stringify(WII_REMOTE_SOURCE_NAMES[current[port]])}`);
-            }
-        }
-        console.info(`polymer dolphin: UIA Wii sources applied=${JSON.stringify(after)}`);
-        console.info(`polymer dolphin: UIA controller configuration timings=${JSON.stringify({
-            settingsReadyMs: settingsReadyAt - automationStarted,
-            sourcesMs: sourcesAppliedAt - sourcesStarted,
-            mappingWindowsMs: mappingWindowsAppliedAt - sourcesAppliedAt,
-            verificationMs: Date.now() - mappingWindowsAppliedAt,
-            reloadedPorts,
-        })}`);
-    } finally {
-        await settings.locator(DOLPHIN_WINDOW_CLOSE_SELECTOR).nth(1).press();
-    }
+    for (const port of mappingReloadPorts) loadedWiimoteMappings[port] = mappings[port];
+    console.info(`polymer dolphin: hook script applied Wii sources=${JSON.stringify(applied)} reload=${reload} relative=${relative} elapsed_ms=${Date.now() - started}`);
 }
 
 export const onPluginLoad = () => runtime.ready();

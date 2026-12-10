@@ -34,7 +34,6 @@ reqwest = { version = "0.13.1", default-features = false, features = ["rustls"] 
 polymer-config.workspace = true
 actix.workspace = true
 polymer-controllers.workspace = true
-polymer-automation.workspace = true
 polymer-deno = { path = "../polymer-deno" }
 
 polymer-ipc.workspace = true

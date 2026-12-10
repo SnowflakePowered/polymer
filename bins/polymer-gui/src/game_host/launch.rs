@@ -17,8 +17,6 @@ impl GameHost {
             .ok()
             .and_then(|path| path.parent().map(std::path::Path::to_path_buf))
             .ok_or_else(|| "shell executable has no parent directory".to_owned())?;
-        #[cfg(windows)]
-        let automation_desktop = options.isolated.then(|| session.clone());
         let config = polymer_runtime::EmulatorLaunchConfig {
             session,
             command: options.command.clone(),
@@ -81,44 +79,6 @@ impl GameHost {
                 return Err(error);
             }
         }
-        let automation = if let Some(controller_session) = &controller_session {
-            let process_id = self
-                .session
-                .instance()
-                .expect("a successful session launch owns an emulator instance")
-                .process_id();
-            #[cfg(windows)]
-            let driver = polymer_platform_windows::WindowsAutomationDriver::new(
-                process_id,
-                automation_desktop,
-            );
-            #[cfg(target_os = "macos")]
-            let driver = polymer_platform_macos::MacAutomationDriver::new(
-                process_id,
-                self.session.instance().unwrap().input(),
-            );
-            let attached = driver
-                .and_then(polymer_automation::AutomationSession::spawn)
-                .map_err(|error| format!("could not start emulator UI automation: {error}"))
-                .and_then(|automation| {
-                    futures::executor::block_on(
-                        controller_session.send(AttachAutomation(automation.client())),
-                    )
-                    .map_err(|error| error.to_string())??;
-                    Ok(automation)
-                });
-            match attached {
-                Ok(automation) => Some(automation),
-                Err(error) => {
-                    let _ = self
-                        .session
-                        .finish(polymer_vfs::FinalizationReason::LaunchFailed);
-                    return Err(error);
-                }
-            }
-        } else {
-            None
-        };
         self.capture.attach(
             self.session
                 .instance()
@@ -129,7 +89,6 @@ impl GameHost {
             current_disc_index: options.initial_disc_index,
             options,
             controller_session,
-            automation,
             closing: false,
         });
         Ok(())

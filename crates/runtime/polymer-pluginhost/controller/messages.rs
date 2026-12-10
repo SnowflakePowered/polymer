@@ -23,10 +23,6 @@ pub struct SaveCheckpointSave {
 
 #[derive(Message)]
 #[rtype(result = "Result<(), String>")]
-pub struct AttachAutomation(pub polymer_automation::AutomationClient);
-
-#[derive(Message)]
-#[rtype(result = "Result<(), String>")]
 pub struct AttachActions(pub crate::actions::ActionSink);
 
 #[derive(Message)]

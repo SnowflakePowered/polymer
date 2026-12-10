@@ -4,17 +4,6 @@ use crate::{controller::*, runtime::js::ExtensionFunction};
 use actix::{ActorFutureExt, AtomicResponse, Context, Handler, fut};
 use deno_core::{serde_v8, v8};
 
-impl Handler<AttachAutomation> for ControllerActor {
-    type Result = Result<(), String>;
-    fn handle(&mut self, message: AttachAutomation, _: &mut Context<Self>) -> Self::Result {
-        if self.control.is_cancelled() {
-            return Err("controller plugin session is closed".to_owned());
-        }
-        crate::automation::attach(self.runtime.js_runtime_mut(), message.0);
-        Ok(())
-    }
-}
-
 impl Handler<AttachActions> for ControllerActor {
     type Result = Result<(), String>;
     fn handle(&mut self, message: AttachActions, _: &mut Context<Self>) -> Self::Result {
