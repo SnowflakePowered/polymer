@@ -1,7 +1,4 @@
-use super::super::{
-    PluginInvocationError, PluginRuntimeHandle,
-    worker::{invoke_export, run_worker},
-};
+use super::super::{PluginInvocationError, PluginRuntimeHandle, worker::invoke_export};
 use polymer_library::jobs::JobHandle;
 use polymer_library::{StorageInspection, StorageManager};
 use serde_json::{Value, json};
@@ -30,10 +27,7 @@ impl PluginRuntimeHandle {
         worker.keys.root = manager.root().join("keys");
         worker.keys.platform = Some(platform.to_owned());
         worker.keys.allow_write = true;
-        let entrypoint = provider.entrypoint().to_string();
-        let invocation_entrypoint = entrypoint.clone();
-        let lifecycle = self.lifecycle(provider.id());
-        let bootstrap = lifecycle.bootstrap.clone();
+        let bootstrap = self.lifecycle(provider.id()).bootstrap.clone();
         let _bootstrap = tokio::select! {
             guard = bootstrap.lock() => guard,
             () = cancellation.control.cancelled_notification() => return Err(PluginInvocationError::cancelled()),
@@ -42,24 +36,21 @@ impl PluginRuntimeHandle {
             .inspect(platform, id)
             .await
             .map_err(PluginInvocationError::worker)?;
-        self.run_with_control(cancellation.control, move |control| {
-            run_worker(
-                entrypoint,
-                worker,
-                lifecycle.clone(),
-                control,
-                move |mut runtime| async move {
-                    invoke_export(
-                        runtime.js_runtime_mut(),
-                        &invocation_entrypoint,
-                        &["onBootstrap".into()],
-                        vec![json!(inspection), json!({"settings": settings})],
-                        job,
-                    )
-                    .await
-                },
-            )
-        })
+        self.run_plugin_worker(
+            provider.as_ref(),
+            worker,
+            cancellation,
+            async move |runtime, entrypoint| {
+                invoke_export(
+                    runtime,
+                    entrypoint,
+                    &["onBootstrap".into()],
+                    vec![json!(inspection), json!({"settings": settings})],
+                    job,
+                )
+                .await
+            },
+        )
         .await?;
         let inspection = manager
             .inspect(platform, id)

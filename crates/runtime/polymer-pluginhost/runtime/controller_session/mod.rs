@@ -5,7 +5,10 @@ use super::worker::{WorkerOptions, create_worker_runtime};
 use super::{InvocationControl, PluginInvocationError, PluginLifecycle};
 use crate::{
     controller::ControllerSession,
-    emulator::{EmulatorLaunchArguments, EmulatorLaunchInvocation, EmulatorPluginInstance},
+    emulator::{
+        EmulatorLaunchArguments, EmulatorLaunchInvocation, EmulatorPluginInstance,
+        adapter::EmulatorWorker,
+    },
 };
 use actix::{Actor, AsyncContext, Context, System};
 use std::sync::Arc;
@@ -112,12 +115,10 @@ impl ControllerActor {
             .unwrap_or_default()
             .to_owned();
         let topology = invocation.topology.clone();
-        let retained = crate::emulator::adapter::execute_retained_emulator(
-            runtime.js_runtime_mut(),
-            invocation,
-        )
-        .await
-        .map_err(PluginInvocationError::worker)?;
+        let retained = EmulatorWorker::new(runtime.js_runtime_mut())
+            .execute_retained(invocation)
+            .await
+            .map_err(PluginInvocationError::worker)?;
         let mut launch = retained.launch;
         let applied_topology = launch.controller_topology.clone().unwrap_or(topology);
         tracing::info!(plugin = %plugin.id(), thread = ?std::thread::current().id(),
@@ -167,9 +168,7 @@ impl RetainedIsolate for ControllerActor {
 impl Drop for ControllerActor {
     fn drop(&mut self) {
         crate::actions::close(self.runtime.js_runtime_mut());
-        crate::emulator::adapter::discard_configuration(
-            self.runtime.js_runtime_mut(),
-            self.configuration_id,
-        );
+        EmulatorWorker::new(self.runtime.js_runtime_mut())
+            .discard_configuration(self.configuration_id);
     }
 }
