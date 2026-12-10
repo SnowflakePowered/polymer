@@ -4,12 +4,9 @@ use polymer_consolestorage::MountableStorage;
 use polymer_consolestorage::nand::VirtualNand;
 use uuid::Uuid;
 
-use crate::{
-    ExclusiveResourceKey, FinalizationReason, MaterializationScope, ResourceFactory,
-    ResourceFinalizer, VfsResult, Volume,
-};
+use crate::{ExclusiveResourceKey, MaterializationScope, ResourceFactory, VfsResult, Volume};
 
-use super::storage::{StoragePermissions, StorageVolume};
+use super::storage::{StorageFinishFinalizer, StoragePermissions, StorageVolume};
 
 pub struct NandVolumeFactory<N: ?Sized> {
     nand: Arc<N>,
@@ -44,23 +41,15 @@ where
         let nand = self.nand.clone();
         let permissions: StoragePermissions = Arc::new(move |path| nand.permissions(path));
 
-        scope.push(Arc::new(NandStorageLease {
+        scope.push(Arc::new(StorageFinishFinalizer {
             storage: storage.clone(),
+            entry: String::new(),
+            after_failed_launch: true,
         }));
         Ok(Arc::new(StorageVolume::new(
             storage,
             String::new(),
             permissions,
         )))
-    }
-}
-
-struct NandStorageLease {
-    storage: Arc<dyn MountableStorage>,
-}
-
-impl ResourceFinalizer for NandStorageLease {
-    fn finalize(&self, _reason: FinalizationReason) -> VfsResult<()> {
-        Ok(self.storage.finish("")?)
     }
 }

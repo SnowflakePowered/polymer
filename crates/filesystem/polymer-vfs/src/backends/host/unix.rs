@@ -104,14 +104,6 @@ impl HostVolume {
         })
     }
 
-    fn component(path: &VfsPath) -> VfsResult<VfsComponent> {
-        path.components()
-            .next_back()
-            .map(|name| VfsComponent::from_units(crate::PathStr::as_slice(name).to_vec()))
-            .transpose()?
-            .ok_or_else(|| VfsError::Unsupported("the volume root has no name".into()))
-    }
-
     fn relative(path: &VfsPath) -> VfsResult<PathBuf> {
         let mut relative = PathBuf::from(".");
         for component in path.components() {
@@ -208,7 +200,11 @@ impl HostVolume {
         if !self.inner.confined(&target_parent)?.is_dir() {
             return Err(VfsError::NotDirectory(VfsPathBuf::root()));
         }
-        let target = target_parent.join(component_os_string(&Self::component(target)?));
+        let target = target_parent.join(component_os_string(
+            &target
+                .file_name_component()?
+                .ok_or_else(|| VfsError::Unsupported("the volume root has no name".into()))?,
+        ));
         if !replace_if_exists && self.inner.root.exists(&target) {
             return Err(VfsError::AlreadyExists(VfsPathBuf::root()));
         }

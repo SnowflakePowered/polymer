@@ -128,6 +128,29 @@ pub trait FilesystemHost: Send + Sync {
     ) -> VfsResult<MountedFilesystem>;
 }
 
+impl PreparedFilesystem {
+    /// Materialize this filesystem and attach the backend `start` brings up at
+    /// `endpoint`, finalizing it as a failed launch if `start` fails.
+    pub fn mount_with<B, E>(
+        self: &Arc<Self>,
+        endpoint: FilesystemEndpoint,
+        start: impl FnOnce(&FilesystemEndpoint) -> Result<B, E>,
+    ) -> VfsResult<MountedFilesystem>
+    where
+        B: Send + 'static,
+        VfsError: From<E>,
+    {
+        self.materialize()?;
+        match start(&endpoint) {
+            Ok(backend) => Ok(MountedFilesystem::new(endpoint, self.clone(), backend)),
+            Err(error) => {
+                let _ = self.finalize(FinalizationReason::LaunchFailed);
+                Err(error.into())
+            }
+        }
+    }
+}
+
 pub struct MountedFilesystem {
     endpoint: FilesystemEndpoint,
     filesystem: Arc<PreparedFilesystem>,

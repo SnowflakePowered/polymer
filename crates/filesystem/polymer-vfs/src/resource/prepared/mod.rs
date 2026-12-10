@@ -1,25 +1,37 @@
+mod state;
+
 use super::{
-    FinalizationReason, MaterializationScope, Resource, ResourceLease,
-    namespace_file::NamespaceFile,
+    FinalizationReason, MaterializationScope, Resource, namespace_file::NamespaceFile,
+    retry::FinalizationRetry,
 };
 use crate::{
-    CompiledFilesystem, CreateOptions, DirectoryEntry, DirectoryNode, FileNode, MemoryFileFactory,
-    Metadata, MetadataChanges, Node, OpenFile, OpenOptions, Permissions, RemoveKind,
-    ResourceFactory, VfsComponent, VfsError, VfsPath, VfsPathBuf, VfsPathUnit, VfsResult, Volume,
+    BindingKind, CompiledFilesystem, CreateOptions, DirectoryEntry, DirectoryNode, FileKind,
+    FileNode, MemoryFileFactory, Metadata, MetadataChanges, Node, OpenFile, OpenOptions,
+    RemoveKind, ResourceFactory, VfsComponent, VfsError, VfsPath, VfsPathBuf, VfsPathUnit,
+    VfsResult, Volume,
 };
 use parking_lot::Mutex;
-use std::{collections::HashMap, sync::Arc};
+use state::{
+    FinalizingResources, Lifecycle, MaterializedResources, MaterializedStorageMount, ResolvedNode,
+    TreeFileCache, WritableParent,
+};
+use std::{
+    collections::{HashMap, hash_map::Entry},
+    sync::{Arc, OnceLock},
+};
 
 pub struct PreparedFilesystem {
     compiled: CompiledFilesystem,
-    materialized: Mutex<Option<MaterializedResources>>,
+    materialized: OnceLock<MaterializedResources>,
+    materializing: Mutex<()>,
 }
 
 impl PreparedFilesystem {
     pub(crate) fn new(compiled: CompiledFilesystem) -> Self {
         Self {
             compiled,
-            materialized: Mutex::new(None),
+            materialized: OnceLock::new(),
+            materializing: Mutex::new(()),
         }
     }
 
@@ -28,27 +40,24 @@ impl PreparedFilesystem {
     }
 
     pub fn materialize(&self) -> VfsResult<()> {
-        let mut state = self.materialized.lock();
-        if state.is_some() {
+        let _materializing = self.materializing.lock();
+        if self.materialized.get().is_some() {
             return Ok(());
         }
-        let retry = super::retry::FinalizationRetry::reserve()?;
+        let retry = FinalizationRetry::reserve()?;
         let mut volumes = HashMap::new();
         let mut files = HashMap::new();
         let mut storage_mounts = HashMap::new();
         let mut scope = MaterializationScope::new()?;
         for binding in self.compiled.bindings() {
             match binding.kind() {
-                crate::BindingKind::Tree(resource)
-                | crate::BindingKind::Storage { resource, .. } => {
-                    let key = resource.key();
-                    if let std::collections::hash_map::Entry::Vacant(entry) = volumes.entry(key) {
+                BindingKind::Tree(resource) | BindingKind::Storage { resource, .. } => {
+                    if let Entry::Vacant(entry) = volumes.entry(resource.key()) {
                         entry.insert(resource.materialize_in(&mut scope)?);
                     }
                 }
-                crate::BindingKind::File(resource) => {
-                    let key = resource.key();
-                    if let std::collections::hash_map::Entry::Vacant(entry) = files.entry(key) {
+                BindingKind::File(resource) => {
+                    if let Entry::Vacant(entry) = files.entry(resource.key()) {
                         let backend = resource.materialize_in(&mut scope)?;
                         entry.insert(Arc::new(NamespaceFile::new(backend)));
                     }
@@ -56,7 +65,7 @@ impl PreparedFilesystem {
             }
         }
         for binding in self.compiled.bindings() {
-            let crate::BindingKind::Storage { resource, format } = binding.kind() else {
+            let BindingKind::Storage { resource, format } = binding.kind() else {
                 continue;
             };
             let volume = volumes
@@ -69,26 +78,32 @@ impl PreparedFilesystem {
                 MaterializedStorageMount::new(mounted, volume, format.as_deref())?,
             );
         }
-        *state = Some(MaterializedResources {
+        let resources = MaterializedResources {
             volumes,
-            files,
-            storage_mounts,
-            tree_files: HashMap::new(),
-            mutations: Vec::new(),
-            generation: 0,
-            leases: vec![scope.into_lease()],
-            finalized: false,
-            reason: None,
-            retry: Some(retry),
-        });
+            files: files.into_iter().collect(),
+            storage_mounts: storage_mounts.into_iter().collect(),
+            tree: Mutex::new(TreeFileCache {
+                files: HashMap::new(),
+                mutations: Vec::new(),
+                generation: 0,
+            }),
+            lifecycle: Mutex::new(Lifecycle {
+                leases: vec![scope.into_lease()],
+                finalized: false,
+                reason: None,
+                retry: Some(retry),
+            }),
+        };
+        if self.materialized.set(resources).is_err() {
+            unreachable!("materialization is serialized");
+        }
         Ok(())
     }
 
     pub fn finalize(&self, reason: FinalizationReason) -> VfsResult<()> {
-        if let Some(resources) = self.materialized.lock().as_mut() {
-            resources.finalize(reason)
-        } else {
-            Ok(())
+        match self.materialized.get() {
+            Some(resources) => resources.finalize(reason),
+            None => Ok(()),
         }
     }
 
@@ -102,7 +117,7 @@ impl PreparedFilesystem {
             .resolve(path)?
             .filter(|binding| binding.at() == path)
             .ok_or_else(|| VfsError::NotFound(path.clone()))?;
-        let crate::BindingKind::File(resource) = binding.kind() else {
+        let BindingKind::File(resource) = binding.kind() else {
             return Err(VfsError::Unsupported(format!(
                 "{} is not a direct file mount",
                 path.to_string_lossy()
@@ -114,9 +129,8 @@ impl PreparedFilesystem {
             MemoryFileFactory::immutable(contents)
         };
         let replacement = factory.materialize()?;
-        let mut state = self.materialized.lock();
-        let resources = state.as_mut().ok_or_else(not_materialized)?;
-        resources.leases.push(replacement.lease);
+        let resources = self.resources()?;
+        resources.lifecycle.lock().leases.push(replacement.lease);
         resources.files.insert(
             resource.key(),
             Arc::new(NamespaceFile::new(replacement.backend)),
@@ -142,7 +156,13 @@ impl PreparedFilesystem {
 
     pub fn open(&self, path: &VfsPathBuf, options: OpenOptions) -> VfsResult<Box<dyn OpenFile>> {
         let resolved = self.resolve_node(path)?;
-        self.open_resolved(path, resolved, options)
+        resolved.require_open(path, options)?;
+        match resolved.node {
+            Node::File(file) => file.open(options),
+            Node::Directory(_) | Node::SyntheticDirectory => {
+                Err(VfsError::IsDirectory(path.clone()))
+            }
+        }
     }
 
     /// Resolves a namespace path once and returns both its metadata and, for files,
@@ -154,11 +174,7 @@ impl PreparedFilesystem {
         options: OpenOptions,
     ) -> VfsResult<(Metadata, Option<Box<dyn OpenFile>>)> {
         let resolved = self.resolve_node(path)?;
-        if (options.read && !resolved.permissions.can_read())
-            || ((options.write || options.truncate) && !resolved.permissions.can_write())
-        {
-            return Err(VfsError::PermissionDenied(path.clone()));
-        }
+        resolved.require_open(path, options)?;
         match resolved.node {
             Node::File(file) => {
                 let handle = file.open(options)?;
@@ -168,32 +184,13 @@ impl PreparedFilesystem {
             Node::Directory(directory) => Ok((directory.metadata()?, None)),
             Node::SyntheticDirectory => Ok((
                 Metadata {
-                    kind: crate::FileKind::Directory,
+                    kind: FileKind::Directory,
                     len: 0,
                     readonly: true,
                     sparse: false,
                 },
                 None,
             )),
-        }
-    }
-
-    fn open_resolved(
-        &self,
-        path: &VfsPathBuf,
-        resolved: ResolvedNode,
-        options: OpenOptions,
-    ) -> VfsResult<Box<dyn OpenFile>> {
-        if (options.read && !resolved.permissions.can_read())
-            || ((options.write || options.truncate) && !resolved.permissions.can_write())
-        {
-            return Err(VfsError::PermissionDenied(path.clone()));
-        }
-        match resolved.node {
-            Node::File(file) => file.open(options),
-            Node::Directory(_) | Node::SyntheticDirectory => {
-                Err(VfsError::IsDirectory(path.clone()))
-            }
         }
     }
 
@@ -363,17 +360,15 @@ impl PreparedFilesystem {
             .detach(source_parent.child_relative.as_path())?;
         source_file.install_adoption(adoption, &target_file);
 
-        let mut state = self.materialized.lock();
-        let resources = state.as_mut().ok_or_else(not_materialized)?;
-        resources
-            .tree_files
-            .remove(&source.normalized_components()?);
+        let resources = self.resources()?;
+        let source_key = source.normalized_components()?;
+        resources.tree.lock().files.remove(&source_key);
         match target_binding.kind() {
-            crate::BindingKind::File(resource) => {
+            BindingKind::File(resource) => {
                 resources.files.insert(resource.key(), source_file);
             }
-            crate::BindingKind::Storage { .. } => {
-                let mounted = resources
+            BindingKind::Storage { .. } => {
+                let mut mounted = resources
                     .storage_mounts
                     .get_mut(&target.normalized_components()?)
                     .ok_or(VfsError::StaleNode)?;
@@ -381,16 +376,21 @@ impl PreparedFilesystem {
                 mounted.namespace_file = Some(source_file);
                 mounted.volume = None;
             }
-            crate::BindingKind::Tree(_) => {
+            BindingKind::Tree(_) => {
                 return Err(VfsError::IsDirectory(target.clone()));
             }
         }
         Ok(())
     }
 
+    fn resources(&self) -> VfsResult<&MaterializedResources> {
+        self.materialized.get().ok_or_else(|| {
+            VfsError::Unsupported("filesystem has not been materialized by a host".into())
+        })
+    }
+
     fn generation(&self) -> VfsResult<u64> {
-        let state = self.materialized.lock();
-        Ok(state.as_ref().ok_or_else(not_materialized)?.generation)
+        Ok(self.resources()?.tree.lock().generation)
     }
 
     fn remember_tree_file(
@@ -400,18 +400,14 @@ impl PreparedFilesystem {
         generation: u64,
     ) -> VfsResult<Arc<NamespaceFile>> {
         let key = path.normalized_components()?;
-        let mut state = self.materialized.lock();
-        let resources = state.as_mut().ok_or_else(not_materialized)?;
-        if resources.generation != generation
-            || resources
-                .mutations
-                .iter()
-                .any(|prefix| key.starts_with(prefix))
+        let mut tree = self.resources()?.tree.lock();
+        if tree.generation != generation
+            || tree.mutations.iter().any(|prefix| key.starts_with(prefix))
         {
             return Ok(Arc::new(NamespaceFile::new(backend)));
         }
-        Ok(resources
-            .tree_files
+        Ok(tree
+            .files
             .entry(key)
             .or_insert_with(|| Arc::new(NamespaceFile::new(backend)))
             .clone())
@@ -422,10 +418,9 @@ impl PreparedFilesystem {
             .iter()
             .map(|path| path.normalized_components())
             .collect::<VfsResult<Vec<_>>>()?;
-        let mut state = self.materialized.lock();
-        let resources = state.as_mut().ok_or_else(not_materialized)?;
-        resources.forget(&prefixes);
-        resources.mutations.extend(prefixes);
+        let mut tree = self.resources()?.tree.lock();
+        tree.forget(&prefixes);
+        tree.mutations.extend(prefixes);
         Ok(())
     }
 
@@ -434,18 +429,13 @@ impl PreparedFilesystem {
             .iter()
             .map(|path| path.normalized_components())
             .collect::<VfsResult<Vec<_>>>()?;
-        let mut state = self.materialized.lock();
-        let resources = state.as_mut().ok_or_else(not_materialized)?;
+        let mut tree = self.resources()?.tree.lock();
         for prefix in &prefixes {
-            if let Some(index) = resources
-                .mutations
-                .iter()
-                .position(|active| active == prefix)
-            {
-                resources.mutations.swap_remove(index);
+            if let Some(index) = tree.mutations.iter().position(|active| active == prefix) {
+                tree.mutations.swap_remove(index);
             }
         }
-        resources.forget(&prefixes);
+        tree.forget(&prefixes);
         Ok(())
     }
 
@@ -453,7 +443,10 @@ impl PreparedFilesystem {
         let parent_path = path
             .parent()
             .ok_or_else(|| VfsError::Unsupported("the namespace root cannot be mutated".into()))?;
-        let name = path_component(path.as_path())?;
+        let name = path
+            .as_path()
+            .file_name_component()?
+            .ok_or_else(|| VfsError::Unsupported("the namespace root has no name".into()))?;
         let resolved = self.resolve_node(&parent_path)?;
         if !resolved.permissions.can_write() || !resolved.permissions.can_execute() {
             return Err(VfsError::PermissionDenied(parent_path));
@@ -469,7 +462,7 @@ impl PreparedFilesystem {
             .expect("volume nodes carry a mount-relative path");
         let directory = match resolved.node {
             Node::Directory(directory) => directory,
-            Node::SyntheticDirectory => materialize_directory(&volume, relative.as_path())?,
+            Node::SyntheticDirectory => Self::materialize_directory(&volume, relative.as_path())?,
             Node::File(_) => return Err(VfsError::NotDirectory(parent_path)),
         };
         let child_relative = relative.as_path().join(&name);
@@ -479,6 +472,23 @@ impl PreparedFilesystem {
             name,
             child_relative,
         })
+    }
+
+    fn materialize_directory(
+        volume: &Arc<dyn Volume>,
+        relative: &VfsPath,
+    ) -> VfsResult<Arc<dyn DirectoryNode>> {
+        let mut directory = volume.root()?;
+        for component in relative.components() {
+            let component = VfsComponent::from_units(crate::PathStr::as_slice(component).to_vec())?;
+            directory = match directory.lookup(&component)? {
+                Some(Node::Directory(directory)) => directory,
+                Some(Node::File(_)) => return Err(VfsError::NotDirectory(relative.to_owned())),
+                Some(Node::SyntheticDirectory) => return Err(VfsError::StaleNode),
+                None => directory.create_dir(&component)?,
+            };
+        }
+        Ok(directory)
     }
 
     fn resolve_node(&self, path: &VfsPathBuf) -> VfsResult<ResolvedNode> {
@@ -500,7 +510,7 @@ impl PreparedFilesystem {
             return Err(VfsError::PermissionDenied(path.clone()));
         }
         match binding.kind() {
-            crate::BindingKind::File(resource) => {
+            BindingKind::File(resource) => {
                 if !relative_components.is_empty() {
                     return Err(VfsError::NotDirectory(binding.at().clone()));
                 }
@@ -513,23 +523,20 @@ impl PreparedFilesystem {
                     permissions,
                 })
             }
-            crate::BindingKind::Tree(resource) => {
+            BindingKind::Tree(resource) => {
                 let volume = self.materialized_volume(resource)?;
-                let mut node = Node::Directory(volume.root()?);
-                let mut relative = VfsPathBuf::root();
-                for component in relative_components {
-                    relative = relative.as_path().join(&component);
-                    let Node::Directory(directory) = node else {
-                        return Err(VfsError::NotDirectory(path.clone()));
-                    };
-                    match directory.lookup(&component)? {
-                        Some(found) => node = found,
-                        None if self.compiled.has_descendant(path)? => {
-                            return Ok(ResolvedNode::synthetic_in(volume, relative, permissions));
-                        }
-                        None => return Err(VfsError::NotFound(path.clone())),
+                let root = Node::Directory(volume.root()?);
+                let (node, relative) = match self.walk_relative(
+                    path,
+                    root,
+                    VfsPathBuf::root(),
+                    relative_components,
+                )? {
+                    (Some(node), relative) => (node, relative),
+                    (None, relative) => {
+                        return Ok(ResolvedNode::synthetic_in(volume, relative, permissions));
                     }
-                }
+                };
                 let (node, namespace_file) = match node {
                     Node::File(file) => {
                         let file = self.remember_tree_file(path, file, generation)?;
@@ -545,25 +552,21 @@ impl PreparedFilesystem {
                     permissions,
                 })
             }
-            crate::BindingKind::Storage { .. } => {
+            BindingKind::Storage { .. } => {
                 let mounted = self.materialized_storage_mount(binding.at())?;
-                let mut node = mounted.node.clone();
                 let mut namespace_file = mounted.namespace_file.clone();
-                let mut relative = mounted.relative.clone();
-                for component in relative_components {
-                    relative = relative.as_path().join(&component);
-                    let Node::Directory(directory) = node else {
-                        return Err(VfsError::NotDirectory(path.clone()));
-                    };
-                    match directory.lookup(&component)? {
-                        Some(found) => node = found,
-                        None if self.compiled.has_descendant(path)? => {
-                            return Ok(ResolvedNode::synthetic());
-                        }
-                        None => return Err(VfsError::NotFound(path.clone())),
-                    }
+                if !relative_components.is_empty() {
                     namespace_file = None;
                 }
+                let (Some(mut node), relative) = self.walk_relative(
+                    path,
+                    mounted.node.clone(),
+                    mounted.relative.clone(),
+                    relative_components,
+                )?
+                else {
+                    return Ok(ResolvedNode::synthetic());
+                };
                 if let Node::File(file) = node {
                     let file =
                         namespace_file.unwrap_or(self.remember_tree_file(path, file, generation)?);
@@ -581,14 +584,34 @@ impl PreparedFilesystem {
         }
     }
 
+    /// Walk `components` down from `node`, returning the node reached and its
+    /// mount-relative path, or no node where a missing directory only holds mounts.
+    fn walk_relative(
+        &self,
+        path: &VfsPathBuf,
+        mut node: Node,
+        mut relative: VfsPathBuf,
+        components: Vec<VfsComponent>,
+    ) -> VfsResult<(Option<Node>, VfsPathBuf)> {
+        for component in components {
+            relative = relative.as_path().join(&component);
+            let Node::Directory(directory) = node else {
+                return Err(VfsError::NotDirectory(path.clone()));
+            };
+            match directory.lookup(&component)? {
+                Some(found) => node = found,
+                None if self.compiled.has_descendant(path)? => return Ok((None, relative)),
+                None => return Err(VfsError::NotFound(path.clone())),
+            }
+        }
+        Ok((Some(node), relative))
+    }
+
     fn materialized_volume(
         &self,
         resource: &Arc<Resource<dyn Volume>>,
     ) -> VfsResult<Arc<dyn Volume>> {
-        self.materialized
-            .lock()
-            .as_ref()
-            .ok_or_else(not_materialized)?
+        self.resources()?
             .volumes
             .get(&resource.key())
             .cloned()
@@ -599,197 +622,37 @@ impl PreparedFilesystem {
         &self,
         resource: &Arc<Resource<dyn FileNode>>,
     ) -> VfsResult<Arc<NamespaceFile>> {
-        self.materialized
-            .lock()
-            .as_ref()
-            .ok_or_else(not_materialized)?
+        self.resources()?
             .files
             .get(&resource.key())
-            .cloned()
+            .map(|file| file.clone())
             .ok_or(VfsError::StaleNode)
     }
 
     fn materialized_storage_mount(&self, at: &VfsPathBuf) -> VfsResult<MaterializedStorageMount> {
-        self.materialized
-            .lock()
-            .as_ref()
-            .ok_or_else(not_materialized)?
+        self.resources()?
             .storage_mounts
             .get(&at.normalized_components()?)
-            .cloned()
+            .map(|mounted| mounted.clone())
             .ok_or(VfsError::StaleNode)
     }
 }
 
-fn not_materialized() -> VfsError {
-    VfsError::Unsupported("filesystem has not been materialized by a host".into())
-}
-
-fn path_component(path: &VfsPath) -> VfsResult<VfsComponent> {
-    path.components()
-        .next_back()
-        .map(|name| VfsComponent::from_units(crate::PathStr::as_slice(name).to_vec()))
-        .transpose()?
-        .ok_or_else(|| VfsError::Unsupported("the namespace root has no name".into()))
-}
-
-struct WritableParent {
-    volume: Arc<dyn Volume>,
-    directory: Arc<dyn DirectoryNode>,
-    name: VfsComponent,
-    child_relative: VfsPathBuf,
-}
-
-struct ResolvedNode {
-    node: Node,
-    namespace_file: Option<Arc<NamespaceFile>>,
-    volume: Option<Arc<dyn Volume>>,
-    relative: Option<VfsPathBuf>,
-    permissions: Permissions,
-}
-
-impl ResolvedNode {
-    fn synthetic() -> Self {
-        Self {
-            node: Node::SyntheticDirectory,
-            namespace_file: None,
-            volume: None,
-            relative: None,
-            permissions: Permissions::ALL,
-        }
-    }
-
-    fn synthetic_in(
-        volume: Arc<dyn Volume>,
-        relative: VfsPathBuf,
-        permissions: Permissions,
-    ) -> Self {
-        Self {
-            node: Node::SyntheticDirectory,
-            namespace_file: None,
-            volume: Some(volume),
-            relative: Some(relative),
-            permissions,
-        }
-    }
-}
-
-fn materialize_directory(
-    volume: &Arc<dyn Volume>,
-    relative: &VfsPath,
-) -> VfsResult<Arc<dyn DirectoryNode>> {
-    let mut directory = volume.root()?;
-    for component in relative.components() {
-        let component = VfsComponent::from_units(crate::PathStr::as_slice(component).to_vec())?;
-        directory = match directory.lookup(&component)? {
-            Some(Node::Directory(directory)) => directory,
-            Some(Node::File(_)) => return Err(VfsError::NotDirectory(relative.to_owned())),
-            Some(Node::SyntheticDirectory) => return Err(VfsError::StaleNode),
-            None => directory.create_dir(&component)?,
-        };
-    }
-    Ok(directory)
-}
-
 impl Drop for PreparedFilesystem {
     fn drop(&mut self) {
-        if let Some(mut resources) = self.materialized.get_mut().take()
-            && !resources.finalized
-        {
-            let retry = resources
+        let Some(resources) = self.materialized.take() else {
+            return;
+        };
+        let retry = {
+            let mut lifecycle = resources.lifecycle.lock();
+            if lifecycle.finalized {
+                return;
+            }
+            lifecycle
                 .retry
                 .take()
-                .expect("reserved finalization worker");
-            retry.retain(FinalizingResources(Mutex::new(resources)));
-        }
-    }
-}
-
-struct MaterializedResources {
-    volumes: HashMap<usize, Arc<dyn Volume>>,
-    files: HashMap<usize, Arc<NamespaceFile>>,
-    storage_mounts: HashMap<Vec<Vec<VfsPathUnit>>, MaterializedStorageMount>,
-    tree_files: HashMap<Vec<Vec<VfsPathUnit>>, Arc<NamespaceFile>>,
-    mutations: Vec<Vec<Vec<VfsPathUnit>>>,
-    generation: u64,
-    leases: Vec<super::ManagedResourceLease>,
-    finalized: bool,
-    reason: Option<FinalizationReason>,
-    retry: Option<super::retry::FinalizationRetry>,
-}
-
-impl MaterializedResources {
-    fn forget(&mut self, prefixes: &[Vec<Vec<VfsPathUnit>>]) {
-        self.tree_files
-            .retain(|path, _| !prefixes.iter().any(|prefix| path.starts_with(prefix)));
-        self.generation = self.generation.wrapping_add(1);
-    }
-}
-
-#[derive(Clone)]
-struct MaterializedStorageMount {
-    node: Node,
-    namespace_file: Option<Arc<NamespaceFile>>,
-    volume: Option<Arc<dyn Volume>>,
-    relative: VfsPathBuf,
-}
-
-impl MaterializedStorageMount {
-    fn new(mounted: Node, source: Arc<dyn Volume>, format: Option<&str>) -> VfsResult<Self> {
-        let relative = match format {
-            Some(format) => VfsPathBuf::new(format!("/{format}"))?,
-            None => VfsPathBuf::root(),
+                .expect("reserved finalization worker")
         };
-        Ok(match mounted {
-            Node::File(file) => {
-                let file = Arc::new(NamespaceFile::new(file));
-                Self {
-                    node: Node::File(file.clone()),
-                    namespace_file: Some(file),
-                    volume: None,
-                    relative,
-                }
-            }
-            node @ Node::Directory(_) => Self {
-                node,
-                namespace_file: None,
-                volume: Some(source),
-                relative,
-            },
-            Node::SyntheticDirectory => Self {
-                node: Node::SyntheticDirectory,
-                namespace_file: None,
-                volume: None,
-                relative,
-            },
-        })
-    }
-}
-
-impl MaterializedResources {
-    fn finalize(&mut self, reason: FinalizationReason) -> VfsResult<()> {
-        if self.finalized {
-            return Ok(());
-        }
-        let reason = *self.reason.get_or_insert(reason);
-        if reason != FinalizationReason::LaunchFailed {
-            for file in self.files.values().chain(self.tree_files.values()) {
-                file.finalize_adoption()?;
-            }
-        }
-        while let Some(lease) = self.leases.last() {
-            lease.finalize(reason)?;
-            self.leases.pop();
-        }
-        self.finalized = true;
-        Ok(())
-    }
-}
-
-struct FinalizingResources(Mutex<MaterializedResources>);
-
-impl ResourceLease for FinalizingResources {
-    fn finalize(&self, reason: FinalizationReason) -> VfsResult<()> {
-        self.0.lock().finalize(reason)
+        retry.retain(FinalizingResources(resources));
     }
 }
