@@ -14,6 +14,9 @@ pub mod switch;
 pub mod switch2;
 pub mod wiimote;
 
+use switch::SwitchDecoder;
+use switch2::{Switch2Decoder, Switch2Kind};
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct GamepadState {
     pub touch_contacts: Option<[TouchContact; 2]>,
@@ -185,17 +188,37 @@ pub fn for_profile(profile: &ProfileId) -> Option<Box<dyn BluetoothControllerDev
         "nintendo.wiimote.original" | "nintendo.wiimote.plus" | "nintendo.wiimote.unknown" => {
             Some(Box::new(wiimote::WiimoteDecoder::default()))
         }
-        "nintendo.switch.pro" => Some(Box::new(switch::SwitchProDecoder::default())),
-        "nintendo.switch.joycon-left" => Some(Box::new(switch::JoyConLeftDecoder::default())),
-        "nintendo.switch.joycon-right" => Some(Box::new(switch::JoyConRightDecoder::default())),
-        "nintendo.switch.nso-nes" => Some(Box::new(switch::NsoNesDecoder::default())),
-        "nintendo.switch.nso-snes" => Some(Box::new(switch::NsoSnesDecoder::default())),
-        "nintendo.switch.nso-n64" => Some(Box::new(switch::NsoN64Decoder::default())),
-        "nintendo.switch.nso-genesis" => Some(Box::new(switch::NsoGenesisDecoder::default())),
-        "nintendo.switch2.joycon-left" => Some(Box::new(switch2::JoyCon2LeftDecoder::default())),
-        "nintendo.switch2.joycon-right" => Some(Box::new(switch2::JoyCon2RightDecoder::default())),
-        "nintendo.switch2.pro" => Some(Box::new(switch2::Switch2ProDecoder::default())),
-        "nintendo.switch2.nso-gamecube" => Some(Box::new(switch2::NsoGameCubeDecoder::default())),
+        "nintendo.switch.pro" => Some(Box::new(SwitchDecoder::new(DeviceRole::Whole, true, true))),
+        "nintendo.switch.joycon-left" => Some(Box::new(SwitchDecoder::new(
+            DeviceRole::LeftHalf,
+            true,
+            false,
+        ))),
+        "nintendo.switch.joycon-right" => Some(Box::new(SwitchDecoder::new(
+            DeviceRole::RightHalf,
+            false,
+            true,
+        ))),
+        "nintendo.switch.nso-nes" | "nintendo.switch.nso-snes" | "nintendo.switch.nso-genesis" => {
+            Some(Box::new(SwitchDecoder::new(
+                DeviceRole::Whole,
+                false,
+                false,
+            )))
+        }
+        "nintendo.switch.nso-n64" => {
+            Some(Box::new(SwitchDecoder::new(DeviceRole::Whole, true, false)))
+        }
+        "nintendo.switch2.joycon-left" => {
+            Some(Box::new(Switch2Decoder::new(Switch2Kind::JoyConLeft)))
+        }
+        "nintendo.switch2.joycon-right" => {
+            Some(Box::new(Switch2Decoder::new(Switch2Kind::JoyConRight)))
+        }
+        "nintendo.switch2.pro" => Some(Box::new(Switch2Decoder::new(Switch2Kind::Pro))),
+        "nintendo.switch2.nso-gamecube" => {
+            Some(Box::new(Switch2Decoder::new(Switch2Kind::GameCube)))
+        }
         _ => None,
     }
 }
@@ -230,9 +253,14 @@ pub(crate) fn set_button(state: &mut GamepadState, pressed: bool, button: Gamepa
     }
 }
 
-pub(crate) fn normalize_stick(raw: u16) -> i16 {
-    let centered = i32::from(raw) - 2048;
-    (centered * 32767 / 2047).clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16
+pub(crate) fn decode_packed_stick_12bit(data: &[u8; 3]) -> [i16; 2] {
+    let normalize = |raw: u16| {
+        let centered = i32::from(raw) - 2048;
+        (centered * 32767 / 2047).clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16
+    };
+    let x = u16::from(data[0]) | (u16::from(data[1] & 0x0f) << 8);
+    let y = u16::from(data[1] >> 4) | (u16::from(data[2]) << 4);
+    [normalize(x), normalize(y).saturating_neg()]
 }
 
 pub(crate) fn pointer_axis(value: f32) -> i16 {
