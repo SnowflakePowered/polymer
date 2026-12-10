@@ -5,7 +5,7 @@ impl ComponentHistory<'_> {
     pub(super) fn composer_state(&self) -> Result<serde_json::Value, Error> {
         let root = GitVolumeStorage::root_tree(
             self.repo,
-            GitVolumeStorage::tip_in(self.repo, &self.storage.ref_name())?,
+            GitOps::tip(self.repo, &self.storage.ref_name())?,
         )?;
         let entry = root
             .lookup_entry_by_path("meta/resources/composer-state")
@@ -101,20 +101,14 @@ impl ComponentHistory<'_> {
             .write()
             .map_err(|error| Error::git("write composed NAND", error))?
             .detach();
-        let signature = PlatformRepository::signature();
-        let mut time = gix::date::parse::TimeBuf::default();
-        let signature = signature.to_ref(&mut time);
         let parents = std::iter::once(old_tip).chain(after.iter().map(|state| state.tip));
-        self.repo
-            .new_commit_as(
-                signature,
-                signature,
-                "Polymer component transition",
-                tree,
-                parents,
-            )
-            .map(|commit| commit.id)
-            .map_err(|error| Error::git("write composed NAND commit", error))
+        GitOps::new(self.repo, GitOps::STORAGE).commit(
+            None,
+            "Polymer component transition",
+            tree,
+            parents,
+            "write composed NAND commit",
+        )
     }
 
     fn check_destinations(

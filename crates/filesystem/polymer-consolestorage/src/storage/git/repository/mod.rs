@@ -92,21 +92,6 @@ impl PlatformRepository {
             .map_err(|error| Error::git("update metadata value", error))
     }
 
-    pub(super) fn signature() -> gix::actor::Signature {
-        let seconds = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-        let time = format!("{seconds} +0000");
-        gix::actor::SignatureRef {
-            name: BStr::new(b"Polymer"),
-            email: BStr::new(b"storage@polymer.invalid"),
-            time: &time,
-        }
-        .to_owned()
-        .expect("Polymer generates a valid Git signature")
-    }
-
     fn configure(repository: &gix::ThreadSafeRepository, platform: &str) -> Result<(), Error> {
         let config_path = repository.git_dir().join("config");
         let mut config = std::fs::read_to_string(&config_path)
@@ -230,9 +215,9 @@ impl PlatformRepository {
         let repo = self.0.repository.to_thread_local();
         let source_ref = kind.ref_name(source);
         let destination_ref = kind.ref_name(destination);
-        let source_tip = GitVolumeStorage::tip_in(&repo, &source_ref)?
-            .ok_or_else(|| Error::not_found(&source_ref))?;
-        if GitVolumeStorage::tip_in(&repo, &destination_ref)?.is_some() {
+        let source_tip =
+            GitOps::tip(&repo, &source_ref)?.ok_or_else(|| Error::not_found(&source_ref))?;
+        if GitOps::tip(&repo, &destination_ref)?.is_some() {
             return Err(Error::HistoryConflict(format!(
                 "profile {destination} already exists"
             )));
@@ -259,33 +244,20 @@ impl PlatformRepository {
             .write()
             .map_err(|error| Error::git("write forked profile tree", error))?
             .detach();
-        let signature = PlatformRepository::signature();
-        let mut time = gix::date::parse::TimeBuf::default();
-        let signature = signature.to_ref(&mut time);
-        let commit = repo
-            .new_commit_as(
-                signature,
-                signature,
-                "Polymer profile fork",
-                tree,
-                [source_tip],
-            )
-            .map_err(|error| Error::git("write forked profile commit", error))?
-            .id;
-        let mut edits = vec![RefEdit {
-            change: Change::Update {
-                log: LogChange {
-                    mode: RefLog::AndReference,
-                    force_create_reflog: true,
-                    message: "polymer: fork profile".into(),
-                },
-                expected: PreviousValue::MustNotExist,
-                new: Target::Object(commit),
-            },
-            name: gix::refs::FullName::try_from(destination_ref.as_str())
-                .map_err(|error| Error::git("validate forked profile reference", error))?,
-            deref: false,
-        }];
+        let ops = GitOps::new(&repo, GitOps::STORAGE);
+        let commit = ops.commit(
+            None,
+            "Polymer profile fork",
+            tree,
+            [source_tip],
+            "write forked profile commit",
+        )?;
+        let mut edits = vec![GitOps::update_ref(
+            destination_ref.as_str(),
+            PreviousValue::MustNotExist,
+            commit,
+            "polymer: fork profile",
+        )?];
         let source_id = source.simple().to_string();
         let destination_id = destination.simple().to_string();
         let references = repo
@@ -307,23 +279,14 @@ impl PlatformRepository {
                 continue;
             };
             let name = name.replacen(&source_id, &destination_id, 1);
-            edits.push(RefEdit {
-                change: Change::Update {
-                    log: LogChange {
-                        mode: RefLog::AndReference,
-                        force_create_reflog: true,
-                        message: "polymer: fork profile resource".into(),
-                    },
-                    expected: PreviousValue::MustNotExist,
-                    new: Target::Object(id),
-                },
-                name: gix::refs::FullName::try_from(name.as_str())
-                    .map_err(|error| Error::git("validate forked resource reference", error))?,
-                deref: false,
-            });
+            edits.push(GitOps::update_ref(
+                name.as_str(),
+                PreviousValue::MustNotExist,
+                id,
+                "polymer: fork profile resource",
+            )?);
         }
-        repo.edit_references_as(edits, Some(signature))
-            .map_err(|error| Error::git("publish forked profile", error))?;
+        ops.edit_refs(edits, "publish forked profile")?;
         Ok(self.volume(kind, destination))
     }
 }

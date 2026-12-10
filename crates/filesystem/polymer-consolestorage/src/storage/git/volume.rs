@@ -199,7 +199,7 @@ impl GitVolumeStorage {
 impl GitVolumeStorage {
     pub(super) fn read_value(&self, path: &str) -> Result<Option<Vec<u8>>, Error> {
         let repo = self.inner.platform.repository().to_thread_local();
-        let tree = Self::root_tree(&repo, Self::tip_in(&repo, &self.ref_name())?)?;
+        let tree = Self::root_tree(&repo, GitOps::tip(&repo, &self.ref_name())?)?;
         Self::tree_value(&tree, path)
     }
 
@@ -257,7 +257,7 @@ impl GitVolumeStorage {
 
     pub(super) fn volume_info_sync(&self) -> Result<Option<VolumeInfo>, Error> {
         let repo = self.inner.platform.repository().to_thread_local();
-        let tree = Self::root_tree(&repo, Self::tip_in(&repo, &self.ref_name())?)?;
+        let tree = Self::root_tree(&repo, GitOps::tip(&repo, &self.ref_name())?)?;
         let Some(id) = Self::tree_value(&tree, "meta/volume/id")? else {
             return Ok(None);
         };
