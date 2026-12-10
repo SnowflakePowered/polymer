@@ -18,6 +18,10 @@ export class Color {
     return `rgba(${color >>> 24}, ${(color >>> 16) & 0xff}, ${(color >>> 8) & 0xff}, ${(color & 0xff) / 255})`;
   }
 
+  static hex(color: number) {
+    return `#${(color >>> 0).toString(16).padStart(8, "0")}`;
+  }
+
   static alpha(color: number) {
     return (color & 0xff) / 255;
   }
