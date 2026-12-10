@@ -60,6 +60,7 @@ fn launch_applies_working_directory_and_environment_on_both_desktops() {
             hooks: Hooks {
                 graphics: Vec::new(),
                 input: Vec::new(),
+                scripts: Vec::new(),
             },
             isolate: private_desktop.is_some(),
             render_configuration: Default::default(),
