@@ -9,10 +9,9 @@ const SONY_VENDOR_ID: u16 = 0x054c;
 pub mod dualshock3;
 pub use dualshock3::DualShock3;
 pub mod dualsense;
-pub use dualsense::DualSense;
-
 pub mod dualshock4;
-pub use dualshock4::DualShock4;
+mod enhanced;
+pub use enhanced::SonyEnhancedDevice;
 pub mod motion;
 pub mod protocol;
 

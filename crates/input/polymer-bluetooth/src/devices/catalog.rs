@@ -4,7 +4,7 @@ use super::{
     ControllerDevice,
     generic::GenericHidController,
     nintendo::{switch::SwitchDevice, switch2::Switch2Device, wiimote::WiimoteDevice},
-    sony::{DualSense, DualShock3, DualShock4, UnknownSonyController},
+    sony::{DualShock3, SonyEnhancedDevice, UnknownSonyController},
 };
 
 pub(super) fn controllers() -> Vec<Arc<dyn ControllerDevice>> {
@@ -23,8 +23,8 @@ pub(super) fn controllers() -> Vec<Arc<dyn ControllerDevice>> {
         );
     let others: [Arc<dyn ControllerDevice>; 5] = [
         Arc::new(DualShock3),
-        Arc::new(DualShock4),
-        Arc::new(DualSense),
+        Arc::new(SonyEnhancedDevice::DualShock4),
+        Arc::new(SonyEnhancedDevice::DualSense),
         Arc::new(UnknownSonyController),
         Arc::new(GenericHidController),
     ];

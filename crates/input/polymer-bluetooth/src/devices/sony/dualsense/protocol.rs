@@ -1,6 +1,9 @@
 //! DualSense Bluetooth wire format, excluding HIDP transaction headers.
 //! Protocol reference: Sony's Linux drivers/hid/hid-playstation.c.
-use zerocopy::{FromBytes, Immutable, KnownLayout, Unaligned, byteorder::little_endian::I16};
+use zerocopy::{
+    FromBytes, Immutable, KnownLayout, Unaligned,
+    byteorder::little_endian::{I16, U32},
+};
 
 pub(crate) use super::super::protocol::Report;
 pub use super::super::protocol::TouchContact;
@@ -13,11 +16,11 @@ pub struct InputReport {
     pub sticks: [u8; 4],
     pub triggers: [u8; 2],
     sequence: u8,
-    pub buttons: [u8; 4],
+    pub buttons: U32,
     reserved: [u8; 4],
     pub gyroscope: [I16; 3],
     pub accelerometer: [I16; 3],
-    pub timestamp: [u8; 4],
+    pub timestamp: U32,
     reserved2: u8,
     pub touch: [TouchContact; 2],
     reserved3: [u8; 12],
@@ -38,7 +41,7 @@ impl InputReport {
 }
 
 #[derive(Clone, Default)]
-pub(super) struct Output {
+pub(in crate::devices::sony) struct Output {
     pub player: u8,
     pub low: u16,
     pub high: u16,
