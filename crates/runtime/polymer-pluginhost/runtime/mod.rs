@@ -122,12 +122,17 @@ impl PluginLifecycle {
     }
 }
 
-enum ExportInvocation {
+pub enum ExportInvocation {
     EmulatorLaunch { explicit_default: bool },
     Generic,
 }
 
 impl ExportInvocation {
+    pub fn is_emulator_launch(path: &[String]) -> bool {
+        matches!(path, [name] if name == "onLaunch")
+            || matches!(path, [root, name] if root == "default" && name == "onLaunch")
+    }
+
     fn parse(path: &[String]) -> Result<Self, PluginInvocationError> {
         if path.is_empty() || path.iter().any(String::is_empty) {
             return Err(PluginInvocationError::new(
@@ -136,14 +141,12 @@ impl ExportInvocation {
                 "plugin export path must contain non-empty property names",
             ));
         }
-        Ok(match path {
-            [name] if name == "onLaunch" => Self::EmulatorLaunch {
-                explicit_default: false,
-            },
-            [root, name] if root == "default" && name == "onLaunch" => Self::EmulatorLaunch {
-                explicit_default: true,
-            },
-            _ => Self::Generic,
+        Ok(if Self::is_emulator_launch(path) {
+            Self::EmulatorLaunch {
+                explicit_default: path.len() == 2,
+            }
+        } else {
+            Self::Generic
         })
     }
 }

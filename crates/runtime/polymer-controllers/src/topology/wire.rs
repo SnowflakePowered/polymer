@@ -36,6 +36,16 @@ pub enum RemapMode {
     Passthrough,
 }
 
+impl From<polymer_config::input::ProjectionMode> for RemapMode {
+    fn from(mode: polymer_config::input::ProjectionMode) -> Self {
+        match mode {
+            polymer_config::input::ProjectionMode::Position => Self::Position,
+            polymer_config::input::ProjectionMode::Name => Self::Name,
+            polymer_config::input::ProjectionMode::Custom => Self::Custom,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PointerBinding {

@@ -30,6 +30,15 @@ pub use scalars::{PLAY_COUNT, PLAY_LAST, PLAY_TIME, PlayEvent};
 pub use sources::{ImportOrigin, LibrarySource, MountedTitleRow};
 use titles::TitleIndex;
 
+const METADATA_SELECT: &str = r#"SELECT metadata.id, metadata.parent_binary_id, metadata.key,
+                       metadata.source, metadata.producer, metadata.ordinal,
+                       metadata.data_kind, metadata.string_value, metadata.number_value,
+                       metadata.boolean_value, metadata.inline_data,
+                       media_objects.object_key, metadata.media_type, metadata.source_url,
+                       metadata.width, metadata.height, metadata.blurhash
+                FROM metadata
+                LEFT JOIN media_objects ON media_objects.blake3 = metadata.object_blake3"#;
+
 #[derive(Debug, thiserror::Error)]
 pub enum GameCatalogError {
     #[error("could not create the library directory: {0}")]
@@ -278,14 +287,7 @@ impl GameCatalog {
             .query(
                 &format!(
                     r#"
-                SELECT metadata.id, metadata.parent_binary_id, metadata.key,
-                       metadata.source, metadata.producer, metadata.ordinal,
-                       metadata.data_kind, metadata.string_value, metadata.number_value,
-                       metadata.boolean_value, metadata.inline_data,
-                       media_objects.object_key, metadata.media_type, metadata.source_url,
-                       metadata.width, metadata.height, metadata.blurhash
-                FROM metadata
-                LEFT JOIN media_objects ON media_objects.blake3 = metadata.object_blake3
+                {METADATA_SELECT}
                 WHERE metadata.parent_binary_id {scope} {key_filter}
                 ORDER BY metadata.parent_binary_id, metadata.key,
                          metadata.source, metadata.ordinal, metadata.id

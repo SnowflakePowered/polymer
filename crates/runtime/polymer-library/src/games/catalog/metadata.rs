@@ -3,8 +3,9 @@ use turso::{Value, transaction::Transaction};
 use uuid::Uuid;
 
 use super::{
-    GameCatalog, GameCatalogError, MediaData, MediaPreview, MediaResource, Metadata, MetadataData,
-    MetadataInput, MetadataInputData, MetadataValue, PreparedMetadata, PreparedMetadataData,
+    GameCatalog, GameCatalogError, METADATA_SELECT, MediaData, MediaPreview, MediaResource,
+    Metadata, MetadataData, MetadataInput, MetadataInputData, MetadataValue, PreparedMetadata,
+    PreparedMetadataData,
 };
 
 impl GameCatalog {
@@ -166,17 +167,16 @@ impl GameCatalog {
 
     pub async fn metadata(&self, parent: Uuid) -> Result<Vec<Metadata>, GameCatalogError> {
         let connection = self.connection().await?;
-        let mut rows = connection.query(
-            r#"SELECT metadata.id, metadata.parent_binary_id, metadata.key, metadata.source,
-                      metadata.producer, metadata.ordinal, metadata.data_kind,
-                      metadata.string_value, metadata.number_value, metadata.boolean_value,
-                      metadata.inline_data, media_objects.object_key, metadata.media_type,
-                      metadata.source_url, metadata.width, metadata.height, metadata.blurhash
-               FROM metadata LEFT JOIN media_objects ON media_objects.blake3 = metadata.object_blake3
-               WHERE metadata.parent_binary_id = ?1
-               ORDER BY metadata.key, metadata.source, metadata.ordinal, metadata.id"#,
-            [Self::id(parent)],
-        ).await?;
+        let mut rows = connection
+            .query(
+                &format!(
+                    r#"{METADATA_SELECT}
+                WHERE metadata.parent_binary_id = ?1
+                ORDER BY metadata.key, metadata.source, metadata.ordinal, metadata.id"#
+                ),
+                [Self::id(parent)],
+            )
+            .await?;
         let mut values = Vec::new();
         while let Some(row) = rows.next().await? {
             values.push(Self::metadata_from_row(&row)?);
@@ -471,114 +471,62 @@ impl PreparedMetadata {
 
 impl PreparedMetadataData {
     fn database_values(&self) -> Result<[Value; 12], GameCatalogError> {
-        let preview = match self {
-            Self::Inline { preview, .. } | Self::Object { preview, .. } => preview.as_ref(),
-            Self::Scalar(_) => None,
+        let mut values = [const { Value::Null }; 12];
+        let media = match self {
+            Self::Scalar(MetadataValue::String(value)) => {
+                values[0] = Value::from("string");
+                values[1] = Value::from(value.clone());
+                None
+            }
+            Self::Scalar(MetadataValue::Number(value)) => {
+                values[0] = Value::from("number");
+                values[2] = Value::from(*value);
+                None
+            }
+            Self::Scalar(MetadataValue::Boolean(value)) => {
+                values[0] = Value::from("boolean");
+                values[3] = Value::from(i64::from(*value));
+                None
+            }
+            Self::Inline {
+                media_type,
+                bytes,
+                source_url,
+                preview,
+            } => {
+                values[0] = Value::from("inline");
+                values[4] = Value::from(bytes.to_vec());
+                Some((media_type, i64::try_from(bytes.len()), source_url, preview))
+            }
+            Self::Object {
+                media_type,
+                object,
+                source_url,
+                preview,
+            } => {
+                values[0] = Value::from("object");
+                values[5] = Value::from(object.digest.to_vec());
+                Some((
+                    media_type,
+                    i64::try_from(object.byte_length),
+                    source_url,
+                    preview,
+                ))
+            }
         };
-        let [width, height, blurhash] =
-            preview.map_or([Value::Null, Value::Null, Value::Null], |preview| {
-                [
-                    Value::from(i64::from(preview.width)),
-                    Value::from(i64::from(preview.height)),
-                    Value::from(preview.blurhash.clone()),
-                ]
-            });
-        let values =
-            match self {
-                Self::Scalar(MetadataValue::String(value)) => [
-                    Value::from("string"),
-                    Value::from(value.clone()),
-                    Value::Null,
-                    Value::Null,
-                    Value::Null,
-                    Value::Null,
-                    Value::Null,
-                    Value::Null,
-                    Value::Null,
-                ],
-                Self::Scalar(MetadataValue::Number(value)) => [
-                    Value::from("number"),
-                    Value::Null,
-                    Value::from(*value),
-                    Value::Null,
-                    Value::Null,
-                    Value::Null,
-                    Value::Null,
-                    Value::Null,
-                    Value::Null,
-                ],
-                Self::Scalar(MetadataValue::Boolean(value)) => [
-                    Value::from("boolean"),
-                    Value::Null,
-                    Value::Null,
-                    Value::from(i64::from(*value)),
-                    Value::Null,
-                    Value::Null,
-                    Value::Null,
-                    Value::Null,
-                    Value::Null,
-                ],
-                Self::Inline {
-                    media_type,
-                    bytes,
-                    source_url,
-                    ..
-                } => [
-                    Value::from("inline"),
-                    Value::Null,
-                    Value::Null,
-                    Value::Null,
-                    Value::from(bytes.to_vec()),
-                    Value::Null,
-                    Value::from(media_type.clone()),
-                    Value::from(i64::try_from(bytes.len()).map_err(|_| {
-                        GameCatalogError::InvalidData("media is too large".to_owned())
-                    })?),
-                    source_url.clone().into(),
-                ],
-                Self::Object {
-                    media_type,
-                    object,
-                    source_url,
-                    ..
-                } => [
-                    Value::from("object"),
-                    Value::Null,
-                    Value::Null,
-                    Value::Null,
-                    Value::Null,
-                    Value::from(object.digest.to_vec()),
-                    Value::from(media_type.clone()),
-                    Value::from(i64::try_from(object.byte_length).map_err(|_| {
-                        GameCatalogError::InvalidData("media is too large".to_owned())
-                    })?),
-                    source_url.clone().into(),
-                ],
-            };
-        let [
-            kind,
-            string,
-            number,
-            boolean,
-            inline,
-            object,
-            media_type,
-            byte_length,
-            source_url,
-        ] = values;
-        Ok([
-            kind,
-            string,
-            number,
-            boolean,
-            inline,
-            object,
-            media_type,
-            byte_length,
-            source_url,
-            width,
-            height,
-            blurhash,
-        ])
+        if let Some((media_type, byte_length, source_url, preview)) = media {
+            values[6] = Value::from(media_type.clone());
+            values[7] = Value::from(
+                byte_length
+                    .map_err(|_| GameCatalogError::InvalidData("media is too large".to_owned()))?,
+            );
+            values[8] = source_url.clone().into();
+            if let Some(preview) = preview {
+                values[9] = Value::from(i64::from(preview.width));
+                values[10] = Value::from(i64::from(preview.height));
+                values[11] = Value::from(preview.blurhash.clone());
+            }
+        }
+        Ok(values)
     }
 }

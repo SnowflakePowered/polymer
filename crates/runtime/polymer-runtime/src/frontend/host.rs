@@ -361,8 +361,7 @@ impl PolymerHost for FrontendServices {
         let achievements = self.achievements.clone();
         let notifications = self.notifications.clone();
         Box::pin(async move {
-            let launch = matches!(path.as_slice(), [name] if name == "onLaunch")
-                || matches!(path.as_slice(), [default, name] if default == "default" && name == "onLaunch");
+            let launch = polymer_pluginhost::runtime::ExportInvocation::is_emulator_launch(&path);
             if launch {
                 arguments = match Self::prepare_launch_packages(arguments).await {
                     Ok(arguments) => arguments,
