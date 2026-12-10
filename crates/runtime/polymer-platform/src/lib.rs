@@ -27,6 +27,42 @@ pub struct GuestLaunchRequest {
     pub render_configuration: polymer_protocol::RenderConfiguration,
 }
 
+impl GuestLaunchRequest {
+    pub fn resolve_executable(
+        &self,
+        filesystem: &polymer_vfs::MountedFilesystem,
+    ) -> io::Result<String> {
+        let binding = filesystem
+            .filesystem()
+            .compiled()
+            .resolve(&self.executable)
+            .map_err(io::Error::other)?
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::NotFound, "guest executable is not mounted")
+            })?;
+        if !binding.permissions().can_execute() {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "guest executable mount is not executable",
+            ));
+        }
+        Ok(filesystem.endpoint().project(self.executable.as_path()))
+    }
+
+    pub fn write_hook_scripts(&self) -> io::Result<Option<tempfile::TempDir>> {
+        if self.hooks.scripts.is_empty() {
+            return Ok(None);
+        }
+        let directory = tempfile::Builder::new()
+            .prefix("polymer-hook-scripts-")
+            .tempdir()?;
+        for (index, script) in self.hooks.scripts.iter().enumerate() {
+            std::fs::write(directory.path().join(format!("{index:02}.js")), script)?;
+        }
+        Ok(Some(directory))
+    }
+}
+
 /// Owns process supervision, desktop isolation, window input, and process audio.
 /// Thread-affine resources are dispatched to backend-owned threads internally.
 pub trait Guest: Send {

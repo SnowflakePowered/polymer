@@ -32,8 +32,7 @@ impl InjectionLibrary {
 
 impl GuestPlatform {
     pub(super) fn artifact_dir(artifact_root: &Path, architecture: ProcessArchitecture) -> PathBuf {
-        let packaged = artifact_root.join(architecture.executable_suffix());
-        if packaged.is_dir() {
+        if let Some(packaged) = architecture.packaged_artifact_dir(artifact_root) {
             return packaged;
         }
         let target = match architecture {

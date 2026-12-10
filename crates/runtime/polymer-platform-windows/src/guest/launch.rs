@@ -2,7 +2,10 @@ use super::{GuestPlatform, WindowsGuest, injection::InjectionLibrary, target::Ta
 use crate::executable_architecture;
 use polymer_hook::config;
 use polymer_platform::{GraphicsHook, Guest, GuestLaunchRequest, InputHook};
-use std::{ffi::OsString, path::Path};
+use std::{
+    ffi::{CStr, OsString},
+    path::Path,
+};
 
 impl GuestPlatform {
     pub fn launch(
@@ -18,24 +21,7 @@ impl GuestPlatform {
         config: &GuestLaunchRequest,
         filesystem: &polymer_vfs::MountedFilesystem,
     ) -> std::io::Result<TargetProcess> {
-        let binding = filesystem
-            .filesystem()
-            .compiled()
-            .resolve(&config.executable)
-            .map_err(std::io::Error::other)?
-            .ok_or_else(|| {
-                std::io::Error::new(
-                    std::io::ErrorKind::NotFound,
-                    "guest executable is not mounted",
-                )
-            })?;
-        if !binding.permissions().can_execute() {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::PermissionDenied,
-                "guest executable mount is not executable",
-            ));
-        }
-        let command = filesystem.endpoint().project(config.executable.as_path());
+        let command = config.resolve_executable(filesystem)?;
         let command_line = std::iter::once(command.clone())
             .chain(config.arguments.iter().cloned())
             .collect::<Vec<_>>();
@@ -80,7 +66,7 @@ impl GuestPlatform {
             ));
         }
 
-        let hook_scripts = Self::write_hook_scripts(&config.hooks.scripts)?;
+        let hook_scripts = config.write_hook_scripts()?;
         let mut libraries = Self::hook_libraries(&config.hooks.graphics, &config.hooks.input);
         if let Some(directory) = &hook_scripts {
             environment.push((
@@ -146,19 +132,6 @@ impl GuestPlatform {
         environment
     }
 
-    fn write_hook_scripts(scripts: &[String]) -> std::io::Result<Option<tempfile::TempDir>> {
-        if scripts.is_empty() {
-            return Ok(None);
-        }
-        let directory = tempfile::Builder::new()
-            .prefix("polymer-hook-scripts-")
-            .tempdir()?;
-        for (index, script) in scripts.iter().enumerate() {
-            std::fs::write(directory.path().join(format!("{index:02}.js")), script)?;
-        }
-        Ok(Some(directory))
-    }
-
     fn create_vulkan_layer_manifest(layer_dll: &Path) -> std::io::Result<tempfile::TempDir> {
         if !layer_dll.is_file() {
             return Err(std::io::Error::new(
@@ -196,76 +169,83 @@ impl GuestPlatform {
     }
 
     fn hook_libraries(hooks: &[GraphicsHook], input_hooks: &[InputHook]) -> Vec<InjectionLibrary> {
-        let mut libraries = Vec::new();
-        if hooks
+        HOOK_LIBRARIES
             .iter()
-            .any(|hook| matches!(hook, GraphicsHook::D3d11 | GraphicsHook::D3d12))
-        {
-            libraries.push(InjectionLibrary::new(
-                "DXGI",
-                "polymer_hook_dxgi.dll",
-                c"PolymerInstallDxgiHook",
-            ));
-        }
-        if hooks.contains(&GraphicsHook::D3d11) {
-            libraries.push(InjectionLibrary::new(
-                "D3D11",
-                "polymer_hook_d3d11.dll",
-                c"PolymerInstallD3d11Hook",
-            ));
-        }
-        if hooks.contains(&GraphicsHook::D3d12) {
-            libraries.push(InjectionLibrary::new(
-                "D3D12",
-                "polymer_hook_d3d12.dll",
-                c"PolymerInstallD3d12Hook",
-            ));
-        }
-        if hooks.contains(&GraphicsHook::OpenGl) {
-            libraries.push(InjectionLibrary::new(
-                "OpenGL",
-                "polymer_hook_opengl32.dll",
-                c"PolymerInstallOpenGlHook",
-            ));
-        }
-        libraries.push(InjectionLibrary::new(
-            "DirectInput",
-            "polymer_hook_dinput.dll",
-            c"PolymerInstallDinputHook",
-        ));
-        libraries.push(InjectionLibrary::new(
-            "Win32 input",
-            "polymer_hook_win32.dll",
-            c"PolymerInstallWin32Hook",
-        ));
-        if input_hooks.contains(&InputHook::BluetoothApiWin32) {
-            libraries.push(InjectionLibrary::new(
-                "Bluetooth HID API",
-                "polymer_hook_bluetoothapi_win32.dll",
-                c"PolymerInstallBluetoothApiWin32Hook",
-            ));
-        }
-        if input_hooks.contains(&InputHook::Xinput) {
-            libraries.push(InjectionLibrary::new(
-                "XInput",
-                "polymer_hook_xinput.dll",
-                c"PolymerInstallXinputHook",
-            ));
-        }
-        if input_hooks.contains(&InputHook::Sdl3) {
-            libraries.push(InjectionLibrary::new(
-                "SDL3",
-                "polymer_hook_sdl3.dll",
-                c"PolymerInstallSdl3Hook",
-            ));
-        }
-        if input_hooks.contains(&InputHook::Sdl2) {
-            libraries.push(InjectionLibrary::new(
-                "SDL2",
-                "polymer_hook_sdl2.dll",
-                c"PolymerInstallSdl2Hook",
-            ));
-        }
-        libraries
+            .filter(|(requirement, ..)| match requirement {
+                HookRequirement::Always => true,
+                HookRequirement::Graphics(any) => any.iter().any(|hook| hooks.contains(hook)),
+                HookRequirement::Input(hook) => input_hooks.contains(hook),
+            })
+            .map(|&(_, name, library, export)| InjectionLibrary::new(name, library, export))
+            .collect()
     }
 }
+
+enum HookRequirement {
+    Always,
+    Graphics(&'static [GraphicsHook]),
+    Input(InputHook),
+}
+
+const HOOK_LIBRARIES: &[(HookRequirement, &str, &str, &CStr)] = &[
+    (
+        HookRequirement::Graphics(&[GraphicsHook::D3d11, GraphicsHook::D3d12]),
+        "DXGI",
+        "polymer_hook_dxgi.dll",
+        c"PolymerInstallDxgiHook",
+    ),
+    (
+        HookRequirement::Graphics(&[GraphicsHook::D3d11]),
+        "D3D11",
+        "polymer_hook_d3d11.dll",
+        c"PolymerInstallD3d11Hook",
+    ),
+    (
+        HookRequirement::Graphics(&[GraphicsHook::D3d12]),
+        "D3D12",
+        "polymer_hook_d3d12.dll",
+        c"PolymerInstallD3d12Hook",
+    ),
+    (
+        HookRequirement::Graphics(&[GraphicsHook::OpenGl]),
+        "OpenGL",
+        "polymer_hook_opengl32.dll",
+        c"PolymerInstallOpenGlHook",
+    ),
+    (
+        HookRequirement::Always,
+        "DirectInput",
+        "polymer_hook_dinput.dll",
+        c"PolymerInstallDinputHook",
+    ),
+    (
+        HookRequirement::Always,
+        "Win32 input",
+        "polymer_hook_win32.dll",
+        c"PolymerInstallWin32Hook",
+    ),
+    (
+        HookRequirement::Input(InputHook::BluetoothApiWin32),
+        "Bluetooth HID API",
+        "polymer_hook_bluetoothapi_win32.dll",
+        c"PolymerInstallBluetoothApiWin32Hook",
+    ),
+    (
+        HookRequirement::Input(InputHook::Xinput),
+        "XInput",
+        "polymer_hook_xinput.dll",
+        c"PolymerInstallXinputHook",
+    ),
+    (
+        HookRequirement::Input(InputHook::Sdl3),
+        "SDL3",
+        "polymer_hook_sdl3.dll",
+        c"PolymerInstallSdl3Hook",
+    ),
+    (
+        HookRequirement::Input(InputHook::Sdl2),
+        "SDL2",
+        "polymer_hook_sdl2.dll",
+        c"PolymerInstallSdl2Hook",
+    ),
+];
