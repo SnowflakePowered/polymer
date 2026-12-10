@@ -65,6 +65,8 @@ pub trait Compositor {
     /// Shows or clears a progress card over the whole window.
     fn set_loading(&mut self, message: Option<String>) -> Result<(), Box<dyn Error>>;
     fn prompt_action(&mut self, action: overlay::PromptAction);
+    /// Restyles prompts and the loading card, including ones not shown yet.
+    fn set_overlay_style(&mut self, style: overlay::OverlayStyle);
     fn prompt_open(&self) -> bool;
     fn set_input_diagnostics(&mut self, diagnostics: InputDiagnostics);
     fn set_backend(&mut self, backend: String);

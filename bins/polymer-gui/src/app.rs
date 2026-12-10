@@ -244,6 +244,9 @@ impl ShellCoordinator {
 
 impl ShellCoordinator {
     fn switch_theme(&mut self, theme: crate::theme::SelectedTheme) {
+        self.compositor
+            .borrow_mut()
+            .set_overlay_style(polymer_composition::overlay::OverlayStyle::default());
         #[cfg(windows)]
         use raw_window_handle::{HasWindowHandle, RawWindowHandle};
         #[cfg(windows)]

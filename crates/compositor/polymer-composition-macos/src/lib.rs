@@ -6,7 +6,7 @@ mod surfaces;
 mod tree;
 use objc2_quartz_core::CATransaction;
 use overlay::EguiOverlay;
-use polymer_composition::overlay::{OverlayPrompt, PromptAction};
+use polymer_composition::overlay::{OverlayPrompt, OverlayStyle, PromptAction};
 use polymer_composition::*;
 use polymer_renderer::egui::InputDiagnostics;
 use polymer_renderer::{ReceivedSurface, Renderer};
@@ -31,6 +31,7 @@ pub struct MacosCompositor {
     rasters: HashMap<RasterChunkId, RasterLayer>,
     rasterizer: Rasterizer,
     overlay: Option<EguiOverlay>,
+    overlay_style: OverlayStyle,
     tree: LayerTree,
     pending: Option<CompositionScene>,
     published: Option<CompositionScene>,
@@ -50,13 +51,14 @@ impl MacosCompositor {
             .wake
             .clone()
             .ok_or("the compositor has no wake handle")?;
-        let overlay = EguiOverlay::new(
+        let mut overlay = EguiOverlay::new(
             &self.window,
             self.recorder.clone(),
             self.rasterizer.native.clone(),
             wake,
             false,
         )?;
+        overlay.set_style(self.overlay_style.clone());
         overlay.set_shell_cursor(&self.window, self.cursor.get());
         self.overlay = Some(overlay);
         self.resize_overlay()
@@ -95,6 +97,7 @@ impl MacosCompositor {
                 recorder,
                 debug,
                 cursor: Cell::new(Some(cursor_icon::CursorIcon::Default)),
+                overlay_style: OverlayStyle::default(),
             };
             value.resize_overlay()?;
             Ok(Rc::new(RefCell::new(value)))
@@ -223,6 +226,13 @@ impl Compositor for MacosCompositor {
             overlay.prompt_action(action);
             self.window.request_redraw();
         }
+    }
+    fn set_overlay_style(&mut self, style: OverlayStyle) {
+        if let Some(overlay) = self.overlay.as_mut() {
+            overlay.set_style(style.clone());
+            self.window.request_redraw();
+        }
+        self.overlay_style = style;
     }
     fn prompt_open(&self) -> bool {
         self.overlay.as_ref().is_some_and(|o| o.prompt_open())

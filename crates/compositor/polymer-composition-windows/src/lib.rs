@@ -117,6 +117,9 @@ impl polymer_composition::Compositor for WindowsCompositor {
     fn prompt_action(&mut self, action: polymer_composition::overlay::PromptAction) {
         self.window.prompt_action(action)
     }
+    fn set_overlay_style(&mut self, style: polymer_composition::overlay::OverlayStyle) {
+        self.window.set_overlay_style(style)
+    }
     fn prompt_open(&self) -> bool {
         self.window.prompt_open()
     }

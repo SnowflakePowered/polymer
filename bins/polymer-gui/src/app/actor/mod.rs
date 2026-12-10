@@ -149,6 +149,7 @@ impl GuiActors {
                 },
                 themes: frontend::ThemeRecipients {
                     pick: self.control.clone().recipient(),
+                    style: self.control.clone().recipient(),
                 },
             },
             move || {

@@ -8,6 +8,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+ab_glyph = "0.2.32"
 egui = "0.29.1"
 egui-winit = "0.29.1"
 anyrender = "0.16.0"
