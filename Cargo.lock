@@ -10589,6 +10589,7 @@ dependencies = [
  "blurhash",
  "clap",
  "consolespec",
+ "cssparser 0.38.0",
  "cursor-icon",
  "dashmap",
  "deno_core",

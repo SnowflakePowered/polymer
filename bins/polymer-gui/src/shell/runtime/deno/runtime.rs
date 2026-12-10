@@ -34,7 +34,14 @@ use super::state::{BridgeState, op_post_message, op_shell_reload};
 use crate::shell::document::SharedShellDocument;
 use polymer_deno::polymer::PolymerNotificationSender;
 
-const BOOTSTRAP: &str = include_str!("runtime.js");
+const BOOTSTRAP: &str = concat!(
+    include_str!("runtime.js"),
+    include_str!("observers.js"),
+    include_str!("dom.js"),
+    include_str!("media.js"),
+    include_str!("shaders.js"),
+    include_str!("window.js"),
+);
 const EVENT_DISPATCH: &str = include_str!("event_dispatch.js");
 const FILESYSTEM: &str = include_str!("filesystem.js");
 

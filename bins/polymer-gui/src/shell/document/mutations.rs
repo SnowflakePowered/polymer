@@ -1,4 +1,5 @@
 use super::ShellDocument;
+use super::css::CssParser;
 use super::image::ImageWidget;
 use super::model_viewer::ModelViewerWidget;
 use super::scrolling::Scroller;
@@ -343,11 +344,8 @@ pub(super) fn style_change_requires_geometry(
     current: Option<&str>,
 ) -> bool {
     fn declarations(style: Option<&str>) -> HashMap<String, String> {
-        style
-            .unwrap_or_default()
-            .split(';')
-            .filter_map(|declaration| declaration.split_once(':'))
-            .map(|(name, value)| (name.trim().to_ascii_lowercase(), value.trim().to_owned()))
+        CssParser::inline_declarations(style.unwrap_or_default())
+            .map(|(name, value)| (name.to_ascii_lowercase(), value.to_owned()))
             .collect()
     }
 
