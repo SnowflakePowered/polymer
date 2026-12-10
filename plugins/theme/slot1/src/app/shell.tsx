@@ -24,6 +24,7 @@ export type ShellState = {
   activities: LibraryActivity[];
   platforms: string[];
   platform: string | null;
+  search: string;
   selected: Record<string, number>;
   recent: LibraryEntry[];
   launchableId: string | null;
@@ -60,7 +61,7 @@ export class Shell {
 
   constructor(readonly navigate: (path: string, replace?: boolean) => void) {
     const [state, set] = createStore<ShellState>({
-      phase: { kind: "idle" }, games: [], total: 0, activities: [], platforms: [], platform: null, selected: {}, recent: [],
+      phase: { kind: "idle" }, games: [], total: 0, activities: [], platforms: [], platform: null, search: "", selected: {}, recent: [],
       launchableId: null, draft: null, request: null, launch: window.Polymer.emulator.activeLaunch, closing: null, inserting: null, cover: false, unit: window.innerHeight / 100,
       audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null,
     });
@@ -89,7 +90,12 @@ export class Shell {
 
   choosePlatform(platform: string | null) {
     this.set("platform", platform);
-    this.library.setQuery({ platforms: platform ? [platform] : [], sort: "title" });
+    this.library.setQuery({ platforms: platform ? [platform] : [], sort: "title", text: this.state.search });
+  }
+
+  search(text: string) {
+    this.set("search", text);
+    this.choosePlatform(this.state.platform);
   }
 
   stepPlatform(step: number) {

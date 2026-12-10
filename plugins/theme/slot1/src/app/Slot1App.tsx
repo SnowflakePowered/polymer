@@ -1,7 +1,8 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount, untrack, type ParentProps } from "solid-js";
 import { MemoryRouter, Route, createMemoryHistory, useLocation } from "@solidjs/router";
 import { InputActionSource } from "@polymer-fe/frontend/input-actions";
-import { NavigationController, NavigationProvider, useInputScope } from "../ui/input";
+import { NavigationController, NavigationProvider, useInputScope, useNavigation } from "../ui/input";
+import { TextInputPrompt } from "../pages/game/Keyboard";
 import { CarouselPage } from "../pages/CarouselPage";
 import { InspectPage } from "../pages/InspectPage";
 import { SettingsPage } from "../pages/SettingsPage";
@@ -97,6 +98,7 @@ function Frame(props: ParentProps) {
   return <><CaptionButtons reveal={(inset() - EDGE) / (CAPTION - EDGE)} /><div class="sk-screen" data-playing={playing() || undefined} data-inserting={shell.state.inserting ? "" : undefined}>
     {props.children}
     <Iris />
+    <TextInputPrompt source={useNavigation().fields} />
     <Toasts />
   </div></>;
 }
