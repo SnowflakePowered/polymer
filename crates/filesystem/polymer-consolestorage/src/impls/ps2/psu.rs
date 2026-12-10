@@ -2,60 +2,17 @@ use std::borrow::Cow;
 use std::fmt;
 
 use encoding_rs::SHIFT_JIS;
-use zerocopy::byteorder::little_endian::U32;
-use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
+use zerocopy::{FromBytes, IntoBytes};
+
+use super::dirent::{DEFAULT_DIRECTORY_MODE, DEFAULT_FILE_MODE, DIRENT_SIZE, Dirent};
 
 pub(super) const EXTENSION: &str = "psu";
 
-const ENTRY_SIZE: usize = 512;
 const CONTENT_ALIGNMENT: usize = 1024;
-const DIRECTORY_MODE: u32 = 0x8427;
-const FILE_MODE: u32 = 0x8497;
-const DIRECTORY_BIT: u32 = 0x20;
-const FILE_BIT: u32 = 0x10;
-
-#[derive(FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
-#[repr(C)]
-struct Dirent {
-    mode: U32,
-    length: U32,
-    created: [u8; 8],
-    cluster: U32,
-    directory_entry: U32,
-    modified: [u8; 8],
-    attributes: U32,
-    reserved: [u8; 28],
-    name: [u8; 32],
-    unused: [u8; 416],
-}
-
-const _: () = assert!(size_of::<Dirent>() == ENTRY_SIZE);
 
 impl Dirent {
     fn parse(bytes: &[u8]) -> Result<&Self, ParseError> {
         Self::ref_from_bytes(bytes).map_err(|_| ParseError::InvalidLayout)
-    }
-
-    fn name(&self) -> Cow<'_, str> {
-        let (name, _) = SHIFT_JIS.decode_without_bom_handling(self.name_bytes());
-        name
-    }
-
-    fn name_bytes(&self) -> &[u8] {
-        let end = self
-            .name
-            .iter()
-            .position(|byte| *byte == 0)
-            .unwrap_or(self.name.len());
-        &self.name[..end]
-    }
-
-    fn is_directory(&self) -> bool {
-        self.mode.get() & DIRECTORY_BIT != 0
-    }
-
-    fn is_file(&self) -> bool {
-        self.mode.get() & FILE_BIT != 0
     }
 }
 
@@ -71,11 +28,11 @@ impl Encoder {
             .checked_add(2)
             .and_then(|count| u32::try_from(count).ok())
             .ok_or(ParseError::TooManyFiles)?;
-        if raw_directory.len() < ENTRY_SIZE {
+        if raw_directory.len() < DIRENT_SIZE {
             return Err(ParseError::InvalidLayout);
         }
-        let mut directory = [0; ENTRY_SIZE];
-        directory.copy_from_slice(&raw_directory[..ENTRY_SIZE]);
+        let mut directory = [0; DIRENT_SIZE];
+        directory.copy_from_slice(&raw_directory[..DIRENT_SIZE]);
         let dirent =
             Dirent::mut_from_bytes(&mut directory).map_err(|_| ParseError::InvalidLayout)?;
         if !dirent.is_directory() {
@@ -102,12 +59,12 @@ impl Encoder {
         if self.remaining_files == 0 {
             return Err(ParseError::TooManyFiles);
         }
-        if raw_dirent.len() < ENTRY_SIZE {
+        if raw_dirent.len() < DIRENT_SIZE {
             return Err(ParseError::InvalidLayout);
         }
         let length32 = u32::try_from(length).map_err(|_| ParseError::FileTooLarge)?;
-        let mut encoded = [0; ENTRY_SIZE];
-        encoded.copy_from_slice(&raw_dirent[..ENTRY_SIZE]);
+        let mut encoded = [0; DIRENT_SIZE];
+        encoded.copy_from_slice(&raw_dirent[..DIRENT_SIZE]);
         let dirent = Dirent::mut_from_bytes(&mut encoded).map_err(|_| ParseError::InvalidLayout)?;
         if !dirent.is_file() {
             return Err(ParseError::Subdirectory);
@@ -178,7 +135,7 @@ impl<'a> Save<'a> {
             .and_then(|count| u32::try_from(count).ok())
             .ok_or(ParseError::TooManyFiles)?;
         let mut bytes = Vec::new();
-        let directory = encode_dirent(raw_dirent, name, DIRECTORY_MODE, count)?;
+        let directory = encode_dirent(raw_dirent, name, DEFAULT_DIRECTORY_MODE, count)?;
         validate_encoded_name(&directory, name)?;
         bytes.extend_from_slice(&directory);
         bytes.extend_from_slice(&dot_dirent(&directory, b"."));
@@ -186,7 +143,7 @@ impl<'a> Save<'a> {
 
         for (name, raw_dirent, data) in files {
             let length = u32::try_from(data.len()).map_err(|_| ParseError::FileTooLarge)?;
-            let dirent = encode_dirent(raw_dirent, name, FILE_MODE, length)?;
+            let dirent = encode_dirent(raw_dirent, name, DEFAULT_FILE_MODE, length)?;
             validate_encoded_name(&dirent, name)?;
             bytes.extend_from_slice(&dirent);
             bytes.extend_from_slice(data);
@@ -225,18 +182,18 @@ impl<'a> Save<'a> {
     }
 
     fn directory(&self) -> &Dirent {
-        Dirent::parse(&self.bytes[..ENTRY_SIZE])
+        Dirent::parse(&self.bytes[..DIRENT_SIZE])
             .expect("a Save is validated when it is constructed")
     }
 
     fn parse(&self) -> Result<Vec<File<'_>>, ParseError> {
         let bytes = self.bytes.as_ref();
-        if bytes.len() < ENTRY_SIZE * 3 {
+        if bytes.len() < DIRENT_SIZE * 3 {
             return Err(ParseError::TooShort(bytes.len()));
         }
-        let directory = Dirent::parse(&bytes[..ENTRY_SIZE])?;
-        let dot = Dirent::parse(&bytes[ENTRY_SIZE..ENTRY_SIZE * 2])?;
-        let dotdot = Dirent::parse(&bytes[ENTRY_SIZE * 2..ENTRY_SIZE * 3])?;
+        let directory = Dirent::parse(&bytes[..DIRENT_SIZE])?;
+        let dot = Dirent::parse(&bytes[DIRENT_SIZE..DIRENT_SIZE * 2])?;
+        let dotdot = Dirent::parse(&bytes[DIRENT_SIZE * 2..DIRENT_SIZE * 3])?;
         if !directory.is_directory() {
             return Err(ParseError::InvalidDirectory);
         }
@@ -251,11 +208,11 @@ impl<'a> Save<'a> {
         let file_count = count
             .checked_sub(2)
             .ok_or(ParseError::InvalidEntryCount(count))?;
-        let mut cursor = ENTRY_SIZE * 3;
+        let mut cursor = DIRENT_SIZE * 3;
         let mut files = Vec::with_capacity(file_count);
         for _ in 0..file_count {
             let end = cursor
-                .checked_add(ENTRY_SIZE)
+                .checked_add(DIRENT_SIZE)
                 .ok_or(ParseError::FileTooLarge)?;
             let dirent = Dirent::parse(bytes.get(cursor..end).ok_or(ParseError::TruncatedEntry)?)?;
             if !dirent.is_file() {
@@ -303,7 +260,7 @@ fn padding(length: usize) -> usize {
     (CONTENT_ALIGNMENT - length % CONTENT_ALIGNMENT) % CONTENT_ALIGNMENT
 }
 
-fn validate_encoded_name(bytes: &[u8; ENTRY_SIZE], expected: &str) -> Result<(), ParseError> {
+fn validate_encoded_name(bytes: &[u8; DIRENT_SIZE], expected: &str) -> Result<(), ParseError> {
     let dirent = Dirent::ref_from_bytes(bytes).map_err(|_| ParseError::InvalidLayout)?;
     let actual = dirent.name();
     if actual.as_ref() != expected {
@@ -318,19 +275,19 @@ fn validate_encoded_name(bytes: &[u8; ENTRY_SIZE], expected: &str) -> Result<(),
 fn encode_dirent(
     raw: &[u8],
     name: &str,
-    default_mode: u32,
+    default_mode: u16,
     length: u32,
-) -> Result<[u8; ENTRY_SIZE], ParseError> {
-    let mut bytes = [0; ENTRY_SIZE];
-    if raw.len() >= ENTRY_SIZE {
-        bytes.copy_from_slice(&raw[..ENTRY_SIZE]);
+) -> Result<[u8; DIRENT_SIZE], ParseError> {
+    let mut bytes = [0; DIRENT_SIZE];
+    if raw.len() >= DIRENT_SIZE {
+        bytes.copy_from_slice(&raw[..DIRENT_SIZE]);
     }
     let dirent = Dirent::mut_from_bytes(&mut bytes).map_err(|_| ParseError::InvalidLayout)?;
-    if dirent.mode.get() == 0 {
+    if dirent.mode.get() == 0 && dirent.unused.get() == 0 {
         dirent.mode.set(default_mode);
     }
     dirent.length.set(length);
-    if raw.len() < ENTRY_SIZE {
+    if raw.len() < DIRENT_SIZE {
         let (name, _, had_errors) = SHIFT_JIS.encode(name);
         if had_errors {
             return Err(ParseError::UnencodableName);
@@ -343,11 +300,11 @@ fn encode_dirent(
     Ok(bytes)
 }
 
-fn dot_dirent(directory: &[u8; ENTRY_SIZE], name: &[u8]) -> [u8; ENTRY_SIZE] {
+fn dot_dirent(directory: &[u8; DIRENT_SIZE], name: &[u8]) -> [u8; DIRENT_SIZE] {
     let directory = Dirent::ref_from_bytes(directory).expect("a dirent has a verified layout");
-    let mut bytes = [0; ENTRY_SIZE];
+    let mut bytes = [0; DIRENT_SIZE];
     let dot = Dirent::mut_from_bytes(&mut bytes).expect("a dirent has a verified layout");
-    dot.mode.set(DIRECTORY_MODE);
+    dot.mode.set(DEFAULT_DIRECTORY_MODE);
     dot.created = directory.created;
     dot.modified = directory.modified;
     dot.name[..name.len()].copy_from_slice(name);

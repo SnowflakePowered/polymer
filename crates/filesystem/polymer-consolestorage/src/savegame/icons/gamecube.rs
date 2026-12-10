@@ -13,8 +13,8 @@ const CI8_UNIQUE_PALETTE: u8 = 3;
 impl IconSave for Save<'_> {
     fn read_icon(&self) -> Option<SaveIcon> {
         let dirent = self.dirent();
-        let formats = u16::from_be_bytes(dirent[0x30..0x32].try_into().ok()?);
-        let speeds = u16::from_be_bytes(dirent[0x32..0x34].try_into().ok()?);
+        let formats = dirent.icon_formats.get();
+        let speeds = dirent.icon_speeds.get();
         if formats & 0b11 == 0 {
             return None;
         }
@@ -49,12 +49,12 @@ impl IconSave for Save<'_> {
         if has_shared_palette {
             data_length = data_length.checked_add(PALETTE_SIZE)?;
         }
-        let banner_length = match dirent[7] & 0b11 {
+        let banner_length = match dirent.banner_flags & 0b11 {
             1 => 96 * 32 + PALETTE_SIZE,
             2 => 96 * 32 * 2,
             _ => 0,
         };
-        let image_offset = u32::from_be_bytes(dirent[0x2c..0x30].try_into().ok()?);
+        let image_offset = dirent.image_offset.get();
         if image_offset == u32::MAX {
             return None;
         }
@@ -85,7 +85,7 @@ impl IconSave for Save<'_> {
         if images.len() == 1 {
             return Some(SaveIcon::Image(images.pop()?.0));
         }
-        if dirent[7] & 0b100 != 0 && images.len() > 2 {
+        if dirent.banner_flags & 0b100 != 0 && images.len() > 2 {
             let reverse = images[1..images.len() - 1]
                 .iter()
                 .rev()

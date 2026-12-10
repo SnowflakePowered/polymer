@@ -1,12 +1,58 @@
 use std::borrow::Cow;
 
 use encoding_rs::{SHIFT_JIS, WINDOWS_1252};
+use zerocopy::byteorder::big_endian::{U16, U32};
+use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 use crate::impls::GameCubeDiscId;
 use crate::savegame::SaveDepotId;
 
 pub const DIRENT_SIZE: usize = 0x40;
 pub const BLOCK_SIZE: usize = 0x2000;
+
+#[derive(Clone, Copy, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
+#[repr(C)]
+pub struct GciDirent {
+    pub(crate) product_code: [u8; 6],
+    pub(crate) unused: u8,
+    pub(crate) banner_flags: u8,
+    pub(crate) file_name: [u8; 32],
+    pub(crate) modified: U32,
+    pub(crate) image_offset: U32,
+    pub(crate) icon_formats: U16,
+    pub(crate) icon_speeds: U16,
+    pub(crate) permissions: u8,
+    pub(crate) copy_count: u8,
+    pub(crate) first_block: U16,
+    pub(crate) block_count: U16,
+    pub(crate) reserved: U16,
+    pub(crate) comment_address: U32,
+}
+
+const _: () = assert!(size_of::<GciDirent>() == DIRENT_SIZE);
+
+impl GciDirent {
+    pub(crate) fn is_used(&self) -> bool {
+        self.product_code[..4] != [0xff; 4]
+    }
+
+    pub fn console_name(&self) -> &[u8] {
+        let end = self
+            .file_name
+            .iter()
+            .position(|byte| *byte == 0)
+            .unwrap_or(self.file_name.len());
+        &self.file_name[..end]
+    }
+
+    pub(crate) fn identity(&self) -> Vec<u8> {
+        let name = self.console_name();
+        let mut identity = Vec::with_capacity(self.product_code.len() + name.len());
+        identity.extend_from_slice(&self.product_code);
+        identity.extend_from_slice(name);
+        identity
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Region {
@@ -61,12 +107,13 @@ impl<'a> Save<'a> {
     }
 
     fn validate(&self) -> Result<(), ParseError> {
-        let dirent = self.bytes.get(..DIRENT_SIZE).ok_or(ParseError::Truncated)?;
-        if dirent[..4] == [0xff; 4] {
+        let (dirent, _) =
+            GciDirent::ref_from_prefix(&self.bytes).map_err(|_| ParseError::Truncated)?;
+        if !dirent.is_used() {
             return Err(ParseError::Unused);
         }
-        GameCubeDiscId::new(&dirent[..6]).ok_or(ParseError::InvalidGameCode)?;
-        let blocks = u16::from_be_bytes([dirent[0x38], dirent[0x39]]);
+        GameCubeDiscId::new(&dirent.product_code).ok_or(ParseError::InvalidGameCode)?;
+        let blocks = dirent.block_count.get();
         if blocks == 0 {
             return Err(ParseError::InvalidBlockCount(blocks));
         }
@@ -90,10 +137,10 @@ impl<'a> Save<'a> {
         }
     }
 
-    pub fn dirent(&self) -> &[u8; DIRENT_SIZE] {
-        self.bytes[..DIRENT_SIZE]
-            .try_into()
+    pub fn dirent(&self) -> &GciDirent {
+        GciDirent::ref_from_prefix(&self.bytes)
             .expect("a validated GCI has a directory entry")
+            .0
     }
 
     pub fn data(&self) -> &[u8] {
@@ -101,19 +148,24 @@ impl<'a> Save<'a> {
     }
 
     pub fn block_count(&self) -> u16 {
-        u16::from_be_bytes([self.bytes[0x38], self.bytes[0x39]])
+        self.dirent().block_count.get()
     }
 
     pub fn game_code(&self) -> &[u8; 4] {
-        self.bytes[..4].try_into().expect("four bytes")
+        self.dirent().product_code[..4]
+            .try_into()
+            .expect("four bytes")
     }
 
     pub fn maker_code(&self) -> &[u8; 2] {
-        self.bytes[4..6].try_into().expect("two bytes")
+        self.dirent().product_code[4..]
+            .try_into()
+            .expect("two bytes")
     }
 
     pub fn product_code(&self) -> GameCubeDiscId {
-        GameCubeDiscId::new(&self.bytes[..6]).expect("a validated GCI has a product code")
+        GameCubeDiscId::new(&self.dirent().product_code)
+            .expect("a validated GCI has a product code")
     }
 
     pub fn depot_id(&self) -> SaveDepotId {
@@ -125,27 +177,11 @@ impl<'a> Save<'a> {
     }
 
     pub fn console_name(&self) -> &[u8] {
-        Self::dirent_console_name(self.dirent())
-    }
-
-    fn dirent_console_name(dirent: &[u8; DIRENT_SIZE]) -> &[u8] {
-        let name = &dirent[8..0x28];
-        &name[..name
-            .iter()
-            .position(|byte| *byte == 0)
-            .unwrap_or(name.len())]
-    }
-
-    pub(crate) fn dirent_identity(dirent: &[u8; DIRENT_SIZE]) -> Vec<u8> {
-        let name = Self::dirent_console_name(dirent);
-        let mut identity = Vec::with_capacity(6 + name.len());
-        identity.extend_from_slice(&dirent[..6]);
-        identity.extend_from_slice(name);
-        identity
+        self.dirent().console_name()
     }
 
     pub fn identity(&self) -> Vec<u8> {
-        Self::dirent_identity(self.dirent())
+        self.dirent().identity()
     }
 
     pub fn file_name(&self) -> String {
@@ -162,7 +198,7 @@ impl<'a> Save<'a> {
     }
 
     pub fn comments(&self) -> Option<(Cow<'_, str>, Cow<'_, str>)> {
-        let address = u32::from_be_bytes(self.bytes[0x3c..0x40].try_into().expect("four bytes"));
+        let address = self.dirent().comment_address.get();
         let comments = self.data().get(address as usize..address as usize + 0x40)?;
         Some((
             self.decode_text(&comments[..0x20]),

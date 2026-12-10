@@ -3,7 +3,7 @@ use std::fmt;
 
 use encoding_rs::SHIFT_JIS;
 use zerocopy::{
-    FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned,
+    FromBytes, FromZeros, Immutable, IntoBytes, KnownLayout, Unaligned,
     byteorder::little_endian::{U16, U32},
 };
 
@@ -441,6 +441,13 @@ impl<'a> MemoryCard<'a> {
         })
     }
 
+    fn directory_frame_mut(bytes: &mut [u8], block: usize) -> &mut DirectoryFrame {
+        DirectoryFrame::mut_from_bytes(
+            &mut bytes[(block + 1) * FRAME_SIZE..(block + 2) * FRAME_SIZE],
+        )
+        .expect("a directory frame is one frame")
+    }
+
     pub(crate) fn update_checksum(frame: &mut [u8]) {
         frame[FRAME_SIZE - 1] = frame[..FRAME_SIZE - 1]
             .iter()
@@ -460,16 +467,19 @@ impl<'a> RawMemoryCardImage<'a> for MemoryCard<'a> {
         let capacity_blocks = Self::validate_capacity(blocks)?;
         let mut bytes = vec![0xff; RAW_SIZE];
         bytes[..BLOCK_SIZE].fill(0);
-        bytes[..2].copy_from_slice(b"MC");
+        HeaderFrame::mut_from_prefix(&mut bytes)
+            .expect("a card starts with its header frame")
+            .0
+            .id = *b"MC";
         for frame in 0..64 {
             Self::update_checksum(&mut bytes[frame * FRAME_SIZE..(frame + 1) * FRAME_SIZE]);
         }
         for block in 0..DATA_BLOCKS {
-            let frame = &mut bytes[(block + 1) * FRAME_SIZE..(block + 2) * FRAME_SIZE];
-            frame.fill(0);
-            frame[..4].copy_from_slice(&AllocationState::Free.raw().to_le_bytes());
-            frame[8..10].copy_from_slice(&u16::MAX.to_le_bytes());
-            Self::update_checksum(frame);
+            let frame = Self::directory_frame_mut(&mut bytes, block);
+            *frame = DirectoryFrame::new_zeroed();
+            frame.state = U32::new(AllocationState::Free.raw());
+            frame.next_block = U16::new(u16::MAX);
+            Self::update_checksum(frame.as_mut_bytes());
         }
         Ok(Self {
             bytes: CardBytes::Owned(bytes),
@@ -536,8 +546,8 @@ impl<'a> RawMemoryCardImage<'a> for MemoryCard<'a> {
             bytes[data_start..data_start + BLOCK_SIZE].fill(0xff);
             bytes[data_start..data_start + payload.len()].copy_from_slice(payload);
 
-            let frame = &mut bytes[(block + 1) * FRAME_SIZE..(block + 2) * FRAME_SIZE];
-            frame.fill(0);
+            let frame = Self::directory_frame_mut(bytes, block);
+            *frame = DirectoryFrame::new_zeroed();
             let state = if chain_index == 0 {
                 AllocationState::AllocFirst
             } else if chain_index + 1 == block_count {
@@ -545,18 +555,18 @@ impl<'a> RawMemoryCardImage<'a> for MemoryCard<'a> {
             } else {
                 AllocationState::AllocMid
             };
-            frame[..4].copy_from_slice(&state.raw().to_le_bytes());
+            frame.state = U32::new(state.raw());
             if chain_index == 0 {
-                frame[4..8].copy_from_slice(&(save.file_size as u32).to_le_bytes());
-                frame[10..31].copy_from_slice(save.native_id);
+                frame.filesize = U32::new(save.file_size as u32);
+                frame.filename = *save.native_id;
             }
             let next = if chain_index + 1 == block_count {
                 u16::MAX
             } else {
                 (block + 1) as u16
             };
-            frame[8..10].copy_from_slice(&next.to_le_bytes());
-            Self::update_checksum(frame);
+            frame.next_block = U16::new(next);
+            Self::update_checksum(frame.as_mut_bytes());
         }
         self.next_block += block_count;
         Ok(())

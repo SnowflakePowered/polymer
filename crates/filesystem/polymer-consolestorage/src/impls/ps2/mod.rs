@@ -1,3 +1,4 @@
+mod dirent;
 mod pcsx2;
 mod psu;
 mod raw;

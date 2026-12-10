@@ -2,9 +2,11 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::sync::Arc;
 
+use zerocopy::FromBytes;
+
 use super::{
     GameCubeMemoryCard,
-    gci::{self, Region, Save},
+    gci::{GciDirent, Region, Save},
 };
 use crate::impls::memorycard::WriteBack;
 use crate::storage::MountableOverlay;
@@ -26,9 +28,9 @@ impl DolphinMemoryStorage {
             if !path.to_ascii_lowercase().ends_with(".gci") {
                 continue;
             }
-            let header = bytes
-                .first_chunk::<{ gci::DIRENT_SIZE }>()
-                .map(Save::dirent_identity);
+            let header = GciDirent::ref_from_prefix(&bytes)
+                .ok()
+                .map(|(dirent, _)| dirent.identity());
             match Save::new(bytes) {
                 Ok(save) => saves.push((save.identity(), Some(save))),
                 Err(_) => saves.extend(
