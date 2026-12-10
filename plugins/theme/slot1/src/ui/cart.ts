@@ -1,0 +1,170 @@
+import { createResource, createSignal, onCleanup, type Accessor } from "solid-js";
+import type { LibraryShowcase, LibraryState } from "@polymer-fe/frontend/library-state";
+
+type Vector = [number, number, number];
+type Matrix = [Vector, Vector, Vector];
+
+const MODELS: Record<string, string> = {
+  NINTENDO_GB: "gb", NINTENDO_GBC: "gbc", NINTENDO_GBA: "gba", NINTENDO_NDS: "nds", NINTENDO_DSI: "nds", NINTENDO_3DS: "3ds", NINTENDO_N3DS: "3ds",
+  NINTENDO_N64: "n64", NINTENDO_N64DD: "n64", NINTENDO_NES: "nes", NINTENDO_FDS: "nes", NINTENDO_SNES: "snes_us", NINTENDO_SFT: "snes_us", NINTENDO_BS: "snes_us",
+  NINTENDO_NSW: "switch", NINTENDO_NS2: "switch", SEGA_GEN: "genesis", SEGA_32X: "genesis", SNK_NG: "neogeo", SNK_NGP: "ngp", SNK_NGPC: "ngpc",
+  SONY_PSP: "psp", SONY_PSV: "vita",
+};
+const SQUASHED = new Set(["gba", "snes_us", "n64", "psp"]);
+const DISCS = new Set(["SONY_PSX", "SONY_PS2", "SONY_PS3", "NINTENDO_GCN", "NINTENDO_WII", "NINTENDO_WIIU", "SEGA_DC", "SEGA_SAT", "SEGA_CD", "SEGA_32X_CD", "SNK_NGCD", "NEC_PCECD"]);
+
+const DEGREES = Math.PI / 180;
+const CAMERA: Vector = [0, 0.262207, -15.841];
+const TAN_HALF_FOV = Math.tan(10 * DEGREES);
+const SELECTED_POSITION: Vector = [0, 0.45, 0];
+const SELECTED_ROTATION: Vector = [-70, 0, 20];
+const SELECTED_SCALE = 1.4;
+const SPACING = 4;
+const BOX = 80;
+const SIZE = 0.7 * Math.hypot(SELECTED_POSITION[1] - CAMERA[1], CAMERA[2]) / SELECTED_SCALE;
+
+export type CartModel = { src: string; label: string };
+export type CartLabel = { src?: string; fit?: string };
+export type CartPose = { x: number; y: number; depth: number; orbit: string; orientation: string };
+type Ease = (t: number) => number;
+type Segment<T> = [start: number, duration: number, target: T, ease: Ease];
+type Insert = { position: Segment<Vector>[]; rotation: Segment<Vector>[]; scale: Segment<number>[]; spin: Segment<number>[] };
+
+const linear: Ease = t => t;
+const backOut: Ease = t => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2;
+const backInOut: Ease = t => {
+  const s = 1.70158 * 1.525;
+  return t < 0.5 ? (2 * t) ** 2 * ((s + 1) * 2 * t - s) / 2 : ((2 * t - 2) ** 2 * ((s + 1) * (2 * t - 2) + s) + 2) / 2;
+};
+const expoIn: Ease = t => t === 0 ? 0 : 2 ** (10 * t - 10);
+const elasticOut: Ease = t => t === 0 || t === 1 ? t : 2 ** (-10 * t) * Math.sin((t - 0.075) * 2 * Math.PI / 0.3) + 1;
+const sineInOut: Ease = t => (1 - Math.cos(Math.PI * t)) / 2;
+
+/**
+ * Socket's carousel, seen through one camera: each slot's position, rotation and scale from
+ * Socket's layout, projected to a screen position and re-expressed as a per-cart orbit, because
+ * every cart draws in its own `<model-viewer>`. Socket's selectables carry a -90° pitch that the
+ * exported models already include, so their rotations are composed with its inverse.
+ */
+export class CartStage {
+  static readonly box = BOX;
+
+  static model(platform: string): CartModel {
+    if (DISCS.has(platform)) return { src: `${import.meta.env.BASE_URL}models/disc.glb`, label: "disc_label" };
+    return { src: `${import.meta.env.BASE_URL}models/${MODELS[platform] ?? "genesis"}.glb`, label: "label" };
+  }
+
+  /** The game's scraped disc or cart label, else its box art, once the scraped media is known. */
+  static label(library: LibraryState, game: Accessor<{ path: string; artwork?: string } | undefined>): Accessor<CartLabel> {
+    const [showcase] = createResource(() => game()?.path, path => library.showcase(path).catch((): LibraryShowcase => ({})));
+    return () => {
+      if (showcase.loading || !game()) return {};
+      const scanned = showcase()?.label;
+      return { src: scanned ?? game()!.artwork, fit: scanned ? "disc" : undefined };
+    };
+  }
+
+  /** Seconds since mount, advanced every animation frame, for Socket's idle wobble. */
+  static clock(): Accessor<number> {
+    const [time, setTime] = createSignal(0);
+    const start = performance.now();
+    let frame = requestAnimationFrame(function tick(now) {
+      setTime((now - start) / 1000);
+      frame = requestAnimationFrame(tick);
+    });
+    onCleanup(() => cancelAnimationFrame(frame));
+    return time;
+  }
+
+  static readonly ease = sineInOut;
+
+  /** The pose of the cart `offset` slots from the selection; negative offsets sit to the left. */
+  static pose(offset: number, time: number): CartPose {
+    const socket = -offset;
+    const weight = Math.max(0, 1 - Math.abs(offset));
+    const side: Vector = [socket * SPACING, 0, Math.abs(socket) * SPACING * 0.5 + 0.3];
+    const position = CartStage.mix(side, SELECTED_POSITION, weight);
+    const rotation = CartStage.mix([-90, socket * -10, 0], CartStage.wobble(time), weight);
+    return CartStage.place(position, rotation, 1 + (SELECTED_SCALE - 1) * weight);
+  }
+
+  /** Seconds Socket's insert animation takes for a platform's model. */
+  static insertDuration(platform: string): number {
+    return Math.max(...Object.values(CartStage.insert(platform)).flat().map(([start, duration]) => start + duration));
+  }
+
+  /**
+   * The selected cart `elapsed` seconds into Socket's insert: a hop while it turns square to the
+   * camera (carts spin a full turn, discs spin twice in their own plane), then a drop out of frame.
+   */
+  static inserting(platform: string, wobbled: number, elapsed: number): CartPose {
+    const track = CartStage.insert(platform);
+    const play = <T extends number | Vector>(from: T, segments: Segment<T>[]) => segments.reduce((value, [start, duration, target, ease]) => {
+      if (elapsed <= start) return value;
+      const weight = ease(Math.min(1, (elapsed - start) / duration));
+      return (typeof value === "number" ? value + ((target as number) - value) * weight : CartStage.mix(value as Vector, target as Vector, weight)) as T;
+    }, from);
+    return CartStage.place(play(SELECTED_POSITION, track.position), play(CartStage.wobble(wobbled), track.rotation),
+      play(SELECTED_SCALE, track.scale), play(0, track.spin));
+  }
+
+  private static insert(platform: string): Insert {
+    const [x, y, z] = SELECTED_POSITION;
+    const hop: Segment<Vector> = [0, 0.15, [x, y + 0.5, z - 0.2], backOut];
+    if (DISCS.has(platform)) return {
+      position: [hop, [0.3, 0.3, [x, -2.5, z], expoIn], [0.8, 0.8, [x, -3.5, z], linear]],
+      rotation: [[0, 0.2, [-90, 0, 0], linear]],
+      scale: [[0.3, 0.05, 1.2, linear], [0.6, 0.2, SELECTED_SCALE, elasticOut]],
+      spin: [[0, 0.3, 720, linear]],
+    };
+    const model = MODELS[platform] ?? "genesis";
+    const rotation: Segment<Vector>[] = [[0, 0.2, [-90, model === "psp" ? 0 : 359.999, 0], linear]];
+    if (SQUASHED.has(model)) return {
+      position: [hop, [0.2, 0.3, [x, -3.5, z], expoIn]], rotation,
+      scale: [[0.2, 0.05, 1.2, linear], [0.5, 0.2, SELECTED_SCALE, elasticOut]], spin: [],
+    };
+    return {
+      position: [hop, [0.2, 0.2, [x, -3.8, z], expoIn], [0.4, 0.12, [x, -3.4, z], backOut], [0.65, 0.2, [x, -3.8, z], backInOut]],
+      rotation, scale: [], spin: [],
+    };
+  }
+
+  private static wobble(time: number): Vector {
+    const wobble: Vector = [Math.sin(time * 1.5) * 3, Math.cos(time * 1.2) * 1.5, Math.sin(time * 1.8) * 2.4];
+    return SELECTED_ROTATION.map((angle, axis) => angle + wobble[axis]) as Vector;
+  }
+
+  private static place(position: Vector, rotation: Vector, scale: number, spin = 0): CartPose {
+    const toCart = position.map((value, axis) => value - CAMERA[axis]) as Vector;
+    const distance = Math.hypot(...toCart);
+    const theta = Math.atan2(-toCart[0], -toCart[2]) / DEGREES;
+    const phi = Math.acos(-toCart[1] / distance) / DEGREES;
+    const diameter = 100 * SIZE * scale / distance;
+    return {
+      x: -50 * toCart[0] / (toCart[2] * TAN_HALF_FOV),
+      y: -50 * toCart[1] / (toCart[2] * TAN_HALF_FOV),
+      depth: distance,
+      orbit: `${theta.toFixed(2)}deg ${phi.toFixed(2)}deg ${(100 * BOX / diameter).toFixed(1)}%`,
+      orientation: CartStage.orientation(rotation, spin),
+    };
+  }
+
+  private static mix(from: Vector, to: Vector, weight: number): Vector {
+    return from.map((value, axis) => value + (to[axis] - value) * weight) as Vector;
+  }
+
+  /** Godot's YXZ Euler rotation, then a spin about the model's own Y, composed with +90° pitch, as model-viewer's roll, pitch and yaw. */
+  private static orientation([x, y, z]: Vector, spin: number): string {
+    const axis = (angle: number, build: (cos: number, sin: number) => Matrix) => build(Math.cos(angle * DEGREES), Math.sin(angle * DEGREES));
+    const pitch = (angle: number) => axis(angle, (c, s) => [[1, 0, 0], [0, c, -s], [0, s, c]]);
+    const yaw = axis(y, (c, s) => [[c, 0, s], [0, 1, 0], [-s, 0, c]]);
+    const roll = axis(z, (c, s) => [[c, -s, 0], [s, c, 0], [0, 0, 1]]);
+    const multiply = (a: Matrix, b: Matrix) => a.map(row => [0, 1, 2].map(column => row[0] * b[0][column] + row[1] * b[1][column] + row[2] * b[2][column])) as Matrix;
+    const turn = axis(spin, (c, s) => [[c, 0, s], [0, 1, 0], [-s, 0, c]]);
+    const m = multiply(multiply(multiply(multiply(yaw, pitch(x)), roll), turn), pitch(90));
+    const b = Math.asin(Math.max(-1, Math.min(1, -m[1][2])));
+    const a = Math.atan2(m[0][2], m[2][2]);
+    const c = Math.atan2(m[1][0], m[1][1]);
+    return `${(c / DEGREES).toFixed(2)}deg ${(b / DEGREES).toFixed(2)}deg ${(a / DEGREES).toFixed(2)}deg`;
+  }
+}
