@@ -1,25 +1,25 @@
 use super::*;
 
-#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
+#[derive(FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 pub(super) struct RawSuperblock {
-    magic: [u8; 28],
-    version: [u8; 12],
-    page_len: U16,
-    pages_per_cluster: U16,
-    pages_per_block: U16,
-    unused: U16,
-    clusters_per_card: U32,
-    alloc_offset: U32,
-    alloc_end: U32,
-    rootdir_cluster: U32,
-    backup_block1: U32,
-    backup_block2: U32,
-    padding: U64,
-    ifc_list: [U32; IFC_ENTRIES],
-    bad_block_list: [U32; 32],
-    card_type: u8,
-    card_flags: u8,
+    pub(super) magic: [u8; 28],
+    pub(super) version: [u8; 12],
+    pub(super) page_len: U16,
+    pub(super) pages_per_cluster: U16,
+    pub(super) pages_per_block: U16,
+    pub(super) unused: U16,
+    pub(super) clusters_per_card: U32,
+    pub(super) alloc_offset: U32,
+    pub(super) alloc_end: U32,
+    pub(super) rootdir_cluster: U32,
+    pub(super) backup_block1: U32,
+    pub(super) backup_block2: U32,
+    pub(super) padding: U64,
+    pub(super) ifc_list: [U32; IFC_ENTRIES],
+    pub(super) bad_block_list: [U32; 32],
+    pub(super) card_type: u8,
+    pub(super) card_flags: u8,
     trailing: [u8; 2],
 }
 
