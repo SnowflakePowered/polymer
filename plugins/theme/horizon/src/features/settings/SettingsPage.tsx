@@ -25,6 +25,9 @@ export function SettingsPage() {
               <SettingRow description="Use the Basic Black theme with dark grey surfaces.">
                 <Toggle label="Dark mode" checked={shell.model.colorMode === "dark"} onCheckedChange={checked => shell.setModel("colorMode", checked ? "dark" : "light")} />
               </SettingRow>
+              <SettingRow description="Show the moire pattern beside the game screen. When off, the sides are plain black.">
+                <Toggle label="Moire background" checked={shell.model.moireBackground} onCheckedChange={checked => shell.setModel("moireBackground", checked)} />
+              </SettingRow>
               <ActionRow description="Reload Polymer in another theme." onClick={() => void window.Polymer.plugin.pickTheme().catch(error => console.warn("horizon: switch theme", error))}>Switch Polymer theme</ActionRow>
             </Section>
           </Match>

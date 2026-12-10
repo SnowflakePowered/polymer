@@ -1,8 +1,10 @@
 import { createEffect, onCleanup, onMount } from "solid-js";
 import type { HTMLTrackedSurfaceElement } from "@polymer-fe/frontend";
+import { useShell } from "../../app/shell-context";
 import "./ClassicSurfaceBackdrop.css";
 
 export function ClassicSurfaceBackdrop(props: { surface?: () => HTMLElement | undefined; revision?: number }) {
+  const shell = useShell();
   let backdrop!: HTMLDivElement;
   let frame = 0;
   const setSideInset = (sideInset: number) => {
@@ -33,5 +35,5 @@ export function ClassicSurfaceBackdrop(props: { surface?: () => HTMLElement | un
     schedule();
     onCleanup(() => { observer.disconnect(); if (frame) cancelAnimationFrame(frame); });
   });
-  return <div ref={backdrop} class="horizon-classic-backdrop" aria-hidden="true"><span class="horizon-moire-left" /><span /><span class="horizon-moire-right" /></div>;
+  return <div ref={backdrop} class="horizon-classic-backdrop" data-moire={shell.model.moireBackground ? undefined : "off"} aria-hidden="true"><span class="horizon-moire-left" /><span /><span class="horizon-moire-right" /></div>;
 }
