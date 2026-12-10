@@ -466,9 +466,14 @@ async fn op_plugin_invoke(
     #[string] plugin: String,
     #[serde] path: Vec<String>,
     #[serde] arguments: Vec<serde_json::Value>,
-) -> serde_json::Value {
+) -> Result<serde_json::Value, JsErrorBox> {
     let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
-    host.invoke_plugin(plugin, path, arguments).await
+    let runtime = tokio::runtime::Handle::current();
+    tokio::task::spawn_blocking(move || {
+        runtime.block_on(host.invoke_plugin(plugin, path, arguments))
+    })
+    .await
+    .map_err(JsErrorBox::from_err)
 }
 
 #[op2(fast)]
