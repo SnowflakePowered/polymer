@@ -110,43 +110,12 @@ pub(crate) struct BaseUi {
 impl BaseUi {
     pub(crate) fn run(runtime: &tokio::runtime::Runtime) -> Result<(), Box<dyn Error>> {
         let directories = polymer_library::Directories::discover()?;
+        let registry = crate::cli::ShellArguments::discover_plugins(&directories)?;
         let storage =
             runtime.block_on(polymer_deno::webstorage::LocalStorage::open(&directories))?;
         let current = runtime
             .block_on(storage.get_item(crate::theme::STORAGE_KEY))?
             .unwrap_or_default();
-        let Some(theme) = Self::show(runtime, &directories, current)? else {
-            return Ok(());
-        };
-        runtime.block_on(storage.set_item(crate::theme::STORAGE_KEY, &theme))?;
-        std::process::Command::new(std::env::current_exe()?)
-            .args(
-                std::env::args_os()
-                    .skip(1)
-                    .filter(|argument| argument != "--pick-theme"),
-            )
-            .spawn()?;
-        Ok(())
-    }
-
-    pub(crate) fn report(
-        runtime: &tokio::runtime::Runtime,
-        current: String,
-    ) -> Result<(), Box<dyn Error>> {
-        let directories = polymer_library::Directories::discover()?;
-        if let Some(theme) = Self::show(runtime, &directories, current)? {
-            println!("{theme}");
-        }
-        Ok(())
-    }
-
-    #[cfg_attr(not(windows), allow(unused_variables))]
-    fn show(
-        runtime: &tokio::runtime::Runtime,
-        directories: &polymer_library::Directories,
-        current: String,
-    ) -> Result<Option<String>, Box<dyn Error>> {
-        let registry = crate::cli::ShellArguments::discover_plugins(directories)?;
         let chosen = Rc::new(RefCell::new(None));
         let app_chosen = chosen.clone();
         #[cfg(windows)]
@@ -170,7 +139,18 @@ impl BaseUi {
             }),
         )
         .map_err(|error| error.to_string())?;
-        Ok(chosen.take())
+        let Some(theme) = chosen.take() else {
+            return Ok(());
+        };
+        runtime.block_on(storage.set_item(crate::theme::STORAGE_KEY, &theme))?;
+        std::process::Command::new(std::env::current_exe()?)
+            .args(
+                std::env::args_os()
+                    .skip(1)
+                    .filter(|argument| argument != "--pick-theme"),
+            )
+            .spawn()?;
+        Ok(())
     }
 
     fn busy(&self) -> bool {

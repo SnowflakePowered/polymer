@@ -9,6 +9,8 @@ use std::sync::{
 
 const ACTIVATE: u32 = 1 << 0;
 const BACK: u32 = 1 << 1;
+const UP: u32 = 1 << 11;
+const DOWN: u32 = 1 << 12;
 const LEFT: u32 = 1 << 13;
 const RIGHT: u32 = 1 << 14;
 const UNSEEN: u32 = u32::MAX;
@@ -34,6 +36,10 @@ impl InputListener for PromptControllers {
             PromptAction::Activate
         } else if pressed & BACK != 0 {
             PromptAction::Cancel
+        } else if pressed & UP != 0 {
+            PromptAction::Previous
+        } else if pressed & DOWN != 0 {
+            PromptAction::Next
         } else if pressed & (LEFT | RIGHT) != 0 {
             PromptAction::Toggle
         } else {
@@ -50,17 +56,22 @@ impl ShellCoordinator {
             credential,
             reply,
         } = request;
-        let prompt = OverlayPrompt {
+        self.show_prompt(OverlayPrompt {
             title: "Allow account access?".to_owned(),
             message: format!("{plugin} wants to use your {credential} account."),
+            choices: Vec::new(),
+            selected: 0,
             confirm: "Allow".to_owned(),
             cancel: "Deny".to_owned(),
             reply: Box::new(move |allowed| {
-                let _ = reply.send(allowed);
+                let _ = reply.send(allowed.is_some());
             }),
-        };
+        });
+    }
+
+    pub(super) fn show_prompt(&mut self, prompt: OverlayPrompt) {
         if let Err(error) = self.compositor.borrow_mut().show_prompt(prompt) {
-            tracing::error!(%error, "polymer: showing the account access prompt failed");
+            tracing::error!(%error, "polymer: showing a prompt failed");
             return;
         }
         if self.prompt_input.is_none() {

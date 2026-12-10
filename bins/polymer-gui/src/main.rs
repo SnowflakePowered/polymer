@@ -41,9 +41,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if baseui::Setup::required() {
         return baseui::Setup::run(&runtime);
     }
-    if let Some(current) = cli::ShellArguments::theme_choice_requested() {
-        return baseui::BaseUi::report(&runtime, current);
-    }
     if cli::ShellArguments::pick_theme_requested() {
         return baseui::BaseUi::run(&runtime);
     }
