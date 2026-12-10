@@ -6,7 +6,8 @@ use polymer_renderer::renderer::{CompositingPlan, RenderWindow, SurfacePlacement
 use std::error::Error;
 
 use polymer_renderer::renderer::SwapchainMode;
-use polymer_renderer::{ReceivedSurface, surface_sort_key};
+use polymer_renderer::{ReceivedSurface, Renderer, surface_sort_key};
+use polymer_runtime::SurfaceOffer;
 
 use super::VulkanReceiver;
 use super::surface::{ImportedVulkanSurface, SurfaceCache};

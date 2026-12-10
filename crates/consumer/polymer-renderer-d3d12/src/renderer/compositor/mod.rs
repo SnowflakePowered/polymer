@@ -12,7 +12,10 @@ use std::{
 use polymer_consumer_d3d12::{D3d12ConsumerDevice, FenceWaiter};
 use polymer_ipc::StreamReady;
 use polymer_protocol::{AdapterLuid, FrameReady, RELEASE_ALL_SYNC_VALUE};
-use polymer_renderer::renderer::{CompositingPlan, ReceivedSurface, RenderWindow, SwapchainMode};
+use polymer_renderer::renderer::{
+    CompositingPlan, ReceivedSurface, RenderWindow, Renderer, SwapchainMode,
+};
+use polymer_runtime::SurfaceOffer;
 use raw_window_handle::RawWindowHandle;
 use windows::{
     Win32::{
@@ -27,7 +30,6 @@ use windows::{
     core::{Interface, PCSTR},
 };
 
-use super::D3d12Receiver;
 use super::surface::{ImportedSurface, SURFACE_DESCRIPTORS, SurfaceIdentity};
 use polymer_consumer_d3d12::ImportedD3d12Stream;
 
@@ -92,7 +94,7 @@ struct DisplayLatency {
 }
 
 pub struct D3d12Compositor {
-    receiver: D3d12Receiver,
+    consumer: D3d12ConsumerDevice,
     mode: SwapchainMode,
     swapchain: IDXGISwapChain3,
     swapchain_flags: DXGI_SWAP_CHAIN_FLAG,
@@ -183,11 +185,11 @@ enum SwapchainTarget {
 
 impl D3d12Compositor {
     pub fn adapter_luid(&self) -> AdapterLuid {
-        self.receiver.adapter_luid()
+        self.consumer.adapter_luid()
     }
 
     pub fn d3d12_device(&self) -> &ID3D12Device {
-        self.receiver.device()
+        self.consumer.device()
     }
 
     pub const fn target_format(&self) -> DXGI_FORMAT {

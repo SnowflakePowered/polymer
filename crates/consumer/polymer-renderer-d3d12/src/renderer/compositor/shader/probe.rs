@@ -81,8 +81,8 @@ impl D3d12Compositor {
         };
         self.wait_idle()?;
         let (device, queue) = (
-            self.receiver.device().clone(),
-            self.receiver.queue().clone(),
+            self.consumer.device().clone(),
+            self.consumer.queue().clone(),
         );
         let bounds =
             unsafe { Probe::new(&device, &queue, &mut stage.chain, canvas, output)?.bounds()? };

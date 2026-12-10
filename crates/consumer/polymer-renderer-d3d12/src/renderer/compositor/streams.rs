@@ -13,7 +13,7 @@ impl D3d12Compositor {
             target_window: stream.source_window,
             flip_y: stream.bottom_up,
         };
-        let imported = self.receiver.import_stream(stream, shared)?;
+        let imported = self.consumer.import(stream, shared)?;
         self.attach_stream(connection, imported, identity, quarter_turns)
     }
 
@@ -49,7 +49,7 @@ impl D3d12Compositor {
             return Err("D3D12 surface descriptor heap is full".into());
         }
         self.surfaces.push(ImportedSurface::new(
-            self.receiver.device(),
+            self.consumer.device(),
             imported,
             identity,
             connection,
@@ -61,7 +61,47 @@ impl D3d12Compositor {
         Ok(())
     }
 
-    pub(crate) fn set_latest(&mut self, connection: u64, frame: FrameReady) {
+    pub(super) fn release_imported_streams(&mut self) -> windows::core::Result<()> {
+        for surface in &self.surfaces {
+            surface
+                .imported
+                .signal_release(self.consumer.queue(), RELEASE_ALL_SYNC_VALUE)?;
+        }
+        self.wait_idle()?;
+        self.surfaces.clear();
+        Ok(())
+    }
+
+    pub(super) fn refresh_surface_descriptors(&mut self) -> windows::core::Result<()> {
+        // Sorting or removing a surface moves descriptor ranges. Retire every
+        // draw using the old ranges before writing any descriptors.
+        self.wait_idle()?;
+        for (index, surface) in self.surfaces.iter_mut().enumerate() {
+            surface.descriptor = FIRST_CONTENT_DESCRIPTOR + index as u32 * SURFACE_DESCRIPTORS;
+            surface.write_descriptors(self.consumer.device(), &self.srv_heap, self.srv_stride);
+        }
+        Ok(())
+    }
+}
+
+impl Renderer for D3d12Compositor {
+    fn import_surface_offer(
+        &mut self,
+        offer: &SurfaceOffer,
+        quarter_turns: u8,
+    ) -> Result<(), Box<dyn Error>> {
+        let shared = offer
+            .win32_resources()
+            .ok_or("stream resources were revoked")?;
+        self.import_stream(
+            offer.connection_id(),
+            offer.stream(),
+            &shared,
+            quarter_turns,
+        )
+    }
+
+    fn set_latest(&mut self, connection: u64, frame: FrameReady) {
         let Some(surface) = self
             .surfaces
             .iter_mut()
@@ -75,7 +115,7 @@ impl D3d12Compositor {
         surface.frames.offer(frame);
     }
 
-    pub fn received_surfaces(&self) -> Vec<ReceivedSurface> {
+    fn received_surfaces(&self) -> Vec<ReceivedSurface> {
         self.surfaces
             .iter()
             .filter_map(|surface| {
@@ -98,13 +138,13 @@ impl D3d12Compositor {
             .collect()
     }
 
-    pub(crate) fn has_pending_frame(&self) -> bool {
+    fn has_pending_frame(&self) -> bool {
         self.surfaces
             .iter()
             .any(|surface| surface.frames.has_pending())
     }
 
-    pub(crate) fn disconnect_stream(&mut self, connection: u64) -> Result<(), Box<dyn Error>> {
+    fn disconnect_stream(&mut self, connection: u64) -> Result<(), Box<dyn Error>> {
         if let Some(index) = self
             .surfaces
             .iter()
@@ -113,32 +153,22 @@ impl D3d12Compositor {
             let surface = self.surfaces.remove(index);
             surface
                 .imported
-                .signal_release(self.receiver.queue(), RELEASE_ALL_SYNC_VALUE)?;
+                .signal_release(self.consumer.queue(), RELEASE_ALL_SYNC_VALUE)?;
             self.wait_idle()?;
             self.refresh_surface_descriptors()?;
         }
         Ok(())
     }
 
-    pub(super) fn release_imported_streams(&mut self) -> windows::core::Result<()> {
-        for surface in &self.surfaces {
-            surface
-                .imported
-                .signal_release(self.receiver.queue(), RELEASE_ALL_SYNC_VALUE)?;
-        }
-        self.wait_idle()?;
-        self.surfaces.clear();
-        Ok(())
+    fn recreate_swapchain(&mut self, window: &impl RenderWindow) -> Result<bool, Box<dyn Error>> {
+        self.resize(window)
     }
 
-    pub(super) fn refresh_surface_descriptors(&mut self) -> windows::core::Result<()> {
-        // Sorting or removing a surface moves descriptor ranges. Retire every
-        // draw using the old ranges before writing any descriptors.
-        self.wait_idle()?;
-        for (index, surface) in self.surfaces.iter_mut().enumerate() {
-            surface.descriptor = FIRST_CONTENT_DESCRIPTOR + index as u32 * SURFACE_DESCRIPTORS;
-            surface.write_descriptors(self.receiver.device(), &self.srv_heap, self.srv_stride);
-        }
-        Ok(())
+    fn begin_frame(&mut self) {
+        D3d12Compositor::begin_frame(self);
+    }
+
+    fn present(&mut self, plan: &CompositingPlan) -> Result<bool, Box<dyn Error>> {
+        self.present_with(plan, |_| Ok(()))
     }
 }
