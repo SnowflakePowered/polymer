@@ -13,6 +13,27 @@ impl<'a> SonyProductCode<'a> {
             && code[7..].iter().all(u8::is_ascii_digit))
         .then_some(Self(code))
     }
+
+    pub(crate) fn depot_id_from_serial(serial: &str) -> SaveDepotId {
+        let serial = serial.trim().to_ascii_uppercase();
+        let key = match serial.get(..4) {
+            Some("SLPS" | "SCPS" | "SIPS") => b"BI",
+            Some("SLUS" | "SCUS") => b"BA",
+            Some("SLES" | "SCES") => b"BE",
+            _ => panic!("unsupported PlayStation product serial `{serial}`"),
+        };
+        let mut code = [0; 12];
+        assert_eq!(
+            serial.len(),
+            code.len() - key.len(),
+            "PlayStation product serial `{serial}` does not fit a memory-card product code"
+        );
+        code[..key.len()].copy_from_slice(key);
+        code[key.len()..].copy_from_slice(serial.as_bytes());
+        SonyProductCode::new(&code)
+            .expect("a package serial forms a product code")
+            .into()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

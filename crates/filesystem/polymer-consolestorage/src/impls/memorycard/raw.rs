@@ -1,15 +1,13 @@
 use std::fmt;
-use std::sync::Arc;
 
-use crate::storage::memory::MemoryFile;
+use crate::storage::MountableOverlay;
 use crate::{
-    BoxFuture, Error, InstallResult, MemoryCard, Metadata, MountableStorage, ReadDir, Reconcile,
-    Storage, StorageFile,
+    BoxFuture, Error, InstallResult, MemoryCard, MemoryStorage, MountableStorage, Reconcile,
 };
 
 pub(crate) struct MemoryCardStorage<T: MemoryCard + 'static> {
     _backing: T,
-    file: MemoryFile,
+    storage: MemoryStorage,
     reconcile: Reconcile,
 }
 
@@ -22,7 +20,7 @@ impl<T: MemoryCard + 'static> MemoryCardStorage<T> {
         let reconcile = card.reconcile(primary)?;
         Ok(Self {
             _backing: card,
-            file: MemoryFile::new(bytes),
+            storage: MemoryStorage::file(bytes, true),
             reconcile,
         })
     }
@@ -30,8 +28,7 @@ impl<T: MemoryCard + 'static> MemoryCardStorage<T> {
 
 impl<T: MemoryCard + 'static> crate::ReconciliableStorage for MemoryCardStorage<T> {
     fn reconcile(&self) -> Result<(), Error> {
-        let bytes = self.file.bytes();
-        (self.reconcile)(&bytes)
+        (self.reconcile)(&self.storage.read("")?)
     }
 
     fn filter(_path: &str) -> bool {
@@ -47,51 +44,15 @@ impl<T: MemoryCard + 'static> fmt::Debug for MemoryCardStorage<T> {
     }
 }
 
-impl<T: MemoryCard + 'static> Storage for MemoryCardStorage<T> {
-    fn exists(&self, path: &str) -> bool {
-        path.is_empty()
-    }
-
-    fn metadata(&self, path: &str) -> Result<Metadata, Error> {
-        if !path.is_empty() {
-            return Err(Error::not_found(path));
-        }
-        Ok(self.file.metadata())
-    }
-
-    fn read_dir(&self, _path: &str, _recursive: bool) -> Result<ReadDir<'_>, Error> {
-        Err(Error::Unsupported(
-            "a raw memory-card view is a file".to_owned(),
-        ))
+impl<T: MemoryCard + 'static> MountableOverlay for MemoryCardStorage<T> {
+    fn inner(&self) -> &dyn MountableStorage {
+        &self.storage
     }
 
     fn create_dir_all(&self, _path: &str) -> Result<(), Error> {
         Err(Error::Unsupported(
             "a raw memory-card view is a file".to_owned(),
         ))
-    }
-
-    fn create(&self, path: &str) -> Result<Arc<dyn StorageFile>, Error> {
-        if !path.is_empty() {
-            return Err(Error::not_found(path));
-        }
-        let handle = self.file.handle(true);
-        handle.set_len(0)?;
-        Ok(handle)
-    }
-
-    fn open(&self, path: &str, write: bool) -> Result<Arc<dyn StorageFile>, Error> {
-        if !path.is_empty() {
-            return Err(Error::not_found(path));
-        }
-        Ok(self.file.handle(write))
-    }
-
-    fn remove(&self, path: &str) -> Result<(), Error> {
-        if !path.is_empty() {
-            return Err(Error::not_found(path));
-        }
-        self.file.handle(true).set_len(0)
     }
 
     fn install_file<'a>(
@@ -105,26 +66,10 @@ impl<T: MemoryCard + 'static> Storage for MemoryCardStorage<T> {
             ))
         })
     }
-}
 
-impl<T: MemoryCard + 'static> MountableStorage for MemoryCardStorage<T> {
     fn rename(&self, _from: &str, _to: &str) -> Result<(), Error> {
         Err(Error::Unsupported(
             "a raw memory-card view has one fixed entry".to_owned(),
         ))
-    }
-
-    fn truncate(&self, path: &str, len: u64) -> Result<(), Error> {
-        if !path.is_empty() {
-            return Err(Error::not_found(path));
-        }
-        self.file.handle(true).set_len(len)
-    }
-
-    fn sync(&self, path: &str) -> Result<(), Error> {
-        if !path.is_empty() {
-            return Err(Error::not_found(path));
-        }
-        Ok(())
     }
 }

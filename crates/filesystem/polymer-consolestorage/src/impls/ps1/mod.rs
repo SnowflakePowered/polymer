@@ -2,37 +2,36 @@ mod raw;
 
 use std::borrow::Cow;
 use std::collections::HashSet;
-use std::fmt;
-use std::io::{Cursor, Read};
+use std::io::Cursor;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use futures::StreamExt;
 use jiff::Timestamp;
-use uuid::Uuid;
 
 pub(crate) use self::raw::Save as IconSaveContainer;
 use self::raw::{BLOCK_SIZE, NATIVE_ID_SIZE};
 use crate::impls::{
     SonyProductCode,
-    memorycard::{RawMemoryCardImage, WriteBack, WriteBackEntry},
+    memorycard::{
+        CanonicalMemoryCard, MemoryCardCodec, RawMemoryCardImage, SAVE_ROOT, WriteBack,
+        WriteBackEntry,
+    },
 };
 use crate::savegame::{
-    Package, SaveBlob, SaveBlobStream, SaveDepot, SaveDepotId, SaveDescriptor, SaveDescriptors,
-    SaveGameSink, SaveWatcher, icons::IconSave,
+    Package, SaveBlob, SaveBlobStream, SaveDepotId, SaveDescriptor, icons::IconSave,
+    icons::SaveIcon,
 };
 use crate::savegroups::{PS1_SAVE_GROUPS, TARGET_CAPACITY_PERCENT};
-use crate::storage::VolumeOverlay;
 use crate::{
-    BoxFuture, EntryKind, Error, MemoryCard, MemoryCardView, SaveRepo, Storage, VolumeStorage,
+    BoxFuture, EntryKind, Error, MemoryCard, MemoryCardView, Reconcile, Storage, VolumeStorage,
 };
 
 const SAVE_HEADER_SIZE: usize = 12;
-const SAVE_ROOT: &str = "card";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct SaveDataHandle {
+pub(crate) struct SaveDataHandle {
     native_id: [u8; NATIVE_ID_SIZE],
 }
 
@@ -79,27 +78,6 @@ impl SaveDataHandle {
             .expect("a PlayStation save has a product-code native ID")
             .into()
     }
-
-    fn depot_id_from_serial(serial: &str) -> SaveDepotId {
-        let serial = serial.trim().to_ascii_uppercase();
-        let key = match serial.get(..4) {
-            Some("SLPS" | "SCPS" | "SIPS") => b"BI",
-            Some("SLUS" | "SCUS") => b"BA",
-            Some("SLES" | "SCES") => b"BE",
-            _ => panic!("unsupported PlayStation product serial `{serial}`"),
-        };
-        assert_eq!(
-            serial.len(),
-            SAVE_HEADER_SIZE - key.len(),
-            "PlayStation product serial `{serial}` does not fit a memory-card header"
-        );
-        let mut header = [0; SAVE_HEADER_SIZE];
-        header[..key.len()].copy_from_slice(key);
-        header[key.len()..].copy_from_slice(serial.as_bytes());
-        SonyProductCode::new(&header)
-            .expect("a package serial forms a product code")
-            .into()
-    }
 }
 
 impl From<raw::ParseError> for Error {
@@ -111,128 +89,17 @@ impl From<raw::ParseError> for Error {
     }
 }
 
-#[derive(Clone)]
-pub struct PlaystationMemoryCard {
-    storage: Arc<crate::VersionedStorage>,
-}
+pub struct Playstation;
 
-impl VolumeOverlay for PlaystationMemoryCard {
-    fn inner(&self) -> &dyn VolumeStorage {
-        self.storage.as_ref()
-    }
-}
-
-#[async_trait::async_trait]
-impl SaveRepo for PlaystationMemoryCard {
-    fn versioning(&self) -> &crate::SaveVersioning {
-        self.storage.versioning()
-    }
-
-    fn read_save_icon(
-        &self,
-        id: SaveDepotId,
-    ) -> Result<Option<crate::savegame::icons::SaveIcon>, Error> {
-        let Some(save) = self.saves_in_depot(id).into_iter().next() else {
-            return Ok(None);
-        };
-        let payload = self.read_payload(&save)?;
-        Ok(raw::Save::new(&save.native_id, &payload)?.read_icon())
-    }
-
-    fn blocks(&self, id: SaveDepotId) -> Result<Option<u64>, Error> {
-        let mut blocks = 0;
-        for save in self.saves_in_depot(id) {
-            blocks += self.read_payload(&save)?.len().max(1).div_ceil(BLOCK_SIZE) as u64;
-        }
-        Ok(Some(blocks))
-    }
-}
+pub type PlaystationMemoryCard = CanonicalMemoryCard<Playstation>;
 
 impl PlaystationMemoryCard {
-    pub const PLATFORM: &str = "SONY_PSX";
-
-    pub async fn new_empty(
-        storage: crate::VersionedStorage,
-        id: Uuid,
-        label: Option<String>,
-    ) -> Result<Self, Error> {
-        let storage = Arc::new(storage);
-        storage.create_dir_all(SAVE_ROOT)?;
-        storage.brand(id, Self::PLATFORM, label.as_deref()).await?;
-        Ok(Self { storage })
-    }
-
-    pub async fn open(storage: crate::VersionedStorage) -> Result<Self, Error> {
-        let storage = Arc::new(storage);
-        let identity = storage.volumeinfo().await?.ok_or(Error::UnclaimedNand)?;
-        if identity.platform != Self::PLATFORM {
-            return Err(Error::Unsupported(format!(
-                "`{:?}` is a {} volume",
-                storage, identity.platform
-            )));
-        }
-        storage.create_dir_all(SAVE_ROOT)?;
-        Ok(Self { storage })
-    }
-
     pub async fn metadata(&self) -> Result<crate::VolumeInfo, Error> {
         self.storage.volumeinfo().await?.ok_or(Error::UnclaimedNand)
     }
 
-    fn saves(&self) -> Vec<SaveDataHandle> {
-        let Ok(entries) = self.storage.read_dir(SAVE_ROOT, false) else {
-            return Vec::new();
-        };
-        let mut saves = entries
-            .filter(|entry| entry.metadata.kind == EntryKind::File)
-            .filter_map(|entry| SaveDataHandle::from_native_name(&entry.name))
-            .collect::<Vec<_>>();
-        saves.sort_by_key(|left| left.native_id);
-        saves
-    }
-
-    fn saves_in_depot(&self, id: SaveDepotId) -> Vec<SaveDataHandle> {
-        self.saves()
-            .into_iter()
-            .filter(|save| save.depot_id() == id)
-            .collect()
-    }
-
     fn read_payload(&self, save: &SaveDataHandle) -> Result<Vec<u8>, Error> {
-        let path = save.data_path();
-        let mut payload = Vec::new();
-        self.storage
-            .open_read(&path)?
-            .read_to_end(&mut payload)
-            .map_err(|source| Error::Io {
-                path: path.clone(),
-                source,
-            })?;
-        Ok(payload)
-    }
-
-    fn describe_save(&self, save: &SaveDataHandle) -> Result<SaveDescriptor, Error> {
-        let payload = self.read_payload(save)?;
-        let parsed = raw::Save::new(&save.native_id, &payload)?;
-        let header = parsed.describe()?;
-        let title = header.title.into_owned();
-        let title = if title.is_empty() {
-            save.native_name()
-        } else {
-            title
-        };
-        let timestamp = self
-            .storage
-            .metadata(&save.data_path())
-            .map(|metadata| metadata.mtime)
-            .unwrap_or_else(|_| Timestamp::now());
-        Ok(SaveDescriptor {
-            id: save.depot_id(),
-            title,
-            description: save.native_name(),
-            timestamp,
-            root_path: save.data_path(),
-        })
+        self.read_file(&save.data_path())
     }
 
     fn projection_order(
@@ -240,7 +107,7 @@ impl PlaystationMemoryCard {
         primary: &HashSet<u64>,
         grouped: &HashSet<u64>,
     ) -> Vec<SaveDataHandle> {
-        let mut saves = self.saves();
+        let mut saves = Playstation::saves(self);
         saves.sort_by_key(|save| {
             let id = save.depot_id().0;
             if primary.contains(&id) {
@@ -308,13 +175,107 @@ impl PlaystationMemoryCard {
             .collect::<Vec<_>>();
         write_back.pass(&entries)
     }
+}
 
-    fn snapshot(&self, saves: &[SaveDepotId]) -> Vec<(u64, Option<(u64, Timestamp)>)> {
+impl MemoryCardCodec for Playstation {
+    type Save = SaveDataHandle;
+
+    type Fingerprint = Vec<(u64, Option<(u64, Timestamp)>)>;
+
+    const PLATFORM: &'static str = "SONY_PSX";
+
+    const RAW_RECONCILE_NAME: &'static str = "ps1-memory-card";
+
+    const NAME: &'static str = "PlayStation";
+
+    const DEBUG_NAME: &'static str = "PlaystationMemoryCard";
+
+    const SETTLE: Duration = Duration::from_millis(50);
+
+    fn saves(card: &PlaystationMemoryCard) -> Vec<SaveDataHandle> {
+        let Ok(entries) = card.storage.read_dir(SAVE_ROOT, false) else {
+            return Vec::new();
+        };
+        let mut saves = entries
+            .filter(|entry| entry.metadata.kind == EntryKind::File)
+            .filter_map(|entry| SaveDataHandle::from_native_name(&entry.name))
+            .collect::<Vec<_>>();
+        saves.sort_by_key(|left| left.native_id);
+        saves
+    }
+
+    fn depot_id(save: &SaveDataHandle) -> SaveDepotId {
+        save.depot_id()
+    }
+
+    fn infer_save_depot(package: &Package) -> SaveDepotId {
+        let serial = package
+            .serial()
+            .expect("a PlayStation package must expose a product serial");
+        SonyProductCode::depot_id_from_serial(serial)
+    }
+
+    fn describe_save(
+        card: &PlaystationMemoryCard,
+        save: &SaveDataHandle,
+    ) -> Result<SaveDescriptor, Error> {
+        let payload = card.read_payload(save)?;
+        let parsed = raw::Save::new(&save.native_id, &payload)?;
+        let header = parsed.describe()?;
+        let title = header.title.into_owned();
+        let title = if title.is_empty() {
+            save.native_name()
+        } else {
+            title
+        };
+        let timestamp = card
+            .storage
+            .metadata(&save.data_path())
+            .map(|metadata| metadata.mtime)
+            .unwrap_or_else(|_| Timestamp::now());
+        Ok(SaveDescriptor {
+            id: save.depot_id(),
+            title,
+            description: save.native_name(),
+            timestamp,
+            root_path: save.data_path(),
+        })
+    }
+
+    fn read_icon(
+        card: &PlaystationMemoryCard,
+        save: &SaveDataHandle,
+    ) -> Result<Option<SaveIcon>, Error> {
+        let payload = card.read_payload(save)?;
+        Ok(raw::Save::new(&save.native_id, &payload)?.read_icon())
+    }
+
+    fn blocks(
+        card: &PlaystationMemoryCard,
+        saves: &[SaveDataHandle],
+    ) -> Result<Option<u64>, Error> {
+        let mut blocks = 0;
+        for save in saves {
+            blocks += card.read_payload(save)?.len().max(1).div_ceil(BLOCK_SIZE) as u64;
+        }
+        Ok(Some(blocks))
+    }
+
+    fn blobs(card: &PlaystationMemoryCard, save: SaveDataHandle) -> Result<Vec<SaveBlob>, Error> {
+        let bytes = card.read_payload(&save)?;
+        Ok(vec![SaveBlob {
+            target_path: PathBuf::from(save.data_path()),
+            blake3: *blake3::hash(&bytes).as_bytes(),
+            bytes,
+        }])
+    }
+
+    fn snapshot(card: &PlaystationMemoryCard, saves: &[SaveDepotId]) -> Self::Fingerprint {
         let selected = if saves.is_empty() {
-            self.saves()
+            Self::saves(card)
         } else {
             let ids = saves.iter().map(|id| id.0).collect::<HashSet<_>>();
-            self.saves()
+            Self::saves(card)
                 .into_iter()
                 .filter(|save| ids.contains(&save.depot_id().0))
                 .collect()
@@ -322,7 +283,7 @@ impl PlaystationMemoryCard {
         selected
             .into_iter()
             .map(|save| {
-                let metadata = self
+                let metadata = card
                     .storage
                     .metadata(&save.data_path())
                     .ok()
@@ -331,92 +292,9 @@ impl PlaystationMemoryCard {
             })
             .collect()
     }
-}
-
-impl fmt::Debug for PlaystationMemoryCard {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("PlaystationMemoryCard")
-            .field("storage", &self.storage)
-            .finish()
-    }
-}
-
-impl MemoryCard for PlaystationMemoryCard {
-    const RAW_RECONCILE_NAME: &'static str = "ps1-memory-card";
-
-    fn storage(&self) -> &dyn Storage {
-        self.storage.as_ref()
-    }
-
-    fn reconcile(&self, primary: &[SaveDepotId]) -> Result<crate::Reconcile, Error> {
-        let (_, projected) = self.project(primary)?;
-        let write_back = WriteBack::new(
-            self.storage.clone(),
-            projected
-                .iter()
-                .map(|save| (save.native_id, vec![save.data_path()])),
-        );
-        Ok(Arc::new(move |bytes| Self::reconcile(&write_back, bytes)))
-    }
-
-    fn view(&self, primary: &[SaveDepotId], format: &str) -> Result<MemoryCardView, Error> {
-        if format != "raw" {
-            return Err(Error::Unsupported(format!(
-                "PlayStation memory cards do not support the '{format}' format"
-            )));
-        }
-        self.raw_view(primary)
-    }
-
-    fn raw_image(&self, primary: &[SaveDepotId]) -> Result<Vec<u8>, Error> {
-        Ok(self.project(primary)?.0)
-    }
-}
-
-impl SaveGameSink for PlaystationMemoryCard {
-    fn infer_save_depot(&self, package: &Package) -> SaveDepotId {
-        let serial = package
-            .serial()
-            .expect("a PlayStation package must expose a product serial");
-        SaveDataHandle::depot_id_from_serial(serial)
-    }
-
-    fn enumerate_saves(&self) -> SaveDescriptors<'_> {
-        let mut seen = HashSet::new();
-        Box::new(
-            self.saves()
-                .into_iter()
-                .filter(|save| seen.insert(save.depot_id().0))
-                .filter_map(|save| self.describe_save(&save).ok())
-                .collect::<Vec<_>>()
-                .into_iter(),
-        )
-    }
-
-    fn export_save(&self, id: &SaveDepotId) -> Result<SaveDepot, Error> {
-        let saves = self.saves_in_depot(*id);
-        let save = saves
-            .first()
-            .ok_or_else(|| Error::InvalidPath(format!("unknown save depot {:016x}", id.0)))?;
-        let save_descriptor = self.describe_save(save)?;
-        let mut blobs = Vec::with_capacity(saves.len());
-        for save in saves {
-            let bytes = self.read_payload(&save)?;
-            blobs.push(SaveBlob {
-                target_path: PathBuf::from(save.data_path()),
-                blake3: *blake3::hash(&bytes).as_bytes(),
-                bytes,
-            });
-        }
-        Ok(SaveDepot {
-            save_descriptor,
-            blobs,
-        })
-    }
 
     fn install_save<'a>(
-        &'a self,
+        card: &'a PlaystationMemoryCard,
         blobs: SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
         Box::pin(async move {
@@ -432,7 +310,7 @@ impl SaveGameSink for PlaystationMemoryCard {
                         "a PlayStation save install may contain only one depot".to_owned(),
                     ));
                 }
-                let written = self
+                let written = card
                     .storage
                     .install_file(Box::new(Cursor::new(blob.bytes)), &save.data_path())
                     .await?;
@@ -443,21 +321,40 @@ impl SaveGameSink for PlaystationMemoryCard {
                 representative.get_or_insert(save);
             }
             let save = representative.ok_or(Error::InstallIncomplete)?;
-            self.describe_save(&save)
+            Self::describe_save(card, &save)
         })
     }
 
-    fn watch_saves(&self, saves: &[SaveDepotId]) -> Result<SaveWatcher, Error> {
-        let activity = self.storage.watch()?.ok_or_else(|| {
-            Error::Unsupported("PlayStation storage cannot watch saves".to_owned())
-        })?;
-        let card = self.clone();
-        let selected = saves.to_vec();
-        Ok(SaveWatcher::with_fingerprint(
-            selected.clone(),
-            activity,
-            Duration::from_millis(50),
-            move || card.snapshot(&selected),
-        ))
+    fn reconcile(
+        card: &PlaystationMemoryCard,
+        primary: &[SaveDepotId],
+    ) -> Result<Reconcile, Error> {
+        let (_, projected) = card.project(primary)?;
+        let write_back = WriteBack::new(
+            card.storage.clone(),
+            projected
+                .iter()
+                .map(|save| (save.native_id, vec![save.data_path()])),
+        );
+        Ok(Arc::new(move |bytes| {
+            PlaystationMemoryCard::reconcile(&write_back, bytes)
+        }))
+    }
+
+    fn view(
+        card: &PlaystationMemoryCard,
+        primary: &[SaveDepotId],
+        format: &str,
+    ) -> Result<MemoryCardView, Error> {
+        if format != "raw" {
+            return Err(Error::Unsupported(format!(
+                "PlayStation memory cards do not support the '{format}' format"
+            )));
+        }
+        card.raw_view(primary)
+    }
+
+    fn raw_image(card: &PlaystationMemoryCard, primary: &[SaveDepotId]) -> Result<Vec<u8>, Error> {
+        Ok(card.project(primary)?.0)
     }
 }

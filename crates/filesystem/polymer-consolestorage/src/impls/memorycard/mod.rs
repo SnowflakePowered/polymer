@@ -1,3 +1,4 @@
+mod canonical;
 mod raw;
 
 use std::borrow::{Borrow, Cow};
@@ -9,6 +10,9 @@ use parking_lot::Mutex;
 
 use crate::{Error, Storage, VersionedStorage};
 
+pub use canonical::CanonicalMemoryCard;
+pub(crate) use canonical::MemoryCardCodec;
+pub(crate) use canonical::SAVE_ROOT;
 pub(crate) use raw::MemoryCardStorage;
 
 #[derive(Debug)]

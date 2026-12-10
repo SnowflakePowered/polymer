@@ -4,98 +4,31 @@ pub mod vms;
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::fmt;
-use std::io::Read;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use futures::StreamExt;
 use jiff::Timestamp;
-use uuid::Uuid;
 
 use self::vmi::Vmi;
 use self::vms::Save;
 use crate::impls::DreamcastProductId;
-use crate::impls::memorycard::{RawMemoryCardImage, WriteBack, WriteBackEntry};
+use crate::impls::memorycard::{
+    CanonicalMemoryCard, MemoryCardCodec, RawMemoryCardImage, SAVE_ROOT, WriteBack, WriteBackEntry,
+};
 use crate::savegame::{
-    Package, SaveBlob, SaveBlobStream, SaveDepot, SaveDepotId, SaveDescriptor, SaveDescriptors,
-    SaveGameSink, SaveWatcher, icons::IconSave,
+    Package, SaveBlob, SaveBlobStream, SaveDepotId, SaveDescriptor, icons::IconSave,
+    icons::SaveIcon,
 };
 use crate::savegroups::{DREAMCAST_SAVE_GROUPS, TARGET_CAPACITY_PERCENT};
-use crate::storage::VolumeOverlay;
-use crate::{
-    BoxFuture, EntryKind, Error, MemoryCard, MemoryCardView, SaveRepo, SaveVersioning, Storage,
-    VersionedStorage, VolumeStorage,
-};
+use crate::{BoxFuture, EntryKind, Error, MemoryCard, MemoryCardView, Reconcile, Storage};
 
-const SAVE_ROOT: &str = "card";
-#[derive(Clone)]
-pub struct DreamcastMemoryCard {
-    storage: Arc<VersionedStorage>,
-}
+pub struct Dreamcast;
 
-impl VolumeOverlay for DreamcastMemoryCard {
-    fn inner(&self) -> &dyn VolumeStorage {
-        self.storage.as_ref()
-    }
-}
-
-#[async_trait::async_trait]
-impl SaveRepo for DreamcastMemoryCard {
-    fn versioning(&self) -> &SaveVersioning {
-        self.storage.versioning()
-    }
-
-    fn read_save_icon(
-        &self,
-        id: SaveDepotId,
-    ) -> Result<Option<crate::savegame::icons::SaveIcon>, Error> {
-        Ok(self
-            .saves()
-            .into_iter()
-            .find(|(product, _)| SaveDepotId::from(*product) == id)
-            .and_then(|(_, save)| save.read_icon()))
-    }
-
-    fn blocks(&self, id: SaveDepotId) -> Result<Option<u64>, Error> {
-        Ok(Some(
-            self.saves()
-                .iter()
-                .filter(|(product, _)| SaveDepotId::from(*product) == id)
-                .map(|(_, save)| save.block_count() as u64)
-                .sum(),
-        ))
-    }
-}
+pub type DreamcastMemoryCard = CanonicalMemoryCard<Dreamcast>;
 
 impl DreamcastMemoryCard {
-    pub const PLATFORM: &str = "SEGA_DC";
-
-    pub async fn new_empty(
-        storage: VersionedStorage,
-        id: Uuid,
-        label: Option<String>,
-    ) -> Result<Self, Error> {
-        let storage = Arc::new(storage);
-        storage.create_dir_all(SAVE_ROOT)?;
-        storage.brand(id, Self::PLATFORM, label.as_deref()).await?;
-        Ok(Self { storage })
-    }
-
-    pub async fn open(storage: VersionedStorage) -> Result<Self, Error> {
-        let storage = Arc::new(storage);
-        let identity = storage.volumeinfo().await?.ok_or(Error::UnclaimedNand)?;
-        if identity.platform != Self::PLATFORM {
-            return Err(Error::Unsupported(format!(
-                "`{storage:?}` is a {} volume",
-                identity.platform
-            )));
-        }
-        storage.create_dir_all(SAVE_ROOT)?;
-        Ok(Self { storage })
-    }
-
     fn product_path(product: DreamcastProductId) -> String {
         format!("{SAVE_ROOT}/{product}")
     }
@@ -111,62 +44,6 @@ impl DreamcastMemoryCard {
             format!("{root}/{resource}.vmi"),
             format!("{root}/{resource}.vms"),
         )
-    }
-
-    fn saves(&self) -> Vec<(DreamcastProductId, Save<'static>)> {
-        let Ok(products) = self.storage.read_dir(SAVE_ROOT, false) else {
-            return Vec::new();
-        };
-        let mut saves = Vec::new();
-        for product_entry in products.filter(|entry| entry.metadata.kind == EntryKind::Directory) {
-            let Some(product) = DreamcastProductId::new(product_entry.name.as_bytes()) else {
-                continue;
-            };
-            let Ok(entries) = self.storage.read_dir(&product_entry.path, false) else {
-                continue;
-            };
-            for entry in entries.filter(|entry| {
-                entry.metadata.kind == EntryKind::File
-                    && entry.name.to_ascii_lowercase().ends_with(".vmi")
-            }) {
-                let stem = &entry.name[..entry.name.len() - 4];
-                let vms_path = format!("{}/{stem}.vms", product_entry.path);
-                let mut vmi = Vec::new();
-                let mut vms = Vec::new();
-                let parsed = self
-                    .storage
-                    .open_read(&entry.path)
-                    .and_then(|mut file| {
-                        file.read_to_end(&mut vmi)
-                            .map_err(|source| Error::MalformedMetadata {
-                                file: entry.path.clone(),
-                                reason: source.to_string(),
-                            })?;
-                        Ok(())
-                    })
-                    .and_then(|()| self.storage.open_read(&vms_path))
-                    .and_then(|mut file| {
-                        file.read_to_end(&mut vms)
-                            .map_err(|source| Error::MalformedMetadata {
-                                file: vms_path.clone(),
-                                reason: source.to_string(),
-                            })?;
-                        Ok(())
-                    })
-                    .and_then(|()| Save::new(vmi, vms).map_err(Error::from));
-                if let Ok(save) = parsed
-                    && save.vmi().resource_stem().eq_ignore_ascii_case(stem)
-                {
-                    saves.push((product, save));
-                }
-            }
-        }
-        saves.sort_by(|(left_product, left), (right_product, right)| {
-            left_product
-                .cmp(right_product)
-                .then_with(|| left.vmi().resource_name().cmp(right.vmi().resource_name()))
-        });
-        saves
     }
 
     fn project(
@@ -203,7 +80,7 @@ impl DreamcastMemoryCard {
             ),
         );
         let mut groups = BTreeMap::<DreamcastProductId, Vec<Save<'static>>>::new();
-        for (product, save) in self.saves() {
+        for (product, save) in Dreamcast::saves(self) {
             groups.entry(product).or_default().push(save);
         }
 
@@ -293,54 +170,6 @@ impl DreamcastMemoryCard {
         self.storage
             .write_if_changed(&vmi_path, save.vmi().as_bytes())
     }
-
-    fn describe_save(
-        &self,
-        product: DreamcastProductId,
-        save: &Save<'_>,
-    ) -> Result<SaveDescriptor, Error> {
-        let header = save.header()?;
-        let title = match header.long_description() {
-            title if !title.is_empty() => title,
-            _ => header.short_description(),
-        };
-        let (vmi_path, _) = Self::save_paths(product, save);
-        let timestamp = self
-            .storage
-            .metadata(&vmi_path)
-            .map(|metadata| metadata.mtime)
-            .unwrap_or_else(|_| Timestamp::now());
-        Ok(SaveDescriptor {
-            id: product.into(),
-            title: title.into_owned(),
-            description: String::from_utf8_lossy(header.application_id())
-                .trim_end_matches(['\0', ' '])
-                .to_owned(),
-            timestamp,
-            root_path: Self::product_path(product),
-        })
-    }
-
-    #[allow(clippy::type_complexity)]
-    fn snapshot(&self, selected: &[SaveDepotId]) -> Vec<([u8; 12], [Option<(u64, Timestamp)>; 2])> {
-        let selected = selected.iter().map(|id| id.0).collect::<HashSet<_>>();
-        self.saves()
-            .into_iter()
-            .filter(|(product, _)| {
-                selected.is_empty() || selected.contains(&SaveDepotId::from(*product).0)
-            })
-            .map(|(product, save)| {
-                let (vmi_path, vms_path) = Self::save_paths(product, &save);
-                let metadata = |path| {
-                    self.storage
-                        .metadata(path)
-                        .ok()
-                        .map(|metadata| (metadata.len, metadata.mtime))
-                };
-                (save.identity(), [metadata(&vmi_path), metadata(&vms_path)])
-            })
-            .collect()
-    }
 }
 
 impl From<vmi::ParseError> for Error {
@@ -370,67 +199,62 @@ impl From<raw::card::ParseError> for Error {
     }
 }
 
-impl fmt::Debug for DreamcastMemoryCard {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("DreamcastMemoryCard")
-            .field("storage", &self.storage)
-            .finish()
-    }
-}
+impl MemoryCardCodec for Dreamcast {
+    type Save = (DreamcastProductId, Save<'static>);
 
-impl MemoryCard for DreamcastMemoryCard {
+    type Fingerprint = Vec<([u8; 12], [Option<(u64, Timestamp)>; 2])>;
+
+    const PLATFORM: &'static str = "SEGA_DC";
+
     const RAW_RECONCILE_NAME: &'static str = "dreamcast-vmu";
 
-    fn storage(&self) -> &dyn Storage {
-        self.storage.as_ref()
-    }
+    const NAME: &'static str = "Dreamcast";
 
-    fn reconcile(&self, primary: &[SaveDepotId]) -> Result<crate::Reconcile, Error> {
-        let (mounted_product, projected) = self.project(primary)?;
-        let originals = projected
-            .iter()
-            .map(|(product, save)| (save.identity(), (*product, save.vmi().clone().into_owned())))
-            .collect::<HashMap<_, _>>();
-        let write_back = WriteBack::new(
-            self.storage.clone(),
-            originals.iter().map(|(identity, (product, vmi))| {
-                let (vmi_path, vms_path) = Self::vmi_paths(*product, vmi);
-                (*identity, vec![vms_path, vmi_path])
-            }),
-        );
-        Ok(Arc::new(move |bytes| {
-            let Ok(image) = raw::card::VmuMemory::new(bytes, raw::card::USER_BLOCKS) else {
-                return Ok(());
-            };
-            let Ok(saves) = image.lenient_saves() else {
-                return Ok(());
-            };
-            Self::reconcile(&write_back, mounted_product, &originals, &saves)
-        }))
-    }
+    const DEBUG_NAME: &'static str = "DreamcastMemoryCard";
 
-    fn view(&self, primary: &[SaveDepotId], format: &str) -> Result<MemoryCardView, Error> {
-        if format != "raw" {
-            return Err(Error::Unsupported(format!(
-                "Dreamcast memory cards do not support the '{format}' format"
-            )));
+    const SETTLE: Duration = Duration::from_millis(100);
+
+    fn saves(card: &DreamcastMemoryCard) -> Vec<(DreamcastProductId, Save<'static>)> {
+        let Ok(products) = card.storage.read_dir(SAVE_ROOT, false) else {
+            return Vec::new();
+        };
+        let mut saves = Vec::new();
+        for product_entry in products.filter(|entry| entry.metadata.kind == EntryKind::Directory) {
+            let Some(product) = DreamcastProductId::new(product_entry.name.as_bytes()) else {
+                continue;
+            };
+            let Ok(entries) = card.storage.read_dir(&product_entry.path, false) else {
+                continue;
+            };
+            for entry in entries.filter(|entry| {
+                entry.metadata.kind == EntryKind::File
+                    && entry.name.to_ascii_lowercase().ends_with(".vmi")
+            }) {
+                let stem = &entry.name[..entry.name.len() - 4];
+                let vms_path = format!("{}/{stem}.vms", product_entry.path);
+                let parsed = card.read_file(&entry.path).and_then(|vmi| {
+                    Save::new(vmi, card.read_file(&vms_path)?).map_err(Error::from)
+                });
+                if let Ok(save) = parsed
+                    && save.vmi().resource_stem().eq_ignore_ascii_case(stem)
+                {
+                    saves.push((product, save));
+                }
+            }
         }
-        self.raw_view(primary)
+        saves.sort_by(|(left_product, left), (right_product, right)| {
+            left_product
+                .cmp(right_product)
+                .then_with(|| left.vmi().resource_name().cmp(right.vmi().resource_name()))
+        });
+        saves
     }
 
-    fn raw_image(&self, primary: &[SaveDepotId]) -> Result<Vec<u8>, Error> {
-        let (_, projected) = self.project(primary)?;
-        let saves = projected
-            .iter()
-            .map(|(_, save)| Save::new(save.vmi().as_bytes(), save.vms()))
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(raw::card::VmuMemory::empty(raw::card::USER_BLOCKS)?.with_saves(saves)?)
+    fn depot_id((product, _): &(DreamcastProductId, Save<'static>)) -> SaveDepotId {
+        (*product).into()
     }
-}
 
-impl SaveGameSink for DreamcastMemoryCard {
-    fn infer_save_depot(&self, package: &Package) -> SaveDepotId {
+    fn infer_save_depot(package: &Package) -> SaveDepotId {
         DreamcastProductId::new(
             package
                 .serial()
@@ -441,51 +265,88 @@ impl SaveGameSink for DreamcastMemoryCard {
         .into()
     }
 
-    fn enumerate_saves(&self) -> SaveDescriptors<'_> {
-        let mut seen = HashSet::new();
-        Box::new(
-            self.saves()
-                .into_iter()
-                .filter(|(product, _)| seen.insert(*product))
-                .filter_map(|(product, save)| self.describe_save(product, &save).ok())
-                .collect::<Vec<_>>()
-                .into_iter(),
-        )
-    }
-
-    fn export_save(&self, id: &SaveDepotId) -> Result<SaveDepot, Error> {
-        let product = DreamcastProductId::try_from(*id)
-            .map_err(|_| Error::InvalidPath(format!("unknown save depot {:016x}", id.0)))?;
-        let saves = self
-            .saves()
-            .into_iter()
-            .filter(|(candidate, _)| *candidate == product)
-            .map(|(_, save)| save)
-            .collect::<Vec<_>>();
-        let representative = saves
-            .first()
-            .ok_or_else(|| Error::InvalidPath(format!("unknown save depot {:016x}", id.0)))?;
-        let save_descriptor = self.describe_save(product, representative)?;
-        let mut blobs = Vec::with_capacity(saves.len() * 2);
-        for save in saves {
-            let (vmi_path, vms_path) = Self::save_paths(product, &save);
-            for (target_path, bytes) in [(vmi_path, save.vmi().as_bytes()), (vms_path, save.vms())]
-            {
-                blobs.push(SaveBlob {
-                    target_path: PathBuf::from(target_path),
-                    blake3: *blake3::hash(bytes).as_bytes(),
-                    bytes: bytes.to_vec(),
-                });
-            }
-        }
-        Ok(SaveDepot {
-            save_descriptor,
-            blobs,
+    fn describe_save(
+        card: &DreamcastMemoryCard,
+        (product, save): &(DreamcastProductId, Save<'static>),
+    ) -> Result<SaveDescriptor, Error> {
+        let header = save.header()?;
+        let title = match header.long_description() {
+            title if !title.is_empty() => title,
+            _ => header.short_description(),
+        };
+        let (vmi_path, _) = DreamcastMemoryCard::save_paths(*product, save);
+        let timestamp = card
+            .storage
+            .metadata(&vmi_path)
+            .map(|metadata| metadata.mtime)
+            .unwrap_or_else(|_| Timestamp::now());
+        Ok(SaveDescriptor {
+            id: (*product).into(),
+            title: title.into_owned(),
+            description: String::from_utf8_lossy(header.application_id())
+                .trim_end_matches(['\0', ' '])
+                .to_owned(),
+            timestamp,
+            root_path: DreamcastMemoryCard::product_path(*product),
         })
     }
 
+    fn read_icon(
+        _card: &DreamcastMemoryCard,
+        (_, save): &(DreamcastProductId, Save<'static>),
+    ) -> Result<Option<SaveIcon>, Error> {
+        Ok(save.read_icon())
+    }
+
+    fn blocks(
+        _card: &DreamcastMemoryCard,
+        saves: &[(DreamcastProductId, Save<'static>)],
+    ) -> Result<Option<u64>, Error> {
+        Ok(Some(
+            saves
+                .iter()
+                .map(|(_, save)| save.block_count() as u64)
+                .sum(),
+        ))
+    }
+
+    fn blobs(
+        _card: &DreamcastMemoryCard,
+        (product, save): (DreamcastProductId, Save<'static>),
+    ) -> Result<Vec<SaveBlob>, Error> {
+        let (vmi_path, vms_path) = DreamcastMemoryCard::save_paths(product, &save);
+        Ok([(vmi_path, save.vmi().as_bytes()), (vms_path, save.vms())]
+            .into_iter()
+            .map(|(target_path, bytes)| SaveBlob {
+                target_path: PathBuf::from(target_path),
+                blake3: *blake3::hash(bytes).as_bytes(),
+                bytes: bytes.to_vec(),
+            })
+            .collect())
+    }
+
+    fn snapshot(card: &DreamcastMemoryCard, selected: &[SaveDepotId]) -> Self::Fingerprint {
+        let selected = selected.iter().map(|id| id.0).collect::<HashSet<_>>();
+        Self::saves(card)
+            .into_iter()
+            .filter(|(product, _)| {
+                selected.is_empty() || selected.contains(&SaveDepotId::from(*product).0)
+            })
+            .map(|(product, save)| {
+                let (vmi_path, vms_path) = DreamcastMemoryCard::save_paths(product, &save);
+                let metadata = |path| {
+                    card.storage
+                        .metadata(path)
+                        .ok()
+                        .map(|metadata| (metadata.len, metadata.mtime))
+                };
+                (save.identity(), [metadata(&vmi_path), metadata(&vms_path)])
+            })
+            .collect()
+    }
+
     fn install_save<'a>(
-        &'a self,
+        card: &'a DreamcastMemoryCard,
         blobs: SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
         Box::pin(async move {
@@ -531,25 +392,59 @@ impl SaveGameSink for DreamcastMemoryCard {
                 if !save.vmi().resource_stem().eq_ignore_ascii_case(&stem) {
                     return Err(Error::InvalidPath(stem));
                 }
-                self.write_save(product, &save)?;
+                card.write_save(product, &save)?;
                 representative.get_or_insert(save);
             }
-            self.describe_save(product, &representative.ok_or(Error::InstallIncomplete)?)
+            Self::describe_save(
+                card,
+                &(product, representative.ok_or(Error::InstallIncomplete)?),
+            )
         })
     }
 
-    fn watch_saves(&self, saves: &[SaveDepotId]) -> Result<SaveWatcher, Error> {
-        let activity = self
-            .storage
-            .watch()?
-            .ok_or_else(|| Error::Unsupported("Dreamcast storage cannot watch saves".to_owned()))?;
-        let card = self.clone();
-        let selected = saves.to_vec();
-        Ok(SaveWatcher::with_fingerprint(
-            selected.clone(),
-            activity,
-            Duration::from_millis(100),
-            move || card.snapshot(&selected),
-        ))
+    fn reconcile(card: &DreamcastMemoryCard, primary: &[SaveDepotId]) -> Result<Reconcile, Error> {
+        let (mounted_product, projected) = card.project(primary)?;
+        let originals = projected
+            .iter()
+            .map(|(product, save)| (save.identity(), (*product, save.vmi().clone().into_owned())))
+            .collect::<HashMap<_, _>>();
+        let write_back = WriteBack::new(
+            card.storage.clone(),
+            originals.iter().map(|(identity, (product, vmi))| {
+                let (vmi_path, vms_path) = DreamcastMemoryCard::vmi_paths(*product, vmi);
+                (*identity, vec![vms_path, vmi_path])
+            }),
+        );
+        Ok(Arc::new(move |bytes| {
+            let Ok(image) = raw::card::VmuMemory::new(bytes, raw::card::USER_BLOCKS) else {
+                return Ok(());
+            };
+            let Ok(saves) = image.lenient_saves() else {
+                return Ok(());
+            };
+            DreamcastMemoryCard::reconcile(&write_back, mounted_product, &originals, &saves)
+        }))
+    }
+
+    fn view(
+        card: &DreamcastMemoryCard,
+        primary: &[SaveDepotId],
+        format: &str,
+    ) -> Result<MemoryCardView, Error> {
+        if format != "raw" {
+            return Err(Error::Unsupported(format!(
+                "Dreamcast memory cards do not support the '{format}' format"
+            )));
+        }
+        card.raw_view(primary)
+    }
+
+    fn raw_image(card: &DreamcastMemoryCard, primary: &[SaveDepotId]) -> Result<Vec<u8>, Error> {
+        let (_, projected) = card.project(primary)?;
+        let saves = projected
+            .iter()
+            .map(|(_, save)| Save::new(save.vmi().as_bytes(), save.vms()))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(raw::card::VmuMemory::empty(raw::card::USER_BLOCKS)?.with_saves(saves)?)
     }
 }
