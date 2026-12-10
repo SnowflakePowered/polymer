@@ -96,6 +96,13 @@ function About() {
   </>}</For></Show>;
 }
 
+function Themes() {
+  const shell = useShell();
+  return <Field label="Polymer theme" description="Reload Polymer in another theme.">
+    <Button onClick={() => void window.Polymer.plugin.pickTheme().catch(shell.fail)}>Switch theme</Button>
+  </Field>;
+}
+
 export function SettingsPage() {
   const shell = useShell();
   const [page, setPage] = createSignal("platforms");
@@ -108,6 +115,7 @@ export function SettingsPage() {
       { id: "platforms", title: "Platforms", icon: "display", content: () => <Platforms /> },
       { id: "controllers", title: "Controllers", icon: "controller", content: () => <Controllers /> },
       { id: "sources", title: "Library folders", icon: "library", content: () => <Sources /> },
+      { id: "themes", title: "Themes", icon: "theme", content: () => <Themes /> },
       { id: "about", title: "Plugins", icon: "info", separatorBefore: true, content: () => <About /> },
     ]} />
   </Page>;

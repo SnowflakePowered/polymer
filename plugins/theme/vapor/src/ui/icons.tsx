@@ -1,6 +1,6 @@
 import { createSignal, type JSX } from "solid-js";
 
-export type IconName = "play" | "stop" | "home" | "library" | "settings" | "power" | "search" | "controller" | "volume" | "close" | "back" | "storage" | "info" | "more" | "display" | "notification" | "user" | "key" | "disc" | "check" | "download";
+export type IconName = "play" | "stop" | "home" | "library" | "settings" | "power" | "search" | "controller" | "volume" | "close" | "back" | "storage" | "info" | "more" | "display" | "notification" | "user" | "key" | "disc" | "check" | "download" | "theme";
 
 const shapes: Record<IconName, () => JSX.Element> = {
   play: () => <path d="M7 4.5v15l12.5-7.5z" />,
@@ -24,6 +24,7 @@ const shapes: Record<IconName, () => JSX.Element> = {
   disc: () => <path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20m0 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6" fill-rule="evenodd" />,
   check: () => <path d="m4 12.5 1.5-1.5L9.5 15 18.5 6 20 7.5 9.5 18z" />,
   download: () => <path d="M11 3h2v9.2l3.6-3.6 1.4 1.4-6 6-6-6 1.4-1.4 3.6 3.6zM3 15h2v4h14v-4h2v6H3z" />,
+  theme: () => <path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20m0 2a8 8 0 0 0 0 16z" fill-rule="evenodd" />,
 };
 
 export function Icon(props: { name: IconName; color?: string; size?: number; class?: string }) {
