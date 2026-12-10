@@ -170,19 +170,7 @@ impl InputHub {
             let _topology = self.inner.topology.write();
             let id = self.inner.next_listener_id();
             self.inner.listeners.insert(id, listener.clone());
-            let mut devices = self
-                .inner
-                .devices
-                .iter()
-                .map(|entry| {
-                    (
-                        self.inner.index_of(&entry.descriptor.id),
-                        entry.descriptor.clone(),
-                        entry.connected,
-                    )
-                })
-                .collect::<Vec<_>>();
-            devices.sort_by(|(_, left, _), (_, right, _)| left.id.cmp(&right.id));
+            let devices = self.inner.sorted_devices();
             let mut states = self
                 .inner
                 .assignments
@@ -202,7 +190,7 @@ impl InputHub {
             states.sort_by_key(|(index, _, _, _)| *index);
             (id, devices, states)
         };
-        for (index, device, connected) in &devices {
+        for (index, device, _, connected) in &devices {
             if *connected {
                 listener.on_input(InputEvent::Connected {
                     index: *index,
@@ -273,58 +261,27 @@ impl InputHub {
 
     pub fn devices(&self) -> Vec<(Option<PlayerIndex>, DeviceDescriptor)> {
         let _topology = self.inner.topology.read();
-        let mut devices = self
-            .inner
-            .devices
-            .iter()
-            .map(|entry| {
-                (
-                    self.inner.index_of(&entry.descriptor.id),
-                    entry.descriptor.clone(),
-                )
-            })
-            .collect::<Vec<_>>();
-        devices.sort_by(|(_, left), (_, right)| left.id.cmp(&right.id));
-        devices
+        self.inner
+            .sorted_devices()
+            .into_iter()
+            .map(|(index, descriptor, _, _)| (index, descriptor))
+            .collect()
     }
 
     pub fn snapshot(&self) -> Vec<(Option<PlayerIndex>, DeviceDescriptor, DeviceState)> {
         let _topology = self.inner.topology.read();
-        let mut devices = self
-            .inner
-            .devices
-            .iter()
-            .map(|entry| {
-                (
-                    self.inner.index_of(&entry.descriptor.id),
-                    entry.descriptor.clone(),
-                    entry.state,
-                )
-            })
-            .collect::<Vec<_>>();
-        devices.sort_by(|(_, left, _), (_, right, _)| left.id.cmp(&right.id));
-        devices
+        self.inner
+            .sorted_devices()
+            .into_iter()
+            .map(|(index, descriptor, state, _)| (index, descriptor, state))
+            .collect()
     }
 
     pub fn device_snapshots(
         &self,
     ) -> Vec<(Option<PlayerIndex>, DeviceDescriptor, DeviceState, bool)> {
         let _topology = self.inner.topology.read();
-        let mut devices = self
-            .inner
-            .devices
-            .iter()
-            .map(|entry| {
-                (
-                    self.inner.index_of(&entry.descriptor.id),
-                    entry.descriptor.clone(),
-                    entry.state,
-                    entry.connected,
-                )
-            })
-            .collect::<Vec<_>>();
-        devices.sort_by(|(_, left, _, _), (_, right, _, _)| left.id.cmp(&right.id));
-        devices
+        self.inner.sorted_devices()
     }
 
     pub fn state(&self, index: PlayerIndex) -> Option<DeviceState> {
@@ -523,6 +480,23 @@ impl HubInner {
                 })
                 .expect("listener identifiers always advance"),
         )
+    }
+
+    fn sorted_devices(&self) -> Vec<(Option<PlayerIndex>, DeviceDescriptor, DeviceState, bool)> {
+        let mut devices = self
+            .devices
+            .iter()
+            .map(|entry| {
+                (
+                    self.index_of(&entry.descriptor.id),
+                    entry.descriptor.clone(),
+                    entry.state,
+                    entry.connected,
+                )
+            })
+            .collect::<Vec<_>>();
+        devices.sort_by(|(_, left, _, _), (_, right, _, _)| left.id.cmp(&right.id));
+        devices
     }
 
     pub(crate) fn index_of(&self, device: &DeviceId) -> Option<PlayerIndex> {

@@ -15,7 +15,7 @@ use sdl3::{
     gamepad::{Axis, Button, ButtonLabel, Gamepad},
     sensor::SensorType,
 };
-use source_registry::{DeviceFingerprint, DeviceIdentity, SourceRegistry};
+use source_registry::{DeviceFingerprint, SourceRegistry};
 use std::{
     collections::HashSet,
     path::PathBuf,
@@ -400,13 +400,8 @@ impl Worker {
             serial: gamepad.serial_number(),
             path: gamepad.path(),
         };
-        let identity = DeviceIdentity {
-            source_id: self.registry.resolve(id.0, fingerprint.clone()),
-            vendor: fingerprint.vendor,
-            product: fingerprint.product,
-            serial: fingerprint.serial,
-        };
-        let device = DeviceId::new(BackendId::SDL3, &identity.source_id);
+        let source_id = self.registry.resolve(id.0, fingerprint.clone());
+        let device = DeviceId::new(BackendId::SDL3, &source_id);
         let touch = gamepad.touchpads_count() != 0;
         let capabilities = Capabilities::RUMBLE
             | Capabilities::CALIBRATE_DEAD_ZONE
@@ -434,9 +429,9 @@ impl Worker {
             id: device.clone(),
             name: Arc::from(name),
             profile: None,
-            vendor_id: identity.vendor,
-            product_id: identity.product,
-            serial: identity
+            vendor_id: fingerprint.vendor,
+            product_id: fingerprint.product,
+            serial: fingerprint
                 .serial
                 .as_deref()
                 .and_then(DeviceDescriptor::serial_uuid),

@@ -1,13 +1,5 @@
 use std::collections::HashSet;
 
-#[derive(Clone, Debug)]
-pub(super) struct DeviceIdentity {
-    pub(super) source_id: String,
-    pub(super) vendor: Option<u16>,
-    pub(super) product: Option<u16>,
-    pub(super) serial: Option<String>,
-}
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct DeviceFingerprint {
     pub(super) name: String,

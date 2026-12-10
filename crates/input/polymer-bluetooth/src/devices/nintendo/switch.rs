@@ -5,6 +5,7 @@ use std::{sync::Arc, time::Duration};
 use async_trait::async_trait;
 use bytes::Bytes;
 use tokio::sync::broadcast;
+use zerocopy::{Immutable, IntoBytes, byteorder::little_endian::U32};
 
 use crate::devices::{
     ConnectOptions, ConnectionPolicy, ControllerDevice, ControllerSession, DeviceIdentity,
@@ -26,6 +27,55 @@ const FULL_REPORT_MODE: u8 = 0x30;
 const NEUTRAL_RUMBLE: [u8; 4] = [0x00, 0x01, 0x40, 0x40];
 const SERIAL_ADDRESS: u32 = 0x6000;
 const SERIAL_LENGTH: usize = 16;
+
+#[derive(IntoBytes, Immutable)]
+#[repr(C)]
+pub(crate) struct SubcommandPacket {
+    report_id: u8,
+    packet_counter: u8,
+    rumble: [[u8; 4]; 2],
+    subcommand: u8,
+    data: [u8; 38],
+}
+
+const _: () = assert!(std::mem::size_of::<SubcommandPacket>() == 49);
+
+impl SubcommandPacket {
+    pub(crate) fn new(packet_counter: u8, subcommand: u8, data: &[u8]) -> Self {
+        let mut packet = Self {
+            report_id: OUTPUT_RUMBLE_AND_SUBCOMMAND,
+            packet_counter: packet_counter & 0x0f,
+            rumble: [NEUTRAL_RUMBLE; 2],
+            subcommand,
+            data: [0; 38],
+        };
+        packet.data[..data.len()].copy_from_slice(data);
+        packet
+    }
+}
+
+#[derive(IntoBytes, Immutable)]
+#[repr(C)]
+pub(crate) struct SpiRead {
+    address: U32,
+    length: u8,
+}
+
+impl SpiRead {
+    pub(crate) fn new(address: u32, length: u8) -> Self {
+        Self {
+            address: U32::new(address),
+            length,
+        }
+    }
+
+    pub(crate) fn payload<'a>(&self, response: &'a [u8]) -> Option<&'a [u8]> {
+        if response.get(..5) != Some(self.as_bytes()) {
+            return None;
+        }
+        response.get(5..5 + usize::from(self.length))
+    }
+}
 
 struct SwitchSpec {
     profile_id: &'static str,
@@ -52,9 +102,9 @@ impl SwitchSession {
     ) -> Result<Bytes> {
         let mut reports = transport.reports();
         for attempt in 0..3 {
-            let report = Self::subcommand_report(self.packet_counter, subcommand, data);
+            let report = SubcommandPacket::new(self.packet_counter, subcommand, data);
             self.packet_counter = (self.packet_counter + 1) & 0x0f;
-            transport.send(&report).await?;
+            transport.send(report.as_bytes()).await?;
             match Self::wait_for_subcommand_reply(&mut reports, subcommand).await {
                 Ok(response) => return Ok(response),
                 Err(error) if attempt != 2 => {
@@ -64,18 +114,6 @@ impl SwitchSession {
             }
         }
         unreachable!()
-    }
-
-    fn subcommand_report(packet_counter: u8, subcommand: u8, data: &[u8]) -> [u8; 49] {
-        debug_assert!(data.len() <= 38);
-        let mut report = [0u8; 49];
-        report[0] = OUTPUT_RUMBLE_AND_SUBCOMMAND;
-        report[1] = packet_counter & 0x0f;
-        report[2..6].copy_from_slice(&NEUTRAL_RUMBLE);
-        report[6..10].copy_from_slice(&NEUTRAL_RUMBLE);
-        report[10] = subcommand;
-        report[11..11 + data.len()].copy_from_slice(data);
-        report
     }
 
     async fn wait_for_subcommand_reply(
@@ -108,21 +146,13 @@ impl SwitchSession {
     }
 
     async fn read_serial(&mut self, transport: &mut dyn Transport) -> Result<Option<Arc<str>>> {
-        let mut request = [0; 5];
-        request[..4].copy_from_slice(&SERIAL_ADDRESS.to_le_bytes());
-        request[4] = SERIAL_LENGTH as u8;
+        let request = SpiRead::new(SERIAL_ADDRESS, SERIAL_LENGTH as u8);
         let response = self
-            .send_subcommand(transport, SUBCOMMAND_SPI_FLASH_READ, &request)
+            .send_subcommand(transport, SUBCOMMAND_SPI_FLASH_READ, request.as_bytes())
             .await?;
-        if response.len() < 5 + SERIAL_LENGTH
-            || response[..4] != request[..4]
-            || usize::from(response[4]) != SERIAL_LENGTH
-        {
-            return Err(Error::InvalidPacket(
-                "Switch serial-number SPI response is malformed",
-            ));
-        }
-        let bytes = &response[5..5 + SERIAL_LENGTH];
+        let bytes = request.payload(&response).ok_or(Error::InvalidPacket(
+            "Switch serial-number SPI response is malformed",
+        ))?;
         if bytes[0] >= 0x80 {
             return Ok(None);
         }
@@ -191,10 +221,9 @@ impl ControllerSession for SwitchSession {
 
     async fn sleep(&mut self, transport: &mut dyn Transport) -> Result<()> {
         tokio::time::sleep(Duration::from_millis(1_200)).await;
-        let report =
-            Self::subcommand_report(self.packet_counter, SUBCOMMAND_SET_HCI_STATE, &[0x00]);
+        let report = SubcommandPacket::new(self.packet_counter, SUBCOMMAND_SET_HCI_STATE, &[0x00]);
         self.packet_counter = (self.packet_counter + 1) & 0x0f;
-        transport.send(&report).await?;
+        transport.send(report.as_bytes()).await?;
         tokio::time::sleep(Duration::from_millis(100)).await;
         Ok(())
     }
