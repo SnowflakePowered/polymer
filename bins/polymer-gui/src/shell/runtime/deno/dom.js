@@ -29,6 +29,23 @@
     }
   }
 
+  function adoptInto(parent, node) {
+    const slot = slotOf(parent.__id);
+    if (slotOf(node.__id) === slot) return;
+    const moved = ops.op_dom_adopt(node.__id, slot);
+    const adopted = [];
+    for (let index = 0; index < moved.length; index += 2) {
+      const wrapper = wrappers.get(moved[index]);
+      wrappers.delete(moved[index]);
+      if (wrapper) adopted.push([wrapper, moved[index + 1]]);
+    }
+    for (const [wrapper, id] of adopted) {
+      wrapper.__id = id;
+      wrappers.set(id, wrapper);
+      if (wrapper instanceof HTMLTrackedSurfaceElement) registerPolymerSurface(wrapper, id);
+    }
+  }
+
   function asNode(item) {
     return item instanceof Node ? item : documentNode.createTextNode(String(item));
   }
@@ -66,7 +83,7 @@
     }
 
     get ownerDocument() {
-      return this === documentNode ? null : documentNode;
+      return this instanceof Document ? null : documents.get(slotOf(this.__id)) ?? null;
     }
 
     get childNodes() {
@@ -102,6 +119,7 @@
         for (const item of child.childNodes) this.appendChild(item);
         return child;
       }
+      adoptInto(this, child);
       ops.op_dom_append_child(this.__id, child.__id);
       notifyMutation(this, { type: "childList", addedNodes: [child], removedNodes: [] });
       return child;
@@ -118,6 +136,7 @@
         for (const item of child.childNodes) this.insertBefore(item, before);
         return child;
       }
+      adoptInto(this, child);
       ops.op_dom_insert_before(this.__id, child.__id, before.__id);
       notifyMutation(this, { type: "childList", addedNodes: [child], removedNodes: [] });
       return child;
@@ -136,6 +155,7 @@
       const nodes = items.map(asNode).flatMap(node => node instanceof DocumentFragment ? node.childNodes : [node]);
       for (const node of nodes) this.__checkInsertion(node);
       const removed = this.childNodes.filter(child => !nodes.includes(child));
+      for (const node of nodes) adoptInto(this, node);
       ops.op_dom_replace_children(this.__id, nodes.map(node => node.__id));
       notifyMutation(this, { type: "childList", addedNodes: nodes, removedNodes: removed });
     }
@@ -189,7 +209,7 @@
     }
 
     get isConnected() {
-      return this === documentNode || ops.op_dom_is_connected(this.__id);
+      return this instanceof Document || ops.op_dom_is_connected(this.__id);
     }
 
     getRootNode() {
@@ -212,7 +232,7 @@
   }
 
   class DocumentFragment extends Node {
-    constructor(id = ops.op_dom_create_fragment()) {
+    constructor(id = ops.op_dom_create_fragment(0)) {
       super(id);
       if (!wrappers.has(id)) wrappers.set(id, this);
     }
@@ -459,7 +479,7 @@
     }
 
     get offsetParent() {
-      return this.parentElement || documentNode?.body || null;
+      return this.parentElement || this.ownerDocument?.body || null;
     }
 
     get offsetLeft() {
@@ -545,14 +565,14 @@
     }
 
     focus(options = {}) {
-      const previous = nodeFor(ops.op_dom_focused());
+      const previous = nodeFor(ops.op_dom_focused(slotOf(this.__id)));
       if (previous === this || !ops.op_dom_focus(this.__id)) return;
       if (previous) { dispatch(previous, new Event("blur")); dispatch(previous, new Event("focusout", { bubbles: true })); }
       dispatch(this, new Event("focus")); dispatch(this, new Event("focusin", { bubbles: true }));
       if (!options.preventScroll) this.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
 
-    blur() { if (nodeFor(ops.op_dom_focused()) === this) documentNode?.body?.focus(); }
+    blur() { if (nodeFor(ops.op_dom_focused(slotOf(this.__id))) === this) this.ownerDocument?.body?.focus(); }
 
     click() {
       if (this.disabled) return;

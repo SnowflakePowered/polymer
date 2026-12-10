@@ -409,22 +409,28 @@ impl ShellRasterizer {
                 let changed = is_glass || self.banners.is_animated(image);
                 let texture = if is_glass {
                     let Some(transform) =
-                        recorded_scene.commands.iter().find_map(|command| match command {
-                            anyrender::recording::RenderCommand::Fill(fill) => match &fill.brush {
-                                anyrender::Paint::Image(brush)
-                                    if brush.image.data.id() == image.data.id() =>
-                                {
-                                    Some(fill.transform.as_coeffs())
+                        recorded_scene
+                            .commands
+                            .iter()
+                            .find_map(|command| match command {
+                                anyrender::recording::RenderCommand::Fill(fill) => {
+                                    match &fill.brush {
+                                        anyrender::Paint::Image(brush)
+                                            if brush.image.data.id() == image.data.id() =>
+                                        {
+                                            Some(fill.transform.as_coeffs())
+                                        }
+                                        _ => None,
+                                    }
                                 }
                                 _ => None,
-                            },
-                            _ => None,
-                        })
+                            })
                     else {
                         continue;
                     };
                     let backdrops = below[..below.len() - 1]
                         .iter()
+                        .filter(|(chunk, _)| chunk.window() == id.window())
                         .filter_map(|(chunk, chunk_bounds)| {
                             self.targets.get(chunk).map(|target| GlassBackdrop {
                                 view: &target.view,

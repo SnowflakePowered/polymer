@@ -36,6 +36,7 @@ mod coordinator_input;
 mod coordinator_login;
 mod coordinator_presentation;
 mod coordinator_prompt;
+mod coordinator_windows;
 mod held_input;
 
 pub(crate) use application::ShellApplication;
@@ -74,6 +75,12 @@ struct ShellCoordinator {
     input: InputRouter,
     held: InputHold,
     inspector: Option<InspectorWindow>,
+    /// Windows script opened, newest last.
+    windows: Vec<coordinator_windows::ShellWindow>,
+    /// Slots script opened whose native windows are still being created.
+    requested_windows: Vec<u8>,
+    /// The shell window the input being handled arrived through.
+    input_window: u8,
     logins: Vec<crate::login::LoginWindowHost>,
     relay: Option<polymer_retroachievements::RelayLaunch>,
     prompt_input: Option<polymer_input::ListenerHandle>,
@@ -158,6 +165,9 @@ impl ShellCoordinator {
             input,
             held: InputHold::default(),
             inspector: None,
+            windows: Vec::new(),
+            requested_windows: Vec::new(),
+            input_window: 0,
             logins: Vec::new(),
             relay: None,
             prompt_input: None,
@@ -220,6 +230,7 @@ impl ShellCoordinator {
             return;
         }
         self.game_host.clear_shaders();
+        self.close_shell_windows();
         self.inspector = None;
         self.logins.clear();
         let reloaded = match pending {

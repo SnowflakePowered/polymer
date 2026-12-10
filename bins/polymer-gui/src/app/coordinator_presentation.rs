@@ -206,7 +206,8 @@ impl ShellCoordinator {
     pub(super) fn drain_shell(&mut self) {
         let mut latest = None;
         let mut visuals = false;
-        for event in self.shell.drain() {
+        let events = self.shell.drain().collect::<Vec<_>>();
+        for event in events {
             match event {
                 ShellEvent::Frame(frame) => latest = Some(frame),
                 ShellEvent::InputSettled { sequence, outcome } => {
@@ -226,6 +227,14 @@ impl ShellCoordinator {
                 ShellEvent::DialogParent { reply } => {
                     let _ = reply.send(self.compositor.borrow().dialog_parent());
                 }
+                ShellEvent::OpenWindow {
+                    window,
+                    title,
+                    width,
+                    height,
+                } => self.request_shell_window(window, title, width, height),
+                ShellEvent::CloseWindow(window) => self.close_shell_window(window, false),
+                ShellEvent::FocusWindow(window) => self.focus_shell_window(window),
             }
         }
         if visuals {

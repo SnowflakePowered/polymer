@@ -4,7 +4,11 @@
     }
 
     get parentNode() {
-      return globalThis;
+      return this.defaultView;
+    }
+
+    get __slot() {
+      return slotOf(this.__id);
     }
 
     get nodeName() {
@@ -12,7 +16,7 @@
     }
 
     get defaultView() {
-      return globalThis;
+      return this.__slot ? windowProxies.get(this.__slot) ?? null : globalThis;
     }
 
     get textContent() {
@@ -38,7 +42,7 @@
     }
 
     get activeElement() {
-      const focused = nodeFor(ops.op_dom_focused());
+      const focused = nodeFor(ops.op_dom_focused(this.__slot));
       return focused && focused !== this.documentElement ? focused : this.body;
     }
 
@@ -57,23 +61,23 @@
     createElementNS(namespace, tag) {
       namespace = namespace || HTML_NAMESPACE;
       tag = namespace === HTML_NAMESPACE ? String(tag).toLowerCase() : String(tag);
-      return nodeFor(ops.op_dom_create_element(tag, namespace));
+      return nodeFor(ops.op_dom_create_element(tag, namespace, this.__slot));
     }
 
-    createDocumentFragment() { return nodeFor(ops.op_dom_create_fragment()); }
+    createDocumentFragment() { return nodeFor(ops.op_dom_create_fragment(this.__slot)); }
 
     importNode(node, deep = false) { return node.cloneNode(deep); }
 
     createTextNode(text) {
-      return nodeFor(ops.op_dom_create_text(String(text)));
+      return nodeFor(ops.op_dom_create_text(String(text), this.__slot));
     }
 
     createComment(data = "") {
-      return nodeFor(ops.op_dom_create_comment(String(data)));
+      return nodeFor(ops.op_dom_create_comment(String(data), this.__slot));
     }
 
     getElementById(id) {
-      return nodeFor(ops.op_dom_element_by_id(String(id)));
+      return nodeFor(ops.op_dom_element_by_id(String(id), this.__slot));
     }
 
     querySelectorAll(selector) {
@@ -124,9 +128,71 @@
     deviceScaleFactor = Number.isFinite(value) && value > 0 ? value : 1;
   }
 
+  function setView(slot, width, height, scaleFactor) {
+    const proxy = windowProxies.get(slot);
+    if (proxy) {
+      proxy.__view = { width, height, scale: Number.isFinite(scaleFactor) && scaleFactor > 0 ? scaleFactor : 1 };
+      return proxy;
+    }
+    if (slot) return null;
+    dimensions = { width, height };
+    setDeviceScaleFactor(scaleFactor);
+    return windowObject;
+  }
+
+  class WindowProxy extends EventTarget {
+    constructor(slot, width, height) {
+      super();
+      this.__slot = slot;
+      this.__view = { width, height, scale: deviceScaleFactor };
+      this.__closed = false;
+    }
+
+    get window() { return this; }
+    get self() { return this; }
+    get document() { return documents.get(this.__slot) ?? null; }
+    get opener() { return windowObject; }
+    get closed() { return this.__closed; }
+    get innerWidth() { return this.__view.width; }
+    get innerHeight() { return this.__view.height; }
+    get devicePixelRatio() { return this.__view.scale; }
+
+    close() {
+      if (this.__closed) return;
+      ops.op_window_close(this.__slot);
+      closeWindow(this.__slot);
+    }
+
+    focus() {
+      if (!this.__closed) ops.op_window_focus(this.__slot);
+    }
+
+    postMessage(message) {
+      const data = structuredClone(message);
+      setTimeout(() => this.dispatchEvent(new MessageEvent("message", { data, source: windowObject })), 0);
+    }
+
+    getComputedStyle(element) { return windowObject.getComputedStyle(element); }
+    requestAnimationFrame(callback) { return windowObject.requestAnimationFrame(callback); }
+    cancelAnimationFrame(id) { windowObject.cancelAnimationFrame(id); }
+  }
+  defineEventHandler(WindowProxy.prototype, "message");
+
+  function closeWindow(slot) {
+    const proxy = windowProxies.get(slot);
+    if (!proxy || proxy.__closed) return;
+    proxy.__closed = true;
+    documents.delete(slot);
+    windowProxies.delete(slot);
+    for (const id of [...wrappers.keys()]) {
+      if (slotOf(id) === slot) wrappers.delete(id);
+    }
+    dispatch(proxy, new Event("pagehide"));
+    dispatch(proxy, new Event("unload"));
+  }
+
   function syncLayout(snapshot) {
-    dimensions = { width: snapshot.width, height: snapshot.height };
-    setDeviceScaleFactor(snapshot.devicePixelRatio);
+    setView(snapshot.slot, snapshot.width, snapshot.height, snapshot.devicePixelRatio);
     const scrolled = [];
     for (const id of snapshot.scrolled) {
       const node = wrappers.get(id);
@@ -143,8 +209,9 @@
     const resized = snapshot.resized.map((id) => wrappers.get(id)).filter(Boolean);
     if (scrolled.length) queueMicrotask(() => {
       for (const element of scrolled) {
-        const target = element === documentNode.documentElement ? documentNode : element;
-        dispatch(target, new Event("scroll", { bubbles: target === documentNode }));
+        const owner = element.ownerDocument;
+        const target = element === owner?.documentElement ? owner : element;
+        dispatch(target, new Event("scroll", { bubbles: target === owner }));
       }
     });
     if (resized.length) queueMicrotask(() => {
@@ -222,6 +289,26 @@
         : target.getPropertyValue(camelToDash(property)),
     }),
     postMessage: shellChannel.port2.postMessage.bind(shellChannel.port2),
+    opener: null,
+    closed: false,
+    open(url = "", target = "_blank", features = "") {
+      if (url !== "" && String(url) !== "about:blank") {
+        throw new DOMException("Polymer opens only blank windows", "NotSupportedError");
+      }
+      const options = Object.fromEntries(String(features).split(",")
+        .map((feature) => feature.split("=").map((part) => part.trim().toLowerCase()))
+        .filter(([name]) => name));
+      const width = Math.max(1, Math.round(Number(options.width) || 1024));
+      const height = Math.max(1, Math.round(Number(options.height) || 768));
+      const name = target && !String(target).startsWith("_") ? String(target) : "";
+      const id = ops.op_window_open(name, width, height);
+      if (!id) return null;
+      const slot = slotOf(id);
+      const proxy = new WindowProxy(slot, width, height);
+      windowProxies.set(slot, proxy);
+      documents.set(slot, nodeFor(id));
+      return proxy;
+    },
   });
   Object.defineProperties(globalThis, {
     innerWidth: { get: () => dimensions.width },
@@ -281,24 +368,28 @@
       dimensions = { width, height };
       setDeviceScaleFactor(scaleFactor);
       documentNode = nodeFor(documentId);
+      documents.set(0, documentNode);
       globalThis.document = documentNode;
       windowObject.document = documentNode;
     },
     syncLayout() {
-      syncLayout(ops.op_dom_take_layout());
+      for (const snapshot of ops.op_dom_take_layout()) syncLayout(snapshot);
       runMicrotasks();
     },
-    resize(width, height, scaleFactor) {
-      dimensions = { width, height };
-      setDeviceScaleFactor(scaleFactor);
-      dispatch(windowObject, new Event("resize"));
+    resize(slot, width, height, scaleFactor) {
+      const view = setView(slot, width, height, scaleFactor);
+      if (view) dispatch(view, new Event("resize"));
+    },
+    closed(slot) {
+      closeWindow(slot);
+      runMicrotasks();
     },
     dispatchDom(type, targetId, eventClass, init, bubbles, cancelable) {
       let target = nodeFor(targetId) || documentNode;
       if (type === "scroll" && target instanceof Element) {
         target.__notifiedScroll = [init.scrollLeft, init.scrollTop];
-        if (target === documentNode.documentElement) {
-          target = documentNode;
+        if (target === target.ownerDocument?.documentElement) {
+          target = target.ownerDocument;
           bubbles = true;
         }
       }

@@ -62,7 +62,7 @@ impl ShellCoordinator {
             button: game_button,
         });
         let input = self.pointer_input(kind, button);
-        self.shell.input(Some(sequence), input);
+        self.shell.input(Some(sequence), self.input_window, input);
     }
 
     fn pointer_input(&self, kind: PointerKind, button: u16) -> ShellInput {
@@ -117,7 +117,7 @@ impl ShellCoordinator {
             ctrl_key: self.input.dom_control_key(),
             shift_key: self.input.dom_shift_key(),
         };
-        self.shell.input(sequence, input);
+        self.shell.input(sequence, self.input_window, input);
     }
 
     /// Routes held input the shell has settled, or that waited too long, to
@@ -218,7 +218,7 @@ impl ShellCoordinator {
     }
 
     pub(super) fn focus_game_input(&self) {
-        self.compositor.borrow_mut().focus_host();
+        self.focus_game_window();
     }
 
     pub(super) fn cancel_pointer_connection(&mut self, connection: u64) {
@@ -244,6 +244,7 @@ impl ShellCoordinator {
         }
         let scale_factor = self.compositor.borrow_mut().scale_factor();
         self.shell.send(ShellCommand::Resize {
+            window: 0,
             width,
             height,
             scale_factor,
@@ -258,7 +259,7 @@ impl ShellCoordinator {
         self.held.clear();
         for (button, _) in self.input.focus_lost_buttons() {
             let input = self.pointer_input(PointerKind::Up, button);
-            self.shell.input(None, input);
+            self.shell.input(None, self.input_window, input);
         }
         self.input.finish_focus_lost();
     }
@@ -318,7 +319,7 @@ impl ShellCoordinator {
             shift_key: self.input.dom_shift_key(),
             alt_key: self.input.dom_alt_key(),
         };
-        self.shell.input(Some(sequence), input);
+        self.shell.input(Some(sequence), self.input_window, input);
     }
 
     pub(super) fn handle_ime(&mut self, event: ShellImeEvent) {
@@ -330,7 +331,8 @@ impl ShellCoordinator {
             ShellImeEvent::Commit(value) => blitz_traits::events::BlitzImeEvent::Commit(value),
             ShellImeEvent::Disabled => blitz_traits::events::BlitzImeEvent::Disabled,
         };
-        self.shell.input(None, ShellInput::Ime(event));
+        self.shell
+            .input(None, self.input_window, ShellInput::Ime(event));
     }
 
     pub(super) fn draw_overlay(&mut self) {

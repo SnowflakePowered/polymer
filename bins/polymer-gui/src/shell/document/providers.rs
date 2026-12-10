@@ -166,6 +166,7 @@ impl ShellProvider for NativeShellProvider {
         self.shell
             .send(crate::shell::protocol::ShellCommand::Input {
                 sequence: None,
+                window: None,
                 input: crate::shell::protocol::ShellInput::Paste(text),
             });
         Ok(())

@@ -169,7 +169,10 @@ impl ShellDocument {
             .and_then(blitz_dom::Node::element_data)
             .ok_or("shaders attach to elements")?;
         let target = if &*element.name.local == "tracked-surface-group" {
-            ShaderTarget::Group(SurfaceGroupBounds::id_for(node))
+            ShaderTarget::Group(polymer_composition::in_window(
+                SurfaceGroupBounds::id_for(node),
+                self.slot,
+            ))
         } else if (is_tracked_surface_element(element)
             || element.name.local == local_name!("video"))
             && element.attr(local_name!("src")).is_some()
@@ -177,7 +180,7 @@ impl ShellDocument {
             if enclosing_surface_group(self.document.as_ref(), node).is_some() {
                 return Err("attach shaders to the enclosing <tracked-surface-group>".into());
             }
-            ShaderTarget::Surface(node.as_u64())
+            ShaderTarget::Surface(self.script_id(node))
         } else {
             return Err(
                 "shaders attach to <tracked-surface>, <tracked-surface-group> or <video>".into(),
