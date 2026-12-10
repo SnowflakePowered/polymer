@@ -332,9 +332,48 @@ pub(crate) trait VolumeOverlay: fmt::Debug + Send + Sync {
     }
 }
 
-impl<T: VolumeOverlay> Storage for T {
+pub(crate) trait MountableOverlay: fmt::Debug + Send + Sync {
+    fn inner(&self) -> &dyn MountableStorage;
+
+    fn claims(&self, path: &str) -> bool {
+        let _ = path;
+        true
+    }
+
+    fn create_dir_all(&self, path: &str) -> Result<(), Error> {
+        self.inner().create_dir_all(path)
+    }
+
+    fn create(&self, path: &str) -> Result<Arc<dyn StorageFile>, Error> {
+        self.inner().create(path)
+    }
+
+    fn install_file<'a>(
+        &'a self,
+        source: Box<dyn AsyncRead + Send + Unpin>,
+        dest: &str,
+    ) -> BoxFuture<'a, Result<InstallResult, Error>> {
+        self.inner().install_file(source, dest)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> Result<(), Error> {
+        self.inner().rename(from, to)
+    }
+}
+
+impl<T: VolumeOverlay> MountableOverlay for T {
+    fn inner(&self) -> &dyn MountableStorage {
+        VolumeOverlay::inner(self)
+    }
+
     fn claims(&self, path: &str) -> bool {
         VolumeOverlay::claims(self, path)
+    }
+}
+
+impl<T: MountableOverlay> Storage for T {
+    fn claims(&self, path: &str) -> bool {
+        MountableOverlay::claims(self, path)
     }
 
     fn exists(&self, path: &str) -> bool {
@@ -350,11 +389,11 @@ impl<T: VolumeOverlay> Storage for T {
     }
 
     fn create_dir_all(&self, path: &str) -> Result<(), Error> {
-        self.inner().create_dir_all(path)
+        MountableOverlay::create_dir_all(self, path)
     }
 
     fn create(&self, path: &str) -> Result<Arc<dyn StorageFile>, Error> {
-        self.inner().create(path)
+        MountableOverlay::create(self, path)
     }
 
     fn open(&self, path: &str, write: bool) -> Result<Arc<dyn StorageFile>, Error> {
@@ -378,13 +417,13 @@ impl<T: VolumeOverlay> Storage for T {
         source: Box<dyn AsyncRead + Send + Unpin>,
         dest: &str,
     ) -> BoxFuture<'a, Result<InstallResult, Error>> {
-        self.inner().install_file(source, dest)
+        MountableOverlay::install_file(self, source, dest)
     }
 }
 
-impl<T: VolumeOverlay> MountableStorage for T {
+impl<T: MountableOverlay> MountableStorage for T {
     fn rename(&self, from: &str, to: &str) -> Result<(), Error> {
-        self.inner().rename(from, to)
+        MountableOverlay::rename(self, from, to)
     }
 
     fn truncate(&self, path: &str, len: u64) -> Result<(), Error> {
@@ -402,27 +441,27 @@ impl<T: VolumeOverlay> MountableStorage for T {
 
 impl<T: VolumeOverlay> VolumeStorage for T {
     fn is_dirty(&self) -> Result<bool, Error> {
-        self.inner().is_dirty()
+        VolumeOverlay::inner(self).is_dirty()
     }
 
     fn recover(&self) -> Result<(), Error> {
-        self.inner().recover()
+        VolumeOverlay::inner(self).recover()
     }
 
     fn label(&self) -> BoxFuture<'_, Result<Option<String>, Error>> {
-        self.inner().label()
+        VolumeOverlay::inner(self).label()
     }
 
     fn set_label<'a>(&'a self, label: Option<&'a str>) -> BoxFuture<'a, Result<(), Error>> {
-        self.inner().set_label(label)
+        VolumeOverlay::inner(self).set_label(label)
     }
 
     fn artifacts(&self) -> &dyn ArtifactRegistry {
-        self.inner().artifacts()
+        VolumeOverlay::inner(self).artifacts()
     }
 
     fn volumeinfo(&self) -> BoxFuture<'_, Result<Option<VolumeInfo>, Error>> {
-        self.inner().volumeinfo()
+        VolumeOverlay::inner(self).volumeinfo()
     }
 
     fn brand<'a>(
@@ -431,7 +470,7 @@ impl<T: VolumeOverlay> VolumeStorage for T {
         platform: &'a str,
         label: Option<&'a str>,
     ) -> BoxFuture<'a, Result<VolumeInfo, Error>> {
-        self.inner().brand(id, platform, label)
+        VolumeOverlay::inner(self).brand(id, platform, label)
     }
 }
 
