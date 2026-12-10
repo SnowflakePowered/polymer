@@ -130,12 +130,12 @@ impl<'a> Probe<'a> {
             device.CreateRenderTargetView(
                 &input_texture,
                 None,
-                rtv_handle(&rtv_heap, rtv_stride, 0),
+                cpu_handle(&rtv_heap, rtv_stride, 0),
             );
             device.CreateRenderTargetView(
                 &output_texture,
                 None,
-                rtv_handle(&rtv_heap, rtv_stride, 1),
+                cpu_handle(&rtv_heap, rtv_stride, 1),
             );
             Ok(Self {
                 fence: device.CreateFence(0, D3D12_FENCE_FLAG_NONE)?,
@@ -194,8 +194,8 @@ impl<'a> Probe<'a> {
     /// Renders the chain over the probe input and reads the final frame back
     /// as tightly packed BGRA.
     unsafe fn render(&mut self, lit: bool) -> Result<Vec<u8>, Box<dyn Error>> {
-        let input_rtv = rtv_handle(&self.rtv_heap, self.rtv_stride, 0);
-        let output_rtv = rtv_handle(&self.rtv_heap, self.rtv_stride, 1);
+        let input_rtv = cpu_handle(&self.rtv_heap, self.rtv_stride, 0);
+        let output_rtv = cpu_handle(&self.rtv_heap, self.rtv_stride, 1);
         let (input, output) = (self.input.1, self.output.1);
         let size = Size::new(output.0, output.1);
         let inset = RECT {
@@ -204,23 +204,7 @@ impl<'a> Probe<'a> {
             right: (input.0 as f32 * (1.0 - PROBE_INSET)) as i32,
             bottom: (input.1 as f32 * (1.0 - PROBE_INSET)) as i32,
         };
-        let desc = unsafe { self.output.0.GetDesc() };
-        let mut footprint = D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default();
-        let mut total = 0;
-        unsafe {
-            self.device.GetCopyableFootprints(
-                &raw const desc,
-                0,
-                1,
-                0,
-                Some(&raw mut footprint),
-                None,
-                None,
-                Some(&raw mut total),
-            );
-        }
-        let readback =
-            unsafe { super::super::snapshot::create_readback_buffer(self.device, total)? };
+        let readback = unsafe { Readback::new(self.device, &self.output.0)? };
         for frame in 0..PROBE_FRAMES {
             unsafe {
                 self.allocator.Reset()?;
@@ -265,7 +249,11 @@ impl<'a> Probe<'a> {
                     }),
                 )?;
                 if frame + 1 == PROBE_FRAMES {
-                    self.copy_output(&readback, footprint);
+                    readback.record(
+                        &self.list,
+                        &self.output.0,
+                        D3D12_RESOURCE_STATE_RENDER_TARGET,
+                    );
                 }
                 self.list.Close()?;
                 self.queue
@@ -277,59 +265,7 @@ impl<'a> Probe<'a> {
                 WaitForSingleObject(self.event, INFINITE);
             }
         }
-        let row = output.0 as usize * 4;
-        let pitch = footprint.Footprint.RowPitch as usize;
-        let mut pixels = Vec::with_capacity(row * output.1 as usize);
-        unsafe {
-            let mut mapped = ptr::null_mut();
-            readback.Map(0, None, Some(&mut mapped))?;
-            let bytes = std::slice::from_raw_parts(mapped.cast::<u8>(), total as usize);
-            for y in 0..output.1 as usize {
-                let start = footprint.Offset as usize + y * pitch;
-                pixels.extend_from_slice(&bytes[start..start + row]);
-            }
-            readback.Unmap(0, None);
-        }
-        Ok(pixels)
-    }
-
-    unsafe fn copy_output(
-        &self,
-        readback: &ID3D12Resource,
-        footprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT,
-    ) {
-        unsafe {
-            transition(
-                &self.list,
-                &self.output.0,
-                D3D12_RESOURCE_STATE_RENDER_TARGET,
-                D3D12_RESOURCE_STATE_COPY_SOURCE,
-            );
-            let mut destination = D3D12_TEXTURE_COPY_LOCATION {
-                pResource: ManuallyDrop::new(Some(readback.clone())),
-                Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
-                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
-                    PlacedFootprint: footprint,
-                },
-            };
-            let mut source = D3D12_TEXTURE_COPY_LOCATION {
-                pResource: ManuallyDrop::new(Some(self.output.0.clone())),
-                Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
-                    SubresourceIndex: 0,
-                },
-            };
-            self.list
-                .CopyTextureRegion(&destination, 0, 0, 0, &source, None);
-            ManuallyDrop::drop(&mut destination.pResource);
-            ManuallyDrop::drop(&mut source.pResource);
-            transition(
-                &self.list,
-                &self.output.0,
-                D3D12_RESOURCE_STATE_COPY_SOURCE,
-                D3D12_RESOURCE_STATE_RENDER_TARGET,
-            );
-        }
+        Ok(unsafe { readback.read()? })
     }
 }
 
