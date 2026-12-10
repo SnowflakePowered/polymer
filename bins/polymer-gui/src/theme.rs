@@ -40,6 +40,10 @@ impl SelectedTheme {
         self.plugin.titlebar()
     }
 
+    pub(crate) fn corner_radius(&self) -> Option<f32> {
+        self.plugin.corner_radius()
+    }
+
     pub(crate) fn id(&self) -> &str {
         self.plugin.id()
     }

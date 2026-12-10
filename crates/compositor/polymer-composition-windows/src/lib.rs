@@ -108,6 +108,11 @@ impl polymer_composition::Compositor for WindowsCompositor {
     fn set_overlay_style(&mut self, style: polymer_composition::overlay::OverlayStyle) {
         self.window.set_overlay_style(style)
     }
+    fn set_frame(&mut self, radius: Option<f32>) {
+        if let Err(error) = self.window.set_frame(radius) {
+            tracing::warn!(%error, "polymer: could not change the window frame");
+        }
+    }
     fn set_clock_active(&self, active: bool) {
         self.window.set_clock_active(active)
     }

@@ -153,6 +153,7 @@ impl ShellCoordinator {
             .await
             .map_err(std::io::Error::other)?;
 
+        compositor.borrow_mut().set_frame(theme.corner_radius());
         let state = Self {
             shell,
             compositor,
@@ -275,6 +276,11 @@ impl ShellCoordinator {
             if let Err(error) = changed {
                 tracing::warn!(%error, "polymer: could not change the shell title bar");
             }
+        }
+        if theme.corner_radius() != self.theme.corner_radius() {
+            self.compositor
+                .borrow_mut()
+                .set_frame(theme.corner_radius());
         }
         self.theme = theme;
     }

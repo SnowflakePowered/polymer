@@ -11,8 +11,8 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::{cell::Cell, error::Error, ffi::c_void, sync::Arc};
 use windows::{
     UI::Composition::{
-        CompositionStretch, Compositor, ContainerVisual, Core::CompositorController,
-        Desktop::DesktopWindowTarget, SpriteVisual,
+        CompositionRoundedRectangleGeometry, CompositionStretch, Compositor, ContainerVisual,
+        Core::CompositorController, Desktop::DesktopWindowTarget, SpriteVisual,
     },
     Win32::{
         Foundation::HWND,
@@ -154,6 +154,11 @@ impl WindowManager {
         self.composition.commit()
     }
 
+    pub fn set_frame(&mut self, radius: Option<f32>) -> windows::core::Result<()> {
+        let radius = radius.map(|radius| radius * self.window.scale_factor() as f32);
+        self.composition.set_frame(radius, self.window.inner_size())
+    }
+
     pub fn focus_host(&self) {
         self.composition.focus_host();
     }
@@ -167,6 +172,9 @@ impl WindowManager {
     }
 
     pub fn handle_window_event(&mut self, event: &WindowEvent) -> bool {
+        if let WindowEvent::Resized(size) = event {
+            let _ = self.composition.resize_frame(*size);
+        }
         let Some(overlay) = self.overlay.as_mut() else {
             return false;
         };
@@ -254,6 +262,8 @@ struct CompositionTree {
     compositor: Compositor,
     _target: DesktopWindowTarget,
     root: ContainerVisual,
+    backdrop: SpriteVisual,
+    frame: Option<CompositionRoundedRectangleGeometry>,
     overlay: SpriteVisual,
 }
 
@@ -290,6 +300,9 @@ impl CompositionTree {
         root.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })?;
         target.SetRoot(&root)?;
 
+        let backdrop = compositor.CreateSpriteVisual()?;
+        backdrop.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })?;
+        root.Children()?.InsertAtTop(&backdrop)?;
         let overlay = compositor.CreateSpriteVisual()?;
         overlay.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })?;
         root.Children()?.InsertAtTop(&overlay)?;
@@ -301,6 +314,8 @@ impl CompositionTree {
             compositor,
             _target: target,
             root,
+            backdrop,
+            frame: None,
             overlay,
         })
     }
@@ -321,8 +336,84 @@ impl CompositionTree {
     pub fn set_shell_root(&self, shell: &ContainerVisual) -> windows::core::Result<()> {
         let children = self.root.Children()?;
         children.RemoveAll()?;
+        children.InsertAtTop(&self.backdrop)?;
         children.InsertAtTop(shell)?;
         children.InsertAtTop(&self.overlay)
+    }
+
+    fn set_frame(
+        &mut self,
+        radius: Option<f32>,
+        size: winit::dpi::PhysicalSize<u32>,
+    ) -> windows::core::Result<()> {
+        use windows::Win32::{
+            Foundation::{FALSE, TRUE},
+            Graphics::Dwm::{
+                DWMSBT_MAINWINDOW, DWMSBT_NONE, DWMWA_BORDER_COLOR, DWMWA_COLOR_DEFAULT,
+                DWMWA_COLOR_NONE, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_HOSTBACKDROPBRUSH,
+                DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DEFAULT, DWMWCP_DONOTROUND,
+                DwmSetWindowAttribute,
+            },
+        };
+        let (host, corners, border, backdrop) = match radius {
+            Some(_) => (TRUE, DWMWCP_DONOTROUND, DWMWA_COLOR_NONE, DWMSBT_NONE),
+            None => (
+                FALSE,
+                DWMWCP_DEFAULT,
+                DWMWA_COLOR_DEFAULT,
+                DWMSBT_MAINWINDOW,
+            ),
+        };
+        let window = self.host.0;
+        // SAFETY: each attribute is written from a live value of the size DWM
+        // expects for it, on the window this tree targets.
+        unsafe {
+            DwmSetWindowAttribute(
+                window,
+                DWMWA_USE_HOSTBACKDROPBRUSH,
+                (&raw const host).cast(),
+                4,
+            )?;
+            DwmSetWindowAttribute(
+                window,
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                (&raw const corners).cast(),
+                4,
+            )?;
+            DwmSetWindowAttribute(window, DWMWA_BORDER_COLOR, (&raw const border).cast(), 4)?;
+            DwmSetWindowAttribute(
+                window,
+                DWMWA_SYSTEMBACKDROP_TYPE,
+                (&raw const backdrop).cast(),
+                4,
+            )?;
+        }
+        let Some(radius) = radius else {
+            self.frame = None;
+            self.backdrop.SetBrush(None)?;
+            return self.root.SetClip(None);
+        };
+        let frame = self.compositor.CreateRoundedRectangleGeometry()?;
+        frame.SetCornerRadius(Vector2 {
+            X: radius,
+            Y: radius,
+        })?;
+        self.backdrop
+            .SetBrush(&self.compositor.CreateHostBackdropBrush()?)?;
+        self.root
+            .SetClip(&self.compositor.CreateGeometricClipWithGeometry(&frame)?)?;
+        self.frame = Some(frame);
+        self.resize_frame(size)
+    }
+
+    fn resize_frame(&self, size: winit::dpi::PhysicalSize<u32>) -> windows::core::Result<()> {
+        let Some(frame) = &self.frame else {
+            return Ok(());
+        };
+        frame.SetSize(Vector2 {
+            X: size.width as f32,
+            Y: size.height as f32,
+        })
     }
 
     fn surface_brush(
