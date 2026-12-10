@@ -6,8 +6,8 @@ use uuid::Uuid;
 use super::VitaSaveRepo;
 use crate::nand::{NandCompletion, VirtualNand};
 use crate::{
-    ComposedStorage, EntryKind, Error, MountableStorage, Permissions, PermissionsTable, SaveRepo,
-    VersionedStorage, VolumeStorage,
+    EntryKind, Error, MountableStorage, Permissions, PermissionsTable, SaveRepo, VersionedStorage,
+    VolumeStorage,
 };
 
 const DIRECTORIES: &[&str] = &[
@@ -79,7 +79,7 @@ impl VirtualNand for VitaNand {
     }
 
     async fn open<St: VolumeStorage + 'static>(storage: St) -> Result<Self, Error> {
-        let metadata = storage.volumeinfo().await?.ok_or(Error::UnclaimedNand)?;
+        let metadata = storage.require_volumeinfo().await?;
         if metadata.platform != Self::PLATFORM {
             return Err(Error::Unsupported(format!(
                 "{} is not a Vita volume",
@@ -109,15 +109,7 @@ impl VirtualNand for VitaNand {
         _keys: Arc<dyn crate::keys::KeyReader>,
     ) -> Result<Arc<dyn MountableStorage>, Error> {
         <dyn SaveRepo>::require::<VitaSaveRepo>(saves.as_ref(), "Vita")?;
-        let mut layers: Vec<crate::storage::ComposedLayer> = Vec::new();
-        if let Some(saves) = saves {
-            layers.push(crate::storage::ComposedLayer::saves("saves", saves));
-        }
-        layers.push(crate::storage::ComposedLayer::volatile(
-            "scratch",
-            Arc::new(crate::ScratchStorage::new(self.root())),
-        ));
-        Ok(Arc::new(ComposedStorage::with_layers(layers)?))
+        self.compose_standard(None, saves, &[])
     }
 
     fn is_complete(&self, completion: NandCompletion) -> bool {

@@ -19,6 +19,7 @@ use uuid::Uuid;
 use crate::installable::artifacts::{Artifact, ArtifactEntrypoint};
 use crate::installable::{DepotFile, DepotType, EmbeddedIcon, IconHint, InstallContext, Reporting};
 use crate::storage::manifest::{ArtifactRegistry, ArtifactSummary, VolumeInfo};
+use crate::storage::validate_storage_path;
 use crate::{
     BoxFuture, ChangeSignal, DirectoryStorage, EntryKind, Error, InstallResult, Metadata,
     MountableStorage, ReadDir, Storage, StorageFile, StorageKind, VolumeStorage,

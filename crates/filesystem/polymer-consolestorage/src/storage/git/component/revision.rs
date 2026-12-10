@@ -21,14 +21,14 @@ impl ComponentHistory<'_> {
     }
 
     pub(super) fn validate(&self, revision: &ComponentRevision) -> Result<(), Error> {
-        GitVolumeStorage::validate(&revision.component.root)?;
+        validate_storage_path(&revision.component.root, true)?;
         if revision.component.id.is_empty() || revision.sequence == 0 {
             return Err(Error::HistoryConflict("invalid component revision".into()));
         }
         let prefix = format!("{}/", revision.component.root);
         for file in revision.artifact.manifest() {
             let path = file.path().to_string_lossy().replace('\\', "/");
-            GitVolumeStorage::validate(&path)?;
+            validate_storage_path(&path, true)?;
             if !path.starts_with(&prefix) {
                 return Err(Error::HistoryConflict(format!(
                     "component cannot own {path}"
@@ -36,7 +36,7 @@ impl ComponentHistory<'_> {
             }
         }
         for path in &revision.directories {
-            GitVolumeStorage::validate(path)?;
+            validate_storage_path(path, true)?;
             if path != &revision.component.root && !path.starts_with(&prefix) {
                 return Err(Error::HistoryConflict(format!(
                     "component cannot own {path}"

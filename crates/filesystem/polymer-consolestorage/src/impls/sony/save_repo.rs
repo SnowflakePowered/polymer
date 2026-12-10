@@ -1,5 +1,4 @@
 use std::io::Read;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,8 +12,8 @@ use super::metadata::SonyMetadata;
 
 use crate::savegame::icons::SaveIcon;
 use crate::savegame::{
-    Package, SaveBlob, SaveBlobStream, SaveDepot, SaveDepotId, SaveDescriptor, SaveDescriptors,
-    SaveGameSink, SaveWatcher,
+    Package, SaveBlobStream, SaveDepot, SaveDepotId, SaveDescriptor, SaveDescriptors, SaveGameSink,
+    SaveWatcher,
 };
 use crate::storage::VolumeOverlay;
 use crate::{
@@ -65,13 +64,7 @@ impl<L: SaveLayout> SonySaveRepo<L> {
         profile_root: &str,
     ) -> Result<Arc<dyn SaveRepo>, Error> {
         let root = Arc::new(storage);
-        let metadata = root.volumeinfo().await?.ok_or(Error::UnclaimedNand)?;
-        if metadata.platform != L::PLATFORM {
-            return Err(Error::Unsupported(format!(
-                "`{root:?}` is a {} volume",
-                metadata.platform
-            )));
-        }
+        root.require_platform(L::PLATFORM).await?;
         Ok(Arc::new(Self {
             layout: std::marker::PhantomData,
             root,
@@ -232,32 +225,7 @@ impl<L: SaveLayout> SaveGameSink for SonySaveRepo<L> {
     }
 
     fn export_save(&self, id: &SaveDepotId) -> Result<SaveDepot, Error> {
-        let mut paths = Vec::new();
-        for directory in self.canonical_directories(*id) {
-            paths.extend(
-                self.root
-                    .read_dir(&directory, true)?
-                    .filter(|entry| entry.metadata.kind == EntryKind::File)
-                    .map(|entry| entry.path),
-            );
-        }
-        paths.sort();
-        let mut blobs = Vec::with_capacity(paths.len());
-        for path in paths {
-            let mut bytes = Vec::new();
-            self.root
-                .open_read(&path)?
-                .read_to_end(&mut bytes)
-                .map_err(|source| Error::Io {
-                    path: path.clone(),
-                    source,
-                })?;
-            blobs.push(SaveBlob {
-                target_path: PathBuf::from(path),
-                blake3: *blake3::hash(&bytes).as_bytes(),
-                bytes,
-            });
-        }
+        let blobs = self.root.export_tree(&self.canonical_directories(*id))?;
         Ok(SaveDepot {
             save_descriptor: self.describe_save(*id)?,
             blobs,

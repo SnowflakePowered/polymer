@@ -6,19 +6,19 @@ impl Storage for GitVolumeStorage {
     }
 
     fn metadata(&self, path: &str) -> Result<Metadata, Error> {
-        Self::validate(path)?;
+        validate_storage_path(path, true)?;
         self.ensure_checkout()?;
         self.inner.checkout.metadata(path)
     }
 
     fn read_dir(&self, path: &str, recursive: bool) -> Result<ReadDir<'_>, Error> {
-        Self::validate(path)?;
+        validate_storage_path(path, true)?;
         self.ensure_checkout()?;
         self.inner.checkout.read_dir(path, recursive)
     }
 
     fn create_dir_all(&self, path: &str) -> Result<(), Error> {
-        Self::validate(path)?;
+        validate_storage_path(path, true)?;
         self.ensure_checkout()?;
         self.inner.checkout.create_dir_all(path)?;
         if path.is_empty() {
@@ -39,7 +39,7 @@ impl Storage for GitVolumeStorage {
     }
 
     fn create(&self, path: &str) -> Result<Arc<dyn StorageFile>, Error> {
-        Self::validate(path)?;
+        validate_storage_path(path, true)?;
         if path.is_empty() {
             return Err(Error::InvalidPath(path.to_owned()));
         }
@@ -60,7 +60,7 @@ impl Storage for GitVolumeStorage {
     }
 
     fn open(&self, path: &str, write: bool) -> Result<Arc<dyn StorageFile>, Error> {
-        Self::validate(path)?;
+        validate_storage_path(path, true)?;
         self.ensure_checkout()?;
         let file = self.inner.checkout.open(path, write)?;
         if write {
@@ -82,7 +82,7 @@ impl Storage for GitVolumeStorage {
     }
 
     fn remove(&self, path: &str) -> Result<(), Error> {
-        Self::validate(path)?;
+        validate_storage_path(path, true)?;
         if path.is_empty() {
             return Err(Error::InvalidPath(path.to_owned()));
         }
@@ -104,7 +104,7 @@ impl Storage for GitVolumeStorage {
     }
 
     fn install_bytes(&self, bytes: &[u8], dest: &str) -> Result<InstallResult, Error> {
-        Self::validate(dest)?;
+        validate_storage_path(dest, true)?;
         self.ensure_checkout()?;
         let result = self.inner.checkout.install_bytes(bytes, dest)?;
         self.inner
@@ -124,7 +124,7 @@ impl Storage for GitVolumeStorage {
     ) -> BoxFuture<'a, Result<InstallResult, Error>> {
         let dest = dest.to_owned();
         Box::pin(async move {
-            Self::validate(&dest)?;
+            validate_storage_path(&dest, true)?;
             self.ensure_checkout()?;
             let result = self.inner.checkout.install_file(source, &dest).await?;
             self.inner
@@ -141,8 +141,8 @@ impl Storage for GitVolumeStorage {
 
 impl MountableStorage for GitVolumeStorage {
     fn rename(&self, from: &str, to: &str) -> Result<(), Error> {
-        Self::validate(from)?;
-        Self::validate(to)?;
+        validate_storage_path(from, true)?;
+        validate_storage_path(to, true)?;
         self.ensure_checkout()?;
         let metadata = self.metadata(from)?;
         let descendants = if metadata.kind == EntryKind::Directory {

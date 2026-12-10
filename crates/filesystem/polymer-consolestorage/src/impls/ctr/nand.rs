@@ -10,8 +10,8 @@ use super::{
 use crate::keys::{KeyDescription, KeyRecord};
 use crate::nand::{NandCompletion, VirtualNand};
 use crate::{
-    ComposedStorage, Error, KeyProjection, KeyStoreStorage, MountableStorage, Permissions,
-    SaveRepo, Storage, VersionedStorage, VolumeStorage,
+    Error, KeyProjection, KeyStoreStorage, MountableStorage, Permissions, SaveRepo,
+    VersionedStorage, VolumeStorage,
 };
 
 /// A single mount with `nand/` and `sdmc/` subdirectories.
@@ -101,7 +101,7 @@ impl VirtualNand for CtrNand {
     }
 
     async fn open<St: VolumeStorage + 'static>(storage: St) -> Result<Self, Error> {
-        let metadata = storage.volumeinfo().await?.ok_or(Error::UnclaimedNand)?;
+        let metadata = storage.require_volumeinfo().await?;
         if !Self::supports(&metadata.platform) {
             return Err(Error::Unsupported(metadata.platform));
         }
@@ -129,23 +129,8 @@ impl VirtualNand for CtrNand {
         keys: Arc<dyn crate::keys::KeyReader>,
     ) -> Result<Arc<dyn MountableStorage>, Error> {
         <dyn SaveRepo>::require::<CtrSaveRepo>(saves.as_ref(), "3DS")?;
-        let mut layers: Vec<crate::storage::ComposedLayer> =
-            vec![crate::storage::ComposedLayer::volatile(
-                "keys",
-                Arc::new(KeyStoreStorage::new(keys, CtrTickets).await?),
-            )];
-        if let Some(saves) = saves {
-            layers.push(crate::storage::ComposedLayer::saves("saves", saves));
-        }
-        let scratch = crate::ScratchStorage::new(self.root());
-        for path in [Layout::NAND_RW, Layout::NAND_RO] {
-            scratch.create_dir_all(path)?;
-        }
-        layers.push(crate::storage::ComposedLayer::volatile(
-            "scratch",
-            Arc::new(scratch),
-        ));
-        Ok(Arc::new(ComposedStorage::with_layers(layers)?))
+        let keys = Arc::new(KeyStoreStorage::new(keys, CtrTickets).await?);
+        self.compose_standard(Some(keys), saves, &[Layout::NAND_RW, Layout::NAND_RO])
     }
 
     fn permissions(&self, path: &str) -> Permissions {

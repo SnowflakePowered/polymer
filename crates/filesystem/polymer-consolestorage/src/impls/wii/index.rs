@@ -1,5 +1,4 @@
 use std::collections::HashSet;
-use std::io::Read;
 
 use zerocopy::byteorder::big_endian::{U32, U64};
 use zerocopy::{FromBytes, Immutable, KnownLayout, Unaligned};
@@ -68,15 +67,7 @@ impl SharedContentMap {
     }
 
     fn read(storage: &dyn Storage, path: &str) -> Result<Vec<u8>, Error> {
-        let mut bytes = Vec::new();
-        storage
-            .open_read(path)?
-            .read_to_end(&mut bytes)
-            .map_err(|source| Error::Io {
-                path: path.to_owned(),
-                source,
-            })?;
-        Ok(bytes)
+        storage.read_bytes(path)
     }
 }
 
@@ -95,16 +86,11 @@ const _: () = assert!(size_of::<UidEntry>() == 12);
 
 impl UidMap {
     pub(crate) fn load(storage: &dyn Storage) -> Result<Self, Error> {
-        let mut bytes = Vec::new();
-        if storage.exists("sys/uid.sys") {
-            storage
-                .open_read("sys/uid.sys")?
-                .read_to_end(&mut bytes)
-                .map_err(|source| Error::Io {
-                    path: "sys/uid.sys".to_owned(),
-                    source,
-                })?;
-        }
+        let bytes = if storage.exists("sys/uid.sys") {
+            storage.read_bytes("sys/uid.sys")?
+        } else {
+            Vec::new()
+        };
         if !bytes.len().is_multiple_of(12) {
             return Err(Error::malformed(
                 "sys/uid.sys",

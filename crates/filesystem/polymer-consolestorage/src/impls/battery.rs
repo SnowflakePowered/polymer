@@ -1,5 +1,4 @@
 use std::fmt;
-use std::io::Read;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -205,7 +204,7 @@ impl BatterySaveRepo {
 
     pub(crate) async fn open(storage: VersionedStorage) -> Result<Arc<dyn SaveRepo>, Error> {
         let root = Arc::new(storage);
-        let metadata = root.volumeinfo().await?.ok_or(Error::UnclaimedNand)?;
+        let metadata = root.require_volumeinfo().await?;
         if !Self::supports(&metadata.platform) {
             return Err(Error::Unsupported(format!(
                 "battery saves are not supported for `{}`",
@@ -273,14 +272,7 @@ impl SaveGameSink for BatterySaveRepo {
 
     fn export_save(&self, id: &SaveDepotId) -> Result<SaveDepot, Error> {
         let save_descriptor = self.describe(*id)?;
-        let mut bytes = Vec::new();
-        self.root
-            .open_read(SAVE_FILE)?
-            .read_to_end(&mut bytes)
-            .map_err(|source| Error::Io {
-                path: SAVE_FILE.to_owned(),
-                source,
-            })?;
+        let bytes = self.root.read_bytes(SAVE_FILE)?;
         Ok(SaveDepot {
             save_descriptor,
             blobs: vec![SaveBlob {
@@ -304,16 +296,9 @@ impl SaveGameSink for BatterySaveRepo {
                     "a battery save depot must contain only save.bin".to_owned(),
                 ));
             }
-            let expected = blob.blake3;
-            let installed = self
-                .root
-                .install_file(Box::new(std::io::Cursor::new(blob.bytes)), SAVE_FILE)
+            self.root
+                .install_verified_blob(blob.bytes, blob.blake3, SAVE_FILE)
                 .await?;
-            if installed.blake3 != expected {
-                return Err(Error::IntegrityMatchFailed {
-                    failed: SAVE_FILE.to_owned(),
-                });
-            }
             self.describe(SAVE_DEPOT)
         })
     }

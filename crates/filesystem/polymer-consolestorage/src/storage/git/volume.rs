@@ -178,22 +178,6 @@ impl GitVolumeStorage {
     pub(crate) fn ref_name(&self) -> String {
         self.inner.kind.ref_name(self.inner.id)
     }
-
-    pub(super) fn validate(path: &str) -> Result<(), Error> {
-        if path.is_empty() {
-            return Ok(());
-        }
-        if path.split('/').any(|component| {
-            component.is_empty()
-                || component == "."
-                || component == ".."
-                || component == ".git"
-                || component.contains('\\')
-        }) {
-            return Err(Error::InvalidPath(path.to_owned()));
-        }
-        Ok(())
-    }
 }
 
 impl GitVolumeStorage {

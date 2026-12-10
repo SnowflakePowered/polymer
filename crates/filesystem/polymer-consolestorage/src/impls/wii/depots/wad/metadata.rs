@@ -29,11 +29,7 @@ impl InstalledTitle {
         icon: Option<EmbeddedIcon>,
     ) -> Result<Artifact, Error> {
         let path = format!("{root}/title.tmd");
-        let mut bytes = Vec::new();
-        storage
-            .open_read(&path)?
-            .read_to_end(&mut bytes)
-            .map_err(|e| Error::io(Path::new(&path), e))?;
+        let bytes = storage.read_bytes(&path)?;
         let tmd = Tmd::parse(&bytes, 0, u64::MAX)?;
         if tmd.title_id != title {
             return Err(Error::malformed(path, "installed Wii identity changed"));

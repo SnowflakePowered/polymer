@@ -185,7 +185,7 @@ impl ComponentHistory<'_> {
     ) -> Result<(), Error> {
         let mut trees = BTreeMap::new();
         for (path, contribution) in &composition.files {
-            GitVolumeStorage::validate(path)?;
+            validate_storage_path(path, true)?;
             if !trees.contains_key(&contribution.revision) {
                 let tip = gix::ObjectId::from_hex(contribution.revision.as_bytes())
                     .map_err(|error| Error::git("parse component contribution", error))?;
@@ -204,7 +204,7 @@ impl ComponentHistory<'_> {
                 .map_err(|error| Error::git("compose component file", error))?;
         }
         for path in &composition.directories {
-            GitVolumeStorage::validate(path)?;
+            validate_storage_path(path, true)?;
             PlatformRepository::write_text(
                 editor,
                 &format!("meta/fs/directories/{}", TreeKey::new(path)),
@@ -212,7 +212,7 @@ impl ComponentHistory<'_> {
             )?;
         }
         for (path, bytes) in &composition.generated {
-            GitVolumeStorage::validate(path)?;
+            validate_storage_path(path, true)?;
             let blob = self
                 .repo
                 .write_blob(bytes)

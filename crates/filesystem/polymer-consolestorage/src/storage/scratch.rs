@@ -1,6 +1,4 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Read;
-use std::path::Path;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -40,11 +38,7 @@ impl ScratchStorage {
         if kind == EntryKind::Directory {
             return self.upper.create_dir_all(path);
         }
-        let mut bytes = Vec::new();
-        self.base
-            .open_read(path)?
-            .read_to_end(&mut bytes)
-            .map_err(|error| Error::io(Path::new(path), error))?;
+        let bytes = self.base.read_bytes(path)?;
         self.upper.create(path)?.write_all_at(0, &bytes)
     }
 }

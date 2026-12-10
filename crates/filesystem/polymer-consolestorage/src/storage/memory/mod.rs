@@ -7,7 +7,7 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 
 use super::{
     BoxFuture, DirEntry, EntryKind, Error, InstallResult, Metadata, MountableStorage, ReadDir,
-    Storage, StorageFile,
+    Storage, StorageFile, validate_storage_path,
 };
 pub use file::MemoryFile;
 
@@ -101,17 +101,6 @@ impl MemoryStorage {
         Ok(())
     }
 
-    fn validate(path: &str) -> Result<(), Error> {
-        if !path.is_empty()
-            && path
-                .split('/')
-                .any(|part| part.is_empty() || part == "." || part == ".." || part.contains('\\'))
-        {
-            return Err(Error::InvalidPath(path.to_owned()));
-        }
-        Ok(())
-    }
-
     fn require_writable(&self, path: &str) -> Result<(), Error> {
         if !self.writable {
             return Err(Error::io(
@@ -119,7 +108,7 @@ impl MemoryStorage {
                 io::Error::from(io::ErrorKind::PermissionDenied),
             ));
         }
-        Self::validate(path)
+        validate_storage_path(path, false)
     }
 
     fn entry_file(&self, path: &str) -> Result<MemoryFile, Error> {
@@ -308,7 +297,7 @@ impl Storage for MemoryStorage {
 impl MountableStorage for MemoryStorage {
     fn rename(&self, from: &str, to: &str) -> Result<(), Error> {
         self.require_writable(from)?;
-        Self::validate(to)?;
+        validate_storage_path(to, false)?;
         if from.is_empty()
             || to.is_empty()
             || to.starts_with(&format!("{from}/"))
