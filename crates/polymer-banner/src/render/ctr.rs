@@ -1,3 +1,4 @@
+use super::gpu::texture_2d;
 use crate::ctr::CtrBanner;
 use cgfx_wgpu::{GpuScene, HOME_MENU_ASPECT_RATIO, HomeMenuCamera, Renderer};
 use std::sync::Arc;
@@ -89,20 +90,15 @@ impl CtrTarget {
         let renderer = Renderer::new(device, Self::COLOR_FORMAT, Some(Self::DEPTH_FORMAT));
         let scene = renderer.upload_scene(device, queue, &banner.scene).ok()?;
         let texture = |label, scale: u32, format, usage| {
-            device.create_texture(&wgpu::TextureDescriptor {
-                label: Some(label),
-                size: wgpu::Extent3d {
-                    width: width * scale,
-                    height: height * scale,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
+            texture_2d(
+                device,
+                label,
+                width * scale,
+                height * scale,
+                1,
                 format,
                 usage,
-                view_formats: &[],
-            })
+            )
         };
         let scene_usage =
             wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;

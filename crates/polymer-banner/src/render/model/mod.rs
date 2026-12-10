@@ -2,6 +2,7 @@ mod shared;
 
 pub(super) use shared::ModelRenderer;
 
+use super::gpu::MsaaTarget;
 use super::renderer::{Camera, Matrix};
 use crate::model::{ModelAlpha, ModelMaterial, ModelScene, ModelView};
 use shared::ModelGpuScene;
@@ -42,10 +43,7 @@ pub(super) struct ModelTarget {
     materials: Vec<wgpu::BindGroup>,
     label_revision: u64,
     drawn_revision: Option<u64>,
-    multisampled_view: wgpu::TextureView,
-    depth_view: wgpu::TextureView,
-    pub(super) output: wgpu::Texture,
-    output_view: wgpu::TextureView,
+    pub(super) msaa: MsaaTarget,
     aspect: f32,
     started: Instant,
 }
@@ -80,30 +78,6 @@ impl ModelTarget {
                 },
             ],
         });
-        let target = |label, samples, format, usage| {
-            device.create_texture(&wgpu::TextureDescriptor {
-                label: Some(label),
-                size: wgpu::Extent3d {
-                    width,
-                    height,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: samples,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage,
-                view_formats: &[],
-            })
-        };
-        let output = target(
-            "polymer model output",
-            1,
-            ModelRenderer::COLOR_FORMAT,
-            wgpu::TextureUsages::RENDER_ATTACHMENT
-                | wgpu::TextureUsages::COPY_SRC
-                | wgpu::TextureUsages::TEXTURE_BINDING,
-        );
         Some(Self {
             view,
             scene,
@@ -112,22 +86,13 @@ impl ModelTarget {
             materials: Vec::new(),
             label_revision: u64::MAX,
             drawn_revision: None,
-            multisampled_view: target(
-                "polymer model multisample",
-                ModelRenderer::SAMPLES,
+            msaa: MsaaTarget::new(
+                device,
+                "polymer model",
+                [width, height],
                 ModelRenderer::COLOR_FORMAT,
-                wgpu::TextureUsages::RENDER_ATTACHMENT,
-            )
-            .create_view(&Default::default()),
-            depth_view: target(
-                "polymer model depth",
-                ModelRenderer::SAMPLES,
-                ModelRenderer::DEPTH_FORMAT,
-                wgpu::TextureUsages::RENDER_ATTACHMENT,
-            )
-            .create_view(&Default::default()),
-            output_view: output.create_view(&Default::default()),
-            output,
+                Some(ModelRenderer::DEPTH_FORMAT),
+            ),
             aspect: width as f32 / height as f32,
             started: Instant::now(),
         })
@@ -384,29 +349,7 @@ impl ModelTarget {
             label: Some("polymer model"),
         });
         {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("polymer model"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &self.multisampled_view,
-                    depth_slice: None,
-                    resolve_target: Some(&self.output_view),
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Discard,
-                    },
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &self.depth_view,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
-                        store: wgpu::StoreOp::Discard,
-                    }),
-                    stencil_ops: None,
-                }),
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
+            let mut pass = self.msaa.begin(&mut encoder);
             pass.set_bind_group(0, &self.global_bindings, &[]);
             for primitive in order {
                 pass.set_pipeline(&renderer.pipelines[primitive.pipeline]);
