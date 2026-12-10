@@ -38,6 +38,7 @@ enum GroupMessage {
         reply: mpsc::SyncSender<Result<(), String>>,
     },
     Frame(u64, SurfaceFrameUpdate),
+    Latest(u64, polymer_protocol::FrameReady),
     Remove(u64),
     Arrange(SurfaceGroupLayout),
     Shader(ShaderControl),
@@ -99,25 +100,17 @@ impl SurfaceGroup {
         surface_id: u64,
         import: Import,
     ) -> Result<(), Box<dyn Error>> {
-        let (reply, response) = mpsc::sync_channel(1);
-        self.messages
-            .send(GroupMessage::Import {
-                connection,
-                surface_id,
-                import,
-                reply,
-            })
-            .map_err(|_| "surface group worker stopped")?;
         self.members
             .insert(connection, Arc::new(AtomicBool::new(false)));
-        let imported = response
-            .recv_timeout(REPLY_WAIT)
-            .map_err(|_| "surface group import timed out".to_owned())
-            .and_then(|imported| imported);
+        let imported = self.feed().import(connection, surface_id, import);
         if imported.is_err() {
             self.remove(connection);
         }
-        Ok(imported?)
+        imported
+    }
+
+    pub(super) fn feed(&self) -> GroupFeed {
+        GroupFeed(self.messages.clone())
     }
 
     /// Forwards one member's frames into the group's single wake-up channel.
@@ -176,6 +169,37 @@ impl SurfaceGroup {
         response
             .recv_timeout(REPLY_WAIT)
             .map_err(|_| "surface screenshot timed out".to_owned())?
+    }
+}
+
+/// Imports streams into a group and hands it their frames from any thread.
+#[derive(Clone)]
+pub(super) struct GroupFeed(mpsc::Sender<GroupMessage>);
+
+impl GroupFeed {
+    pub(super) fn import(
+        &self,
+        connection: u64,
+        surface_id: u64,
+        import: Import,
+    ) -> Result<(), Box<dyn Error>> {
+        let (reply, response) = mpsc::sync_channel(1);
+        self.0
+            .send(GroupMessage::Import {
+                connection,
+                surface_id,
+                import,
+                reply,
+            })
+            .map_err(|_| "surface group worker stopped")?;
+        Ok(response
+            .recv_timeout(REPLY_WAIT)
+            .map_err(|_| "surface group import timed out".to_owned())
+            .and_then(|imported| imported)?)
+    }
+
+    pub(super) fn latest(&self, connection: u64, frame: polymer_protocol::FrameReady) {
+        let _ = self.0.send(GroupMessage::Latest(connection, frame));
     }
 }
 

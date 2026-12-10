@@ -105,15 +105,27 @@ impl GameHost {
                             .iter()
                             .any(|geometry| geometry.node == node)
                 })
-                .map(|(&connection, _)| connection),
+                .map(|(&connection, _)| connection)
+                .or_else(|| {
+                    self.video_layout
+                        .iter()
+                        .find(|(_, geometries)| {
+                            geometries.iter().any(|geometry| geometry.node == node)
+                        })
+                        .map(|(&id, _)| id)
+                }),
         }
     }
 
     /// The viewport of the shader this stream presents as a group of one, if any.
     pub(super) fn shaded_alone(&self, connection: u64) -> Option<ShaderViewport> {
-        self.surfaces
+        let alone = self
+            .surfaces
             .get(&connection)
-            .filter(|surface| surface.surface_group.is_none())?;
+            .is_some_and(|surface| surface.surface_group.is_none());
+        if !alone && !self.video_layout.contains_key(&connection) {
+            return None;
+        }
         self.shaders
             .values()
             .find(|attachment| attachment.applied_presenter() == Some(connection))
@@ -185,6 +197,19 @@ impl GameHost {
             attachment.presenter = resolved;
         }
         self.arrange_surface_groups();
+    }
+
+    /// Forgets a presenter that was replaced, so its attachment and layout are sent again.
+    pub(super) fn forget_shader_presenter(&mut self, presenter: u64) {
+        self.surface_group_layouts.remove(&presenter);
+        for attachment in self
+            .shaders
+            .values_mut()
+            .filter(|attachment| attachment.presenter == Some(presenter))
+        {
+            attachment.presenter = None;
+            attachment.applied = false;
+        }
     }
 
     pub(super) fn forget_shader_presenters(&mut self) {

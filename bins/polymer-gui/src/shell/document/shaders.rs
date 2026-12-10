@@ -170,14 +170,18 @@ impl ShellDocument {
             .ok_or("shaders attach to elements")?;
         let target = if &*element.name.local == "tracked-surface-group" {
             ShaderTarget::Group(SurfaceGroupBounds::id_for(node))
-        } else if is_tracked_surface_element(element) && element.attr(local_name!("src")).is_some()
+        } else if (is_tracked_surface_element(element)
+            || element.name.local == local_name!("video"))
+            && element.attr(local_name!("src")).is_some()
         {
             if enclosing_surface_group(self.document.as_ref(), node).is_some() {
                 return Err("attach shaders to the enclosing <tracked-surface-group>".into());
             }
             ShaderTarget::Surface(node.as_u64())
         } else {
-            return Err("shaders attach to <tracked-surface> or <tracked-surface-group>".into());
+            return Err(
+                "shaders attach to <tracked-surface>, <tracked-surface-group> or <video>".into(),
+            );
         };
         let id = preset;
         let preset = self

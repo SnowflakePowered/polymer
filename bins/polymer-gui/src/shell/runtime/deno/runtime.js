@@ -932,6 +932,9 @@
   }
   class HTMLAudioElement extends HTMLMediaElement {}
   class HTMLVideoElement extends HTMLMediaElement {
+    attachShader(preset) {
+      return attachShader(this, preset);
+    }
     get videoWidth() { return this.__media.width; }
     get videoHeight() { return this.__media.height; }
     canPlayType(type) {

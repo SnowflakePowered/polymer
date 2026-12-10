@@ -981,6 +981,11 @@ declare global {
     clearImageMipChains(): void;
   }
 
+  interface HTMLVideoElement {
+    /** Moves a loaded preset onto this video. A preset attaches once. */
+    attachShader(preset: ShaderPreset): FilterChain;
+  }
+
   interface Window {
     readonly Polymer: Readonly<{
       /** UI-only host metadata; unavailable in plugin isolates. */

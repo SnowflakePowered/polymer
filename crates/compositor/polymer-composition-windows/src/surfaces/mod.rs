@@ -103,8 +103,10 @@ impl RenderDevice {
     ) -> Result<(), Box<dyn Error>> {
         self.videos.remove(&id);
         let compositor = self.create_surface_compositor(window, id, 1, 1)?;
-        self.videos
-            .insert(id, VideoSurface::spawn(id, compositor, source, sink)?);
+        self.videos.insert(
+            id,
+            VideoSurface::spawn(id, compositor, self.group_events.clone(), source, sink)?,
+        );
         Ok(())
     }
     pub(crate) fn control_video(&self, id: u64, control: polymer_composition::VideoControl) {
@@ -190,11 +192,14 @@ impl RenderDevice {
         Ok(surfaces.content())
     }
     fn presenter(&self, target: u64) -> Option<&SurfaceGroup> {
-        self.groups.get(&target).or_else(|| {
-            self.surface_compositors
-                .get(&target)
-                .and_then(|output| output.worker.as_ref())
-        })
+        self.groups
+            .get(&target)
+            .or_else(|| {
+                self.surface_compositors
+                    .get(&target)
+                    .and_then(|output| output.worker.as_ref())
+            })
+            .or_else(|| self.videos.get(&target).map(VideoSurface::presenter))
     }
     pub(crate) fn arrange_group(&self, group: u64, layout: SurfaceGroupLayout) {
         if let Some(presenter) = self.presenter(group) {
