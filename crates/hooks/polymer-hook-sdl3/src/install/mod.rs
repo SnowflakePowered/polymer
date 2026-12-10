@@ -66,7 +66,7 @@ fn dynapi_entry_target() -> api::DynapiEntryFn {
 fn create_table_state() -> Result<Sdl3TableState, &'static str> {
     let module = backend_module().ok_or("SDL3 module is not loaded")?;
     let runtime = Arc::new(Runtime::new());
-    let backend = unsafe { api::Api::load(module, Vec::new(), runtime.clone()) }
+    let backend = unsafe { api::Api::load(module, runtime.clone()) }
         .ok_or("SDL3 virtual joystick exports are unavailable")?;
     Ok(Sdl3TableState {
         backend: Mutex::new(backend),
@@ -211,7 +211,7 @@ unsafe fn captured_dynapi_table(
         state.backend.lock().update_joysticks = original_update;
     }
     if let Ok(session) = config::session() {
-        state.runtime.start_receiver(format!("{session}-input"));
+        state.runtime.start_receiver(&session);
     }
     tracing::debug!("patched SDL3 dynamic API gamepad entries");
 }

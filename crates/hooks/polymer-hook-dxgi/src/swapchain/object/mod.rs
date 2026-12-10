@@ -128,6 +128,26 @@ impl VirtualDxgiSwapchain {
     unsafe fn from_this<'a>(this: *mut c_void) -> &'a Self {
         unsafe { &*this.cast::<Self>() }
     }
+    unsafe fn write_out<T>(output: *mut T, value: T, result: HRESULT) -> HRESULT {
+        if output.is_null() {
+            return E_POINTER;
+        }
+        unsafe {
+            output.write(value);
+        }
+        result
+    }
+    unsafe fn query_member(
+        this: *mut c_void,
+        iid: *const GUID,
+        output: *mut *mut c_void,
+        member: fn(&Self) -> &IUnknown,
+    ) -> HRESULT {
+        if iid.is_null() || output.is_null() {
+            return E_POINTER;
+        }
+        unsafe { member(Self::from_this(this)).query(iid, output) }
+    }
     fn guarded(action: impl FnOnce() -> windows::core::Result<()>) -> HRESULT {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(action)).map_or(E_FAIL, |result| {
             result.map_or_else(|error| error.code(), |()| S_OK)

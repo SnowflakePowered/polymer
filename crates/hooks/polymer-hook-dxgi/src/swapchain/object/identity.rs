@@ -139,21 +139,13 @@ impl VirtualDxgiSwapchain {
         iid: *const GUID,
         output: *mut *mut c_void,
     ) -> HRESULT {
-        if iid.is_null() || output.is_null() {
-            return E_POINTER;
-        }
-        let object = unsafe { Self::from_this(this) };
-        unsafe { object.parent.query(iid, output) }
+        unsafe { Self::query_member(this, iid, output, |object| &object.parent) }
     }
     pub(super) unsafe extern "system" fn device(
         this: *mut c_void,
         iid: *const GUID,
         output: *mut *mut c_void,
     ) -> HRESULT {
-        if iid.is_null() || output.is_null() {
-            return E_POINTER;
-        }
-        let object = unsafe { Self::from_this(this) };
-        unsafe { object.device.query(iid, output) }
+        unsafe { Self::query_member(this, iid, output, |object| &object.device) }
     }
 }

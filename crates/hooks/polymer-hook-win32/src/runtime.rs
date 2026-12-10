@@ -31,7 +31,7 @@ impl Runtime {
         let Ok(session) = config::session() else {
             return;
         };
-        self.input.start_receiver(format!("{session}-input"));
+        self.input.start_receiver(&session);
     }
 }
 

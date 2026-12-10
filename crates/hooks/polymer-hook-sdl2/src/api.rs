@@ -2,10 +2,9 @@
 
 use polymer_controllers::layout::OutputLayout;
 pub(crate) use polymer_hook::module::symbol;
-use polymer_hook_input_sdl::{BackendError, Runtime, SdlBackend};
+use polymer_hook_input_sdl::{BackendError, FeedbackContext, Runtime, SdlBackend};
 use polymer_hook_input_sdl::{
-    ConnectionState, GAMEPAD_AXIS_COUNT, GAMEPAD_BUTTON_COUNT, GamepadFeedback, GamepadFrame,
-    GamepadSlot,
+    ConnectionState, GAMEPAD_AXIS_COUNT, GAMEPAD_BUTTON_COUNT, GamepadFrame,
 };
 use std::{
     ffi::{c_char, c_void},
@@ -63,10 +62,18 @@ impl VirtualJoystickDesc {
             userdata,
             update: None,
             set_player_index: None,
-            rumble: Some(FeedbackContext::rumble),
+            rumble: Some(Self::rumble),
             rumble_triggers: None,
             set_led: None,
             send_effect: None,
+        }
+    }
+
+    unsafe extern "C" fn rumble(userdata: *mut c_void, low: u16, high: u16) -> i32 {
+        if unsafe { FeedbackContext::rumble(userdata, low, high) } == Some(true) {
+            0
+        } else {
+            -1
         }
     }
 }
@@ -83,29 +90,6 @@ pub(crate) struct Api {
     indices: Vec<i32>,
     feedback: Vec<FeedbackContext>,
     connected: Vec<bool>,
-}
-
-struct FeedbackContext {
-    runtime: Arc<Runtime>,
-    slot: GamepadSlot,
-}
-
-impl FeedbackContext {
-    unsafe extern "C" fn rumble(userdata: *mut c_void, low: u16, high: u16) -> i32 {
-        let Some(context) = (unsafe { userdata.cast::<Self>().as_ref() }) else {
-            return -1;
-        };
-        if context.runtime.send_feedback(GamepadFeedback {
-            slot: context.slot,
-            low_frequency: low,
-            high_frequency: high,
-            duration_ms: 0,
-        }) {
-            0
-        } else {
-            -1
-        }
-    }
 }
 
 impl Api {
@@ -147,12 +131,7 @@ impl SdlBackend for Api {
         for index in self.indices.drain(..).filter(|index| *index >= 0) {
             unsafe { (self.detach_virtual)(index) };
         }
-        self.feedback = (0..layouts.len())
-            .map(|slot| FeedbackContext {
-                runtime: self.runtime.clone(),
-                slot: GamepadSlot::new(slot as u8).expect("topology is bounded to eight players"),
-            })
-            .collect();
+        self.feedback = FeedbackContext::slots(&self.runtime, layouts.len());
         self.handles = vec![0; layouts.len()];
         self.indices = vec![-1; layouts.len()];
         self.connected = vec![false; layouts.len()];

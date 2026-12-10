@@ -1,15 +1,15 @@
 #![allow(unsafe_code)]
 
 use dashmap::DashMap;
-use parking_lot::{Mutex, RwLock};
-use polymer_hook_input::HookInput;
+use parking_lot::Mutex;
+use polymer_hook_input::HookInputSlot;
 use polymer_ipc::input::{InputMessage, WireHostKey, WireHostPointer};
 use polymer_protocol::input::{DirectInputData, DirectInputDevice};
 use std::{
     collections::VecDeque,
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicU32, Ordering},
+        atomic::{AtomicU32, Ordering},
     },
     time::Duration,
 };
@@ -90,8 +90,7 @@ impl Default for InputQueues {
 }
 
 pub struct Runtime {
-    receiver_started: AtomicBool,
-    input: RwLock<Option<Arc<HookInput>>>,
+    input: HookInputSlot,
     queues: Mutex<InputQueues>,
     notifications: DashMap<usize, (DirectInputDevice, usize)>,
     mouse_sequence: AtomicU32,
@@ -100,20 +99,17 @@ pub struct Runtime {
 impl Runtime {
     pub fn new() -> Self {
         Self {
-            receiver_started: AtomicBool::new(false),
-            input: RwLock::new(None),
+            input: HookInputSlot::default(),
             queues: Mutex::new(InputQueues::new()),
             notifications: DashMap::new(),
             mouse_sequence: AtomicU32::new(0),
         }
     }
 
-    pub fn start_receiver(self: &Arc<Self>, socket_name: String) {
-        if self.receiver_started.swap(true, Ordering::AcqRel) {
+    pub fn start_receiver(self: &Arc<Self>, session: &str) {
+        if !self.input.start(session) {
             return;
         }
-        let session = socket_name.strip_suffix("-input").unwrap_or(&socket_name);
-        *self.input.write() = Some(HookInput::start(session));
         let runtime = Arc::downgrade(self);
         let _ = std::thread::Builder::new()
             .name("polymer-dinput-state".to_owned())
@@ -126,10 +122,7 @@ impl Runtime {
     }
 
     pub fn connected(&self) -> bool {
-        self.input
-            .read()
-            .as_ref()
-            .is_some_and(|input| input.connected())
+        self.input.connected()
     }
 
     pub fn keyboard_state(&self) -> [u8; 256] {
@@ -186,7 +179,7 @@ impl Runtime {
     }
 
     pub fn shutdown(&self) {
-        self.input.write().take();
+        self.input.take();
     }
 
     fn synchronize(&self) {

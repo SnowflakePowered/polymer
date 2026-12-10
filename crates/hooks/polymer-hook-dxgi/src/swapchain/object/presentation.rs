@@ -71,13 +71,13 @@ impl VirtualDxgiSwapchain {
         this: *mut c_void,
         output: *mut u32,
     ) -> HRESULT {
-        if output.is_null() {
-            return E_POINTER;
-        }
         unsafe {
-            output.write(Self::from_this(this).presents.load(Ordering::Relaxed));
+            Self::write_out(
+                output,
+                Self::from_this(this).presents.load(Ordering::Relaxed),
+                S_OK,
+            )
         }
-        S_OK
     }
     pub(super) unsafe extern "system" fn statistics(
         _: *mut c_void,
@@ -121,13 +121,7 @@ impl VirtualDxgiSwapchain {
         this: *mut c_void,
         output: *mut DXGI_SWAP_CHAIN_DESC1,
     ) -> HRESULT {
-        if output.is_null() {
-            return E_POINTER;
-        }
-        unsafe {
-            output.write(Self::from_this(this).description);
-        }
-        S_OK
+        unsafe { Self::write_out(output, Self::from_this(this).description, S_OK) }
     }
     pub(super) unsafe extern "system" fn resize(
         this: *mut c_void,

@@ -12,7 +12,11 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
 };
-use windows_sys::Win32::{Foundation::HMODULE, System::LibraryLoader::LoadLibraryW};
+use windows_sys::{
+    Win32::{Foundation::HMODULE, System::LibraryLoader::LoadLibraryW},
+    core::PCWSTR,
+    w,
+};
 
 pub(crate) struct Sdl2TableState {
     backend: Mutex<api::Api>,
@@ -42,32 +46,8 @@ impl Default for Sdl2EntryState {
     }
 }
 
-const SDL2_DLL: &[u16] = &[
-    b'S' as u16,
-    b'D' as u16,
-    b'L' as u16,
-    b'2' as u16,
-    b'.' as u16,
-    b'd' as u16,
-    b'l' as u16,
-    b'l' as u16,
-    0,
-];
-const SDL2_COMPAT_DLL: &[u16] = &[
-    b'S' as u16,
-    b'D' as u16,
-    b'L' as u16,
-    b'2' as u16,
-    b'-' as u16,
-    b'2' as u16,
-    b'.' as u16,
-    b'0' as u16,
-    b'.' as u16,
-    b'd' as u16,
-    b'l' as u16,
-    b'l' as u16,
-    0,
-];
+const SDL2_DLL: PCWSTR = w!("SDL2.dll");
+const SDL2_COMPAT_DLL: PCWSTR = w!("SDL2-2.0.dll");
 
 // SDL2's dynamic API table is append-only, but its prefix is platform
 // dependent. These are the Windows-preprocessed slots from
@@ -216,9 +196,9 @@ fn discover_loaded_module() {
 
 fn loaded_sdl2_module() -> Option<HMODULE> {
     dynamic_api_runtime()
-        .and_then(|path| module::loaded(&path))
-        .or_else(|| module::loaded(SDL2_DLL))
-        .or_else(|| module::loaded(SDL2_COMPAT_DLL))
+        .and_then(|path| unsafe { module::loaded(path.as_ptr()) })
+        .or_else(|| unsafe { module::loaded(SDL2_DLL) })
+        .or_else(|| unsafe { module::loaded(SDL2_COMPAT_DLL) })
 }
 
 fn install() {
@@ -246,7 +226,7 @@ unsafe fn captured_dynapi_table(
         }
     };
     if let Ok(session) = config::session() {
-        state.runtime.start_receiver(format!("{session}-input"));
+        state.runtime.start_receiver(&session);
     }
     tracing::debug!("patched SDL2 dynamic API gamepad entries");
 }

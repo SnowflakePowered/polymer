@@ -26,6 +26,23 @@ use windows_sys::{
     },
     core::{GUID as SysGuid, HRESULT},
 };
+use zerocopy::{Immutable, IntoBytes};
+
+#[derive(IntoBytes, Immutable)]
+#[repr(C)]
+struct MouseRecord {
+    axes: [i32; 3],
+    buttons: [u8; 8],
+}
+
+#[derive(IntoBytes, Immutable)]
+#[repr(C)]
+struct ObjectRecord {
+    offset: u32,
+    data: u32,
+    timestamp: u32,
+    sequence: u32,
+}
 
 pub(crate) struct Runtime {
     logged_delivery: AtomicBool,
@@ -55,7 +72,7 @@ impl Runtime {
         let Ok(session) = config::session() else {
             return;
         };
-        self.input.start_receiver(format!("{session}-input"));
+        self.input.start_receiver(&session);
     }
 
     pub(crate) fn set_event_notification(
@@ -250,13 +267,16 @@ pub(crate) unsafe fn get_device_state(
                     state.axes
                 );
             }
-            let output = output.cast::<u8>();
-            for (index, axis) in state.axes.iter().enumerate() {
-                unsafe { std::ptr::write_unaligned(output.add(index * 4).cast::<i32>(), *axis) };
-            }
-            let button_count = size as usize - 12;
+            let record = MouseRecord {
+                axes: state.axes,
+                buttons: state.buttons,
+            };
             unsafe {
-                std::ptr::copy_nonoverlapping(state.buttons.as_ptr(), output.add(12), button_count);
+                std::ptr::copy_nonoverlapping(
+                    record.as_bytes().as_ptr(),
+                    output.cast::<u8>(),
+                    size as usize,
+                );
             }
         }
     }
@@ -304,11 +324,18 @@ pub(crate) unsafe fn get_device_data(
     unsafe { *count = events.len() as u32 };
     for (index, event) in events.iter().copied().enumerate() {
         let destination = unsafe { (output.cast::<u8>()).add(index * object_size as usize) };
+        let record = ObjectRecord {
+            offset: event.offset,
+            data: event.data,
+            timestamp: event.timestamp,
+            sequence: event.sequence,
+        };
         unsafe {
-            std::ptr::write_unaligned(destination.cast::<u32>(), event.offset);
-            std::ptr::write_unaligned(destination.add(4).cast::<u32>(), event.data);
-            std::ptr::write_unaligned(destination.add(8).cast::<u32>(), event.timestamp);
-            std::ptr::write_unaligned(destination.add(12).cast::<u32>(), event.sequence);
+            std::ptr::copy_nonoverlapping(
+                record.as_bytes().as_ptr(),
+                destination,
+                size_of::<ObjectRecord>(),
+            );
             if object_size as usize >= std::mem::size_of::<DIDEVICEOBJECTDATA>() {
                 std::ptr::write_unaligned(destination.add(16).cast::<usize>(), 0);
             }

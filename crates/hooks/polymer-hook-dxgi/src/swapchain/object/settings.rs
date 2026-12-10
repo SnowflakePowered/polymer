@@ -44,50 +44,26 @@ impl VirtualDxgiSwapchain {
         S_OK
     }
     pub(super) unsafe extern "system" fn hwnd(this: *mut c_void, output: *mut HWND) -> HRESULT {
-        if output.is_null() {
-            return E_POINTER;
-        }
-        unsafe {
-            output.write(Self::from_this(this).window);
-        }
-        S_OK
+        unsafe { Self::write_out(output, Self::from_this(this).window, S_OK) }
     }
     pub(super) unsafe extern "system" fn core_window(
         _: *mut c_void,
         _: *const GUID,
         output: *mut *mut c_void,
     ) -> HRESULT {
-        if output.is_null() {
-            return E_POINTER;
-        }
-        unsafe {
-            output.write(std::ptr::null_mut());
-        }
-        DXGI_ERROR_INVALID_CALL
+        unsafe { Self::write_out(output, std::ptr::null_mut(), DXGI_ERROR_INVALID_CALL) }
     }
     pub(super) unsafe extern "system" fn containing_output(
         _: *mut c_void,
         output: *mut *mut c_void,
     ) -> HRESULT {
-        if output.is_null() {
-            return E_POINTER;
-        }
-        unsafe {
-            output.write(std::ptr::null_mut());
-        }
-        DXGI_ERROR_NOT_FOUND
+        unsafe { Self::write_out(output, std::ptr::null_mut(), DXGI_ERROR_NOT_FOUND) }
     }
     pub(super) unsafe extern "system" fn restrict_output(
         _: *mut c_void,
         output: *mut *mut c_void,
     ) -> HRESULT {
-        if output.is_null() {
-            return E_POINTER;
-        }
-        unsafe {
-            output.write(std::ptr::null_mut());
-        }
-        S_OK
+        unsafe { Self::write_out(output, std::ptr::null_mut(), S_OK) }
     }
     pub(super) unsafe extern "system" fn mono(_: *mut c_void) -> windows::core::BOOL {
         windows::core::BOOL(0)
@@ -114,13 +90,7 @@ impl VirtualDxgiSwapchain {
         this: *mut c_void,
         output: *mut DXGI_RGBA,
     ) -> HRESULT {
-        if output.is_null() {
-            return E_POINTER;
-        }
-        unsafe {
-            output.write(*Self::from_this(this).background.lock());
-        }
-        S_OK
+        unsafe { Self::write_out(output, *Self::from_this(this).background.lock(), S_OK) }
     }
     pub(super) unsafe extern "system" fn set_rotation(
         _: *mut c_void,
@@ -136,13 +106,7 @@ impl VirtualDxgiSwapchain {
         _: *mut c_void,
         output: *mut DXGI_MODE_ROTATION,
     ) -> HRESULT {
-        if output.is_null() {
-            return E_POINTER;
-        }
-        unsafe {
-            output.write(DXGI_MODE_ROTATION_IDENTITY);
-        }
-        S_OK
+        unsafe { Self::write_out(output, DXGI_MODE_ROTATION_IDENTITY, S_OK) }
     }
     pub(super) unsafe extern "system" fn set_source(
         this: *mut c_void,
@@ -179,14 +143,8 @@ impl VirtualDxgiSwapchain {
         Self::guarded(|| object.driver.set_maximum_latency(latency))
     }
     pub(super) unsafe extern "system" fn latency(this: *mut c_void, output: *mut u32) -> HRESULT {
-        if output.is_null() {
-            return E_POINTER;
-        }
         let object = unsafe { Self::from_this(this) };
-        unsafe {
-            output.write(object.driver.maximum_latency());
-        }
-        S_OK
+        unsafe { Self::write_out(output, object.driver.maximum_latency(), S_OK) }
     }
     pub(super) unsafe extern "system" fn latency_handle(this: *mut c_void) -> HANDLE {
         unsafe { Self::from_this(this) }.driver.latency_handle()

@@ -6,9 +6,41 @@ mod topology;
 pub use host::HostState;
 pub use topology::TopologyGuard;
 
+use parking_lot::{RwLock, RwLockReadGuard};
 use polymer_protocol::input::{DeviceState, Feedback, GamepadReport};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+
+#[derive(Default)]
+pub struct HookInputSlot {
+    started: AtomicBool,
+    input: RwLock<Option<Arc<HookInput>>>,
+}
+
+impl HookInputSlot {
+    pub fn start(&self, session: &str) -> bool {
+        if self.started.swap(true, Ordering::AcqRel) {
+            return false;
+        }
+        *self.input.write() = Some(HookInput::start(session));
+        true
+    }
+
+    pub fn read(&self) -> RwLockReadGuard<'_, Option<Arc<HookInput>>> {
+        self.input.read()
+    }
+
+    pub fn connected(&self) -> bool {
+        self.input
+            .read()
+            .as_ref()
+            .is_some_and(|input| input.connected())
+    }
+
+    pub fn take(&self) -> Option<Arc<HookInput>> {
+        self.input.write().take()
+    }
+}
 
 pub struct HookInput {
     state: state::InputState,
