@@ -6,5 +6,9 @@ pub use creation::{SwapchainCreateInfo, VirtualSwapchainClaim};
 mod factory;
 pub use factory::DxgiSwapchainFactory;
 
+mod frontend;
+use frontend::DxgiFrontend;
+pub use frontend::DxgiRing;
+
 mod object;
 pub use object::{VirtualDxgiDriver, VirtualDxgiSwapchain};
