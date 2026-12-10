@@ -1,5 +1,5 @@
 import { onMount } from "solid-js";
-import { Icon, IconButton, TextField, useInputScope } from "../../ui";
+import { Icon, IconButton, TextField, useInputScope, useNavigation } from "../../ui";
 import { useShell } from "../../app/shell-context";
 import { css } from "../../../styled-system/css";
 
@@ -16,12 +16,17 @@ const popup = css({
 
 export function LibrarySearch() {
   const shell = useShell();
+  const navigation = useNavigation();
   let root!: HTMLDivElement;
   const close = () => {
     shell.setModel("librarySearchOpen", false);
     shell.queryLibrary({ text: "" });
   };
-  onMount(() => requestAnimationFrame(() => root.querySelector("input")?.focus()));
+  onMount(() => requestAnimationFrame(() => {
+    const input = root.querySelector("input");
+    input?.focus();
+    if (input && navigation.origin() === "controller") navigation.fields.open(input);
+  }));
   useInputScope(() => ({ root: root.closest<HTMLElement>(".horizon-library") ?? undefined, handle: action => {
     if (action.type !== "back") return false;
     close();
