@@ -10,11 +10,12 @@ import { TextInputQueue } from "@polymer-fe/frontend/text-input";
 import { Library, type GameData, type Settings, type SystemData } from "../data/library";
 import { Capabilities, type Choice, type Selection } from "../esde/theme";
 import { EsdeGamelistView, EsdeSystemView, EsdeView } from "../esde/views";
-import { KeyboardOverlay, MenuOverlay, MenuStyle, type MenuEntry, type MenuPage } from "../render/menu";
+import { CaptureOverlay, KeyboardOverlay, MenuOverlay, MenuStyle, type MenuEntry, type MenuPage } from "../render/menu";
 import { ThemeScreen } from "../render/screen";
 import { ThemeFiles, type InstalledTheme } from "../theme/files";
 import { ThemeInstaller } from "../theme/installer";
 import { GameView, SCREEN_LAYOUTS, type ScreenLayout } from "../views/game";
+import { MappingMenu } from "./mapping";
 import { GamelistView } from "../views/gamelist";
 import { SystemView } from "../views/system";
 import type { View } from "../views/view";
@@ -178,10 +179,20 @@ export class Shell {
           { kind: "slider", label: "Interface volume", value: Math.round(shell.screen.volume * 100), min: 0, max: 100, step: 5, format: value => `${value}%`, change: value => { shell.screen.volume = shell.preferences.volume = value / 100; void shell.preferences.save(); } },
         ];
         if (ThemeFiles.current) entries.push({ kind: "submenu", label: "UI settings", open: () => shell.uiSettings() });
+        entries.push({ kind: "submenu", label: "Controller mapping", open: () => shell.mappingMenu() });
         entries.push({ kind: "action", label: "Switch Polymer theme", run: () => { shell.overlay?.close(); window.Polymer.plugin.pickTheme().catch(error => shell.message("Switch Polymer theme", error)); } });
         return entries;
       },
     });
+  }
+
+  private mappingMenu(): MenuPage {
+    const system = this.system ?? this.systems[this.systemCursor];
+    return new MappingMenu({
+      capture: page => new CaptureOverlay(this.screen, this.style, this.router, this.screen.root, page),
+      refresh: () => this.overlay instanceof MenuOverlay && this.overlay.refresh(),
+      failed: (title, error) => this.message(title, error),
+    }, system?.fullName).page();
   }
 
   private themesPage(): MenuPage {
