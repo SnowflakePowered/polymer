@@ -1,9 +1,6 @@
-use zerocopy::{FromBytes, IntoBytes};
-
 use super::depots::wad::crypto::COMMON_KEYS;
-use super::depots::wad::signed_body;
 use crate::Error;
-use crate::impls::es::{TicketBody, TitleKey};
+use crate::impls::es::{SignedTicket, TicketBody, TitleKey};
 use crate::keys::KeyRecord;
 
 #[derive(Clone)]
@@ -41,30 +38,28 @@ impl Ticket {
             key.encrypt(&COMMON_KEYS[0], title_id),
         );
         body.content_access.fill(0xff);
-        let mut bytes = vec![0u8; 0x140];
-        bytes[..4].copy_from_slice(&0x0001_0001u32.to_be_bytes());
-        bytes.extend_from_slice(body.as_bytes());
-        Ok(bytes)
+        Ok(body.encode_signed(0x0001_0001))
     }
 
     pub fn parse(bytes: Vec<u8>) -> Result<Self, Error> {
-        let (signature_size, body) = signed_body(&bytes, "ticket")?;
-        let (body, _) = TicketBody::ref_from_prefix(body)
-            .map_err(|_| Error::malformed("ticket", "ticket body is truncated"))?;
+        let SignedTicket {
+            signature_type,
+            signature,
+            body,
+            ..
+        } = TicketBody::parse_signed(&bytes, "ticket")?;
         if body.device_id.get() != 0 {
             return Err(Error::Unsupported(
                 "console-personalized Wii tickets are not supported".to_owned(),
             ));
         }
-        let signature_length = match signature_size {
-            0x240 => 512,
-            0x140 => 256,
-            0x80 => 60,
-            _ => return Err(Error::malformed("ticket", "invalid signature layout")),
+        let signature_length = match signature_type {
+            0x0001_0000 => 512,
+            0x0001_0001 => 256,
+            0x0001_0002 => 60,
+            _ => return Err(Error::malformed("ticket", "unsupported signature type")),
         };
-        let signature_bytes = bytes
-            .get(4..4 + signature_length)
-            .ok_or_else(|| Error::malformed("ticket", "ticket signature is truncated"))?;
+        let signature_bytes = &signature[..signature_length];
         Ok(Self {
             encrypted_title_key: body.encrypted_title_key,
             title_id: body.title_id.get(),

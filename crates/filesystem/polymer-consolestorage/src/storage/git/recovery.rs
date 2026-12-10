@@ -177,7 +177,7 @@ impl GitVolumeStorage {
                     .map_err(|_| Error::InvalidPath(path.display().to_string()))?
                     .to_string_lossy()
                     .replace(std::path::MAIN_SEPARATOR, "/");
-                Self::validate(&relative)?;
+                validate_storage_path(&relative, true)?;
                 let metadata =
                     fs::symlink_metadata(&path).map_err(|error| Error::io(&path, error))?;
                 if metadata.is_dir() {

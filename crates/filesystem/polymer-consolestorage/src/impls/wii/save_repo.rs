@@ -1,5 +1,3 @@
-use std::io::Read;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -12,8 +10,8 @@ use super::nand::WiiNand;
 use super::{data_path, save_id_from_path};
 use crate::savegame::icons::{IconSave, SaveIcon};
 use crate::savegame::{
-    Package, SaveBlob, SaveBlobStream, SaveDepot, SaveDepotId, SaveDescriptor, SaveDescriptors,
-    SaveGameSink, SaveWatcher,
+    Package, SaveBlobStream, SaveDepot, SaveDepotId, SaveDescriptor, SaveDescriptors, SaveGameSink,
+    SaveWatcher,
 };
 use crate::storage::VolumeOverlay;
 use crate::{
@@ -59,13 +57,7 @@ impl WiiSaveRepo {
 
     pub(crate) async fn open(storage: VersionedStorage) -> Result<Arc<dyn SaveRepo>, Error> {
         let root = Arc::new(storage);
-        let metadata = root.volumeinfo().await?.ok_or(Error::UnclaimedNand)?;
-        if metadata.platform != WiiNand::PLATFORM {
-            return Err(Error::Unsupported(format!(
-                "`{root:?}` is a {} volume",
-                metadata.platform
-            )));
-        }
+        root.require_platform(WiiNand::PLATFORM).await?;
         Ok(Arc::new(Self { root }))
     }
 
@@ -175,30 +167,7 @@ impl SaveGameSink for WiiSaveRepo {
     }
 
     fn export_save(&self, id: &SaveDepotId) -> Result<SaveDepot, Error> {
-        let root = data_path(id.0);
-        let mut paths = self
-            .root
-            .read_dir(&root, true)?
-            .filter(|entry| entry.metadata.kind == EntryKind::File)
-            .map(|entry| entry.path)
-            .collect::<Vec<_>>();
-        paths.sort();
-        let mut blobs = Vec::with_capacity(paths.len());
-        for path in paths {
-            let mut bytes = Vec::new();
-            self.root
-                .open_read(&path)?
-                .read_to_end(&mut bytes)
-                .map_err(|source| Error::Io {
-                    path: path.clone(),
-                    source,
-                })?;
-            blobs.push(SaveBlob {
-                target_path: PathBuf::from(path),
-                blake3: *blake3::hash(&bytes).as_bytes(),
-                bytes,
-            });
-        }
+        let blobs = self.root.export_tree(&[data_path(id.0)])?;
         Ok(SaveDepot {
             save_descriptor: self.describe_save(*id)?,
             blobs,
@@ -222,14 +191,9 @@ impl SaveGameSink for WiiSaveRepo {
                     ));
                 }
                 id = Some(candidate);
-                let expected = blob.blake3;
-                let installed = self
-                    .root
-                    .install_file(Box::new(std::io::Cursor::new(blob.bytes)), &target)
+                self.root
+                    .install_verified_blob(blob.bytes, blob.blake3, &target)
                     .await?;
-                if installed.blake3 != expected {
-                    return Err(Error::IntegrityMatchFailed { failed: target });
-                }
             }
             self.describe_save(
                 id.ok_or_else(|| Error::InvalidPath("a Wii save depot is empty".to_owned()))?,

@@ -95,7 +95,7 @@ pub type PlaystationMemoryCard = CanonicalMemoryCard<Playstation>;
 
 impl PlaystationMemoryCard {
     pub async fn metadata(&self) -> Result<crate::VolumeInfo, Error> {
-        self.storage.volumeinfo().await?.ok_or(Error::UnclaimedNand)
+        self.storage.require_volumeinfo().await
     }
 
     fn read_payload(&self, save: &SaveDataHandle) -> Result<Vec<u8>, Error> {

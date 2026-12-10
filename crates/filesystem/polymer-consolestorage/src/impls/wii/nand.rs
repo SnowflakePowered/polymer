@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use crate::structure::{StructureEntry, ensure_structure, require_structure};
 use async_trait::async_trait;
 use uuid::Uuid;
 
@@ -9,8 +10,8 @@ use crate::keys::{KeyDescription, KeyRecord};
 use crate::nand::{NandCompletion, VirtualNand};
 use crate::storage::VolumeStorage;
 use crate::{
-    ComposedStorage, Error, KeyProjection, KeyStoreStorage, MountableStorage, Permissions,
-    PermissionsTable, SaveRepo, Storage, VersionedStorage, ensure_structure, requires_structure,
+    Error, KeyProjection, KeyStoreStorage, MountableStorage, Permissions, PermissionsTable,
+    SaveRepo, Storage, VersionedStorage, structure,
 };
 
 use super::index;
@@ -65,44 +66,14 @@ impl VirtualNand for WiiNand {
         label: Option<String>,
     ) -> Result<Self, Error> {
         let storage: Arc<dyn VolumeStorage> = Arc::new(storage);
-        ensure_structure!(&*storage as &dyn Storage,
-            "import/",
-            "meta/",
-            "shared1/",
-            "shared1/content.map": b"",
-            "shared2/",
-            "shared2/ec/",
-            "shared2/ec/shopsetu.log": &[0; 32],
-            "shared2/menu/",
-            "shared2/menu/FaceLib/",
-            "shared2/succession/",
-            "shared2/succession/shop.log": &[0; 32],
-            "shared2/sys/",
-            "shared2/wc24/",
-            "sys/",
-            "sys/uid.sys": index::INITIAL_UID_SYS,
-            "ticket/",
-            "ticket/00000001/",
-            "ticket/00010001/",
-            "title/",
-            "title/00000001/",
-            "title/00010000/",
-            "title/00010001/",
-            "tmp/",
-        )?;
+        ensure_structure(&*storage as &dyn Storage, Self::STRUCTURE)?;
         storage.brand(id, Self::PLATFORM, label.as_deref()).await?;
         Ok(Self { storage })
     }
 
     async fn open<St: VolumeStorage + 'static>(storage: St) -> Result<Self, Error> {
         let storage: Arc<dyn VolumeStorage> = Arc::new(storage);
-        let metadata = storage.volumeinfo().await?.ok_or(Error::UnclaimedNand)?;
-        if metadata.platform != Self::PLATFORM {
-            return Err(Error::Unsupported(format!(
-                "`{storage:?}` is a {} volume",
-                metadata.platform
-            )));
-        }
+        storage.require_platform(Self::PLATFORM).await?;
         Ok(Self { storage })
     }
 
@@ -116,12 +87,8 @@ impl VirtualNand for WiiNand {
         keys: Arc<dyn crate::keys::KeyReader>,
     ) -> Result<Arc<dyn MountableStorage>, Error> {
         <dyn SaveRepo>::require::<WiiSaveRepo>(saves.as_ref(), "Wii")?;
-        let mut layers: Vec<crate::storage::ComposedLayer> =
-            vec![crate::storage::ComposedLayer::volatile(
-                "keys",
-                Arc::new(KeyStoreStorage::new(keys, WiiTickets).await?),
-            )];
-        if let Some(saves) = saves {
+        let keys = Arc::new(KeyStoreStorage::new(keys, WiiTickets).await?);
+        if let Some(saves) = &saves {
             for entry in self.storage.read_dir("title", true)? {
                 if let Some(id) = entry
                     .path
@@ -132,13 +99,8 @@ impl VirtualNand for WiiNand {
                     saves.create_dir_all(&super::data_path(id))?;
                 }
             }
-            layers.push(crate::storage::ComposedLayer::saves("saves", saves));
         }
-        layers.push(crate::storage::ComposedLayer::volatile(
-            "scratch",
-            Arc::new(crate::ScratchStorage::new(self.root())),
-        ));
-        Ok(Arc::new(ComposedStorage::with_layers(layers)?))
+        self.compose_standard(Some(keys), saves, &[])
     }
 
     fn platform(&self) -> &str {
@@ -168,34 +130,34 @@ impl VirtualNand for WiiNand {
 impl WiiNand {
     pub const PLATFORM: &str = "NINTENDO_WII";
 
+    const STRUCTURE: &[StructureEntry<'static>] = structure![
+        "import/",
+        "meta/",
+        "shared1/",
+        "shared1/content.map": b"",
+        "shared2/",
+        "shared2/ec/",
+        "shared2/ec/shopsetu.log": &[0u8; 32],
+        "shared2/menu/",
+        "shared2/menu/FaceLib/",
+        "shared2/succession/",
+        "shared2/succession/shop.log": &[0u8; 32],
+        "shared2/sys/",
+        "shared2/wc24/",
+        "sys/",
+        "sys/uid.sys": index::INITIAL_UID_SYS,
+        "ticket/",
+        "ticket/00000001/",
+        "ticket/00010001/",
+        "title/",
+        "title/00000001/",
+        "title/00010000/",
+        "title/00010001/",
+        "tmp/",
+    ];
+
     pub(crate) fn has_structure(storage: &dyn Storage) -> bool {
-        requires_structure!(
-            storage,
-            "import/",
-            "meta/",
-            "shared1/",
-            "shared1/content.map",
-            "shared2/",
-            "shared2/ec/",
-            "shared2/ec/shopsetu.log",
-            "shared2/menu/",
-            "shared2/menu/FaceLib/",
-            "shared2/succession/",
-            "shared2/succession/shop.log",
-            "shared2/sys/",
-            "shared2/wc24/",
-            "sys/",
-            "sys/uid.sys",
-            "ticket/",
-            "ticket/00000001/",
-            "ticket/00010001/",
-            "title/",
-            "title/00000001/",
-            "title/00010000/",
-            "title/00010001/",
-            "tmp/",
-        )
-        .is_ok()
+        require_structure(storage, Self::STRUCTURE).is_ok()
     }
 
     pub async fn new_save_repo(

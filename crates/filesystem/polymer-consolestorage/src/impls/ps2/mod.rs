@@ -5,7 +5,6 @@ mod raw;
 
 use std::borrow::Cow;
 use std::collections::HashSet;
-use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -374,13 +373,9 @@ impl MemoryCardCodec for Playstation2 {
                         reason: format!("PSU contains save `{}`", parsed.name()),
                     });
                 }
-                let written = card
-                    .storage
-                    .install_file(Box::new(Cursor::new(blob.bytes)), &target)
+                card.storage
+                    .install_verified_blob(blob.bytes, blob.blake3, &target)
                     .await?;
-                if written.blake3 != blob.blake3 {
-                    return Err(Error::IntegrityMatchFailed { failed: target });
-                }
                 installed = Some(relative.depot_id());
                 representative.get_or_insert(relative);
             }

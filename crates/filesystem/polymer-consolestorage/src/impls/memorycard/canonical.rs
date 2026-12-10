@@ -1,6 +1,5 @@
 use std::collections::HashSet;
 use std::fmt;
-use std::io::Read;
 use std::marker::PhantomData;
 use std::sync::Arc;
 use std::time::Duration;
@@ -122,13 +121,7 @@ impl<C: MemoryCardCodec> CanonicalMemoryCard<C> {
 
     pub async fn open(storage: VersionedStorage) -> Result<Self, Error> {
         let storage = Arc::new(storage);
-        let identity = storage.volumeinfo().await?.ok_or(Error::UnclaimedNand)?;
-        if identity.platform != C::PLATFORM {
-            return Err(Error::Unsupported(format!(
-                "`{storage:?}` is a {} volume",
-                identity.platform
-            )));
-        }
+        let identity = storage.require_platform(C::PLATFORM).await?;
         storage.create_dir_all(SAVE_ROOT)?;
         Ok(Self {
             storage,
@@ -138,15 +131,7 @@ impl<C: MemoryCardCodec> CanonicalMemoryCard<C> {
     }
 
     pub(crate) fn read_file(&self, path: &str) -> Result<Vec<u8>, Error> {
-        let mut bytes = Vec::new();
-        self.storage
-            .open_read(path)?
-            .read_to_end(&mut bytes)
-            .map_err(|source| Error::Io {
-                path: path.to_owned(),
-                source,
-            })?;
-        Ok(bytes)
+        self.storage.read_bytes(path)
     }
 
     fn saves_in_depot(&self, id: SaveDepotId) -> Vec<C::Save> {

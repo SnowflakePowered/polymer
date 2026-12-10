@@ -2,6 +2,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use crate::savegame::SaveDepotId;
+use crate::storage::validate_storage_path;
 use crate::{EntryKind, Error, MountableStorage, Storage};
 
 pub type Reconcile = Arc<dyn Fn(&[u8]) -> Result<(), Error> + Send + Sync>;
@@ -19,16 +20,7 @@ impl MemoryCardView {
         entry: impl Into<String>,
     ) -> Result<Self, Error> {
         let entry = entry.into();
-        if !entry.is_empty()
-            && entry.split('/').any(|component| {
-                component.is_empty()
-                    || component == "."
-                    || component == ".."
-                    || component.contains('\\')
-            })
-        {
-            return Err(Error::InvalidPath(entry));
-        }
+        validate_storage_path(&entry, false)?;
         let kind = storage.metadata(&entry)?.kind;
         Ok(Self {
             storage,
