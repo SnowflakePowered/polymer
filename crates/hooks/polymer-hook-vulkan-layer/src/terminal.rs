@@ -44,7 +44,9 @@ pub(crate) unsafe fn get_instance_proc_addr(
     if let Some(hook) = crate::registered_instance_hook(name.to_bytes()) {
         return Some(hook);
     }
-    crate::layer::instance_gipa(instance).and_then(|next| unsafe { next(instance, name.as_ptr()) })
+    crate::layer::hook_state()
+        .instance_gipa(instance)
+        .and_then(|next| unsafe { next(instance, name.as_ptr()) })
 }
 
 pub(crate) unsafe fn get_physical_device_proc_addr(
@@ -58,10 +60,12 @@ pub(crate) unsafe fn get_physical_device_proc_addr(
     {
         return Some(hook);
     }
-    if let Some(next) = crate::layer::instance_physical_gpa(instance) {
+    if let Some(next) = crate::layer::hook_state().instance_physical_gpa(instance) {
         unsafe { next(instance, name) }
     } else {
-        crate::layer::instance_gipa(instance).and_then(|next| unsafe { next(instance, name) })
+        crate::layer::hook_state()
+            .instance_gipa(instance)
+            .and_then(|next| unsafe { next(instance, name) })
     }
 }
 
@@ -76,7 +80,9 @@ pub(crate) unsafe fn get_device_proc_addr(
     if let Some(hook) = crate::registered_device_hook(name.to_bytes()) {
         return Some(hook);
     }
-    crate::layer::device_gdpa(device).and_then(|next| unsafe { next(device, name.as_ptr()) })
+    crate::layer::hook_state()
+        .device_gdpa(device)
+        .and_then(|next| unsafe { next(device, name.as_ptr()) })
 }
 
 pub(crate) unsafe fn instance_proc<T: Copy>(
@@ -145,7 +151,7 @@ pub(crate) unsafe fn create_instance(
         tracing::error!(%error, "Vulkan presentation configuration rejected");
         return vk::Result::ERROR_INITIALIZATION_FAILED;
     }
-    let Some(bootstrap) = (unsafe { crate::layer::take_instance_bootstrap(create_info) }) else {
+    let Some(bootstrap) = (unsafe { crate::layer::InstanceBootstrap::take(create_info) }) else {
         return vk::Result::ERROR_INITIALIZATION_FAILED;
     };
     let Some(next) = (unsafe {
@@ -189,148 +195,123 @@ pub(crate) unsafe fn create_instance(
     let result = unsafe { next(&modified, allocator, instance) };
     if result == vk::Result::SUCCESS && !instance.is_null() {
         let created = unsafe { *instance };
-        crate::layer::register_instance_dispatch(created, bootstrap);
+        bootstrap.register(created);
     }
     result
 }
 
-pub(crate) unsafe fn create_device(
+struct DeviceExtensions<'a> {
     physical_device: vk::PhysicalDevice,
-    create_info: *const vk::DeviceCreateInfo<'_>,
-    allocator: *const vk::AllocationCallbacks<'_>,
-    device: *mut vk::Device,
-) -> vk::Result {
-    let Some(bootstrap) = (unsafe { crate::layer::take_device_bootstrap(create_info) }) else {
-        return vk::Result::ERROR_INITIALIZATION_FAILED;
-    };
-    let Some(next_create) = (unsafe {
-        instance_proc::<vk::PFN_vkCreateDevice>(
-            bootstrap.next_gipa,
-            vk::Instance::null(),
-            c"vkCreateDevice",
-        )
-    }) else {
-        return vk::Result::ERROR_INITIALIZATION_FAILED;
-    };
-    let physical_state = crate::layer::physical_device_state(physical_device);
-    let mut extension_names =
-        if create_info.is_null() || unsafe { (*create_info).enabled_extension_count } == 0 {
-            Vec::new()
-        } else {
-            unsafe {
-                std::slice::from_raw_parts(
-                    (*create_info).pp_enabled_extension_names,
-                    (*create_info).enabled_extension_count as usize,
-                )
-                .to_vec()
-            }
-        };
-    let external_extensions = [
+    physical_state: Option<&'a crate::layer::PhysicalDeviceState>,
+    names: Vec<*const c_char>,
+    injected: Vec<&'static CStr>,
+    foreign_queue: bool,
+    external: bool,
+}
+
+impl<'a> DeviceExtensions<'a> {
+    const EXTERNAL: [&'static CStr; 3] = [
         ash::khr::external_memory_win32::NAME,
         ash::khr::external_semaphore_win32::NAME,
         ash::khr::timeline_semaphore::NAME,
     ];
-    let foreign_queue_extension = ash::ext::queue_family_foreign::NAME;
-    let mut injected_extensions = Vec::new();
-    for required in external_extensions {
-        let enabled = extension_names
-            .iter()
-            .any(|name| !name.is_null() && unsafe { CStr::from_ptr(*name) } == required);
-        if !enabled
-            && physical_state.as_ref().is_some_and(|state| unsafe {
-                device_supports_extension(state, physical_device, required)
-            })
-        {
-            extension_names.push(required.as_ptr());
-            injected_extensions.push(required);
+
+    unsafe fn new(
+        physical_device: vk::PhysicalDevice,
+        physical_state: Option<&'a crate::layer::PhysicalDeviceState>,
+        create_info: *const vk::DeviceCreateInfo<'_>,
+    ) -> Self {
+        let names =
+            if create_info.is_null() || unsafe { (*create_info).enabled_extension_count } == 0 {
+                Vec::new()
+            } else {
+                unsafe {
+                    std::slice::from_raw_parts(
+                        (*create_info).pp_enabled_extension_names,
+                        (*create_info).enabled_extension_count as usize,
+                    )
+                    .to_vec()
+                }
+            };
+        let mut extensions = Self {
+            physical_device,
+            physical_state,
+            names,
+            injected: Vec::new(),
+            foreign_queue: false,
+            external: false,
+        };
+        for required in Self::EXTERNAL {
+            if !extensions.enabled(required) && extensions.supported(required) {
+                extensions.inject(required);
+            }
         }
-    }
-    let foreign_queue_enabled = extension_names
-        .iter()
-        .any(|name| !name.is_null() && unsafe { CStr::from_ptr(*name) } == foreign_queue_extension)
-        || (physical_state.as_ref().is_some_and(|state| unsafe {
-            device_supports_extension(state, physical_device, foreign_queue_extension)
-        }) && {
-            extension_names.push(foreign_queue_extension.as_ptr());
-            injected_extensions.push(foreign_queue_extension);
-            true
-        });
-    let external_supported = external_extensions.iter().all(|required| {
-        extension_names
+        let foreign = ash::ext::queue_family_foreign::NAME;
+        extensions.foreign_queue = extensions.enabled(foreign)
+            || (extensions.supported(foreign) && {
+                extensions.inject(foreign);
+                true
+            });
+        extensions.external = Self::EXTERNAL
             .iter()
-            .any(|name| !name.is_null() && unsafe { CStr::from_ptr(*name) } == *required)
-    });
-    if create_info.is_null() {
-        return vk::Result::ERROR_INITIALIZATION_FAILED;
+            .all(|required| extensions.enabled(required));
+        extensions
     }
-    if unsafe { crate::swapchain::features::Features::virtual_device(&*create_info) } {
+
+    fn enabled(&self, required: &CStr) -> bool {
+        self.names
+            .iter()
+            .any(|name| !name.is_null() && unsafe { CStr::from_ptr(*name) } == required)
+    }
+
+    fn supported(&self, required: &CStr) -> bool {
+        self.physical_state.is_some_and(|state| unsafe {
+            device_supports_extension(state, self.physical_device, required)
+        })
+    }
+
+    fn inject(&mut self, required: &'static CStr) {
+        self.names.push(required.as_ptr());
+        self.injected.push(required);
+    }
+
+    fn require_virtual(&mut self) -> Result<(), vk::Result> {
         for required in [
             ash::khr::synchronization2::NAME,
             ash::ext::swapchain_maintenance1::NAME,
         ] {
-            if !extension_names
+            if !self
+                .names
                 .iter()
                 .any(|name| unsafe { CStr::from_ptr(*name) } == required)
             {
-                if !physical_state.as_ref().is_some_and(|state| unsafe {
-                    device_supports_extension(state, physical_device, required)
-                }) {
-                    return vk::Result::ERROR_EXTENSION_NOT_PRESENT;
+                if !self.supported(required) {
+                    return Err(vk::Result::ERROR_EXTENSION_NOT_PRESENT);
                 }
-                extension_names.push(required.as_ptr());
-                injected_extensions.push(required);
+                self.inject(required);
             }
         }
+        Ok(())
     }
-    let mut features = match unsafe {
-        crate::swapchain::features::Features::new(
-            physical_device,
-            physical_state.as_ref(),
-            create_info,
-            external_supported,
-        )
-    } {
-        Ok(features) => features,
-        Err(error) => return error,
-    };
-    let external_supported = features.supported;
-    let mut modified = Some(unsafe { *create_info });
-    if let Some(info) = modified.as_mut() {
-        info.enabled_extension_count = extension_names.len() as u32;
-        info.pp_enabled_extension_names = extension_names.as_ptr();
-        features.attach(info);
-    }
-    let result = unsafe {
-        next_create(
-            physical_device,
-            modified.as_ref().map_or(create_info, |info| info),
-            allocator,
-            device,
-        )
-    };
-    features.restore();
-    if result != vk::Result::SUCCESS || device.is_null() {
-        return result;
-    }
-    let created = unsafe { *device };
-    let external = physical_state.as_ref().and_then(|state| {
-        if !external_supported {
-            return None;
-        }
+}
+
+impl crate::layer::DeviceBootstrap {
+    unsafe fn external_device(
+        &self,
+        created: vk::Device,
+        physical_device: vk::PhysicalDevice,
+        state: &crate::layer::PhysicalDeviceState,
+        supports_foreign_queue: bool,
+    ) -> Option<Arc<crate::layer::ExternalDevice>> {
         let get_memory_win32_handle_properties = unsafe {
             device_proc(
-                bootstrap.next_gdpa,
+                self.next_gdpa,
                 created,
                 c"vkGetMemoryWin32HandlePropertiesKHR",
             )
         }?;
-        let import_semaphore_win32_handle = unsafe {
-            device_proc(
-                bootstrap.next_gdpa,
-                created,
-                c"vkImportSemaphoreWin32HandleKHR",
-            )
-        }?;
+        let import_semaphore_win32_handle =
+            unsafe { device_proc(self.next_gdpa, created, c"vkImportSemaphoreWin32HandleKHR") }?;
         let get_memory_properties: vk::PFN_vkGetPhysicalDeviceMemoryProperties = unsafe {
             instance_proc(
                 state.next_gipa,
@@ -343,7 +324,7 @@ pub(crate) unsafe fn create_device(
         let ash_device = unsafe {
             ash::Device::load_with(
                 |name| {
-                    (bootstrap.next_gdpa)(created, name.as_ptr()).map_or(ptr::null(), |function| {
+                    (self.next_gdpa)(created, name.as_ptr()).map_or(ptr::null(), |function| {
                         function as *const () as *const c_void
                     })
                 },
@@ -378,26 +359,21 @@ pub(crate) unsafe fn create_device(
             memory_properties,
             get_memory_win32_handle_properties,
             import_semaphore_win32_handle,
-            set_loader_data: bootstrap.set_loader_data,
-            supports_foreign_queue: foreign_queue_enabled,
+            set_loader_data: self.set_loader_data,
+            supports_foreign_queue,
             adapter_luid,
         }))
-    });
-    crate::layer::observe_create_device(injected_extensions.len());
-    crate::layer::register_device_dispatch(
-        created,
-        crate::layer::DeviceDispatchTable {
-            next_gdpa: bootstrap.next_gdpa,
-            physical_device,
-            physical_state,
-            external,
-            handle: created,
-        },
-    );
-    if let Err(error) = unsafe { crate::swapchain::Device::install(created, &*create_info) } {
+    }
+
+    unsafe fn abandon(
+        &self,
+        created: vk::Device,
+        allocator: *const vk::AllocationCallbacks<'_>,
+        device: *mut vk::Device,
+    ) {
         let dispatch_key = unsafe { crate::layer::dispatch_key(created) };
         if let Some(destroy) = unsafe {
-            device_proc::<vk::PFN_vkDestroyDevice>(bootstrap.next_gdpa, created, c"vkDestroyDevice")
+            device_proc::<vk::PFN_vkDestroyDevice>(self.next_gdpa, created, c"vkDestroyDevice")
         } {
             unsafe {
                 destroy(created, allocator);
@@ -412,6 +388,90 @@ pub(crate) unsafe fn create_device(
         unsafe {
             *device = vk::Device::null();
         }
+    }
+}
+
+pub(crate) unsafe fn create_device(
+    physical_device: vk::PhysicalDevice,
+    create_info: *const vk::DeviceCreateInfo<'_>,
+    allocator: *const vk::AllocationCallbacks<'_>,
+    device: *mut vk::Device,
+) -> vk::Result {
+    let Some(bootstrap) = (unsafe { crate::layer::DeviceBootstrap::take(create_info) }) else {
+        return vk::Result::ERROR_INITIALIZATION_FAILED;
+    };
+    let Some(next_create) = (unsafe {
+        instance_proc::<vk::PFN_vkCreateDevice>(
+            bootstrap.next_gipa,
+            vk::Instance::null(),
+            c"vkCreateDevice",
+        )
+    }) else {
+        return vk::Result::ERROR_INITIALIZATION_FAILED;
+    };
+    let physical_state = crate::layer::hook_state().physical_device_state(physical_device);
+    let mut extensions =
+        unsafe { DeviceExtensions::new(physical_device, physical_state.as_ref(), create_info) };
+    if create_info.is_null() {
+        return vk::Result::ERROR_INITIALIZATION_FAILED;
+    }
+    if unsafe { crate::swapchain::features::Features::virtual_device(&*create_info) }
+        && let Err(error) = extensions.require_virtual()
+    {
+        return error;
+    }
+    let mut features = match unsafe {
+        crate::swapchain::features::Features::new(
+            physical_device,
+            physical_state.as_ref(),
+            create_info,
+            extensions.external,
+        )
+    } {
+        Ok(features) => features,
+        Err(error) => return error,
+    };
+    let external_supported = features.supported;
+    let mut modified = Some(unsafe { *create_info });
+    if let Some(info) = modified.as_mut() {
+        info.enabled_extension_count = extensions.names.len() as u32;
+        info.pp_enabled_extension_names = extensions.names.as_ptr();
+        features.attach(info);
+    }
+    let result = unsafe {
+        next_create(
+            physical_device,
+            modified.as_ref().map_or(create_info, |info| info),
+            allocator,
+            device,
+        )
+    };
+    features.restore();
+    if result != vk::Result::SUCCESS || device.is_null() {
+        return result;
+    }
+    let created = unsafe { *device };
+    let external = physical_state.as_ref().and_then(|state| {
+        if !external_supported {
+            return None;
+        }
+        unsafe {
+            bootstrap.external_device(created, physical_device, state, extensions.foreign_queue)
+        }
+    });
+    crate::layer::observe_create_device(extensions.injected.len());
+    crate::layer::hook_state().register_device(
+        created,
+        crate::layer::DeviceDispatchTable {
+            next_gdpa: bootstrap.next_gdpa,
+            physical_device,
+            physical_state,
+            external,
+            handle: created,
+        },
+    );
+    if let Err(error) = unsafe { crate::swapchain::Device::install(created, &*create_info) } {
+        unsafe { bootstrap.abandon(created, allocator, device) };
         return error;
     }
     result

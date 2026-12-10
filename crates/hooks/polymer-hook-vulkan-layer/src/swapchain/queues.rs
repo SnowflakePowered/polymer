@@ -9,8 +9,9 @@ struct QueueDispatch {
 }
 impl QueueDispatch {
     fn new(queue: vk::Queue) -> Result<Self, vk::Result> {
-        let (gdpa, device) =
-            crate::layer::queue_dispatch_data(queue).ok_or(vk::Result::ERROR_DEVICE_LOST)?;
+        let (gdpa, device) = crate::layer::hook_state()
+            .queue_dispatch_data(queue)
+            .ok_or(vk::Result::ERROR_DEVICE_LOST)?;
         let virtual_device = Device::get(device).ok();
         if virtual_device
             .as_ref()
@@ -119,7 +120,8 @@ pub unsafe extern "system" fn vkDeviceWaitIdle(handle: vk::Device) -> vk::Result
             .map(|queue| queue.gate.lock())
             .collect::<Vec<_>>()
     });
-    let next: Option<vk::PFN_vkDeviceWaitIdle> = crate::layer::device_gdpa(handle)
+    let next: Option<vk::PFN_vkDeviceWaitIdle> = crate::layer::hook_state()
+        .device_gdpa(handle)
         .and_then(|g| unsafe { crate::terminal::device_proc(g, handle, c"vkDeviceWaitIdle") });
     let result = next.map_or(vk::Result::ERROR_DEVICE_LOST, |next| unsafe {
         next(handle)

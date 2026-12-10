@@ -3,7 +3,6 @@
 
 use ash::{vk, vk::Handle};
 use dashmap::DashMap;
-use polymer_hook::HookChain;
 use polymer_producer_vulkan::SetDeviceLoaderData;
 use std::{
     ffi::{c_char, c_void},
@@ -125,69 +124,24 @@ pub(crate) unsafe fn dispatch_key<H: Handle>(handle: H) -> Option<usize> {
     Some(unsafe { *(raw as *const usize) })
 }
 
-unsafe fn find_instance_link(
-    create_info: *const vk::InstanceCreateInfo<'_>,
-) -> Option<*mut VkLayerInstanceCreateInfo> {
-    if create_info.is_null() {
-        return None;
+pub(crate) struct PNextChain(*const vk::BaseInStructure<'static>);
+
+impl PNextChain {
+    /// # Safety
+    /// `p_next` must be null or the head of a valid structure chain that
+    /// outlives the iterator.
+    pub(crate) unsafe fn new(p_next: *const c_void) -> Self {
+        Self(p_next.cast())
     }
-    let mut current = unsafe { (*create_info).p_next };
-    while !current.is_null() {
-        let base = current.cast::<vk::BaseInStructure<'_>>();
-        if unsafe { (*base).s_type } == vk::StructureType::LOADER_INSTANCE_CREATE_INFO {
-            let layer_info = current.cast_mut().cast::<VkLayerInstanceCreateInfo>();
-            if unsafe { (*layer_info).function } == VK_LAYER_LINK_INFO {
-                return Some(layer_info);
-            }
-        }
-        current = unsafe { (*base).p_next }.cast();
-    }
-    None
 }
 
-unsafe fn find_device_link(
-    create_info: *const vk::DeviceCreateInfo<'_>,
-) -> Option<*mut VkLayerDeviceCreateInfo> {
-    if create_info.is_null() {
-        return None;
+impl Iterator for PNextChain {
+    type Item = *const vk::BaseInStructure<'static>;
+    fn next(&mut self) -> Option<Self::Item> {
+        let current = self.0;
+        self.0 = unsafe { current.as_ref() }?.p_next;
+        Some(current)
     }
-    let mut current = unsafe { (*create_info).p_next };
-    while !current.is_null() {
-        let base = current.cast::<vk::BaseInStructure<'_>>();
-        if unsafe { (*base).s_type } == vk::StructureType::LOADER_DEVICE_CREATE_INFO {
-            let layer_info = current.cast_mut().cast::<VkLayerDeviceCreateInfo>();
-            if unsafe { (*layer_info).function } == VK_LAYER_LINK_INFO {
-                return Some(layer_info);
-            }
-        }
-        current = unsafe { (*base).p_next }.cast();
-    }
-    None
-}
-
-unsafe fn find_device_loader_data_callback(
-    create_info: *const vk::DeviceCreateInfo<'_>,
-) -> Option<SetDeviceLoaderData> {
-    if create_info.is_null() {
-        return None;
-    }
-    let mut current = unsafe { (*create_info).p_next };
-    while !current.is_null() {
-        let base = current.cast::<vk::BaseInStructure<'_>>();
-        if unsafe { (*base).s_type } == vk::StructureType::LOADER_DEVICE_CREATE_INFO {
-            let layer_info = current.cast::<VkLayerDeviceCreateInfo>();
-            if unsafe { (*layer_info).function } == 1 {
-                let callback = unsafe { (*layer_info).data.opaque };
-                if !callback.is_null() {
-                    return Some(unsafe {
-                        mem::transmute::<*mut std::ffi::c_void, SetDeviceLoaderData>(callback)
-                    });
-                }
-            }
-        }
-        current = unsafe { (*base).p_next }.cast();
-    }
-    None
 }
 
 pub(crate) struct InstanceBootstrap {
@@ -195,34 +149,46 @@ pub(crate) struct InstanceBootstrap {
     pub next_physical_gpa: Option<PfnGetPhysicalDeviceProcAddr>,
 }
 
-pub(crate) unsafe fn take_instance_bootstrap(
-    create_info: *const vk::InstanceCreateInfo<'_>,
-) -> Option<InstanceBootstrap> {
-    let Some(chain_info) = (unsafe { find_instance_link(create_info) }) else {
-        tracing::debug!("polymer: loader instance link was not present");
-        return None;
-    };
-    let link = unsafe { (*chain_info).data.p_layer_info };
-    if link.is_null() {
-        return None;
+impl InstanceBootstrap {
+    unsafe fn link(
+        create_info: *const vk::InstanceCreateInfo<'_>,
+    ) -> Option<*mut VkLayerInstanceCreateInfo> {
+        if create_info.is_null() {
+            return None;
+        }
+        unsafe { PNextChain::new((*create_info).p_next) }
+            .find(|&current| unsafe {
+                (*current).s_type == vk::StructureType::LOADER_INSTANCE_CREATE_INFO
+                    && (*current.cast::<VkLayerInstanceCreateInfo>()).function == VK_LAYER_LINK_INFO
+            })
+            .map(|current| current.cast_mut().cast())
     }
-    let next_gipa = unsafe { (*link).pfn_next_get_instance_proc_addr };
-    let next_physical_gpa = unsafe { (*link).pfn_next_get_physical_device_proc_addr };
-    unsafe { (*chain_info).data.p_layer_info = (*link).p_next };
-    Some(InstanceBootstrap {
-        next_gipa,
-        next_physical_gpa,
-    })
-}
 
-pub(crate) fn register_instance_dispatch(created: vk::Instance, bootstrap: InstanceBootstrap) {
-    if let Some(key) = unsafe { dispatch_key(created) } {
-        {
+    pub(crate) unsafe fn take(create_info: *const vk::InstanceCreateInfo<'_>) -> Option<Self> {
+        let Some(chain_info) = (unsafe { Self::link(create_info) }) else {
+            tracing::debug!("polymer: loader instance link was not present");
+            return None;
+        };
+        let link = unsafe { (*chain_info).data.p_layer_info };
+        if link.is_null() {
+            return None;
+        }
+        let next_gipa = unsafe { (*link).pfn_next_get_instance_proc_addr };
+        let next_physical_gpa = unsafe { (*link).pfn_next_get_physical_device_proc_addr };
+        unsafe { (*chain_info).data.p_layer_info = (*link).p_next };
+        Some(Self {
+            next_gipa,
+            next_physical_gpa,
+        })
+    }
+
+    pub(crate) fn register(self, created: vk::Instance) {
+        if let Some(key) = unsafe { dispatch_key(created) } {
             hook_state().instance.insert(
                 key,
                 InstanceDispatchTable {
-                    next_gipa: bootstrap.next_gipa,
-                    next_physical_gpa: bootstrap.next_physical_gpa,
+                    next_gipa: self.next_gipa,
+                    next_physical_gpa: self.next_physical_gpa,
                 },
             );
         }
@@ -237,9 +203,6 @@ pub(crate) unsafe fn handle_destroy_instance(
     if crate::swapchain::Device::retains_instance(instance) {
         return;
     }
-    let continuation = *next
-        .fp_next()
-        .expect("Vulkan around chains always have a terminal");
     hook_state()
         .physical_device
         .retain(|_, state| state.instance != instance);
@@ -250,7 +213,7 @@ pub(crate) unsafe fn handle_destroy_instance(
             .map(|(_, dispatch)| dispatch)
     });
     let _ = dispatch;
-    unsafe { continuation(instance, allocator, next) };
+    polymer_hook::next!(next, instance, allocator);
 }
 
 pub(crate) struct DeviceBootstrap {
@@ -259,36 +222,107 @@ pub(crate) struct DeviceBootstrap {
     pub set_loader_data: Option<SetDeviceLoaderData>,
 }
 
-pub(crate) unsafe fn take_device_bootstrap(
-    create_info: *const vk::DeviceCreateInfo<'_>,
-) -> Option<DeviceBootstrap> {
-    let set_loader_data = unsafe { find_device_loader_data_callback(create_info) };
-    let chain_info = unsafe { find_device_link(create_info) }?;
-    let link = unsafe { (*chain_info).data.p_layer_info };
-    if link.is_null() {
-        return None;
-    }
-    let bootstrap = DeviceBootstrap {
-        next_gipa: unsafe { (*link).pfn_next_get_instance_proc_addr },
-        next_gdpa: unsafe { (*link).pfn_next_get_device_proc_addr },
-        set_loader_data,
-    };
-    unsafe { (*chain_info).data.p_layer_info = (*link).p_next };
-    Some(bootstrap)
-}
-
-pub(crate) fn physical_device_state(device: vk::PhysicalDevice) -> Option<PhysicalDeviceState> {
-    hook_state()
-        .physical_device
-        .get(&device)
-        .map(|entry| entry.clone())
-}
-
-pub(crate) fn register_device_dispatch(device: vk::Device, dispatch: DeviceDispatchTable) {
-    if let Some(key) = unsafe { dispatch_key(device) } {
-        {
-            hook_state().device.insert(key, dispatch);
+impl DeviceBootstrap {
+    unsafe fn link(
+        create_info: *const vk::DeviceCreateInfo<'_>,
+    ) -> Option<*mut VkLayerDeviceCreateInfo> {
+        if create_info.is_null() {
+            return None;
         }
+        unsafe { PNextChain::new((*create_info).p_next) }
+            .find(|&current| unsafe {
+                (*current).s_type == vk::StructureType::LOADER_DEVICE_CREATE_INFO
+                    && (*current.cast::<VkLayerDeviceCreateInfo>()).function == VK_LAYER_LINK_INFO
+            })
+            .map(|current| current.cast_mut().cast())
+    }
+
+    unsafe fn loader_data(
+        create_info: *const vk::DeviceCreateInfo<'_>,
+    ) -> Option<SetDeviceLoaderData> {
+        if create_info.is_null() {
+            return None;
+        }
+        unsafe { PNextChain::new((*create_info).p_next) }.find_map(|current| unsafe {
+            let layer_info = current.cast::<VkLayerDeviceCreateInfo>();
+            ((*current).s_type == vk::StructureType::LOADER_DEVICE_CREATE_INFO
+                && (*layer_info).function == 1
+                && !(*layer_info).data.opaque.is_null())
+            .then(|| mem::transmute::<*mut c_void, SetDeviceLoaderData>((*layer_info).data.opaque))
+        })
+    }
+
+    pub(crate) unsafe fn take(create_info: *const vk::DeviceCreateInfo<'_>) -> Option<Self> {
+        let set_loader_data = unsafe { Self::loader_data(create_info) };
+        let chain_info = unsafe { Self::link(create_info) }?;
+        let link = unsafe { (*chain_info).data.p_layer_info };
+        if link.is_null() {
+            return None;
+        }
+        let bootstrap = Self {
+            next_gipa: unsafe { (*link).pfn_next_get_instance_proc_addr },
+            next_gdpa: unsafe { (*link).pfn_next_get_device_proc_addr },
+            set_loader_data,
+        };
+        unsafe { (*chain_info).data.p_layer_info = (*link).p_next };
+        Some(bootstrap)
+    }
+}
+
+impl VulkanHookState {
+    pub(crate) fn physical_device_state(
+        &self,
+        device: vk::PhysicalDevice,
+    ) -> Option<PhysicalDeviceState> {
+        self.physical_device.get(&device).map(|entry| entry.clone())
+    }
+
+    pub(crate) fn register_device(&self, device: vk::Device, dispatch: DeviceDispatchTable) {
+        if let Some(key) = unsafe { dispatch_key(device) } {
+            self.device.insert(key, dispatch);
+        }
+    }
+
+    pub(crate) fn command_dispatch_data(
+        &self,
+        command_buffer: vk::CommandBuffer,
+    ) -> Option<(vk::PFN_vkGetDeviceProcAddr, vk::Device)> {
+        let dispatch = unsafe { dispatch_key(command_buffer) }
+            .and_then(|key| self.device.get(&key).map(|entry| entry.clone()))?;
+        let device = dispatch.handle;
+        Some((dispatch.next_gdpa, device))
+    }
+
+    pub(crate) fn instance_gipa(
+        &self,
+        instance: vk::Instance,
+    ) -> Option<vk::PFN_vkGetInstanceProcAddr> {
+        unsafe { dispatch_key(instance) }
+            .and_then(|key| self.instance.get(&key).map(|entry| entry.next_gipa))
+    }
+
+    pub(crate) fn instance_physical_gpa(
+        &self,
+        instance: vk::Instance,
+    ) -> Option<PfnGetPhysicalDeviceProcAddr> {
+        unsafe { dispatch_key(instance) }.and_then(|key| {
+            self.instance
+                .get(&key)
+                .and_then(|entry| entry.next_physical_gpa)
+        })
+    }
+
+    pub(crate) fn device_gdpa(&self, device: vk::Device) -> Option<vk::PFN_vkGetDeviceProcAddr> {
+        unsafe { dispatch_key(device) }
+            .and_then(|key| self.device.get(&key).map(|entry| entry.next_gdpa))
+    }
+
+    pub(crate) fn queue_dispatch_data(
+        &self,
+        queue: vk::Queue,
+    ) -> Option<(vk::PFN_vkGetDeviceProcAddr, vk::Device)> {
+        let state = self.queue.get(&queue)?;
+        Some((state.dispatch.next_gdpa, state.device))
     }
 }
 
@@ -306,9 +340,6 @@ pub(crate) unsafe fn handle_destroy_device(
     if !crate::swapchain::Device::destroy(device) {
         return;
     }
-    let continuation = *next
-        .fp_next()
-        .expect("Vulkan around chains always have a terminal");
     let _dispatch = unsafe { dispatch_key(device) }.and_then(|key| {
         hook_state()
             .device
@@ -318,44 +349,5 @@ pub(crate) unsafe fn handle_destroy_device(
     hook_state()
         .queue
         .retain(|_, dispatch| dispatch.device != device);
-    unsafe { continuation(device, allocator, next) };
-}
-
-pub(crate) fn command_dispatch_data(
-    command_buffer: vk::CommandBuffer,
-) -> Option<(vk::PFN_vkGetDeviceProcAddr, vk::Device)> {
-    let state = hook_state();
-    let dispatch = unsafe { dispatch_key(command_buffer) }
-        .and_then(|key| state.device.get(&key).map(|entry| entry.clone()))?;
-    let device = dispatch.handle;
-    Some((dispatch.next_gdpa, device))
-}
-
-pub(crate) fn instance_gipa(instance: vk::Instance) -> Option<vk::PFN_vkGetInstanceProcAddr> {
-    unsafe { dispatch_key(instance) }
-        .and_then(|key| hook_state().instance.get(&key).map(|entry| entry.next_gipa))
-}
-
-pub(crate) fn instance_physical_gpa(
-    instance: vk::Instance,
-) -> Option<PfnGetPhysicalDeviceProcAddr> {
-    unsafe { dispatch_key(instance) }.and_then(|key| {
-        hook_state()
-            .instance
-            .get(&key)
-            .and_then(|entry| entry.next_physical_gpa)
-    })
-}
-
-pub(crate) fn device_gdpa(device: vk::Device) -> Option<vk::PFN_vkGetDeviceProcAddr> {
-    unsafe { dispatch_key(device) }
-        .and_then(|key| hook_state().device.get(&key).map(|entry| entry.next_gdpa))
-}
-
-pub(crate) fn queue_dispatch_data(
-    queue: vk::Queue,
-) -> Option<(vk::PFN_vkGetDeviceProcAddr, vk::Device)> {
-    let state = hook_state();
-    let state = state.queue.get(&queue)?;
-    Some((state.dispatch.next_gdpa, state.device))
+    polymer_hook::next!(next, device, allocator);
 }

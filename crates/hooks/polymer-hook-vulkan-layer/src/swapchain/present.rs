@@ -14,7 +14,8 @@ impl PresentBatch {
         info: &vk::PresentInfoKHR<'_>,
     ) -> Result<vk::Result, vk::Result> {
         let Some(device) = Device::queue(queue_handle) else {
-            let (gdpa, handle) = crate::layer::queue_dispatch_data(queue_handle)
+            let (gdpa, handle) = crate::layer::hook_state()
+                .queue_dispatch_data(queue_handle)
                 .ok_or(vk::Result::ERROR_DEVICE_LOST)?;
             let next: vk::PFN_vkQueuePresentKHR =
                 unsafe { crate::terminal::device_proc(gdpa, handle, c"vkQueuePresentKHR") }

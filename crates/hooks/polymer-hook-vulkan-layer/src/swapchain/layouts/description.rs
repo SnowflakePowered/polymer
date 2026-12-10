@@ -91,7 +91,7 @@ impl Pass {
         allocator: *const vk::AllocationCallbacks<'_>,
         output: *mut vk::RenderPass,
     ) -> vk::Result {
-        let Some(gdpa) = crate::layer::device_gdpa(device) else {
+        let Some(gdpa) = crate::layer::hook_state().device_gdpa(device) else {
             return vk::Result::ERROR_DEVICE_LOST;
         };
         let Some(next) = (unsafe { D::next(gdpa, device) }) else {

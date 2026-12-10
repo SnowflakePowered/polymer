@@ -18,9 +18,8 @@ impl Requested {
             vulkan12: None,
             vulkan13: None,
         };
-        let mut current = info.p_next.cast::<vk::BaseInStructure<'_>>();
-        while let Some(base) = unsafe { current.as_ref() } {
-            match base.s_type {
+        for current in unsafe { crate::layer::PNextChain::new(info.p_next) } {
+            match unsafe { (*current).s_type } {
                 vk::StructureType::PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES => {
                     requested.timeline = Some(unsafe {
                         (*current.cast::<vk::PhysicalDeviceTimelineSemaphoreFeatures<'_>>())
@@ -63,7 +62,6 @@ impl Requested {
                 }
                 _ => {}
             }
-            current = base.p_next;
         }
         requested
     }

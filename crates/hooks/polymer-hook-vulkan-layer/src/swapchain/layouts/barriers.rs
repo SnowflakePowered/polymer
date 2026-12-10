@@ -31,12 +31,12 @@ unsafe extern "system" fn pipeline(
     image_count: u32,
     images: *const vk::ImageMemoryBarrier<'_>,
 ) {
-    let Some((gdpa, handle)) = crate::layer::command_dispatch_data(command) else {
-        return;
-    };
-    let Some(next): Option<vk::PFN_vkCmdPipelineBarrier> =
-        (unsafe { crate::terminal::device_proc(gdpa, handle, c"vkCmdPipelineBarrier") })
-    else {
+    let Some((next, handle)) = crate::hook_chain::resolve_proc!(
+        command_buffer_device,
+        command,
+        c"vkCmdPipelineBarrier",
+        vk::PFN_vkCmdPipelineBarrier
+    ) else {
         return;
     };
     let mut translated = unsafe { Layouts::slice(images, image_count) }.to_vec();
@@ -73,12 +73,12 @@ unsafe extern "system" fn wait(
     image_count: u32,
     images: *const vk::ImageMemoryBarrier<'_>,
 ) {
-    let Some((gdpa, handle)) = crate::layer::command_dispatch_data(command) else {
-        return;
-    };
-    let Some(next): Option<vk::PFN_vkCmdWaitEvents> =
-        (unsafe { crate::terminal::device_proc(gdpa, handle, c"vkCmdWaitEvents") })
-    else {
+    let Some((next, handle)) = crate::hook_chain::resolve_proc!(
+        command_buffer_device,
+        command,
+        c"vkCmdWaitEvents",
+        vk::PFN_vkCmdWaitEvents
+    ) else {
         return;
     };
     let mut translated = unsafe { Layouts::slice(images, image_count) }.to_vec();
@@ -137,13 +137,12 @@ unsafe extern "system" fn pipeline2(
     command: vk::CommandBuffer,
     info: *const vk::DependencyInfo<'_>,
 ) {
-    let Some((gdpa, handle)) = crate::layer::command_dispatch_data(command) else {
-        return;
-    };
-    let Some(next): Option<vk::PFN_vkCmdPipelineBarrier2> = (unsafe {
-        crate::terminal::device_proc(gdpa, handle, c"vkCmdPipelineBarrier2")
-            .or_else(|| crate::terminal::device_proc(gdpa, handle, c"vkCmdPipelineBarrier2KHR"))
-    }) else {
+    let Some((next, handle)) = crate::hook_chain::resolve_proc!(
+        command_buffer_device,
+        command,
+        c"vkCmdPipelineBarrier2" | c"vkCmdPipelineBarrier2KHR",
+        vk::PFN_vkCmdPipelineBarrier2
+    ) else {
         return;
     };
     let device = Device::get(handle).ok();
@@ -157,13 +156,12 @@ unsafe extern "system" fn set2(
     event: vk::Event,
     info: *const vk::DependencyInfo<'_>,
 ) {
-    let Some((gdpa, handle)) = crate::layer::command_dispatch_data(command) else {
-        return;
-    };
-    let Some(next): Option<vk::PFN_vkCmdSetEvent2> = (unsafe {
-        crate::terminal::device_proc(gdpa, handle, c"vkCmdSetEvent2")
-            .or_else(|| crate::terminal::device_proc(gdpa, handle, c"vkCmdSetEvent2KHR"))
-    }) else {
+    let Some((next, handle)) = crate::hook_chain::resolve_proc!(
+        command_buffer_device,
+        command,
+        c"vkCmdSetEvent2" | c"vkCmdSetEvent2KHR",
+        vk::PFN_vkCmdSetEvent2
+    ) else {
         return;
     };
     let device = Device::get(handle).ok();
@@ -178,13 +176,12 @@ unsafe extern "system" fn wait2(
     events: *const vk::Event,
     infos: *const vk::DependencyInfo<'_>,
 ) {
-    let Some((gdpa, handle)) = crate::layer::command_dispatch_data(command) else {
-        return;
-    };
-    let Some(next): Option<vk::PFN_vkCmdWaitEvents2> = (unsafe {
-        crate::terminal::device_proc(gdpa, handle, c"vkCmdWaitEvents2")
-            .or_else(|| crate::terminal::device_proc(gdpa, handle, c"vkCmdWaitEvents2KHR"))
-    }) else {
+    let Some((next, handle)) = crate::hook_chain::resolve_proc!(
+        command_buffer_device,
+        command,
+        c"vkCmdWaitEvents2" | c"vkCmdWaitEvents2KHR",
+        vk::PFN_vkCmdWaitEvents2
+    ) else {
         return;
     };
     let device = Device::get(handle).ok();

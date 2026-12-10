@@ -1,7 +1,5 @@
 //! Loader dispatch bookkeeping for native devices and surfaces.
-use crate::layer::{
-    PhysicalDeviceState, QueueDispatchTable, VulkanHookState, dispatch_key, instance_gipa,
-};
+use crate::layer::{PhysicalDeviceState, QueueDispatchTable, VulkanHookState, dispatch_key};
 use ash::vk;
 
 impl VulkanHookState {
@@ -34,7 +32,7 @@ impl VulkanHookState {
         {
             return;
         }
-        let Some(next_gipa) = instance_gipa(instance) else {
+        let Some(next_gipa) = self.instance_gipa(instance) else {
             return;
         };
         for &device in unsafe { std::slice::from_raw_parts(devices, *count as usize) } {
