@@ -10,7 +10,9 @@ use async_trait::async_trait;
 use bytes::{Bytes, BytesMut};
 use tokio::{sync::broadcast, task::JoinHandle};
 
-use crate::{ConnectionState, DeviceAddr, Error, ReportReceiver, Result, Transport};
+use crate::{
+    ConnectionState, DeviceAddr, Error, ReportReceiver, Result, Transport, devices::InboundHidMode,
+};
 
 use super::{
     LinkKey, LinkKeyStore,
@@ -80,41 +82,47 @@ impl BrEdrHid {
 
     /// Binds a transport to a controller that initiated the ACL connection.
     /// Wii Remote and DualShock 3 reconnection use this direction.
-    pub async fn attach_inbound(&mut self, handle: u16) -> Result<()> {
-        let frames = self.host.l2cap_frames();
-        let hci_events = self.host.events();
-        self.attach_inbound_with_frames(handle, frames, hci_events)
-            .await
+    pub async fn attach_inbound(
+        &mut self,
+        handle: u16,
+        frames: L2capFrames,
+        hci_events: broadcast::Receiver<HciEvent>,
+        mode: InboundHidMode,
+    ) -> Result<()> {
+        self.adopt(handle);
+        match mode {
+            InboundHidMode::AcceptPlain => self.accept_plain(handle, frames, hci_events).await,
+            InboundHidMode::WaitEncryptionThenAccept => {
+                self.accept_encrypted(handle, frames, hci_events).await
+            }
+            InboundHidMode::HostAuthAndOpen => {
+                self.open_authenticated(handle, frames, hci_events).await
+            }
+        }
     }
 
-    pub async fn attach_inbound_with_frames(
+    async fn accept_plain(
         &mut self,
         handle: u16,
         frames: L2capFrames,
         hci_events: broadcast::Receiver<HciEvent>,
     ) -> Result<()> {
-        self.adopt(handle);
         let link = Link::new_with_frame_receiver(self.host.clone(), handle, frames);
-        let (control, interrupt) = tokio::join!(
-            link.accept_channel(HID_CONTROL_PSM),
-            link.accept_channel(HID_INTERRUPT_PSM)
-        );
-        match (control, interrupt) {
-            (Ok(control), Ok(interrupt)) => {
+        match accept_hid_channels(&link).await {
+            Ok((control, interrupt)) => {
                 self.finish_connection(handle, link, control, interrupt, hci_events)
                     .await
             }
-            (Err(error), _) | (_, Err(error)) => self.abandon(error).await,
+            Err(error) => self.abandon(error).await,
         }
     }
 
-    pub async fn attach_inbound_encrypted_with_frames(
+    async fn accept_encrypted(
         &mut self,
         handle: u16,
         frames: L2capFrames,
         mut hci_events: broadcast::Receiver<HciEvent>,
     ) -> Result<()> {
-        self.adopt(handle);
         let link = Link::new_with_frame_receiver(self.host.clone(), handle, frames);
         let key = match wait_for_encryption(&mut hci_events, handle, self.addr).await {
             Ok(key) => key,
@@ -149,13 +157,12 @@ impl BrEdrHid {
 
     /// The peer pages us, but expects host security and HID establishment.
     /// Keep one L2CAP actor alive from the first SDP probe through HID setup.
-    pub async fn attach_inbound_host_hid_with_frames(
+    async fn open_authenticated(
         &mut self,
         handle: u16,
         frames: L2capFrames,
         hci_events: broadcast::Receiver<HciEvent>,
     ) -> Result<()> {
-        self.adopt(handle);
         let report_events = hci_events.resubscribe();
         self.security_events = Some(hci_events);
         let link = Link::new_with_frame_receiver(self.host.clone(), handle, frames);
@@ -163,8 +170,7 @@ impl BrEdrHid {
         let result = async {
             self.authenticate(handle).await?;
             // open_channel also accepts queued/crossed requests from the peer.
-            let control = open_channel_with_retry(&link, HID_CONTROL_PSM).await?;
-            let interrupt = open_channel_with_retry(&link, HID_INTERRUPT_PSM).await?;
+            let (control, interrupt) = open_hid_channels(&link).await?;
             self.finish_connection(handle, link, control, interrupt, report_events)
                 .await
         }
@@ -178,8 +184,7 @@ impl BrEdrHid {
     async fn open_outbound_channels(&mut self, handle: u16) -> Result<()> {
         let hci_events = self.host.events();
         let link = Link::new(self.host.clone(), handle);
-        let control = open_channel_with_retry(&link, HID_CONTROL_PSM).await?;
-        let interrupt = open_channel_with_retry(&link, HID_INTERRUPT_PSM).await?;
+        let (control, interrupt) = open_hid_channels(&link).await?;
         self.finish_connection(handle, link, control, interrupt, hci_events)
             .await
     }
@@ -187,12 +192,17 @@ impl BrEdrHid {
     /// Opens an ACL link owned by this transport, so dropping the transport
     /// before HID setup completes still disconnects it.
     pub async fn connect_acl(&mut self, device: &InquiryResult) -> Result<u16> {
+        self.open_acl(device.addr, device.clock_offset | 0x8000)
+            .await
+    }
+
+    async fn open_acl(&mut self, addr: DeviceAddr, clock_offset: u16) -> Result<u16> {
         if self.handle.is_some() {
             self.disconnect().await?;
         }
         self.state.store(CONNECTING, Ordering::Release);
         let security_events = self.host.events();
-        match self.host.connect(device).await {
+        match self.host.connect_with_clock(addr, clock_offset).await {
             Ok(handle) => {
                 self.own(handle);
                 self.security_events = Some(security_events);
@@ -241,16 +251,12 @@ impl BrEdrHid {
         if let Err(error) = self.authenticate(handle).await {
             return self.abandon(error).await;
         }
-        let (control, interrupt) = tokio::join!(
-            link.accept_channel(HID_CONTROL_PSM),
-            link.accept_channel(HID_INTERRUPT_PSM)
-        );
-        match (control, interrupt) {
-            (Ok(control), Ok(interrupt)) => {
+        match accept_hid_channels(&link).await {
+            Ok((control, interrupt)) => {
                 self.finish_connection(handle, link, control, interrupt, hci_events)
                     .await
             }
-            (Err(error), _) | (_, Err(error)) => self.abandon(error).await,
+            Err(error) => self.abandon(error).await,
         }
     }
 
@@ -406,6 +412,22 @@ impl BrEdrHid {
     }
 }
 
+async fn accept_hid_channels(link: &Link) -> Result<(Channel, Channel)> {
+    match tokio::join!(
+        link.accept_channel(HID_CONTROL_PSM),
+        link.accept_channel(HID_INTERRUPT_PSM)
+    ) {
+        (Ok(control), Ok(interrupt)) => Ok((control, interrupt)),
+        (Err(error), _) | (_, Err(error)) => Err(error),
+    }
+}
+
+async fn open_hid_channels(link: &Link) -> Result<(Channel, Channel)> {
+    let control = open_channel_with_retry(link, HID_CONTROL_PSM).await?;
+    let interrupt = open_channel_with_retry(link, HID_INTERRUPT_PSM).await?;
+    Ok((control, interrupt))
+}
+
 async fn accept_channel_with_retry(link: &Link, psm: u16) -> Result<Channel> {
     tokio::time::timeout(Duration::from_secs(20), link.accept_channel(psm))
         .await
@@ -494,21 +516,8 @@ fn disconnected_before_hid_ready(reason: u8) -> Error {
 #[async_trait]
 impl Transport for BrEdrHid {
     async fn connect(&mut self, addr: DeviceAddr) -> Result<()> {
-        if self.handle.is_some() {
-            self.disconnect().await?;
-        }
         self.addr = addr;
-        self.state.store(CONNECTING, Ordering::Release);
-        let security_events = self.host.events();
-        let handle = match self.host.connect_addr(addr).await {
-            Ok(handle) => handle,
-            Err(error) => {
-                self.state.store(DISCONNECTED, Ordering::Release);
-                return Err(error);
-            }
-        };
-        self.own(handle);
-        self.security_events = Some(security_events);
+        let handle = self.open_acl(addr, 0).await?;
         self.finish_outbound_handle(handle).await
     }
 

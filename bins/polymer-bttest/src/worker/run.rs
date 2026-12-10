@@ -1158,21 +1158,9 @@ pub(super) async fn run(
                                 let task = tokio::spawn(async move {
                                     let result = async {
                                         let policy = identity.policy(addr, slot);
-                                        if policy.host_opens_hid_on_reconnect {
-                                            transport.attach_inbound_host_hid_with_frames(handle, early_frames, early_hci_events).await?;
-                                        } else if policy.wait_for_encryption_before_inbound_hid {
-                                            transport
-                                                .attach_inbound_encrypted_with_frames(
-                                                    handle,
-                                                    early_frames,
-                                                    early_hci_events,
-                                                )
-                                                .await?;
-                                        } else {
-                                            transport
-                                                .attach_inbound_with_frames(handle, early_frames, early_hci_events)
-                                                .await?;
-                                        }
+                                        transport
+                                            .attach_inbound(handle, early_frames, early_hci_events, policy.inbound_hid)
+                                            .await?;
 
                                         let session = identity.connect(&mut transport, slot).await?;
                                         if identity.is_wii_remote() {

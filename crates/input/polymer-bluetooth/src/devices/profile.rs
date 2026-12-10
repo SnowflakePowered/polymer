@@ -125,13 +125,19 @@ pub enum ReconnectPolicy {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InboundHidMode {
+    AcceptPlain,
+    WaitEncryptionThenAccept,
+    /// Authenticate and open HID on a controller-initiated ACL, serving SDP probes.
+    HostAuthAndOpen,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ConnectionPolicy {
     pub pairing: PairingPolicy,
     pub reconnect: ReconnectPolicy,
     pub controller_opens_hid: bool,
-    pub wait_for_encryption_before_inbound_hid: bool,
-    /// Authenticate and open HID on a controller-initiated ACL, serving SDP probes.
-    pub host_opens_hid_on_reconnect: bool,
+    pub inbound_hid: InboundHidMode,
     pub become_master: bool,
     pub automatic_flush_slots: Option<u16>,
     pub host_identity: HostIdentity,
@@ -160,8 +166,7 @@ impl Default for ConnectionPolicy {
             pairing: PairingPolicy::SecureSimplePairing,
             reconnect: ReconnectPolicy::Manual,
             controller_opens_hid: false,
-            wait_for_encryption_before_inbound_hid: false,
-            host_opens_hid_on_reconnect: false,
+            inbound_hid: InboundHidMode::AcceptPlain,
             become_master: true,
             automatic_flush_slots: None,
             host_identity: HostIdentity::POLYMER,

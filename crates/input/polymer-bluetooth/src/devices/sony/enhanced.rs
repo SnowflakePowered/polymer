@@ -2,7 +2,7 @@ use crate::{
     DisconnectReceiver, Error, ReportReceiver, Result, Transport,
     devices::{
         ConnectOptions, ConnectionPolicy, ControllerDevice, ControllerSession, DeviceIdentity,
-        MatchConfidence, ProfileId, ReconnectPolicy, SensorCalibration,
+        InboundHidMode, MatchConfidence, ProfileId, ReconnectPolicy, SensorCalibration,
     },
 };
 use async_trait::async_trait;
@@ -91,7 +91,7 @@ impl ControllerDevice for SonyEnhancedDevice {
     fn connection_policy(&self, _: &DeviceIdentity, _: &ConnectOptions) -> ConnectionPolicy {
         ConnectionPolicy {
             reconnect: ReconnectPolicy::ControllerInitiated,
-            host_opens_hid_on_reconnect: true,
+            inbound_hid: InboundHidMode::HostAuthAndOpen,
             ..ConnectionPolicy::default()
         }
     }
