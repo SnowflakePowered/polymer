@@ -10,6 +10,7 @@ workspace = true
 [target.'cfg(windows)'.dependencies]
 polymer-composition.workspace = true
 polymer-banner = { workspace = true, features = ["render"] }
+polymer-glass = { workspace = true, features = ["render"] }
 polymer-mipmap = { workspace = true, features = ["render"] }
 polymer-renderer = { path = "../../consumer/polymer-renderer" }
 polymer-consumer-d3d12 = { path = "../../consumer/polymer-consumer-d3d12" }

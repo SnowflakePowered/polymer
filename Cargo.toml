@@ -4,6 +4,7 @@ members = [
     "tests",
     "crates/polymer-config",
     "crates/polymer-banner",
+    "crates/polymer-glass",
     "crates/polymer-mipmap",
     "crates/producers/*",
     "crates/hooks/*",
@@ -24,6 +25,7 @@ rust-version = "1.94"
 
 [workspace.dependencies]
 polymer-banner = { path = "crates/polymer-banner" }
+polymer-glass = { path = "crates/polymer-glass" }
 polymer-mipmap = { path = "crates/polymer-mipmap" }
 bannerbobomb-parser = "0.1.1"
 cgfx-parser = "0.2.0"
