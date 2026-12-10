@@ -33,7 +33,7 @@ impl ProducerWindows {
                 handle: window.0 as u64,
                 lifetime,
             },
-            title: polymer_platform_windows::window_title(window).unwrap_or_default(),
+            title: window.title().unwrap_or_default(),
         }
     }
 

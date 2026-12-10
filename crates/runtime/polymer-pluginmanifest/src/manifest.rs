@@ -296,10 +296,17 @@ impl AnyPluginManifest {
         struct HeaderPlugin {
             class: String,
         }
-        let table = source
-            .read_to_string("plugin.toml")?
-            .parse::<toml::Table>()?;
-        let header: Header = table.clone().try_into()?;
+        let text = source.read_to_string("plugin.toml")?;
+        let table = text.parse::<toml::Table>()?;
+        let header: Header = match table.clone().try_into() {
+            Ok(header) => header,
+            Err(error) => {
+                return Err(toml::from_str::<Header>(&text)
+                    .err()
+                    .unwrap_or(error)
+                    .into());
+            }
+        };
         Ok(match header.plugin.class.as_str() {
             EmulatorBlock::CLASS => Self::Emulator(PluginManifest::from_table(source, table)?),
             PlatformBlock::CLASS => Self::Platform(PluginManifest::from_table(source, table)?),

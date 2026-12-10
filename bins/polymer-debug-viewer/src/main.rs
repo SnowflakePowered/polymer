@@ -4,9 +4,7 @@ use polymer_input::InputHub;
 #[cfg(windows)]
 use polymer_ipc::StreamReady;
 #[cfg(windows)]
-use polymer_platform_windows::{
-    NativeWindow, forward_character, performance_counter, performance_frequency,
-};
+use polymer_platform_windows::{NativeWindow, performance_counter, performance_frequency};
 #[cfg(windows)]
 use polymer_protocol::{ExternalImageKind, FrameReady, input::PointerPhase};
 use polymer_renderer::Extent;
@@ -644,7 +642,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                             for character in text.chars() {
                                 if !character.is_control() {
                                     #[cfg(windows)]
-                                    forward_character(backing, character);
+                                    backing.forward_character(character);
                                 }
                             }
                         }

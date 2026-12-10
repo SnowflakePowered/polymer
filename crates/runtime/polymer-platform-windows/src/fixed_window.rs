@@ -1,6 +1,6 @@
 //! Narrow fixed-HWND policy shared through window properties across DLLs.
 //! This stores committed policy only; it never selects or assigns a surface.
-use crate::{NativeWindow, ProcessId, is_process_window};
+use crate::{NativeWindow, ProcessId};
 use windows::{
     Win32::{
         Foundation::{E_INVALIDARG, HANDLE, HWND, LPARAM, LRESULT, WPARAM},
@@ -27,7 +27,7 @@ unsafe impl Send for FixedWindowBinding {}
 unsafe impl Sync for FixedWindowBinding {}
 impl FixedWindowBinding {
     pub fn new(window: NativeWindow) -> windows::core::Result<Self> {
-        if !is_process_window(window, ProcessId(std::process::id())) {
+        if !window.is_process_window(ProcessId(std::process::id())) {
             return Err(Error::new(
                 E_INVALIDARG,
                 "fixed surface HWND does not belong to the producer",
