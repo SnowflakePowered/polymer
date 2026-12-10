@@ -2,13 +2,12 @@ import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
 import type { ManagedControllerDevice } from "@polymer-fe/frontend";
 import { css } from "../../../styled-system/css";
 import { ActionRow, ControllerIllustration, Icon, Screen, ScreenHeader } from "../../ui";
-import { AppSidebar } from "../../components/AppSidebar";
 import { useShell } from "../../app/shell-context";
 import { ControllerReorder } from "../game/ControllerReorder";
 
 const PLAYER_LIGHTS = ["1000", "1100", "1110", "1111", "1001", "1010", "1011", "0110"];
 
-const shellLayout = css({ display: "flex", height: "100%", color: "text", bg: "surface" });
+const shellLayout = css({ display: "flex", minWidth: "0", flex: "1" });
 const screen = css({ minWidth: "0", flex: "1" });
 const headerIcon = css({ width: "2.4rem", height: "2.4rem", flex: "none" });
 const layout = css({ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "2rem", minHeight: "calc(100vh - 12rem)" });
@@ -45,7 +44,7 @@ export function ControllersPage() {
     });
   });
 
-  return <div class={shellLayout}><AppSidebar /><Screen class={screen} hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]} onAction={action => { if (action.type !== "back") return false; shell.navigate("/"); return true; }}>
+  return <div class={shellLayout}><Screen class={screen} hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]} onAction={action => { if (action.type !== "back") return false; shell.navigate("/"); return true; }}>
     <ScreenHeader title="Controllers" icon={<Icon name="gamepad" class={headerIcon} strokeWidth={1.4} />} />
     <div class={layout}>
       <section class={grid} aria-label="Connected controllers">

@@ -1,5 +1,5 @@
 @layer horizon {
-.horizon-mapping-shell { display: flex; height: 100%; color: var(--hz-text); background: var(--hz-surface); }
+.horizon-mapping-shell { display: flex; min-width: 0; flex: 1; }
 .horizon-mapping-screen { min-width: 0; flex: 1; }
 .horizon-mapping-icon { width: 2.4rem; height: 2.4rem; flex: none; }
 .horizon-mapping-layout { display: grid; grid-template-columns: 20rem minmax(0, 1fr); gap: 0; align-items: stretch; }

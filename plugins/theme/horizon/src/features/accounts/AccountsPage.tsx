@@ -2,10 +2,9 @@ import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
 import type { CredentialSummary } from "@polymer-fe/frontend";
 import { css } from "../../../styled-system/css";
 import { Screen, ScreenHeader, Section, SettingRow, Button, ActionGroup, EmptyState, Icon } from "../../ui";
-import { AppSidebar } from "../../components/AppSidebar";
 import { useShell } from "../../app/shell-context";
 
-const shellLayout = css({ display: "flex", height: "100%", color: "text", bg: "surface" });
+const shellLayout = css({ display: "flex", minWidth: "0", flex: "1" });
 const screen = css({ minWidth: "0", flex: "1" });
 const headerIcon = css({ width: "2.4rem", height: "2.4rem", flex: "none" });
 const content = css({ flex: "1", minHeight: "0", overflow: "auto", padding: "1.5rem .25rem" });
@@ -35,7 +34,7 @@ export function AccountsPage() {
       })
       .finally(() => { setBusy(null); refresh(); });
   };
-  return <div class={shellLayout}><AppSidebar /><Screen class={screen} hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]} onAction={action => { if (action.type !== "back") return false; shell.navigate("/"); return true; }}>
+  return <div class={shellLayout}><Screen class={screen} hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]} onAction={action => { if (action.type !== "back") return false; shell.navigate("/"); return true; }}>
     <ScreenHeader title="Accounts" description="Sign in to services that plugins use." icon={<Icon name="user" class={headerIcon} strokeWidth={1.4} />} />
     <div class={content}>
       <For each={accounts()} fallback={<EmptyState title="No accounts" description="None of your plugins use an online account." />}>{account =>

@@ -32,6 +32,7 @@ export function AppSidebar() {
   const [expanded, setExpanded] = createSignal(false);
   let root!: HTMLElement, pointer = false;
   return <NavigationRail ref={root} class={rail} aria-label="Horizon navigation" data-expanded={expanded() || undefined}
+    inert={location.pathname === "/details"} aria-hidden={location.pathname === "/details" ? "true" : undefined}
     onMouseDown={() => { pointer = true; setTimeout(() => pointer = false); }}
     onFocusIn={event => {
       if (pointer) return;

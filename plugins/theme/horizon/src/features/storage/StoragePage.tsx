@@ -3,7 +3,6 @@ import { useSearchParams } from "@solidjs/router";
 import type { ConsoleStorageVolume, DepotType, Job, StorageArtifact, StorageInspection, StorageRemovalPlan } from "@polymer-fe/frontend";
 import { css } from "../../../styled-system/css";
 import { Screen, ScreenHeader, MasterDetail, CategoryNavigation, TileGrid, Tile, Icon, DetailList, Section, Button, ActionGroup, Dialog, ConfirmDialog, EmptyState, ErrorState, Progress, Spinner, BannerImage } from "../../ui";
-import { AppSidebar } from "../../components/AppSidebar";
 import { useShell } from "../../app/shell-context";
 import "./StoragePage.css";
 
@@ -94,7 +93,7 @@ export function StoragePage() {
   const pending = () => installs().filter(install => install.subject.storage === current()?.id);
   const artifact = () => checked()?.artifacts.find(item => item.id === artifactId()) ?? checked()?.artifacts[0];
   const systemItems = () => [...new Set([...systems() ?? [], ...platform() ? [platform()] : []])].map(value => ({ value, label: window.Polymer.machine(value)?.name ?? value }));
-  return <div class="horizon-storage-shell" style={{ "--title-aspect": titleAspects[platform()] }}><AppSidebar /><Screen class="horizon-storage" hints={[{ action: "move", label: "Change pane" }, { action: "back", label: "Back" }, { action: "activate", label: "Select" }]} onAction={action => { if (action.type !== "back") return false; shell.navigate("/"); return true; }}>
+  return <div class="horizon-storage-shell" style={{ "--title-aspect": titleAspects[platform()] }}><Screen class="horizon-storage" hints={[{ action: "move", label: "Change pane" }, { action: "back", label: "Back" }, { action: "activate", label: "Select" }]} onAction={action => { if (action.type !== "back") return false; shell.navigate("/"); return true; }}>
     <ScreenHeader title="System Storage" />
     <Show when={shell.model.draft && shell.model.launcher.kind === "error"}><ErrorState message={shell.model.error} /></Show>
     <Show when={error()}><ErrorState message={error()} /></Show><Show when={busy()}><Progress label="Storage operation" /></Show>

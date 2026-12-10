@@ -1,5 +1,5 @@
 @layer horizon {
-.horizon-storage-shell { display: flex; height: 100%; color: var(--hz-text); background: var(--hz-surface); }
+.horizon-storage-shell { display: flex; min-width: 0; flex: 1; }
 .horizon-storage { min-width: 0; flex: 1; }
 .horizon-storage .hz-screen-header .hz-button { flex: none; }
 }
