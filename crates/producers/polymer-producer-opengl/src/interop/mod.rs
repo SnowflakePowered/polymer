@@ -36,6 +36,7 @@ unsafe extern "system" {
     pub(crate) fn glEnable(capability: Glenum);
     pub(crate) fn glDisable(capability: Glenum);
     pub(crate) fn glReadBuffer(buffer: Glenum);
+    pub(crate) fn glFinish();
 
 }
 

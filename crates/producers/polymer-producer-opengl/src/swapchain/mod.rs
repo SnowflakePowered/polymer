@@ -20,34 +20,25 @@ use parking_lot::Mutex;
 use polymer_hook::config;
 use polymer_presentation::producer::ExportDescriptor;
 use polymer_presentation::producer::ProducerSession;
-use polymer_protocol::{AdapterLuid, ExternalImageKind, FrameReady, GraphicsHook, SurfaceId};
-use std::sync::{
-    OnceLock,
-    atomic::{AtomicU64, Ordering},
-};
+use polymer_presentation::swapchain::*;
+use polymer_protocol::{AdapterLuid, ConsumerApi, ExternalImageKind, GraphicsHook, SurfaceId};
+use std::sync::{Arc, OnceLock};
 use windows::Win32::Graphics::{
-    Direct3D12::ID3D12Device, Dxgi::Common::DXGI_FORMAT_R8G8B8A8_UNORM,
+    Direct3D12::{ID3D12Device, ID3D12Fence},
+    Dxgi::Common::DXGI_FORMAT_R8G8B8A8_UNORM,
 };
-
-struct ImageSlot {
-    image: ExternalImage,
-    release_value: AtomicU64,
-}
-
-unsafe impl Send for ImageSlot {}
 
 struct ExtCapture {
-    width: u32,
-    height: u32,
+    binding: FixedSurfaceBinding,
     functions: GlFunctions,
     framebuffer: u32,
-    slots: Vec<ImageSlot>,
-    _device: ID3D12Device,
+    images: Vec<ExternalImage>,
+    waits: Vec<u64>,
+    handles: Vec<i64>,
+    adapter_luid: AdapterLuid,
+    device: ID3D12Device,
     ready: Timeline,
     consumer: Timeline,
-    ipc: Option<ProducerSession>,
-    scheduler: polymer_presentation::scheduling::SlotScheduler,
-    sync_value: u64,
 }
 
 unsafe impl Send for ExtCapture {}

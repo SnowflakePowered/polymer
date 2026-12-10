@@ -1,19 +1,33 @@
 use super::*;
 use polymer_presentation::producer::d3d12::D3d12Adapter;
 
-impl ExtCapture {
-    pub(super) fn connected(&self) -> bool {
-        self.ipc.as_ref().is_some_and(ProducerSession::connected)
+impl SwapchainBackend for ExtCapture {
+    type CreateInfo = GlFunctions;
+    type ApiAccess = u32;
+    type AcquireToken = ImageSlot;
+    type AcquireInfo = ();
+    type PresentInfo = ();
+    type Submission = FenceSubmission<ID3D12Fence>;
+    type UncertainWork = ImageSlot;
+    type Error = String;
+
+    fn probe(
+        _: &GlFunctions,
+        _: &FixedSurfaceBinding,
+        _: ConsumerApi,
+    ) -> Result<BackendProfile, String> {
+        Ok(BackendProfile {
+            image_kind: ExternalImageKind::D3d12Resource,
+            format: DXGI_FORMAT_R8G8B8A8_UNORM.0 as u32,
+            image_count: 3,
+        })
     }
-    pub(super) unsafe fn new(
-        surface_id: SurfaceId,
-        source_window: isize,
-        width: u32,
-        height: u32,
-        connection: ProducerSession,
+
+    fn create(
+        functions: GlFunctions,
+        binding: &FixedSurfaceBinding,
+        profile: &BackendProfile,
     ) -> Result<Self, String> {
-        let functions = unsafe { GlFunctions::load() }
-            .ok_or("GL_EXT_memory_object_win32 and GL_EXT_semaphore_win32 are unavailable")?;
         let mut luid_bytes = [0u8; 8];
         unsafe { (functions.get_unsigned_byte)(GL_DEVICE_LUID_EXT, luid_bytes.as_mut_ptr()) };
         let adapter_luid = AdapterLuid {
@@ -26,43 +40,44 @@ impl ExtCapture {
                 adapter_luid.high_part as u32, adapter_luid.low_part
             )
         })?;
-        let mut slots = Vec::with_capacity(3);
-        for _ in 0..3 {
-            slots.push(ImageSlot {
-                image: unsafe { ExternalImage::new(&device, &functions, width, height) }?,
-                release_value: AtomicU64::new(0),
-            });
-        }
+        let extent = binding.extent();
+        let images = (0..profile.image_count)
+            .map(|_| unsafe {
+                ExternalImage::new(&device, &functions, extent.width, extent.height)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         let ready = unsafe { Timeline::new(&device, &functions) }?;
         let consumer = unsafe { Timeline::new(&device, &functions) }?;
         let mut framebuffer = 0;
         unsafe {
             (functions.gen_framebuffers)(1, &mut framebuffer);
         }
-        let mut capture = Self {
-            width,
-            height,
+        let capture = Self {
+            binding: binding.clone(),
             functions,
             framebuffer,
-            slots,
-            _device: device,
+            waits: vec![0; images.len()],
+            handles: images
+                .iter()
+                .map(|image| image.shared.raw_handle() as i64)
+                .collect(),
+            images,
+            adapter_luid,
+            device,
             ready,
             consumer,
-            ipc: None,
-            scheduler: Default::default(),
-            sync_value: 0,
         };
         let mut previous_draw = 0;
         unsafe {
             glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &mut previous_draw);
             (functions.bind_framebuffer)(GL_DRAW_FRAMEBUFFER, framebuffer);
         }
-        let complete = capture.slots.iter().all(|slot| unsafe {
+        let complete = capture.images.iter().all(|image| unsafe {
             (functions.framebuffer_texture_2d)(
                 GL_DRAW_FRAMEBUFFER,
                 GL_COLOR_ATTACHMENT0,
                 GL_TEXTURE_2D,
-                slot.image.texture,
+                image.texture,
                 0,
             );
             (functions.check_framebuffer)(GL_DRAW_FRAMEBUFFER) == 0x8CD5 // GL_FRAMEBUFFER_COMPLETE
@@ -71,64 +86,122 @@ impl ExtCapture {
         if !complete {
             return Err("OpenGL EXT shared images are not framebuffer-complete".into());
         }
-        let publication = capture.publish(surface_id, source_window, adapter_luid, connection);
-        capture.ipc =
-            ProducerSession::setup_result(publication).map_err(|error| error.to_string())?;
-        tracing::debug!(
-            "polymer: attached OpenGL EXT ring {width}x{height} (surface {:#x}, window {source_window:#x})",
-            surface_id.0
-        );
         Ok(capture)
     }
 
-    pub(super) unsafe fn copy_frame(&mut self) {
-        let completed = unsafe { self.consumer.completed_value() };
-        let Some(reservation) = self.scheduler.try_acquire(self.slots.len(), |index| {
-            (self.slots[index].release_value.load(Ordering::Relaxed) <= completed).then_some(())
-        }) else {
-            return;
-        };
-        let slot_index = reservation.0;
-        let sync_value =
-            FrameReady::ready_value(FrameReady::sequence(self.sync_value) + 1, slot_index as u32);
-        let slot = &self.slots[slot_index];
-        unsafe {
-            self.consumer.wait(
-                slot.image.texture,
-                slot.release_value.load(Ordering::Relaxed),
-            );
+    fn export_descriptor(&self) -> ExportDescriptor<'_> {
+        let extent = self.binding.extent();
+        ExportDescriptor {
+            surface_id: SurfaceId(self.binding.logical_id()),
+            adapter_luid: self.adapter_luid,
+            source_window: self.binding.window().handle as i64,
+            hook: GraphicsHook::OpenGl,
+            width: extent.width,
+            height: extent.height,
+            format: DXGI_FORMAT_R8G8B8A8_UNORM.0 as u32,
+            image_kind: ExternalImageKind::D3d12Resource,
+            image_handles: &self.handles,
+            timeline_semaphore_handle: self.ready.handle().0 as i64,
+            consumer_semaphore_handle: self.consumer.handle().0 as i64,
+            bottom_up: true,
         }
-        {
-            let _state = unsafe {
-                BlitStateGuard::enter(self.functions, self.framebuffer, slot.image.texture)
+    }
+
+    fn api_access(&self, slot: ImageSlot) -> u32 {
+        self.images[slot.index() as usize].texture
+    }
+
+    fn poll_acquire(
+        &mut self,
+        slot: ImageSlot,
+        _: &ReusePrerequisite,
+        _: &(),
+    ) -> AcquirePoll<ImageSlot, ImageSlot, String> {
+        let index = slot.index() as usize;
+        unsafe {
+            self.consumer
+                .wait(self.images[index].texture, self.waits[index])
+        };
+        AcquirePoll::Acquired(slot)
+    }
+
+    fn submit_present(
+        &mut self,
+        token: ImageSlot,
+        _: (),
+        signal: PublicationSignal,
+    ) -> SubmitOutcome<FenceSubmission<ID3D12Fence>, ImageSlot, ImageSlot, String> {
+        if token != signal.slot() {
+            return SubmitOutcome::NotSubmitted {
+                token,
+                error: "OpenGL write token belongs to another slot".into(),
             };
+        }
+        let index = token.index() as usize;
+        let texture = self.images[index].texture;
+        let extent = self.binding.extent();
+        {
+            let _state =
+                unsafe { BlitStateGuard::enter(self.functions, self.framebuffer, texture) };
             unsafe {
                 (self.functions.blit_framebuffer)(
                     0,
                     0,
-                    self.width as i32,
-                    self.height as i32,
+                    extent.width as i32,
+                    extent.height as i32,
                     0,
                     0,
-                    self.width as i32,
-                    self.height as i32,
+                    extent.width as i32,
+                    extent.height as i32,
                     GL_COLOR_BUFFER_BIT,
                     GL_NEAREST,
                 );
             }
         }
-        unsafe {
-            self.ready
-                .signal(&self.functions, slot.image.texture, sync_value)
-        };
-        self.slots[slot_index]
-            .release_value
-            .store(sync_value, Ordering::Relaxed);
-        self.scheduler.commit(slot_index, self.slots.len());
-        self.sync_value = sync_value;
-        if !self.connected() {
-            self.ipc = None;
+        unsafe { self.ready.signal(&self.functions, texture, signal.value()) };
+        self.waits[index] = signal.value();
+        SubmitOutcome::Submitted(FenceSubmission {
+            fence: self.ready.fence().clone(),
+            value: signal.value(),
+        })
+    }
+
+    fn cancel_acquire(
+        &mut self,
+        _: ImageSlot,
+    ) -> CancelOutcome<FenceSubmission<ID3D12Fence>, ImageSlot, String> {
+        CancelOutcome::Released
+    }
+
+    fn poll_progress(
+        &mut self,
+        submissions: &[SubmissionRef<'_, FenceSubmission<ID3D12Fence>>],
+    ) -> Result<BackendProgress, String> {
+        Ok(FenceSubmission::progress(
+            self.consumer.fence(),
+            || unsafe { self.device.GetDeviceRemovedReason() }.is_err(),
+            submissions,
+        ))
+    }
+
+    fn poll_retirement(
+        &mut self,
+        work: &mut RetirementWork<Self>,
+        _: RetireReason,
+    ) -> RetirementProgress {
+        work.acquired.clear();
+        if !work.uncertain.is_empty() || unsafe { self.device.GetDeviceRemovedReason() }.is_err() {
+            return RetirementProgress::Quarantined;
         }
+        let mut progress = RetirementProgress::Safe;
+        for (_, submission) in &work.submissions {
+            match submission.fence.completed_value() {
+                u64::MAX => return RetirementProgress::Quarantined,
+                value if value < submission.value => progress = RetirementProgress::Pending,
+                _ => {}
+            }
+        }
+        progress
     }
 }
 
@@ -210,40 +283,5 @@ impl Drop for ExtCapture {
         unsafe {
             (self.functions.delete_framebuffers)(1, &self.framebuffer);
         }
-    }
-}
-
-impl ExtCapture {
-    fn publish(
-        &self,
-        surface_id: SurfaceId,
-        source_window: isize,
-        adapter_luid: AdapterLuid,
-        mut socket: ProducerSession,
-    ) -> std::io::Result<ProducerSession> {
-        let image_handles = self
-            .slots
-            .iter()
-            .map(|slot| slot.image.shared.raw_handle() as i64)
-            .collect::<Vec<_>>();
-        socket.publish(ExportDescriptor {
-            surface_id,
-            adapter_luid,
-            source_window: source_window as i64,
-            hook: GraphicsHook::OpenGl,
-            width: self.width,
-            height: self.height,
-            format: DXGI_FORMAT_R8G8B8A8_UNORM.0 as u32,
-            image_kind: ExternalImageKind::D3d12Resource,
-            image_handles: &image_handles,
-            timeline_semaphore_handle: self.ready.handle().0 as i64,
-            consumer_semaphore_handle: self.consumer.handle().0 as i64,
-            bottom_up: true,
-        })?;
-        // The viewer acknowledges only accepted streams; a rejection closes the
-        // socket instead. Without waiting for the ack, a rejected stream looks
-        // alive forever (a stalled ring stops sending the frames that would
-        // surface the dead socket) and reconnect retries never trigger.
-        Ok(socket)
     }
 }

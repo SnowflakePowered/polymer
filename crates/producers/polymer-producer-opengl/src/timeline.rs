@@ -8,7 +8,10 @@ use crate::interop::{
     },
 };
 use polymer_presentation::producer::d3d12::{SharedD3d12Error, SharedD3d12Fence};
-use windows::Win32::{Foundation::HANDLE, Graphics::Direct3D12::ID3D12Device};
+use windows::Win32::{
+    Foundation::HANDLE,
+    Graphics::Direct3D12::{ID3D12Device, ID3D12Fence},
+};
 
 pub(crate) struct Timeline {
     shared: SharedD3d12Fence,
@@ -48,8 +51,8 @@ impl Timeline {
         HANDLE(self.shared.raw_handle() as *mut _)
     }
 
-    pub(crate) unsafe fn completed_value(&self) -> u64 {
-        unsafe { self.shared.fence.GetCompletedValue() }
+    pub(crate) fn fence(&self) -> &ID3D12Fence {
+        &self.shared.fence
     }
 
     pub(crate) unsafe fn signal(&self, functions: &GlFunctions, texture: Gluint, value: u64) {

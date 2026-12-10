@@ -24,12 +24,19 @@
 (* ArcLeak: an Arc<Surface> outlives vkDestroySurfaceKHR (a Detached       *)
 (* swapchain the application never destroyed) and can still call           *)
 (* Surface::binding, i.e. observe() and reserve().                         *)
+(* HandleIdentity selects OpenGL (wgl/mod.rs WglSwapchain::route): the     *)
+(* identity is derived from the HWND, its window lifetime and its pixel    *)
+(* format, which a window sets once, so the format is abstracted.  The     *)
+(* Drawable owns the registration, creation looks up DRAWABLES by the same *)
+(* key under CREATION, and only the Drawable's Drop releases it, when its  *)
+(* last context is deleted.  OpenGL never observes or re-reserves.         *)
 (* Title patterns are abstracted away: every request is unqualified, so    *)
 (* resolve() runs phase 0 (previous_window) then phase 2.                  *)
 (***************************************************************************)
 EXTENDS Integers, Sequences, FiniteSets, TLC
 
-CONSTANTS Insts, Handles, SurfHandles, Ords, MaxLife, MaxBindings, DoubleRelease, ArcLeak
+CONSTANTS Insts, Handles, SurfHandles, Ords, MaxLife, MaxBindings, DoubleRelease, ArcLeak,
+          HandleIdentity
 
 NoWin == [h |-> 0, life |-> 0]
 NoId == [obj |-> 0, life |-> 0]
@@ -73,7 +80,7 @@ DestroyWindow(h) ==
 -----------------------------------------------------------------------------
 (* AssignmentRegistry::register on swapchain / surface creation.           *)
 Register(i) ==
-  /\ inst[i].st = "none"
+  /\ ~HandleIdentity /\ inst[i].st = "none"
   /\ \E h \in Handles, sh \in SurfHandles :
        /\ win[h] # 0
        /\ \A j \in Insts : inst[j].surf # sh
@@ -88,9 +95,27 @@ Register(i) ==
                     /\ cands' = Append(cands, [src |-> id, w |-> w])
   /\ UNCHANGED <<win, nextLife, req, bs, prov, held, foreignForget>>
 
+(* WglSwapchain::route without a DRAWABLES entry for the window.          *)
+RegisterDrawable(i) ==
+  /\ HandleIdentity /\ inst[i].st = "none"
+  /\ \E h \in Handles :
+       /\ win[h] # 0
+       /\ LET w == [h |-> h, life |-> win[h]]
+              id == [obj |-> h, life |-> win[h]]
+          IN /\ \A j \in Insts : ~(Live(j) /\ inst[j].id = id)
+             /\ IF CandIdx(id) # {}
+                  THEN /\ inst' = [inst EXCEPT ![i] = [NoInst EXCEPT !.st = "rejected", !.id = id,
+                                                       !.w = w]]
+                       /\ UNCHANGED cands
+                  ELSE /\ inst' = [inst EXCEPT ![i] = [NoInst EXCEPT !.st = "live", !.id = id,
+                                                       !.w = w]]
+                       /\ cands' = Append(cands, [src |-> id, w |-> w])
+  /\ UNCHANGED <<win, nextLife, req, bs, prov, held, foreignForget>>
+
 (* Vulkan Surface::binding: identify the window, then observe(), which    *)
 (* only updates an existing candidate.                                     *)
 Observe(i) ==
+  /\ ~HandleIdentity
   /\ Arc(i) /\ win[inst[i].w.h] = inst[i].w.life
   /\ CandIdx(inst[i].id) # {}
   /\ LET c == [src |-> inst[i].id, w |-> inst[i].w] IN
@@ -158,6 +183,7 @@ DropProvisional(i) ==
 (* SourceRegistration::next_generation, first critical section; the       *)
 (* following reserve() is a separate Reserve step.                         *)
 NextGeneration(i) ==
+  /\ ~HandleIdentity
   /\ Live(i) /\ prov[i] = 0 /\ held[i] # 0
   /\ req' = [r \in Ords |->
        IF Bound(r) /\ BSrc(r) = inst[i].id
@@ -189,6 +215,7 @@ Release(i) ==
 (* vkDestroySurfaceKHR -> Surface::destroyed: remove the SURFACES entry   *)
 (* and release the registration.                                           *)
 DestroySurfaceHandle(i) ==
+  /\ ~HandleIdentity
   /\ inst[i].surf # 0
   /\ IF ~Live(i)
        THEN /\ inst' = [inst EXCEPT ![i].surf = 0]
@@ -205,7 +232,7 @@ Finished ==
 Next ==
   \/ Finished
   \/ \E h \in Handles : CreateWindow(h) \/ DestroyWindow(h)
-  \/ \E i \in Insts : \/ Register(i) \/ Observe(i) \/ Reserve(i) \/ Commit(i)
+  \/ \E i \in Insts : \/ Register(i) \/ RegisterDrawable(i) \/ Observe(i) \/ Reserve(i) \/ Commit(i)
                       \/ DropProvisional(i) \/ NextGeneration(i) \/ Release(i)
                       \/ DestroySurfaceHandle(i)
 
@@ -232,7 +259,10 @@ NoForeignForget == ~foreignForget
 (* is still registered by an older source.                                 *)
 NoRejectedSource == \A i \in Insts : inst[i].st # "rejected"
 
-(* A released source never re-enters the candidate list.                  *)
-NoZombieCandidate == \A i \in Insts : inst[i].st = "released" => CandIdx(inst[i].id) = {}
+(* A released source never re-enters the candidate list.  A handle-derived *)
+(* identity may return with a new live registration of the same window.   *)
+NoZombieCandidate ==
+  \A i \in Insts : inst[i].st = "released" =>
+    (CandIdx(inst[i].id) # {} => \E j \in Insts : Live(j) /\ inst[j].id = inst[i].id)
 
 =============================================================================
