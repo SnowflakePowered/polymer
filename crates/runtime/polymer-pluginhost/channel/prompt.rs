@@ -29,7 +29,12 @@ impl Prompts {
     pub fn take_requests() -> Vec<Vec<u8>> {
         std::mem::take(&mut *PROMPTS.requests.lock())
             .into_iter()
-            .filter(|(id, _)| PROMPTS.waiting.get(id).is_some_and(|sender| !sender.is_closed()))
+            .filter(|(id, _)| {
+                PROMPTS
+                    .waiting
+                    .get(id)
+                    .is_some_and(|sender| !sender.is_closed())
+            })
             .map(|(_, request)| request.to_string().into_bytes())
             .collect()
     }

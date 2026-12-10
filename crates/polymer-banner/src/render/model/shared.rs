@@ -83,7 +83,8 @@ impl ModelRenderer {
             bind_group_layouts: &[Some(&global_layout), Some(&material_layout)],
             immediate_size: 0,
         });
-        let pipeline = |cull_mode, blend: bool| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        let pipeline = |cull_mode, blend: bool| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("polymer model pipeline"),
             layout: Some(&pipeline_layout),
             vertex: wgpu::VertexState {
@@ -123,7 +124,8 @@ impl ModelRenderer {
             }),
             multiview_mask: None,
             cache: None,
-        });
+        })
+        };
         let pipelines = [
             pipeline(Some(wgpu::Face::Back), false),
             pipeline(None, false),
@@ -227,7 +229,10 @@ impl ModelRenderer {
                 (material.normal_texture, false),
                 (material.occlusion_texture, false),
             ];
-            for (index, srgb) in slots.into_iter().filter_map(|(index, srgb)| Some((index?, srgb))) {
+            for (index, srgb) in slots
+                .into_iter()
+                .filter_map(|(index, srgb)| Some((index?, srgb)))
+            {
                 let Some(Some(image)) = parsed.images.get(index) else {
                     continue;
                 };
@@ -240,7 +245,9 @@ impl ModelRenderer {
             .primitives
             .iter()
             .map(|primitive| {
-                let material = primitive.material.and_then(|material| parsed.materials.get(material));
+                let material = primitive
+                    .material
+                    .and_then(|material| parsed.materials.get(material));
                 let blend = material.is_some_and(|material| material.alpha == ModelAlpha::Blend);
                 let double_sided = material.is_some_and(|material| material.double_sided);
                 let count = primitive.vertices.len().max(1) as f32;
@@ -248,22 +255,23 @@ impl ModelRenderer {
                     std::array::from_fn(|axis| sum[axis] + vertex.position[axis] / count)
                 });
                 Primitive {
-                vertices: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some("polymer model vertices"),
-                    contents: bytemuck::cast_slice(&primitive.vertices),
-                    usage: wgpu::BufferUsages::VERTEX,
-                }),
-                indices: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some("polymer model indices"),
-                    contents: bytemuck::cast_slice(&primitive.indices),
-                    usage: wgpu::BufferUsages::INDEX,
-                }),
-                count: primitive.indices.len() as u32,
-                material: primitive.material.unwrap_or(parsed.materials.len()),
-                pipeline: usize::from(double_sided) + 2 * usize::from(blend),
-                blend,
-                center,
-            }})
+                    vertices: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some("polymer model vertices"),
+                        contents: bytemuck::cast_slice(&primitive.vertices),
+                        usage: wgpu::BufferUsages::VERTEX,
+                    }),
+                    indices: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some("polymer model indices"),
+                        contents: bytemuck::cast_slice(&primitive.indices),
+                        usage: wgpu::BufferUsages::INDEX,
+                    }),
+                    count: primitive.indices.len() as u32,
+                    material: primitive.material.unwrap_or(parsed.materials.len()),
+                    pipeline: usize::from(double_sided) + 2 * usize::from(blend),
+                    blend,
+                    center,
+                }
+            })
             .collect();
         let uploaded = Arc::new(ModelGpuScene {
             primitives,

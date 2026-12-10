@@ -2,8 +2,8 @@ use objc2::runtime::AnyObject;
 use objc2_core_foundation::{CFArray, CGPoint};
 use objc2_core_graphics::*;
 use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSString};
-use polymer_protocol::input::{HostInputEvent, HostPointerInput};
 use polymer_platform::{GuestInput, GuestWindowId};
+use polymer_protocol::input::{HostInputEvent, HostPointerInput};
 use std::io;
 
 pub struct GuestEvents;

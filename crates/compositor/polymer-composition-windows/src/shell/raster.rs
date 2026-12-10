@@ -348,9 +348,10 @@ impl ShellRasterizer {
             let target_is_current_size = self.targets.get(&id).is_some_and(|target| {
                 (target.width, target.height) == (target_width, target_height)
             });
-            let animated = self.banner_chunks.get(&id).is_some_and(|images| {
-                images.iter().any(|image| self.banners.is_animated(image))
-            });
+            let animated = self
+                .banner_chunks
+                .get(&id)
+                .is_some_and(|images| images.iter().any(|image| self.banners.is_animated(image)));
             if target_is_current_size
                 && !animated
                 && let Some(retained) = self.recorded_scenes.get(&id)

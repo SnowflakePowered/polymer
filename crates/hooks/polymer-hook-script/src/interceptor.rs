@@ -86,7 +86,9 @@ impl Interceptor {
             return false;
         };
         let slot = slot as *mut usize;
-        let _ = interceptor.original.set(Original::Slot(unsafe { slot.read() }));
+        let _ = interceptor
+            .original
+            .set(Original::Slot(unsafe { slot.read() }));
         unsafe { Platform::patch(slot, THUNKS[index] as usize) }.is_some()
     }
 
@@ -140,7 +142,9 @@ impl Interceptor {
             Some(value) if value.is_promise() => {
                 Outcome::Pending(Held::new(self.engine, ctx, value))
             }
-            Some(value) => self.settle(ctx, &value).map_or(Outcome::Forward, Outcome::Return),
+            Some(value) => self
+                .settle(ctx, &value)
+                .map_or(Outcome::Forward, Outcome::Return),
         }
     }
 
@@ -149,9 +153,13 @@ impl Interceptor {
         for (index, kind) in self.params.iter().enumerate() {
             args.set(index, kind.to_js(ctx, words.0[index]))?;
         }
-        let original = Function::new(ctx.clone(), move |ctx: Ctx<'js>, Rest(values): Rest<Value<'js>>| {
-            self.returns.to_js(&ctx, self.forward(&Words::from_js(&values)))
-        })?;
+        let original = Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'js>, Rest(values): Rest<Value<'js>>| {
+                self.returns
+                    .to_js(&ctx, self.forward(&Words::from_js(&values)))
+            },
+        )?;
         let callback = Function::from_value(self.callback.get(ctx)?)?;
         callback.call((args, original))
     }

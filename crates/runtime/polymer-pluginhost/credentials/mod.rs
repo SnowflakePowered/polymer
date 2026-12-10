@@ -177,7 +177,12 @@ impl CredentialsBinding {
         let Some(StoredCredentials { username, secrets }) = store.secrets(id).await? else {
             return Ok(None);
         };
-        if !readable.own && !self.state.granted(self, id, &readable.display, false).await? {
+        if !readable.own
+            && !self
+                .state
+                .granted(self, id, &readable.display, false)
+                .await?
+        {
             return Ok(None);
         }
         Ok(Some(serde_json::json!({

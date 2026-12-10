@@ -1,8 +1,6 @@
 use deno_core::{OpState, op2};
 use deno_error::JsErrorBox;
-use polymer_deno::polymer::library::{
-    GamesGet, GamesList, Library, LibraryError, LaunchablesGet,
-};
+use polymer_deno::polymer::library::{GamesGet, GamesList, LaunchablesGet, Library, LibraryError};
 use serde_json::Value;
 use std::{cell::RefCell, rc::Rc};
 
@@ -28,7 +26,9 @@ impl LibraryBinding {
             Ok(Ok(value)) => Ok(value),
             Ok(Err(LibraryError::Type(message))) => Err(JsErrorBox::type_error(message)),
             Ok(Err(LibraryError::Generic(message))) => Err(JsErrorBox::generic(message)),
-            Err(error) => Err(JsErrorBox::generic(format!("the library is unavailable: {error}"))),
+            Err(error) => Err(JsErrorBox::generic(format!(
+                "the library is unavailable: {error}"
+            ))),
         }
     }
 }

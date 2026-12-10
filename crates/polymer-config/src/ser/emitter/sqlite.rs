@@ -44,7 +44,9 @@ impl SqliteEmitter {
             );
             connection
                 .execute(
-                    &format!("CREATE TABLE {name} ({key} TEXT PRIMARY KEY, {value} TEXT) WITHOUT ROWID"),
+                    &format!(
+                        "CREATE TABLE {name} ({key} TEXT PRIMARY KEY, {value} TEXT) WITHOUT ROWID"
+                    ),
                     (),
                 )
                 .await?;
@@ -57,7 +59,9 @@ impl SqliteEmitter {
                     .await?;
             }
         }
-        let mut checkpoint = connection.query("PRAGMA wal_checkpoint(TRUNCATE)", ()).await?;
+        let mut checkpoint = connection
+            .query("PRAGMA wal_checkpoint(TRUNCATE)", ())
+            .await?;
         while checkpoint.next().await?.is_some() {}
         Ok(())
     }
@@ -99,8 +103,12 @@ impl Emitter for SqliteEmitter {
             .current
             .as_ref()
             .and_then(|name| self.tables.get_mut(name))
-            .ok_or_else(|| Error::emitter_message("a SQLite value must be written inside a table"))?;
-        table.rows.insert(value.key.into(), value.value.render()?.into_owned());
+            .ok_or_else(|| {
+                Error::emitter_message("a SQLite value must be written inside a table")
+            })?;
+        table
+            .rows
+            .insert(value.key.into(), value.value.render()?.into_owned());
         Ok(())
     }
 
@@ -116,11 +124,15 @@ impl Emitter for SqliteEmitter {
 
     fn finish(&mut self, writer: &mut dyn Write) -> EmitResult<()> {
         if let Some(table) = &self.current {
-            return Err(Error::emitter_message(format!("SQLite table `{table}` was not exited")));
+            return Err(Error::emitter_message(format!(
+                "SQLite table `{table}` was not exited"
+            )));
         }
         let directory = tempfile::tempdir()?;
         let path = directory.path().join("output.sqlite3");
-        let path_str = path.to_str().ok_or_else(|| Error::NonUtf8Path(path.clone()))?;
+        let path_str = path
+            .to_str()
+            .ok_or_else(|| Error::NonUtf8Path(path.clone()))?;
         pollster::block_on(self.write_database(path_str)).map_err(Error::emitter)?;
         writer.write_all(&std::fs::read(&path)?)?;
         Ok(())

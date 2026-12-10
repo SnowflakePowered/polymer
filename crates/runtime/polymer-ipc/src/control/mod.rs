@@ -1,10 +1,10 @@
 //! Control messages shared by the platform-local transports.
+mod channel;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(windows)]
 mod windows;
 mod wire;
-mod channel;
 pub use channel::ChannelFrame;
 #[cfg(windows)]
 use windows::Stream;

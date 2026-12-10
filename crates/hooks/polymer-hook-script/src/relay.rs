@@ -45,11 +45,9 @@ impl Relay {
         Self {
             outgoing,
             inbox,
-            next: AtomicU64::new(
-                SystemTime::UNIX_EPOCH
-                    .elapsed()
-                    .map_or(1, |elapsed| u64::from(elapsed.subsec_nanos() % (1 << 19)) << 10),
-            ),
+            next: AtomicU64::new(SystemTime::UNIX_EPOCH.elapsed().map_or(1, |elapsed| {
+                u64::from(elapsed.subsec_nanos() % (1 << 19)) << 10
+            })),
         }
     }
 
@@ -121,7 +119,11 @@ impl Relay {
                 data,
             }) => {
                 if let Some(frame) = ChannelFrame::decode(&data) {
-                    inbox.channels.entry(frame.channel).or_default().push_back(frame);
+                    inbox
+                        .channels
+                        .entry(frame.channel)
+                        .or_default()
+                        .push_back(frame);
                 }
                 Ok(())
             }

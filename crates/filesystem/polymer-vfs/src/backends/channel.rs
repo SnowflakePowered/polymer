@@ -23,7 +23,9 @@ pub struct ChannelVolume(Arc<Inbox>);
 
 impl std::fmt::Debug for ChannelVolume {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.debug_struct("ChannelVolume").finish_non_exhaustive()
+        formatter
+            .debug_struct("ChannelVolume")
+            .finish_non_exhaustive()
     }
 }
 
@@ -183,7 +185,9 @@ impl FileNode for InboxFile {
     fn open(&self, options: OpenOptions) -> VfsResult<Box<dyn OpenFile>> {
         Ok(Box::new(InboxOpen {
             inner: self.file.open(options)?,
-            submit: options.write.then(|| (self.inbox.clone(), self.name.clone())),
+            submit: options
+                .write
+                .then(|| (self.inbox.clone(), self.name.clone())),
         }))
     }
 }

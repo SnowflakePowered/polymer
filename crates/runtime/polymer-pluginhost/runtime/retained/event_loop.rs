@@ -41,8 +41,8 @@ impl DenoCall {
             return Err(A::CLOSED.to_owned());
         }
         let runtime = actor.runtime().js_runtime_mut();
-        let function = ExtensionFunction::get(runtime, A::NAMESPACE, method)
-            .map_err(|e| e.to_string())?;
+        let function =
+            ExtensionFunction::get(runtime, A::NAMESPACE, method).map_err(|e| e.to_string())?;
         // Calling JS can block before it returns a promise, so arm the watchdog first.
         let deadline = IsolateDeadline::start(runtime.v8_isolate().thread_safe_handle(), timeout)
             .map_err(|e| e.to_string())?;

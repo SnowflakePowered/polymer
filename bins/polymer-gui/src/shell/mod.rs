@@ -215,7 +215,9 @@ impl ShellSessionFactory {
             polymer_pluginhost::runtime::PluginRuntimeOptions {
                 jobs,
                 credentials: Some(credentials),
-                library: library.as_ref().map(polymer_runtime::LibraryService::client),
+                library: library
+                    .as_ref()
+                    .map(polymer_runtime::LibraryService::client),
                 ..Default::default()
             },
         );

@@ -28,7 +28,12 @@ impl ChannelRequests {
     pub fn take() -> Vec<Vec<u8>> {
         std::mem::take(&mut *OUTBOX.frames.lock())
             .into_iter()
-            .filter(|frame| OUTBOX.waiting.get(&frame.id).is_some_and(|sender| !sender.is_closed()))
+            .filter(|frame| {
+                OUTBOX
+                    .waiting
+                    .get(&frame.id)
+                    .is_some_and(|sender| !sender.is_closed())
+            })
             .map(|frame| frame.encode())
             .collect()
     }

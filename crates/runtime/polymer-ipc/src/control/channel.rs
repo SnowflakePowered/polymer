@@ -1,4 +1,7 @@
-use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, little_endian::{U32, U64}};
+use zerocopy::{
+    FromBytes, Immutable, IntoBytes, KnownLayout,
+    little_endian::{U32, U64},
+};
 
 #[derive(FromBytes, IntoBytes, KnownLayout, Immutable)]
 #[repr(C)]
