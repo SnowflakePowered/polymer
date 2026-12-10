@@ -11,6 +11,14 @@ import { ShellProvider, WIPE_MS, useShell } from "./shell";
 
 const history = createMemoryHistory();
 const TOAST_MS = 4000;
+const CAPTION = 32, EDGE = 4, REACH = 48, REVEAL_MS = 150;
+const CAPTION_GLYPHS = ["M5 12h14", "M6 6h12v12H6z", "M6 6l12 12M18 6L6 18"];
+
+function CaptionButtons(props: { reveal: number }) {
+  return <div class="sk-caption-buttons" style={{ opacity: props.reveal.toFixed(2) }} aria-hidden="true">
+    <For each={CAPTION_GLYPHS}>{glyph => <span><svg viewBox="0 0 24 24"><path d={glyph} fill="none" stroke="#ffffff" stroke-width="1.5" /></svg></span>}</For>
+  </div>;
+}
 
 function Toasts() {
   const shell = useShell();
@@ -61,22 +69,36 @@ function Frame(props: ParentProps) {
     shell.navigate(location.pathname === "/settings" ? "/" : "/settings");
     return true;
   } }));
-  let screen!: HTMLDivElement;
-  const measure = () => {
-    const height = screen.getBoundingClientRect().height;
-    if (height) shell.update("unit", height / 100);
-    else requestAnimationFrame(measure);
+  const [inset, setInset] = createSignal(EDGE);
+  const [height, setHeight] = createSignal(window.innerHeight - EDGE);
+  const measure = () => setHeight(window.innerHeight - EDGE);
+  let frame = 0, revealed = false;
+  const reveal = (show: boolean) => {
+    if (show === revealed) return;
+    revealed = show;
+    cancelAnimationFrame(frame);
+    const from = inset(), target = show ? CAPTION : EDGE, start = performance.now();
+    frame = requestAnimationFrame(function slide(now) {
+      const t = Math.min(1, (now - start) / REVEAL_MS);
+      setInset(from + (target - from) * CartStage.ease(t));
+      if (t < 1) frame = requestAnimationFrame(slide);
+    });
   };
-  onMount(() => {
-    requestAnimationFrame(measure);
-    window.addEventListener("resize", measure);
-    onCleanup(() => window.removeEventListener("resize", measure));
+  const hover = (event: MouseEvent) => reveal(event.clientY < (revealed ? CAPTION : 0) + REACH);
+  createEffect(() => {
+    document.getElementById("root")!.style.paddingTop = `${inset().toFixed(1)}px`;
+    shell.update("unit", (height() - inset()) / 100);
   });
-  return <div ref={screen} class="sk-screen" data-playing={playing() || undefined} data-inserting={shell.state.inserting ? "" : undefined}>
+  onMount(() => {
+    window.addEventListener("resize", measure);
+    window.addEventListener("mousemove", hover);
+    onCleanup(() => { window.removeEventListener("resize", measure); window.removeEventListener("mousemove", hover); cancelAnimationFrame(frame); });
+  });
+  return <><CaptionButtons reveal={(inset() - EDGE) / (CAPTION - EDGE)} /><div class="sk-screen" data-playing={playing() || undefined} data-inserting={shell.state.inserting ? "" : undefined}>
     {props.children}
     <Iris />
     <Toasts />
-  </div>;
+  </div></>;
 }
 
 function Root(props: ParentProps) {
