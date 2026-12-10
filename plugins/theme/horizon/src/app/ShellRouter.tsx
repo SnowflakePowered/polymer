@@ -1,5 +1,7 @@
 import { Show } from "solid-js";
-import { MemoryRouter, Route, createMemoryHistory, useLocation } from "@solidjs/router";
+import { MemoryRouter, Route, createMemoryHistory, useLocation, type RouteSectionProps } from "@solidjs/router";
+import { css } from "../../styled-system/css";
+import { AppSidebar } from "../components/AppSidebar";
 import { ActionHints } from "../ui";
 import { ShellProvider } from "./ShellProvider";
 import { StoragePage } from "../features/storage/StoragePage";
@@ -19,6 +21,12 @@ import { InputProvider } from "./InputProvider";
 const history = createMemoryHistory();
 history.set({ value: "/", replace: true, scroll: false });
 
+const sidebarLayout = css({ display: "flex", height: "100%", color: "text", bg: "surface" });
+
+function SidebarLayout(props: RouteSectionProps) {
+  return <div class={sidebarLayout}><AppSidebar />{props.children}</div>;
+}
+
 function NotFound() {
   history.set({ value: "/", replace: true, scroll: false });
   return null;
@@ -26,16 +34,18 @@ function NotFound() {
 
 export function ShellRouter() {
   return <MemoryRouter history={history} root={(props) => <InputProvider><ShellProvider>{props.children}<Show when={!useLocation().pathname.startsWith("/game")}><ActionHints floating /></Show></ShellProvider></InputProvider>}>
-    <Route path="/" component={LibraryPage}>
-      <Route path="/" component={() => null} />
-      <Route path="/details" component={GameDetailsPage} />
+    <Route path="/" component={SidebarLayout}>
+      <Route path="/" component={LibraryPage}>
+        <Route path="/" component={() => null} />
+        <Route path="/details" component={GameDetailsPage} />
+      </Route>
+      <Route path="/saves" component={SavesPage} />
+      <Route path="/storage" component={StoragePage} />
+      <Route path="/controllers" component={ControllersPage} />
+      <Route path="/controllers/mapping" component={MappingPage} />
+      <Route path="/accounts" component={AccountsPage} />
+      <Route path="/settings" component={SettingsPage} />
     </Route>
-    <Route path="/saves" component={SavesPage} />
-    <Route path="/storage" component={StoragePage} />
-    <Route path="/controllers" component={ControllersPage} />
-    <Route path="/controllers/mapping" component={MappingPage} />
-    <Route path="/accounts" component={AccountsPage} />
-    <Route path="/settings" component={SettingsPage} />
     <Route path="/game" component={GameLayout}>
       <Route path="/launching" component={() => null} />
       <Route path="/:platform/:game">

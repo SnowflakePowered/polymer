@@ -2,14 +2,13 @@ import { For, Show, createMemo, createResource, createSignal, onMount } from "so
 import type { ConsoleStorageVolume, StorageSave } from "@polymer-fe/frontend";
 import { css } from "../../../styled-system/css";
 import { Screen, ScreenHeader, MasterDetail, CategoryNavigation, Section, TileGrid, Tile, Icon, ActionDialog, ConfirmDialog, EmptyState, ErrorState, Spinner, type MenuAction } from "../../ui";
-import { AppSidebar } from "../../components/AppSidebar";
 import { useShell } from "../../app/shell-context";
 import { ProfileNameDialog, SaveDetailsDialog, SaveIcon, type NameRequest } from "./SaveDialogs";
 
 type SaveEntry = { key: string; volume: ConsoleStorageVolume; save: StorageSave };
 type Menu = "profile" | "save" | "fork" | "deleteSave" | "deleteProfile";
 
-const shellLayout = css({ display: "flex", height: "100%", color: "text", bg: "surface" });
+const shellLayout = css({ display: "flex", minWidth: "0", flex: "1" });
 const screen = css({ minWidth: "0", flex: "1" });
 const profileRow = css({ display: "flex", alignItems: "center", gap: "1rem", padding: "calc(var(--hz-focus-width) + 6px)", marginBottom: "1rem", "& > p": { margin: "0 0 0 .5rem", color: "muted", fontSize: "1.1rem" } });
 const profileButton = css({ display: "flex", width: "3.5rem", height: "3.5rem", flex: "none", padding: "0", border: "0", borderRadius: "50%", bg: "transparent", cursor: "pointer", "--hz-ring-inset": "-6px", "--hz-ring-fill": "token(colors.surface)", "& > span": { display: "flex", width: "100%", height: "100%", alignItems: "center", justifyContent: "center", boxSizing: "border-box", border: "3px solid white", borderRadius: "50%", color: "white", fontSize: "1.5rem", fontWeight: "500", lineHeight: "1", paddingBottom: ".18em", paddingLeft: ".06em" }, "&[aria-pressed=false] > span": { color: "rgb(255 255 255 / 55%)", backgroundImage: "linear-gradient(rgb(0 0 0 / 50%), rgb(0 0 0 / 50%))" } });
@@ -88,7 +87,7 @@ export function SavesPage() {
   const selectProfile = (value: string) => { if (value === profile()?.id) return; setProfileId(value); setSelectedId(null); };
   const changePlatform = (value: string) => { if (value === activePlatform()) return; setPlatform(value); setProfileId(null); setSelectedId(null); };
   const hints = () => [{ action: "move" as const, label: "Change pane" }, ...profiles().length > 1 ? [{ action: "previous" as const, label: "Change profile" }] : [], ...profile() ? [{ action: "details" as const, label: "Profile options" }] : [], { action: "back" as const, label: "Back" }, { action: "activate" as const, label: "Open" }];
-  return <div ref={page} class={shellLayout}><AppSidebar /><Screen class={screen} hints={hints()} onAction={action => {
+  return <div ref={page} class={shellLayout}><Screen class={screen} hints={hints()} onAction={action => {
     if (action.type === "back") { shell.navigate("/"); return true; }
     if (action.type === "details" && profile()) { openMenu("profile"); return true; }
     if ((action.type === "previous" || action.type === "next") && profiles().length > 1) {

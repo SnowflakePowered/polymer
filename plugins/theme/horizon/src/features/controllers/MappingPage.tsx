@@ -1,7 +1,6 @@
 import { Show, createEffect, createMemo, createSignal, on } from "solid-js";
 import type { InputSourceSelector, ProjectionMode } from "@polymer-fe/frontend";
 import { ActionRow, Button, Icon, RadioGroup, Screen, ScreenHeader, CategoryNavigation } from "../../ui";
-import { AppSidebar } from "../../components/AppSidebar";
 import { useShell } from "../../app/shell-context";
 import { OutlinePreview } from "./ButtonGuide";
 import { LayoutPicker } from "./LayoutPicker";
@@ -28,7 +27,7 @@ export function MappingPage() {
   const editor = new MappingEditor(() => ({ kind: "source", source: selectorOf(source()) }), layout, () => source() !== KEYBOARD);
   const sources = () => [{ value: KEYBOARD, label: "Keyboard & Mouse", description: "Keyboard and mouse" }, ...controllers.devices.map(candidate => ({ value: candidate.id, label: candidate.name, description: candidate.connected ? "Connected" : "Not connected" }))];
 
-  return <div class="horizon-mapping-shell"><AppSidebar /><Screen class="horizon-mapping-screen" hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]}
+  return <div class="horizon-mapping-shell"><Screen class="horizon-mapping-screen" hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]}
     onAction={action => {
       if (action.type !== "back") return false;
       if (editing()) setEditing(false);

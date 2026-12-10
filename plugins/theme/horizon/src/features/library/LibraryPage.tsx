@@ -1,6 +1,5 @@
 import { Show, createSignal, onCleanup, onMount, type ParentProps } from "solid-js";
 import { useLocation } from "@solidjs/router";
-import { AppSidebar } from "../../components/AppSidebar";
 import { EmptyState } from "../../ui";
 import { useShell } from "../../app/shell-context";
 import { EmptyLibrary } from "./EmptyLibrary";
@@ -27,7 +26,6 @@ export function LibraryPage(props: ParentProps) {
   const filtered = () => shell.model.libraryFiltered;
   const games = () => filtered() ? shell.model.libraryGames : [...shell.model.libraryGames, ...shell.model.recent.filter(game => !shell.model.libraryGames.some(item => item.path === game.path))];
   return <><main class="horizon-library" inert={settingsOpen()} aria-hidden={settingsOpen() ? "true" : undefined}>
-    <AppSidebar />
     <section class="horizon-library-content" data-drop-active={dropActive()}>
       <Show when={shell.model.librarySearchOpen}><LibrarySearch /></Show>
       <Show when={shelfOpen()}><PlatformShelf onExit={closeShelf} /></Show>
