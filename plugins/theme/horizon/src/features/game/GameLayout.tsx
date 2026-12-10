@@ -89,7 +89,7 @@ export function GameLayout(props: ParentProps) {
       <DualScreenStage layout={layout()} register={register} registerGroup={element => { group = element; }} />
     </Show>
     {props.children}
-    <Show when={shell.model.launch}>{launch => <TextInputPrompt launch={launch()} />}</Show>
+    <Show when={shell.model.launch}>{launch => <TextInputPrompt source={launch()} />}</Show>
     <LaunchingScreen />
   </main>;
 }
