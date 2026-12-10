@@ -18,20 +18,7 @@ impl GuestPlatform {
         filesystem: &polymer_vfs::MountedFilesystem,
         input: InputIpcListener,
     ) -> io::Result<Box<dyn Guest>> {
-        let binding = filesystem
-            .filesystem()
-            .compiled()
-            .resolve(&request.executable)
-            .map_err(io::Error::other)?
-            .ok_or_else(|| {
-                io::Error::new(io::ErrorKind::NotFound, "guest executable is not mounted")
-            })?;
-        if !binding.permissions().can_execute() {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "guest mount is not executable",
-            ));
-        }
+        let executable = request.resolve_executable(filesystem)?;
         request
             .render_configuration
             .validate()
@@ -58,20 +45,16 @@ impl GuestPlatform {
                 "macOS controller hooks support SDL3 only",
             ));
         }
-        let executable = filesystem.endpoint().project(request.executable.as_path());
         let architecture = Self::architecture(Path::new(&executable))?;
-        let artifacts = request.artifact_root.join(architecture.executable_suffix());
-        let artifacts = if artifacts.is_dir() {
-            artifacts
-        } else {
-            request.artifact_root.clone()
-        };
+        let artifacts = architecture
+            .packaged_artifact_dir(&request.artifact_root)
+            .unwrap_or_else(|| request.artifact_root.clone());
         let mut libraries = Vec::new();
         if !request.hooks.graphics.is_empty() {
             libraries.push(artifacts.join("libpolymer_hook_metal.dylib"));
         }
         libraries.push(artifacts.join("libpolymer_hook_appkit.dylib"));
-        let scripts = Self::write_hook_scripts(&request.hooks.scripts)?;
+        let scripts = request.write_hook_scripts()?;
         if scripts.is_some() {
             libraries.push(artifacts.join("libpolymer_hook_script.dylib"));
         }
@@ -126,18 +109,6 @@ impl GuestPlatform {
             _scripts: scripts,
         }))
     }
-    fn write_hook_scripts(scripts: &[String]) -> io::Result<Option<tempfile::TempDir>> {
-        if scripts.is_empty() {
-            return Ok(None);
-        }
-        let directory = tempfile::Builder::new()
-            .prefix("polymer-hook-scripts-")
-            .tempdir()?;
-        for (index, script) in scripts.iter().enumerate() {
-            std::fs::write(directory.path().join(format!("{index:02}.js")), script)?;
-        }
-        Ok(Some(directory))
-    }
     fn architecture(path: &Path) -> io::Result<ProcessArchitecture> {
         // lipo understands thin and universal Mach-O, including swapped headers.
         let output = Command::new("/usr/bin/lipo")
@@ -176,14 +147,9 @@ impl Guest for MacGuest {
                 self.input.publish_host(event);
                 Ok(())
             }
-            GuestInput::Hotkey { window, chord } => {
-                let keys = chord
-                    .modifiers
-                    .iter()
-                    .chain(std::iter::once(&chord.key))
-                    .map(|code| crate::GuestEvents::key_code(code))
-                    .collect::<io::Result<Vec<_>>>()?;
-                let publish = |key, pressed| {
+            GuestInput::Hotkey { window, chord } => chord.dispatch(
+                |code| crate::GuestEvents::key_code(code),
+                |key, pressed| {
                     self.input
                         .publish_host_action(polymer_protocol::input::HostInputEvent::Key {
                             code: polymer_protocol::input::KeyCode::new("Unidentified"),
@@ -196,16 +162,8 @@ impl Guest for MacGuest {
                             timestamp_ms: 0,
                             sequence: 0,
                         });
-                };
-                for &key in &keys {
-                    publish(key, true);
-                }
-                std::thread::sleep(std::time::Duration::from_millis(50));
-                for &key in keys.iter().rev() {
-                    publish(key, false);
-                }
-                Ok(())
-            }
+                },
+            ),
         }
     }
     fn audio_state(&self) -> io::Result<AudioState> {

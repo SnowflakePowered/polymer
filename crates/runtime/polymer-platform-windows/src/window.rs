@@ -15,13 +15,11 @@ unsafe fn post_message(window: NativeWindow, message: u32, wparam: usize, lparam
         )
     };
 }
-#[cfg(windows)]
 pub struct WindowKeyForwarder {
     viewer: HWND,
     context: *mut std::sync::atomic::AtomicIsize,
 }
 
-#[cfg(windows)]
 impl WindowKeyForwarder {
     pub fn install(
         viewer: NativeWindow,
@@ -51,7 +49,6 @@ impl WindowKeyForwarder {
     }
 }
 
-#[cfg(windows)]
 impl Drop for WindowKeyForwarder {
     fn drop(&mut self) {
         use windows::Win32::UI::Shell::RemoveWindowSubclass;
@@ -67,7 +64,6 @@ impl Drop for WindowKeyForwarder {
     }
 }
 
-#[cfg(windows)]
 unsafe extern "system" fn key_forward_subclass(
     window: HWND,
     message: u32,
@@ -114,10 +110,8 @@ unsafe extern "system" fn key_forward_subclass(
     unsafe { DefSubclassProc(window, message, wparam, lparam) }
 }
 
-#[cfg(windows)]
 pub struct ExtendedTitleBar;
 
-#[cfg(windows)]
 impl ExtendedTitleBar {
     pub fn install(window: NativeWindow) -> std::io::Result<()> {
         use windows::Win32::UI::Shell::SetWindowSubclass;
@@ -270,7 +264,6 @@ impl ExtendedTitleBar {
     }
 }
 
-#[cfg(windows)]
 unsafe fn post_logical_focus(target: isize) {
     use windows::Win32::UI::WindowsAndMessaging::{
         WA_ACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_SETFOCUS,
@@ -283,7 +276,6 @@ unsafe fn post_logical_focus(target: isize) {
     }
 }
 
-#[cfg(windows)]
 pub fn forward_focus(window: NativeWindow, focused: bool) {
     use windows::Win32::UI::WindowsAndMessaging::{
         WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS,
@@ -299,7 +291,6 @@ pub fn forward_focus(window: NativeWindow, focused: bool) {
     }
 }
 
-#[cfg(windows)]
 pub fn find_main_window(process_id: ProcessId) -> Option<NativeWindow> {
     use windows::Win32::{
         Foundation::RECT,
@@ -344,14 +335,12 @@ pub fn find_main_window(process_id: ProcessId) -> Option<NativeWindow> {
     (!context.best.0.is_null()).then_some(NativeWindow(context.best.0 as isize))
 }
 
-#[cfg(windows)]
 pub fn is_borderless_window(window: NativeWindow) -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{GWL_STYLE, GetWindowLongW, WS_CAPTION};
     let style = unsafe { GetWindowLongW(hwnd(window), GWL_STYLE) } as u32;
     style & WS_CAPTION.0 == 0
 }
 
-#[cfg(windows)]
 pub fn client_size(window: NativeWindow) -> Option<(u32, u32)> {
     let mut rect = windows::Win32::Foundation::RECT::default();
     unsafe { windows::Win32::UI::WindowsAndMessaging::GetClientRect(hwnd(window), &mut rect) }
@@ -362,7 +351,6 @@ pub fn client_size(window: NativeWindow) -> Option<(u32, u32)> {
         ))
 }
 
-#[cfg(windows)]
 pub fn window_title(window: NativeWindow) -> Option<String> {
     use windows::Win32::UI::WindowsAndMessaging::{
         GA_ROOT, GetAncestor, GetWindowTextLengthW, GetWindowTextW,
@@ -391,7 +379,6 @@ pub fn window_title(window: NativeWindow) -> Option<String> {
         .or_else(|| read(child))
 }
 
-#[cfg(windows)]
 pub fn is_process_window(window: NativeWindow, process_id: ProcessId) -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{GetWindowThreadProcessId, IsWindow};
     let hwnd = hwnd(window);
@@ -403,28 +390,19 @@ pub fn is_process_window(window: NativeWindow, process_id: ProcessId) -> bool {
     owner == process_id.0
 }
 
-#[cfg(windows)]
 pub fn forward_key(window: NativeWindow, virtual_key: u32, pressed: bool, repeat: bool) {
     use windows::Win32::UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_VSC_EX, MapVirtualKeyW};
-    use windows::Win32::UI::WindowsAndMessaging::{WM_KEYDOWN, WM_KEYUP};
-    let message = if pressed { WM_KEYDOWN } else { WM_KEYUP };
     let mapped = unsafe { MapVirtualKeyW(virtual_key, MAPVK_VK_TO_VSC_EX) };
-    let scan_code = mapped & 0xff;
-    let prefix = (mapped >> 8) & 0xff;
-    let mut lparam = 1isize | ((scan_code as isize) << 16);
-    if prefix == 0xe0 || prefix == 0xe1 {
-        lparam |= 1 << 24;
-    }
-    if repeat || !pressed {
-        lparam |= 1 << 30;
-    }
-    if !pressed {
-        lparam |= 1 << 31;
-    }
-    unsafe { post_message(window, message, virtual_key as usize, lparam) };
+    forward_raw_key(
+        window,
+        virtual_key,
+        (mapped & 0xff) as u16,
+        matches!((mapped >> 8) & 0xff, 0xe0 | 0xe1),
+        pressed,
+        repeat,
+    );
 }
 
-#[cfg(windows)]
 pub fn keyboard_code(code: &str) -> Option<(u32, u16, bool)> {
     use windows::Win32::UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_VSC_EX, MapVirtualKeyW};
     let virtual_key = match code {
@@ -482,7 +460,6 @@ pub fn keyboard_code(code: &str) -> Option<(u32, u16, bool)> {
 /// Forwards a physical keyboard transition without losing the scan-code prefix
 /// supplied by Raw Input. This is important for navigation keys, whose E0
 /// prefix distinguishes them from their numeric-keypad counterparts.
-#[cfg(windows)]
 pub fn forward_raw_key(
     window: NativeWindow,
     virtual_key: u32,
@@ -506,7 +483,6 @@ pub fn forward_raw_key(
     unsafe { post_message(window, message, virtual_key as usize, lparam) };
 }
 
-#[cfg(windows)]
 pub fn forward_character(window: NativeWindow, character: char) {
     use windows::Win32::UI::WindowsAndMessaging::WM_CHAR;
     let mut units = [0; 2];
@@ -515,14 +491,12 @@ pub fn forward_character(window: NativeWindow, character: char) {
     }
 }
 
-#[cfg(windows)]
 pub fn forward_mouse_move(window: NativeWindow, x: i32, y: i32) {
     use windows::Win32::UI::WindowsAndMessaging::WM_MOUSEMOVE;
     let lparam = ((y as u16 as u32) << 16 | x as u16 as u32) as isize;
     unsafe { post_message(window, WM_MOUSEMOVE, 0, lparam) };
 }
 
-#[cfg(windows)]
 pub fn forward_mouse_button(window: NativeWindow, button: u16, pressed: bool, x: i32, y: i32) {
     use windows::Win32::UI::WindowsAndMessaging::{
         WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP,
@@ -547,7 +521,6 @@ pub fn forward_mouse_button(window: NativeWindow, button: u16, pressed: bool, x:
     unsafe { post_message(window, message, wparam, lparam) };
 }
 
-#[cfg(windows)]
 pub fn forward_mouse_wheel(window: NativeWindow, delta: i16, horizontal: bool) {
     use windows::Win32::UI::WindowsAndMessaging::{WM_MOUSEHWHEEL, WM_MOUSEWHEEL};
     let message = if horizontal {
