@@ -8,13 +8,14 @@ license.workspace = true
 workspace = true
 
 [features]
-render = ["dep:bytemuck", "dep:cgfx-wgpu", "dep:dashmap", "dep:gltf", "dep:image", "dep:peniko", "dep:wgpu"]
+render = ["dep:bytemuck", "dep:cgfx-wgpu", "dep:dashmap", "dep:glam", "dep:gltf", "dep:image", "dep:peniko", "dep:wgpu"]
 
 [dependencies]
 bannerbobomb-parser.workspace = true
 cgfx-parser.workspace = true
 cgfx-renderer.workspace = true
 cgfx-wgpu = { workspace = true, optional = true }
+glam = { workspace = true, optional = true }
 u8arc.workspace = true
 zerocopy.workspace = true
 zenwebp = "0.4.4"
