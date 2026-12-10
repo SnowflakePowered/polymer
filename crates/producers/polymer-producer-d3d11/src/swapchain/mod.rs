@@ -1,6 +1,5 @@
 //! Native D3D11 buffers with driver-supported allocation identity rotation.
 pub mod creation;
-pub mod frontend;
 mod ownership;
 pub mod rotation;
 use crate::D3d11ImageRing;
@@ -57,6 +56,11 @@ pub struct D3d11VirtualBackend {
     adapter_luid: AdapterLuid,
     cleanup: ID3D11Fence,
     cleanup_value: u64,
+}
+
+impl polymer_hook_dxgi::swapchain::DxgiRing for D3d11VirtualBackend {
+    const API: &'static str = "D3D11";
+    const ROTATED: bool = true;
 }
 
 impl SwapchainBackend for D3d11VirtualBackend {
@@ -303,6 +307,9 @@ impl SwapchainBackend for D3d11VirtualBackend {
         work: &mut RetirementWork<Self>,
         _: RetireReason,
     ) -> RetirementProgress {
-        self.retirement_progress(work)
+        let _access = ownership::ImmediateAccess::enter(&self.gate);
+        let removed = unsafe { self.device.GetDeviceRemovedReason() }.is_err();
+        let released = self.ring.consumer_fence().clone();
+        Submission::retirement(self, work, &released, removed)
     }
 }

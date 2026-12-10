@@ -1,7 +1,6 @@
 //! Native fixed-ring backend. Present returns only after acquiring the next
 //! buffer. Applications submit in PRESENT/COMMON on the presentation queue.
 pub mod creation;
-pub mod frontend;
 use polymer_presentation::{
     producer::{
         ExportDescriptor,
@@ -49,6 +48,11 @@ pub struct D3d12VirtualBackend {
     released: SharedD3d12Fence,
     cleanup: ID3D12Fence,
     cleanup_value: u64,
+}
+
+impl polymer_hook_dxgi::swapchain::DxgiRing for D3d12VirtualBackend {
+    const API: &'static str = "D3D12";
+    const ROTATED: bool = false;
 }
 
 impl SwapchainBackend for D3d12VirtualBackend {
@@ -258,34 +262,9 @@ impl SwapchainBackend for D3d12VirtualBackend {
         work: &mut RetirementWork<Self>,
         _: RetireReason,
     ) -> RetirementProgress {
-        if !work.uncertain.is_empty() || unsafe { self.device.GetDeviceRemovedReason() }.is_err() {
-            return RetirementProgress::Quarantined;
-        }
-        while let Some((slot, token)) = work.acquired.pop() {
-            match self.cancel_acquire(token) {
-                CancelOutcome::Released => {}
-                CancelOutcome::Submitted(submission) => work.submissions.push((slot, submission)),
-                CancelOutcome::Indeterminate {
-                    work: uncertain, ..
-                } => {
-                    work.uncertain.push(uncertain);
-                    return RetirementProgress::Quarantined;
-                }
-            }
-        }
-        let producer_done = work.submissions.iter().all(|(_, submission)| {
-            let value = unsafe { submission.fence.GetCompletedValue() };
-            value != u64::MAX && value >= submission.value
-        });
-        let release = unsafe { self.released.fence.GetCompletedValue() };
-        if producer_done
-            && release != u64::MAX
-            && work.publications.iter().all(|(_, value)| release >= *value)
-        {
-            RetirementProgress::Safe
-        } else {
-            RetirementProgress::Pending
-        }
+        let removed = unsafe { self.device.GetDeviceRemovedReason() }.is_err();
+        let released = self.released.fence.clone();
+        Submission::retirement(self, work, &released, removed)
     }
 }
 

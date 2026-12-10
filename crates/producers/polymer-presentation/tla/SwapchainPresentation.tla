@@ -34,7 +34,7 @@
 (*                  slots it reads and the signal_release values after it  *)
 (*                  (compositor/present.rs)                                *)
 (*   consumerUp     consumer process alive                                 *)
-(*   app            D3d12Frontend / State: the lease it holds, the ring    *)
+(*   app            DxgiFrontend / State:  the lease it holds, the ring    *)
 (*                  index it acquires next, and the arm of                 *)
 (*                  wait_for_progress (arm_progress)                       *)
 (*   closed, oldLease  Vulkan layer: Swapchain::closed and a lease held on *)
@@ -53,7 +53,11 @@
 (*                                                                         *)
 (* VulkanPath selects polymer-hook-vulkan-layer: Swapchain::acquire,       *)
 (* Swapchain::retire and VulkanVirtualBackend::retirement replace the      *)
-(* D3d12Frontend and DxgiMaintenance actions.                              *)
+(* DxgiFrontend and DxgiMaintenance actions.                               *)
+(*                                                                         *)
+(* RotatedRing selects D3D11 on the DXGI path: DxgiFrontend exposes one   *)
+(* buffer and acquires any free slot (the backend rotates the allocation   *)
+(* behind it), where D3D12 requests the indexed ring's next slot.          *)
 (*                                                                         *)
 (* GlPath selects polymer-producer-opengl: Capture::present acquires any   *)
 (* free slot without blocking (a busy ring skips the frame), presents in   *)
@@ -71,9 +75,10 @@ EXTENDS Integers, FiniteSets, Sequences, TLC
 
 CONSTANTS N, MaxGen, MaxSeq, MaxLease, Latency, MaxFaults,
           CrashFault, DropFault, DeviceFault, IndeterminateFault, ViewerDeviceFault,
-          VulkanPath, GlPath, HostedLaunch
+          VulkanPath, GlPath, RotatedRing, HostedLaunch
 
 ASSUME N \in 2..4 /\ MaxGen \in Nat \ {0} /\ Latency \in Nat /\ ~(VulkanPath /\ GlPath)
+       /\ (RotatedRing => ~VulkanPath /\ ~GlPath)
 
 Gens == 1..MaxGen
 Slots == 0..(N - 1)
@@ -245,7 +250,7 @@ AcquireWithInfo ==
                 d == PolledDone(g)
                 paced == GlPath \/ Latency = 0 \/ ~app.paced \/ PacingReady(g, c)
                 Free(s) == ~token[g][s] /\ d[s] /\ pub[g][s] <= c
-                ks == IF GlPath THEN {s \in Slots : Free(s)}
+                ks == IF GlPath \/ RotatedRing THEN {s \in Slots : Free(s)}
                       ELSE IF Free(app.k) THEN {app.k} ELSE {}
             IN /\ crel' = [crel EXCEPT ![g] = c]
                /\ done' = [done EXCEPT ![g] = d]
@@ -320,26 +325,17 @@ Present ==
                       app' = failed)
      /\ UNCHANGED oldLease
 
-(* D3d12Frontend::take_retirement: cancel held leases, then retire().      *)
+(* DxgiFrontend Drop: retire() without cancelling a held lease; its token *)
+(* moves into RetirementWork::acquired and DxgiMaintenance cancels it.     *)
 TakeRetirement ==
-  LET g == app.g
-      l == app.lease
-      c == cleanupNext[g] + 1
-      holding == app.pc = "hold"
-  IN /\ ~VulkanPath /\ ~GlPath
-     /\ app.pc \in {"hold", "failed"} /\ phase[g] = "live"
-     /\ IF holding
-          THEN /\ pq' = Append(pq, [f |-> "cleanup", g |-> g, v |-> c])
-               /\ cleanupNext' = [cleanupNext EXCEPT ![g] = c]
-               /\ done' = [done EXCEPT ![g][l.s] = FALSE]
-               /\ RetireWith(g, [token[g] EXCEPT ![l.s] = FALSE],
-                             [sub[g] EXCEPT ![l.s] = [f |-> "cleanup", v |-> c]])
-          ELSE /\ RetireWith(g, token[g], sub[g])
-               /\ UNCHANGED <<pq, cleanupNext, done>>
-     /\ app' = [app EXCEPT !.pc = "create", !.lease = NoLease]
-     /\ UNCHANGED <<retiring, closed, serial, pub, nextValue, nextLease, crel, uncertain,
-                    ready, cleanup, devLost, acqDone, imported, retention, frames, relFence,
-                    comp, consumerUp, vDevLost, oldLease, faults, lastSubmit, killed>>
+  LET g == app.g IN
+  /\ ~VulkanPath /\ ~GlPath
+  /\ app.pc \in {"hold", "failed"} /\ phase[g] = "live"
+  /\ RetireWith(g, token[g], sub[g])
+  /\ app' = [app EXCEPT !.pc = "create", !.lease = NoLease]
+  /\ UNCHANGED <<retiring, closed, serial, done, pub, nextValue, nextLease, crel, uncertain,
+                 cleanupNext, gpuVars, imported, retention, frames, relFence, comp, consumerUp,
+                 vDevLost, oldLease, faults, lastSubmit, killed>>
 
 (* Capture::retire after a failed acquire or present: controller.retire() *)
 (* joins the capture's retirement list and the capture parks.             *)

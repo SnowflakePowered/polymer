@@ -1,8 +1,5 @@
-use super::{CreateInfo, D3d12VirtualBackend, frontend::D3d12Frontend};
-use polymer_hook_dxgi::swapchain::{DxgiSwapchainFactory, VirtualDxgiDriver};
-use polymer_platform_windows::FixedWindowBinding;
-use polymer_presentation::swapchain::{SourceRegistration, SwapchainController};
-use std::sync::Arc;
+use super::{CreateInfo, D3d12VirtualBackend};
+use polymer_hook_dxgi::swapchain::DxgiSwapchainFactory;
 use windows::{
     Win32::{
         Foundation::E_POINTER,
@@ -17,7 +14,6 @@ pub struct D3d12Creation {
 }
 
 impl DxgiSwapchainFactory for D3d12Creation {
-    const API: &'static str = "D3D12";
     type Backend = D3d12VirtualBackend;
 
     fn open(device_or_queue: &IUnknown) -> windows::core::Result<Option<Self>> {
@@ -43,16 +39,5 @@ impl DxgiSwapchainFactory for D3d12Creation {
             format: description.Format,
             image_count: description.BufferCount,
         }
-    }
-
-    fn driver(
-        self,
-        controller: SwapchainController<D3d12VirtualBackend>,
-        registration: SourceRegistration,
-        fixed: FixedWindowBinding,
-    ) -> windows::core::Result<Arc<dyn VirtualDxgiDriver>> {
-        Ok(Arc::new(
-            D3d12Frontend::new(controller)?.bind(registration, fixed),
-        ))
     }
 }

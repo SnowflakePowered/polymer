@@ -1,11 +1,11 @@
-use super::{SwapchainCreateInfo, VirtualDxgiDriver, VirtualDxgiSwapchain};
-use polymer_platform_windows::{FixedWindowBinding, NativeWindow, WindowLifetime};
+use super::{DxgiFrontend, DxgiRing, SwapchainCreateInfo, VirtualDxgiSwapchain};
+use polymer_platform_windows::{NativeWindow, WindowLifetime};
 use polymer_presentation::{
     Extent2D,
     producer::{ProducerSession, ProducerWindows},
     swapchain::{
-        AssignmentRegistry, FixedSurfaceBinding, SourceIdentity, SourceRegistration,
-        SwapchainBackend, SwapchainController,
+        AssignmentRegistry, FixedSurfaceBinding, SourceIdentity, SwapchainBackend,
+        SwapchainController,
     },
 };
 use std::{ffi::c_void, sync::Arc};
@@ -19,8 +19,7 @@ use windows::{
 
 /// Native device binding shared by the D3D11 and D3D12 virtual swapchain claims.
 pub trait DxgiSwapchainFactory: Sized {
-    const API: &'static str;
-    type Backend: SwapchainBackend<Error = Error>;
+    type Backend: DxgiRing;
 
     fn open(device_or_queue: &IUnknown) -> windows::core::Result<Option<Self>>;
     fn device(&self) -> windows::core::Result<IUnknown>;
@@ -28,13 +27,6 @@ pub trait DxgiSwapchainFactory: Sized {
         &self,
         description: &DXGI_SWAP_CHAIN_DESC1,
     ) -> <Self::Backend as SwapchainBackend>::CreateInfo;
-    fn driver(
-        self,
-        controller: SwapchainController<Self::Backend>,
-        registration: SourceRegistration,
-        fixed: FixedWindowBinding,
-    ) -> windows::core::Result<Arc<dyn VirtualDxgiDriver>>;
-
     /// # Safety
     /// Arguments follow the DXGI creation callback contract.
     unsafe extern "system" fn claim(
@@ -54,7 +46,7 @@ pub trait DxgiSwapchainFactory: Sized {
             }
             Ok(Ok(None)) => S_FALSE.0,
             Ok(Err(error)) => {
-                tracing::error!(%error, "virtual {} creation rejected", Self::API);
+                tracing::error!(%error, "virtual {} creation rejected", Self::Backend::API);
                 error.code().0
             }
             Err(_) => E_FAIL.0,
@@ -76,7 +68,7 @@ pub trait DxgiSwapchainFactory: Sized {
         let source = SourceIdentity::serial(device.as_raw() as u64).ok_or_else(|| {
             Error::new(
                 E_FAIL,
-                format!("virtual {} source identity exhausted", Self::API),
+                format!("virtual {} source identity exhausted", Self::Backend::API),
             )
         })?;
         let registry =
@@ -119,7 +111,7 @@ pub trait DxgiSwapchainFactory: Sized {
         .map_err(|failure| {
             Error::new(E_FAIL, format!("virtual stream setup: {:?}", failure.error))
         })?;
-        let driver = native.driver(controller, registration, fixed)?;
+        let driver = Arc::new(DxgiFrontend::new(controller, registration, fixed)?);
         let object =
             VirtualDxgiSwapchain::create(factory, device, HWND(info.window), description, driver)?;
         reservation
@@ -140,7 +132,7 @@ pub trait DxgiSwapchainFactory: Sized {
                 DXGI_ERROR_UNSUPPORTED,
                 format!(
                     "virtual {} requires unrestricted windowed presentation",
-                    Self::API
+                    Self::Backend::API
                 ),
             ));
         }
@@ -156,7 +148,7 @@ pub trait DxgiSwapchainFactory: Sized {
         {
             return Err(Error::new(
                 DXGI_ERROR_UNSUPPORTED,
-                format!("unsupported virtual {} buffer usage", Self::API),
+                format!("unsupported virtual {} buffer usage", Self::Backend::API),
             ));
         }
         Ok(description)

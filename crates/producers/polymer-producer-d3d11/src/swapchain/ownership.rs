@@ -41,48 +41,4 @@ impl D3d11VirtualBackend {
             value,
         })
     }
-
-    pub(super) fn retirement_progress(
-        &mut self,
-        work: &mut RetirementWork<Self>,
-    ) -> RetirementProgress {
-        let _access = ImmediateAccess::enter(&self.gate);
-        if !work.uncertain.is_empty() || unsafe { self.device.GetDeviceRemovedReason() }.is_err() {
-            return RetirementProgress::Quarantined;
-        }
-        while let Some((slot, token)) = work.acquired.pop() {
-            match self.cancel_acquire(token) {
-                CancelOutcome::Released => {}
-                CancelOutcome::Submitted(submission) => work.submissions.push((slot, submission)),
-                CancelOutcome::Indeterminate {
-                    work: uncertain, ..
-                } => {
-                    work.uncertain.push(uncertain);
-                    return RetirementProgress::Quarantined;
-                }
-            }
-        }
-        for (_, submission) in &work.submissions {
-            let value = unsafe { submission.fence.GetCompletedValue() };
-            if value == u64::MAX {
-                return RetirementProgress::Quarantined;
-            }
-            if value < submission.value {
-                return RetirementProgress::Pending;
-            }
-        }
-        self.retire_publications(work)
-    }
-
-    fn retire_publications(&self, work: &mut RetirementWork<Self>) -> RetirementProgress {
-        let fence = self.ring.consumer_fence();
-        let value = unsafe { fence.GetCompletedValue() };
-        if value == u64::MAX {
-            return RetirementProgress::Quarantined;
-        }
-        if work.publications.iter().any(|(_, needed)| value < *needed) {
-            return RetirementProgress::Pending;
-        }
-        RetirementProgress::Safe
-    }
 }
