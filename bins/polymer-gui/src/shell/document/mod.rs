@@ -11,6 +11,7 @@
 
 mod animated_images;
 mod bands;
+pub(crate) mod css;
 mod events;
 mod hit_test;
 mod image;

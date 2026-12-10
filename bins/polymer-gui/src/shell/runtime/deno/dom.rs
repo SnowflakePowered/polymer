@@ -315,87 +315,6 @@ pub(super) fn op_dom_image_size(state: &OpState, node: f64) -> Vec<f32> {
         })
 }
 
-#[op2(fast)]
-pub(super) fn op_dom_clear_image_mip_chains(state: &OpState) {
-    let shared = state.borrow::<SharedShellDocument>();
-    shared.0.borrow_mut().clear_image_mip_chains();
-}
-
-#[op2(fast)]
-pub(super) fn op_dom_create_element(
-    state: &OpState,
-    #[string] tag: &str,
-    #[string] namespace: &str,
-) -> f64 {
-    let shared = state.borrow::<SharedShellDocument>();
-    let mut shell = shared.0.borrow_mut();
-    shell.create_element(tag, Some(namespace)).to_script()
-}
-
-#[op2(fast)]
-pub(super) fn op_dom_create_text(state: &OpState, #[string] text: &str) -> f64 {
-    let shared = state.borrow::<SharedShellDocument>();
-    let mut shell = shared.0.borrow_mut();
-    shell.create_text(text).to_script()
-}
-
-#[op2(fast)]
-pub(super) fn op_dom_create_comment(state: &OpState, #[string] text: &str) -> f64 {
-    let shared = state.borrow::<SharedShellDocument>();
-    let mut shell = shared.0.borrow_mut();
-    shell.create_comment(text).to_script()
-}
-
-#[op2(fast)]
-pub(super) fn op_dom_create_fragment(state: &OpState) -> f64 {
-    let shared = state.borrow::<SharedShellDocument>();
-    let mut shell = shared.0.borrow_mut();
-    shell.create_fragment().to_script()
-}
-
-#[op2(fast)]
-pub(super) fn op_dom_template_content(state: &OpState, node: f64) -> f64 {
-    let shared = state.borrow::<SharedShellDocument>();
-    let mut shell = shared.0.borrow_mut();
-    shell
-        .template_content(NodeId::from_script(node))
-        .to_script()
-}
-
-#[op2(fast)]
-pub(super) fn op_dom_clone(state: &OpState, node: f64, deep: bool) -> f64 {
-    let shared = state.borrow::<SharedShellDocument>();
-    let mut shell = shared.0.borrow_mut();
-    shell
-        .clone_node(NodeId::from_script(node), deep)
-        .to_script()
-}
-
-#[op2(fast)]
-pub(super) fn op_dom_set_inner_html(state: &OpState, node: f64, #[string] html: &str) {
-    let shared = state.borrow::<SharedShellDocument>();
-    let mut shell = shared.0.borrow_mut();
-    shell.set_inner_html(NodeId::from_script(node), html);
-}
-
-#[op2(fast)]
-pub(super) fn op_dom_append_child(state: &OpState, parent: f64, child: f64) {
-    let shared = state.borrow::<SharedShellDocument>();
-    let mut shell = shared.0.borrow_mut();
-    shell.append_child(NodeId::from_script(parent), NodeId::from_script(child));
-}
-
-#[op2(fast)]
-pub(super) fn op_dom_insert_before(state: &OpState, parent: f64, child: f64, before: f64) {
-    let shared = state.borrow::<SharedShellDocument>();
-    let mut shell = shared.0.borrow_mut();
-    shell.insert_before(
-        NodeId::from_script(parent),
-        NodeId::from_script(child),
-        NodeId::from_script(before),
-    );
-}
-
 #[op2]
 pub(super) fn op_dom_replace_children(state: &OpState, parent: f64, #[serde] children: Vec<f64>) {
     let shared = state.borrow::<SharedShellDocument>();
@@ -404,44 +323,49 @@ pub(super) fn op_dom_replace_children(state: &OpState, parent: f64, #[serde] chi
     shell.replace_children(NodeId::from_script(parent), &children);
 }
 
-#[op2(fast)]
-pub(super) fn op_dom_remove_child(state: &OpState, parent: f64, child: f64) {
-    let shared = state.borrow::<SharedShellDocument>();
-    let mut shell = shared.0.borrow_mut();
-    shell.remove_child(NodeId::from_script(parent), NodeId::from_script(child));
+macro_rules! shell_ops {
+    ($(fn $name:ident($($(#[$attr:ident])? $arg:ident: $(&$borrowed:ident)? $($owned:ident)?),*) $(-> $ret:ident)? => |$shell:ident| $body:expr;)*) => {
+        $(
+            #[op2(fast)]
+            pub(super) fn $name(state: &OpState, $($(#[$attr])? $arg: $(&$borrowed)? $($owned)?),*) $(-> $ret)? {
+                let shared = state.borrow::<SharedShellDocument>();
+                let mut $shell = shared.0.borrow_mut();
+                $body
+            }
+        )*
+    };
 }
 
-#[op2(fast)]
-pub(super) fn op_dom_set_text(state: &OpState, node: f64, #[string] text: &str) {
-    let shared = state.borrow::<SharedShellDocument>();
-    let mut shell = shared.0.borrow_mut();
-    shell.set_text(NodeId::from_script(node), text);
-}
-
-#[op2(fast)]
-pub(super) fn op_dom_set_attribute(
-    state: &OpState,
-    node: f64,
-    #[string] name: &str,
-    #[string] value: &str,
-) {
-    let shared = state.borrow::<SharedShellDocument>();
-    let mut shell = shared.0.borrow_mut();
-    shell.set_attribute(NodeId::from_script(node), name, value);
-}
-
-#[op2(fast)]
-pub(super) fn op_dom_remove_attribute(state: &OpState, node: f64, #[string] name: &str) {
-    let shared = state.borrow::<SharedShellDocument>();
-    let mut shell = shared.0.borrow_mut();
-    shell.remove_attribute(NodeId::from_script(node), name);
-}
-
-#[op2(fast)]
-pub(super) fn op_dom_focus(state: &OpState, node: f64) -> bool {
-    let shared = state.borrow::<SharedShellDocument>();
-    let mut shell = shared.0.borrow_mut();
-    shell.focus(NodeId::from_script(node))
+shell_ops! {
+    fn op_dom_clear_image_mip_chains() => |shell| shell.clear_image_mip_chains();
+    fn op_dom_create_element(#[string] tag: &str, #[string] namespace: &str) -> f64 =>
+        |shell| shell.create_element(tag, Some(namespace)).to_script();
+    fn op_dom_create_text(#[string] text: &str) -> f64 => |shell| shell.create_text(text).to_script();
+    fn op_dom_create_comment(#[string] text: &str) -> f64 =>
+        |shell| shell.create_comment(text).to_script();
+    fn op_dom_create_fragment() -> f64 => |shell| shell.create_fragment().to_script();
+    fn op_dom_template_content(node: f64) -> f64 =>
+        |shell| shell.template_content(NodeId::from_script(node)).to_script();
+    fn op_dom_clone(node: f64, deep: bool) -> f64 =>
+        |shell| shell.clone_node(NodeId::from_script(node), deep).to_script();
+    fn op_dom_set_inner_html(node: f64, #[string] html: &str) =>
+        |shell| shell.set_inner_html(NodeId::from_script(node), html);
+    fn op_dom_append_child(parent: f64, child: f64) =>
+        |shell| shell.append_child(NodeId::from_script(parent), NodeId::from_script(child));
+    fn op_dom_insert_before(parent: f64, child: f64, before: f64) => |shell| shell.insert_before(
+        NodeId::from_script(parent),
+        NodeId::from_script(child),
+        NodeId::from_script(before),
+    );
+    fn op_dom_remove_child(parent: f64, child: f64) =>
+        |shell| shell.remove_child(NodeId::from_script(parent), NodeId::from_script(child));
+    fn op_dom_set_text(node: f64, #[string] text: &str) =>
+        |shell| shell.set_text(NodeId::from_script(node), text);
+    fn op_dom_set_attribute(node: f64, #[string] name: &str, #[string] value: &str) =>
+        |shell| shell.set_attribute(NodeId::from_script(node), name, value);
+    fn op_dom_remove_attribute(node: f64, #[string] name: &str) =>
+        |shell| shell.remove_attribute(NodeId::from_script(node), name);
+    fn op_dom_focus(node: f64) -> bool => |shell| shell.focus(NodeId::from_script(node));
 }
 
 #[derive(Clone, Copy)]

@@ -210,7 +210,7 @@ impl ShellCoordinator {
             self.cancel_pointer_connection(connection);
         }
         self.held.clear();
-        self.input.prepare_priority_change();
+        self.input.clear_guest_input_state();
         self.input
             .set_game_input_enabled(priority == InputPriority::Game);
         self.input.replace_priority(priority);

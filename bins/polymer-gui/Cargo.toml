@@ -13,6 +13,7 @@ polymer-mipmap.workspace = true
 actix.workspace = true
 anyrender = "0.16.0"
 blurhash = "0.2.3"
+cssparser = "0.38"
 dashmap.workspace = true
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 rayon = "1.12.0"
