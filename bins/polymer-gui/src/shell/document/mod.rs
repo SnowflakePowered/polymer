@@ -16,6 +16,7 @@ mod hit_test;
 mod image;
 mod image_levels;
 mod media;
+mod model_viewer;
 mod mutations;
 mod native_filter;
 mod providers;
@@ -118,6 +119,7 @@ pub struct ShellDocument {
     animated_images: animated_images::AnimatedImages,
     next_image_frame: Option<std::time::Instant>,
     image_loader: Arc<image::ImageLoader>,
+    model_loader: Arc<model_viewer::ModelLoader>,
     media: MediaPlayers,
     shaders: ShaderPresets,
     outbox: crate::shell::protocol::ShellOutbox,
@@ -272,6 +274,7 @@ impl ShellDocumentFactory {
             images,
             animated_images,
             next_image_frame: None,
+            model_loader: Arc::new(model_viewer::ModelLoader::new(image_loader.clone())),
             image_loader,
             media,
             shaders,

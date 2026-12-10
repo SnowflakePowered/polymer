@@ -1,6 +1,7 @@
 use super::BannerImages;
 use super::ctr::CtrTarget;
 use super::mesh::{Mesh, Vertex};
+use super::model::{ModelRenderer, ModelTarget};
 use super::webp::WebpTarget;
 use super::wii::{WiiRenderer, WiiTarget};
 use crate::Banner;
@@ -12,9 +13,9 @@ const SAMPLES: u32 = 4;
 const COLOR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
-type Matrix = [[f32; 4]; 4];
+pub(super) type Matrix = [[f32; 4]; 4];
 
-struct Camera {
+pub(super) struct Camera {
     yaw: f32,
     /// Turntable speed around the vertical axis, in radians per second.
     spin: f32,
@@ -65,7 +66,7 @@ impl Camera {
         )
     }
 
-    fn perspective(fov: f32, aspect: f32, near: f32, far: f32) -> Matrix {
+    pub(super) fn perspective(fov: f32, aspect: f32, near: f32, far: f32) -> Matrix {
         let focal = 1.0 / (fov * 0.5).tan();
         let depth = far / (near - far);
         [
@@ -76,7 +77,7 @@ impl Camera {
         ]
     }
 
-    fn look_at(eye: [f32; 3], target: [f32; 3]) -> Matrix {
+    pub(super) fn look_at(eye: [f32; 3], target: [f32; 3]) -> Matrix {
         let forward = Self::normalize([target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]]);
         let side = Self::normalize(Self::cross(forward, [0.0, 1.0, 0.0]));
         let up = Self::cross(side, forward);
@@ -93,13 +94,13 @@ impl Camera {
         ]
     }
 
-    fn multiply(left: &Matrix, right: &Matrix) -> Matrix {
+    pub(super) fn multiply(left: &Matrix, right: &Matrix) -> Matrix {
         std::array::from_fn(|column| {
             std::array::from_fn(|row| (0..4).map(|k| left[k][row] * right[column][k]).sum())
         })
     }
 
-    fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    pub(super) fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
         [
             a[1] * b[2] - a[2] * b[1],
             a[2] * b[0] - a[0] * b[2],
@@ -107,11 +108,11 @@ impl Camera {
         ]
     }
 
-    fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+    pub(super) fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
         a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
     }
 
-    fn normalize(value: [f32; 3]) -> [f32; 3] {
+    pub(super) fn normalize(value: [f32; 3]) -> [f32; 3] {
         let length = Self::dot(value, value).sqrt().max(f32::EPSILON);
         value.map(|component| component / length)
     }
@@ -418,6 +419,7 @@ enum Target {
     Wii(Box<WiiTarget>),
     Webp(Box<WebpTarget>),
     Ctr(Box<CtrTarget>),
+    Model(Box<ModelTarget>),
 }
 
 impl Target {
@@ -427,6 +429,7 @@ impl Target {
             Self::Wii(target) => &target.output,
             Self::Webp(target) => &target.output,
             Self::Ctr(target) => &target.output,
+            Self::Model(target) => &target.output,
         }
     }
 }
@@ -442,6 +445,7 @@ struct Rendered {
 pub struct BannerTextures {
     ps2: Option<BannerRenderer>,
     wii: Option<WiiRenderer>,
+    models: Option<ModelRenderer>,
     rendered: HashMap<u64, Rendered>,
 }
 
@@ -458,6 +462,11 @@ impl BannerTextures {
         let id = image.data.id();
         if let Some(rendered) = self.rendered.get_mut(&id) {
             match (&mut rendered.target, &self.ps2, &mut self.wii) {
+                (Target::Model(target), _, _) => {
+                    if let Some(renderer) = &self.models {
+                        target.draw(device, queue, renderer);
+                    }
+                }
                 (Target::Webp(target), _, _) => target.draw(device, queue),
                 (Target::Ctr(target), _, _) => target.draw(device, queue),
                 (Target::Ps2(target), Some(renderer), _) => renderer.draw(device, queue, target),
@@ -492,6 +501,14 @@ impl BannerTextures {
                 target.draw(device, queue);
                 Target::Ctr(Box::new(target))
             }
+            Banner::Model(view) => {
+                let renderer = self
+                    .models
+                    .get_or_insert_with(|| ModelRenderer::new(device, queue));
+                let mut target = ModelTarget::new(device, queue, renderer, view, width, height)?;
+                target.draw(device, queue, renderer);
+                Target::Model(Box::new(target))
+            }
         };
         let texture = target.output().clone();
         self.rendered.insert(
@@ -504,10 +521,21 @@ impl BannerTextures {
         Some(texture)
     }
 
-    /// Whether `image` is a rendered banner placeholder, so the chrome
-    /// containing it must be rasterized again every frame.
-    pub fn is_animated(&self, image: &ImageData) -> bool {
+    /// Whether `image` is a rendered banner placeholder.
+    pub fn is_rendered(&self, image: &ImageData) -> bool {
         self.rendered.contains_key(&image.data.id())
+    }
+
+    /// Whether the rendered banner `image` will draw new pixels, so the chrome
+    /// containing it must be rasterized again. Models only do while they spin
+    /// or after their element changed them.
+    pub fn is_animated(&self, image: &ImageData) -> bool {
+        self.rendered
+            .get(&image.data.id())
+            .is_some_and(|rendered| match &rendered.target {
+                Target::Model(target) => target.needs_redraw(),
+                _ => true,
+            })
     }
 
     /// Forgets placeholders whose widgets were released, returning the images
@@ -519,10 +547,14 @@ impl BannerTextures {
             .copied()
             .filter(|id| !BannerImages::contains(*id))
             .collect::<Vec<_>>();
-        stale
+        let released = stale
             .into_iter()
             .filter_map(|id| self.rendered.remove(&id))
             .map(|rendered| rendered.image)
-            .collect()
+            .collect();
+        if let Some(models) = &mut self.models {
+            models.release_stale();
+        }
+        released
     }
 }

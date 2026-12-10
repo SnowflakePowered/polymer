@@ -36,7 +36,7 @@ pub(crate) struct ShellRasterizer {
     recorded_scenes: HashMap<RasterChunkId, anyrender::Scene>,
     banners: BannerTextures,
     mips: MipTextures,
-    animated_chunks: HashSet<RasterChunkId>,
+    banner_chunks: HashMap<RasterChunkId, Vec<vello::peniko::ImageData>>,
     atlas_images: HashSet<u64>,
 }
 
@@ -244,7 +244,7 @@ impl ShellRasterizer {
             recorded_scenes: HashMap::new(),
             banners: BannerTextures::default(),
             mips: MipTextures::default(),
-            animated_chunks: HashSet::new(),
+            banner_chunks: HashMap::new(),
             atlas_images: HashSet::new(),
         })
     }
@@ -348,7 +348,9 @@ impl ShellRasterizer {
             let target_is_current_size = self.targets.get(&id).is_some_and(|target| {
                 (target.width, target.height) == (target_width, target_height)
             });
-            let animated = self.animated_chunks.contains(&id);
+            let animated = self.banner_chunks.get(&id).is_some_and(|images| {
+                images.iter().any(|image| self.banners.is_animated(image))
+            });
             if target_is_current_size
                 && !animated
                 && let Some(retained) = self.recorded_scenes.get(&id)
@@ -395,8 +397,9 @@ impl ShellRasterizer {
             if scene.encoding().resources.patches.is_empty() {
                 self.atlas_images.clear();
             }
-            let mut animated = false;
+            let mut banner_images = Vec::new();
             for image in scene_images(&scene) {
+                let changed = self.banners.is_animated(image);
                 if let Some(texture) = self
                     .banners
                     .prepare(&self.device, &self.queue, image)
@@ -412,16 +415,17 @@ impl ShellRasterizer {
                         }),
                     );
                 }
-                let banner = self.banners.is_animated(image);
-                animated |= banner;
-                if self.atlas_images.insert(image.data.id()) || banner {
+                if self.banners.is_rendered(image) {
+                    banner_images.push(image.clone());
+                }
+                if self.atlas_images.insert(image.data.id()) || changed {
                     self.renderer.mark_override_image_dirty(image);
                 }
             }
-            if animated {
-                self.animated_chunks.insert(id);
+            if banner_images.is_empty() {
+                self.banner_chunks.remove(&id);
             } else {
-                self.animated_chunks.remove(&id);
+                self.banner_chunks.insert(id, banner_images);
             }
             // Retained WUC visuals make translated and unchanged scenes free
             // above. When pixels truly change, redraw the complete local
@@ -458,7 +462,7 @@ impl ShellRasterizer {
             self.renderer.override_image(&image, None);
         }
         self.targets.retain(|id, _| live.contains(id));
-        self.animated_chunks.retain(|id| live.contains(id));
+        self.banner_chunks.retain(|id, _| live.contains(id));
         self.rendered_scenes.retain(|id, _| live.contains(id));
         self.recorded_scenes.retain(|id, _| live.contains(id));
         if std::env::var_os("POLYMER_GAME_LAYER_TIMING").is_some() {
