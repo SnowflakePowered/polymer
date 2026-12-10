@@ -18,9 +18,7 @@ polymer-iobluetooth = { path = "../polymer-iobluetooth" }
 rand.workspace = true
 turso.workspace = true
 serde.workspace = true
-serde_json.workspace = true
 actix.workspace = true
-atomic-write-file.workspace = true
 tokio = { version = "1.47", features = ["macros", "rt", "sync", "time"] }
 tracing.workspace = true
 uuid = "1.22"

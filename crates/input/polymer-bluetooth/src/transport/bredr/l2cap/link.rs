@@ -32,9 +32,6 @@ enum LinkCommand {
         psm: u16,
         response: oneshot::Sender<Result<Channel>>,
     },
-    QueryExtendedFeatures {
-        response: oneshot::Sender<Result<()>>,
-    },
     Send {
         remote_cid: u16,
         payload: Bytes,
@@ -92,19 +89,6 @@ impl Link {
 
     pub async fn open_channel(&self, psm: u16) -> Result<Channel> {
         self.request_channel(LinkRequest::Open, psm).await
-    }
-
-    /// Announces the host's supported extended L2CAP features.
-    ///
-    /// This mirrors the information exchange performed by established Switch
-    /// controller hosts before completing the device-initiated HID channels.
-    pub async fn query_extended_features(&self) -> Result<()> {
-        let (tx, rx) = oneshot::channel();
-        self.commands
-            .send(LinkCommand::QueryExtendedFeatures { response: tx })
-            .await
-            .map_err(|_| Error::ChannelClosed)?;
-        rx.await.map_err(|_| Error::ChannelClosed)?
     }
 
     pub async fn accept_channel(&self, psm: u16) -> Result<Channel> {
@@ -239,7 +223,7 @@ async fn link_actor(
                     LinkCommand::Open { psm, response } => {
                         if let Some(index) = stored_requests.iter().position(|request| request.psm == psm) {
                             let request = stored_requests.remove(index).unwrap();
-                            accept_request(request, response, &host, handle, &mut next_cid, &mut next_identifier, &mut pending, &channels).await;
+                            accept_request(request, response, &host, handle, &mut next_cid, &mut next_identifier, &mut pending, &mut configuration_ids, &channels).await;
                         } else {
                             let local_cid = allocate_cid_for_psm(psm, &mut next_cid, &pending, &channels);
                             let identifier = allocate_identifier(&mut next_identifier);
@@ -252,23 +236,10 @@ async fn link_actor(
                     LinkCommand::Accept { psm, response } => {
                         if let Some(index) = stored_requests.iter().position(|request| request.psm == psm) {
                             let request = stored_requests.remove(index).unwrap();
-                            accept_request(request, response, &host, handle, &mut next_cid, &mut next_identifier, &mut pending, &channels).await;
+                            accept_request(request, response, &host, handle, &mut next_cid, &mut next_identifier, &mut pending, &mut configuration_ids, &channels).await;
                         } else {
                             accepts.entry(psm).or_default().push_back(response);
                         }
-                    }
-                    LinkCommand::QueryExtendedFeatures { response } => {
-                        let identifier = allocate_identifier(&mut next_identifier);
-                        let result = send_signal(
-                            &host,
-                            handle,
-                            Signal::InformationRequest {
-                                identifier,
-                                info_type: 0x0002,
-                            },
-                        )
-                        .await;
-                        let _ = response.send(result);
                     }
                     LinkCommand::Send { remote_cid, payload, flushable, response } => {
                         let result = host.send_l2cap(handle, &Packet::new(remote_cid, payload).encode(), flushable).await;
@@ -312,7 +283,7 @@ async fn link_actor(
                     match signal {
                         Signal::ConnectionRequest { identifier, psm, source_cid } => {
                             if let Some(response) = accepts.get_mut(&psm).and_then(VecDeque::pop_front) {
-                                accept_request(StoredRequest { identifier, psm, remote_cid: source_cid }, response, &host, handle, &mut next_cid, &mut next_identifier, &mut pending, &channels).await;
+                                accept_request(StoredRequest { identifier, psm, remote_cid: source_cid }, response, &host, handle, &mut next_cid, &mut next_identifier, &mut pending, &mut configuration_ids, &channels).await;
                             } else if let Some(outgoing_cid) = connection_ids
                                 .values()
                                 .copied()
@@ -496,6 +467,7 @@ async fn accept_request(
     next_cid: &mut u16,
     next_identifier: &mut u8,
     pending: &mut HashMap<u16, PendingChannel>,
+    configuration_ids: &mut HashMap<u8, u16>,
     channels: &HashMap<u16, OpenChannel>,
 ) {
     let local_cid = allocate_cid_for_psm(request.psm, next_cid, pending, channels);
@@ -522,6 +494,7 @@ async fn accept_request(
         return;
     }
     let config_id = allocate_identifier(next_identifier);
+    configuration_ids.insert(config_id, local_cid);
     let config = Signal::ConfigurationRequest {
         identifier: config_id,
         destination_cid: request.remote_cid,

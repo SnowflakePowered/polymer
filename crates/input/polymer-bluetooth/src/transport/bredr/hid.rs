@@ -8,11 +8,7 @@ use std::{
 
 use async_trait::async_trait;
 use bytes::{Bytes, BytesMut};
-use tokio::{
-    sync::broadcast,
-    task::JoinHandle,
-    time::{Instant, sleep_until},
-};
+use tokio::{sync::broadcast, task::JoinHandle};
 
 use crate::{ConnectionState, DeviceAddr, Error, ReportReceiver, Result, Transport};
 
@@ -80,54 +76,6 @@ impl BrEdrHid {
     }
     pub fn handle(&self) -> Option<u16> {
         self.handle
-    }
-
-    /// Waits until encryption maintenance on the current ACL link has been
-    /// quiet for `duration`.
-    ///
-    /// Switch controllers can briefly pause and resume encryption several
-    /// times after a bonded reconnect. Sending their sleep command during that
-    /// sequence can leave the next button-wake reconnect unable to recover
-    /// from an LMP transaction collision.
-    pub async fn wait_for_security_quiet(&self, duration: Duration) -> Result<()> {
-        let handle = self
-            .handle
-            .ok_or_else(|| Error::L2cap("HID link is not connected".into()))?;
-        let mut events = self.host.events();
-        let mut quiet_deadline = Instant::now() + duration;
-
-        loop {
-            let timer = sleep_until(quiet_deadline);
-            tokio::pin!(timer);
-            tokio::select! {
-                _ = &mut timer => return Ok(()),
-                event = events.recv() => match event {
-                    Ok(HciEvent::EncryptionChange { handle: event_handle, .. }
-                        | HciEvent::EncryptionKeyRefreshComplete {
-                            handle: event_handle,
-                            ..
-                        }) if event_handle == handle => {
-                            quiet_deadline = Instant::now() + duration;
-                        }
-                    Ok(HciEvent::DisconnectionComplete {
-                        handle: event_handle,
-                        reason,
-                        ..
-                    }) if event_handle == handle => {
-                        return Err(disconnected_before_hid_ready(reason));
-                    }
-                    Ok(_) => {}
-                    Err(broadcast::error::RecvError::Lagged(_)) => {
-                        // We cannot prove the interval was quiet if security
-                        // events may have been dropped.
-                        quiet_deadline = Instant::now() + duration;
-                    }
-                    Err(broadcast::error::RecvError::Closed) => {
-                        return Err(Error::ChannelClosed);
-                    }
-                }
-            }
-        }
     }
 
     /// Binds a transport to a controller that initiated the ACL connection.
@@ -342,7 +290,9 @@ impl BrEdrHid {
             .authenticate(handle, self.addr, true, events)
             .await
         {
-            Err(Error::HciStatus { status: 0x06, .. }) if self.keys.get(self.addr).await?.is_some() => {
+            Err(Error::HciStatus { status: 0x06, .. })
+                if self.keys.get(self.addr).await?.is_some() =>
+            {
                 self.keys.remove(self.addr).await?;
                 let events = self.host.events();
                 self.host
@@ -436,24 +386,6 @@ impl BrEdrHid {
             tracing::warn!(handle, %error, "could not set automatic flush timeout");
         }
         Ok(())
-    }
-
-    /// Sends HID SET_REPORT(Output) on the control channel. Wii Remotes accept
-    /// interrupt DATA(Output), but this transaction is the more interoperable
-    /// form and is required by some compatible devices.
-    pub async fn send_set_report(&self, data: &[u8]) -> Result<()> {
-        let sender = self
-            .control_sender
-            .as_ref()
-            .ok_or(Error::L2cap("HID control channel is not connected".into()))?;
-        let mut transaction = BytesMut::with_capacity(data.len() + 1);
-        if data.first() == Some(&0x52) {
-            transaction.extend_from_slice(data);
-        } else {
-            transaction.extend_from_slice(&[0x52]);
-            transaction.extend_from_slice(data);
-        }
-        sender.send(transaction.freeze(), false).await
     }
 
     fn close_channels(&mut self) {

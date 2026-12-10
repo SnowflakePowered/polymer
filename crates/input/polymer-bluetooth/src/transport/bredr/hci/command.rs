@@ -293,18 +293,6 @@ impl Command {
         )
     }
 
-    /// Limits inquiry results to the Peripheral major device class.
-    pub fn set_inquiry_peripheral_filter() -> Self {
-        Self::new(
-            Opcode::SET_EVENT_FILTER,
-            Bytes::from_static(&[
-                0x01, // inquiry result filter
-                0x01, // class-of-device condition
-                0x00, 0x05, 0x00, 0x00, 0x1f, 0x00,
-            ]),
-        )
-    }
-
     /// Clears controller-side event filtering. Some Wii Remote clones expose
     /// an incorrect Class of Device, so discovery policy belongs in userspace.
     pub fn clear_event_filters() -> Self {
