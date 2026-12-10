@@ -4,12 +4,11 @@ mod clock;
 mod overlay;
 use clock::CompositorClock;
 use overlay::EguiOverlay;
-use polymer_composition::overlay::{OverlayPrompt, OverlayStyle, PromptAction};
+use polymer_composition::overlay::{OverlayPrompt, OverlayStyle};
 use polymer_renderer::Extent;
-use polymer_renderer::egui::InputDiagnostics;
 use polymer_statistics::RecorderHandle;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use std::{cell::Cell, error::Error, ffi::c_void, sync::Arc, time::Instant};
+use std::{cell::Cell, error::Error, ffi::c_void, sync::Arc};
 use windows::{
     UI::Composition::{
         CompositionStretch, Compositor, ContainerVisual, Core::CompositorController,
@@ -149,6 +148,14 @@ impl WindowManager {
         self.composition.focus_host();
     }
 
+    pub fn overlay_state(&self) -> Option<&polymer_composition::overlay::OverlayState> {
+        self.overlay.as_deref()
+    }
+
+    pub fn overlay_state_mut(&mut self) -> Option<&mut polymer_composition::overlay::OverlayState> {
+        self.overlay.as_deref_mut()
+    }
+
     pub fn handle_window_event(&mut self, event: &WindowEvent) -> bool {
         let Some(overlay) = self.overlay.as_mut() else {
             return false;
@@ -158,12 +165,6 @@ impl WindowManager {
             self.window.request_redraw();
         }
         response.consumed || overlay.prompt_open()
-    }
-
-    pub fn note_overlay_interaction(&mut self, now: Instant) {
-        if let Some(overlay) = self.overlay.as_mut() {
-            overlay.note_interaction(now);
-        }
     }
 
     pub fn resize_overlay(&mut self) -> Result<(), Box<dyn Error>> {
@@ -216,102 +217,12 @@ impl WindowManager {
         Ok(())
     }
 
-    pub fn prompt_action(&mut self, action: PromptAction) {
-        if let Some(overlay) = self.overlay.as_mut() {
-            overlay.prompt_action(action);
-            self.window.request_redraw();
-        }
-    }
-
     pub fn set_overlay_style(&mut self, style: OverlayStyle) {
         if let Some(overlay) = self.overlay.as_mut() {
             overlay.set_style(style.clone());
             self.window.request_redraw();
         }
         self.overlay_style = style;
-    }
-
-    pub fn prompt_open(&self) -> bool {
-        self.overlay
-            .as_ref()
-            .is_some_and(|overlay| overlay.prompt_open())
-    }
-
-    pub fn overlay_repaint_due(&self, now: Instant) -> bool {
-        self.overlay
-            .as_ref()
-            .is_some_and(|overlay| overlay.repaint_due(now))
-    }
-
-    pub fn next_overlay_repaint(&self) -> Option<Instant> {
-        self.overlay
-            .as_ref()
-            .and_then(|overlay| overlay.next_repaint())
-    }
-
-    pub fn request_overlay_repaint(&mut self) {
-        if let Some(overlay) = self.overlay.as_mut() {
-            overlay.request_immediate_repaint();
-        }
-    }
-
-    pub fn set_overlay_note(&mut self, note: &str) {
-        if let Some(overlay) = self.overlay.as_mut() {
-            overlay.set_note(note);
-        }
-    }
-
-    pub fn set_input_diagnostics(&mut self, diagnostics: InputDiagnostics) {
-        if let Some(overlay) = self.overlay.as_mut() {
-            overlay.set_input_diagnostics(diagnostics);
-        }
-    }
-
-    pub fn set_backend(&mut self, backend: String) {
-        if let Some(overlay) = self.overlay.as_mut() {
-            overlay.set_backend(backend);
-        }
-    }
-
-    pub fn add_surface(
-        &mut self,
-        connection: u64,
-        surface: u64,
-        target: u32,
-        extent: polymer_renderer::Extent,
-    ) {
-        if let Some(overlay) = self.overlay.as_mut() {
-            overlay.add_surface(connection, surface, target, extent);
-        }
-    }
-
-    pub fn observe_frame_at(
-        &mut self,
-        connection: u64,
-        frame: polymer_protocol::FrameReady,
-        observed_qpc: Option<u64>,
-    ) {
-        if let Some(overlay) = self.overlay.as_mut() {
-            overlay.observe_frame_at(connection, frame, observed_qpc);
-        }
-    }
-
-    pub fn remove_target(&mut self, connection: u64) {
-        if let Some(overlay) = self.overlay.as_mut() {
-            overlay.remove_target(connection);
-        }
-    }
-
-    pub fn record_present(&mut self, carried_new_frame: bool) {
-        if let Some(overlay) = self.overlay.as_mut() {
-            overlay.record_present(carried_new_frame);
-        }
-    }
-
-    pub fn record_clock(&mut self) {
-        if let Some(overlay) = self.overlay.as_mut() {
-            overlay.record_clock();
-        }
     }
 
     pub fn set_clock_active(&self, active: bool) {

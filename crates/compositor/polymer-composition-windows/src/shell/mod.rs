@@ -18,7 +18,7 @@ use polymer_composition::{
 use polymer_protocol::AdapterLuid;
 use raster::{ShellRasterResult, ShellRasterWorker};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, hash_map::Entry},
     error::Error,
     sync::Arc,
 };
@@ -429,155 +429,153 @@ impl ShellCompositor {
 
     fn reconcile_content(&mut self, content: &CompositionContents) -> windows::core::Result<()> {
         for group in &content.groups {
-            let retained = if let Some(group) = self.group_visuals.get(&group.id) {
-                CompositionGroupVisual {
-                    visual: group.visual.clone(),
-                    clip: group.clip.clone(),
-                    shadow: group.shadow.clone(),
-                }
-            } else {
+            self.reconcile_group(group)?;
+        }
+        for layer in &content.layers {
+            self.reconcile_layer(layer)?;
+        }
+        self.reconcile_children(content)?;
+        self.prune_stale(content);
+        Ok(())
+    }
+
+    fn reconcile_group(&mut self, group: &CompositionGroup) -> windows::core::Result<()> {
+        let retained = match self.group_visuals.entry(group.id) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => {
                 let visual = self.compositor.CreateLayerVisual()?;
                 let clip = self.compositor.CreateInsetClip()?;
                 visual.SetClip(&clip)?;
-                self.group_visuals.insert(
-                    group.id,
-                    CompositionGroupVisual {
-                        visual: visual.clone(),
-                        clip: clip.clone(),
-                        shadow: None,
-                    },
-                );
-                CompositionGroupVisual {
+                entry.insert(CompositionGroupVisual {
                     visual,
                     clip,
                     shadow: None,
+                })
+            }
+        };
+        retained.visual.SetOffset(Vector3 {
+            X: group.x,
+            Y: group.y,
+            Z: 0.0,
+        })?;
+        retained.visual.SetSize(Vector2 {
+            X: group.width.max(0.0),
+            Y: group.height.max(0.0),
+        })?;
+        retained.visual.SetOpacity(group.opacity.clamp(0.0, 1.0))?;
+        self.layer_filters.apply(
+            &self.compositor,
+            group.id,
+            &retained.visual,
+            group.filter.as_ref(),
+        )?;
+        retained.clip.SetLeftInset(0.0)?;
+        retained.clip.SetTopInset(0.0)?;
+        retained.clip.SetRightInset(0.0)?;
+        retained.clip.SetBottomInset(0.0)?;
+        retained.shadow = if let Some(style) = group.shadow {
+            let shadow = match &retained.shadow {
+                Some(shadow) => shadow.clone(),
+                None => {
+                    let shadow = self.compositor.CreateDropShadow()?;
+                    shadow.SetSourcePolicy(
+                        CompositionDropShadowSourcePolicy::InheritFromVisualContent,
+                    )?;
+                    shadow
                 }
             };
-            retained.visual.SetOffset(Vector3 {
+            shadow.SetBlurRadius(style.blur_radius.max(0.0))?;
+            shadow.SetColor(windows::UI::Color {
+                A: style.color[3],
+                R: style.color[0],
+                G: style.color[1],
+                B: style.color[2],
+            })?;
+            shadow.SetOffset(Vector3 {
+                X: style.offset[0],
+                Y: style.offset[1],
+                Z: 0.0,
+            })?;
+            retained.visual.SetShadow(&shadow)?;
+            Some(shadow)
+        } else {
+            if retained.shadow.is_some() {
+                retained.visual.SetShadow(None::<&CompositionShadow>)?;
+            }
+            None
+        };
+        if let Some(blur) = group.backdrop_blur {
+            let backdrop = self.backdrops.update(&self.compositor, group.id, blur)?;
+            backdrop.SetOffset(Vector3 {
                 X: group.x,
                 Y: group.y,
                 Z: 0.0,
             })?;
-            retained.visual.SetSize(Vector2 {
+            backdrop.SetSize(Vector2 {
                 X: group.width.max(0.0),
                 Y: group.height.max(0.0),
             })?;
-            retained.visual.SetOpacity(group.opacity.clamp(0.0, 1.0))?;
-            self.layer_filters.apply(
-                &self.compositor,
-                group.id,
-                &retained.visual,
-                group.filter.as_ref(),
-            )?;
-            retained.clip.SetLeftInset(0.0)?;
-            retained.clip.SetTopInset(0.0)?;
-            retained.clip.SetRightInset(0.0)?;
-            retained.clip.SetBottomInset(0.0)?;
-
-            let shadow = if let Some(style) = group.shadow {
-                let shadow = match retained.shadow {
-                    Some(shadow) => shadow,
-                    None => {
-                        let shadow = self.compositor.CreateDropShadow()?;
-                        shadow.SetSourcePolicy(
-                            CompositionDropShadowSourcePolicy::InheritFromVisualContent,
-                        )?;
-                        shadow
-                    }
-                };
-                shadow.SetBlurRadius(style.blur_radius.max(0.0))?;
-                shadow.SetColor(windows::UI::Color {
-                    A: style.color[3],
-                    R: style.color[0],
-                    G: style.color[1],
-                    B: style.color[2],
-                })?;
-                shadow.SetOffset(Vector3 {
-                    X: style.offset[0],
-                    Y: style.offset[1],
-                    Z: 0.0,
-                })?;
-                retained.visual.SetShadow(&shadow)?;
-                Some(shadow)
-            } else {
-                if retained.shadow.is_some() {
-                    retained.visual.SetShadow(None::<&CompositionShadow>)?;
-                }
-                None
-            };
-            if let Some(stored) = self.group_visuals.get_mut(&group.id) {
-                stored.shadow = shadow;
-            }
-            if let Some(blur) = group.backdrop_blur {
-                let backdrop = self.backdrops.update(&self.compositor, group.id, blur)?;
-                backdrop.SetOffset(Vector3 {
-                    X: group.x,
-                    Y: group.y,
-                    Z: 0.0,
-                })?;
-                backdrop.SetSize(Vector2 {
-                    X: group.width.max(0.0),
-                    Y: group.height.max(0.0),
-                })?;
-            }
         }
+        Ok(())
+    }
 
-        for layer in &content.layers {
-            let content_identity = layer.content.identity();
-            let retained = if let Some(visual) = self.visuals.get(&layer.id) {
-                CompositionVisual {
-                    visual: visual.visual.clone(),
-                    brush: visual.brush.clone(),
-                    content_identity: visual.content_identity,
-                }
-            } else {
+    fn reconcile_layer(&mut self, layer: &CompositionLayer) -> windows::core::Result<()> {
+        let content_identity = layer.content.identity();
+        match self
+            .visuals
+            .get(&layer.id)
+            .map(|visual| visual.content_identity)
+        {
+            None => {
                 let visual = self.compositor.CreateSpriteVisual()?;
                 let brush = self.layer_brush(&layer.content)?;
                 visual.SetBrush(&brush)?;
                 self.visuals.insert(
                     layer.id,
                     CompositionVisual {
-                        visual: visual.clone(),
-                        brush: brush.clone(),
+                        visual,
+                        brush,
                         content_identity,
                     },
                 );
-                CompositionVisual {
-                    visual,
-                    brush,
-                    content_identity,
-                }
-            };
-            let brush = if retained.content_identity == content_identity {
-                retained.brush
-            } else {
+            }
+            Some(retained) if retained != content_identity => {
                 let brush = self.layer_brush(&layer.content)?;
-                retained.visual.SetBrush(&brush)?;
                 if let Some(stored) = self.visuals.get_mut(&layer.id) {
-                    stored.brush = brush.clone();
+                    stored.visual.SetBrush(&brush)?;
+                    stored.brush = brush;
                     stored.content_identity = content_identity;
                 }
-                brush
-            };
-            brush.SetStretch(match layer.stretch {
-                CompositionLayerStretch::None => CompositionStretch::None,
-                CompositionLayerStretch::Fill => CompositionStretch::Fill,
-                CompositionLayerStretch::UniformToFill => CompositionStretch::UniformToFill,
-            })?;
-            brush.SetHorizontalAlignmentRatio(layer.horizontal_alignment)?;
-            brush.SetVerticalAlignmentRatio(layer.vertical_alignment)?;
-            retained.visual.SetOffset(Vector3 {
-                X: layer.x,
-                Y: layer.y,
-                Z: 0.0,
-            })?;
-            retained.visual.SetSize(Vector2 {
-                X: layer.width.max(0.0),
-                Y: layer.height.max(0.0),
-            })?;
-            retained.visual.SetOpacity(layer.opacity.clamp(0.0, 1.0))?;
+            }
+            Some(_) => {}
         }
+        let Some(retained) = self.visuals.get(&layer.id) else {
+            return Ok(());
+        };
+        retained.brush.SetStretch(match layer.stretch {
+            CompositionLayerStretch::None => CompositionStretch::None,
+            CompositionLayerStretch::Fill => CompositionStretch::Fill,
+            CompositionLayerStretch::UniformToFill => CompositionStretch::UniformToFill,
+        })?;
+        retained
+            .brush
+            .SetHorizontalAlignmentRatio(layer.horizontal_alignment)?;
+        retained
+            .brush
+            .SetVerticalAlignmentRatio(layer.vertical_alignment)?;
+        retained.visual.SetOffset(Vector3 {
+            X: layer.x,
+            Y: layer.y,
+            Z: 0.0,
+        })?;
+        retained.visual.SetSize(Vector2 {
+            X: layer.width.max(0.0),
+            Y: layer.height.max(0.0),
+        })?;
+        retained.visual.SetOpacity(layer.opacity.clamp(0.0, 1.0))
+    }
 
+    fn reconcile_children(&mut self, content: &CompositionContents) -> windows::core::Result<()> {
         let mut desired = HashMap::<Option<u64>, Vec<(i32, CompositionNodeId)>>::new();
         for group in &content.groups {
             let children = desired.entry(group.parent).or_default();
@@ -640,7 +638,10 @@ impl ShellCompositor {
             }
         }
         self.child_orders = desired;
+        Ok(())
+    }
 
+    fn prune_stale(&mut self, content: &CompositionContents) {
         let live_groups = content
             .groups
             .iter()
@@ -668,7 +669,6 @@ impl ShellCompositor {
             .collect::<HashSet<_>>();
         self.swapchain_surfaces
             .retain(|identity, _| live_contents.contains(identity));
-        Ok(())
     }
 
     fn node_visual(&self, id: CompositionNodeId) -> Option<Visual> {
