@@ -103,6 +103,33 @@ pub trait OpenFile: Send + Sync {
     }
 }
 
+impl dyn OpenFile {
+    /// Stream the first `len` bytes of an adopted source to `write`, failing
+    /// if the source turns out to be shorter.
+    pub(crate) fn copy_from_node(
+        &self,
+        len: u64,
+        mut write: impl FnMut(u64, &[u8]) -> VfsResult<()>,
+    ) -> VfsResult<()> {
+        let mut offset = 0_u64;
+        let mut buffer = vec![0_u8; 64 * 1024];
+        while offset < len {
+            let remaining = usize::try_from((len - offset).min(buffer.len() as u64))
+                .expect("bounded by the transfer buffer");
+            let read = self.read(offset, &mut buffer[..remaining])?;
+            if read == 0 {
+                return Err(crate::VfsError::Io(std::io::Error::new(
+                    std::io::ErrorKind::UnexpectedEof,
+                    "adopted source became shorter while reconciling",
+                )));
+            }
+            write(offset, &buffer[..read])?;
+            offset += read as u64;
+        }
+        Ok(())
+    }
+}
+
 pub trait AdoptHandle: Send + Sync {
     fn write(&self, offset: u64, buffer: &[u8]) -> VfsResult<()>;
     fn truncate(&self, len: u64) -> VfsResult<()>;

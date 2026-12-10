@@ -5,17 +5,14 @@
 //! representation.
 
 mod components;
-#[cfg(windows)]
-mod u16path;
-#[cfg(unix)]
-mod u8path;
+mod encoded;
 mod vfs;
 
 pub use components::{Component, Components};
 #[cfg(unix)]
-use u8path::{U8Path, U8PathBuf};
+use encoded::{U8Path, U8PathBuf};
 #[cfg(windows)]
-use u16path::{U16Path, U16PathBuf};
+use encoded::{U16Path, U16PathBuf};
 pub(crate) use vfs::Native;
 pub use vfs::{VfsComponent, VfsPath, VfsPathBuf, VfsPathUnit, VfsStr};
 
@@ -77,7 +74,6 @@ pub trait Path: Eq {
     fn root() -> &'static Self;
     fn has_root(&self) -> bool;
     fn components(&self) -> Components<'_, Self>;
-    fn from_str(value: &Self::Str) -> &Self;
     fn as_str(&self) -> &Self::Str;
 }
 

@@ -5,8 +5,9 @@ use polymer_consolestorage::{EntryKind, Error as StorageError, MountableStorage,
 
 use crate::{
     AdoptHandle, CreateOptions, DirectoryEntry, DirectoryIterator, DirectoryNode, FileKind,
-    FileNode, Metadata, MetadataChanges, Node, OpenFile, OpenOptions, Permissions, RemoveKind,
-    VfsComponent, VfsError, VfsPath, VfsPathBuf, VfsResult, Volume,
+    FileNode, FinalizationReason, Metadata, MetadataChanges, Node, OpenFile, OpenOptions,
+    Permissions, RemoveKind, ResourceFinalizer, VfsComponent, VfsError, VfsPath, VfsPathBuf,
+    VfsResult, Volume,
 };
 
 pub(crate) type StoragePermissions = Arc<dyn Fn(&str) -> Permissions + Send + Sync>;
@@ -272,10 +273,12 @@ impl FileNode for StorageFileNode {
                 .truncate(&self.path, 0)
                 .map_err(|error| storage_error(error, &self.path))?;
         }
-        Ok(Box::new(StorageOpenFile {
-            path: self.path.clone(),
-            permissions: self.permissions.clone(),
+        let writable = can_write(&self.permissions, &self.path);
+        Ok(Box::new(StorageFileHandle {
             handle,
+            path: self.path.clone(),
+            readonly: !writable,
+            write_access: writable,
         }))
     }
 
@@ -345,42 +348,33 @@ impl AdoptHandle for StorageFileAdoption {
             .storage
             .open(&self.path, true)
             .map_err(|error| storage_error(error, &self.path))?;
-        let mut offset = 0_u64;
-        let mut buffer = vec![0_u8; 64 * 1024];
-        while offset < len {
-            let remaining = usize::try_from((len - offset).min(buffer.len() as u64))
-                .expect("bounded by the transfer buffer");
-            let read = reader.read(offset, &mut buffer[..remaining])?;
-            if read == 0 {
-                return Err(VfsError::Io(std::io::Error::new(
-                    std::io::ErrorKind::UnexpectedEof,
-                    "adopted source became shorter while reconciling",
-                )));
-            }
+        reader.copy_from_node(len, |offset, bytes| {
             let written = writer
-                .write_at(offset, &buffer[..read])
+                .write_at(offset, bytes)
                 .map_err(|error| storage_error(error, &self.path))?;
-            if written != read {
+            if written != bytes.len() {
                 return Err(VfsError::Io(std::io::Error::new(
                     std::io::ErrorKind::WriteZero,
                     "storage adoption write was incomplete",
                 )));
             }
-            offset += read as u64;
-        }
+            Ok(())
+        })?;
         writer
             .sync()
             .map_err(|error| storage_error(error, &self.path))
     }
 }
 
-struct StorageOpenFile {
-    path: String,
-    permissions: StoragePermissions,
-    handle: Arc<dyn StorageFile>,
+/// An open [`StorageFile`] whose errors are reported at `path`.
+pub(super) struct StorageFileHandle {
+    pub(super) handle: Arc<dyn StorageFile>,
+    pub(super) path: String,
+    pub(super) readonly: bool,
+    pub(super) write_access: bool,
 }
 
-impl OpenFile for StorageOpenFile {
+impl OpenFile for StorageFileHandle {
     fn metadata(&self) -> VfsResult<Metadata> {
         let metadata = self
             .handle
@@ -389,7 +383,7 @@ impl OpenFile for StorageOpenFile {
         Ok(Metadata {
             kind: FileKind::File,
             len: metadata.len,
-            readonly: !can_write(&self.permissions, &self.path),
+            readonly: self.readonly,
             sparse: false,
         })
     }
@@ -401,7 +395,7 @@ impl OpenFile for StorageOpenFile {
     }
 
     fn write(&self, offset: u64, buffer: &[u8]) -> VfsResult<usize> {
-        if !can_write(&self.permissions, &self.path) {
+        if !self.write_access {
             return Err(VfsError::PermissionDenied(VfsPathBuf::storage(&self.path)));
         }
         self.handle
@@ -410,7 +404,9 @@ impl OpenFile for StorageOpenFile {
     }
 
     fn truncate(&self, len: u64) -> VfsResult<()> {
-        require_write(&self.permissions, &self.path)?;
+        if !self.write_access {
+            return Err(VfsError::PermissionDenied(VfsPathBuf::storage(&self.path)));
+        }
         self.handle
             .set_len(len)
             .map_err(|error| storage_error(error, &self.path))
@@ -465,6 +461,23 @@ fn rebase(root: &str, path: &VfsPath) -> String {
         (true, _) => path.to_owned(),
         (_, true) => root.to_owned(),
         _ => format!("{root}/{path}"),
+    }
+}
+
+/// Finishes `entry` of a storage when its launch ends, unless the launch failed
+/// and `after_failed_launch` is unset.
+pub(super) struct StorageFinishFinalizer {
+    pub(super) storage: Arc<dyn MountableStorage>,
+    pub(super) entry: String,
+    pub(super) after_failed_launch: bool,
+}
+
+impl ResourceFinalizer for StorageFinishFinalizer {
+    fn finalize(&self, reason: FinalizationReason) -> VfsResult<()> {
+        if reason == FinalizationReason::LaunchFailed && !self.after_failed_launch {
+            return Ok(());
+        }
+        Ok(self.storage.finish(&self.entry)?)
     }
 }
 

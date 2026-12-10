@@ -1,138 +1,42 @@
+use super::{
+    FILE_APPEND_DATA, FILE_DIRECTORY_FILE, FILE_EXECUTE, FILE_NON_DIRECTORY_FILE, FILE_READ_DATA,
+    FILE_WRITE_DATA, VOLUME_SIZE, file_attributes, map_vfs_error, security::SecurityDescriptor,
+    system_time_filetime, to_file_info, vfs_path,
+};
 use dashmap::DashMap;
 use parking_lot::RwLock;
 use polymer_vfs::{
-    CreateOptions, FileKind, FilesystemEndpoint, FilesystemHost, FinalizationReason, Metadata,
-    MetadataChanges, MountedFilesystem, OpenFile, OpenOptions, PreparedFilesystem, RemoveKind,
-    VfsError, VfsPathBuf, VfsPathUnit, VfsResult,
+    CreateOptions, FileKind, Metadata, MetadataChanges, OpenFile, OpenOptions, PreparedFilesystem,
+    RemoveKind, VfsPathBuf, VfsPathUnit,
 };
 use std::{
     ffi::c_void,
     sync::{Arc, OnceLock, Weak},
-    time::{SystemTime, UNIX_EPOCH},
 };
-use windows::{
-    Win32::{
-        Foundation::{
-            HLOCAL, LocalFree, STATUS_ACCESS_DENIED, STATUS_DIRECTORY_NOT_EMPTY,
-            STATUS_END_OF_FILE, STATUS_FILE_CORRUPT_ERROR, STATUS_FILE_INVALID,
-            STATUS_FILE_IS_A_DIRECTORY, STATUS_INVALID_DEVICE_REQUEST, STATUS_NOT_A_DIRECTORY,
-            STATUS_NOT_SAME_DEVICE, STATUS_OBJECT_NAME_COLLISION, STATUS_OBJECT_NAME_INVALID,
-            STATUS_OBJECT_NAME_NOT_FOUND,
-        },
-        Security::{
-            Authorization::{
-                ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
-            },
-            GetSecurityDescriptorLength, PSECURITY_DESCRIPTOR,
-        },
-        Storage::FileSystem::{
-            FILE_ATTRIBUTE_ARCHIVE, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_READONLY,
-            FILE_ATTRIBUTE_SPARSE_FILE, INVALID_FILE_ATTRIBUTES,
-        },
+use windows::Win32::{
+    Foundation::{
+        STATUS_ACCESS_DENIED, STATUS_END_OF_FILE, STATUS_FILE_IS_A_DIRECTORY,
+        STATUS_INVALID_DEVICE_REQUEST, STATUS_NOT_A_DIRECTORY,
     },
-    core::PCWSTR,
+    Storage::FileSystem::{FILE_ATTRIBUTE_READONLY, INVALID_FILE_ATTRIBUTES},
 };
 use winfsp::{
-    FspError, U16CStr,
+    U16CStr,
     constants::FspCleanupFlags,
     filesystem::{
         DirBuffer, DirInfo, DirMarker, FileInfo, FileSecurity, FileSystemContext, OpenFileInfo,
         VolumeInfo, WideNameInfo,
     },
-    host::{FileSystemHost as NativeFileSystemHost, VolumeParams},
 };
 
-const FILE_DIRECTORY_FILE: u32 = 0x0000_0001;
-const FILE_NON_DIRECTORY_FILE: u32 = 0x0000_0040;
-const FILE_READ_DATA: u32 = 0x0000_0001;
-const FILE_WRITE_DATA: u32 = 0x0000_0002;
-const FILE_APPEND_DATA: u32 = 0x0000_0004;
-const FILE_EXECUTE: u32 = 0x0000_0020;
-const ALLOCATION_UNIT: u64 = 4096;
-const VOLUME_SIZE: u64 = 1 << 40;
-
-#[derive(Clone, Copy, Debug, Default)]
-pub struct WinFspFilesystemHost {
-    dispatcher_threads: u32,
-}
-
-impl WinFspFilesystemHost {
-    pub const fn with_dispatcher_threads(dispatcher_threads: u32) -> Self {
-        Self { dispatcher_threads }
-    }
-}
-
-impl FilesystemHost for WinFspFilesystemHost {
-    fn supported(&self) -> bool {
-        winfsp::winfsp_init().is_ok()
-    }
-
-    fn allocate_endpoint(&self) -> FilesystemEndpoint {
-        FilesystemEndpoint::random()
-    }
-
-    fn mount(
-        &self,
-        endpoint: FilesystemEndpoint,
-        filesystem: Arc<PreparedFilesystem>,
-    ) -> VfsResult<MountedFilesystem> {
-        winfsp::winfsp_init().map_err(|error| host_error("load runtime", error))?;
-        filesystem.materialize()?;
-
-        let mounted = (|| {
-            let context = PolymerFileSystem::new(filesystem.clone())
-                .map_err(|error| host_error("build security descriptor", error))?;
-            let root = endpoint.project(VfsPathBuf::root().as_path());
-            let prefix = root.strip_prefix('\\').ok_or_else(|| {
-                VfsError::Unsupported(format!("invalid WinFSP endpoint '{root}'"))
-            })?;
-            let mut parameters = VolumeParams::new();
-            parameters
-                .prefix(prefix)
-                .filesystem_name("Polymer")
-                .sector_size(ALLOCATION_UNIT as u16)
-                .sectors_per_allocation_unit(1)
-                .max_component_length(255)
-                .volume_creation_time(context.created_at)
-                .volume_serial_number(endpoint_serial(&root))
-                .file_info_timeout(u32::MAX)
-                .case_sensitive_search(false)
-                .case_preserved_names(true)
-                .unicode_on_disk(true)
-                .persistent_acls(false)
-                .read_only_volume(false)
-                .allow_open_in_kernel_mode(true)
-                .flush_and_purge_on_cleanup(true)
-                .post_disposition_only_when_necessary(true)
-                .supports_posix_unlink_rename(true);
-            let mut host: NativeFileSystemHost<PolymerFileSystem> =
-                NativeFileSystemHost::new(parameters, context)
-                    .map_err(|error| host_error("create filesystem", error))?;
-            host.start_with_threads(self.dispatcher_threads)
-                .map_err(|error| host_error("start dispatcher", error))?;
-            Ok::<_, VfsError>(host)
-        })();
-
-        match mounted {
-            Ok(host) => Ok(MountedFilesystem::new(endpoint, filesystem, host)),
-            Err(error) => {
-                let _ = filesystem.finalize(FinalizationReason::LaunchFailed);
-                Err(error)
-            }
-        }
-    }
-}
-
-struct PolymerFileSystem {
+pub(super) struct PolymerFileSystem {
     filesystem: Arc<PreparedFilesystem>,
     security: SecurityDescriptor,
-    created_at: u64,
+    pub(super) created_at: u64,
     paths: DashMap<Vec<Vec<VfsPathUnit>>, Weak<RwLock<VfsPathBuf>>>,
 }
 
-struct SecurityDescriptor(Vec<u8>);
-
-struct PolymerFileContext {
+pub(super) struct PolymerFileContext {
     path: Arc<RwLock<VfsPathBuf>>,
     kind: FileKind,
     metadata: RwLock<Metadata>,
@@ -148,7 +52,7 @@ struct ListedEntry {
 }
 
 impl PolymerFileSystem {
-    fn new(filesystem: Arc<PreparedFilesystem>) -> winfsp::Result<Self> {
+    pub(super) fn new(filesystem: Arc<PreparedFilesystem>) -> winfsp::Result<Self> {
         Ok(Self {
             filesystem,
             security: SecurityDescriptor::full_access()?,
@@ -229,6 +133,20 @@ impl PolymerFileSystem {
         })
     }
 
+    fn set_readonly(&self, context: &PolymerFileContext, readonly: bool) -> winfsp::Result<()> {
+        self.filesystem
+            .set_metadata(
+                &context.path.read(),
+                MetadataChanges {
+                    len: None,
+                    readonly: Some(readonly),
+                },
+            )
+            .map_err(map_vfs_error)?;
+        context.metadata.write().readonly = readonly;
+        Ok(())
+    }
+
     fn context_metadata(&self, context: &PolymerFileContext) -> winfsp::Result<Metadata> {
         match context.kind {
             FileKind::File => self.with_file(context, |file| file.metadata()),
@@ -307,47 +225,6 @@ impl PolymerFileSystem {
     }
 }
 
-impl SecurityDescriptor {
-    fn full_access() -> winfsp::Result<Self> {
-        let sddl: Vec<u16> = "O:BAG:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;WD)"
-            .encode_utf16()
-            .chain(std::iter::once(0))
-            .collect();
-        let mut descriptor = PSECURITY_DESCRIPTOR::default();
-        let mut size = 0;
-        unsafe {
-            ConvertStringSecurityDescriptorToSecurityDescriptorW(
-                PCWSTR(sddl.as_ptr()),
-                SDDL_REVISION_1,
-                &mut descriptor,
-                Some(&mut size),
-            )?;
-        }
-        let length = unsafe { GetSecurityDescriptorLength(descriptor) } as usize;
-        let bytes =
-            unsafe { std::slice::from_raw_parts(descriptor.0.cast::<u8>(), length) }.to_vec();
-        unsafe {
-            let _ = LocalFree(Some(HLOCAL(descriptor.0)));
-        }
-        Ok(Self(bytes))
-    }
-
-    fn copy_to(&self, output: Option<&mut [c_void]>) -> u64 {
-        if let Some(output) = output
-            && output.len() >= self.0.len()
-        {
-            unsafe {
-                std::ptr::copy_nonoverlapping(
-                    self.0.as_ptr(),
-                    output.as_mut_ptr().cast::<u8>(),
-                    self.0.len(),
-                );
-            }
-        }
-        self.0.len() as u64
-    }
-}
-
 impl FileSystemContext for PolymerFileSystem {
     type FileContext = PolymerFileContext;
 
@@ -422,16 +299,7 @@ impl FileSystemContext for PolymerFileSystem {
                 let _ = file.set_sparse();
             }
             if file_attributes & FILE_ATTRIBUTE_READONLY.0 != 0 {
-                self.filesystem
-                    .set_metadata(
-                        &path,
-                        MetadataChanges {
-                            len: None,
-                            readonly: Some(true),
-                        },
-                    )
-                    .map_err(map_vfs_error)?;
-                context.metadata.write().readonly = true;
+                self.set_readonly(&context, true)?;
             }
             *file_info.as_mut() = self.context_file_info(&context)?;
             file_info.set_normalized_name(file_name.as_slice(), Some(b'\\' as u16));
@@ -508,16 +376,7 @@ impl FileSystemContext for PolymerFileSystem {
             return Err(STATUS_ACCESS_DENIED.into());
         }
         self.with_file(context, |file| file.truncate(0))?;
-        self.filesystem
-            .set_metadata(
-                &context.path.read(),
-                MetadataChanges {
-                    len: None,
-                    readonly: Some(file_attributes & FILE_ATTRIBUTE_READONLY.0 != 0),
-                },
-            )
-            .map_err(map_vfs_error)?;
-        context.metadata.write().readonly = file_attributes & FILE_ATTRIBUTE_READONLY.0 != 0;
+        self.set_readonly(context, file_attributes & FILE_ATTRIBUTE_READONLY.0 != 0)?;
         *file_info = self.context_file_info(context)?;
         Ok(())
     }
@@ -578,16 +437,7 @@ impl FileSystemContext for PolymerFileSystem {
         file_info: &mut FileInfo,
     ) -> winfsp::Result<()> {
         if file_attributes != INVALID_FILE_ATTRIBUTES {
-            self.filesystem
-                .set_metadata(
-                    &context.path.read(),
-                    MetadataChanges {
-                        len: None,
-                        readonly: Some(file_attributes & FILE_ATTRIBUTE_READONLY.0 != 0),
-                    },
-                )
-                .map_err(map_vfs_error)?;
-            context.metadata.write().readonly = file_attributes & FILE_ATTRIBUTE_READONLY.0 != 0;
+            self.set_readonly(context, file_attributes & FILE_ATTRIBUTE_READONLY.0 != 0)?;
         }
         *file_info = self.context_file_info(context)?;
         Ok(())
@@ -680,96 +530,4 @@ impl FileSystemContext for PolymerFileSystem {
         volume_info.set_volume_label("Polymer");
         Ok(())
     }
-}
-
-fn vfs_path(file_name: &U16CStr) -> winfsp::Result<VfsPathBuf> {
-    let mut units = file_name.as_slice().to_vec();
-    if units.is_empty() {
-        units.push(b'/' as u16);
-    }
-    for unit in &mut units {
-        if *unit == b'\\' as u16 {
-            *unit = b'/' as u16;
-        }
-    }
-    VfsPathBuf::from_units(units).map_err(map_vfs_error)
-}
-
-fn to_file_info(metadata: &Metadata, path: &VfsPathBuf, timestamp: u64) -> FileInfo {
-    FileInfo {
-        file_attributes: file_attributes(metadata),
-        reparse_tag: 0,
-        allocation_size: metadata.len.div_ceil(ALLOCATION_UNIT) * ALLOCATION_UNIT,
-        file_size: metadata.len,
-        creation_time: timestamp,
-        last_access_time: timestamp,
-        last_write_time: timestamp,
-        change_time: timestamp,
-        index_number: path_index(path),
-        hard_links: 0,
-        ea_size: 0,
-    }
-}
-
-fn file_attributes(metadata: &Metadata) -> u32 {
-    let mut attributes = match metadata.kind {
-        FileKind::File => FILE_ATTRIBUTE_ARCHIVE.0,
-        FileKind::Directory => FILE_ATTRIBUTE_DIRECTORY.0,
-    };
-    if metadata.readonly {
-        attributes |= FILE_ATTRIBUTE_READONLY.0;
-    }
-    if metadata.sparse {
-        attributes |= FILE_ATTRIBUTE_SPARSE_FILE.0;
-    }
-    attributes
-}
-
-fn path_index(path: &VfsPathBuf) -> u64 {
-    path.as_slice()
-        .iter()
-        .fold(0xcbf2_9ce4_8422_2325, |hash, unit| {
-            (hash ^ u64::from(*unit)).wrapping_mul(0x1000_0000_01b3)
-        })
-}
-
-fn map_vfs_error(error: VfsError) -> FspError {
-    match error {
-        VfsError::InvalidPath { .. } | VfsError::InvalidPermissions(_) => {
-            STATUS_OBJECT_NAME_INVALID.into()
-        }
-        VfsError::PermissionDenied(_) | VfsError::AuthorityExceeded { .. } => {
-            STATUS_ACCESS_DENIED.into()
-        }
-        VfsError::NotFound(_) => STATUS_OBJECT_NAME_NOT_FOUND.into(),
-        VfsError::AlreadyExists(_)
-        | VfsError::BindingBelowFile(_)
-        | VfsError::DuplicateBinding(_)
-        | VfsError::NameCollision(_) => STATUS_OBJECT_NAME_COLLISION.into(),
-        VfsError::NotDirectory(_) => STATUS_NOT_A_DIRECTORY.into(),
-        VfsError::IsDirectory(_) => STATUS_FILE_IS_A_DIRECTORY.into(),
-        VfsError::DirectoryNotEmpty(_) => STATUS_DIRECTORY_NOT_EMPTY.into(),
-        VfsError::CrossDevice => STATUS_NOT_SAME_DEVICE.into(),
-        VfsError::StaleNode => STATUS_FILE_INVALID.into(),
-        VfsError::Asar(_) => STATUS_FILE_CORRUPT_ERROR.into(),
-        VfsError::Io(error) => error.into(),
-        VfsError::Unsupported(_) => STATUS_INVALID_DEVICE_REQUEST.into(),
-    }
-}
-
-fn host_error(operation: &str, error: impl std::fmt::Debug) -> VfsError {
-    VfsError::Unsupported(format!("WinFSP failed to {operation}: {error:?}"))
-}
-
-fn system_time_filetime() -> u64 {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
-    now.as_secs() * 10_000_000 + u64::from(now.subsec_nanos()) / 100 + 116_444_736_000_000_000
-}
-
-fn endpoint_serial(endpoint: &str) -> u32 {
-    endpoint.encode_utf16().fold(0x811c_9dc5, |hash, unit| {
-        (hash ^ u32::from(unit)).wrapping_mul(0x0100_0193)
-    })
 }

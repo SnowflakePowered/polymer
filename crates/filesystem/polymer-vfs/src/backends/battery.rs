@@ -4,11 +4,11 @@ use polymer_consolestorage::{BatterySaveRepo, BatterySaveView};
 use uuid::Uuid;
 
 use crate::{
-    DirectoryNode, ExclusiveResourceKey, FinalizationReason, MaterializationScope, Node,
-    ResourceFactory, ResourceFinalizer, VfsError, VfsPath, VfsResult, Volume,
+    DirectoryNode, ExclusiveResourceKey, MaterializationScope, Node, ResourceFactory, VfsError,
+    VfsPath, VfsResult, Volume,
 };
 
-use super::storage::{StorageFileNode, unrestricted};
+use super::storage::{StorageFileNode, StorageFinishFinalizer, unrestricted};
 
 /// Exposes one battery-backed save as a format-free storage mount.
 pub struct BatteryStorageFactory {
@@ -32,9 +32,12 @@ impl ResourceFactory<dyn Volume> for BatteryStorageFactory {
 
     fn materialize_in(&self, scope: &mut MaterializationScope) -> VfsResult<Arc<dyn Volume>> {
         let view = self.repository.mount()?;
-        let volume = Arc::new(BatteryStorageVolume { view });
-        scope.push(volume.clone());
-        Ok(volume)
+        scope.push(Arc::new(StorageFinishFinalizer {
+            storage: view.storage().clone(),
+            entry: view.entry().to_owned(),
+            after_failed_launch: false,
+        }));
+        Ok(Arc::new(BatteryStorageVolume { view }))
     }
 }
 
@@ -66,14 +69,5 @@ impl Volume for BatteryStorageVolume {
         Err(VfsError::Unsupported(
             "a battery storage root cannot be renamed".to_owned(),
         ))
-    }
-}
-
-impl ResourceFinalizer for BatteryStorageVolume {
-    fn finalize(&self, reason: FinalizationReason) -> VfsResult<()> {
-        if reason != FinalizationReason::LaunchFailed {
-            self.view.storage().finish(self.view.entry())?;
-        }
-        Ok(())
     }
 }
