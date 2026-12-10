@@ -1,3 +1,5 @@
+import { FieldTextInput } from "./text-input";
+
 export type Direction = "left" | "right" | "up" | "down";
 export type ActionName = "move" | "activate" | "back" | "details" | "option" | "confirm" | "pause" | "previous" | "next";
 export type InputAction = { type: ActionName; direction?: Direction; origin: "controller" | "keyboard"; sourceId: string | null; event: Event };
@@ -19,6 +21,7 @@ export type NavigationChange = "revision" | "origin" | "active";
 
 export const embeddedRuntime = "__polymerDom" in globalThis;
 const focusable = "button, a[href], input, textarea, select, [tabindex]";
+const typed = ":is(input:not([type]), input[type='text'], input[type='search'], input[type='email'], input[type='url'], input[type='password'], textarea):not([readonly], [role='combobox'])";
 const vector: Record<Direction, readonly [number, number]> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 
 /**
@@ -32,6 +35,7 @@ export class NavigationRouter extends EventTarget {
   revision = 0;
   modality: InputAction["origin"] = "keyboard";
   active: Element | null = null;
+  readonly fields = new FieldTextInput();
 
   private change(kind: NavigationChange) { this.dispatchEvent(new Event(kind)); }
 
@@ -114,6 +118,11 @@ export class NavigationRouter extends EventTarget {
     if (action.event.defaultPrevented) return false;
     if (action.origin !== this.modality) { this.modality = action.origin; this.change("origin"); }
     this.focusChanged();
+    if (action.origin === "controller" && action.type === "activate" && this.active?.matches(typed)) {
+      this.fields.open(this.active as HTMLInputElement | HTMLTextAreaElement);
+      action.event.preventDefault();
+      return true;
+    }
     for (const scope of this.path()) {
       const handled = scope.handle?.(action) || (scope.navigation && this.navigate(scope.root!, action));
       if (handled) { action.event.preventDefault(); return true; }

@@ -1,5 +1,8 @@
 import type { LaunchInstance, TextInputAnswer, TextInputRequest } from "./polymer";
 
+/** Anything that raises `textinput` events and takes their answers: a launch, or the focused text field. */
+export type TextInputSource = EventTarget & Pick<LaunchInstance, "answerTextInput" | "activateInput" | "deactivateInput">;
+
 export type KeyCommand = "shift" | "caps" | "tab" | "symbols" | "backspace" | "space" | "left" | "right" | "submit" | "cancel";
 export type KeyDefinition = Readonly<{ char: string; shifted?: string; hint?: string; span?: number }> | Readonly<{ command: KeyCommand; label?: string; span?: number }>;
 export type KeyRows = readonly (readonly KeyDefinition[])[];
@@ -21,15 +24,43 @@ const PHYSICAL: Readonly<Record<string, KeyCommand>> = { Enter: "submit", Escape
 const ACCEPT = ["accept", "yes", "apply"];
 const REJECT = ["reject", "no"];
 
+/** Raises `textinput` for a text field picked with a controller, and writes the answer back into the field. */
+export class FieldTextInput extends EventTarget implements TextInputSource {
+  #id = 0;
+  #fields = new Map<number, HTMLInputElement | HTMLTextAreaElement>();
+
+  open(field: HTMLInputElement | HTMLTextAreaElement) {
+    const id = ++this.#id, maxLength = Number(field.getAttribute("maxlength"));
+    this.#fields.set(id, field);
+    const request: TextInputRequest = {
+      id, kind: "keyboard", title: field.getAttribute("aria-label") || field.getAttribute("placeholder") || "", text: field.getAttribute("placeholder") || "",
+      initialText: field.value, maxLength: maxLength > 0 ? maxLength : null, error: null,
+      buttons: [{ label: "OK", role: "accept" }, { label: "Cancel", role: "reject" }],
+    };
+    this.dispatchEvent(new CustomEvent("textinput", { detail: request }));
+  }
+
+  answerTextInput(id: number, answer: TextInputAnswer) {
+    const field = this.#fields.get(id);
+    this.#fields.delete(id);
+    if (!field?.isConnected || answer.text == null || answer.text === field.value) return;
+    field.value = answer.text;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  activateInput() {}
+  deactivateInput() {}
+}
+
 /** Queues the `textinput` requests a launch raises and answers them in order. Fires `change`. */
 export class TextInputQueue extends EventTarget {
   #pending: readonly TextInputRequest[] = [];
-  #launch: LaunchInstance | null = null;
+  #launch: TextInputSource | null = null;
 
   get current(): TextInputRequest | null { return this.#pending[0] ?? null; }
 
   /** Follows `launch`'s requests, dropping any queued for a previous launch. Returns a function that stops following. */
-  watch(launch: LaunchInstance | null) {
+  watch(launch: TextInputSource | null) {
     this.#launch = launch;
     this.#pending = [];
     this.#changed();
