@@ -997,12 +997,12 @@ declare global {
       readonly shaders: ShadersApi;
       readonly credentials: CredentialsApi;
       readonly chrome: ChromeApi;
+      readonly sys: SystemApi;
       machine(id: string): MachineSpec | null;
     }>;
   }
 
   interface HTMLElementTagNameMap {
-      readonly sys: SystemApi;
     "tracked-surface": HTMLTrackedSurfaceElement;
     "tracked-surface-group": HTMLTrackedSurfaceGroupElement;
   }
