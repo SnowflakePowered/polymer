@@ -53,6 +53,29 @@ impl __PointerKey {
 unsafe impl Send for __PointerKey {}
 unsafe impl Sync for __PointerKey {}
 
+/// Exports the injector-facing install and uninstall entry points of a hook
+/// library, optionally starting file tracing before installation.
+#[macro_export]
+macro_rules! export_hook_entrypoints {
+    (
+        $(#[log_file = $log_file:expr])?
+        $install:ident => $install_body:expr;
+        $uninstall:ident => $uninstall_body:expr;
+    ) => {
+        #[unsafe(no_mangle)]
+        #[allow(clippy::missing_safety_doc)]
+        pub unsafe extern "system" fn $install() -> i32 {
+            $($crate::telemetry::init_file_tracing($crate::config::log_file($log_file));)?
+            $install_body
+        }
+
+        #[unsafe(no_mangle)]
+        pub extern "system" fn $uninstall() -> i32 {
+            $uninstall_body
+        }
+    };
+}
+
 /// Advances a terminal-backed hook chain and invokes its continuation.
 ///
 /// The context is passed to the continuation after the listed ABI arguments.

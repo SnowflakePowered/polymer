@@ -5,8 +5,13 @@ mod configuration;
 mod enumeration;
 mod handles;
 mod hooks;
-mod install;
 mod runtime;
-mod sys;
 
-pub use sys::{PolymerInstallBluetoothApiWin32Hook, PolymerUninstallBluetoothApiWin32Hook};
+use windows_sys::Win32::Foundation::E_FAIL;
+
+polymer_hook::export_hook_entrypoints! {
+    PolymerInstallBluetoothApiWin32Hook =>
+        crate::hooks::HookInstallation::install().map_or(E_FAIL, |_| 0);
+    PolymerUninstallBluetoothApiWin32Hook =>
+        crate::hooks::HookInstallation::uninstall().map_or(E_FAIL, |()| 0);
+}

@@ -3,6 +3,17 @@
 
 mod hooks;
 mod install;
-mod sys;
 
-pub use sys::{PolymerInstallOpenGlHook, PolymerUninstallOpenGlHook};
+use windows_sys::Win32::Foundation::E_FAIL;
+
+polymer_hook::export_hook_entrypoints! {
+    #[log_file = polymer_hook::config::OPENGL_LOG_FILE]
+    PolymerInstallOpenGlHook => {
+        if polymer_hook::config::require_swapchain().is_err() {
+            return windows_sys::Win32::Foundation::E_INVALIDARG;
+        }
+        crate::hooks::HookInstallation::install().map_or(E_FAIL, |_| 0)
+    };
+    PolymerUninstallOpenGlHook =>
+        crate::hooks::HookInstallation::uninstall().map_or(E_FAIL, |()| 0);
+}
