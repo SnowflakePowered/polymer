@@ -180,11 +180,12 @@ enum NumberArgument {
 impl NumberArgument {
     fn render(self, style: &str) -> EmitResult<String> {
         let arguments = [self];
-        let format = ParsedFormat::parse(style, &arguments, &NoNamedArguments).map_err(|offset| {
-            Error::emitter_message(format!(
-                "invalid number style `{style}` at byte offset {offset}"
-            ))
-        })?;
+        let format =
+            ParsedFormat::parse(style, &arguments, &NoNamedArguments).map_err(|offset| {
+                Error::emitter_message(format!(
+                    "invalid number style `{style}` at byte offset {offset}"
+                ))
+            })?;
         Ok(format.to_string())
     }
 

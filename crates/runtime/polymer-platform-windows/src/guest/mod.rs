@@ -9,12 +9,12 @@ mod target;
 use self::audio::AudioWorker;
 use self::target::TargetProcess;
 use crate::keyboard_code;
-use polymer_protocol::input::{HostInputEvent, KeyCode};
 use polymer_ipc::input::host::InputIpcListener;
 use polymer_platform::{
     AudioState, Guest, GuestInput, GuestWindowId, HotkeyChord, NormalizedVolume,
     ProcessArchitecture, ProcessExitReceiver, ProcessId,
 };
+use polymer_protocol::input::{HostInputEvent, KeyCode};
 use std::{
     io,
     sync::atomic::{AtomicU32, Ordering},

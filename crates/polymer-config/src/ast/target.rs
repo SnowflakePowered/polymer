@@ -1,10 +1,6 @@
 use std::collections::HashMap;
 
-use petgraph::{
-    Direction::Outgoing,
-    algo::toposort,
-    graphmap::DiGraphMap,
-};
+use petgraph::{Direction::Outgoing, algo::toposort, graphmap::DiGraphMap};
 
 use crate::{
     arena::Handle,

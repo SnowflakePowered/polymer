@@ -5,16 +5,16 @@ use indexmap::IndexMap;
 use crate::{
     Handle,
     ast::{
-        BindingField, BindingShape, BindingValue, BoolStyleDefinition, ConfigurationDefinition, ConfigurationInstance, EmitDefinition,
-        InputDefinition, LayoutDefinition, OptionDefinition, OwnedTargetPath, SettingPath,
-        TargetDefinition, TargetGraph, TargetOutputDefinition, Value,
+        BindingField, BindingShape, BindingValue, BoolStyleDefinition, ConfigurationDefinition,
+        ConfigurationInstance, EmitDefinition, InputDefinition, LayoutDefinition, OptionDefinition,
+        OwnedTargetPath, SettingPath, TargetDefinition, TargetGraph, TargetOutputDefinition, Value,
     },
     error::{Error, Result},
 };
 
 use super::{
-    BmlEmitter, DocumentRef, EmittedAttribute, EmittedValue, Emitter, IniEmitter, RenderOptions, SqliteEmitter, TomlEmitter, YamlEmitter,
-    ScalarValue, SectionRef, XmlEmitter,
+    BmlEmitter, DocumentRef, EmittedAttribute, EmittedValue, Emitter, IniEmitter, RenderOptions,
+    ScalarValue, SectionRef, SqliteEmitter, TomlEmitter, XmlEmitter, YamlEmitter,
 };
 use crate::input::{
     gamepad::SdlGamepadIdentity,
@@ -415,7 +415,12 @@ impl<'a> Serializer<'a> {
             )?;
         }
         for action in actions.map.values() {
-            self.add_binding(&actions.target, &action.name, BindingValue::Text(action.expression.clone()), None)?;
+            self.add_binding(
+                &actions.target,
+                &action.name,
+                BindingValue::Text(action.expression.clone()),
+                None,
+            )?;
         }
         Ok(())
     }
@@ -431,7 +436,12 @@ impl<'a> Serializer<'a> {
     ) -> Result<()> {
         for (logical_key, emulator_key) in &layout.mapping {
             if let Some(mapping) = input.mouse.get(logical_key).filter(|_| mouse) {
-                self.add_binding(target, emulator_key, mapping.map_text(|text| expand_template(text, device))?, input.binding.as_ref())?;
+                self.add_binding(
+                    target,
+                    emulator_key,
+                    mapping.map_text(|text| expand_template(text, device))?,
+                    input.binding.as_ref(),
+                )?;
                 continue;
             }
             let projected = match Projection::shared().target(layout_name, *logical_key) {
@@ -454,7 +464,12 @@ impl<'a> Serializer<'a> {
                 .mapping
                 .get(&projected)
                 .ok_or(Error::MissingInputMapping(projected))?;
-            self.add_binding(target, emulator_key, mapping.map_text(|text| expand_template(text, device))?, input.binding.as_ref())?;
+            self.add_binding(
+                target,
+                emulator_key,
+                mapping.map_text(|text| expand_template(text, device))?,
+                input.binding.as_ref(),
+            )?;
         }
         Ok(())
     }
@@ -611,13 +626,21 @@ impl<'a> Serializer<'a> {
         }
         if instance.is_none() {
             for binding in &self.bindings[handle.index()] {
-                Self::write_binding(binding, self.definition.targets[handle].path.as_str(), emitter)?;
+                Self::write_binding(
+                    binding,
+                    self.definition.targets[handle].path.as_str(),
+                    emitter,
+                )?;
             }
         }
         Ok(())
     }
 
-    fn write_binding(binding: &BindingPlan<'_>, path: &str, emitter: &mut dyn Emitter) -> Result<()> {
+    fn write_binding(
+        binding: &BindingPlan<'_>,
+        path: &str,
+        emitter: &mut dyn Emitter,
+    ) -> Result<()> {
         let Some(shape) = binding.shape else {
             return emitter.write_value(EmittedValue {
                 key: &binding.key,

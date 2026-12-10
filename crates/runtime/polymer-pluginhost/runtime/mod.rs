@@ -6,11 +6,11 @@ pub use platform::UpdateTarget;
 pub use polymer_pluginmanifest::ServiceEventName;
 pub use service_session::{ServiceEvent, ServicePluginInstance};
 pub(crate) mod controller_session;
-mod retained;
-mod service_session;
 mod credentials;
 mod invocation;
 pub(crate) mod js;
+mod retained;
+mod service_session;
 mod worker;
 
 pub(crate) use invocation::InvocationControl;
@@ -600,7 +600,8 @@ impl PluginRuntimeHandle {
             .configuration_definition()
             .expand_layout(value)
             .map_err(PluginInvocationError::worker)?;
-        self.settle_credentials(plugin.as_ref(), &mut layout).await?;
+        self.settle_credentials(plugin.as_ref(), &mut layout)
+            .await?;
         Ok(Some(layout))
     }
 

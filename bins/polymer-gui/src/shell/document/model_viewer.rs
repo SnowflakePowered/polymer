@@ -2,9 +2,9 @@ use super::image::ImageLoader;
 use anyrender::PaintScene as _;
 use blitz_dom::IntrinsicSizes;
 use blitz_dom::node::{ComputedStyles, Widget};
+use dashmap::DashMap;
 use peniko::{ImageData, ImageQuality};
 use polymer_banner::model::{ModelCamera, ModelImage, ModelScene, ModelView};
-use dashmap::DashMap;
 use polymer_banner::{Banner, BannerImages};
 use std::sync::{Arc, OnceLock, Weak};
 
@@ -28,7 +28,8 @@ impl ModelLoader {
             return scene;
         }
         let scene = Arc::new(OnceLock::new());
-        self.scenes.insert(source.to_owned(), Arc::downgrade(&scene));
+        self.scenes
+            .insert(source.to_owned(), Arc::downgrade(&scene));
         let pending = Arc::downgrade(&scene);
         self.images.request(source, move |bytes| {
             if let Some(scene) = pending.upgrade()
@@ -149,7 +150,10 @@ impl Widget for ModelViewerWidget {
             "camera-orbit" => {
                 let defaults = ModelCamera::default();
                 let mut tokens = new_value.unwrap_or_default().split_whitespace();
-                self.camera.theta = tokens.next().and_then(Self::angle).unwrap_or(defaults.theta);
+                self.camera.theta = tokens
+                    .next()
+                    .and_then(Self::angle)
+                    .unwrap_or(defaults.theta);
                 self.camera.phi = tokens.next().and_then(Self::angle).unwrap_or(defaults.phi);
                 self.camera.distance = tokens
                     .next()

@@ -60,11 +60,23 @@ impl ControllerDevice {
         [
             (polymer_protocol::input::Capabilities::RUMBLE, "rumble"),
             (polymer_protocol::input::Capabilities::HD_RUMBLE, "hdRumble"),
-            (polymer_protocol::input::Capabilities::PLAYER_LED, "playerLed"),
+            (
+                polymer_protocol::input::Capabilities::PLAYER_LED,
+                "playerLed",
+            ),
             (polymer_protocol::input::Capabilities::HOME_LED, "homeLed"),
-            (polymer_protocol::input::Capabilities::ACCELEROMETER, "accelerometer"),
-            (polymer_protocol::input::Capabilities::GYROSCOPE, "gyroscope"),
-            (polymer_protocol::input::Capabilities::ORIENTATION, "orientation"),
+            (
+                polymer_protocol::input::Capabilities::ACCELEROMETER,
+                "accelerometer",
+            ),
+            (
+                polymer_protocol::input::Capabilities::GYROSCOPE,
+                "gyroscope",
+            ),
+            (
+                polymer_protocol::input::Capabilities::ORIENTATION,
+                "orientation",
+            ),
             (polymer_protocol::input::Capabilities::TOUCHPAD, "touchpad"),
             (polymer_protocol::input::Capabilities::BATTERY, "battery"),
             (polymer_protocol::input::Capabilities::RAW_HID, "rawHid"),

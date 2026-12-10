@@ -26,11 +26,7 @@ impl ModelImage {
     pub fn decode(bytes: &[u8], limit: u32) -> Option<Self> {
         let mut image = image::load_from_memory(bytes).ok()?;
         if image.width().max(image.height()) > limit {
-            image = image.resize(
-                limit,
-                limit,
-                image::imageops::FilterType::Triangle,
-            );
+            image = image.resize(limit, limit, image::imageops::FilterType::Triangle);
         }
         let mut level = image.into_rgba8();
         let (width, height) = level.dimensions();
@@ -116,9 +112,8 @@ impl ModelScene {
         let images = gltf
             .images()
             .map(|image| match image.source() {
-                gltf::image::Source::View { view, .. } => {
-                    view_bytes(view).and_then(|bytes| ModelImage::decode(bytes, ModelImage::MAX_DIMENSION))
-                }
+                gltf::image::Source::View { view, .. } => view_bytes(view)
+                    .and_then(|bytes| ModelImage::decode(bytes, ModelImage::MAX_DIMENSION)),
                 gltf::image::Source::Uri { .. } => None,
             })
             .collect();
@@ -187,8 +182,11 @@ impl ModelScene {
                                 0.0,
                             )),
                             tangent: {
-                                let [x, y, z] =
-                                    Self::normalize(Self::transform(&world, [t[0], t[1], t[2]], 0.0));
+                                let [x, y, z] = Self::normalize(Self::transform(
+                                    &world,
+                                    [t[0], t[1], t[2]],
+                                    0.0,
+                                ));
                                 [x, y, z, t[3]]
                             },
                             uv: uvs.as_mut().and_then(Iterator::next).unwrap_or_default(),
@@ -239,13 +237,20 @@ impl ModelScene {
 
     fn transform(matrix: &Matrix, value: [f32; 3], w: f32) -> [f32; 3] {
         std::array::from_fn(|row| {
-            matrix[0][row] * value[0] + matrix[1][row] * value[1] + matrix[2][row] * value[2]
+            matrix[0][row] * value[0]
+                + matrix[1][row] * value[1]
+                + matrix[2][row] * value[2]
                 + matrix[3][row] * w
         })
     }
 
     fn normalize(value: [f32; 3]) -> [f32; 3] {
-        let length = value.iter().map(|v| v * v).sum::<f32>().sqrt().max(f32::EPSILON);
+        let length = value
+            .iter()
+            .map(|v| v * v)
+            .sum::<f32>()
+            .sqrt()
+            .max(f32::EPSILON);
         value.map(|component| component / length)
     }
 }

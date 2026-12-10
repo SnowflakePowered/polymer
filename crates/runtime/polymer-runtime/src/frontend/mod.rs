@@ -796,15 +796,23 @@ impl PolymerHost for FrontendServices {
             return;
         };
         let (Some(launch), Some(name)) = (
-            event["instanceId"].as_u64().and_then(|id| u32::try_from(id).ok()),
-            event["eventName"].as_str().and_then(ServiceEventName::from_launch),
+            event["instanceId"]
+                .as_u64()
+                .and_then(|id| u32::try_from(id).ok()),
+            event["eventName"]
+                .as_str()
+                .and_then(ServiceEventName::from_launch),
         ) else {
             return;
         };
         let launchable = if name.as_str() == "launch.closed" {
-            self.launches.remove(&launch).and_then(|(_, launchable)| launchable)
+            self.launches
+                .remove(&launch)
+                .and_then(|(_, launchable)| launchable)
         } else {
-            self.launches.get(&launch).and_then(|launchable| launchable.clone())
+            self.launches
+                .get(&launch)
+                .and_then(|launchable| launchable.clone())
         };
         let at = event["at"].as_u64().unwrap_or_else(|| {
             std::time::SystemTime::now()
@@ -1275,10 +1283,8 @@ impl PolymerHost for FrontendServices {
         token: InstanceToken,
         options: Value,
     ) -> ApiFuture<Result<(), String>> {
-        self.launches.insert(
-            token.0,
-            options["launchable"].as_str().map(str::to_owned),
-        );
+        self.launches
+            .insert(token.0, options["launchable"].as_str().map(str::to_owned));
         let relay = options
             .get("achievements")
             .and_then(Value::as_str)

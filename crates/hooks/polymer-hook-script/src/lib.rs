@@ -26,10 +26,16 @@ impl Scripts {
             .collect::<Vec<_>>();
         scripts.sort();
         for script in scripts {
-            let name = script.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let name = script
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
             let started = std::fs::read_to_string(&script)
                 .map_err(|error| error.to_string())
-                .and_then(|source| engine::Engine::start(name.clone(), source).map_err(|error| error.to_string()));
+                .and_then(|source| {
+                    engine::Engine::start(name.clone(), source).map_err(|error| error.to_string())
+                });
             match started {
                 Ok(()) => tracing::debug!("started hook script {name}"),
                 Err(error) => tracing::warn!("failed to start hook script {name}: {error}"),

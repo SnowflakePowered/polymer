@@ -173,74 +173,75 @@ impl ModelTarget {
                 .unwrap_or(fallback)
                 .clone()
         };
-        self.materials = parsed
-            .materials
-            .iter()
-            .chain(std::iter::once(&default))
-            .map(|material| {
-                let labelled = label_view.as_ref().filter(|_| {
-                    !label.material.is_empty()
-                        && material
-                            .name
-                            .trim_end_matches(|c: char| c.is_ascii_digit())
-                            .eq_ignore_ascii_case(&label.material)
-                });
-                let views = [
-                    labelled.cloned().unwrap_or_else(|| {
-                        texture(material.base_color_texture, true, &renderer.white)
-                    }),
-                    texture(material.metallic_roughness_texture, false, &renderer.white),
-                    texture(material.normal_texture, false, &renderer.flat),
-                    texture(material.occlusion_texture, false, &renderer.white),
-                ];
-                let uniforms = MaterialUniforms {
-                    base_color: if labelled.is_some() {
-                        [1.0; 4]
-                    } else {
-                        material.base_color
-                    },
-                    factors: [
-                        material.metallic,
-                        material.roughness,
-                        material.normal_scale,
-                        if material.occlusion_texture.is_some() {
-                            material.occlusion_strength
+        self.materials =
+            parsed
+                .materials
+                .iter()
+                .chain(std::iter::once(&default))
+                .map(|material| {
+                    let labelled = label_view.as_ref().filter(|_| {
+                        !label.material.is_empty()
+                            && material
+                                .name
+                                .trim_end_matches(|c: char| c.is_ascii_digit())
+                                .eq_ignore_ascii_case(&label.material)
+                    });
+                    let views = [
+                        labelled.cloned().unwrap_or_else(|| {
+                            texture(material.base_color_texture, true, &renderer.white)
+                        }),
+                        texture(material.metallic_roughness_texture, false, &renderer.white),
+                        texture(material.normal_texture, false, &renderer.flat),
+                        texture(material.occlusion_texture, false, &renderer.white),
+                    ];
+                    let uniforms = MaterialUniforms {
+                        base_color: if labelled.is_some() {
+                            [1.0; 4]
                         } else {
-                            0.0
+                            material.base_color
                         },
-                    ],
-                    finish: {
-                        let (mode, cutoff) = match material.alpha {
-                            ModelAlpha::Opaque => (0.0, 0.0),
-                            ModelAlpha::Mask(cutoff) => (1.0, cutoff),
-                            ModelAlpha::Blend => (2.0, 0.0),
-                        };
-                        let scan = f32::from(u8::from(labelled.is_some() && label.disc));
-                        [Self::finish(&material.name), mode, cutoff, scan]
-                    },
-                };
-                let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some("polymer model material"),
-                    contents: bytemuck::bytes_of(&uniforms),
-                    usage: wgpu::BufferUsages::UNIFORM,
-                });
-                let mut entries = vec![wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: buffer.as_entire_binding(),
-                }];
-                entries.extend(views.iter().zip(1..).map(|(view, binding)| {
-                    wgpu::BindGroupEntry {
-                        binding,
-                        resource: wgpu::BindingResource::TextureView(view),
-                    }
-                }));
-                device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("polymer model material"),
-                    layout: &renderer.material_layout,
-                    entries: &entries,
+                        factors: [
+                            material.metallic,
+                            material.roughness,
+                            material.normal_scale,
+                            if material.occlusion_texture.is_some() {
+                                material.occlusion_strength
+                            } else {
+                                0.0
+                            },
+                        ],
+                        finish: {
+                            let (mode, cutoff) = match material.alpha {
+                                ModelAlpha::Opaque => (0.0, 0.0),
+                                ModelAlpha::Mask(cutoff) => (1.0, cutoff),
+                                ModelAlpha::Blend => (2.0, 0.0),
+                            };
+                            let scan = f32::from(u8::from(labelled.is_some() && label.disc));
+                            [Self::finish(&material.name), mode, cutoff, scan]
+                        },
+                    };
+                    let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some("polymer model material"),
+                        contents: bytemuck::bytes_of(&uniforms),
+                        usage: wgpu::BufferUsages::UNIFORM,
+                    });
+                    let mut entries = vec![wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: buffer.as_entire_binding(),
+                    }];
+                    entries.extend(views.iter().zip(1..).map(|(view, binding)| {
+                        wgpu::BindGroupEntry {
+                            binding,
+                            resource: wgpu::BindingResource::TextureView(view),
+                        }
+                    }));
+                    device.create_bind_group(&wgpu::BindGroupDescriptor {
+                        label: Some("polymer model material"),
+                        layout: &renderer.material_layout,
+                        entries: &entries,
+                    })
                 })
-            })
-            .collect();
+                .collect();
     }
 
     /// Socket's compact disc finishes: 1 for a grating over the whole surface,
@@ -260,10 +261,32 @@ impl ModelTarget {
         let (rs, rc) = roll.sin_cos();
         let (ps, pc) = pitch.sin_cos();
         let (ys, yc) = yaw.sin_cos();
-        let roll = [[rc, rs, 0.0, 0.0], [-rs, rc, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
-        let pitch = [[1.0, 0.0, 0.0, 0.0], [0.0, pc, ps, 0.0], [0.0, -ps, pc, 0.0], [0.0, 0.0, 0.0, 1.0]];
-        let yaw = [[yc, 0.0, -ys, 0.0], [0.0, 1.0, 0.0, 0.0], [ys, 0.0, yc, 0.0], [0.0, 0.0, 0.0, 1.0]];
-        let translate = |[x, y, z]: [f32; 3]| [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [x, y, z, 1.0]];
+        let roll = [
+            [rc, rs, 0.0, 0.0],
+            [-rs, rc, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ];
+        let pitch = [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, pc, ps, 0.0],
+            [0.0, -ps, pc, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ];
+        let yaw = [
+            [yc, 0.0, -ys, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [ys, 0.0, yc, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ];
+        let translate = |[x, y, z]: [f32; 3]| {
+            [
+                [1.0, 0.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0, 0.0],
+                [0.0, 0.0, 1.0, 0.0],
+                [x, y, z, 1.0],
+            ]
+        };
         let [x, y, z] = scene.center;
         let rotation = Camera::multiply(&yaw, &Camera::multiply(&pitch, &roll));
         Camera::multiply(
@@ -292,11 +315,8 @@ impl ModelTarget {
             &Camera::perspective(fov, self.aspect, near, distance + scene.radius * 2.0),
             &Camera::look_at(eye, center),
         );
-        let backward = Camera::normalize([
-            eye[0] - center[0],
-            eye[1] - center[1],
-            eye[2] - center[2],
-        ]);
+        let backward =
+            Camera::normalize([eye[0] - center[0], eye[1] - center[1], eye[2] - center[2]]);
         let side = Camera::normalize(Camera::cross([0.0, 1.0, 0.0], backward));
         let up = Camera::cross(backward, side);
         let relative = |s: f32, u: f32, b: f32| {
@@ -343,7 +363,9 @@ impl ModelTarget {
                     .sum::<f32>()
                     + globals.model[3][row]
             });
-            (0..3).map(|axis| (world[axis] - globals.eye[axis]).powi(2)).sum::<f32>()
+            (0..3)
+                .map(|axis| (world[axis] - globals.eye[axis]).powi(2))
+                .sum::<f32>()
         };
         let mut blended = self
             .scene
