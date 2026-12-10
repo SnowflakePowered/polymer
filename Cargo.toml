@@ -154,7 +154,6 @@ polymer-vfs-winfsp = { path = "crates/filesystem/polymer-vfs-winfsp" }
 polymer-vfs-fskit = { path = "crates/filesystem/polymer-vfs-fskit" }
 
 polymer-hook = { path = "crates/hooks/polymer-hook" }
-polymer-hook-prompt = { path = "crates/hooks/polymer-hook-prompt" }
 
 thiserror = "2"
 arrayref = "=0.3.4"

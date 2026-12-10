@@ -39,7 +39,7 @@ impl Relay {
             let name = format!("{session}-input");
             let shared = inbox.clone();
             let _ = thread::Builder::new()
-                .name("polymer-hook-prompt".to_owned())
+                .name("polymer-hook-relay".to_owned())
                 .spawn(move || Self::serve(&name, &incoming, &shared));
         }
         Self {
