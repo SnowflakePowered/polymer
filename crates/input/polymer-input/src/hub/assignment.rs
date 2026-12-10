@@ -269,6 +269,9 @@ impl HubInner {
     }
 
     pub(crate) fn update_composites(&self, member: &DeviceId) {
+        if self.composites.is_empty() {
+            return;
+        }
         let composites = self
             .composites
             .iter()

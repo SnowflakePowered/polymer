@@ -1,5 +1,9 @@
-use crate::{Error, Result};
+use crate::{
+    Error, Result,
+    devices::nintendo::switch::{SpiRead, SubcommandPacket},
+};
 use std::time::{Duration, Instant};
+use zerocopy::IntoBytes;
 
 pub(crate) trait InterruptReports: Send {
     fn write(&mut self, report: &[u8]) -> Result<()>;
@@ -61,12 +65,8 @@ impl<D: InterruptReports> Commands<D> {
         }
         self.failed = true;
         let mut report = [0; 64];
-        report[0] = 1;
-        report[1] = self.counter;
+        report[..49].copy_from_slice(SubcommandPacket::new(self.counter, command, data).as_bytes());
         self.counter = (self.counter + 1) & 15;
-        report[2..10].copy_from_slice(&[0, 1, 0x40, 0x40, 0, 1, 0x40, 0x40]);
-        report[10] = command;
-        report[11..11 + data.len()].copy_from_slice(data);
         self.device.write(&report)?;
         let response = self.reply(0x21, command, stage)?;
         self.failed = false;
@@ -111,18 +111,15 @@ impl<D: InterruptReports> Commands<D> {
         if length == 0 || length > 29 {
             return Err(Error::InvalidPacket("invalid Switch SPI read length"));
         }
-        let mut request = [0; 5];
-        request[..4].copy_from_slice(&address.to_le_bytes());
-        request[4] = length;
-        let response = self.subcommand(0x10, &request)?;
-        if response.get(..5) != Some(request.as_slice()) || response.len() < 5 + usize::from(length)
-        {
+        let request = SpiRead::new(address, length);
+        let response = self.subcommand(0x10, request.as_bytes())?;
+        let Some(payload) = request.payload(&response) else {
             self.failed = true;
             return Err(Error::InvalidPacket(
                 "Switch SPI read response did not match",
             ));
-        }
-        Ok(response[5..5 + usize::from(length)].to_vec())
+        };
+        Ok(payload.to_vec())
     }
 }
 

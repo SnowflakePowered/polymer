@@ -1,3 +1,8 @@
+use std::sync::{
+    Arc,
+    atomic::{AtomicU8, Ordering},
+};
+
 use async_trait::async_trait;
 use bytes::Bytes;
 use tokio::sync::broadcast;
@@ -32,6 +37,23 @@ pub enum ConnectionState {
     Disconnected,
     Connecting,
     Connected,
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct AtomicConnectionState(Arc<AtomicU8>);
+
+impl AtomicConnectionState {
+    pub(crate) fn store(&self, state: ConnectionState) {
+        self.0.store(state as u8, Ordering::Release);
+    }
+
+    pub(crate) fn load(&self) -> ConnectionState {
+        match self.0.load(Ordering::Acquire) {
+            1 => ConnectionState::Connecting,
+            2 => ConnectionState::Connected,
+            _ => ConnectionState::Disconnected,
+        }
+    }
 }
 
 #[async_trait]

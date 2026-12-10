@@ -1,4 +1,4 @@
-use super::{GRAVITY_METERS_PER_SECOND_SQUARED, NativeMotionHeader};
+use super::{GRAVITY_METERS_PER_SECOND_SQUARED, NativeMotionHeader, PackedMotionBody};
 use zerocopy::{
     FromBytes, Immutable, KnownLayout, Unaligned,
     byteorder::little_endian::{I16, I32},
@@ -67,17 +67,7 @@ impl<'a> PrecisionMotion<'a> {
             (folded[1] + second_selector.mul_add(2.0, -1.0)) / 2.0,
             folded[2],
         ];
-        let mut orientation = [0.0_f32; 4];
-        orientation[face] = 1.0;
-        for (coordinate, value) in coordinates.into_iter().enumerate() {
-            orientation[(face + coordinate + 1) & 3] = value;
-        }
-        let norm = orientation
-            .iter()
-            .map(|value| value * value)
-            .sum::<f32>()
-            .sqrt();
-        orientation.map(|value| value / norm)
+        PackedMotionBody::quaternion_from_face(face, coordinates)
     }
 
     pub fn filtered_accelerometer(&self) -> [f32; 3] {

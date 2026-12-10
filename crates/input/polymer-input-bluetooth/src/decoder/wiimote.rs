@@ -131,6 +131,52 @@ impl Telemetry {
     pub fn home_pressed(self) -> bool {
         self.buttons & 0x8000 != 0
     }
+
+    pub fn parse(report: &[u8]) -> Option<Self> {
+        let (core, _) = CoreReport::ref_from_prefix(report).ok()?;
+        let report_id = core.report_id;
+        if !(0x30..=0x3f).contains(&report_id) || report_id == 0x3d {
+            return None;
+        }
+        let raw_buttons = u16::from_le_bytes(core.buttons);
+        let buttons = raw_buttons & BUTTON_MASK;
+        let accelerometer = matches!(report_id, 0x31 | 0x33 | 0x35 | 0x37)
+            .then(|| {
+                AccelerometerReport::ref_from_prefix(report)
+                    .ok()
+                    .map(|(report, _)| Accelerometer::decode(report.accelerometer, raw_buttons))
+            })
+            .flatten();
+        let ir_points = match report_id {
+            0x33 => report
+                .get(6..18)
+                .and_then(|data| <&[u8; 12]>::try_from(data).ok())
+                .map(IrPoint::decode_extended),
+            0x36 => report
+                .get(3..13)
+                .and_then(|data| <&[u8; 10]>::try_from(data).ok())
+                .map(IrPoint::decode_basic),
+            0x37 => report
+                .get(6..16)
+                .and_then(|data| <&[u8; 10]>::try_from(data).ok())
+                .map(IrPoint::decode_basic),
+            _ => None,
+        };
+        let gyroscope = match report_id {
+            0x35 => report.get(6..12),
+            0x37 => report.get(16..22),
+            _ => None,
+        }
+        .and_then(|data| <&[u8; 6]>::try_from(data).ok())
+        .and_then(Gyroscope::decode_motion_plus);
+        Some(Self {
+            report_id,
+            buttons,
+            accelerometer,
+            gyroscope,
+            ir_points,
+        })
+    }
 }
 
 #[derive(Default)]
@@ -138,58 +184,8 @@ pub struct WiimoteTelemetryDecoder;
 
 impl WiimoteTelemetryDecoder {
     pub fn process(&mut self, report: &[u8]) -> Option<Telemetry> {
-        parse_report(report)
+        Telemetry::parse(report)
     }
-}
-
-pub fn parse_report(report: &[u8]) -> Option<Telemetry> {
-    let (core, _) = CoreReport::ref_from_prefix(report).ok()?;
-    let report_id = core.report_id;
-    if !(0x30..=0x3f).contains(&report_id) || report_id == 0x3d {
-        return None;
-    }
-    let raw_buttons = u16::from_le_bytes(core.buttons);
-    let buttons = raw_buttons & BUTTON_MASK;
-    let accelerometer = matches!(report_id, 0x31 | 0x33 | 0x35 | 0x37)
-        .then(|| {
-            AccelerometerReport::ref_from_prefix(report)
-                .ok()
-                .map(|(report, _)| decode_accelerometer(report.accelerometer, raw_buttons))
-        })
-        .flatten();
-    let ir_points = match report_id {
-        0x33 => report
-            .get(6..18)
-            .and_then(|data| <&[u8; 12]>::try_from(data).ok())
-            .map(decode_extended_ir),
-        0x36 => report
-            .get(3..13)
-            .and_then(|data| <&[u8; 10]>::try_from(data).ok())
-            .map(decode_basic_ir),
-        0x37 => report
-            .get(6..16)
-            .and_then(|data| <&[u8; 10]>::try_from(data).ok())
-            .map(decode_basic_ir),
-        _ => None,
-    };
-    let gyroscope = match report_id {
-        0x35 => report
-            .get(6..12)
-            .and_then(|data| <&[u8; 6]>::try_from(data).ok())
-            .and_then(decode_motion_plus),
-        0x37 => report
-            .get(16..22)
-            .and_then(|data| <&[u8; 6]>::try_from(data).ok())
-            .and_then(decode_motion_plus),
-        _ => None,
-    };
-    Some(Telemetry {
-        report_id,
-        buttons,
-        accelerometer,
-        gyroscope,
-        ir_points,
-    })
 }
 
 #[derive(Default)]
@@ -202,16 +198,37 @@ pub struct WiimoteDecoder {
 }
 
 impl WiimoteDecoder {
-    pub fn decode(&mut self, report: &[u8], received_at: Instant) -> Option<DecodedInput> {
-        let mut telemetry = parse_report(report)?;
+    pub fn recalibrate(&mut self, accelerometer: Accelerometer, gyroscope: Gyroscope) {
+        self.air_mouse.recalibrate(accelerometer, gyroscope);
+    }
+
+    fn track_home(&mut self, home_pressed: bool, received_at: Instant) {
+        if home_pressed && !self.home_was_pressed {
+            if self
+                .last_home_press
+                .is_some_and(|at| received_at.saturating_duration_since(at) <= DOUBLE_HOME_WINDOW)
+            {
+                self.last_home_press = None;
+                self.air_mouse.center();
+            } else {
+                self.last_home_press = Some(received_at);
+            }
+        }
+        self.home_was_pressed = home_pressed;
+    }
+}
+
+impl BluetoothControllerDevice for WiimoteDecoder {
+    fn decode(&mut self, report: &[u8], received_at: Instant) -> Option<DecodedInput> {
+        let mut telemetry = Telemetry::parse(report)?;
         if matches!(telemetry.report_id, 0x3e | 0x3f)
             && let Some(data) = report
                 .get(4..22)
                 .and_then(|data| <&[u8; 18]>::try_from(data).ok())
         {
             self.interleaved_ir[usize::from(telemetry.report_id - 0x3e)] =
-                Some(decode_full_ir_half(data));
-            let hidden = [ir_point(1023, 1023); 2];
+                Some(IrPoint::decode_full_half(data));
+            let hidden = [IrPoint::new(1023, 1023); 2];
             let first = self.interleaved_ir[0].unwrap_or(hidden);
             let second = self.interleaved_ir[1].unwrap_or(hidden);
             telemetry.ir_points = Some([first[0], first[1], second[0], second[1]]);
@@ -257,23 +274,11 @@ impl WiimoteDecoder {
             ];
         }
 
-        let home_pressed = buttons & 0x8000 != 0;
-        if home_pressed && !self.home_was_pressed {
-            if self
-                .last_home_press
-                .is_some_and(|at| received_at.saturating_duration_since(at) <= DOUBLE_HOME_WINDOW)
-            {
-                self.last_home_press = None;
-                self.air_mouse.center();
-            } else {
-                self.last_home_press = Some(received_at);
-            }
-        }
-        self.home_was_pressed = home_pressed;
+        self.track_home(buttons & 0x8000 != 0, received_at);
 
         let mut pointer_source = None;
         let position = ir_points
-            .and_then(ir_pointer_position)
+            .and_then(IrPoint::pointer_position)
             .inspect(|position| {
                 self.air_mouse
                     .track_absolute_position(*position, received_at);
@@ -306,16 +311,6 @@ impl WiimoteDecoder {
             input.state.pointer[1] = input.state.pointer[1].saturating_neg();
         }
         Some(input)
-    }
-
-    pub fn recalibrate(&mut self, accelerometer: Accelerometer, gyroscope: Gyroscope) {
-        self.air_mouse.recalibrate(accelerometer, gyroscope);
-    }
-}
-
-impl BluetoothControllerDevice for WiimoteDecoder {
-    fn decode(&mut self, report: &[u8], received_at: Instant) -> Option<DecodedInput> {
-        WiimoteDecoder::decode(self, report, received_at)
     }
 
     fn calibration(&self) -> &Calibration {
@@ -425,90 +420,91 @@ impl RawHidFilter for WiimoteRawHidFilter {
     }
 }
 
-fn decode_accelerometer([x_msb, y_msb, z_msb]: [u8; 3], raw_buttons: u16) -> Accelerometer {
-    let x = u16::from(x_msb) << 2 | ((raw_buttons >> 5) & 0b11);
-    let y9 = u16::from(y_msb) << 1 | ((raw_buttons >> 13) & 1);
-    let z9 = u16::from(z_msb) << 1 | ((raw_buttons >> 14) & 1);
-    Accelerometer {
-        x,
-        y: y9 << 1 | y9 >> 8,
-        z: z9 << 1 | z9 >> 8,
-    }
-}
-
-fn decode_basic_ir(data: &[u8; 10]) -> [IrPoint; 4] {
-    let decode = |block: &[u8]| {
-        let packed = block[2];
-        [
-            ir_point(
-                u16::from(block[0]) | (u16::from((packed >> 4) & 3) << 8),
-                u16::from(block[1]) | (u16::from((packed >> 6) & 3) << 8),
-            ),
-            ir_point(
-                u16::from(block[3]) | (u16::from(packed & 3) << 8),
-                u16::from(block[4]) | (u16::from((packed >> 2) & 3) << 8),
-            ),
-        ]
-    };
-    let first = decode(&data[..5]);
-    let second = decode(&data[5..]);
-    [first[0], first[1], second[0], second[1]]
-}
-
-fn decode_extended_ir(data: &[u8; 12]) -> [IrPoint; 4] {
-    std::array::from_fn(|index| {
-        let point = &data[index * 3..index * 3 + 3];
-        ir_point(
-            u16::from(point[0]) | (u16::from((point[2] >> 4) & 3) << 8),
-            u16::from(point[1]) | (u16::from((point[2] >> 6) & 3) << 8),
-        )
-    })
-}
-
-fn decode_full_ir_half(data: &[u8; 18]) -> [IrPoint; 2] {
-    std::array::from_fn(|index| {
-        let point = &data[index * 9..index * 9 + 3];
-        ir_point(
-            u16::from(point[0]) | (u16::from((point[2] >> 4) & 3) << 8),
-            u16::from(point[1]) | (u16::from((point[2] >> 6) & 3) << 8),
-        )
-    })
-}
-
-fn ir_point(x: u16, y: u16) -> IrPoint {
-    IrPoint {
-        x,
-        y,
-        visible: x < 1024 && y < 768,
-    }
-}
-
-fn decode_motion_plus(data: &[u8; 6]) -> Option<Gyroscope> {
-    if data[5] & 0x02 == 0 {
-        return None;
-    }
-    Some(Gyroscope {
-        yaw: u16::from(data[0]) | (u16::from(data[3] >> 2) << 8),
-        roll: u16::from(data[1]) | (u16::from(data[4] >> 2) << 8),
-        pitch: u16::from(data[2]) | (u16::from(data[5] >> 2) << 8),
-        pitch_slow: data[3] & 1 != 0,
-        yaw_slow: data[3] & 2 != 0,
-        roll_slow: data[4] & 2 != 0,
-    })
-}
-
-fn ir_pointer_position(points: [IrPoint; 4]) -> Option<PointerPosition> {
-    let (x_sum, y_sum, count) = points
-        .into_iter()
-        .filter(|point| point.visible)
-        .fold((0_u32, 0_u32, 0_u32), |(x, y, count), point| {
-            (x + u32::from(point.x), y + u32::from(point.y), count + 1)
-        });
-    (count != 0).then(|| {
-        PointerPosition {
-            x: 1.0 - x_sum as f32 / count as f32 / 1023.0,
-            y: y_sum as f32 / count as f32 / 767.0,
+impl Accelerometer {
+    fn decode([x_msb, y_msb, z_msb]: [u8; 3], raw_buttons: u16) -> Self {
+        let x = u16::from(x_msb) << 2 | ((raw_buttons >> 5) & 0b11);
+        let y9 = u16::from(y_msb) << 1 | ((raw_buttons >> 13) & 1);
+        let z9 = u16::from(z_msb) << 1 | ((raw_buttons >> 14) & 1);
+        Self {
+            x,
+            y: y9 << 1 | y9 >> 8,
+            z: z9 << 1 | z9 >> 8,
         }
-        .clamped()
-    })
+    }
+}
+
+impl IrPoint {
+    fn new(x: u16, y: u16) -> Self {
+        Self {
+            x,
+            y,
+            visible: x < 1024 && y < 768,
+        }
+    }
+
+    fn extended(point: &[u8]) -> Self {
+        Self::new(
+            u16::from(point[0]) | (u16::from((point[2] >> 4) & 3) << 8),
+            u16::from(point[1]) | (u16::from((point[2] >> 6) & 3) << 8),
+        )
+    }
+
+    fn decode_basic(data: &[u8; 10]) -> [Self; 4] {
+        let decode = |block: &[u8]| {
+            let packed = block[2];
+            [
+                Self::new(
+                    u16::from(block[0]) | (u16::from((packed >> 4) & 3) << 8),
+                    u16::from(block[1]) | (u16::from((packed >> 6) & 3) << 8),
+                ),
+                Self::new(
+                    u16::from(block[3]) | (u16::from(packed & 3) << 8),
+                    u16::from(block[4]) | (u16::from((packed >> 2) & 3) << 8),
+                ),
+            ]
+        };
+        let first = decode(&data[..5]);
+        let second = decode(&data[5..]);
+        [first[0], first[1], second[0], second[1]]
+    }
+
+    fn decode_extended(data: &[u8; 12]) -> [Self; 4] {
+        std::array::from_fn(|index| Self::extended(&data[index * 3..index * 3 + 3]))
+    }
+
+    fn decode_full_half(data: &[u8; 18]) -> [Self; 2] {
+        std::array::from_fn(|index| Self::extended(&data[index * 9..index * 9 + 3]))
+    }
+
+    fn pointer_position(points: [Self; 4]) -> Option<PointerPosition> {
+        let (x_sum, y_sum, count) = points
+            .into_iter()
+            .filter(|point| point.visible)
+            .fold((0_u32, 0_u32, 0_u32), |(x, y, count), point| {
+                (x + u32::from(point.x), y + u32::from(point.y), count + 1)
+            });
+        (count != 0).then(|| {
+            PointerPosition {
+                x: 1.0 - x_sum as f32 / count as f32 / 1023.0,
+                y: y_sum as f32 / count as f32 / 767.0,
+            }
+            .clamped()
+        })
+    }
+}
+
+impl Gyroscope {
+    fn decode_motion_plus(data: &[u8; 6]) -> Option<Self> {
+        if data[5] & 0x02 == 0 {
+            return None;
+        }
+        Some(Self {
+            yaw: u16::from(data[0]) | (u16::from(data[3] >> 2) << 8),
+            roll: u16::from(data[1]) | (u16::from(data[4] >> 2) << 8),
+            pitch: u16::from(data[2]) | (u16::from(data[5] >> 2) << 8),
+            pitch_slow: data[3] & 1 != 0,
+            yaw_slow: data[3] & 2 != 0,
+            roll_slow: data[4] & 2 != 0,
+        })
+    }
 }

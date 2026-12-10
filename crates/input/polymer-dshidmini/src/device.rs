@@ -86,13 +86,13 @@ impl Device {
         }
         let ipc = Connection::open()?;
         let _guard = ipc.lock()?;
-        let set = DeviceSet::open()?;
-        set.selected(self)?;
-        let devices = set.devices()?;
+        let devices = DeviceSet::open()?.devices()?;
         let current = devices
             .iter()
             .find(|device| device.instance_id == self.instance_id && device.address == self.address)
-            .ok_or_else(|| io::Error::other("DsHidMini controller disconnected; refresh"))?;
+            .ok_or_else(|| {
+                io::Error::other("selected DsHidMini controller disconnected or changed; refresh")
+            })?;
         let slot = match current.slot {
             Some(slot @ 1..=255) => slot,
             None if devices.len() == 1 && current.version == "3.3.1187.0" => ipc.legacy_slot()?,

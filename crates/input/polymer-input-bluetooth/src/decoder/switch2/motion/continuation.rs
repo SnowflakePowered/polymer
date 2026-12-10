@@ -77,23 +77,14 @@ impl<'a> ContinuationMotion<'a> {
     }
 
     fn orientation(&self) -> [f32; 4] {
-        let face = self.body.read_unsigned(2, 2) as usize;
-        let mut orientation = [0.0_f32; 4];
-        orientation[face] = 1.0;
-        for (coordinate, (fraction_offset, coarse_offset)) in
-            [(5, 7), (28, 30), (51, 53)].into_iter().enumerate()
-        {
-            let raw = (self.body.read_unsigned(coarse_offset, 21) << 2)
-                | self.body.read_unsigned(fraction_offset, 2);
-            orientation[(face + coordinate + 1) & 3] =
-                (raw as i32 - 0x40_0000) as f32 / 0x40_0000 as f32;
-        }
-        let norm = orientation
-            .iter()
-            .map(|value| value * value)
-            .sum::<f32>()
-            .sqrt();
-        orientation.map(|value| value / norm)
+        PackedMotionBody::quaternion_from_face(
+            self.body.read_unsigned(2, 2) as usize,
+            [(5, 7), (28, 30), (51, 53)].map(|(fraction_offset, coarse_offset)| {
+                let raw = (self.body.read_unsigned(coarse_offset, 21) << 2)
+                    | self.body.read_unsigned(fraction_offset, 2);
+                (raw as i32 - 0x40_0000) as f32 / 0x40_0000 as f32
+            }),
+        )
     }
 
     fn fractional_vector(&self, coarse_offset: usize, range_shift: u32) -> [f32; 3] {

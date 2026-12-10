@@ -6,7 +6,7 @@ use zerocopy::{
 
 use crate::{Error, Result};
 
-#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
+#[derive(FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 struct SignalHeader {
     code: u8,
@@ -14,14 +14,23 @@ struct SignalHeader {
     length: U16,
 }
 
-#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
+#[derive(FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 struct Pair {
     first: U16,
     second: U16,
 }
 
-#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
+impl Pair {
+    fn new(first: u16, second: u16) -> Self {
+        Self {
+            first: U16::new(first),
+            second: U16::new(second),
+        }
+    }
+}
+
+#[derive(FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 struct ConnectionResponse {
     destination_cid: U16,
@@ -30,7 +39,7 @@ struct ConnectionResponse {
     status: U16,
 }
 
-#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
+#[derive(FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 struct ConfigurationResponse {
     source_cid: U16,
@@ -87,6 +96,32 @@ impl ConfigurationOption {
             return (3, unknown);
         }
         (0, vec![Self::Mtu(mtu)])
+    }
+
+    fn encode_all(out: &mut BytesMut, options: &[Self]) {
+        for option in options {
+            match option {
+                Self::Mtu(value) => {
+                    out.put_u8(1);
+                    out.put_u8(2);
+                    out.put_u16_le(*value);
+                }
+                Self::FlushTimeout(value) => {
+                    out.put_u8(2);
+                    out.put_u8(2);
+                    out.put_u16_le(*value);
+                }
+                Self::QualityOfService(value) => {
+                    out.extend_from_slice(&[3, 22]);
+                    out.extend_from_slice(value.as_bytes());
+                }
+                Self::Unknown { kind, hint, value } => {
+                    out.put_u8(*kind | (u8::from(*hint) << 7));
+                    out.put_u8(value.len() as u8);
+                    out.extend_from_slice(value);
+                }
+            }
+        }
     }
 }
 
@@ -277,22 +312,36 @@ impl Signal {
     }
 
     pub fn encode(&self) -> Bytes {
-        let (code, identifier, data) = match self {
+        let mut packet = BytesMut::zeroed(size_of::<SignalHeader>());
+        let (code, identifier) = self.encode_body(&mut packet);
+        let header = SignalHeader {
+            code,
+            identifier,
+            length: U16::new((packet.len() - size_of::<SignalHeader>()) as u16),
+        };
+        packet[..size_of::<SignalHeader>()].copy_from_slice(header.as_bytes());
+        packet.freeze()
+    }
+
+    fn encode_body(&self, out: &mut BytesMut) -> (u8, u8) {
+        match self {
             Self::CommandReject {
                 identifier,
                 reason,
                 data,
             } => {
-                let mut p = BytesMut::with_capacity(2 + data.len());
-                p.put_u16_le(*reason);
-                p.extend_from_slice(data);
-                (0x01, *identifier, p)
+                out.extend_from_slice(U16::new(*reason).as_bytes());
+                out.extend_from_slice(data);
+                (0x01, *identifier)
             }
             Self::ConnectionRequest {
                 identifier,
                 psm,
                 source_cid,
-            } => (0x02, *identifier, pair(*psm, *source_cid)),
+            } => {
+                out.extend_from_slice(Pair::new(*psm, *source_cid).as_bytes());
+                (0x02, *identifier)
+            }
             Self::ConnectionResponse {
                 identifier,
                 destination_cid,
@@ -300,12 +349,14 @@ impl Signal {
                 result,
                 status,
             } => {
-                let mut p = BytesMut::with_capacity(8);
-                p.put_u16_le(*destination_cid);
-                p.put_u16_le(*source_cid);
-                p.put_u16_le(*result);
-                p.put_u16_le(*status);
-                (0x03, *identifier, p)
+                let response = ConnectionResponse {
+                    destination_cid: U16::new(*destination_cid),
+                    source_cid: U16::new(*source_cid),
+                    result: U16::new(*result),
+                    status: U16::new(*status),
+                };
+                out.extend_from_slice(response.as_bytes());
+                (0x03, *identifier)
             }
             Self::ConfigurationRequest {
                 identifier,
@@ -313,9 +364,9 @@ impl Signal {
                 flags,
                 options,
             } => {
-                let mut p = pair(*destination_cid, *flags);
-                encode_options(&mut p, options);
-                (0x04, *identifier, p)
+                out.extend_from_slice(Pair::new(*destination_cid, *flags).as_bytes());
+                ConfigurationOption::encode_all(out, options);
+                (0x04, *identifier)
             }
             Self::ConfigurationResponse {
                 identifier,
@@ -324,36 +375,45 @@ impl Signal {
                 result,
                 options,
             } => {
-                let mut p = BytesMut::with_capacity(6);
-                p.put_u16_le(*source_cid);
-                p.put_u16_le(*flags);
-                p.put_u16_le(*result);
-                encode_options(&mut p, options);
-                (0x05, *identifier, p)
+                let response = ConfigurationResponse {
+                    source_cid: U16::new(*source_cid),
+                    flags: U16::new(*flags),
+                    result: U16::new(*result),
+                };
+                out.extend_from_slice(response.as_bytes());
+                ConfigurationOption::encode_all(out, options);
+                (0x05, *identifier)
             }
             Self::DisconnectionRequest {
                 identifier,
                 destination_cid,
                 source_cid,
-            } => (0x06, *identifier, pair(*destination_cid, *source_cid)),
+            } => {
+                out.extend_from_slice(Pair::new(*destination_cid, *source_cid).as_bytes());
+                (0x06, *identifier)
+            }
             Self::DisconnectionResponse {
                 identifier,
                 destination_cid,
                 source_cid,
-            } => (0x07, *identifier, pair(*destination_cid, *source_cid)),
+            } => {
+                out.extend_from_slice(Pair::new(*destination_cid, *source_cid).as_bytes());
+                (0x07, *identifier)
+            }
             Self::EchoRequest { identifier, data } => {
-                (0x08, *identifier, BytesMut::from(&data[..]))
+                out.extend_from_slice(data);
+                (0x08, *identifier)
             }
             Self::EchoResponse { identifier, data } => {
-                (0x09, *identifier, BytesMut::from(&data[..]))
+                out.extend_from_slice(data);
+                (0x09, *identifier)
             }
             Self::InformationRequest {
                 identifier,
                 info_type,
             } => {
-                let mut p = BytesMut::with_capacity(2);
-                p.put_u16_le(*info_type);
-                (0x0a, *identifier, p)
+                out.extend_from_slice(U16::new(*info_type).as_bytes());
+                (0x0a, *identifier)
             }
             Self::InformationResponse {
                 identifier,
@@ -361,24 +421,19 @@ impl Signal {
                 result,
                 data,
             } => {
-                let mut p = BytesMut::with_capacity(4 + data.len());
-                p.put_u16_le(*info_type);
-                p.put_u16_le(*result);
-                p.extend_from_slice(data);
-                (0x0b, *identifier, p)
+                out.extend_from_slice(Pair::new(*info_type, *result).as_bytes());
+                out.extend_from_slice(data);
+                (0x0b, *identifier)
             }
             Self::Unknown {
                 code,
                 identifier,
                 data,
-            } => (*code, *identifier, BytesMut::from(&data[..])),
-        };
-        let mut packet = BytesMut::with_capacity(4 + data.len());
-        packet.put_u8(code);
-        packet.put_u8(identifier);
-        packet.put_u16_le(data.len() as u16);
-        packet.extend_from_slice(&data);
-        packet.freeze()
+            } => {
+                out.extend_from_slice(data);
+                (*code, *identifier)
+            }
+        }
     }
 }
 
@@ -407,38 +462,6 @@ fn parse_options(mut data: &[u8]) -> Result<Vec<ConfigurationOption>> {
     Ok(options)
 }
 
-fn encode_options(out: &mut BytesMut, options: &[ConfigurationOption]) {
-    for option in options {
-        match option {
-            ConfigurationOption::Mtu(value) => {
-                out.put_u8(1);
-                out.put_u8(2);
-                out.put_u16_le(*value);
-            }
-            ConfigurationOption::FlushTimeout(value) => {
-                out.put_u8(2);
-                out.put_u8(2);
-                out.put_u16_le(*value);
-            }
-            ConfigurationOption::QualityOfService(value) => {
-                out.extend_from_slice(&[3, 22]);
-                out.extend_from_slice(value.as_bytes());
-            }
-            ConfigurationOption::Unknown { kind, hint, value } => {
-                out.put_u8(*kind | (u8::from(*hint) << 7));
-                out.put_u8(value.len() as u8);
-                out.extend_from_slice(value);
-            }
-        }
-    }
-}
-
-fn pair(a: u16, b: u16) -> BytesMut {
-    let mut p = BytesMut::with_capacity(4);
-    p.put_u16_le(a);
-    p.put_u16_le(b);
-    p
-}
 fn wire<T>(data: &[u8]) -> Result<(&T, &[u8])>
 where
     T: FromBytes + KnownLayout + Immutable + Unaligned,

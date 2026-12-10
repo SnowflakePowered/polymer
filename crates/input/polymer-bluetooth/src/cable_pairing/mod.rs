@@ -22,6 +22,14 @@ mod switch;
 mod switch2;
 mod usb;
 
+#[derive(Clone, Copy)]
+enum CableProtocol {
+    DualShock3,
+    Sony(sony::Model),
+    SwitchPro,
+    Switch2,
+}
+
 /// A particular USB interface, rather than the first device with a matching PID.
 #[derive(Clone, Debug)]
 pub struct CableDeviceIdentity {
@@ -50,8 +58,8 @@ impl CableDeviceIdentity {
             )));
         }
         let identity = self.clone();
-        match identity.profile_id.as_str() {
-            "sony.dualshock3" => {
+        match identity.protocol() {
+            Some(CableProtocol::DualShock3) => {
                 if let Some(info) = &identity.usb {
                     let device = usb::DualShock3Usb::open(info).await?;
                     Ok(Box::new(feature::FeatureSession::new(
@@ -66,26 +74,21 @@ impl CableDeviceIdentity {
                     )))
                 }
             }
-            "sony.dualshock4" | "sony.dualsense" => {
-                let model = if identity.profile_id.as_str() == "sony.dualsense" {
-                    sony::Model::DualSense
-                } else {
-                    sony::Model::DualShock4
-                };
+            Some(CableProtocol::Sony(model)) => {
                 let device = hid::CableHid::open(identity.clone()).await?;
                 Ok(Box::new(feature::FeatureSession::new(
                     identity,
                     sony::SonyPairing { device, model },
                 )))
             }
-            "nintendo.switch.pro" => {
+            Some(CableProtocol::SwitchPro) => {
                 let device = hid::CableHid::open(identity.clone()).await?;
                 Ok(Box::new(feature::FeatureSession::new(
                     identity,
                     switch::Pairing::new(device),
                 )))
             }
-            id if id.starts_with("nintendo.switch2.") => {
+            Some(CableProtocol::Switch2) => {
                 let info = identity
                     .usb
                     .as_ref()
@@ -93,13 +96,24 @@ impl CableDeviceIdentity {
                 let commands = switch2::UsbCommands::open(info).await?;
                 Ok(Box::new(switch2::Session::new(identity, commands)))
             }
-            _ => Err(Error::Unsupported("USB cable pairing for this controller")),
+            None => Err(Error::Unsupported("USB cable pairing for this controller")),
+        }
+    }
+
+    fn protocol(&self) -> Option<CableProtocol> {
+        match self.profile_id.as_str() {
+            "sony.dualshock3" => Some(CableProtocol::DualShock3),
+            "sony.dualshock4" => Some(CableProtocol::Sony(sony::Model::DualShock4)),
+            "sony.dualsense" => Some(CableProtocol::Sony(sony::Model::DualSense)),
+            "nintendo.switch.pro" => Some(CableProtocol::SwitchPro),
+            id if id.starts_with("nintendo.switch2.") => Some(CableProtocol::Switch2),
+            _ => None,
         }
     }
 
     /// Wireless transport provisioned by this controller's USB protocol.
     pub fn wireless_transport(&self) -> TransportKind {
-        if self.profile_id.as_str().starts_with("nintendo.switch2.") {
+        if matches!(self.protocol(), Some(CableProtocol::Switch2)) {
             TransportKind::Ble
         } else {
             TransportKind::BrEdr
@@ -107,7 +121,7 @@ impl CableDeviceIdentity {
     }
 
     pub fn access_label(&self) -> &'static str {
-        if self.profile_id.as_str() == "nintendo.switch.pro" {
+        if matches!(self.protocol(), Some(CableProtocol::SwitchPro)) {
             return "USB HID commands";
         }
         if self.wireless_transport() == TransportKind::Ble {

@@ -188,13 +188,12 @@ fn parse_element(bytes: &[u8]) -> Result<(Element, usize)> {
             2,
         ),
         6 => (
-            usize::from(u16::from_be_bytes(
-                bytes
-                    .get(1..3)
-                    .ok_or(Error::InvalidPacket("truncated SDP length"))?
-                    .try_into()
-                    .unwrap(),
-            )),
+            usize::from(
+                U16::read_from_prefix(&bytes[1..])
+                    .map_err(|_| Error::InvalidPacket("truncated SDP length"))?
+                    .0
+                    .get(),
+            ),
             3,
         ),
         _ => return Err(Error::Unsupported("32-bit SDP data-element lengths")),

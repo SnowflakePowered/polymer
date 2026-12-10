@@ -1,4 +1,4 @@
-use crate::protocol::Header;
+use crate::protocol::{Header, PairReply, PairRequest};
 use std::{
     io,
     os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
@@ -15,6 +15,7 @@ use windows::{
     },
     core::w,
 };
+use zerocopy::{FromZeros, IntoBytes};
 
 // A late reply has no transaction ID. After a timeout don't overwrite an
 // outstanding command by retrying from this process.
@@ -146,13 +147,13 @@ impl Connection {
                 "previous DsHidMini command did not finish; reconnect the controller and restart Polymer before retrying",
             ));
         }
-        let request = Header::pair_request(slot, host);
+        let request = PairRequest::new(slot, host);
         // SAFETY: caller holds the driver-wide command mutex on this thread;
         // command region is writable and larger than request/reply. Event
         // signaling hands ownership to the driver until the reply event fires.
         unsafe {
             ResetEvent(HANDLE(self.write.as_raw_handle())).map_err(io::Error::other)?;
-            for (index, byte) in request.iter().enumerate() {
+            for (index, byte) in request.as_bytes().iter().enumerate() {
                 self.view
                     .Value
                     .cast::<u8>()
@@ -167,11 +168,11 @@ impl Connection {
                 ));
             }
         }
-        let mut reply = [0; 28];
-        for (index, byte) in reply.iter_mut().enumerate() {
+        let mut reply = PairReply::new_zeroed();
+        for (index, byte) in reply.as_mut_bytes().iter_mut().enumerate() {
             // SAFETY: driver signaled completion, command mutex still held.
             *byte = unsafe { self.view.Value.cast::<u8>().add(index).read_volatile() };
         }
-        Header::validate_reply(&reply, slot)
+        reply.validate(slot)
     }
 }

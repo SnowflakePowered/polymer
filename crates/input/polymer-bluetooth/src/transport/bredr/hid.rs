@@ -1,10 +1,4 @@
-use std::{
-    sync::{
-        Arc,
-        atomic::{AtomicU8, Ordering},
-    },
-    time::Duration,
-};
+use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use bytes::{Bytes, BytesMut};
@@ -12,6 +6,7 @@ use tokio::{sync::broadcast, task::JoinHandle};
 
 use crate::{
     ConnectionState, DeviceAddr, Error, ReportReceiver, Result, Transport, devices::InboundHidMode,
+    transport::AtomicConnectionState,
 };
 
 use super::{
@@ -19,10 +14,6 @@ use super::{
     hci::{Command, Event as HciEvent, HciHost, InquiryResult, L2capFrames},
     l2cap::{Channel, ChannelSender, HID_CONTROL_PSM, HID_INTERRUPT_PSM, Link},
 };
-
-const DISCONNECTED: u8 = 0;
-const CONNECTING: u8 = 1;
-const CONNECTED: u8 = 2;
 
 /// HID-over-L2CAP transport for a single BR/EDR controller.
 ///
@@ -35,7 +26,7 @@ pub struct BrEdrHid {
     keys: Arc<dyn LinkKeyStore>,
     reports: broadcast::Sender<Bytes>,
     disconnects: broadcast::Sender<()>,
-    state: Arc<AtomicU8>,
+    state: AtomicConnectionState,
     handle: Option<u16>,
     acl: Option<u64>,
     security_events: Option<broadcast::Receiver<HciEvent>>,
@@ -58,7 +49,7 @@ impl BrEdrHid {
             keys,
             reports,
             disconnects,
-            state: Arc::new(AtomicU8::new(DISCONNECTED)),
+            state: AtomicConnectionState::default(),
             handle: None,
             acl: None,
             security_events: None,
@@ -200,7 +191,7 @@ impl BrEdrHid {
         if self.handle.is_some() {
             self.disconnect().await?;
         }
-        self.state.store(CONNECTING, Ordering::Release);
+        self.state.store(ConnectionState::Connecting);
         let security_events = self.host.events();
         match self.host.connect_with_clock(addr, clock_offset).await {
             Ok(handle) => {
@@ -209,7 +200,7 @@ impl BrEdrHid {
                 Ok(handle)
             }
             Err(error) => {
-                self.state.store(DISCONNECTED, Ordering::Release);
+                self.state.store(ConnectionState::Disconnected);
                 Err(error)
             }
         }
@@ -278,7 +269,7 @@ impl BrEdrHid {
     fn own(&mut self, handle: u16) {
         self.handle = Some(handle);
         self.acl = self.host.link(handle);
-        self.state.store(CONNECTING, Ordering::Release);
+        self.state.store(ConnectionState::Connecting);
     }
 
     async fn abandon<T>(&mut self, error: Error) -> Result<T> {
@@ -332,7 +323,7 @@ impl BrEdrHid {
         let acl = self.acl;
         let control_sender = control.sender();
         let interrupt_sender = interrupt.sender();
-        self.state.store(CONNECTED, Ordering::Release);
+        self.state.store(ConnectionState::Connected);
         let report_task = tokio::spawn(async move {
             let mut live = acl.is_some() && host.link(handle) == acl;
             while live {
@@ -365,7 +356,7 @@ impl BrEdrHid {
                     },
                 }
             }
-            state.store(DISCONNECTED, Ordering::Release);
+            state.store(ConnectionState::Disconnected);
             let _ = disconnect_sender.send(());
         });
         self.handle = Some(handle);
@@ -408,7 +399,7 @@ impl BrEdrHid {
         self.handle = None;
         self.acl = None;
         self.security_events = None;
-        self.state.store(DISCONNECTED, Ordering::Release);
+        self.state.store(ConnectionState::Disconnected);
     }
 }
 
@@ -584,11 +575,7 @@ impl Transport for BrEdrHid {
     }
 
     fn state(&self) -> ConnectionState {
-        match self.state.load(Ordering::Acquire) {
-            CONNECTING => ConnectionState::Connecting,
-            CONNECTED => ConnectionState::Connected,
-            _ => ConnectionState::Disconnected,
-        }
+        self.state.load()
     }
 }
 

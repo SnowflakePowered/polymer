@@ -1,4 +1,8 @@
 use bytes::{BufMut, Bytes, BytesMut};
+use zerocopy::{
+    Immutable, IntoBytes,
+    byteorder::little_endian::{U16, U64},
+};
 
 use crate::DeviceAddr;
 
@@ -56,6 +60,47 @@ impl Opcode {
     }
 }
 
+#[derive(IntoBytes, Immutable)]
+#[repr(C)]
+struct AddressByte {
+    address: [u8; 6],
+    value: u8,
+}
+
+#[derive(IntoBytes, Immutable)]
+#[repr(C)]
+struct HandleByte {
+    handle: U16,
+    value: u8,
+}
+
+#[derive(IntoBytes, Immutable)]
+#[repr(C)]
+struct PageTarget {
+    address: [u8; 6],
+    page_scan_repetition_mode: u8,
+    reserved: u8,
+    clock_offset: U16,
+}
+
+#[derive(IntoBytes, Immutable)]
+#[repr(C)]
+struct CreateConnection {
+    address: [u8; 6],
+    packet_type: U16,
+    page_scan_repetition_mode: u8,
+    reserved: u8,
+    clock_offset: U16,
+    allow_role_switch: u8,
+}
+
+#[derive(IntoBytes, Immutable)]
+#[repr(C)]
+struct AddressPayload<const N: usize> {
+    address: [u8; 6],
+    payload: [u8; N],
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Command {
     opcode: Opcode,
@@ -68,6 +113,10 @@ impl Command {
             opcode,
             parameters: parameters.into(),
         }
+    }
+
+    pub fn from_wire<T: IntoBytes + Immutable>(opcode: Opcode, parameters: T) -> Self {
+        Self::new(opcode, Bytes::copy_from_slice(parameters.as_bytes()))
     }
 
     pub fn reset() -> Self {
@@ -85,9 +134,9 @@ impl Command {
     }
 
     fn inquiry_with_lap(lap: [u8; 3], duration_units: u8, max_responses: u8) -> Self {
-        Self::new(
+        Self::from_wire(
             Opcode::INQUIRY,
-            Bytes::from(vec![lap[0], lap[1], lap[2], duration_units, max_responses]),
+            [lap[0], lap[1], lap[2], duration_units, max_responses],
         )
     }
 
@@ -96,49 +145,41 @@ impl Command {
     }
 
     pub fn create_connection(addr: DeviceAddr, packet_type: u16, clock_offset: u16) -> Self {
-        let mut p = BytesMut::with_capacity(13);
-        p.extend_from_slice(&addr.hci_bytes());
-        p.put_u16_le(packet_type);
-        p.put_u8(0x01); // page scan repetition mode R1
-        p.put_u8(0x00); // reserved
-        p.put_u16_le(clock_offset);
-        p.put_u8(0x01); // allow role switch
-        Self::new(Opcode::CREATE_CONNECTION, p.freeze())
-    }
-
-    pub fn accept_connection(addr: DeviceAddr, remain_master: bool) -> Self {
-        let mut p = BytesMut::with_capacity(7);
-        p.extend_from_slice(&addr.hci_bytes());
-        p.put_u8(u8::from(!remain_master));
-        Self::new(Opcode::ACCEPT_CONNECTION_REQUEST, p.freeze())
-    }
-
-    pub fn reject_connection(addr: DeviceAddr, reason: u8) -> Self {
-        let mut p = BytesMut::with_capacity(7);
-        p.extend_from_slice(&addr.hci_bytes());
-        p.put_u8(reason);
-        Self::new(Opcode::REJECT_CONNECTION_REQUEST, p.freeze())
-    }
-
-    pub fn disconnect(handle: u16, reason: u8) -> Self {
-        let mut p = BytesMut::with_capacity(3);
-        p.put_u16_le(handle & 0x0fff);
-        p.put_u8(reason);
-        Self::new(Opcode::DISCONNECT, p.freeze())
-    }
-
-    pub fn handle_only(opcode: Opcode, handle: u16) -> Self {
-        Self::new(
-            opcode,
-            Bytes::copy_from_slice(&(handle & 0x0fff).to_le_bytes()),
+        Self::from_wire(
+            Opcode::CREATE_CONNECTION,
+            CreateConnection {
+                address: addr.hci_bytes(),
+                packet_type: U16::new(packet_type),
+                page_scan_repetition_mode: 0x01,
+                reserved: 0x00,
+                clock_offset: U16::new(clock_offset),
+                allow_role_switch: 0x01,
+            },
         )
     }
 
+    pub fn accept_connection(addr: DeviceAddr, remain_master: bool) -> Self {
+        Self::address_byte(
+            Opcode::ACCEPT_CONNECTION_REQUEST,
+            addr,
+            u8::from(!remain_master),
+        )
+    }
+
+    pub fn reject_connection(addr: DeviceAddr, reason: u8) -> Self {
+        Self::address_byte(Opcode::REJECT_CONNECTION_REQUEST, addr, reason)
+    }
+
+    pub fn disconnect(handle: u16, reason: u8) -> Self {
+        Self::handle_byte(Opcode::DISCONNECT, handle, reason)
+    }
+
+    pub fn handle_only(opcode: Opcode, handle: u16) -> Self {
+        Self::from_wire(opcode, U16::new(handle & 0x0fff))
+    }
+
     pub fn set_connection_encryption(handle: u16, enabled: bool) -> Self {
-        let mut p = BytesMut::with_capacity(3);
-        p.put_u16_le(handle & 0x0fff);
-        p.put_u8(u8::from(enabled));
-        Self::new(Opcode::SET_CONNECTION_ENCRYPTION, p.freeze())
+        Self::handle_byte(Opcode::SET_CONNECTION_ENCRYPTION, handle, u8::from(enabled))
     }
 
     pub fn role_discovery(handle: u16) -> Self {
@@ -146,157 +187,164 @@ impl Command {
     }
 
     pub fn switch_role(addr: DeviceAddr, become_master: bool) -> Self {
-        let mut p = BytesMut::with_capacity(7);
-        p.extend_from_slice(&addr.hci_bytes());
-        p.put_u8(u8::from(!become_master));
-        Self::new(Opcode::SWITCH_ROLE, p.freeze())
+        Self::address_byte(Opcode::SWITCH_ROLE, addr, u8::from(!become_master))
     }
 
     pub fn remote_name_request(addr: DeviceAddr, clock_offset: u16) -> Self {
-        let mut p = BytesMut::with_capacity(10);
-        p.extend_from_slice(&addr.hci_bytes());
-        p.put_u8(0x01);
-        p.put_u8(0x00);
-        p.put_u16_le(clock_offset);
-        Self::new(Opcode::REMOTE_NAME_REQUEST, p.freeze())
+        Self::from_wire(
+            Opcode::REMOTE_NAME_REQUEST,
+            PageTarget {
+                address: addr.hci_bytes(),
+                page_scan_repetition_mode: 0x01,
+                reserved: 0x00,
+                clock_offset: U16::new(clock_offset),
+            },
+        )
     }
 
     pub fn read_remote_extended_features(handle: u16, page: u8) -> Self {
-        let mut p = BytesMut::with_capacity(3);
-        p.put_u16_le(handle & 0x0fff);
-        p.put_u8(page);
-        Self::new(Opcode::READ_REMOTE_EXTENDED_FEATURES, p.freeze())
+        Self::handle_byte(Opcode::READ_REMOTE_EXTENDED_FEATURES, handle, page)
     }
 
     pub fn io_capability_reply(addr: DeviceAddr) -> Self {
-        let mut p = BytesMut::with_capacity(9);
-        p.extend_from_slice(&addr.hci_bytes());
-        p.put_u8(0x03); // NoInputNoOutput
-        p.put_u8(0x00); // no OOB authentication data
-        // Match Nintendo's known-good BlueRetro SSP exchange. The host still
-        // persists the notified link key itself; this field describes the
-        // controller-side SSP ceremony, not our key-store policy.
-        p.put_u8(0x00); // no MITM, no bonding
-        Self::new(Opcode::IO_CAPABILITY_REQUEST_REPLY, p.freeze())
+        Self::from_wire(
+            Opcode::IO_CAPABILITY_REQUEST_REPLY,
+            AddressPayload {
+                address: addr.hci_bytes(),
+                // NoInputNoOutput, no OOB authentication data, no MITM and no
+                // bonding. Match Nintendo's known-good BlueRetro SSP exchange.
+                // The host still persists the notified link key itself; this
+                // field describes the controller-side SSP ceremony, not our
+                // key-store policy.
+                payload: [0x03, 0x00, 0x00],
+            },
+        )
     }
 
     pub fn pin_reply(addr: DeviceAddr, pin: &[u8]) -> Option<Self> {
         if pin.len() > 16 {
             return None;
         }
-        let mut p = BytesMut::zeroed(23);
-        p[..6].copy_from_slice(&addr.hci_bytes());
-        p[6] = pin.len() as u8;
-        p[7..7 + pin.len()].copy_from_slice(pin);
-        Some(Self::new(Opcode::PIN_CODE_REQUEST_REPLY, p.freeze()))
+        let mut payload = [0u8; 17];
+        payload[0] = pin.len() as u8;
+        payload[1..1 + pin.len()].copy_from_slice(pin);
+        Some(Self::from_wire(
+            Opcode::PIN_CODE_REQUEST_REPLY,
+            AddressPayload {
+                address: addr.hci_bytes(),
+                payload,
+            },
+        ))
     }
 
     pub fn link_key_reply(addr: DeviceAddr, key: [u8; 16]) -> Self {
-        let mut p = BytesMut::with_capacity(22);
-        p.extend_from_slice(&addr.hci_bytes());
-        p.extend_from_slice(&key);
-        Self::new(Opcode::LINK_KEY_REQUEST_REPLY, p.freeze())
+        Self::from_wire(
+            Opcode::LINK_KEY_REQUEST_REPLY,
+            AddressPayload {
+                address: addr.hci_bytes(),
+                payload: key,
+            },
+        )
     }
 
     pub fn address_only(opcode: Opcode, addr: DeviceAddr) -> Self {
-        Self::new(opcode, Bytes::copy_from_slice(&addr.hci_bytes()))
+        Self::from_wire(opcode, addr.hci_bytes())
+    }
+
+    fn address_byte(opcode: Opcode, addr: DeviceAddr, value: u8) -> Self {
+        Self::from_wire(
+            opcode,
+            AddressByte {
+                address: addr.hci_bytes(),
+                value,
+            },
+        )
+    }
+
+    fn handle_byte(opcode: Opcode, handle: u16, value: u8) -> Self {
+        Self::from_wire(
+            opcode,
+            HandleByte {
+                handle: U16::new(handle & 0x0fff),
+                value,
+            },
+        )
     }
 
     pub fn write_scan_enable(inquiry_scan: bool, page_scan: bool) -> Self {
-        Self::new(
+        Self::from_wire(
             Opcode::WRITE_SCAN_ENABLE,
-            Bytes::from(vec![u8::from(inquiry_scan) | (u8::from(page_scan) << 1)]),
+            u8::from(inquiry_scan) | (u8::from(page_scan) << 1),
         )
     }
 
     pub fn write_connection_accept_timeout(slots: u16) -> Self {
-        Self::new(
-            Opcode::WRITE_CONNECTION_ACCEPT_TIMEOUT,
-            Bytes::copy_from_slice(&slots.to_le_bytes()),
-        )
+        Self::from_wire(Opcode::WRITE_CONNECTION_ACCEPT_TIMEOUT, U16::new(slots))
     }
 
     pub fn write_page_timeout(slots: u16) -> Self {
-        Self::new(
-            Opcode::WRITE_PAGE_TIMEOUT,
-            Bytes::copy_from_slice(&slots.to_le_bytes()),
-        )
+        Self::from_wire(Opcode::WRITE_PAGE_TIMEOUT, U16::new(slots))
     }
 
     pub fn write_page_scan_activity(interval: u16, window: u16) -> Self {
-        let mut parameters = BytesMut::with_capacity(4);
-        parameters.put_u16_le(interval);
-        parameters.put_u16_le(window);
-        Self::new(Opcode::WRITE_PAGE_SCAN_ACTIVITY, parameters.freeze())
+        Self::from_wire(
+            Opcode::WRITE_PAGE_SCAN_ACTIVITY,
+            [U16::new(interval), U16::new(window)],
+        )
     }
 
     pub fn write_page_scan_type(interlaced: bool) -> Self {
-        Self::new(
-            Opcode::WRITE_PAGE_SCAN_TYPE,
-            Bytes::from(vec![u8::from(interlaced)]),
-        )
+        Self::from_wire(Opcode::WRITE_PAGE_SCAN_TYPE, u8::from(interlaced))
     }
 
     pub fn write_authentication_enable(enabled: bool) -> Self {
-        Self::new(
-            Opcode::WRITE_AUTHENTICATION_ENABLE,
-            Bytes::from(vec![u8::from(enabled)]),
-        )
+        Self::from_wire(Opcode::WRITE_AUTHENTICATION_ENABLE, u8::from(enabled))
     }
 
     pub fn write_local_name(name: &str) -> Self {
-        let mut parameters = BytesMut::zeroed(248);
+        let mut parameters = [0u8; 248];
         let bytes = name.as_bytes();
         let length = bytes.len().min(parameters.len() - 1);
         parameters[..length].copy_from_slice(&bytes[..length]);
-        Self::new(Opcode::WRITE_LOCAL_NAME, parameters.freeze())
+        Self::from_wire(Opcode::WRITE_LOCAL_NAME, parameters)
     }
 
     pub fn write_class_of_device(class: [u8; 3]) -> Self {
-        Self::new(
-            Opcode::WRITE_CLASS_OF_DEVICE,
-            Bytes::copy_from_slice(&class),
-        )
+        Self::from_wire(Opcode::WRITE_CLASS_OF_DEVICE, class)
     }
 
     pub fn write_default_link_policy(settings: u16) -> Self {
-        Self::new(
+        Self::from_wire(
             Opcode::WRITE_DEFAULT_LINK_POLICY_SETTINGS,
-            Bytes::copy_from_slice(&settings.to_le_bytes()),
+            U16::new(settings),
         )
     }
 
     pub fn write_automatic_flush_timeout(handle: u16, slots: u16) -> Self {
-        let mut p = BytesMut::with_capacity(4);
-        p.put_u16_le(handle & 0x0fff);
-        p.put_u16_le(slots);
-        Self::new(Opcode::WRITE_AUTOMATIC_FLUSH_TIMEOUT, p.freeze())
+        Self::from_wire(
+            Opcode::WRITE_AUTOMATIC_FLUSH_TIMEOUT,
+            [U16::new(handle & 0x0fff), U16::new(slots)],
+        )
     }
 
     pub fn set_event_mask(mask: u64) -> Self {
-        Self::new(
-            Opcode::SET_EVENT_MASK,
-            Bytes::copy_from_slice(&mask.to_le_bytes()),
-        )
+        Self::from_wire(Opcode::SET_EVENT_MASK, U64::new(mask))
     }
 
     /// Selects the event format returned by inquiry. Standard mode produces
     /// Inquiry Result (0x02); RSSI and extended modes use 0x22 and 0x2f.
     pub fn write_inquiry_mode(mode: u8) -> Self {
-        Self::new(Opcode::WRITE_INQUIRY_MODE, Bytes::from(vec![mode]))
+        Self::from_wire(Opcode::WRITE_INQUIRY_MODE, mode)
     }
 
     pub fn write_simple_pairing_mode(enabled: bool) -> Self {
-        Self::new(
-            Opcode::WRITE_SIMPLE_PAIRING_MODE,
-            Bytes::from(vec![u8::from(enabled)]),
-        )
+        Self::from_wire(Opcode::WRITE_SIMPLE_PAIRING_MODE, u8::from(enabled))
     }
 
     /// Clears controller-side event filtering. Some Wii Remote clones expose
     /// an incorrect Class of Device, so discovery policy belongs in userspace.
     pub fn clear_event_filters() -> Self {
-        Self::new(Opcode::SET_EVENT_FILTER, Bytes::from_static(&[0x00]))
+        Self::from_wire(Opcode::SET_EVENT_FILTER, 0x00u8)
     }
 
     pub const fn opcode(&self) -> Opcode {

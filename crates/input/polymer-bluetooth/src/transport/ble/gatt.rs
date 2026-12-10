@@ -1,9 +1,5 @@
 use std::{
     collections::{HashMap, HashSet},
-    sync::{
-        Arc,
-        atomic::{AtomicU8, Ordering},
-    },
     time::{Duration, Instant as StdInstant},
 };
 
@@ -24,11 +20,10 @@ use tokio::{
 };
 use uuid::Uuid;
 
-use crate::{ConnectionState, DeviceAddr, Error, ReportReceiver, Result, Transport};
-
-const DISCONNECTED: u8 = 0;
-const CONNECTING: u8 = 1;
-const CONNECTED: u8 = 2;
+use crate::{
+    ConnectionState, DeviceAddr, Error, ReportReceiver, Result, Transport,
+    transport::AtomicConnectionState,
+};
 
 #[derive(Clone, Debug)]
 pub struct GattProfile {
@@ -66,15 +61,7 @@ pub struct BleDevice {
 
 /// Scans all advertisements visible through one OS-owned BLE adapter.
 pub async fn scan(adapter_index: usize, duration: Duration) -> Result<Vec<BleDevice>> {
-    let manager = Manager::new().await?;
-    let adapter = manager
-        .adapters()
-        .await?
-        .into_iter()
-        .nth(adapter_index)
-        .ok_or(Error::Unsupported(
-            "selected OS Bluetooth adapter does not exist",
-        ))?;
+    let adapter = BleGatt::adapter_at(adapter_index).await?;
     adapter.start_scan(ScanFilter::default()).await?;
     time::sleep(duration).await;
     let peripherals = adapter.peripherals().await?;
@@ -101,16 +88,10 @@ pub async fn scan(adapter_index: usize, duration: Duration) -> Result<Vec<BleDev
 /// cancel a long-running scan future without leaving WinRT/BlueZ scanning in
 /// the background.
 pub async fn stop_scan(adapter_index: usize) -> Result<()> {
-    let manager = Manager::new().await?;
-    let adapter = manager
-        .adapters()
+    BleGatt::adapter_at(adapter_index)
         .await?
-        .into_iter()
-        .nth(adapter_index)
-        .ok_or(Error::Unsupported(
-            "selected OS Bluetooth adapter does not exist",
-        ))?;
-    adapter.stop_scan().await?;
+        .stop_scan()
+        .await?;
     Ok(())
 }
 
@@ -152,7 +133,7 @@ pub struct BleGatt {
     notifications: broadcast::Sender<GattNotification>,
     responses: broadcast::Sender<Bytes>,
     disconnects: broadcast::Sender<()>,
-    state: Arc<AtomicU8>,
+    state: AtomicConnectionState,
     scan_timeout: Duration,
     peripheral: Option<Peripheral>,
     input: Option<Characteristic>,
@@ -196,7 +177,7 @@ impl BleGatt {
             notifications,
             responses,
             disconnects,
-            state: Arc::new(AtomicU8::new(DISCONNECTED)),
+            state: AtomicConnectionState::default(),
             scan_timeout: Duration::from_secs(20),
             peripheral: None,
             input: None,
@@ -224,13 +205,13 @@ impl BleGatt {
         Ok(names)
     }
 
-    async fn adapter(&self) -> Result<Adapter> {
+    async fn adapter_at(index: usize) -> Result<Adapter> {
         Manager::new()
             .await?
             .adapters()
             .await?
             .into_iter()
-            .nth(self.adapter_index)
+            .nth(index)
             .ok_or(Error::Unsupported(
                 "selected OS Bluetooth adapter does not exist",
             ))
@@ -364,7 +345,7 @@ impl BleGatt {
         let response_uuid = response.as_ref().map(|characteristic| characteristic.uuid);
         let idle_disconnect_timeout = self.profile.idle_disconnect_timeout;
         let monitored_peripheral = peripheral.clone();
-        self.state.store(CONNECTED, Ordering::Release);
+        self.state.store(ConnectionState::Connected);
         let notification_task = tokio::spawn(async move {
             let mut last_notification = Instant::now();
             let mut connection_check = time::interval_at(
@@ -398,7 +379,7 @@ impl BleGatt {
                     }
                 }
             }
-            state.store(DISCONNECTED, Ordering::Release);
+            state.store(ConnectionState::Disconnected);
             let _ = disconnects.send(());
         });
         self.peripheral = Some(peripheral);
@@ -421,7 +402,7 @@ impl BleGatt {
         self.output = None;
         self.response = None;
         self.peripheral = None;
-        self.state.store(DISCONNECTED, Ordering::Release);
+        self.state.store(ConnectionState::Disconnected);
     }
 
     /// Notifies when the remote BLE link disappears. This remains separate
@@ -515,9 +496,9 @@ impl Transport for BleGatt {
         if self.peripheral.is_some() {
             self.disconnect().await?;
         }
-        self.state.store(CONNECTING, Ordering::Release);
+        self.state.store(ConnectionState::Connecting);
         let result = async {
-            let adapter = self.adapter().await?;
+            let adapter = Self::adapter_at(self.adapter_index).await?;
             let peripheral = self.discover(&adapter, addr).await?;
             self.configure(peripheral).await
         }
@@ -594,11 +575,7 @@ impl Transport for BleGatt {
     }
 
     fn state(&self) -> ConnectionState {
-        match self.state.load(Ordering::Acquire) {
-            CONNECTING => ConnectionState::Connecting,
-            CONNECTED => ConnectionState::Connected,
-            _ => ConnectionState::Disconnected,
-        }
+        self.state.load()
     }
 }
 
