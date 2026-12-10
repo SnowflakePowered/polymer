@@ -39,7 +39,7 @@ fn input_ring_and_feedback_cross_processes() {
         .unwrap();
     socket
         .send(Message::Blob {
-            kind: BlobKind::MacosAutomationEvent,
+            kind: BlobKind::TextInputRequest,
             data: b"native event".to_vec(),
         })
         .unwrap();
@@ -88,7 +88,7 @@ fn input_peer() {
     };
     assert_eq!(data, b"topology snapshot");
     let Message::Blob {
-        kind: BlobKind::MacosAutomationEvent,
+        kind: BlobKind::TextInputRequest,
         data,
     } = input.control.receive().unwrap()
     else {

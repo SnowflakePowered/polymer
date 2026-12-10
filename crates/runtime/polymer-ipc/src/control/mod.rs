@@ -36,8 +36,6 @@ pub struct WireFeedback {
 #[repr(u32)]
 pub enum BlobKind {
     Topology = 1,
-    /// Serialized CGEvent for process-scoped AppKit automation.
-    MacosAutomationEvent = 2,
     TextInputRequest = 3,
     TextInputReply = 4,
     /// A [`ChannelFrame`] from a plugin to the hook scripts attached to its channel.

@@ -10214,19 +10214,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "polymer-automation"
-version = "0.1.0"
-dependencies = [
- "actix",
- "regex",
- "serde",
- "serde_json",
- "thiserror 2.0.20",
- "tokio",
- "xa11y-core",
-]
-
-[[package]]
 name = "polymer-banner"
 version = "0.1.0"
 dependencies = [
@@ -10623,7 +10610,6 @@ dependencies = [
  "parking_lot",
  "peniko",
  "percent-encoding",
- "polymer-automation",
  "polymer-banner",
  "polymer-bluetooth",
  "polymer-composition",
@@ -11125,7 +11111,6 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
  "plist",
- "polymer-automation",
  "polymer-hook",
  "polymer-ipc",
  "polymer-platform",
@@ -11133,8 +11118,6 @@ dependencies = [
  "polymer-vfs",
  "serde_json",
  "tempfile",
- "xa11y-core",
- "xa11y-macos",
  "zerocopy",
 ]
 
@@ -11146,7 +11129,6 @@ dependencies = [
  "exe",
  "ib-hook",
  "parking_lot",
- "polymer-automation",
  "polymer-hook",
  "polymer-ipc",
  "polymer-platform",
@@ -11154,13 +11136,10 @@ dependencies = [
  "polymer-vfs",
  "serde_json",
  "tempfile",
- "tokio",
  "tracing",
  "windows 0.62.2",
  "windows-core 0.62.2",
  "windows-sys 0.61.2",
- "xa11y-core",
- "xa11y-windows",
 ]
 
 [[package]]
@@ -11180,7 +11159,6 @@ dependencies = [
  "md-5 0.11.0",
  "parking_lot",
  "percent-encoding",
- "polymer-automation",
  "polymer-config",
  "polymer-consolestorage",
  "polymer-controllers",
@@ -13942,9 +13920,6 @@ name = "strum"
 version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9628de9b8791db39ceda2b119bbe13134770b56c138ec1d3af810d045c04f9bd"
-dependencies = [
- "strum_macros 0.28.0",
-]
 
 [[package]]
 name = "strum_macros"
@@ -17647,44 +17622,6 @@ dependencies = [
  "rusticata-macros",
  "thiserror 1.0.69",
  "time",
-]
-
-[[package]]
-name = "xa11y-core"
-version = "0.16.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bc2449b86894a3cab13b5d385df147be0a2ebad69d91f31027de155829c3b3ae"
-dependencies = [
- "png",
- "serde",
- "serde_json",
- "strum 0.28.0",
- "thiserror 2.0.20",
-]
-
-[[package]]
-name = "xa11y-macos"
-version = "0.16.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "06ad7cb69c409037b163b497a1ac93edd3830ae7303545b48e9a4963cfa75edb"
-dependencies = [
- "cc",
- "core-foundation 0.10.1",
- "rayon",
- "serde_json",
- "xa11y-core",
-]
-
-[[package]]
-name = "xa11y-windows"
-version = "0.16.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1028740fc76287de938a4e33206ea2cca93e4c78f77db7fffa25f541ac1f134a"
-dependencies = [
- "serde_json",
- "windows 0.62.2",
- "windows-core 0.62.2",
- "xa11y-core",
 ]
 
 [[package]]
