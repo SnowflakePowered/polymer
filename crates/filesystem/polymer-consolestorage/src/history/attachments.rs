@@ -1,7 +1,8 @@
 use tokio::io::{AsyncRead, AsyncReadExt};
 
 use super::{
-    AttachmentInfo, AttachmentScope, SaveAttachmentKind, SaveCommitId, SaveDepotId, SaveVersioning,
+    AttachmentInfo, AttachmentScope, GitOps, SaveAttachmentKind, SaveCommitId, SaveDepotId,
+    SaveVersioning,
 };
 use crate::Error;
 
@@ -26,7 +27,7 @@ impl SaveVersioning {
         let path = self.note_path(depot, scope)?;
         let repo = self.inner.repository().to_thread_local();
         let refs = self.refs(depot);
-        let Some(notes_tip) = Self::tip_in(&repo, refs.attachment(kind))? else {
+        let Some(notes_tip) = GitOps::tip(&repo, refs.attachment(kind))? else {
             return Ok(None);
         };
         let tree = Self::commit_tree(&repo, notes_tip)?;
@@ -58,7 +59,7 @@ impl SaveVersioning {
         let path = self.note_path(depot, scope)?;
         let repo = self.inner.repository().to_thread_local();
         let reference = self.refs(depot).attachment(kind).to_owned();
-        let parent = Self::tip_in(&repo, &reference)?;
+        let parent = GitOps::tip(&repo, &reference)?;
         let root = match parent {
             Some(parent) => repo
                 .find_tree(Self::commit_tree(&repo, parent)?)
@@ -79,18 +80,13 @@ impl SaveVersioning {
             .write()
             .map_err(|error| Error::git("write notes tree", error))?
             .detach();
-        let signature = Self::signature();
-        let mut signature_time = gix::date::parse::TimeBuf::default();
-        let signature = signature.to_ref(&mut signature_time);
-        repo.commit_as(
-            signature,
-            signature,
-            reference,
+        GitOps::new(&repo, GitOps::HISTORY).commit(
+            Some(reference.as_str()),
             format!("Polymer {} for {scope}", kind.as_str()),
             tree,
             parent,
-        )
-        .map_err(|error| Error::git("commit attachment note", error))?;
+            "commit attachment note",
+        )?;
         Ok(AttachmentInfo {
             object_id: SaveCommitId(blob),
             byte_length: bytes.len() as u64,
@@ -113,7 +109,7 @@ impl SaveVersioning {
         let path = self.note_path(depot, scope)?;
         let repo = self.inner.repository().to_thread_local();
         let reference = self.refs(depot).attachment(kind).to_owned();
-        let Some(parent) = Self::tip_in(&repo, &reference)? else {
+        let Some(parent) = GitOps::tip(&repo, &reference)? else {
             return Ok(false);
         };
         let root = repo
@@ -132,18 +128,13 @@ impl SaveVersioning {
             .write()
             .map_err(|error| Error::git("write notes tree", error))?
             .detach();
-        let signature = Self::signature();
-        let mut signature_time = gix::date::parse::TimeBuf::default();
-        let signature = signature.to_ref(&mut signature_time);
-        repo.commit_as(
-            signature,
-            signature,
-            reference,
+        GitOps::new(&repo, GitOps::HISTORY).commit(
+            Some(reference.as_str()),
             format!("Remove Polymer {} for {scope}", kind.as_str()),
             tree,
             [parent],
-        )
-        .map_err(|error| Error::git("commit note removal", error))?;
+            "commit note removal",
+        )?;
         Ok(true)
     }
 }

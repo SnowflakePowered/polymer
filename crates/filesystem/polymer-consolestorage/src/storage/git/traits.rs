@@ -280,7 +280,7 @@ impl VolumeStorage for GitVolumeStorage {
         if self.has_component_histories() {
             component::ComponentHistory::new(self, &repo).recover()?;
         }
-        let tip = Self::tip_in(&repo, &self.ref_name())?;
+        let tip = GitOps::tip(&repo, &self.ref_name())?;
         let root = Self::root_tree(&repo, tip)?;
         if !self.inner.working.read().is_empty() {
             return Ok(true);
@@ -299,7 +299,7 @@ impl VolumeStorage for GitVolumeStorage {
             component::ComponentHistory::new(self, &repo).recover()?;
         }
         let mut state = self.inner.working.write();
-        let tip = Self::tip_in(&repo, &self.ref_name())?.ok_or(Error::UnclaimedNand)?;
+        let tip = GitOps::tip(&repo, &self.ref_name())?.ok_or(Error::UnclaimedNand)?;
         self.refresh_checkout_locked(&repo, Some(tip))?;
         *state = WorkingState::default();
         Ok(())

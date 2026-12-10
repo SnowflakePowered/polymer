@@ -29,7 +29,7 @@ impl GitVolumeStorage {
         root: &gix::Tree<'_>,
         target: &gix::index::File,
     ) -> Result<(), Error> {
-        let recovering = Self::tip_in(repo, &self.kind().recovering_ref(self.id()))?;
+        let recovering = GitOps::tip(repo, &self.kind().recovering_ref(self.id()))?;
         let (files, directories) = self.checkout_snapshot(repo)?;
         let files = match recovering {
             Some(entry) => {
@@ -57,9 +57,9 @@ impl GitVolumeStorage {
         directories: &BTreeSet<String>,
     ) -> Result<(), Error> {
         let recovering_ref = self.kind().recovering_ref(self.id());
-        let recovering = Self::tip_in(repo, &recovering_ref)?;
+        let recovering = GitOps::tip(repo, &recovering_ref)?;
         let recovered_ref = self.kind().recovered_ref(self.id());
-        let recovered = Self::tip_in(repo, &recovered_ref)?;
+        let recovered = GitOps::tip(repo, &recovered_ref)?;
         let mut editor = root
             .edit()
             .map_err(|error| Error::git("edit recovered tree", error))?;
@@ -88,43 +88,28 @@ impl GitVolumeStorage {
             .write()
             .map_err(|error| Error::git("write recovered tree", error))?
             .detach();
-        let signature = PlatformRepository::signature();
-        let mut time = gix::date::parse::TimeBuf::default();
-        let signature = signature.to_ref(&mut time);
-        let commit = repo
-            .new_commit_as(
-                signature,
-                signature,
-                "Polymer crash recovery",
-                tree,
-                tip.into_iter().chain(recovered).collect::<Vec<_>>(),
-            )
-            .map_err(|error| Error::git("write recovered commit", error))?
-            .id;
+        let ops = GitOps::new(repo, GitOps::STORAGE);
+        let commit = ops.commit(
+            None,
+            "Polymer crash recovery",
+            tree,
+            tip.into_iter().chain(recovered).collect::<Vec<_>>(),
+            "write recovered commit",
+        )?;
         let edits = [(recovered_ref, recovered), (recovering_ref, recovering)]
             .into_iter()
             .map(|(name, previous)| {
-                Ok(RefEdit {
-                    change: Change::Update {
-                        log: LogChange {
-                            mode: RefLog::AndReference,
-                            force_create_reflog: true,
-                            message: "Polymer crash recovery".into(),
-                        },
-                        expected: previous.map_or(PreviousValue::MustNotExist, |id| {
-                            PreviousValue::ExistingMustMatch(Target::Object(id))
-                        }),
-                        new: Target::Object(commit),
-                    },
-                    name: gix::refs::FullName::try_from(name.as_str())
-                        .map_err(|error| Error::git("validate recovery reference", error))?,
-                    deref: false,
-                })
+                GitOps::update_ref(
+                    name.as_str(),
+                    previous.map_or(PreviousValue::MustNotExist, |id| {
+                        PreviousValue::ExistingMustMatch(Target::Object(id))
+                    }),
+                    commit,
+                    "Polymer crash recovery",
+                )
             })
             .collect::<Result<Vec<_>, Error>>()?;
-        repo.edit_references_as(edits, Some(signature))
-            .map_err(|error| Error::git("publish recovered checkout", error))?;
-        Ok(())
+        ops.edit_refs(edits, "publish recovered checkout")
     }
 
     pub(super) fn recovery_owned_elsewhere(&self, repo: &gix::Repository) -> Result<bool, Error> {
@@ -132,7 +117,7 @@ impl GitVolumeStorage {
         Ok(marker
             .try_exists()
             .map_err(|error| Error::io(&marker, error))?
-            || Self::tip_in(repo, &StorageOperation::journal_ref(self.id()))?.is_some())
+            || GitOps::tip(repo, &StorageOperation::journal_ref(self.id()))?.is_some())
     }
 
     pub(super) fn finish_recovery(&self, repo: &gix::Repository) -> Result<(), Error> {

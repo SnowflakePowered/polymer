@@ -133,20 +133,13 @@ impl ComponentHistory<'_> {
             return Err(Error::HistoryConflict("component identity changed".into()));
         }
         let tree = self.snapshot(&revision, source, context)?;
-        let signature = PlatformRepository::signature();
-        let mut time = gix::date::parse::TimeBuf::default();
-        let signature = signature.to_ref(&mut time);
-        let tip = self
-            .repo
-            .new_commit_as(
-                signature,
-                signature,
-                format!("Polymer install {}", artifact.id()),
-                tree,
-                previous.map(|state| state.tip),
-            )
-            .map_err(|error| Error::git("write component revision", error))?
-            .id;
+        let tip = GitOps::new(self.repo, GitOps::STORAGE).commit(
+            None,
+            format!("Polymer install {}", artifact.id()),
+            tree,
+            previous.map(|state| state.tip),
+            "write component revision",
+        )?;
         revision.revision = tip.to_string();
         let state = ComponentState {
             reference: format!("{}{}", self.prefix(), TreeKey::new(&component.id)),

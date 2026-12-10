@@ -375,7 +375,7 @@ impl GitVolumeStorage {
             return Ok(());
         }
         let repo = self.inner.platform.repository().to_thread_local();
-        let tip = Self::tip_in(&repo, &self.ref_name())?;
+        let tip = GitOps::tip(&repo, &self.ref_name())?;
         // Existing NAND checkouts are inspected by native installation checks and repaired only
         // through recover(). Opening one must never erase an interrupted write.
         if self.inner.kind == StorageKind::Nand && tip.is_some() {
@@ -410,17 +410,6 @@ impl GitVolumeStorage {
         self.finish_recovery(&repo)?;
         *ready = true;
         Ok(())
-    }
-
-    pub(super) fn tip_in(
-        repo: &gix::Repository,
-        reference: &str,
-    ) -> Result<Option<gix::ObjectId>, Error> {
-        repo.try_find_reference(reference)
-            .map_err(|error| Error::git("find volume reference", error))
-            .map(|reference| {
-                reference.and_then(|reference| reference.try_id().map(|id| id.detach()))
-            })
     }
 
     pub(super) fn root_tree(

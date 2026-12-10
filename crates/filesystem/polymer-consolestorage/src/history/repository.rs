@@ -1,16 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Component, Path};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use gix::bstr::ByteSlice;
 use gix::objs::Write;
-use gix::refs::Target;
-use gix::refs::transaction::{Change, LogChange, PreviousValue, RefEdit, RefLog};
+
+use gix::refs::transaction::{PreviousValue, RefLog};
 
 use super::{
-    AttachmentTips, HistoryInner, SaveAttachmentKind, SaveCommitId, SaveDepotId, SaveRefState,
-    SaveRefs, SaveVersioning,
+    AttachmentTips, GitOps, HistoryInner, SaveAttachmentKind, SaveCommitId, SaveDepotId,
+    SaveRefState, SaveRefs, SaveVersioning,
 };
 use crate::Error;
 use crate::savegame::SaveBlob;
@@ -76,17 +75,6 @@ impl SaveVersioning {
         Ok(depots)
     }
 
-    pub(super) fn tip_in(
-        repo: &gix::Repository,
-        name: &str,
-    ) -> Result<Option<gix::ObjectId>, Error> {
-        repo.try_find_reference(name)
-            .map_err(|error| Error::git("find reference", error))
-            .map(|reference| {
-                reference.and_then(|reference| reference.try_id().map(|id| id.detach()))
-            })
-    }
-
     pub(super) fn tip(&self, depot: SaveDepotId) -> Result<Option<gix::ObjectId>, Error> {
         Ok(self.ref_state(depot)?.map(|state| state.tip))
     }
@@ -99,12 +87,12 @@ impl SaveVersioning {
         repo: &gix::Repository,
         refs: &SaveRefs,
     ) -> Result<Option<SaveRefState>, Error> {
-        let Some(tip) = Self::tip_in(repo, &refs.head)? else {
+        let Some(tip) = GitOps::tip(repo, &refs.head)? else {
             return Ok(None);
         };
         Ok(Some(SaveRefState {
             tip,
-            attachments: AttachmentTips::collect(|kind| Self::tip_in(repo, refs.attachment(kind)))?,
+            attachments: AttachmentTips::collect(|kind| GitOps::tip(repo, refs.attachment(kind)))?,
         }))
     }
 
@@ -166,21 +154,6 @@ impl SaveVersioning {
             .write()
             .map(|id| id.detach())
             .map_err(|error| Error::git("write save tree", error))
-    }
-
-    pub(super) fn signature() -> gix::actor::Signature {
-        let seconds = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-        let time = format!("{seconds} +0000");
-        gix::actor::SignatureRef {
-            name: b"Polymer".as_bstr(),
-            email: b"history@polymer.invalid".as_bstr(),
-            time: &time,
-        }
-        .to_owned()
-        .expect("Polymer generates a valid Git timestamp")
     }
 
     pub(super) fn tree_files(
@@ -246,8 +219,9 @@ impl SaveVersioning {
                 None => state.map(|state| state.tip),
             };
             match value {
-                Some(id) => edits.push(Self::ref_update(
+                Some(id) => edits.push(GitOps::update_ref(
                     name,
+                    PreviousValue::Any,
                     id,
                     if kind.is_some() {
                         "polymer: install notes"
@@ -260,17 +234,11 @@ impl SaveVersioning {
                         .try_find_reference(name)
                         .map_err(|error| Error::git("find save reference", error))?
                     {
-                        edits.push(RefEdit {
-                            change: Change::Delete {
-                                expected: PreviousValue::MustExistAndMatch(
-                                    reference.target().to_owned().into(),
-                                ),
-                                log: RefLog::AndReference,
-                            },
-                            name: gix::refs::FullName::try_from(name)
-                                .map_err(|error| Error::git("validate reference name", error))?,
-                            deref: false,
-                        });
+                        edits.push(GitOps::delete_ref(
+                            name,
+                            PreviousValue::MustExistAndMatch(reference.target().to_owned().into()),
+                            RefLog::AndReference,
+                        )?);
                     }
                 }
             }
@@ -278,28 +246,7 @@ impl SaveVersioning {
         if edits.is_empty() {
             return Ok(());
         }
-        let signature = Self::signature();
-        let mut signature_time = gix::date::parse::TimeBuf::default();
-        repo.edit_references_as(edits, Some(signature.to_ref(&mut signature_time)))
-            .map(|_| ())
-            .map_err(|error| Error::git("install save references", error))
-    }
-
-    fn ref_update(name: &str, id: gix::ObjectId, message: &str) -> Result<RefEdit, Error> {
-        Ok(RefEdit {
-            change: Change::Update {
-                log: LogChange {
-                    mode: RefLog::AndReference,
-                    force_create_reflog: true,
-                    message: message.into(),
-                },
-                expected: PreviousValue::Any,
-                new: Target::Object(id),
-            },
-            name: gix::refs::FullName::try_from(name)
-                .map_err(|error| Error::git("validate reference name", error))?,
-            deref: false,
-        })
+        GitOps::new(repo, GitOps::HISTORY).edit_refs(edits, "install save references")
     }
 }
 

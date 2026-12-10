@@ -109,12 +109,12 @@ impl GitVolumeStorage {
         let _guard = self.inner.platform.0.operation.lock();
         let reference = self.ref_name();
         let repo = self.inner.platform.repository().to_thread_local();
-        if Self::tip_in(&repo, &self.kind().deletion_ref(self.id()))?.is_some() {
+        if GitOps::tip(&repo, &self.kind().deletion_ref(self.id()))?.is_some() {
             return Err(Error::HistoryConflict("volume deletion is pending".into()));
         }
-        let parent = Self::tip_in(&repo, &reference)?;
+        let parent = GitOps::tip(&repo, &reference)?;
         if self.has_component_histories()
-            && Self::tip_in(
+            && GitOps::tip(
                 &repo,
                 &component::ComponentHistory::new(self, &repo).journal_ref(),
             )?
@@ -258,32 +258,20 @@ impl GitVolumeStorage {
             state.metadata = PendingMetadata::default();
             return Ok(None);
         }
-        let signature = PlatformRepository::signature();
-        let mut time = gix::date::parse::TimeBuf::default();
-        let signature = signature.to_ref(&mut time);
-        let commit = repo
-            .new_commit_as(signature, signature, message, tree, parent)
-            .map_err(|error| Error::git("write volume commit", error))?
-            .id;
+        let ops = GitOps::new(&repo, GitOps::STORAGE);
+        let commit = ops.commit(None, message, tree, parent, "write volume commit")?;
         let expected = parent.map_or(PreviousValue::MustNotExist, |id| {
             PreviousValue::ExistingMustMatch(Target::Object(id))
         });
-        let edit = RefEdit {
-            change: Change::Update {
-                log: LogChange {
-                    mode: RefLog::AndReference,
-                    force_create_reflog: true,
-                    message: message.into(),
-                },
+        ops.edit_refs(
+            [GitOps::update_ref(
+                reference.as_str(),
                 expected,
-                new: Target::Object(commit),
-            },
-            name: gix::refs::FullName::try_from(reference.as_str())
-                .map_err(|error| Error::git("validate volume reference", error))?,
-            deref: false,
-        };
-        repo.edit_references_as([edit], Some(signature))
-            .map_err(|error| Error::git("publish volume commit", error))?;
+                commit,
+                message,
+            )?],
+            "publish volume commit",
+        )?;
         let committed_root = repo
             .find_tree(tree)
             .map_err(|error| Error::git("read committed volume tree", error))?;

@@ -3,10 +3,11 @@ use std::io::Cursor;
 use std::path::Path;
 
 use super::{
-    AttachmentTips, SaveAttachmentKind, SaveDepotId, SaveRefState, SaveTransition, SaveVersioning,
+    AttachmentTips, GitOps, SaveAttachmentKind, SaveDepotId, SaveRefState, SaveTransition,
+    SaveVersioning,
 };
 use crate::{Error, SaveRepo};
-use gix::refs::transaction::{Change, LogChange, PreviousValue, RefEdit, RefLog};
+use gix::refs::transaction::{PreviousValue, RefLog};
 
 struct MaterializationJournal {
     depot: u64,
@@ -42,7 +43,7 @@ impl SaveVersioning {
 
     fn read_journal(&self) -> Result<Option<MaterializationJournal>, Error> {
         let repo = self.inner.repository().to_thread_local();
-        let Some(tip) = Self::tip_in(&repo, &self.journal_ref())? else {
+        let Some(tip) = GitOps::tip(&repo, &self.journal_ref())? else {
             return Ok(None);
         };
         let tree = Self::commit_tree(&repo, tip)?;
@@ -105,36 +106,23 @@ impl SaveVersioning {
             .write()
             .map_err(|error| Error::git("write profile transaction tree", error))?
             .detach();
-        let signature = Self::signature();
-        let mut time = gix::date::parse::TimeBuf::default();
-        let signature = signature.to_ref(&mut time);
-        let commit = repo
-            .new_commit_as(
-                signature,
-                signature,
-                "Polymer profile materialization transaction",
-                tree,
-                std::iter::empty::<gix::ObjectId>(),
-            )
-            .map_err(|error| Error::git("commit profile transaction", error))?
-            .id;
-        let edit = RefEdit {
-            change: Change::Update {
-                log: LogChange {
-                    mode: RefLog::AndReference,
-                    force_create_reflog: true,
-                    message: "polymer: materialization transaction".into(),
-                },
-                expected: PreviousValue::MustNotExist,
-                new: gix::refs::Target::Object(commit),
-            },
-            name: gix::refs::FullName::try_from(reference.as_str())
-                .map_err(|error| Error::git("validate profile transaction ref", error))?,
-            deref: false,
-        };
-        repo.edit_references_as([edit], Some(signature))
-            .map(|_| ())
-            .map_err(|error| Error::git("publish profile transaction", error))
+        let ops = GitOps::new(&repo, GitOps::HISTORY);
+        let commit = ops.commit(
+            None,
+            "Polymer profile materialization transaction",
+            tree,
+            std::iter::empty::<gix::ObjectId>(),
+            "commit profile transaction",
+        )?;
+        ops.edit_refs(
+            [GitOps::update_ref(
+                reference.as_str(),
+                PreviousValue::MustNotExist,
+                commit,
+                "polymer: materialization transaction",
+            )?],
+            "publish profile transaction",
+        )
     }
 
     pub(super) fn ensure_no_pending_journal(&self) -> Result<(), Error> {
@@ -144,7 +132,7 @@ impl SaveVersioning {
 
     pub(super) fn ensure_no_materialization(&self) -> Result<(), Error> {
         let repo = self.inner.repository().to_thread_local();
-        if Self::tip_in(&repo, &self.journal_ref())?.is_some() {
+        if GitOps::tip(&repo, &self.journal_ref())?.is_some() {
             return Err(Error::HistoryConflict(
                 "save materialization requires recovery".to_owned(),
             ));
@@ -161,20 +149,14 @@ impl SaveVersioning {
         else {
             return Ok(());
         };
-        let edit = RefEdit {
-            change: Change::Delete {
-                expected: PreviousValue::MustExistAndMatch(existing.target().to_owned().into()),
-                log: RefLog::AndReference,
-            },
-            name: gix::refs::FullName::try_from(reference.as_str())
-                .map_err(|error| Error::git("validate profile transaction ref", error))?,
-            deref: false,
-        };
-        let signature = Self::signature();
-        let mut time = gix::date::parse::TimeBuf::default();
-        repo.edit_references_as([edit], Some(signature.to_ref(&mut time)))
-            .map(|_| ())
-            .map_err(|error| Error::git("clear profile transaction", error))
+        GitOps::new(&repo, GitOps::HISTORY).edit_refs(
+            [GitOps::delete_ref(
+                reference.as_str(),
+                PreviousValue::MustExistAndMatch(existing.target().to_owned().into()),
+                RefLog::AndReference,
+            )?],
+            "clear profile transaction",
+        )
     }
 
     pub(super) async fn recover_locked<R: SaveRepo + ?Sized>(

@@ -95,10 +95,7 @@ impl<'a> ComponentHistory<'a> {
                 "NAND artifacts do not match its component histories".into(),
             ));
         }
-        let root = GitVolumeStorage::root_tree(
-            self.repo,
-            GitVolumeStorage::tip_in(self.repo, &reference)?,
-        )?;
+        let root = GitVolumeStorage::root_tree(self.repo, GitOps::tip(self.repo, &reference)?)?;
         for state in &states {
             let path = format!(
                 "meta/resources/components/{}/head",
@@ -123,8 +120,7 @@ impl<'a> ComponentHistory<'a> {
 
     fn clean_tip(&self) -> Result<gix::ObjectId, Error> {
         self.recover()?;
-        let tip = GitVolumeStorage::tip_in(self.repo, &self.storage.ref_name())?
-            .ok_or(Error::UnclaimedNand)?;
+        let tip = GitOps::tip(self.repo, &self.storage.ref_name())?.ok_or(Error::UnclaimedNand)?;
         let root = GitVolumeStorage::root_tree(self.repo, Some(tip))?;
         if !self.storage.inner.working.read().is_empty()
             || !self.storage.checkout_matches_commit(

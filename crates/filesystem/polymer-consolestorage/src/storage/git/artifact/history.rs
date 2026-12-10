@@ -374,46 +374,27 @@ impl ArtifactRepository<'_> {
                 artifact.id
             )));
         }
-        let name = gix::refs::FullName::try_from(self.reference)
-            .map_err(|error| Error::git("validate NAND reference", error))?;
-        let signature = PlatformRepository::signature();
-        let mut time = gix::date::parse::TimeBuf::default();
-        let signature = signature.to_ref(&mut time);
-        self.repo
-            .edit_references_as(
-                [RefEdit {
-                    change: Change::Update {
-                        log: LogChange {
-                            mode: RefLog::AndReference,
-                            force_create_reflog: true,
-                            message: format!(
-                                "Polymer uninstall {}",
-                                removed.iter().cloned().collect::<Vec<_>>().join(" ")
-                            )
-                            .into(),
-                        },
-                        expected: PreviousValue::MustExistAndMatch(Target::Object(old_tip)),
-                        new: Target::Object(new_tip),
-                    },
-                    name: name.clone(),
-                    deref: false,
-                }],
-                Some(signature),
-            )
-            .map_err(|error| Error::git("publish rewritten NAND history", error))?;
-        self.repo
-            .edit_references_as(
-                [RefEdit {
-                    change: Change::Delete {
-                        expected: PreviousValue::MustExistAndMatch(Target::Object(new_tip)),
-                        log: RefLog::Only,
-                    },
-                    name,
-                    deref: false,
-                }],
-                Some(signature),
-            )
-            .map_err(|error| Error::git("clear rewritten NAND reflog", error))?;
+        let ops = GitOps::new(self.repo, GitOps::STORAGE);
+        ops.edit_refs(
+            [GitOps::update_ref(
+                self.reference,
+                PreviousValue::MustExistAndMatch(Target::Object(old_tip)),
+                new_tip,
+                &format!(
+                    "Polymer uninstall {}",
+                    removed.iter().cloned().collect::<Vec<_>>().join(" ")
+                ),
+            )?],
+            "publish rewritten NAND history",
+        )?;
+        ops.edit_refs(
+            [GitOps::delete_ref(
+                self.reference,
+                PreviousValue::MustExistAndMatch(Target::Object(new_tip)),
+                RefLog::Only,
+            )?],
+            "clear rewritten NAND reflog",
+        )?;
         Ok(new_tip)
     }
 }

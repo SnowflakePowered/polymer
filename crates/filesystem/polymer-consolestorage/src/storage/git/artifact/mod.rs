@@ -18,7 +18,7 @@ impl<'r> ArtifactRepository<'r> {
     }
 
     pub(super) fn tip(&self) -> Result<Option<gix::ObjectId>, Error> {
-        GitVolumeStorage::tip_in(self.repo, self.reference)
+        GitOps::tip(self.repo, self.reference)
     }
 
     fn root(&self) -> Result<gix::Tree<'r>, Error> {
