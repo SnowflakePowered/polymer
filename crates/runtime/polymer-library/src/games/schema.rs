@@ -177,5 +177,5 @@ BEGIN
         SELECT 1 FROM game_title_changes
         WHERE root_binary_id = COALESCE(OLD.parent_binary_id, OLD.id));
 END;
-PRAGMA user_version = 13;
+PRAGMA user_version = 1;
 "#;

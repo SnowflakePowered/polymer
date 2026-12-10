@@ -18,17 +18,11 @@ pub enum WebStorageError {
     #[error("exceeded maximum storage size")]
     StorageExceeded,
     #[class(generic)]
-    #[error("could not create the webstorage database directory: {0}")]
-    CreateDirectory(#[source] std::io::Error),
-    #[class(generic)]
-    #[error("the webstorage database path is not valid UTF-8")]
-    InvalidPath,
+    #[error("could not open the webstorage database: {0}")]
+    Open(#[from] polymer_library::VersionedDatabaseError),
     #[class(generic)]
     #[error("webstorage database error: {0}")]
     Database(#[from] turso::Error),
-    #[class(generic)]
-    #[error("webstorage database schema version {0} is not supported")]
-    UnsupportedSchema(i64),
     #[class(generic)]
     #[error("webstorage state is unavailable")]
     StateUnavailable,

@@ -5,6 +5,8 @@ use tokio::sync::broadcast;
 use turso::Value as SqlValue;
 use uuid::Uuid;
 
+use crate::VersionedDatabase;
+
 use super::{Job, JobError, JobHandle, JobKind, JobSpec, JobState, JobStep, JobSubject};
 
 const SCHEMA: &str = r#"
@@ -36,7 +38,7 @@ CREATE TABLE IF NOT EXISTS job_steps (
 ) STRICT;
 CREATE UNIQUE INDEX IF NOT EXISTS jobs_active ON jobs(kind, dedupe) WHERE dedupe IS NOT NULL AND state IN ('queued', 'running', 'paused');
 CREATE INDEX IF NOT EXISTS jobs_created ON jobs(created_at DESC);
-PRAGMA user_version = 2;
+PRAGMA user_version = 1;
 "#;
 
 const COLUMNS: &str = "id, kind, state, parent, title, icon, subject, params, message, completed, total, detail, error, created_at, updated_at, dedupe";
@@ -54,14 +56,8 @@ pub struct JobStore {
 
 impl JobStore {
     pub async fn open(path: impl AsRef<Path>) -> Result<Arc<Self>, JobError> {
-        let path = path.as_ref();
-        if let Some(parent) = path.parent() {
-            tokio::fs::create_dir_all(parent).await?;
-        }
-        let database =
-            turso::Builder::new_local(path.to_str().ok_or(JobError::InvalidDatabasePath)?)
-                .build()
-                .await?;
+        let VersionedDatabase { database, .. } =
+            VersionedDatabase::open(path.as_ref(), SCHEMA, 1, true).await?;
         let store = Self {
             database,
             ephemeral: DashMap::new(),
@@ -70,29 +66,6 @@ impl JobStore {
             events: broadcast::channel(256).0,
             writes: tokio::sync::Mutex::new(()),
         };
-        let connection = store.connection().await?;
-        let mut rows = connection.query("PRAGMA user_version", ()).await?;
-        let version = rows
-            .next()
-            .await?
-            .ok_or_else(|| JobError::InvalidData("missing schema version".to_owned()))?
-            .get::<i64>(0)?;
-        drop(rows);
-        match version {
-            0 => connection.execute_batch(SCHEMA).await?,
-            1 => {
-                connection
-                    .execute_batch("DROP TABLE job_steps; DROP TABLE jobs;")
-                    .await?;
-                connection.execute_batch(SCHEMA).await?
-            }
-            2 => {}
-            version => {
-                return Err(JobError::InvalidData(format!(
-                    "jobs database schema version {version} is not supported"
-                )));
-            }
-        }
         let mut connection = store.connection().await?;
         let transaction = connection.transaction().await?;
         transaction.execute("UPDATE job_steps SET state = 'queued', error = NULL WHERE state = 'running' AND job_id IN (SELECT id FROM jobs WHERE state = 'running')", ()).await?;
