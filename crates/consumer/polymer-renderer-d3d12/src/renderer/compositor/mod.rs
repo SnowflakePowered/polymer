@@ -34,7 +34,7 @@ use polymer_consumer_d3d12::ImportedD3d12Stream;
 
 mod pacing;
 mod present;
-mod resources;
+pub(crate) mod resources;
 mod setup;
 mod shader;
 mod snapshot;

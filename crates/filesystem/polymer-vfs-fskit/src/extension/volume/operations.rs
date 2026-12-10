@@ -1,4 +1,5 @@
 use super::*;
+use objc2::Message;
 
 impl Volume {
     // FSKit may synchronously query the volume from a reply block. Release the
@@ -69,8 +70,14 @@ impl Volume {
         else {
             return Err(Error::protocol());
         };
-        Ok(self
-            .ivars()
+        Ok(self.item_with_attributes(path, &attributes))
+    }
+    pub(super) fn item_with_attributes(
+        &self,
+        path: Vec<u8>,
+        attributes: &Attributes,
+    ) -> Retained<Item> {
+        self.ivars()
             .items
             .entry(path.clone())
             .or_insert_with(|| {
@@ -90,7 +97,7 @@ impl Volume {
                 };
                 Item::new(id, path)
             })
-            .clone())
+            .clone()
     }
     pub(super) fn create(
         &self,
@@ -365,7 +372,7 @@ impl Volume {
         for (index, entry) in entries.iter().enumerate().skip(cookie as usize) {
             let name = unsafe { FSFileName::nameWithData(&NSData::with_bytes(&entry.name)) };
             let child = if entry.name == b"." {
-                self.item(item.path())?
+                item.retain()
             } else if entry.name == b".." {
                 let path: polymer_vfs::VfsPathBuf =
                     polymer_vfs::VfsPathBuf::from_units(item.path()).map_err(io::Error::other)?;
@@ -376,7 +383,7 @@ impl Volume {
                         .to_vec(),
                 )?
             } else {
-                self.item(Self::child_path(directory, &name)?)?
+                self.item_with_attributes(Self::child_path(directory, &name)?, &entry.attributes)
             };
             let attrs = child.attributes(&entry.attributes);
             let packed = unsafe {

@@ -26,11 +26,7 @@ impl BluetoothTestApp {
     }
 
     fn begin_lane_experiment_from(&mut self, sleep_only: bool) {
-        self.stop_motion_experiment();
-        self.class_d_experiment.reset();
-        self.timing_experiment.reset();
-        self.rare_timing_experiment.reset();
-        self.quaternion_experiment.reset();
+        self.reset_guided_experiments();
         let address = self
             .motion_capture
             .as_ref()

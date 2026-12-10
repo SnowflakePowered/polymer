@@ -5,8 +5,9 @@ use polymer_bluetooth::manager::{SendRaw, SetExternalOwnership};
 pub mod airmouse;
 pub mod decoder;
 
+use dashmap::DashMap;
 use decoder::{BluetoothControllerDevice, GamepadState, PointerSource};
-use parking_lot::{Mutex, RwLock};
+use parking_lot::Mutex;
 use polymer_bluetooth::{
     BluetoothManager, ConnectedController, ControllerId, ManagerConfig, ManagerEvent, SessionId,
     TransportKind,
@@ -15,7 +16,7 @@ use polymer_input::{
     BackendError, BackendHandle, BackendId, BatteryState, DeviceDescriptor, DeviceId, DeviceState,
     Feedback, InputBackend, PointerFlags, PointerKind, PointerReport, PointerSample, SensorReport,
 };
-use std::{collections::HashMap, sync::Arc};
+use std::sync::Arc;
 use tokio::{sync::broadcast, task::JoinHandle};
 
 #[derive(Clone, Debug)]
@@ -38,8 +39,7 @@ struct LiveController {
 pub struct BluetoothBackend {
     manager: BluetoothManager,
     events: broadcast::Sender<DiscoveryEvent>,
-    controllers: Arc<RwLock<HashMap<ControllerId, LiveController>>>,
-    handle: Arc<RwLock<Option<BackendHandle>>>,
+    controllers: Arc<DashMap<ControllerId, LiveController>>,
     task: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -52,8 +52,7 @@ impl BluetoothBackend {
         Ok(Self {
             manager,
             events,
-            controllers: Arc::new(RwLock::new(HashMap::new())),
-            handle: Arc::new(RwLock::new(None)),
+            controllers: Arc::new(DashMap::new()),
             task: Mutex::new(None),
         })
     }
@@ -68,16 +67,14 @@ impl BluetoothBackend {
 
     pub fn descriptors(&self) -> Vec<DeviceDescriptor> {
         self.controllers
-            .read()
-            .values()
+            .iter()
             .map(|controller| controller.descriptor.clone())
             .collect()
     }
 
     fn session_for(&self, device: &DeviceId) -> Option<SessionId> {
         self.controllers
-            .read()
-            .values()
+            .iter()
             .find(|controller| &controller.device == device)
             .map(|controller| controller.session)
     }
@@ -94,7 +91,6 @@ impl InputBackend for BluetoothBackend {
                 "Bluetooth backend is already running".to_owned(),
             ));
         }
-        *self.handle.write() = Some(handle.clone());
         let manager_events = self.manager.events();
         let events = self.events.clone();
         let controllers = self.controllers.clone();
@@ -117,9 +113,9 @@ impl InputBackend for BluetoothBackend {
     }
 
     fn apply_feedback(&self, device: &DeviceId, feedback: &Feedback) -> Result<(), BackendError> {
-        let mut controllers = self.controllers.write();
-        let controller = controllers
-            .values_mut()
+        let mut controller = self
+            .controllers
+            .iter_mut()
             .find(|controller| &controller.device == device)
             .ok_or_else(|| BackendError::Unavailable(device.to_string()))?;
         let session = controller.session;
@@ -152,8 +148,7 @@ impl InputBackend for BluetoothBackend {
 
     fn raw_hid_filter(&self, device: &DeviceId) -> Option<Arc<dyn polymer_input::RawHidFilter>> {
         self.controllers
-            .read()
-            .values()
+            .iter()
             .find(|controller| &controller.device == device)
             .and_then(|controller| controller.controller.raw_hid_filter())
     }
@@ -163,7 +158,7 @@ impl BluetoothBackend {
     async fn run(
         mut manager_events: broadcast::Receiver<ManagerEvent>,
         events: broadcast::Sender<DiscoveryEvent>,
-        controllers: Arc<RwLock<HashMap<ControllerId, LiveController>>>,
+        controllers: Arc<DashMap<ControllerId, LiveController>>,
         handle: BackendHandle,
     ) {
         loop {
@@ -182,60 +177,54 @@ impl BluetoothBackend {
                     received_at,
                     bytes,
                 } => {
-                    let raw_device = controllers
-                        .read()
-                        .get(controller_id)
-                        .and_then(|controller| {
-                            (controller.session == *session_id).then(|| controller.device.clone())
-                        });
-                    let Some(raw_device) = raw_device else {
-                        continue;
+                    let (raw_device, published) = {
+                        let Some(mut controller) = controllers.get_mut(controller_id) else {
+                            continue;
+                        };
+                        if controller.session != *session_id {
+                            continue;
+                        }
+                        let published =
+                            controller
+                                .controller
+                                .decode(bytes, *received_at)
+                                .map(|decoded| {
+                                    controller.descriptor.role = decoded.role;
+                                    let input = decoded.state;
+                                    let (mut state, pointer) = Self::state(
+                                        input,
+                                        decoded.pointer_source,
+                                        decoded.motion,
+                                        decoded.battery_level,
+                                        decoded.charging,
+                                        controller.previous_pointer,
+                                    );
+                                    controller.previous_pointer = input.pointer;
+                                    controller.controller.apply_calibration(&mut state);
+                                    (state, pointer)
+                                });
+                        (controller.device.clone(), published)
                     };
                     // Raw HID is the transport stream, not a by-product of normalized
                     // decoding. Dolphin needs status, acknowledgement, memory-reply,
                     // extension-only, and currently unknown reports as well as data modes.
                     handle.publish_raw_hid(&raw_device, bytes);
-
-                    let published = {
-                        let mut controllers = controllers.write();
-                        let Some(controller) = controllers.get_mut(controller_id) else {
-                            continue;
-                        };
-                        let Some(decoded) = controller.controller.decode(bytes, *received_at)
-                        else {
-                            continue;
-                        };
-                        controller.descriptor.role = decoded.role;
-                        let input = decoded.state;
-                        let (mut state, pointer) = Self::state(
-                            input,
-                            decoded.pointer_source,
-                            decoded.motion,
-                            decoded.battery_level,
-                            decoded.charging,
-                            controller.previous_pointer,
-                        );
-                        controller.previous_pointer = input.pointer;
-                        controller.controller.apply_calibration(&mut state);
-                        (controller.device.clone(), state, pointer)
+                    let Some((state, pointer)) = published else {
+                        continue;
                     };
-                    handle.publish(&published.0, &published.1);
-                    handle.publish_pointer(&published.0, &published.2);
+                    handle.publish(&raw_device, &state);
+                    handle.publish_pointer(&raw_device, &pointer);
                 }
                 ManagerEvent::Disconnected {
                     controller_id,
                     session_id,
                     ..
                 } => {
-                    let device = {
-                        let mut controllers = controllers.write();
-                        match controllers.get(controller_id) {
-                            Some(controller) if controller.session == *session_id => controllers
-                                .remove(controller_id)
-                                .map(|controller| controller.device),
-                            _ => None,
-                        }
-                    };
+                    let device = controllers
+                        .remove_if(controller_id, |_, controller| {
+                            controller.session == *session_id
+                        })
+                        .map(|(_, controller)| controller.device);
                     if let Some(device) = device {
                         handle.disconnected(&device);
                     }
@@ -249,7 +238,7 @@ impl BluetoothBackend {
     fn connect(
         connected: &ConnectedController,
         events: &broadcast::Sender<DiscoveryEvent>,
-        controllers: &RwLock<HashMap<ControllerId, LiveController>>,
+        controllers: &DashMap<ControllerId, LiveController>,
         handle: &BackendHandle,
     ) {
         let controller = decoder::for_profile(&connected.profile_id);
@@ -266,7 +255,7 @@ impl BluetoothBackend {
             });
         }
         let descriptor = controller.descriptor(device.clone(), connected);
-        controllers.write().insert(
+        controllers.insert(
             connected.controller_id,
             LiveController {
                 device,

@@ -55,10 +55,9 @@ impl KeyProjection for WiiUTickets {
 
     fn len(&self, key: &KeyDescription) -> u64 {
         self.title_root(&key.identity.id)
-            .and_then(|(title_id, _)| {
-                super::ticket::WiiUTicket::synthesize(title_id, 0, &[0; 16]).ok()
+            .map_or(0, |(title_id, _)| {
+                super::ticket::WiiUTicket::synthesized_len(title_id)
             })
-            .map_or(0, |ticket| ticket.len() as u64)
     }
 
     fn render(&self, key: &KeyRecord) -> Result<Vec<u8>, Error> {

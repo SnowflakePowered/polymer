@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+dashmap.workspace = true
 parking_lot.workspace = true
 polymer-bluetooth = { path = "../polymer-bluetooth" }
 polymer-input.workspace = true

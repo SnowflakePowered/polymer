@@ -559,7 +559,7 @@ unsafe fn upload_texture(
     };
     unsafe {
         command_list.CopyTextureRegion(&destination, 0, 0, 0, &source, None);
-        transition(
+        crate::renderer::compositor::resources::transition(
             command_list,
             &texture,
             D3D12_RESOURCE_STATE_COPY_DEST,
@@ -665,31 +665,6 @@ unsafe fn create_srv(
             }),
             cpu_handle(heap, stride, index),
         );
-    }
-}
-
-unsafe fn transition(
-    command_list: &ID3D12GraphicsCommandList,
-    resource: &ID3D12Resource,
-    before: D3D12_RESOURCE_STATES,
-    after: D3D12_RESOURCE_STATES,
-) {
-    let mut barrier = D3D12_RESOURCE_BARRIER {
-        Type: D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
-        Flags: D3D12_RESOURCE_BARRIER_FLAG_NONE,
-        Anonymous: D3D12_RESOURCE_BARRIER_0 {
-            Transition: ManuallyDrop::new(D3D12_RESOURCE_TRANSITION_BARRIER {
-                pResource: ManuallyDrop::new(Some(resource.clone())),
-                Subresource: D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-                StateBefore: before,
-                StateAfter: after,
-            }),
-        },
-    };
-    unsafe {
-        command_list.ResourceBarrier(std::slice::from_ref(&barrier));
-        let transition = &mut *barrier.Anonymous.Transition;
-        ManuallyDrop::drop(&mut transition.pResource);
     }
 }
 

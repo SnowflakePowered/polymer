@@ -144,17 +144,22 @@ impl Compositor for MacosCompositor {
     }
     fn set_ime_cursor_area(&self, x: f32, y: f32, width: f32, height: f32) {
         self.window.set_ime_cursor_area(
-            winit::dpi::PhysicalPosition::new(x, y),
-            winit::dpi::PhysicalSize::new(width, height),
+            winit::dpi::LogicalPosition::new(x, y),
+            winit::dpi::LogicalSize::new(width, height),
         );
     }
     fn focus_host(&self) {
         self.window.focus_window();
     }
     fn handle_window_event(&mut self, event: &WindowEvent) -> bool {
-        self.overlay
-            .as_mut()
-            .is_some_and(|o| o.on_window_event(&self.window, event).consumed || o.prompt_open())
+        let Some(overlay) = self.overlay.as_mut() else {
+            return false;
+        };
+        let response = overlay.on_window_event(&self.window, event);
+        if response.repaint && !matches!(event, WindowEvent::RedrawRequested) {
+            self.window.request_redraw();
+        }
+        response.consumed || overlay.prompt_open()
     }
     fn note_overlay_interaction(&mut self, now: Instant) {
         if let Some(o) = &mut self.overlay {

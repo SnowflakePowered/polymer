@@ -25,11 +25,8 @@ impl KeyProjection for CtrTickets {
         ))
     }
 
-    fn len(&self, key: &KeyDescription) -> u64 {
-        u64::from_str_radix(&key.identity.id, 16)
-            .ok()
-            .and_then(|title_id| super::ticket::CtrTicket::synthesize(title_id, &[0; 16]).ok())
-            .map_or(0, |ticket| ticket.len() as u64)
+    fn len(&self, _key: &KeyDescription) -> u64 {
+        super::ticket::CtrTicket::SYNTHESIZED_LEN
     }
 
     fn render(&self, key: &KeyRecord) -> Result<Vec<u8>, Error> {

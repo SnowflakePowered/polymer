@@ -1,5 +1,5 @@
 use super::BannerImages;
-use super::ctr::CtrTarget;
+use super::ctr::{CtrRenderer, CtrTarget};
 use super::mesh::{Mesh, Vertex};
 use super::model::{ModelRenderer, ModelTarget};
 use super::webp::WebpTarget;
@@ -446,6 +446,7 @@ pub struct BannerTextures {
     ps2: Option<BannerRenderer>,
     wii: Option<WiiRenderer>,
     models: Option<ModelRenderer>,
+    ctr: Option<CtrRenderer>,
     rendered: HashMap<u64, Rendered>,
 }
 
@@ -468,7 +469,11 @@ impl BannerTextures {
                     }
                 }
                 (Target::Webp(target), _, _) => target.draw(device, queue),
-                (Target::Ctr(target), _, _) => target.draw(device, queue),
+                (Target::Ctr(target), _, _) => {
+                    if let Some(renderer) = &self.ctr {
+                        target.draw(device, queue, renderer);
+                    }
+                }
                 (Target::Ps2(target), Some(renderer), _) => renderer.draw(device, queue, target),
                 (Target::Wii(target), _, Some(renderer)) => renderer.draw(device, queue, target),
                 _ => {}
@@ -497,8 +502,9 @@ impl BannerTextures {
                 Target::Webp(Box::new(target))
             }
             Banner::Ctr(banner) => {
-                let mut target = CtrTarget::new(device, queue, banner, width, height)?;
-                target.draw(device, queue);
+                let renderer = self.ctr.get_or_insert_with(|| CtrRenderer::new(device));
+                let mut target = CtrTarget::new(device, queue, renderer, banner, width, height)?;
+                target.draw(device, queue, renderer);
                 Target::Ctr(Box::new(target))
             }
             Banner::Model(view) => {

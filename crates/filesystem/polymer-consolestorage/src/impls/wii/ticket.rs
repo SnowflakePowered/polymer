@@ -15,6 +15,8 @@ pub struct Ticket {
 }
 
 impl Ticket {
+    pub(crate) const SYNTHESIZED_LEN: u64 = TicketBody::SIGNED_LEN;
+
     pub fn key_record(&self) -> Result<KeyRecord, Error> {
         let common = COMMON_KEYS
             .get(usize::from(self.common_key_index))
