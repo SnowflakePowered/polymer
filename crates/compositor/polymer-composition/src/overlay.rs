@@ -59,6 +59,7 @@ pub struct OverlayState {
     prompts: VecDeque<OverlayPrompt>,
     confirm_focused: bool,
     fresh_prompt: bool,
+    loading: Option<String>,
     cleared: bool,
 }
 impl OverlayState {
@@ -103,6 +104,7 @@ impl OverlayState {
             debug,
             prompts: VecDeque::new(),
             fresh_prompt: false,
+            loading: None,
             confirm_focused: false,
             cleared: true,
         }
@@ -238,7 +240,13 @@ impl OverlayState {
     }
     /// Whether a window without the debug overlay has nothing left to draw.
     pub fn idle(&self) -> bool {
-        !self.debug && self.prompts.is_empty() && self.cleared
+        !self.debug && self.prompts.is_empty() && self.loading.is_none() && self.cleared
+    }
+    /// Covers the window with a progress card until cleared with `None`.
+    pub fn set_loading(&mut self, message: Option<String>) {
+        self.loading = message;
+        self.cleared = false;
+        self.request_immediate_repaint();
     }
     pub fn prompt_open(&self) -> bool {
         !self.prompts.is_empty()
@@ -435,6 +443,38 @@ impl OverlayState {
             });
         action
     }
+    fn draw_loading(context: &egui::Context, message: &str) {
+        let screen = context.screen_rect();
+        egui::Area::new(egui::Id::new("polymer-loading-scrim"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(screen.min)
+            .show(context, |ui| {
+                ui.painter().rect_filled(screen, 0.0, SMOKE);
+                ui.allocate_rect(screen, egui::Sense::click_and_drag());
+            });
+        egui::Area::new(egui::Id::new("polymer-loading"))
+            .order(egui::Order::Tooltip)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .show(context, |ui| {
+                egui::Frame::none()
+                    .fill(DIALOG_FILL)
+                    .rounding(8.0)
+                    .stroke(egui::Stroke::new(1.0_f32, DIALOG_STROKE))
+                    .inner_margin(egui::Margin::same(DIALOG_PADDING))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 16.0;
+                            ui.add(egui::Spinner::new().size(24.0).color(ACCENT));
+                            ui.label(
+                                egui::RichText::new(message)
+                                    .family(egui::FontFamily::Name(PROMPT_FONT.into()))
+                                    .size(16.0)
+                                    .color(TEXT_PRIMARY),
+                            );
+                        });
+                    });
+            });
+    }
     fn draw_choices(ui: &mut egui::Ui, prompt: &OverlayPrompt, width: f32) -> Option<usize> {
         if prompt.choices.is_empty() {
             return None;
@@ -599,6 +639,7 @@ impl OverlayState {
         let prompt = self.prompts.front();
         let confirm_focused = self.confirm_focused;
         let keys = prompt.is_some() && !std::mem::take(&mut self.fresh_prompt);
+        let loading = self.loading.as_deref();
         let mut action = None;
         let mut output = self.context.run(input, |context| {
             if debug {
@@ -606,12 +647,14 @@ impl OverlayState {
             }
             if let Some(prompt) = prompt {
                 action = Self::draw_prompt(context, prompt, confirm_focused, keys);
+            } else if let Some(message) = loading {
+                Self::draw_loading(context, message);
             }
         });
         if let Some(action) = action {
             self.prompt_action(action);
         }
-        if self.prompts.is_empty() && action.is_none() {
+        if self.prompts.is_empty() && self.loading.is_none() && action.is_none() {
             self.cleared = true;
         }
         // Egui owns the cursor only over its UI (or during a drag). Feed the

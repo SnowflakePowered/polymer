@@ -176,7 +176,7 @@ impl WindowManager {
         Ok(presented)
     }
 
-    pub fn show_prompt(&mut self, prompt: OverlayPrompt) -> Result<(), Box<dyn Error>> {
+    fn ensure_overlay(&mut self) -> Result<&mut EguiOverlay, Box<dyn Error>> {
         if self.overlay.is_none() {
             let overlay = EguiOverlay::new(&self.window, self.recorder.clone(), false)?;
             self.composition
@@ -185,9 +185,22 @@ impl WindowManager {
             overlay.set_shell_cursor(&self.window, self.cursor.get());
             self.overlay = Some(overlay);
         }
-        if let Some(overlay) = self.overlay.as_mut() {
-            overlay.push_prompt(prompt);
+        self.overlay
+            .as_mut()
+            .ok_or_else(|| "the overlay could not be created".into())
+    }
+
+    pub fn show_prompt(&mut self, prompt: OverlayPrompt) -> Result<(), Box<dyn Error>> {
+        self.ensure_overlay()?.push_prompt(prompt);
+        self.window.request_redraw();
+        Ok(())
+    }
+
+    pub fn set_loading(&mut self, message: Option<String>) -> Result<(), Box<dyn Error>> {
+        if message.is_none() && self.overlay.is_none() {
+            return Ok(());
         }
+        self.ensure_overlay()?.set_loading(message);
         self.window.request_redraw();
         Ok(())
     }

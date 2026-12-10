@@ -111,6 +111,9 @@ impl polymer_composition::Compositor for WindowsCompositor {
     ) -> Result<(), Box<dyn Error>> {
         self.window.show_prompt(prompt)
     }
+    fn set_loading(&mut self, message: Option<String>) -> Result<(), Box<dyn Error>> {
+        self.window.set_loading(message)
+    }
     fn prompt_action(&mut self, action: polymer_composition::overlay::PromptAction) {
         self.window.prompt_action(action)
     }

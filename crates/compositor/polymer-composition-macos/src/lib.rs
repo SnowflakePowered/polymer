@@ -41,6 +41,27 @@ pub struct MacosCompositor {
     cursor: Cell<Option<cursor_icon::CursorIcon>>,
 }
 impl MacosCompositor {
+    fn ensure_overlay(&mut self) -> Result<(), Box<dyn Error>> {
+        if self.overlay.is_some() {
+            return Ok(());
+        }
+        let wake = self
+            .rasterizer
+            .wake
+            .clone()
+            .ok_or("the compositor has no wake handle")?;
+        let overlay = EguiOverlay::new(
+            &self.window,
+            self.recorder.clone(),
+            self.rasterizer.native.clone(),
+            wake,
+            false,
+        )?;
+        overlay.set_shell_cursor(&self.window, self.cursor.get());
+        self.overlay = Some(overlay);
+        self.resize_overlay()
+    }
+
     pub async fn prepare() -> Result<CompositorFactory, Box<dyn Error>> {
         let mut rasterizer = Rasterizer::new().await?;
         Ok(Box::new(move |window, recorder, wake, debug| {
@@ -179,25 +200,20 @@ impl Compositor for MacosCompositor {
         }
     }
     fn show_prompt(&mut self, prompt: OverlayPrompt) -> Result<(), Box<dyn Error>> {
-        if self.overlay.is_none() {
-            let wake = self
-                .rasterizer
-                .wake
-                .clone()
-                .ok_or("the compositor has no wake handle")?;
-            let overlay = EguiOverlay::new(
-                &self.window,
-                self.recorder.clone(),
-                self.rasterizer.native.clone(),
-                wake,
-                false,
-            )?;
-            overlay.set_shell_cursor(&self.window, self.cursor.get());
-            self.overlay = Some(overlay);
-            self.resize_overlay()?;
-        }
+        self.ensure_overlay()?;
         if let Some(overlay) = self.overlay.as_mut() {
             overlay.push_prompt(prompt);
+        }
+        self.window.request_redraw();
+        Ok(())
+    }
+    fn set_loading(&mut self, message: Option<String>) -> Result<(), Box<dyn Error>> {
+        if message.is_none() && self.overlay.is_none() {
+            return Ok(());
+        }
+        self.ensure_overlay()?;
+        if let Some(overlay) = self.overlay.as_mut() {
+            overlay.set_loading(message);
         }
         self.window.request_redraw();
         Ok(())

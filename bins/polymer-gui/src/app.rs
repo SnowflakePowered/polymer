@@ -236,6 +236,9 @@ impl ShellCoordinator {
         if let Err(error) = self.activate_shell(source, error, commands).await {
             tracing::error!("polymer: reloading the shell document failed: {error}");
         }
+        if let Err(error) = self.set_loading(None) {
+            tracing::warn!(%error, "polymer: clearing the loading card failed");
+        }
     }
 }
 
