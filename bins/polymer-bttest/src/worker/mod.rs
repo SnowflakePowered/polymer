@@ -14,7 +14,7 @@ use polymer_bluetooth::{
     devices::{
         ConnectOptions, ControllerDevice, ControllerRegistry, ControllerSession, DeviceIdentity,
         ProfileId,
-        nintendo::switch2::{COMMON_INPUT_UUID, UnknownSwitch2Controller},
+        nintendo::switch2::{COMMON_INPUT_UUID, Switch2Device},
     },
     store::{
         ControllerLinkKeyStore, ControllerRecord, ControllerStore, MemoryControllerStore,

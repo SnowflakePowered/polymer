@@ -1,6 +1,6 @@
 //! Nintendo Switch 2 BLE protocols.
 
-use std::{marker::PhantomData, sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use btleplug::api::WriteType;
@@ -33,25 +33,20 @@ const SPI_INIT: [u8; 16] = [
 const SERIAL_ADDRESS: u32 = 0x13002;
 const SERIAL_LENGTH: usize = 16;
 
-#[async_trait]
-trait Switch2Model: Send + Sync + 'static {
-    const PROFILE_ID: &'static str;
-    const DISPLAY_NAME: &'static str;
-    const ADVERTISEMENT_NAMES: &'static [&'static str];
-    const PRODUCT_IDS: &'static [u16];
-    const INPUT_UUID: Uuid;
-    const NATIVE_REPORT_ID: u8;
-    const FEATURE_MASK: u8;
+struct Switch2Spec {
+    profile_id: &'static str,
+    display_name: &'static str,
+    advertisement_names: &'static [&'static str],
+    product_ids: &'static [u16],
+    input_uuid: Uuid,
+    input_candidates: &'static [Uuid],
+    native_report_id: u8,
+    feature_mask: u8,
+    confidence: MatchConfidence,
+}
 
-    fn input_candidates() -> Vec<Uuid> {
-        if Self::INPUT_UUID == COMMON_INPUT_UUID {
-            vec![COMMON_INPUT_UUID]
-        } else {
-            vec![Self::INPUT_UUID, COMMON_INPUT_UUID]
-        }
-    }
-
-    fn matches_switch2(identity: &DeviceIdentity) -> Option<MatchConfidence> {
+impl Switch2Spec {
+    fn matches_model(&self, identity: &DeviceIdentity) -> bool {
         let product_match = identity
             .manufacturer_data(NINTENDO_MANUFACTURER_ID)
             .filter(|data| data.starts_with(&ADVERTISEMENT_PREFIX))
@@ -59,90 +54,34 @@ trait Switch2Model: Send + Sync + 'static {
                 data[ADVERTISEMENT_PREFIX.len()..]
                     .windows(2)
                     .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
-                    .any(|product| Self::PRODUCT_IDS.contains(&product))
+                    .any(|product| self.product_ids.contains(&product))
             });
-        (product_match
-            || Self::ADVERTISEMENT_NAMES
+        product_match
+            || self
+                .advertisement_names
                 .iter()
-                .any(|name| identity.name_is(name)))
-        .then_some(MatchConfidence::Model)
+                .any(|name| identity.name_is(name))
     }
 
-    fn gatt_profile() -> GattProfile {
-        let mut inputs = Self::input_candidates().into_iter();
-        let input = inputs
-            .next()
-            .expect("Switch 2 models declare at least one input characteristic");
-        GattProfile {
-            service: SERVICE_UUID,
-            input,
-            input_fallbacks: inputs.collect(),
-            additional_inputs: (Self::NATIVE_REPORT_ID == 0x0a)
-                .then_some(COMMON_INPUT_UUID)
-                .into_iter()
-                .collect(),
-            output: COMMAND_UUID,
-            response: Some(RESPONSE_UUID),
-            output_write_type: WriteType::WithoutResponse,
-            idle_disconnect_timeout: Some(Duration::from_secs(3)),
-        }
+    fn matches_family(identity: &DeviceIdentity) -> bool {
+        let manufacturer = identity
+            .manufacturer_data(NINTENDO_MANUFACTURER_ID)
+            .is_some_and(|data| data.starts_with(&ADVERTISEMENT_PREFIX));
+        let name = identity.name.as_ref().is_some_and(|name| {
+            let name = name.to_ascii_lowercase();
+            name.contains("joy-con") || name.contains("pro controller") || name.contains("gamecube")
+        });
+        manufacturer || identity.has_service(SERVICE_UUID) || name
     }
+}
 
-    fn policy() -> ConnectionPolicy {
-        ConnectionPolicy {
-            pairing: PairingPolicy::PseudoOob,
-            reconnect: ReconnectPolicy::WakeAdvertisement {
-                backoff: Duration::from_secs(2),
-            },
-            controller_opens_hid: false,
-            wait_for_encryption_before_inbound_hid: false,
-            host_opens_hid_on_reconnect: false,
-            become_master: true,
-            automatic_flush_slots: None,
-            host_identity: HostIdentity::POLYMER,
-        }
-    }
+struct Switch2Session {
+    spec: &'static Switch2Spec,
+    player_index: u8,
+    serial: Option<Arc<str>>,
+}
 
-    fn is_pairing_data(data: &[u8]) -> bool {
-        data.len() >= 16 && data[10..16].iter().all(|byte| *byte == 0)
-    }
-
-    fn bonded_host(data: &[u8]) -> Option<DeviceAddr> {
-        if data.len() < 16 || Self::is_pairing_data(data) {
-            return None;
-        }
-        let mut bytes: [u8; 6] = data[10..16].try_into().ok()?;
-        bytes.reverse();
-        Some(DeviceAddr::public(bytes))
-    }
-
-    async fn synchronize(
-        transport: &mut dyn Transport,
-        player_index: u8,
-    ) -> Result<Option<Arc<str>>> {
-        transport.send(&SPI_INIT).await?;
-        let serial = match Self::read_serial(transport).await {
-            Ok(serial) => serial,
-            Err(error) => {
-                tracing::warn!(
-                    controller = Self::DISPLAY_NAME,
-                    %error,
-                    "failed to read Switch 2 controller serial"
-                );
-                None
-            }
-        };
-        protocol::BleCommands(transport)
-            .command(0x0c, 0x02, &[Self::FEATURE_MASK, 0, 0, 0])
-            .await?;
-        tokio::time::sleep(Duration::from_millis(500)).await;
-        protocol::BleCommands(transport)
-            .command(0x0c, 0x04, &[Self::FEATURE_MASK, 0, 0, 0])
-            .await?;
-        Self::set_led(transport, player_index).await?;
-        Ok(serial)
-    }
-
+impl Switch2Session {
     async fn read_serial(transport: &mut dyn Transport) -> Result<Option<Arc<str>>> {
         let mut request = [0; 8];
         request[0] = SERIAL_LENGTH as u8;
@@ -171,27 +110,33 @@ trait Switch2Model: Send + Sync + 'static {
             .map_err(|_| Error::InvalidPacket("Switch 2 serial number is not UTF-8"))?;
         Ok((!serial.is_empty()).then(|| Arc::from(serial)))
     }
-
-    async fn set_led(transport: &mut dyn Transport, slot: u8) -> Result<()> {
-        let mut data = [0; 8];
-        data[0] = slot.saturating_add(1).min(0x0f);
-        protocol::BleCommands(transport)
-            .command(0x09, 0x07, &data)
-            .await?;
-        Ok(())
-    }
-}
-
-struct Switch2Session<M> {
-    player_index: u8,
-    serial: Option<Arc<str>>,
-    model: PhantomData<M>,
 }
 
 #[async_trait]
-impl<M: Switch2Model> ControllerSession for Switch2Session<M> {
+impl ControllerSession for Switch2Session {
     async fn synchronize(&mut self, transport: &mut dyn Transport) -> Result<()> {
-        self.serial = M::synchronize(transport, self.player_index).await?;
+        transport.send(&SPI_INIT).await?;
+        let serial = match Self::read_serial(transport).await {
+            Ok(serial) => serial,
+            Err(error) => {
+                tracing::warn!(
+                    controller = self.spec.display_name,
+                    %error,
+                    "failed to read Switch 2 controller serial"
+                );
+                None
+            }
+        };
+        let feature_mask = self.spec.feature_mask;
+        protocol::BleCommands(transport)
+            .command(0x0c, 0x02, &[feature_mask, 0, 0, 0])
+            .await?;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        protocol::BleCommands(transport)
+            .command(0x0c, 0x04, &[feature_mask, 0, 0, 0])
+            .await?;
+        self.set_player_led(transport, self.player_index).await?;
+        self.serial = serial;
         Ok(())
     }
 
@@ -200,7 +145,12 @@ impl<M: Switch2Model> ControllerSession for Switch2Session<M> {
     }
 
     async fn set_player_led(&mut self, transport: &mut dyn Transport, slot: u8) -> Result<()> {
-        M::set_led(transport, slot).await
+        let mut data = [0; 8];
+        data[0] = slot.saturating_add(1).min(0x0f);
+        protocol::BleCommands(transport)
+            .command(0x09, 0x07, &data)
+            .await?;
+        Ok(())
     }
 
     async fn set_pairing_indicator(
@@ -224,30 +174,117 @@ impl<M: Switch2Model> ControllerSession for Switch2Session<M> {
     }
 }
 
-#[doc(hidden)]
-pub struct Switch2Device<M>(PhantomData<M>);
+#[derive(Clone, Copy)]
+pub struct Switch2Device(&'static Switch2Spec);
 
-impl<M> Default for Switch2Device<M> {
-    fn default() -> Self {
-        Self(PhantomData)
+impl Switch2Device {
+    pub const UNKNOWN: Self = Self(&Switch2Spec {
+        profile_id: "nintendo.switch2.unknown",
+        display_name: "Unknown Nintendo Switch 2 controller",
+        advertisement_names: &[],
+        product_ids: &[],
+        input_uuid: COMMON_INPUT_UUID,
+        input_candidates: &[
+            JOYCON_LEFT_INPUT_UUID,
+            JOYCON_RIGHT_INPUT_UUID,
+            PRO_INPUT_UUID,
+            GAMECUBE_INPUT_UUID,
+            COMMON_INPUT_UUID,
+        ],
+        native_report_id: 0x05,
+        feature_mask: 0x27,
+        confidence: MatchConfidence::Family,
+    });
+
+    pub const ALL: [Self; 5] = [
+        Self(&Switch2Spec {
+            profile_id: "nintendo.switch2.joycon-left",
+            display_name: "Joy-Con 2 (L)",
+            advertisement_names: &["Joy-Con 2 (L)"],
+            product_ids: &[0x2067],
+            input_uuid: JOYCON_LEFT_INPUT_UUID,
+            input_candidates: &[JOYCON_LEFT_INPUT_UUID, COMMON_INPUT_UUID],
+            native_report_id: 0x07,
+            feature_mask: 0x37,
+            confidence: MatchConfidence::Model,
+        }),
+        Self(&Switch2Spec {
+            profile_id: "nintendo.switch2.joycon-right",
+            display_name: "Joy-Con 2 (R)",
+            advertisement_names: &["Joy-Con 2 (R)"],
+            product_ids: &[0x2066, 0x2068],
+            input_uuid: JOYCON_RIGHT_INPUT_UUID,
+            input_candidates: &[JOYCON_RIGHT_INPUT_UUID, COMMON_INPUT_UUID],
+            native_report_id: 0x08,
+            feature_mask: 0x37,
+            confidence: MatchConfidence::Model,
+        }),
+        Self(&Switch2Spec {
+            profile_id: "nintendo.switch2.pro",
+            display_name: "Nintendo Switch 2 Pro Controller",
+            advertisement_names: &["Nintendo Switch 2 Pro Controller"],
+            product_ids: &[0x2069],
+            input_uuid: PRO_INPUT_UUID,
+            input_candidates: &[PRO_INPUT_UUID, COMMON_INPUT_UUID],
+            native_report_id: 0x09,
+            feature_mask: 0x2f,
+            confidence: MatchConfidence::Model,
+        }),
+        Self(&Switch2Spec {
+            profile_id: "nintendo.switch2.nso-gamecube",
+            display_name: "Nintendo GameCube Controller",
+            advertisement_names: &["Nintendo GameCube Controller"],
+            product_ids: &[0x2073],
+            input_uuid: GAMECUBE_INPUT_UUID,
+            input_candidates: &[GAMECUBE_INPUT_UUID, COMMON_INPUT_UUID],
+            native_report_id: 0x0a,
+            feature_mask: 0x27,
+            confidence: MatchConfidence::Model,
+        }),
+        Self::UNKNOWN,
+    ];
+
+    fn is_pairing_data(data: &[u8]) -> bool {
+        data.len() >= 16 && data[10..16].iter().all(|byte| *byte == 0)
+    }
+
+    fn bonded_host(data: &[u8]) -> Option<DeviceAddr> {
+        if data.len() < 16 || Self::is_pairing_data(data) {
+            return None;
+        }
+        let mut bytes: [u8; 6] = data[10..16].try_into().ok()?;
+        bytes.reverse();
+        Some(DeviceAddr::public(bytes))
+    }
+
+    pub fn is_pairing_mode(device: &BleDevice) -> bool {
+        device
+            .manufacturer_data
+            .get(&NINTENDO_MANUFACTURER_ID)
+            .is_some_and(|data| Self::is_pairing_data(data))
+    }
+
+    pub fn bonded_host_for(device: &BleDevice) -> Option<DeviceAddr> {
+        Self::bonded_host(device.manufacturer_data.get(&NINTENDO_MANUFACTURER_ID)?)
     }
 }
 
 #[async_trait]
-impl<M> ControllerDevice for Switch2Device<M>
-where
-    M: Switch2Model,
-{
+impl ControllerDevice for Switch2Device {
     fn id(&self) -> ProfileId {
-        ProfileId::new(M::PROFILE_ID)
+        ProfileId::new(self.0.profile_id)
     }
 
     fn display_name(&self) -> &'static str {
-        M::DISPLAY_NAME
+        self.0.display_name
     }
 
     fn matches(&self, identity: &DeviceIdentity) -> Option<MatchConfidence> {
-        M::matches_switch2(identity)
+        match self.0.confidence {
+            MatchConfidence::Family => Switch2Spec::matches_family(identity),
+            _ => self.0.matches_model(identity),
+        }
+        .then_some(self.0.confidence)
     }
 
     fn vendor_product(&self, identity: &DeviceIdentity) -> Option<VendorProductId> {
@@ -257,7 +294,7 @@ where
                 .filter(|data| data.starts_with(&ADVERTISEMENT_PREFIX))
                 .and_then(|data| data.get(5..7))
                 .map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]]))
-                .or_else(|| M::PRODUCT_IDS.first().copied())?;
+                .or_else(|| self.0.product_ids.first().copied())?;
             Some(VendorProductId::new(super::NINTENDO_VENDOR_ID, product))
         })
     }
@@ -271,11 +308,39 @@ where
         _identity: &DeviceIdentity,
         _options: &ConnectOptions,
     ) -> ConnectionPolicy {
-        M::policy()
+        ConnectionPolicy {
+            pairing: PairingPolicy::PseudoOob,
+            reconnect: ReconnectPolicy::WakeAdvertisement {
+                backoff: Duration::from_secs(2),
+            },
+            controller_opens_hid: false,
+            wait_for_encryption_before_inbound_hid: false,
+            host_opens_hid_on_reconnect: false,
+            become_master: true,
+            automatic_flush_slots: None,
+            host_identity: HostIdentity::POLYMER,
+        }
     }
 
     fn gatt_profile(&self, _identity: &DeviceIdentity) -> Result<Option<GattProfile>> {
-        Ok(Some(M::gatt_profile()))
+        let (&input, fallbacks) = self
+            .0
+            .input_candidates
+            .split_first()
+            .expect("Switch 2 models declare at least one input characteristic");
+        Ok(Some(GattProfile {
+            service: SERVICE_UUID,
+            input,
+            input_fallbacks: fallbacks.to_vec(),
+            additional_inputs: (self.0.native_report_id == 0x0a)
+                .then_some(COMMON_INPUT_UUID)
+                .into_iter()
+                .collect(),
+            output: COMMAND_UUID,
+            response: Some(RESPONSE_UUID),
+            output_write_type: WriteType::WithoutResponse,
+            idle_disconnect_timeout: Some(Duration::from_secs(3)),
+        }))
     }
 
     fn accepts_reconnect_advertisement(
@@ -287,24 +352,24 @@ where
             return false;
         };
         local_address.map_or_else(
-            || M::bonded_host(data).is_some(),
-            |address| M::bonded_host(data) == Some(address),
+            || Self::bonded_host(data).is_some(),
+            |address| Self::bonded_host(data) == Some(address),
         )
     }
 
     fn preferred_input_report_id(&self) -> Option<u8> {
-        Some(M::NATIVE_REPORT_ID)
+        Some(self.0.native_report_id)
     }
 
     fn input_characteristic_uuid(&self) -> Option<Uuid> {
-        Some(M::INPUT_UUID)
+        Some(self.0.input_uuid)
     }
 
     fn connect(&self, options: &ConnectOptions) -> Box<dyn ControllerSession> {
-        Box::new(Switch2Session::<M> {
+        Box::new(Switch2Session {
+            spec: self.0,
             player_index: options.player_index,
             serial: None,
-            model: PhantomData,
         })
     }
 
@@ -320,106 +385,9 @@ where
                 .ok_or(Error::InvalidPacket(
                     "Switch 2 advertisement lacks Nintendo manufacturer data",
                 ))?;
-        if M::is_pairing_data(data) {
+        if Self::is_pairing_data(data) {
             protocol::BleCommands(transport).pair(local_address).await?;
         }
         Ok(())
-    }
-}
-
-controller_model! {
-    JoyCon2Left = Switch2Device<JoyCon2LeftModel> impl Switch2Model {
-        const PROFILE_ID: &'static str = "nintendo.switch2.joycon-left";
-        const DISPLAY_NAME: &'static str = "Joy-Con 2 (L)";
-        const ADVERTISEMENT_NAMES: &'static [&'static str] = &["Joy-Con 2 (L)"];
-        const PRODUCT_IDS: &'static [u16] = &[0x2067];
-        const INPUT_UUID: Uuid = JOYCON_LEFT_INPUT_UUID;
-        const NATIVE_REPORT_ID: u8 = 0x07;
-        const FEATURE_MASK: u8 = 0x37;
-    }
-}
-
-controller_model! {
-    JoyCon2Right = Switch2Device<JoyCon2RightModel> impl Switch2Model {
-        const PROFILE_ID: &'static str = "nintendo.switch2.joycon-right";
-        const DISPLAY_NAME: &'static str = "Joy-Con 2 (R)";
-        const ADVERTISEMENT_NAMES: &'static [&'static str] = &["Joy-Con 2 (R)"];
-        const PRODUCT_IDS: &'static [u16] = &[0x2066, 0x2068];
-        const INPUT_UUID: Uuid = JOYCON_RIGHT_INPUT_UUID;
-        const NATIVE_REPORT_ID: u8 = 0x08;
-        const FEATURE_MASK: u8 = 0x37;
-    }
-}
-
-controller_model! {
-    Switch2ProController = Switch2Device<Switch2ProModel> impl Switch2Model {
-        const PROFILE_ID: &'static str = "nintendo.switch2.pro";
-        const DISPLAY_NAME: &'static str = "Nintendo Switch 2 Pro Controller";
-        const ADVERTISEMENT_NAMES: &'static [&'static str] = &["Nintendo Switch 2 Pro Controller"];
-        const PRODUCT_IDS: &'static [u16] = &[0x2069];
-        const INPUT_UUID: Uuid = PRO_INPUT_UUID;
-        const NATIVE_REPORT_ID: u8 = 0x09;
-        const FEATURE_MASK: u8 = 0x2f;
-    }
-}
-
-controller_model! {
-    NsoGameCubeController = Switch2Device<NsoGameCubeModel> impl Switch2Model {
-        const PROFILE_ID: &'static str = "nintendo.switch2.nso-gamecube";
-        const DISPLAY_NAME: &'static str = "Nintendo GameCube Controller";
-        const ADVERTISEMENT_NAMES: &'static [&'static str] = &["Nintendo GameCube Controller"];
-        const PRODUCT_IDS: &'static [u16] = &[0x2073];
-        const INPUT_UUID: Uuid = GAMECUBE_INPUT_UUID;
-        const NATIVE_REPORT_ID: u8 = 0x0a;
-        const FEATURE_MASK: u8 = 0x27;
-    }
-}
-
-controller_model! {
-    UnknownSwitch2Controller = Switch2Device<UnknownSwitch2Model> impl Switch2Model {
-        const PROFILE_ID: &'static str = "nintendo.switch2.unknown";
-        const DISPLAY_NAME: &'static str = "Unknown Nintendo Switch 2 controller";
-        const ADVERTISEMENT_NAMES: &'static [&'static str] = &[];
-        const PRODUCT_IDS: &'static [u16] = &[];
-        const INPUT_UUID: Uuid = COMMON_INPUT_UUID;
-        const NATIVE_REPORT_ID: u8 = 0x05;
-        const FEATURE_MASK: u8 = 0x27;
-
-        fn matches_switch2(identity: &DeviceIdentity) -> Option<MatchConfidence> {
-            let manufacturer = identity
-                .manufacturer_data(NINTENDO_MANUFACTURER_ID)
-                .is_some_and(|data| data.starts_with(&ADVERTISEMENT_PREFIX));
-            let name = identity.name.as_ref().is_some_and(|name| {
-                let name = name.to_ascii_lowercase();
-                name.contains("joy-con")
-                    || name.contains("pro controller")
-                    || name.contains("gamecube")
-            });
-            (manufacturer || identity.has_service(SERVICE_UUID) || name)
-                .then_some(MatchConfidence::Family)
-        }
-
-        fn input_candidates() -> Vec<Uuid> {
-            vec![
-                JOYCON_LEFT_INPUT_UUID,
-                JOYCON_RIGHT_INPUT_UUID,
-                PRO_INPUT_UUID,
-                GAMECUBE_INPUT_UUID,
-                COMMON_INPUT_UUID,
-            ]
-        }
-    }
-}
-
-impl Switch2Device<UnknownSwitch2Model> {
-    pub fn is_pairing_mode(device: &BleDevice) -> bool {
-        device
-            .manufacturer_data
-            .get(&NINTENDO_MANUFACTURER_ID)
-            .is_some_and(|data| UnknownSwitch2Model::is_pairing_data(data))
-    }
-
-    pub fn bonded_host_for(device: &BleDevice) -> Option<DeviceAddr> {
-        UnknownSwitch2Model::bonded_host(device.manufacturer_data.get(&NINTENDO_MANUFACTURER_ID)?)
     }
 }

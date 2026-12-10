@@ -80,7 +80,7 @@ pub(super) fn spawn_ble_connection(
     let identity = ble_device_identity(&device);
     let protocol = controller_for_ble(&device)
         .filter(|controller| controller.id().as_str().starts_with("nintendo.switch2."))
-        .unwrap_or_else(|| Arc::new(UnknownSwitch2Controller::default()));
+        .unwrap_or_else(|| Arc::new(Switch2Device::UNKNOWN));
     let profile_id = protocol.id();
     let pairing_mode = !automatic && !protocol.accepts_reconnect_advertisement(&identity, None);
     let result_device = device.clone();
