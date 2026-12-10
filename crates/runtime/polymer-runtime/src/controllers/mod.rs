@@ -91,6 +91,16 @@ pub struct ControllerSessionCommit {
     pub assignments: Vec<SourceAssignment>,
 }
 
+#[derive(serde::Serialize)]
+struct DeviceSnapshot {
+    index: Option<u8>,
+    #[serde(flatten)]
+    device: ControllerDevice,
+    connected: bool,
+    pairing: bool,
+    battery: serde_json::Value,
+}
+
 #[derive(Clone, Debug, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MappingUpdate {
@@ -336,23 +346,15 @@ impl ControllerManager {
             .unwrap_or_default()
             .into_iter()
             .map(|(index, descriptor, state, connected)| {
-                let device = ControllerDevice::from_descriptor(&descriptor);
-                serde_json::json!({
-                    "index": index.map(|value| value.get()),
-                    "id": device.id,
-                    "name": device.name,
-                    "profile": device.profile,
-                    "vendorId": device.vendor_id,
-                    "productId": device.product_id,
-                    "serial": device.serial,
-                    "role": device.role,
-                    "capabilities": device.capabilities,
-                    "connected": connected,
-                    "pairing": false,
-                    "battery": {
+                serde_json::json!(DeviceSnapshot {
+                    index: index.map(|value| value.get()),
+                    device: ControllerDevice::from_descriptor(&descriptor),
+                    connected,
+                    pairing: false,
+                    battery: serde_json::json!({
                         "level": state.battery.level,
                         "charging": state.battery.charging,
-                    },
+                    }),
                 })
             })
             .collect::<Vec<_>>();

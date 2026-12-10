@@ -25,9 +25,7 @@ impl PreparedAchievements {
         path: &[String],
         arguments: &mut [Value],
     ) -> Option<Self> {
-        if !matches!(path, [name] if name == "onLaunch")
-            && !matches!(path, [root, name] if root == "default" && name == "onLaunch")
-        {
+        if !polymer_pluginhost::runtime::ExportInvocation::is_emulator_launch(path) {
             return None;
         }
         let argument = arguments.first_mut()?.as_object_mut()?;

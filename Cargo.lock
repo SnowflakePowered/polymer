@@ -11044,6 +11044,7 @@ dependencies = [
  "mime",
  "nucleo-matcher",
  "object_store",
+ "polymer-config",
  "polymer-consolestorage",
  "rayon",
  "regex",

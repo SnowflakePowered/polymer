@@ -23,8 +23,8 @@ pub use games::{
     RetroAchievementsGame,
 };
 pub use inputstore::{
-    InputGameKey, InputGameOverride, InputIdentityScope, InputMappingMode, InputMappingProfile,
-    InputStore, InputStoreError,
+    InputGameKey, InputGameOverride, InputIdentityScope, InputMappingProfile, InputStore,
+    InputStoreError,
 };
 pub use polymer_consolestorage::nand::VirtualNand;
 pub use polymer_consolestorage::{

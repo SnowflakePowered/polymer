@@ -1,4 +1,5 @@
 use crate::VersionedDatabase;
+use polymer_config::input::ProjectionMode;
 use std::{
     collections::BTreeMap,
     path::Path,
@@ -85,44 +86,12 @@ impl FromStr for InputIdentityScope {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum InputMappingMode {
-    Name,
-    Position,
-    Custom,
-}
-
-impl InputMappingMode {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Name => "name",
-            Self::Position => "position",
-            Self::Custom => "custom",
-        }
-    }
-}
-
-impl FromStr for InputMappingMode {
-    type Err = InputStoreError;
-
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        match value {
-            "name" => Ok(Self::Name),
-            "position" => Ok(Self::Position),
-            "custom" => Ok(Self::Custom),
-            _ => Err(InputStoreError::InvalidData(format!(
-                "unknown input mapping mode '{value}'"
-            ))),
-        }
-    }
-}
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct InputMappingProfile {
     pub identity: String,
     pub identity_scope: InputIdentityScope,
     pub layout_id: String,
-    pub mode: InputMappingMode,
+    pub mode: ProjectionMode,
     pub horizontal: bool,
     pub revision: u64,
     pub bindings: BTreeMap<String, String>,
@@ -139,7 +108,7 @@ pub struct InputGameKey {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct InputGameOverride {
     pub key: InputGameKey,
-    pub mode: Option<InputMappingMode>,
+    pub mode: Option<ProjectionMode>,
     pub horizontal: Option<bool>,
     pub bindings: BTreeMap<String, String>,
 }
@@ -168,10 +137,33 @@ impl InputStore {
     }
 
     pub async fn profiles(&self) -> Result<Vec<InputMappingProfile>, InputStoreError> {
+        self.profiles_where("", ()).await
+    }
+
+    pub async fn mapping(
+        &self,
+        identity: &str,
+        layout_id: &str,
+    ) -> Result<Option<InputMappingProfile>, InputStoreError> {
+        Ok(self
+            .profiles_where(
+                "WHERE profile.identity = ?1 AND profile.layout_id = ?2",
+                (identity, layout_id),
+            )
+            .await?
+            .pop())
+    }
+
+    async fn profiles_where(
+        &self,
+        filter: &str,
+        parameters: impl turso::IntoParams,
+    ) -> Result<Vec<InputMappingProfile>, InputStoreError> {
         let mut rows = self
             .connection
             .query(
-                r#"
+                format!(
+                    r#"
                 SELECT
                     profile.identity,
                     profile.identity_scope,
@@ -185,9 +177,11 @@ impl InputStore {
                 LEFT JOIN input_mapping_bindings AS binding
                     ON binding.identity = profile.identity
                     AND binding.layout_id = profile.layout_id
+                {filter}
                 ORDER BY profile.identity, profile.layout_id, binding.target_expression
-                "#,
-                (),
+                "#
+                ),
+                parameters,
             )
             .await?;
         let mut profiles = BTreeMap::<(String, String), InputMappingProfile>::new();
@@ -199,7 +193,10 @@ impl InputStore {
                 identity,
                 identity_scope: row.get::<String>(1)?.parse()?,
                 layout_id,
-                mode: row.get::<String>(3)?.parse()?,
+                mode: row
+                    .get::<String>(3)?
+                    .parse()
+                    .map_err(InputStoreError::InvalidData)?,
                 horizontal: row.get::<i64>(7)? != 0,
                 revision: u64::try_from(row.get::<i64>(4)?)
                     .ok()
@@ -216,58 +213,6 @@ impl InputStore {
             }
         }
         Ok(profiles.into_values().collect())
-    }
-
-    pub async fn mapping(
-        &self,
-        identity: &str,
-        layout_id: &str,
-    ) -> Result<Option<InputMappingProfile>, InputStoreError> {
-        let mut rows = self
-            .connection
-            .query(
-                r#"
-                SELECT identity_scope, mode, revision, horizontal
-                FROM input_mapping_profiles
-                WHERE identity = ?1 AND layout_id = ?2
-                "#,
-                (identity, layout_id),
-            )
-            .await?;
-        let Some(row) = rows.next().await? else {
-            return Ok(None);
-        };
-        let mut profile = InputMappingProfile {
-            identity: identity.to_owned(),
-            identity_scope: row.get::<String>(0)?.parse()?,
-            layout_id: layout_id.to_owned(),
-            mode: row.get::<String>(1)?.parse()?,
-            horizontal: row.get::<i64>(3)? != 0,
-            revision: u64::try_from(row.get::<i64>(2)?)
-                .ok()
-                .filter(|revision| *revision > 0)
-                .ok_or_else(|| {
-                    InputStoreError::InvalidData("mapping revision must be positive".to_owned())
-                })?,
-            bindings: BTreeMap::new(),
-        };
-        drop(rows);
-        let mut bindings = self
-            .connection
-            .query(
-                r#"
-                SELECT target_expression, source_expression
-                FROM input_mapping_bindings
-                WHERE identity = ?1 AND layout_id = ?2
-                ORDER BY target_expression
-                "#,
-                (identity, layout_id),
-            )
-            .await?;
-        while let Some(row) = bindings.next().await? {
-            profile.bindings.insert(row.get(0)?, row.get(1)?);
-        }
-        Ok(Some(profile))
     }
 
     pub async fn put_mapping(
@@ -406,7 +351,9 @@ impl InputStore {
             };
             if !overrides.contains_key(&key) {
                 let mode = match row.get_value(4)? {
-                    turso::Value::Text(mode) => Some(mode.parse()?),
+                    turso::Value::Text(mode) => {
+                        Some(mode.parse().map_err(InputStoreError::InvalidData)?)
+                    }
                     _ => None,
                 };
                 let horizontal = match row.get_value(5)? {
@@ -466,7 +413,7 @@ impl InputStore {
                     key.group.as_str(),
                     port,
                     key.layout_id.as_str(),
-                    game.mode.map(InputMappingMode::as_str),
+                    game.mode.map(ProjectionMode::as_str),
                     game.horizontal.map(i64::from),
                     updated_at_ms,
                 ),

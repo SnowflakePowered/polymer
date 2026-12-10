@@ -13,9 +13,7 @@ impl QuickResume {
         Option<polymer_pluginhost::emulator::QuickResumeData>,
         Option<Value>,
     ) {
-        if !matches!(path, [name] if name == "onLaunch")
-            && !matches!(path, [root, name] if root == "default" && name == "onLaunch")
-        {
+        if !polymer_pluginhost::runtime::ExportInvocation::is_emulator_launch(path) {
             return (None, None);
         }
         let Some(plugin) = plugins
