@@ -2,7 +2,6 @@
 @font-face { font-family: "Space Grotesk"; src: url("/fonts/SpaceGrotesk.ttf") format("truetype"); font-weight: 300 700; }
 
 :root {
-  --sk-caption: 32px;
   --sk-ink: #1d1d1f;
   --sk-muted: #6f6f73;
   --sk-panel: #ececec;
@@ -19,7 +18,10 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #000000; color: var(--sk-ink); font-family: "Departure Mono", monospace; user-select: none; }
 button { font: inherit; color: inherit; border: none; background: none; padding: 0; cursor: pointer; }
 h1, h2, h3, p { margin: 0; font-weight: normal; }
-#root { position: fixed; inset: 0; padding: var(--sk-caption) 0.25rem 0.25rem; background: #000000; }
+.sk-caption-buttons { position: fixed; top: 0; right: 0; display: flex; width: 146px; height: 30px; pointer-events: none; }
+.sk-caption-buttons > span { display: flex; flex: 1; align-items: center; justify-content: center; }
+.sk-caption-buttons svg { width: 14px; height: 14px; }
+#root { position: fixed; inset: 0; padding: 4px 0.25rem 0.25rem; background: #000000; }
 
 .sk-screen { position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: 1.4rem; background-color: #b9b9b9;
   background-image: url("../assets/dot.png"), linear-gradient(180deg, #cdcdcd 0%, #b5b5b5 60%, #a8a8a8 100%);
