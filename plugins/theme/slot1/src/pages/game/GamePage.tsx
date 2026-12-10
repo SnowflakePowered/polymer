@@ -4,6 +4,7 @@ import type { LaunchInstance } from "@polymer-fe/frontend";
 import { DUAL_SCREEN_PLATFORMS, useShell } from "../../app/shell";
 import { useInputScope } from "../../ui/input";
 import { PauseMenu } from "./PauseMenu";
+import { TextInputPrompt } from "./Keyboard";
 
 export function GamePage() {
   const shell = useShell();
@@ -53,5 +54,6 @@ export function GamePage() {
       </section>
     </Show>
     <PauseMenu />
+    <TextInputPrompt source={shell.state.launch} />
   </main>;
 }

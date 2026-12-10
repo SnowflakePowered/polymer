@@ -121,3 +121,29 @@ h1, h2, h3, p { margin: 0; font-weight: normal; }
 .sk-dual-frame { display: grid; grid-template-rows: 1fr 1fr; aspect-ratio: 5 / 6; height: 100%; }
 .sk-dual-frame > tracked-surface { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
 .sk-dual-frame > [data-screen="bottom"] { width: 80%; justify-self: center; }
+
+.sk-osk-scrim { position: absolute; inset: 0; z-index: 4; display: flex; padding: 1rem; background: rgba(0, 0, 0, .5); animation: sk-fade .25s ease-out; }
+.sk-osk { display: flex; flex: 1; flex-direction: column; gap: 10px; padding: 18px; border-radius: 1rem; background: #f3f3f3; box-shadow: 0 0.4rem 1.2rem rgba(0, 0, 0, .35); animation: sk-rise .25s ease-out; }
+.sk-osk-top { display: flex; align-items: center; gap: 24px; min-height: 80px; }
+.sk-osk-preview { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.sk-osk-preview p { margin: 0; font-size: 4.6vh; white-space: nowrap; overflow: hidden; }
+.sk-osk-preview small { color: var(--sk-muted); font-family: "Space Grotesk", sans-serif; font-size: 0.75rem; }
+.sk-osk-preview p[data-error] { color: var(--sk-red); }
+.sk-osk-preview .sk-osk-error { color: var(--sk-red); }
+.sk-osk-caret { color: var(--sk-cyan); animation: sk-blink 1s steps(1) infinite; }
+.sk-osk-placeholder { color: #888888; }
+.sk-osk-count { color: var(--sk-muted); font-size: 0.9rem; }
+.sk-osk-hints { display: flex; align-items: center; gap: 18px; font-size: 1rem; }
+.sk-osk-hint { display: flex; align-items: center; gap: 0.3rem; white-space: nowrap; }
+.sk-osk-hint .sk-glyph { width: 32px; height: 32px; filter: invert(1); }
+.sk-osk-row { display: flex; flex: 1; gap: 10px; min-height: 0; }
+.sk-key { display: flex; flex: 1 1 0; align-items: center; justify-content: center; min-width: 0; border-radius: var(--sk-radius); background: var(--sk-chip); color: var(--sk-ink); font-size: 6.4vh; }
+.sk-key[data-command] { font-size: 4.5vh; background: rgba(110, 110, 110, .55); color: #ffffff; }
+.sk-key[data-command="space"] { background: var(--sk-chip); color: var(--sk-ink); }
+.sk-key[data-command="backspace"] { background: var(--sk-red); }
+.sk-key[data-command="submit"] { background: var(--sk-green); }
+.sk-key[data-active] { background: #000000; color: #ffffff; }
+.sk-key:hover { filter: brightness(1.06); }
+@keyframes sk-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sk-rise { from { opacity: 0; transform: translateY(3rem); } to { opacity: 1; transform: translateY(0); } }
+@keyframes sk-blink { 50% { opacity: 0; } }
