@@ -176,8 +176,8 @@ macro_rules! __chain_hooks_items {
         $($item:tt)*
     ) => {
         $crate::__chain_hooks_items!(@finish_item $order, $resolve, $chain_detour, $common;
-            [owned detour $detour, target $target, continuation $continuation,
-                abi $terminal_abi with fallback $fallback;]
+            [fallback $fallback; owned detour $detour, target $target,
+                continuation $continuation, abi $terminal_abi]
             $($item)*
         );
     };
@@ -188,8 +188,8 @@ macro_rules! __chain_hooks_items {
         $($item:tt)*
     ) => {
         $crate::__chain_hooks_items!(@finish_item $order, $resolve, [$detour], $common;
-            [owned detour $detour, target $target, continuation $continuation,
-                abi $terminal_abi with fallback $fallback;]
+            [fallback $fallback; owned detour $detour, target $target,
+                continuation $continuation, abi $terminal_abi]
             $($item)*
         );
     };
@@ -199,8 +199,7 @@ macro_rules! __chain_hooks_items {
         $($item:tt)*
     ) => {
         $crate::__chain_hooks_items!(@finish_item $order, $resolve, [$detour], $common;
-            [owned detour $detour, target $target,
-                abi $terminal_abi with fallback $fallback;]
+            [fallback $fallback; owned detour $detour, target $target, abi $terminal_abi]
             $($item)*
         );
     };
@@ -211,8 +210,7 @@ macro_rules! __chain_hooks_items {
         $($item:tt)*
     ) => {
         $crate::__chain_hooks_items!(@finish_item $order, $resolve, $chain_detour, $common;
-            [owned detour $detour, target $target,
-                abi $terminal_abi with fallback $fallback;]
+            [fallback $fallback; owned detour $detour, target $target, abi $terminal_abi]
             $($item)*
         );
     };
@@ -222,7 +220,7 @@ macro_rules! __chain_hooks_items {
         $($item:tt)*
     ) => {
         $crate::__chain_hooks_items!(@finish_item $order, $resolve, $chain_detour, $common;
-            [installed abi $terminal_abi with fallback $fallback;]
+            [fallback $fallback; installed abi $terminal_abi]
             $($item)*
         );
     };

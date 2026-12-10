@@ -23,11 +23,3 @@ unsafe extern "system" {
         factory: *mut *mut c_void,
     ) -> i32;
 }
-
-pub(crate) unsafe fn install() -> bool {
-    crate::hooks::HookInstallation::install().is_ok()
-}
-
-pub(crate) fn uninstall() -> bool {
-    crate::hooks::HookInstallation::uninstall().is_ok()
-}

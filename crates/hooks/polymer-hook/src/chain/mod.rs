@@ -34,37 +34,14 @@ macro_rules! chain_hooks {
     };
 
     (
-        #![terminal_resolver($resolve:ident)]
         #![order($order:ident)]
         #![detour($detour:ty)]
-        #![state($state_type:ty = $state_value:expr)]
-        $($items:tt)*
-    ) => {
-        $crate::__chain_hooks_items!(@items $order, $resolve, [$detour],
-            [state: $state_type = $state_value]; $($items)*
-        );
-    };
-
-    (
-        #![order($order:ident)]
-        #![detour($detour:ty)]
-        #![state($state_type:ty = $state_value:expr)]
-        $($items:tt)*
-    ) => {
-        $crate::__chain_hooks_items!(@items $order, __unused_terminal_resolver, [$detour],
-            [state: $state_type = $state_value]; $($items)*
-        );
-    };
-
-    (
-        #![order($order:ident)]
-        #![detour($detour:ty)]
-        #[installer(state = $state:ty)]
+        #[installer $((state = $state:ty))?]
         $installer_visibility:vis struct $installer:ident;
         $($items:tt)*
     ) => { $crate::__paste! {
         $crate::__chain_hooks_installer!(@declare_installer
-            [$installer_visibility] [$installer] [state $state] [$($items)*]
+            [$installer_visibility] [$installer] [$($state)?] [$($items)*]
         );
         impl $crate::ManagedHookInstallation for $installer {
             fn create() -> Result<Self, $crate::HookInstallError<Self>> { Self::create() }
@@ -79,79 +56,45 @@ macro_rules! chain_hooks {
             $crate::HookInstallationRegistry<$installer> =
                 $crate::HookInstallationRegistry::new();
         impl $installer {
-            $installer_visibility fn install() -> Result<
-                ::std::sync::Arc<$state>,
-                $crate::HookRegistryError,
-            > {
-                [<__ $installer _registry>].install()?;
-                Ok([<$installer:upper _STATE>].read()
-                    .as_ref().cloned()
-                    .expect("raw hook state is not installed"))
-            }
-            $installer_visibility fn uninstall() -> Result<(), $crate::HookRegistryError> {
-                [<__ $installer _registry>].uninstall()
-            }
-            $installer_visibility fn with_state<T>(
-                select: impl FnOnce(&$state) -> T,
-            ) -> Option<T> {
-                [<$installer:upper _STATE>].read()
-                    .as_deref()
-                    .map(select)
-            }
-        }
-        $crate::chain_hooks! {
-            #![order($order)]
-            #![detour($detour)]
-            #![state(::std::sync::Arc<$state> =
-                [<$installer:upper _STATE>].read()
-                    .as_ref().cloned()
-                    .expect("raw hook state is not installed")
-            )]
-            $($items)*
-        }
-    }};
-
-    (
-        #![order($order:ident)]
-        #![detour($detour:ty)]
-        #[installer]
-        $installer_visibility:vis struct $installer:ident;
-        $($items:tt)*
-    ) => { $crate::__paste! {
-        $crate::__chain_hooks_installer!(@declare_installer
-            [$installer_visibility] [$installer] [stateless] [$($items)*]
-        );
-        impl $crate::ManagedHookInstallation for $installer {
-            fn create() -> Result<Self, $crate::HookInstallError<Self>> { Self::create() }
-            fn uninstall_terminals(&mut self) -> Result<(), $crate::TerminalUninstallError> {
-                self.uninstall_terminals()
-            }
-            fn is_complete(&self) -> bool { self.is_complete() }
-            fn is_empty(&self) -> bool { self.is_empty() }
-        }
-        #[allow(non_upper_case_globals)]
-        static [<__ $installer _registry>]:
-            $crate::HookInstallationRegistry<$installer> =
-                $crate::HookInstallationRegistry::new();
-        impl $installer {
-            $installer_visibility fn install() -> Result<(), $crate::HookRegistryError> {
-                [<__ $installer _registry>].install()
-            }
             $installer_visibility fn uninstall() -> Result<(), $crate::HookRegistryError> {
                 [<__ $installer _registry>].uninstall()
             }
         }
-        $crate::chain_hooks! {
-            #![order($order)]
-            #![detour($detour)]
-            $($items)*
-        }
+        $crate::__chain_hooks_installer!(@installer_api
+            [$order] [$detour] [$installer_visibility] [$installer] [$($state)?] [$($items)*]
+        );
     }};
 
     (
         #![terminal_resolver($resolve:ident)]
+        $($rest:tt)*
+    ) => {
+        $crate::chain_hooks!(@detour [$resolve] $($rest)*);
+    };
+
+    (
+        #![order($order:ident)]
+        $($rest:tt)*
+    ) => {
+        $crate::chain_hooks!(@detour [__unused_terminal_resolver] #![order($order)] $($rest)*);
+    };
+
+    (@detour [$resolve:ident]
         #![order($order:ident)]
         #![detour($detour:ty)]
+        $($rest:tt)*
+    ) => {
+        $crate::chain_hooks!(@context [$resolve] [$order] [$detour] $($rest)*);
+    };
+
+    (@detour [$resolve:ident]
+        #![order($order:ident)]
+        $($rest:tt)*
+    ) => {
+        $crate::chain_hooks!(@context [$resolve] [$order] [] $($rest)*);
+    };
+
+    (@context [$resolve:ident] [$order:ident] $detour:tt
         #[context]
         $context_visibility:vis struct $common_context:ident {
             $($field_visibility:vis $field:ident: $field_type:ty = $field_value:expr),* $(,)?
@@ -161,94 +104,15 @@ macro_rules! chain_hooks {
         $context_visibility struct $common_context {
             $($field_visibility $field: $field_type,)*
         }
-        $crate::__chain_hooks_items!(@items $order, $resolve, [$detour],
+        $crate::__chain_hooks_items!(@items $order, $resolve, $detour,
             [common: $common_context = $common_context { $($field: $field_value,)* }];
             $($items)*
         );
     };
 
-    (
-        #![order($order:ident)]
-        #![detour($detour:ty)]
-        #[context]
-        $context_visibility:vis struct $common_context:ident {
-            $($field_visibility:vis $field:ident: $field_type:ty = $field_value:expr),* $(,)?
-        }
+    (@context [$resolve:ident] [$order:ident] $detour:tt
         $($items:tt)*
     ) => {
-        $context_visibility struct $common_context {
-            $($field_visibility $field: $field_type,)*
-        }
-        $crate::__chain_hooks_items!(@items $order, __unused_terminal_resolver, [$detour],
-            [common: $common_context = $common_context { $($field: $field_value,)* }];
-            $($items)*
-        );
-    };
-
-    (
-        #![terminal_resolver($resolve:ident)]
-        #![order($order:ident)]
-        #![detour($detour:ty)]
-        $($items:tt)*
-    ) => {
-        $crate::__chain_hooks_items!(@items $order, $resolve, [$detour], []; $($items)*);
-    };
-
-    (
-        #![order($order:ident)]
-        #![detour($detour:ty)]
-        $($items:tt)*
-    ) => {
-        $crate::__chain_hooks_items!(@items $order, __unused_terminal_resolver, [$detour], []; $($items)*);
-    };
-
-    (
-        #![terminal_resolver($resolve:ident)]
-        #![order($order:ident)]
-        #[context]
-        $context_visibility:vis struct $common_context:ident {
-            $($field_visibility:vis $field:ident: $field_type:ty = $field_value:expr),* $(,)?
-        }
-        $($items:tt)*
-    ) => {
-        $context_visibility struct $common_context {
-            $($field_visibility $field: $field_type,)*
-        }
-        $crate::__chain_hooks_items!(@items $order, $resolve, [],
-            [common: $common_context = $common_context { $($field: $field_value,)* }];
-            $($items)*
-        );
-    };
-
-    (
-        #![order($order:ident)]
-        #[context]
-        $context_visibility:vis struct $common_context:ident {
-            $($field_visibility:vis $field:ident: $field_type:ty = $field_value:expr),* $(,)?
-        }
-        $($items:tt)*
-    ) => {
-        $context_visibility struct $common_context {
-            $($field_visibility $field: $field_type,)*
-        }
-        $crate::__chain_hooks_items!(@items $order, __unused_terminal_resolver, [],
-            [common: $common_context = $common_context { $($field: $field_value,)* }];
-            $($items)*
-        );
-    };
-
-    (
-        #![terminal_resolver($resolve:ident)]
-        #![order($order:ident)]
-        $($items:tt)*
-    ) => {
-        $crate::__chain_hooks_items!(@items $order, $resolve, [], []; $($items)*);
-    };
-
-    (
-        #![order($order:ident)]
-        $($items:tt)*
-    ) => {
-        $crate::__chain_hooks_items!(@items $order, __unused_terminal_resolver, [], []; $($items)*);
+        $crate::__chain_hooks_items!(@items $order, $resolve, $detour, []; $($items)*);
     };
 }
