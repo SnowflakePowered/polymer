@@ -209,7 +209,7 @@ export class EsdeGamelistView extends EsdeView {
   constructor(screen: Screen, host: HTMLElement, private system: SystemData, cursor: number, private actions: { back: () => void; launch: (game: GameData) => void }) {
     super(screen, host);
     this.apply(system.esde());
-    void system.games().then(games => {
+    void system.filtered().then(games => {
       this.games = games;
       const trigger = this.trigger(system.esde());
       if (trigger) this.apply(system.esde(trigger));
@@ -232,7 +232,7 @@ export class EsdeGamelistView extends EsdeView {
 
   protected prompts(): readonly HelpPrompt[] {
     const navigation = this.primary instanceof EsdeGrid ? "up/down/left/right" : this.primary?.vertical === false ? "left/right" : "up/down";
-    return [[navigation, "choose"], ["a", "select"], ["b", "back"], ["y", "favorite"], ["start", "menu"]];
+    return [[navigation, "choose"], ["a", "select"], ["b", "back"], ["y", "favorite"], ["x", "search"], ["start", "menu"]];
   }
 
   private async select() {

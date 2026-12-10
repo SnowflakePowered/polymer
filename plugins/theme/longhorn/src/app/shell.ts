@@ -139,7 +139,7 @@ export class Shell {
   private showGames(system: SystemData, cursor = 0) {
     if (this.systemCursorView) this.systemCursor = this.systemCursorView.cursor;
     this.system = system;
-    const actions = { back: () => this.showSystems(), launch: (game: GameData) => void this.launchPath(game.path, game.game.title) };
+    const actions = { back: () => { system.filter = ""; this.showSystems(); }, launch: (game: GameData) => void this.launchPath(game.path, game.game.title) };
     this.replace(ThemeFiles.esde ? new EsdeGamelistView(this.screen, this.screen.root, system, cursor, actions) : new GamelistView(this.screen, this.screen.root, system, this.preferences.view, cursor, actions));
   }
 
@@ -151,6 +151,16 @@ export class Shell {
     }
     if (action.type === "pause") {
       this.mainMenu();
+      return true;
+    }
+    if (action.type === "details" && this.system) {
+      const system = this.system;
+      this.overlay = new KeyboardOverlay(this.screen, this.style, this.router, this.screen.root, "Search games", system.filter, null, (result, text) => {
+        this.overlay = null;
+        if (result === "submit") { system.filter = text.trim(); this.showGames(system); }
+        else this.syncVideos();
+      });
+      this.syncVideos();
       return true;
     }
     return this.view?.handle(action.type, action.direction) ?? false;

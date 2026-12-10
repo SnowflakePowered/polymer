@@ -33,7 +33,7 @@ export class GamelistView extends View {
     for (const [name, label] of Object.entries(labels)) this.components.get(name)?.set("text", label);
     this.components.get("logoText")?.set("text", system.fullName);
     this.list = (this.components.get("gamegrid") ?? this.components.get("gamelist")) as ListComponent | undefined ?? null;
-    void system.games().then(games => {
+    void system.filtered().then(games => {
       this.games = games;
       this.list?.setEntries(games.map(game => ({ name: game.game.title, folder: false, binder: this.binder(game), load: () => game.load() })), cursor);
       void this.select();
@@ -45,7 +45,7 @@ export class GamelistView extends View {
   }
 
   protected prompts(): readonly HelpPrompt[] {
-    return [[this.list instanceof ImageGridComponent ? "up/down/left/right" : "up/down", "choose"], ["a", "launch"], ["b", "back"], ["y", "favorite"], ["start", "menu"]];
+    return [[this.list instanceof ImageGridComponent ? "up/down/left/right" : "up/down", "choose"], ["a", "launch"], ["b", "back"], ["y", "favorite"], ["x", "search"], ["start", "menu"]];
   }
 
   private binder(game: GameData) {
