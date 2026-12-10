@@ -273,61 +273,11 @@ pub(super) unsafe fn create_backbuffers(
     for index in 0..FRAME_COUNT {
         let resource = unsafe { swapchain.GetBuffer::<ID3D12Resource>(index as u32)? };
         unsafe {
-            device.CreateRenderTargetView(&resource, None, rtv_handle(heap, stride, index as u32))
+            device.CreateRenderTargetView(&resource, None, cpu_handle(heap, stride, index as u32))
         };
         result.push(resource);
     }
     Ok(result)
-}
-
-pub(super) fn create_root_signature(
-    device: &ID3D12Device,
-) -> windows::core::Result<ID3D12RootSignature> {
-    unsafe {
-        let range = D3D12_DESCRIPTOR_RANGE {
-            RangeType: D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
-            NumDescriptors: 1,
-            BaseShaderRegister: 0,
-            RegisterSpace: 0,
-            OffsetInDescriptorsFromTableStart: 0,
-        };
-        let table = D3D12_ROOT_DESCRIPTOR_TABLE {
-            NumDescriptorRanges: 1,
-            pDescriptorRanges: &range,
-        };
-        let parameter = D3D12_ROOT_PARAMETER {
-            ParameterType: D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
-            Anonymous: D3D12_ROOT_PARAMETER_0 {
-                DescriptorTable: table,
-            },
-            ShaderVisibility: D3D12_SHADER_VISIBILITY_PIXEL,
-        };
-        let sampler = D3D12_STATIC_SAMPLER_DESC {
-            Filter: D3D12_FILTER_MIN_MAG_MIP_LINEAR,
-            AddressU: D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
-            AddressV: D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
-            AddressW: D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
-            MaxLOD: f32::MAX,
-            ShaderVisibility: D3D12_SHADER_VISIBILITY_PIXEL,
-            ..Default::default()
-        };
-        let desc = D3D12_ROOT_SIGNATURE_DESC {
-            NumParameters: 1,
-            pParameters: &parameter,
-            NumStaticSamplers: 1,
-            pStaticSamplers: &sampler,
-            Flags: D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT,
-        };
-        let mut blob = None;
-        D3D12SerializeRootSignature(&desc, D3D_ROOT_SIGNATURE_VERSION_1, &mut blob, None)?;
-        let blob = blob.ok_or_else(|| {
-            windows::core::Error::from_hresult(windows::Win32::Foundation::E_POINTER)
-        })?;
-        device.CreateRootSignature(
-            0,
-            std::slice::from_raw_parts(blob.GetBufferPointer().cast(), blob.GetBufferSize()),
-        )
-    }
 }
 
 pub(super) fn compositor_shader() -> &'static [u8] {
@@ -468,28 +418,4 @@ pub(super) fn create_pipeline(
         ManuallyDrop::drop(&mut desc.pRootSignature);
         result
     }
-}
-
-pub(super) unsafe fn compile(
-    source: &[u8],
-    entry: &[u8],
-    target: &[u8],
-) -> windows::core::Result<ID3DBlob> {
-    let mut blob = None;
-    unsafe {
-        D3DCompile(
-            source.as_ptr().cast(),
-            source.len(),
-            None,
-            None,
-            None,
-            PCSTR(entry.as_ptr()),
-            PCSTR(target.as_ptr()),
-            0,
-            0,
-            &mut blob,
-            None,
-        )?;
-    }
-    blob.ok_or_else(|| windows::core::Error::from_hresult(windows::Win32::Foundation::E_POINTER))
 }

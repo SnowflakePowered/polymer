@@ -222,7 +222,7 @@ impl D3d12Compositor {
                 device.CreateRenderTargetView(
                     &resource,
                     None,
-                    rtv_handle(&self.rtv_heap, self.rtv_stride, CANVAS_TARGET),
+                    cpu_handle(&self.rtv_heap, self.rtv_stride, CANVAS_TARGET),
                 );
             }
         }
@@ -231,7 +231,7 @@ impl D3d12Compositor {
                 device.CreateRenderTargetView(
                     &resource,
                     None,
-                    rtv_handle(&self.rtv_heap, self.rtv_stride, OUTPUT_TARGET),
+                    cpu_handle(&self.rtv_heap, self.rtv_stride, OUTPUT_TARGET),
                 );
                 create_srv(
                     &device,
@@ -330,7 +330,7 @@ impl D3d12Compositor {
                 D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
                 D3D12_RESOURCE_STATE_RENDER_TARGET,
             );
-            let rtv = rtv_handle(&self.rtv_heap, self.rtv_stride, CANVAS_TARGET);
+            let rtv = cpu_handle(&self.rtv_heap, self.rtv_stride, CANVAS_TARGET);
             self.command_list
                 .OMSetRenderTargets(1, Some(&rtv), false, None);
             self.command_list
@@ -362,7 +362,7 @@ impl D3d12Compositor {
                     y: 0.0,
                     mvp: None,
                     output: D3D12OutputView::new_from_raw(
-                        rtv_handle(&self.rtv_heap, self.rtv_stride, OUTPUT_TARGET),
+                        cpu_handle(&self.rtv_heap, self.rtv_stride, OUTPUT_TARGET),
                         size,
                         SWAPCHAIN_FORMAT,
                     ),
@@ -377,7 +377,7 @@ impl D3d12Compositor {
                 D3D12_RESOURCE_STATE_RENDER_TARGET,
                 D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
             );
-            let rtv = rtv_handle(
+            let rtv = cpu_handle(
                 &self.rtv_heap,
                 self.rtv_stride,
                 self.swapchain.GetCurrentBackBufferIndex(),

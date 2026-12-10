@@ -2,7 +2,7 @@ use polymer_consumer_d3d12::ImportedD3d12Stream;
 use polymer_protocol::MAX_IMAGE_SLOTS;
 use windows::Win32::Graphics::{Direct3D12::*, Dxgi::Common::DXGI_FORMAT};
 
-use super::compositor::{create_srv, create_texture, transition};
+use crate::d3d12::{create_srv, create_texture, transition};
 use polymer_renderer::renderer::frame_ownership::{Retention, SurfaceFrames};
 
 pub(super) const SURFACE_DESCRIPTORS: u32 = MAX_IMAGE_SLOTS as u32 + 1;

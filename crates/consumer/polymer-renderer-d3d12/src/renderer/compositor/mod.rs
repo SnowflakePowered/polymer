@@ -6,7 +6,6 @@ use std::{
     error::Error,
     ffi::c_void,
     mem::{ManuallyDrop, size_of},
-    ptr,
     time::Duration,
 };
 
@@ -19,7 +18,7 @@ use windows::{
     Win32::{
         Foundation::{CloseHandle, HANDLE, HWND, RECT, WAIT_OBJECT_0},
         Graphics::{
-            Direct3D::{D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST, Fxc::D3DCompile, ID3DBlob},
+            Direct3D::D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST,
             Direct3D12::*,
             Dxgi::{Common::*, *},
         },
@@ -34,15 +33,13 @@ use polymer_consumer_d3d12::ImportedD3d12Stream;
 
 mod pacing;
 mod present;
-pub(crate) mod resources;
 mod setup;
 mod shader;
 mod snapshot;
 mod streams;
+pub use crate::d3d12::create_texture;
+use crate::d3d12::*;
 use pacing::*;
-pub use resources::create_texture;
-use resources::*;
-pub(super) use resources::{create_srv, transition};
 use setup::*;
 pub use shader::ShaderStage;
 use shader::*;
@@ -67,23 +64,6 @@ struct GpuVertex {
     /// Destination width, height, corner radius, and whether sampled RGB is
     /// straight alpha and must be premultiplied before blending.
     clip: [f32; 4],
-}
-
-/// A persistently mapped upload heap that one frame's vertex and index data is
-/// suballocated from.
-///
-/// Every draw call used to create its own committed resource. That put a pair
-/// of kernel allocations between every quad, which the driver serialises
-/// against the same device the guest is rendering on, and it landed as
-/// present-time jitter rather than as an obvious cost anywhere.
-struct UploadArena {
-    buffer: Option<ID3D12Resource>,
-    address: u64,
-    /// The persistent mapping, held as an integer so the arena keeps the
-    /// auto traits the rest of the compositor has.
-    mapped: usize,
-    capacity: u64,
-    used: u64,
 }
 
 /// One present, linked back to the guest frame it carried.

@@ -71,7 +71,7 @@ impl D3d12Compositor {
                 D3D12_RESOURCE_STATE_PRESENT,
                 D3D12_RESOURCE_STATE_RENDER_TARGET,
             );
-            let rtv = rtv_handle(&self.rtv_heap, self.rtv_stride, frame_index as u32);
+            let rtv = cpu_handle(&self.rtv_heap, self.rtv_stride, frame_index as u32);
             self.command_list
                 .OMSetRenderTargets(1, Some(&rtv), false, None);
             self.command_list
