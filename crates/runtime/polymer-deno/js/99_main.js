@@ -10,6 +10,7 @@ import { createLibrary } from "./09_library.js";
 import { createJobs } from "./10_jobs.js";
 import { createShaders } from "./11_shaders.js";
 import { createCredentials } from "./12_credentials.js";
+import { createChrome } from "./13_chrome.js";
 import { op_controller_api_snapshot, op_machine, op_polymer_next_notification } from "ext:core/ops";
 
 const scraping = createScraping();
@@ -24,6 +25,7 @@ const consolestorage = createConsoleStorage(library);
 const jobs = createJobs();
 const shaders = createShaders();
 const credentials = createCredentials();
+const chrome = createChrome();
 
 const Polymer = Object.freeze({
   meta: { debug: false },
@@ -38,6 +40,7 @@ const Polymer = Object.freeze({
   jobs: jobs.Jobs,
   shaders,
   credentials: credentials.Credentials,
+  chrome,
   sys: globalThis.__polymerSys,
   machine: (id) => op_machine(String(id)),
 });

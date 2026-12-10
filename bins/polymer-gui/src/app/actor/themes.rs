@@ -1,6 +1,6 @@
 use super::GuiActor;
 use actix::{Context, Handler, ResponseFuture};
-use polymer_runtime::frontend::themes::PickTheme;
+use polymer_runtime::frontend::themes::{PickTheme, SetOverlayStyle};
 
 impl Handler<PickTheme> for GuiActor {
     type Result = ResponseFuture<Result<Option<String>, String>>;
@@ -32,3 +32,13 @@ impl Handler<PickTheme> for GuiActor {
     }
 }
 
+impl Handler<SetOverlayStyle> for GuiActor {
+    type Result = Result<(), String>;
+    fn handle(
+        &mut self,
+        SetOverlayStyle(style): SetOverlayStyle,
+        _: &mut Context<Self>,
+    ) -> Self::Result {
+        self.state.with(|state| state.set_overlay_style(style))
+    }
+}

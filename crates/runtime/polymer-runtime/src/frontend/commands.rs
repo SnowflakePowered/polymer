@@ -17,6 +17,7 @@ pub struct FrontendRecipients {
 #[derive(Clone)]
 pub struct ThemeRecipients {
     pub pick: Recipient<themes::PickTheme>,
+    pub style: Recipient<themes::SetOverlayStyle>,
 }
 
 #[derive(Clone)]

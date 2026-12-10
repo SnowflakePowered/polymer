@@ -34,6 +34,10 @@ use consolestorage::{
     op_consolestorage_set_label, op_consolestorage_supports, op_consolestorage_uninstall,
 };
 
+#[path = "overlay.rs"]
+pub mod overlay;
+use overlay::op_chrome_set_style;
+
 #[path = "shaders.rs"]
 mod shaders;
 use shaders::{op_shaders_resolve, op_shaders_search};
@@ -137,6 +141,7 @@ pub trait PolymerHost: Send + Sync {
     fn credentials_login(&self, id: String) -> ApiFuture<Result<(), String>>;
     fn credentials_logout(&self, id: String) -> ApiFuture<Result<(), String>>;
     fn pick_theme(&self) -> ApiFuture<Result<Option<String>, String>>;
+    fn set_overlay_style(&self, style: overlay::OverlayStyle) -> ApiFuture<Result<(), String>>;
     fn plugin_options(&self, plugin: String) -> ApiFuture<Result<Value, String>>;
     fn set_plugin_option(
         &self,
@@ -644,6 +649,7 @@ deno_core::extension!(
         op_configuration_update_platform,
         op_plugin_list,
         op_plugin_pick_theme,
+        op_chrome_set_style,
         op_credentials_list,
         op_credentials_login,
         op_credentials_logout,
@@ -726,6 +732,7 @@ deno_core::extension!(
         "10_jobs.js",
         "11_shaders.js",
         "12_credentials.js",
+        "13_chrome.js",
         "99_main.js",
     ],
     options = {

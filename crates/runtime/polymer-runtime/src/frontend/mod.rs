@@ -1052,6 +1052,17 @@ impl PolymerHost for FrontendServices {
         )
     }
 
+    fn set_overlay_style(
+        &self,
+        style: polymer_deno::polymer::overlay::OverlayStyle,
+    ) -> ApiFuture<Result<(), String>> {
+        self.commands.request(
+            |recipients| &recipients.themes.style,
+            themes::SetOverlayStyle(style),
+            "host prompts are unavailable",
+        )
+    }
+
     fn credentials_logout(&self, id: String) -> ApiFuture<Result<(), String>> {
         let handle = self.plugins.handle();
         Box::pin(async move { handle.logout(&id).await.map_err(|error| error.message) })

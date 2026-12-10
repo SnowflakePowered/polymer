@@ -4,7 +4,7 @@ mod clock;
 mod overlay;
 use clock::CompositorClock;
 use overlay::EguiOverlay;
-use polymer_composition::overlay::{OverlayPrompt, PromptAction};
+use polymer_composition::overlay::{OverlayPrompt, OverlayStyle, PromptAction};
 use polymer_renderer::Extent;
 use polymer_renderer::egui::InputDiagnostics;
 use polymer_statistics::RecorderHandle;
@@ -34,6 +34,7 @@ pub(crate) struct WindowManager {
     window: Window,
     composition: CompositionTree,
     overlay: Option<EguiOverlay>,
+    overlay_style: OverlayStyle,
     clock: CompositorClock,
     recorder: RecorderHandle,
     debug: bool,
@@ -65,6 +66,7 @@ impl WindowManager {
             recorder,
             debug,
             cursor: Cell::new(Some(cursor_icon::CursorIcon::Default)),
+            overlay_style: OverlayStyle::default(),
         })
     }
 
@@ -178,7 +180,8 @@ impl WindowManager {
 
     fn ensure_overlay(&mut self) -> Result<&mut EguiOverlay, Box<dyn Error>> {
         if self.overlay.is_none() {
-            let overlay = EguiOverlay::new(&self.window, self.recorder.clone(), false)?;
+            let mut overlay = EguiOverlay::new(&self.window, self.recorder.clone(), false)?;
+            overlay.set_style(self.overlay_style.clone());
             self.composition
                 .set_egui_overlay_content(&overlay.content()?)?;
             self.composition.commit()?;
@@ -210,6 +213,14 @@ impl WindowManager {
             overlay.prompt_action(action);
             self.window.request_redraw();
         }
+    }
+
+    pub fn set_overlay_style(&mut self, style: OverlayStyle) {
+        if let Some(overlay) = self.overlay.as_mut() {
+            overlay.set_style(style.clone());
+            self.window.request_redraw();
+        }
+        self.overlay_style = style;
     }
 
     pub fn prompt_open(&self) -> bool {

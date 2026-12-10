@@ -1,6 +1,10 @@
 use super::*;
 use crate::login::GrantRequest;
-use polymer_composition::overlay::{OverlayPrompt, PromptAction};
+use eframe::egui::Color32;
+use polymer_composition::overlay::{
+    OverlayButton, OverlayPrompt, OverlayStyle, OverlayText, PromptAction,
+};
+use polymer_deno::polymer::overlay as request;
 use polymer_input::{InputEvent, InputListener};
 use std::sync::{
     Arc,
@@ -74,6 +78,84 @@ impl ShellCoordinator {
             .borrow_mut()
             .set_loading(message)
             .map_err(|error| error.to_string())
+    }
+
+    pub(super) fn set_overlay_style(&mut self, style: request::OverlayStyle) -> Result<(), String> {
+        let base = OverlayStyle::default();
+        let color = |value: Option<String>, fallback: Color32| {
+            value.map_or(Ok::<_, String>(fallback), |hex| {
+                let [r, g, b, a] = Color32::from_hex(&hex)
+                    .map_err(|_| format!("'{hex}' is not a #rrggbb or #rrggbbaa color"))?
+                    .to_srgba_unmultiplied();
+                let scale = |channel: u8| (u16::from(channel) * u16::from(a) / 255) as u8;
+                Ok(Color32::from_rgba_premultiplied(
+                    scale(r),
+                    scale(g),
+                    scale(b),
+                    a,
+                ))
+            })
+        };
+        let measure = |value: Option<f32>, fallback: f32, least: f32| match value {
+            Some(value) if value.is_finite() => Ok(value.max(least)),
+            Some(value) => Err(format!("{value} is not a usable overlay size")),
+            None => Ok(fallback),
+        };
+        let text = |request: request::OverlayText, mut text: OverlayText| {
+            if !request.font.is_empty() {
+                text.set_font(request.font)?;
+            }
+            text.size = measure(request.size, text.size, 6.0)?.min(160.0);
+            text.color = color(request.color, text.color)?;
+            text.uppercase = request.uppercase.unwrap_or(text.uppercase);
+            Ok::<_, String>(text)
+        };
+        let button = |request: request::OverlayButton, button: OverlayButton| {
+            let fill = color(request.fill, button.fill)?;
+            let text = color(request.text, button.text)?;
+            Ok::<_, String>(OverlayButton {
+                fill,
+                text,
+                stroke: color(request.stroke, button.stroke)?,
+                focus_fill: color(request.focus_fill, fill)?,
+                focus_text: color(request.focus_text, text)?,
+            })
+        };
+        let footer = color(style.footer.or_else(|| style.surface.clone()), base.footer)?;
+        let surface = color(style.surface, base.surface)?;
+        let border = color(style.border, base.border.color)?;
+        let style = OverlayStyle {
+            scrim: color(style.scrim, base.scrim)?,
+            surface,
+            footer,
+            border: eframe::egui::Stroke::new(
+                measure(style.border_width, base.border.width, 0.0)?,
+                border,
+            ),
+            divider: color(style.divider, border)?,
+            shadow: color(style.shadow, base.shadow)?,
+            rounding: measure(style.rounding, base.rounding, 0.0)?,
+            padding: measure(style.padding, base.padding, 0.0)?,
+            width: measure(style.width, base.width, 280.0)?,
+            title: text(style.title, base.title)?,
+            body: text(style.body, base.body)?,
+            centered: matches!(style.align, Some(request::OverlayAlign::Center)),
+            title_underline: style.title_underline.unwrap_or(base.title_underline),
+            accent: color(style.accent, base.accent)?,
+            selection: color(style.selection, base.selection)?,
+            selection_text: color(style.selection_text, base.selection_text)?,
+            button: button(style.button, base.button)?,
+            primary: button(style.primary, base.primary)?,
+            focus_ring: color(style.focus_ring, base.focus_ring)?,
+            button_rounding: measure(style.button_rounding, base.button_rounding, 0.0)?,
+            button_bar: matches!(style.buttons, Some(request::OverlayButtons::Bar)),
+            cancel_first: matches!(
+                style.button_order,
+                Some(request::OverlayButtonOrder::CancelFirst)
+            ),
+        };
+        self.compositor.borrow_mut().set_overlay_style(style);
+        Ok(())
     }
 
     pub(super) fn show_prompt(&mut self, prompt: OverlayPrompt) {
