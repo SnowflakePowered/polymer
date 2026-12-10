@@ -69,6 +69,13 @@ impl ShellCoordinator {
         });
     }
 
+    pub(super) fn set_loading(&mut self, message: Option<String>) -> Result<(), String> {
+        self.compositor
+            .borrow_mut()
+            .set_loading(message)
+            .map_err(|error| error.to_string())
+    }
+
     pub(super) fn show_prompt(&mut self, prompt: OverlayPrompt) {
         if let Err(error) = self.compositor.borrow_mut().show_prompt(prompt) {
             tracing::error!(%error, "polymer: showing a prompt failed");

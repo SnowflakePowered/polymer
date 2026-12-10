@@ -62,6 +62,8 @@ pub trait Compositor {
     fn set_overlay_note(&mut self, note: &str);
     /// Queues a modal prompt over the whole window, creating the overlay when needed.
     fn show_prompt(&mut self, prompt: overlay::OverlayPrompt) -> Result<(), Box<dyn Error>>;
+    /// Shows or clears a progress card over the whole window.
+    fn set_loading(&mut self, message: Option<String>) -> Result<(), Box<dyn Error>>;
     fn prompt_action(&mut self, action: overlay::PromptAction);
     fn prompt_open(&self) -> bool;
     fn set_input_diagnostics(&mut self, diagnostics: InputDiagnostics);

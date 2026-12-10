@@ -17,7 +17,11 @@ impl Handler<PickTheme> for GuiActor {
             let Some(id) = chosen.await.ok().flatten() else {
                 return Ok(None);
             };
-            let (theme, source) = themes.load(&id).await?;
+            state.with(|state| state.set_loading(Some("Switching theme\u{2026}".to_owned())))?;
+            let loaded = themes.load(&id).await;
+            let (theme, source) = loaded.inspect_err(|_| {
+                let _ = state.with(|state| state.set_loading(None));
+            })?;
             state.with(|state| {
                 state.pending_theme = Some((theme, source));
                 let _ = state.proxy.send_event(super::UserEvent::WakeActors);
@@ -27,3 +31,4 @@ impl Handler<PickTheme> for GuiActor {
         })
     }
 }
+
