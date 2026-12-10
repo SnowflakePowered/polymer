@@ -429,7 +429,6 @@
     }
 
     set textContent(value) {
-      for (const child of this.childNodes) this.removeChild(child);
       const text = String(value ?? "");
       this.replaceChildren(...(text ? [documentNode.createTextNode(text)] : []));
     }
@@ -1358,9 +1357,9 @@
   });
   const shellNavigator = Object.freeze(Object.create(globalThis.navigator, {
     clearImageMipChains: { value: function clearImageMipChains() { ops.op_dom_clear_image_mip_chains(); }, enumerable: true },
+    storage: { value: storage, enumerable: true },
   }));
   Object.defineProperty(globalThis, "navigator", { value: shellNavigator, configurable: false });
-    storage: { value: storage, enumerable: true },
   Object.defineProperty(globalThis, "CSS", { value: Object.freeze({
     escape(value) { return String(value).replace(/[^a-zA-Z0-9_-]/g, (character) => `\\${character}`); },
   }) });
