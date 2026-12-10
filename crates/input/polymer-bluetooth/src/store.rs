@@ -2,21 +2,17 @@
 
 use std::{
     collections::BTreeMap,
-    io::Write,
-    path::{Path, PathBuf},
+    path::Path,
     sync::{Arc, Mutex},
 };
 
 use async_trait::async_trait;
-use atomic_write_file::AtomicWriteFile;
 
 use crate::transport::bredr::{LinkKey, LinkKeyStore};
 use crate::{
     DeviceAddr, Error, Result, TransportKind,
     devices::{ProfileId, VendorProductId},
 };
-
-const STORE_VERSION: u32 = 1;
 
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 pub struct ControllerRecord {
@@ -68,17 +64,6 @@ impl ControllerStore for MemoryControllerStore {
             .retain(|_, record| record.address != address);
         Ok(())
     }
-}
-
-#[derive(Default, serde::Deserialize, serde::Serialize)]
-struct StoreFile {
-    version: u32,
-    controllers: Vec<ControllerRecord>,
-}
-
-pub struct FileControllerStore {
-    path: PathBuf,
-    records: Mutex<BTreeMap<String, ControllerRecord>>,
 }
 
 pub struct SqliteControllerStore {
@@ -168,65 +153,18 @@ impl LinkKeyStore for ControllerLinkKeyStore {
     }
 }
 
-impl FileControllerStore {
-    pub fn open(path: impl Into<PathBuf>) -> Result<Self> {
-        let path = path.into();
-        let file = match std::fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice::<StoreFile>(&bytes).map_err(|error| {
-                Error::Store(format!("could not parse {}: {error}", path.display()))
-            })?,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => StoreFile {
-                version: STORE_VERSION,
-                controllers: Vec::new(),
-            },
-            Err(error) => return Err(error.into()),
-        };
-        if file.version != STORE_VERSION {
-            return Err(Error::Store(format!(
-                "unsupported controller store version {}",
-                file.version
-            )));
-        }
-        let records = file
-            .controllers
-            .into_iter()
-            .map(|record| (key(record.address, record.transport), record))
-            .collect();
-        Ok(Self {
-            path,
-            records: Mutex::new(records),
-        })
-    }
-
-    fn save(&self, records: &BTreeMap<String, ControllerRecord>) -> Result<()> {
-        if let Some(parent) = self.path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let bytes = serde_json::to_vec_pretty(&StoreFile {
-            version: STORE_VERSION,
-            controllers: records.values().cloned().collect(),
-        })
-        .map_err(|error| Error::Store(error.to_string()))?;
-        let mut writer = AtomicWriteFile::open(&self.path)?;
-        writer.write_all(&bytes)?;
-        writer.commit()?;
-        Ok(())
-    }
-
-    pub fn path(&self) -> &Path {
-        &self.path
-    }
-}
-
 impl SqliteControllerStore {
     pub async fn open(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let path = path
-            .to_str()
-            .ok_or_else(|| Error::Store(format!("input database path {} is not UTF-8", path.display())))?;
+        let path = path.to_str().ok_or_else(|| {
+            Error::Store(format!(
+                "input database path {} is not UTF-8",
+                path.display()
+            ))
+        })?;
         let database = turso::Builder::new_local(path)
             .build()
             .await
@@ -302,7 +240,9 @@ impl SqliteControllerStore {
         value
             .map(|value| {
                 T::try_from(value).map_err(|_| {
-                    Error::Store(format!("Bluetooth {column} in input database is out of range"))
+                    Error::Store(format!(
+                        "Bluetooth {column} in input database is out of range"
+                    ))
                 })
             })
             .transpose()
@@ -411,35 +351,6 @@ impl ControllerStore for SqliteControllerStore {
             )
             .await
             .map_err(Self::database_error)?;
-        Ok(())
-    }
-}
-
-#[async_trait]
-impl ControllerStore for FileControllerStore {
-    async fn records(&self) -> Result<Vec<ControllerRecord>> {
-        Ok(self
-            .records
-            .lock()
-            .map_err(|_| Error::ChannelClosed)?
-            .values()
-            .cloned()
-            .collect())
-    }
-    async fn put(&self, record: ControllerRecord) -> Result<()> {
-        let mut records = self.records.lock().map_err(|_| Error::ChannelClosed)?;
-        let mut updated = records.clone();
-        updated.insert(key(record.address, record.transport), record);
-        self.save(&updated)?;
-        *records = updated;
-        Ok(())
-    }
-    async fn remove(&self, address: DeviceAddr) -> Result<()> {
-        let mut records = self.records.lock().map_err(|_| Error::ChannelClosed)?;
-        let mut updated = records.clone();
-        updated.retain(|_, record| record.address != address);
-        self.save(&updated)?;
-        *records = updated;
         Ok(())
     }
 }

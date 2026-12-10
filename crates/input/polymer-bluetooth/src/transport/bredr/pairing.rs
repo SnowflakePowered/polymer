@@ -1,11 +1,7 @@
-use std::{
-    collections::HashMap,
-    fs,
-    path::{Path, PathBuf},
-    sync::{Arc, Mutex},
-};
+use std::sync::Arc;
 
 use async_trait::async_trait;
+use dashmap::DashMap;
 use tokio::sync::broadcast;
 
 use crate::{
@@ -24,100 +20,6 @@ pub trait LinkKeyStore: Send + Sync {
     async fn get(&self, addr: DeviceAddr) -> Result<Option<LinkKey>>;
     async fn put(&self, addr: DeviceAddr, key: LinkKey) -> Result<()>;
     async fn remove(&self, addr: DeviceAddr) -> Result<()>;
-}
-
-pub struct FileLinkKeyStore {
-    path: PathBuf,
-    keys: Mutex<HashMap<DeviceAddr, LinkKey>>,
-}
-
-impl FileLinkKeyStore {
-    pub fn open(path: impl Into<PathBuf>) -> Result<Self> {
-        let path = path.into();
-        let mut keys = HashMap::new();
-        match fs::read_to_string(&path) {
-            Ok(contents) => {
-                for line in contents.lines() {
-                    let line = line.trim();
-                    if line.is_empty() || line.starts_with('#') {
-                        continue;
-                    }
-                    let mut fields = line.split_whitespace();
-                    let (Some(addr), Some(key), Some(key_type)) =
-                        (fields.next(), fields.next(), fields.next())
-                    else {
-                        continue;
-                    };
-                    if let (Ok(addr), Some(value), Ok(key_type)) = (
-                        addr.parse(),
-                        decode_key(key),
-                        u8::from_str_radix(key_type, 16),
-                    ) {
-                        keys.insert(addr, LinkKey { value, key_type });
-                    }
-                }
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error.into()),
-        }
-        Ok(Self {
-            path,
-            keys: Mutex::new(keys),
-        })
-    }
-
-    fn save(&self, keys: &HashMap<DeviceAddr, LinkKey>) -> Result<()> {
-        if let Some(parent) = self.path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let mut entries: Vec<_> = keys.iter().collect();
-        entries.sort_by_key(|(addr, _)| addr.bytes());
-        let mut contents = String::from("# Polymer Bluetooth BR/EDR link keys\n");
-        for (addr, key) in entries {
-            contents.push_str(&format!(
-                "{addr} {} {:02x}\n",
-                encode_key(key.value),
-                key.key_type
-            ));
-        }
-        let temporary = temporary_path(&self.path);
-        fs::write(&temporary, contents)?;
-        if self.path.exists() {
-            fs::remove_file(&self.path)?;
-        }
-        fs::rename(temporary, &self.path)?;
-        Ok(())
-    }
-}
-
-#[async_trait]
-impl LinkKeyStore for FileLinkKeyStore {
-    async fn get(&self, addr: DeviceAddr) -> Result<Option<LinkKey>> {
-        Ok(self
-            .keys
-            .lock()
-            .map_err(|_| Error::ChannelClosed)?
-            .get(&addr)
-            .copied())
-    }
-
-    async fn put(&self, addr: DeviceAddr, key: LinkKey) -> Result<()> {
-        let mut keys = self.keys.lock().map_err(|_| Error::ChannelClosed)?;
-        let mut updated = keys.clone();
-        updated.insert(addr, key);
-        self.save(&updated)?;
-        *keys = updated;
-        Ok(())
-    }
-
-    async fn remove(&self, addr: DeviceAddr) -> Result<()> {
-        let mut keys = self.keys.lock().map_err(|_| Error::ChannelClosed)?;
-        let mut updated = keys.clone();
-        updated.remove(&addr);
-        self.save(&updated)?;
-        *keys = updated;
-        Ok(())
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -154,7 +56,7 @@ impl PinCode {
 pub struct PairingAgent {
     host: Arc<HciHost>,
     keys: Arc<dyn LinkKeyStore>,
-    pins: Mutex<HashMap<DeviceAddr, PinCode>>,
+    pins: DashMap<DeviceAddr, PinCode>,
 }
 
 impl PairingAgent {
@@ -162,23 +64,17 @@ impl PairingAgent {
         Self {
             host,
             keys,
-            pins: Mutex::new(HashMap::new()),
+            pins: DashMap::new(),
         }
     }
 
     pub fn set_pin(&self, addr: DeviceAddr, pin: PinCode) -> Result<()> {
-        self.pins
-            .lock()
-            .map_err(|_| Error::ChannelClosed)?
-            .insert(addr, pin);
+        self.pins.insert(addr, pin);
         Ok(())
     }
 
     pub fn clear_pin(&self, addr: DeviceAddr) -> Result<()> {
-        self.pins
-            .lock()
-            .map_err(|_| Error::ChannelClosed)?
-            .remove(&addr);
+        self.pins.remove(&addr);
         Ok(())
     }
 
@@ -219,20 +115,19 @@ impl PairingAgent {
                 addr,
                 key,
                 key_type,
-            } => self.keys.put(
-                addr,
-                LinkKey {
-                    value: key,
-                    key_type,
-                },
-            ).await?,
+            } => {
+                self.keys
+                    .put(
+                        addr,
+                        LinkKey {
+                            value: key,
+                            key_type,
+                        },
+                    )
+                    .await?
+            }
             Event::PinCodeRequest { addr } => {
-                let pin = self
-                    .pins
-                    .lock()
-                    .map_err(|_| Error::ChannelClosed)?
-                    .get(&addr)
-                    .cloned();
+                let pin = self.pins.get(&addr).map(|pin| pin.clone());
                 let command = pin
                     .and_then(|pin| pin.resolve(self.host.info().address, addr))
                     .and_then(|pin| Command::pin_reply(addr, &pin))
@@ -263,23 +158,4 @@ impl PairingAgent {
         }
         Ok(())
     }
-}
-
-fn encode_key(key: [u8; 16]) -> String {
-    key.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-fn decode_key(value: &str) -> Option<[u8; 16]> {
-    if value.len() != 32 {
-        return None;
-    }
-    let mut key = [0; 16];
-    for (index, slot) in key.iter_mut().enumerate() {
-        *slot = u8::from_str_radix(&value[index * 2..index * 2 + 2], 16).ok()?;
-    }
-    Some(key)
-}
-fn temporary_path(path: &Path) -> PathBuf {
-    let mut value = path.as_os_str().to_owned();
-    value.push(".tmp");
-    PathBuf::from(value)
 }

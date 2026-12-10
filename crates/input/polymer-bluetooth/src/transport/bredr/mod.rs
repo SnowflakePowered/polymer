@@ -8,4 +8,4 @@ mod pairing;
 pub mod sdp;
 
 pub use hid::BrEdrHid;
-pub use pairing::{FileLinkKeyStore, LinkKey, LinkKeyStore, PairingAgent, PinCode};
+pub use pairing::{LinkKey, LinkKeyStore, PairingAgent, PinCode};
