@@ -1,7 +1,6 @@
+use glam::{Mat4, Vec3};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-
-type Matrix = [[f32; 4]; 4];
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -94,13 +93,6 @@ pub struct ModelScene {
 }
 
 impl ModelScene {
-    const IDENTITY: Matrix = [
-        [1.0, 0.0, 0.0, 0.0],
-        [0.0, 1.0, 0.0, 0.0],
-        [0.0, 0.0, 1.0, 0.0],
-        [0.0, 0.0, 0.0, 1.0],
-    ];
-
     pub fn parse(bytes: &[u8]) -> Option<Self> {
         let gltf = gltf::Gltf::from_slice(bytes).ok()?;
         let blob = gltf.blob.as_deref();
@@ -150,10 +142,10 @@ impl ModelScene {
         let scene = gltf.default_scene().or_else(|| gltf.scenes().next())?;
         let mut pending = scene
             .nodes()
-            .map(|node| (node, Self::IDENTITY))
+            .map(|node| (node, Mat4::IDENTITY))
             .collect::<Vec<_>>();
         while let Some((node, parent)) = pending.pop() {
-            let world = Self::multiply(&parent, &node.transform().matrix());
+            let world = parent * Mat4::from_cols_array_2d(&node.transform().matrix());
             pending.extend(node.children().map(|child| (child, world)));
             let Some(mesh) = node.mesh() else {
                 continue;
@@ -175,20 +167,16 @@ impl ModelScene {
                         let tangent = tangents.as_mut().and_then(Iterator::next);
                         let t = tangent.unwrap_or([1.0, 0.0, 0.0, 1.0]);
                         ModelVertex {
-                            position: Self::transform(&world, position, 1.0),
-                            normal: Self::normalize(Self::transform(
-                                &world,
-                                normal.unwrap_or([0.0, 1.0, 0.0]),
-                                0.0,
-                            )),
-                            tangent: {
-                                let [x, y, z] = Self::normalize(Self::transform(
-                                    &world,
-                                    [t[0], t[1], t[2]],
-                                    0.0,
-                                ));
-                                [x, y, z, t[3]]
-                            },
+                            position: world.transform_point3(Vec3::from(position)).to_array(),
+                            normal: world
+                                .transform_vector3(Vec3::from(normal.unwrap_or([0.0, 1.0, 0.0])))
+                                .normalize_or_zero()
+                                .to_array(),
+                            tangent: world
+                                .transform_vector3(Vec3::new(t[0], t[1], t[2]))
+                                .normalize_or_zero()
+                                .extend(t[3])
+                                .to_array(),
                             uv: uvs.as_mut().and_then(Iterator::next).unwrap_or_default(),
                         }
                     })
@@ -207,19 +195,12 @@ impl ModelScene {
         let (min, max) = primitives
             .iter()
             .flat_map(|primitive| &primitive.vertices)
-            .fold(([f32::MAX; 3], [f32::MIN; 3]), |(min, max), vertex| {
-                (
-                    std::array::from_fn(|axis| min[axis].min(vertex.position[axis])),
-                    std::array::from_fn(|axis| max[axis].max(vertex.position[axis])),
-                )
+            .fold((Vec3::MAX, Vec3::MIN), |(min, max), vertex| {
+                let position = Vec3::from(vertex.position);
+                (min.min(position), max.max(position))
             });
-        let center = std::array::from_fn(|axis| (min[axis] + max[axis]) * 0.5);
-        let radius = (0..3)
-            .map(|axis| (max[axis] - min[axis]) * 0.5)
-            .map(|extent| extent * extent)
-            .sum::<f32>()
-            .sqrt()
-            .max(f32::EPSILON);
+        let center = ((min + max) * 0.5).to_array();
+        let radius = ((max - min) * 0.5).length().max(f32::EPSILON);
         Some(Self {
             primitives,
             materials,
@@ -227,31 +208,6 @@ impl ModelScene {
             center,
             radius,
         })
-    }
-
-    fn multiply(left: &Matrix, right: &Matrix) -> Matrix {
-        std::array::from_fn(|column| {
-            std::array::from_fn(|row| (0..4).map(|k| left[k][row] * right[column][k]).sum())
-        })
-    }
-
-    fn transform(matrix: &Matrix, value: [f32; 3], w: f32) -> [f32; 3] {
-        std::array::from_fn(|row| {
-            matrix[0][row] * value[0]
-                + matrix[1][row] * value[1]
-                + matrix[2][row] * value[2]
-                + matrix[3][row] * w
-        })
-    }
-
-    fn normalize(value: [f32; 3]) -> [f32; 3] {
-        let length = value
-            .iter()
-            .map(|v| v * v)
-            .sum::<f32>()
-            .sqrt()
-            .max(f32::EPSILON);
-        value.map(|component| component / length)
     }
 }
 

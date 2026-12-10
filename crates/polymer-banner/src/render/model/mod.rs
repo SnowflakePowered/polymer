@@ -5,6 +5,8 @@ pub(super) use shared::ModelRenderer;
 use super::gpu::MsaaTarget;
 use super::renderer::{Camera, Matrix};
 use crate::model::{ModelAlpha, ModelMaterial, ModelScene, ModelView};
+use glam::camera::rh::proj::directx::perspective;
+use glam::{Mat4, Vec3, Vec4};
 use shared::ModelGpuScene;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -223,41 +225,11 @@ impl ModelTarget {
     /// Turns the model by roll about z, then pitch about x, then yaw about y,
     /// around the center the camera orbits.
     fn model(scene: &ModelScene, [roll, pitch, yaw]: [f32; 3]) -> Matrix {
-        let (rs, rc) = roll.sin_cos();
-        let (ps, pc) = pitch.sin_cos();
-        let (ys, yc) = yaw.sin_cos();
-        let roll = [
-            [rc, rs, 0.0, 0.0],
-            [-rs, rc, 0.0, 0.0],
-            [0.0, 0.0, 1.0, 0.0],
-            [0.0, 0.0, 0.0, 1.0],
-        ];
-        let pitch = [
-            [1.0, 0.0, 0.0, 0.0],
-            [0.0, pc, ps, 0.0],
-            [0.0, -ps, pc, 0.0],
-            [0.0, 0.0, 0.0, 1.0],
-        ];
-        let yaw = [
-            [yc, 0.0, -ys, 0.0],
-            [0.0, 1.0, 0.0, 0.0],
-            [ys, 0.0, yc, 0.0],
-            [0.0, 0.0, 0.0, 1.0],
-        ];
-        let translate = |[x, y, z]: [f32; 3]| {
-            [
-                [1.0, 0.0, 0.0, 0.0],
-                [0.0, 1.0, 0.0, 0.0],
-                [0.0, 0.0, 1.0, 0.0],
-                [x, y, z, 1.0],
-            ]
-        };
-        let [x, y, z] = scene.center;
-        let rotation = Camera::multiply(&yaw, &Camera::multiply(&pitch, &roll));
-        Camera::multiply(
-            &translate([x, y, z]),
-            &Camera::multiply(&rotation, &translate([-x, -y, -z])),
-        )
+        let center = Vec3::from(scene.center);
+        let rotation =
+            Mat4::from_rotation_y(yaw) * Mat4::from_rotation_x(pitch) * Mat4::from_rotation_z(roll);
+        (Mat4::from_translation(center) * rotation * Mat4::from_translation(-center))
+            .to_cols_array_2d()
     }
 
     fn globals(&self, scene: &ModelScene) -> Globals {
@@ -269,30 +241,26 @@ impl ModelTarget {
             camera.fov
         };
         let distance = scene.radius / (camera.fov * 0.5).sin() * camera.distance;
-        let center = scene.center;
-        let eye = [
-            center[0] + distance * camera.phi.sin() * theta.sin(),
-            center[1] + distance * camera.phi.cos(),
-            center[2] + distance * camera.phi.sin() * theta.cos(),
-        ];
+        let center = Vec3::from(scene.center);
+        let eye = center
+            + distance
+                * Vec3::new(
+                    camera.phi.sin() * theta.sin(),
+                    camera.phi.cos(),
+                    camera.phi.sin() * theta.cos(),
+                );
         let near = (distance - scene.radius * 1.5).max(distance * 0.01);
-        let view_projection = Camera::multiply(
-            &Camera::perspective(fov, self.aspect, near, distance + scene.radius * 2.0),
-            &Camera::look_at(eye, center),
-        );
-        let backward =
-            Camera::normalize([eye[0] - center[0], eye[1] - center[1], eye[2] - center[2]]);
-        let side = Camera::normalize(Camera::cross([0.0, 1.0, 0.0], backward));
-        let up = Camera::cross(backward, side);
-        let relative = |s: f32, u: f32, b: f32| {
-            let [x, y, z] =
-                std::array::from_fn(|axis| side[axis] * s + up[axis] * u + backward[axis] * b);
-            [x, y, z, 0.0]
-        };
+        let view_projection = perspective(fov, self.aspect, near, distance + scene.radius * 2.0)
+            * Camera::look_at(eye, center);
+        let backward = (eye - center).normalize_or_zero();
+        let side = Vec3::Y.cross(backward).normalize_or_zero();
+        let up = backward.cross(side);
+        let relative =
+            |s: f32, u: f32, b: f32| (side * s + up * u + backward * b).extend(0.0).to_array();
         Globals {
-            view_projection,
+            view_projection: view_projection.to_cols_array_2d(),
             model: Self::model(scene, camera.orientation),
-            eye: [eye[0], eye[1], eye[2], 1.0],
+            eye: eye.extend(1.0).to_array(),
             key_direction: relative(-0.5, 0.8, 0.6),
             key_color: [2.6, 2.5, 2.4, 0.0],
             fill_direction: relative(0.7, 0.1, 0.4),
@@ -321,16 +289,12 @@ impl ModelTarget {
         }
         let globals = self.globals(parsed);
         queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&globals));
+        let model = Mat4::from_cols_array_2d(&globals.model);
+        let eye = Vec4::from(globals.eye).truncate();
         let distance = |primitive: &&shared::Primitive| {
-            let world: [f32; 3] = std::array::from_fn(|row| {
-                (0..3)
-                    .map(|column| globals.model[column][row] * primitive.center[column])
-                    .sum::<f32>()
-                    + globals.model[3][row]
-            });
-            (0..3)
-                .map(|axis| (world[axis] - globals.eye[axis]).powi(2))
-                .sum::<f32>()
+            model
+                .transform_point3(Vec3::from(primitive.center))
+                .distance_squared(eye)
         };
         let mut blended = self
             .scene
