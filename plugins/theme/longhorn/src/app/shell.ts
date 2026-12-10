@@ -102,7 +102,9 @@ export class Shell {
   }
 
   private menuStyle() {
-    return ThemeFiles.current && !ThemeFiles.esde ? new MenuStyle(this.screen, this.systems[0]?.theme()) : new MenuStyle(this.screen);
+    const style = ThemeFiles.current && !ThemeFiles.esde ? new MenuStyle(this.screen, this.systems[0]?.theme()) : new MenuStyle(this.screen);
+    window.Polymer.chrome.setStyle(style.chrome()).catch(error => console.warn("longhorn: chrome style", error));
+    return style;
   }
 
   private get systemCursorView() {

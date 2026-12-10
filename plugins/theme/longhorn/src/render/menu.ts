@@ -1,3 +1,4 @@
+import type { ChromeStyle } from "@polymer-fe/frontend";
 import type { NavigationRouter, InputAction } from "@polymer-fe/frontend/navigation";
 import { TextEntry, type KeyboardLayout, type KeyDefinition } from "@polymer-fe/frontend/text-input";
 import { Color } from "../theme/color";
@@ -84,6 +85,21 @@ export class MenuStyle {
     element.style.setProperty("mask-size", "contain");
     element.style.setProperty("mask-repeat", "no-repeat");
     element.style.setProperty("mask-position", "center");
+  }
+
+  /** The same look for the host's own prompts, such as the theme picker. */
+  chrome(): ChromeStyle {
+    const surface = Color.hex(this.background), divider = Color.hex(this.separator);
+    const selector = Color.hex(this.selector), selected = Color.hex(this.selected), text = Color.hex(this.text.color);
+    const button = { fill: "#00000000", text, stroke: divider, focusFill: selector, focusText: selected };
+    return {
+      scrim: "#00000080", surface, border: "#00000000", borderWidth: 0, divider, shadow: "#00000000",
+      rounding: this.corner[0] / 2, padding: this.text.size, width: Math.min(this.screen.height * 1.125, this.screen.width * 0.9),
+      title: { font: ThemeFiles.url(this.title.font), size: this.title.size, color: Color.hex(this.title.color), uppercase: true },
+      body: { font: ThemeFiles.url(this.text.font), size: this.text.size, color: text },
+      align: "center", accent: selector, selection: selector, selectionText: selected,
+      button, primary: button, focusRing: "#00000000", buttonRounding: 4,
+    };
   }
 
   /** A panel centered on the screen with the theme's frame drawn as a stretched background. */
