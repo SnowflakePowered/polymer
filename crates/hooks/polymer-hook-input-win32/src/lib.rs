@@ -8,9 +8,7 @@ use dashmap::DashMap;
 use parking_lot::Mutex;
 use polymer_hook_input::HookInputSlot;
 use polymer_ipc::input::{InputMessage, WireHostKey, WireHostPointer};
-use polymer_platform_windows::{
-    NativeWindow, ProcessId, client_size, forward_focus, forward_raw_key, is_process_window,
-};
+use polymer_platform_windows::{NativeWindow, ProcessId};
 use polymer_protocol::input::{PointerInput, PointerPhase, RawKeyInput};
 use std::{
     sync::{
@@ -181,7 +179,7 @@ impl Runtime {
     fn apply_raw_key(&self, action: bool, event: RawKeyInput) {
         let window = NativeWindow(event.target_window as isize);
         if event.target_window == 0
-            || !is_process_window(window, ProcessId(unsafe { GetCurrentProcessId() }))
+            || !window.is_process_window(ProcessId(unsafe { GetCurrentProcessId() }))
         {
             if !self.logged_key_rejection.swap(true, Ordering::AcqRel) {
                 tracing::warn!(
@@ -192,10 +190,9 @@ impl Runtime {
             return;
         }
         if event.pressed {
-            forward_focus(window, true);
+            window.forward_focus(true);
         }
-        forward_raw_key(
-            window,
+        window.forward_raw_key(
             event.virtual_key,
             event.scan_code,
             event.extended,
@@ -231,7 +228,7 @@ impl Default for Runtime {
 
 fn pointer_screen_position(event: PointerInput) -> Option<(i32, i32)> {
     let window = NativeWindow(event.target_window as isize);
-    let client = client_size(window)?;
+    let client = window.client_size()?;
     let mut point = POINT {
         x: scale_pointer_coordinate(event.x, event.coordinate_width, client.0),
         y: scale_pointer_coordinate(event.y, event.coordinate_height, client.1),
@@ -245,10 +242,10 @@ impl WindowMessageForwarder {
             return false;
         }
         let window = NativeWindow(event.target_window as isize);
-        if !is_process_window(window, ProcessId(unsafe { GetCurrentProcessId() })) {
+        if !window.is_process_window(ProcessId(unsafe { GetCurrentProcessId() })) {
             return false;
         }
-        let Some(client) = client_size(window) else {
+        let Some(client) = window.client_size() else {
             return false;
         };
         if client.0 == 0 || client.1 == 0 {

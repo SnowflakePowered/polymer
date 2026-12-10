@@ -1,4 +1,4 @@
-use crate::{NativeWindow, ProcessId, is_process_window};
+use crate::{NativeWindow, ProcessId};
 use std::sync::{
     LazyLock, Mutex,
     atomic::{AtomicUsize, Ordering},
@@ -27,7 +27,7 @@ static HOOKS: Mutex<Vec<(usize, usize, usize)>> = Mutex::new(Vec::new());
 pub struct WindowLifetime;
 impl WindowLifetime {
     pub fn identify(window: NativeWindow) -> windows::core::Result<u64> {
-        if !is_process_window(window, ProcessId(std::process::id())) {
+        if !window.is_process_window(ProcessId(std::process::id())) {
             return Err(Error::new(
                 E_INVALIDARG,
                 "presentation window belongs to another process",

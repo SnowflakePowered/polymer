@@ -8,7 +8,7 @@ mod target;
 
 use self::audio::AudioWorker;
 use self::target::TargetProcess;
-use crate::keyboard_code;
+use crate::NativeWindow;
 use polymer_ipc::input::host::InputIpcListener;
 use polymer_platform::{
     AudioState, Guest, GuestInput, GuestWindowId, HotkeyChord, NormalizedVolume,
@@ -58,7 +58,7 @@ impl WindowsGuest {
     fn send_hotkey(&self, window: GuestWindowId, chord: HotkeyChord) -> io::Result<()> {
         chord.dispatch(
             |code| {
-                keyboard_code(code).ok_or_else(|| {
+                NativeWindow::keyboard_code(code).ok_or_else(|| {
                     io::Error::new(
                         io::ErrorKind::InvalidInput,
                         format!("unknown KeyboardEvent code '{code}'"),
