@@ -10223,6 +10223,7 @@ dependencies = [
  "cgfx-renderer",
  "cgfx-wgpu",
  "dashmap",
+ "glam",
  "gltf",
  "image 0.25.10",
  "peniko",

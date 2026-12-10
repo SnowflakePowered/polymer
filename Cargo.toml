@@ -141,6 +141,7 @@ polymer-hook-input = { path = "crates/hooks/polymer-hook-input" }
 consolespec = { version = "0.0.3" }
 gumshoe = { version = "0.0.5" }
 gix = { version = "0.86", features = ["tree-editor"] }
+glam = "0.33"
 phf = "0.14"
 phf_codegen = "0.14"
 polymer-runtime = { path = "crates/runtime/polymer-runtime" }
