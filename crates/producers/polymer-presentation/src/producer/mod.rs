@@ -1,5 +1,7 @@
 //! Shared producer connection and publication. Native resource creation stays
 //! in each graphics backend.
+#[cfg(windows)]
+pub mod d3d12;
 mod descriptor;
 #[cfg(windows)]
 mod export;

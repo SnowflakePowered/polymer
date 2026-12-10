@@ -1,6 +1,18 @@
 use crate::{Extent2D, configuration::RenderConfiguration, registry::PresentationRegistry};
 use regex::Regex;
 use std::sync::{Arc, Mutex};
+#[cfg(feature = "producer")]
+use std::sync::{
+    LazyLock,
+    atomic::{AtomicU64, Ordering},
+};
+
+#[cfg(feature = "producer")]
+static GLOBAL: LazyLock<Result<Arc<AssignmentRegistry>, String>> = LazyLock::new(|| {
+    AssignmentRegistry::new(polymer_hook::config::render_configuration().map_err(str::to_owned)?)
+});
+#[cfg(feature = "producer")]
+static NEXT_SOURCE: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub struct WindowIdentity {
@@ -14,6 +26,22 @@ pub struct SourceIdentity {
     pub device: u64,
     pub object: u64,
     pub lifetime: u64,
+}
+
+#[cfg(feature = "producer")]
+impl SourceIdentity {
+    pub fn serial(device: u64) -> Option<Self> {
+        let serial = NEXT_SOURCE
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
+                value.checked_add(1)
+            })
+            .ok()?;
+        Some(Self {
+            device,
+            object: serial,
+            lifetime: serial,
+        })
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -85,6 +113,10 @@ pub struct AssignmentRegistry {
 }
 
 impl AssignmentRegistry {
+    #[cfg(feature = "producer")]
+    pub fn global() -> Result<&'static Arc<Self>, &'static str> {
+        GLOBAL.as_ref().map_err(String::as_str)
+    }
     /// The source's eligibility lifetime is independent of GPU retirement.
     /// Allocation failures and final frontend destruction release the claim.
     pub fn register(

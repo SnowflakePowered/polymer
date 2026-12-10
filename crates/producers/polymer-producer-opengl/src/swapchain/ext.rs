@@ -1,4 +1,5 @@
 use super::*;
+use polymer_presentation::producer::d3d12::D3d12Adapter;
 
 impl ExtCapture {
     pub(super) fn connected(&self) -> bool {
@@ -19,13 +20,12 @@ impl ExtCapture {
             low_part: u32::from_le_bytes(luid_bytes[..4].try_into().expect("four bytes")),
             high_part: i32::from_le_bytes(luid_bytes[4..].try_into().expect("four bytes")),
         };
-        let (device, adapter) = unsafe { ExternalImage::create_device(adapter_luid) }?;
-        let adapter_desc = unsafe { adapter.GetDesc1() }
-            .map_err(|error| format!("IDXGIAdapter1::GetDesc1: {error}"))?;
-        let adapter_luid = AdapterLuid {
-            low_part: adapter_desc.AdapterLuid.LowPart,
-            high_part: adapter_desc.AdapterLuid.HighPart,
-        };
+        let device = D3d12Adapter::device(adapter_luid).map_err(|error| {
+            format!(
+                "D3D12 device for OpenGL LUID {:08x}:{:08x}: {error}",
+                adapter_luid.high_part as u32, adapter_luid.low_part
+            )
+        })?;
         let mut slots = Vec::with_capacity(3);
         for _ in 0..3 {
             slots.push(ImageSlot {
@@ -187,7 +187,7 @@ impl ExtCapture {
         let image_handles = self
             .slots
             .iter()
-            .map(|slot| slot.image.handle.0 as isize as i64)
+            .map(|slot| slot.image.shared.raw_handle() as i64)
             .collect::<Vec<_>>();
         socket.publish(ExportDescriptor {
             surface_id,

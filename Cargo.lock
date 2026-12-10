@@ -10759,6 +10759,7 @@ dependencies = [
  "parking_lot",
  "polymer-hook",
  "polymer-platform-windows",
+ "polymer-presentation",
  "tracing",
  "windows 0.62.2",
  "windows-sys 0.61.2",
@@ -11213,6 +11214,7 @@ name = "polymer-presentation"
 version = "0.1.0"
 dependencies = [
  "parking_lot",
+ "polymer-hook",
  "polymer-ipc",
  "polymer-platform-windows",
  "polymer-protocol",
@@ -11225,12 +11227,10 @@ dependencies = [
 name = "polymer-producer-d3d11"
 version = "0.1.0"
 dependencies = [
- "polymer-hook",
  "polymer-hook-dxgi",
  "polymer-platform-windows",
  "polymer-presentation",
  "polymer-protocol",
- "tracing",
  "windows 0.62.2",
 ]
 
@@ -11238,12 +11238,10 @@ dependencies = [
 name = "polymer-producer-d3d12"
 version = "0.1.0"
 dependencies = [
- "polymer-hook",
  "polymer-hook-dxgi",
  "polymer-platform-windows",
  "polymer-presentation",
  "polymer-protocol",
- "tracing",
  "windows 0.62.2",
 ]
 

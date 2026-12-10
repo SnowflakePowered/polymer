@@ -2,10 +2,14 @@
 //! buffer. Applications submit in PRESENT/COMMON on the presentation queue.
 pub mod creation;
 pub mod frontend;
-mod resources;
-use polymer_presentation::{producer::ExportDescriptor, swapchain::*};
+use polymer_presentation::{
+    producer::{
+        ExportDescriptor,
+        d3d12::{SharedD3d12Fence, SharedD3d12Image},
+    },
+    swapchain::*,
+};
 use polymer_protocol::{AdapterLuid, ConsumerApi, ExternalImageKind, GraphicsHook, SurfaceId};
-use resources::{SharedFence, SharedImage};
 use windows::{
     Win32::{
         Foundation::{E_INVALIDARG, E_POINTER},
@@ -32,32 +36,19 @@ pub struct WriteToken {
     generation: u64,
 }
 
-pub struct Submission {
-    fence: ID3D12Fence,
-    value: u64,
-}
+pub type Submission = FenceSubmission<ID3D12Fence>;
 
 pub struct D3d12VirtualBackend {
     device: ID3D12Device,
     queue: ID3D12CommandQueue,
     binding: FixedSurfaceBinding,
     profile: BackendProfile,
-    images: Vec<SharedImage>,
+    images: Vec<SharedD3d12Image>,
     handles: Vec<i64>,
-    ready: SharedFence,
-    released: SharedFence,
+    ready: SharedD3d12Fence,
+    released: SharedD3d12Fence,
     cleanup: ID3D12Fence,
     cleanup_value: u64,
-}
-
-impl D3d12VirtualBackend {
-    fn arm_release(
-        &self,
-        value: u64,
-        event: windows::Win32::Foundation::HANDLE,
-    ) -> Result<(), Error> {
-        unsafe { self.released.fence.SetEventOnCompletion(value, event) }
-    }
 }
 
 impl SwapchainBackend for D3d12VirtualBackend {
@@ -135,13 +126,23 @@ impl SwapchainBackend for D3d12VirtualBackend {
         binding: &FixedSurfaceBinding,
         profile: &BackendProfile,
     ) -> Result<Self, Error> {
-        let ready = SharedFence::new(&info.device)?;
-        let released = SharedFence::new(&info.device)?;
+        let ready = SharedD3d12Fence::new(&info.device)?;
+        let released = SharedD3d12Fence::new(&info.device)?;
         let cleanup = unsafe { info.device.CreateFence(0, D3D12_FENCE_FLAG_NONE)? };
         let images = (0..profile.image_count)
-            .map(|_| SharedImage::new(&info.device, binding.extent(), info.format))
+            .map(|_| {
+                SharedD3d12Image::new(
+                    &info.device,
+                    binding.extent(),
+                    info.format,
+                    D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
+                )
+            })
             .collect::<Result<Vec<_>, _>>()?;
-        let handles = images.iter().map(SharedImage::handle).collect();
+        let handles = images
+            .iter()
+            .map(|image| image.raw_handle() as i64)
+            .collect();
         Ok(Self {
             device: info.device,
             queue: info.queue,
@@ -171,8 +172,8 @@ impl SwapchainBackend for D3d12VirtualBackend {
             format: self.profile.format,
             image_kind: self.profile.image_kind,
             image_handles: &self.handles,
-            timeline_semaphore_handle: self.ready.handle(),
-            consumer_semaphore_handle: self.released.handle(),
+            timeline_semaphore_handle: self.ready.raw_handle() as i64,
+            consumer_semaphore_handle: self.released.raw_handle() as i64,
             bottom_up: false,
         }
     }
@@ -238,22 +239,11 @@ impl SwapchainBackend for D3d12VirtualBackend {
         &mut self,
         submissions: &[SubmissionRef<'_, Submission>],
     ) -> Result<BackendProgress, Error> {
-        let released = unsafe { self.released.fence.GetCompletedValue() };
-        let mut progress = BackendProgress {
-            device_lost: released == u64::MAX
-                || unsafe { self.device.GetDeviceRemovedReason() }.is_err(),
-            released,
-            ..Default::default()
-        };
-        for submission in submissions {
-            let completed = unsafe { submission.submission.fence.GetCompletedValue() };
-            if completed == u64::MAX {
-                progress.device_lost = true;
-            } else if completed >= submission.submission.value {
-                progress.completed.push(submission.slot);
-            }
-        }
-        Ok(progress)
+        Ok(Submission::progress(
+            &self.released.fence,
+            || unsafe { self.device.GetDeviceRemovedReason() }.is_err(),
+            submissions,
+        ))
     }
     fn arm_progress(
         &self,
@@ -261,17 +251,7 @@ impl SwapchainBackend for D3d12VirtualBackend {
         submission: Option<&Submission>,
         event: windows::Win32::Foundation::HANDLE,
     ) -> Result<bool, Error> {
-        if let Some(value) = release {
-            self.arm_release(value, event)?;
-        }
-        if let Some(submission) = submission {
-            unsafe {
-                submission
-                    .fence
-                    .SetEventOnCompletion(submission.value, event)?
-            };
-        }
-        Ok(release.is_some() || submission.is_some())
+        Submission::arm_progress(&self.released.fence, release, submission, event)
     }
     fn poll_retirement(
         &mut self,

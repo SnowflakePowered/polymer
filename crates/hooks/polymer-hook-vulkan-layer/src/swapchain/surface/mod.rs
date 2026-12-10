@@ -5,15 +5,7 @@ mod profile;
 use crate::layer::PhysicalDeviceState;
 use parking_lot::Mutex;
 use polymer_platform_windows::{NativeWindow, WindowLifetime};
-use std::{
-    ffi::CStr,
-    sync::atomic::{AtomicU64, Ordering},
-};
-
-static NEXT_SOURCE: AtomicU64 = AtomicU64::new(1);
-static ASSIGNMENTS: LazyLock<Result<Arc<AssignmentRegistry>, String>> = LazyLock::new(|| {
-    AssignmentRegistry::new(polymer_hook::config::render_configuration().map_err(str::to_owned)?)
-});
+use std::ffi::CStr;
 
 pub(crate) struct Surface {
     source: SourceIdentity,
@@ -36,28 +28,13 @@ impl Surface {
         let Ok(lifetime) = WindowLifetime::identify(window) else {
             return;
         };
-        let Ok(registry) = ASSIGNMENTS.as_ref() else {
+        let Ok(registry) = AssignmentRegistry::global() else {
             return;
         };
-        let Ok(serial) = NEXT_SOURCE.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
-            value.checked_add(1)
-        }) else {
+        let Some(source) = SourceIdentity::serial(instance.as_raw()) else {
             return;
         };
-        let source = SourceIdentity {
-            device: instance.as_raw(),
-            object: serial,
-            lifetime: serial,
-        };
-        let candidate = Candidate {
-            source,
-            window: WindowIdentity {
-                handle: window.0 as u64,
-                lifetime,
-            },
-            title: polymer_platform_windows::window_title(window).unwrap_or_default(),
-        };
-        match registry.register(candidate) {
+        match registry.register(ProducerWindows::candidate(window, lifetime, source)) {
             Ok(registration) => {
                 SURFACES.insert(
                     handle,
@@ -85,15 +62,12 @@ impl Surface {
         if WindowLifetime::identify(self.window).ok() != Some(self.lifetime) {
             return None;
         }
-        if let Ok(registry) = ASSIGNMENTS.as_ref() {
-            registry.observe([Candidate {
-                source: self.source,
-                window: WindowIdentity {
-                    handle: self.window.0 as u64,
-                    lifetime: self.lifetime,
-                },
-                title: polymer_platform_windows::window_title(self.window).unwrap_or_default(),
-            }]);
+        if let Ok(registry) = AssignmentRegistry::global() {
+            registry.observe([ProducerWindows::candidate(
+                self.window,
+                self.lifetime,
+                self.source,
+            )]);
         }
         let mut state = self.binding.lock();
         if let Some(binding) = &state.1 {

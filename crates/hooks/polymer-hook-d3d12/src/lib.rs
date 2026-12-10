@@ -9,7 +9,7 @@ polymer_hook::export_hook_entrypoints! {
             return windows::Win32::Foundation::E_INVALIDARG.0;
         }
         polymer_hook_dxgi::register_virtual_claim(
-            polymer_producer_d3d12::swapchain::creation::D3d12Creation::claim,
+            <polymer_producer_d3d12::swapchain::creation::D3d12Creation as polymer_hook_dxgi::swapchain::DxgiSwapchainFactory>::claim,
         );
         0
     };
