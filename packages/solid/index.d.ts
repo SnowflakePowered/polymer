@@ -6,6 +6,7 @@ declare module "solid-js" {
       "tracked-surface": HTMLAttributes<HTMLTrackedSurfaceElement> & { src?: string };
       "tracked-surface-group": HTMLAttributes<HTMLTrackedSurfaceGroupElement>;
       "model-viewer": HTMLAttributes<HTMLElement>;
+      "liquid-glass": HTMLAttributes<HTMLElement>;
     }
     interface ExplicitAttributes {
       src: string;
