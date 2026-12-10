@@ -4,7 +4,6 @@ pub mod geometry;
 #[cfg(feature = "producer")]
 pub mod producer;
 pub mod registry;
-pub mod scheduling;
 
 pub use polymer_protocol::configuration;
 
