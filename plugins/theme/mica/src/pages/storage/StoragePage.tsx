@@ -62,7 +62,7 @@ function Volume(props: { volume: ConsoleStorageVolume; installs: Job[]; bootstra
 export function StoragePage() {
   const shell = useShell();
   const [query] = useSearchParams<{ platform?: string }>();
-  const [platform, setPlatform] = createSignal(query.platform ?? shell.state.draft?.platform ?? "");
+  const [platform, setPlatform] = createSignal(query.platform ?? "");
   const [volumes, setVolumes] = createSignal<ConsoleStorageVolume[]>();
   const [bootstrappable, setBootstrappable] = createSignal<string[]>([]);
   const [installs, setInstalls] = createSignal<Job[]>([]);

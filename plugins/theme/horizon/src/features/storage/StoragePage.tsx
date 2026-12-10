@@ -28,7 +28,7 @@ export function StoragePage() {
   const shell = useShell();
   const [query] = useSearchParams();
   const [platforms, setPlatforms] = createSignal<string[]>([]);
-  const [platform, setPlatform] = createSignal(query.platform || shell.model.draft?.platform || "");
+  const [platform, setPlatform] = createSignal(query.platform || "");
   const [systems, setSystems] = createSignal<string[]>();
   const [volumes, setVolumes] = createSignal<ConsoleStorageVolume[]>([]);
   const current = () => volumes().find(volume => volume.platform === platform());
