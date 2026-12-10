@@ -142,6 +142,9 @@ impl GroupSession {
                     observed_qpc: performance_counter().unwrap_or(0),
                 });
             }
+            GroupMessage::Latest(connection, frame) => {
+                Renderer::set_latest(&mut self.compositor, connection, frame);
+            }
             GroupMessage::Remove(connection) => {
                 self.surfaces.remove(&connection);
                 Renderer::disconnect_stream(&mut self.compositor, connection)?;
