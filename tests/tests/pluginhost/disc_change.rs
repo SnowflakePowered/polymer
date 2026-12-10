@@ -3,9 +3,9 @@ use polymer_pluginhost::{
     actions::ParsedHotkey,
     controller::{AttachActions, DiscChange, PauseResume, PauseState, Quit, StateAction},
     loading::PluginRegistry,
-    runtime::{PluginRuntime, PluginRuntimeOptions},
+    runtime::{InvokeOptions, PluginRuntime, PluginRuntimeOptions},
 };
-use std::{collections::BTreeMap, sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 
 #[tokio::test(flavor = "current_thread")]
 async fn disc_changes_keep_quit_on_the_last_successful_disc() {
@@ -109,7 +109,7 @@ async fn disc_changes_keep_quit_on_the_last_successful_disc() {
         let runtime = PluginRuntime::new(registry, directories, PluginRuntimeOptions::default());
         let result = runtime
             .handle()
-            .invoke_with_storage_owned(
+            .invoke_with_options(
                 "worker-test",
                 &export,
                 vec![serde_json::json!({
@@ -121,7 +121,7 @@ async fn disc_changes_keep_quit_on_the_last_successful_disc() {
                     ],
                     "initialDiscIndex": 1,
                 })],
-                BTreeMap::new(),
+                InvokeOptions::default(),
             )
             .await
             .unwrap();

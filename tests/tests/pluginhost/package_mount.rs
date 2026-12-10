@@ -2,7 +2,7 @@ use polymer_consolestorage::{StorageKind, impls::ps1::PlaystationMemoryCard};
 use polymer_library::LaunchableUri;
 use polymer_pluginhost::{
     loading::PluginRegistry,
-    runtime::{PluginRuntime, PluginRuntimeOptions},
+    runtime::{InvokeOptions, PluginRuntime, PluginRuntimeOptions},
 };
 use polymer_scraping::Package;
 use std::{collections::BTreeMap, sync::Arc};
@@ -149,7 +149,7 @@ async fn package_mounts_images_directories_and_cues_read_only() {
     let cue = "FILE \"file-0000.bin\" BINARY\n  TRACK 01 MODE1/2048\n    INDEX 01 00:00:00\n";
     let result = runtime
         .handle()
-        .invoke_with_storage_owned(
+        .invoke_with_options(
             "worker-test",
             &["onLaunch".to_owned()],
             vec![serde_json::json!({
@@ -157,7 +157,10 @@ async fn package_mounts_images_directories_and_cues_read_only() {
                 "controllerTopology": { "mappings": [] }, "virtualize": true,
                 "launchSet": [{ "package": package }],
             })],
-            storage_mounts,
+            InvokeOptions {
+                storage: storage_mounts,
+                ..Default::default()
+            },
         )
         .await
         .unwrap();
@@ -294,14 +297,14 @@ async fn package_mounts_images_directories_and_cues_read_only() {
     ] {
         let result = runtime
             .handle()
-            .invoke_with_storage_owned(
+            .invoke_with_options(
                 "worker-test",
                 &["onLaunch".to_owned()],
                 vec![serde_json::json!({
                     "console": "TEST", "controllerTopology": { "mappings": [] },
                     "launchSet": [{ "package": { "uri": LaunchableUri::file(root.path().join(source)).unwrap() } }],
                 })],
-                BTreeMap::new(),
+                InvokeOptions::default(),
             )
             .await
             .unwrap();
@@ -356,7 +359,7 @@ async fn package_mounts_images_directories_and_cues_read_only() {
     }
     let missing = runtime
         .handle()
-        .invoke_with_storage_owned(
+        .invoke_with_options(
             "worker-test",
             &["onLaunch".to_owned()],
             vec![serde_json::json!({
@@ -364,7 +367,7 @@ async fn package_mounts_images_directories_and_cues_read_only() {
                 "launchSet": [{ "package": { "uri": LaunchableUri::file(root.path().join("missing.iso")).unwrap() } }],
                 "controllerTopology": { "mappings": [] },
             })],
-            BTreeMap::new(),
+            InvokeOptions::default(),
         )
         .await;
     assert!(missing.is_err());

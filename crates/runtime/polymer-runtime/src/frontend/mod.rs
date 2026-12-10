@@ -1203,12 +1203,15 @@ impl PolymerHost for FrontendServices {
                 argument.insert("addons".to_owned(), Value::Array(addons));
             }
             match handle
-                .invoke_emulator_with_storage_owned(
+                .invoke_with_options(
                     &plugin,
                     &path,
                     arguments,
-                    storage,
-                    quick_resume,
+                    polymer_pluginhost::runtime::InvokeOptions {
+                        storage,
+                        quick_resume,
+                        cancellation: None,
+                    },
                 )
                 .await
             {

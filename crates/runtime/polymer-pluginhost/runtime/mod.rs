@@ -9,6 +9,7 @@ pub(crate) mod controller_session;
 mod credentials;
 mod invocation;
 pub(crate) mod js;
+mod options;
 mod retained;
 mod service_session;
 mod worker;
@@ -215,6 +216,13 @@ impl EmulatorLaunchInvocation {
     }
 }
 
+#[derive(Default)]
+pub struct InvokeOptions {
+    pub storage: StorageFactories,
+    pub quick_resume: Option<QuickResumeData>,
+    pub cancellation: Option<PluginCancellationToken>,
+}
+
 /// Owns plugin scheduling and application-shutdown cancellation.
 pub struct PluginRuntime {
     handle: PluginRuntimeHandle,
@@ -291,65 +299,6 @@ impl PluginRuntimeHandle {
             })
     }
 
-    /// The plugin's database, with the table holding the user's choices for its options.
-    async fn options_database(
-        &self,
-        plugin_id: &str,
-    ) -> Result<turso::Connection, PluginInvocationError> {
-        let path = self.directories().plugin_database(plugin_id);
-        if let Some(parent) = path.parent() {
-            tokio::fs::create_dir_all(parent)
-                .await
-                .map_err(PluginInvocationError::worker)?;
-        }
-        let path = path
-            .to_str()
-            .ok_or_else(|| PluginInvocationError::worker("plugin database path is not UTF-8"))?;
-        let connection = turso::Builder::new_local(path)
-            .experimental_without_rowid(true)
-            .build()
-            .await
-            .map_err(PluginInvocationError::worker)?
-            .connect()
-            .map_err(PluginInvocationError::worker)?;
-        connection
-            .execute(
-                "CREATE TABLE IF NOT EXISTS polymer_options (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
-                (),
-            )
-            .await
-            .map_err(PluginInvocationError::worker)?;
-        Ok(connection)
-    }
-
-    /// The user's saved choices for a plugin's options.
-    async fn saved_config(&self, plugin_id: &str) -> serde_json::Map<String, Value> {
-        let saved = async {
-            let connection = self.options_database(plugin_id).await?;
-            let mut rows = connection
-                .query("SELECT key, value FROM polymer_options", ())
-                .await
-                .map_err(PluginInvocationError::worker)?;
-            let mut saved = serde_json::Map::new();
-            while let Some(row) = rows.next().await.map_err(PluginInvocationError::worker)? {
-                let key = row
-                    .get::<String>(0)
-                    .map_err(PluginInvocationError::worker)?;
-                let value = row
-                    .get::<String>(1)
-                    .map_err(PluginInvocationError::worker)?;
-                if let Ok(value) = serde_json::from_str(&value) {
-                    saved.insert(key, value);
-                }
-            }
-            Ok::<_, PluginInvocationError>(saved)
-        };
-        saved.await.unwrap_or_else(|error| {
-            tracing::warn!(plugin = %plugin_id, %error, "could not read plugin options");
-            serde_json::Map::new()
-        })
-    }
-
     /// What a fresh worker for the plugin needs, including the user's choices for its options.
     async fn worker_options(
         &self,
@@ -369,108 +318,6 @@ impl PluginRuntimeHandle {
         .map_err(PluginInvocationError::worker)?;
         options.library = self.state.library.clone();
         Ok(options)
-    }
-
-    /// The current value of each of a plugin's user-facing options.
-    pub async fn options(
-        &self,
-        plugin_id: &str,
-    ) -> Result<serde_json::Map<String, Value>, PluginInvocationError> {
-        let plugin = self.instance(plugin_id)?;
-        let mut effective = plugin
-            .config()
-            .effective(&self.saved_config(plugin_id).await);
-        effective.retain(|key, _| plugin.config().options().any(|(name, _)| name == key));
-        Ok(effective)
-    }
-
-    /// Saves the user's value for one of a plugin's user-facing options.
-    pub async fn set_option(
-        &self,
-        plugin_id: &str,
-        key: &str,
-        value: Value,
-    ) -> Result<(), PluginInvocationError> {
-        self.instance(plugin_id)?
-            .config()
-            .validate_option(key, &value)
-            .map_err(|error| {
-                PluginInvocationError::new("TypeError", "INVALID_OPTION", error.to_string())
-            })?;
-        self.options_database(plugin_id)
-            .await?
-            .execute(
-                "INSERT INTO polymer_options (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-                (key, value.to_string()),
-            )
-            .await
-            .map_err(PluginInvocationError::worker)?;
-        self.stop_service(plugin_id);
-        Ok(())
-    }
-
-    fn cache_path(
-        &self,
-        plugin_id: &str,
-        key: &str,
-    ) -> Result<std::path::PathBuf, PluginInvocationError> {
-        if !self
-            .instance(plugin_id)?
-            .caches()
-            .iter()
-            .any(|cache| cache.key == key)
-        {
-            return Err(PluginInvocationError::new(
-                "NotFoundError",
-                "UNKNOWN_CACHE",
-                format!("plugin '{plugin_id}' has no cache '{key}'"),
-            ));
-        }
-        Ok(self.directories().plugin_cache(plugin_id).join(key))
-    }
-
-    /// The bytes used by one of a plugin's caches.
-    pub async fn cache_size(
-        &self,
-        plugin_id: &str,
-        key: &str,
-    ) -> Result<u64, PluginInvocationError> {
-        let path = self.cache_path(plugin_id, key)?;
-        tokio::task::spawn_blocking(move || {
-            let mut size = 0;
-            let mut pending = vec![path];
-            while let Some(directory) = pending.pop() {
-                let Ok(entries) = std::fs::read_dir(&directory) else {
-                    continue;
-                };
-                for entry in entries.flatten() {
-                    match entry.metadata() {
-                        Ok(metadata) if metadata.is_dir() => pending.push(entry.path()),
-                        Ok(metadata) => size += metadata.len(),
-                        Err(_) => {}
-                    }
-                }
-            }
-            size
-        })
-        .await
-        .map_err(PluginInvocationError::worker)
-    }
-
-    /// Deletes everything in one of a plugin's caches.
-    pub async fn clear_cache(
-        &self,
-        plugin_id: &str,
-        key: &str,
-    ) -> Result<(), PluginInvocationError> {
-        let path = self.cache_path(plugin_id, key)?;
-        tokio::task::spawn_blocking(move || match std::fs::remove_dir_all(path) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            result => result,
-        })
-        .await
-        .map_err(PluginInvocationError::worker)?
-        .map_err(PluginInvocationError::worker)
     }
 
     pub fn jobs(&self) -> Option<&Arc<polymer_library::jobs::JobStore>> {
@@ -511,24 +358,16 @@ impl PluginRuntimeHandle {
         if let Some(exports) = lifecycle.loaded.get() {
             return Ok(exports.clone());
         }
-        let plugin = self
-            .registry()
-            .plugin::<dyn PluginInstance>(plugin_id)
-            .ok_or_else(|| {
-                PluginInvocationError::new(
-                    "NotFoundError",
-                    "UNKNOWN_PLUGIN",
-                    format!("unknown plugin '{plugin_id}'"),
-                )
-            })?;
-        let entrypoint = plugin.entrypoint().to_string();
+        let plugin = self.instance(plugin_id)?;
         let worker = self
             .worker_options(plugin.as_ref(), BTreeMap::new(), None)
             .await?;
-        let loading = lifecycle.clone();
-        self.run_with_control(self.cancellation_token().control, move |control| {
-            run_worker(entrypoint, worker, loading, control, |_| async { Ok(()) })
-        })
+        self.run_plugin_worker(
+            plugin.as_ref(),
+            worker,
+            self.cancellation_token(),
+            async |_, _| Ok(()),
+        )
         .await?;
         Ok(lifecycle.loaded.get().cloned().unwrap_or_default())
     }
@@ -567,31 +406,18 @@ impl PluginRuntimeHandle {
             arguments.push(configuration);
         }
         let cancellation = self.cancellation_token();
-        let entrypoint = plugin.entrypoint().to_string();
-        let invocation_entrypoint = entrypoint.clone();
         let worker = self
             .worker_options(plugin.as_ref(), BTreeMap::new(), None)
             .await?;
-        let lifecycle = self.lifecycle(plugin_id);
         let result = self
-            .run_with_control(cancellation.control, move |control| {
-                run_worker(
-                    entrypoint,
-                    worker,
-                    lifecycle,
-                    control,
-                    move |runtime| async move {
-                        let mut runtime = runtime;
-                        invoke_optional_export(
-                            runtime.js_runtime_mut(),
-                            &invocation_entrypoint,
-                            "onConfigure",
-                            arguments,
-                        )
-                        .await
-                    },
-                )
-            })
+            .run_plugin_worker(
+                plugin.as_ref(),
+                worker,
+                cancellation,
+                async move |runtime, entrypoint| {
+                    invoke_optional_export(runtime, entrypoint, "onConfigure", arguments).await
+                },
+            )
             .await?;
         let Some(value) = result else {
             return Ok(None);
@@ -613,89 +439,9 @@ impl PluginRuntimeHandle {
         export_path: &[String],
         arguments: Vec<Value>,
     ) -> Result<Value, PluginInvocationError> {
-        let cancellation = self.cancellation_token();
-        self.invoke_with_cancellation(plugin_id, export_path, arguments, cancellation)
+        self.invoke_with_options(plugin_id, export_path, arguments, InvokeOptions::default())
             .await
-    }
-
-    pub async fn invoke_with_storage(
-        &self,
-        plugin_id: &str,
-        export_path: &[String],
-        arguments: Vec<Value>,
-        storage: StorageFactories,
-    ) -> Result<Value, PluginInvocationError> {
-        let cancellation = self.cancellation_token();
-        let result = self
-            .invoke_inner(
-                plugin_id,
-                export_path,
-                arguments,
-                storage,
-                None,
-                cancellation,
-            )
-            .await?;
-        Ok(result.value)
-    }
-
-    pub async fn invoke_with_storage_owned(
-        &self,
-        plugin_id: &str,
-        export_path: &[String],
-        arguments: Vec<Value>,
-        storage: StorageFactories,
-    ) -> Result<PluginInvocationResult, PluginInvocationError> {
-        let cancellation = self.cancellation_token();
-        self.invoke_inner(
-            plugin_id,
-            export_path,
-            arguments,
-            storage,
-            None,
-            cancellation,
-        )
-        .await
-    }
-
-    pub async fn invoke_emulator_with_storage_owned(
-        &self,
-        plugin_id: &str,
-        export_path: &[String],
-        arguments: Vec<Value>,
-        storage: StorageFactories,
-        quick_resume: Option<QuickResumeData>,
-    ) -> Result<PluginInvocationResult, PluginInvocationError> {
-        let cancellation = self.cancellation_token();
-        self.invoke_inner(
-            plugin_id,
-            export_path,
-            arguments,
-            storage,
-            quick_resume,
-            cancellation,
-        )
-        .await
-    }
-
-    pub async fn invoke_with_cancellation(
-        &self,
-        plugin_id: &str,
-        export_path: &[String],
-        arguments: Vec<Value>,
-        cancellation: PluginCancellationToken,
-    ) -> Result<Value, PluginInvocationError> {
-        let result = self
-            .invoke_inner(
-                plugin_id,
-                export_path,
-                arguments,
-                BTreeMap::new(),
-                None,
-                cancellation,
-            )
-            .await?;
-        Ok(result.value)
+            .map(|result| result.value)
     }
 
     /// Executes a scraper's async generator in a fresh isolate and validates
@@ -714,38 +460,23 @@ impl PluginRuntimeHandle {
                 format!("scraper '{plugin_id}' requirements are not satisfied"),
             ));
         }
-        let entrypoint = plugin.entrypoint().to_string();
-        let invocation_entrypoint = entrypoint.clone();
         let worker = self
             .worker_options(plugin.as_ref(), BTreeMap::new(), None)
             .await?;
-        let lifecycle = self.lifecycle(plugin_id);
         let provided = plugin
             .provides()
             .iter()
             .cloned()
             .collect::<std::collections::BTreeSet<_>>();
-        let results = self
-            .run_with_control(cancellation.control, move |control| {
-                run_worker(
-                    entrypoint,
-                    worker,
-                    lifecycle,
-                    control,
-                    move |runtime| async move {
-                        let mut runtime = runtime;
-                        invoke_scrape_generator(
-                            runtime.js_runtime_mut(),
-                            &invocation_entrypoint,
-                            &input,
-                            &provided,
-                        )
-                        .await
-                    },
-                )
-            })
-            .await?;
-        Ok(results)
+        self.run_plugin_worker(
+            plugin.as_ref(),
+            worker,
+            cancellation,
+            async move |runtime, entrypoint| {
+                invoke_scrape_generator(runtime, entrypoint, &input, &provided).await
+            },
+        )
+        .await
     }
 
     /// Runs a plugin's `onUpdateContents` with `job` as the parent of the jobs it starts.
@@ -789,15 +520,16 @@ impl PluginRuntimeHandle {
             })
     }
 
-    async fn invoke_inner(
+    pub async fn invoke_with_options(
         &self,
         plugin_id: &str,
         export_path: &[String],
         arguments: Vec<Value>,
-        storage: StorageFactories,
-        quick_resume: Option<QuickResumeData>,
-        cancellation: PluginCancellationToken,
+        options: InvokeOptions,
     ) -> Result<PluginInvocationResult, PluginInvocationError> {
+        let cancellation = options
+            .cancellation
+            .unwrap_or_else(|| self.cancellation_token());
         let plugin = self
             .state
             .registry
@@ -825,8 +557,8 @@ impl PluginRuntimeHandle {
                 let invocation = EmulatorLaunchInvocation::prepare(
                     emulator,
                     arguments,
-                    storage,
-                    quick_resume,
+                    options.storage,
+                    options.quick_resume,
                     explicit_default,
                 )?;
                 return self.invoke_emulator_launch(invocation, cancellation).await;
@@ -873,34 +605,20 @@ impl PluginRuntimeHandle {
         cancellation: PluginCancellationToken,
         job: Option<Arc<polymer_library::jobs::JobHandle>>,
     ) -> Result<PluginInvocationResult, PluginInvocationError> {
-        let entrypoint = plugin.entrypoint().to_string();
-        let invocation_entrypoint = entrypoint.clone();
         let worker = self
             .worker_options(plugin.as_ref(), BTreeMap::new(), None)
             .await?;
-
-        let lifecycle = self.lifecycle(plugin.id());
         let path = export_path.to_vec();
-        let execute = move |control| {
-            run_worker(
-                entrypoint,
+        let value = self
+            .run_plugin_worker(
+                plugin.as_ref(),
                 worker,
-                lifecycle,
-                control,
-                move |runtime| async move {
-                    let mut runtime = runtime;
-                    invoke_export(
-                        runtime.js_runtime_mut(),
-                        &invocation_entrypoint,
-                        &path,
-                        arguments,
-                        job,
-                    )
-                    .await
+                cancellation,
+                async move |runtime, entrypoint| {
+                    invoke_export(runtime, entrypoint, &path, arguments, job).await
                 },
             )
-        };
-        let value = self.run_with_control(cancellation.control, execute).await?;
+            .await?;
         Ok(PluginInvocationResult {
             value,
             prepared_filesystem: None,
@@ -941,6 +659,35 @@ impl PluginRuntimeHandle {
         for control in controls {
             control.cancel();
         }
+    }
+
+    async fn run_plugin_worker<T, F>(
+        &self,
+        plugin: &dyn PluginInstance,
+        worker: WorkerOptions,
+        cancellation: PluginCancellationToken,
+        operation: F,
+    ) -> Result<T, PluginInvocationError>
+    where
+        T: Send + 'static,
+        F: AsyncFnOnce(&mut deno_core::JsRuntime, &str) -> Result<T, PluginInvocationError>
+            + Send
+            + 'static,
+    {
+        let entrypoint = plugin.entrypoint().to_string();
+        let lifecycle = self.lifecycle(plugin.id());
+        self.run_with_control(cancellation.control, move |control| {
+            run_worker(
+                entrypoint.clone(),
+                worker,
+                lifecycle,
+                control,
+                move |mut runtime| async move {
+                    operation(runtime.js_runtime_mut(), &entrypoint).await
+                },
+            )
+        })
+        .await
     }
 
     async fn run_with_control<T, F>(

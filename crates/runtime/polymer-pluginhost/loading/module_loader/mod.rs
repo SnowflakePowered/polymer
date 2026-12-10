@@ -15,19 +15,24 @@ mod jsr;
 
 const PLUGIN_SCHEME: &str = "pkg";
 const PLUGIN_HOST: &str = "plugin";
-const SYS_MODULE: &str = "polymer:sys";
-const API_MODULE: &str = "polymer:api";
-const CONSOLESTORAGE_MODULE: &str = "polymer:consolestorage";
-const DATABASE_MODULE: &str = "polymer:database";
-const DOWNLOAD_MODULE: &str = "polymer:download";
-const JOBS_MODULE: &str = "polymer:jobs";
-const UNARCHIVE_MODULE: &str = "polymer:unarchive";
-const PLUGIN_MODULE: &str = "polymer:plugin";
-const CREDENTIALS_MODULE: &str = "polymer:credentials";
-const IPC_MODULE: &str = "polymer:ipc";
-const LIBRARY_MODULE: &str = "polymer:library";
-const CONSOLESPEC_MODULE: &str = "polymer:consolespec";
-const CHANNEL_MODULE: &str = "polymer:channel";
+const BUILTIN_MODULES: &[(&str, &str)] = &[
+    ("polymer:sys", include_str!("js/17_sys.js")),
+    ("polymer:api", "export {};"),
+    (
+        "polymer:consolestorage",
+        include_str!("js/07_consolestorage.js"),
+    ),
+    ("polymer:download", include_str!("js/08_download.js")),
+    ("polymer:jobs", include_str!("js/09_jobs.js")),
+    ("polymer:unarchive", include_str!("js/10_unarchive.js")),
+    ("polymer:plugin", include_str!("js/11_plugin.js")),
+    ("polymer:credentials", include_str!("js/12_credentials.js")),
+    ("polymer:database", include_str!("js/02_database.js")),
+    ("polymer:channel", include_str!("js/16_channel.js")),
+    ("polymer:ipc", include_str!("js/13_ipc.js")),
+    ("polymer:library", include_str!("js/14_library.js")),
+    ("polymer:consolespec", include_str!("js/15_consolespec.js")),
+];
 const JSR_ORIGIN: &str = "https://jsr.io";
 
 /// Module resolver and source transformer bound permanently to one package.
@@ -269,22 +274,7 @@ impl ModuleLoader for PluginModuleLoader {
         referrer: &str,
         _kind: ResolutionKind,
     ) -> Result<ModuleSpecifier, ModuleLoaderError> {
-        if matches!(
-            specifier,
-            API_MODULE
-                | SYS_MODULE
-                | CONSOLESTORAGE_MODULE
-                | DATABASE_MODULE
-                | DOWNLOAD_MODULE
-                | JOBS_MODULE
-                | UNARCHIVE_MODULE
-                | PLUGIN_MODULE
-                | CREDENTIALS_MODULE
-                | IPC_MODULE
-                | LIBRARY_MODULE
-                | CONSOLESPEC_MODULE
-                | CHANNEL_MODULE
-        ) {
+        if BUILTIN_MODULES.iter().any(|(name, _)| *name == specifier) {
             return ModuleSpecifier::parse(specifier).map_err(ModuleLoaderError::from_err);
         }
         if specifier.starts_with("jsr:") {
@@ -352,99 +342,17 @@ impl ModuleLoader for PluginModuleLoader {
                 });
             return ModuleLoadResponse::Sync(source);
         }
-        let source = if module_specifier.as_str() == SYS_MODULE {
-            Ok(ModuleSource::new(
+        let source = match BUILTIN_MODULES
+            .iter()
+            .find(|(name, _)| *name == module_specifier.as_str())
+        {
+            Some((_, code)) => Ok(ModuleSource::new(
                 ModuleType::JavaScript,
-                ModuleSourceCode::String(include_str!("js/17_sys.js").to_owned().into()),
+                ModuleSourceCode::String(code.to_string().into()),
                 module_specifier,
                 None,
-            ))
-        } else if module_specifier.as_str() == API_MODULE {
-            Ok(ModuleSource::new(
-                ModuleType::JavaScript,
-                ModuleSourceCode::String("export {};".to_owned().into()),
-                module_specifier,
-                None,
-            ))
-        } else if module_specifier.as_str() == CONSOLESTORAGE_MODULE {
-            Ok(ModuleSource::new(
-                ModuleType::JavaScript,
-                ModuleSourceCode::String(include_str!("js/07_consolestorage.js").to_owned().into()),
-                module_specifier,
-                None,
-            ))
-        } else if module_specifier.as_str() == DOWNLOAD_MODULE {
-            Ok(ModuleSource::new(
-                ModuleType::JavaScript,
-                ModuleSourceCode::String(include_str!("js/08_download.js").to_owned().into()),
-                module_specifier,
-                None,
-            ))
-        } else if module_specifier.as_str() == JOBS_MODULE {
-            Ok(ModuleSource::new(
-                ModuleType::JavaScript,
-                ModuleSourceCode::String(include_str!("js/09_jobs.js").to_owned().into()),
-                module_specifier,
-                None,
-            ))
-        } else if module_specifier.as_str() == UNARCHIVE_MODULE {
-            Ok(ModuleSource::new(
-                ModuleType::JavaScript,
-                ModuleSourceCode::String(include_str!("js/10_unarchive.js").to_owned().into()),
-                module_specifier,
-                None,
-            ))
-        } else if module_specifier.as_str() == PLUGIN_MODULE {
-            Ok(ModuleSource::new(
-                ModuleType::JavaScript,
-                ModuleSourceCode::String(include_str!("js/11_plugin.js").to_owned().into()),
-                module_specifier,
-                None,
-            ))
-        } else if module_specifier.as_str() == CREDENTIALS_MODULE {
-            Ok(ModuleSource::new(
-                ModuleType::JavaScript,
-                ModuleSourceCode::String(include_str!("js/12_credentials.js").to_owned().into()),
-                module_specifier,
-                None,
-            ))
-        } else if module_specifier.as_str() == DATABASE_MODULE {
-            Ok(ModuleSource::new(
-                ModuleType::JavaScript,
-                ModuleSourceCode::String(include_str!("js/02_database.js").to_owned().into()),
-                module_specifier,
-                None,
-            ))
-        } else if module_specifier.as_str() == CHANNEL_MODULE {
-            Ok(ModuleSource::new(
-                ModuleType::JavaScript,
-                ModuleSourceCode::String(include_str!("js/16_channel.js").to_owned().into()),
-                module_specifier,
-                None,
-            ))
-        } else if module_specifier.as_str() == IPC_MODULE {
-            Ok(ModuleSource::new(
-                ModuleType::JavaScript,
-                ModuleSourceCode::String(include_str!("js/13_ipc.js").to_owned().into()),
-                module_specifier,
-                None,
-            ))
-        } else if module_specifier.as_str() == LIBRARY_MODULE {
-            Ok(ModuleSource::new(
-                ModuleType::JavaScript,
-                ModuleSourceCode::String(include_str!("js/14_library.js").to_owned().into()),
-                module_specifier,
-                None,
-            ))
-        } else if module_specifier.as_str() == CONSOLESPEC_MODULE {
-            Ok(ModuleSource::new(
-                ModuleType::JavaScript,
-                ModuleSourceCode::String(include_str!("js/15_consolespec.js").to_owned().into()),
-                module_specifier,
-                None,
-            ))
-        } else {
-            self.load_source(module_specifier, requested_module_type(&options))
+            )),
+            None => self.load_source(module_specifier, requested_module_type(&options)),
         };
         ModuleLoadResponse::Sync(source)
     }

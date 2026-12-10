@@ -1,6 +1,6 @@
 use super::ControllerActor;
 use crate::runtime::retained::DenoCall;
-use crate::{controller::*, runtime::js::ExtensionFunction};
+use crate::{controller::*, emulator::adapter::EmulatorWorker, runtime::js::ExtensionFunction};
 use actix::{ActorFutureExt, AtomicResponse, Context, Handler, fut};
 use deno_core::{serde_v8, v8};
 
@@ -149,10 +149,9 @@ impl Handler<Quit> for ControllerActor {
 impl Handler<ControllerChanged> for ControllerActor {
     type Result = AtomicResponse<Self, Result<polymer_controllers::ControllerTopology, String>>;
     fn handle(&mut self, message: ControllerChanged, _: &mut Context<Self>) -> Self::Result {
-        let checkpoint = match crate::emulator::adapter::checkpoint_configuration(
-            self.runtime.js_runtime_mut(),
-            self.configuration_id,
-        ) {
+        let checkpoint = match EmulatorWorker::new(self.runtime.js_runtime_mut())
+            .checkpoint_configuration(self.configuration_id)
+        {
             Ok(checkpoint) => checkpoint,
             Err(error) => return AtomicResponse::new(Box::pin(fut::ready(Err(error.to_string())))),
         };
@@ -190,13 +189,9 @@ impl ControllerActor {
             .materialize(&self.console, assignments)
             .map_err(|e| e.to_string())?;
         let runtime = self.runtime.js_runtime_mut();
-        crate::emulator::adapter::rematerialize_configuration(
-            runtime,
-            self.configuration_id,
-            configuration,
-            &change.requested,
-        )
-        .map_err(|e| e.to_string())?;
+        EmulatorWorker::new(runtime)
+            .rematerialize_configuration(self.configuration_id, configuration, &change.requested)
+            .map_err(|e| e.to_string())?;
         let values = [
             ExtensionFunction::argument(runtime, &change.requested).map_err(|e| e.to_string())?,
             ExtensionFunction::argument(runtime, &change.previous).map_err(|e| e.to_string())?,
@@ -221,20 +216,16 @@ impl ControllerActor {
             Ok(topology)
         });
         if let Err(error) = &result {
-            crate::emulator::adapter::restore_configuration(
-                self.runtime.js_runtime_mut(),
-                self.configuration_id,
-                checkpoint,
-            );
+            let mut worker = EmulatorWorker::new(self.runtime.js_runtime_mut());
+            worker.restore_configuration(self.configuration_id, checkpoint);
             if !self.control.is_cancelled() {
-                let restored = crate::emulator::adapter::refresh_configuration_mounts(
-                    self.runtime.js_runtime_mut(),
-                )
-                .map_err(|e| e.to_string())
-                .and_then(|()| {
-                    crate::filesystem::flush_staged(self.runtime.js_runtime_mut())
-                        .map_err(|e| e.to_string())
-                });
+                let restored = worker
+                    .refresh_configuration_mounts()
+                    .map_err(|e| e.to_string())
+                    .and_then(|()| {
+                        crate::filesystem::flush_staged(self.runtime.js_runtime_mut())
+                            .map_err(|e| e.to_string())
+                    });
                 if let Err(error) = restored {
                     tracing::error!(
                         "polymer: restoring controller configuration files failed: {error}"
