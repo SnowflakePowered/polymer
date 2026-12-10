@@ -219,15 +219,6 @@ impl JobService {
     }
 
     pub fn client(&self) -> Jobs {
-        Jobs {
-            list: self.actor.clone().recipient(),
-            get: self.actor.clone().recipient(),
-            cancel: self.actor.clone().recipient(),
-            retry: self.actor.clone().recipient(),
-            dismiss: self.actor.clone().recipient(),
-            import: self.actor.clone().recipient(),
-            check_updates: self.actor.clone().recipient(),
-            fetch_update: self.actor.clone().recipient(),
-        }
+        Jobs::from_actor(&self.actor)
     }
 }
