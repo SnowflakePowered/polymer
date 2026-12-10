@@ -222,7 +222,8 @@ export class MenuOverlay extends Overlay {
   }
 
   private render() {
-    const { page, cursor } = this.top;
+    const { page } = this.top;
+    const cursor = this.top.cursor = Math.max(0, Math.min(this.top.cursor, page.entries.length - 1));
     const { style, screen } = this;
     const width = Math.min(screen.height * 1.125, screen.width * 0.9);
     const panel = style.panel(width);
@@ -245,6 +246,12 @@ export class MenuOverlay extends Overlay {
     panel.appendChild(list);
     this.node.textContent = "";
     this.node.appendChild(panel);
+  }
+}
+
+export class CaptureOverlay extends MenuOverlay {
+  protected handle() {
+    return true;
   }
 }
 
