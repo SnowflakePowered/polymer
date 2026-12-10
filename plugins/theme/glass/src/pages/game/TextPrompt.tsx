@@ -44,7 +44,7 @@ function Keyboard(props: { request: TextInputRequest; onFinish(result: EntryResu
     } }));
   const label = (key: KeyDefinition) => { state(); return entry.label(key); };
   return <Portal mount={useContext(OverlayMount)}><div class="gl-scrim gl-osk-layer"><div ref={root} class="gl-osk gl-surface" role="dialog" aria-label={props.request.title || "Keyboard"}>
-    <Glass bend={0.12} dispersion={0.08} tint={0.5} rim={0.8} />
+    <Glass />
     <span class="gl-osk-title">{props.request.title || props.request.text || "Enter Text"}</span>
     <div class="gl-osk-field" data-error={props.request.error ? "" : undefined}>
       <span>{state().text.slice(0, state().caret)}</span><span class="gl-osk-caret" /><span>{state().text.slice(state().caret)}</span>

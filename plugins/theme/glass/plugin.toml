@@ -14,6 +14,7 @@ root = "dist"
 
 [theme.chrome]
 titlebar = false
+corner-radius = 16
 
 [theme.debug]
 serve = "vite --host 127.0.0.1 --port 5179"

@@ -4,7 +4,7 @@ import type { LaunchInstance, SaveState, SaveStateStore } from "@polymer-fe/fron
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
 import { DUAL_SCREEN_PLATFORMS, useShell } from "../../app/shell";
 import { useInputScope } from "../../ui/input";
-import { Button, Glass, OverlayMount, Sheet } from "../../ui/controls";
+import { Alert, Button, Glass, OverlayMount, Sheet } from "../../ui/controls";
 import { TextPrompt } from "./TextPrompt";
 
 const PEEK_MS = 1500;
@@ -53,8 +53,8 @@ function Hud(props: { modal: boolean }) {
   const discs = () => shell.state.launch?.getLaunchSet() ?? [];
   const nextDisc = () => { const launch = shell.state.launch!; void launch.changeDisc((launch.currentDiscIndex + 1) % discs().length).catch(shell.fail); };
   return <div ref={root} class="gl-hud gl-surface" role="toolbar" aria-label="Game controls">
-    <Glass bend={0.7} tint={0.6} rim={0.8} />
-    <Button tone="destructive" icon="power" iconColor="#ffffff" title="Stop Emulation" onClick={() => shell.update("menu", "exit")} />
+    <Glass variant="clear" />
+    <Button tone="bare" icon="power" iconColor="#ff453a" title="Stop Emulation" onClick={() => shell.update("menu", "exit")} />
     <Button tone="bare" icon={shell.state.paused ? "play" : "pause"} title={shell.state.paused ? "Resume" : "Pause"} data-autofocus onClick={() => shell.update("paused", !shell.state.paused)} />
     <Show when={shell.state.launch?.saveStates}><Button tone="bare" icon="save" title="Save States" onClick={() => shell.update("menu", "states")} /></Show>
     <Show when={discs().length > 1 && shell.state.launch?.canChangeDisc}>
@@ -130,11 +130,10 @@ export function GamePage() {
     </Show>
     <Show when={shell.state.launch && (peek() || shell.state.menu === "hud" || shell.state.paused)}><Hud modal={shell.state.menu === "hud"} /></Show>
     <Show when={shell.state.menu === "states" && shell.state.launch?.saveStates} keyed>{store => <SaveStates store={store} />}</Show>
-    <Sheet open={shell.state.menu === "exit"} title="Stop Emulation?" onClose={() => shell.update("menu", "hud")} buttons={<>
-      <div class="gl-spacer" />
-      <Button action="back" label="Cancel" onClick={() => shell.update("menu", "hud")} />
-      <Button tone="destructive" icon="power" iconColor="#ffffff" label="Stop" data-autofocus onClick={() => shell.exitGame()} />
-    </>}><p class="gl-note">Unsaved progress will be lost.</p></Sheet>
+    <Alert open={shell.state.menu === "exit"} title="Stop Emulation?" message="Unsaved progress will be lost." onClose={() => shell.update("menu", "hud")} actions={[
+      { label: "Stop", role: "destructive", onClick: () => shell.exitGame() },
+      { label: "Cancel", role: "cancel", autofocus: true, onClick: () => shell.update("menu", "hud") },
+    ]} />
     <TextPrompt />
   </main>;
 }

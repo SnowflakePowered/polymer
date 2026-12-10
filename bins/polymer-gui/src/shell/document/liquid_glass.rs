@@ -26,19 +26,33 @@ impl LiquidGlassWidget {
     fn params(styles: &ComputedStyles, width: u32, scale: f64) -> GlassParams {
         let border = styles.get_border();
         let radius = |corner: &BorderCornerRadius| {
-            corner.0.width.0.resolve(CSSPixelLength::new(width as f32)).px() * scale as f32
+            corner
+                .0
+                .width
+                .0
+                .resolve(CSSPixelLength::new(width as f32))
+                .px()
+                * scale as f32
         };
+        let radii = [
+            radius(&border.border_top_left_radius),
+            radius(&border.border_top_right_radius),
+            radius(&border.border_bottom_right_radius),
+            radius(&border.border_bottom_left_radius),
+        ];
+        let pixels = |name, fallback| Self::property(styles, name, fallback) * scale as f32;
         GlassParams {
-            radii: [
-                radius(&border.border_top_left_radius),
-                radius(&border.border_top_right_radius),
-                radius(&border.border_bottom_right_radius),
-                radius(&border.border_bottom_left_radius),
-            ],
+            radii,
             bend: Self::property(styles, "liquid-glass-bend", 0.5),
-            dispersion: Self::property(styles, "liquid-glass-dispersion", 0.4),
-            tint: Self::property(styles, "liquid-glass-tint", 0.6),
-            rim: Self::property(styles, "liquid-glass-rim", 0.6),
+            dispersion: Self::property(styles, "liquid-glass-dispersion", 0.2),
+            tint: Self::property(styles, "liquid-glass-tint", 0.2),
+            rim: Self::property(styles, "liquid-glass-rim", 0.5),
+            frost: pixels("liquid-glass-frost", 12.0),
+            saturation: Self::property(styles, "liquid-glass-saturation", 1.5),
+            brightness: Self::property(styles, "liquid-glass-brightness", 1.0),
+            tone: Self::property(styles, "liquid-glass-tone", 0.12),
+            lens: pixels("liquid-glass-lens", 14.0),
+            refracts: Self::property(styles, "liquid-glass-refract", 1.0) > 0.0,
         }
     }
 

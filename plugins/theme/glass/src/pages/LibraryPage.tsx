@@ -28,7 +28,12 @@ function Source(props: { section: Section; label: string; children: JSX.Element 
 function Sidebar() {
   const shell = useShell();
   return <nav class="gl-sidebar gl-surface" aria-label="Sources">
-    <Glass bend={0.55} tint={0.4} rim={0.6} />
+    <Glass />
+    <div class="gl-traffic">
+      <button type="button" class="gl-light" data-light="close" aria-label="Close" onClick={() => window.close()} />
+      <button type="button" class="gl-light" data-light="minimize" aria-label="Minimize" onClick={() => void window.minimize()} />
+      <button type="button" class="gl-light" data-light="zoom" aria-label="Zoom" onClick={() => void window.toggleMaximize()} />
+    </div>
     <div class="gl-sidebar-scroll">
       <h3 class="gl-source-header">Library</h3>
       <Source section="all" label="All Games"><img class="gl-source-icon" src={Systems.collection.smart} alt="" /></Source>
@@ -53,18 +58,22 @@ function Toolbar(props: { count: number }) {
     </div>
     <div class="gl-spacer" />
     <div class="gl-capsule gl-surface">
-      <Glass bend={0.7} tint={0.45} rim={0.8} />
+      <Glass />
       <Button tone="bare" icon="grid" title="Grid" iconColor={tint(shell.state.mode === "grid")} pressed={shell.state.mode === "grid"} onClick={() => shell.view("grid", shell.state.scale)} />
       <Button tone="bare" icon="list" title="List" iconColor={tint(shell.state.mode === "list")} pressed={shell.state.mode === "list"} onClick={() => shell.view("list", shell.state.scale)} />
-      <div class="gl-divider" />
+    </div>
+    <div class="gl-capsule gl-surface">
+      <Glass />
       <Button tone="bare" icon="minus" title="Smaller" onClick={() => shell.view(shell.state.mode, shell.state.scale - 0.2)} />
       <Button tone="bare" icon="plus" title="Larger" onClick={() => shell.view(shell.state.mode, shell.state.scale + 0.2)} />
-      <div class="gl-divider" />
-      <label class="gl-search">
-        <Icon name="search" color="rgba(245, 245, 247, 0.6)" />
-        <input type="text" placeholder="Search" aria-label="Search" value={shell.state.search} onInput={event => shell.search(event.currentTarget.value)} />
-      </label>
-      <div class="gl-divider" />
+    </div>
+    <label class="gl-capsule gl-search gl-surface">
+      <Glass />
+      <Icon name="search" color="rgba(245, 245, 247, 0.6)" />
+      <input type="text" placeholder="Search" aria-label="Search" value={shell.state.search} onInput={event => shell.search(event.currentTarget.value)} />
+    </label>
+    <div class="gl-capsule gl-surface">
+      <Glass />
       <Button tone="bare" icon="settings" title="Settings" onClick={() => shell.update("settings", true)} />
     </div>
   </header>;

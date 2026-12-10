@@ -1,4 +1,4 @@
-import { Show, createContext, createEffect, createMemo, useContext, type JSX, type ParentProps } from "solid-js";
+import { For, Show, createContext, createEffect, createMemo, useContext, type JSX, type ParentProps } from "solid-js";
 import { Portal } from "solid-js/web";
 import { useInputScope, useNavigation, type ActionName, type InputAction } from "./input";
 import button_a from "../assets/prompts/pads/xbox_button_a.svg";
@@ -51,20 +51,14 @@ const ICONS = {
 };
 export type IconName = keyof typeof ICONS;
 export const INK = "#f5f5f7";
-export const ACCENT = "#e5323e";
+export const ACCENT = "#0091ff";
 
 export function Icon(props: { name: IconName; color?: string; class?: string }) {
   return <svg class={`gl-icon ${props.class ?? ""}`} viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[props.name]} fill={props.color ?? INK} /></svg>;
 }
 
-export function Glass(props: { bend?: number; dispersion?: number; tint?: number; rim?: number }) {
-  return <>
-    <liquid-glass class="gl-glass" style={{
-      "--liquid-glass-bend": String(props.bend ?? 0.5), "--liquid-glass-dispersion": String(props.dispersion ?? 0.35),
-      "--liquid-glass-tint": String(props.tint ?? 0.5), "--liquid-glass-rim": String(props.rim ?? 0.7),
-    }} />
-    <div class="gl-tint" />
-  </>;
+export function Glass(props: { variant?: "regular" | "clear" }) {
+  return <liquid-glass class="gl-glass" data-variant={props.variant ?? "regular"} />;
 }
 
 export type Tone = "plain" | "prominent" | "destructive" | "bare";
@@ -107,12 +101,22 @@ function SheetBody(props: ParentProps<{ title: string; class?: string; buttons?:
   } }));
   return <div class="gl-scrim" onClick={event => { if (event.target === event.currentTarget) props.onClose(); }}>
     <section ref={root} class={`gl-sheet gl-surface ${props.class ?? ""}`} role="dialog" aria-label={props.title}>
-      <Glass bend={0.12} dispersion={0.08} tint={0.5} rim={0.8} />
+      <Glass />
       <h2 class="gl-sheet-title">{props.title}</h2>
       <div class="gl-sheet-body">{props.children}</div>
       <Show when={props.buttons}><div class="gl-sheet-buttons">{props.buttons}</div></Show>
     </section>
   </div>;
+}
+
+export type AlertAction = { label: string; role?: "default" | "cancel" | "destructive"; autofocus?: boolean; onClick(): void };
+
+export function Alert(props: { open: boolean; title: string; message?: string; actions: readonly AlertAction[]; onClose(): void }) {
+  return <Sheet open={props.open} title={props.title} class="gl-alert" onClose={props.onClose} buttons={<For each={props.actions}>{action =>
+    <button type="button" class="gl-alert-button" data-role={action.role ?? "default"} data-autofocus={action.autofocus || undefined} onClick={() => action.onClick()}>{action.label}</button>
+  }</For>}>
+    <Show when={props.message}><p class="gl-alert-message">{props.message}</p></Show>
+  </Sheet>;
 }
 
 export function Row(props: ParentProps<{ label: string; caption?: string; icon?: IconName }>) {
