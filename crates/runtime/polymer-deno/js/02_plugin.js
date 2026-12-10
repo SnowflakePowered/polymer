@@ -110,7 +110,9 @@ export function createPlugin() {
   const api = Object.assign(target, {
     events: () => Object.freeze([...latest.values()]),
     list,
-    pickTheme: () => op_plugin_pick_theme(),
+    async pickTheme() {
+      return await op_plugin_pick_theme();
+    },
     get(id) {
       id = pluginId(id);
       return list().find((plugin) => plugin.id === id);

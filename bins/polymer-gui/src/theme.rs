@@ -1,6 +1,7 @@
 use crate::commands::ShellDocumentSource;
 use crate::shell::document::{ThemeFiles, ThemeLocation};
 use deno_core::ModuleSpecifier;
+use polymer_composition::overlay::{OverlayPrompt, PromptChoice};
 use polymer_pluginhost::{loading::PluginRegistry, theme::ThemePluginInstance};
 use polymer_pluginmanifest::PackageSource;
 use std::{
@@ -8,10 +9,7 @@ use std::{
     ffi::OsString,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -272,7 +270,6 @@ pub(crate) struct ThemeCatalog {
     directories: polymer_library::Directories,
     storage: Option<polymer_deno::webstorage::LocalStorage>,
     debug: bool,
-    picking: Arc<AtomicBool>,
 }
 
 impl ThemeCatalog {
@@ -287,67 +284,68 @@ impl ThemeCatalog {
             directories,
             storage,
             debug,
-            picking: Arc::default(),
         }
     }
 
-    pub(crate) async fn pick(
+    pub(crate) fn prompt(
         &self,
         current: &str,
-    ) -> Result<Option<(SelectedTheme, ShellDocumentSource)>, String> {
-        if self.picking.swap(true, Ordering::AcqRel) {
-            return Err("the theme picker is already open".to_owned());
+        reply: tokio::sync::oneshot::Sender<Option<String>>,
+    ) -> OverlayPrompt {
+        let themes = self.plugins.plugins::<dyn ThemePluginInstance>();
+        let choices = themes
+            .iter()
+            .map(|theme| {
+                let meta = theme.meta();
+                let version = theme.version();
+                PromptChoice {
+                    description: meta.description.clone(),
+                    label: meta.name.clone().unwrap_or_else(|| theme.id().to_owned()),
+                    detail: meta.author.as_ref().map_or_else(
+                        || format!("v{version}"),
+                        |author| format!("v{version} \u{b7} by {author}"),
+                    ),
+                }
+            })
+            .collect();
+        let ids: Vec<String> = themes.iter().map(|theme| theme.id().to_owned()).collect();
+        let current = current.to_owned();
+        OverlayPrompt {
+            title: "Switch theme".to_owned(),
+            message: "Polymer reloads into the theme you choose.".to_owned(),
+            choices,
+            selected: ids.iter().position(|id| *id == current).unwrap_or_default(),
+            confirm: "Switch".to_owned(),
+            cancel: "Cancel".to_owned(),
+            reply: Box::new(move |chosen| {
+                let chosen = chosen
+                    .and_then(|index| ids.into_iter().nth(index))
+                    .filter(|id| *id != current);
+                let _ = reply.send(chosen);
+            }),
         }
-        let chosen = self.choose(current).await;
-        self.picking.store(false, Ordering::Release);
-        let Some(id) = chosen?.filter(|id| id != current) else {
-            return Ok(None);
-        };
+    }
+
+    pub(crate) async fn load(
+        &self,
+        id: &str,
+    ) -> Result<(SelectedTheme, ShellDocumentSource), String> {
         let plugin = self
             .plugins
-            .plugin::<dyn ThemePluginInstance>(&id)
+            .plugin::<dyn ThemePluginInstance>(id)
             .ok_or_else(|| format!("plugin '{id}' is not a loaded theme plugin"))?;
-        let mut theme = SelectedTheme::new(plugin, self.debug, self.directories.theme_storage(&id));
+        let mut theme = SelectedTheme::new(plugin, self.debug, self.directories.theme_storage(id));
         let source = theme
             .load_document()
             .await
             .map_err(|error| error.to_string())?;
         if let Some(storage) = &self.storage {
             storage
-                .set_item(STORAGE_KEY, &id)
+                .set_item(STORAGE_KEY, id)
                 .await
                 .map_err(|error| error.to_string())?;
         }
-        Ok(Some((theme, source)))
-    }
-
-    async fn choose(&self, current: &str) -> Result<Option<String>, String> {
-        let executable = std::env::current_exe().map_err(|error| error.to_string())?;
-        let child = tokio::process::Command::new(executable)
-            .arg("--choose-theme")
-            .arg(current)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
-            .kill_on_drop(true)
-            .spawn()
-            .map_err(|error| format!("could not open the theme picker: {error}"))?;
-        #[cfg(windows)]
-        let _job = {
-            let job = polymer_platform_windows::KillOnCloseJob::new()
-                .map_err(|error| error.to_string())?;
-            if let Some(handle) = child.raw_handle() {
-                job.assign_process(handle as isize)
-                    .map_err(|error| error.to_string())?;
-            }
-            job
-        };
-        let output = child
-            .wait_with_output()
-            .await
-            .map_err(|error| format!("the theme picker failed: {error}"))?;
-        let id = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-        Ok(Some(id).filter(|id| !id.is_empty()))
+        Ok((theme, source))
     }
 }
 

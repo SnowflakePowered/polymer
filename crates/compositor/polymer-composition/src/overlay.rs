@@ -9,13 +9,22 @@ use std::{
     time::{Duration, Instant},
 };
 use winit::{event::WindowEvent, window::Window};
-/// A modal question drawn over the whole window, answered once.
+/// A modal question drawn over the whole window, answered once. With choices,
+/// confirming replies with the selected index; cancelling always replies `None`.
 pub struct OverlayPrompt {
     pub title: String,
     pub message: String,
+    pub choices: Vec<PromptChoice>,
+    pub selected: usize,
     pub confirm: String,
     pub cancel: String,
-    pub reply: Box<dyn FnOnce(bool) + Send>,
+    pub reply: Box<dyn FnOnce(Option<usize>) + Send>,
+}
+
+pub struct PromptChoice {
+    pub label: String,
+    pub detail: String,
+    pub description: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -24,6 +33,9 @@ pub enum PromptAction {
     Confirm,
     Cancel,
     Toggle,
+    Previous,
+    Next,
+    Select(usize),
 }
 
 pub struct OverlayFrame {
@@ -46,6 +58,7 @@ pub struct OverlayState {
     debug: bool,
     prompts: VecDeque<OverlayPrompt>,
     confirm_focused: bool,
+    fresh_prompt: bool,
     cleared: bool,
 }
 impl OverlayState {
@@ -89,6 +102,7 @@ impl OverlayState {
             counter,
             debug,
             prompts: VecDeque::new(),
+            fresh_prompt: false,
             confirm_focused: false,
             cleared: true,
         }
@@ -230,6 +244,7 @@ impl OverlayState {
         !self.prompts.is_empty()
     }
     pub fn push_prompt(&mut self, prompt: OverlayPrompt) {
+        self.fresh_prompt |= self.prompts.is_empty();
         self.prompts.push_back(prompt);
         self.cleared = false;
         self.request_immediate_repaint();
@@ -238,19 +253,42 @@ impl OverlayState {
         if self.prompts.is_empty() {
             return;
         }
+        let choosing = self
+            .prompts
+            .front()
+            .is_some_and(|prompt| !prompt.choices.is_empty());
         match action {
-            PromptAction::Activate => self.answer(self.confirm_focused),
+            PromptAction::Activate => self.answer(self.confirm_focused || choosing),
             PromptAction::Confirm => self.answer(true),
             PromptAction::Cancel => self.answer(false),
             PromptAction::Toggle => self.confirm_focused = !self.confirm_focused,
+            PromptAction::Previous | PromptAction::Next | PromptAction::Select(_) => {
+                self.select(action)
+            }
         }
         self.request_immediate_repaint();
     }
+    fn select(&mut self, action: PromptAction) {
+        let Some(prompt) = self.prompts.front_mut() else {
+            return;
+        };
+        let count = prompt.choices.len();
+        if count == 0 {
+            return;
+        }
+        prompt.selected = match action {
+            PromptAction::Previous => (prompt.selected + count - 1) % count,
+            PromptAction::Next => (prompt.selected + 1) % count,
+            PromptAction::Select(index) => index.min(count - 1),
+            _ => prompt.selected,
+        };
+    }
     fn answer(&mut self, confirmed: bool) {
         if let Some(prompt) = self.prompts.pop_front() {
-            (prompt.reply)(confirmed);
+            (prompt.reply)(confirmed.then_some(prompt.selected));
         }
         self.confirm_focused = false;
+        self.fresh_prompt = true;
     }
     fn install_prompt_fonts(context: &egui::Context) {
         let mut fonts = egui::FontDefinitions::default();
@@ -281,6 +319,7 @@ impl OverlayState {
         context: &egui::Context,
         prompt: &OverlayPrompt,
         confirm_focused: bool,
+        keys: bool,
     ) -> Option<PromptAction> {
         let screen = context.screen_rect();
         egui::Area::new(egui::Id::new("polymer-prompt-scrim"))
@@ -291,10 +330,16 @@ impl OverlayState {
                 ui.allocate_rect(screen, egui::Sense::click_and_drag());
             });
         let mut action = context.input(|input| {
-            if input.key_pressed(egui::Key::Escape) {
+            if !keys {
+                None
+            } else if input.key_pressed(egui::Key::Escape) {
                 Some(PromptAction::Cancel)
             } else if input.key_pressed(egui::Key::Enter) || input.key_pressed(egui::Key::Space) {
                 Some(PromptAction::Activate)
+            } else if input.key_pressed(egui::Key::ArrowUp) {
+                Some(PromptAction::Previous)
+            } else if input.key_pressed(egui::Key::ArrowDown) {
+                Some(PromptAction::Next)
             } else {
                 [egui::Key::ArrowLeft, egui::Key::ArrowRight, egui::Key::Tab]
                     .into_iter()
@@ -338,6 +383,9 @@ impl OverlayState {
                                         .size(14.0)
                                         .color(TEXT_SECONDARY),
                                 );
+                                if let Some(index) = Self::draw_choices(ui, prompt, inner) {
+                                    action = Some(PromptAction::Select(index));
+                                }
                             });
                         let footer = egui::Frame::none()
                             .fill(FOOTER_FILL)
@@ -358,7 +406,7 @@ impl OverlayState {
                                         &prompt.confirm,
                                         button,
                                         true,
-                                        confirm_focused,
+                                        confirm_focused || !prompt.choices.is_empty(),
                                     )
                                     .clicked()
                                     {
@@ -369,7 +417,7 @@ impl OverlayState {
                                         &prompt.cancel,
                                         button,
                                         false,
-                                        !confirm_focused,
+                                        !confirm_focused && prompt.choices.is_empty(),
                                     )
                                     .clicked()
                                     {
@@ -386,6 +434,96 @@ impl OverlayState {
                     });
             });
         action
+    }
+    fn draw_choices(ui: &mut egui::Ui, prompt: &OverlayPrompt, width: f32) -> Option<usize> {
+        if prompt.choices.is_empty() {
+            return None;
+        }
+        ui.add_space(16.0);
+        let mut clicked = None;
+        egui::ScrollArea::vertical()
+            .max_height(CHOICE_HEIGHT * 4.0 + 12.0)
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
+                for (index, choice) in prompt.choices.iter().enumerate() {
+                    let (rect, response) = ui.allocate_exact_size(
+                        egui::vec2(width - 8.0, CHOICE_HEIGHT),
+                        egui::Sense::click(),
+                    );
+                    let selected = index == prompt.selected;
+                    if selected {
+                        response.scroll_to_me(None);
+                    }
+                    let fill = match (selected, response.hovered()) {
+                        (true, _) => egui::Color32::from_white_alpha(21),
+                        (false, true) => egui::Color32::from_white_alpha(12),
+                        _ => egui::Color32::TRANSPARENT,
+                    };
+                    let painter = ui.painter();
+                    painter.rect_filled(rect, 4.0, fill);
+                    if selected {
+                        let marker = egui::Rect::from_center_size(
+                            egui::pos2(rect.left() + 2.0, rect.center().y),
+                            egui::vec2(3.0, 16.0),
+                        );
+                        painter.rect_filled(marker, 1.5, ACCENT);
+                    }
+                    let badge = egui::Rect::from_min_size(
+                        rect.min + egui::vec2(14.0, (CHOICE_HEIGHT - BADGE_SIZE) / 2.0),
+                        egui::Vec2::splat(BADGE_SIZE),
+                    );
+                    painter.rect_filled(badge, 10.0, ACCENT.gamma_multiply(0.35));
+                    painter.text(
+                        badge.center(),
+                        egui::Align2::CENTER_CENTER,
+                        choice.label.chars().next().unwrap_or('?').to_uppercase(),
+                        egui::FontId::new(22.0, egui::FontFamily::Name(PROMPT_TITLE_FONT.into())),
+                        TEXT_PRIMARY,
+                    );
+                    let left = badge.right() + 12.0;
+                    let lines = [
+                        (
+                            Some(choice.label.as_str()),
+                            15.0,
+                            PROMPT_TITLE_FONT,
+                            TEXT_PRIMARY,
+                        ),
+                        (
+                            Some(choice.detail.as_str()),
+                            12.0,
+                            PROMPT_FONT,
+                            TEXT_SECONDARY,
+                        ),
+                        (
+                            choice.description.as_deref(),
+                            12.0,
+                            PROMPT_FONT,
+                            TEXT_SECONDARY,
+                        ),
+                    ];
+                    let mut top = rect.top() + 10.0;
+                    for (text, size, family, color) in lines {
+                        let Some(text) = text else { continue };
+                        let mut job = egui::text::LayoutJob::single_section(
+                            text.to_owned(),
+                            egui::TextFormat::simple(
+                                egui::FontId::new(size, egui::FontFamily::Name(family.into())),
+                                color,
+                            ),
+                        );
+                        job.wrap =
+                            egui::text::TextWrapping::truncate_at_width(rect.right() - left - 12.0);
+                        let galley = ui.fonts(|fonts| fonts.layout_job(job));
+                        let height = galley.size().y;
+                        ui.painter().galley(egui::pos2(left, top), galley, color);
+                        top += height + 2.0;
+                    }
+                    if response.clicked() {
+                        clicked = Some(index);
+                    }
+                }
+            });
+        clicked
     }
     fn fluent_button(
         ui: &mut egui::Ui,
@@ -460,13 +598,14 @@ impl OverlayState {
         let debug = self.debug;
         let prompt = self.prompts.front();
         let confirm_focused = self.confirm_focused;
+        let keys = prompt.is_some() && !std::mem::take(&mut self.fresh_prompt);
         let mut action = None;
         let mut output = self.context.run(input, |context| {
             if debug {
                 draw_debug_overlay(context, diagnostics);
             }
             if let Some(prompt) = prompt {
-                action = Self::draw_prompt(context, prompt, confirm_focused);
+                action = Self::draw_prompt(context, prompt, confirm_focused, keys);
             }
         });
         if let Some(action) = action {
@@ -502,6 +641,8 @@ impl OverlayState {
 const PROMPT_FONT: &str = "polymer-prompt";
 const PROMPT_TITLE_FONT: &str = "polymer-prompt-title";
 const DIALOG_PADDING: f32 = 24.0;
+const CHOICE_HEIGHT: f32 = 76.0;
+const BADGE_SIZE: f32 = 48.0;
 const SMOKE: egui::Color32 = egui::Color32::from_black_alpha(102);
 const DIALOG_FILL: egui::Color32 = egui::Color32::from_rgb(0x2b, 0x2b, 0x2b);
 const FOOTER_FILL: egui::Color32 = egui::Color32::from_rgb(0x20, 0x20, 0x20);
