@@ -1,0 +1,24 @@
+{
+  "name": "polymer-theme-glass",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5179",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 5179"
+  },
+  "dependencies": {
+    "@polymer-fe/frontend": "file:../../../packages/frontend",
+    "@polymer-fe/solid": "file:../../../packages/solid",
+    "@polymer-fe/types": "file:../../../packages/types",
+    "@solidjs/router": "0.10.10",
+    "solid-js": "1.9.14"
+  },
+  "devDependencies": {
+    "@types/node": "26.1.1",
+    "typescript": "7.0.2",
+    "vite": "8.1.5",
+    "vite-plugin-solid": "2.11.14"
+  }
+}
