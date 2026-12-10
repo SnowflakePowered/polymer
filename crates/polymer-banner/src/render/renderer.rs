@@ -6,6 +6,8 @@ use super::model::{ModelRenderer, ModelTarget};
 use super::webp::WebpTarget;
 use super::wii::{WiiRenderer, WiiTarget};
 use crate::Banner;
+use glam::camera::rh::proj::directx::perspective;
+use glam::{Mat4, Vec3, Vec4};
 use peniko::ImageData;
 use std::collections::HashMap;
 use std::time::Instant;
@@ -41,80 +43,37 @@ impl Camera {
     }
 
     fn view_projection(&self, mesh: &Mesh, aspect: f32, yaw: f32) -> Matrix {
-        let center = [0, 1, 2].map(|axis| (mesh.min[axis] + mesh.max[axis]) * 0.5);
-        let radius = (0..3)
-            .map(|axis| (mesh.max[axis] - mesh.min[axis]) * 0.5)
-            .map(|extent| extent * extent)
-            .sum::<f32>()
-            .sqrt()
-            .max(f32::EPSILON);
+        let (min, max) = (Vec3::from(mesh.min), Vec3::from(mesh.max));
+        let center = (min + max) * 0.5;
+        let radius = ((max - min) * 0.5).length().max(f32::EPSILON);
         let fov = if aspect < 1.0 {
             2.0 * ((self.fov * 0.5).tan() / aspect).atan()
         } else {
             self.fov
         };
         let distance = radius / (self.fov * 0.5).sin();
-        let eye = [
-            center[0] + distance * self.pitch.cos() * yaw.sin(),
-            center[1] + distance * self.pitch.sin(),
-            center[2] + distance * self.pitch.cos() * yaw.cos(),
-        ];
+        let eye = center
+            + distance
+                * Vec3::new(
+                    self.pitch.cos() * yaw.sin(),
+                    self.pitch.sin(),
+                    self.pitch.cos() * yaw.cos(),
+                );
         let near = (distance - radius).max(distance * 0.01);
-        Self::multiply(
-            &Self::perspective(fov, aspect, near, distance + radius),
-            &Self::look_at(eye, center),
+        (perspective(fov, aspect, near, distance + radius) * Self::look_at(eye, center))
+            .to_cols_array_2d()
+    }
+
+    pub(super) fn look_at(eye: Vec3, target: Vec3) -> Mat4 {
+        let forward = (target - eye).normalize_or_zero();
+        let side = forward.cross(Vec3::Y).normalize_or_zero();
+        let up = side.cross(forward);
+        Mat4::from_cols(
+            Vec4::new(side.x, up.x, -forward.x, 0.0),
+            Vec4::new(side.y, up.y, -forward.y, 0.0),
+            Vec4::new(side.z, up.z, -forward.z, 0.0),
+            Vec4::new(-side.dot(eye), -up.dot(eye), forward.dot(eye), 1.0),
         )
-    }
-
-    pub(super) fn perspective(fov: f32, aspect: f32, near: f32, far: f32) -> Matrix {
-        let focal = 1.0 / (fov * 0.5).tan();
-        let depth = far / (near - far);
-        [
-            [focal / aspect, 0.0, 0.0, 0.0],
-            [0.0, focal, 0.0, 0.0],
-            [0.0, 0.0, depth, -1.0],
-            [0.0, 0.0, near * depth, 0.0],
-        ]
-    }
-
-    pub(super) fn look_at(eye: [f32; 3], target: [f32; 3]) -> Matrix {
-        let forward = Self::normalize([target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]]);
-        let side = Self::normalize(Self::cross(forward, [0.0, 1.0, 0.0]));
-        let up = Self::cross(side, forward);
-        [
-            [side[0], up[0], -forward[0], 0.0],
-            [side[1], up[1], -forward[1], 0.0],
-            [side[2], up[2], -forward[2], 0.0],
-            [
-                -Self::dot(side, eye),
-                -Self::dot(up, eye),
-                Self::dot(forward, eye),
-                1.0,
-            ],
-        ]
-    }
-
-    pub(super) fn multiply(left: &Matrix, right: &Matrix) -> Matrix {
-        std::array::from_fn(|column| {
-            std::array::from_fn(|row| (0..4).map(|k| left[k][row] * right[column][k]).sum())
-        })
-    }
-
-    pub(super) fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-        [
-            a[1] * b[2] - a[2] * b[1],
-            a[2] * b[0] - a[0] * b[2],
-            a[0] * b[1] - a[1] * b[0],
-        ]
-    }
-
-    pub(super) fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
-        a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-    }
-
-    pub(super) fn normalize(value: [f32; 3]) -> [f32; 3] {
-        let length = Self::dot(value, value).sqrt().max(f32::EPSILON);
-        value.map(|component| component / length)
     }
 }
 

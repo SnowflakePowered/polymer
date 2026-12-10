@@ -1,5 +1,6 @@
 use crate::model::{ModelAlpha, ModelImage, ModelScene, ModelVertex};
 use crate::render::gpu::MsaaTarget;
+use glam::Vec3;
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock, Weak};
 use wgpu::util::DeviceExt as _;
@@ -251,9 +252,13 @@ impl ModelRenderer {
                 let blend = material.is_some_and(|material| material.alpha == ModelAlpha::Blend);
                 let double_sided = material.is_some_and(|material| material.double_sided);
                 let count = primitive.vertices.len().max(1) as f32;
-                let center = primitive.vertices.iter().fold([0.0; 3], |sum, vertex| {
-                    std::array::from_fn(|axis| sum[axis] + vertex.position[axis] / count)
-                });
+                let center = primitive
+                    .vertices
+                    .iter()
+                    .fold(Vec3::ZERO, |sum, vertex| {
+                        sum + Vec3::from(vertex.position) / count
+                    })
+                    .to_array();
                 Primitive {
                     vertices: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                         label: Some("polymer model vertices"),

@@ -1,4 +1,5 @@
 use super::*;
+use glam::{Affine2, Vec2};
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -38,17 +39,13 @@ pub(super) struct Frame {
     pub(super) draws: Vec<Draw>,
 }
 
-/// An affine 2D transform `[a, b, c, d, tx, ty]` mapping (x, y) to
-/// (a·x + c·y + tx, b·x + d·y + ty).
-pub(super) type Affine = [f32; 6];
-
 /// Where a pane draws: its banner and frame, its transform to layout space
 /// with y pointing down, and its inherited alpha.
 pub(super) struct Placement<'a> {
     banner: &'a WiiBanner,
     textures: &'a HashMap<String, usize>,
     frame: f32,
-    transform: Affine,
+    transform: Affine2,
     alpha: f32,
 }
 
@@ -61,19 +58,19 @@ impl Placement<'_> {
         let m01 = (cos_z * sin_y * sin_x - sin_z * cos_x) * scale_y;
         let m10 = sin_z * cos_y * scale_x;
         let m11 = (sin_z * sin_y * sin_x + cos_z * cos_x) * scale_y;
-        let local = [
+        let local = Affine2::from_cols_array(&[
             m00,
             -m10,
             -m01,
             m11,
             state.translation[0],
             -state.translation[1],
-        ];
+        ]);
         Self {
             banner: self.banner,
             textures: self.textures,
             frame: self.frame,
-            transform: Frame::multiply(&self.transform, &local),
+            transform: self.transform * local,
             alpha: self.alpha * (state.alpha / 255.0).clamp(0.0, 1.0),
         }
     }
@@ -93,7 +90,10 @@ impl Placement<'_> {
             [x + width, y + height],
         ]
         .map(|corner| {
-            let [px, py] = Frame::apply(&self.transform, corner);
+            let [px, py] = self
+                .transform
+                .transform_point2(Vec2::from(corner))
+                .to_array();
             [
                 (px - view_x) / view_width * 2.0 - 1.0,
                 1.0 - (py - view_y) / view_height * 2.0,
@@ -168,26 +168,7 @@ impl FramePiece {
 }
 
 impl Frame {
-    const IDENTITY: Affine = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
     const WHITE: [[f32; 4]; 4] = [[255.0; 4]; 4];
-
-    fn multiply(parent: &Affine, child: &Affine) -> Affine {
-        [
-            parent[0] * child[0] + parent[2] * child[1],
-            parent[1] * child[0] + parent[3] * child[1],
-            parent[0] * child[2] + parent[2] * child[3],
-            parent[1] * child[2] + parent[3] * child[3],
-            parent[0] * child[4] + parent[2] * child[5] + parent[4],
-            parent[1] * child[4] + parent[3] * child[5] + parent[5],
-        ]
-    }
-
-    fn apply(transform: &Affine, [x, y]: [f32; 2]) -> [f32; 2] {
-        [
-            transform[0] * x + transform[2] * y + transform[4],
-            transform[1] * x + transform[3] * y + transform[5],
-        ]
-    }
 
     /// Lay out every visible pane at `frame`, in draw order.
     pub(super) fn build(banner: &WiiBanner, textures: &HashMap<String, usize>, frame: f32) -> Self {
@@ -196,7 +177,7 @@ impl Frame {
             banner,
             textures,
             frame,
-            transform: Self::IDENTITY,
+            transform: Affine2::IDENTITY,
             alpha: 1.0,
         };
         for pane in &banner.layout.panes {
