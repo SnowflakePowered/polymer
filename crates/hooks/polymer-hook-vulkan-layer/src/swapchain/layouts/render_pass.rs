@@ -65,15 +65,12 @@ unsafe extern "system" fn destroy(
             }
         }
     }
-    if let Some(gdpa) = crate::layer::device_gdpa(device)
-        && let Some(next) = unsafe {
-            crate::terminal::device_proc::<vk::PFN_vkDestroyRenderPass>(
-                gdpa,
-                device,
-                c"vkDestroyRenderPass",
-            )
-        }
-    {
+    if let Some(next) = crate::hook_chain::resolve_proc!(
+        device,
+        device,
+        c"vkDestroyRenderPass",
+        vk::PFN_vkDestroyRenderPass
+    ) {
         unsafe {
             next(device, pass, allocator);
         }
@@ -84,12 +81,12 @@ unsafe extern "system" fn begin(
     info: *const vk::RenderPassBeginInfo<'_>,
     contents: vk::SubpassContents,
 ) {
-    let Some((gdpa, device)) = crate::layer::command_dispatch_data(command) else {
-        return;
-    };
-    let Some(next): Option<vk::PFN_vkCmdBeginRenderPass> =
-        (unsafe { crate::terminal::device_proc(gdpa, device, c"vkCmdBeginRenderPass") })
-    else {
+    let Some((next, device)) = crate::hook_chain::resolve_proc!(
+        command_buffer_device,
+        command,
+        c"vkCmdBeginRenderPass",
+        vk::PFN_vkCmdBeginRenderPass
+    ) else {
         return;
     };
     let mut translated = unsafe { *info };
@@ -105,13 +102,12 @@ unsafe extern "system" fn begin2(
     info: *const vk::RenderPassBeginInfo<'_>,
     subpass: *const vk::SubpassBeginInfo<'_>,
 ) {
-    let Some((gdpa, device)) = crate::layer::command_dispatch_data(command) else {
-        return;
-    };
-    let Some(next): Option<vk::PFN_vkCmdBeginRenderPass2> = (unsafe {
-        crate::terminal::device_proc(gdpa, device, c"vkCmdBeginRenderPass2")
-            .or_else(|| crate::terminal::device_proc(gdpa, device, c"vkCmdBeginRenderPass2KHR"))
-    }) else {
+    let Some((next, device)) = crate::hook_chain::resolve_proc!(
+        command_buffer_device,
+        command,
+        c"vkCmdBeginRenderPass2" | c"vkCmdBeginRenderPass2KHR",
+        vk::PFN_vkCmdBeginRenderPass2
+    ) else {
         return;
     };
     let mut translated = unsafe { *info };
@@ -128,12 +124,12 @@ unsafe extern "system" fn view(
     allocator: *const vk::AllocationCallbacks<'_>,
     output: *mut vk::ImageView,
 ) -> vk::Result {
-    let Some(gdpa) = crate::layer::device_gdpa(device) else {
-        return vk::Result::ERROR_DEVICE_LOST;
-    };
-    let Some(next): Option<vk::PFN_vkCreateImageView> =
-        (unsafe { crate::terminal::device_proc(gdpa, device, c"vkCreateImageView") })
-    else {
+    let Some(next): Option<vk::PFN_vkCreateImageView> = crate::hook_chain::resolve_proc!(
+        device,
+        device,
+        c"vkCreateImageView",
+        vk::PFN_vkCreateImageView
+    ) else {
         return vk::Result::ERROR_DEVICE_LOST;
     };
     let result = unsafe { next(device, info, allocator, output) };
@@ -155,15 +151,12 @@ unsafe extern "system" fn destroy_view(
     if let Ok(owner) = Device::get(device) {
         owner.layouts.views.remove(&view);
     }
-    if let Some(gdpa) = crate::layer::device_gdpa(device)
-        && let Some(next) = unsafe {
-            crate::terminal::device_proc::<vk::PFN_vkDestroyImageView>(
-                gdpa,
-                device,
-                c"vkDestroyImageView",
-            )
-        }
-    {
+    if let Some(next) = crate::hook_chain::resolve_proc!(
+        device,
+        device,
+        c"vkDestroyImageView",
+        vk::PFN_vkDestroyImageView
+    ) {
         unsafe {
             next(device, view, allocator);
         }
@@ -175,12 +168,12 @@ unsafe extern "system" fn framebuffer(
     allocator: *const vk::AllocationCallbacks<'_>,
     output: *mut vk::Framebuffer,
 ) -> vk::Result {
-    let Some(gdpa) = crate::layer::device_gdpa(device) else {
-        return vk::Result::ERROR_DEVICE_LOST;
-    };
-    let Some(next): Option<vk::PFN_vkCreateFramebuffer> =
-        (unsafe { crate::terminal::device_proc(gdpa, device, c"vkCreateFramebuffer") })
-    else {
+    let Some(next): Option<vk::PFN_vkCreateFramebuffer> = crate::hook_chain::resolve_proc!(
+        device,
+        device,
+        c"vkCreateFramebuffer",
+        vk::PFN_vkCreateFramebuffer
+    ) else {
         return vk::Result::ERROR_DEVICE_LOST;
     };
     let result = unsafe { next(device, info, allocator, output) };
@@ -207,15 +200,12 @@ unsafe extern "system" fn destroy_framebuffer(
     if let Ok(owner) = Device::get(device) {
         owner.layouts.framebuffers.remove(&framebuffer);
     }
-    if let Some(gdpa) = crate::layer::device_gdpa(device)
-        && let Some(next) = unsafe {
-            crate::terminal::device_proc::<vk::PFN_vkDestroyFramebuffer>(
-                gdpa,
-                device,
-                c"vkDestroyFramebuffer",
-            )
-        }
-    {
+    if let Some(next) = crate::hook_chain::resolve_proc!(
+        device,
+        device,
+        c"vkDestroyFramebuffer",
+        vk::PFN_vkDestroyFramebuffer
+    ) {
         unsafe {
             next(device, framebuffer, allocator);
         }

@@ -66,7 +66,7 @@ impl Device {
             .ok_or(vk::Result::ERROR_DEVICE_LOST)
     }
     pub(super) fn queue(queue: vk::Queue) -> Option<Arc<Self>> {
-        let (_, handle) = crate::layer::queue_dispatch_data(queue)?;
+        let (_, handle) = crate::layer::hook_state().queue_dispatch_data(queue)?;
         Self::get(handle).ok()
     }
 }

@@ -33,7 +33,7 @@ pub unsafe extern "system" fn vkEnumerateDeviceExtensionProperties(
     count: *mut u32,
     output: *mut vk::ExtensionProperties,
 ) -> vk::Result {
-    let Some(state) = crate::layer::physical_device_state(physical) else {
+    let Some(state) = crate::layer::hook_state().physical_device_state(physical) else {
         return vk::Result::ERROR_INITIALIZATION_FAILED;
     };
     let Some(next): Option<vk::PFN_vkEnumerateDeviceExtensionProperties> = (unsafe {

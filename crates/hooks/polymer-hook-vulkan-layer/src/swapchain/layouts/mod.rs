@@ -54,16 +54,15 @@ impl Layouts {
             .get(&info.framebuffer)
             .map(|v| v.clone())
             .unwrap_or_default();
-        let mut current = info.p_next.cast::<vk::BaseInStructure<'_>>();
-        while let Some(base) = unsafe { current.as_ref() } {
-            if base.s_type == vk::StructureType::RENDER_PASS_ATTACHMENT_BEGIN_INFO {
+        for current in unsafe { crate::layer::PNextChain::new(info.p_next) } {
+            if unsafe { (*current).s_type } == vk::StructureType::RENDER_PASS_ATTACHMENT_BEGIN_INFO
+            {
                 let attachments =
                     unsafe { &*current.cast::<vk::RenderPassAttachmentBeginInfo<'_>>() };
                 views = self.virtual_views(unsafe {
                     Self::slice(attachments.p_attachments, attachments.attachment_count)
                 });
             }
-            current = base.p_next;
         }
         let mask = pass
             .attachments

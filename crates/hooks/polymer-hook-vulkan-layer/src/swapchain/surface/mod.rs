@@ -108,7 +108,7 @@ impl Surface {
         self.registration.detached(extent)
     }
     pub(super) unsafe fn proc<T: Copy>(physical: vk::PhysicalDevice, name: &CStr) -> Option<T> {
-        let state = crate::layer::physical_device_state(physical)?;
+        let state = crate::layer::hook_state().physical_device_state(physical)?;
         unsafe { crate::terminal::instance_proc(state.next_gipa, state.instance, name) }
     }
     pub(super) fn queue_properties(
@@ -168,7 +168,8 @@ pub unsafe extern "system" fn vkGetPhysicalDeviceSurfaceSupportKHR(
     output: *mut vk::Bool32,
 ) -> vk::Result {
     if Surface::get(surface).is_some() {
-        let supported = crate::layer::physical_device_state(physical)
+        let supported = crate::layer::hook_state()
+            .physical_device_state(physical)
             .and_then(|state| Surface::queue_properties(physical, &state).ok())
             .and_then(|p| p.get(family as usize).copied())
             .is_some_and(|p| p.queue_flags.contains(vk::QueueFlags::GRAPHICS));
@@ -181,12 +182,10 @@ pub unsafe extern "system" fn vkGetPhysicalDeviceSurfaceSupportKHR(
         }
         return vk::Result::SUCCESS;
     }
-    let Some(next): Option<vk::PFN_vkGetPhysicalDeviceSurfaceSupportKHR> =
-        (unsafe { Surface::proc(physical, c"vkGetPhysicalDeviceSurfaceSupportKHR") })
-    else {
-        return vk::Result::ERROR_SURFACE_LOST_KHR;
-    };
-    unsafe { next(physical, family, surface, output) }
+    crate::hook_chain::forward_vk_proc!(
+        physical_device physical, vkGetPhysicalDeviceSurfaceSupportKHR,
+        else ERROR_SURFACE_LOST_KHR; (physical, family, surface, output)
+    )
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn vkGetPhysicalDeviceSurfaceCapabilitiesKHR(
@@ -209,12 +208,10 @@ pub unsafe extern "system" fn vkGetPhysicalDeviceSurfaceCapabilitiesKHR(
             Err(e) => e,
         };
     }
-    let Some(next): Option<vk::PFN_vkGetPhysicalDeviceSurfaceCapabilitiesKHR> =
-        (unsafe { Surface::proc(physical, c"vkGetPhysicalDeviceSurfaceCapabilitiesKHR") })
-    else {
-        return vk::Result::ERROR_SURFACE_LOST_KHR;
-    };
-    unsafe { next(physical, surface, output) }
+    crate::hook_chain::forward_vk_proc!(
+        physical_device physical, vkGetPhysicalDeviceSurfaceCapabilitiesKHR,
+        else ERROR_SURFACE_LOST_KHR; (physical, surface, output)
+    )
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn vkGetPhysicalDeviceSurfaceCapabilities2KHR(
@@ -225,12 +222,10 @@ pub unsafe extern "system" fn vkGetPhysicalDeviceSurfaceCapabilities2KHR(
     if Surface::get(unsafe { (*info).surface }).is_some() {
         return unsafe { capabilities::Capabilities::query(physical, &*info, &mut *output) };
     }
-    let Some(next): Option<vk::PFN_vkGetPhysicalDeviceSurfaceCapabilities2KHR> =
-        (unsafe { Surface::proc(physical, c"vkGetPhysicalDeviceSurfaceCapabilities2KHR") })
-    else {
-        return vk::Result::ERROR_EXTENSION_NOT_PRESENT;
-    };
-    unsafe { next(physical, info, output) }
+    crate::hook_chain::forward_vk_proc!(
+        physical_device physical, vkGetPhysicalDeviceSurfaceCapabilities2KHR,
+        else ERROR_EXTENSION_NOT_PRESENT; (physical, info, output)
+    )
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn vkGetPhysicalDeviceSurfaceFormatsKHR(
@@ -245,12 +240,10 @@ pub unsafe extern "system" fn vkGetPhysicalDeviceSurfaceFormatsKHR(
             Err(e) => e,
         };
     }
-    let Some(next): Option<vk::PFN_vkGetPhysicalDeviceSurfaceFormatsKHR> =
-        (unsafe { Surface::proc(physical, c"vkGetPhysicalDeviceSurfaceFormatsKHR") })
-    else {
-        return vk::Result::ERROR_SURFACE_LOST_KHR;
-    };
-    unsafe { next(physical, surface, count, output) }
+    crate::hook_chain::forward_vk_proc!(
+        physical_device physical, vkGetPhysicalDeviceSurfaceFormatsKHR,
+        else ERROR_SURFACE_LOST_KHR; (physical, surface, count, output)
+    )
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn vkGetPhysicalDeviceSurfaceFormats2KHR(
@@ -291,12 +284,10 @@ pub unsafe extern "system" fn vkGetPhysicalDeviceSurfaceFormats2KHR(
             vk::Result::SUCCESS
         };
     }
-    let Some(next): Option<vk::PFN_vkGetPhysicalDeviceSurfaceFormats2KHR> =
-        (unsafe { Surface::proc(physical, c"vkGetPhysicalDeviceSurfaceFormats2KHR") })
-    else {
-        return vk::Result::ERROR_EXTENSION_NOT_PRESENT;
-    };
-    unsafe { next(physical, info, count, output) }
+    crate::hook_chain::forward_vk_proc!(
+        physical_device physical, vkGetPhysicalDeviceSurfaceFormats2KHR,
+        else ERROR_EXTENSION_NOT_PRESENT; (physical, info, count, output)
+    )
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn vkGetPhysicalDeviceSurfacePresentModesKHR(
@@ -314,10 +305,8 @@ pub unsafe extern "system" fn vkGetPhysicalDeviceSurfacePresentModesKHR(
             )
         };
     }
-    let Some(next): Option<vk::PFN_vkGetPhysicalDeviceSurfacePresentModesKHR> =
-        (unsafe { Surface::proc(physical, c"vkGetPhysicalDeviceSurfacePresentModesKHR") })
-    else {
-        return vk::Result::ERROR_SURFACE_LOST_KHR;
-    };
-    unsafe { next(physical, surface, count, output) }
+    crate::hook_chain::forward_vk_proc!(
+        physical_device physical, vkGetPhysicalDeviceSurfacePresentModesKHR,
+        else ERROR_SURFACE_LOST_KHR; (physical, surface, count, output)
+    )
 }
