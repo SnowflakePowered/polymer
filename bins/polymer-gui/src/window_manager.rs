@@ -78,6 +78,11 @@ impl ApplicationHandler<crate::app::UserEvent> for EventLoopApplication<'_> {
             .with_title("Polymer")
             .with_transparent(true)
             .with_inner_size(LogicalSize::new(1280.0, 720.0));
+        #[cfg(windows)]
+        let attributes = {
+            use winit::platform::windows::WindowAttributesExtWindows;
+            attributes.with_no_redirection_bitmap(true)
+        };
         #[cfg(target_os = "macos")]
         let attributes = {
             use winit::platform::macos::WindowAttributesExtMacOS;

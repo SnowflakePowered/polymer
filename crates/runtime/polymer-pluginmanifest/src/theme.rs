@@ -21,11 +21,16 @@ pub struct ThemeBlock {
 #[serde(default)]
 struct ThemeChrome {
     titlebar: bool,
+    #[serde(rename = "corner-radius")]
+    corner_radius: Option<f32>,
 }
 
 impl Default for ThemeChrome {
     fn default() -> Self {
-        Self { titlebar: true }
+        Self {
+            titlebar: true,
+            corner_radius: None,
+        }
     }
 }
 
@@ -103,5 +108,10 @@ impl PluginManifest<ThemeBlock> {
 
     pub fn titlebar(&self) -> bool {
         self.block().chrome.titlebar
+    }
+
+    /// Rounds the window to this logical radius over a see-through backdrop.
+    pub fn corner_radius(&self) -> Option<f32> {
+        self.block().chrome.corner_radius
     }
 }

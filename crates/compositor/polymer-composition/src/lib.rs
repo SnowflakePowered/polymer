@@ -94,6 +94,9 @@ pub trait Compositor {
     }
     /// Restyles prompts and the loading card, including ones not shown yet.
     fn set_overlay_style(&mut self, style: overlay::OverlayStyle);
+    /// Replaces the system window backdrop with a blurred view of what lies
+    /// behind the window, clipped to `radius` logical pixels at the corners.
+    fn set_frame(&mut self, _radius: Option<f32>) {}
     fn prompt_open(&self) -> bool {
         self.overlay_state()
             .is_some_and(|overlay| overlay.prompt_open())

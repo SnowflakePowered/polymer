@@ -29,4 +29,8 @@ impl ThemePluginInstance for ThemePlugin {
     fn titlebar(&self) -> bool {
         PluginManifest::titlebar(self)
     }
+
+    fn corner_radius(&self) -> Option<f32> {
+        PluginManifest::corner_radius(self)
+    }
 }

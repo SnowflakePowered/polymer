@@ -13,4 +13,5 @@ pub trait ThemePluginInstance: PluginInstance {
     fn theme_root(&self) -> Option<&Path>;
     fn assets(&self) -> Option<&Path>;
     fn titlebar(&self) -> bool;
+    fn corner_radius(&self) -> Option<f32>;
 }
