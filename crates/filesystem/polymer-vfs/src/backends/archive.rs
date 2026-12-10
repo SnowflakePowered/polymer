@@ -130,9 +130,8 @@ impl AsarVolume {
             let (name, parent_components) = components
                 .split_last()
                 .ok_or_else(|| VfsError::Asar("archive file has no name".into()))?;
-            let parent = builder.ensure_components(parent_components)?;
+            let (parent, mut path_key) = builder.ensure_components(parent_components)?;
             let normalized = name.normalized()?;
-            let mut path_key = builder.key_for(parent)?;
             path_key.push(normalized.clone());
             if builder.paths.contains_key(&path_key) {
                 return Err(VfsError::NameCollision(archive_vfs_path(path)?));
@@ -195,18 +194,14 @@ impl AsarBuilder {
         node
     }
 
-    fn key_for(&self, node: usize) -> VfsResult<Vec<Vec<VfsPathUnit>>> {
-        self.paths
-            .iter()
-            .find_map(|(path, candidate)| (*candidate == node).then(|| path.clone()))
-            .ok_or(VfsError::StaleNode)
-    }
-
-    fn ensure_directory(&mut self, path: &Path) -> VfsResult<usize> {
+    fn ensure_directory(&mut self, path: &Path) -> VfsResult<(usize, Vec<Vec<VfsPathUnit>>)> {
         self.ensure_components(&archive_components(path)?)
     }
 
-    fn ensure_components(&mut self, components: &[VfsComponent]) -> VfsResult<usize> {
+    fn ensure_components(
+        &mut self,
+        components: &[VfsComponent],
+    ) -> VfsResult<(usize, Vec<Vec<VfsPathUnit>>)> {
         let mut current = AsarVolume::ROOT;
         let mut path = Vec::new();
         for name in components {
@@ -229,7 +224,7 @@ impl AsarBuilder {
             }
             current = node;
         }
-        Ok(current)
+        Ok((current, path))
     }
 }
 

@@ -802,6 +802,16 @@ impl BluetoothTestApp {
         }
     }
 
+    fn reset_guided_experiments(&mut self) {
+        self.stop_motion_experiment();
+        self.lane_experiment.reset();
+        self.class_c_acceleration_experiment.reset();
+        self.class_d_experiment.reset();
+        self.timing_experiment.reset();
+        self.rare_timing_experiment.reset();
+        self.quaternion_experiment.reset();
+    }
+
     fn mark_motion_experiment(&mut self, event: &str) {
         let error = self
             .motion_capture
@@ -1124,13 +1134,7 @@ impl BluetoothTestApp {
             .finish(&mut capture)
             .err();
         let rare_timing_error = self.rare_timing_experiment.finish(&mut capture).err();
-        self.motion_experiment = MotionExperiment::Idle;
-        self.lane_experiment.reset();
-        self.class_c_acceleration_experiment.reset();
-        self.class_d_experiment.reset();
-        self.timing_experiment.reset();
-        self.rare_timing_experiment.reset();
-        self.quaternion_experiment.reset();
+        self.reset_guided_experiments();
         if let Some(error) = class_c_acceleration_error {
             self.log(format!(
                 "Could not write class-C acceleration experiment summary: {error}"

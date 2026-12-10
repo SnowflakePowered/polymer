@@ -13,6 +13,15 @@ const DEV_COMMON_KEY: [u8; 16] = [
 pub struct WiiUTicket;
 
 impl WiiUTicket {
+    pub(crate) const fn synthesized_len(title_id: u64) -> u64 {
+        TicketBody::SIGNED_LEN
+            + if (title_id >> 32) as u32 == 0x0005_000c {
+                RightsHeader::synthesized_len(1) as u64
+            } else {
+                size_of::<RightsHeader>() as u64
+            }
+    }
+
     pub fn decode(bytes: &[u8]) -> Result<KeyRecord, Error> {
         let (body, rights) = bytes
             .get(0x140..)

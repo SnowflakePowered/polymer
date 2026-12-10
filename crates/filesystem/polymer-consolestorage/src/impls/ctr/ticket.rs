@@ -38,6 +38,10 @@ const DEV_COMMON_KEY: [u8; 16] = [
 pub struct CtrTicket;
 
 impl CtrTicket {
+    const RIGHTS_RECORDS: u32 = 64;
+    pub(crate) const SYNTHESIZED_LEN: u64 =
+        TicketBody::SIGNED_LEN + RightsHeader::synthesized_len(Self::RIGHTS_RECORDS) as u64;
+
     pub fn from_cia(path: &Path) -> Result<KeyRecord, Error> {
         let mut archive =
             CiaArchive::open(path).map_err(|e| Error::malformed("CIA", e.to_string()))?;
@@ -107,7 +111,7 @@ impl CtrTicket {
         let mut bytes = vec![0u8; 0x140];
         bytes[..4].copy_from_slice(&0x10001u32.to_be_bytes());
         bytes.extend_from_slice(body.as_bytes());
-        bytes.extend_from_slice(&RightsHeader::synthesize(64));
+        bytes.extend_from_slice(&RightsHeader::synthesize(Self::RIGHTS_RECORDS));
         Ok(bytes)
     }
 }

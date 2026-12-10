@@ -77,7 +77,7 @@ trait Switch2ReportModel {
     fn decode_stick(data: &[u8; 3]) -> [i16; 2] {
         let x = u16::from(data[0]) | (u16::from(data[1] & 0x0f) << 8);
         let y = u16::from(data[1] >> 4) | (u16::from(data[2]) << 4);
-        [normalize_stick(x), -normalize_stick(y)]
+        [normalize_stick(x), normalize_stick(y).saturating_neg()]
     }
 
     fn map_full_buttons(state: &mut GamepadState, buttons: u32) {

@@ -193,9 +193,9 @@ fn inject_library(
             return Err(std::io::Error::last_os_error());
         }
         let local_export = unsafe { GetProcAddress(local_module, install_export.as_ptr().cast()) }
-            .ok_or_else(std::io::Error::last_os_error)?;
-        let export_offset = local_export as usize - local_module as usize;
+            .ok_or_else(std::io::Error::last_os_error);
         unsafe { FreeLibrary(local_module) };
+        let export_offset = local_export? as usize - local_module as usize;
         let remote_export = (remote_module + export_offset) as *const ();
         let install_thread = unsafe {
             CreateRemoteThread(

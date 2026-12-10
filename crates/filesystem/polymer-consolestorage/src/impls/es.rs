@@ -29,6 +29,8 @@ pub(crate) struct TicketBody {
 const _: () = assert!(size_of::<TicketBody>() == 0x164);
 
 impl TicketBody {
+    pub(crate) const SIGNED_LEN: u64 = 0x140 + size_of::<Self>() as u64;
+
     pub(crate) fn issued(issuer: &[u8], title_id: u64, encrypted_title_key: [u8; 16]) -> Self {
         let mut body = Self::new_zeroed();
         body.issuer[..issuer.len()].copy_from_slice(issuer);
@@ -114,12 +116,16 @@ impl RightsHeader {
     const RECORD_SIZE: u32 = size_of::<RightsRecord>() as u32;
     const CONTENT_INDEX: u16 = 3;
 
+    pub(crate) const fn synthesized_len(records: u32) -> u32 {
+        (Self::HEADER_SIZE + Self::SECTION_SIZE) as u32 + records * Self::RECORD_SIZE
+    }
+
     pub(crate) fn synthesize(records: u32) -> Vec<u8> {
         let table = u32::from(Self::HEADER_SIZE + Self::SECTION_SIZE);
         let header = Self {
             version: 1.into(),
             header_size: Self::HEADER_SIZE.into(),
-            size: (table + records * Self::RECORD_SIZE).into(),
+            size: Self::synthesized_len(records).into(),
             offset: u32::from(Self::HEADER_SIZE).into(),
             count: 1.into(),
             stride: Self::SECTION_SIZE.into(),

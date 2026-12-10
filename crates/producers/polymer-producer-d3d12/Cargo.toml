@@ -12,3 +12,6 @@ polymer-platform-windows.workspace = true
 polymer-protocol.workspace = true
 tracing.workspace = true
 windows.workspace = true
+
+[lints]
+workspace = true

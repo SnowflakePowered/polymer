@@ -183,24 +183,26 @@ impl Guest for MacGuest {
                     .chain(std::iter::once(&chord.key))
                     .map(|code| crate::GuestEvents::key_code(code))
                     .collect::<io::Result<Vec<_>>>()?;
-                for pressed in [true, false] {
-                    for &key in &keys {
-                        self.input
-                            .publish_host_action(polymer_protocol::input::HostInputEvent::Key {
-                                code: polymer_protocol::input::KeyCode::new("Unidentified"),
-                                scan_code: key,
-                                virtual_key: key,
-                                pressed,
-                                repeat: false,
-                                extended: false,
-                                target_window: window.0,
-                                timestamp_ms: 0,
-                                sequence: 0,
-                            });
-                    }
-                    if pressed {
-                        std::thread::sleep(std::time::Duration::from_millis(50));
-                    }
+                let publish = |key, pressed| {
+                    self.input
+                        .publish_host_action(polymer_protocol::input::HostInputEvent::Key {
+                            code: polymer_protocol::input::KeyCode::new("Unidentified"),
+                            scan_code: key,
+                            virtual_key: key,
+                            pressed,
+                            repeat: false,
+                            extended: false,
+                            target_window: window.0,
+                            timestamp_ms: 0,
+                            sequence: 0,
+                        });
+                };
+                for &key in &keys {
+                    publish(key, true);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                for &key in keys.iter().rev() {
+                    publish(key, false);
                 }
                 Ok(())
             }

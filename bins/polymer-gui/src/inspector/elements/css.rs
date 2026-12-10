@@ -417,9 +417,8 @@ impl Stylesheets<'_> {
             .enumerate()
             .filter_map(|(index, (selector, _, _))| {
                 self.document
-                    .query_selector_all(selector)
-                    .ok()
-                    .is_some_and(|nodes| nodes.contains(&node.id))
+                    .matches_selector(node.id, selector)
+                    .unwrap_or(false)
                     .then_some(index)
             })
             .collect()

@@ -1,6 +1,6 @@
 use dispatch2::DispatchQueue;
-use polymer_protocol::input::{HostInputEvent, HostPointerInput, KeyCode};
 use polymer_ipc::input::{InputMessage, InputSubscriber};
+use polymer_protocol::input::{HostInputEvent, HostPointerInput, KeyCode};
 use polymer_platform::GuestInput;
 use polymer_platform_macos::GuestEvents;
 use std::{io, time::Duration};

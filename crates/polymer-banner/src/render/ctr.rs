@@ -3,6 +3,53 @@ use cgfx_wgpu::{GpuScene, HOME_MENU_ASPECT_RATIO, HomeMenuCamera, Renderer};
 use std::sync::Arc;
 use std::time::Instant;
 
+pub(super) struct CtrRenderer {
+    matte: wgpu::RenderPipeline,
+    matte_layout: wgpu::BindGroupLayout,
+    sampler: wgpu::Sampler,
+}
+
+impl CtrRenderer {
+    pub(super) fn new(device: &wgpu::Device) -> Self {
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("polymer 3ds banner matte"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("ctr.wgsl").into()),
+        });
+        let matte = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("polymer 3ds banner matte"),
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &[Some(CtrTarget::COLOR_FORMAT.into())],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("polymer 3ds banner matte"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        Self {
+            matte_layout: matte.get_bind_group_layout(0),
+            matte,
+            sampler,
+        }
+    }
+}
+
 /// GPU resources for one 3DS banner placeholder. The cgfx renderer keeps its
 /// camera, lights and fog per instance, so every banner owns one.
 ///
@@ -17,7 +64,6 @@ pub(super) struct CtrTarget {
     over_white: wgpu::TextureView,
     depth: wgpu::TextureView,
     viewport: [f32; 4],
-    matte: wgpu::RenderPipeline,
     matte_bindings: wgpu::BindGroup,
     pub(super) output: wgpu::Texture,
     output_view: wgpu::TextureView,
@@ -35,6 +81,7 @@ impl CtrTarget {
     pub(super) fn new(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
+        ctr: &CtrRenderer,
         banner: Arc<CtrBanner>,
         width: u32,
         height: u32,
@@ -86,7 +133,24 @@ impl CtrTarget {
                 | wgpu::TextureUsages::COPY_SRC
                 | wgpu::TextureUsages::TEXTURE_BINDING,
         );
-        let (matte, matte_bindings) = Self::matte(device, &over_black, &over_white);
+        let matte_bindings = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("polymer 3ds banner matte"),
+            layout: &ctr.matte_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&over_black),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&over_white),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&ctr.sampler),
+                },
+            ],
+        });
         let (scaled_width, scaled_height) = (
             (width * Self::SUPERSAMPLING) as f32,
             (height * Self::SUPERSAMPLING) as f32,
@@ -110,7 +174,6 @@ impl CtrTarget {
                 fitted_width,
                 fitted_height,
             ],
-            matte,
             matte_bindings,
             output_view: output.create_view(&Default::default()),
             output,
@@ -118,64 +181,7 @@ impl CtrTarget {
         })
     }
 
-    fn matte(
-        device: &wgpu::Device,
-        over_black: &wgpu::TextureView,
-        over_white: &wgpu::TextureView,
-    ) -> (wgpu::RenderPipeline, wgpu::BindGroup) {
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("polymer 3ds banner matte"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("ctr.wgsl").into()),
-        });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("polymer 3ds banner matte"),
-            layout: None,
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_main"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_main"),
-                compilation_options: Default::default(),
-                targets: &[Some(Self::COLOR_FORMAT.into())],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("polymer 3ds banner matte"),
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
-        let bindings = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("polymer 3ds banner matte"),
-            layout: &pipeline.get_bind_group_layout(0),
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(over_black),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(over_white),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::Sampler(&sampler),
-                },
-            ],
-        });
-        (pipeline, bindings)
-    }
-
-    pub(super) fn draw(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
+    pub(super) fn draw(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, ctr: &CtrRenderer) {
         let source = &self.banner.scene;
         let frame = self.started.elapsed().as_secs_f32() * Self::FRAMES_PER_SECOND;
         let mut evaluation = source
@@ -209,7 +215,7 @@ impl CtrTarget {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            pass.set_pipeline(&self.matte);
+            pass.set_pipeline(&ctr.matte);
             pass.set_bind_group(0, &self.matte_bindings, &[]);
             pass.draw(0..3, 0..1);
         }

@@ -10239,7 +10239,6 @@ dependencies = [
  "actix",
  "aes 0.8.4",
  "async-trait",
- "atomic-write-file",
  "btleplug",
  "bytes",
  "crc32fast",
@@ -10251,7 +10250,6 @@ dependencies = [
  "polymer-iobluetooth",
  "rand 0.10.2",
  "serde",
- "serde_json",
  "tokio",
  "tracing",
  "turso",
@@ -10702,6 +10700,7 @@ dependencies = [
 name = "polymer-hook-bluetoothapi-win32"
 version = "0.1.0"
 dependencies = [
+ "dashmap",
  "parking_lot",
  "polymer-controllers",
  "polymer-hook",
@@ -10958,6 +10957,7 @@ dependencies = [
 name = "polymer-input-bluetooth"
 version = "0.1.0"
 dependencies = [
+ "dashmap",
  "parking_lot",
  "polymer-bluetooth",
  "polymer-input",
