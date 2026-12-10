@@ -1,5 +1,6 @@
 use super::BannerImages;
 use super::ctr::{CtrRenderer, CtrTarget};
+use super::gpu::{MsaaTarget, texture_2d};
 use super::mesh::{Mesh, Vertex};
 use super::model::{ModelRenderer, ModelTarget};
 use super::webp::WebpTarget;
@@ -9,7 +10,6 @@ use peniko::ImageData;
 use std::collections::HashMap;
 use std::time::Instant;
 
-const SAMPLES: u32 = 4;
 const COLOR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
@@ -197,7 +197,7 @@ impl BannerRenderer {
                 bias: Default::default(),
             }),
             multisample: wgpu::MultisampleState {
-                count: SAMPLES,
+                count: MsaaTarget::SAMPLES,
                 ..Default::default()
             },
             fragment: Some(wgpu::FragmentState {
@@ -228,31 +228,6 @@ impl BannerRenderer {
         }
     }
 
-    fn texture(
-        device: &wgpu::Device,
-        label: &str,
-        width: u32,
-        height: u32,
-        samples: u32,
-        format: wgpu::TextureFormat,
-        usage: wgpu::TextureUsages,
-    ) -> wgpu::Texture {
-        device.create_texture(&wgpu::TextureDescriptor {
-            label: Some(label),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: samples,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage,
-            view_formats: &[],
-        })
-    }
-
     fn target(
         &self,
         device: &wgpu::Device,
@@ -273,7 +248,7 @@ impl BannerRenderer {
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let icon = Self::texture(
+        let icon = texture_2d(
             device,
             "polymer banner texture",
             mesh.texture.width,
@@ -311,40 +286,14 @@ impl BannerRenderer {
                 },
             ],
         });
-        let output = Self::texture(
-            device,
-            "polymer banner output",
-            width,
-            height,
-            1,
-            COLOR_FORMAT,
-            wgpu::TextureUsages::RENDER_ATTACHMENT
-                | wgpu::TextureUsages::COPY_SRC
-                | wgpu::TextureUsages::TEXTURE_BINDING,
-        );
-        let multisampled = Self::texture(
-            device,
-            "polymer banner multisample",
-            width,
-            height,
-            SAMPLES,
-            COLOR_FORMAT,
-            wgpu::TextureUsages::RENDER_ATTACHMENT,
-        );
-        let depth = Self::texture(
-            device,
-            "polymer banner depth",
-            width,
-            height,
-            SAMPLES,
-            DEPTH_FORMAT,
-            wgpu::TextureUsages::RENDER_ATTACHMENT,
-        );
         BannerTarget {
-            output_view: output.create_view(&Default::default()),
-            multisampled_view: multisampled.create_view(&Default::default()),
-            depth_view: depth.create_view(&Default::default()),
-            output,
+            msaa: MsaaTarget::new(
+                device,
+                "polymer banner",
+                [width, height],
+                COLOR_FORMAT,
+                Some(DEPTH_FORMAT),
+            ),
             vertex_buffer,
             bindings,
             pose: Vec::with_capacity(mesh.vertex_count()),
@@ -366,29 +315,7 @@ impl BannerRenderer {
             label: Some("polymer banner"),
         });
         {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("polymer banner"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &target.multisampled_view,
-                    depth_slice: None,
-                    resolve_target: Some(&target.output_view),
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Discard,
-                    },
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &target.depth_view,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
-                        store: wgpu::StoreOp::Discard,
-                    }),
-                    stencil_ops: None,
-                }),
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
+            let mut pass = target.msaa.begin(&mut encoder);
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &target.bindings, &[]);
             pass.set_vertex_buffer(0, target.vertex_buffer.slice(..));
@@ -407,10 +334,7 @@ struct BannerTarget {
     pose: Vec<Vertex>,
     vertex_buffer: wgpu::Buffer,
     bindings: wgpu::BindGroup,
-    output: wgpu::Texture,
-    output_view: wgpu::TextureView,
-    multisampled_view: wgpu::TextureView,
-    depth_view: wgpu::TextureView,
+    msaa: MsaaTarget,
     started: Instant,
 }
 
@@ -425,11 +349,11 @@ enum Target {
 impl Target {
     fn output(&self) -> &wgpu::Texture {
         match self {
-            Self::Ps2(target) => &target.output,
-            Self::Wii(target) => &target.output,
+            Self::Ps2(target) => &target.msaa.output,
+            Self::Wii(target) => &target.msaa.output,
             Self::Webp(target) => &target.output,
             Self::Ctr(target) => &target.output,
-            Self::Model(target) => &target.output,
+            Self::Model(target) => &target.msaa.output,
         }
     }
 }

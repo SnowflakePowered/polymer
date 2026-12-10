@@ -1,4 +1,5 @@
 use crate::model::{ModelAlpha, ModelImage, ModelScene, ModelVertex};
+use crate::render::gpu::MsaaTarget;
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock, Weak};
 use wgpu::util::DeviceExt as _;
@@ -33,7 +34,6 @@ pub(super) struct ModelGpuScene {
 }
 
 impl ModelRenderer {
-    pub(super) const SAMPLES: u32 = 4;
     pub(super) const COLOR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
     pub(super) const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
@@ -109,7 +109,7 @@ impl ModelRenderer {
                 bias: Default::default(),
             }),
             multisample: wgpu::MultisampleState {
-                count: Self::SAMPLES,
+                count: MsaaTarget::SAMPLES,
                 ..Default::default()
             },
             fragment: Some(wgpu::FragmentState {
