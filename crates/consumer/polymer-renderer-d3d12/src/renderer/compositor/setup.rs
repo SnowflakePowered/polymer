@@ -217,7 +217,7 @@ impl D3d12Compositor {
             let fence = consumer.device().CreateFence(0, D3D12_FENCE_FLAG_NONE)?;
 
             Ok(Self {
-                receiver: D3d12Receiver::from_consumer(consumer),
+                consumer,
                 mode,
                 swapchain,
                 swapchain_flags,

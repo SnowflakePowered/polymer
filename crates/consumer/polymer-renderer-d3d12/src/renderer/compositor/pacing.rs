@@ -102,7 +102,7 @@ impl D3d12Compositor {
                 self.swapchain_flags,
             )?;
             self.backbuffers = create_backbuffers(
-                self.receiver.device(),
+                self.consumer.device(),
                 &self.swapchain,
                 &self.rtv_heap,
                 self.rtv_stride,
@@ -115,14 +115,14 @@ impl D3d12Compositor {
 
     /// Fails once the device is removed, logging why on the first failure.
     pub(super) fn ensure_device(&mut self) -> Result<(), Box<dyn Error>> {
-        if unsafe { self.receiver.device().GetDeviceRemovedReason() }.is_ok() {
+        if unsafe { self.consumer.device().GetDeviceRemovedReason() }.is_ok() {
             return Ok(());
         }
         if !self.removal_reported {
             self.removal_reported = true;
             tracing::error!(
                 "polymer: D3D12 compositor device removed: {}",
-                self.receiver.removal_report()
+                self.consumer.removal_report()
             );
         }
         Err("D3D12 device removed".into())
@@ -135,7 +135,7 @@ impl D3d12Compositor {
     pub(super) fn wait_idle(&mut self) -> windows::core::Result<()> {
         unsafe {
             self.fence_value += 1;
-            self.receiver
+            self.consumer
                 .queue()
                 .Signal(&self.fence, self.fence_value)?;
         }

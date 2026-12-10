@@ -210,7 +210,7 @@ impl D3d12Compositor {
         canvas: (u32, u32),
         output: (u32, u32),
     ) -> Result<(), Box<dyn Error>> {
-        let device = self.receiver.device().clone();
+        let device = self.consumer.device().clone();
         let stale = stage.canvas.as_ref().map(|target| target.extent) != Some(canvas)
             || stage.output.as_ref().map(|target| target.extent) != Some(output);
         if !stale {
