@@ -1,6 +1,8 @@
 //! Console banner and save icon formats, and the renderers that draw the ones
 //! a browser cannot display natively.
 pub mod ctr;
+#[cfg(feature = "render")]
+pub mod model;
 pub mod ps2;
 #[cfg(feature = "render")]
 mod render;
@@ -19,6 +21,8 @@ pub enum Banner {
     Wii(Arc<wii::WiiBanner>),
     Webp(Arc<webp::AnimatedWebp>),
     Ctr(Arc<ctr::CtrBanner>),
+    #[cfg(feature = "render")]
+    Model(Arc<model::ModelView>),
 }
 
 impl Banner {
@@ -45,7 +49,7 @@ impl Banner {
     pub fn native_size(&self) -> Option<(u32, u32)> {
         match self {
             Self::Webp(image) => Some((image.width, image.height)),
-            Self::Ps2(_) | Self::Wii(_) | Self::Ctr(_) => None,
+            _ => None,
         }
     }
 }

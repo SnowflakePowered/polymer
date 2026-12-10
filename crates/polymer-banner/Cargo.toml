@@ -8,7 +8,7 @@ license.workspace = true
 workspace = true
 
 [features]
-render = ["dep:bytemuck", "dep:cgfx-wgpu", "dep:dashmap", "dep:peniko", "dep:wgpu"]
+render = ["dep:bytemuck", "dep:cgfx-wgpu", "dep:dashmap", "dep:gltf", "dep:image", "dep:peniko", "dep:wgpu"]
 
 [dependencies]
 bannerbobomb-parser.workspace = true
@@ -20,5 +20,7 @@ zerocopy.workspace = true
 zenwebp = "0.4.4"
 bytemuck = { version = "1.25", features = ["derive"], optional = true }
 dashmap = { workspace = true, optional = true }
+gltf = { version = "1.4.1", default-features = false, features = ["utils", "names"], optional = true }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"], optional = true }
 peniko = { version = "0.6.1", optional = true }
 wgpu = { version = "30", default-features = false, features = ["wgsl"], optional = true }

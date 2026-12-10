@@ -1,5 +1,6 @@
 use super::ShellDocument;
 use super::image::ImageWidget;
+use super::model_viewer::ModelViewerWidget;
 use super::scrolling::Scroller;
 use super::tracked_surface::TrackedSurfaceWidget;
 use crate::shell::runtime::deno::{ScrollBehavior, ScrollCommand};
@@ -38,6 +39,13 @@ impl ShellDocument {
                 && let Some(widget) = TrackedSurfaceWidget::for_element(id, element)
             {
                 widgets.push((id, Box::new(widget)));
+            } else if element.custom_widget_data().is_none()
+                && &*element.name.local == ModelViewerWidget::TAG
+            {
+                widgets.push((
+                    id,
+                    Box::new(ModelViewerWidget::new(self.model_loader.clone())),
+                ));
             }
             if element.name.local == local_name!("img") {
                 images.push(id);

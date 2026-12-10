@@ -68,6 +68,25 @@ impl ImageLoader {
         Some(entry)
     }
 
+    pub(in crate::shell::document) fn request(
+        &self,
+        source: &str,
+        deliver: impl FnOnce(Bytes) + Send + Sync + 'static,
+    ) {
+        let Ok(url) = Url::options().base_url(self.base.as_ref()).parse(source) else {
+            return;
+        };
+        self.net.fetch(
+            self.doc_id,
+            Request::get(url),
+            Box::new(BytesHandler {
+                deliver: Box::new(deliver),
+                waker: self.waker.clone(),
+                doc_id: self.doc_id,
+            }),
+        );
+    }
+
     fn load(&self, entry: &Arc<ImageEntry>) {
         self.net.fetch(
             self.doc_id,
@@ -157,6 +176,21 @@ impl ImageEntry {
         let mut state = self.state.lock();
         state.loading = false;
         state.failed = Some(state.generation);
+    }
+}
+
+struct BytesHandler {
+    deliver: Box<dyn FnOnce(Bytes) + Send + Sync>,
+    waker: Arc<dyn NetWaker>,
+    doc_id: usize,
+}
+
+impl NetHandler for BytesHandler {
+    fn bytes(self: Box<Self>, _resolved_url: String, bytes: Bytes) {
+        rayon::spawn(move || {
+            (self.deliver)(bytes);
+            self.waker.wake(self.doc_id);
+        });
     }
 }
 
