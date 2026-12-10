@@ -215,6 +215,10 @@ impl ShellApplication {
 
 impl ShellApplication {
     pub(crate) fn handle_user_event(&mut self, event: UserEvent) {
+        if matches!(event, UserEvent::Window(WindowCommand::Close)) {
+            self.handle_window_event(ShellWindowEvent::CloseRequested, false);
+            return;
+        }
         let mut state_slot = self.state.borrow_mut();
         let Some(state) = state_slot.as_mut() else {
             return;
@@ -236,6 +240,13 @@ impl ShellApplication {
             UserEvent::Window(WindowCommand::SetTitle(title)) => {
                 state.compositor.borrow_mut().set_title(&title)
             }
+            UserEvent::Window(WindowCommand::Minimize) => {
+                state.compositor.borrow().minimize()
+            }
+            UserEvent::Window(WindowCommand::ToggleMaximize) => {
+                state.compositor.borrow().toggle_maximized()
+            }
+            UserEvent::Window(WindowCommand::Close) => {}
             UserEvent::Window(WindowCommand::SetImeEnabled(enabled)) => {
                 state.compositor.borrow_mut().set_ime_enabled(enabled);
             }

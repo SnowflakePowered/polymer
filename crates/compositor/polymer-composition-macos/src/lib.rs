@@ -136,6 +136,12 @@ impl Compositor for MacosCompositor {
     fn set_title(&self, title: &str) {
         self.window.set_title(title);
     }
+    fn minimize(&self) {
+        self.window.set_minimized(true);
+    }
+    fn toggle_maximized(&self) {
+        self.window.set_maximized(!self.window.is_maximized());
+    }
     fn dialog_parent(&self) -> Option<polymer_composition::DialogParent> {
         polymer_composition::DialogParent::of(&self.window)
     }

@@ -36,7 +36,7 @@ use consolestorage::{
 
 #[path = "overlay.rs"]
 pub mod overlay;
-use overlay::op_chrome_set_style;
+use overlay::{op_chrome_set_style, op_window_control};
 
 #[path = "shaders.rs"]
 mod shaders;
@@ -142,6 +142,7 @@ pub trait PolymerHost: Send + Sync {
     fn credentials_logout(&self, id: String) -> ApiFuture<Result<(), String>>;
     fn pick_theme(&self) -> ApiFuture<Result<Option<String>, String>>;
     fn set_overlay_style(&self, style: overlay::OverlayStyle) -> ApiFuture<Result<(), String>>;
+    fn control_window(&self, control: overlay::WindowControl) -> ApiFuture<Result<(), String>>;
     fn plugin_options(&self, plugin: String) -> ApiFuture<Result<Value, String>>;
     fn set_plugin_option(
         &self,
@@ -655,6 +656,7 @@ deno_core::extension!(
         op_plugin_list,
         op_plugin_pick_theme,
         op_chrome_set_style,
+        op_window_control,
         op_credentials_list,
         op_credentials_login,
         op_credentials_logout,
