@@ -5,8 +5,8 @@ mod raw;
 pub use raw::RawKeyboard;
 
 use dashmap::DashMap;
-use parking_lot::{Mutex, RwLock};
-use polymer_hook_input::HookInput;
+use parking_lot::Mutex;
+use polymer_hook_input::HookInputSlot;
 use polymer_ipc::input::{InputMessage, WireHostKey, WireHostPointer};
 use polymer_platform_windows::{
     NativeWindow, ProcessId, client_size, forward_focus, forward_raw_key, is_process_window,
@@ -39,8 +39,7 @@ pub struct WindowMessageForwarder {
 }
 
 pub struct Runtime {
-    receiver_started: AtomicBool,
-    input: RwLock<Option<Arc<HookInput>>>,
+    input: HookInputSlot,
     logged_pointer_receive: AtomicBool,
     logged_pointer_delivery: AtomicBool,
     logged_pointer_rejection: AtomicBool,
@@ -54,8 +53,7 @@ pub struct Runtime {
 impl Runtime {
     pub fn new() -> Self {
         Self {
-            receiver_started: AtomicBool::new(false),
-            input: RwLock::new(None),
+            input: HookInputSlot::default(),
             logged_pointer_receive: AtomicBool::new(false),
             logged_pointer_delivery: AtomicBool::new(false),
             logged_pointer_rejection: AtomicBool::new(false),
@@ -67,16 +65,10 @@ impl Runtime {
         }
     }
 
-    pub fn start_receiver(self: &Arc<Self>, socket_name: String) {
-        if self
-            .receiver_started
-            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .is_err()
-        {
+    pub fn start_receiver(self: &Arc<Self>, session: &str) {
+        if !self.input.start(session) {
             return;
         }
-        let session = socket_name.strip_suffix("-input").unwrap_or(&socket_name);
-        *self.input.write() = Some(HookInput::start(session));
         let runtime = Arc::downgrade(self);
         let _ = std::thread::Builder::new()
             .name("polymer-win32-input".to_owned())
@@ -89,10 +81,7 @@ impl Runtime {
     }
 
     pub fn connected(&self) -> bool {
-        self.input
-            .read()
-            .as_ref()
-            .is_some_and(|input| input.connected())
+        self.input.connected()
     }
 
     pub fn raw_keyboard(&self) -> &RawKeyboard {

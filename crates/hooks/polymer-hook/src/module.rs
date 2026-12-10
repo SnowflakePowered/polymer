@@ -1,11 +1,17 @@
 use std::ffi::CStr;
-use windows_sys::Win32::{
-    Foundation::HMODULE,
-    System::LibraryLoader::{GetModuleHandleW, GetProcAddress},
+use windows_sys::{
+    Win32::{
+        Foundation::HMODULE,
+        System::LibraryLoader::{GetModuleHandleW, GetProcAddress},
+    },
+    core::PCWSTR,
 };
 
-pub fn loaded(name: &[u16]) -> Option<HMODULE> {
-    let module = unsafe { GetModuleHandleW(name.as_ptr()) };
+/// # Safety
+///
+/// `name` must point to a null-terminated UTF-16 module name.
+pub unsafe fn loaded(name: PCWSTR) -> Option<HMODULE> {
+    let module = unsafe { GetModuleHandleW(name) };
     (!module.is_null()).then_some(module)
 }
 

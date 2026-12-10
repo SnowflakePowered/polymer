@@ -1,7 +1,11 @@
 use super::*;
 use polymer_hook::module;
 use std::os::windows::ffi::OsStrExt;
-use windows_sys::Win32::{Foundation::HMODULE, System::LibraryLoader::LoadLibraryW};
+use windows_sys::{
+    Win32::{Foundation::HMODULE, System::LibraryLoader::LoadLibraryW},
+    core::PCWSTR,
+    w,
+};
 
 pub(crate) struct Sdl3ExportState {
     table: Sdl3TableState,
@@ -11,23 +15,13 @@ impl Default for Sdl3ExportState {
     fn default() -> Self {
         let table = create_table_state().expect("the SDL3 export hook state is valid");
         if let Ok(session) = config::session() {
-            table.runtime.start_receiver(format!("{session}-input"));
+            table.runtime.start_receiver(&session);
         }
         Self { table }
     }
 }
 
-const SDL3_DLL: &[u16] = &[
-    b'S' as u16,
-    b'D' as u16,
-    b'L' as u16,
-    b'3' as u16,
-    b'.' as u16,
-    b'd' as u16,
-    b'l' as u16,
-    b'l' as u16,
-    0,
-];
+const SDL3_DLL: PCWSTR = w!("SDL3.dll");
 
 #[unsafe(no_mangle)]
 /// Installs the SDL3 virtual-gamepad hooks into the current process.
@@ -56,7 +50,7 @@ fn dynamic_api_module() -> Option<HMODULE> {
 }
 
 fn discover_loaded_module() {
-    if let Some(module) = dynamic_api_module().or_else(|| module::loaded(SDL3_DLL))
+    if let Some(module) = dynamic_api_module().or_else(|| unsafe { module::loaded(SDL3_DLL) })
         && (unsafe { api::symbol::<api::DynapiEntryFn>(module, c"SDL_DYNAPI_entry") }).is_some()
     {
         install();
@@ -64,8 +58,8 @@ fn discover_loaded_module() {
 }
 
 fn install() {
-    let dynamic_module = dynamic_api_module().or_else(|| module::loaded(SDL3_DLL));
-    let frontend_module = module::loaded(SDL3_DLL);
+    let dynamic_module = dynamic_api_module().or_else(|| unsafe { module::loaded(SDL3_DLL) });
+    let frontend_module = unsafe { module::loaded(SDL3_DLL) };
     if dynamic_module.is_some() && frontend_module.is_some() && dynamic_module != frontend_module {
         if Sdl3ExportInstallation::install().is_err() {
             tracing::debug!("failed to enable SDL3 frontend export detours");
@@ -98,32 +92,8 @@ type GetJoystickButtonFn = unsafe extern "C" fn(*mut c_void, i32) -> bool;
 type PollEventFn = unsafe extern "C" fn(*mut c_void) -> bool;
 
 fn frontend_symbol<T: Copy>(name: &std::ffi::CStr) -> T {
-    let module = module::loaded(SDL3_DLL).expect("the SDL3 frontend module is loaded");
+    let module = unsafe { module::loaded(SDL3_DLL) }.expect("the SDL3 frontend module is loaded");
     unsafe { api::symbol(module, name) }.expect("the SDL3 frontend export is available")
-}
-
-fn init_subsystem_target() -> InitSubSystemFn {
-    frontend_symbol(c"SDL_InitSubSystem")
-}
-
-fn get_gamepad_axis_target() -> GetGamepadAxisFn {
-    frontend_symbol(c"SDL_GetGamepadAxis")
-}
-
-fn get_gamepad_button_target() -> GetGamepadButtonFn {
-    frontend_symbol(c"SDL_GetGamepadButton")
-}
-
-fn get_joystick_axis_target() -> GetJoystickAxisFn {
-    frontend_symbol(c"SDL_GetJoystickAxis")
-}
-
-fn get_joystick_button_target() -> GetJoystickButtonFn {
-    frontend_symbol(c"SDL_GetJoystickButton")
-}
-
-fn poll_event_target() -> PollEventFn {
-    frontend_symbol(c"SDL_PollEvent")
 }
 
 polymer_hook::chain_hooks! {
@@ -133,7 +103,10 @@ polymer_hook::chain_hooks! {
     pub(super) struct Sdl3ExportInstallation;
 
     #[trampoline]
-    #[terminal(installed(target = init_subsystem_target()), fallback = false)]
+    #[terminal(
+        installed(target = frontend_symbol::<InitSubSystemFn>(c"SDL_InitSubSystem")),
+        fallback = false
+    )]
     #[postfix(|result, next| {
         if result {
             prepare_export_gamepads(next.state.as_ref());
@@ -142,7 +115,10 @@ polymer_hook::chain_hooks! {
     unsafe extern "C" fn init_subsystem(flags: u32) -> bool;
 
     #[trampoline]
-    #[terminal(installed(target = get_gamepad_axis_target()), fallback = 0)]
+    #[terminal(
+        installed(target = frontend_symbol::<GetGamepadAxisFn>(c"SDL_GetGamepadAxis")),
+        fallback = 0
+    )]
     #[prefix(|next| flush_gamepads(&next.state.table))]
     unsafe extern "C" fn exported_get_gamepad_axis(
         gamepad: *mut c_void,
@@ -150,7 +126,10 @@ polymer_hook::chain_hooks! {
     ) -> i16;
 
     #[trampoline]
-    #[terminal(installed(target = get_gamepad_button_target()), fallback = false)]
+    #[terminal(
+        installed(target = frontend_symbol::<GetGamepadButtonFn>(c"SDL_GetGamepadButton")),
+        fallback = false
+    )]
     #[prefix(|next| flush_gamepads(&next.state.table))]
     unsafe extern "C" fn exported_get_gamepad_button(
         gamepad: *mut c_void,
@@ -158,7 +137,10 @@ polymer_hook::chain_hooks! {
     ) -> bool;
 
     #[trampoline]
-    #[terminal(installed(target = get_joystick_axis_target()), fallback = 0)]
+    #[terminal(
+        installed(target = frontend_symbol::<GetJoystickAxisFn>(c"SDL_GetJoystickAxis")),
+        fallback = 0
+    )]
     #[prefix(|next| flush_gamepads(&next.state.table))]
     unsafe extern "C" fn exported_get_joystick_axis(
         joystick: *mut c_void,
@@ -166,7 +148,10 @@ polymer_hook::chain_hooks! {
     ) -> i16;
 
     #[trampoline]
-    #[terminal(installed(target = get_joystick_button_target()), fallback = false)]
+    #[terminal(
+        installed(target = frontend_symbol::<GetJoystickButtonFn>(c"SDL_GetJoystickButton")),
+        fallback = false
+    )]
     #[prefix(|next| flush_gamepads(&next.state.table))]
     unsafe extern "C" fn exported_get_joystick_button(
         joystick: *mut c_void,
@@ -174,7 +159,10 @@ polymer_hook::chain_hooks! {
     ) -> bool;
 
     #[trampoline]
-    #[terminal(installed(target = poll_event_target()), fallback = false)]
+    #[terminal(
+        installed(target = frontend_symbol::<PollEventFn>(c"SDL_PollEvent")),
+        fallback = false
+    )]
     #[prefix(|next| {
         prepare_export_gamepads(next.state.as_ref());
         flush_gamepads(&next.state.table);
@@ -183,5 +171,5 @@ polymer_hook::chain_hooks! {
 }
 
 pub(super) fn backend_module() -> Option<HMODULE> {
-    dynamic_api_module().or_else(|| module::loaded(SDL3_DLL))
+    dynamic_api_module().or_else(|| unsafe { module::loaded(SDL3_DLL) })
 }

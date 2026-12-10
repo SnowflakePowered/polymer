@@ -206,36 +206,28 @@ impl Api {
         Ok(())
     }
 
-    fn read_utf8(address: f64, length: Opt<f64>) -> String {
-        let address = address as usize as *const u8;
+    fn units<'a, T: Copy + Default + PartialEq>(address: f64, length: Opt<f64>) -> &'a [T] {
+        let address = address as usize as *const T;
         if address.is_null() {
-            return String::new();
+            return &[];
         }
         let length = length.0.map_or_else(
             || {
                 (0..)
-                    .take_while(|&index| unsafe { *address.add(index) } != 0)
+                    .take_while(|&index| unsafe { *address.add(index) } != T::default())
                     .count()
             },
             |length| length as usize,
         );
-        String::from_utf8_lossy(unsafe { std::slice::from_raw_parts(address, length) }).into_owned()
+        unsafe { std::slice::from_raw_parts(address, length) }
+    }
+
+    fn read_utf8(address: f64, length: Opt<f64>) -> String {
+        String::from_utf8_lossy(Self::units(address, length)).into_owned()
     }
 
     fn read_utf16(address: f64, length: Opt<f64>) -> String {
-        let address = address as usize as *const u16;
-        if address.is_null() {
-            return String::new();
-        }
-        let length = length.0.map_or_else(
-            || {
-                (0..)
-                    .take_while(|&index| unsafe { *address.add(index) } != 0)
-                    .count()
-            },
-            |length| length as usize,
-        );
-        String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(address, length) })
+        String::from_utf16_lossy(Self::units(address, length))
     }
 
     fn call<'js>(
