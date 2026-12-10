@@ -118,6 +118,17 @@ impl ShellCoordinator {
 
     /// Focuses the window the game's keyboard input arrives through: the
     /// newest script-opened window, or the main window.
+    pub(super) fn window_size(&self, slot: u8) -> winit::dpi::PhysicalSize<u32> {
+        self.windows
+            .iter()
+            .find(|window| window.slot == slot)
+            .map_or_else(|| self.compositor.borrow_mut().size(), |window| window.window.inner_size())
+    }
+
+    pub(super) fn game_window_slot(&self) -> u8 {
+        self.windows.last().map_or(0, |window| window.slot)
+    }
+
     pub(super) fn focus_game_window(&self) {
         match self.windows.last() {
             Some(window) => window.window.focus_window(),

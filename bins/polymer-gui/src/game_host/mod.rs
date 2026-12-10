@@ -390,6 +390,7 @@ impl GameHost {
     pub fn pointer_presentation(
         &self,
         extent: Extent,
+        window: u8,
     ) -> (polymer_renderer::Presentation, CompositingPlan) {
         let mut received = Vec::new();
         let mut placements = Vec::new();
@@ -402,7 +403,9 @@ impl GameHost {
         for (&connection, surface) in surfaces {
             let received_surfaces = self.compositor.borrow().received_surfaces(connection);
             for received_surface in received_surfaces {
-                for geometry in &surface.geometries {
+                for geometry in surface.geometries.iter().filter(|geometry| {
+                    polymer_composition::window_of(geometry.group.unwrap_or(0)) == window
+                }) {
                     let rectangle =
                         Rect::new(geometry.x, geometry.y, geometry.width, geometry.height);
                     let mut placement = SurfacePlacement::new(
