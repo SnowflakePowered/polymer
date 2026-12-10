@@ -1,6 +1,6 @@
 import { Match, Switch, createSignal } from "solid-js";
 import { css } from "../../../styled-system/css";
-import { Screen, ScreenHeader, MasterDetail, CategoryNavigation, Section, SettingRow, Toggle, Icon } from "../../ui";
+import { Screen, ScreenHeader, MasterDetail, CategoryNavigation, Section, SettingRow, Toggle, Icon, ActionRow } from "../../ui";
 import { AppSidebar } from "../../components/AppSidebar";
 import { useShell } from "../../app/shell-context";
 import { KeySettings } from "./KeySettings";
@@ -26,6 +26,7 @@ export function SettingsPage() {
               <SettingRow description="Use the Basic Black theme with dark grey surfaces.">
                 <Toggle label="Dark mode" checked={shell.model.colorMode === "dark"} onCheckedChange={checked => shell.setModel("colorMode", checked ? "dark" : "light")} />
               </SettingRow>
+              <ActionRow description="Reload Polymer in another theme." onClick={() => void window.Polymer.plugin.pickTheme().catch(error => console.warn("horizon: switch theme", error))}>Switch Polymer theme</ActionRow>
             </Section>
           </Match>
           <Match when={category() === "platforms"}><PlatformSettings /></Match>
