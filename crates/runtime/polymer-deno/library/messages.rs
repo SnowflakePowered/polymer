@@ -61,6 +61,10 @@ service_messages! {
             key: String,
             value: Option<polymer_library::MetadataValue>,
         } -> (),
+        migration_stage: MigrationStage {
+            producer: String,
+            entries: Vec<polymer_library::MigrationEntry>,
+        } -> (),
         metadata_text: MetadataText { id: String } -> String,
         metadata_url: MetadataUrl { id: String } -> String,
         scraping_start: ScrapingStart {

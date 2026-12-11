@@ -31,6 +31,14 @@ CREATE TABLE IF NOT EXISTS library_sources (
     root_key TEXT NOT NULL UNIQUE CHECK (length(root_key) > 0),
     created_at INTEGER NOT NULL
 ) STRICT;
+CREATE TABLE IF NOT EXISTS migration_metadata (
+    host_key TEXT NOT NULL CHECK (length(host_key) > 0),
+    key TEXT NOT NULL CHECK (length(key) > 0),
+    producer TEXT NOT NULL CHECK (length(producer) > 0),
+    value TEXT NOT NULL,
+    applied INTEGER NOT NULL DEFAULT 0 CHECK (applied IN (0, 1)),
+    PRIMARY KEY (host_key, key, producer)
+) STRICT;
 CREATE TABLE IF NOT EXISTS mounted_titles (
     host_key TEXT PRIMARY KEY NOT NULL CHECK (length(host_key) > 0),
     host TEXT NOT NULL CHECK (length(host) > 0),

@@ -20,12 +20,14 @@ mod configuration;
 mod identity;
 mod manifest;
 mod metadata;
+mod migration;
 mod objects;
 mod scalars;
 mod sources;
 mod titles;
 mod updates;
 
+pub use migration::MigrationEntry;
 pub use scalars::{PLAY_COUNT, PLAY_LAST, PLAY_TIME, PlayEvent};
 pub use sources::{ImportOrigin, LibrarySource, MountedTitleRow};
 use titles::TitleIndex;
@@ -412,7 +414,7 @@ impl GameCatalog {
                     Value::from(path),
                     input.entrypoint.clone().map_or(Value::Null, Value::from),
                     input.package.clone().map_or(Value::Null, Value::from),
-                    host_key.map_or(Value::Null, Value::from),
+                    host_key.clone().map_or(Value::Null, Value::from),
                     install_path.map_or(Value::Null, Value::from),
                     Value::from(i64::from(origin == ImportOrigin::Manual)),
                 ],
@@ -430,6 +432,9 @@ impl GameCatalog {
                 .await?;
         }
         Self::write_manifest(&transaction, id, input.manifest.as_ref()).await?;
+        if let Some(host_key) = &host_key {
+            self.apply_migration(&transaction, host_key).await?;
+        }
         let mut replaced_objects = Vec::new();
         for (producer, values) in prepared_seeds {
             replaced_objects

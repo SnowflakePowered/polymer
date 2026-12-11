@@ -11516,6 +11516,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "turso",
 ]
 
 [[package]]

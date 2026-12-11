@@ -1,13 +1,12 @@
 (() => {
   "use strict";
 
-  const { ops, runMicrotasks, webEvents } = globalThis.__polymerRuntime;
+  const { ops, runMicrotasks, webEvents, installFileSystem } = globalThis.__polymerRuntime;
   const registerPolymerSurface = globalThis.__polymerApi.registerSurface;
   const { defineEventHandler } = webEvents;
   const eventDispatch = globalThis.__polymerCreateEventDispatch(webEvents, ops);
   delete globalThis.__polymerCreateEventDispatch;
-  const storage = globalThis.__polymerInstallFileSystem(ops, globalThis.__polymerApi.registerFileSystemHandle);
-  delete globalThis.__polymerInstallFileSystem;
+  const { storage } = installFileSystem(globalThis.__polymerApi.registerFileSystemHandle, { pick: ops.op_fs_pick, storage: ops.op_fs_storage });
   const { MouseEvent, PointerEvent, WheelEvent, KeyboardEvent, FocusEvent, InputEvent, CompositionEvent, createPointerEvent, dispatch, dispatchNativeEvent } = eventDispatch;
   delete globalThis.__polymerRuntime;
   const wrappers = new Map();

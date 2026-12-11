@@ -23,6 +23,19 @@ struct CacheDatabase {
     path: String,
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GrantedDatabase {
+    path: String,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum DatabaseFile {
+    Cache(CacheDatabase),
+    Granted(GrantedDatabase),
+}
+
 struct DatabaseConnection(turso::Connection);
 
 impl Resource for DatabaseConnection {
@@ -93,17 +106,21 @@ impl DatabaseConnection {
 #[op2]
 async fn op_database_connect(
     state: Rc<RefCell<OpState>>,
-    #[serde] cache: Option<CacheDatabase>,
+    #[serde] file: Option<DatabaseFile>,
     read_only: bool,
 ) -> Result<u32, JsErrorBox> {
-    let path = {
-        let state = state.borrow();
-        match cache {
-            Some(cache) => state
-                .borrow::<crate::cache::CacheState>()
-                .path(&cache.key, &cache.path)?,
-            None => state.borrow::<DatabaseOptions>().path.clone(),
+    let path = match file {
+        Some(DatabaseFile::Cache(cache)) => state
+            .borrow()
+            .borrow::<crate::cache::CacheState>()
+            .path(&cache.key, &cache.path)?,
+        Some(DatabaseFile::Granted(_)) if !read_only => {
+            return Err(JsErrorBox::type_error("granted databases are read-only"));
         }
+        Some(DatabaseFile::Granted(granted)) => {
+            polymer_deno::file_system_access::FileSystemAccess::check(&state, granted.path, false)?
+        }
+        None => state.borrow().borrow::<DatabaseOptions>().path.clone(),
     };
     if !read_only && let Some(parent) = path.parent() {
         tokio::fs::create_dir_all(parent)

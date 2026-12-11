@@ -5,10 +5,15 @@ export function registerFileSystemHandle(handle, path) {
   fileSystemPaths.set(handle, String(path));
 }
 
+/** The host path of a picked file system handle, if it is one. */
+export function fileSystemPath(value) {
+  return fileSystemPaths.get(value);
+}
+
 /** The host path of a picked file system handle, or a path given directly. */
 export function hostPath(value, name) {
   if (typeof value === "string" && value.length) return value;
-  const path = fileSystemPaths.get(value);
+  const path = fileSystemPath(value);
   if (path === undefined) throw new TypeError(`${name} must be a non-empty string or a FileSystemHandle`);
   return path;
 }

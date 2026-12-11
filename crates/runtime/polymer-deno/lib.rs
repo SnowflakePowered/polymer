@@ -13,6 +13,7 @@ use deno_permissions::{PermissionsContainer, RuntimePermissionDescriptorParser};
 use std::{path::Path, rc::Rc, sync::Arc, time::Duration};
 
 pub mod digest;
+pub mod file_system_access;
 pub mod polymer;
 mod sys;
 pub mod webstorage;

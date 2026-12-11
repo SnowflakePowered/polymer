@@ -156,6 +156,29 @@ impl Handler<MetadataSet> for LibraryBackend {
     }
 }
 
+impl Handler<MigrationStage> for LibraryBackend {
+    type Result = AtomicResponse<Self, Result<(), LibraryError>>;
+
+    fn handle(
+        &mut self,
+        MigrationStage { producer, entries }: MigrationStage,
+        _: &mut Context<Self>,
+    ) -> Self::Result {
+        let catalog = self.catalog.clone();
+        let scraping = self.scraping.clone();
+        self.mutate(async move {
+            let changed = catalog
+                .stage_migration(&producer, entries)
+                .await
+                .map_err(|error| error.to_string())?;
+            for (root, keys) in changed {
+                scraping.publish_library_metadata(root, keys);
+            }
+            Ok::<_, LibraryError>(())
+        })
+    }
+}
+
 impl Handler<crate::library::RecordPlay> for LibraryBackend {
     type Result = AtomicResponse<Self, ()>;
 
