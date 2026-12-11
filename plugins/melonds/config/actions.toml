@@ -1,0 +1,22 @@
+[targets.settings.Shortcuts]
+
+[actions]
+target = "settings.Shortcuts"
+
+[actions.map]
+load_state_1 = { expression = "F1", name = "LoadState1" }
+load_state_2 = { expression = "F2", name = "LoadState2" }
+load_state_3 = { expression = "F3", name = "LoadState3" }
+load_state_4 = { expression = "F4", name = "LoadState4" }
+load_state_5 = { expression = "F5", name = "LoadState5" }
+load_state_6 = { expression = "F6", name = "LoadState6" }
+load_state_7 = { expression = "F7", name = "LoadState7" }
+load_state_8 = { expression = "F8", name = "LoadState8" }
+save_state_1 = { expression = "Shift+F1", name = "SaveState1" }
+save_state_2 = { expression = "Shift+F2", name = "SaveState2" }
+save_state_3 = { expression = "Shift+F3", name = "SaveState3" }
+save_state_4 = { expression = "Shift+F4", name = "SaveState4" }
+save_state_5 = { expression = "Shift+F5", name = "SaveState5" }
+save_state_6 = { expression = "Shift+F6", name = "SaveState6" }
+save_state_7 = { expression = "Shift+F7", name = "SaveState7" }
+save_state_8 = { expression = "Shift+F8", name = "SaveState8" }
