@@ -115,6 +115,12 @@ ACTION_VOCABULARY = {
     "exit": {"hotkey": "PowerOff", "fallback": ("f8", "Keyboard/F8")},
     "previous_disc": {"hotkey": "SwitchToPreviousDisc", "fallback": ("f5", "Keyboard/F5")},
     "next_disc": {"hotkey": "SwitchToNextDisc", "fallback": ("f9", "Keyboard/F9")},
+    **{f"load_state_{slot}": {"hotkey": f"LoadGameState{slot}",
+                              "fallback": (f"numpad{slot % 10}", f"Keyboard/Numpad{slot % 10}")}
+       for slot in range(1, 11)},
+    **{f"save_state_{slot}": {"hotkey": f"SaveGameState{slot}",
+                              "fallback": (f"f{12 + slot}", f"Keyboard/F{12 + slot}")}
+       for slot in range(1, 11)},
 }
 
 # `si.<method>("Section", "Key", <default>)` — the method names the type.
