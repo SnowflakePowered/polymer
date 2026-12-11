@@ -167,6 +167,18 @@
       if (!this.__closed) ops.op_window_focus(this.__slot);
     }
 
+    minimize() {
+      if (!this.__closed) ops.op_window_command(this.__slot, "minimize");
+    }
+
+    toggleMaximize() {
+      if (!this.__closed) ops.op_window_command(this.__slot, "toggle-maximize");
+    }
+
+    startDragging() {
+      if (!this.__closed) ops.op_window_command(this.__slot, "drag");
+    }
+
     postMessage(message) {
       const data = structuredClone(message);
       setTimeout(() => this.dispatchEvent(new MessageEvent("message", { data, source: windowObject })), 0);
@@ -300,8 +312,9 @@
         .filter(([name]) => name));
       const width = Math.max(1, Math.round(Number(options.width) || 1024));
       const height = Math.max(1, Math.round(Number(options.height) || 768));
+      const titlebar = !["no", "0", "false"].includes(options.titlebar);
       const name = target && !String(target).startsWith("_") ? String(target) : "";
-      const id = ops.op_window_open(name, width, height);
+      const id = ops.op_window_open(name, width, height, titlebar);
       if (!id) return null;
       const slot = slotOf(id);
       const proxy = new WindowProxy(slot, width, height);

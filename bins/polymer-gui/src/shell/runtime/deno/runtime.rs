@@ -32,7 +32,9 @@ use super::shaders::{
     op_shader_preset_drop, op_shader_preset_load,
 };
 use super::state::{BridgeState, op_post_message, op_shell_reload};
-use super::windows::{WindowOpener, op_window_close, op_window_focus, op_window_open};
+use super::windows::{
+    WindowOpener, op_window_close, op_window_command, op_window_focus, op_window_open,
+};
 use crate::shell::document::ShellDocuments;
 use polymer_deno::polymer::PolymerNotificationSender;
 
@@ -89,6 +91,7 @@ deno_core::extension!(
         op_window_open,
         op_window_close,
         op_window_focus,
+        op_window_command,
         op_media_load,
         op_media_play,
         op_media_pause,

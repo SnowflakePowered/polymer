@@ -5,7 +5,6 @@ import { GlassApp } from "./app/GlassApp";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Glass root element is missing");
-if (window.Polymer?.meta.debug) document.body.setAttribute("data-debug", "true");
 
 let dispose = render(() => <GlassApp />, root);
 

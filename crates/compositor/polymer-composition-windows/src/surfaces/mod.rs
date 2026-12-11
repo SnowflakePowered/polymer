@@ -2,6 +2,7 @@ use crate::window::SurfaceWindow;
 use polymer_composition::SurfaceFrameEvent;
 use polymer_protocol::AdapterLuid;
 use polymer_renderer::layout::Rect;
+use polymer_renderer::renderer::GlassLens;
 use polymer_renderer::{
     CompositingPlan, Extent, ReceivedSurface, Renderer, SurfaceContent, SurfacePlacement,
 };
@@ -204,6 +205,11 @@ impl RenderDevice {
     pub(crate) fn arrange_group(&self, group: u64, layout: SurfaceGroupLayout) {
         if let Some(presenter) = self.presenter(group) {
             presenter.arrange(layout);
+        }
+    }
+    pub(crate) fn set_group_lenses(&self, group: u64, lenses: Vec<GlassLens>) {
+        if let Some(group) = self.groups.get(&group) {
+            group.set_lenses(lenses);
         }
     }
     pub(crate) fn control_shader(&self, target: u64, control: ShaderControl) -> bool {

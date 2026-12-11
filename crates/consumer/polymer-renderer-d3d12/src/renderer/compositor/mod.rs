@@ -111,6 +111,8 @@ pub struct D3d12Compositor {
     root_signature: ID3D12RootSignature,
     content_pipeline: ID3D12PipelineState,
     blend_pipeline: ID3D12PipelineState,
+    lens_pipeline: ID3D12PipelineState,
+    lens_source: Option<LensSource>,
     allocators: Vec<ID3D12CommandAllocator>,
     command_list: ID3D12GraphicsCommandList,
     fence: ID3D12Fence,

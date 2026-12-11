@@ -232,9 +232,13 @@ impl ShellCoordinator {
                     title,
                     width,
                     height,
-                } => self.request_shell_window(window, title, width, height),
+                    titlebar,
+                } => self.request_shell_window(window, title, width, height, titlebar),
                 ShellEvent::CloseWindow(window) => self.close_shell_window(window, false),
                 ShellEvent::FocusWindow(window) => self.focus_shell_window(window),
+                ShellEvent::ControlWindow(window, control) => {
+                    self.control_shell_window(window, control)
+                }
             }
         }
         if visuals {

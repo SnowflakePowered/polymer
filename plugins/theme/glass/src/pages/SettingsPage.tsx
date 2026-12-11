@@ -1,7 +1,7 @@
 import { For, Index, Show, createResource, createSignal, onCleanup, onMount, type JSX } from "solid-js";
 import type { LibrarySource, ManagedControllerDevice, PlatformConfiguration } from "@polymer-fe/frontend";
 import { platformName, useShell } from "../app/shell";
-import { ACCENT, Button, Icon, Picker, Row, Sheet, type IconName } from "../ui/controls";
+import { ACCENT, Button, Icon, Picker, Row, type IconName } from "../ui/controls";
 
 const SOURCE_STATES: Record<LibrarySource["state"], string> = { watching: "Watching", scanning: "Scanning…", offline: "Offline", idle: "Waiting" };
 
@@ -73,24 +73,20 @@ const TABS: { id: string; title: string; icon: IconName; content: () => JSX.Elem
   { id: "plugins", title: "Plugins", icon: "games", content: () => <Plugins /> },
 ];
 
-export function SettingsSheet() {
-  const shell = useShell();
-  const [tab, setTab] = createSignal(TABS[0].id);
+const [tab, setTab] = createSignal(TABS[0].id);
+
+export function SettingsPage() {
   const active = () => TABS.find(item => item.id === tab()) ?? TABS[0];
-  const step = (direction: number) => setTab(TABS[(TABS.indexOf(active()) + direction + TABS.length) % TABS.length].id);
-  const close = () => shell.update("settings", false);
-  return <Sheet open={shell.state.settings} title="Settings" class="gl-settings" onClose={close}
-    onAction={action => {
-      if (action.type === "previous" || action.type === "next") { step(action.type === "next" ? 1 : -1); return true; }
-      if (action.type !== "pause") return false;
-      close();
-      return true;
-    }}
-    buttons={<><div class="gl-spacer" /><Button action="back" label="Done" onClick={close} /></>}>
+  return <section class="gl-subpage gl-settings">
     <div class="gl-tabs">
       <For each={TABS}>{item => <button type="button" class="gl-tab" aria-current={item.id === tab() ? "page" : undefined} data-autofocus={item.id === tab() || undefined}
         onClick={() => setTab(item.id)}><Icon name={item.icon} color={item.id === tab() ? ACCENT : undefined} /><span>{item.title}</span></button>}</For>
     </div>
     <div class="gl-settings-content">{active().content()}</div>
-  </Sheet>;
+  </section>;
 }
+
+SettingsPage.step = (direction: number) => {
+  const index = TABS.findIndex(item => item.id === tab());
+  setTab(TABS[(index + direction + TABS.length) % TABS.length].id);
+};

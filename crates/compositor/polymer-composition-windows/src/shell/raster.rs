@@ -13,6 +13,7 @@ use polymer_consumer_d3d12::D3d12ConsumerDevice;
 use polymer_glass::{GlassBackdrop, GlassImages, GlassTextures};
 use polymer_mipmap::MipTextures;
 use polymer_protocol::AdapterLuid;
+use polymer_renderer::renderer::GlassLens;
 use std::{
     collections::{HashMap, HashSet},
     error::Error,
@@ -324,7 +325,10 @@ impl ShellRasterizer {
         })
     }
 
-    fn rasterize_frame(&mut self, mut frame: ShellFrame) -> Vec<(RasterChunkId, ChromeResource)> {
+    fn rasterize_frame(
+        &mut self,
+        mut frame: ShellFrame,
+    ) -> (Vec<(RasterChunkId, ChromeResource)>, Vec<ShellLens>) {
         let rasterized = std::time::Instant::now();
         let chunk_count = frame.raster_chunks.len();
         let live = frame
@@ -339,6 +343,7 @@ impl ShellRasterizer {
         }
         let mut timings = Vec::with_capacity(chunk_count);
         let mut below = Vec::with_capacity(chunk_count);
+        let mut lenses = Vec::new();
         for layer in frame.raster_chunks.drain(..) {
             let id = layer.id;
             let bounds = layer.bounds;
@@ -428,6 +433,32 @@ impl ShellRasterizer {
                     else {
                         continue;
                     };
+                    if let Some(params) =
+                        GlassImages::params(image).filter(|params| !params.refracts)
+                    {
+                        let left = (bounds.x0 + transform[4]) as f32;
+                        let top = (bounds.y0 + transform[5]) as f32;
+                        lenses.push(ShellLens {
+                            window: id.window(),
+                            group: layer.group,
+                            lens: GlassLens {
+                                rectangle: [
+                                    left,
+                                    top,
+                                    left + image.width as f32 * transform[0] as f32,
+                                    top + image.height as f32 * transform[3] as f32,
+                                ],
+                                corner_radius: params.radii.into_iter().fold(0.0, f32::max),
+                                band: params.lens,
+                                bend: params.bend,
+                                frost: params.frost,
+                                dispersion: params.dispersion,
+                                saturation: params.saturation,
+                                brightness: params.brightness,
+                                opacity: 1.0,
+                            },
+                        });
+                    }
                     let backdrops = below[..below.len() - 1]
                         .iter()
                         .filter(|(chunk, _)| chunk.window() == id.window())
@@ -566,14 +597,24 @@ impl ShellRasterizer {
                 );
             }
         }
-        updates
+        (updates, lenses)
     }
+}
+
+/// Glass over native content, in window pixels, for the presenter beneath it
+/// to refract.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ShellLens {
+    pub(crate) window: u8,
+    pub(crate) group: Option<u64>,
+    pub(crate) lens: GlassLens,
 }
 
 pub(crate) struct ShellRasterResult {
     pub(crate) updates: Vec<(RasterChunkId, ChromeResource)>,
     pub(crate) raster_chunks: Vec<RasterChunkLayout>,
     pub(crate) composition_groups: Vec<ShellCompositionGroup>,
+    pub(crate) lenses: Vec<ShellLens>,
     pub(crate) revision: u64,
 }
 
@@ -636,7 +677,7 @@ impl ShellRasterWorker {
                         .collect();
                     let revision = frame.revision;
                     let composition_groups = std::mem::take(&mut frame.composition_groups);
-                    let updates = rasterizer.rasterize_frame(frame);
+                    let (updates, lenses) = rasterizer.rasterize_frame(frame);
                     {
                         let mut state = worker_state.lock();
                         state.awaiting_publication = true;
@@ -646,6 +687,7 @@ impl ShellRasterWorker {
                             updates,
                             raster_chunks,
                             composition_groups,
+                            lenses,
                             revision,
                         })
                         .is_err()

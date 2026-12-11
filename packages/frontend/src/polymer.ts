@@ -976,6 +976,8 @@ declare global {
     /** Window controls for themes that draw their own title bar. `close` closes a running game first, like the window's own close button. */
     minimize(): Promise<void>;
     toggleMaximize(): Promise<void>;
+    /** Moves the window while the mouse button that is down stays pressed. */
+    startDragging(): Promise<void>;
   }
 
   /** Rejects with an `AbortError` DOMException when the dialog is dismissed. */

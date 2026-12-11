@@ -99,13 +99,18 @@ unsafe extern "system" fn key_forward_subclass(
 pub struct ExtendedTitleBar;
 
 impl ExtendedTitleBar {
-    pub fn install(window: NativeWindow) -> std::io::Result<()> {
+    /// Extends the client area into the title bar. Without `buttons` the
+    /// system caption buttons are neither drawn nor hit-tested.
+    pub fn install(window: NativeWindow, buttons: bool) -> std::io::Result<()> {
         use windows::Win32::UI::Shell::SetWindowSubclass;
         let window = window.hwnd();
-        if unsafe { SetWindowSubclass(window, Some(Self::subclass), 0, 0) } == false {
+        if unsafe { SetWindowSubclass(window, Some(Self::subclass), 0, buttons as usize) } == false
+        {
             return Err(std::io::Error::last_os_error());
         }
-        Self::extend_frame(window);
+        if buttons {
+            Self::extend_frame(window);
+        }
         Self::reframe(window)
     }
 
@@ -170,7 +175,7 @@ impl ExtendedTitleBar {
         wparam: WPARAM,
         lparam: LPARAM,
         _subclass_id: usize,
-        _context: usize,
+        buttons: usize,
     ) -> windows::Win32::Foundation::LRESULT {
         use windows::Win32::{
             Foundation::LRESULT,
@@ -180,17 +185,22 @@ impl ExtendedTitleBar {
                 WindowsAndMessaging::{WM_ACTIVATE, WM_DPICHANGED, WM_NCCALCSIZE, WM_NCHITTEST},
             },
         };
+        let buttons = buttons != 0;
         let mut handled = LRESULT(0);
-        if unsafe { DwmDefWindowProc(window, message, wparam, lparam, &mut handled) }.as_bool() {
+        if buttons
+            && unsafe { DwmDefWindowProc(window, message, wparam, lparam, &mut handled) }.as_bool()
+        {
             return handled;
         }
         match message {
             WM_NCCALCSIZE if wparam.0 != 0 => unsafe {
                 Self::calculate_size(window, wparam, lparam)
             },
-            WM_NCHITTEST => unsafe { Self::hit_test(window, wparam, lparam) },
+            WM_NCHITTEST => unsafe { Self::hit_test(window, wparam, lparam, buttons) },
             WM_ACTIVATE | WM_DPICHANGED => {
-                Self::extend_frame(window);
+                if buttons {
+                    Self::extend_frame(window);
+                }
                 unsafe { DefSubclassProc(window, message, wparam, lparam) }
             }
             _ => unsafe { DefSubclassProc(window, message, wparam, lparam) },
@@ -218,10 +228,13 @@ impl ExtendedTitleBar {
         result
     }
 
+    /// Without `buttons` the theme drags the window itself, so only the top
+    /// resize border is claimed.
     unsafe fn hit_test(
         window: HWND,
         wparam: WPARAM,
         lparam: LPARAM,
+        buttons: bool,
     ) -> windows::Win32::Foundation::LRESULT {
         use windows::Win32::{
             Foundation::{LRESULT, POINT},
@@ -244,7 +257,7 @@ impl ExtendedTitleBar {
         let zoomed = unsafe { IsZoomed(window) }.as_bool();
         LRESULT(match point.y {
             y if !zoomed && y < border => HTTOP as isize,
-            y if y < caption => HTCAPTION as isize,
+            y if buttons && y < caption => HTCAPTION as isize,
             _ => HTCLIENT as isize,
         })
     }

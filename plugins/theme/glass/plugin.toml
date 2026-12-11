@@ -11,10 +11,12 @@ author = "chyyran"
 
 [theme]
 root = "dist"
+debugbar = "bottom"
 
 [theme.chrome]
 titlebar = false
 corner-radius = 16
+caption-buttons = false
 
 [theme.debug]
 serve = "vite --host 127.0.0.1 --port 5179"

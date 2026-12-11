@@ -48,6 +48,7 @@ const ICONS = {
   extension: "M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7 1.49 0 2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z",
   left: "M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z",
   right: "M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z",
+  display: "M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z",
 };
 export type IconName = keyof typeof ICONS;
 export const INK = "#f5f5f7";
@@ -145,4 +146,21 @@ export function Picker<T extends string>(props: { label: string; value: T; optio
       <Icon name="left" /><span>{props.options[index()]?.label ?? "None"}</span><Icon name="right" />
     </button>
   </div>;
+}
+
+export function TrafficLights(props: { window: Window }) {
+  return <div class="gl-traffic">
+    <button type="button" class="gl-light" data-light="close" aria-label="Close" onClick={() => props.window.close()} />
+    <button type="button" class="gl-light" data-light="minimize" aria-label="Minimize" onClick={() => void props.window.minimize()} />
+    <button type="button" class="gl-light" data-light="zoom" aria-label="Zoom" onClick={() => void props.window.toggleMaximize()} />
+  </div>;
+}
+
+export function dragArea(target: () => Window, height = Infinity) {
+  const inside = (event: MouseEvent) => event.button === 0 && event.clientY < height
+    && !(event.target as Element).closest("button, input, select, textarea, a[href], [role=button], [role=slider]");
+  return {
+    onMouseDown: (event: MouseEvent) => { if (inside(event)) void target().startDragging(); },
+    onDblClick: (event: MouseEvent) => { if (inside(event)) void target().toggleMaximize(); },
+  };
 }

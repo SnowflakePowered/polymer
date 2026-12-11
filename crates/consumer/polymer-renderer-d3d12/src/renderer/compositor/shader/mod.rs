@@ -30,6 +30,9 @@ pub struct ShaderStage {
     output: Option<ShaderTarget>,
 }
 
+mod lens;
+pub(super) use lens::LensSource;
+
 struct ShaderTarget {
     resource: ID3D12Resource,
     extent: (u32, u32),

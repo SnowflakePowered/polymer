@@ -1,5 +1,5 @@
 import { createContext, createEffect, createSignal, onCleanup, onMount, useContext, type Accessor, type ParentProps } from "solid-js";
-import { NavigationRouter, type ScopeOptions } from "@polymer-fe/frontend/navigation";
+import { NavigationRouter, type InputAction, type ScopeOptions } from "@polymer-fe/frontend/navigation";
 export { embeddedRuntime } from "@polymer-fe/frontend/navigation";
 export type { ActionHint, ActionName, Direction, InputAction, ScopeOptions } from "@polymer-fe/frontend/navigation";
 
@@ -9,6 +9,9 @@ export class NavigationController extends NavigationRouter {
     origin: createSignal<NavigationRouter["modality"]>("keyboard"),
     active: createSignal<Element | null>(null),
   };
+  private readonly input = createSignal<InputAction["origin"] | "pointer">("keyboard");
+  readonly lastInput = this.input[0];
+  readonly pointed = () => this.input[1]("pointer");
   readonly version = this.signals.revision[0];
   readonly origin = this.signals.origin[0];
   readonly hints = () => { this.version(); this.signals.active[0](); return this.activeHints(); };
@@ -20,11 +23,23 @@ export class NavigationController extends NavigationRouter {
     this.addEventListener("origin", () => this.signals.origin[1](this.modality));
     this.addEventListener("active", () => this.signals.active[1](this.active));
   }
+
+  override dispatch(action: InputAction) {
+    this.input[1](action.origin);
+    return super.dispatch(action);
+  }
+
+  track(target: Document) {
+    createEffect(() => target.documentElement.setAttribute("data-modality", this.lastInput()));
+    target.addEventListener("mousedown", this.pointed);
+    onCleanup(() => target.removeEventListener("mousedown", this.pointed));
+  }
 }
 
 const NavigationContext = createContext<NavigationController>();
 export function NavigationProvider(props: ParentProps<{ controller: NavigationController }>) {
   const focusout = () => queueMicrotask(props.controller.updateRing);
+  props.controller.track(document);
   onMount(() => {
     document.addEventListener("keydown", props.controller.trapTab);
     document.addEventListener("focusout", focusout);

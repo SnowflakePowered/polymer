@@ -50,6 +50,7 @@ pub trait Compositor {
     fn set_title(&self, title: &str);
     fn minimize(&self);
     fn toggle_maximized(&self);
+    fn drag_window(&self);
     fn dialog_parent(&self) -> Option<DialogParent>;
     fn set_ime_enabled(&self, enabled: bool);
     fn set_ime_cursor_area(&self, x: f32, y: f32, width: f32, height: f32);
@@ -97,6 +98,12 @@ pub trait Compositor {
     /// Replaces the system window backdrop with a blurred view of what lies
     /// behind the window, clipped to `radius` logical pixels at the corners.
     fn set_frame(&mut self, _radius: Option<f32>) {}
+    /// Draws the `--debug` statistics bar along the bottom edge instead of the top.
+    fn set_debug_bar_bottom(&mut self, bottom: bool) {
+        if let Some(overlay) = self.overlay_state_mut() {
+            overlay.set_debug_bar_bottom(bottom);
+        }
+    }
     fn prompt_open(&self) -> bool {
         self.overlay_state()
             .is_some_and(|overlay| overlay.prompt_open())

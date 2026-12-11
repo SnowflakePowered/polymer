@@ -1,6 +1,7 @@
 mod session;
 
 use polymer_composition::{ShaderContent, ShaderControl, SurfaceFrameEvent, SurfaceGroupLayout};
+use polymer_renderer::renderer::GlassLens;
 use polymer_renderer_d3d12::D3d12Compositor;
 use polymer_runtime::{SurfaceFrameReceiver, SurfaceFrameUpdate};
 use session::GroupSession;
@@ -42,6 +43,7 @@ enum GroupMessage {
     Remove(u64),
     Arrange(SurfaceGroupLayout),
     Shader(ShaderControl),
+    Lenses(Vec<GlassLens>),
     Snapshot(u64, mpsc::SyncSender<SnapshotResult>),
     Stop,
 }
@@ -155,6 +157,10 @@ impl SurfaceGroup {
 
     pub(super) fn arrange(&self, layout: SurfaceGroupLayout) {
         let _ = self.messages.send(GroupMessage::Arrange(layout));
+    }
+
+    pub(super) fn set_lenses(&self, lenses: Vec<GlassLens>) {
+        let _ = self.messages.send(GroupMessage::Lenses(lenses));
     }
 
     pub(super) fn control_shader(&self, control: ShaderControl) {

@@ -15,6 +15,17 @@ pub struct ThemeBlock {
     assets: Option<PathBuf>,
     #[serde(default)]
     chrome: ThemeChrome,
+    #[serde(default)]
+    debugbar: DebugBar,
+}
+
+/// The window edge the `--debug` statistics bar is drawn along.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum DebugBar {
+    #[default]
+    Top,
+    Bottom,
 }
 
 #[derive(Debug, Deserialize)]
@@ -23,6 +34,8 @@ struct ThemeChrome {
     titlebar: bool,
     #[serde(rename = "corner-radius")]
     corner_radius: Option<f32>,
+    #[serde(rename = "caption-buttons")]
+    caption_buttons: bool,
 }
 
 impl Default for ThemeChrome {
@@ -30,6 +43,7 @@ impl Default for ThemeChrome {
         Self {
             titlebar: true,
             corner_radius: None,
+            caption_buttons: true,
         }
     }
 }
@@ -113,5 +127,14 @@ impl PluginManifest<ThemeBlock> {
     /// Rounds the window to this logical radius over a see-through backdrop.
     pub fn corner_radius(&self) -> Option<f32> {
         self.block().chrome.corner_radius
+    }
+
+    /// Whether a window without a title bar keeps the system caption buttons.
+    pub fn caption_buttons(&self) -> bool {
+        self.block().chrome.caption_buttons
+    }
+
+    pub fn debugbar(&self) -> DebugBar {
+        self.block().debugbar
     }
 }

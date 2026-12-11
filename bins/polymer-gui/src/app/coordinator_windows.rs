@@ -14,6 +14,7 @@ impl ShellCoordinator {
         title: String,
         width: u32,
         height: u32,
+        titlebar: bool,
     ) {
         self.requested_windows.push(slot);
         let _ = self.proxy.send_event(UserEvent::ShellWindowRequested {
@@ -21,6 +22,8 @@ impl ShellCoordinator {
             title,
             width,
             height,
+            titlebar,
+            buttons: self.theme.caption_buttons(),
         });
     }
 
@@ -100,6 +103,29 @@ impl ShellCoordinator {
         }
     }
 
+    pub(super) fn control_shell_window(
+        &mut self,
+        slot: u8,
+        control: polymer_deno::polymer::overlay::WindowControl,
+    ) {
+        use polymer_deno::polymer::overlay::WindowControl;
+        let Some(window) = self.windows.iter().find(|window| window.slot == slot) else {
+            return;
+        };
+        match control {
+            WindowControl::Minimize => window.window.set_minimized(true),
+            WindowControl::ToggleMaximize => {
+                window.window.set_maximized(!window.window.is_maximized())
+            }
+            WindowControl::Close => self.close_shell_window(slot, true),
+            WindowControl::Drag => {
+                if let Err(error) = window.window.drag_window() {
+                    tracing::warn!(%error, "polymer: could not drag shell window {slot}");
+                }
+            }
+        }
+    }
+
     pub(super) fn resize_shell_window(&mut self, slot: u8) {
         let Some(window) = self.windows.iter().find(|window| window.slot == slot) else {
             return;
@@ -122,7 +148,10 @@ impl ShellCoordinator {
         self.windows
             .iter()
             .find(|window| window.slot == slot)
-            .map_or_else(|| self.compositor.borrow_mut().size(), |window| window.window.inner_size())
+            .map_or_else(
+                || self.compositor.borrow_mut().size(),
+                |window| window.window.inner_size(),
+            )
     }
 
     pub(super) fn game_window_slot(&self) -> u8 {

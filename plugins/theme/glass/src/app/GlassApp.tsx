@@ -6,11 +6,12 @@ import { NavigationController, NavigationProvider, useNavigation } from "../ui/i
 import { TextPrompt } from "../pages/game/TextPrompt";
 import { LibraryPage } from "../pages/LibraryPage";
 import { GamePage } from "../pages/game/GamePage";
-import { OverlayMount } from "../ui/controls";
+import { OverlayMount, dragArea } from "../ui/controls";
 import { ShellProvider, useShell } from "./shell";
 
 const history = createMemoryHistory();
 const TOAST_MS = 4000;
+const HEADER = 78;
 
 function Toasts() {
   const shell = useShell();
@@ -34,6 +35,7 @@ function GameWindow(props: { window: Window }) {
     target.head.appendChild(style);
   }
   target.body.className = "gl-game-window";
+  useNavigation().track(target);
   delegateEvents([...DelegatedEvents], target);
   return <Portal mount={target.body}><OverlayMount.Provider value={target.body}><GamePage /></OverlayMount.Provider></Portal>;
 }
@@ -42,7 +44,8 @@ function Frame(props: ParentProps) {
   const shell = useShell();
   const location = useLocation();
   const loading = () => shell.state.phase.kind === "launching" ? shell.state.phase.name : undefined;
-  return <div class="gl-window" data-playing={location.pathname === "/game" || undefined}>
+  const drag = dragArea(() => window, HEADER);
+  return <div class="gl-window" onMouseDown={drag.onMouseDown} onDblClick={drag.onDblClick} data-playing={location.pathname === "/game" || undefined}>
     {props.children}
     <Show when={shell.gameWindow()} keyed>{opened => <GameWindow window={opened} />}</Show>
     <div class="gl-fade" data-on={shell.state.cover || undefined}>

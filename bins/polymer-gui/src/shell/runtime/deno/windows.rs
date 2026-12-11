@@ -21,13 +21,15 @@ pub(crate) struct WindowOpener {
 }
 
 /// Opens a window of `width` by `height` CSS pixels, returning its document's
-/// script id, or 0 when no window slot is free.
+/// script id, or 0 when no window slot is free. Without a `titlebar` the
+/// document extends into the title bar.
 #[op2(fast)]
 pub(super) fn op_window_open(
     state: &OpState,
     #[string] title: &str,
     width: u32,
     height: u32,
+    titlebar: bool,
 ) -> f64 {
     let documents = state.borrow::<ShellDocuments>();
     let opener = state.borrow::<WindowOpener>();
@@ -55,6 +57,7 @@ pub(super) fn op_window_open(
         title: title.to_owned(),
         width: source.width,
         height: source.height,
+        titlebar,
     });
     let shell = document.0.borrow();
     shell.base().root_node().id.to_script(&shell)
@@ -70,6 +73,20 @@ pub(super) fn op_window_close(state: &OpState, slot: u32) {
             .borrow::<WindowOpener>()
             .outbox
             .send(ShellEvent::CloseWindow(slot));
+    }
+}
+
+#[op2]
+pub(super) fn op_window_command(
+    state: &OpState,
+    slot: u32,
+    #[serde] control: polymer_deno::polymer::overlay::WindowControl,
+) {
+    if let Ok(slot) = u8::try_from(slot) {
+        state
+            .borrow::<WindowOpener>()
+            .outbox
+            .send(ShellEvent::ControlWindow(slot, control));
     }
 }
 

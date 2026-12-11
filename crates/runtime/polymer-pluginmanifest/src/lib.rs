@@ -23,4 +23,4 @@ pub use platform::PlatformBlock;
 pub use scraper::{ScrapeRequirement, ScraperBlock};
 pub use service::{ServiceBlock, ServiceEventName};
 pub use source::{PackageArchive, PackageEntry, PackageSource};
-pub use theme::{ThemeBlock, ThemeDebug};
+pub use theme::{DebugBar, ThemeBlock, ThemeDebug};

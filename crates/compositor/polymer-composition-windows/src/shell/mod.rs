@@ -16,7 +16,8 @@ use polymer_composition::{
     ShellCompositionGroup, SurfaceLayer,
 };
 use polymer_protocol::AdapterLuid;
-use raster::{ShellRasterResult, ShellRasterWorker};
+use polymer_renderer::renderer::GlassLens;
+use raster::{ShellLens, ShellRasterResult, ShellRasterWorker};
 use std::{
     collections::{HashMap, HashSet, hash_map::Entry},
     error::Error,
@@ -134,6 +135,7 @@ struct RasterDomain {
     surfaces: HashMap<RasterChunkId, ChunkSurface>,
     chunks: Vec<RasterChunkLayout>,
     groups: Vec<ShellCompositionGroup>,
+    lenses: Vec<ShellLens>,
     /// A finished raster result waiting for the reconcile that commits it.
     pending: Option<ShellRasterResult>,
 }
@@ -152,6 +154,7 @@ impl RasterDomain {
             surfaces: HashMap::new(),
             chunks: Vec::new(),
             groups: Vec::new(),
+            lenses: Vec::new(),
             pending: None,
         })
     }
@@ -345,7 +348,9 @@ impl ShellCompositor {
         self.pixels_dirty |= pixels_changed;
         self.content_dirty |= created
             || self.raster.chunks != result.raster_chunks
-            || self.raster.groups != result.composition_groups;
+            || self.raster.groups != result.composition_groups
+            || self.raster.lenses != result.lenses;
+        self.raster.lenses = result.lenses;
         self.raster.chunks = result.raster_chunks;
         self.raster.groups = result.composition_groups;
         Ok(())
@@ -479,10 +484,47 @@ impl ShellCompositor {
             return Ok(pixels_dirty);
         };
         self.reconcile_content(&content)?;
+        self.place_lenses(surfaces, device);
 
         self.content_dirty = false;
         self.game_revision = game_revision;
         Ok(true)
+    }
+
+    fn place_lenses(&self, surfaces: &[SurfaceLayer], device: &RenderDevice) {
+        let opacity = |mut group: Option<u64>| {
+            let mut opacity = 1.0;
+            while let Some(found) =
+                group.and_then(|id| self.raster.groups.iter().find(|item| item.id == id))
+            {
+                opacity *= found.opacity;
+                group = found.parent;
+            }
+            opacity
+        };
+        for surface in surfaces {
+            let [left, top, right, bottom] = surface.placement.destination;
+            let window = surface.parent.map_or(0, polymer_composition::window_of);
+            let lenses = self
+                .raster
+                .lenses
+                .iter()
+                .filter(|shell| shell.window == window)
+                .filter(|shell| {
+                    let [l, t, r, b] = shell.lens.rectangle;
+                    l < right && r > left && t < bottom && b > top
+                })
+                .map(|shell| {
+                    let [l, t, r, b] = shell.lens.rectangle;
+                    GlassLens {
+                        rectangle: [l - left, t - top, r - left, b - top],
+                        opacity: opacity(shell.group),
+                        ..shell.lens
+                    }
+                })
+                .collect();
+            device.set_group_lenses(surface.connection, lenses);
+        }
     }
 
     fn reconcile_content(&mut self, content: &CompositionContents) -> windows::core::Result<()> {

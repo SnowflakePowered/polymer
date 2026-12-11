@@ -253,10 +253,12 @@ pub(crate) enum ShellEvent {
         title: String,
         width: u32,
         height: u32,
+        titlebar: bool,
     },
     /// Script closed a window it opened.
     CloseWindow(u8),
     FocusWindow(u8),
+    ControlWindow(u8, polymer_deno::polymer::overlay::WindowControl),
 }
 
 pub(crate) type SurfaceCapture = Result<Option<polymer_runtime::RgbaScreenshot>, String>;

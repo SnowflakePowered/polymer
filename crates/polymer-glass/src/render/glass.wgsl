@@ -40,8 +40,8 @@ fn behind(point: vec2f) -> vec4f {
     return textureSampleLevel(backdrop, filtering, (point + glass.margin) / extent, 0.0);
 }
 
-fn frosted(point: vec2f) -> vec4f {
-    if glass.frost <= 0.5 {
+fn frosted(point: vec2f, radius: f32) -> vec4f {
+    if radius <= 0.5 {
         return behind(point);
     }
     let spin = fract(52.9829189 * fract(dot(point, vec2f(0.06711056, 0.00583715)))) * 6.2831853;
@@ -51,7 +51,7 @@ fn frosted(point: vec2f) -> vec4f {
         let reach = sqrt((f32(tap) + 0.5) / f32(TAPS));
         let angle = f32(tap) * GOLDEN_ANGLE + spin;
         let weight = exp(-4.0 * reach * reach);
-        total += weight * behind(point + glass.frost * reach * vec2f(cos(angle), sin(angle)));
+        total += weight * behind(point + radius * reach * vec2f(cos(angle), sin(angle)));
         weights += weight;
     }
     return total / weights;
@@ -78,12 +78,13 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let normal = gradient / max(length(gradient), 1e-6);
     let band = max(glass.lens, 1.0);
     let depth = clamp(-edge / band, 0.0, 1.0);
-    let shift = glass.bend * band * (1.0 - sqrt((2.0 - depth) * depth));
+    let shift = glass.bend * band * (1.0 - depth) * (1.0 - depth);
     let split = glass.dispersion * 0.35;
-    var color = frosted(point - normal * shift);
+    let radius = glass.frost * mix(0.3, 1.0, depth);
+    var color = frosted(point - normal * shift, radius);
     if split > 0.0 && shift > 0.25 {
-        color.r = frosted(point - normal * shift * (1.0 + split)).r;
-        color.b = frosted(point - normal * shift * (1.0 - split)).b;
+        color.r = frosted(point - normal * shift * (1.0 + split), radius).r;
+        color.b = frosted(point - normal * shift * (1.0 - split), radius).b;
     }
     let straight = select(color.rgb / color.a, vec3f(0.0), color.a <= 0.0);
     let body = mix(vibrant(straight) * color.a, vec3f(glass.tone), glass.tint);
