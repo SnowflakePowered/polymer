@@ -85,6 +85,8 @@ pub enum WindowControl {
     Minimize,
     ToggleMaximize,
     Close,
+    /// Moves the window with the pressed mouse button, for title bars the theme draws.
+    Drag,
 }
 
 #[op2]

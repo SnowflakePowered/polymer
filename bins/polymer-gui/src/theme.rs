@@ -44,6 +44,14 @@ impl SelectedTheme {
         self.plugin.corner_radius()
     }
 
+    pub(crate) fn caption_buttons(&self) -> bool {
+        self.plugin.caption_buttons()
+    }
+
+    pub(crate) fn debugbar_bottom(&self) -> bool {
+        self.plugin.debugbar() == polymer_pluginmanifest::DebugBar::Bottom
+    }
+
     pub(crate) fn id(&self) -> &str {
         self.plugin.id()
     }

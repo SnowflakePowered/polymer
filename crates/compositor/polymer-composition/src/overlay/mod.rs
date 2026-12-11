@@ -181,6 +181,11 @@ impl OverlayState {
     pub fn record_clock(&mut self) {
         self.presentation.record_clock();
     }
+    pub fn set_debug_bar_bottom(&mut self, bottom: bool) {
+        self.diagnostics.bottom = bottom;
+        self.request_immediate_repaint();
+    }
+
     pub fn set_note(&mut self, note: &str) {
         let notes = &mut self.diagnostics.notes;
         if note.is_empty() {

@@ -125,6 +125,12 @@ impl WindowManager {
         self.window.set_maximized(!self.window.is_maximized());
     }
 
+    pub fn drag_window(&self) {
+        if let Err(error) = self.window.drag_window() {
+            tracing::warn!(%error, "polymer: could not drag the shell window");
+        }
+    }
+
     pub fn set_ime_enabled(&self, enabled: bool) {
         self.window.set_ime_allowed(enabled);
     }

@@ -3,6 +3,7 @@ use polymer_composition::{
     ShaderContent, ShaderControl, SurfaceFrameEvent, SurfaceGroupLayout, SurfaceShader,
 };
 use polymer_platform_windows::performance_counter;
+use polymer_renderer::renderer::GlassLens;
 use polymer_renderer::{CompositingPlan, Renderer, SurfacePlacement};
 use polymer_renderer_d3d12::{D3d12Compositor, ShaderStage};
 use std::{
@@ -26,6 +27,7 @@ pub(super) struct GroupSession {
     surfaces: HashMap<u64, u64>,
     layout: SurfaceGroupLayout,
     plan: CompositingPlan,
+    lenses: Vec<GlassLens>,
     stale: bool,
     shader: ShaderState,
 }
@@ -54,6 +56,7 @@ impl GroupSession {
             surfaces,
             layout: SurfaceGroupLayout::default(),
             plan: CompositingPlan::new([0.0; 4], Vec::new()),
+            lenses: Vec::new(),
             stale: false,
             shader: ShaderState::default(),
         }
@@ -149,6 +152,12 @@ impl GroupSession {
                 self.surfaces.remove(&connection);
                 Renderer::disconnect_stream(&mut self.compositor, connection)?;
                 self.replan();
+            }
+            GroupMessage::Lenses(lenses) => {
+                if lenses != self.lenses {
+                    self.lenses = lenses;
+                    self.replan();
+                }
             }
             GroupMessage::Arrange(layout) => {
                 if layout.extent != self.layout.extent && !layout.extent.is_empty() {
@@ -279,7 +288,7 @@ impl GroupSession {
                 Some(placement)
             })
             .collect();
-        self.plan = CompositingPlan::new([0.0; 4], placements);
+        self.plan = CompositingPlan::new([0.0; 4], placements).with_lenses(self.lenses.clone());
         self.stale = true;
     }
 

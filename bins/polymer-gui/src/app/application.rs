@@ -141,6 +141,12 @@ impl ShellApplication {
             .is_none_or(|options| options.theme.titlebar())
     }
 
+    pub(crate) fn caption_buttons(&self) -> bool {
+        self.options
+            .as_ref()
+            .is_none_or(|options| options.theme.caption_buttons())
+    }
+
     pub(crate) fn accept_native_window(&mut self, window: Window) {
         self.pending_window = Some(window);
     }
@@ -309,6 +315,7 @@ impl ShellApplication {
                 state.compositor.borrow().toggle_maximized()
             }
             UserEvent::Window(WindowCommand::Close) => {}
+            UserEvent::Window(WindowCommand::Drag) => state.compositor.borrow().drag_window(),
             UserEvent::Window(WindowCommand::SetImeEnabled(enabled)) => {
                 state.compositor.borrow_mut().set_ime_enabled(enabled);
             }

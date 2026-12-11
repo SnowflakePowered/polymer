@@ -52,6 +52,7 @@ impl Handler<ControlWindow> for GuiActor {
             WindowControl::Minimize => WindowCommand::Minimize,
             WindowControl::ToggleMaximize => WindowCommand::ToggleMaximize,
             WindowControl::Close => WindowCommand::Close,
+            WindowControl::Drag => WindowCommand::Drag,
         };
         self.state.with(|state| {
             state

@@ -6,6 +6,7 @@ import { GameLauncher } from "@polymer-fe/frontend/launch";
 import { NotificationCenter, type Notification } from "@polymer-fe/frontend/notifications";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
 import { PauseRegistry } from "@polymer-fe/frontend/pause";
+import { PlatformShaders, type PlatformShader } from "@polymer-fe/frontend/shaders";
 import type { LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
 
 const RECENT_KEY = "polymer.glass.recent";
@@ -13,14 +14,14 @@ const VIEW_KEY = "polymer.glass.view";
 const RECENT_LIMIT = 60;
 export const FADE_MS = 280;
 export const DUAL_SCREEN_PLATFORMS = ["NINTENDO_3DS", "NINTENDO_N3DS"];
-const GAME_WINDOW = "width=960,height=720";
+const GAME_WINDOW = "width=960,height=720,titlebar=no";
 
 export type Section = "all" | "favorites" | "recent" | `platform:${string}`;
 export type Phase =
   | { kind: "idle" }
   | { kind: "preparing"; name: string; path: string }
   | { kind: "launching"; name: string };
-export type Menu = "hud" | "states" | "exit" | null;
+export type Menu = "hud" | "states" | "shader" | "exit" | null;
 export type ShellState = {
   phase: Phase;
   games: LibraryEntry[];
@@ -36,6 +37,7 @@ export type ShellState = {
   settings: boolean;
   launchableId: string | null;
   draft: PackageConfiguration | null;
+  title: string | null;
   request: LaunchRequest | null;
   launch: LaunchInstance | null;
   closing: string | null;
@@ -44,6 +46,7 @@ export type ShellState = {
   audio: { available: boolean; volume: number; muted: boolean };
   notifications: Record<string, Notification>;
   menu: Menu;
+  shader: PlatformShader;
 };
 
 const startup = new StartupRequests(window.Polymer.scraping);
@@ -57,6 +60,7 @@ export class Shell {
   private readonly set: (...args: any[]) => void;
   readonly games = new GameLauncher(window.Polymer);
   readonly pauses = new PauseRegistry();
+  readonly shaders = new PlatformShaders();
   readonly library: LibraryState;
   readonly notifications: NotificationCenter;
   private preparation: AbortController | null = null;
@@ -67,8 +71,8 @@ export class Shell {
   constructor(readonly navigate: (path: string, replace?: boolean) => void) {
     const [state, set] = createStore<ShellState>({
       phase: { kind: "idle" }, games: [], total: 0, activities: [], platforms: [], section: "all", search: "", mode: "grid", scale: 1, recent: [],
-      details: null, settings: false, launchableId: null, draft: null, request: null, launch: window.Polymer.emulator.activeLaunch, closing: null, cover: false, paused: false,
-      audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null,
+      details: null, settings: false, launchableId: null, draft: null, title: null, request: null, launch: window.Polymer.emulator.activeLaunch, closing: null, cover: false, paused: false,
+      audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null, shader: { preset: null, enabled: true },
     });
     this.state = state;
     this.set = set as (...args: any[]) => void;
@@ -137,6 +141,7 @@ export class Shell {
       state.details = then === "details" ? game.path : null;
       state.launchableId = null;
       state.draft = null;
+      state.title = game.name;
     }));
     try {
       const resolved = await this.games.resolve(game.path, game.emulator || undefined, preparation.signal);
@@ -152,13 +157,14 @@ export class Shell {
   async launch() {
     const { launchableId, draft } = this.state;
     if (!launchableId || !draft) return;
-    this.set(produce((state: ShellState) => { state.phase = { kind: "launching", name: draft.name }; state.cover = true; }));
+    const title = this.state.title ?? draft.name;
+    this.set(produce((state: ShellState) => { state.phase = { kind: "launching", name: title }; state.cover = true; }));
     try {
       const request = this.games.launch(launchableId, structuredClone(unwrap(draft)));
       request.catch(() => {});
       await new Promise(resolve => setTimeout(resolve, FADE_MS));
       this.set("details", null);
-      this.showGame(draft.name);
+      this.showGame(title);
       this.set("request", await request);
     } catch (error) {
       this.fail(error);
@@ -207,6 +213,7 @@ export class Shell {
   }
 
   finished(error?: string) {
+    this.shaders.stop();
     if (error) this.fail(new Error(error));
     this.set(produce((state: ShellState) => this.reset(state)));
     this.hideGame();
@@ -216,6 +223,7 @@ export class Shell {
     const launch = this.state.launch;
     if (!launch) return;
     const path = this.state.draft?.path ?? null;
+    this.shaders.stop();
     this.set(produce((state: ShellState) => { state.closing = path; this.reset(state); }));
     this.hideGame();
     const closed = () => { if (this.state.closing === path) this.set("closing", null); };

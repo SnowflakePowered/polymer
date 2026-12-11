@@ -87,6 +87,9 @@ impl D3d12Compositor {
         if plan.placements().next().is_some() {
             self.draw_shaded(frame_index, plan, carried)?;
         }
+        if plan.lenses().next().is_some() {
+            self.draw_lenses(frame_index, plan)?;
+        }
         record(&mut D3d12RenderPass {
             device: self.consumer.device(),
             command_list: &self.command_list,

@@ -14,6 +14,7 @@ pub enum WindowCommand {
     Minimize,
     ToggleMaximize,
     Close,
+    Drag,
     SetImeEnabled(bool),
     SetImeCursorArea {
         x: f32,

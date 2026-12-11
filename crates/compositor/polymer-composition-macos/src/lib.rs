@@ -141,6 +141,11 @@ impl Compositor for MacosCompositor {
     fn toggle_maximized(&self) {
         self.window.set_maximized(!self.window.is_maximized());
     }
+    fn drag_window(&self) {
+        if let Err(error) = self.window.drag_window() {
+            tracing::warn!(%error, "polymer: could not drag the shell window");
+        }
+    }
     fn dialog_parent(&self) -> Option<polymer_composition::DialogParent> {
         polymer_composition::DialogParent::of(&self.window)
     }

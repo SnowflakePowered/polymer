@@ -91,6 +91,7 @@ pub struct DebugOverlayModel {
     pub render_targets: Vec<RenderTargetExtent>,
     pub statistics: StatisticsSnapshot,
     pub input: InputDiagnostics,
+    pub bottom: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -125,7 +126,12 @@ pub struct InputDiagnostics {
 }
 
 pub fn draw_debug_overlay(context: &egui::Context, model: &DebugOverlayModel) {
-    egui::TopBottomPanel::top("polymer-debug-statistics")
+    let panel = if model.bottom {
+        egui::TopBottomPanel::bottom("polymer-debug-statistics")
+    } else {
+        egui::TopBottomPanel::top("polymer-debug-statistics")
+    };
+    panel
         .exact_height(32.0)
         .frame(egui::Frame::side_top_panel(&context.style()).fill(egui::Color32::TRANSPARENT))
         .show(context, |ui| {

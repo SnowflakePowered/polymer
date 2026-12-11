@@ -154,6 +154,9 @@ impl ShellCoordinator {
             .map_err(std::io::Error::other)?;
 
         compositor.borrow_mut().set_frame(theme.corner_radius());
+        compositor
+            .borrow_mut()
+            .set_debug_bar_bottom(theme.debugbar_bottom());
         let state = Self {
             shell,
             compositor,
@@ -262,20 +265,30 @@ impl ShellCoordinator {
         #[cfg(windows)]
         use raw_window_handle::{HasWindowHandle, RawWindowHandle};
         #[cfg(windows)]
-        if theme.titlebar() != self.theme.titlebar()
+        if (theme.titlebar(), theme.caption_buttons())
+            != (self.theme.titlebar(), self.theme.caption_buttons())
             && let Some(parent) = self.compositor.borrow().dialog_parent()
             && let Ok(RawWindowHandle::Win32(handle)) =
                 parent.window_handle().map(|handle| handle.as_raw())
         {
+            use polymer_platform_windows::ExtendedTitleBar;
             let window = polymer_platform_windows::NativeWindow(handle.hwnd.get());
-            let changed = if theme.titlebar() {
-                polymer_platform_windows::ExtendedTitleBar::remove(window)
-            } else {
-                polymer_platform_windows::ExtendedTitleBar::install(window)
+            let removed = match self.theme.titlebar() {
+                true => Ok(()),
+                false => ExtendedTitleBar::remove(window),
             };
+            let changed = removed.and_then(|()| match theme.titlebar() {
+                true => Ok(()),
+                false => ExtendedTitleBar::install(window, theme.caption_buttons()),
+            });
             if let Err(error) = changed {
                 tracing::warn!(%error, "polymer: could not change the shell title bar");
             }
+        }
+        if theme.debugbar_bottom() != self.theme.debugbar_bottom() {
+            self.compositor
+                .borrow_mut()
+                .set_debug_bar_bottom(theme.debugbar_bottom());
         }
         if theme.corner_radius() != self.theme.corner_radius() {
             self.compositor

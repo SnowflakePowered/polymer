@@ -77,6 +77,22 @@ impl SurfacePlacement {
 pub struct CompositingPlan {
     clear_color: [f32; 4],
     placements: Vec<SurfacePlacement>,
+    lenses: Vec<GlassLens>,
+}
+
+/// Liquid glass over the composed output: the pixels beneath `rectangle` are
+/// bent along its rounded edge and frosted, in target pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GlassLens {
+    pub rectangle: [f32; 4],
+    pub corner_radius: f32,
+    pub band: f32,
+    pub bend: f32,
+    pub frost: f32,
+    pub dispersion: f32,
+    pub saturation: f32,
+    pub brightness: f32,
+    pub opacity: f32,
 }
 
 impl CompositingPlan {
@@ -85,7 +101,17 @@ impl CompositingPlan {
         Self {
             clear_color,
             placements,
+            lenses: Vec::new(),
         }
+    }
+
+    pub fn with_lenses(mut self, lenses: Vec<GlassLens>) -> Self {
+        self.lenses = lenses;
+        self
+    }
+
+    pub fn lenses(&self) -> impl Iterator<Item = &GlassLens> {
+        self.lenses.iter()
     }
 
     pub const fn clear_color(&self) -> [f32; 4] {

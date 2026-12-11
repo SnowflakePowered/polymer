@@ -15,6 +15,8 @@ pub(crate) enum UserEvent {
         title: String,
         width: u32,
         height: u32,
+        titlebar: bool,
+        buttons: bool,
     },
     Login(crate::login::LoginCommand),
     Grant(crate::login::GrantRequest),

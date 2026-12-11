@@ -69,6 +69,9 @@ impl polymer_composition::Compositor for WindowsCompositor {
     fn toggle_maximized(&self) {
         self.window.toggle_maximized()
     }
+    fn drag_window(&self) {
+        self.window.drag_window()
+    }
     fn dialog_parent(&self) -> Option<polymer_composition::DialogParent> {
         self.window.dialog_parent()
     }

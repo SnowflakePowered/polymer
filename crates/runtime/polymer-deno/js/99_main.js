@@ -112,6 +112,7 @@ Object.defineProperties(globalThis, {
   minimize: { value: windowControl("minimize"), configurable: true, writable: true },
   toggleMaximize: { value: windowControl("toggle-maximize"), configurable: true, writable: true },
   close: { value: windowControl("close"), configurable: true, writable: true },
+  startDragging: { value: windowControl("drag"), configurable: true, writable: true },
 });
 
 Object.defineProperty(globalThis, "__polymerApi", {

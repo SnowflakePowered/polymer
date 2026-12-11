@@ -14,4 +14,6 @@ pub trait ThemePluginInstance: PluginInstance {
     fn assets(&self) -> Option<&Path>;
     fn titlebar(&self) -> bool;
     fn corner_radius(&self) -> Option<f32>;
+    fn caption_buttons(&self) -> bool;
+    fn debugbar(&self) -> polymer_pluginmanifest::DebugBar;
 }

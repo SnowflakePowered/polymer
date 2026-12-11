@@ -1,9 +1,9 @@
 import { For, Show, createMemo, createResource, type JSX } from "solid-js";
 import type { LibraryEntry } from "@polymer-fe/frontend/library-state";
 import { platformName, useShell, type Section } from "../app/shell";
-import { ACCENT, Button, Glass, Icon, Page, Picker, Row, Sheet } from "../ui/controls";
+import { ACCENT, Button, Icon, Page, Picker, Row, TrafficLights } from "../ui/controls";
 import { Systems } from "../ui/systems";
-import { SettingsSheet } from "./SettingsSheet";
+import { SettingsPage } from "./SettingsPage";
 
 const CELL = 150;
 
@@ -27,13 +27,7 @@ function Source(props: { section: Section; label: string; children: JSX.Element 
 
 function Sidebar() {
   const shell = useShell();
-  return <nav class="gl-sidebar gl-surface" aria-label="Sources">
-    <Glass />
-    <div class="gl-traffic">
-      <button type="button" class="gl-light" data-light="close" aria-label="Close" onClick={() => window.close()} />
-      <button type="button" class="gl-light" data-light="minimize" aria-label="Minimize" onClick={() => void window.minimize()} />
-      <button type="button" class="gl-light" data-light="zoom" aria-label="Zoom" onClick={() => void window.toggleMaximize()} />
-    </div>
+  return <nav class="gl-sidebar" data-away={!!shell.state.details || shell.state.settings || undefined} aria-label="Sources">
     <div class="gl-sidebar-scroll">
       <h3 class="gl-source-header">Library</h3>
       <Source section="all" label="All Games"><img class="gl-source-icon" src={Systems.collection.smart} alt="" /></Source>
@@ -45,37 +39,35 @@ function Sidebar() {
           <Source section={`platform:${platform}`} label={platformName(platform)}><SystemIcon platform={platform} class="gl-source-icon" /></Source>}</For>
       </Show>
     </div>
+    <TrafficLights window={window} />
   </nav>;
 }
 
 function Toolbar(props: { count: number }) {
   const shell = useShell();
   const tint = (on: boolean) => on ? ACCENT : undefined;
+  const subpage = () => !!shell.state.details || shell.state.settings;
+  const back = () => shell.state.details ? shell.closeDetails() : shell.update("settings", false);
   return <header class="gl-toolbar">
-    <div class="gl-heading">
+    <Show when={subpage()} fallback={<div class="gl-heading">
       <h1>{sectionTitle(shell.state.section)}</h1>
       <small>{props.count === 1 ? "1 game" : `${props.count} games`}</small>
-    </div>
+    </div>}>
+      <Button class="gl-round" icon="left" title="Back" onClick={back} />
+      <Show when={shell.state.settings && !shell.state.details}><div class="gl-heading"><h1>Settings</h1></div></Show>
+    </Show>
     <div class="gl-spacer" />
-    <div class="gl-capsule gl-surface">
-      <Glass />
-      <Button tone="bare" icon="grid" title="Grid" iconColor={tint(shell.state.mode === "grid")} pressed={shell.state.mode === "grid"} onClick={() => shell.view("grid", shell.state.scale)} />
-      <Button tone="bare" icon="list" title="List" iconColor={tint(shell.state.mode === "list")} pressed={shell.state.mode === "list"} onClick={() => shell.view("list", shell.state.scale)} />
-    </div>
-    <div class="gl-capsule gl-surface">
-      <Glass />
-      <Button tone="bare" icon="minus" title="Smaller" onClick={() => shell.view(shell.state.mode, shell.state.scale - 0.2)} />
-      <Button tone="bare" icon="plus" title="Larger" onClick={() => shell.view(shell.state.mode, shell.state.scale + 0.2)} />
-    </div>
-    <label class="gl-capsule gl-search gl-surface">
-      <Glass />
+    <Show when={!subpage()}>
+      <Button class="gl-round" icon={shell.state.mode === "grid" ? "list" : "grid"} title={shell.state.mode === "grid" ? "List" : "Grid"}
+        onClick={() => shell.view(shell.state.mode === "grid" ? "list" : "grid", shell.state.scale)} />
+      <Button class="gl-round" icon="minus" title="Smaller" onClick={() => shell.view(shell.state.mode, shell.state.scale - 0.2)} />
+      <Button class="gl-round" icon="plus" title="Larger" onClick={() => shell.view(shell.state.mode, shell.state.scale + 0.2)} />
+    </Show>
+    <label class="gl-search">
       <Icon name="search" color="rgba(245, 245, 247, 0.6)" />
       <input type="text" placeholder="Search" aria-label="Search" value={shell.state.search} onInput={event => shell.search(event.currentTarget.value)} />
     </label>
-    <div class="gl-capsule gl-surface">
-      <Glass />
-      <Button tone="bare" icon="settings" title="Settings" onClick={() => shell.update("settings", true)} />
-    </div>
+    <Show when={!subpage()}><Button class="gl-round" icon="settings" title="Settings" iconColor={tint(false)} onClick={() => shell.update("settings", true)} /></Show>
   </header>;
 }
 
@@ -157,25 +149,28 @@ function Details() {
   };
   const emulators = () => (shell.state.draft?.candidates ?? []).map(candidate => ({ value: candidate.id, label: candidate.id }));
   const played = () => { const at = shell.state.details && shell.lastPlayed(shell.state.details); return at ? new Date(at).toLocaleString() : "Never"; };
-  return <Sheet open={!!shell.state.details} title={game()?.name ?? shell.state.draft?.name ?? "Game"} class="gl-details" onClose={() => shell.closeDetails()}
-    onAction={action => { if (action.type !== "confirm") return false; void shell.launch(); return true; }}
-    buttons={<>
-      <Button icon={record()?.favorite ? "starred" : "star"} iconColor={record()?.favorite ? "#ffcc00" : undefined} label={record()?.favorite ? "Favorited" : "Favorite"} onClick={toggle} />
-      <div class="gl-spacer" />
-      <Button action="back" label="Close" onClick={() => shell.closeDetails()} />
-      <Button tone="prominent" icon="play" iconColor="#ffffff" label="Play" data-autofocus onClick={() => void shell.launch()} />
-    </>}>
-    <div class="gl-details-body">
-      <Show when={game()}>{entry => <div class="gl-details-art"><Cover game={entry()} size={220} /></div>}</Show>
-      <div class="gl-details-info">
-        <Row icon="gamepad" label={platformName(game()?.platform ?? shell.state.draft?.platform ?? "")} caption="System" />
-        <Row icon="clock" label={played()} caption="Last played" />
-        <Show when={shell.state.draft} fallback={<Row icon="refresh" label="Preparing…" caption="Emulator" />}>{draft =>
-          <Picker label="Emulator" value={draft().selectedEmulator} options={emulators()} onChange={value => shell.selectEmulator(value)} />}</Show>
-        <Row icon="folder" label={decodeURI(shell.state.details ?? "")} caption="File" />
+  const name = () => game()?.name ?? shell.state.draft?.name ?? "Game";
+  const platform = () => game()?.platform ?? shell.state.draft?.platform ?? "";
+  return <section class="gl-subpage gl-details">
+    <div class="gl-details-hero">
+      <div class="gl-details-art"><Show when={game()}>{entry => <Cover game={entry()} size={260} />}</Show></div>
+      <div class="gl-details-heading">
+        <h1>{name()}</h1>
+        <p class="gl-details-system">{platformName(platform())}</p>
+        <div class="gl-spacer" />
+        <div class="gl-details-actions">
+          <button type="button" class="gl-play" data-autofocus onClick={() => void shell.launch()}><Icon name="play" color="#000000" /><span>Play</span></button>
+          <Button class="gl-round" icon={record()?.favorite ? "starred" : "star"} iconColor={record()?.favorite ? "#ffcc00" : undefined} title={record()?.favorite ? "Favorited" : "Favorite"} onClick={toggle} />
+        </div>
       </div>
     </div>
-  </Sheet>;
+    <div class="gl-details-info">
+      <Show when={shell.state.draft} fallback={<Row icon="refresh" label="Preparing…" caption="Emulator" />}>{draft =>
+        <Picker label="Emulator" value={draft().selectedEmulator} options={emulators()} onChange={value => shell.selectEmulator(value)} />}</Show>
+      <Row icon="folder" label={decodeURI(shell.state.details ?? "")} caption="File" />
+    </div>
+    <p class="gl-details-summary">Last played {played()}</p>
+  </section>;
 }
 
 export function LibraryPage() {
@@ -185,14 +180,19 @@ export function LibraryPage() {
     const path = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-path]")?.dataset.path;
     return games().find(game => game.path === path);
   };
-  return <Page class="gl-library" focusWhen={() => shell.state.section} onAction={action => {
-    if (action.type === "pause") { shell.update("settings", true); return true; }
+  return <Page class="gl-library" focusWhen={() => [shell.state.section, shell.state.details, shell.state.settings]} onAction={action => {
+    if (action.type === "back" && shell.state.details) { shell.closeDetails(); return true; }
+    if (action.type === "back" && shell.state.settings) { shell.update("settings", false); return true; }
+    if (shell.state.settings && (action.type === "previous" || action.type === "next")) { SettingsPage.step(action.type === "next" ? 1 : -1); return true; }
+    if (action.type === "pause") { shell.update("settings", !shell.state.settings); return true; }
     if (action.type !== "details" && action.type !== "option") return false;
     const game = focused();
     if (game) void shell.open(game, "details");
     return !!game;
   }}>
     <div class="gl-content">
+      <Show when={!shell.state.details} fallback={<Details />}>
+      <Show when={!shell.state.settings} fallback={<SettingsPage />}>
       <Show when={games().length} fallback={<Empty />}>
         <Show when={shell.state.mode === "grid"} fallback={
           <div class="gl-table">
@@ -202,11 +202,10 @@ export function LibraryPage() {
           <div class="gl-grid"><For each={games()}>{(game, index) => <Tile game={game} first={index() === 0} />}</For></div>
         </Show>
       </Show>
+      </Show>
+      </Show>
     </div>
-    <div class="gl-edge" />
     <Sidebar />
     <Toolbar count={games().length} />
-    <Details />
-    <SettingsSheet />
   </Page>;
 }
