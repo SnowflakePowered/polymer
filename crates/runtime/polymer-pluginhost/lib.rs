@@ -18,6 +18,7 @@ mod download;
 pub mod emulator;
 pub mod filesystem;
 mod firmware;
+mod grant;
 mod handle;
 mod host;
 mod ipc;

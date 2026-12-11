@@ -1,4 +1,5 @@
 import { cacheFileLocation } from "ext:polymer_cache/00_cache.js";
+import { grantedFile } from "ext:polymer_grant/00_grant.js";
 import {
   op_database_all,
   op_database_close,
@@ -64,7 +65,8 @@ function database(id) {
 
 Object.defineProperty(globalThis, "__polymerDatabaseConnect", {
   value: async (file, options = {}) => {
-    const location = file === undefined ? null : cacheFileLocation(file);
+    const granted = file === undefined ? undefined : grantedFile(file);
+    const location = file === undefined ? null : granted === undefined ? cacheFileLocation(file) : { path: granted };
     const readOnly = options.readOnly ?? (file !== undefined);
     if (typeof readOnly !== "boolean") throw new TypeError("readOnly must be a boolean");
     return database(await op_database_connect(location, readOnly));

@@ -409,6 +409,7 @@ export interface EmulatorApi extends EventTarget {
 }
 
 export interface PluginExport {
+  /** A picked `FileSystemHandle` among the arguments reaches the plugin as a read-only handle to the same path. */
   (...args: unknown[]): Promise<any>;
   readonly [property: string]: PluginExport;
 }
@@ -854,10 +855,11 @@ export type LibraryGameQuery = Readonly<{
 }>;
 
 /**
- * Keys every frontend shares. `user.*` values are set with `library.metadata.set`; `play.*`
- * values are recorded by the host when a launch becomes ready and when it closes.
+ * Keys every frontend shares. `user.*` values are set with `library.metadata.set`; a
+ * `user.category.<slug>` value is the category's display name. `play.*` values are recorded by
+ * the host when a launch becomes ready and when it closes.
  */
-export type LibraryUserKey = "user.favorite" | "user.hidden" | "user.rating";
+export type LibraryUserKey = "user.favorite" | "user.hidden" | "user.rating" | `user.category.${string}`;
 export type LibraryPlayKey =
   /** Launches that reached `ready`. */
   | "play.count"
@@ -914,6 +916,11 @@ export interface LibraryApi extends EventTarget {
    * packages install into `storage`, or into the first NAND for their platform, created if needed.
    */
   import(input: { path: string | FileSystemHandle; storage?: string }): Promise<Job>;
+  /**
+   * Runs a `migration` plugin over another frontend's folder: its folders become sources, its
+   * other files are imported, and the metadata it kept is applied to each file once identified.
+   */
+  migrate(pluginId: string, folder: FileSystemDirectoryHandle): Promise<Readonly<{ sources: LibrarySource[]; jobs: Job[] }>>;
   readonly updates: Readonly<{
     /**
      * Starts an in-memory `check` job for a library title, installed or not; when it

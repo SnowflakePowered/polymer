@@ -34,6 +34,23 @@ export type PluginStorage = Readonly<{
 }>;
 
 export type OnUpdateContents = () => void | Promise<void>;
+
+/**
+ * Metadata another frontend kept for a file. `user.favorite`, `user.hidden`, `user.rating` and
+ * `user.category.<slug>` (the category's display name) apply unless the user already set them,
+ * `play.count`, `play.time` (seconds) and `play.last` (milliseconds since the Unix epoch) add to
+ * what Polymer recorded, and `meta.*` keys become candidates beside scraped values.
+ */
+export type MigratedMetadata = Readonly<Record<string, string | number | boolean>>;
+/** Where another frontend's games are. Relative paths are relative to the folder the user picked. */
+export type Discovery = Readonly<{
+    /** Folders the frontend watched; each becomes a library source. */
+    folders: readonly string[],
+    /** Files the frontend kept, imported unless a folder above covers them. */
+    files: readonly Readonly<{ path: string, metadata?: MigratedMetadata }>[],
+}>;
+/** A migration plugin's export, given the other frontend's folder the user picked. */
+export type OnDiscover = (root: FileSystemDirectoryHandle) => Discovery | Promise<Discovery>;
 export type OnPluginLoad = () => void | boolean | Promise<void | boolean>;
 
 /** A host event listed in a service plugin's `[service].events`. */

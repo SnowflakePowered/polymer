@@ -1,0 +1,10 @@
+[plugin]
+id = "migration-openemu"
+version = "0.1.0"
+class = "migration"
+api = "^0.1"
+main = "openemu.ts"
+
+[plugin.meta]
+name = "OpenEmu"
+description = "Imports the games, collections, ratings and play history from an OpenEmu game library."

@@ -134,6 +134,8 @@ pub(super) fn create_worker_runtime(
             crate::firmware::extension(firmware),
             crate::keys::extension(keys),
             crate::digest::extension(),
+            polymer_deno::file_system_access::FileSystemAccess::ReadOnly(Vec::new()).extension(),
+            crate::grant::Grants::extension(),
             crate::actions::extension(),
             crate::channel::extension(),
             crate::controller::extension(),
@@ -248,6 +250,10 @@ pub(super) async fn invoke_export(
         state
             .borrow_mut::<crate::digest::DigestState>()
             .arguments(&mut arguments);
+        let access = state.borrow_mut::<polymer_deno::file_system_access::FileSystemAccess>();
+        arguments
+            .iter_mut()
+            .for_each(|argument| crate::grant::Grants::arguments(access, argument));
         job.map(|job| super::jobs::PluginJobs::register(&mut state, job))
     };
     let values = [

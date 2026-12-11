@@ -12,8 +12,8 @@ pub use uri::{
 };
 
 pub use catalog::{
-    GameCatalog, GameCatalogError, ImportOrigin, LibrarySource, MountedTitleRow, PLAY_COUNT,
-    PLAY_LAST, PLAY_TIME, PlayEvent,
+    GameCatalog, GameCatalogError, ImportOrigin, LibrarySource, MigrationEntry, MountedTitleRow,
+    PLAY_COUNT, PLAY_LAST, PLAY_TIME, PlayEvent,
 };
 pub use discs::{DiscSets, Serial};
 pub use model::{

@@ -372,7 +372,7 @@ impl GameCatalog {
             .flatten()
     }
 
-    fn validate_key(key: &str) -> Result<(), GameCatalogError> {
+    pub(super) fn validate_key(key: &str) -> Result<(), GameCatalogError> {
         if key.is_empty()
             || key.split('.').any(|segment| {
                 segment.is_empty()

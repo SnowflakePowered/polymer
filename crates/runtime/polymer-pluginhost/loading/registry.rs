@@ -1,6 +1,6 @@
 use super::{
-    EmulatorPlugin, PackageError, PlatformPlugin, ScraperPlugin, ServicePlugin, ThemePlugin,
-    descriptor::PluginDescriptor,
+    EmulatorPlugin, MigrationPlugin, PackageError, PlatformPlugin, ScraperPlugin, ServicePlugin,
+    ThemePlugin, descriptor::PluginDescriptor,
 };
 use crate::{
     emulator::EmulatorPluginInstance, platform::PlatformPluginInstance, plugin::PluginInstance,
@@ -213,6 +213,11 @@ impl PluginRegistry {
                 let concrete = Arc::new(EmulatorPlugin::new(manifest)?);
                 registered = RegisteredPlugin::new(concrete.clone());
                 registered.insert::<dyn EmulatorPluginInstance>(concrete.clone());
+                concrete
+            }
+            AnyPluginManifest::Migration(manifest) => {
+                let concrete = Arc::new(MigrationPlugin::new(manifest)?);
+                registered = RegisteredPlugin::new(concrete.clone());
                 concrete
             }
             AnyPluginManifest::Scraper(manifest) => {

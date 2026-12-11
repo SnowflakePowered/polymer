@@ -17,10 +17,7 @@ use super::dom::{
     op_dom_set_attribute, op_dom_set_inner_html, op_dom_set_text, op_dom_take_layout,
     op_dom_template_content, op_dom_text, op_dom_text_content,
 };
-use super::filesystem::{
-    op_fs_child, op_fs_entries, op_fs_modified, op_fs_pick, op_fs_read, op_fs_remove,
-    op_fs_storage, op_fs_write,
-};
+use super::filesystem::{op_fs_pick, op_fs_storage};
 use super::input::{EventResult, op_event_result};
 use super::media::{
     op_media_configure, op_media_load, op_media_pause, op_media_play, op_media_seek, op_media_state,
@@ -47,7 +44,6 @@ const BOOTSTRAP: &str = concat!(
     include_str!("window.js"),
 );
 const EVENT_DISPATCH: &str = include_str!("event_dispatch.js");
-const FILESYSTEM: &str = include_str!("filesystem.js");
 
 deno_core::extension!(
     polymer_shell_runtime,
@@ -112,18 +108,13 @@ deno_core::extension!(
         op_shell_read_asset,
         op_event_result,
         op_fs_pick,
-        op_fs_child,
-        op_fs_entries,
-        op_fs_read,
-        op_fs_modified,
-        op_fs_write,
         op_fs_storage,
-        op_fs_remove,
     ],
     esm_entry_point = "ext:polymer_shell_runtime/bootstrap.js",
     esm = ["ext:polymer_shell_runtime/bootstrap.js" = {
         source = r#"
                 import { core } from "ext:core/mod.js";
+                import { installFileSystem } from "ext:polymer_file_system_access/file_system_access.js";
                 const webEvents = core.loadExtScript("ext:deno_web/02_event.js");
                 core.setReportExceptionCallback((error) => {
                   const event = new webEvents.ErrorEvent("error", {
@@ -133,9 +124,6 @@ deno_core::extension!(
                   });
                   if (globalThis.dispatchEvent(event)) console.error("Uncaught", error);
                 });
-                for (const name of ["NotFoundError", "NotAllowedError", "TypeMismatchError", "InvalidModificationError"]) {
-                  core.registerErrorBuilder(`DOMException${name}`, (message) => new DOMException(message, name));
-                }
                 core.setUnhandledPromiseRejectionHandler((_promise, reason) => {
                   console.error("Uncaught (in promise)", reason);
                   return true;
@@ -145,6 +133,7 @@ deno_core::extension!(
                     runMicrotasks: core.runMicrotasks,
                     ops: core.ops,
                     webEvents,
+                    installFileSystem,
                   }),
                   configurable: true,
                 });
@@ -211,7 +200,11 @@ impl Runtime {
         let mut worker = polymer_deno::Runtime::new(polymer_deno::RuntimeOptions {
             main_module: document_url.clone(),
             module_loader: browser_loader.clone(),
-            extensions: vec![polymer_extension, polymer_shell_runtime::init()],
+            extensions: vec![
+                polymer_extension,
+                polymer_deno::file_system_access::FileSystemAccess::Full.extension(),
+                polymer_shell_runtime::init(),
+            ],
             user_agent: format!("Polymer/{}", env!("CARGO_PKG_VERSION")),
             local_storage,
             inspect: true,
@@ -235,9 +228,6 @@ impl Runtime {
         worker
             .js_runtime_mut()
             .execute_script("polymer:shell/event-dispatch.js", EVENT_DISPATCH)?;
-        worker
-            .js_runtime_mut()
-            .execute_script("polymer:shell/filesystem.js", FILESYSTEM)?;
         worker
             .js_runtime_mut()
             .execute_script("polymer:shell/runtime.js", BOOTSTRAP)?;

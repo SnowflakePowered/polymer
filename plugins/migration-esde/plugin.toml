@@ -1,0 +1,10 @@
+[plugin]
+id = "migration-esde"
+version = "0.1.0"
+class = "migration"
+api = "^0.1"
+main = "esde.ts"
+
+[plugin.meta]
+name = "ES-DE"
+description = "Imports the games, favorites, play history and custom collections from an ES-DE or EmulationStation library."

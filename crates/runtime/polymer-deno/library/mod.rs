@@ -98,6 +98,10 @@ service_ops! {
         #[string] key: String,
         #[serde] value: Option<polymer_library::MetadataValue>,
     ) -> [()] = metadata_set(MetadataSet { root_binary_id, key, value });
+    fn op_library_migration_stage(
+        #[string] producer: String,
+        #[serde] entries: Vec<polymer_library::MigrationEntry>,
+    ) -> [()] = migration_stage(MigrationStage { producer, entries });
     #[string]
     fn op_library_metadata_text(#[string] id: String) -> [String] =
         metadata_text(MetadataText { id });

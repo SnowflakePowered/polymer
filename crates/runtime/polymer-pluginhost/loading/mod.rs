@@ -11,5 +11,5 @@ pub use package::{PackageError, PluginCache, PluginConfig, PluginConfigError, Pl
 pub use registry::{PluginRegistry, PluginRegistryError};
 
 pub(crate) use package::{
-    EmulatorPlugin, PlatformPlugin, ScraperPlugin, ServicePlugin, ThemePlugin,
+    EmulatorPlugin, MigrationPlugin, PlatformPlugin, ScraperPlugin, ServicePlugin, ThemePlugin,
 };

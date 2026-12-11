@@ -3,8 +3,8 @@ use std::{collections::BTreeSet, path::PathBuf};
 use thiserror::Error;
 
 use crate::{
-    CredentialDeclaration, CredentialUses, EmulatorBlock, PackageSource, PlatformBlock,
-    PluginConfig, ScraperBlock, ServiceBlock, ThemeBlock,
+    CredentialDeclaration, CredentialUses, EmulatorBlock, MigrationBlock, PackageSource,
+    PlatformBlock, PluginConfig, ScraperBlock, ServiceBlock, ThemeBlock,
 };
 
 /// Keys owned by the generic `[plugin]` block.
@@ -279,6 +279,7 @@ impl<B> PluginManifest<B> {
 /// A manifest of whichever class its `plugin.toml` declares.
 pub enum AnyPluginManifest {
     Emulator(PluginManifest<EmulatorBlock>),
+    Migration(PluginManifest<MigrationBlock>),
     Platform(PluginManifest<PlatformBlock>),
     Scraper(PluginManifest<ScraperBlock>),
     Service(PluginManifest<ServiceBlock>),
@@ -309,6 +310,7 @@ impl AnyPluginManifest {
         };
         Ok(match header.plugin.class.as_str() {
             EmulatorBlock::CLASS => Self::Emulator(PluginManifest::from_table(source, table)?),
+            MigrationBlock::CLASS => Self::Migration(PluginManifest::from_table(source, table)?),
             PlatformBlock::CLASS => Self::Platform(PluginManifest::from_table(source, table)?),
             ScraperBlock::CLASS => Self::Scraper(PluginManifest::from_table(source, table)?),
             ServiceBlock::CLASS => Self::Service(PluginManifest::from_table(source, table)?),
@@ -320,6 +322,7 @@ impl AnyPluginManifest {
     fn common(&self) -> &PluginBlock {
         match self {
             Self::Emulator(manifest) => &manifest.plugin,
+            Self::Migration(manifest) => &manifest.plugin,
             Self::Platform(manifest) => &manifest.plugin,
             Self::Scraper(manifest) => &manifest.plugin,
             Self::Service(manifest) => &manifest.plugin,

@@ -1,7 +1,8 @@
 import { createPackage } from "ext:polymer_digest/00_digest.js";
+import { bindGrants } from "ext:polymer_grant/00_grant.js";
 import { hosted } from "ext:polymer_plugin_runtime/01_jobs.js";
 function bindArguments(args) {
-  return args.map(argument => {
+  return bindGrants(args).map(argument => {
     if (argument?.__digestToken !== undefined) return createPackage(argument);
     if (argument?.package === undefined && argument?.launchSet === undefined) return argument;
     return {

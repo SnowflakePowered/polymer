@@ -1,0 +1,13 @@
+[plugin]
+id = "migration-launchbox"
+version = "0.1.0"
+class = "migration"
+api = "^0.1"
+main = "launchbox.ts"
+
+[plugin.meta]
+name = "LaunchBox"
+description = "Imports games, favorites, ratings, play history and playlists from a LaunchBox installation."
+
+[plugin.permissions.net]
+allowed-hosts = ["jsr.io"]

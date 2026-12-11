@@ -201,6 +201,7 @@ impl LibraryService {
             metadata_delete: self.actor.clone().recipient(),
             metadata_replace: self.actor.clone().recipient(),
             metadata_set: self.actor.clone().recipient(),
+            migration_stage: self.actor.clone().recipient(),
             metadata_text: self.reader.clone().recipient(),
             metadata_url: self.reader.clone().recipient(),
             scraping_start: self.actor.clone().recipient(),
