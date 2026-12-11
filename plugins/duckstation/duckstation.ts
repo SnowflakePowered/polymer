@@ -9,7 +9,10 @@ import { graphicsApis, osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
 import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.1.0";
-import type { ConfigurationResult, DiscChangeContext, EmulatorLaunchArgs, Package, PauseResumeContext, Storage, GraphicsHook, UserConfiguration } from "polymer:api";
+import type {
+    Actions, ConfigurationResult, DirectoryResource, DiscChangeContext, EmulatorLaunchArgs, FileEntry, Package, PauseResumeContext,
+    QuitContext, StateContext, Storage, GraphicsHook, UserConfiguration,
+} from "polymer:api";
 import { HotkeyParser } from "pkg:hotkeys.ts";
 
 type Options = {
@@ -62,6 +65,49 @@ type Options = {
 };
 
 let currentDisc = 0;
+
+const QUICK_RESUME_SLOT = 10;
+
+class StateSlots {
+    static async save(actions: Actions, directory: DirectoryResource, slot: number): Promise<FileEntry> {
+        await StateSlots.remove(directory, slot);
+        StateSlots.activate(actions, "save", slot);
+        return await StateSlots.await(directory, slot);
+    }
+
+    static native(slot: number): number {
+        if (!Number.isInteger(slot) || slot < 0 || slot >= 10) {
+            throw new RangeError(`DuckStation save-state slot ${slot} is outside the supported range`);
+        }
+        return slot + 1;
+    }
+
+    static activate(actions: Actions, operation: "load" | "save", slot: number): void {
+        const name = `${operation}_state_${slot}`;
+        const action = actions[name];
+        if (!action) throw new Error(`DuckStation action '${name}' is unavailable`);
+        action.activate();
+    }
+
+    static async remove(directory: DirectoryResource, slot: number): Promise<void> {
+        for await (const entry of directory) {
+            if (entry.kind === "file" && entry.name.toLowerCase().endsWith(`_${slot}.sav`)) {
+                await directory.remove(entry.name);
+            }
+        }
+    }
+
+    static async await(directory: DirectoryResource, slot: number): Promise<FileEntry> {
+        const deadline = Date.now() + 25_000;
+        do {
+            for await (const entry of directory) {
+                if (entry.kind === "file" && entry.name.toLowerCase().endsWith(`_${slot}.sav`)) return entry;
+            }
+            await new Promise(resolve => setTimeout(resolve, 50));
+        } while (Date.now() < deadline);
+        throw new Error(`DuckStation did not create save-state slot ${slot}`);
+    }
+}
 
 const runtime = new EmulatorUpdates({
     name: "DuckStation",
@@ -218,6 +264,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
     } else {
         args.filesystem.mount("/User/memcards");
     }
+    args.filesystem.mount("/User/savestates", args.saveStates.directory, { mode: "rwx" });
     for (const [index, bios] of biosFiles.entries()) {
         const file = await args.firmwareStore.open(bios.label);
         args.filesystem.mount(`/User/bios/bios-${index}.bin`, file, { mode: "r" });
@@ -278,6 +325,12 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
     const settings = args.configuration.render()["settings.ini"];
     if (!settings) throw new TypeError("DuckStation configuration did not render settings.ini");
     args.filesystem.mount("/DuckStation/settings.ini", settings, { mode: "rw" });
+    const quickResume = args.saveStates.quickResume;
+    const argv = ["-fastboot"];
+    if (quickResume) {
+        argv.push("-statefile", args.filesystem.mount("/QuickResume/state.sav", quickResume.state, { mode: "r" }));
+    }
+    argv.push("--", discPaths[args.initialDiscIndex]);
     return {
         command: path("/DuckStation/duckstation-qt-x64-ReleaseLTCG.exe"),
         workingDirectory: args.filesystem.path("/DuckStation"),
@@ -288,10 +341,11 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
             ["TEMP", args.filesystem.path("/User/Temp")],
             ["TMP", args.filesystem.path("/User/Temp")],
         ],
-        argv: ["-fastboot", "--", discPaths[args.initialDiscIndex]],
+        argv,
         isolate: true,
         hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: ["sdl3"], scripts: [qtDialogs] },
         surfaces: [{ index: 0 }],
+        quickResume,
     };
 };
 
@@ -308,4 +362,16 @@ export const onDiscChange = (context: DiscChangeContext) => {
     currentDisc = context.index;
 };
 
-export default { onPluginLoad, onUpdateContents, onConfigure, onLaunch, onParseHotkey, onPauseResume, onDiscChange };
+export const onStateSave = async (context: StateContext) => {
+    await StateSlots.save(context.actions, context.directory, StateSlots.native(context.slot));
+};
+
+export const onStateResume = (context: StateContext) => {
+    StateSlots.activate(context.actions, "load", StateSlots.native(context.slot));
+};
+
+export const onQuit = (context: QuitContext) => StateSlots.save(context.actions, context.directory, QUICK_RESUME_SLOT);
+
+export default {
+    onPluginLoad, onUpdateContents, onConfigure, onLaunch, onParseHotkey, onPauseResume, onDiscChange, onStateSave, onStateResume, onQuit,
+};
