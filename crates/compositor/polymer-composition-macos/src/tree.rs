@@ -3,11 +3,14 @@ use crate::{
     raster::RasterLayer,
     surfaces::Surfaces,
 };
-use objc2::{MainThreadMarker, rc::Retained, runtime::AnyObject};
-use objc2_app_kit::{NSColor, NSGlassEffectView, NSGlassEffectViewStyle, NSView};
+use objc2::{ClassType, MainThreadMarker, rc::Retained, runtime::AnyObject};
+use objc2_app_kit::{
+    NSColor, NSGlassEffectView, NSGlassEffectViewStyle, NSView, NSVisualEffectView,
+    NSWindowOrderingMode,
+};
 use objc2_core_image::CIFilter;
 use objc2_foundation::{
-    NSArray, NSNumber, NSObjectNSKeyValueCoding, NSPoint as CGPoint, NSRect as CGRect,
+    NSArray, NSNumber, NSObjectNSKeyValueCoding, NSObjectProtocol, NSPoint as CGPoint, NSRect as CGRect,
     NSSize as CGSize, ns_string,
 };
 use objc2_quartz_core::{CALayer, CATransaction};
@@ -145,6 +148,17 @@ impl Host {
         view.setWantsLayer(true);
         view.setLayer(Some(&root));
         view.setLayerUsesCoreImageFilters(true);
+        if let Some(frame) = unsafe { view.superview() } {
+            for subview in view.subviews() {
+                if subview.isKindOfClass(NSVisualEffectView::class()) {
+                    frame.addSubview_positioned_relativeTo(
+                        &subview,
+                        NSWindowOrderingMode::Below,
+                        Some(view),
+                    );
+                }
+            }
+        }
         let glass_holder = NSView::initWithFrame(mtm.alloc(), CGRect::ZERO);
         glass_holder.setWantsLayer(true);
         view.addSubview(&glass_holder);
