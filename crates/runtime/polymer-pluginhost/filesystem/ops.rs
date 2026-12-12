@@ -168,9 +168,11 @@ fn op_vfs_mount(
     #[string] target: String,
     #[serde] source: super::mount::MountSource,
     #[string] mode: String,
+    flush: bool,
 ) -> Result<String, JsErrorBox> {
     let target = VfsPathBuf::new(target).map_err(js_error)?;
-    let permissions = Permissions::from_str(&mode).map_err(js_error)?;
+    let mut permissions = Permissions::from_str(&mode).map_err(js_error)?;
+    permissions.set(Permissions::FLUSH, flush);
     let vfs = state.borrow_mut::<FilesystemState>();
     let mounted = vfs.mount(target, source, permissions).map_err(js_error)?;
     Ok(vfs.endpoint.project(mounted.as_path()))

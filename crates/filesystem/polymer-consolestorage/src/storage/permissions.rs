@@ -8,6 +8,8 @@ bitflags::bitflags! {
         const EXECUTE = 4;
         /// The backend can adopt a source node as the file at this path.
         const ADOPT = 8;
+        /// Writes under this path reach the backend without host caching.
+        const FLUSH = 16;
 
         const READ_EXECUTE = Self::READ.bits() | Self::EXECUTE.bits();
         const READ_WRITE_EXECUTE = Self::READ.bits() | Self::WRITE.bits() | Self::EXECUTE.bits();
