@@ -5,6 +5,7 @@ import { platformName, useShell } from "../app/shell";
 import { ACCENT, Button, Glass, Icon, Picker, Row, TrafficLights, dragArea, type IconName } from "../ui/controls";
 import { ControlsPane } from "./controls/ControlsPane";
 import { StoragePage } from "./StoragePage";
+import { OrderSheet } from "./controls/OrderSheet";
 import wood from "../assets/openemu/wood.webp";
 
 const SOURCE_STATES: Record<LibrarySource["state"], string> = { watching: "Watching", scanning: "Scanning…", offline: "Offline", idle: "Waiting" };
@@ -35,7 +36,11 @@ function Cores() {
 
 function Controls() {
   const devices = useControllerDevices();
-  return <><ControlsPane /><div class="gl-devices gl-surface"><Glass /><Show when={devices().length} fallback={<Row icon="gamepad" label="No controllers" caption="Connect a controller to see it here." />}>
+  const [ordering, setOrdering] = createSignal(false);
+  return <><ControlsPane /><div class="gl-devices gl-surface"><Glass />
+    <Row icon="gamepad" label="Player Order" caption="Connect controllers and choose which player each one is."><Button label="Change Order…" onClick={() => setOrdering(true)} /></Row>
+    <Show when={ordering()}><OrderSheet mappings={[]} onDone={() => setOrdering(false)} /></Show>
+    <Show when={devices().length} fallback={<Row icon="gamepad" label="No controllers" caption="Connect a controller to see it here." />}>
     <For each={devices()}>{device => <Row icon="gamepad" caption={device.connected ? device.index === null ? "Connected" : `Player ${device.index + 1}` : "Not connected"} label={device.name}>
       <Show when={device.battery?.level !== null && device.battery}>{battery => <span class="gl-value">{battery().level}%</span>}</Show>
     </Row>}</For>

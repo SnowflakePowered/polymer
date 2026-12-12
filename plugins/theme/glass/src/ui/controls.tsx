@@ -52,6 +52,7 @@ const ICONS = {
   display: "M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z",
   updown: "M12 4l5 5H7zm0 16l-5-5h10z",
   check: "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z",
+  keyboard: "M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z",
 };
 export type IconName = keyof typeof ICONS;
 const SYMBOLS: Partial<Record<IconName, string>> = {
@@ -60,7 +61,7 @@ const SYMBOLS: Partial<Record<IconName, string>> = {
   quieter: "speaker.wave.1.fill", louder: "speaker.wave.3.fill", disc: "opticaldisc", close: "xmark", minus: "minus", plus: "plus",
   folder: "folder", gamepad: "gamecontroller", palette: "paintpalette", refresh: "arrow.clockwise", delete: "trash",
   extension: "puzzlepiece.extension", left: "chevron.left", right: "chevron.right", display: "display",
-  updown: "chevron.up.chevron.down", check: "checkmark",
+  updown: "chevron.up.chevron.down", check: "checkmark", keyboard: "keyboard",
 };
 export const INK = "#f5f5f7";
 export const ACCENT = "#0091ff";
