@@ -65,14 +65,20 @@ type Options = {
 };
 
 let currentDisc = 0;
+let paused = false;
 
 const QUICK_RESUME_SLOT = 10;
 
 class StateSlots {
     static async save(actions: Actions, directory: DirectoryResource, slot: number): Promise<FileEntry> {
         await StateSlots.remove(directory, slot);
-        StateSlots.activate(actions, "save", slot);
-        return await StateSlots.await(directory, slot);
+        const resume = paused;
+        if (resume) actions.pause?.activate();
+        try {
+            return await StateSlots.await(actions, directory, slot);
+        } finally {
+            if (resume) actions.pause?.activate();
+        }
     }
 
     static native(slot: number): number {
@@ -97,9 +103,14 @@ class StateSlots {
         }
     }
 
-    static async await(directory: DirectoryResource, slot: number): Promise<FileEntry> {
+    static async await(actions: Actions, directory: DirectoryResource, slot: number): Promise<FileEntry> {
         const deadline = Date.now() + 25_000;
+        let retry = 0;
         do {
+            if (Date.now() >= retry) {
+                StateSlots.activate(actions, "save", slot);
+                retry = Date.now() + 1_000;
+            }
             for await (const entry of directory) {
                 if (entry.kind === "file" && entry.name.toLowerCase().endsWith(`_${slot}.sav`)) return entry;
             }
@@ -273,6 +284,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
         ? args.launchSet.map((disc, index) => args.filesystem.mount(`/Game/Disc${index}`, disc.package, { mode: "rx" }))
         : [args.filesystem.mount("/Game", args.launchSet[0].package, { mode: "rx" })];
     currentDisc = args.initialDiscIndex;
+    paused = false;
 
     const options = args.configuration.options();
     options.main.settings_version = 3;
@@ -352,6 +364,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
 export const onParseHotkey = (expression: string) => HotkeyParser.parse(expression);
 
 export const onPauseResume = (context: PauseResumeContext) => {
+    paused = context.pauseState === "pause";
     context.actions.pause?.activate();
 };
 
