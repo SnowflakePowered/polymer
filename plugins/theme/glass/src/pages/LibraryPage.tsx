@@ -1,7 +1,7 @@
 import { For, Match, Show, Switch, createMemo, createResource, type JSX } from "solid-js";
 import type { LibraryEntry } from "@polymer-fe/frontend/library-state";
 import { platformName, useShell, type Section } from "../app/shell";
-import { ACCENT, Button, ControlGlass, Dropdown, Icon, Page, Picker, Row, Slider, Toggle, TrafficLights, controlGlass } from "../ui/controls";
+import { ACCENT, Button, ControlGlass, Dropdown, Icon, Page, Row, Slider, Toggle, TrafficLights, controlGlass } from "../ui/controls";
 import type { ConfigurationLayoutOption } from "@polymer-fe/frontend";
 import { Systems } from "../ui/systems";
 import { SettingsPage } from "./SettingsPage";
@@ -189,7 +189,7 @@ function Details() {
     </div>
     <div class="gl-details-info">
       <Show when={shell.state.draft} fallback={<Row icon="refresh" label="Preparing…" caption="Emulator" />}>{draft =>
-        <Picker label="Emulator" value={draft().selectedEmulator} options={emulators()} onChange={value => shell.selectEmulator(value)} />}</Show>
+        <Row label="Emulator"><Dropdown label="Emulator" value={draft().selectedEmulator} options={emulators()} onChange={value => shell.selectEmulator(value)} /></Row>}</Show>
       <Row icon="folder" label={decodeURI(shell.state.details ?? "")} caption="File" />
     </div>
     <p class="gl-details-summary">Last played {played()}</p>
