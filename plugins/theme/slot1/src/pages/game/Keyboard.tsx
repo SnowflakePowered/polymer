@@ -1,7 +1,8 @@
-import { For, Index, Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Index, Show } from "solid-js";
+import { useTextEntry, useTextInputQueue } from "@polymer-fe/solid/text-input";
 import type { TextInputRequest } from "@polymer-fe/frontend";
 import type { TextInputSource } from "@polymer-fe/frontend/text-input";
-import { TextEntry, TextInputQueue, type EntryResult, type KeyCommand, type KeyDefinition } from "@polymer-fe/frontend/text-input";
+import type { EntryResult, KeyCommand, KeyDefinition } from "@polymer-fe/frontend/text-input";
 import { useShell } from "../../app/shell";
 import { ActionButton, Dialog, Glyph } from "../../ui/controls";
 import { useInputScope, useNavigation, type ActionName } from "@polymer-fe/solid/navigation";
@@ -19,15 +20,8 @@ const SHIFT_LABELS = { off: "Shift", once: "SHIFT", locked: "CAPS" };
 
 /** Socket's on-screen keyboard: a preview line with hints, four rows of ten keys and a Shift, symbols, Space, Delete and Done row. */
 function Keyboard(props: { request: TextInputRequest; onFinish(result: EntryResult, text: string): void }) {
-  const entry = new TextEntry();
   const navigation = useNavigation();
-  const snapshot = () => ({ text: entry.text, caret: entry.caret, shift: entry.shift, symbols: entry.symbols });
-  const [state, setState] = createSignal(snapshot());
-  entry.addEventListener("change", () => setState(snapshot()));
-  createEffect(() => entry.reset(props.request.initialText ?? "", props.request.maxLength ?? null));
-  const finish = (result: EntryResult) => props.onFinish(result, entry.text);
-  const press = (key: KeyDefinition) => { const result = entry.press(key); if (result) finish(result); };
-  onMount(() => onCleanup(entry.listen(window, finish)));
+  const { entry, state, finish, press } = useTextEntry(() => props.request, props.onFinish);
   let root!: HTMLDivElement;
   useInputScope(() => ({ root, overlay: true, navigation: true,
     initialFocus: () => root.querySelectorAll<HTMLElement>(".sk-key")[10],
@@ -68,10 +62,7 @@ function Keyboard(props: { request: TextInputRequest; onFinish(result: EntryResu
 /** Answers the text and message requests `source` raises: a running game, or a text field a controller activated. */
 export function TextInputPrompt(props: { source: TextInputSource | null }) {
   const shell = useShell();
-  const queue = new TextInputQueue();
-  const [request, setRequest] = createSignal(queue.current);
-  queue.addEventListener("change", () => setRequest(queue.current));
-  createEffect(() => onCleanup(queue.watch(props.source)));
+  const { queue, request } = useTextInputQueue(() => props.source);
   const resume = () => !shell.state.menu;
   return <Show when={request()}>{current =>
     <Show when={current().kind === "keyboard"} fallback={

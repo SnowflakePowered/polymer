@@ -12,7 +12,8 @@
     "./jobs": "./src/jobs.ts",
     "./mapping": "./src/mapping.ts",
     "./shell": "./src/shell.ts",
-    "./game": "./src/game.ts"
+    "./game": "./src/game.ts",
+    "./text-input": "./src/text-input.ts"
   },
   "dependencies": {
     "@polymer-fe/frontend": "file:../frontend"
