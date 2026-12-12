@@ -187,11 +187,11 @@ impl ShellInput {
 }
 
 pub(crate) enum ShellCommand {
-    /// The user picked option `selected` from the native control standing
-    /// for the `<select>` with script id `node`.
+    /// The user changed the native control standing for the element with
+    /// script id `node`.
     NativeControl {
         node: u64,
-        selected: usize,
+        value: polymer_composition::NativeControlValue,
     },
     /// `sequence` is present when the window thread holds the event until
     /// script decides whether it claims it.
@@ -266,6 +266,8 @@ pub(crate) enum ShellEvent {
     FocusWindow(u8),
     /// A press on a `<select>` marked for a native control.
     NativeMenu(polymer_composition::NativeControl),
+    /// The switches and sliders of a window to show as native controls.
+    NativeWidgets(u8, Vec<polymer_composition::NativeWidget>),
     ControlWindow(u8, polymer_deno::polymer::overlay::WindowControl),
 }
 

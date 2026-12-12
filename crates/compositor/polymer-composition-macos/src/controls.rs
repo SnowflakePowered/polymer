@@ -5,11 +5,12 @@ use objc2::{
     sel,
 };
 use objc2_app_kit::{
-    NSAutoresizingMaskOptions, NSControlStateValueOn, NSImage, NSMenu, NSMenuItem, NSView, NSWindowOrderingMode,
+    NSAutoresizingMaskOptions, NSControl, NSControlStateValueOff, NSControlStateValueOn, NSEvent, NSImage, NSMenu, NSMenuItem,
+    NSSlider, NSSwitch, NSView, NSWindowOrderingMode,
 };
-use objc2_foundation::{NSData, NSPoint, NSSize, NSString};
-use polymer_composition::{NativeControl, NativeControlEvent};
-use std::{cell::RefCell, rc::Rc};
+use objc2_foundation::{NSData, NSPoint, NSRect, NSSize, NSString};
+use polymer_composition::{NativeControl, NativeControlEvent, NativeControlValue, NativeWidget, NativeWidgetKind};
+use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 pub(crate) type ControlEvents = Rc<RefCell<Vec<NativeControlEvent>>>;
 
@@ -62,7 +63,7 @@ define_class!(
             binding.events.borrow_mut().push(NativeControlEvent {
                 window: binding.window,
                 node: binding.node,
-                selected,
+                value: NativeControlValue::Item(selected),
             });
         }
 
@@ -81,10 +82,152 @@ define_class!(
     }
 );
 
-/// Pops up platform menus for one window's shell document.
+struct WidgetBinding {
+    window: u8,
+    node: u64,
+    events: ControlEvents,
+}
+
+define_class!(
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[ivars = WidgetBinding]
+    struct WidgetTarget;
+
+    unsafe impl NSObjectProtocol for WidgetTarget {}
+
+    impl WidgetTarget {
+        #[unsafe(method(switched:))]
+        fn switched(&self, sender: &NSSwitch) {
+            self.send(if sender.state() == NSControlStateValueOn { 1.0 } else { 0.0 });
+        }
+
+        #[unsafe(method(slid:))]
+        fn slid(&self, sender: &NSSlider) {
+            self.send(sender.doubleValue());
+        }
+    }
+);
+
+impl WidgetTarget {
+    fn new(window: u8, node: u64, events: ControlEvents, mtm: MainThreadMarker) -> Retained<Self> {
+        let target = Self::alloc(mtm).set_ivars(WidgetBinding { window, node, events });
+        unsafe { msg_send![super(target), init] }
+    }
+
+    fn send(&self, value: f64) {
+        let binding = self.ivars();
+        binding.events.borrow_mut().push(NativeControlEvent {
+            window: binding.window,
+            node: binding.node,
+            value: NativeControlValue::Number(value),
+        });
+    }
+}
+
+enum WidgetControl {
+    Switch(Retained<NSSwitch>),
+    Slider(Retained<NSSlider>),
+}
+
+struct Widget {
+    clip: Retained<ControlLayer>,
+    control: WidgetControl,
+    _target: Retained<WidgetTarget>,
+}
+
+impl Widget {
+    fn new(window: u8, node: u64, kind: NativeWidgetKind, events: ControlEvents, mtm: MainThreadMarker) -> Self {
+        let target = WidgetTarget::new(window, node, events, mtm);
+        let control = match kind {
+            NativeWidgetKind::Switch { .. } => {
+                let control = NSSwitch::new(mtm);
+                unsafe {
+                    control.setTarget(Some(&target));
+                    control.setAction(Some(sel!(switched:)));
+                }
+                WidgetControl::Switch(control)
+            }
+            NativeWidgetKind::Slider { .. } => {
+                let control = NSSlider::new(mtm);
+                control.setContinuous(true);
+                unsafe {
+                    control.setTarget(Some(&target));
+                    control.setAction(Some(sel!(slid:)));
+                }
+                WidgetControl::Slider(control)
+            }
+        };
+        control.view().setRefusesFirstResponder(true);
+        let clip: Retained<ControlLayer> = unsafe { msg_send![ControlLayer::alloc(mtm), initWithFrame: NSRect::ZERO] };
+        clip.setClipsToBounds(true);
+        clip.addSubview(control.view());
+        Self { clip, control, _target: target }
+    }
+
+    fn matches(&self, kind: NativeWidgetKind) -> bool {
+        matches!(
+            (&self.control, kind),
+            (WidgetControl::Switch(_), NativeWidgetKind::Switch { .. })
+                | (WidgetControl::Slider(_), NativeWidgetKind::Slider { .. })
+        )
+    }
+
+    fn update(&self, widget: &NativeWidget, scale: f64) {
+        let clip = widget.clip;
+        self.clip.setFrame(NSRect::new(
+            NSPoint::new(clip.x0 / scale, clip.y0 / scale),
+            NSSize::new(clip.width() / scale, clip.height() / scale),
+        ));
+        let bounds = widget.bounds;
+        let view = self.control.view();
+        let natural = view.intrinsicContentSize();
+        let width = match self.control {
+            WidgetControl::Switch(_) => natural.width,
+            WidgetControl::Slider(_) => bounds.width() / scale,
+        };
+        let center = bounds.center();
+        view.setFrame(NSRect::new(
+            NSPoint::new(
+                (center.x - clip.x0) / scale - width / 2.,
+                (center.y - clip.y0) / scale - natural.height / 2.,
+            ),
+            NSSize::new(width, natural.height),
+        ));
+        match (&self.control, widget.kind) {
+            (WidgetControl::Switch(control), NativeWidgetKind::Switch { on }) => {
+                let state = if on { NSControlStateValueOn } else { NSControlStateValueOff };
+                if control.state() != state {
+                    control.setState(state);
+                }
+            }
+            (WidgetControl::Slider(control), NativeWidgetKind::Slider { value, min, max }) => {
+                control.setMinValue(min);
+                control.setMaxValue(max);
+                if NSEvent::pressedMouseButtons() & 1 == 0 && control.doubleValue() != value {
+                    control.setDoubleValue(value);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+impl WidgetControl {
+    fn view(&self) -> &NSControl {
+        match self {
+            Self::Switch(control) => control,
+            Self::Slider(control) => control,
+        }
+    }
+}
+
+/// Pops up platform menus and keeps platform switches and sliders over one
+/// window's shell document.
 pub(crate) struct NativeControls {
     layer: Retained<ControlLayer>,
     shown: Option<Retained<MenuTarget>>,
+    widgets: HashMap<u64, Widget>,
     events: ControlEvents,
     mtm: MainThreadMarker,
 }
@@ -102,6 +245,7 @@ impl NativeControls {
         Self {
             layer,
             shown: None,
+            widgets: HashMap::new(),
             events,
             mtm,
         }
@@ -151,6 +295,26 @@ impl NativeControls {
             msg_send![&*target, performSelector: sel!(present), withObject: Option::<&NSObject>::None, afterDelay: 0.0f64]
         };
         self.shown = Some(target);
+    }
+}
+
+impl NativeControls {
+    pub(crate) fn show_widgets(&mut self, window: u8, widgets: &[NativeWidget], scale: f64) {
+        self.widgets.retain(|node, shown| {
+            let keep = widgets.iter().any(|widget| widget.node == *node && shown.matches(widget.kind));
+            if !keep {
+                shown.clip.removeFromSuperview();
+            }
+            keep
+        });
+        for widget in widgets {
+            let shown = self.widgets.entry(widget.node).or_insert_with(|| {
+                let shown = Widget::new(window, widget.node, widget.kind, self.events.clone(), self.mtm);
+                self.layer.addSubview(&shown.clip);
+                shown
+            });
+            shown.update(widget, scale);
+        }
     }
 }
 

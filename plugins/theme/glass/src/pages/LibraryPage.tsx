@@ -1,7 +1,7 @@
-import { For, Match, Show, Switch, createMemo, createResource, type JSX } from "solid-js";
+import { For, Match, Show, Switch, createMemo, createResource, createSignal, type JSX } from "solid-js";
 import type { LibraryEntry } from "@polymer-fe/frontend/library-state";
 import { platformName, useShell, type Section } from "../app/shell";
-import { ACCENT, Button, ControlGlass, Dropdown, Icon, Page, Row, Slider, Toggle, TrafficLights, controlGlass } from "../ui/controls";
+import { ACCENT, Button, ContextMenu, ControlGlass, Dropdown, Icon, Page, Row, Slider, Toggle, TrafficLights, MACOS, controlGlass } from "../ui/controls";
 import type { ConfigurationLayoutOption } from "@polymer-fe/frontend";
 import { Systems } from "../ui/systems";
 import { SettingsPage } from "./SettingsPage";
@@ -87,8 +87,36 @@ function useOpen(game: () => LibraryEntry) {
       if (launch) void shell.open(game(), "launch");
       else (event.currentTarget as HTMLElement).focus();
     },
-    onContextMenu: (event: MouseEvent) => { event.preventDefault(); void shell.open(game(), "details"); },
+    onContextMenu: (event: MouseEvent) => { event.preventDefault(); if (!MACOS) setMenu({ game: game(), x: event.clientX, y: event.clientY }); },
+    "data-native-context-menu": MACOS || undefined,
   };
+}
+
+const GAME_ACTIONS = [{ value: "settings", label: "Settings" }, { value: "rescrape", label: "Rescrape" }] as const;
+const [menu, setMenu] = createSignal<{ game: LibraryEntry; x: number; y: number } | null>(null);
+
+function useGameAction() {
+  const shell = useShell();
+  const rescrape = async (game: LibraryEntry) => {
+    const launchable = await window.Polymer.library.launchables.find(game.path);
+    if (launchable) await window.Polymer.scraping.start(launchable.parentBinaryId ?? launchable.binaryId);
+  };
+  return (game: LibraryEntry, action: string) => action === "settings" ? void shell.open(game, "details") : void rescrape(game).catch(shell.fail);
+}
+
+function GameMenu(props: { game: LibraryEntry }) {
+  const run = useGameAction();
+  return <Show when={MACOS}>
+    <select class="gl-context-menu" aria-label={`${props.game.name} actions`} value="" onChange={event => run(props.game, event.currentTarget.value)}>
+      <For each={GAME_ACTIONS}>{action => <option value={action.value}>{action.label}</option>}</For>
+    </select>
+  </Show>;
+}
+
+function GameContextMenu() {
+  const run = useGameAction();
+  return <Show when={menu()}>{open => <ContextMenu x={open().x} y={open().y} label={`${open().game.name} actions`} items={GAME_ACTIONS}
+    onChoose={action => run(open().game, action)} onClose={() => setMenu(null)} />}</Show>;
 }
 
 function Cover(props: { game: LibraryEntry; size: number }) {
@@ -107,6 +135,7 @@ function Tile(props: { game: LibraryEntry; first: boolean }) {
   const size = () => Math.round(CELL * shell.state.scale);
   const open = useOpen(() => props.game);
   return <button type="button" class="gl-tile" data-path={props.game.path} data-autofocus={props.first || undefined} style={{ width: `${size() + 24}px` }} {...open}>
+    <GameMenu game={props.game} />
     <div class="gl-art" style={{ height: `${size()}px` }}><Cover game={props.game} size={size()} /></div>
     <span class="gl-tile-title">{props.game.name}</span>
     <Show when={!shell.state.section.startsWith("platform:")}><small class="gl-tile-caption">{platformName(props.game.platform)}</small></Show>
@@ -118,6 +147,7 @@ function Line(props: { game: LibraryEntry; first: boolean }) {
   const open = useOpen(() => props.game);
   const played = () => { const at = shell.lastPlayed(props.game.path); return at ? new Date(at).toLocaleDateString() : "—"; };
   return <button type="button" class="gl-line" data-path={props.game.path} data-autofocus={props.first || undefined} {...open}>
+    <GameMenu game={props.game} />
     <SystemIcon platform={props.game.platform} class="gl-line-icon" />
     <span class="gl-line-name">{props.game.name}</span>
     <span class="gl-line-system">{platformName(props.game.platform)}</span>
@@ -219,6 +249,7 @@ export function LibraryPage() {
     if (game) void shell.open(game, "details");
     return !!game;
   }}>
+    <GameContextMenu />
     <div class="gl-content">
       <Show when={!shell.state.details} fallback={<Details />}>
       <Show when={!shell.state.settings} fallback={<SettingsPage />}>

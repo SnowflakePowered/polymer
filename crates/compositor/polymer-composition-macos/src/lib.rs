@@ -312,6 +312,9 @@ impl Compositor for MacosCompositor {
     fn show_native_menu(&mut self, control: &polymer_composition::NativeControl) {
         self.tree.show_native_menu(control);
     }
+    fn show_native_widgets(&mut self, window: u8, widgets: &[polymer_composition::NativeWidget]) {
+        self.tree.show_native_widgets(window, widgets);
+    }
     fn take_native_control_events(&mut self) -> Vec<polymer_composition::NativeControlEvent> {
         self.tree.take_native_control_events()
     }

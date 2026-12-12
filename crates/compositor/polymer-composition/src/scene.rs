@@ -144,12 +144,34 @@ pub struct NativeControl {
     pub selected: Option<usize>,
 }
 
-/// The user picked item `selected` of a native control.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The user changed a native control: picked a menu item, or set a widget's value.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NativeControlEvent {
     pub window: u8,
     pub node: u64,
-    pub selected: usize,
+    pub value: NativeControlValue,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum NativeControlValue {
+    Item(usize),
+    Number(f64),
+}
+
+/// A platform control standing in for a shell element, in physical pixels of
+/// its window, shown only within `clip`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NativeWidget {
+    pub node: u64,
+    pub bounds: Rect,
+    pub clip: Rect,
+    pub kind: NativeWidgetKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum NativeWidgetKind {
+    Switch { on: bool },
+    Slider { value: f64, min: f64, max: f64 },
 }
 
 /// CSS filter functions the compositor applies to a group, in CSS order.

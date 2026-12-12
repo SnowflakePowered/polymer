@@ -499,6 +499,7 @@ impl ShellApplication {
                 state.draw_pending_chrome();
                 deadline = deadline.min(now + PENDING_SURFACE_RETRY);
             }
+            state.deliver_native_controls();
             let entered = state.profile.enter();
             state.publish_input_state();
             if state.input.controllers.begin_adoption() {
