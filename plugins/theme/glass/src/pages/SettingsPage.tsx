@@ -2,7 +2,7 @@ import { For, Index, Show, createEffect, createSignal, type JSX } from "solid-js
 import { useControllerDevices, useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
 import type { LibrarySource } from "@polymer-fe/frontend";
 import { platformName, useShell } from "../app/shell";
-import { ACCENT, Button, Glass, Icon, Picker, Row, TrafficLights, dragArea, type IconName } from "../ui/controls";
+import { ACCENT, Button, Dropdown, Glass, Icon, Row, TrafficLights, dragArea, type IconName } from "../ui/controls";
 import { ControlsPane } from "./controls/ControlsPane";
 import { StoragePage } from "./StoragePage";
 import { OrderSheet } from "./controls/OrderSheet";
@@ -30,8 +30,8 @@ function Library() {
 function Cores() {
   const shell = useShell();
   const { platforms, choose } = usePlatformConfigurations(shell.fail);
-  return <Index each={platforms()}>{platform => <Picker label={platformName(platform().platform)} value={platform().settings.emulator ?? ""}
-    options={[{ value: "", label: `Automatic (${platform().emulators[0] ?? "none"})` }, ...platform().emulators.map(id => ({ value: id, label: id }))]} onChange={value => choose(platform(), value)} />}</Index>;
+  return <Index each={platforms()}>{platform => <Row label={platformName(platform().platform)}><Dropdown label={platformName(platform().platform)} value={platform().settings.emulator ?? ""}
+    options={[{ value: "", label: `Automatic (${platform().emulators[0] ?? "none"})` }, ...platform().emulators.map(id => ({ value: id, label: id }))]} onChange={value => choose(platform(), value)} /></Row>}</Index>;
 }
 
 function Controls() {
