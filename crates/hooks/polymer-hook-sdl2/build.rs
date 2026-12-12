@@ -17,7 +17,8 @@ fn main() {
     let output = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo provides OUT_DIR"));
     let profile_dir = output
         .ancestors()
-        .nth(3)
+        .find(|path| path.ends_with("build"))
+        .and_then(std::path::Path::parent)
         .expect("OUT_DIR is nested under the target profile directory");
     fs::copy(&source, profile_dir.join("SDL2.dll"))
         .unwrap_or_else(|error| panic!("failed to stage {}: {error}", source.display()));

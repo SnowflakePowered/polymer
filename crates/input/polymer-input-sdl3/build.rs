@@ -44,7 +44,11 @@ fn main() {
 
     // Match the existing hook build: binaries can load the exact DLL from
     // which their import library was generated.
-    let profile_dir = output.ancestors().nth(3).expect("Cargo OUT_DIR layout");
+    let profile_dir = output
+        .ancestors()
+        .find(|path| path.ends_with("build"))
+        .and_then(std::path::Path::parent)
+        .expect("Cargo OUT_DIR layout");
     fs::copy(&dll, profile_dir.join("SDL3.dll")).expect("failed to stage SDL3.dll");
 }
 
