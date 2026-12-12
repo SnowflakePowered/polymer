@@ -71,7 +71,7 @@ impl StagedBundle {
         Self::run(
             Command::new("/usr/bin/xattr")
                 .args(["-dr", "com.apple.quarantine"])
-                .arg(&bundle),
+                .arg(bundle),
         )?;
         let entitlements = directory.join("entitlements.plist");
         Self::run(
@@ -79,7 +79,7 @@ impl StagedBundle {
                 .args(["-d", "--entitlements"])
                 .arg(&entitlements)
                 .arg("--xml")
-                .arg(&bundle),
+                .arg(bundle),
         )?;
         let mut value = if entitlements.exists() && entitlements.metadata()?.len() != 0 {
             Value::from_file(&entitlements).map_err(io::Error::other)?
@@ -105,7 +105,7 @@ impl StagedBundle {
             Command::new("/usr/bin/codesign")
                 .args(["-f", "-s", "-", "--options", "runtime", "--entitlements"])
                 .arg(&entitlements)
-                .arg(&bundle),
+                .arg(bundle),
         )?;
         Ok(())
     }

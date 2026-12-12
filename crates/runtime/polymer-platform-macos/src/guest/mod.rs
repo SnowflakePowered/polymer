@@ -148,7 +148,7 @@ impl Guest for MacGuest {
                 Ok(())
             }
             GuestInput::Hotkey { window, chord } => chord.dispatch(
-                |code| crate::GuestEvents::key_code(code),
+                crate::GuestEvents::key_code,
                 |key, pressed| {
                     self.input
                         .publish_host_action(polymer_protocol::input::HostInputEvent::Key {
