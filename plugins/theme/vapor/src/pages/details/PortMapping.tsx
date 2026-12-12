@@ -1,7 +1,7 @@
 import { Show, createSignal } from "solid-js";
 import type { InputSourceSelector, ProjectionMode } from "@polymer-fe/frontend";
 import { Button, DropdownField, Field, Modal } from "../../ui";
-import { MappingEditor } from "../controllers/mapping/MappingEditor";
+import { MappingEditor } from "@polymer-fe/solid/mapping";
 import { MappingGuide } from "../controllers/mapping/MappingGuide";
 import "../controllers/mapping/mapping.css";
 

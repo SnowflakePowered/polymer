@@ -4,9 +4,9 @@ import { ActionRow, Button, Icon, RadioGroup, Screen, ScreenHeader, CategoryNavi
 import { useShell } from "../../app/shell-context";
 import { OutlinePreview } from "./ButtonGuide";
 import { LayoutPicker } from "./LayoutPicker";
-import { MappingEditor } from "./MappingEditor";
+import { MappingEditor } from "@polymer-fe/solid/mapping";
 import { MappingGuide } from "./MappingGuide";
-import { outlines } from "./outlines";
+import { outlines } from "@polymer-fe/controller-assets/outlines";
 import "./MappingPage.css";
 
 const KEYBOARD = "keyboardMouse";

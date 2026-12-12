@@ -1,7 +1,7 @@
 import { Select as ArkSelect, Slider as ArkSlider, Switch, createListCollection, useSelect, useSlider, useSwitch } from "@ark-ui/solid";
 import { For, Show, createEffect, createMemo, createSignal, createUniqueId, onCleanup, onMount, splitProps, type JSX, type ParentProps } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { useFocusRing, useInputScope, useNavigation, type Direction } from "./input";
+import { useFocusRing, useInputScope, useNavigation, type Direction } from "@polymer-fe/solid/navigation";
 import { Icon, useFocused } from "./icons";
 import { OverlayPortal, useClickOutside } from "./overlays";
 

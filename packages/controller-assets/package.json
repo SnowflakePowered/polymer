@@ -1,0 +1,16 @@
+{
+  "name": "@polymer-fe/controller-assets",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./outlines": "./src/outlines.ts",
+    "./keys": "./src/keys.ts",
+    "./pads": "./src/pads.ts",
+    "./targets": "./src/targets.ts",
+    "./prompts/*": "./assets/prompts/*"
+  },
+  "dependencies": {
+    "@polymer-fe/frontend": "file:../frontend"
+  }
+}

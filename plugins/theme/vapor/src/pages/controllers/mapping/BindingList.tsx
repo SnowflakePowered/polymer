@@ -1,7 +1,7 @@
 import { For, Show } from "solid-js";
 import type { InputLayout } from "@polymer-fe/frontend";
 import { SourceChip } from "./SourceChip";
-import type { PadFamily } from "./padGlyphs";
+import type { PadFamily } from "@polymer-fe/controller-assets/pads";
 
 const GROUPS: readonly (readonly [string, readonly string[]])[] = [
   ["Buttons", ["Button"]],

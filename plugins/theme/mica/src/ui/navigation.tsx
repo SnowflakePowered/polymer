@@ -1,7 +1,7 @@
 import { For, Index, Show, createEffect, createMemo, type JSX, type ParentProps } from "solid-js";
 import { Glyph } from "./chrome";
 import { Icon, useFocused, type IconName } from "./icons";
-import { useInputScope, useNavigation, type ActionHint, type InputAction } from "./input";
+import { useInputScope, useNavigation, type ActionHint, type InputAction } from "@polymer-fe/solid/navigation";
 
 export function Page(props: ParentProps<{ class?: string; hints?: readonly ActionHint[]; focusWhen?: () => unknown; onAction?: (action: InputAction) => boolean }>) {
   let root!: HTMLElement;

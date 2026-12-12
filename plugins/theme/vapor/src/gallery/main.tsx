@@ -28,5 +28,5 @@ function GalleryInput(props: { navigation: NavigationController }) {
 
 if (import.meta.env.DEV) {
   const navigation = new NavigationController();
-  render(() => <EnvironmentProvider value={() => document}><NavigationProvider controller={navigation}><GalleryInput navigation={navigation} /></NavigationProvider></EnvironmentProvider>, document.getElementById("root")!);
+  render(() => <EnvironmentProvider value={() => document}><NavigationProvider controller={navigation}><navigation.sounds.Players /><GalleryInput navigation={navigation} /></NavigationProvider></EnvironmentProvider>, document.getElementById("root")!);
 }

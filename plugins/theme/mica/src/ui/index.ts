@@ -1,4 +1,4 @@
-export * from "./input";
+export * from "@polymer-fe/solid/navigation";
 export * from "./icons";
 export * from "./actions";
 export * from "./chrome";

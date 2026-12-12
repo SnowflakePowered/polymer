@@ -1,7 +1,7 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount, untrack, type ParentProps } from "solid-js";
 import { MemoryRouter, Route, createMemoryHistory, useLocation } from "@solidjs/router";
 import { InputActionSource } from "@polymer-fe/frontend/input-actions";
-import { NavigationController, NavigationProvider, useInputScope, useNavigation } from "../ui/input";
+import { NavigationController, NavigationProvider, useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
 import { TextInputPrompt } from "../pages/game/Keyboard";
 import { CarouselPage } from "../pages/CarouselPage";
 import { InspectPage } from "../pages/InspectPage";

@@ -1,7 +1,7 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import type { InputSourceSelector, InputState, ManagedControllerDevice, ProjectionMode } from "@polymer-fe/frontend";
 import { ActionButton, Dialog, OptionStrip, Row } from "../ui/controls";
-import { MappingEditor } from "./MappingEditor";
+import { MappingEditor } from "@polymer-fe/solid/mapping";
 
 const KEYBOARD = "keyboardMouse";
 const THRESHOLD = 0.6;

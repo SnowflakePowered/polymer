@@ -2,7 +2,7 @@ import { Dialog as ArkDialog, Menu, useDialogContext, useMenu } from "@ark-ui/so
 import { For, Show, createComputed, createEffect, createSignal, onCleanup, type JSX, type ParentProps } from "solid-js";
 import { Portal } from "solid-js/web";
 import { Button } from "./actions";
-import { embeddedRuntime, useInputScope, useNavigation, type InputAction } from "./input";
+import { embeddedRuntime, useInputScope, useNavigation, type InputAction } from "@polymer-fe/solid/navigation";
 
 type Dismisser = { content: () => HTMLElement | undefined; close(): void };
 const dismissers: Dismisser[] = [];

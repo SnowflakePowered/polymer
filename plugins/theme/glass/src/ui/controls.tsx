@@ -1,14 +1,14 @@
 import { For, Show, createContext, createEffect, createMemo, useContext, type JSX, type ParentProps } from "solid-js";
 import { Portal } from "solid-js/web";
 import { useInputScope, useNavigation, type ActionName, type InputAction } from "./input";
-import button_a from "../assets/prompts/pads/xbox_button_a.svg";
-import button_b from "../assets/prompts/pads/xbox_button_b.svg";
-import button_x from "../assets/prompts/pads/xbox_button_x.svg";
-import button_y from "../assets/prompts/pads/xbox_button_y.svg";
-import button_menu from "../assets/prompts/pads/xbox_button_menu.svg";
-import key_enter from "../assets/prompts/keyboard/enter.svg";
-import key_escape from "../assets/prompts/keyboard/escape.svg";
-import key_shift from "../assets/prompts/keyboard/shift.svg";
+import button_a from "@polymer-fe/controller-assets/prompts/pads/xbox_button_a.svg";
+import button_b from "@polymer-fe/controller-assets/prompts/pads/xbox_button_b.svg";
+import button_x from "@polymer-fe/controller-assets/prompts/pads/xbox_button_x.svg";
+import button_y from "@polymer-fe/controller-assets/prompts/pads/xbox_button_y.svg";
+import button_menu from "@polymer-fe/controller-assets/prompts/pads/xbox_button_menu.svg";
+import key_enter from "@polymer-fe/controller-assets/prompts/keyboard/enter.svg";
+import key_escape from "@polymer-fe/controller-assets/prompts/keyboard/escape.svg";
+import key_shift from "@polymer-fe/controller-assets/prompts/keyboard/shift.svg";
 
 export const OverlayMount = createContext<HTMLElement>();
 
