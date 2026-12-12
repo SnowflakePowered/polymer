@@ -3,7 +3,7 @@ import type { LibraryEntry } from "@polymer-fe/frontend/library-state";
 import { platformName, useShell } from "../app/shell";
 import { ActionButton, Glyph, Icon, Page } from "../ui/controls";
 import { CartStage } from "../ui/cart";
-import { useNavigation } from "../ui/input";
+import { useNavigation } from "@polymer-fe/solid/navigation";
 
 const wrap = (value: number, count: number) => ((value % count) + count) % count;
 

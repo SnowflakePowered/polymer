@@ -6,10 +6,8 @@ import buttonA from "../../assets/prompts/switch/a.svg";
 import buttonB from "../../assets/prompts/switch/b.svg";
 import buttonL from "../../assets/prompts/switch/l.svg";
 import buttonR from "../../assets/prompts/switch/r.svg";
-import buttonMinus from "../../assets/prompts/switch/minus.svg";
-import buttonPlus from "../../assets/prompts/switch/plus.svg";
-import { padFamily, padGlyph } from "../controllers/padGlyphs";
-import { keyGlyph } from "../controllers/keyGlyphs";
+import { padFamily, padGlyph } from "@polymer-fe/controller-assets/pads";
+import { keyGlyph } from "@polymer-fe/controller-assets/keys";
 import controllerPro from "../../assets/switch/controller-pro.svg";
 import controllerSwitch from "../../assets/switch/controller-switch.svg";
 import { useShell } from "../../app/shell-context";
@@ -22,8 +20,6 @@ const GLYPHS = {
   b: { art: buttonB, pad: "button.b", key: "key.Escape" },
   l: { art: buttonL, pad: "button.l" },
   r: { art: buttonR, pad: "button.r" },
-  minus: { art: buttonMinus, pad: "button.select" },
-  plus: { art: buttonPlus, pad: "button.start" },
 } as const;
 
 const NAVIGATION_KEYS = new Set(["Escape", "Enter", "Tab", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
@@ -220,7 +216,6 @@ export function ControllerReorder(props: { onClose?: () => void }) {
             <span classList={{ unavailable: availability().winUsb === "unavailable" }}><img src={controllerPro} alt="" /> USB receiver</span>
             <Show when={discoveryActive()}><strong><i /> Searching</strong></Show>
           </div>
-          <div class="horizon-order-help"><span><Glyph button="minus" /><Glyph button="plus" /></span> Controller Not Connecting</div>
           <Button type="button" class="horizon-order-back" onClick={() => void commit()}><Glyph button="b" /> Back</Button>
         </footer>
         </Show>

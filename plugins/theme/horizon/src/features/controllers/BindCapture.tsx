@@ -1,8 +1,8 @@
 import { Show, createEffect, onCleanup } from "solid-js";
 import type { InputState, ManagedControllerDevice } from "@polymer-fe/frontend";
 import { Button, Dialog } from "../../ui";
-import { keyGlyph } from "./keyGlyphs";
-import type { PadFamily } from "./padGlyphs";
+import { keyGlyph } from "@polymer-fe/controller-assets/keys";
+import type { PadFamily } from "@polymer-fe/controller-assets/pads";
 import { SourceChip } from "./SourceChip";
 
 const THRESHOLD = 0.6;

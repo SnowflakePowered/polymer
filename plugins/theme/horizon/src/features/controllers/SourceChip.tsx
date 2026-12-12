@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js";
-import { keyGlyph } from "./keyGlyphs";
-import { padGlyph, type PadFamily } from "./padGlyphs";
+import { keyGlyph } from "@polymer-fe/controller-assets/keys";
+import { padGlyph, type PadFamily } from "@polymer-fe/controller-assets/pads";
 
 const PAD_LABELS: Readonly<Record<string, string>> = {
   "button.start": "Start", "button.select": "Select", "button.guide": "Guide",

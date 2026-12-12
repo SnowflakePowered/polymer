@@ -9,12 +9,12 @@ import button_l1 from "../assets/prompts/steamdeck/l1.svg";
 import button_r1 from "../assets/prompts/steamdeck/r1.svg";
 import button_options from "../assets/prompts/steamdeck/options.svg";
 import button_dpad from "../assets/prompts/steamdeck/dpad.svg";
-import key_arrows from "../assets/prompts/keyboard/arrows.svg";
-import key_enter from "../assets/prompts/keyboard/enter.svg";
-import key_escape from "../assets/prompts/keyboard/escape.svg";
-import key_shift from "../assets/prompts/keyboard/shift.svg";
-import key_page_up from "../assets/prompts/keyboard/page-up.svg";
-import key_page_down from "../assets/prompts/keyboard/page-down.svg";
+import key_arrows from "@polymer-fe/controller-assets/prompts/keyboard/arrows.svg";
+import key_enter from "@polymer-fe/controller-assets/prompts/keyboard/enter.svg";
+import key_escape from "@polymer-fe/controller-assets/prompts/keyboard/escape.svg";
+import key_shift from "@polymer-fe/controller-assets/prompts/keyboard/shift.svg";
+import key_page_up from "@polymer-fe/controller-assets/prompts/keyboard/page-up.svg";
+import key_page_down from "@polymer-fe/controller-assets/prompts/keyboard/page-down.svg";
 
 export type GlyphName = "a" | "b" | "x" | "y" | "lb" | "rb" | "polymer" | "options" | "dpad";
 const buttons: Record<string, string> = { a: button_a, b: button_b, x: button_x, y: button_y, l1: button_l1, r1: button_r1, options: button_options, dpad: button_dpad };

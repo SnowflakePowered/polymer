@@ -2,9 +2,9 @@ import { Show } from "solid-js";
 import type { InputLayout, ManagedControllerDevice } from "@polymer-fe/frontend";
 import { BindCapture } from "./BindCapture";
 import { ButtonGuide } from "./ButtonGuide";
-import type { MappingEditor } from "./MappingEditor";
-import { padFamily } from "./padGlyphs";
-import { targetGlyph } from "./targetGlyphs";
+import type { MappingEditor } from "@polymer-fe/solid/mapping";
+import { padFamily } from "@polymer-fe/controller-assets/pads";
+import { targetGlyph } from "@polymer-fe/controller-assets/targets";
 
 export function MappingGuide(props: { editor: MappingEditor; layout: InputLayout; device?: ManagedControllerDevice }) {
   const rebind = () => props.editor.rebind();

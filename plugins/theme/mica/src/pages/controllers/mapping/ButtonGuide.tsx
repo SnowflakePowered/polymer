@@ -2,8 +2,8 @@ import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
 import type { InputLayout } from "@polymer-fe/frontend";
 import { BindingList } from "./BindingList";
 import { SourceChip } from "./SourceChip";
-import { outlines, type Callout, type Outline } from "./outlines";
-import type { PadFamily } from "./padGlyphs";
+import { outlines, type Callout, type Outline } from "@polymer-fe/controller-assets/outlines";
+import type { PadFamily } from "@polymer-fe/controller-assets/pads";
 
 type GuideProps = { onSelect(keys: readonly string[]): void; family: PadFamily; layout: InputLayout; bindings: Readonly<Record<string, string>>; overrides: Readonly<Record<string, string>> };
 

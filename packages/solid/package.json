@@ -7,7 +7,10 @@
   "exports": {
     ".": {
       "types": "./index.d.ts"
-    }
+    },
+    "./navigation": "./src/navigation.tsx",
+    "./jobs": "./src/jobs.ts",
+    "./mapping": "./src/mapping.ts"
   },
   "dependencies": {
     "@polymer-fe/frontend": "file:../frontend"

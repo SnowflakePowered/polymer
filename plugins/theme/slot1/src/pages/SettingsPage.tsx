@@ -2,7 +2,7 @@ import { For, Index, Show, createResource, createSignal, onCleanup, onMount, typ
 import type { LibrarySource, ManagedControllerDevice, PlatformConfiguration, Plugin } from "@polymer-fe/frontend";
 import { platformName, useShell } from "../app/shell";
 import { ActionButton, Dialog, Icon, OptionStrip, Page, Row, type IconName } from "../ui/controls";
-import { useInputScope, useNavigation } from "../ui/input";
+import { useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
 import { ControllerOrderDialog } from "./ControllerOrderDialog";
 import { MappingSection } from "./MappingSection";
 import { SavesSection } from "./SavesSection";

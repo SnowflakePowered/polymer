@@ -4,7 +4,7 @@ import type { TextInputSource } from "@polymer-fe/frontend/text-input";
 import { TextEntry, TextInputQueue, type EntryResult, type KeyCommand, type KeyDefinition } from "@polymer-fe/frontend/text-input";
 import { useShell } from "../../app/shell";
 import { ActionButton, Dialog, Glyph } from "../../ui/controls";
-import { useInputScope, useNavigation, type ActionName } from "../../ui/input";
+import { useInputScope, useNavigation, type ActionName } from "@polymer-fe/solid/navigation";
 
 const keys = (row: string): KeyDefinition[] => [...row].map(char => ({ char }));
 const LETTERS = ["1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.-"].map(keys);

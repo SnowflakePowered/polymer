@@ -9,6 +9,7 @@
     "preview": "vite preview --host 127.0.0.1 --port 5179"
   },
   "dependencies": {
+    "@polymer-fe/controller-assets": "file:../../../packages/controller-assets",
     "@polymer-fe/frontend": "file:../../../packages/frontend",
     "@polymer-fe/solid": "file:../../../packages/solid",
     "@polymer-fe/types": "file:../../../packages/types",
