@@ -148,6 +148,12 @@ ACTION_VOCABULARY = {
     "frame_advance": {"hotkey": "FrameAdvance", "fallback": ("f10", "Keyboard/F10")},
     "reset": {"hotkey": "ResetVM", "fallback": ("f11", "Keyboard/F11")},
     "exit": {"hotkey": "ShutdownVM", "fallback": ("f12", "Keyboard/F12")},
+    **{f"load_state_{slot}": {"hotkey": f"LoadStateFromSlot{slot}",
+                              "fallback": (f"numpad{slot % 10}", f"Keyboard/Numpad{slot % 10}")}
+       for slot in range(1, 11)},
+    **{f"save_state_{slot}": {"hotkey": f"SaveStateToSlot{slot}",
+                              "fallback": (f"f{12 + slot}", f"Keyboard/F{12 + slot}")}
+       for slot in range(1, 11)},
 }
 
 # `SettingsWrap*` macro → the value type it implies, where the macro says.
@@ -223,6 +229,7 @@ def parse_hotkeys(root: Path, report: Report) -> tuple[set[str], dict[str, str]]
     # bare `{"X", …}` — and GS keeps its own list. What every entry shares is a
     # name followed by its translated category, so key on that instead.
     entry = re.compile(r"\"([A-Za-z]\w*)\"\s*,\s*TRANSLATE_NOOP\s*\(\s*\"Hotkeys\"")
+    slot_macro = re.compile(r"#define\s+(\w+)\(slotnum\b[^)]*\)\s*\\\s*DEFINE_HOTKEY\(\s*\"([A-Za-z]\w*)\"\s*#slotnum")
     names: set[str] = set()
     for path in sorted(root.glob("pcsx2/**/*.cpp")):
         try:
@@ -231,7 +238,10 @@ def parse_hotkeys(root: Path, report: Report) -> tuple[set[str], dict[str, str]]
             continue
         if "HOTKEY" not in text:
             continue
-        names.update(found.group(1) for found in entry.finditer(strip_comments(text)))
+        text = strip_comments(text)
+        names.update(found.group(1) for found in entry.finditer(text))
+        for macro, prefix in slot_macro.findall(text):
+            names.update(f"{prefix}{slot}" for slot in re.findall(rf"\b{macro}\(\s*(\d+)", text))
     if not names:
         raise Bail("no hotkey declarations found")
 
