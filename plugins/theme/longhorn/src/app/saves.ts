@@ -1,8 +1,7 @@
-import type { ConsoleStorageVolume, SaveCommitOperation, StorageSave, StorageSaveCommit } from "@polymer-fe/frontend";
-import { SaveLibrary } from "@polymer-fe/frontend/saves";
+import type { ConsoleStorageVolume, StorageSave, StorageSaveCommit } from "@polymer-fe/frontend";
+import { SaveLibrary, SAVE_OPERATIONS } from "@polymer-fe/frontend/saves";
 import type { MenuEntry, MenuPage } from "../render/menu";
 
-const OPERATIONS: Record<SaveCommitOperation, string> = { initialImport: "Imported", autosave: "Autosave", manual: "Manual", restore: "Restored" };
 
 export type SaveHost = Readonly<{
   refresh(): void;
@@ -54,7 +53,7 @@ export class SaveMenu {
       get text() { return menu.history.get(key) ? "The current save is kept as a checkpoint." : "Loading…"; },
       get entries(): MenuEntry[] {
         return (menu.history.get(key) ?? []).map((commit, index): MenuEntry => ({
-          kind: "action", label: `${SaveMenu.when(commit.timestamp)} · ${index === 0 ? "Current" : OPERATIONS[commit.operation]}`,
+          kind: "action", label: `${SaveMenu.when(commit.timestamp)} · ${index === 0 ? "Current" : SAVE_OPERATIONS[commit.operation]}`,
           run: () => { if (index > 0) void menu.run("Restore checkpoint", async () => { await volume.saves.restore(save.id, commit.id); menu.loadHistory(volume, save); menu.load(volume); }); },
         }));
       },

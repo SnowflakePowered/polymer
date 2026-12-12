@@ -1,11 +1,10 @@
 import { For, Show, createMemo, createResource, createSignal } from "solid-js";
-import type { ConsoleStorageVolume, SaveCommitOperation, StorageSave } from "@polymer-fe/frontend";
-import { SaveLibrary, type SaveEntry as Entry } from "@polymer-fe/frontend/saves";
+import type { ConsoleStorageVolume, StorageSave } from "@polymer-fe/frontend";
+import { SaveLibrary, SAVE_OPERATIONS, type SaveEntry as Entry } from "@polymer-fe/frontend/saves";
 import { platformName, useShell } from "../app/shell";
 import { ActionButton, Dialog, OptionStrip, Row } from "../ui/controls";
 
 
-const OPERATIONS: Record<SaveCommitOperation, string> = { initialImport: "Imported", autosave: "Autosave", manual: "Manual", restore: "Restored" };
 const when = (timestamp: string) => new Date(timestamp).toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const profileName = (volume: ConsoleStorageVolume) => volume.label || "Default";
 
@@ -13,7 +12,7 @@ function Checkpoints(props: { entry: Entry | null; run(action: () => Promise<unk
   const [history, { refetch }] = createResource(() => props.entry ?? false, entry => SaveLibrary.history(entry.volume, entry.save.id));
   return <Dialog open={!!props.entry} title={`Checkpoints · ${props.entry?.save.title ?? ""}`} onClose={props.onClose} buttons={<ActionButton tone="gray" label="Close" data-autofocus focusable onClick={props.onClose} />}>
     <p>Restoring keeps the current save as a checkpoint.</p>
-    <For each={history()}>{(commit, index) => <Row icon="save" caption={index() === 0 ? "Current" : OPERATIONS[commit.operation]} label={when(commit.timestamp)}>
+    <For each={history()}>{(commit, index) => <Row icon="save" caption={index() === 0 ? "Current" : SAVE_OPERATIONS[commit.operation]} label={when(commit.timestamp)}>
       <Show when={index() > 0}><ActionButton tone="cyan" label="Restore" focusable onClick={() => void props.run(async () => { await props.entry!.volume.saves.restore(props.entry!.save.id, commit.id); await refetch(); })} /></Show>
     </Row>}</For>
   </Dialog>;
