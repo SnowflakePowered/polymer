@@ -1,6 +1,6 @@
 import type { ManagedControllerDevice } from "@polymer-fe/frontend";
 
-const files = import.meta.glob("../assets/icons/*-outline.svg", { eager: true, query: "?raw", import: "default" }) as Record<string, string>;
+const files = import.meta.glob("../assets/icons/*.svg", { eager: true, query: "?raw", import: "default" }) as Record<string, string>;
 
 const PROFILES: Readonly<Record<string, string>> = {
   "nintendo.switch.pro": "switch-pro", "nintendo.switch.joycon-left": "joycon", "nintendo.switch.joycon-right": "joycon",
@@ -20,11 +20,11 @@ const PRODUCTS: Readonly<Record<string, string>> = { "054c:0268": "dualshock3", 
 
 const VENDORS: Readonly<Record<number, string>> = { 0x045e: "xbox-one", 0x054c: "dualsense", 0x057e: "switch-pro" };
 
-export function padIcon(device: Pick<ManagedControllerDevice, "name" | "vendorId" | "productId" | "profile">): string | undefined {
+export function padIcon(device: Pick<ManagedControllerDevice, "name" | "vendorId" | "productId" | "profile">, style: "outline" | "colour" = "outline"): string | undefined {
   const hex = (id: number) => id.toString(16).padStart(4, "0");
   const name = (device.profile ? PROFILES[device.profile] : undefined)
     ?? (device.vendorId === null || device.productId === null ? undefined : PRODUCTS[`${hex(device.vendorId)}:${hex(device.productId)}`])
     ?? NAMES.find(([pattern]) => pattern.test(device.name))?.[1]
     ?? (device.vendorId === null ? undefined : VENDORS[device.vendorId]);
-  return name ? files[`../assets/icons/${name}-outline.svg`] : undefined;
+  return name ? files[`../assets/icons/${name}-${style}.svg`] ?? files[`../assets/icons/${name}-outline.svg`] : undefined;
 }
