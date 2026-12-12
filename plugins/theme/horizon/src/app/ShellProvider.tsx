@@ -10,6 +10,7 @@ import { ToastRegion } from "../components/notifications/ToastRegion";
 import { InputNavigation } from "../components/InputNavigation";
 import { ColorModeProvider, useNavigation, type ColorMode } from "../ui";
 import { GameLauncher, LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
+import { PlayerAssignments } from "@polymer-fe/frontend/players";
 import { PlatformShaders } from "@polymer-fe/frontend/shaders";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
 import type { LibraryQueryState, RecentGame, ShellModel } from "./models";
@@ -127,19 +128,9 @@ export function ShellProvider(props: ParentProps) {
     setModel("controllerToast", { name: source.name, index });
     toastTimer = setTimeout(() => setModel("controllerToast", null), 3200);
   };
-  let knownPlayers = new Map(window.Polymer.controllers.players.flatMap((player) =>
-    player.controller ? [[player.controller.id, player.index] as const] : []
-  ));
+  const assignments = new PlayerAssignments(window.Polymer.controllers);
   const playersChanged = () => {
-    const next = new Map<string, number>();
-    for (const player of window.Polymer.controllers.players) {
-      if (!player.controller) continue;
-      next.set(player.controller.id, player.index);
-      if (knownPlayers.get(player.controller.id) !== player.index) {
-        showControllerToast(player.controller, player.index);
-      }
-    }
-    knownPlayers = next;
+    for (const player of assignments.changed()) showControllerToast(player.controller, player.index);
   };
   window.Polymer.controllers.addEventListener("playerchange", playersChanged);
 
