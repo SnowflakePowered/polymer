@@ -1,13 +1,10 @@
 import { createContext, createEffect, onCleanup, onMount, useContext, type ParentProps } from "solid-js";
-import { createStore, produce, reconcile, unwrap } from "solid-js/store";
+import { produce, unwrap } from "solid-js/store";
 import { useNavigate } from "@solidjs/router";
-import { LibraryState, type LibraryActivity, type LibraryEntry } from "@polymer-fe/frontend/library-state";
-import { GameLauncher } from "@polymer-fe/frontend/launch";
-import { NotificationCenter, type Notification } from "@polymer-fe/frontend/notifications";
+import type { LibraryActivity, LibraryEntry } from "@polymer-fe/frontend/library-state";
+import type { Notification } from "@polymer-fe/frontend/notifications";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
-import { PauseRegistry } from "@polymer-fe/frontend/pause";
-import { PlayerAssignments } from "@polymer-fe/frontend/players";
-import { RecentGames } from "@polymer-fe/frontend/recent";
+import { ShellCore } from "@polymer-fe/solid/shell";
 import type { LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
 import { CartStage } from "../ui/cart";
 
@@ -46,44 +43,19 @@ import.meta.hot?.dispose(() => startup.dispose());
 
 export const WIPE_MS = 300;
 
-const message = (error: unknown) => error instanceof Error ? error.message : String(error);
-
 export const platformName = (platform: string) => window.Polymer.machine(platform)?.name ?? platform;
 
-export class Shell {
-  readonly state: ShellState;
-  private readonly set: (...args: any[]) => void;
-  readonly games = new GameLauncher(window.Polymer);
-  readonly pauses = new PauseRegistry();
-  readonly recents = new RecentGames(RECENT_KEY, RECENT_LIMIT);
-  private readonly assignments = new PlayerAssignments(window.Polymer.controllers);
-  readonly library: LibraryState;
-  readonly notifications: NotificationCenter;
+export class Shell extends ShellCore<ShellState> {
   private preparation: AbortController | null = null;
   private closed: Promise<void> = Promise.resolve();
 
   constructor(readonly navigate: (path: string, replace?: boolean) => void) {
-    const [state, set] = createStore<ShellState>({
+    super({
       phase: { kind: "idle" }, games: [], total: 0, activities: [], platforms: [], platform: null, search: "", selected: {}, recent: [],
       launchableId: null, draft: null, request: null, launch: window.Polymer.emulator.activeLaunch, closing: null, inserting: null, cover: false, unit: window.innerHeight / 100,
       audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null,
-    });
-    this.state = state;
-    this.set = set as (...args: any[]) => void;
-    this.library = new LibraryState(window.Polymer.library, window.Polymer.jobs, snapshot => {
-      this.set("games", reconcile(snapshot.games, { key: "path" }));
-      this.set("total", snapshot.total);
-      this.set("activities", reconcile(snapshot.activities, { key: "id" }));
-    }, this.fail);
-    this.notifications = new NotificationCenter(window.Polymer, items => this.set("notifications", reconcile(Object.fromEntries(items.map(item => [item.id, item])))));
+    }, { key: RECENT_KEY, limit: RECENT_LIMIT });
   }
-
-  update(...args: any[]) { this.set(...args); }
-
-  readonly fail = (error: unknown) => {
-    this.set("phase", { kind: "idle" });
-    this.notifications.upsert({ id: "error", title: "Something went wrong", message: message(error), state: "error" });
-  };
 
   async refreshPlatforms() {
     const platforms = await window.Polymer.library.games.platforms();
@@ -168,9 +140,7 @@ export class Shell {
 
   started(instance: LaunchInstance) {
     this.set(produce((state: ShellState) => { state.launch = instance; state.phase = { kind: "idle" }; state.inserting = null; state.cover = false; }));
-    const draft = this.state.draft;
-    if (!draft) return;
-    this.set("recent", (recent: LibraryEntry[]) => this.recents.add(recent, draft));
+    this.remember();
   }
 
   finished(error?: string) {
@@ -204,11 +174,6 @@ export class Shell {
     void window.Polymer.configuration.select(launchableId, automatic ? null : value).catch(this.fail);
   }
 
-  setVolume(volume: number) {
-    this.set("audio", "volume", volume);
-    this.state.launch?.setVolume(volume);
-  }
-
   readonly accept = (request: StartupRequest) => {
     if (request.kind === "scrape") return void this.library.import(request.path);
     if (request.kind === "package") return void this.open({ path: request.path, name: request.path.split(/[\\/]/).pop() ?? request.path, emulator: request.emulator ?? "", platform: "" }, "launch");
@@ -217,9 +182,6 @@ export class Shell {
     this.navigate("/game", true);
   };
 
-  readonly playerChanged = () => {
-    for (const player of this.assignments.changed()) this.notifications.upsert({ id: "controller", title: player.controller.name, message: `Player ${player.index + 1}`, state: "info" });
-  };
 }
 
 const ShellContext = createContext<Shell>();
@@ -228,28 +190,15 @@ export function ShellProvider(props: ParentProps) {
   const navigate = useNavigate();
   const shell = new Shell((path, replace = false) => navigate(path, { replace }));
   const contentChanged = () => void shell.refreshPlatforms().catch(() => {});
+  shell.mount(startup);
   onMount(() => {
-    shell.library.start();
-    shell.notifications.start();
     contentChanged();
     window.Polymer.library.addEventListener("contentchange", contentChanged);
-    void shell.recents.load().then(recent => { if (recent) shell.update("recent", recent); });
-    window.Polymer.controllers.addEventListener("playerchange", shell.playerChanged);
     if (shell.state.launch) navigate("/game", { replace: true });
-    onCleanup(startup.accept(shell.accept));
-    onCleanup(() => {
-      shell.library.dispose();
-      shell.notifications.dispose();
-      window.Polymer.library.removeEventListener("contentchange", contentChanged);
-      window.Polymer.controllers.removeEventListener("playerchange", shell.playerChanged);
-    });
+    onCleanup(() => window.Polymer.library.removeEventListener("contentchange", contentChanged));
   });
-  createEffect(() => shell.recents.save(shell.state.recent));
   createEffect(() => {
     if (shell.state.games.length < shell.state.total) shell.library.loadMore();
-  });
-  createEffect(() => {
-    for (const activity of shell.state.activities.map(activity => ({ ...activity }))) shell.notifications.upsert({ ...activity, id: `library:${activity.id}` });
   });
   return <ShellContext.Provider value={shell}>{props.children}</ShellContext.Provider>;
 }
