@@ -3,6 +3,7 @@ import type { SaveState, SaveStateStore } from "@polymer-fe/frontend";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
 import { useShell } from "../../app/shell";
 import { ActionButton, Dialog } from "../../ui/controls";
+import { ControllerOrderDialog } from "../ControllerOrderDialog";
 
 function SaveStates(props: { store: SaveStateStore }) {
   const shell = useShell();
@@ -53,10 +54,12 @@ export function PauseMenu() {
       <ActionButton icon="play" tone="green" label="Resume" focusable data-autofocus onClick={close} />
       <Show when={shell.state.launch?.saveStates}><ActionButton icon="save" tone="cyan" label="Save states" focusable onClick={() => shell.update("menu", "states")} /></Show>
       <Show when={discs().length > 1 && shell.state.launch?.canChangeDisc}><ActionButton tone="yellow" label={`Disc ${(shell.state.launch?.currentDiscIndex ?? 0) + 1} of ${discs().length}`} focusable onClick={nextDisc} /></Show>
+      <ActionButton icon="gamepad" tone="white" label="Controller order" focusable onClick={() => shell.update("menu", "order")} />
       <ActionButton icon="volume" tone="white" label={`Volume ${Math.round(shell.state.audio.volume * 100)}%`} focusable onClick={() => volume(shell.state.audio.volume >= 1 ? -1 : 0.1)} />
       <ActionButton tone="red" label="Exit game" focusable onClick={() => shell.update("menu", "exit")} />
     </Dialog>
     <Show when={menu() === "states" && shell.state.launch?.saveStates} keyed>{store => <SaveStates store={store} />}</Show>
+    <Show when={menu() === "order" && shell.state.launch}>{launch => <ControllerOrderDialog mappings={launch().request.controllerTopology.mappings} onDone={() => shell.update("menu", "pause")} />}</Show>
     <Dialog open={menu() === "exit"} title="Exit game?" onClose={() => shell.update("menu", "pause")} buttons={<>
       <ActionButton action="back" tone="red" label="Cancel" focusable onClick={() => shell.update("menu", "pause")} />
       <ActionButton tone="green" label="OK!" focusable data-autofocus onClick={() => shell.exitGame()} />

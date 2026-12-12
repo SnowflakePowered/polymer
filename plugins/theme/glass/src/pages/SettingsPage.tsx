@@ -1,5 +1,5 @@
 import { For, Index, Show, createResource, createSignal, onCleanup, onMount, type JSX } from "solid-js";
-import type { LibrarySource, ManagedControllerDevice, PlatformConfiguration } from "@polymer-fe/frontend";
+import type { LibrarySource, ManagedControllerDevice, PlatformConfiguration, Plugin } from "@polymer-fe/frontend";
 import { platformName, useShell } from "../app/shell";
 import { ACCENT, Button, Icon, Picker, Row, type IconName } from "../ui/controls";
 
@@ -20,10 +20,20 @@ function Library() {
     .then(() => sources.list())
     .then(setList, error => { if (!(error instanceof DOMException && error.name === "AbortError")) shell.fail(error); });
   const remove = (source: LibrarySource) => void sources.remove(source.id).then(() => sources.list()).then(setList, shell.fail);
+  const migrators = window.Polymer.plugin.list().filter(plugin => plugin.class === "migration");
+  const [migrating, setMigrating] = createSignal<string | null>(null);
+  const migrate = (plugin: Plugin) => void (migrating() === null && showDirectoryPicker()
+    .then(folder => { setMigrating(plugin.id); return window.Polymer.library.migrate(plugin.id, folder); })
+    .then(() => sources.list())
+    .then(setList, error => { if (!(error instanceof DOMException && error.name === "AbortError")) shell.fail(error); })
+    .finally(() => setMigrating(null)));
   return <>
     <Row icon="folder" label="Add a folder of games" caption="Polymer watches library folders for new games.">
       <Button tone="prominent" icon="plus" iconColor="#ffffff" label="Add Folder" onClick={add} />
     </Row>
+    <For each={migrators}>{plugin => <Row icon="folder" label={`Import from ${plugin.name}`} caption={`Choose your ${plugin.name} folder. Favourites, ratings, categories and play history carry over.`}>
+      <Button label={migrating() === plugin.id ? "Importing…" : "Choose Folder…"} onClick={() => migrate(plugin)} />
+    </Row>}</For>
     <For each={list()}>{source => <Row icon="folder" caption={SOURCE_STATES[source.state]} label={source.root}>
       <Button icon="refresh" title="Scan" onClick={() => void sources.scan(source.id).catch(shell.fail)} />
       <Button icon="delete" title="Remove" onClick={() => remove(source)} />

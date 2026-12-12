@@ -59,10 +59,23 @@ function Sources() {
   const remove = (source: LibrarySource) => void sources.remove(source.id)
     .then(() => sources.list())
     .then(setList, shell.fail);
+  const migrators = window.Polymer.plugin.list().filter(plugin => plugin.class === "migration");
+  const [migrating, setMigrating] = createSignal<string | null>(null);
+  const migrate = (plugin: Plugin) => void showDirectoryPicker()
+    .then(folder => { setMigrating(plugin.id); return window.Polymer.library.migrate(plugin.id, folder); })
+    .then(() => sources.list())
+    .then(setList, error => { if (!(error instanceof DOMException && error.name === "AbortError")) shell.fail(error); })
+    .finally(() => setMigrating(null));
   return <>
     <Field label="Add folder" description="Games in library folders are added automatically and kept up to date as files are added or removed. Installed PC games and installable packages are skipped.">
       <Button primary onClick={add}>Browse…</Button>
     </Field>
+    <Show when={migrators.length}>
+      <h3 class="mc-section-title">Import from another frontend</h3>
+      <For each={migrators}>{plugin => <Field label={plugin.name} description={`Choose your ${plugin.name} folder. Its game folders are added, its games are imported, and favourites, ratings, categories and play history carry over.`}>
+        <Button disabled={migrating() !== null} onClick={() => migrate(plugin)}>{migrating() === plugin.id ? "Importing…" : "Choose folder…"}</Button>
+      </Field>}</For>
+    </Show>
     <h3 class="mc-section-title">Library folders</h3>
     <Show when={list().length} fallback={<Field label="No folders" description="Add a folder to keep its games in your library." />}>
       <For each={list()}>{source => <Field label={source.root} description={SOURCE_STATES[source.state]}>

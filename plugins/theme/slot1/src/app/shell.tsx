@@ -37,7 +37,7 @@ export type ShellState = {
   unit: number;
   audio: { available: boolean; volume: number; muted: boolean };
   notifications: Record<string, Notification>;
-  menu: "pause" | "states" | "exit" | null;
+  menu: "pause" | "states" | "order" | "exit" | null;
 };
 
 const startup = new StartupRequests(window.Polymer.scraping);

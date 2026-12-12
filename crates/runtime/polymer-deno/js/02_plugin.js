@@ -91,6 +91,7 @@ export function createPlugin() {
     }));
     return Object.freeze({
       id,
+      name: value.name == null ? id : String(value.name),
       version: String(value.version),
       class: String(value.class),
       caches: Object.freeze(Object.fromEntries((value.caches ?? []).map((cache) => {

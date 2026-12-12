@@ -1,8 +1,11 @@
 import { For, Index, Show, createResource, createSignal, onCleanup, onMount, type JSX } from "solid-js";
-import type { LibrarySource, ManagedControllerDevice, PlatformConfiguration } from "@polymer-fe/frontend";
+import type { LibrarySource, ManagedControllerDevice, PlatformConfiguration, Plugin } from "@polymer-fe/frontend";
 import { platformName, useShell } from "../app/shell";
 import { ActionButton, Dialog, Icon, OptionStrip, Page, Row, type IconName } from "../ui/controls";
 import { useInputScope, useNavigation } from "../ui/input";
+import { ControllerOrderDialog } from "./ControllerOrderDialog";
+import { MappingSection } from "./MappingSection";
+import { SavesSection } from "./SavesSection";
 
 const SOURCE_STATES: Record<LibrarySource["state"], string> = { watching: "Watching", scanning: "Scanning…", offline: "Offline", idle: "Waiting" };
 
@@ -22,10 +25,20 @@ function Library() {
     .then(() => sources.list())
     .then(setList, error => { if (!(error instanceof DOMException && error.name === "AbortError")) shell.fail(error); });
   const remove = (source: LibrarySource) => void sources.remove(source.id).then(() => sources.list()).then(setList, shell.fail);
+  const migrators = window.Polymer.plugin.list().filter(plugin => plugin.class === "migration");
+  const [migrating, setMigrating] = createSignal<string | null>(null);
+  const migrate = (plugin: Plugin) => void (migrating() === null && showDirectoryPicker()
+    .then(folder => { setMigrating(plugin.id); return window.Polymer.library.migrate(plugin.id, folder); })
+    .then(() => sources.list())
+    .then(setList, error => { if (!(error instanceof DOMException && error.name === "AbortError")) shell.fail(error); })
+    .finally(() => setMigrating(null)));
   return <>
     <Row icon="folder" caption="Library folder" label="Add a folder of games">
       <ActionButton tone="cyan" label="Browse" focusable onClick={add} />
     </Row>
+    <For each={migrators}>{plugin => <Row icon="folder" caption="Import from another frontend" label={`Bring over your ${plugin.name} library`}>
+      <ActionButton tone="cyan" label={migrating() === plugin.id ? "Importing…" : "Choose folder"} focusable onClick={() => migrate(plugin)} />
+    </Row>}</For>
     <For each={list()}>{source => <Row icon="folder" caption={SOURCE_STATES[source.state]} label={source.root}>
       <ActionButton tone="cyan" icon="refresh" label="Scan" focusable onClick={() => void sources.scan(source.id).catch(shell.fail)} />
       <ActionButton tone="red" icon="delete" label="Remove" focusable onClick={() => setRemoving(source)} />
@@ -53,11 +66,19 @@ function Controllers() {
     for (const event of ["statechange", "playerchange"]) window.Polymer.controllers.addEventListener(event, changed);
     onCleanup(() => { for (const event of ["statechange", "playerchange"]) window.Polymer.controllers.removeEventListener(event, changed); });
   });
-  return <Show when={devices().length} fallback={<Row icon="gamepad" label="Connect a controller to see it here." />}>
-    <For each={devices()}>{device => <Row icon="gamepad" caption={device.connected ? device.index === null ? "Connected" : `Player ${device.index + 1}` : "Not connected"} label={device.name}>
-      <Show when={device.battery?.level !== null && device.battery}>{battery => <span>{battery().level}%</span>}</Show>
-    </Row>}</For>
-  </Show>;
+  const [ordering, setOrdering] = createSignal(false);
+  return <>
+    <Row icon="gamepad" caption="Controller order" label="Choose which player each controller is">
+      <ActionButton tone="cyan" label="Change" focusable onClick={() => setOrdering(true)} />
+    </Row>
+    <Show when={ordering()}><ControllerOrderDialog mappings={[]} onDone={() => setOrdering(false)} /></Show>
+    <Show when={devices().length} fallback={<Row icon="gamepad" label="Connect a controller to see it here." />}>
+      <For each={devices()}>{device => <Row icon="gamepad" caption={device.connected ? device.index === null ? "Connected" : `Player ${device.index + 1}` : "Not connected"} label={device.name}>
+        <Show when={device.battery?.level !== null && device.battery}>{battery => <span>{battery().level}%</span>}</Show>
+      </Row>}</For>
+    </Show>
+    <MappingSection />
+  </>;
 }
 
 function Appearance() {
@@ -75,6 +96,7 @@ const SECTIONS: { id: string; title: string; icon: IconName; content: () => JSX.
   { id: "library", title: "Library", icon: "folder", content: () => <Library /> },
   { id: "platforms", title: "Platforms", icon: "library", content: () => <Platforms /> },
   { id: "controllers", title: "Controllers", icon: "gamepad", content: () => <Controllers /> },
+  { id: "saves", title: "Saves", icon: "save", content: () => <SavesSection /> },
   { id: "appearance", title: "Appearance", icon: "palette", content: () => <Appearance /> },
   { id: "about", title: "Plugins", icon: "extension", content: () => <About /> },
 ];

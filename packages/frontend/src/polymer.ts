@@ -434,6 +434,8 @@ export interface PluginCache {
 
 export interface Plugin {
   readonly id: string;
+  /** `[plugin.meta] name`, or the id when the plugin has none. */
+  readonly name: string;
   readonly version: string;
   readonly class: string;
   readonly caches: Readonly<Record<string, PluginCache>>;

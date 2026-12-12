@@ -1,4 +1,4 @@
-import type { LaunchInstance, LaunchRequest, ShaderPresetEntry } from "@polymer-fe/frontend";
+import type { ControllerMapping, LaunchInstance, LaunchRequest, ShaderPresetEntry } from "@polymer-fe/frontend";
 import { InputActionSource } from "@polymer-fe/frontend/input-actions";
 import { GameLauncher } from "@polymer-fe/frontend/launch";
 import { NavigationRouter, type InputAction } from "@polymer-fe/frontend/navigation";
@@ -15,7 +15,10 @@ import { ThemeScreen } from "../render/screen";
 import { ThemeFiles, type InstalledTheme } from "../theme/files";
 import { ThemeInstaller } from "../theme/installer";
 import { GameView, SCREEN_LAYOUTS, type ScreenLayout } from "../views/game";
+import { FolderMenu } from "./folders";
 import { MappingMenu } from "./mapping";
+import { OrderMenu } from "./order";
+import { SaveMenu } from "./saves";
 import { GamelistView } from "../views/gamelist";
 import { SystemView } from "../views/system";
 import type { View } from "../views/view";
@@ -47,6 +50,7 @@ export class Shell {
   style!: MenuStyle;
   private notice = document.createElement("div");
   private resizing = 0;
+  private refreshing = 0;
 
   constructor(private host: HTMLElement) {
     this.screen = new ThemeScreen(host);
@@ -63,6 +67,21 @@ export class Shell {
       this.resizing = setTimeout(() => { if (this.settings && this.screen.resize()) this.reload(); }, 150);
     });
     window.Polymer.library.addEventListener("metadatachange", event => void this.metadataChanged((event as CustomEvent<{ rootBinaryId: string; keys: readonly string[] }>).detail));
+    window.Polymer.library.addEventListener("contentchange", () => {
+      clearTimeout(this.refreshing);
+      this.refreshing = setTimeout(() => { if (this.settings) void this.refreshSystems(); }, 500);
+    });
+  }
+
+  private async refreshSystems() {
+    const current = this.system ?? this.systems[this.systemCursorView?.cursor ?? this.systemCursor];
+    this.systems = await Library.systems(this.settings);
+    this.systemCursor = Math.max(0, this.systems.findIndex(system => system.platform === current?.platform));
+    const system = this.system && this.systems.find(item => item.platform === this.system?.platform);
+    if (system) this.system = system;
+    if (this.game || !ThemeFiles.current) return;
+    if (system && (this.view instanceof GamelistView || this.view instanceof EsdeGamelistView)) this.showGames(system, this.view.cursor);
+    else if (!system) this.showSystems();
   }
 
   private async metadataChanged({ rootBinaryId, keys }: { rootBinaryId: string; keys: readonly string[] }) {
@@ -191,11 +210,22 @@ export class Shell {
           { kind: "slider", label: "Interface volume", value: Math.round(shell.screen.volume * 100), min: 0, max: 100, step: 5, format: value => `${value}%`, change: value => { shell.screen.volume = shell.preferences.volume = value / 100; void shell.preferences.save(); } },
         ];
         if (ThemeFiles.current) entries.push({ kind: "submenu", label: "UI settings", open: () => shell.uiSettings() });
+        entries.push({ kind: "submenu", label: "Library folders", open: () => new FolderMenu({ refresh: () => shell.overlay instanceof MenuOverlay && shell.overlay.refresh(), failed: (title, error) => shell.message(title, error) }).page() });
+        entries.push({ kind: "submenu", label: "Saves", open: () => new SaveMenu({ refresh: () => shell.overlay instanceof MenuOverlay && shell.overlay.refresh(), failed: (title, error) => shell.message(title, error) }).page() });
+        entries.push({ kind: "submenu", label: "Controller order", open: () => shell.orderMenu([]) });
         entries.push({ kind: "submenu", label: "Controller mapping", open: () => shell.mappingMenu() });
         entries.push({ kind: "action", label: "Switch Polymer theme", run: () => { shell.overlay?.close(); window.Polymer.plugin.pickTheme().catch(error => shell.message("Switch Polymer theme", error)); } });
         return entries;
       },
     });
+  }
+
+  private orderMenu(mappings: readonly ControllerMapping[]): MenuPage {
+    return new OrderMenu({
+      refresh: () => this.overlay instanceof MenuOverlay && this.overlay.refresh(),
+      close: () => this.overlay?.close(),
+      failed: (title, error) => this.message(title, error),
+    }, mappings).page();
   }
 
   private mappingMenu(): MenuPage {
@@ -427,6 +457,7 @@ export class Shell {
         if (launch.audio.available) entries.push({ kind: "slider", label: "Volume", value: Math.round(launch.audio.volume * 100), min: 0, max: 100, step: 5, format: value => `${value}%`, change: value => { launch.setVolume(value / 100); shell.overlay instanceof MenuOverlay && shell.overlay.refresh(); } });
         if (game.dual) entries.push({ kind: "choice", label: "Screen layout", value: game.screenLayout, choices: Object.entries(SCREEN_LAYOUTS).map(([value, label]) => ({ value, label })), change: value => { game.screenLayout = shell.preferences.screens = value as ScreenLayout; void shell.preferences.save(); } });
         if (store) entries.push({ kind: "submenu", label: "Save state", open: () => slots(false) }, { kind: "submenu", label: "Load state", open: () => slots(true) });
+        entries.push({ kind: "submenu", label: "Controller order", open: () => shell.orderMenu(launch.request.controllerTopology.mappings) });
         entries.push({ kind: "submenu", label: "Shader", open: shaders });
         entries.push({ kind: "action", label: "Quit game", run: () => { close(); shell.quit(launch); } });
         return entries;
