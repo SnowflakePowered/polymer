@@ -127,7 +127,7 @@ impl Hook {
     }
     fn association(layer: &CAMetalLayer) -> Retained<LayerOwner> {
         // Association retains the controller for exactly this layer lifetime.
-        let object = {
+        {
             let _guard = ATTACH.lock().unwrap();
             let existing = unsafe {
                 objc_getAssociatedObject(layer, &ASSOCIATION as *const _ as *const c_void)
@@ -151,8 +151,7 @@ impl Hook {
                 }
                 value
             }
-        };
-        object
+        }
     }
     fn frontend(layer: &CAMetalLayer) -> io::Result<Option<Arc<Frontend>>> {
         let object = Self::association(layer);

@@ -84,7 +84,7 @@ impl Frame {
             ));
         }
         let (value, used) = bincode::serde::decode_from_slice(
-            &bytes,
+            bytes,
             bincode::config::standard().with_limit::<MAX_FRAME>(),
         )
         .map_err(io::Error::other)?;
