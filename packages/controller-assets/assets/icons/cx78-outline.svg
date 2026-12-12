@@ -1,0 +1,25 @@
+<svg role="img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 260" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+  <title>Atari CX78 joypad</title>
+  <rect x="24" y="21" width="452" height="218" rx="10"/>
+  <path d="M33,21 V239 M467,21 V239" stroke-width="2"/>
+  <path d="M48,27 L238.1,27 A7,7 0 0 1 243.05,38.95 L49.88,232.12 A3,3 0 0 1 47.76,233 L44,233 A3,3 0 0 1 41,230 L41,34 A7,7 0 0 1 48,27 Z" stroke-width="2.5"/>
+  <circle cx="106" cy="87" r="55"/>
+  <path d="M120,50 L120,70 A3,3 0 0 0 123,73 L143,73 A3,3 0 0 1 146,76 L146,98 A3,3 0 0 1 143,101 L123,101 A3,3 0 0 0 120,104 L120,124 A3,3 0 0 1 117,127 L95,127 A3,3 0 0 1 92,124 L92,104 A3,3 0 0 0 89,101 L69,101 A3,3 0 0 1 66,98 L66,76 A3,3 0 0 1 69,73 L89,73 A3,3 0 0 0 92,70 L92,50 A3,3 0 0 1 95,47 L117,47 A3,3 0 0 1 120,50 Z" stroke-width="2.5"/>
+  <circle cx="106" cy="87" r="30" stroke-width="2.5"/>
+  <path d="M282.45,158.55 L362.89,239" stroke-width="2.5"/>
+  <path d="M243.55,197.45 L285.11,239" stroke-width="2.5"/>
+  <circle cx="263" cy="178" r="27.5"/>
+  <path d="M387.45,158.55 L467,238.11" stroke-width="2.5"/>
+  <path d="M348.55,197.45 L390.11,239" stroke-width="2.5"/>
+  <circle cx="368" cy="178" r="27.5"/>
+  <g fill="currentColor" stroke="none" transform="translate(414 74) rotate(-45) scale(2.15) translate(-24.47 -5)" fill-rule="evenodd">
+    <path transform="translate(0 -1.1) scale(0.122)" d="M31,0 H41 V34 A106.2,106.2 0 0 1 18,100 H0 A94.53,94.53 0 0 0 31,30 Z"/>
+    <path transform="translate(0 -1.1) scale(0.122)" d="M44.5,0 H55.5 V100 H44.5 Z"/>
+    <path transform="translate(0 -1.1) scale(0.122)" d="M69,0 H59 V34 A106.2,106.2 0 0 0 82,100 H100 A94.53,94.53 0 0 1 69,30 Z"/>
+    <path transform="translate(14.3 0)" d="M0,10 L2.9,0 H4.7 L7.6,10 H5.75 L5.17,8 H2.43 L1.85,10 Z M2.95,6.25 H4.65 L3.8,3.3 Z"/>
+    <path transform="translate(22.8 0)" d="M0,0 H7 V1.85 H4.43 V10 H2.57 V1.85 H0 Z"/>
+    <path transform="translate(30.7 0)" d="M0,10 L2.9,0 H4.7 L7.6,10 H5.75 L5.17,8 H2.43 L1.85,10 Z M2.95,6.25 H4.65 L3.8,3.3 Z"/>
+    <path transform="translate(39.2 0)" d="M0,0 H3.9 A3.15,3.15 0 0 1 5.05,6.08 L7,10 H4.95 L3.2,6.3 H1.85 V10 H0 Z M1.85,1.85 H3.9 A1.3,1.3 0 0 1 3.9,4.45 H1.85 Z"/>
+    <path transform="translate(47.1 0)" d="M0,0 H1.85 V10 H0 Z"/>
+  </g>
+</svg>

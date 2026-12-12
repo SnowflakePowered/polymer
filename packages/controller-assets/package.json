@@ -8,6 +8,7 @@
     "./keys": "./src/keys.ts",
     "./pads": "./src/pads.ts",
     "./targets": "./src/targets.ts",
+    "./icons": "./src/icons.ts",
     "./prompts/*": "./assets/prompts/*"
   },
   "dependencies": {

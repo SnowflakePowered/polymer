@@ -1,6 +1,7 @@
 import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
 import type { ControllerMapping } from "@polymer-fe/frontend";
 import { ControllerOrder } from "@polymer-fe/frontend/controller-order";
+import { padIcon } from "@polymer-fe/controller-assets/icons";
 import { Button, Icon, Sheet } from "../../ui/controls";
 
 const NAVIGATION_KEYS = new Set(["Escape", "Enter", "Tab", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Shift", "PageUp", "PageDown"]);
@@ -64,7 +65,7 @@ export function OrderSheet(props: { mappings: readonly ControllerMapping[]; onDo
         <For each={slots()}>{(index, position) => <div class="gl-order-slot" role="listitem" data-connected={!!at(index) || undefined}>
           <small>Player {position() + 1}</small>
           <Show when={at(index)} fallback={<><Icon name="gamepad" class="gl-order-icon" /><span class="gl-order-name">Press a button</span></>}>{device => <>
-            <Icon name={device().id === "keyboardMouse" ? "keyboard" : "gamepad"} class="gl-order-icon" />
+            <Show when={device().id !== "keyboardMouse" && padIcon(device())} fallback={<Icon name={device().id === "keyboardMouse" ? "keyboard" : "gamepad"} class="gl-order-icon" />}>{art => <div class="gl-order-art" innerHTML={art()} />}</Show>
             <span class="gl-order-name" title={device().name}>{device().name}</span>
             <Show when={device().battery?.level != null && device().battery}>{battery => <small>{battery().level}%{battery().charging ? " · Charging" : ""}</small>}</Show>
           </>}</Show>
