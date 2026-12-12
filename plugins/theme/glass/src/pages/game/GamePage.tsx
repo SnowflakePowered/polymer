@@ -1,9 +1,9 @@
 import { For, Index, Show, createEffect, createMemo, createResource, createSignal, onCleanup, useContext } from "solid-js";
-import { unwrap } from "solid-js/store";
-import type { HTMLTrackedSurfaceGroupElement, LaunchInstance, SaveState, SaveStateStore, ShaderPresetEntry } from "@polymer-fe/frontend";
+import type { HTMLTrackedSurfaceGroupElement, SaveState, SaveStateStore, ShaderPresetEntry } from "@polymer-fe/frontend";
 import type { PlatformShader } from "@polymer-fe/frontend/shaders";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
 import { DUAL_SCREEN_PLATFORMS } from "@polymer-fe/frontend/launch";
+import { useGameSession } from "@polymer-fe/solid/game";
 import { useShell } from "../../app/shell";
 import { useInputScope } from "../../ui/input";
 import { Alert, Button, Glass, OverlayMount, Row, Sheet, TrafficLights, dragArea } from "../../ui/controls";
@@ -99,35 +99,25 @@ function Hud(props: { modal: boolean }) {
 
 export function GamePage() {
   const shell = useShell();
-  const elements = new Map<number, HTMLElement>();
   const surfaces = createMemo(() => shell.state.request?.surfaces ?? shell.state.launch?.request.surfaces ?? []);
   const dualScreen = () => DUAL_SCREEN_PLATFORMS.includes(shell.state.draft?.platform ?? "");
   const [peek, setPeek] = createSignal(false);
   let frame: HTMLTrackedSurfaceGroupElement | undefined;
-  let sequence = 0, bound = -1, unbind = () => {}, timer = 0;
-  onCleanup(() => { sequence++; unbind(); clearTimeout(timer); });
-
-  const bind = (instance: LaunchInstance) => {
-    if (bound === instance.id) return;
-    unbind();
-    bound = instance.id;
-    unbind = shell.games.watch(instance, {
-      ready: () => {
-        shell.started(instance);
-        const platform = instance.request.machine ?? shell.state.draft?.platform;
-        if (platform) shell.shaders.start(platform, () => frame).then(setting => shell.update("shader", setting), shell.fail);
-      },
-      audio: state => shell.update("audio", state),
-      surfaces: () => {},
-      finished: error => shell.finished(error),
-    });
-  };
-  createEffect(() => { if (shell.state.launch) bind(shell.state.launch); });
-  createEffect(() => {
-    const request = shell.state.request, current = ++sequence;
-    if (!request || shell.state.launch) return;
-    shell.games.start(unwrap(request), index => elements.get(index), () => current !== sequence || shell.state.request !== request)
-      .then(instance => { if (instance) { shell.update("launch", instance); bind(instance); } }, error => shell.finished(error instanceof Error ? error.message : String(error)));
+  let timer = 0;
+  onCleanup(() => clearTimeout(timer));
+  const elements = useGameSession({
+    games: shell.games,
+    request: () => shell.state.request,
+    launch: () => shell.state.launch,
+    launched: instance => shell.update("launch", instance),
+    audio: state => shell.update("audio", state),
+    failed: error => shell.finished(error instanceof Error ? error.message : String(error)),
+    ready: instance => {
+      shell.started(instance);
+      const platform = instance.request.machine ?? shell.state.draft?.platform;
+      if (platform) shell.shaders.start(platform, () => frame).then(setting => shell.update("shader", setting), shell.fail);
+    },
+    finished: error => shell.finished(error),
   });
   createEffect(() => {
     const launch = shell.state.launch;

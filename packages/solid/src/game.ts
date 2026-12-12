@@ -1,0 +1,44 @@
+import { createEffect, onCleanup } from "solid-js";
+import { unwrap } from "solid-js/store";
+import type { AudioState, GameLauncher } from "@polymer-fe/frontend/launch";
+import type { LaunchInstance, LaunchRequest } from "@polymer-fe/frontend";
+
+export type GameSessionOptions = Readonly<{
+  games: GameLauncher;
+  request(): LaunchRequest | null;
+  launch(): LaunchInstance | null;
+  launched(instance: LaunchInstance): void;
+  ready(instance: LaunchInstance): void;
+  audio(state: AudioState): void;
+  surfaces?(): void;
+  finished(error?: string): void;
+  failed(error: unknown): void;
+}>;
+
+export function useGameSession(options: GameSessionOptions) {
+  const elements = new Map<number, HTMLElement>();
+  let sequence = 0, bound = -1, unbind = () => {};
+  onCleanup(() => { sequence++; unbind(); });
+
+  const bind = (instance: LaunchInstance) => {
+    if (bound === instance.id) return;
+    unbind();
+    bound = instance.id;
+    unbind = options.games.watch(instance, {
+      ready: () => options.ready(instance),
+      audio: options.audio,
+      surfaces: () => options.surfaces?.(),
+      finished: options.finished,
+    });
+  };
+
+  createEffect(() => { const launch = options.launch(); if (launch) bind(launch); });
+  createEffect(() => {
+    const request = options.request(), current = ++sequence;
+    if (!request || options.launch()) return;
+    options.games.start(unwrap(request), index => elements.get(index), () => current !== sequence || options.request() !== request)
+      .then(instance => { if (instance) { options.launched(instance); bind(instance); } }, options.failed);
+  });
+
+  return elements;
+}
