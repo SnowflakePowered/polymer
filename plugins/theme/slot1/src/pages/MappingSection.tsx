@@ -1,4 +1,5 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { useControllerDevices } from "@polymer-fe/solid/settings";
 import type { InputSourceSelector, ManagedControllerDevice, ProjectionMode } from "@polymer-fe/frontend";
 import { InputCapture } from "@polymer-fe/frontend/mapping";
 import { ActionButton, Dialog, OptionStrip, Row } from "../ui/controls";
@@ -33,12 +34,7 @@ function Capture(props: { editor: MappingEditor; device?: ManagedControllerDevic
 
 export function MappingSection() {
   const controllers = window.Polymer.controllers;
-  const [devices, setDevices] = createSignal<readonly ManagedControllerDevice[]>(controllers.devices);
-  onMount(() => {
-    const changed = () => setDevices([...controllers.devices]);
-    controllers.addEventListener("statechange", changed);
-    onCleanup(() => controllers.removeEventListener("statechange", changed));
-  });
+  const devices = useControllerDevices();
   const [source, setSource] = createSignal(KEYBOARD);
   const [layoutId, setLayoutId] = createSignal(controllers.layouts[0]?.id ?? "");
   const layout = createMemo(() => controllers.layouts.find(candidate => candidate.id === layoutId()));

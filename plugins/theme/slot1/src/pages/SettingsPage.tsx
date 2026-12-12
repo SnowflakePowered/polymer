@@ -1,6 +1,6 @@
-import { For, Index, Show, createSignal, onCleanup, onMount, type JSX } from "solid-js";
-import { useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
-import type { LibrarySource, ManagedControllerDevice } from "@polymer-fe/frontend";
+import { For, Index, Show, createSignal, type JSX } from "solid-js";
+import { useControllerDevices, useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
+import type { LibrarySource } from "@polymer-fe/frontend";
 import { platformName, useShell } from "../app/shell";
 import { ActionButton, Dialog, Icon, OptionStrip, Page, Row, type IconName } from "../ui/controls";
 import { useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
@@ -40,12 +40,7 @@ function Platforms() {
 }
 
 function Controllers() {
-  const [devices, setDevices] = createSignal<readonly ManagedControllerDevice[]>(window.Polymer.controllers.devices);
-  onMount(() => {
-    const changed = () => setDevices([...window.Polymer.controllers.devices]);
-    for (const event of ["statechange", "playerchange"]) window.Polymer.controllers.addEventListener(event, changed);
-    onCleanup(() => { for (const event of ["statechange", "playerchange"]) window.Polymer.controllers.removeEventListener(event, changed); });
-  });
+  const devices = useControllerDevices();
   const [ordering, setOrdering] = createSignal(false);
   return <>
     <Row icon="gamepad" caption="Controller order" label="Choose which player each controller is">

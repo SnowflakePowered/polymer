@@ -1,6 +1,6 @@
-import { For, Index, Show, createSignal, onCleanup, onMount, type JSX } from "solid-js";
-import { useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
-import type { LibrarySource, ManagedControllerDevice } from "@polymer-fe/frontend";
+import { For, Index, Show, createSignal, type JSX } from "solid-js";
+import { useControllerDevices, useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
+import type { LibrarySource } from "@polymer-fe/frontend";
 import { platformName, useShell } from "../app/shell";
 import { ACCENT, Button, Icon, Picker, Row, type IconName } from "../ui/controls";
 
@@ -31,12 +31,7 @@ function Cores() {
 }
 
 function Controls() {
-  const [devices, setDevices] = createSignal<readonly ManagedControllerDevice[]>(window.Polymer.controllers.devices);
-  onMount(() => {
-    const changed = () => setDevices([...window.Polymer.controllers.devices]);
-    for (const event of ["statechange", "playerchange"]) window.Polymer.controllers.addEventListener(event, changed);
-    onCleanup(() => { for (const event of ["statechange", "playerchange"]) window.Polymer.controllers.removeEventListener(event, changed); });
-  });
+  const devices = useControllerDevices();
   return <Show when={devices().length} fallback={<Row icon="gamepad" label="No controllers" caption="Connect a controller to see it here." />}>
     <For each={devices()}>{device => <Row icon="gamepad" caption={device.connected ? device.index === null ? "Connected" : `Player ${device.index + 1}` : "Not connected"} label={device.name}>
       <Show when={device.battery?.level !== null && device.battery}>{battery => <span class="gl-value">{battery().level}%</span>}</Show>
