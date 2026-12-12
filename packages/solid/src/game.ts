@@ -1,8 +1,9 @@
-import { createEffect, onCleanup } from "solid-js";
+import { createEffect, createSignal, onCleanup } from "solid-js";
 import { unwrap } from "solid-js/store";
 import type { AudioState, GameLauncher } from "@polymer-fe/frontend/launch";
 import type { PauseRegistry } from "@polymer-fe/frontend/pause";
-import type { LaunchInstance, LaunchRequest } from "@polymer-fe/frontend";
+import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
+import type { LaunchInstance, LaunchRequest, SaveState, SaveStateStore } from "@polymer-fe/frontend";
 
 export type GameSessionOptions = Readonly<{
   games: GameLauncher;
@@ -51,4 +52,19 @@ export function usePauseLease(pauses: PauseRegistry, launch: () => LaunchInstanc
     const release = pauses.acquire(instance);
     onCleanup(() => void release().catch(error => console.error("Failed to resume emulator", error)));
   });
+}
+
+export function useSaveStateSlots(store: SaveStateStore, failed: (error: unknown) => void) {
+  const [entries, setEntries] = createSignal(store.entries);
+  const [pending, setPending] = createSignal<number | null>(null);
+  const changed = (event: Event) => setEntries((event as CustomEvent<readonly SaveState[]>).detail);
+  store.addEventListener("change", changed);
+  onCleanup(() => store.removeEventListener("change", changed));
+  const slots = () => { entries(); return SaveStateSlots.slots(store); };
+  const run = (slot: number, task: () => Promise<unknown>) => {
+    if (pending() !== null) return;
+    setPending(slot);
+    void task().catch(failed).finally(() => setPending(null));
+  };
+  return { slots, pending, run };
 }

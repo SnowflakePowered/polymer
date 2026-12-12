@@ -1,5 +1,5 @@
-import { Index, Show, createSignal, onCleanup } from "solid-js";
-import { usePauseLease } from "@polymer-fe/solid/game";
+import { Index, Show } from "solid-js";
+import { usePauseLease, useSaveStateSlots } from "@polymer-fe/solid/game";
 import type { SaveState, SaveStateStore } from "@polymer-fe/frontend";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
 import { useShell } from "../../app/shell";
@@ -7,17 +7,7 @@ import { Button, Modal } from "../../ui";
 
 function SaveStates(props: { store: SaveStateStore; onDone(): void; onRestored(): void }) {
   const shell = useShell();
-  const [entries, setEntries] = createSignal(props.store.entries);
-  const [pending, setPending] = createSignal<number | null>(null);
-  const changed = (event: Event) => setEntries((event as CustomEvent<readonly SaveState[]>).detail);
-  props.store.addEventListener("change", changed);
-  onCleanup(() => props.store.removeEventListener("change", changed));
-  const slots = () => { entries(); return SaveStateSlots.slots(props.store); };
-  const run = (slot: number, task: () => Promise<unknown>) => {
-    if (pending() !== null) return;
-    setPending(slot);
-    void task().catch(shell.fail).finally(() => setPending(null));
-  };
+  const { slots, pending, run } = useSaveStateSlots(props.store, shell.fail);
   const when = (entry: SaveState) => entry.createdAt.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   return <Modal open class="mc-save-states" onClose={props.onDone} title="Save states" initialFocus={() => document.querySelector<HTMLElement>(".mc-save-state .mc-button")}
     buttons={<Button primary onClick={props.onDone}>Done</Button>}>

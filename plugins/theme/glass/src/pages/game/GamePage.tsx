@@ -3,7 +3,7 @@ import type { HTMLTrackedSurfaceGroupElement, SaveState, SaveStateStore, ShaderP
 import type { PlatformShader } from "@polymer-fe/frontend/shaders";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
 import { DUAL_SCREEN_PLATFORMS } from "@polymer-fe/frontend/launch";
-import { useGameSession, usePauseLease } from "@polymer-fe/solid/game";
+import { useGameSession, usePauseLease, useSaveStateSlots } from "@polymer-fe/solid/game";
 import { useShell } from "../../app/shell";
 import { useInputScope } from "../../ui/input";
 import { Alert, Button, Glass, OverlayMount, Row, Sheet, TrafficLights, dragArea } from "../../ui/controls";
@@ -14,17 +14,7 @@ const SHADER_RESULTS = 20;
 
 function SaveStates(props: { store: SaveStateStore }) {
   const shell = useShell();
-  const [entries, setEntries] = createSignal(props.store.entries);
-  const [pending, setPending] = createSignal<number | null>(null);
-  const changed = (event: Event) => setEntries((event as CustomEvent<readonly SaveState[]>).detail);
-  props.store.addEventListener("change", changed);
-  onCleanup(() => props.store.removeEventListener("change", changed));
-  const slots = () => { entries(); return SaveStateSlots.slots(props.store); };
-  const run = (slot: number, task: () => Promise<unknown>) => {
-    if (pending() !== null) return;
-    setPending(slot);
-    void task().catch(shell.fail).finally(() => setPending(null));
-  };
+  const { slots, pending, run } = useSaveStateSlots(props.store, shell.fail);
   const when = (entry: SaveState) => entry.createdAt.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   const back = () => shell.update("menu", "hud");
   return <Sheet open title="Save States" class="gl-states" onClose={back} buttons={<><div class="gl-spacer" /><Button action="back" label="Done" onClick={back} /></>}>

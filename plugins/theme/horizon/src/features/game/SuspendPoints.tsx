@@ -1,29 +1,16 @@
-import { Index, Show, createSignal, onCleanup } from "solid-js";
-import type { SaveState, SaveStateStore } from "@polymer-fe/frontend";
+import { Index, Show, createSignal } from "solid-js";
+import { useSaveStateSlots } from "@polymer-fe/solid/game";
+import type { SaveStateStore } from "@polymer-fe/frontend";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
 import "./SuspendPoints.css";
 
 export function SuspendPoints(props: { store: SaveStateStore; mode: "load" | "save"; onRestored(): void }) {
-  const [entries, setEntries] = createSignal(props.store.entries);
-  const [pending, setPending] = createSignal<number | null>(null);
   const [error, setError] = createSignal("");
-  const changed = (event: Event) => setEntries((event as CustomEvent<readonly SaveState[]>).detail);
-  props.store.addEventListener("change", changed);
-  onCleanup(() => props.store.removeEventListener("change", changed));
-  const slots = () => { entries(); return SaveStateSlots.slots(props.store); };
-  const run = async (slot: number) => {
-    if (pending() !== null) return;
-    setPending(slot);
+  const { slots, pending, run: track } = useSaveStateSlots(props.store, reason => setError(reason instanceof Error ? reason.message : String(reason)));
+  const run = (slot: number) => track(slot, () => {
     setError("");
-    try {
-      if (props.mode === "save") await SaveStateSlots.save(props.store, slot);
-      else { await props.store.restore(slot); props.onRestored(); }
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setPending(null);
-    }
-  };
+    return props.mode === "save" ? SaveStateSlots.save(props.store, slot) : props.store.restore(slot).then(props.onRestored);
+  });
   return <div class="horizon-suspend">
     <h2 class="horizon-suspend-heading">{props.mode === "save" ? "Create Suspend Point" : "Load Suspend Point"}</h2>
     <p class="horizon-suspend-warning">⚠️ Save states are lost when the game is closed</p>
