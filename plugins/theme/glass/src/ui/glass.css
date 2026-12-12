@@ -226,8 +226,10 @@ body.gl-settings-window > div { position: absolute; inset: 0; }
 .gl-order-slot { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 1; min-width: 0; padding: 14px 10px; border-radius: 16px; border: 1px dashed var(--gl-tertiary); color: var(--gl-tertiary); text-align: center; }
 .gl-order-slot[data-connected] { border: 1px solid transparent; background: var(--gl-fill); color: var(--gl-ink); }
 .gl-order-slot > small { color: var(--gl-secondary); font-size: 11px; }
-.gl-order-icon { width: 36px; height: 36px; opacity: .5; }
+.gl-order-icon { width: 36px; height: 36px; margin: 10px 0; opacity: .5; }
 .gl-order-slot[data-connected] .gl-order-icon { opacity: 1; }
+.gl-order-art { width: 96px; height: 56px; }
+.gl-order-art svg { width: 100%; height: 100%; }
 .gl-order-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .gl-order-heading { margin: 16px 0 6px; font-size: 13px; font-weight: 600; color: var(--gl-secondary); }
 .gl-order-status { display: flex; gap: 12px; color: var(--gl-secondary); font-size: 11px; }
