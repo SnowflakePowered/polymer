@@ -1,13 +1,11 @@
-import { createContext, createEffect, onCleanup, onMount, useContext, type ParentProps } from "solid-js";
-import { createStore, produce, reconcile, unwrap } from "solid-js/store";
+import { createContext, onMount, useContext, type ParentProps } from "solid-js";
+import { produce, reconcile, unwrap } from "solid-js/store";
 import { useNavigate } from "@solidjs/router";
-import { LibraryState, type LibraryActivity, type LibraryEntry } from "@polymer-fe/frontend/library-state";
-import { GameLauncher, LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
-import { NotificationCenter, type Notification } from "@polymer-fe/frontend/notifications";
+import type { LibraryActivity, LibraryEntry, LibrarySnapshot } from "@polymer-fe/frontend/library-state";
+import { LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
+import type { Notification } from "@polymer-fe/frontend/notifications";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
-import { PauseRegistry } from "@polymer-fe/frontend/pause";
-import { PlayerAssignments } from "@polymer-fe/frontend/players";
-import { RecentGames } from "@polymer-fe/frontend/recent";
+import { ShellCore } from "@polymer-fe/solid/shell";
 import { PlatformShaders, type PlatformShader } from "@polymer-fe/frontend/shaders";
 import type { EmulatorConfiguration, LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
 import { useNavigation, type SoundBoard } from "../ui";
@@ -46,46 +44,20 @@ export type ShellState = {
 const startup = new StartupRequests(window.Polymer.scraping);
 import.meta.hot?.dispose(() => startup.dispose());
 
-const message = (error: unknown) => error instanceof Error ? error.message : String(error);
-
-export class Shell {
-  readonly state: ShellState;
-  private readonly set: (...args: any[]) => void;
-  readonly games = new GameLauncher(window.Polymer);
-  readonly pauses = new PauseRegistry();
-  readonly recents = new RecentGames(RECENT_KEY, RECENT_LIMIT);
-  private readonly assignments = new PlayerAssignments(window.Polymer.controllers);
+export class Shell extends ShellCore<ShellState> {
   readonly shaders = new PlatformShaders();
-  readonly library: LibraryState;
-  readonly notifications: NotificationCenter;
   private preparation: AbortController | null = null;
   private queryTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(readonly navigate: (path: string, replace?: boolean) => void, private readonly sounds: SoundBoard) {
-    const [state, set] = createStore<ShellState>({
+    super({
       phase: { kind: "idle" }, games: [], total: 0, filtered: false, activities: [], platforms: [],
       query: { text: "", platform: null, sort: "title" }, recent: [],
       launchableId: null, draft: null, request: null, launch: window.Polymer.emulator.activeLaunch, closing: null,
       audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null, screenLayout: "stacked",
       shader: { preset: null, enabled: true },
-    });
-    this.state = state;
-    this.set = set as (...args: any[]) => void;
-    this.library = new LibraryState(window.Polymer.library, window.Polymer.jobs, snapshot => {
-      this.set("games", reconcile(snapshot.games, { key: "path" }));
-      this.set("total", snapshot.total);
-      this.set("filtered", snapshot.filtered);
-      this.set("activities", reconcile(snapshot.activities, { key: "id" }));
-    }, this.fail);
-    this.notifications = new NotificationCenter(window.Polymer, items => this.set("notifications", reconcile(Object.fromEntries(items.map(item => [item.id, item])))));
+    }, { key: RECENT_KEY, limit: RECENT_LIMIT });
   }
-
-  update(...args: any[]) { this.set(...args); }
-
-  readonly fail = (error: unknown) => {
-    this.set("phase", { kind: "idle" });
-    this.notifications.upsert({ id: "error", title: "Something went wrong", message: message(error), state: "error" });
-  };
 
   query(change: Partial<ShellState["query"]>) {
     this.set("query", change);
@@ -142,9 +114,7 @@ export class Shell {
   started(instance: LaunchInstance) {
     this.set("launch", instance);
     this.set("phase", { kind: "idle" });
-    const draft = this.state.draft;
-    if (!draft) return;
-    this.set("recent", (recent: LibraryEntry[]) => this.recents.add(recent, draft));
+    this.remember();
   }
 
   finished(error?: string) {
@@ -209,11 +179,6 @@ export class Shell {
     }).catch(this.fail);
   }
 
-  setVolume(volume: number) {
-    this.set("audio", "volume", volume);
-    this.state.launch?.setVolume(volume);
-  }
-
   readonly accept = (request: StartupRequest) => {
     if (request.kind === "scrape") return void this.library.import(request.path);
     if (request.kind === "package") return void this.open({ path: request.path, name: request.path.split(/[\\/]/).pop() ?? request.path, emulator: request.emulator ?? "" }, "launch");
@@ -222,9 +187,14 @@ export class Shell {
     this.navigate("/game", true);
   };
 
-  readonly playerChanged = () => {
-    for (const player of this.assignments.changed()) this.notifications.upsert({ id: "controller", title: player.controller.name, message: `Connected as player ${player.index + 1}`, state: "info" });
-  };
+  protected override snapshot(snapshot: LibrarySnapshot) {
+    super.snapshot(snapshot);
+    this.set("filtered", snapshot.filtered);
+  }
+
+  protected override playerMessage(index: number) {
+    return `Connected as player ${index + 1}`;
+  }
 }
 
 const ShellContext = createContext<Shell>();
@@ -232,24 +202,10 @@ const ShellContext = createContext<Shell>();
 export function ShellProvider(props: ParentProps) {
   const navigate = useNavigate();
   const shell = new Shell((path, replace = false) => navigate(path, { replace }), useNavigation().sounds);
+  shell.mount(startup);
   onMount(() => {
-    shell.library.start();
-    shell.notifications.start();
     void window.Polymer.library.games.platforms().then(platforms => shell.update("platforms", platforms)).catch(() => {});
-    void shell.recents.load().then(recent => { if (recent) shell.update("recent", recent); });
-    window.Polymer.controllers.addEventListener("playerchange", shell.playerChanged);
     if (shell.state.launch) navigate("/game", { replace: true });
-    onCleanup(startup.accept(shell.accept));
-    onCleanup(() => {
-      shell.library.dispose();
-      shell.notifications.dispose();
-      window.Polymer.controllers.removeEventListener("playerchange", shell.playerChanged);
-    });
-  });
-  createEffect(() => shell.recents.save(shell.state.recent));
-  createEffect(() => {
-    const activities = shell.state.activities.map(activity => ({ ...activity }));
-    for (const activity of activities) shell.notifications.upsert({ ...activity, id: `library:${activity.id}` });
   });
   return <ShellContext.Provider value={shell}>{props.children}</ShellContext.Provider>;
 }

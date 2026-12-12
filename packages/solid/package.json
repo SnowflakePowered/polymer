@@ -10,7 +10,8 @@
     },
     "./navigation": "./src/navigation.tsx",
     "./jobs": "./src/jobs.ts",
-    "./mapping": "./src/mapping.ts"
+    "./mapping": "./src/mapping.ts",
+    "./shell": "./src/shell.ts"
   },
   "dependencies": {
     "@polymer-fe/frontend": "file:../frontend"
