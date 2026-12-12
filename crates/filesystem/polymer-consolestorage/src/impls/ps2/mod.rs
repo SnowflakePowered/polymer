@@ -100,7 +100,7 @@ impl SaveDataHandle {
             }
             let bytes = hex.as_bytes();
             let mut name = Vec::with_capacity(bytes.len() / 2);
-            for pair in bytes.chunks_exact(2) {
+            for pair in bytes.as_chunks::<2>().0 {
                 let nibble = |byte| match byte {
                     b'0'..=b'9' => Some(byte - b'0'),
                     b'a'..=b'f' => Some(byte - b'a' + 10),

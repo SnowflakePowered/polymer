@@ -34,7 +34,7 @@ impl SharedContentMap {
             ));
         }
         let mut entries = Vec::with_capacity(bytes.len() / 28);
-        for entry in bytes.chunks_exact(28) {
+        for entry in bytes.as_chunks::<28>().0 {
             let id = std::str::from_utf8(&entry[..8])
                 .ok()
                 .filter(|id| id.bytes().all(|byte| byte.is_ascii_hexdigit()))
@@ -103,19 +103,23 @@ impl UidMap {
     pub(crate) fn is_valid(&self) -> bool {
         let titles = self
             .bytes
-            .chunks_exact(12)
+            .as_chunks::<12>()
+            .0
+            .iter()
             .filter_map(|entry| UidEntry::ref_from_bytes(entry).ok())
             .map(|entry| entry.title_id.get())
             .collect::<HashSet<_>>();
         let ids = self
             .bytes
-            .chunks_exact(12)
+            .as_chunks::<12>()
+            .0
+            .iter()
             .filter_map(|entry| UidEntry::ref_from_bytes(entry).ok())
             .map(|entry| entry.uid.get())
             .collect::<HashSet<_>>();
         titles.len() == self.bytes.len() / 12
             && ids.len() == self.bytes.len() / 12
-            && self.bytes.chunks_exact(12).any(|entry| {
+            && self.bytes.as_chunks::<12>().0.iter().any(|entry| {
                 UidEntry::ref_from_bytes(entry).is_ok_and(|entry| {
                     entry.title_id.get() == 0x0000_0001_0000_0002 && entry.uid.get() == 0x1000
                 })

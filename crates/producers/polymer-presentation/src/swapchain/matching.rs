@@ -32,7 +32,7 @@ pub struct SourceIdentity {
 impl SourceIdentity {
     pub fn serial(device: u64) -> Option<Self> {
         let serial = NEXT_SOURCE
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
                 value.checked_add(1)
             })
             .ok()?;

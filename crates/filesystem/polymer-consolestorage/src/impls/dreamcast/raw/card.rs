@@ -150,7 +150,10 @@ impl VmuMemory<'_> {
         let mut entries = Vec::with_capacity(DIRECTORY_ENTRIES);
         for block in self.directory_blocks()? {
             let offset = usize::from(block) * BLOCK_SIZE;
-            for bytes in self.bytes.as_slice()[offset..offset + BLOCK_SIZE].chunks_exact(32) {
+            for bytes in self.bytes.as_slice()[offset..offset + BLOCK_SIZE]
+                .as_chunks::<32>()
+                .0
+            {
                 entries.push(Dirent::ref_from_bytes(bytes).map_err(|_| ParseError::InvalidRoot)?);
                 if entries.len() == DIRECTORY_ENTRIES {
                     return Ok(entries);
@@ -214,7 +217,9 @@ impl VmuMemory<'_> {
         for block in self.directory_blocks()? {
             let offset = usize::from(block) * BLOCK_SIZE;
             for (index, bytes) in self.bytes.as_slice()[offset..offset + BLOCK_SIZE]
-                .chunks_exact(32)
+                .as_chunks::<32>()
+                .0
+                .iter()
                 .enumerate()
             {
                 if visited == DIRECTORY_ENTRIES {

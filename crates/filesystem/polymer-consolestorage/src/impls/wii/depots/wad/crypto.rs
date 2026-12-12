@@ -91,7 +91,7 @@ fn decrypt_cbc(key: &[u8; 16], iv: &[u8; 16], bytes: &[u8]) -> Result<Vec<u8>, E
     let cipher = Aes128::new(GenericArray::from_slice(key));
     let mut previous = *iv;
     let mut output = Vec::with_capacity(bytes.len());
-    for encrypted in bytes.chunks_exact(16) {
+    for encrypted in bytes.as_chunks::<16>().0 {
         let mut block = GenericArray::clone_from_slice(encrypted);
         cipher.decrypt_block(&mut block);
         for (plain, chain) in block.iter_mut().zip(previous) {

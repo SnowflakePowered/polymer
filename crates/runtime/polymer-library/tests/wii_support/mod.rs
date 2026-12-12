@@ -69,7 +69,9 @@ impl WiiFixture {
     pub fn shared_path(&self, bytes: &[u8]) -> Option<String> {
         let hash = Sha1::digest(bytes);
         self.read("shared1/content.map")
-            .chunks_exact(28)
+            .as_chunks::<28>()
+            .0
+            .iter()
             .find(|entry| entry[8..] == hash[..])
             .map(|entry| format!("shared1/{}.app", std::str::from_utf8(&entry[..8]).unwrap()))
     }
@@ -118,7 +120,7 @@ impl Wad {
             encrypted.resize(encrypted.len().next_multiple_of(64), 0);
             let mut previous = [0u8; 16];
             previous[..2].copy_from_slice(&(index as u16).to_be_bytes());
-            for block in encrypted.chunks_exact_mut(16) {
+            for block in encrypted.as_chunks_mut::<16>().0 {
                 for (byte, chain) in block.iter_mut().zip(previous) {
                     *byte ^= chain;
                 }

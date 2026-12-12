@@ -126,12 +126,14 @@ impl Sce {
             1 => {}
             3 => {
                 let key = keys
-                    .chunks_exact(16)
-                    .nth(section.key.get() as usize)
+                    .as_chunks::<16>()
+                    .0
+                    .get(section.key.get() as usize)
                     .ok_or_else(|| io::Error::other("invalid SCE key index"))?;
                 let iv = keys
-                    .chunks_exact(16)
-                    .nth(section.iv.get() as usize)
+                    .as_chunks::<16>()
+                    .0
+                    .get(section.iv.get() as usize)
                     .ok_or_else(|| io::Error::other("invalid SCE IV index"))?;
                 ctr::Ctr128BE::<Aes128>::new_from_slices(key, iv)
                     .unwrap()

@@ -476,7 +476,9 @@ impl Event {
             return Err(Error::InvalidPacket("short HCI event parameters"));
         }
         let completed = p[1..]
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .take(count)
             .map(|v| {
                 let value = CompletedPackets::ref_from_bytes(v).expect("four-byte record");

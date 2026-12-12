@@ -50,7 +50,7 @@ impl MetalCompositor {
         };
         let mut rgba = Vec::with_capacity(width * height * 4);
         for row in bytes.chunks_exact(stride) {
-            for pixel in row[..width * 4].chunks_exact(4) {
+            for pixel in row[..width * 4].as_chunks::<4>().0 {
                 if bgra {
                     rgba.extend_from_slice(&[pixel[2], pixel[1], pixel[0], pixel[3]]);
                 } else {

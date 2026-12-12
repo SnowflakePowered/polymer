@@ -85,7 +85,9 @@ impl Header {
     pub fn legacy_slot(bytes: &[u8]) -> io::Result<u32> {
         // v3.3 packs UINT32 SlotIndex + 49-byte DS3 report without padding.
         let slots: Vec<_> = bytes
-            .chunks_exact(53)
+            .as_chunks::<53>()
+            .0
+            .iter()
             .take(255)
             .enumerate()
             .filter_map(|(index, record)| {

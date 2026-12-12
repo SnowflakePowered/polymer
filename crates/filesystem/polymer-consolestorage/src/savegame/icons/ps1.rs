@@ -19,7 +19,9 @@ impl IconSave for IconSaveContainer<'_> {
         let palette = block.get(PALETTE_OFFSET..FRAME_SIZE)?;
         let frames = block.get(FRAME_SIZE..(icon_count + 1).checked_mul(FRAME_SIZE)?)?;
         let images = frames
-            .chunks_exact(FRAME_SIZE)
+            .as_chunks::<FRAME_SIZE>()
+            .0
+            .iter()
             .filter_map(|frame| {
                 let mut pixels = Vec::with_capacity(16 * 16 * 4);
                 for &byte in frame {

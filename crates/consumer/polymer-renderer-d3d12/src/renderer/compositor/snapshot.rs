@@ -80,7 +80,7 @@ impl D3d12Compositor {
         let width = desc.Width as usize;
         let height = desc.Height as usize;
         let mut rgba = Vec::with_capacity(width * height * 4);
-        for pixel in pixels.chunks_exact(4) {
+        for pixel in pixels.as_chunks::<4>().0 {
             convert(pixel, &mut rgba);
         }
         let (width, height, rgba) = polymer_renderer::renderer::normalize_rgba(
