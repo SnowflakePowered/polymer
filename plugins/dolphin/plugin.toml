@@ -39,5 +39,5 @@ definitions = [
 ]
 
 [emulator.savestates]
-max = 10
+max = 9
 revision = "2606"

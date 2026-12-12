@@ -624,8 +624,10 @@ export const onPauseResume = (context: PauseResumeContext) => {
     context.actions.pause?.activate();
 };
 
+const QUICK_RESUME_SLOT = 10;
+
 function nativeSlot(slot: number): number {
-    if (!Number.isInteger(slot) || slot < 0 || slot >= 10) {
+    if (!Number.isInteger(slot) || slot < 0 || slot + 1 >= QUICK_RESUME_SLOT) {
         throw new RangeError(`Dolphin save-state slot ${slot} is outside the supported range`);
     }
     return slot + 1;
@@ -677,10 +679,9 @@ export const onStateResume = (context: StateContext) => {
 
 export const onQuit = async (context: QuitContext): Promise<FileEntry | null> => {
     if (!quickResumeEnabled(context.userConfiguration) || isNKit(context.package.filename)) return null;
-    const slot = 10;
-    await removeNativeState(context.directory, slot);
-    activateStateAction(context.actions, "save", slot);
-    return await awaitNativeState(context.directory, slot);
+    await removeNativeState(context.directory, QUICK_RESUME_SLOT);
+    activateStateAction(context.actions, "save", QUICK_RESUME_SLOT);
+    return await awaitNativeState(context.directory, QUICK_RESUME_SLOT);
 }
 
 export default {

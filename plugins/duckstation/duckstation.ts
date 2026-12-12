@@ -82,7 +82,7 @@ class StateSlots {
     }
 
     static native(slot: number): number {
-        if (!Number.isInteger(slot) || slot < 0 || slot >= 10) {
+        if (!Number.isInteger(slot) || slot < 0 || slot + 1 >= QUICK_RESUME_SLOT) {
             throw new RangeError(`DuckStation save-state slot ${slot} is outside the supported range`);
         }
         return slot + 1;
