@@ -77,12 +77,13 @@ export abstract class ShellCore<S extends ShellCoreState> {
     for (const player of this.assignments.changed()) this.notifications.upsert({ id: "controller", title: player.controller.name, message: this.playerMessage(player.index), state: "info" });
   };
 
-  mount(startup: StartupRequests) {
+  mount(startup: StartupRequests, ready?: () => void) {
     onMount(() => {
       this.library.start();
       this.notifications.start();
       void this.recents.load().then(recent => { if (recent) this.set("recent", recent); });
       window.Polymer.controllers.addEventListener("playerchange", this.playerChanged);
+      ready?.();
       onCleanup(startup.accept(this.accept));
       onCleanup(() => {
         this.library.dispose();

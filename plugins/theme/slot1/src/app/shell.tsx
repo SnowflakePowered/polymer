@@ -1,4 +1,4 @@
-import { createContext, createEffect, onCleanup, onMount, useContext, type ParentProps } from "solid-js";
+import { createContext, createEffect, onCleanup, useContext, type ParentProps } from "solid-js";
 import { produce, unwrap } from "solid-js/store";
 import { useNavigate } from "@solidjs/router";
 import type { LibraryActivity, LibraryEntry } from "@polymer-fe/frontend/library-state";
@@ -190,8 +190,7 @@ export function ShellProvider(props: ParentProps) {
   const navigate = useNavigate();
   const shell = new Shell((path, replace = false) => navigate(path, { replace }));
   const contentChanged = () => void shell.refreshPlatforms().catch(() => {});
-  shell.mount(startup);
-  onMount(() => {
+  shell.mount(startup, () => {
     contentChanged();
     window.Polymer.library.addEventListener("contentchange", contentChanged);
     if (shell.state.launch) navigate("/game", { replace: true });
