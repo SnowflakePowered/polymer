@@ -8,6 +8,7 @@ import { useShell } from "../../app/shell";
 import { useInputScope } from "../../ui/input";
 import { Alert, Button, ControlGlass, Glass, MACOS, OverlayMount, Row, Sheet, Slider, TrafficLights, controlGlass, dragArea } from "../../ui/controls";
 import { TextPrompt } from "./TextPrompt";
+import { OrderSheet } from "../controls/OrderSheet";
 
 const PEEK_MS = 1500;
 const SHADER_RESULTS = 20;
@@ -77,6 +78,7 @@ function Hud(props: { modal: boolean }) {
     <Button tone="bare" icon={shell.state.paused ? "play" : "pause"} title={shell.state.paused ? "Resume" : "Pause"} data-autofocus onClick={() => shell.update("paused", !shell.state.paused)} />
     <Show when={shell.state.launch?.saveStates}><Button tone="bare" icon="save" title="Save States" onClick={() => shell.update("menu", "states")} /></Show>
     <Button tone="bare" icon="display" title="Shader" onClick={() => shell.update("menu", "shader")} />
+    <Button tone="bare" icon="gamepad" title="Controllers" onClick={() => shell.update("menu", "order")} />
     <Show when={discs().length > 1 && shell.state.launch?.canChangeDisc}>
       <Button tone="bare" icon="disc" title={`Disc ${(shell.state.launch?.currentDiscIndex ?? 0) + 1} of ${discs().length}`} onClick={nextDisc} />
     </Show>
@@ -110,7 +112,7 @@ export function GamePage() {
     },
     finished: error => shell.finished(error),
   });
-  usePauseLease(shell.pauses, () => shell.state.launch, () => shell.state.paused || shell.state.menu === "states" || shell.state.menu === "shader" || shell.state.menu === "exit");
+  usePauseLease(shell.pauses, () => shell.state.launch, () => shell.state.paused || shell.state.menu === "states" || shell.state.menu === "shader" || shell.state.menu === "order" || shell.state.menu === "exit");
 
   const body = useContext(OverlayMount) ?? document.body;
   useInputScope(() => ({ root: body, handle: action => {
@@ -149,6 +151,7 @@ export function GamePage() {
     </Show>
     <Show when={shell.state.menu === "states" && shell.state.launch?.saveStates} keyed>{store => <SaveStates store={store} />}</Show>
     <Show when={shell.state.menu === "shader" && shell.state.launch}><Shaders /></Show>
+    <Show when={shell.state.menu === "order" && (shell.state.request ?? shell.state.launch?.request)} keyed>{request => <OrderSheet mappings={request.controllerTopology.mappings} onDone={() => shell.update("menu", "hud")} />}</Show>
     <Alert open={shell.state.menu === "exit"} title="Stop Emulation?" message="Unsaved progress will be lost." onClose={() => shell.update("menu", "hud")} actions={[
       { label: "Stop", role: "destructive", onClick: () => shell.exitGame() },
       { label: "Cancel", role: "cancel", autofocus: true, onClick: () => shell.update("menu", "hud") },
