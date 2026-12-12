@@ -1,5 +1,6 @@
 import { For, Match, Show, Switch, createResource, createSignal, onCleanup, onMount } from "solid-js";
-import type { LibrarySource, ManagedControllerDevice, PlatformConfiguration, Plugin, PluginOption } from "@polymer-fe/frontend";
+import { useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
+import type { LibrarySource, ManagedControllerDevice, Plugin, PluginOption } from "@polymer-fe/frontend";
 import { useShell } from "../../app/shell";
 import { Button, ConfirmModal, DropdownField, Field, Page, PagedSettings, ProgressBar, Throbber, ToggleField } from "../../ui";
 import { platformName } from "../library/platform";
@@ -7,9 +8,7 @@ import "./settings.css";
 
 function Platforms() {
   const shell = useShell();
-  const [platforms, { mutate }] = createResource(() => window.Polymer.configuration.platforms.list());
-  const choose = (platform: PlatformConfiguration, emulator: string) => void window.Polymer.configuration.platforms.update(platform.platform, { emulator: emulator || null })
-    .then(updated => mutate(list => list?.map(item => item.platform === updated.platform ? updated : item)), shell.fail);
+  const { platforms, choose } = usePlatformConfigurations(shell.fail);
   return <Show when={!platforms.loading} fallback={<Throbber />}>
     <For each={platforms()}>{platform => <DropdownField label={platformName(platform.platform)} value={platform.settings.emulator ?? ""}
       options={[{ value: "", label: `Automatic (${platform.emulators[0] ?? "none"})` }, ...platform.emulators.map(id => ({ value: id, label: id }))]} onChange={value => choose(platform, value)} />}</For>
@@ -43,29 +42,8 @@ const SOURCE_STATES: Record<LibrarySource["state"], string> = {
 
 function Sources() {
   const shell = useShell();
-  const sources = window.Polymer.library.sources;
-  const [list, setList] = createSignal<readonly LibrarySource[]>([]);
+  const { list, migrators, migrating, migrate, add, remove, scan } = useLibrarySources(shell.fail);
   const [removing, setRemoving] = createSignal<LibrarySource | null>(null);
-  onMount(() => {
-    void sources.list().then(setList, shell.fail);
-    const changed = (event: Event) => setList((event as CustomEvent<readonly LibrarySource[]>).detail);
-    sources.addEventListener("change", changed);
-    onCleanup(() => sources.removeEventListener("change", changed));
-  });
-  const add = () => void showDirectoryPicker()
-    .then(folder => sources.add(folder))
-    .then(() => sources.list())
-    .then(setList, error => { if (!(error instanceof DOMException && error.name === "AbortError")) shell.fail(error); });
-  const remove = (source: LibrarySource) => void sources.remove(source.id)
-    .then(() => sources.list())
-    .then(setList, shell.fail);
-  const migrators = window.Polymer.plugin.list().filter(plugin => plugin.class === "migration");
-  const [migrating, setMigrating] = createSignal<string | null>(null);
-  const migrate = (plugin: Plugin) => void showDirectoryPicker()
-    .then(folder => { setMigrating(plugin.id); return window.Polymer.library.migrate(plugin.id, folder); })
-    .then(() => sources.list())
-    .then(setList, error => { if (!(error instanceof DOMException && error.name === "AbortError")) shell.fail(error); })
-    .finally(() => setMigrating(null));
   return <>
     <Field label="Add folder" description="Games in library folders are added automatically and kept up to date as files are added or removed. Installed PC games and installable packages are skipped.">
       <Button primary onClick={add}>Browse…</Button>
@@ -79,7 +57,7 @@ function Sources() {
     <h3 class="mc-section-title">Library folders</h3>
     <Show when={list().length} fallback={<Field label="No folders" description="Add a folder to keep its games in your library." />}>
       <For each={list()}>{source => <Field label={source.root} description={SOURCE_STATES[source.state]}>
-        <Button disabled={source.state !== "watching"} onClick={() => void sources.scan(source.id).catch(shell.fail)}>Rescan</Button>
+        <Button disabled={source.state !== "watching"} onClick={() => scan(source)}>Rescan</Button>
         <Button danger onClick={() => setRemoving(source)}>Remove</Button>
       </Field>}</For>
     </Show>

@@ -1,5 +1,6 @@
-import { For, Index, Show, createResource, createSignal, onCleanup, onMount, type JSX } from "solid-js";
-import type { LibrarySource, ManagedControllerDevice, PlatformConfiguration, Plugin } from "@polymer-fe/frontend";
+import { For, Index, Show, createSignal, onCleanup, onMount, type JSX } from "solid-js";
+import { useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
+import type { LibrarySource, ManagedControllerDevice } from "@polymer-fe/frontend";
 import { platformName, useShell } from "../app/shell";
 import { ActionButton, Dialog, Icon, OptionStrip, Page, Row, type IconName } from "../ui/controls";
 import { useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
@@ -11,27 +12,8 @@ const SOURCE_STATES: Record<LibrarySource["state"], string> = { watching: "Watch
 
 function Library() {
   const shell = useShell();
-  const sources = window.Polymer.library.sources;
-  const [list, setList] = createSignal<readonly LibrarySource[]>([]);
+  const { list, migrators, migrating, migrate, add, remove, scan } = useLibrarySources(shell.fail);
   const [removing, setRemoving] = createSignal<LibrarySource | null>(null);
-  onMount(() => {
-    void sources.list().then(setList, shell.fail);
-    const changed = (event: Event) => setList((event as CustomEvent<readonly LibrarySource[]>).detail);
-    sources.addEventListener("change", changed);
-    onCleanup(() => sources.removeEventListener("change", changed));
-  });
-  const add = () => void showDirectoryPicker()
-    .then(folder => sources.add(folder))
-    .then(() => sources.list())
-    .then(setList, error => { if (!(error instanceof DOMException && error.name === "AbortError")) shell.fail(error); });
-  const remove = (source: LibrarySource) => void sources.remove(source.id).then(() => sources.list()).then(setList, shell.fail);
-  const migrators = window.Polymer.plugin.list().filter(plugin => plugin.class === "migration");
-  const [migrating, setMigrating] = createSignal<string | null>(null);
-  const migrate = (plugin: Plugin) => void (migrating() === null && showDirectoryPicker()
-    .then(folder => { setMigrating(plugin.id); return window.Polymer.library.migrate(plugin.id, folder); })
-    .then(() => sources.list())
-    .then(setList, error => { if (!(error instanceof DOMException && error.name === "AbortError")) shell.fail(error); })
-    .finally(() => setMigrating(null)));
   return <>
     <Row icon="folder" caption="Library folder" label="Add a folder of games">
       <ActionButton tone="cyan" label="Browse" focusable onClick={add} />
@@ -40,7 +22,7 @@ function Library() {
       <ActionButton tone="cyan" label={migrating() === plugin.id ? "Importing…" : "Choose folder"} focusable onClick={() => migrate(plugin)} />
     </Row>}</For>
     <For each={list()}>{source => <Row icon="folder" caption={SOURCE_STATES[source.state]} label={source.root}>
-      <ActionButton tone="cyan" icon="refresh" label="Scan" focusable onClick={() => void sources.scan(source.id).catch(shell.fail)} />
+      <ActionButton tone="cyan" icon="refresh" label="Scan" focusable onClick={() => scan(source)} />
       <ActionButton tone="red" icon="delete" label="Remove" focusable onClick={() => setRemoving(source)} />
     </Row>}</For>
     <Dialog open={!!removing()} title="Remove folder?" onClose={() => setRemoving(null)} buttons={<>
@@ -52,9 +34,7 @@ function Library() {
 
 function Platforms() {
   const shell = useShell();
-  const [platforms, { mutate }] = createResource(() => window.Polymer.configuration.platforms.list());
-  const choose = (platform: PlatformConfiguration, emulator: string) => void window.Polymer.configuration.platforms.update(platform.platform, { emulator: emulator || null })
-    .then(updated => mutate(list => list?.map(item => item.platform === updated.platform ? updated : item)), shell.fail);
+  const { platforms, choose } = usePlatformConfigurations(shell.fail);
   return <Index each={platforms()}>{platform => <OptionStrip label={platformName(platform().platform)} value={platform().settings.emulator ?? ""}
     options={[{ value: "", label: `Automatic (${platform().emulators[0] ?? "none"})` }, ...platform().emulators.map(id => ({ value: id, label: id }))]} onChange={value => choose(platform(), value)} />}</Index>;
 }
