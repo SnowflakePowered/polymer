@@ -1,6 +1,7 @@
 import { createEffect, onCleanup } from "solid-js";
 import { unwrap } from "solid-js/store";
 import type { AudioState, GameLauncher } from "@polymer-fe/frontend/launch";
+import type { PauseRegistry } from "@polymer-fe/frontend/pause";
 import type { LaunchInstance, LaunchRequest } from "@polymer-fe/frontend";
 
 export type GameSessionOptions = Readonly<{
@@ -41,4 +42,13 @@ export function useGameSession(options: GameSessionOptions) {
   });
 
   return elements;
+}
+
+export function usePauseLease(pauses: PauseRegistry, launch: () => LaunchInstance | null, active: () => unknown) {
+  createEffect(() => {
+    const instance = launch();
+    if (!instance || !active()) return;
+    const release = pauses.acquire(instance);
+    onCleanup(() => void release().catch(error => console.error("Failed to resume emulator", error)));
+  });
 }

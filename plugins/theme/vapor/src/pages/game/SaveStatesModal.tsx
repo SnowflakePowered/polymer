@@ -1,4 +1,5 @@
-import { Index, Show, createEffect, createSignal, onCleanup } from "solid-js";
+import { Index, Show, createSignal, onCleanup } from "solid-js";
+import { usePauseLease } from "@polymer-fe/solid/game";
 import type { SaveState, SaveStateStore } from "@polymer-fe/frontend";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
 import { useShell } from "../../app/shell";
@@ -44,11 +45,6 @@ function SaveStates(props: { store: SaveStateStore; onDone(): void; onRestored()
 export function SaveStatesModal() {
   const shell = useShell();
   const store = () => shell.state.menu === "states" ? shell.state.launch?.saveStates : null;
-  createEffect(() => {
-    const launch = shell.state.launch;
-    if (!launch || !store()) return;
-    const release = shell.pauses.acquire(launch);
-    onCleanup(() => void release().catch(error => console.error("Failed to resume emulator", error)));
-  });
+  usePauseLease(shell.pauses, () => shell.state.launch, store);
   return <Show when={store()} keyed>{current => <SaveStates store={current} onDone={() => shell.update("menu", "quick")} onRestored={() => shell.update("menu", null)} />}</Show>;
 }

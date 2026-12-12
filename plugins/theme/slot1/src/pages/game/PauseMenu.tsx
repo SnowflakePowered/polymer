@@ -1,4 +1,5 @@
-import { Index, Show, createEffect, createSignal, onCleanup } from "solid-js";
+import { Index, Show, createSignal, onCleanup } from "solid-js";
+import { usePauseLease } from "@polymer-fe/solid/game";
 import type { SaveState, SaveStateStore } from "@polymer-fe/frontend";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
 import { useShell } from "../../app/shell";
@@ -34,12 +35,7 @@ function SaveStates(props: { store: SaveStateStore }) {
 export function PauseMenu() {
   const shell = useShell();
   const menu = () => shell.state.launch ? shell.state.menu : null;
-  createEffect(() => {
-    const launch = shell.state.launch;
-    if (!launch || !menu()) return;
-    const release = shell.pauses.acquire(launch);
-    onCleanup(() => void release().catch(error => console.error("Failed to resume emulator", error)));
-  });
+  usePauseLease(shell.pauses, () => shell.state.launch, menu);
   const close = () => shell.update("menu", null);
   const title = () => shell.state.games.find(entry => entry.path === shell.state.draft?.path)?.name ?? shell.state.draft?.name ?? "Paused";
   const volume = (step: number) => shell.setVolume(Math.max(0, Math.min(1, Math.round((shell.state.audio.volume + step) * 10) / 10)));

@@ -1,9 +1,9 @@
-import { For, Index, Show, createEffect, createMemo, createResource, createSignal, onCleanup, useContext } from "solid-js";
+import { For, Index, Show, createMemo, createResource, createSignal, onCleanup, useContext } from "solid-js";
 import type { HTMLTrackedSurfaceGroupElement, SaveState, SaveStateStore, ShaderPresetEntry } from "@polymer-fe/frontend";
 import type { PlatformShader } from "@polymer-fe/frontend/shaders";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
 import { DUAL_SCREEN_PLATFORMS } from "@polymer-fe/frontend/launch";
-import { useGameSession } from "@polymer-fe/solid/game";
+import { useGameSession, usePauseLease } from "@polymer-fe/solid/game";
 import { useShell } from "../../app/shell";
 import { useInputScope } from "../../ui/input";
 import { Alert, Button, Glass, OverlayMount, Row, Sheet, TrafficLights, dragArea } from "../../ui/controls";
@@ -119,12 +119,7 @@ export function GamePage() {
     },
     finished: error => shell.finished(error),
   });
-  createEffect(() => {
-    const launch = shell.state.launch;
-    if (!launch || !(shell.state.paused || shell.state.menu === "states" || shell.state.menu === "shader" || shell.state.menu === "exit")) return;
-    const release = shell.pauses.acquire(launch);
-    onCleanup(() => void release().catch(error => console.error("Failed to resume emulator", error)));
-  });
+  usePauseLease(shell.pauses, () => shell.state.launch, () => shell.state.paused || shell.state.menu === "states" || shell.state.menu === "shader" || shell.state.menu === "exit");
 
   const body = useContext(OverlayMount) ?? document.body;
   useInputScope(() => ({ root: body, handle: action => {
