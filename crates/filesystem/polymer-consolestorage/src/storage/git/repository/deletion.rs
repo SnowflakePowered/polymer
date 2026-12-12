@@ -23,13 +23,15 @@ impl PlatformRepository {
                     .map_err(|error| Error::git("write deletion marker", error))?
                     .detach(),
             };
-            repo.reference(
-                marker.as_str(),
-                target,
-                PreviousValue::MustNotExist,
-                "Polymer pending deletion",
-            )
-            .map_err(|error| Error::git("record volume deletion", error))?;
+            GitOps::new(&repo, GitOps::STORAGE).edit_refs(
+                [GitOps::update_ref(
+                    marker.as_str(),
+                    PreviousValue::MustNotExist,
+                    target,
+                    "Polymer pending deletion",
+                )?],
+                "record volume deletion",
+            )?;
         }
         self.finish_deletion(kind, id)
     }
