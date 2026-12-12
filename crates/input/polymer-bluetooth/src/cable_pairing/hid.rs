@@ -1,4 +1,5 @@
 use hidapi::{BusType, HidApi, HidDevice};
+use std::sync::{OnceLock, mpsc};
 
 use super::CableDeviceIdentity;
 use crate::{Error, Result, devices::ProfileId};
@@ -11,9 +12,33 @@ pub(super) trait UsbFeatureReports {
 
 pub(super) struct CableHid(HidDevice);
 
+type HidJob = Box<dyn FnOnce() + Send>;
+
+static HID_THREAD: OnceLock<mpsc::Sender<HidJob>> = OnceLock::new();
+
 impl CableHid {
+    async fn run<T: Send + 'static>(job: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        HID_THREAD
+            .get_or_init(|| {
+                let (jobs, queue) = mpsc::channel::<HidJob>();
+                std::thread::Builder::new()
+                    .name("polymer-cable-hid".into())
+                    .spawn(move || queue.into_iter().for_each(|job| job()))
+                    .expect("spawn cable HID thread");
+                jobs
+            })
+            .send(Box::new(move || {
+                let _ = sender.send(job());
+            }))
+            .map_err(|_| Error::Platform("USB HID thread stopped".into()))?;
+        receiver
+            .await
+            .map_err(|_| Error::Platform("USB HID task failed".into()))?
+    }
+
     pub async fn enumerate() -> Result<Vec<CableDeviceIdentity>> {
-        tokio::task::spawn_blocking(|| {
+        Self::run(|| {
             let api = HidApi::new().map_err(Self::error)?;
             let mut devices = Vec::new();
             for device in api.device_list().filter(|device| Self::supported(device)) {
@@ -46,7 +71,6 @@ impl CableHid {
             Ok(devices)
         })
         .await
-        .map_err(|error| Error::Platform(format!("USB enumeration task failed: {error}")))?
     }
 
     fn supported(device: &hidapi::DeviceInfo) -> bool {
@@ -65,7 +89,7 @@ impl CableHid {
     }
 
     pub async fn open(identity: CableDeviceIdentity) -> Result<Self> {
-        tokio::task::spawn_blocking(move || {
+        Self::run(move || {
             let api = HidApi::new().map_err(Self::error)?;
             let info = api
                 .device_list()
@@ -86,7 +110,6 @@ impl CableHid {
             info.open_device(&api).map(Self).map_err(Self::error)
         })
         .await
-        .map_err(|error| Error::Platform(format!("USB open task failed: {error}")))?
     }
 
     fn error(error: hidapi::HidError) -> Error {
