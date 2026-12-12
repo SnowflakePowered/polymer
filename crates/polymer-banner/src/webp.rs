@@ -26,7 +26,9 @@ impl AnimatedWebp {
                 4 => frame.data,
                 3 => frame
                     .data
-                    .chunks_exact(3)
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
                     .flat_map(|pixel| [pixel[0], pixel[1], pixel[2], u8::MAX])
                     .collect(),
                 _ => return None,

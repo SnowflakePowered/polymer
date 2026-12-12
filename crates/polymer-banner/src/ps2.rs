@@ -361,8 +361,8 @@ impl Ps2Icon {
             )?)
         };
         let mut rgba = Vec::with_capacity(TEXTURE_PIXELS * 4);
-        for pixel in raw.chunks_exact(2) {
-            let color = u16::from_le_bytes([pixel[0], pixel[1]]);
+        for pixel in raw.as_chunks::<2>().0 {
+            let color = u16::from_le_bytes(*pixel);
             let expand = |channel: u16| ((channel << 3) | (channel >> 2)) as u8;
             rgba.extend_from_slice(&[
                 expand(color & 0x1f),
