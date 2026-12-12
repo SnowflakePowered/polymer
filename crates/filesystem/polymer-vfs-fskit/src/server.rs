@@ -117,9 +117,9 @@ impl Session {
         Ok(Attributes {
             directory,
             size: metadata.len,
-            mode: u32::from(readable) * 0o444
-                | u32::from(writable) * 0o222
-                | u32::from(executable) * 0o111,
+            mode: (u32::from(readable) * 0o444)
+                | (u32::from(writable) * 0o222)
+                | (u32::from(executable) * 0o111),
         })
     }
     fn dispatch(&mut self, request: Request) -> VfsResult<Response> {
