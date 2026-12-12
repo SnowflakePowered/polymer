@@ -18,6 +18,10 @@ allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.gith
 key = "runtime"
 label = "PCSX2 Runtime"
 
+[[plugin.caches]]
+key = "logs"
+label = "PCSX2 Logs"
+
 [plugin.config]
 memory_card_format = "pcsx2"
 
@@ -39,3 +43,7 @@ definitions = [
     "config/achievements.toml",
     "config/sections/*.toml",
 ]
+
+[emulator.savestates]
+max = 9
+revision = "2.8.2"

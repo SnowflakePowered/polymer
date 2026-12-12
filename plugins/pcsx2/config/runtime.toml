@@ -46,6 +46,13 @@ type = "bool"
 default = false
 emit = { key = "DoubleClickTogglesFullscreen", bool_style = "lower" }
 
+[[sections.ui.options]]
+key = "prompt_on_state_load_save_failure"
+title = "Prompt On State Load/Save Failure"
+type = "bool"
+default = true
+emit = { key = "PromptOnStateLoadSaveFailure", bool_style = "lower" }
+
 [sections.folders]
 title = "Folders"
 target = "ini.Folders"

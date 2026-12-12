@@ -7,7 +7,10 @@ import { graphicsApis, osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
 import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.1.0";
-import type { ConfigurationResult, EmulatorLaunchArgs, Package, PauseResumeContext, Storage, GraphicsHook, UserConfiguration } from "polymer:api";
+import type {
+    Actions, ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, Package, PauseResumeContext, QuitContext, StateContext, Storage,
+    GraphicsHook, UserConfiguration,
+} from "polymer:api";
 import { HotkeyParser } from "pkg:hotkeys.ts";
 
 type Options = {
@@ -20,6 +23,7 @@ type Options = {
             render_to_separate_window: boolean,
             hide_main_window_when_running: boolean,
             double_click_toggles_fullscreen: boolean,
+            prompt_on_state_load_save_failure: boolean,
         },
         folders: {
             bios: string,
@@ -45,10 +49,82 @@ type Options = {
             slot2_filename: string,
         },
         input_sources: { sdl: boolean },
+        emucore: { backup_savestate: boolean },
         "emucore-gs": { renderer: number, upscale_multiplier: number, vsync_enable: boolean },
         framerate: { nominal_scalar: number },
         "emucore-speedhacks": { ee_cycle_rate: number },
 };
+
+let paused = false;
+
+const QUICK_RESUME_SLOT = 10;
+
+class StateSlots {
+    static async save(actions: Actions, directory: DirectoryResource, slot: number): Promise<FileEntry> {
+        await StateSlots.remove(directory, slot);
+        const resume = paused;
+        if (resume) actions.pause?.activate();
+        try {
+            return await StateSlots.await(actions, directory, slot);
+        } finally {
+            if (resume) actions.pause?.activate();
+        }
+    }
+
+    static native(slot: number): number {
+        if (!Number.isInteger(slot) || slot < 0 || slot + 1 >= QUICK_RESUME_SLOT) {
+            throw new RangeError(`PCSX2 save-state slot ${slot} is outside the supported range`);
+        }
+        return slot + 1;
+    }
+
+    static activate(actions: Actions, operation: "load" | "save", slot: number): void {
+        const name = `${operation}_state_${slot}`;
+        const action = actions[name];
+        if (!action) throw new Error(`PCSX2 action '${name}' is unavailable`);
+        action.activate();
+    }
+
+    static suffix(slot: number): string {
+        return `.${slot.toString().padStart(2, "0")}.p2s`;
+    }
+
+    static async remove(directory: DirectoryResource, slot: number): Promise<void> {
+        for await (const entry of directory) {
+            if (entry.kind === "file" && entry.name.toLowerCase().endsWith(StateSlots.suffix(slot))) {
+                await directory.remove(entry.name);
+            }
+        }
+    }
+
+    static async await(actions: Actions, directory: DirectoryResource, slot: number): Promise<FileEntry> {
+        const log = caches.logs.open("emulog.txt");
+        const decoder = new TextDecoder();
+        const failure = `Failed to save state to slot ${slot}: `;
+        let offset = log.size;
+        const deadline = Date.now() + 25_000;
+        let retry = 0;
+        do {
+            if (log.size > offset) {
+                const bytes = await log.read(offset, log.size - offset);
+                const written = bytes.indexOf(0) < 0 ? bytes : bytes.subarray(0, bytes.indexOf(0));
+                const end = written.lastIndexOf(10) + 1;
+                offset += end;
+                const line = decoder.decode(written.subarray(0, end)).split("\n").find(line => line.includes(failure) && !line.includes("memory card is busy"));
+                if (line) throw new Error(`PCSX2 ${line.slice(line.indexOf(failure)).trim()}`);
+            }
+            if (Date.now() >= retry) {
+                StateSlots.activate(actions, "save", slot);
+                retry = Date.now() + 1_000;
+            }
+            for await (const entry of directory) {
+                if (entry.kind === "file" && entry.name.toLowerCase().endsWith(StateSlots.suffix(slot))) return entry;
+            }
+            await new Promise(resolve => setTimeout(resolve, 50));
+        } while (Date.now() < deadline);
+        throw new Error(`PCSX2 did not create save-state slot ${slot}`);
+    }
+}
 
 const runtime = new EmulatorUpdates({
     name: "PCSX2",
@@ -202,7 +278,10 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ mem1
         });
     }
     args.filesystem.mount(`/User/bios/${biosName}`, biosFile, { mode: "r" });
+    args.filesystem.mount("/User/sstates", args.saveStates.directory, { mode: "rwx" });
+    args.filesystem.mount("/User/logs", caches.logs, { mode: "rwx", flush: true });
     const gamePath = args.filesystem.mount("/Game", args.launchSet[0].package, { mode: "rx" });
+    paused = false;
 
     const options = args.configuration.options();
     options.ui.settings_version = 1;
@@ -212,6 +291,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ mem1
     options.ui.render_to_separate_window = true;
     options.ui.hide_main_window_when_running = false;
     options.ui.double_click_toggles_fullscreen = false;
+    options.ui.prompt_on_state_load_save_failure = false;
     options.folders.bios = args.filesystem.path("/User/bios");
     options.folders.snapshots = args.filesystem.path("/User/snaps");
     options.folders.savestates = args.filesystem.path("/User/sstates");
@@ -232,6 +312,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ mem1
     options.memory_cards.slot2_enable = false;
     options.memory_cards.slot2_filename = "Mcd002.ps2";
     options.input_sources.sdl = true;
+    options.emucore.backup_savestate = false;
     options["emucore-gs"].renderer = graphicsApi(args.userConfiguration).value;
     options["emucore-speedhacks"].ee_cycle_rate = cpuClock(args.userConfiguration).value;
     options["emucore-gs"].upscale_multiplier = internalResolution(args.userConfiguration);
@@ -246,6 +327,12 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ mem1
         options.retroachievements_secrets.token = account.secrets.token;
     }
     args.filesystem.mount("/PCSX2", args.configuration, { mode: "rw" });
+    const quickResume = args.saveStates.quickResume;
+    const argv = ["-portable", "-batch"];
+    if (quickResume) {
+        argv.push("-statefile", args.filesystem.mount("/QuickResume/state.p2s", quickResume.state, { mode: "r" }));
+    }
+    argv.push("--", gamePath);
 
     return {
         command: args.filesystem.path("/PCSX2/pcsx2-qt.exe"),
@@ -257,20 +344,32 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ mem1
             ["TEMP", args.filesystem.path("/User/Temp")],
             ["TMP", args.filesystem.path("/User/Temp")],
         ],
-        argv: ["-portable", "-batch", "--", gamePath],
+        argv,
         isolate: false,
         hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: ["sdl3"], scripts: [qtDialogs] },
         
         surfaces: [
             { index: 0 },
         ],
+        quickResume,
     };
 };
 
 export const onParseHotkey = (expression: string) => HotkeyParser.parse(expression);
 
 export const onPauseResume = (context: PauseResumeContext) => {
+    paused = context.pauseState === "pause";
     context.actions.pause?.activate();
 };
 
-export default { onPluginLoad, onUpdateContents, onConfigure, onLaunch, onParseHotkey, onPauseResume };
+export const onStateSave = async (context: StateContext) => {
+    await StateSlots.save(context.actions, context.directory, StateSlots.native(context.slot));
+};
+
+export const onStateResume = (context: StateContext) => {
+    StateSlots.activate(context.actions, "load", StateSlots.native(context.slot));
+};
+
+export const onQuit = (context: QuitContext) => StateSlots.save(context.actions, context.directory, QUICK_RESUME_SLOT);
+
+export default { onPluginLoad, onUpdateContents, onConfigure, onLaunch, onParseHotkey, onPauseResume, onStateSave, onStateResume, onQuit };

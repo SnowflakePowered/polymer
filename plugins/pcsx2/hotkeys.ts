@@ -32,6 +32,7 @@ export class HotkeyParser {
                 if (/^digit\d$/i.test(part)) return `Digit${part.at(-1)}`;
                 if (/^[a-z]$/i.test(part)) return `Key${part.toUpperCase()}`;
                 if (/^\d$/.test(part)) return `Digit${part}`;
+                if (/^numpad\d$/i.test(part)) return `VK_${(0x60 + Number(part.at(-1))).toString(16).toUpperCase()}`;
                 if (/^vk_[0-9a-f]+$/i.test(part)) return part.toUpperCase();
                 throw new TypeError(`unsupported keyboard hotkey key '${part}'`);
             });
