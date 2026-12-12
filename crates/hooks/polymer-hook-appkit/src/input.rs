@@ -28,11 +28,11 @@ impl Input {
             subscriber.drain(|message| {
                 // Action keys use native macOS key codes and must stay held
                 // across polling ticks, even while the UI thread is busy.
-                if let InputMessage::HostKey(key) = &message {
-                    if KeyCode::from_wire(key.code).as_str() == "Unidentified" {
-                        super::keyboard::Keyboard::set(key.scan_code, key.pressed);
-                        return;
-                    }
+                if let InputMessage::HostKey(key) = &message
+                    && KeyCode::from_wire(key.code).as_str() == "Unidentified"
+                {
+                    super::keyboard::Keyboard::set(key.scan_code, key.pressed);
+                    return;
                 }
                 let event = match message {
                     InputMessage::HostKey(key) => HostInputEvent::Key {
