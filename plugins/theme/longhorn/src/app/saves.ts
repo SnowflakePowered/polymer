@@ -1,4 +1,5 @@
 import type { ConsoleStorageVolume, SaveCommitOperation, StorageSave, StorageSaveCommit } from "@polymer-fe/frontend";
+import { SaveLibrary } from "@polymer-fe/frontend/saves";
 import type { MenuEntry, MenuPage } from "../render/menu";
 
 const OPERATIONS: Record<SaveCommitOperation, string> = { initialImport: "Imported", autosave: "Autosave", manual: "Manual", restore: "Restored" };
@@ -14,7 +15,7 @@ export class SaveMenu {
   private history = new Map<string, StorageSaveCommit[]>();
 
   constructor(private host: SaveHost) {
-    void this.run("Saves", async () => { this.volumes = (await window.Polymer.consolestorage.Storage.list()).filter(volume => volume.kind !== "nand"); });
+    void this.run("Saves", async () => { this.volumes = await SaveLibrary.volumes(); });
   }
 
   private static when(timestamp: string) {
@@ -36,13 +37,13 @@ export class SaveMenu {
 
   private load(volume: ConsoleStorageVolume) {
     this.saves.delete(volume.id);
-    void this.run("Saves", async () => { this.saves.set(volume.id, (await volume.saves.list()).map(save => ({ ...save, title: save.title.normalize("NFKC").trim() }))); });
+    void this.run("Saves", async () => { this.saves.set(volume.id, await SaveLibrary.saves(volume)); });
   }
 
   private loadHistory(volume: ConsoleStorageVolume, save: StorageSave) {
     const key = `${volume.id}:${save.id}`;
     this.history.delete(key);
-    void this.run("Checkpoints", async () => { this.history.set(key, (await volume.saves.history(save.id)).sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))); });
+    void this.run("Checkpoints", async () => { this.history.set(key, await SaveLibrary.history(volume, save.id)); });
   }
 
   private checkpointPage(volume: ConsoleStorageVolume, save: StorageSave): MenuPage {

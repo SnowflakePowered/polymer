@@ -1,11 +1,11 @@
 import { For, Show, createMemo, createResource, createSignal, onMount } from "solid-js";
-import type { ConsoleStorageVolume, StorageSave } from "@polymer-fe/frontend";
+import type { ConsoleStorageVolume } from "@polymer-fe/frontend";
+import { SaveLibrary, type SaveEntry as SaveEntry } from "@polymer-fe/frontend/saves";
 import { css } from "../../../styled-system/css";
 import { Screen, ScreenHeader, MasterDetail, CategoryNavigation, Section, TileGrid, Tile, Icon, ActionDialog, ConfirmDialog, EmptyState, ErrorState, Spinner, type MenuAction } from "../../ui";
 import { useShell } from "../../app/shell-context";
 import { ProfileNameDialog, SaveDetailsDialog, SaveIcon, type NameRequest } from "./SaveDialogs";
 
-type SaveEntry = { key: string; volume: ConsoleStorageVolume; save: StorageSave };
 type Menu = "profile" | "save" | "fork" | "deleteSave" | "deleteProfile";
 
 const shellLayout = css({ display: "flex", minWidth: "0", flex: "1" });
@@ -20,7 +20,7 @@ const saveIcon = css({ width: "100%", height: "100%", flex: 1, minHeight: 0, bor
 export function SavesPage() {
   const shell = useShell();
   const api = window.Polymer.consolestorage;
-  const [volumes, { refetch: reload }] = createResource(async () => (await api.Storage.list()).filter(volume => volume.kind !== "nand"));
+  const [volumes, { refetch: reload }] = createResource(() => SaveLibrary.volumes());
   const [platform, setPlatform] = createSignal<string | null>(shell.model.draft?.platform ?? null);
   const [profileId, setProfileId] = createSignal<string | null>(null);
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
@@ -36,10 +36,7 @@ export function SavesPage() {
   const batteries = () => (volumes() ?? []).filter(volume => volume.platform === activePlatform() && volume.kind === "battery");
   const profile = () => profiles().find(volume => volume.id === profileId()) ?? profiles()[0];
   const profileName = (volume?: ConsoleStorageVolume) => volume?.label || "Default";
-  const [saves, { refetch: relist }] = createResource<SaveEntry[], ConsoleStorageVolume | ConsoleStorageVolume[]>(() => profile() ?? batteries(), async source => {
-    const sources = Array.isArray(source) ? source : [source];
-    return (await Promise.all(sources.map(async volume => (await volume.saves.list()).map(save => ({ key: `${volume.id}:${save.id}`, volume, save: { ...save, title: save.title.normalize("NFKC").trim() } }))))).flat();
-  });
+  const [saves, { refetch: relist }] = createResource<SaveEntry[], ConsoleStorageVolume | ConsoleStorageVolume[]>(() => profile() ?? batteries(), source => SaveLibrary.entries(Array.isArray(source) ? source : [source]));
   const selected = () => saves()?.find(entry => entry.key === selectedId()) ?? saves()?.[0];
 
   const run = async (action: () => Promise<unknown>) => {

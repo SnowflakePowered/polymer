@@ -1,16 +1,16 @@
 import { For, Show, createMemo, createResource, createSignal } from "solid-js";
 import type { ConsoleStorageVolume, SaveCommitOperation, StorageSave } from "@polymer-fe/frontend";
+import { SaveLibrary, type SaveEntry as Entry } from "@polymer-fe/frontend/saves";
 import { platformName, useShell } from "../app/shell";
 import { ActionButton, Dialog, OptionStrip, Row } from "../ui/controls";
 
-type Entry = { volume: ConsoleStorageVolume; save: StorageSave };
 
 const OPERATIONS: Record<SaveCommitOperation, string> = { initialImport: "Imported", autosave: "Autosave", manual: "Manual", restore: "Restored" };
 const when = (timestamp: string) => new Date(timestamp).toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const profileName = (volume: ConsoleStorageVolume) => volume.label || "Default";
 
 function Checkpoints(props: { entry: Entry | null; run(action: () => Promise<unknown>): Promise<void>; onClose(): void }) {
-  const [history, { refetch }] = createResource(() => props.entry ?? false, async entry => (await entry.volume.saves.history(entry.save.id)).sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)));
+  const [history, { refetch }] = createResource(() => props.entry ?? false, entry => SaveLibrary.history(entry.volume, entry.save.id));
   return <Dialog open={!!props.entry} title={`Checkpoints · ${props.entry?.save.title ?? ""}`} onClose={props.onClose} buttons={<ActionButton tone="gray" label="Close" data-autofocus focusable onClick={props.onClose} />}>
     <p>Restoring keeps the current save as a checkpoint.</p>
     <For each={history()}>{(commit, index) => <Row icon="save" caption={index() === 0 ? "Current" : OPERATIONS[commit.operation]} label={when(commit.timestamp)}>
@@ -21,7 +21,7 @@ function Checkpoints(props: { entry: Entry | null; run(action: () => Promise<unk
 
 export function SavesSection() {
   const shell = useShell();
-  const [volumes] = createResource(async () => (await window.Polymer.consolestorage.Storage.list()).filter(volume => volume.kind !== "nand"));
+  const [volumes] = createResource(() => SaveLibrary.volumes());
   const platforms = createMemo(() => [...new Set((volumes() ?? []).map(volume => volume.platform))]);
   const [chosenPlatform, setPlatform] = createSignal("");
   const platform = () => platforms().includes(chosenPlatform()) ? chosenPlatform() : platforms()[0] ?? "";
@@ -29,7 +29,7 @@ export function SavesSection() {
   const [chosenProfile, setProfile] = createSignal("");
   const profile = () => profiles().find(volume => volume.id === chosenProfile()) ?? profiles()[0];
   const sources = () => profile() ? [profile()!] : (volumes() ?? []).filter(volume => volume.platform === platform() && volume.kind === "battery");
-  const [saves, { refetch }] = createResource(sources, async list => (await Promise.all(list.map(async volume => (await volume.saves.list()).map(save => ({ volume, save: { ...save, title: save.title.normalize("NFKC").trim() } }))))).flat());
+  const [saves, { refetch }] = createResource(sources, list => SaveLibrary.entries(list));
   const [checkpoints, setCheckpoints] = createSignal<Entry | null>(null);
   const [copying, setCopying] = createSignal<Entry | null>(null);
   const [deleting, setDeleting] = createSignal<Entry | null>(null);
