@@ -228,10 +228,15 @@ impl ControllerManager {
     }
 
     fn keyboard_profile(&self, layout_id: &str) -> MappingProfile {
-        let mut profile = self
-            .mappings
-            .get("keyboardMouse", layout_id)
-            .unwrap_or(MappingProfile::UNPROFILED);
+        Self::with_keyboard_bindings(
+            self.mappings
+                .get("keyboardMouse", layout_id)
+                .unwrap_or(MappingProfile::UNPROFILED),
+            layout_id,
+        )
+    }
+
+    fn with_keyboard_bindings(mut profile: MappingProfile, layout_id: &str) -> MappingProfile {
         if profile.mode != ProjectionMode::Custom
             && let Some(layout) = InputLayout::get(layout_id)
         {
@@ -422,6 +427,12 @@ impl ControllerManager {
         match scope {
             MappingScope::Source { source } => {
                 let identity = self.source_identity(&source);
+                let profile = match source {
+                    SourceSelector::KeyboardMouse => {
+                        Self::with_keyboard_bindings(MappingProfile::UNPROFILED, &layout.id)
+                    }
+                    SourceSelector::Device { .. } => MappingProfile::DEFAULT,
+                };
                 let layout_id = layout.id.clone();
                 let write = async move {
                     store
@@ -431,7 +442,7 @@ impl ControllerManager {
                     mappings.remove(&identity, &layout_id);
                     Ok(())
                 };
-                Ok((Box::pin(write), MappingProfile::DEFAULT.response(layout)))
+                Ok((Box::pin(write), profile.response(layout)))
             }
             MappingScope::Game {
                 launchable,
