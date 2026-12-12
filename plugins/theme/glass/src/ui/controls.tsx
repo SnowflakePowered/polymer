@@ -202,7 +202,8 @@ export function Slider(props: { label: string; value: number; min: number; max: 
   };
   return <div ref={root} class="gl-slider" role="slider" tabIndex={0} aria-label={props.label} aria-valuemin={props.min} aria-valuemax={props.max} aria-valuenow={value()}
     data-dragging={dragging() !== null || undefined} onMouseDown={press}>
-    <div ref={rail} class="gl-slider-rail">
+    <div ref={rail} class="gl-slider-rail" data-native-widget={MACOS ? "slider" : undefined} aria-valuemin={props.min} aria-valuemax={props.max} aria-valuenow={value()}
+      on:change={(event: Event) => commit(clamp(Number((event as InputEvent).data)))}>
       <div class="gl-slider-track"><div class="gl-slider-fill" style={{ width: `${fraction() * 100}%` }} /></div>
       <span class="gl-slider-knob" style={{ left: `${fraction() * 100}%` }}><ControlGlass /></span>
     </div>
@@ -211,7 +212,8 @@ export function Slider(props: { label: string; value: number; min: number; max: 
 }
 
 export function Toggle(props: { label: string; checked: boolean; onChange(checked: boolean): void }) {
-  return <button type="button" class="gl-switch" role="switch" aria-label={props.label} aria-checked={props.checked} onClick={() => props.onChange(!props.checked)}>
+  return <button type="button" class="gl-switch" role="switch" aria-label={props.label} aria-checked={props.checked} data-native-widget={MACOS ? "switch" : undefined}
+    onClick={() => props.onChange(!props.checked)} on:change={(event: Event) => props.onChange((event as InputEvent).data === "1")}>
     <span class="gl-switch-knob"><ControlGlass /></span>
   </button>;
 }
@@ -268,6 +270,27 @@ export function Dropdown<T extends string>(props: { label: string; value: T; opt
       </div>
     </Show>
   </div>;
+}
+
+export type MenuItem = { value: string; label: string };
+
+export function ContextMenu(props: { x: number; y: number; label: string; items: readonly MenuItem[]; onChoose(value: string): void; onClose(): void }) {
+  let menu!: HTMLDivElement;
+  useInputScope(() => ({ root: menu, overlay: true, navigation: true, initialFocus: () => menu.querySelector<HTMLElement>("button"),
+    handle: action => { if (action.type !== "back") return false; props.onClose(); return true; } }));
+  const outside = (event: MouseEvent) => { if (!menu.contains(event.target as Node)) props.onClose(); };
+  document.addEventListener("mousedown", outside, true);
+  onCleanup(() => document.removeEventListener("mousedown", outside, true));
+  return <Portal mount={useContext(OverlayMount)}>
+    <div ref={menu} class="gl-dropdown-menu gl-context gl-surface" role="menu" aria-label={props.label} style={{ left: `${props.x}px`, top: `${props.y}px` }}>
+      <Glass />
+      <div class="gl-dropdown-list">
+        <For each={props.items}>{item => <button type="button" role="menuitem" class="gl-dropdown-option" onClick={() => { props.onClose(); props.onChoose(item.value); }}>
+          <span class="gl-dropdown-label">{item.label}</span>
+        </button>}</For>
+      </div>
+    </div>
+  </Portal>;
 }
 
 export function TrafficLights(props: { window: Window }) {

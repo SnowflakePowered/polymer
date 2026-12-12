@@ -12,7 +12,7 @@ use objc2_foundation::{
 };
 use objc2_quartz_core::{CALayer, CATransaction};
 use polymer_composition::{
-    CompositionScene, GlassStyle, NativeControl, NativeControlEvent, NativeGlass, RasterChunkId, ShellCompositionGroup, SurfaceLayer,
+    CompositionScene, GlassStyle, NativeControl, NativeControlEvent, NativeGlass, NativeWidget, RasterChunkId, ShellCompositionGroup, SurfaceLayer,
     root_window, window_of,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -221,6 +221,13 @@ impl LayerTree {
         if let Some(host) = host {
             let scale = host.scale(fallback);
             host.controls.show_menu(control, scale);
+        }
+    }
+    pub fn show_native_widgets(&mut self, window: u8, widgets: &[NativeWidget]) {
+        let fallback = self.main.scale(1.0);
+        if let Some(host) = self.host_mut(window) {
+            let scale = host.scale(fallback);
+            host.controls.show_widgets(window, widgets, scale);
         }
     }
 

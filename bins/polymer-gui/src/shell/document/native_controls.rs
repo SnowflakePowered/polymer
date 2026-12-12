@@ -1,10 +1,13 @@
-use super::{ShellDocument, scaled_rect};
-use blitz_dom::{LocalName, Node, NodeId};
+use super::{ShellDocument, hit_test::pointer_hit, scaled_rect};
+use blitz_dom::{CopyStyleGetters, LocalName, Node, NodeId};
 use crate::shell::protocol::{ShellEvent, ShellOutbox};
-use polymer_composition::NativeControl;
+use polymer_composition::{NativeControl, NativeWidget, NativeWidgetKind};
+use style::values::computed::Overflow;
 use std::sync::{Arc, Mutex};
 
 const MARKER: &str = "data-native-liquid-glass";
+const WIDGET: &str = "data-native-widget";
+const CONTEXT: &str = "data-native-context-menu";
 
 impl ShellDocument {
     /// `node`'s border box in viewport CSS pixels, as `getBoundingClientRect`
@@ -62,12 +65,37 @@ impl ShellDocument {
             .iter()
             .position(|option| Some(option.value.as_str()) == current)
             .or_else(|| options.iter().position(|option| option.selected));
+        self.present_menu(select.id, options, self.client_rect(select), selected);
+    }
+
+    /// Opens, at `x`, `y` in CSS pixels, the menu of the `<select>` child of
+    /// the element marked `data-native-context-menu` that a secondary press on
+    /// `node` lies in.
+    pub(crate) fn open_context_menu(&self, node: NodeId, x: f32, y: f32) {
+        let document = self.document.as_ref();
+        let marker = LocalName::from(CONTEXT);
+        let Some(select) = std::iter::successors(document.get_node(node), |node| {
+            node.parent.and_then(|parent| document.get_node(parent))
+        })
+        .find(|node| node.element_data().is_some_and(|element| element.attr(marker.clone()).is_some()))
+        .and_then(|owner| {
+            owner.children.iter().filter_map(|child| document.get_node(*child)).find(|child| {
+                child.element_data().is_some_and(|element| &*element.name.local == "select")
+            })
+        }) else {
+            return;
+        };
+        let point = kurbo::Point::new(f64::from(x), f64::from(y));
+        self.present_menu(select.id, self.options(select), kurbo::Rect::from_points(point, point), None);
+    }
+
+    fn present_menu(&self, select: NodeId, options: Vec<MenuOption>, bounds: kurbo::Rect, selected: Option<usize>) {
         let icons: Vec<_> = options.iter().map(|option| option.icon.clone()).collect();
         let menu = Arc::new(Mutex::new(PendingMenu {
             control: Some(NativeControl {
                 window: self.slot,
-                node: self.script_id(select.id),
-                bounds: scaled_rect(self.client_rect(select), f64::from(self.scale_factor)),
+                node: self.script_id(select),
+                bounds: scaled_rect(bounds, f64::from(self.scale_factor)),
                 icons: vec![None; options.len()],
                 items: options.into_iter().map(|option| option.label).collect(),
                 selected,
@@ -103,6 +131,60 @@ impl ShellDocument {
                 })
             })
             .collect()
+    }
+
+    /// Sends the switches and sliders marked for native controls, where they
+    /// are visible, when they changed since the last paint.
+    pub(crate) fn publish_native_widgets(&mut self) {
+        let document = self.document.as_ref();
+        let marker = LocalName::from(WIDGET);
+        let scale = f64::from(self.scale_factor);
+        let (width, height) = self.logical_size();
+        let viewport = kurbo::Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
+        let widgets: Vec<_> = document
+            .tree()
+            .iter()
+            .filter_map(|(id, node)| {
+                let element = node.element_data()?;
+                let number = |name: &str| element.attr(LocalName::from(name)).and_then(|value| value.parse().ok());
+                let kind = match element.attr(marker.clone())? {
+                    "switch" => NativeWidgetKind::Switch {
+                        on: element.attr(LocalName::from("aria-checked")) == Some("true"),
+                    },
+                    "slider" => NativeWidgetKind::Slider {
+                        value: number("aria-valuenow")?,
+                        min: number("aria-valuemin")?,
+                        max: number("aria-valuemax")?,
+                    },
+                    _ => return None,
+                };
+                let bounds = self.client_rect(node);
+                let center = bounds.center();
+                let hit = pointer_hit(document, center.x as f32, center.y as f32)?;
+                std::iter::successors(Some(hit), |node| document.get_node(*node).and_then(|node| node.parent))
+                    .any(|node| node == id)
+                    .then_some(())?;
+                let clip = std::iter::successors(node.parent.and_then(|parent| document.get_node(parent)), |node| {
+                    node.parent.and_then(|parent| document.get_node(parent))
+                })
+                .filter(|ancestor| {
+                    ancestor.primary_styles().is_some_and(|styles| {
+                        styles.clone_overflow_x() != Overflow::Visible || styles.clone_overflow_y() != Overflow::Visible
+                    })
+                })
+                .fold(viewport, |clip, ancestor| clip.intersect(self.client_rect(ancestor)));
+                (clip.area() > 0.0).then(|| NativeWidget {
+                    node: self.script_id(id),
+                    bounds: scaled_rect(bounds, scale),
+                    clip: scaled_rect(clip, scale),
+                    kind,
+                })
+            })
+            .collect();
+        if widgets != self.native_widgets {
+            self.outbox.send(ShellEvent::NativeWidgets(self.slot, widgets.clone()));
+            self.native_widgets = widgets;
+        }
     }
 
     /// The value of option `index` of the `<select>` a native control stands for.

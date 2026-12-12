@@ -255,10 +255,15 @@ impl ShellHost {
                 }
                 self.paint_requested = true;
             }
-            ShellCommand::NativeControl { node, selected } => {
-                let value = self.documents.node(node as f64).and_then(|(document, id)| {
-                    document.0.borrow().native_option_value(id, selected)
-                });
+            ShellCommand::NativeControl { node, value } => {
+                let value = match value {
+                    polymer_composition::NativeControlValue::Item(selected) => {
+                        self.documents.node(node as f64).and_then(|(document, id)| {
+                            document.0.borrow().native_option_value(id, selected)
+                        })
+                    }
+                    polymer_composition::NativeControlValue::Number(value) => Some(value.to_string()),
+                };
                 if let Some(value) = value {
                     self.runtime.dispatch_change(node as usize, &value);
                 }

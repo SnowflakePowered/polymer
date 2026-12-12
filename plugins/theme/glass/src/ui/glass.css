@@ -205,6 +205,9 @@ body.gl-settings-window > div { position: absolute; inset: 0; }
 .gl-slider[data-dragging] .gl-slider-knob > .gl-glass { display: block; }
 .gl-slider-value { min-width: 36px; color: var(--gl-secondary); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
 .gl-hud .gl-slider { width: 110px; }
+.gl-slider-rail[data-native-widget] { margin: 0; }
+.gl-slider-rail[data-native-widget] > *, .gl-switch[data-native-widget] > * { display: none; }
+.gl-switch[data-native-widget] { background: transparent; }
 .gl-size { display: flex; align-items: center; gap: 4px; }
 .gl-size .gl-slider { width: 120px; }
 .gl-size-small { width: 10px; height: 10px; }
@@ -302,6 +305,9 @@ body.gl-settings-window > div { position: absolute; inset: 0; }
 .gl-dropdown { position: relative; display: flex; flex: none; }
 .gl-native { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; padding: 0; border: none; background: transparent; color: transparent; }
 .gl-native > option { display: none; }
+.gl-context-menu { display: none; }
+.gl-context { right: auto; min-width: 160px; }
+.gl-context .gl-dropdown-option { padding: 0 10px; }
 .gl-dropdown-trigger { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 10px 0 12px; border-radius: 15px; background: var(--gl-fill); font-weight: 600; }
 .gl-dropdown-trigger[data-glass] { position: relative; z-index: 0; background: transparent; }
 .gl-dropdown-trigger[data-plain] { background: rgba(0, 0, 0, 0.22); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }

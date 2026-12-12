@@ -169,6 +169,8 @@ pub trait Compositor {
     fn detach_window(&mut self, _root: u64) {}
     /// Places platform controls over the shell elements that ask for them.
     fn show_native_menu(&mut self, _control: &NativeControl) {}
+    /// Shows `widgets` over the shell content of `window`, replacing the last set.
+    fn show_native_widgets(&mut self, _window: u8, _widgets: &[NativeWidget]) {}
     fn take_native_control_events(&mut self) -> Vec<NativeControlEvent> {
         Vec::new()
     }

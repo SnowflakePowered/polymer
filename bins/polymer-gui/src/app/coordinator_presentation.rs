@@ -186,6 +186,16 @@ impl ShellCoordinator {
         }
     }
 
+    /// Hands script what the user did with native controls since the last turn.
+    pub(super) fn deliver_native_controls(&mut self) {
+        for event in self.compositor.borrow_mut().take_native_control_events() {
+            self.shell.send(ShellCommand::NativeControl {
+                node: event.node,
+                value: event.value,
+            });
+        }
+    }
+
     fn sync_shell_visuals(&mut self) {
         let layers = self.game_host.captured_surface_snapshots();
         let revision = self.game_host.composition_revision();
@@ -239,6 +249,9 @@ impl ShellCoordinator {
                 ShellEvent::NativeMenu(control) => {
                     self.compositor.borrow_mut().show_native_menu(&control)
                 }
+                ShellEvent::NativeWidgets(window, widgets) => {
+                    self.compositor.borrow_mut().show_native_widgets(window, &widgets)
+                }
                 ShellEvent::ControlWindow(window, control) => {
                     self.control_shell_window(window, control)
                 }
@@ -247,12 +260,7 @@ impl ShellCoordinator {
         if visuals {
             self.sync_shell_visuals();
         }
-        for event in self.compositor.borrow_mut().take_native_control_events() {
-            self.shell.send(ShellCommand::NativeControl {
-                node: event.node,
-                selected: event.selected,
-            });
-        }
+        self.deliver_native_controls();
         self.release_held_input(Instant::now());
         if let Some(frame) = latest {
             self.present_shell_frame(frame);
