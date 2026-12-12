@@ -108,6 +108,17 @@ impl ShellRuntime {
         self.dispatch_dom(kind, target, event_class, &init, bubbles, cancelable)
     }
 
+    pub fn dispatch_change(&mut self, target: usize, value: &str) {
+        self.dispatch_dom(
+            "change",
+            target,
+            "input",
+            &serde_json::json!({ "data": value }),
+            true,
+            false,
+        );
+    }
+
     pub fn dispatch_media(&mut self, slot: u8, events: crate::shell::document::MediaEvents) {
         let Ok(state) = serde_json::to_value(events.state) else {
             return;

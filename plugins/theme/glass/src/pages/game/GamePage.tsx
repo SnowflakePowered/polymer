@@ -6,7 +6,7 @@ import { DUAL_SCREEN_PLATFORMS } from "@polymer-fe/frontend/launch";
 import { useGameSession, usePauseLease, useSaveStateSlots } from "@polymer-fe/solid/game";
 import { useShell } from "../../app/shell";
 import { useInputScope } from "../../ui/input";
-import { Alert, Button, Glass, OverlayMount, Row, Sheet, TrafficLights, dragArea } from "../../ui/controls";
+import { Alert, Button, ControlGlass, Glass, MACOS, OverlayMount, Row, Sheet, Slider, TrafficLights, controlGlass, dragArea } from "../../ui/controls";
 import { TextPrompt } from "./TextPrompt";
 
 const PEEK_MS = 1500;
@@ -17,7 +17,7 @@ function SaveStates(props: { store: SaveStateStore }) {
   const { slots, pending, run } = useSaveStateSlots(props.store, shell.fail);
   const when = (entry: SaveState) => entry.createdAt.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   const back = () => shell.update("menu", "hud");
-  return <Sheet open title="Save States" class="gl-states" onClose={back} buttons={<><div class="gl-spacer" /><Button action="back" label="Done" onClick={back} /></>}>
+  return <Sheet open title="Save States" class="gl-states" onClose={back} buttons={<><div class="gl-spacer" /><Button label="Done" onClick={back} /></>}>
     <p class="gl-note">Save states are lost when the game closes.</p>
     <div class="gl-state-grid">
       <Index each={slots()}>{item => <div class="gl-state">
@@ -41,11 +41,12 @@ function Shaders() {
   const current = () => shell.state.shader.preset?.split("/").pop()?.replace(/\.slangp$/i, "");
   const enabled = () => shell.state.shader.enabled && !!shell.state.shader.preset;
   const back = () => shell.update("menu", "hud");
-  return <Sheet open title="Shader" class="gl-shaders" onClose={back} buttons={<><div class="gl-spacer" /><Button action="back" label="Done" onClick={back} /></>}>
+  return <Sheet open title="Shader" class="gl-shaders" onClose={back} buttons={<><div class="gl-spacer" /><Button label="Done" onClick={back} /></>}>
     <Row label="Shader" caption={current() ?? "No shader selected"} icon="display">
       <Show when={shell.state.shader.preset}><Button label={enabled() ? "On" : "Off"} pressed={enabled()} onClick={() => update(shell.shaders.setEnabled(!enabled()))} /></Show>
     </Row>
-    <label class="gl-search gl-shader-search">
+    <label class="gl-search gl-shader-search" data-glass={controlGlass()}>
+      <ControlGlass />
       <input type="search" placeholder="Find a shader: crt, lcd, bezel" value={query()} data-autofocus onInput={event => setQuery(event.currentTarget.value)} />
     </label>
     <div class="gl-shader-results">
@@ -81,7 +82,7 @@ function Hud(props: { modal: boolean }) {
     </Show>
     <div class="gl-divider" />
     <Button tone="bare" icon="quieter" title="Volume Down" onClick={() => volume(-0.1)} />
-    <div class="gl-volume"><div class="gl-volume-fill" style={{ width: `${Math.round(shell.state.audio.volume * 100)}%` }} /></div>
+    <Slider label="Volume" value={Math.round(shell.state.audio.volume * 100)} min={0} max={100} step={5} onChange={value => shell.setVolume(value / 100)} />
     <Button tone="bare" icon="louder" title="Volume Up" onClick={() => volume(0.1)} />
     <Show when={props.modal}><div class="gl-divider" /><Button tone="bare" icon="close" title="Hide Controls" onClick={close} /></Show>
   </div>;
@@ -140,7 +141,7 @@ export function GamePage() {
       </section>
     </Show>
     <Show when={shell.state.launch && (peek() || shell.state.menu === "hud" || shell.state.paused)}>
-      <Show when={shell.gameWindow()}>{opened => <header class="gl-game-titlebar" {...dragArea(opened)}>
+      <Show when={shell.gameWindow()}>{opened => <header class="gl-game-titlebar" data-native-traffic={MACOS || undefined} {...dragArea(opened)}>
         <TrafficLights window={opened()} />
         <span class="gl-game-title">{shell.state.title ?? shell.state.draft?.name}</span>
       </header>}</Show>

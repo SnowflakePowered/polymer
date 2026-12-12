@@ -2,8 +2,10 @@ import { For, Index, Show, createEffect, createSignal, type JSX } from "solid-js
 import { useControllerDevices, useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
 import type { LibrarySource } from "@polymer-fe/frontend";
 import { platformName, useShell } from "../app/shell";
-import { ACCENT, Button, Icon, Picker, Row, type IconName } from "../ui/controls";
+import { ACCENT, Button, Glass, Icon, Picker, Row, TrafficLights, dragArea, type IconName } from "../ui/controls";
+import { ControlsPane } from "./controls/ControlsPane";
 import { StoragePage } from "./StoragePage";
+import wood from "../assets/openemu/wood.webp";
 
 const SOURCE_STATES: Record<LibrarySource["state"], string> = { watching: "Watching", scanning: "Scanning…", offline: "Offline", idle: "Waiting" };
 
@@ -33,11 +35,11 @@ function Cores() {
 
 function Controls() {
   const devices = useControllerDevices();
-  return <Show when={devices().length} fallback={<Row icon="gamepad" label="No controllers" caption="Connect a controller to see it here." />}>
+  return <><ControlsPane /><div class="gl-devices gl-surface"><Glass /><Show when={devices().length} fallback={<Row icon="gamepad" label="No controllers" caption="Connect a controller to see it here." />}>
     <For each={devices()}>{device => <Row icon="gamepad" caption={device.connected ? device.index === null ? "Connected" : `Player ${device.index + 1}` : "Not connected"} label={device.name}>
       <Show when={device.battery?.level !== null && device.battery}>{battery => <span class="gl-value">{battery().level}%</span>}</Show>
     </Row>}</For>
-  </Show>;
+  </Show></div></>;
 }
 
 function Appearance() {
@@ -66,13 +68,36 @@ export function SettingsPage() {
   const shell = useShell();
   createEffect(() => { if (shell.state.storage) setTab("storage"); });
   const active = () => TABS.find(item => item.id === tab()) ?? TABS[0];
-  return <section class="gl-subpage gl-settings">
+  const wooden = () => tab() === "controls";
+  return <section class="gl-subpage gl-settings" data-wood={wooden() || undefined}>
+    <Show when={wooden()}><img class="gl-wood" src={wood} alt="" /></Show>
     <div class="gl-tabs">
       <For each={TABS}>{item => <button type="button" class="gl-tab" aria-current={item.id === tab() ? "page" : undefined} data-autofocus={item.id === tab() || undefined}
         onClick={() => setTab(item.id)}><Icon name={item.icon} color={item.id === tab() ? ACCENT : undefined} /><span>{item.title}</span></button>}</For>
     </div>
     <div class="gl-settings-content">{active().content()}</div>
   </section>;
+}
+
+export function SettingsWindow(props: { window: Window }) {
+  const active = () => TABS.find(item => item.id === tab()) ?? TABS[0];
+  const wooden = () => tab() === "controls";
+  return <div class="gl-prefs" data-wood={wooden() || undefined}>
+    <header class="gl-prefs-bar" {...dragArea(() => props.window)}>
+      <TrafficLights window={props.window} />
+      <h1 class="gl-prefs-title">{active().title}</h1>
+      <nav class="gl-prefs-tabs" aria-label="Settings">
+        <For each={TABS}>{item => <button type="button" class="gl-prefs-tab" aria-current={item.id === tab() ? "page" : undefined} data-autofocus={item.id === tab() || undefined}
+          onClick={() => setTab(item.id)}><Icon name={item.icon} color={item.id === tab() ? ACCENT : undefined} /><span>{item.title}</span></button>}</For>
+      </nav>
+    </header>
+    <div class="gl-prefs-body">
+      <div class="gl-prefs-content">
+        <Show when={wooden()}><img class="gl-wood" src={wood} alt="" /></Show>
+        {active().content()}
+      </div>
+    </div>
+  </div>;
 }
 
 SettingsPage.step = (direction: number) => {

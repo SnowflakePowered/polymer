@@ -1,4 +1,5 @@
 use anyrender::PaintScene as _;
+use blitz_dom::CopyStyleGetters as _;
 use blitz_dom::node::{ComputedStyles, Widget};
 use peniko::{ImageData, ImageQuality};
 use polymer_glass::{GlassImages, GlassParams};
@@ -53,6 +54,13 @@ impl LiquidGlassWidget {
             tone: Self::property(styles, "liquid-glass-tone", 0.12),
             lens: pixels("liquid-glass-lens", 14.0),
             refracts: Self::property(styles, "liquid-glass-refract", 1.0) > 0.0,
+            clear: Self::property(styles, "liquid-glass-clear", 0.0) > 0.0,
+            tint_color: (Self::property(styles, "liquid-glass-tinted", 0.0) > 0.0).then(|| {
+                *styles
+                    .clone_color()
+                    .to_color_space(style::color::ColorSpace::Srgb)
+                    .raw_components()
+            }),
         }
     }
 

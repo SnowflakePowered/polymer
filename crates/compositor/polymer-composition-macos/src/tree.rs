@@ -1,13 +1,20 @@
-use crate::{raster::RasterLayer, surfaces::Surfaces};
+use crate::{
+    controls::{ControlEvents, NativeControls},
+    raster::RasterLayer,
+    surfaces::Surfaces,
+};
 use objc2::{MainThreadMarker, rc::Retained, runtime::AnyObject};
-use objc2_app_kit::NSView;
+use objc2_app_kit::{NSColor, NSGlassEffectView, NSGlassEffectViewStyle, NSView};
 use objc2_core_image::CIFilter;
 use objc2_foundation::{
     NSArray, NSNumber, NSObjectNSKeyValueCoding, NSPoint as CGPoint, NSRect as CGRect,
     NSSize as CGSize, ns_string,
 };
 use objc2_quartz_core::{CALayer, CATransaction};
-use polymer_composition::{CompositionScene, RasterChunkId, ShellCompositionGroup, SurfaceLayer};
+use polymer_composition::{
+    CompositionScene, GlassStyle, NativeControl, NativeControlEvent, NativeGlass, RasterChunkId, ShellCompositionGroup, SurfaceLayer,
+    root_window, window_of,
+};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::{
     collections::{HashMap, HashSet},
@@ -17,6 +24,7 @@ use std::{
 struct Group {
     outer: Retained<CALayer>,
     content: Retained<CALayer>,
+    glass: Option<Retained<NSGlassEffectView>>,
 }
 impl Group {
     fn new() -> Self {
@@ -24,7 +32,55 @@ impl Group {
         let content = CALayer::new();
         content.setMasksToBounds(true);
         outer.addSublayer(&content);
-        Self { outer, content }
+        Self {
+            outer,
+            content,
+            glass: None,
+        }
+    }
+    fn ensure_glass(&mut self, wanted: bool, holder: &NSView, mtm: MainThreadMarker) -> bool {
+        match (&self.glass, wanted) {
+            (None, true) => {
+                let glass = NSGlassEffectView::new(mtm);
+                glass.setWantsLayer(true);
+                holder.addSubview(&glass);
+                self.glass = Some(glass);
+                true
+            }
+            (Some(_), false) => {
+                self.remove_glass();
+                false
+            }
+            _ => false,
+        }
+    }
+    fn remove_glass(&mut self) {
+        if let Some(glass) = self.glass.take() {
+            if let Some(layer) = glass.layer() {
+                layer.removeFromSuperlayer();
+            }
+            glass.removeFromSuperview();
+        }
+    }
+    fn update_glass(&self, native: NativeGlass, radius: f32, size: CGSize) {
+        let Some(glass) = &self.glass else {
+            return;
+        };
+        let tint = native.tint.map(|[r, g, b, a]| {
+            NSColor::colorWithSRGBRed_green_blue_alpha(r.into(), g.into(), b.into(), a.into())
+        });
+        glass.setTintColor(tint.as_deref());
+        glass.setStyle(match native.style {
+            GlassStyle::Regular => NSGlassEffectViewStyle::Regular,
+            GlassStyle::Clear => NSGlassEffectViewStyle::Clear,
+        });
+        glass.setCornerRadius(f64::from(radius).min(size.width / 2.).min(size.height / 2.));
+        let frame = CGRect::new(CGPoint::new(0., 0.), size);
+        glass.setFrame(frame);
+        if let Some(layer) = glass.layer() {
+            self.outer.insertSublayer_atIndex(&layer, 0);
+            layer.setFrame(frame);
+        }
     }
     fn update(&self, group: &ShellCompositionGroup, scale: f64) {
         self.outer.setOpacity(group.opacity.clamp(0., 1.));
@@ -49,6 +105,15 @@ impl Group {
         } else {
             self.outer.setShadowOpacity(0.);
         }
+        if let Some(blur) = group.backdrop_blur
+            && let Some(native) = blur.glass
+        {
+            let size = CGSize::new(group.bounds.width() / scale, group.bounds.height() / scale);
+            self.update_glass(native, (f64::from(blur.radius) / scale) as f32, size);
+            // SAFETY: an empty filter list is always valid.
+            unsafe { self.outer.setBackgroundFilters(None) };
+            return;
+        }
         let filters = group.backdrop_blur.and_then(|blur| {
             let radius = NSNumber::new_f64(f64::from(blur.deviation) / scale);
             let radius: &AnyObject = &radius;
@@ -69,31 +134,114 @@ impl Group {
 }
 impl Drop for Group {
     fn drop(&mut self) {
+        self.remove_glass();
         self.outer.removeFromSuperlayer();
     }
 }
 
-pub(crate) struct LayerTree {
+pub(crate) struct Host {
     pub root: Retained<CALayer>,
-    groups: HashMap<u64, Group>,
+    glass_holder: Retained<NSView>,
+    controls: NativeControls,
 }
-impl LayerTree {
-    pub fn new(window: &winit::window::Window) -> Result<Self, Box<dyn Error>> {
-        MainThreadMarker::new().ok_or("composition must be constructed on the AppKit thread")?;
+impl Host {
+    fn attach(
+        window: &winit::window::Window,
+        events: &ControlEvents,
+        mtm: MainThreadMarker,
+    ) -> Result<Self, Box<dyn Error>> {
         let RawWindowHandle::AppKit(handle) = window.window_handle()?.as_raw() else {
             return Err("composition requires an AppKit view".into());
         };
-        // winit owns this NSView for the lifetime of the backend's Window.
+        // winit owns this NSView for the lifetime of the attached Window.
         let view = unsafe { &*handle.ns_view.as_ptr().cast::<NSView>() };
         let root = CALayer::new();
         root.setGeometryFlipped(true);
         view.setWantsLayer(true);
         view.setLayer(Some(&root));
         view.setLayerUsesCoreImageFilters(true);
+        let glass_holder = NSView::initWithFrame(mtm.alloc(), CGRect::ZERO);
+        glass_holder.setWantsLayer(true);
+        view.addSubview(&glass_holder);
+        let controls = NativeControls::attach(view, events.clone(), mtm);
         Ok(Self {
             root,
-            groups: HashMap::new(),
+            glass_holder,
+            controls,
         })
+    }
+    fn scale(&self, fallback: f64) -> f64 {
+        self.glass_holder
+            .window()
+            .map_or(fallback, |window| window.backingScaleFactor())
+    }
+}
+impl Drop for Host {
+    fn drop(&mut self) {
+        self.glass_holder.removeFromSuperview();
+    }
+}
+
+pub(crate) struct LayerTree {
+    pub main: Host,
+    windows: HashMap<u8, Host>,
+    groups: HashMap<u64, Group>,
+    events: ControlEvents,
+    mtm: MainThreadMarker,
+}
+impl LayerTree {
+    pub fn new(window: &winit::window::Window) -> Result<Self, Box<dyn Error>> {
+        let mtm =
+            MainThreadMarker::new().ok_or("composition must be constructed on the AppKit thread")?;
+        let events = ControlEvents::default();
+        Ok(Self {
+            main: Host::attach(window, &events, mtm)?,
+            windows: HashMap::new(),
+            groups: HashMap::new(),
+            events,
+            mtm,
+        })
+    }
+    pub fn attach_window(
+        &mut self,
+        root: u64,
+        window: &winit::window::Window,
+    ) -> Result<(), Box<dyn Error>> {
+        let slot = root_window(root).ok_or("not a window root group")?;
+        self.windows
+            .insert(slot, Host::attach(window, &self.events, self.mtm)?);
+        Ok(())
+    }
+    pub fn show_native_menu(&mut self, control: &NativeControl) {
+        let fallback = self.main.scale(1.0);
+        let host = match control.window {
+            0 => Some(&mut self.main),
+            window => self.windows.get_mut(&window),
+        };
+        if let Some(host) = host {
+            let scale = host.scale(fallback);
+            host.controls.show_menu(control, scale);
+        }
+    }
+
+    pub fn take_native_control_events(&mut self) -> Vec<NativeControlEvent> {
+        std::mem::take(&mut *self.events.borrow_mut())
+    }
+
+    pub fn detach_window(&mut self, root: u64) {
+        if let Some(slot) = root_window(root) {
+            self.groups.retain(|id, _| window_of(*id) != slot);
+            self.windows.remove(&slot);
+        }
+    }
+    fn host(&self, window: u8) -> Option<&Host> {
+        match window {
+            0 => Some(&self.main),
+            window => self.windows.get(&window),
+        }
+    }
+    fn scale(&self, window: u8, fallback: f64) -> f64 {
+        self.host(window).map_or(fallback, |host| host.scale(fallback))
     }
     pub fn validate(scene: &CompositionScene) -> Result<(), Box<dyn Error>> {
         let parents = scene
@@ -126,6 +274,7 @@ impl LayerTree {
         scale: f64,
     ) {
         let groups = scene.map_or(&[][..], |scene| scene.composition_groups.as_slice());
+        self.ensure_glass(groups);
         CATransaction::begin();
         CATransaction::setDisableActions(true);
         self.update_groups(groups, scale);
@@ -141,15 +290,38 @@ impl LayerTree {
     fn parent<'a>(
         &'a self,
         id: Option<u64>,
+        window: u8,
         groups: &[ShellCompositionGroup],
-    ) -> (&'a CALayer, [f64; 2]) {
-        let layer = id
-            .and_then(|id| self.groups.get(&id))
-            .map_or(&*self.root, |g| &*g.content);
+    ) -> Option<(&'a CALayer, [f64; 2])> {
+        let layer = match id {
+            Some(id) => &*self.groups.get(&id)?.content,
+            None => &*self.host(window)?.root,
+        };
         let origin = id
             .and_then(|id| groups.iter().find(|g| g.id == id))
             .map_or([0., 0.], |g| [g.bounds.x0, g.bounds.y0]);
-        (layer, origin)
+        Some((layer, origin))
+    }
+    fn ensure_glass(&mut self, groups: &[ShellCompositionGroup]) {
+        let mut created = false;
+        for group in groups {
+            let host = match window_of(group.id) {
+                0 => Some(&self.main),
+                window => self.windows.get(&window),
+            };
+            let Some(host) = host else {
+                continue;
+            };
+            let wanted = group.backdrop_blur.is_some_and(|blur| blur.glass.is_some());
+            created |= self
+                .groups
+                .entry(group.id)
+                .or_insert_with(Group::new)
+                .ensure_glass(wanted, &host.glass_holder, self.mtm);
+        }
+        if created {
+            CATransaction::flush();
+        }
     }
     fn update_groups(&mut self, groups: &[ShellCompositionGroup], scale: f64) {
         for group in groups {
@@ -164,7 +336,11 @@ impl LayerTree {
             .retain(|id, _| groups.iter().any(|g| g.id == *id));
         for group in groups {
             let retained = &self.groups[&group.id];
-            let (parent, origin) = self.parent(group.parent, groups);
+            let window = window_of(group.id);
+            let Some((parent, origin)) = self.parent(group.parent, window, groups) else {
+                continue;
+            };
+            let scale = self.scale(window, scale);
             Self::place(
                 &retained.outer,
                 parent,
@@ -190,7 +366,14 @@ impl LayerTree {
             let Some(raster) = rasters.get(&chunk.id) else {
                 continue;
             };
-            let (parent, origin) = self.parent(chunk.group, &scene.composition_groups);
+            let window = chunk.id.window();
+            let Some((parent, origin)) =
+                self.parent(chunk.group, window, &scene.composition_groups)
+            else {
+                raster.renderer.layer().removeFromSuperlayer();
+                continue;
+            };
+            let scale = self.scale(window, scale);
             Self::place(
                 raster.renderer.layer(),
                 parent,
@@ -217,7 +400,12 @@ impl LayerTree {
                 layer.removeFromSuperlayer();
                 continue;
             };
-            let (parent, origin) = self.parent(surface.parent, groups);
+            let window = surface.parent.map_or(0, window_of);
+            let Some((parent, origin)) = self.parent(surface.parent, window, groups) else {
+                layer.removeFromSuperlayer();
+                continue;
+            };
+            let scale = self.scale(window, scale);
             let [x, y, right, bottom] = surface.placement.destination.map(f64::from);
             Self::place(
                 layer,

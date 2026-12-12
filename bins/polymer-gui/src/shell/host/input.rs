@@ -3,7 +3,7 @@ use crate::shell::{
     document::{
         DomKeyboardEvent, DomMouseEvent, DomWheelEvent, SharedShellDocument, ShellHitSnapshot,
     },
-    protocol::{InputOutcome, PointerSample, ShellInput},
+    protocol::{InputOutcome, PointerKind, PointerSample, ShellInput},
     runtime::CoalescedPointer,
 };
 use blitz_traits::events::UiEvent;
@@ -49,6 +49,9 @@ impl ShellHost {
                     },
                     &samples,
                 );
+                if matches!(kind, PointerKind::Down) && button == 0 {
+                    document.0.borrow().open_native_menu(hit.node_id);
+                }
                 InputOutcome {
                     claimed,
                     over_tracked_surface: hit.over_tracked_surface,

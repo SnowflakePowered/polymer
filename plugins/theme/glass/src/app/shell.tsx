@@ -1,5 +1,5 @@
 import { createContext, createEffect, createSignal, onCleanup, useContext, type ParentProps } from "solid-js";
-import { produce, unwrap } from "solid-js/store";
+import { produce, reconcile, unwrap } from "solid-js/store";
 import { useNavigate } from "@solidjs/router";
 import type { LibraryActivity, LibraryEntry, LibraryQuery } from "@polymer-fe/frontend/library-state";
 import type { Notification } from "@polymer-fe/frontend/notifications";
@@ -7,13 +7,14 @@ import { LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
 import { ShellCore } from "@polymer-fe/solid/shell";
 import { PlatformShaders, type PlatformShader } from "@polymer-fe/frontend/shaders";
-import type { LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
+import type { EmulatorConfiguration, LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
 
 const RECENT_KEY = "polymer.glass.recent";
 const VIEW_KEY = "polymer.glass.view";
 const RECENT_LIMIT = 60;
 export const FADE_MS = 280;
 const GAME_WINDOW = "width=960,height=720,titlebar=no";
+const SETTINGS_WINDOW = "width=900,height=640,titlebar=no";
 
 export type Section = "all" | "favorites" | "recent" | `platform:${string}`;
 export type Phase =
@@ -61,6 +62,8 @@ export class Shell extends ShellCore<ShellState> {
   private closed: Promise<void> = Promise.resolve();
   private readonly window = createSignal<Window | null>(null);
   readonly gameWindow = this.window[0];
+  private readonly settings = createSignal<Window | null>(null);
+  readonly settingsWindow = this.settings[0];
 
   constructor(readonly navigate: (path: string, replace?: boolean) => void) {
     super({
@@ -174,6 +177,16 @@ export class Shell extends ShellCore<ShellState> {
     });
   }
 
+  /** Shows settings in their own window, or in this one where windows cannot open. */
+  openSettings() {
+    const current = this.settingsWindow();
+    if (current) return current.focus();
+    const opened = window.open("", "Settings", SETTINGS_WINDOW);
+    if (!opened) return this.update("settings", true);
+    this.settings[1](() => opened);
+    opened.addEventListener("unload", () => { if (this.settingsWindow() === opened) this.settings[1](null); });
+  }
+
   private hideGame() {
     const opened = this.gameWindow();
     if (!opened) return void this.navigate("/", true);
@@ -207,6 +220,26 @@ export class Shell extends ShellCore<ShellState> {
     const closed = () => { if (this.state.closing === path) this.set("closing", null); };
     this.closed = launch.closed.then(closed, closed);
     launch.close();
+  }
+
+  emulator() {
+    const draft = this.state.draft;
+    return draft?.candidates.find(item => item.id === draft.selectedEmulator) ?? draft?.candidates[0];
+  }
+
+  configure(group: string, option: string, value: boolean | number | string | null) {
+    const { launchableId } = this.state;
+    const emulator = this.emulator();
+    if (!launchableId || !emulator) return;
+    const values = structuredClone(unwrap(emulator.userConfiguration)) as Record<string, Record<string, boolean | number | string | null>>;
+    (values[group] ||= {})[option] = value;
+    const index = () => this.state.draft?.candidates.findIndex(item => item.id === emulator.id) ?? -1;
+    if (index() >= 0) this.set("draft", "candidates", index(), produce((candidate: EmulatorConfiguration) => { candidate.userConfiguration = values; }));
+    void window.Polymer.configuration.configure(launchableId, emulator.id, values).then(result => {
+      if (!result || index() < 0) return;
+      this.set("draft", "candidates", index(), "configuration", reconcile(result.configuration, { key: "key" }));
+      this.set("draft", "candidates", index(), "userConfiguration", reconcile(result.userConfiguration));
+    }).catch(this.fail);
   }
 
   selectEmulator(value: string) {

@@ -11,6 +11,7 @@ pub struct MetalVertex {
     pub color: [f32; 4],
     pub local: [f32; 2],
     pub clip: [f32; 4],
+    pub premultiply: f32,
 }
 pub struct MetalRenderPass<'a> {
     pub device: &'a ProtocolObject<dyn MTLDevice>,

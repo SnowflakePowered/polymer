@@ -6,6 +6,7 @@ import { NavigationController, NavigationProvider, useNavigation } from "../ui/i
 import { TextPrompt } from "../pages/game/TextPrompt";
 import { LibraryPage } from "../pages/LibraryPage";
 import { GamePage } from "../pages/game/GamePage";
+import { SettingsWindow } from "../pages/SettingsPage";
 import { OverlayMount, dragArea } from "../ui/controls";
 import { ShellProvider, useShell } from "./shell";
 
@@ -27,17 +28,27 @@ function Toasts() {
   }</For></div>;
 }
 
-function GameWindow(props: { window: Window }) {
-  const target = props.window.document;
+function adopt(target: Document, className: string) {
   for (const source of document.head.querySelectorAll("style")) {
     const style = target.createElement("style");
     style.textContent = source.textContent;
     target.head.appendChild(style);
   }
-  target.body.className = "gl-game-window";
+  target.body.className = className;
   useNavigation().track(target);
   delegateEvents([...DelegatedEvents], target);
+}
+
+function GameWindow(props: { window: Window }) {
+  const target = props.window.document;
+  adopt(target, "gl-game-window");
   return <Portal mount={target.body}><OverlayMount.Provider value={target.body}><GamePage /></OverlayMount.Provider></Portal>;
+}
+
+function SettingsHost(props: { window: Window }) {
+  const target = props.window.document;
+  adopt(target, "gl-settings-window");
+  return <Portal mount={target.body}><OverlayMount.Provider value={target.body}><SettingsWindow window={props.window} /></OverlayMount.Provider></Portal>;
 }
 
 function Frame(props: ParentProps) {
@@ -48,6 +59,7 @@ function Frame(props: ParentProps) {
   return <div class="gl-window" onMouseDown={drag.onMouseDown} onDblClick={drag.onDblClick} data-playing={location.pathname === "/game" || undefined}>
     {props.children}
     <Show when={shell.gameWindow()} keyed>{opened => <GameWindow window={opened} />}</Show>
+    <Show when={shell.settingsWindow()} keyed>{opened => <SettingsHost window={opened} />}</Show>
     <div class="gl-fade" data-on={shell.state.cover || undefined}>
       <Show when={shell.state.cover && loading()}>{name => <p>Starting {name()}…</p>}</Show>
     </div>

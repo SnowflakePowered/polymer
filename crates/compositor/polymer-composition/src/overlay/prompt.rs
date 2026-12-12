@@ -178,15 +178,19 @@ impl Default for OverlayStyle {
 }
 
 impl OverlayStyle {
-    /// Installs the theme's fonts, or Segoe UI where the theme gave none.
+    /// Installs the theme's fonts, or the system UI font where the theme gave none.
     pub(super) fn install_fonts(&self, context: &egui::Context) {
         let mut fonts = egui::FontDefinitions::default();
         let fallback = fonts.families[&FontFamily::Proportional].clone();
-        let directory = std::env::var_os("WINDIR")
-            .map(|windows| std::path::PathBuf::from(windows).join("Fonts"));
+        let macos = cfg!(target_os = "macos");
+        let directory = if macos {
+            Some(std::path::PathBuf::from("/System/Library/Fonts"))
+        } else {
+            std::env::var_os("WINDIR").map(|windows| std::path::PathBuf::from(windows).join("Fonts"))
+        };
         for (family, text, file) in [
-            (PROMPT_FONT, &self.body, "segoeui.ttf"),
-            (PROMPT_TITLE_FONT, &self.title, "seguisb.ttf"),
+            (PROMPT_FONT, &self.body, if macos { "SFNS.ttf" } else { "segoeui.ttf" }),
+            (PROMPT_TITLE_FONT, &self.title, if macos { "SFNS.ttf" } else { "seguisb.ttf" }),
         ] {
             let mut names = fallback.clone();
             let bytes = text.font.clone().or_else(|| {
@@ -203,6 +207,13 @@ impl OverlayStyle {
             fonts
                 .families
                 .insert(FontFamily::Name(family.into()), names);
+        }
+        if macos && fonts.font_data.contains_key(PROMPT_FONT) {
+            fonts
+                .families
+                .entry(FontFamily::Proportional)
+                .or_default()
+                .insert(0, PROMPT_FONT.to_owned());
         }
         context.set_fonts(fonts);
     }
