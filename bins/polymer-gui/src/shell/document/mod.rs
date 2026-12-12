@@ -149,6 +149,7 @@ pub struct ShellDocument {
     /// Paint-order hover path used only while Blitz's native hit target
     /// differs from the compositor-visible target.
     pointer_hover_path: Vec<NodeId>,
+    native_widgets: Vec<polymer_composition::NativeWidget>,
 }
 
 /// Result of hit testing the document for one input event.
@@ -338,6 +339,7 @@ impl ShellDocumentFactory {
             shaders,
             outbox,
             urls,
+            native_widgets: Vec::new(),
             width: 0,
             height: 0,
             scale_factor: 1.0,
@@ -698,6 +700,7 @@ impl ShellDocument {
             (used, output)
         };
         apply_tracked_surface_styles(self.document.as_ref(), &mut self.placements);
+        self.publish_native_widgets();
         let encoded = started.elapsed();
         if std::env::var_os(PAINT_TIMING).is_some() {
             tracing::error!(
