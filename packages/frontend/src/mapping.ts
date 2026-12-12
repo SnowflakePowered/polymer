@@ -23,6 +23,7 @@ export function sourceLabel(source: string) {
 export type InputCaptureOptions = {
   device?: ManagedControllerDevice;
   ignore: string;
+  target?: EventTarget;
   onCapture(source: string): void;
   onClose(): void;
 };
@@ -39,8 +40,12 @@ export class InputCapture {
       this.poll = setInterval(this.sample, 30);
       return;
     }
-    window.addEventListener("keydown", this.key, true);
-    window.addEventListener("mousedown", this.mouse, true);
+    this.target.addEventListener("keydown", this.key as EventListener, true);
+    this.target.addEventListener("mousedown", this.mouse as EventListener, true);
+  }
+
+  private get target() {
+    return this.options.target ?? window;
   }
 
   static player(device: ManagedControllerDevice) {
@@ -87,7 +92,7 @@ export class InputCapture {
   readonly dispose = () => {
     clearTimeout(this.idle);
     clearInterval(this.poll);
-    window.removeEventListener("keydown", this.key, true);
-    window.removeEventListener("mousedown", this.mouse, true);
+    this.target.removeEventListener("keydown", this.key as EventListener, true);
+    this.target.removeEventListener("mousedown", this.mouse as EventListener, true);
   };
 }
