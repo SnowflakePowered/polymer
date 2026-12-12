@@ -381,6 +381,7 @@ impl ThemeServer {
         if let Some(path) = development_path(&root)? {
             command.env("PATH", path);
         }
+        #[cfg_attr(not(windows), allow(unused_mut))]
         let mut child = command.spawn().map_err(|error| {
             format!(
                 "could not start theme debug command '{serve}' in {}: {error}",

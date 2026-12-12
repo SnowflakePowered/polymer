@@ -64,6 +64,7 @@ fn guest_receives_virtual_controller_and_returns_feedback() {
             layout: "WII_REMOTE_CONTROLLER".into(),
             mode: RemapMode::Passthrough,
             bindings: vec![],
+            orientation: Default::default(),
             pointer: Default::default(),
         }],
         ..Default::default()
