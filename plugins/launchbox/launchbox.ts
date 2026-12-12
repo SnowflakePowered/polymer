@@ -46,9 +46,6 @@ type GameRecord = {
   matchRegion?: string;
 };
 
-type ImageRecord = { id: number; fileName: string; type: string; region: string };
-type AlternateRecord = { id: number; name: string; region: string };
-type FileRecord = { platform: string; fileName: string; gameName: string };
 
 function normalize(value: string): string {
   return value.normalize("NFKD").toLocaleLowerCase("en-US")
@@ -87,6 +84,24 @@ async function* streamChunks(stream: ReadableStream<Uint8Array>, flush: () => Pr
   }
 }
 
+function parseXmlRecords(chunks: AsyncIterable<Uint8Array>, tags: readonly string[], onRecord: (tag: string, fields: Record<string, string | undefined>) => void): Promise<void> {
+  let tag: string | undefined;
+  let fields: Record<string, string> = {};
+  let field = "";
+  let text = "";
+  return parseXmlStreamFromBytes(chunks, {
+    onStartElement(name: string) {
+      if (tags.includes(name)) { tag = name; fields = {}; }
+      else if (tag) { field = name; text = ""; }
+    },
+    onText(value: string) { if (tag && field) text += value; },
+    onEndElement(name: string) {
+      if (tag && field === name) { fields[name] = text.trim(); field = ""; text = ""; }
+      if (name === tag) { onRecord(tag, fields); tag = undefined; field = ""; text = ""; }
+    },
+  });
+}
+
 async function buildIndex(job: Job): Promise<void> {
   const db = await connect();
   try {
@@ -119,106 +134,28 @@ async function buildIndex(job: Job): Promise<void> {
     const aliases = new IndexWriter(db, "INSERT INTO raw_aliases_next", "aliases");
     const alternates = new IndexWriter(db, "INSERT OR IGNORE INTO aliases_next", "alternate names");
     console.info("LaunchBox: building metadata index");
-    let record: GameRecord | ImageRecord | AlternateRecord | undefined;
-    let recordType: "Game" | "GameImage" | "GameAlternateName" | undefined;
-    let field = "";
-    let text = "";
     const imageOrdinals = new Map<string, number>();
     await unarchive(caches.download.open(DOWNLOAD_FILE), caches.download.directory(EXTRACTED_DIRECTORY));
     const metadata = caches.download.open(`${EXTRACTED_DIRECTORY}/Metadata.xml`);
-    await parseXmlStreamFromBytes(streamChunks(new JobTrackedStream(metadata.readable!, { message: "Indexing game metadata", total: metadata.size }), async () => { await games.flush(); await images.flush(); await alternates.flush(); }), {
-      onStartElement(name: string) {
-        if (name === "Game") { recordType = "Game"; record = { id: 0, platform: "", name: "" }; }
-        else if (name === "GameImage") { recordType = "GameImage"; record = { id: 0, fileName: "", type: "", region: "" }; }
-        else if (name === "GameAlternateName") { recordType = "GameAlternateName"; record = { id: 0, name: "", region: "" }; }
-        else if (record) { field = name; text = ""; }
-      },
-      onText(value: string) { if (record && field) text += value; },
-      onEndElement(name: string) {
-        if (record && field === name) {
-          const value = text.trim();
-          if (recordType === "Game") {
-            const game = record as GameRecord;
-            if (name === "DatabaseID") game.id = Number(value);
-            else if (name === "Platform") game.platform = value;
-            else if (name === "Name") game.name = value;
-            else if (name === "Overview") game.overview = value;
-            else if (name === "Publisher") game.publisher = value;
-            else if (name === "Genres") game.genres = value;
-            else if (name === "ESRB") game.esrb = value;
-            else if (name === "ReleaseDate") game.releaseDate = value.slice(0, 10);
-            else if (name === "ReleaseYear") game.releaseYear = value;
-          } else if (recordType === "GameAlternateName") {
-            const alternate = record as AlternateRecord;
-            if (name === "DatabaseID") alternate.id = Number(value);
-            else if (name === "AlternateName") alternate.name = value;
-            else if (name === "Region") alternate.region = value;
-          } else {
-            const image = record as ImageRecord;
-            if (name === "DatabaseID") image.id = Number(value);
-            else if (name === "FileName") image.fileName = value;
-            else if (name === "Type") image.type = value;
-            else if (name === "Region") image.region = value;
-          }
-          field = ""; text = "";
-        }
-        if (name === recordType && record) {
-          if (recordType === "Game") {
-            const game = record as GameRecord;
-            if (game.id && game.platform && game.name) {
-              games.add([game.id, game.platform, game.name, normalize(game.name), game.overview ?? null, game.publisher ?? null, game.genres ?? null, game.esrb ?? null, game.releaseDate ?? (game.releaseYear ? `${game.releaseYear}-01-01` : null)]);
-
-            }
-          } else if (recordType === "GameAlternateName") {
-            const alternate = record as AlternateRecord;
-            if (alternate.id && alternate.name) alternates.add([alternate.id, normalize(alternate.name), normalize(alternate.region)]);
-          } else {
-            const image = record as ImageRecord;
-            const key = imageKey(image.type);
-            if (image.id && image.fileName && key) {
-              const ordinalKey = `${image.id}:${key}`;
-              const ordinal = imageOrdinals.get(ordinalKey) ?? 0;
-              imageOrdinals.set(ordinalKey, ordinal + 1);
-              images.add([image.id, key, `${IMAGE_ROOT}${encodeURIComponent(image.fileName)}`, ordinal, image.region]);
-
-            }
-          }
-          record = undefined; recordType = undefined; field = ""; text = "";
-        }
-      },
+    await parseXmlRecords(streamChunks(new JobTrackedStream(metadata.readable!, { message: "Indexing game metadata", total: metadata.size }), async () => { await games.flush(); await images.flush(); await alternates.flush(); }), ["Game", "GameImage", "GameAlternateName"], (tag, fields) => {
+      const id = Number(fields.DatabaseID ?? 0);
+      if (tag === "Game") {
+        const releaseDate = fields.ReleaseDate?.slice(0, 10) ?? (fields.ReleaseYear ? `${fields.ReleaseYear}-01-01` : null);
+        if (id && fields.Platform && fields.Name) games.add([id, fields.Platform, fields.Name, normalize(fields.Name), fields.Overview ?? null, fields.Publisher ?? null, fields.Genres ?? null, fields.ESRB ?? null, releaseDate]);
+      } else if (tag === "GameAlternateName") {
+        if (id && fields.AlternateName) alternates.add([id, normalize(fields.AlternateName), normalize(fields.Region ?? "")]);
+      } else {
+        const key = imageKey(fields.Type ?? "");
+        if (!id || !fields.FileName || !key) return;
+        const ordinalKey = `${id}:${key}`;
+        const ordinal = imageOrdinals.get(ordinalKey) ?? 0;
+        imageOrdinals.set(ordinalKey, ordinal + 1);
+        images.add([id, key, `${IMAGE_ROOT}${encodeURIComponent(fields.FileName)}`, ordinal, fields.Region ?? ""]);
+      }
     });
     const filesXml = caches.download.open(`${EXTRACTED_DIRECTORY}/Files.xml`);
-    let file: FileRecord | undefined;
-    field = "";
-    text = "";
-    await parseXmlStreamFromBytes(streamChunks(new JobTrackedStream(filesXml.readable!, { message: "Indexing filenames", total: filesXml.size }), () => aliases.flush()), {
-      onStartElement(name: string) {
-        if (name === "File") file = { platform: "", fileName: "", gameName: "" };
-        else if (file) { field = name; text = ""; }
-      },
-      onText(value: string) { if (file && field) text += value; },
-      onEndElement(name: string) {
-        if (file && field === name) {
-          const value = text.trim();
-          if (name === "Platform") file.platform = value;
-          else if (name === "FileName") file.fileName = value;
-          else if (name === "GameName") file.gameName = value;
-          field = "";
-          text = "";
-        }
-        if (name === "File" && file) {
-          if (file.platform && file.fileName && file.gameName) {
-            aliases.add([
-              file.platform,
-              titleWithoutTags(file.fileName),
-              titleWithoutTags(file.gameName),
-              region(file.fileName),
-            ]);
-
-          }
-          file = undefined;
-        }
-      },
+    await parseXmlRecords(streamChunks(new JobTrackedStream(filesXml.readable!, { message: "Indexing filenames", total: filesXml.size }), () => aliases.flush()), ["File"], (_, fields) => {
+      if (fields.Platform && fields.FileName && fields.GameName) aliases.add([fields.Platform, titleWithoutTags(fields.FileName), titleWithoutTags(fields.GameName), region(fields.FileName)]);
     });
     await games.flush();
     await images.flush();
