@@ -1,7 +1,8 @@
-import { For, Index, Show, createEffect, createSignal, onCleanup, onMount, useContext } from "solid-js";
+import { For, Index, Show, useContext } from "solid-js";
+import { useTextEntry, useTextInputQueue } from "@polymer-fe/solid/text-input";
 import { Portal } from "solid-js/web";
 import type { TextInputRequest } from "@polymer-fe/frontend";
-import { KEY_SYMBOLS, TextEntry, TextInputQueue, type TextInputSource, type EntryResult, type KeyCommand, type KeyDefinition, type KeyboardLayout } from "@polymer-fe/frontend/text-input";
+import { KEY_SYMBOLS, type TextInputSource, type EntryResult, type KeyCommand, type KeyDefinition, type KeyboardLayout } from "@polymer-fe/frontend/text-input";
 import { useShell } from "../../app/shell";
 import { useInputScope, type ActionName } from "../../ui/input";
 import { Button, Glass, INK, OverlayMount, Sheet } from "../../ui/controls";
@@ -25,14 +26,7 @@ const LAYOUT: KeyboardLayout = {
 const CONTROLS: Partial<Record<ActionName, KeyCommand>> = { back: "cancel", details: "backspace", option: "space", previous: "left", next: "right", confirm: "submit" };
 
 function Keyboard(props: { request: TextInputRequest; onFinish(result: EntryResult, text: string): void }) {
-  const entry = new TextEntry();
-  const snapshot = () => ({ text: entry.text, caret: entry.caret, shift: entry.shift, symbols: entry.symbols });
-  const [state, setState] = createSignal(snapshot());
-  entry.addEventListener("change", () => setState(snapshot()));
-  createEffect(() => entry.reset(props.request.initialText ?? "", props.request.maxLength ?? null));
-  const finish = (result: EntryResult) => props.onFinish(result, entry.text);
-  const press = (key: KeyDefinition) => { const result = entry.press(key); if (result) finish(result); };
-  onMount(() => onCleanup(entry.listen(window, finish)));
+  const { entry, state, finish, press } = useTextEntry(() => props.request, props.onFinish);
   let root!: HTMLDivElement;
   useInputScope(() => ({ root, overlay: true, navigation: true,
     initialFocus: () => root.querySelector<HTMLElement>(".gl-key:not([data-command])"),
@@ -66,10 +60,7 @@ function Keyboard(props: { request: TextInputRequest; onFinish(result: EntryResu
 
 export function TextPrompt(props: { source?: TextInputSource }) {
   const shell = useShell();
-  const queue = new TextInputQueue();
-  const [request, setRequest] = createSignal(queue.current);
-  queue.addEventListener("change", () => setRequest(queue.current));
-  createEffect(() => onCleanup(queue.watch(props.source ?? shell.state.launch)));
+  const { queue, request } = useTextInputQueue(() => props.source ?? shell.state.launch);
   const resume = () => !shell.state.menu;
   return <Show when={request()}>{current =>
     <Show when={current().kind === "keyboard"} fallback={

@@ -1,15 +1,13 @@
-import { For, Show, createEffect, createSignal, onCleanup } from "solid-js";
-import { TextInputQueue, type TextInputSource } from "@polymer-fe/frontend/text-input";
+import { For, Show } from "solid-js";
+import { useTextInputQueue } from "@polymer-fe/solid/text-input";
+import type { TextInputSource } from "@polymer-fe/frontend/text-input";
 import { Button, Dialog } from "../../ui";
 import { useShell } from "../../app/shell-context";
 import { SoftwareKeyboard } from "./SoftwareKeyboard";
 
 export function TextInputPrompt(props: { source: TextInputSource }) {
   const shell = useShell();
-  const queue = new TextInputQueue();
-  const [request, setRequest] = createSignal(queue.current);
-  queue.addEventListener("change", () => setRequest(queue.current));
-  createEffect(() => onCleanup(queue.watch(props.source)));
+  const { queue, request } = useTextInputQueue(() => props.source);
   const resume = () => !shell.model.pauseOpen && !shell.model.gamepadOpen;
   return <Show when={request()}>{current =>
     <Show when={current().kind === "keyboard"} fallback={

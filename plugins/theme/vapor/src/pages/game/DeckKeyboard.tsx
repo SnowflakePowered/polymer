@@ -1,6 +1,7 @@
-import { Index, Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import { Index, Show } from "solid-js";
+import { useTextEntry } from "@polymer-fe/solid/text-input";
 import type { TextInputRequest } from "@polymer-fe/frontend";
-import { KEY_SYMBOLS, TextEntry, type EntryResult, type KeyCommand, type KeyDefinition, type KeyboardLayout } from "@polymer-fe/frontend/text-input";
+import { KEY_SYMBOLS, type EntryResult, type KeyCommand, type KeyDefinition, type KeyboardLayout } from "@polymer-fe/frontend/text-input";
 import { FooterLegend, Glyph, OverlayPortal, useInputScope, type ActionHint, type ActionName, type GlyphName } from "../../ui";
 import "./keyboard.css";
 
@@ -20,14 +21,7 @@ const HINTS: readonly ActionHint[] = [{ action: "confirm", label: "Enter", keybo
 
 /** The Steam Deck keyboard in its default theme, spanning the bottom of the screen for a game's text request. */
 export function DeckKeyboard(props: { request: TextInputRequest; onFinish(result: EntryResult, text: string): void }) {
-  const entry = new TextEntry();
-  const snapshot = () => ({ text: entry.text, caret: entry.caret, shift: entry.shift, symbols: entry.symbols });
-  const [state, setState] = createSignal(snapshot());
-  entry.addEventListener("change", () => setState(snapshot()));
-  createEffect(() => entry.reset(props.request.initialText ?? "", props.request.maxLength ?? null));
-  const finish = (result: EntryResult) => props.onFinish(result, entry.text);
-  const press = (key: KeyDefinition) => { const result = entry.press(key); if (result) finish(result); };
-  onMount(() => onCleanup(entry.listen(window, finish)));
+  const { entry, state, finish, press } = useTextEntry(() => props.request, props.onFinish);
   let root!: HTMLDivElement;
   useInputScope(() => ({ root, overlay: true, navigation: true, hints: () => HINTS,
     initialFocus: () => root.querySelector<HTMLElement>(".vp-osk-key:not([data-command])"),
