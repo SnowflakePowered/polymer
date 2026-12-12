@@ -123,7 +123,7 @@ impl SwapchainBackend for MetalVirtualBackend {
     fn poll_acquire(
         &mut self,
         slot: ImageSlot,
-        prerequisite: &ReusePrerequisite,
+        _: &ReusePrerequisite,
         _: &(),
     ) -> AcquirePoll<ImageSlot, PresentWork, io::Error> {
         if Arc::strong_count(&self.references[slot.index() as usize]) != 1 {

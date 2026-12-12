@@ -81,7 +81,7 @@ impl<B: SwapchainBackend> SwapchainController<B> {
             return Ok(());
         }
         #[cfg(not(windows))]
-        let _ = release;
+        let _ = (release, until);
         deadline.pause();
         Ok(())
     }

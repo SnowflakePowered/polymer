@@ -18,6 +18,7 @@ pub(crate) enum UserEvent {
         titlebar: bool,
         buttons: bool,
     },
+    #[cfg_attr(not(windows), allow(dead_code))]
     Login(crate::login::LoginCommand),
     Grant(crate::login::GrantRequest),
     Prompt(polymer_composition::overlay::PromptAction),
