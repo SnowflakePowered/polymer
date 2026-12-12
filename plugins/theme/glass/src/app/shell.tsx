@@ -21,7 +21,7 @@ export type Phase =
   | { kind: "idle" }
   | { kind: "preparing"; name: string; path: string }
   | { kind: "launching"; name: string };
-export type Menu = "hud" | "states" | "shader" | "exit" | null;
+export type Menu = "hud" | "states" | "shader" | "order" | "exit" | null;
 export type ShellState = {
   phase: Phase;
   games: LibraryEntry[];
