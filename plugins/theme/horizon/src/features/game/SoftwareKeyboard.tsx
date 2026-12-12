@@ -30,7 +30,7 @@ export function SoftwareKeyboard(props: { request: TextInputRequest; onFinish(re
   const controller = () => navigation.origin() === "controller";
   const hints = () => controller() ? CONTROLLER_HINTS : KEYBOARD_HINTS;
   const ink = useTone(() => "text"), onAction = useTone(() => "onAction"), surface = useTone(() => "surface");
-  const { entry, state, finish, press } = useTextEntry(() => props.request, props.onFinish);
+  const { entry, state, finish, press } = useTextEntry(() => props.request, (result, text) => props.onFinish(result, text));
   let root!: HTMLDivElement;
   useInputScope(() => ({ root, overlay: true, navigation: true, hints,
     initialFocus: () => root.querySelector<HTMLElement>(".hz-osk-key:not([data-command])"),

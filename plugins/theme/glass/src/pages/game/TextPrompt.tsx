@@ -26,7 +26,7 @@ const LAYOUT: KeyboardLayout = {
 const CONTROLS: Partial<Record<ActionName, KeyCommand>> = { back: "cancel", details: "backspace", option: "space", previous: "left", next: "right", confirm: "submit" };
 
 function Keyboard(props: { request: TextInputRequest; onFinish(result: EntryResult, text: string): void }) {
-  const { entry, state, finish, press } = useTextEntry(() => props.request, props.onFinish);
+  const { entry, state, finish, press } = useTextEntry(() => props.request, (result, text) => props.onFinish(result, text));
   let root!: HTMLDivElement;
   useInputScope(() => ({ root, overlay: true, navigation: true,
     initialFocus: () => root.querySelector<HTMLElement>(".gl-key:not([data-command])"),

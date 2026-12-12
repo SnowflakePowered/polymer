@@ -21,7 +21,7 @@ const HINTS: readonly ActionHint[] = [{ action: "confirm", label: "Enter", keybo
 
 /** The Steam Deck keyboard in its default theme, spanning the bottom of the screen for a game's text request. */
 export function DeckKeyboard(props: { request: TextInputRequest; onFinish(result: EntryResult, text: string): void }) {
-  const { entry, state, finish, press } = useTextEntry(() => props.request, props.onFinish);
+  const { entry, state, finish, press } = useTextEntry(() => props.request, (result, text) => props.onFinish(result, text));
   let root!: HTMLDivElement;
   useInputScope(() => ({ root, overlay: true, navigation: true, hints: () => HINTS,
     initialFocus: () => root.querySelector<HTMLElement>(".vp-osk-key:not([data-command])"),

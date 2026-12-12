@@ -32,7 +32,7 @@ const HINTS: readonly ActionHint[] = [
 export function TouchKeyboard(props: { request: TextInputRequest; onFinish(result: EntryResult, text: string): void }) {
   const navigation = useNavigation();
   const hints = () => navigation.origin() === "controller" ? HINTS : HINTS.filter(hint => hint.keyboard);
-  const { entry, state, finish, press } = useTextEntry(() => props.request, props.onFinish);
+  const { entry, state, finish, press } = useTextEntry(() => props.request, (result, text) => props.onFinish(result, text));
   let root!: HTMLDivElement;
   useInputScope(() => ({ root, overlay: true, navigation: true, hints,
     initialFocus: () => root.querySelector<HTMLElement>(".mc-osk-key:not([data-command])"),
