@@ -1,5 +1,5 @@
 import { createResource, createSignal, onCleanup, onMount } from "solid-js";
-import type { LibrarySource, PlatformConfiguration, Plugin } from "@polymer-fe/frontend";
+import type { LibrarySource, ManagedControllerDevice, PlatformConfiguration, Plugin } from "@polymer-fe/frontend";
 
 export function useLibrarySources(failed: (error: unknown) => void) {
   const sources = window.Polymer.library.sources;
@@ -40,4 +40,33 @@ export function usePlatformConfigurations(failed: (error: unknown) => void) {
   const choose = (platform: PlatformConfiguration, emulator: string | null) => void platforms.update(platform.platform, { emulator: emulator || null })
     .then(updated => mutate(entries => entries?.map(entry => entry.platform === updated.platform ? updated : entry)), failed);
   return { platforms: list, choose };
+}
+
+export function useControllerDevices() {
+  const controllers = window.Polymer.controllers;
+  const [devices, setDevices] = createSignal<readonly ManagedControllerDevice[]>(controllers.devices);
+  onMount(() => {
+    const changed = () => setDevices([...controllers.devices]);
+    for (const event of ["statechange", "playerchange"]) controllers.addEventListener(event, changed);
+    onCleanup(() => { for (const event of ["statechange", "playerchange"]) controllers.removeEventListener(event, changed); });
+  });
+  return devices;
+}
+
+export function useCredentials(failed: (error: unknown) => void) {
+  const credentials = window.Polymer.credentials;
+  const [accounts, setAccounts] = createSignal(credentials.list());
+  const [busy, setBusy] = createSignal<string | null>(null);
+  const refresh = () => setAccounts(credentials.list());
+  onMount(() => {
+    credentials.addEventListener("change", refresh);
+    onCleanup(() => credentials.removeEventListener("change", refresh));
+  });
+  const run = (id: string, action: (id: string) => Promise<void>) => {
+    setBusy(id);
+    void action(id)
+      .catch(error => { if (!String(error instanceof Error ? error.message : error).includes("closed before logging in")) failed(error); })
+      .finally(() => { setBusy(null); refresh(); });
+  };
+  return { accounts, busy, login: (id: string) => run(id, id => credentials.login(id)), logout: (id: string) => run(id, id => credentials.logout(id)) };
 }

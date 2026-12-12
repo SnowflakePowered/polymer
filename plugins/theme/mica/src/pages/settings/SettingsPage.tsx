@@ -1,6 +1,6 @@
-import { For, Match, Show, Switch, createResource, createSignal, onCleanup, onMount } from "solid-js";
-import { useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
-import type { LibrarySource, ManagedControllerDevice, Plugin, PluginOption } from "@polymer-fe/frontend";
+import { For, Match, Show, Switch, createResource, createSignal } from "solid-js";
+import { useControllerDevices, useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
+import type { LibrarySource, Plugin, PluginOption } from "@polymer-fe/frontend";
 import { useShell } from "../../app/shell";
 import { Button, ConfirmModal, DropdownField, Field, Page, PagedSettings, ProgressBar, Throbber, ToggleField } from "../../ui";
 import { platformName } from "../library/platform";
@@ -16,12 +16,7 @@ function Platforms() {
 }
 
 function Controllers() {
-  const [devices, setDevices] = createSignal<readonly ManagedControllerDevice[]>(window.Polymer.controllers.devices);
-  onMount(() => {
-    const changed = () => setDevices([...window.Polymer.controllers.devices]);
-    for (const event of ["statechange", "playerchange"]) window.Polymer.controllers.addEventListener(event, changed);
-    onCleanup(() => { for (const event of ["statechange", "playerchange"]) window.Polymer.controllers.removeEventListener(event, changed); });
-  });
+  const devices = useControllerDevices();
   const shell = useShell();
   return <><Field label="Controller order" description="Connect controllers and choose which player each one is."><Button onClick={() => shell.update("menu", "order")}>Change order</Button></Field>
   <Field label="Button mapping" description="Rebind buttons, sticks and keys for each controller."><Button onClick={() => shell.navigate("/mapping")}>Edit mapping</Button></Field>
