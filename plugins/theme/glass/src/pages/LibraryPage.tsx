@@ -61,8 +61,7 @@ function Toolbar(props: { count: number }) {
     <Show when={!subpage()}>
       <Button class="gl-round" icon={shell.state.mode === "grid" ? "list" : "grid"} title={shell.state.mode === "grid" ? "List" : "Grid"}
         onClick={() => shell.view(shell.state.mode === "grid" ? "list" : "grid", shell.state.scale)} />
-      <Button class="gl-round" icon="minus" title="Smaller" onClick={() => shell.view(shell.state.mode, shell.state.scale - 0.2)} />
-      <Button class="gl-round" icon="plus" title="Larger" onClick={() => shell.view(shell.state.mode, shell.state.scale + 0.2)} />
+      <Slider label="Size" value={shell.state.scale} min={0.6} max={2} step={0.1} onChange={scale => shell.view(shell.state.mode, scale)} />
     </Show>
     <label class="gl-search" data-glass={controlGlass()}>
       <ControlGlass />
