@@ -1,4 +1,5 @@
-import { For, Show, createEffect, createResource, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createResource, createSignal, onCleanup, onMount } from "solid-js";
+import { usePauseLease } from "@polymer-fe/solid/game";
 import type { ShaderPresetEntry } from "@polymer-fe/frontend";
 import type { PlatformShader } from "@polymer-fe/frontend/shaders";
 import { useShell } from "../../app/shell";
@@ -53,11 +54,6 @@ function Shaders(props: { onDone(): void }) {
 export function ShaderModal() {
   const shell = useShell();
   const open = () => shell.state.menu === "shader" && !!shell.state.launch;
-  createEffect(() => {
-    const launch = shell.state.launch;
-    if (!launch || !open()) return;
-    const release = shell.pauses.acquire(launch);
-    onCleanup(() => void release().catch(error => console.error("Failed to resume emulator", error)));
-  });
+  usePauseLease(shell.pauses, () => shell.state.launch, open);
   return <Show when={open()}><Shaders onDone={() => shell.update("menu", "quick")} /></Show>;
 }

@@ -1,4 +1,5 @@
-import { Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { Show, createMemo, createSignal } from "solid-js";
+import { usePauseLease } from "@polymer-fe/solid/game";
 import { DUAL_SCREEN_PLATFORMS } from "@polymer-fe/frontend/launch";
 import { SCREEN_LAYOUTS, type ScreenLayout, useShell } from "../../app/shell";
 import { Button, ConfirmModal, DropdownField, PanelSection, SidePanel, SliderField } from "../../ui";
@@ -7,12 +8,7 @@ export function QuickAccess() {
   const shell = useShell();
   const [confirm, setConfirm] = createSignal(false);
   const open = () => shell.state.menu === "quick" && !!shell.state.launch;
-  createEffect(() => {
-    const launch = shell.state.launch;
-    if (!launch || !open()) return;
-    const release = shell.pauses.acquire(launch);
-    onCleanup(() => void release().catch(error => console.error("Failed to resume emulator", error)));
-  });
+  usePauseLease(shell.pauses, () => shell.state.launch, open);
   const game = createMemo(() => shell.state.games.find(entry => entry.path === shell.state.draft?.path));
   const discs = () => shell.state.launch?.getLaunchSet() ?? [];
   const close = () => shell.update("menu", null);
