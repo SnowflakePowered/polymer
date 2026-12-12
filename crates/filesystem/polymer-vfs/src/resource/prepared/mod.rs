@@ -168,6 +168,7 @@ impl PreparedFilesystem {
     /// Resolves a namespace path once and returns both its metadata and, for files,
     /// an open handle. Files report metadata through the captured handle so callers
     /// do not have to repeat the namespace walk after opening.
+    #[allow(clippy::type_complexity)]
     pub fn open_with_metadata(
         &self,
         path: &VfsPathBuf,

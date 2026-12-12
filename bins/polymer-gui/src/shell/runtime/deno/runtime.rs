@@ -147,6 +147,7 @@ deno_core::extension!(
 pub struct Runtime {
     worker: polymer_deno::Runtime,
     inspector_address: std::net::SocketAddr,
+    #[allow(clippy::type_complexity)]
     layouts: std::collections::HashMap<u8, (LayoutCache, Option<(u32, u32, u32)>)>,
 }
 

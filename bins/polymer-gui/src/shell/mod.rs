@@ -202,6 +202,7 @@ pub(crate) struct ShellSessionFactory {
 }
 
 impl ShellSessionFactory {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         debug: bool,
         plugin_registry: polymer_pluginhost::loading::PluginRegistry,
