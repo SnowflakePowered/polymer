@@ -115,30 +115,34 @@ const filesystem = Object.freeze({
         || Object.keys(scratchOptions).some(key => key !== "mode")) {
         throw new TypeError("scratch mount options may only contain mode");
       }
-      return op_vfs_mount(target, { type: "scratch" }, mode({ mode: scratchOptions.mode === undefined ? "rwx" : scratchOptions.mode }));
+      return op_vfs_mount(target, { type: "scratch" }, mode({ mode: scratchOptions.mode === undefined ? "rwx" : scratchOptions.mode }), false);
     }
     const permissions = mode(options);
+    if (options.flush !== undefined && typeof options.flush !== "boolean") {
+      throw new TypeError("mount flush must be a boolean");
+    }
+    const flush = options.flush === true;
     if (storageHandles.has(source)) {
       const format = options.format;
       if (format !== undefined && typeof format !== "string") {
         throw new TypeError("mount format must be a string");
       }
       const handle = handles.get(source);
-      return op_vfs_mount(target, { type: "storage", kind: handle.kind, token: handle.handle, format }, permissions);
+      return op_vfs_mount(target, { type: "storage", kind: handle.kind, token: handle.handle, format }, permissions, flush);
     }
     if ("format" in options) {
       throw new TypeError("mount format is only supported for storage");
     }
     if (packages.has(source)) {
       const { uri, bundle } = packages.get(source);
-      return op_vfs_mount(target, { type: "package", uri, bundle }, permissions);
+      return op_vfs_mount(target, { type: "package", uri, bundle }, permissions, flush);
     }
     if (typeof source?.render === "function") {
       const root = target.replace(/\/+$/, "");
       const rendered = source.render();
       const names = Object.keys(rendered).sort();
       for (const name of names) {
-        filesystem.mount(`${root}/${name}`, rendered[name], { mode: permissions });
+        filesystem.mount(`${root}/${name}`, rendered[name], { mode: permissions, flush });
       }
       configurationMounts.push({ root, configuration: source, permissions, names });
       return filesystem.path(root || "/");
@@ -148,7 +152,7 @@ const filesystem = Object.freeze({
       return op_vfs_mount_channel(target, channel, permissions);
     }
     if (source instanceof Uint8Array) {
-      return op_vfs_mount(target, { type: "bytes", contents: source }, permissions);
+      return op_vfs_mount(target, { type: "bytes", contents: source }, permissions, flush);
     }
     const handle = handles.get(source);
     if (handle === undefined || (source.kind !== "directory" && source.kind !== "file")) {
@@ -157,7 +161,7 @@ const filesystem = Object.freeze({
     return op_vfs_mount(target, {
       type: "entry", kind: handle.kind, token: handle.handle,
       components: handle.components ?? [], directory: source.kind === "directory",
-    }, permissions);
+    }, permissions, flush);
   },
 
   flush() {

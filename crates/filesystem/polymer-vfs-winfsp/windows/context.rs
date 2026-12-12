@@ -6,8 +6,8 @@ use super::{
 use dashmap::DashMap;
 use parking_lot::RwLock;
 use polymer_vfs::{
-    CreateOptions, FileKind, Metadata, MetadataChanges, OpenFile, OpenOptions, PreparedFilesystem,
-    RemoveKind, VfsPathBuf, VfsPathUnit,
+    CreateOptions, FileKind, Metadata, MetadataChanges, OpenFile, OpenOptions, Permissions,
+    PreparedFilesystem, RemoveKind, VfsPathBuf, VfsPathUnit,
 };
 use std::{
     ffi::c_void,
@@ -98,7 +98,7 @@ impl PolymerFileSystem {
     ) -> winfsp::Result<PolymerFileContext> {
         let can_read = granted_access & (FILE_READ_DATA | FILE_EXECUTE) != 0;
         let can_write = granted_access & (FILE_WRITE_DATA | FILE_APPEND_DATA) != 0;
-        let (metadata, file) = self
+        let (metadata, file, permissions) = self
             .filesystem
             .open_with_metadata(
                 &path,
@@ -114,6 +114,11 @@ impl PolymerFileSystem {
         }
         if create_options & FILE_NON_DIRECTORY_FILE != 0 && metadata.kind == FileKind::Directory {
             return Err(STATUS_FILE_IS_A_DIRECTORY.into());
+        }
+        if permissions.contains(Permissions::FLUSH) {
+            unsafe {
+                self.with_operation_response(|response| response.Rsp.Create.Opened.set_DisableCache(1));
+            }
         }
         let key = path.normalized_components().map_err(map_vfs_error)?;
         let mut entry = self.paths.entry(key).or_default();

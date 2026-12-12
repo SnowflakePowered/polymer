@@ -7,7 +7,7 @@ use super::{
 use crate::{
     BindingKind, CompiledFilesystem, CreateOptions, DirectoryEntry, DirectoryNode, FileKind,
     FileNode, MemoryFileFactory, Metadata, MetadataChanges, Node, OpenFile, OpenOptions,
-    RemoveKind, ResourceFactory, VfsComponent, VfsError, VfsPath, VfsPathBuf, VfsPathUnit,
+    Permissions, RemoveKind, ResourceFactory, VfsComponent, VfsError, VfsPath, VfsPathBuf, VfsPathUnit,
     VfsResult, Volume,
 };
 use parking_lot::Mutex;
@@ -172,16 +172,17 @@ impl PreparedFilesystem {
         &self,
         path: &VfsPathBuf,
         options: OpenOptions,
-    ) -> VfsResult<(Metadata, Option<Box<dyn OpenFile>>)> {
+    ) -> VfsResult<(Metadata, Option<Box<dyn OpenFile>>, Permissions)> {
         let resolved = self.resolve_node(path)?;
         resolved.require_open(path, options)?;
+        let permissions = resolved.permissions;
         match resolved.node {
             Node::File(file) => {
                 let handle = file.open(options)?;
                 let metadata = handle.metadata()?;
-                Ok((metadata, Some(handle)))
+                Ok((metadata, Some(handle), permissions))
             }
-            Node::Directory(directory) => Ok((directory.metadata()?, None)),
+            Node::Directory(directory) => Ok((directory.metadata()?, None, permissions)),
             Node::SyntheticDirectory => Ok((
                 Metadata {
                     kind: FileKind::Directory,
@@ -190,6 +191,7 @@ impl PreparedFilesystem {
                     sparse: false,
                 },
                 None,
+                permissions,
             )),
         }
     }

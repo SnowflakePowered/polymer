@@ -129,9 +129,9 @@ export type Filesystem = {
     /** Mounts a temporary scratch directory; mode defaults to rwx. */
     mount(target: string, options?: { mode?: string, format?: never }): string,
     /** Returns the emulator-visible mounted path, or the entrypoint inside a package. Missing parents outside explicit mounts become rwx scratch directories when the plan is finalized. Configurations refresh on flush and controller changes. */
-    mount(target: string, source: Mountable, options: { mode: string, format?: never }): string,
+    mount(target: string, source: Mountable, options: { mode: string, format?: never, flush?: boolean }): string,
     /** Memory-card storage defaults to the raw format when format is omitted. */
-    mount(target: string, source: Storage, options: { mode: string, format?: string }): string,
+    mount(target: string, source: Storage, options: { mode: string, format?: string, flush?: boolean }): string,
     /** Publishes staged mounted-file and configuration changes to the running emulator. */
     flush(): void,
     path(path: string): string,
