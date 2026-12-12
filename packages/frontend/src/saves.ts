@@ -1,4 +1,6 @@
-import type { ConsoleStorageVolume, StorageSave, StorageSaveCommit } from "./polymer";
+import type { ConsoleStorageVolume, SaveCommitOperation, StorageSave, StorageSaveCommit } from "./polymer";
+
+export const SAVE_OPERATIONS: Readonly<Record<SaveCommitOperation, string>> = { initialImport: "Imported", autosave: "Autosave", manual: "Manual", restore: "Restored" };
 
 export type SaveEntry = Readonly<{ key: string; volume: ConsoleStorageVolume; save: StorageSave }>;
 

@@ -1,13 +1,12 @@
 import { For, Show, createEffect, createMemo, createResource, createSignal, on } from "solid-js";
-import type { ConsoleStorageVolume, SaveCommitOperation, StorageSave } from "@polymer-fe/frontend";
-import { SaveLibrary, type SaveEntry as Entry } from "@polymer-fe/frontend/saves";
+import type { ConsoleStorageVolume, StorageSave } from "@polymer-fe/frontend";
+import { SaveLibrary, SAVE_OPERATIONS, type SaveEntry as Entry } from "@polymer-fe/frontend/saves";
 import { useShell } from "../../app/shell";
 import { Button, ConfirmModal, ContextMenu, EmptyState, Field, Icon, Modal, Page, PagedSettings, Tabs, TextField, Throbber, type MenuAction } from "../../ui";
 import { platformName } from "../library/platform";
 
 type Naming = { title: string; label: string; confirm: string; submit(label: string): Promise<unknown> };
 
-const OPERATIONS: Record<SaveCommitOperation, string> = { initialImport: "Imported", autosave: "Autosave", manual: "Manual", restore: "Restored" };
 const size = (bytes: number) => `${Math.max(1, Math.ceil(bytes / 1024)).toLocaleString()} KB`;
 const when = (timestamp: string) => {
   const date = new Date(timestamp), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(timestamp).setHours(0, 0, 0, 0)) / 86400000);
@@ -62,7 +61,7 @@ function SaveModal(props: { entry: Entry | null; subtitle: string; busy: boolean
         <div class="mc-checkpoints" role="group" aria-label="Checkpoints"><For each={history()}>{(commit, index) =>
           <button type="button" class="mc-checkpoint" data-autofocus={index() === 0} aria-pressed={commit === chosen()} onFocus={() => setChosenId(commit.id)} onClick={() => setChosenId(commit.id)}>
             <Show when={commit.screenshot} fallback={<span class="mc-checkpoint-art"><SaveIcon save={entry().save} /></span>}>{shot => <img src={shot()} alt="" />}</Show>
-            <span>{when(commit.timestamp)}</span><small>{index() === 0 ? "Current" : OPERATIONS[commit.operation]}</small>
+            <span>{when(commit.timestamp)}</span><small>{index() === 0 ? "Current" : SAVE_OPERATIONS[commit.operation]}</small>
           </button>
         }</For></div>
       </Show>

@@ -1,6 +1,6 @@
 import { For, Show, createResource, createSignal, createEffect, on } from "solid-js";
-import type { ConsoleStorageVolume, SaveCommitOperation, StorageSave } from "@polymer-fe/frontend";
-import { SaveLibrary } from "@polymer-fe/frontend/saves";
+import type { ConsoleStorageVolume, StorageSave } from "@polymer-fe/frontend";
+import { SaveLibrary, SAVE_OPERATIONS } from "@polymer-fe/frontend/saves";
 import { css } from "../../../styled-system/css";
 import { Dialog, ConfirmDialog, Button, TextField, Spinner, ErrorState, DetailList, Icon, BannerImage } from "../../ui";
 
@@ -12,7 +12,6 @@ export const when = (timestamp: string) => {
   return days === 0 ? `Today, ${time}` : days === 1 ? `Yesterday, ${time}` : `${date.toLocaleDateString()}, ${time}`;
 };
 
-const operations: Record<SaveCommitOperation, string> = { initialImport: "Imported", autosave: "Autosave", manual: "Manual", restore: "Restored" };
 
 const detailsDialog = css({ width: "min(46rem, 100%)" });
 const overview = css({ display: "flex", gap: "1.5rem", alignItems: "center", marginBottom: "1.25rem", "& .hz-details": { flex: 1, minWidth: 0 } });
@@ -86,7 +85,7 @@ export function SaveDetailsDialog(props: { open: boolean; entry: { volume: Conso
           <div ref={strip} class={carousel} role="group" aria-label="Checkpoints"><For each={history()}>{(commit, index) => <button type="button" class={card} data-select-ring data-commit={commit.id} aria-pressed={commit === chosen()} onFocus={() => setChosenId(commit.id)} onClick={() => setChosenId(commit.id)}>
             <Show when={commit.screenshot} fallback={<SaveIcon save={save()} class={cardImage} />}>{screenshot => <img class={cardImage} src={screenshot()} alt="" />}</Show>
             <span>{when(commit.timestamp)}</span>
-            <small>{index() === 0 ? "Current" : operations[commit.operation]}</small>
+            <small>{index() === 0 ? "Current" : SAVE_OPERATIONS[commit.operation]}</small>
           </button>}</For></div>
         </Show>
       </Show>
