@@ -341,10 +341,21 @@ impl LayerTree {
         for group in groups {
             self.groups.entry(group.id).or_insert_with(Group::new);
         }
-        // Detach first so reparenting a previously nested group cannot temporarily
-        // create a cycle while applying a valid new hierarchy.
-        for group in self.groups.values() {
-            group.outer.removeFromSuperlayer();
+        // Detach moving groups first so reparenting a previously nested group cannot
+        // temporarily create a cycle while applying a valid new hierarchy.
+        for group in groups {
+            let target = self
+                .parent(group.parent, window_of(group.id), groups)
+                .map(|(parent, _)| parent as *const CALayer);
+            let outer = &self.groups[&group.id].outer;
+            if outer
+                .superlayer()
+                .as_deref()
+                .map(|parent| parent as *const CALayer)
+                != target
+            {
+                outer.removeFromSuperlayer();
+            }
         }
         let dropped: Vec<u64> = self
             .groups
@@ -444,7 +455,12 @@ impl LayerTree {
         }
     }
     pub fn place(layer: &CALayer, parent: &CALayer, rect: [f64; 4], z: i32, scale: f64) {
-        parent.addSublayer(layer);
+        if !layer
+            .superlayer()
+            .is_some_and(|current| std::ptr::eq(&*current, parent))
+        {
+            parent.addSublayer(layer);
+        }
         layer.setAnchorPoint(CGPoint::new(0., 0.));
         layer.setPosition(CGPoint::new(rect[0] / scale, rect[1] / scale));
         layer.setBounds(CGRect::new(
