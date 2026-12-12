@@ -1,5 +1,6 @@
-import { For, Show, createSignal, onCleanup } from "solid-js";
-import type { LibrarySource, Plugin } from "@polymer-fe/frontend";
+import { For, Show, createSignal } from "solid-js";
+import { useLibrarySources } from "@polymer-fe/solid/settings";
+import type { LibrarySource } from "@polymer-fe/frontend";
 import { Button, ConfirmDialog, IconButton, ListRow, Section } from "../../ui";
 import { useShell } from "../../app/shell-context";
 import "./SourceSettings.css";
@@ -13,56 +14,22 @@ const STATES: Record<LibrarySource["state"], string> = {
 
 export function SourceSettings() {
   const shell = useShell();
-  const sources = window.Polymer.library.sources;
-  const [list, setList] = createSignal<readonly LibrarySource[]>([]);
+  const fail = (error: unknown) => shell.setModel("error", error instanceof Error ? error.message : String(error));
+  const { list, migrators, migrating, migrate, add: browse, remove: drop, scan } = useLibrarySources(fail);
   const [adding, setAdding] = createSignal(false);
   const [removing, setRemoving] = createSignal<LibrarySource | null>(null);
   const [pending, setPending] = createSignal(false);
-  const fail = (error: unknown) => shell.setModel("error", error instanceof Error ? error.message : String(error));
-
-  void sources.list().then(setList, fail);
-  const changed = (event: Event) => setList((event as CustomEvent<readonly LibrarySource[]>).detail);
-  sources.addEventListener("change", changed);
-  onCleanup(() => sources.removeEventListener("change", changed));
-
   const add = async () => {
     setAdding(true);
-    try {
-      await sources.add(await showDirectoryPicker());
-      setList(await sources.list());
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError")) fail(error);
-    } finally {
-      setAdding(false);
-    }
-  };
-  const migrators = window.Polymer.plugin.list().filter(plugin => plugin.class === "migration");
-  const [migrating, setMigrating] = createSignal<string | null>(null);
-  const migrate = async (plugin: Plugin) => {
-    try {
-      const folder = await showDirectoryPicker();
-      setMigrating(plugin.id);
-      await window.Polymer.library.migrate(plugin.id, folder);
-      setList(await sources.list());
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError")) fail(error);
-    } finally {
-      setMigrating(null);
-    }
+    await browse();
+    setAdding(false);
   };
   const remove = async () => {
     const source = removing();
     if (!source) return;
     setPending(true);
-    try {
-      await sources.remove(source.id);
-      setRemoving(null);
-      setList(await sources.list());
-    } catch (error) {
-      fail(error);
-    } finally {
-      setPending(false);
-    }
+    if (await drop(source)) setRemoving(null);
+    setPending(false);
   };
 
   return <>
@@ -87,7 +54,7 @@ export function SourceSettings() {
         <ul class="horizon-source-list">
           <For each={list()}>{source => <li>
             <ListRow label={source.root} description={STATES[source.state]}>
-              <Button disabled={source.state !== "watching"} onClick={() => void sources.scan(source.id).catch(fail)}>Rescan</Button>
+              <Button disabled={source.state !== "watching"} onClick={() => scan(source)}>Rescan</Button>
               <IconButton icon="trash" tone="danger" label={`Remove ${source.root}`} onClick={() => setRemoving(source)} />
             </ListRow>
           </li>}</For>

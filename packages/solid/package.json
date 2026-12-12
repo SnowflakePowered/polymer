@@ -13,7 +13,8 @@
     "./mapping": "./src/mapping.ts",
     "./shell": "./src/shell.ts",
     "./game": "./src/game.ts",
-    "./text-input": "./src/text-input.ts"
+    "./text-input": "./src/text-input.ts",
+    "./settings": "./src/settings.ts"
   },
   "dependencies": {
     "@polymer-fe/frontend": "file:../frontend"
