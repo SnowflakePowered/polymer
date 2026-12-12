@@ -38,22 +38,6 @@ impl Group {
             glass: None,
         }
     }
-    fn ensure_glass(&mut self, wanted: bool, holder: &NSView, mtm: MainThreadMarker) -> bool {
-        match (&self.glass, wanted) {
-            (None, true) => {
-                let glass = NSGlassEffectView::new(mtm);
-                glass.setWantsLayer(true);
-                holder.addSubview(&glass);
-                self.glass = Some(glass);
-                true
-            }
-            (Some(_), false) => {
-                self.remove_glass();
-                false
-            }
-            _ => false,
-        }
-    }
     fn remove_glass(&mut self) {
         if let Some(glass) = self.glass.take() {
             if let Some(layer) = glass.layer() {
@@ -142,6 +126,7 @@ impl Drop for Group {
 pub(crate) struct Host {
     pub root: Retained<CALayer>,
     glass_holder: Retained<NSView>,
+    spare_glass: Vec<Retained<NSGlassEffectView>>,
     controls: NativeControls,
 }
 impl Host {
@@ -167,8 +152,23 @@ impl Host {
         Ok(Self {
             root,
             glass_holder,
+            spare_glass: Vec::new(),
             controls,
         })
+    }
+    fn take_glass(&mut self, mtm: MainThreadMarker) -> (Retained<NSGlassEffectView>, bool) {
+        if let Some(glass) = self.spare_glass.pop() {
+            glass.setHidden(false);
+            return (glass, false);
+        }
+        let glass = NSGlassEffectView::new(mtm);
+        glass.setWantsLayer(true);
+        self.glass_holder.addSubview(&glass);
+        (glass, true)
+    }
+    fn keep_glass(&mut self, glass: Retained<NSGlassEffectView>) {
+        glass.setHidden(true);
+        self.spare_glass.push(glass);
     }
     fn scale(&self, fallback: f64) -> f64 {
         self.glass_holder
@@ -240,6 +240,12 @@ impl LayerTree {
             window => self.windows.get(&window),
         }
     }
+    fn host_mut(&mut self, window: u8) -> Option<&mut Host> {
+        match window {
+            0 => Some(&mut self.main),
+            window => self.windows.get_mut(&window),
+        }
+    }
     fn scale(&self, window: u8, fallback: f64) -> f64 {
         self.host(window).map_or(fallback, |host| host.scale(fallback))
     }
@@ -304,20 +310,28 @@ impl LayerTree {
     }
     fn ensure_glass(&mut self, groups: &[ShellCompositionGroup]) {
         let mut created = false;
+        let mtm = self.mtm;
         for group in groups {
-            let host = match window_of(group.id) {
-                0 => Some(&self.main),
-                window => self.windows.get(&window),
-            };
-            let Some(host) = host else {
-                continue;
-            };
             let wanted = group.backdrop_blur.is_some_and(|blur| blur.glass.is_some());
-            created |= self
-                .groups
-                .entry(group.id)
-                .or_insert_with(Group::new)
-                .ensure_glass(wanted, &host.glass_holder, self.mtm);
+            let window = window_of(group.id);
+            let current = self.groups.entry(group.id).or_insert_with(Group::new).glass.take();
+            let glass = match (current, wanted) {
+                (None, true) => self.host_mut(window).map(|host| {
+                    let (glass, new) = host.take_glass(mtm);
+                    created |= new;
+                    glass
+                }),
+                (Some(glass), false) => {
+                    if let Some(host) = self.host_mut(window) {
+                        host.keep_glass(glass);
+                    }
+                    None
+                }
+                (current, _) => current,
+            };
+            if let Some(retained) = self.groups.get_mut(&group.id) {
+                retained.glass = glass;
+            }
         }
         if created {
             CATransaction::flush();
@@ -332,8 +346,18 @@ impl LayerTree {
         for group in self.groups.values() {
             group.outer.removeFromSuperlayer();
         }
-        self.groups
-            .retain(|id, _| groups.iter().any(|g| g.id == *id));
+        let dropped: Vec<u64> = self
+            .groups
+            .keys()
+            .copied()
+            .filter(|id| !groups.iter().any(|g| g.id == *id))
+            .collect();
+        for id in dropped {
+            let glass = self.groups.remove(&id).and_then(|mut group| group.glass.take());
+            if let (Some(glass), Some(host)) = (glass, self.host_mut(window_of(id))) {
+                host.keep_glass(glass);
+            }
+        }
         for group in groups {
             let retained = &self.groups[&group.id];
             let window = window_of(group.id);
