@@ -6,6 +6,8 @@ import { GameLauncher } from "@polymer-fe/frontend/launch";
 import { NotificationCenter, type Notification } from "@polymer-fe/frontend/notifications";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
 import { PauseRegistry } from "@polymer-fe/frontend/pause";
+import { PlayerAssignments } from "@polymer-fe/frontend/players";
+import { RecentGames } from "@polymer-fe/frontend/recent";
 import type { LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
 import { CartStage } from "../ui/cart";
 
@@ -53,6 +55,8 @@ export class Shell {
   private readonly set: (...args: any[]) => void;
   readonly games = new GameLauncher(window.Polymer);
   readonly pauses = new PauseRegistry();
+  readonly recents = new RecentGames(RECENT_KEY, RECENT_LIMIT);
+  private readonly assignments = new PlayerAssignments(window.Polymer.controllers);
   readonly library: LibraryState;
   readonly notifications: NotificationCenter;
   private preparation: AbortController | null = null;
@@ -166,8 +170,7 @@ export class Shell {
     this.set(produce((state: ShellState) => { state.launch = instance; state.phase = { kind: "idle" }; state.inserting = null; state.cover = false; }));
     const draft = this.state.draft;
     if (!draft) return;
-    const entry: LibraryEntry = { path: draft.path, name: draft.name, platform: draft.platform, emulator: draft.selectedEmulator, playedAt: Date.now() };
-    this.set("recent", (recent: LibraryEntry[]) => [entry, ...recent.filter(item => item.path !== entry.path)].slice(0, RECENT_LIMIT));
+    this.set("recent", (recent: LibraryEntry[]) => this.recents.add(recent, draft));
   }
 
   finished(error?: string) {
@@ -214,19 +217,8 @@ export class Shell {
     this.navigate("/game", true);
   };
 
-  private players = this.assignedPlayers();
-
-  private assignedPlayers() {
-    return new Map(window.Polymer.controllers.players.flatMap(player => player.controller ? [[player.controller.id, player.index] as const] : []));
-  }
-
   readonly playerChanged = () => {
-    for (const player of window.Polymer.controllers.players) {
-      if (player.controller && this.players.get(player.controller.id) !== player.index) {
-        this.notifications.upsert({ id: "controller", title: player.controller.name, message: `Player ${player.index + 1}`, state: "info" });
-      }
-    }
-    this.players = this.assignedPlayers();
+    for (const player of this.assignments.changed()) this.notifications.upsert({ id: "controller", title: player.controller.name, message: `Player ${player.index + 1}`, state: "info" });
   };
 }
 
@@ -235,17 +227,13 @@ const ShellContext = createContext<Shell>();
 export function ShellProvider(props: ParentProps) {
   const navigate = useNavigate();
   const shell = new Shell((path, replace = false) => navigate(path, { replace }));
-  let recentLoaded = false;
   const contentChanged = () => void shell.refreshPlatforms().catch(() => {});
   onMount(() => {
     shell.library.start();
     shell.notifications.start();
     contentChanged();
     window.Polymer.library.addEventListener("contentchange", contentChanged);
-    void Promise.resolve(localStorage.getItem(RECENT_KEY)).then(stored => {
-      const recent = JSON.parse(stored || "[]");
-      if (Array.isArray(recent)) shell.update("recent", recent);
-    }).catch(() => {}).finally(() => { recentLoaded = true; });
+    void shell.recents.load().then(recent => { if (recent) shell.update("recent", recent); });
     window.Polymer.controllers.addEventListener("playerchange", shell.playerChanged);
     if (shell.state.launch) navigate("/game", { replace: true });
     onCleanup(startup.accept(shell.accept));
@@ -256,10 +244,7 @@ export function ShellProvider(props: ParentProps) {
       window.Polymer.controllers.removeEventListener("playerchange", shell.playerChanged);
     });
   });
-  createEffect(() => {
-    const recent = JSON.stringify(shell.state.recent);
-    if (recentLoaded) void Promise.resolve(localStorage.setItem(RECENT_KEY, recent)).catch(() => {});
-  });
+  createEffect(() => shell.recents.save(shell.state.recent));
   createEffect(() => {
     if (shell.state.games.length < shell.state.total) shell.library.loadMore();
   });
