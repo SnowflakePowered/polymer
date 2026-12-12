@@ -16,7 +16,6 @@ export type Phase =
   | { kind: "idle" }
   | { kind: "preparing"; name: string; path: string; platform: string }
   | { kind: "launching"; name: string };
-export const DUAL_SCREEN_PLATFORMS = ["NINTENDO_3DS", "NINTENDO_N3DS"];
 export type ShellState = {
   phase: Phase;
   games: LibraryEntry[];

@@ -1,7 +1,8 @@
 import { For, Show, createEffect, createMemo, onCleanup } from "solid-js";
 import { unwrap } from "solid-js/store";
 import type { LaunchInstance } from "@polymer-fe/frontend";
-import { DUAL_SCREEN_PLATFORMS, useShell } from "../../app/shell";
+import { DUAL_SCREEN_PLATFORMS } from "@polymer-fe/frontend/launch";
+import { useShell } from "../../app/shell";
 import { useInputScope } from "@polymer-fe/solid/navigation";
 import { PauseMenu } from "./PauseMenu";
 import { TextInputPrompt } from "./Keyboard";

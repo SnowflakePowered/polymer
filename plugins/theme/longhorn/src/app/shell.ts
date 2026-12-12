@@ -1,6 +1,6 @@
 import type { ControllerMapping, LaunchInstance, LaunchRequest, ShaderPresetEntry } from "@polymer-fe/frontend";
 import { InputActionSource } from "@polymer-fe/frontend/input-actions";
-import { GameLauncher } from "@polymer-fe/frontend/launch";
+import { GameLauncher, LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
 import { NavigationRouter, type InputAction } from "@polymer-fe/frontend/navigation";
 import { PauseRegistry } from "@polymer-fe/frontend/pause";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
@@ -26,7 +26,6 @@ import { Preferences } from "./preferences";
 
 const HIDDEN_VIEWS = new Set(["system", "menu", "screen", "splash"]);
 const REGIONS = ["eu", "us", "jp", "br"];
-const LAUNCH_BLOCKED = new Set(["PREFLIGHT_BLOCKED", "PLATFORM_UNAVAILABLE", "NAND_REQUIRED"]);
 
 export class Shell {
   private screen: ThemeScreen;
@@ -380,7 +379,7 @@ export class Shell {
       this.play(await this.launcher.launch(launchableId, draft), title || draft.name, draft.platform);
     } catch (error) {
       const code = (error as { code?: string })?.code ?? "";
-      this.message(LAUNCH_BLOCKED.has(code) ? "Missing system files" : "Launch failed", error);
+      this.message(LAUNCH_BLOCKED_CODES.includes(code) ? "Missing system files" : "Launch failed", error);
     }
   }
 

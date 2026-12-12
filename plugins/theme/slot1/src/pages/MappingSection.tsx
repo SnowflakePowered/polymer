@@ -1,69 +1,22 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
-import type { InputSourceSelector, InputState, ManagedControllerDevice, ProjectionMode } from "@polymer-fe/frontend";
+import type { InputSourceSelector, ManagedControllerDevice, ProjectionMode } from "@polymer-fe/frontend";
+import { InputCapture } from "@polymer-fe/frontend/mapping";
 import { ActionButton, Dialog, OptionStrip, Row } from "../ui/controls";
 import { MappingEditor } from "@polymer-fe/solid/mapping";
 
 const KEYBOARD = "keyboardMouse";
-const THRESHOLD = 0.6;
-const IDLE_MS = 10000;
-const ARM_MS = 150;
 
 const selectorOf = (value: string): InputSourceSelector => value === KEYBOARD ? { kind: "keyboardMouse" } : { kind: "device", deviceId: value };
 
 const describe = (source: string | undefined) => !source || source === "none" ? "None"
   : source.replace(/^key\.(Key|Digit)?/, "").replace(/^mouse\.button\./, "Mouse ").replace(/^button\./, "").replace(/^directional\./, "D-pad ").replace(/^analog\.stick\./, "Stick ").replaceAll(".", " ").toUpperCase();
 
-function padSource(state: InputState, pad: { buttons: readonly string[] }) {
-  const bit = pad.buttons.findIndex((_, index) => (state.buttons >>> index) & 1);
-  if (bit >= 0) return pad.buttons[bit];
-  const axes: readonly [readonly [number, number], string][] = [[state.leftStick, "left"], [state.rightStick, "right"]];
-  for (const [[x, y], side] of axes) {
-    if (Math.abs(x) > THRESHOLD) return `analog.stick.${side}.x${x > 0 ? "+" : "-"}`;
-    if (Math.abs(y) > THRESHOLD) return `analog.stick.${side}.y${y > 0 ? "+" : "-"}`;
-  }
-  if (state.leftTrigger > THRESHOLD) return "trigger.left";
-  if (state.rightTrigger > THRESHOLD) return "trigger.right";
-  return undefined;
-}
-
 function Capture(props: { editor: MappingEditor; device?: ManagedControllerDevice }) {
-  const controllers = window.Polymer.controllers;
-  const player = () => props.device ? controllers.players.find(candidate => candidate.controller?.id === props.device!.id)?.index : undefined;
+  const player = () => props.device ? InputCapture.player(props.device) : undefined;
   const target = () => { const rebind = props.editor.rebind(); return rebind && rebind.keys[rebind.step]; };
   createEffect(() => {
-    const key = target();
-    if (!key) return;
-    const armedAt = performance.now() + ARM_MS;
-    const idle = setTimeout(props.editor.close, IDLE_MS);
-    onCleanup(() => clearTimeout(idle));
-    if (!props.device) {
-      const keyboard = (event: KeyboardEvent) => {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        if (event.repeat || performance.now() < armedAt) return;
-        if (event.code === "Escape") props.editor.close();
-        else void props.editor.capture(`key.${event.code}`);
-      };
-      const mouse = (event: MouseEvent) => {
-        if ((event.target as Element | null)?.closest?.(".sk-dialog-buttons") || performance.now() < armedAt) return;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        void props.editor.capture(`mouse.button.${event.button}`);
-      };
-      window.addEventListener("keydown", keyboard, true);
-      window.addEventListener("mousedown", mouse, true);
-      onCleanup(() => { window.removeEventListener("keydown", keyboard, true); window.removeEventListener("mousedown", mouse, true); });
-      return;
-    }
-    let released = false;
-    const poll = setInterval(() => {
-      const index = player();
-      const state = index === undefined ? null : window.Polymer.input.get(index);
-      const source = state && padSource(state, controllers.pad);
-      if (!source) released = true;
-      else if (released) void props.editor.capture(source);
-    }, 30);
-    onCleanup(() => clearInterval(poll));
+    if (!target()) return;
+    onCleanup(new InputCapture({ device: props.device, ignore: ".sk-dialog-buttons", onCapture: source => void props.editor.capture(source), onClose: props.editor.close }).dispose);
   });
   const step = () => { const rebind = props.editor.rebind(); return rebind && rebind.keys.length > 1 ? ` (${rebind.step + 1} of ${rebind.keys.length})` : ""; };
   const prompt = () => props.device
