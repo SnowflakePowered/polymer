@@ -48,33 +48,26 @@ impl MetalCompositor {
         let bytes = unsafe {
             std::slice::from_raw_parts(buffer.contents().as_ptr().cast::<u8>(), stride * height)
         };
-        let turns = surface.quarter_turns % 4;
-        let (out_width, out_height) = if turns % 2 == 1 {
-            (height, width)
-        } else {
-            (width, height)
-        };
-        let mut pixels = vec![0; out_width * out_height * 4];
-        for y in 0..out_height {
-            for x in 0..out_width {
-                // Match the UV rotation used by the presentation pass.
-                let (sx, sy) = match turns {
-                    0 => (x, y),
-                    1 => (width - 1 - y, x),
-                    2 => (width - 1 - x, height - 1 - y),
-                    _ => (y, height - 1 - x),
-                };
-                let src = &bytes[sy * stride + sx * 4..][..4];
-                let dst = &mut pixels[(y * out_width + x) * 4..][..4];
-                dst.copy_from_slice(src);
+        let mut rgba = Vec::with_capacity(width * height * 4);
+        for row in bytes.chunks_exact(stride) {
+            for pixel in row[..width * 4].as_chunks::<4>().0 {
                 if bgra {
-                    dst.swap(0, 2);
+                    rgba.extend_from_slice(&[pixel[2], pixel[1], pixel[0], pixel[3]]);
+                } else {
+                    rgba.extend_from_slice(pixel);
                 }
             }
         }
+        let (width, height, pixels) = polymer_renderer::renderer::normalize_rgba(
+            width as u32,
+            height as u32,
+            &rgba,
+            false,
+            surface.quarter_turns,
+        );
         Ok(Some(polymer_runtime::RgbaScreenshot {
-            width: out_width as u32,
-            height: out_height as u32,
+            width,
+            height,
             pixels,
         }))
     }

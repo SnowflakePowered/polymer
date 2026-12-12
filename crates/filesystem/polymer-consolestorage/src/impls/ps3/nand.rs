@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use crate::structure::{StructureEntry, ensure_structure, require_structure};
 use async_trait::async_trait;
 use uuid::Uuid;
 
@@ -8,7 +9,7 @@ use crate::keys::{KeyDescription, KeyRecord};
 use crate::nand::{NandCompletion, VirtualNand};
 use crate::{
     Error, KeyProjection, KeyStoreStorage, MountableStorage, Permissions, PermissionsTable,
-    SaveRepo, Storage, VersionedStorage, VolumeStorage, ensure_structure, requires_structure,
+    SaveRepo, Storage, VersionedStorage, VolumeStorage, structure,
 };
 
 const LAYOUT: PermissionsTable = PermissionsTable::new(&[
@@ -52,34 +53,14 @@ impl VirtualNand for Ps3Nand {
         label: Option<String>,
     ) -> Result<Self, Error> {
         let storage: Arc<dyn VolumeStorage> = Arc::new(storage);
-        ensure_structure!(
-            &*storage as &dyn Storage,
-            "dev_flash/",
-            "dev_flash2/",
-            "dev_flash3/",
-            "dev_hdd0/",
-            "dev_hdd0/cache/",
-            "dev_hdd0/game/",
-            "dev_hdd0/home/",
-            "dev_hdd0/home/00000001/",
-            "dev_hdd0/home/00000001/exdata/",
-            "dev_hdd0/tmp/",
-            "dev_hdd1/",
-            "dev_hdd1/caches/",
-        )?;
+        ensure_structure(&*storage as &dyn Storage, Self::STRUCTURE)?;
         storage.brand(id, Self::PLATFORM, label.as_deref()).await?;
         Ok(Self { storage })
     }
 
     async fn open<St: VolumeStorage + 'static>(storage: St) -> Result<Self, Error> {
         let storage: Arc<dyn VolumeStorage> = Arc::new(storage);
-        let metadata = storage.volumeinfo().await?.ok_or(Error::UnclaimedNand)?;
-        if metadata.platform != Self::PLATFORM {
-            return Err(Error::Unsupported(format!(
-                "`{storage:?}` is a {} volume",
-                metadata.platform
-            )));
-        }
+        storage.require_platform(Self::PLATFORM).await?;
         Ok(Self { storage })
     }
 
@@ -93,19 +74,8 @@ impl VirtualNand for Ps3Nand {
         keys: Arc<dyn crate::keys::KeyReader>,
     ) -> Result<Arc<dyn MountableStorage>, Error> {
         <dyn SaveRepo>::require::<Ps3SaveRepo>(saves.as_ref(), "PlayStation 3")?;
-        let mut layers: Vec<crate::storage::ComposedLayer> =
-            vec![crate::storage::ComposedLayer::volatile(
-                "keys",
-                Arc::new(KeyStoreStorage::new(keys, Ps3Licenses).await?),
-            )];
-        if let Some(saves) = saves {
-            layers.push(crate::storage::ComposedLayer::saves("saves", saves));
-        }
-        layers.push(crate::storage::ComposedLayer::volatile(
-            "scratch",
-            Arc::new(crate::ScratchStorage::new(self.root())),
-        ));
-        Ok(Arc::new(crate::ComposedStorage::with_layers(layers)?))
+        let keys = Arc::new(KeyStoreStorage::new(keys, Ps3Licenses).await?);
+        self.compose_standard(Some(keys), saves, &[])
     }
 
     fn addon_title(&self, package: &crate::savegame::Package) -> Option<String> {
@@ -139,23 +109,23 @@ impl VirtualNand for Ps3Nand {
 impl Ps3Nand {
     pub const PLATFORM: &str = "SONY_PS3";
 
+    const STRUCTURE: &[StructureEntry<'static>] = structure![
+        "dev_flash/",
+        "dev_flash2/",
+        "dev_flash3/",
+        "dev_hdd0/",
+        "dev_hdd0/cache/",
+        "dev_hdd0/game/",
+        "dev_hdd0/home/",
+        "dev_hdd0/home/00000001/",
+        "dev_hdd0/home/00000001/exdata/",
+        "dev_hdd0/tmp/",
+        "dev_hdd1/",
+        "dev_hdd1/caches/",
+    ];
+
     pub(crate) fn has_structure(storage: &dyn Storage) -> bool {
-        requires_structure!(
-            storage,
-            "dev_flash/",
-            "dev_flash2/",
-            "dev_flash3/",
-            "dev_hdd0/",
-            "dev_hdd0/cache/",
-            "dev_hdd0/game/",
-            "dev_hdd0/home/",
-            "dev_hdd0/home/00000001/",
-            "dev_hdd0/home/00000001/exdata/",
-            "dev_hdd0/tmp/",
-            "dev_hdd1/",
-            "dev_hdd1/caches/",
-        )
-        .is_ok()
+        require_structure(storage, Self::STRUCTURE).is_ok()
     }
 
     pub async fn new_save_repo(

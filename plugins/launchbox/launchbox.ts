@@ -5,7 +5,7 @@ import { download } from "polymer:download";
 import { Job, JobTrackedStream } from "polymer:jobs";
 import { connect } from "polymer:database";
 import { unarchive } from "polymer:unarchive";
-import type { OnPluginLoad, OnUpdateContents, OnScrape, ScrapeCandidate, ScrapeInput, ScrapeResult } from "polymer:api";
+import type { OnPluginLoad, OnUpdateContents, OnScrape, PluginDatabase, ScrapeCandidate, ScrapeInput, ScrapeResult } from "polymer:api";
 
 const SOURCE = "LaunchBox Games Database";
 const METADATA_URL = "https://gamesdb.launchbox-app.com/Metadata.zip";
@@ -16,19 +16,19 @@ const EXTRACTED_DIRECTORY = "Metadata";
 const platformNames: Readonly<Record<string, string>> = Object.freeze({
   ATARI_2600: "Atari 2600", ATARI_5200: "Atari 5200", ATARI_7800: "Atari 7800",
   ATARI_LYNX: "Atari Lynx", ATARI_JAGUAR: "Atari Jaguar", BANDAI_WS: "WonderSwan",
-  BANDAI_WSC: "WonderSwan Color", COLECO_CV: "ColecoVision", MATTEL_INTELLIVISION: "Intellivision",
-  GCE_VECTREX: "GCE Vectrex", MICROSOFT_XBOX: "Microsoft Xbox", MICROSOFT_XBOX360: "Microsoft Xbox 360",
+  BANDAI_WSC: "WonderSwan Color", COLECO_CV: "ColecoVision", MATTEL_INT: "Intellivision",
+  GCE_VECTREX: "GCE Vectrex", MICROSOFT_XBOX: "Microsoft Xbox", MICROSOFT_X360: "Microsoft Xbox 360",
   NEC_TG16: "TurboGrafx-16", NINTENDO_GB: "Nintendo Game Boy", NINTENDO_GBC: "Nintendo Game Boy Color",
-  NINTENDO_GBA: "Nintendo Game Boy Advance", NINTENDO_DS: "Nintendo DS", NINTENDO_DSI: "Nintendo DSi",
-  NINTENDO_3DS: "Nintendo 3DS", NINTENDO_NES: "Nintendo Entertainment System",
+  NINTENDO_GBA: "Nintendo Game Boy Advance", NINTENDO_NDS: "Nintendo DS", NINTENDO_DSI: "Nintendo DSi",
+  NINTENDO_3DS: "Nintendo 3DS", NINTENDO_N3DS: "Nintendo 3DS", NINTENDO_NES: "Nintendo Entertainment System",
   NINTENDO_FDS: "Nintendo Famicom Disk System", NINTENDO_SNES: "Super Nintendo Entertainment System",
   NINTENDO_N64: "Nintendo 64", NINTENDO_N64DD: "Nintendo 64DD", NINTENDO_VB: "Nintendo Virtual Boy",
   NINTENDO_GCN: "Nintendo GameCube", NINTENDO_WII: "Nintendo Wii", NINTENDO_WIIU: "Nintendo Wii U",
-  NINTENDO_SWITCH: "Nintendo Switch", SEGA_GG: "Sega Game Gear", SEGA_SMS: "Sega Master System",
+  NINTENDO_NSW: "Nintendo Switch", SEGA_GG: "Sega Game Gear", SEGA_SMS: "Sega Master System",
   SEGA_SG1000: "Sega SG-1000", SEGA_GEN: "Sega Genesis", SEGA_CD: "Sega CD", SEGA_32X: "Sega 32X",
   SEGA_SAT: "Sega Saturn", SEGA_DC: "Sega Dreamcast", SONY_PSX: "Sony Playstation",
   SONY_PS2: "Sony Playstation 2", SONY_PS3: "Sony Playstation 3", SONY_PSP: "Sony PSP",
-  SONY_PSVITA: "Sony Playstation Vita", PHILIPS_CDI: "Philips CD-i", SNK_NGP: "Neo Geo Pocket",
+  SONY_PSV: "Sony Playstation Vita", PHILIPS_CDI: "Philips CD-i", SNK_NGP: "Neo Geo Pocket",
   SNK_NGPC: "Neo Geo Pocket Color", SNK_NGCD: "Neo Geo CD", PANASONIC_3DO: "3DO Interactive Multiplayer",
 });
 
@@ -46,9 +46,6 @@ type GameRecord = {
   matchRegion?: string;
 };
 
-type ImageRecord = { id: number; fileName: string; type: string; region: string };
-type AlternateRecord = { id: number; name: string; region: string };
-type FileRecord = { platform: string; fileName: string; gameName: string };
 
 function normalize(value: string): string {
   return value.normalize("NFKD").toLocaleLowerCase("en-US")
@@ -87,138 +84,78 @@ async function* streamChunks(stream: ReadableStream<Uint8Array>, flush: () => Pr
   }
 }
 
-async function buildIndex(job: Job): Promise<void> {
-  const db = await connect();
-  await db.exec(`
-    DROP TABLE IF EXISTS games_next;
-    DROP TABLE IF EXISTS images_next;
-    DROP TABLE IF EXISTS aliases_next;
-    DROP TABLE IF EXISTS raw_aliases_next;
-    CREATE TABLE games_next (
-      id INTEGER PRIMARY KEY, platform TEXT NOT NULL, name TEXT NOT NULL,
-      normalized TEXT NOT NULL, overview TEXT, publisher TEXT, genres TEXT,
-      esrb TEXT, release_date TEXT
-    );
-    CREATE TABLE images_next (
-      game_id INTEGER NOT NULL, key TEXT NOT NULL, url TEXT NOT NULL, ordinal INTEGER NOT NULL, region TEXT NOT NULL,
-      PRIMARY KEY(game_id, key, ordinal)
-    );
-    CREATE TABLE aliases_next (
-      game_id INTEGER NOT NULL, normalized TEXT NOT NULL, region TEXT NOT NULL,
-      PRIMARY KEY(game_id, normalized, region)
-    );
-    CREATE TABLE raw_aliases_next (
-      platform TEXT NOT NULL, normalized TEXT NOT NULL,
-      game_normalized TEXT NOT NULL, region TEXT NOT NULL
-    );
-    BEGIN IMMEDIATE;
-  `);
-  const games = new IndexWriter(db, "INSERT OR REPLACE INTO games_next", "games");
-  const images = new IndexWriter(db, "INSERT OR IGNORE INTO images_next", "images");
-  const aliases = new IndexWriter(db, "INSERT INTO raw_aliases_next", "aliases");
-  const alternates = new IndexWriter(db, "INSERT OR IGNORE INTO aliases_next", "alternate names");
-  console.info("LaunchBox: building metadata index");
-  let record: GameRecord | ImageRecord | AlternateRecord | undefined;
-  let recordType: "Game" | "GameImage" | "GameAlternateName" | undefined;
+function parseXmlRecords(chunks: AsyncIterable<Uint8Array>, tags: readonly string[], onRecord: (tag: string, fields: Record<string, string | undefined>) => void): Promise<void> {
+  let tag: string | undefined;
+  let fields: Record<string, string> = {};
   let field = "";
   let text = "";
-  const imageOrdinals = new Map<string, number>();
+  return parseXmlStreamFromBytes(chunks, {
+    onStartElement(name: string) {
+      if (tags.includes(name)) { tag = name; fields = {}; }
+      else if (tag) { field = name; text = ""; }
+    },
+    onText(value: string) { if (tag && field) text += value; },
+    onEndElement(name: string) {
+      if (tag && field === name) { fields[name] = text.trim(); field = ""; text = ""; }
+      if (name === tag) { onRecord(tag, fields); tag = undefined; field = ""; text = ""; }
+    },
+  });
+}
+
+async function buildIndex(job: Job): Promise<void> {
+  const db = await connect();
   try {
+    await db.exec(`
+      DROP TABLE IF EXISTS games_next;
+      DROP TABLE IF EXISTS images_next;
+      DROP TABLE IF EXISTS aliases_next;
+      DROP TABLE IF EXISTS raw_aliases_next;
+      CREATE TABLE games_next (
+        id INTEGER PRIMARY KEY, platform TEXT NOT NULL, name TEXT NOT NULL,
+        normalized TEXT NOT NULL, overview TEXT, publisher TEXT, genres TEXT,
+        esrb TEXT, release_date TEXT
+      );
+      CREATE TABLE images_next (
+        game_id INTEGER NOT NULL, key TEXT NOT NULL, url TEXT NOT NULL, ordinal INTEGER NOT NULL, region TEXT NOT NULL,
+        PRIMARY KEY(game_id, key, ordinal)
+      );
+      CREATE TABLE aliases_next (
+        game_id INTEGER NOT NULL, normalized TEXT NOT NULL, region TEXT NOT NULL,
+        PRIMARY KEY(game_id, normalized, region)
+      );
+      CREATE TABLE raw_aliases_next (
+        platform TEXT NOT NULL, normalized TEXT NOT NULL,
+        game_normalized TEXT NOT NULL, region TEXT NOT NULL
+      );
+      BEGIN IMMEDIATE;
+    `);
+    const games = new IndexWriter(db, "INSERT OR REPLACE INTO games_next", "games");
+    const images = new IndexWriter(db, "INSERT OR IGNORE INTO images_next", "images");
+    const aliases = new IndexWriter(db, "INSERT INTO raw_aliases_next", "aliases");
+    const alternates = new IndexWriter(db, "INSERT OR IGNORE INTO aliases_next", "alternate names");
+    console.info("LaunchBox: building metadata index");
+    const imageOrdinals = new Map<string, number>();
     await unarchive(caches.download.open(DOWNLOAD_FILE), caches.download.directory(EXTRACTED_DIRECTORY));
     const metadata = caches.download.open(`${EXTRACTED_DIRECTORY}/Metadata.xml`);
-    await parseXmlStreamFromBytes(streamChunks(new JobTrackedStream(metadata.readable!, { message: "Indexing game metadata", total: metadata.size }), async () => { await games.flush(); await images.flush(); await alternates.flush(); }), {
-      onStartElement(name: string) {
-        if (name === "Game") { recordType = "Game"; record = { id: 0, platform: "", name: "" }; }
-        else if (name === "GameImage") { recordType = "GameImage"; record = { id: 0, fileName: "", type: "", region: "" }; }
-        else if (name === "GameAlternateName") { recordType = "GameAlternateName"; record = { id: 0, name: "", region: "" }; }
-        else if (record) { field = name; text = ""; }
-      },
-      onText(value: string) { if (record && field) text += value; },
-      onEndElement(name: string) {
-        if (record && field === name) {
-          const value = text.trim();
-          if (recordType === "Game") {
-            const game = record as GameRecord;
-            if (name === "DatabaseID") game.id = Number(value);
-            else if (name === "Platform") game.platform = value;
-            else if (name === "Name") game.name = value;
-            else if (name === "Overview") game.overview = value;
-            else if (name === "Publisher") game.publisher = value;
-            else if (name === "Genres") game.genres = value;
-            else if (name === "ESRB") game.esrb = value;
-            else if (name === "ReleaseDate") game.releaseDate = value.slice(0, 10);
-            else if (name === "ReleaseYear") game.releaseYear = value;
-          } else if (recordType === "GameAlternateName") {
-            const alternate = record as AlternateRecord;
-            if (name === "DatabaseID") alternate.id = Number(value);
-            else if (name === "AlternateName") alternate.name = value;
-            else if (name === "Region") alternate.region = value;
-          } else {
-            const image = record as ImageRecord;
-            if (name === "DatabaseID") image.id = Number(value);
-            else if (name === "FileName") image.fileName = value;
-            else if (name === "Type") image.type = value;
-            else if (name === "Region") image.region = value;
-          }
-          field = ""; text = "";
-        }
-        if (name === recordType && record) {
-          if (recordType === "Game") {
-            const game = record as GameRecord;
-            if (game.id && game.platform && game.name) {
-              games.add([game.id, game.platform, game.name, normalize(game.name), game.overview ?? null, game.publisher ?? null, game.genres ?? null, game.esrb ?? null, game.releaseDate ?? (game.releaseYear ? `${game.releaseYear}-01-01` : null)]);
-
-            }
-          } else if (recordType === "GameAlternateName") {
-            const alternate = record as AlternateRecord;
-            if (alternate.id && alternate.name) alternates.add([alternate.id, normalize(alternate.name), normalize(alternate.region)]);
-          } else {
-            const image = record as ImageRecord;
-            const key = imageKey(image.type);
-            if (image.id && image.fileName && key) {
-              const ordinalKey = `${image.id}:${key}`;
-              const ordinal = imageOrdinals.get(ordinalKey) ?? 0;
-              imageOrdinals.set(ordinalKey, ordinal + 1);
-              images.add([image.id, key, `${IMAGE_ROOT}${encodeURIComponent(image.fileName)}`, ordinal, image.region]);
-
-            }
-          }
-          record = undefined; recordType = undefined; field = ""; text = "";
-        }
-      },
+    await parseXmlRecords(streamChunks(new JobTrackedStream(metadata.readable!, { message: "Indexing game metadata", total: metadata.size }), async () => { await games.flush(); await images.flush(); await alternates.flush(); }), ["Game", "GameImage", "GameAlternateName"], (tag, fields) => {
+      const id = Number(fields.DatabaseID ?? 0);
+      if (tag === "Game") {
+        const releaseDate = fields.ReleaseDate?.slice(0, 10) ?? (fields.ReleaseYear ? `${fields.ReleaseYear}-01-01` : null);
+        if (id && fields.Platform && fields.Name) games.add([id, fields.Platform, fields.Name, normalize(fields.Name), fields.Overview ?? null, fields.Publisher ?? null, fields.Genres ?? null, fields.ESRB ?? null, releaseDate]);
+      } else if (tag === "GameAlternateName") {
+        if (id && fields.AlternateName) alternates.add([id, normalize(fields.AlternateName), normalize(fields.Region ?? "")]);
+      } else {
+        const key = imageKey(fields.Type ?? "");
+        if (!id || !fields.FileName || !key) return;
+        const ordinalKey = `${id}:${key}`;
+        const ordinal = imageOrdinals.get(ordinalKey) ?? 0;
+        imageOrdinals.set(ordinalKey, ordinal + 1);
+        images.add([id, key, `${IMAGE_ROOT}${encodeURIComponent(fields.FileName)}`, ordinal, fields.Region ?? ""]);
+      }
     });
     const filesXml = caches.download.open(`${EXTRACTED_DIRECTORY}/Files.xml`);
-    let file: FileRecord | undefined;
-    field = "";
-    text = "";
-    await parseXmlStreamFromBytes(streamChunks(new JobTrackedStream(filesXml.readable!, { message: "Indexing filenames", total: filesXml.size }), () => aliases.flush()), {
-      onStartElement(name: string) {
-        if (name === "File") file = { platform: "", fileName: "", gameName: "" };
-        else if (file) { field = name; text = ""; }
-      },
-      onText(value: string) { if (file && field) text += value; },
-      onEndElement(name: string) {
-        if (file && field === name) {
-          const value = text.trim();
-          if (name === "Platform") file.platform = value;
-          else if (name === "FileName") file.fileName = value;
-          else if (name === "GameName") file.gameName = value;
-          field = "";
-          text = "";
-        }
-        if (name === "File" && file) {
-          if (file.platform && file.fileName && file.gameName) {
-            aliases.add([
-              file.platform,
-              titleWithoutTags(file.fileName),
-              titleWithoutTags(file.gameName),
-              region(file.fileName),
-            ]);
-
-          }
-          file = undefined;
-        }
-      },
+    await parseXmlRecords(streamChunks(new JobTrackedStream(filesXml.readable!, { message: "Indexing filenames", total: filesXml.size }), () => aliases.flush()), ["File"], (_, fields) => {
+      if (fields.Platform && fields.FileName && fields.GameName) aliases.add([fields.Platform, titleWithoutTags(fields.FileName), titleWithoutTags(fields.GameName), region(fields.FileName)]);
     });
     await games.flush();
     await images.flush();
@@ -255,6 +192,7 @@ async function buildIndex(job: Job): Promise<void> {
     try { await db.exec("ROLLBACK"); } catch { /* transaction was already closed */ }
     throw error;
   } finally {
+    await db.close();
     await caches.download.directory(EXTRACTED_DIRECTORY).delete();
   }
 }
@@ -319,7 +257,7 @@ function jaroWinkler(left: string, right: string): number {
   return jaro + prefix * 0.1 * (1 - jaro);
 }
 
-async function match(input: ScrapeInput): Promise<GameRecord | undefined> {
+async function match(db: PluginDatabase, input: ScrapeInput): Promise<GameRecord | undefined> {
   const platformId = strings(input, ["package.platform"])[0];
   const platform = platformId ? platformNames[platformId] : undefined;
   if (!platform) return undefined;
@@ -327,7 +265,6 @@ async function match(input: ScrapeInput): Promise<GameRecord | undefined> {
   if (!requested.length) return undefined;
   const requestedRegions = strings(input, ["filename.nointro.region", "filename.tosec.region", "filename.goodtools.region"])
     .flatMap((value) => normalize(value).split(" ")).filter(Boolean);
-  const db = await connect();
   const projection = "id, platform, name, overview, publisher, genres, esrb, release_date AS releaseDate";
   const exact = db.prepare(`
     SELECT ${projection}, '' AS matchRegion FROM games WHERE platform = ? AND normalized = ?
@@ -392,17 +329,21 @@ class ArtworkRegions {
 }
 
 export const onScrape: OnScrape = async function* (input): AsyncGenerator<ScrapeResult, void, void> {
-  const game = await match(input);
-  if (!game) return;
-  yield { key: "meta.title", value: game.name, source: SOURCE };
-  if (game.overview) yield { key: "meta.description", value: game.overview, source: SOURCE };
-  if (game.publisher) yield { key: "meta.publisher", value: game.publisher, source: SOURCE };
-  if (game.esrb) yield { key: "meta.rating.esrb", value: game.esrb, source: SOURCE };
-  if (game.releaseDate) yield { key: "meta.releasedate", value: game.releaseDate, source: SOURCE };
-  for (const genre of game.genres?.split(/[;,]/).map((value) => value.trim()).filter(Boolean) ?? []) yield { key: "meta.genre", value: genre, source: SOURCE };
   const db = await connect();
-  const images = await db.prepare("SELECT key, url, region FROM images WHERE game_id = ? ORDER BY key, ordinal").all<{ key: string; url: string; region: string }>([game.id]);
-  for (const image of ArtworkRegions.select(images, input)) yield { key: image.key, value: image.url, source: SOURCE };
+  try {
+    const game = await match(db, input);
+    if (!game) return;
+    yield { key: "meta.title", value: game.name, source: SOURCE };
+    if (game.overview) yield { key: "meta.description", value: game.overview, source: SOURCE };
+    if (game.publisher) yield { key: "meta.publisher", value: game.publisher, source: SOURCE };
+    if (game.esrb) yield { key: "meta.rating.esrb", value: game.esrb, source: SOURCE };
+    if (game.releaseDate) yield { key: "meta.releasedate", value: game.releaseDate, source: SOURCE };
+    for (const genre of game.genres?.split(/[;,]/).map((value) => value.trim()).filter(Boolean) ?? []) yield { key: "meta.genre", value: genre, source: SOURCE };
+    const images = await db.prepare("SELECT key, url, region FROM images WHERE game_id = ? ORDER BY key, ordinal").all<{ key: string; url: string; region: string }>([game.id]);
+    for (const image of ArtworkRegions.select(images, input)) yield { key: image.key, value: image.url, source: SOURCE };
+  } finally {
+    await db.close();
+  }
 };
 
 export default { onPluginLoad, onUpdateContents, onScrape };

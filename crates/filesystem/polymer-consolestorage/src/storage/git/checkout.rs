@@ -87,7 +87,7 @@ impl GitVolumeStorage {
         index.remove_entries(|_, path, _| path.to_str_lossy().starts_with(&prefix));
         for entry in target.entries() {
             let relative = entry.path(&target).to_str_lossy();
-            Self::validate(&relative)?;
+            validate_storage_path(&relative, true)?;
             let path = self
                 .inner
                 .checkout
@@ -150,7 +150,7 @@ impl GitVolumeStorage {
         let mut expected = BTreeSet::new();
         for entry in index.entries() {
             let relative = entry.path(index).to_str_lossy();
-            Self::validate(&relative)?;
+            validate_storage_path(&relative, true)?;
             let path = PathBuf::from(relative.as_ref());
             let destination = checkout.join(relative.replace('/', std::path::MAIN_SEPARATOR_STR));
             let current = indexed.get(&path).is_some_and(|(stat, id)| {
@@ -177,7 +177,7 @@ impl GitVolumeStorage {
         }
 
         for directory in self.base_directories(repo, root)? {
-            Self::validate(&directory)?;
+            validate_storage_path(&directory, true)?;
             let destination = checkout.join(directory.replace('/', std::path::MAIN_SEPARATOR_STR));
             fs::create_dir_all(&destination).map_err(|error| Error::io(&destination, error))?;
             expected.insert(PathBuf::from(directory));
@@ -248,11 +248,11 @@ impl GitVolumeStorage {
         let mut entries = BTreeMap::new();
         for entry in index.entries() {
             let path = entry.path(index).to_str_lossy();
-            Self::validate(&path)?;
+            validate_storage_path(&path, true)?;
             entries.insert(PathBuf::from(path.as_ref()), Some(entry.id));
         }
         for directory in self.base_directories(repo, root)? {
-            Self::validate(&directory)?;
+            validate_storage_path(&directory, true)?;
             entries.insert(PathBuf::from(directory), None);
         }
         // Git does not store implicit parent directories as separate entries.
@@ -375,7 +375,7 @@ impl GitVolumeStorage {
             return Ok(());
         }
         let repo = self.inner.platform.repository().to_thread_local();
-        let tip = Self::tip_in(&repo, &self.ref_name())?;
+        let tip = GitOps::tip(&repo, &self.ref_name())?;
         // Existing NAND checkouts are inspected by native installation checks and repaired only
         // through recover(). Opening one must never erase an interrupted write.
         if self.inner.kind == StorageKind::Nand && tip.is_some() {
@@ -410,17 +410,6 @@ impl GitVolumeStorage {
         self.finish_recovery(&repo)?;
         *ready = true;
         Ok(())
-    }
-
-    pub(super) fn tip_in(
-        repo: &gix::Repository,
-        reference: &str,
-    ) -> Result<Option<gix::ObjectId>, Error> {
-        repo.try_find_reference(reference)
-            .map_err(|error| Error::git("find volume reference", error))
-            .map(|reference| {
-                reference.and_then(|reference| reference.try_id().map(|id| id.detach()))
-            })
     }
 
     pub(super) fn root_tree(

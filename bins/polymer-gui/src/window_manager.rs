@@ -14,7 +14,7 @@ use winit::{
     dpi::LogicalSize,
     event::{DeviceEvent, DeviceId, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow},
-    window::{Window, WindowId},
+    window::{Window, WindowAttributes, WindowId},
 };
 /// Raw winit integration. The coordinated application receives only neutral
 /// shell/device events and an abstract loop directive.
@@ -62,6 +62,41 @@ impl<'a> EventLoopApplication<'a> {
     pub async fn into_result(self) -> Result<(), Box<dyn Error>> {
         self.inner.into_result().await
     }
+
+    #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+    fn chrome(attributes: WindowAttributes, titlebar: bool) -> WindowAttributes {
+        #[cfg(target_os = "macos")]
+        let attributes = {
+            use winit::platform::macos::WindowAttributesExtMacOS;
+            attributes
+                .with_titlebar_transparent(!titlebar)
+                .with_title_hidden(!titlebar)
+                .with_fullsize_content_view(!titlebar)
+        };
+        attributes
+    }
+
+    #[cfg_attr(not(windows), allow(unused_variables))]
+    fn extend_title_bar(window: &Window, titlebar: bool, buttons: bool) {
+        #[cfg(windows)]
+        if !titlebar {
+            use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            let extended = match window.window_handle().map(|handle| handle.as_raw()) {
+                Ok(RawWindowHandle::Win32(handle)) => {
+                    polymer_platform_windows::ExtendedTitleBar::install(
+                        polymer_platform_windows::NativeWindow(handle.hwnd.get()),
+                        buttons,
+                    )
+                }
+                _ => Err(std::io::Error::other(
+                    "the shell window has no Win32 handle",
+                )),
+            };
+            if let Err(error) = extended {
+                tracing::warn!(%error, "polymer: could not extend the shell into the title bar");
+            }
+        }
+    }
 }
 
 impl ApplicationHandler<crate::app::UserEvent> for EventLoopApplication<'_> {
@@ -72,43 +107,24 @@ impl ApplicationHandler<crate::app::UserEvent> for EventLoopApplication<'_> {
             return;
         }
         self.creating_window = true;
-        #[cfg_attr(not(any(windows, target_os = "macos")), allow(unused_variables))]
         let titlebar = self.inner.titlebar();
         let attributes = Window::default_attributes()
             .with_title("Polymer")
             .with_transparent(true)
             .with_inner_size(LogicalSize::new(1280.0, 720.0));
-        #[cfg(target_os = "macos")]
+        #[cfg(windows)]
         let attributes = {
-            use winit::platform::macos::WindowAttributesExtMacOS;
-            attributes
-                .with_titlebar_transparent(!titlebar)
-                .with_title_hidden(!titlebar)
-                .with_fullsize_content_view(!titlebar)
+            use winit::platform::windows::WindowAttributesExtWindows;
+            attributes.with_no_redirection_bitmap(true)
         };
+        let attributes = Self::chrome(attributes, titlebar);
         match event_loop.create_window(attributes) {
             Ok(window) => {
                 #[cfg(windows)]
                 if let Err(error) = window_vibrancy::apply_mica(&window, Some(true)) {
                     tracing::warn!(%error, "polymer: could not apply the Mica backdrop");
                 }
-                #[cfg(windows)]
-                if !titlebar {
-                    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-                    let extended = match window.window_handle().map(|handle| handle.as_raw()) {
-                        Ok(RawWindowHandle::Win32(handle)) => {
-                            polymer_platform_windows::ExtendedTitleBar::install(
-                                polymer_platform_windows::NativeWindow(handle.hwnd.get()),
-                            )
-                        }
-                        _ => Err(std::io::Error::other(
-                            "the shell window has no Win32 handle",
-                        )),
-                    };
-                    if let Err(error) = extended {
-                        tracing::warn!(%error, "polymer: could not extend the shell into the title bar");
-                    }
-                }
+                Self::extend_title_bar(&window, titlebar, self.inner.caption_buttons());
                 #[cfg(target_os = "macos")]
                 if let Err(error) = window_vibrancy::apply_vibrancy(
                     &window,
@@ -144,6 +160,30 @@ impl ApplicationHandler<crate::app::UserEvent> for EventLoopApplication<'_> {
                 Ok(window) => self.inner.accept_login_window(window, request),
                 Err(error) => {
                     let _ = request.reply.send(Err(error.to_string()));
+                }
+            }
+            return;
+        }
+        if let crate::app::UserEvent::ShellWindowRequested {
+            slot,
+            title,
+            width,
+            height,
+            titlebar,
+            buttons,
+        } = event
+        {
+            let attributes = Window::default_attributes()
+                .with_title(title)
+                .with_inner_size(winit::dpi::PhysicalSize::new(width.max(1), height.max(1)))
+                .with_visible(false);
+            match event_loop.create_window(Self::chrome(attributes, titlebar)) {
+                Ok(window) => {
+                    Self::extend_title_bar(&window, titlebar, buttons);
+                    self.inner.accept_shell_window(slot, window)
+                }
+                Err(error) => {
+                    tracing::error!(%error, "polymer: creating shell window {slot} failed")
                 }
             }
             return;
@@ -194,6 +234,11 @@ impl ApplicationHandler<crate::app::UserEvent> for EventLoopApplication<'_> {
             return;
         }
         if self.inner.handle_login_window_event(window_id, &event) {
+            return;
+        }
+        if let Some(slot) = self.inner.shell_window_slot(window_id) {
+            self.inner
+                .handle_shell_window_event(slot, translate_window_event(event));
             return;
         }
         let Some(manager_handle) = self.inner.compositor_handle() else {

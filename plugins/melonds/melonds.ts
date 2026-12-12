@@ -1,4 +1,7 @@
-import type { BatteryStorage, ConfigurationResult, EmulatorLaunchArgs, Package, UserConfiguration } from "polymer:api";
+import type {
+    Actions, BatteryStorage, ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, Package, ParsedHotkey,
+    StateContext, UserConfiguration,
+} from "polymer:api";
 import { caches, config } from "polymer:plugin";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
@@ -6,6 +9,58 @@ import { Job } from "polymer:jobs";
 import { osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
+import { Channel } from "polymer:channel";
+import { shift } from "pkg:hooks/shift.ts";
+
+class StateSlots {
+    static shift: Channel | null = null;
+
+    static async save(actions: Actions, directory: DirectoryResource, slot: number): Promise<FileEntry> {
+        const shift = StateSlots.shift;
+        if (!shift) throw new Error("melonDS's Shift hook script is not attached");
+        await StateSlots.remove(directory, slot);
+        await shift.request(new Uint8Array([1]));
+        try {
+            StateSlots.activate(actions, "save", slot);
+            return await StateSlots.await(directory, slot);
+        } finally {
+            await shift.request(new Uint8Array([0]));
+        }
+    }
+
+    static native(slot: number): number {
+        if (!Number.isInteger(slot) || slot < 0 || slot >= 8) {
+            throw new RangeError(`melonDS save-state slot ${slot} is outside the supported range`);
+        }
+        return slot + 1;
+    }
+
+    static activate(actions: Actions, operation: "load" | "save", slot: number): void {
+        const name = `${operation}_state_${slot}`;
+        const action = actions[name];
+        if (!action) throw new Error(`melonDS action '${name}' is unavailable`);
+        action.activate();
+    }
+
+    static async remove(directory: DirectoryResource, slot: number): Promise<void> {
+        for await (const entry of directory) {
+            if (entry.kind === "file" && entry.name.toLowerCase().endsWith(`.ml${slot}`)) {
+                await directory.remove(entry.name);
+            }
+        }
+    }
+
+    static async await(directory: DirectoryResource, slot: number): Promise<FileEntry> {
+        const deadline = Date.now() + 25_000;
+        do {
+            for await (const entry of directory) {
+                if (entry.kind === "file" && entry.name.toLowerCase().endsWith(`.ml${slot}`)) return entry;
+            }
+            await new Promise(resolve => setTimeout(resolve, 50));
+        } while (Date.now() < deadline);
+        throw new Error(`melonDS did not create save-state slot ${slot}`);
+    }
+}
 
 const runtime = new EmulatorUpdates({
     name: "melonDS",
@@ -83,7 +138,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
     fs.mount("/melonDS", await runtime.launch(), { mode: "rx" });
     fs.mount("/melonDS/portable");
     fs.mount("/User");
-    fs.mount("/User/states");
+    fs.mount("/User/states", args.saveStates.directory, { mode: "rwx" });
     const game = fs.mount("/Game", args.launchSet[0].package, { mode: "rx" });
     const filename = game.replaceAll("\\", "/").split("/").at(-1)!;
     const stem = filename.replace(/\.[^.]+$/, "");
@@ -99,6 +154,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
     for (const [name, bytes] of Object.entries(args.configuration.render())) {
         fs.mount(`/melonDS/portable/${name}`, bytes, { mode: "rw" });
     }
+    StateSlots.shift = new Channel();
 
     return {
         command: fs.path("/melonDS/melonDS.exe"),
@@ -108,9 +164,22 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
             ["LOCALAPPDATA", fs.path("/User/AppData/Local")], ["TEMP", fs.path("/User/Temp")],
             ["TMP", fs.path("/User/Temp")]],
         isolate: true,
-        hooks: { graphics: ["opengl"], input: ["sdl2"] },
+        hooks: { graphics: ["opengl"], input: ["sdl2"], scripts: [{ script: shift, channel: StateSlots.shift }] },
         surfaces: [{ index: 0, pattern: "melonDS" }],
     };
 };
 
-export default { onPluginLoad, onUpdateContents, onConfigure, onLaunch };
+export const onParseHotkey = (expression: string): ParsedHotkey => {
+    const keys = expression.split("+");
+    return { kind: "keyboard", code: keys.at(-1)!, modifiers: keys.slice(0, -1) };
+};
+
+export const onStateSave = async (context: StateContext) => {
+    await StateSlots.save(context.actions, context.directory, StateSlots.native(context.slot));
+};
+
+export const onStateResume = (context: StateContext) => {
+    StateSlots.activate(context.actions, "load", StateSlots.native(context.slot));
+};
+
+export default { onPluginLoad, onUpdateContents, onConfigure, onLaunch, onParseHotkey, onStateSave, onStateResume };

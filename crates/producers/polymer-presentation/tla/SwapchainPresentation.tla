@@ -8,7 +8,7 @@
 (*   phase[g]       "live" = SwapchainController exists;                   *)
 (*                  "retired"/"safe"/"quarantined" = BackendRetirement     *)
 (*                  (retirement.rs) and its last RetirementProgress        *)
-(*   retiring[g]    SwapchainController::retiring (controller.rs)          *)
+(*   retiring[g]    SwapchainController::retiring (controller/mod.rs)      *)
 (*   token, serial, sub, done, pub                                          *)
 (*                  SlotState::{token, serial, submission,                 *)
 (*                  producer_complete, publication} (state.rs)             *)
@@ -34,7 +34,7 @@
 (*                  slots it reads and the signal_release values after it  *)
 (*                  (compositor/present.rs)                                *)
 (*   consumerUp     consumer process alive                                 *)
-(*   app            D3d12Frontend / State: the lease it holds, the ring    *)
+(*   app            DxgiFrontend / State:  the lease it holds, the ring    *)
 (*                  index it acquires next, and the arm of                 *)
 (*                  wait_for_progress (arm_progress)                       *)
 (*   closed, oldLease  Vulkan layer: Swapchain::closed and a lease held on *)
@@ -53,7 +53,19 @@
 (*                                                                         *)
 (* VulkanPath selects polymer-hook-vulkan-layer: Swapchain::acquire,       *)
 (* Swapchain::retire and VulkanVirtualBackend::retirement replace the      *)
-(* D3d12Frontend and DxgiMaintenance actions.                              *)
+(* DxgiFrontend and DxgiMaintenance actions.                               *)
+(*                                                                         *)
+(* RotatedRing selects D3D11 on the DXGI path: DxgiFrontend exposes one   *)
+(* buffer and acquires any free slot (the backend rotates the allocation   *)
+(* behind it), where D3D12 requests the indexed ring's next slot.          *)
+(*                                                                         *)
+(* GlPath selects polymer-producer-opengl: Capture::present acquires any   *)
+(* free slot without blocking (a busy ring skips the frame), presents in   *)
+(* the same hook call, retires and parks on failure, and polls its own     *)
+(* retirements only while the application swaps or deletes the context.   *)
+(* Retirement waits for the generation's own ready signals, as on Vulkan.  *)
+(* "lost": the context could not be made current at deletion, so the      *)
+(* generation was forgotten and keeps its GenerationPermit.                *)
 (*                                                                         *)
 (* Values are FrameReady::ready_value(seq, slot) = 4*seq + slot; u64       *)
 (* overflow is abstracted as seq > MaxSeq.  RELEASE_ALL_SYNC_VALUE is a    *)
@@ -63,9 +75,10 @@ EXTENDS Integers, FiniteSets, Sequences, TLC
 
 CONSTANTS N, MaxGen, MaxSeq, MaxLease, Latency, MaxFaults,
           CrashFault, DropFault, DeviceFault, IndeterminateFault, ViewerDeviceFault,
-          VulkanPath, HostedLaunch
+          VulkanPath, GlPath, RotatedRing, HostedLaunch
 
-ASSUME N \in 2..4 /\ MaxGen \in Nat \ {0} /\ Latency \in Nat
+ASSUME N \in 2..4 /\ MaxGen \in Nat \ {0} /\ Latency \in Nat /\ ~(VulkanPath /\ GlPath)
+       /\ (RotatedRing => ~VulkanPath /\ ~GlPath)
 
 Gens == 1..MaxGen
 Slots == 0..(N - 1)
@@ -98,16 +111,17 @@ vars == <<ctlVars, gpuVars, conVars, appVars>>
 Fence(g, f) == IF f = "ready" THEN ready[g] ELSE cleanup[g]
 
 TypeOK ==
-  /\ phase \in [Gens -> {"none", "live", "retired", "safe", "quarantined"}]
+  /\ phase \in [Gens -> {"none", "live", "retired", "safe", "quarantined", "lost"}]
   /\ retiring \in [Gens -> {"none", "conn", "dev", "uncertain", "counter"}]
   /\ token \in [Gens -> [Slots -> BOOLEAN]]
   /\ done \in [Gens -> [Slots -> BOOLEAN]]
   /\ conn \in [Gens -> {"none", "up", "down"}]
-  /\ app.pc \in {"acquire", "wait", "hold", "failed", "returned", "create", "done"}
+  /\ app.pc \in {"acquire", "wait", "hold", "failed", "returned", "create", "done",
+                "parked", "deleting"}
   /\ acqDone \in [Gens -> [Slots -> BOOLEAN]]
 
 -----------------------------------------------------------------------------
-(* Controller helpers (controller.rs).                                     *)
+(* Controller helpers (controller/).                                       *)
 
 PollErr(g) == retiring[g] # "none" \/ conn[g] = "down" \/ devLost
 PollReason(g) ==
@@ -234,29 +248,32 @@ AcquireWithInfo ==
                            crel, uncertain, work, cleanupNext>>
        ELSE LET c == PolledCrel(g)
                 d == PolledDone(g)
-                k == app.k
-                paced == Latency = 0 \/ ~app.paced \/ PacingReady(g, c)
-                free == ~token[g][k] /\ d[k] /\ pub[g][k] <= c
+                paced == GlPath \/ Latency = 0 \/ ~app.paced \/ PacingReady(g, c)
+                Free(s) == ~token[g][s] /\ d[s] /\ pub[g][s] <= c
+                ks == IF GlPath \/ RotatedRing THEN {s \in Slots : Free(s)}
+                      ELSE IF Free(app.k) THEN {app.k} ELSE {}
             IN /\ crel' = [crel EXCEPT ![g] = c]
                /\ done' = [done EXCEPT ![g] = d]
-               /\ IF paced /\ free
+               /\ IF paced /\ ks # {}
                     THEN IF nextLease[g] >= MaxLease
                            THEN /\ retiring' = [retiring EXCEPT ![g] = "counter"]
                                 /\ app' = [app EXCEPT !.pc = "failed"]
                                 /\ UNCHANGED <<token, serial, sub, pub, nextLease>>
-                           ELSE LET sr == nextLease[g] + 1 IN
+                           ELSE \E k \in ks : LET sr == nextLease[g] + 1 IN
                                 /\ token' = [token EXCEPT ![g][k] = TRUE]
                                 /\ serial' = [serial EXCEPT ![g][k] = sr]
                                 /\ sub' = [sub EXCEPT ![g][k] = NoSub]
                                 /\ pub' = [pub EXCEPT ![g][k] = 0]
                                 /\ nextLease' = [nextLease EXCEPT ![g] = sr]
-                                /\ app' = [app EXCEPT !.pc = "hold",
+                                /\ app' = [app EXCEPT !.pc = "hold", !.k = k,
                                                       !.lease = [g |-> g, s |-> k, serial |-> sr]]
                                 /\ IF VulkanPath
                                      THEN /\ pq' = Append(pq, [f |-> "acquire", g |-> g, v |-> k])
                                           /\ acqDone' = [acqDone EXCEPT ![g][k] = FALSE]
                                      ELSE UNCHANGED <<pq, acqDone>>
                                 /\ UNCHANGED retiring
+                    ELSE IF GlPath
+                    THEN UNCHANGED <<app, retiring, token, serial, sub, pub, nextLease, pq, acqDone>>
                     ELSE /\ app' = [app EXCEPT !.pc = "wait", !.arm =
                               [rel |-> IF Latency # 0 /\ app.paced /\ ~paced
                                          THEN PacingTarget(g, c) ELSE PendingRelease(g, c),
@@ -308,26 +325,66 @@ Present ==
                       app' = failed)
      /\ UNCHANGED oldLease
 
-(* D3d12Frontend::take_retirement: cancel held leases, then retire().      *)
+(* DxgiFrontend Drop: retire() without cancelling a held lease; its token *)
+(* moves into RetirementWork::acquired and DxgiMaintenance cancels it.     *)
 TakeRetirement ==
-  LET g == app.g
-      l == app.lease
-      c == cleanupNext[g] + 1
-      holding == app.pc = "hold"
-  IN /\ ~VulkanPath
-     /\ app.pc \in {"hold", "failed"} /\ phase[g] = "live"
-     /\ IF holding
-          THEN /\ pq' = Append(pq, [f |-> "cleanup", g |-> g, v |-> c])
-               /\ cleanupNext' = [cleanupNext EXCEPT ![g] = c]
-               /\ done' = [done EXCEPT ![g][l.s] = FALSE]
-               /\ RetireWith(g, [token[g] EXCEPT ![l.s] = FALSE],
-                             [sub[g] EXCEPT ![l.s] = [f |-> "cleanup", v |-> c]])
-          ELSE /\ RetireWith(g, token[g], sub[g])
-               /\ UNCHANGED <<pq, cleanupNext, done>>
-     /\ app' = [app EXCEPT !.pc = "create", !.lease = NoLease]
-     /\ UNCHANGED <<retiring, closed, serial, pub, nextValue, nextLease, crel, uncertain,
-                    ready, cleanup, devLost, acqDone, imported, retention, frames, relFence,
-                    comp, consumerUp, vDevLost, oldLease, faults, lastSubmit, killed>>
+  LET g == app.g IN
+  /\ ~VulkanPath /\ ~GlPath
+  /\ app.pc \in {"hold", "failed"} /\ phase[g] = "live"
+  /\ RetireWith(g, token[g], sub[g])
+  /\ app' = [app EXCEPT !.pc = "create", !.lease = NoLease]
+  /\ UNCHANGED <<retiring, closed, serial, done, pub, nextValue, nextLease, crel, uncertain,
+                 cleanupNext, gpuVars, imported, retention, frames, relFence, comp, consumerUp,
+                 vDevLost, oldLease, faults, lastSubmit, killed>>
+
+(* Capture::retire after a failed acquire or present: controller.retire() *)
+(* joins the capture's retirement list and the capture parks.             *)
+GlRetire ==
+  LET g == app.g IN
+  /\ GlPath /\ app.pc = "failed" /\ phase[g] = "live"
+  /\ RetireWith(g, token[g], sub[g])
+  /\ app' = [app EXCEPT !.pc = "parked", !.lease = NoLease]
+  /\ UNCHANGED <<retiring, closed, serial, done, pub, nextValue, nextLease, crel, uncertain,
+                 cleanupNext, gpuVars, imported, retention, frames, relFence, comp, consumerUp,
+                 vDevLost, oldLease, faults, lastSubmit, killed>>
+
+(* before_delete_context with the context current retires the live       *)
+(* generation; when it cannot be made current, after_delete_context drops  *)
+(* the controller and its retirements, forgetting them with their permits. *)
+GlDeleteContext ==
+  LET g == app.g IN
+  /\ GlPath /\ ~killed /\ app.pc \in {"acquire", "parked"}
+  /\ \/ /\ phase[g] = "live"
+        /\ RetireWith(g, token[g], sub[g])
+        /\ app' = [app EXCEPT !.pc = "deleting"]
+        /\ UNCHANGED faults
+     \/ /\ phase[g] # "live"
+        /\ app' = [app EXCEPT !.pc = "deleting"]
+        /\ UNCHANGED <<phase, work, token, sub, conn, faults>>
+     \/ /\ CanFault /\ phase[g] \in {"live", "retired"}
+        /\ phase' = [phase EXCEPT ![g] = "lost"]
+        /\ conn' = [conn EXCEPT ![g] = IF @ = "up" THEN "down" ELSE @]
+        /\ faults' = faults + 1
+        /\ app' = [app EXCEPT !.pc = "create"]
+        /\ UNCHANGED <<work, token, sub>>
+  /\ UNCHANGED <<retiring, closed, serial, done, pub, nextValue, nextLease, crel, uncertain,
+                 cleanupNext, gpuVars, imported, retention, frames, relFence, comp, consumerUp,
+                 vDevLost, oldLease, lastSubmit, killed>>
+
+(* glFinish returns once the context's GL work has executed, then one more *)
+(* poll; a retirement still pending is dropped, which forgets it.          *)
+GlFinish ==
+  LET g == app.g IN
+  /\ GlPath /\ app.pc = "deleting"
+  /\ devLost \/ \A i \in 1..Len(pq) : pq[i].g # g
+  /\ phase' = [phase EXCEPT ![g] =
+       IF @ # "retired" THEN @
+       ELSE IF work[g].unc \/ devLost THEN "quarantined"
+       ELSE IF \A sb \in work[g].subs : Fence(g, sb.f) >= sb.v THEN "safe" ELSE "lost"]
+  /\ app' = [app EXCEPT !.pc = "create"]
+  /\ UNCHANGED <<retiring, closed, token, serial, sub, done, pub, nextValue, nextLease, crel,
+                 uncertain, work, cleanupNext, gpuVars, conVars, oldLease, faults, lastSubmit,
+                 killed>>
 
 (* SwapchainController::create for the next generation; publish() needs   *)
 (* a live viewer, otherwise the hook falls back to native presentation.    *)
@@ -403,7 +460,8 @@ StalePresent ==
 (* VulkanVirtualBackend::retirement: no cleanup submission; acquired      *)
 (* tokens wait for their acquire barrier.  Publications are not awaited:   *)
 (* the viewer's OpenSharedHandle reference keeps each NT-handle resource   *)
-(* alive after the producer drops its own.                                 *)
+(* alive after the producer drops its own.  The OpenGL backend applies the *)
+(* same rule to its ready signals; its acquired tokens hold no GPU work.   *)
 VulkanRetirement(g) ==
   LET w == work[g] IN
   /\ phase[g] = "retired"
@@ -439,11 +497,14 @@ DxgiRetirement(g) ==
                  uncertain, ready, cleanup, devLost, acqDone, conVars, appVars>>
 
 (* Vulkan Device::poll_retired runs only inside Swapchain::acquire (every  *)
-(* loop iteration); DxgiMaintenance polls on its own thread.               *)
+(* loop iteration); DxgiMaintenance polls on its own thread; an OpenGL     *)
+(* capture polls its own list on swap and at context deletion.             *)
 PollRetirement(g) ==
   /\ ~killed
   /\ IF VulkanPath
        THEN app.pc \in {"acquire", "wait"} /\ VulkanRetirement(g)
+     ELSE IF GlPath
+       THEN app.g = g /\ app.pc \in {"acquire", "parked", "deleting"} /\ VulkanRetirement(g)
        ELSE DxgiRetirement(g)
 
 (* Swapchain::retire, vkDeviceWaitIdle and the 2s Device::destroy loop:   *)
@@ -580,6 +641,7 @@ Finished ==
 Next ==
   \/ AcquireWithInfo \/ WaitForProgress \/ Timeout \/ RetryAcquire \/ Present
   \/ TakeRetirement \/ DestroyCurrent \/ Create
+  \/ GlRetire \/ GlDeleteContext \/ GlFinish
   \/ CloseOldSwapchain \/ PresentRetired \/ StalePresent
   \/ \E g \in Gens : RetireClosed(g) \/ PollRetirement(g) \/ IncidentalPoll(g)
                      \/ WatchFrames(g) \/ DisconnectStream(g) \/ ConnectionDrop(g)
@@ -592,6 +654,7 @@ Next ==
 Fairness ==
   /\ WF_vars(AcquireWithInfo) /\ WF_vars(WaitForProgress) /\ WF_vars(Timeout)
   /\ WF_vars(RetryAcquire) /\ WF_vars(ConsumerRestart)
+  /\ WF_vars(GlRetire) /\ WF_vars(GlFinish)
   /\ WF_vars(ProducerGpu) /\ WF_vars(Composite) /\ WF_vars(ConsumerGpu)
   /\ \A g \in Gens : WF_vars(WatchFrames(g)) /\ SF_vars(DisconnectStream(g))
                      /\ SF_vars(PollRetirement(g))
@@ -621,12 +684,12 @@ ProducerMayWrite(g, s) ==
 NoWriteWhileRead ==
   \A g \in Gens, s \in Slots : ~(ConsumerMayRead(g, s) /\ ProducerMayWrite(g, s))
 
-(* Vulkan relies on the viewer's own allocation reference instead of its  *)
-(* release timeline, so only the producer's side is checked there.         *)
+(* Vulkan and OpenGL rely on the viewer's own allocation reference instead *)
+(* of its release timeline, so only the producer's side is checked there.  *)
 SafeRetirement ==
   \A g \in Gens : phase[g] = "safe" =>
     /\ \A s \in Slots : /\ ~ProducerMayWrite(g, s) /\ acqDone[g][s]
-                        /\ (VulkanPath \/ ~ConsumerMayRead(g, s))
+                        /\ (VulkanPath \/ GlPath \/ ~ConsumerMayRead(g, s))
     /\ \A i \in 1..Len(pq) : pq[i].g # g
 
 SubmitOnlyOwnLease == lastSubmit.g = lastSubmit.lg
@@ -648,8 +711,10 @@ AcquireSucceeds ==
                   ~> (app.pc \in {"hold", "failed", "returned"} \/ app.g # g)
 
 (* A GenerationPermit returns unless the producer itself lost track of its *)
-(* GPU work (Quarantined keeps the permit), or the process ended.          *)
-ProducerFault(g) == work[g].unc \/ devLost
+(* GPU work (Quarantined keeps the permit), an OpenGL context was lost     *)
+(* before its generation retired (forgotten, permit kept), or the process  *)
+(* ended.                                                                  *)
+ProducerFault(g) == work[g].unc \/ devLost \/ phase[g] = "lost"
 
 PermitReturns ==
   \A g \in Gens : phase[g] = "retired"

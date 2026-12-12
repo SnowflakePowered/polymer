@@ -1,9 +1,9 @@
 use crate::Error;
-use crate::impls::es::{RightsHeader, TicketBody, TitleKey};
+use crate::impls::es::{RightsHeader, SignedTicket, TicketBody, TitleKey};
 use crate::keys::KeyRecord;
 use csis::{CiaArchive, CiaSection};
 use std::path::Path;
-use zerocopy::{FromBytes, IntoBytes};
+use zerocopy::FromBytes;
 
 const RETAIL_COMMON_KEYS: [[u8; 16]; 6] = [
     [
@@ -38,6 +38,10 @@ const DEV_COMMON_KEY: [u8; 16] = [
 pub struct CtrTicket;
 
 impl CtrTicket {
+    const RIGHTS_RECORDS: u32 = 64;
+    pub(crate) const SYNTHESIZED_LEN: u64 =
+        TicketBody::SIGNED_LEN + RightsHeader::synthesized_len(Self::RIGHTS_RECORDS) as u64;
+
     pub fn from_cia(path: &Path) -> Result<KeyRecord, Error> {
         let mut archive =
             CiaArchive::open(path).map_err(|e| Error::malformed("CIA", e.to_string()))?;
@@ -49,21 +53,9 @@ impl CtrTicket {
     }
 
     pub fn decode(bytes: &[u8]) -> Result<KeyRecord, Error> {
-        let signature = u32::from_be_bytes(
-            *bytes
-                .first_chunk()
-                .ok_or_else(|| Error::malformed("3DS ticket", "missing signature"))?,
-        );
-        let offset = match signature {
-            0x10000 | 0x10003 => 0x240,
-            0x10001 | 0x10004 => 0x140,
-            0x10002 | 0x10005 => 0x80,
-            _ => return Err(Error::malformed("3DS ticket", "invalid signature layout")),
-        };
-        let (body, index) = bytes
-            .get(offset..)
-            .and_then(|bytes| TicketBody::ref_from_prefix(bytes).ok())
-            .ok_or_else(|| Error::malformed("3DS ticket", "truncated body"))?;
+        let SignedTicket {
+            body, rest: index, ..
+        } = TicketBody::parse_signed(bytes, "3DS ticket")?;
         let (rights, _) = RightsHeader::ref_from_prefix(index)
             .ok()
             .filter(|_| body.version == 1)
@@ -104,10 +96,8 @@ impl CtrTicket {
             key.encrypt(&RETAIL_COMMON_KEYS[0], title_id),
         );
         body.version = 1;
-        let mut bytes = vec![0u8; 0x140];
-        bytes[..4].copy_from_slice(&0x10001u32.to_be_bytes());
-        bytes.extend_from_slice(body.as_bytes());
-        bytes.extend_from_slice(&RightsHeader::synthesize(64));
+        let mut bytes = body.encode_signed(0x0001_0001);
+        bytes.extend_from_slice(&RightsHeader::synthesize(Self::RIGHTS_RECORDS));
         Ok(bytes)
     }
 }

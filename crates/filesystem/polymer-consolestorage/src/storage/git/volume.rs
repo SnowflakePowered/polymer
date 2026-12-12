@@ -178,29 +178,16 @@ impl GitVolumeStorage {
     pub(crate) fn ref_name(&self) -> String {
         self.inner.kind.ref_name(self.inner.id)
     }
-
-    pub(super) fn validate(path: &str) -> Result<(), Error> {
-        if path.is_empty() {
-            return Ok(());
-        }
-        if path.split('/').any(|component| {
-            component.is_empty()
-                || component == "."
-                || component == ".."
-                || component == ".git"
-                || component.contains('\\')
-        }) {
-            return Err(Error::InvalidPath(path.to_owned()));
-        }
-        Ok(())
-    }
 }
 
 impl GitVolumeStorage {
     pub(super) fn read_value(&self, path: &str) -> Result<Option<Vec<u8>>, Error> {
         let repo = self.inner.platform.repository().to_thread_local();
-        let tip = Self::tip_in(&repo, &self.ref_name())?;
-        let tree = Self::root_tree(&repo, tip)?;
+        let tree = Self::root_tree(&repo, GitOps::tip(&repo, &self.ref_name())?)?;
+        Self::tree_value(&tree, path)
+    }
+
+    fn tree_value(tree: &gix::Tree<'_>, path: &str) -> Result<Option<Vec<u8>>, Error> {
         let Some(entry) = tree
             .lookup_entry_by_path(path)
             .map_err(|error| Error::git("lookup metadata value", error))?
@@ -212,7 +199,8 @@ impl GitVolumeStorage {
                 "metadata `{path}` is not a blob"
             )));
         }
-        repo.find_blob(entry.oid())
+        tree.repo
+            .find_blob(entry.oid())
             .map(|blob| Some(blob.data.clone()))
             .map_err(|error| Error::git("read metadata value", error))
     }
@@ -252,7 +240,9 @@ impl GitVolumeStorage {
     }
 
     pub(super) fn volume_info_sync(&self) -> Result<Option<VolumeInfo>, Error> {
-        let Some(id) = self.read_value("meta/volume/id")? else {
+        let repo = self.inner.platform.repository().to_thread_local();
+        let tree = Self::root_tree(&repo, GitOps::tip(&repo, &self.ref_name())?)?;
+        let Some(id) = Self::tree_value(&tree, "meta/volume/id")? else {
             return Ok(None);
         };
         let text = |value: Option<Vec<u8>>, name: &str| -> Result<String, Error> {
@@ -264,16 +254,15 @@ impl GitVolumeStorage {
         let id = text(Some(id), "id")?
             .parse::<Uuid>()
             .map_err(|error| Error::git("parse volume id", error))?;
-        let platform = text(self.read_value("meta/volume/platform")?, "platform")?;
-        let created = text(self.read_value("meta/volume/created")?, "created")?
+        let platform = text(Self::tree_value(&tree, "meta/volume/platform")?, "platform")?;
+        let created = text(Self::tree_value(&tree, "meta/volume/created")?, "created")?
             .parse::<i64>()
             .map_err(|error| Error::git("parse volume creation time", error))?;
-        let label = self
-            .read_value("meta/volume/label")?
+        let label = Self::tree_value(&tree, "meta/volume/label")?
             .map(String::from_utf8)
             .transpose()
             .map_err(|error| Error::git("decode volume label", error))?;
-        let kind = text(self.read_value("meta/volume/kind")?, "kind")?;
+        let kind = text(Self::tree_value(&tree, "meta/volume/kind")?, "kind")?;
         if id != self.inner.id
             || platform != self.inner.platform.platform()
             || kind != self.inner.kind.metadata_name()

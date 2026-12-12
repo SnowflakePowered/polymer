@@ -22,6 +22,21 @@ impl ProducerWindows {
         })
     }
 
+    pub fn candidate(
+        window: NativeWindow,
+        lifetime: u64,
+        source: crate::swapchain::SourceIdentity,
+    ) -> crate::swapchain::Candidate {
+        crate::swapchain::Candidate {
+            source,
+            window: crate::swapchain::WindowIdentity {
+                handle: window.0 as u64,
+                lifetime,
+            },
+            title: window.title().unwrap_or_default(),
+        }
+    }
+
     /// Called after the fixed assignment commits. Keep the returned guard on
     /// the application-facing object until that binding ends, not on an IPC
     /// connection that can disconnect independently.

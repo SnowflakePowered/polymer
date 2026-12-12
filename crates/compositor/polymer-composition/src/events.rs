@@ -11,6 +11,10 @@ pub enum WindowCommand {
     ShellUpdated,
     SetCursor(Option<cursor_icon::CursorIcon>),
     SetTitle(String),
+    Minimize,
+    ToggleMaximize,
+    Close,
+    Drag,
     SetImeEnabled(bool),
     SetImeCursorArea {
         x: f32,

@@ -1,6 +1,7 @@
-import { Index, Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import { Index, Show } from "solid-js";
+import { useTextEntry } from "@polymer-fe/solid/text-input";
 import type { TextInputRequest } from "@polymer-fe/frontend";
-import { KEY_SYMBOLS, TextEntry, type EntryResult, type KeyCommand, type KeyDefinition, type KeyboardLayout } from "@polymer-fe/frontend/text-input";
+import { KEY_SYMBOLS, type EntryResult, type KeyCommand, type KeyDefinition, type KeyboardLayout } from "@polymer-fe/frontend/text-input";
 import { ActionHints, ButtonGlyph, OverlayPortal, useInputScope, useNavigation, useTone, type ActionHint, type ActionName, type ButtonName } from "../../ui";
 import "./SoftwareKeyboard.css";
 
@@ -25,18 +26,11 @@ const KEYBOARD_HINTS: readonly ActionHint[] = [{ action: "confirm", label: "OK",
 
 /** The Switch software keyboard: the entry above, the key grid with its Backspace and OK column below, filling the screen for a game's text request. */
 export function SoftwareKeyboard(props: { request: TextInputRequest; onFinish(result: EntryResult, text: string): void }) {
-  const entry = new TextEntry();
   const navigation = useNavigation();
   const controller = () => navigation.origin() === "controller";
   const hints = () => controller() ? CONTROLLER_HINTS : KEYBOARD_HINTS;
   const ink = useTone(() => "text"), onAction = useTone(() => "onAction"), surface = useTone(() => "surface");
-  const snapshot = () => ({ text: entry.text, caret: entry.caret, shift: entry.shift, symbols: entry.symbols });
-  const [state, setState] = createSignal(snapshot());
-  entry.addEventListener("change", () => setState(snapshot()));
-  createEffect(() => entry.reset(props.request.initialText ?? "", props.request.maxLength ?? null));
-  const finish = (result: EntryResult) => props.onFinish(result, entry.text);
-  const press = (key: KeyDefinition) => { const result = entry.press(key); if (result) finish(result); };
-  onMount(() => onCleanup(entry.listen(window, finish)));
+  const { entry, state, finish, press } = useTextEntry(() => props.request, (result, text) => props.onFinish(result, text));
   let root!: HTMLDivElement;
   useInputScope(() => ({ root, overlay: true, navigation: true, hints,
     initialFocus: () => root.querySelector<HTMLElement>(".hz-osk-key:not([data-command])"),

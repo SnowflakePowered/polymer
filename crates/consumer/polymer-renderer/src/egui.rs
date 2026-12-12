@@ -26,6 +26,54 @@ pub trait EguiPainter {
     ) -> Result<(), Box<dyn Error>>;
 }
 
+pub struct EguiImage {
+    pub size: [usize; 2],
+    pub pixels: Vec<u8>,
+}
+
+impl EguiImage {
+    pub fn apply(previous: Option<&Self>, delta: &egui::epaint::ImageDelta) -> Self {
+        let patch = Self {
+            size: delta.image.size(),
+            pixels: match &delta.image {
+                egui::ImageData::Color(image) => image
+                    .pixels
+                    .iter()
+                    .flat_map(|pixel| pixel.to_array())
+                    .collect(),
+                egui::ImageData::Font(image) => image
+                    .srgba_pixels(None)
+                    .flat_map(|pixel| pixel.to_array())
+                    .collect(),
+            },
+        };
+        let Some(position) = delta.pos else {
+            return patch;
+        };
+        let old_size = previous.map_or([0, 0], |old| old.size);
+        let size = [
+            old_size[0].max(position[0] + patch.size[0]),
+            old_size[1].max(position[1] + patch.size[1]),
+        ];
+        let mut pixels = vec![0; size[0] * size[1] * 4];
+        if let Some(old) = previous {
+            for row in 0..old.size[1] {
+                let source = row * old.size[0] * 4;
+                let destination = row * size[0] * 4;
+                pixels[destination..destination + old.size[0] * 4]
+                    .copy_from_slice(&old.pixels[source..source + old.size[0] * 4]);
+            }
+        }
+        for row in 0..patch.size[1] {
+            let destination = ((position[1] + row) * size[0] + position[0]) * 4;
+            let source = row * patch.size[0] * 4;
+            pixels[destination..destination + patch.size[0] * 4]
+                .copy_from_slice(&patch.pixels[source..source + patch.size[0] * 4]);
+        }
+        Self { size, pixels }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct RenderTargetExtent {
     pub connection: u64,
@@ -43,6 +91,7 @@ pub struct DebugOverlayModel {
     pub render_targets: Vec<RenderTargetExtent>,
     pub statistics: StatisticsSnapshot,
     pub input: InputDiagnostics,
+    pub bottom: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -77,7 +126,12 @@ pub struct InputDiagnostics {
 }
 
 pub fn draw_debug_overlay(context: &egui::Context, model: &DebugOverlayModel) {
-    egui::TopBottomPanel::top("polymer-debug-statistics")
+    let panel = if model.bottom {
+        egui::TopBottomPanel::bottom("polymer-debug-statistics")
+    } else {
+        egui::TopBottomPanel::top("polymer-debug-statistics")
+    };
+    panel
         .exact_height(32.0)
         .frame(egui::Frame::side_top_panel(&context.style()).fill(egui::Color32::TRANSPARENT))
         .show(context, |ui| {

@@ -1,6 +1,5 @@
 //! Native D3D11 buffers with driver-supported allocation identity rotation.
 pub mod creation;
-pub mod frontend;
 mod ownership;
 pub mod rotation;
 use crate::D3d11ImageRing;
@@ -40,10 +39,7 @@ pub struct WriteToken {
     generation: u64,
 }
 
-pub struct Submission {
-    fence: ID3D11Fence,
-    value: u64,
-}
+pub type Submission = FenceSubmission<ID3D11Fence>;
 
 /// Driven through exclusive immediate-context ownership. Native context calls
 /// may move between threads, but cannot overlap application context calls.
@@ -62,14 +58,9 @@ pub struct D3d11VirtualBackend {
     cleanup_value: u64,
 }
 
-impl D3d11VirtualBackend {
-    fn arm_release(&self, value: u64, event: HANDLE) -> Result<(), Error> {
-        unsafe {
-            self.ring
-                .consumer_fence()
-                .SetEventOnCompletion(value, event)
-        }
-    }
+impl polymer_hook_dxgi::swapchain::DxgiRing for D3d11VirtualBackend {
+    const API: &'static str = "D3D11";
+    const ROTATED: bool = true;
 }
 
 impl SwapchainBackend for D3d11VirtualBackend {
@@ -297,22 +288,11 @@ impl SwapchainBackend for D3d11VirtualBackend {
         &mut self,
         submissions: &[SubmissionRef<'_, Submission>],
     ) -> Result<BackendProgress, Error> {
-        let released = unsafe { self.ring.consumer_fence().GetCompletedValue() };
-        let mut progress = BackendProgress {
-            device_lost: released == u64::MAX
-                || unsafe { self.device.GetDeviceRemovedReason() }.is_err(),
-            released,
-            ..Default::default()
-        };
-        for submission in submissions {
-            let value = unsafe { submission.submission.fence.GetCompletedValue() };
-            if value == u64::MAX {
-                progress.device_lost = true;
-            } else if value >= submission.submission.value {
-                progress.completed.push(submission.slot);
-            }
-        }
-        Ok(progress)
+        Ok(Submission::progress(
+            self.ring.consumer_fence(),
+            || unsafe { self.device.GetDeviceRemovedReason() }.is_err(),
+            submissions,
+        ))
     }
     fn arm_progress(
         &self,
@@ -320,23 +300,16 @@ impl SwapchainBackend for D3d11VirtualBackend {
         submission: Option<&Submission>,
         event: HANDLE,
     ) -> Result<bool, Error> {
-        if let Some(value) = release {
-            self.arm_release(value, event)?;
-        }
-        if let Some(submission) = submission {
-            unsafe {
-                submission
-                    .fence
-                    .SetEventOnCompletion(submission.value, event)?
-            };
-        }
-        Ok(release.is_some() || submission.is_some())
+        Submission::arm_progress(self.ring.consumer_fence(), release, submission, event)
     }
     fn poll_retirement(
         &mut self,
         work: &mut RetirementWork<Self>,
         _: RetireReason,
     ) -> RetirementProgress {
-        self.retirement_progress(work)
+        let _access = ownership::ImmediateAccess::enter(&self.gate);
+        let removed = unsafe { self.device.GetDeviceRemovedReason() }.is_err();
+        let released = self.ring.consumer_fence().clone();
+        Submission::retirement(self, work, &released, removed)
     }
 }

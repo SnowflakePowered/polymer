@@ -47,18 +47,19 @@ pub(super) async fn save_known_ble_controllers(
         }
     }
     for known in controllers.values() {
-        store.put(ControllerRecord {
-            address: known.device.addr,
-            transport: TransportKind::Ble,
-            profile_id: known.profile_id.clone(),
-            vendor_product: None,
-            link_key: None,
-            link_key_type: None,
-            adapter_index: Some(known.adapter_index),
-            auto_reconnect: true,
-            player_index: u8::try_from(known.slot).unwrap_or(u8::MAX),
-        })
-        .await?;
+        store
+            .put(ControllerRecord {
+                address: known.device.addr,
+                transport: TransportKind::Ble,
+                profile_id: known.profile_id.clone(),
+                vendor_product: None,
+                link_key: None,
+                link_key_type: None,
+                adapter_index: Some(known.adapter_index),
+                auto_reconnect: true,
+                player_index: u8::try_from(known.slot).unwrap_or(u8::MAX),
+            })
+            .await?;
     }
     Ok(())
 }
@@ -95,18 +96,19 @@ pub(super) async fn save_controller_identities(
             .await?
             .into_iter()
             .find(|record| record.address == *addr);
-        store.put(ControllerRecord {
-            address: *addr,
-            transport: TransportKind::BrEdr,
-            profile_id: polymer_bluetooth::devices::ProfileId::new(profile_id),
-            vendor_product: previous.as_ref().and_then(|record| record.vendor_product),
-            link_key: previous.as_ref().and_then(|record| record.link_key),
-            link_key_type: previous.as_ref().and_then(|record| record.link_key_type),
-            adapter_index: None,
-            auto_reconnect: true,
-            player_index: previous.as_ref().map_or(0, |record| record.player_index),
-        })
-        .await?;
+        store
+            .put(ControllerRecord {
+                address: *addr,
+                transport: TransportKind::BrEdr,
+                profile_id: polymer_bluetooth::devices::ProfileId::new(profile_id),
+                vendor_product: previous.as_ref().and_then(|record| record.vendor_product),
+                link_key: previous.as_ref().and_then(|record| record.link_key),
+                link_key_type: previous.as_ref().and_then(|record| record.link_key_type),
+                adapter_index: None,
+                auto_reconnect: true,
+                player_index: previous.as_ref().map_or(0, |record| record.player_index),
+            })
+            .await?;
     }
     Ok(())
 }

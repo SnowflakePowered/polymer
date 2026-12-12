@@ -1,4 +1,5 @@
-import { For, Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
+import { usePauseLease } from "@polymer-fe/solid/game";
 import { ControllerOrder } from "@polymer-fe/frontend/controller-order";
 import type { ManagedControllerDevice } from "@polymer-fe/frontend";
 import { useShell } from "../../app/shell";
@@ -81,11 +82,6 @@ function Order(props: { onDone(): void }) {
 export function ControllerOrderModal() {
   const shell = useShell();
   const open = () => shell.state.menu === "order";
-  createEffect(() => {
-    const launch = shell.state.launch;
-    if (!launch || !open()) return;
-    const release = shell.pauses.acquire(launch);
-    onCleanup(() => void release().catch(error => console.error("Failed to resume emulator", error)));
-  });
+  usePauseLease(shell.pauses, () => shell.state.launch, open);
   return <Show when={open()}><Order onDone={() => shell.update("menu", null)} /></Show>;
 }

@@ -1,19 +1,8 @@
 use super::ControllerActor;
 use crate::runtime::retained::DenoCall;
-use crate::{controller::*, runtime::js::ExtensionFunction};
+use crate::{controller::*, emulator::adapter::EmulatorWorker, runtime::js::ExtensionFunction};
 use actix::{ActorFutureExt, AtomicResponse, Context, Handler, fut};
 use deno_core::{serde_v8, v8};
-
-impl Handler<AttachAutomation> for ControllerActor {
-    type Result = Result<(), String>;
-    fn handle(&mut self, message: AttachAutomation, _: &mut Context<Self>) -> Self::Result {
-        if self.control.is_cancelled() {
-            return Err("controller plugin session is closed".to_owned());
-        }
-        crate::automation::attach(self.runtime.js_runtime_mut(), message.0);
-        Ok(())
-    }
-}
 
 impl Handler<AttachActions> for ControllerActor {
     type Result = Result<(), String>;
@@ -60,20 +49,22 @@ impl Handler<DiscChange> for ControllerActor {
                 )
             });
         match call {
-            Ok(call) => AtomicResponse::new(Box::pin(call.map(move |result, actor: &mut ControllerActor, _| {
-                result?;
-                // Commit only after the host accepts completion. A timed-out JS promise
-                // may finish later, but must not change the disc used by onQuit.
-                actor
-                    .runtime
-                    .js_runtime_mut()
-                    .execute_script(
-                        "polymer:disc-commit",
-                        format!("__polymerActiveEmulator.disc.index = {};", message.index),
-                    )
-                    .map(|_| ())
-                    .map_err(|error| error.to_string())
-            }))),
+            Ok(call) => AtomicResponse::new(Box::pin(call.map(
+                move |result, actor: &mut ControllerActor, _| {
+                    result?;
+                    // Commit only after the host accepts completion. A timed-out JS promise
+                    // may finish later, but must not change the disc used by onQuit.
+                    actor
+                        .runtime
+                        .js_runtime_mut()
+                        .execute_script(
+                            "polymer:disc-commit",
+                            format!("__polymerActiveEmulator.disc.index = {};", message.index),
+                        )
+                        .map(|_| ())
+                        .map_err(|error| error.to_string())
+                },
+            ))),
             Err(error) => AtomicResponse::new(Box::pin(fut::ready(Err(error)))),
         }
     }
@@ -94,12 +85,14 @@ impl Handler<SaveCheckpoint> for ControllerActor {
                 )
             });
         match call {
-            Ok(call) => AtomicResponse::new(Box::pin(call.map(|result, actor: &mut ControllerActor, _| {
-                let value = result?;
-                deno_core::scope!(scope, actor.runtime.js_runtime_mut());
-                let value = v8::Local::new(scope, value);
-                serde_v8::from_v8::<bool>(scope, value).map_err(|e| e.to_string())
-            }))),
+            Ok(call) => AtomicResponse::new(Box::pin(call.map(
+                |result, actor: &mut ControllerActor, _| {
+                    let value = result?;
+                    deno_core::scope!(scope, actor.runtime.js_runtime_mut());
+                    let value = v8::Local::new(scope, value);
+                    serde_v8::from_v8::<bool>(scope, value).map_err(|e| e.to_string())
+                },
+            ))),
             Err(error) => AtomicResponse::new(Box::pin(fut::ready(Err(error)))),
         }
     }
@@ -138,14 +131,16 @@ impl Handler<Quit> for ControllerActor {
     type Result = AtomicResponse<Self, Result<Option<Vec<u8>>, String>>;
     fn handle(&mut self, message: Quit, _: &mut Context<Self>) -> Self::Result {
         match DenoCall::start(self, "quit", &[], message.timeout, "onQuit") {
-            Ok(call) => AtomicResponse::new(Box::pin(call.map(|result, actor: &mut ControllerActor, _| {
-                let value = result?;
-                deno_core::scope!(scope, actor.runtime.js_runtime_mut());
-                let value = v8::Local::new(scope, value);
-                serde_v8::from_v8::<Option<serde_bytes::ByteBuf>>(scope, value)
-                    .map(|value| value.map(serde_bytes::ByteBuf::into_vec))
-                    .map_err(|e| e.to_string())
-            }))),
+            Ok(call) => AtomicResponse::new(Box::pin(call.map(
+                |result, actor: &mut ControllerActor, _| {
+                    let value = result?;
+                    deno_core::scope!(scope, actor.runtime.js_runtime_mut());
+                    let value = v8::Local::new(scope, value);
+                    serde_v8::from_v8::<Option<serde_bytes::ByteBuf>>(scope, value)
+                        .map(|value| value.map(serde_bytes::ByteBuf::into_vec))
+                        .map_err(|e| e.to_string())
+                },
+            ))),
             Err(error) => AtomicResponse::new(Box::pin(fut::ready(Err(error)))),
         }
     }
@@ -154,23 +149,24 @@ impl Handler<Quit> for ControllerActor {
 impl Handler<ControllerChanged> for ControllerActor {
     type Result = AtomicResponse<Self, Result<polymer_controllers::ControllerTopology, String>>;
     fn handle(&mut self, message: ControllerChanged, _: &mut Context<Self>) -> Self::Result {
-        let checkpoint = match crate::emulator::adapter::checkpoint_configuration(
-            self.runtime.js_runtime_mut(),
-            self.configuration_id,
-        ) {
+        let checkpoint = match EmulatorWorker::new(self.runtime.js_runtime_mut())
+            .checkpoint_configuration(self.configuration_id)
+        {
             Ok(checkpoint) => checkpoint,
             Err(error) => return AtomicResponse::new(Box::pin(fut::ready(Err(error.to_string())))),
         };
         let call = self.prepare_change(&message.0);
         match call {
-            Ok(call) => AtomicResponse::new(Box::pin(call.map(move |result, actor: &mut ControllerActor, _| {
-                let result = result.and_then(|value| {
-                    deno_core::scope!(scope, actor.runtime.js_runtime_mut());
-                    let value = v8::Local::new(scope, value);
-                    serde_v8::from_v8(scope, value).map_err(|e| e.to_string())
-                });
-                actor.finish_change(result, checkpoint)
-            }))),
+            Ok(call) => AtomicResponse::new(Box::pin(call.map(
+                move |result, actor: &mut ControllerActor, _| {
+                    let result = result.and_then(|value| {
+                        deno_core::scope!(scope, actor.runtime.js_runtime_mut());
+                        let value = v8::Local::new(scope, value);
+                        serde_v8::from_v8(scope, value).map_err(|e| e.to_string())
+                    });
+                    actor.finish_change(result, checkpoint)
+                },
+            ))),
             Err(error) => {
                 let result = self.finish_change(Err(error), checkpoint);
                 AtomicResponse::new(Box::pin(fut::ready(result)))
@@ -193,13 +189,9 @@ impl ControllerActor {
             .materialize(&self.console, assignments)
             .map_err(|e| e.to_string())?;
         let runtime = self.runtime.js_runtime_mut();
-        crate::emulator::adapter::rematerialize_configuration(
-            runtime,
-            self.configuration_id,
-            configuration,
-            &change.requested,
-        )
-        .map_err(|e| e.to_string())?;
+        EmulatorWorker::new(runtime)
+            .rematerialize_configuration(self.configuration_id, configuration, &change.requested)
+            .map_err(|e| e.to_string())?;
         let values = [
             ExtensionFunction::argument(runtime, &change.requested).map_err(|e| e.to_string())?,
             ExtensionFunction::argument(runtime, &change.previous).map_err(|e| e.to_string())?,
@@ -224,20 +216,16 @@ impl ControllerActor {
             Ok(topology)
         });
         if let Err(error) = &result {
-            crate::emulator::adapter::restore_configuration(
-                self.runtime.js_runtime_mut(),
-                self.configuration_id,
-                checkpoint,
-            );
+            let mut worker = EmulatorWorker::new(self.runtime.js_runtime_mut());
+            worker.restore_configuration(self.configuration_id, checkpoint);
             if !self.control.is_cancelled() {
-                let restored = crate::emulator::adapter::refresh_configuration_mounts(
-                    self.runtime.js_runtime_mut(),
-                )
-                .map_err(|e| e.to_string())
-                .and_then(|()| {
-                    crate::filesystem::flush_staged(self.runtime.js_runtime_mut())
-                        .map_err(|e| e.to_string())
-                });
+                let restored = worker
+                    .refresh_configuration_mounts()
+                    .map_err(|e| e.to_string())
+                    .and_then(|()| {
+                        crate::filesystem::flush_staged(self.runtime.js_runtime_mut())
+                            .map_err(|e| e.to_string())
+                    });
                 if let Err(error) = restored {
                     tracing::error!(
                         "polymer: restoring controller configuration files failed: {error}"

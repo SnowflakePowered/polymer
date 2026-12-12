@@ -9,6 +9,16 @@ pub(crate) enum UserEvent {
         address: std::net::SocketAddr,
     },
     LoginWindowRequested(crate::login::LoginRequest),
+    /// Script opened a window for the shell document in `slot`.
+    ShellWindowRequested {
+        slot: u8,
+        title: String,
+        width: u32,
+        height: u32,
+        titlebar: bool,
+        buttons: bool,
+    },
+    #[cfg_attr(not(windows), allow(dead_code))]
     Login(crate::login::LoginCommand),
     Grant(crate::login::GrantRequest),
     Prompt(polymer_composition::overlay::PromptAction),

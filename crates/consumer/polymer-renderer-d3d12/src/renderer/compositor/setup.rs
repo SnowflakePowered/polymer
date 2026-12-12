@@ -196,8 +196,12 @@ impl D3d12Compositor {
             let backbuffers =
                 create_backbuffers(consumer.device(), &swapchain, &rtv_heap, rtv_stride)?;
             let root_signature = create_root_signature(consumer.device())?;
-            let content_pipeline = create_pipeline(consumer.device(), &root_signature, false)?;
-            let blend_pipeline = create_pipeline(consumer.device(), &root_signature, true)?;
+            let content_pipeline =
+                create_pipeline(consumer.device(), &root_signature, false, b"ps_main\0")?;
+            let blend_pipeline =
+                create_pipeline(consumer.device(), &root_signature, true, b"ps_main\0")?;
+            let lens_pipeline =
+                create_pipeline(consumer.device(), &root_signature, true, b"ps_lens\0")?;
             let mut allocators = Vec::with_capacity(FRAME_COUNT);
             for _ in 0..FRAME_COUNT {
                 allocators.push(
@@ -217,7 +221,7 @@ impl D3d12Compositor {
             let fence = consumer.device().CreateFence(0, D3D12_FENCE_FLAG_NONE)?;
 
             Ok(Self {
-                receiver: D3d12Receiver::from_consumer(consumer),
+                consumer,
                 mode,
                 swapchain,
                 swapchain_flags,
@@ -234,6 +238,8 @@ impl D3d12Compositor {
                 root_signature,
                 content_pipeline,
                 blend_pipeline,
+                lens_pipeline,
+                lens_source: None,
                 allocators,
                 command_list,
                 fence,
@@ -273,61 +279,11 @@ pub(super) unsafe fn create_backbuffers(
     for index in 0..FRAME_COUNT {
         let resource = unsafe { swapchain.GetBuffer::<ID3D12Resource>(index as u32)? };
         unsafe {
-            device.CreateRenderTargetView(&resource, None, rtv_handle(heap, stride, index as u32))
+            device.CreateRenderTargetView(&resource, None, cpu_handle(heap, stride, index as u32))
         };
         result.push(resource);
     }
     Ok(result)
-}
-
-pub(super) fn create_root_signature(
-    device: &ID3D12Device,
-) -> windows::core::Result<ID3D12RootSignature> {
-    unsafe {
-        let range = D3D12_DESCRIPTOR_RANGE {
-            RangeType: D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
-            NumDescriptors: 1,
-            BaseShaderRegister: 0,
-            RegisterSpace: 0,
-            OffsetInDescriptorsFromTableStart: 0,
-        };
-        let table = D3D12_ROOT_DESCRIPTOR_TABLE {
-            NumDescriptorRanges: 1,
-            pDescriptorRanges: &range,
-        };
-        let parameter = D3D12_ROOT_PARAMETER {
-            ParameterType: D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
-            Anonymous: D3D12_ROOT_PARAMETER_0 {
-                DescriptorTable: table,
-            },
-            ShaderVisibility: D3D12_SHADER_VISIBILITY_PIXEL,
-        };
-        let sampler = D3D12_STATIC_SAMPLER_DESC {
-            Filter: D3D12_FILTER_MIN_MAG_MIP_LINEAR,
-            AddressU: D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
-            AddressV: D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
-            AddressW: D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
-            MaxLOD: f32::MAX,
-            ShaderVisibility: D3D12_SHADER_VISIBILITY_PIXEL,
-            ..Default::default()
-        };
-        let desc = D3D12_ROOT_SIGNATURE_DESC {
-            NumParameters: 1,
-            pParameters: &parameter,
-            NumStaticSamplers: 1,
-            pStaticSamplers: &sampler,
-            Flags: D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT,
-        };
-        let mut blob = None;
-        D3D12SerializeRootSignature(&desc, D3D_ROOT_SIGNATURE_VERSION_1, &mut blob, None)?;
-        let blob = blob.ok_or_else(|| {
-            windows::core::Error::from_hresult(windows::Win32::Foundation::E_POINTER)
-        })?;
-        device.CreateRootSignature(
-            0,
-            std::slice::from_raw_parts(blob.GetBufferPointer().cast(), blob.GetBufferSize()),
-        )
-    }
 }
 
 pub(super) fn compositor_shader() -> &'static [u8] {
@@ -369,6 +325,56 @@ float4 ps_main(VOut i) : SV_TARGET {
     }
     return result;
 }
+float lens_shape(float2 p, float2 size, float radius) {
+    float2 half_size = size * 0.5;
+    float2 q = abs(p - half_size) - (half_size - radius);
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+}
+float4 lens_frost(float2 p, float radius, float2 dims) {
+    if (radius <= 0.5) {
+        return tex.SampleLevel(samp, p / dims, 0);
+    }
+    float spin = frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715)))) * 6.2831853;
+    float4 total = 0;
+    float weights = 0;
+    [loop] for (int tap = 0; tap < 48; tap++) {
+        float reach = sqrt((tap + 0.5) / 48.0);
+        float angle = tap * 2.39996323 + spin;
+        float weight = exp(-4.0 * reach * reach);
+        total += weight * tex.SampleLevel(samp, (p + radius * reach * float2(cos(angle), sin(angle))) / dims, 0);
+        weights += weight;
+    }
+    return total / weights;
+}
+float4 ps_lens(VOut i) : SV_TARGET {
+    float2 dims;
+    tex.GetDimensions(dims.x, dims.y);
+    float2 size = i.clip.xy;
+    float radius = min(i.clip.z, min(size.x, size.y) * 0.5);
+    float edge = lens_shape(i.local, size, radius);
+    float coverage = saturate(0.5 - edge) * i.color.a;
+    if (coverage <= 0.0) {
+        discard;
+    }
+    float2 d = float2(0.5, 0.0);
+    float2 gradient = float2(
+        lens_shape(i.local + d.xy, size, radius) - lens_shape(i.local - d.xy, size, radius),
+        lens_shape(i.local + d.yx, size, radius) - lens_shape(i.local - d.yx, size, radius));
+    float2 normal = gradient / max(length(gradient), 1e-6);
+    float band = max(i.clip.w, 1.0);
+    float depth = saturate(-edge / band);
+    float shift = i.uv.y * band * (1.0 - depth) * (1.0 - depth);
+    float blur = i.uv.x * lerp(0.3, 1.0, depth);
+    float split = i.color.r * 0.35;
+    float4 color = lens_frost(i.pos.xy - normal * shift, blur, dims);
+    if (split > 0.0 && shift > 0.25) {
+        color.r = lens_frost(i.pos.xy - normal * shift * (1.0 + split), blur, dims).r;
+        color.b = lens_frost(i.pos.xy - normal * shift * (1.0 - split), blur, dims).b;
+    }
+    float luma = dot(color.rgb, float3(0.2126, 0.7152, 0.0722));
+    float3 vivid = saturate(lerp(luma.xxx, color.rgb, i.color.g * 4.0) * i.color.b * 2.0);
+    return float4(vivid * coverage, coverage);
+}
 "#
 }
 
@@ -376,11 +382,12 @@ pub(super) fn create_pipeline(
     device: &ID3D12Device,
     root: &ID3D12RootSignature,
     alpha_blend: bool,
+    pixel: &[u8],
 ) -> windows::core::Result<ID3D12PipelineState> {
     let shader = compositor_shader();
     unsafe {
         let vs = compile(shader, b"vs_main\0", b"vs_5_0\0")?;
-        let ps = compile(shader, b"ps_main\0", b"ps_5_0\0")?;
+        let ps = compile(shader, pixel, b"ps_5_0\0")?;
         let input = [
             D3D12_INPUT_ELEMENT_DESC {
                 SemanticName: PCSTR(c"POSITION".as_ptr().cast()),
@@ -468,28 +475,4 @@ pub(super) fn create_pipeline(
         ManuallyDrop::drop(&mut desc.pRootSignature);
         result
     }
-}
-
-pub(super) unsafe fn compile(
-    source: &[u8],
-    entry: &[u8],
-    target: &[u8],
-) -> windows::core::Result<ID3DBlob> {
-    let mut blob = None;
-    unsafe {
-        D3DCompile(
-            source.as_ptr().cast(),
-            source.len(),
-            None,
-            None,
-            None,
-            PCSTR(entry.as_ptr()),
-            PCSTR(target.as_ptr()),
-            0,
-            0,
-            &mut blob,
-            None,
-        )?;
-    }
-    blob.ok_or_else(|| windows::core::Error::from_hresult(windows::Win32::Foundation::E_POINTER))
 }

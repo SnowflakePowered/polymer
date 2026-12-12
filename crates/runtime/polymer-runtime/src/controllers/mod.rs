@@ -6,7 +6,6 @@ mod transaction;
 pub use transaction::ControllerTopologyTransaction;
 
 use dashmap::DashMap;
-use parking_lot::RwLock;
 use polymer_config::input::{
     InputConfiguration, InputOperation, InputTransaction, ProjectionMode, SourceAssignment,
     SourceSelector,
@@ -16,7 +15,7 @@ use polymer_input::{DeviceDescriptor, DeviceId, DeviceRole, GamepadButton, Input
 use polymer_library::{InputGameKey, InputStore};
 use profile::{GameProfile, MappingProfile};
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashSet},
     path::Path,
     sync::Arc,
 };
@@ -92,6 +91,16 @@ pub struct ControllerSessionCommit {
     pub assignments: Vec<SourceAssignment>,
 }
 
+#[derive(serde::Serialize)]
+struct DeviceSnapshot {
+    index: Option<u8>,
+    #[serde(flatten)]
+    device: ControllerDevice,
+    connected: bool,
+    pairing: bool,
+    battery: serde_json::Value,
+}
+
 #[derive(Clone, Debug, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MappingUpdate {
@@ -105,40 +114,29 @@ pub struct MappingUpdate {
 
 #[derive(Clone, Default)]
 pub struct ControllerProfiles {
-    sources: Arc<RwLock<HashMap<String, HashMap<String, MappingProfile>>>>,
+    sources: Arc<DashMap<(String, String), MappingProfile>>,
     games: Arc<DashMap<InputGameKey, GameProfile>>,
 }
 
 impl ControllerProfiles {
     fn clear(&self) {
-        self.sources.write().clear();
+        self.sources.clear();
         self.games.clear();
     }
 
     fn get(&self, identity: &str, layout: &str) -> Option<MappingProfile> {
         self.sources
-            .read()
-            .get(identity)
-            .and_then(|profiles| profiles.get(layout))
-            .cloned()
+            .get(&(identity.to_owned(), layout.to_owned()))
+            .map(|profile| profile.clone())
     }
 
     fn put(&self, identity: String, layout: String, profile: MappingProfile) {
-        self.sources
-            .write()
-            .entry(identity)
-            .or_default()
-            .insert(layout, profile);
+        self.sources.insert((identity, layout), profile);
     }
 
     fn remove(&self, identity: &str, layout: &str) {
-        let mut mappings = self.sources.write();
-        if let Some(profiles) = mappings.get_mut(identity) {
-            profiles.remove(layout);
-            if profiles.is_empty() {
-                mappings.remove(identity);
-            }
-        }
+        self.sources
+            .remove(&(identity.to_owned(), layout.to_owned()));
     }
 }
 
@@ -348,23 +346,15 @@ impl ControllerManager {
             .unwrap_or_default()
             .into_iter()
             .map(|(index, descriptor, state, connected)| {
-                let device = ControllerDevice::from_descriptor(&descriptor);
-                serde_json::json!({
-                    "index": index.map(|value| value.get()),
-                    "id": device.id,
-                    "name": device.name,
-                    "profile": device.profile,
-                    "vendorId": device.vendor_id,
-                    "productId": device.product_id,
-                    "serial": device.serial,
-                    "role": device.role,
-                    "capabilities": device.capabilities,
-                    "connected": connected,
-                    "pairing": false,
-                    "battery": {
+                serde_json::json!(DeviceSnapshot {
+                    index: index.map(|value| value.get()),
+                    device: ControllerDevice::from_descriptor(&descriptor),
+                    connected,
+                    pairing: false,
+                    battery: serde_json::json!({
                         "level": state.battery.level,
                         "charging": state.battery.charging,
-                    },
+                    }),
                 })
             })
             .collect::<Vec<_>>();

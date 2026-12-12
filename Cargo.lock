@@ -10214,19 +10214,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "polymer-automation"
-version = "0.1.0"
-dependencies = [
- "actix",
- "regex",
- "serde",
- "serde_json",
- "thiserror 2.0.20",
- "tokio",
- "xa11y-core",
-]
-
-[[package]]
 name = "polymer-banner"
 version = "0.1.0"
 dependencies = [
@@ -10236,6 +10223,9 @@ dependencies = [
  "cgfx-renderer",
  "cgfx-wgpu",
  "dashmap",
+ "glam",
+ "gltf",
+ "image 0.25.10",
  "peniko",
  "u8arc",
  "wgpu",
@@ -10250,7 +10240,6 @@ dependencies = [
  "actix",
  "aes 0.8.4",
  "async-trait",
- "atomic-write-file",
  "btleplug",
  "bytes",
  "crc32fast",
@@ -10262,7 +10251,6 @@ dependencies = [
  "polymer-iobluetooth",
  "rand 0.10.2",
  "serde",
- "serde_json",
  "tokio",
  "tracing",
  "turso",
@@ -10356,6 +10344,7 @@ dependencies = [
  "polymer-banner",
  "polymer-composition",
  "polymer-consumer-d3d12",
+ "polymer-glass",
  "polymer-mipmap",
  "polymer-platform-windows",
  "polymer-protocol",
@@ -10586,6 +10575,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "polymer-glass"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "dashmap",
+ "peniko",
+ "wgpu",
+]
+
+[[package]]
 name = "polymer-gui"
 version = "0.1.0"
 dependencies = [
@@ -10601,6 +10600,7 @@ dependencies = [
  "blurhash",
  "clap",
  "consolespec",
+ "cssparser 0.38.0",
  "cursor-icon",
  "dashmap",
  "deno_core",
@@ -10621,7 +10621,6 @@ dependencies = [
  "parking_lot",
  "peniko",
  "percent-encoding",
- "polymer-automation",
  "polymer-banner",
  "polymer-bluetooth",
  "polymer-composition",
@@ -10631,6 +10630,7 @@ dependencies = [
  "polymer-controllers",
  "polymer-deno",
  "polymer-distribution",
+ "polymer-glass",
  "polymer-hook-input-dinput",
  "polymer-input",
  "polymer-input-bluetooth",
@@ -10714,6 +10714,7 @@ dependencies = [
 name = "polymer-hook-bluetoothapi-win32"
 version = "0.1.0"
 dependencies = [
+ "dashmap",
  "parking_lot",
  "polymer-controllers",
  "polymer-hook",
@@ -10760,6 +10761,7 @@ dependencies = [
  "tracing",
  "windows 0.62.2",
  "windows-sys 0.61.2",
+ "zerocopy",
 ]
 
 [[package]]
@@ -10770,6 +10772,7 @@ dependencies = [
  "parking_lot",
  "polymer-hook",
  "polymer-platform-windows",
+ "polymer-presentation",
  "tracing",
  "windows 0.62.2",
  "windows-sys 0.61.2",
@@ -10856,17 +10859,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "polymer-hook-prompt"
-version = "0.1.0"
-dependencies = [
- "dashmap",
- "polymer-hook",
- "polymer-ipc",
- "serde_json",
- "tracing",
-]
-
-[[package]]
 name = "polymer-hook-script"
 version = "0.1.0"
 dependencies = [
@@ -10875,7 +10867,6 @@ dependencies = [
  "libc",
  "mach2",
  "polymer-hook",
- "polymer-hook-prompt",
  "polymer-ipc",
  "polymer-platform-windows",
  "rquickjs",
@@ -10941,7 +10932,6 @@ dependencies = [
  "polymer-hook",
  "polymer-hook-input-win32",
  "polymer-platform-windows",
- "polymer-protocol",
  "tracing",
  "windows-sys 0.61.2",
 ]
@@ -10954,6 +10944,7 @@ dependencies = [
  "polymer-hook",
  "polymer-hook-input",
  "polymer-platform-windows",
+ "polymer-protocol",
  "tracing",
  "windows-sys 0.61.2",
 ]
@@ -10962,7 +10953,6 @@ dependencies = [
 name = "polymer-injector"
 version = "0.1.0"
 dependencies = [
- "polymer-protocol",
  "clap",
  "tracing",
  "tracing-subscriber",
@@ -10975,6 +10965,7 @@ version = "0.1.0"
 dependencies = [
  "dashmap",
  "parking_lot",
+ "polymer-protocol",
  "tracing",
 ]
 
@@ -10982,6 +10973,7 @@ dependencies = [
 name = "polymer-input-bluetooth"
 version = "0.1.0"
 dependencies = [
+ "dashmap",
  "parking_lot",
  "polymer-bluetooth",
  "polymer-input",
@@ -11065,6 +11057,7 @@ dependencies = [
  "mime",
  "nucleo-matcher",
  "object_store",
+ "polymer-config",
  "polymer-consolestorage",
  "rayon",
  "regex",
@@ -11119,6 +11112,7 @@ version = "0.1.0"
 dependencies = [
  "polymer-protocol",
  "polymer-vfs",
+ "tempfile",
 ]
 
 [[package]]
@@ -11135,7 +11129,6 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
  "plist",
- "polymer-automation",
  "polymer-hook",
  "polymer-ipc",
  "polymer-platform",
@@ -11143,8 +11136,6 @@ dependencies = [
  "polymer-vfs",
  "serde_json",
  "tempfile",
- "xa11y-core",
- "xa11y-macos",
  "zerocopy",
 ]
 
@@ -11156,7 +11147,6 @@ dependencies = [
  "exe",
  "ib-hook",
  "parking_lot",
- "polymer-automation",
  "polymer-hook",
  "polymer-ipc",
  "polymer-platform",
@@ -11164,13 +11154,10 @@ dependencies = [
  "polymer-vfs",
  "serde_json",
  "tempfile",
- "tokio",
  "tracing",
  "windows 0.62.2",
  "windows-core 0.62.2",
  "windows-sys 0.61.2",
- "xa11y-core",
- "xa11y-windows",
 ]
 
 [[package]]
@@ -11190,7 +11177,6 @@ dependencies = [
  "md-5 0.11.0",
  "parking_lot",
  "percent-encoding",
- "polymer-automation",
  "polymer-config",
  "polymer-consolestorage",
  "polymer-controllers",
@@ -11243,6 +11229,7 @@ name = "polymer-presentation"
 version = "0.1.0"
 dependencies = [
  "parking_lot",
+ "polymer-hook",
  "polymer-ipc",
  "polymer-platform-windows",
  "polymer-protocol",
@@ -11255,12 +11242,10 @@ dependencies = [
 name = "polymer-producer-d3d11"
 version = "0.1.0"
 dependencies = [
- "polymer-hook",
  "polymer-hook-dxgi",
  "polymer-platform-windows",
  "polymer-presentation",
  "polymer-protocol",
- "tracing",
  "windows 0.62.2",
 ]
 
@@ -11268,12 +11253,10 @@ dependencies = [
 name = "polymer-producer-d3d12"
 version = "0.1.0"
 dependencies = [
- "polymer-hook",
  "polymer-hook-dxgi",
  "polymer-platform-windows",
  "polymer-presentation",
  "polymer-protocol",
- "tracing",
  "windows 0.62.2",
 ]
 
@@ -11309,7 +11292,6 @@ name = "polymer-producer-vulkan"
 version = "0.1.0"
 dependencies = [
  "ash",
- "uuid",
  "parking_lot",
  "polymer-presentation",
  "polymer-protocol",
@@ -11322,6 +11304,7 @@ version = "0.1.0"
 dependencies = [
  "regex",
  "serde",
+ "uuid",
 ]
 
 [[package]]
@@ -11533,6 +11516,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "turso",
 ]
 
 [[package]]
@@ -13952,9 +13936,6 @@ name = "strum"
 version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9628de9b8791db39ceda2b119bbe13134770b56c138ec1d3af810d045c04f9bd"
-dependencies = [
- "strum_macros 0.28.0",
-]
 
 [[package]]
 name = "strum_macros"
@@ -17657,44 +17638,6 @@ dependencies = [
  "rusticata-macros",
  "thiserror 1.0.69",
  "time",
-]
-
-[[package]]
-name = "xa11y-core"
-version = "0.16.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bc2449b86894a3cab13b5d385df147be0a2ebad69d91f31027de155829c3b3ae"
-dependencies = [
- "png",
- "serde",
- "serde_json",
- "strum 0.28.0",
- "thiserror 2.0.20",
-]
-
-[[package]]
-name = "xa11y-macos"
-version = "0.16.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "06ad7cb69c409037b163b497a1ac93edd3830ae7303545b48e9a4963cfa75edb"
-dependencies = [
- "cc",
- "core-foundation 0.10.1",
- "rayon",
- "serde_json",
- "xa11y-core",
-]
-
-[[package]]
-name = "xa11y-windows"
-version = "0.16.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1028740fc76287de938a4e33206ea2cca93e4c78f77db7fffa25f541ac1f134a"
-dependencies = [
- "serde_json",
- "windows 0.62.2",
- "windows-core 0.62.2",
- "xa11y-core",
 ]
 
 [[package]]

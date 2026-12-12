@@ -23,7 +23,7 @@ impl MemoryCard<'static> {
         }
 
         let mut image = vec![0xff; geometry.data_size()];
-        image[..HEADER_SIZE].copy_from_slice(&geometry.header()?);
+        image[..HEADER_SIZE].copy_from_slice(geometry.header().as_bytes());
         let mut fat = vec![CHAIN_END; geometry.alloc_end as usize];
         let mut allocator = Allocator {
             next: 0,
@@ -96,7 +96,7 @@ impl MemoryCard<'static> {
     ) -> Result<Vec<u8>, ParseError> {
         let geometry = Geometry::new(capacity_blocks)?;
         let mut block = vec![0; ERASE_BLOCK_SIZE];
-        block[..HEADER_SIZE].copy_from_slice(&geometry.header()?);
+        block[..HEADER_SIZE].copy_from_slice(geometry.header().as_bytes());
         Ok(block)
     }
 
@@ -173,26 +173,26 @@ impl MemoryCard<'static> {
         cluster: usize,
     ) -> Result<[u8; DIRENT_SIZE], ParseError> {
         let mut bytes = [0; DIRENT_SIZE];
-        let supplied_mode = raw
-            .get(..2)
-            .map(|mode| u16::from_le_bytes([mode[0], mode[1]]))
+        let dirent = Dirent::mut_from_bytes(&mut bytes).expect("a dirent fills its bytes");
+        let supplied_mode = U16::read_from_prefix(raw)
+            .map(|(mode, _)| mode.get())
             .unwrap_or(0);
         if raw.len() >= DIRENT_SIZE && supplied_mode & USED_MODE != 0 {
-            bytes.copy_from_slice(&raw[..DIRENT_SIZE]);
+            dirent.as_mut_bytes().copy_from_slice(&raw[..DIRENT_SIZE]);
             let mode = (supplied_mode & !(FILE_MODE | DIRECTORY_MODE))
                 | (default_mode & (FILE_MODE | DIRECTORY_MODE));
-            bytes[..2].copy_from_slice(&mode.to_le_bytes());
+            dirent.mode = U16::new(mode);
         } else {
-            bytes[..2].copy_from_slice(&default_mode.to_le_bytes());
-            if name.len() > 32 {
+            dirent.mode = U16::new(default_mode);
+            if name.len() > dirent.name.len() {
                 return Err(ParseError::NameTooLong(name.len()));
             }
-            bytes[0x40..0x40 + name.len()].copy_from_slice(name);
+            dirent.name[..name.len()].copy_from_slice(name);
         }
-        let length = u32::try_from(length).map_err(|_| ParseError::ValueTooLarge(length))?;
-        let cluster = u32::try_from(cluster).map_err(|_| ParseError::ValueTooLarge(cluster))?;
-        bytes[4..8].copy_from_slice(&length.to_le_bytes());
-        bytes[16..20].copy_from_slice(&cluster.to_le_bytes());
+        dirent.length =
+            U32::new(u32::try_from(length).map_err(|_| ParseError::ValueTooLarge(length))?);
+        dirent.cluster =
+            U32::new(u32::try_from(cluster).map_err(|_| ParseError::ValueTooLarge(cluster))?);
         Ok(bytes)
     }
 
@@ -203,22 +203,23 @@ impl MemoryCard<'static> {
         cluster: usize,
     ) -> Result<[u8; DIRENT_SIZE], ParseError> {
         let mut bytes = [0; DIRENT_SIZE];
-        bytes[..2].copy_from_slice(&DEFAULT_DIRECTORY_MODE.to_le_bytes());
-        if metadata.len() >= DIRENT_SIZE {
-            bytes[8..16].copy_from_slice(&metadata[8..16]);
-            bytes[24..32].copy_from_slice(&metadata[24..32]);
+        let dot = Dirent::mut_from_bytes(&mut bytes).expect("a dirent fills its bytes");
+        dot.mode = U16::new(DEFAULT_DIRECTORY_MODE);
+        if let Ok((source, _)) = Dirent::ref_from_prefix(metadata) {
+            dot.created = source.created;
+            dot.modified = source.modified;
         }
-        let length = u32::try_from(length).map_err(|_| ParseError::ValueTooLarge(length))?;
-        let cluster = u32::try_from(cluster).map_err(|_| ParseError::ValueTooLarge(cluster))?;
-        bytes[4..8].copy_from_slice(&length.to_le_bytes());
-        bytes[16..20].copy_from_slice(&cluster.to_le_bytes());
-        bytes[0x40..0x40 + name.len()].copy_from_slice(name);
+        dot.length =
+            U32::new(u32::try_from(length).map_err(|_| ParseError::ValueTooLarge(length))?);
+        dot.cluster =
+            U32::new(u32::try_from(cluster).map_err(|_| ParseError::ValueTooLarge(cluster))?);
+        dot.name[..name.len()].copy_from_slice(name);
         Ok(bytes)
     }
 
     fn add_spare(data: &[u8]) -> Vec<u8> {
         let mut raw = Vec::with_capacity(data.len() / PAGE_SIZE * RAW_PAGE_SIZE);
-        for page in data.chunks_exact(PAGE_SIZE) {
+        for page in data.as_chunks::<PAGE_SIZE>().0 {
             raw.extend_from_slice(page);
             raw.extend_from_slice(&Self::spare(page));
         }
@@ -231,10 +232,12 @@ impl MemoryCard<'static> {
         }
         let mut spare = [0; SPARE_SIZE];
         for (chunk, code) in page
-            .chunks_exact(ECC_CHUNK_SIZE)
-            .zip(spare.chunks_exact_mut(3))
+            .as_chunks::<ECC_CHUNK_SIZE>()
+            .0
+            .iter()
+            .zip(spare.as_chunks_mut::<3>().0)
         {
-            code.copy_from_slice(&Self::ecc(chunk));
+            *code = Self::ecc(chunk);
         }
         spare
     }

@@ -249,17 +249,8 @@ impl BluetoothActor {
         if let Some(slots) = policy.automatic_flush_slots {
             hid.set_automatic_flush_slots(slots);
         }
-        let attach_result = if policy.host_opens_hid_on_reconnect {
-            hid.attach_inbound_host_hid_with_frames(handle, frames, connection_events)
-                .await
-        } else if policy.wait_for_encryption_before_inbound_hid {
-            hid.attach_inbound_encrypted_with_frames(handle, frames, connection_events)
-                .await
-        } else {
-            hid.attach_inbound_with_frames(handle, frames, connection_events)
-                .await
-        };
-        attach_result?;
+        hid.attach_inbound(handle, frames, connection_events, policy.inbound_hid)
+            .await?;
         let mut transport: Box<dyn Transport> = Box::new(hid);
         let vendor_product = controller
             .vendor_product(&identity)

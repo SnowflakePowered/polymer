@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use crate::structure::{StructureEntry, ensure_structure, require_structure};
 use async_trait::async_trait;
 use uuid::Uuid;
 
@@ -7,7 +8,7 @@ use super::save_repo::PspSaveRepo;
 use crate::nand::{NandCompletion, VirtualNand};
 use crate::{
     Error, MountableStorage, Permissions, PermissionsTable, SaveRepo, Storage, VersionedStorage,
-    VolumeStorage, ensure_structure, requires_structure,
+    VolumeStorage, structure,
 };
 
 const LAYOUT: PermissionsTable = PermissionsTable::new(&[
@@ -27,25 +28,14 @@ impl VirtualNand for PspMemoryStick {
         label: Option<String>,
     ) -> Result<Self, Error> {
         let storage: Arc<dyn VolumeStorage> = Arc::new(storage);
-        ensure_structure!(
-            &*storage as &dyn Storage,
-            "PSP/",
-            "PSP/GAME/",
-            "PSP/SAVEDATA/"
-        )?;
+        ensure_structure(&*storage as &dyn Storage, Self::STRUCTURE)?;
         storage.brand(id, Self::PLATFORM, label.as_deref()).await?;
         Ok(Self { storage })
     }
 
     async fn open<St: VolumeStorage + 'static>(storage: St) -> Result<Self, Error> {
         let storage: Arc<dyn VolumeStorage> = Arc::new(storage);
-        let metadata = storage.volumeinfo().await?.ok_or(Error::UnclaimedNand)?;
-        if metadata.platform != Self::PLATFORM {
-            return Err(Error::Unsupported(format!(
-                "`{storage:?}` is a {} volume",
-                metadata.platform
-            )));
-        }
+        storage.require_platform(Self::PLATFORM).await?;
         Ok(Self { storage })
     }
 
@@ -59,15 +49,7 @@ impl VirtualNand for PspMemoryStick {
         _keys: Arc<dyn crate::keys::KeyReader>,
     ) -> Result<Arc<dyn MountableStorage>, Error> {
         <dyn SaveRepo>::require::<PspSaveRepo>(saves.as_ref(), "PSP")?;
-        let mut layers: Vec<crate::storage::ComposedLayer> = Vec::new();
-        if let Some(saves) = saves {
-            layers.push(crate::storage::ComposedLayer::saves("saves", saves));
-        }
-        layers.push(crate::storage::ComposedLayer::volatile(
-            "scratch",
-            Arc::new(crate::ScratchStorage::new(self.root())),
-        ));
-        Ok(Arc::new(crate::ComposedStorage::with_layers(layers)?))
+        self.compose_standard(None, saves, &[])
     }
 
     fn platform(&self) -> &str {
@@ -76,7 +58,9 @@ impl VirtualNand for PspMemoryStick {
 
     fn is_complete(&self, completion: NandCompletion) -> bool {
         match completion {
-            NandCompletion::Minimal => Self::has_structure(&*self.storage),
+            NandCompletion::Minimal => {
+                require_structure(&*self.storage as &dyn Storage, Self::STRUCTURE).is_ok()
+            }
             NandCompletion::Full | NandCompletion::Verified => false,
         }
     }
@@ -89,9 +73,7 @@ impl VirtualNand for PspMemoryStick {
 impl PspMemoryStick {
     pub const PLATFORM: &str = "SONY_PSP";
 
-    pub(crate) fn has_structure(storage: &dyn Storage) -> bool {
-        requires_structure!(storage, "PSP/", "PSP/GAME/", "PSP/SAVEDATA/").is_ok()
-    }
+    const STRUCTURE: &[StructureEntry<'static>] = structure!["PSP/", "PSP/GAME/", "PSP/SAVEDATA/"];
 
     pub async fn new_save_repo(
         storage: VersionedStorage,

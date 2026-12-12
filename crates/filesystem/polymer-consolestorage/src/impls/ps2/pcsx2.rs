@@ -1,14 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::sync::Arc;
 
 use encoding_rs::SHIFT_JIS;
 
 use crate::impls::memorycard::WriteBack;
-use crate::{
-    BoxFuture, Error, InstallResult, MemoryStorage, Metadata, MountableStorage, ReadDir, Storage,
-    StorageFile,
-};
+use crate::storage::MountableOverlay;
+use crate::{Error, MemoryStorage, MountableStorage, Storage};
 
 use super::psu::Save;
 use super::{DecodedSaves, Playstation2MemoryCard, raw};
@@ -176,45 +173,11 @@ impl fmt::Debug for Pcsx2MemoryStorage {
     }
 }
 
-impl Storage for Pcsx2MemoryStorage {
-    fn exists(&self, path: &str) -> bool {
-        self.storage.exists(path)
+impl MountableOverlay for Pcsx2MemoryStorage {
+    fn inner(&self) -> &dyn MountableStorage {
+        &self.storage
     }
 
-    fn metadata(&self, path: &str) -> Result<Metadata, Error> {
-        self.storage.metadata(path)
-    }
-
-    fn read_dir(&self, path: &str, recursive: bool) -> Result<ReadDir<'_>, Error> {
-        self.storage.read_dir(path, recursive)
-    }
-
-    fn create_dir_all(&self, path: &str) -> Result<(), Error> {
-        self.storage.create_dir_all(path)
-    }
-
-    fn create(&self, path: &str) -> Result<Arc<dyn StorageFile>, Error> {
-        self.storage.create(path)
-    }
-
-    fn open(&self, path: &str, write: bool) -> Result<Arc<dyn StorageFile>, Error> {
-        self.storage.open(path, write)
-    }
-
-    fn remove(&self, path: &str) -> Result<(), Error> {
-        self.storage.remove(path)
-    }
-
-    fn install_file<'a>(
-        &'a self,
-        source: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
-        dest: &str,
-    ) -> BoxFuture<'a, Result<InstallResult, Error>> {
-        self.storage.install_file(source, dest)
-    }
-}
-
-impl MountableStorage for Pcsx2MemoryStorage {
     fn rename(&self, from: &str, to: &str) -> Result<(), Error> {
         if to
             .rsplit('/')
@@ -224,13 +187,5 @@ impl MountableStorage for Pcsx2MemoryStorage {
             return self.storage.remove_tree(from);
         }
         self.storage.rename(from, to)
-    }
-
-    fn truncate(&self, path: &str, len: u64) -> Result<(), Error> {
-        self.storage.truncate(path, len)
-    }
-
-    fn sync(&self, path: &str) -> Result<(), Error> {
-        self.storage.sync(path)
     }
 }

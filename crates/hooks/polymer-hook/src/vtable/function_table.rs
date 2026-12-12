@@ -139,93 +139,6 @@ macro_rules! function_table_hook {
         #[resolve = $resolve:path]
         $visibility:vis struct $table_hook:ident {
             const MINIMUM_SLOTS: $minimum_slots_type:ty = $minimum_slots:expr;
-            #[context]
-            $context_visibility:vis struct $common_context:ident {
-                $($field_visibility:vis $field:ident: $field_type:ty = $field_value:expr),* $(,)?
-            }
-            $(
-                #[slot = $slot:expr]
-                $(#[prefix($($prefix:tt)*)])?
-                $(#[infix($($infix:path),* $(,)? )])?
-                $(#[postfix($($postfix:tt)*)])?
-                unsafe extern $abi:literal fn $dispatch:ident(
-                    $($argument:ident: $argument_type:ty),* $(,)?
-                ) $(-> $result:ty)?
-                $( { #[context] struct {
-                    $($local:ident: $local_type:ty = $local_value:expr),* $(,)?
-                } } )? $(;)?
-            )+
-        }
-    ) => {
-        $context_visibility struct $common_context {
-            $($field_visibility $field: $field_type,)*
-        }
-        $crate::function_table_hook!(@common
-            #[resolve = $resolve]
-            $visibility struct $table_hook {
-                const MINIMUM_SLOTS: $minimum_slots_type = $minimum_slots;
-                common context: $common_context = $common_context {
-                    $($field: $field_value,)*
-                };
-                $(
-                    #[slot = $slot]
-                    $(#[prefix($($prefix)*)])?
-                    $(#[infix($($infix),*)])?
-                    $(#[postfix($($postfix)*)])?
-                    unsafe extern $abi fn $dispatch(
-                        $($argument: $argument_type),*
-                    ) $(-> $result)?
-                    [$(#[context] struct {
-                        $($local: $local_type = $local_value),*
-                    })?]
-                )+
-            }
-        );
-    };
-    (@common
-        #[resolve = $resolve:path]
-        $visibility:vis struct $table_hook:ident {
-            const MINIMUM_SLOTS: $minimum_slots_type:ty = $minimum_slots:expr;
-            common context: $common_context:ty = $common_value:expr;
-            $(
-                #[slot = $slot:expr]
-                $(#[prefix($($prefix:tt)*)])?
-                $(#[infix($($infix:path),* $(,)? )])?
-                $(#[postfix($($postfix:tt)*)])?
-                unsafe extern $abi:literal fn $dispatch:ident(
-                    $($argument:ident: $argument_type:ty),* $(,)?
-                ) $(-> $result:ty)?
-                [$(#[context] struct {
-                    $($local:ident: $local_type:ty = $local_value:expr),* $(,)?
-                })?]
-            )+
-        }
-    ) => {
-        $crate::function_table_hook! {
-            #[resolve = $resolve]
-            $visibility struct $table_hook {
-                const MINIMUM_SLOTS: $minimum_slots_type = $minimum_slots;
-                $(
-                    #[slot = $slot]
-                    $(#[prefix($($prefix)*)])?
-                    $(#[infix($($infix),*)])?
-                    $(#[postfix($($postfix)*)])?
-                    unsafe extern $abi fn $dispatch(
-                        $($argument: $argument_type),*
-                    ) $(-> $result)? {
-                        #[context] struct {
-                            common: $common_context = $common_value,
-                            $($($local: $local_type = $local_value,)*)?
-                        }
-                    }
-                )+
-            }
-        }
-    };
-    (
-        #[resolve = $resolve:path]
-        $visibility:vis struct $table_hook:ident {
-            const MINIMUM_SLOTS: $minimum_slots_type:ty = $minimum_slots:expr;
 
             $(
                 #[slot = $slot:expr]
@@ -252,6 +165,21 @@ macro_rules! function_table_hook {
         impl $table_hook {
             $visibility const MINIMUM_SLOTS: $minimum_slots_type = $minimum_slots;
 
+            fn validate_table(
+                table: *mut ::core::ffi::c_void,
+                table_bytes: u32,
+            ) -> Result<*mut *mut ::core::ffi::c_void, &'static str> {
+                if table.is_null() {
+                    return Err("function table is null");
+                }
+                let slots = table_bytes as usize
+                    / ::core::mem::size_of::<*mut ::core::ffi::c_void>();
+                if slots < Self::MINIMUM_SLOTS as usize {
+                    return Err("function table is too small");
+                }
+                Ok(table.cast::<*mut ::core::ffi::c_void>())
+            }
+
             /// Captures the base functions selected by this hook.
             ///
             /// # Safety
@@ -261,15 +189,7 @@ macro_rules! function_table_hook {
                 table: *mut ::core::ffi::c_void,
                 table_bytes: u32,
             ) -> Result<Self, &'static str> {
-                if table.is_null() {
-                    return Err("function table is null");
-                }
-                let slots = table_bytes as usize
-                    / ::core::mem::size_of::<*mut ::core::ffi::c_void>();
-                if slots < Self::MINIMUM_SLOTS as usize {
-                    return Err("function table is too small");
-                }
-                let table = table.cast::<*mut ::core::ffi::c_void>();
+                let table = Self::validate_table(table, table_bytes)?;
                 $(
                     let address = unsafe { table.add($slot).read() };
                     if address.is_null() {
@@ -302,15 +222,7 @@ macro_rules! function_table_hook {
                 table: *mut ::core::ffi::c_void,
                 table_bytes: u32,
             ) -> Result<(), &'static str> {
-                if table.is_null() {
-                    return Err("function table is null");
-                }
-                let slots = table_bytes as usize
-                    / ::core::mem::size_of::<*mut ::core::ffi::c_void>();
-                if slots < Self::MINIMUM_SLOTS as usize {
-                    return Err("function table is too small");
-                }
-                let table = table.cast::<*mut ::core::ffi::c_void>();
+                let table = Self::validate_table(table, table_bytes)?;
                 $(unsafe {
                     table.add($slot).write(
                         ($dispatch as *const ()).cast_mut().cast::<::core::ffi::c_void>()
@@ -329,15 +241,7 @@ macro_rules! function_table_hook {
                 table: *mut ::core::ffi::c_void,
                 table_bytes: u32,
             ) -> Result<(), &'static str> {
-                if table.is_null() {
-                    return Err("function table is null");
-                }
-                let slots = table_bytes as usize
-                    / ::core::mem::size_of::<*mut ::core::ffi::c_void>();
-                if slots < Self::MINIMUM_SLOTS as usize {
-                    return Err("function table is too small");
-                }
-                let table = table.cast::<*mut ::core::ffi::c_void>();
+                let table = Self::validate_table(table, table_bytes)?;
                 $(unsafe {
                     table.add($slot).write(
                         (self.$dispatch as *const ()).cast_mut().cast::<::core::ffi::c_void>()

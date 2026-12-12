@@ -1,6 +1,5 @@
 use super::*;
 use crate::layer::PhysicalDeviceState;
-use std::ffi::CStr;
 
 pub(super) struct Compatibility;
 impl Compatibility {
@@ -25,16 +24,12 @@ impl Compatibility {
             _ => return None,
         })
     }
-    unsafe fn device_proc<T: Copy>(device: vk::Device, name: &CStr) -> Option<T> {
-        crate::layer::device_gdpa(device)
-            .and_then(|g| unsafe { crate::terminal::device_proc(g, device, name) })
-    }
     unsafe extern "system" fn groups(
         instance: vk::Instance,
         count: *mut u32,
         output: *mut vk::PhysicalDeviceGroupProperties<'_>,
     ) -> vk::Result {
-        let Some(gipa) = crate::layer::instance_gipa(instance) else {
+        let Some(gipa) = crate::layer::hook_state().instance_gipa(instance) else {
             return vk::Result::ERROR_INITIALIZATION_FAILED;
         };
         let Some(next): Option<vk::PFN_vkEnumeratePhysicalDeviceGroups> = (unsafe {
@@ -79,12 +74,10 @@ impl Compatibility {
             });
             return unsafe { WsiResult::enumerate(&[rectangle], count, output) };
         }
-        let Some(next): Option<vk::PFN_vkGetPhysicalDevicePresentRectanglesKHR> =
-            (unsafe { Surface::proc(physical, c"vkGetPhysicalDevicePresentRectanglesKHR") })
-        else {
-            return vk::Result::ERROR_EXTENSION_NOT_PRESENT;
-        };
-        unsafe { next(physical, surface, count, output) }
+        crate::hook_chain::forward_vk_proc!(
+            physical_device physical, vkGetPhysicalDevicePresentRectanglesKHR,
+            else ERROR_EXTENSION_NOT_PRESENT; (physical, surface, count, output)
+        )
     }
     unsafe extern "system" fn group_capabilities(
         device: vk::Device,
@@ -98,12 +91,10 @@ impl Compatibility {
             }
             return vk::Result::SUCCESS;
         }
-        let Some(next): Option<vk::PFN_vkGetDeviceGroupPresentCapabilitiesKHR> =
-            (unsafe { Self::device_proc(device, c"vkGetDeviceGroupPresentCapabilitiesKHR") })
-        else {
-            return vk::Result::ERROR_EXTENSION_NOT_PRESENT;
-        };
-        unsafe { next(device, output) }
+        crate::hook_chain::forward_vk_proc!(
+            device device, vkGetDeviceGroupPresentCapabilitiesKHR,
+            else ERROR_EXTENSION_NOT_PRESENT; (device, output)
+        )
     }
     unsafe extern "system" fn group_modes(
         device: vk::Device,
@@ -119,12 +110,10 @@ impl Compatibility {
             }
             return vk::Result::SUCCESS;
         }
-        let Some(next): Option<vk::PFN_vkGetDeviceGroupSurfacePresentModesKHR> =
-            (unsafe { Self::device_proc(device, c"vkGetDeviceGroupSurfacePresentModesKHR") })
-        else {
-            return vk::Result::ERROR_EXTENSION_NOT_PRESENT;
-        };
-        unsafe { next(device, surface, output) }
+        crate::hook_chain::forward_vk_proc!(
+            device device, vkGetDeviceGroupSurfacePresentModesKHR,
+            else ERROR_EXTENSION_NOT_PRESENT; (device, surface, output)
+        )
     }
     unsafe extern "system" fn create_image(
         device: vk::Device,
@@ -132,9 +121,8 @@ impl Compatibility {
         allocator: *const vk::AllocationCallbacks<'_>,
         output: *mut vk::Image,
     ) -> vk::Result {
-        let mut current = unsafe { (*info).p_next.cast::<vk::BaseInStructure<'_>>() };
-        while let Some(base) = unsafe { current.as_ref() } {
-            if base.s_type == vk::StructureType::IMAGE_SWAPCHAIN_CREATE_INFO_KHR
+        for current in unsafe { crate::layer::PNextChain::new((*info).p_next) } {
+            if unsafe { (*current).s_type } == vk::StructureType::IMAGE_SWAPCHAIN_CREATE_INFO_KHR
                 && SWAPCHAINS.contains_key(&unsafe {
                     (*current.cast::<vk::ImageSwapchainCreateInfoKHR<'_>>()).swapchain
                 })
@@ -143,14 +131,11 @@ impl Compatibility {
                 // contract. Never pass a virtual swapchain handle to a driver.
                 return vk::Result::ERROR_FEATURE_NOT_PRESENT;
             }
-            current = base.p_next;
         }
-        let Some(next): Option<vk::PFN_vkCreateImage> =
-            (unsafe { Self::device_proc(device, c"vkCreateImage") })
-        else {
-            return vk::Result::ERROR_DEVICE_LOST;
-        };
-        unsafe { next(device, info, allocator, output) }
+        crate::hook_chain::forward_vk_proc!(
+            device device, vkCreateImage,
+            else ERROR_DEVICE_LOST; (device, info, allocator, output)
+        )
     }
     unsafe extern "system" fn debug_name(
         device: vk::Device,
@@ -162,12 +147,10 @@ impl Compatibility {
         } {
             return vk::Result::SUCCESS;
         }
-        let Some(next): Option<vk::PFN_vkSetDebugUtilsObjectNameEXT> =
-            (unsafe { Self::device_proc(device, c"vkSetDebugUtilsObjectNameEXT") })
-        else {
-            return vk::Result::ERROR_EXTENSION_NOT_PRESENT;
-        };
-        unsafe { next(device, info) }
+        crate::hook_chain::forward_vk_proc!(
+            device device, vkSetDebugUtilsObjectNameEXT,
+            else ERROR_EXTENSION_NOT_PRESENT; (device, info)
+        )
     }
     unsafe extern "system" fn debug_tag(
         device: vk::Device,
@@ -179,12 +162,10 @@ impl Compatibility {
         } {
             return vk::Result::SUCCESS;
         }
-        let Some(next): Option<vk::PFN_vkSetDebugUtilsObjectTagEXT> =
-            (unsafe { Self::device_proc(device, c"vkSetDebugUtilsObjectTagEXT") })
-        else {
-            return vk::Result::ERROR_EXTENSION_NOT_PRESENT;
-        };
-        unsafe { next(device, info) }
+        crate::hook_chain::forward_vk_proc!(
+            device device, vkSetDebugUtilsObjectTagEXT,
+            else ERROR_EXTENSION_NOT_PRESENT; (device, info)
+        )
     }
     unsafe extern "system" fn marker_name(
         device: vk::Device,
@@ -196,12 +177,10 @@ impl Compatibility {
         } {
             return vk::Result::SUCCESS;
         }
-        let Some(next): Option<vk::PFN_vkDebugMarkerSetObjectNameEXT> =
-            (unsafe { Self::device_proc(device, c"vkDebugMarkerSetObjectNameEXT") })
-        else {
-            return vk::Result::ERROR_EXTENSION_NOT_PRESENT;
-        };
-        unsafe { next(device, info) }
+        crate::hook_chain::forward_vk_proc!(
+            device device, vkDebugMarkerSetObjectNameEXT,
+            else ERROR_EXTENSION_NOT_PRESENT; (device, info)
+        )
     }
     unsafe extern "system" fn marker_tag(
         device: vk::Device,
@@ -213,11 +192,9 @@ impl Compatibility {
         } {
             return vk::Result::SUCCESS;
         }
-        let Some(next): Option<vk::PFN_vkDebugMarkerSetObjectTagEXT> =
-            (unsafe { Self::device_proc(device, c"vkDebugMarkerSetObjectTagEXT") })
-        else {
-            return vk::Result::ERROR_EXTENSION_NOT_PRESENT;
-        };
-        unsafe { next(device, info) }
+        crate::hook_chain::forward_vk_proc!(
+            device device, vkDebugMarkerSetObjectTagEXT,
+            else ERROR_EXTENSION_NOT_PRESENT; (device, info)
+        )
     }
 }

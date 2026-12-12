@@ -1,6 +1,5 @@
 use super::super::{
-    PluginCancellationToken, PluginInvocationError, PluginRuntimeHandle,
-    worker::{invoke_export, run_worker},
+    PluginCancellationToken, PluginInvocationError, PluginRuntimeHandle, worker::invoke_export,
 };
 use polymer_library::jobs::JobHandle;
 use polymer_library::{StorageInspection, StorageManager};
@@ -117,27 +116,14 @@ impl PluginRuntimeHandle {
         worker.keys.root = manager.root().join("keys");
         worker.keys.platform = Some(platform.to_owned());
         worker.keys.allow_write = export == "onFetchUpdate";
-        let entrypoint = provider.entrypoint().to_string();
-        let invocation_entrypoint = entrypoint.clone();
-        let lifecycle = self.lifecycle(provider.id());
-        self.run_with_control(cancellation.control, move |control| {
-            run_worker(
-                entrypoint,
-                worker,
-                lifecycle.clone(),
-                control,
-                move |mut runtime| async move {
-                    invoke_export(
-                        runtime.js_runtime_mut(),
-                        &invocation_entrypoint,
-                        &[export.into()],
-                        arguments,
-                        job,
-                    )
-                    .await
-                },
-            )
-        })
+        self.run_plugin_worker(
+            provider.as_ref(),
+            worker,
+            cancellation,
+            async move |runtime, entrypoint| {
+                invoke_export(runtime, entrypoint, &[export.into()], arguments, job).await
+            },
+        )
         .await
     }
 }

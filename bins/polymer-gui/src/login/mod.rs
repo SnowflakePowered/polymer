@@ -32,6 +32,7 @@ impl std::fmt::Debug for LoginRequest {
     }
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) enum LoginCommand {
     Fetch {
         window: WindowId,

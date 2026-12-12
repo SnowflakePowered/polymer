@@ -1,7 +1,7 @@
 //! Bounded live check of a persisted DS3's inbound HID setup and input activation.
 use polymer_bluetooth::{
     DeviceAddr, Transport, TransportKind,
-    devices::{ConnectOptions, ControllerRegistry, ProfileId},
+    devices::{ConnectOptions, ControllerRegistry, InboundHidMode, ProfileId},
     store::{ControllerLinkKeyStore, ControllerStore, SqliteControllerStore},
     transport::bredr::{
         BrEdrHid,
@@ -58,7 +58,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     transport.set_automatic_flush_slots(0);
     let result = async {
         transport
-            .attach_inbound_with_frames(handle, frames, events)
+            .attach_inbound(handle, frames, events, InboundHidMode::AcceptPlain)
             .await?;
         let profile = ControllerRegistry::standard()
             .get(&ProfileId::new("sony.dualshock3"))

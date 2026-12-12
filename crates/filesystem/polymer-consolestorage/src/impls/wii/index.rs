@@ -1,5 +1,4 @@
 use std::collections::HashSet;
-use std::io::Read;
 
 use zerocopy::byteorder::big_endian::{U32, U64};
 use zerocopy::{FromBytes, Immutable, KnownLayout, Unaligned};
@@ -35,7 +34,7 @@ impl SharedContentMap {
             ));
         }
         let mut entries = Vec::with_capacity(bytes.len() / 28);
-        for entry in bytes.chunks_exact(28) {
+        for entry in bytes.as_chunks::<28>().0 {
             let id = std::str::from_utf8(&entry[..8])
                 .ok()
                 .filter(|id| id.bytes().all(|byte| byte.is_ascii_hexdigit()))
@@ -68,15 +67,7 @@ impl SharedContentMap {
     }
 
     fn read(storage: &dyn Storage, path: &str) -> Result<Vec<u8>, Error> {
-        let mut bytes = Vec::new();
-        storage
-            .open_read(path)?
-            .read_to_end(&mut bytes)
-            .map_err(|source| Error::Io {
-                path: path.to_owned(),
-                source,
-            })?;
-        Ok(bytes)
+        storage.read_bytes(path)
     }
 }
 
@@ -95,16 +86,11 @@ const _: () = assert!(size_of::<UidEntry>() == 12);
 
 impl UidMap {
     pub(crate) fn load(storage: &dyn Storage) -> Result<Self, Error> {
-        let mut bytes = Vec::new();
-        if storage.exists("sys/uid.sys") {
-            storage
-                .open_read("sys/uid.sys")?
-                .read_to_end(&mut bytes)
-                .map_err(|source| Error::Io {
-                    path: "sys/uid.sys".to_owned(),
-                    source,
-                })?;
-        }
+        let bytes = if storage.exists("sys/uid.sys") {
+            storage.read_bytes("sys/uid.sys")?
+        } else {
+            Vec::new()
+        };
         if !bytes.len().is_multiple_of(12) {
             return Err(Error::malformed(
                 "sys/uid.sys",
@@ -117,19 +103,23 @@ impl UidMap {
     pub(crate) fn is_valid(&self) -> bool {
         let titles = self
             .bytes
-            .chunks_exact(12)
+            .as_chunks::<12>()
+            .0
+            .iter()
             .filter_map(|entry| UidEntry::ref_from_bytes(entry).ok())
             .map(|entry| entry.title_id.get())
             .collect::<HashSet<_>>();
         let ids = self
             .bytes
-            .chunks_exact(12)
+            .as_chunks::<12>()
+            .0
+            .iter()
             .filter_map(|entry| UidEntry::ref_from_bytes(entry).ok())
             .map(|entry| entry.uid.get())
             .collect::<HashSet<_>>();
         titles.len() == self.bytes.len() / 12
             && ids.len() == self.bytes.len() / 12
-            && self.bytes.chunks_exact(12).any(|entry| {
+            && self.bytes.as_chunks::<12>().0.iter().any(|entry| {
                 UidEntry::ref_from_bytes(entry).is_ok_and(|entry| {
                     entry.title_id.get() == 0x0000_0001_0000_0002 && entry.uid.get() == 0x1000
                 })

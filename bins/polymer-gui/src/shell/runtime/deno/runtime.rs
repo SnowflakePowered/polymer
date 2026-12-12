@@ -7,19 +7,17 @@ use serde_json::Value;
 use super::assets::{op_shell_read_asset, op_shell_resolve_asset};
 use super::capture::op_surface_capture;
 use super::dom::{
-    LayoutCache, LayoutSnapshot, ScriptNodeId, op_dom_append_child, op_dom_attributes,
-    op_dom_children, op_dom_clear_image_mip_chains, op_dom_clone, op_dom_closest,
-    op_dom_computed_style, op_dom_create_comment, op_dom_create_element, op_dom_create_fragment,
-    op_dom_create_text, op_dom_element_by_id, op_dom_focus, op_dom_focused, op_dom_get_attribute,
-    op_dom_image_size, op_dom_insert_before, op_dom_is_connected, op_dom_matches, op_dom_node_info,
-    op_dom_query, op_dom_rect, op_dom_relative, op_dom_remove_attribute, op_dom_remove_child,
-    op_dom_replace_children, op_dom_scroll_metrics, op_dom_set_attribute, op_dom_set_inner_html,
-    op_dom_set_text, op_dom_take_layout, op_dom_template_content, op_dom_text, op_dom_text_content,
+    LayoutCache, LayoutSnapshot, ScriptNodeId, op_dom_adopt, op_dom_append_child,
+    op_dom_attributes, op_dom_children, op_dom_clear_image_mip_chains, op_dom_clone,
+    op_dom_closest, op_dom_computed_style, op_dom_create_comment, op_dom_create_element,
+    op_dom_create_fragment, op_dom_create_text, op_dom_element_by_id, op_dom_focus, op_dom_focused,
+    op_dom_get_attribute, op_dom_image_size, op_dom_insert_before, op_dom_is_connected,
+    op_dom_matches, op_dom_node_info, op_dom_query, op_dom_rect, op_dom_relative,
+    op_dom_remove_attribute, op_dom_remove_child, op_dom_replace_children, op_dom_scroll_metrics,
+    op_dom_set_attribute, op_dom_set_inner_html, op_dom_set_text, op_dom_take_layout,
+    op_dom_template_content, op_dom_text, op_dom_text_content,
 };
-use super::filesystem::{
-    op_fs_child, op_fs_entries, op_fs_modified, op_fs_pick, op_fs_read, op_fs_remove,
-    op_fs_storage, op_fs_write,
-};
+use super::filesystem::{op_fs_pick, op_fs_storage};
 use super::input::{EventResult, op_event_result};
 use super::media::{
     op_media_configure, op_media_load, op_media_pause, op_media_play, op_media_seek, op_media_state,
@@ -31,12 +29,21 @@ use super::shaders::{
     op_shader_preset_drop, op_shader_preset_load,
 };
 use super::state::{BridgeState, op_post_message, op_shell_reload};
-use crate::shell::document::SharedShellDocument;
+use super::windows::{
+    WindowOpener, op_window_close, op_window_command, op_window_focus, op_window_open,
+};
+use crate::shell::document::ShellDocuments;
 use polymer_deno::polymer::PolymerNotificationSender;
 
-const BOOTSTRAP: &str = include_str!("runtime.js");
+const BOOTSTRAP: &str = concat!(
+    include_str!("runtime.js"),
+    include_str!("observers.js"),
+    include_str!("dom.js"),
+    include_str!("media.js"),
+    include_str!("shaders.js"),
+    include_str!("window.js"),
+);
 const EVENT_DISPATCH: &str = include_str!("event_dispatch.js");
-const FILESYSTEM: &str = include_str!("filesystem.js");
 
 deno_core::extension!(
     polymer_shell_runtime,
@@ -69,13 +76,18 @@ deno_core::extension!(
         op_dom_append_child,
         op_dom_insert_before,
         op_dom_remove_child,
-        op_dom_set_text,
         op_dom_replace_children,
+        op_dom_set_text,
         op_dom_set_attribute,
         op_dom_remove_attribute,
         op_dom_focus,
         op_dom_scroll,
         op_dom_take_layout,
+        op_dom_adopt,
+        op_window_open,
+        op_window_close,
+        op_window_focus,
+        op_window_command,
         op_media_load,
         op_media_play,
         op_media_pause,
@@ -96,18 +108,13 @@ deno_core::extension!(
         op_shell_read_asset,
         op_event_result,
         op_fs_pick,
-        op_fs_child,
-        op_fs_entries,
-        op_fs_read,
-        op_fs_modified,
-        op_fs_write,
         op_fs_storage,
-        op_fs_remove,
     ],
     esm_entry_point = "ext:polymer_shell_runtime/bootstrap.js",
     esm = ["ext:polymer_shell_runtime/bootstrap.js" = {
         source = r#"
                 import { core } from "ext:core/mod.js";
+                import { installFileSystem } from "ext:polymer_file_system_access/file_system_access.js";
                 const webEvents = core.loadExtScript("ext:deno_web/02_event.js");
                 core.setReportExceptionCallback((error) => {
                   const event = new webEvents.ErrorEvent("error", {
@@ -117,9 +124,6 @@ deno_core::extension!(
                   });
                   if (globalThis.dispatchEvent(event)) console.error("Uncaught", error);
                 });
-                for (const name of ["NotFoundError", "NotAllowedError", "TypeMismatchError", "InvalidModificationError"]) {
-                  core.registerErrorBuilder(`DOMException${name}`, (message) => new DOMException(message, name));
-                }
                 core.setUnhandledPromiseRejectionHandler((_promise, reason) => {
                   console.error("Uncaught (in promise)", reason);
                   return true;
@@ -129,6 +133,7 @@ deno_core::extension!(
                     runMicrotasks: core.runMicrotasks,
                     ops: core.ops,
                     webEvents,
+                    installFileSystem,
                   }),
                   configurable: true,
                 });
@@ -142,15 +147,16 @@ deno_core::extension!(
 pub struct Runtime {
     worker: polymer_deno::Runtime,
     inspector_address: std::net::SocketAddr,
-    layout_cache: LayoutCache,
-    layout_view_state: Option<(u32, u32, u32)>,
+    #[allow(clippy::type_complexity)]
+    layouts: std::collections::HashMap<u8, (LayoutCache, Option<(u32, u32, u32)>)>,
 }
 
 impl Runtime {
     #[allow(clippy::too_many_arguments)]
     pub(in crate::shell::runtime) async fn start(
         debug: bool,
-        document: SharedShellDocument,
+        documents: ShellDocuments,
+        opener: WindowOpener,
         html: String,
         source_name: String,
         commands: polymer_runtime::FrontendCommands,
@@ -165,12 +171,13 @@ impl Runtime {
         // requires the embedder to choose one before fetch creates a client.
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let inspector_address = Self::start_inspector_server()?;
+        let document = documents.primary();
         let install = {
             let shell = document.0.borrow();
             let (base, width, height, scale_factor) = shell.runtime_context();
             format!(
                 "__polymerDom.install({}, {width}, {height}, {scale_factor});",
-                base.root_node().id.to_script()
+                base.root_node().id.to_script(&shell)
             )
         };
         let shaders =
@@ -194,7 +201,11 @@ impl Runtime {
         let mut worker = polymer_deno::Runtime::new(polymer_deno::RuntimeOptions {
             main_module: document_url.clone(),
             module_loader: browser_loader.clone(),
-            extensions: vec![polymer_extension, polymer_shell_runtime::init()],
+            extensions: vec![
+                polymer_extension,
+                polymer_deno::file_system_access::FileSystemAccess::Full.extension(),
+                polymer_shell_runtime::init(),
+            ],
             user_agent: format!("Polymer/{}", env!("CARGO_PKG_VERSION")),
             local_storage,
             inspect: true,
@@ -205,6 +216,12 @@ impl Runtime {
             .op_state()
             .borrow_mut()
             .put(document);
+        worker
+            .js_runtime_mut()
+            .op_state()
+            .borrow_mut()
+            .put(documents);
+        worker.js_runtime_mut().op_state().borrow_mut().put(opener);
         worker.js_runtime_mut().execute_script(
             "polymer:shell/meta.js",
             format!("Polymer.meta.debug = {debug}; Object.freeze(Polymer.meta);"),
@@ -212,9 +229,6 @@ impl Runtime {
         worker
             .js_runtime_mut()
             .execute_script("polymer:shell/event-dispatch.js", EVENT_DISPATCH)?;
-        worker
-            .js_runtime_mut()
-            .execute_script("polymer:shell/filesystem.js", FILESYSTEM)?;
         worker
             .js_runtime_mut()
             .execute_script("polymer:shell/runtime.js", BOOTSTRAP)?;
@@ -241,8 +255,7 @@ impl Runtime {
             Self {
                 worker,
                 inspector_address,
-                layout_cache: LayoutCache::new(),
-                layout_view_state: None,
+                layouts: std::collections::HashMap::new(),
             },
             notifications,
         ))
@@ -251,29 +264,27 @@ impl Runtime {
     pub fn stage_layout(
         &mut self,
         document: &BaseDocument,
+        slot: u8,
         width: u32,
         height: u32,
         device_pixel_ratio: f32,
     ) {
-        let layout = LayoutSnapshot::capture(
-            document,
-            width,
-            height,
-            device_pixel_ratio,
-            &mut self.layout_cache,
-        );
+        let (cache, view) = self.layouts.entry(slot).or_default();
+        let layout =
+            LayoutSnapshot::capture(document, slot, width, height, device_pixel_ratio, cache);
         let view_state = layout.view_state();
-        if !layout.has_changes() && self.layout_view_state == Some(view_state) {
+        if !layout.has_changes() && *view == Some(view_state) {
             return;
         }
-        self.layout_view_state = Some(view_state);
+        *view = Some(view_state);
         let worker = &mut self.worker;
         worker
             .js_runtime_mut()
             .op_state()
             .borrow_mut()
             .borrow_mut::<BridgeState>()
-            .layout = Some(layout);
+            .layout
+            .insert(slot, layout);
     }
 
     pub fn publish_layout(&mut self) -> Result<(), Box<dyn std::error::Error>> {
@@ -284,7 +295,7 @@ impl Runtime {
             .borrow()
             .borrow::<BridgeState>()
             .layout
-            .is_none()
+            .is_empty()
         {
             return Ok(());
         }
@@ -296,6 +307,7 @@ impl Runtime {
 
     pub fn resize(
         &mut self,
+        slot: u8,
         width: u32,
         height: u32,
         device_pixel_ratio: f32,
@@ -303,7 +315,16 @@ impl Runtime {
         let worker = &mut self.worker;
         worker.js_runtime_mut().execute_script(
             "polymer:shell/resize.js",
-            format!("__polymerDom.resize({width}, {height}, {device_pixel_ratio});"),
+            format!("__polymerDom.resize({slot}, {width}, {height}, {device_pixel_ratio});"),
+        )?;
+        Ok(())
+    }
+
+    pub fn window_closed(&mut self, slot: u8) -> Result<(), Box<dyn std::error::Error>> {
+        self.layouts.remove(&slot);
+        self.worker.js_runtime_mut().execute_script(
+            "polymer:shell/window-closed.js",
+            format!("__polymerDom.closed({slot});"),
         )?;
         Ok(())
     }

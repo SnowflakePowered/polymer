@@ -1,6 +1,6 @@
 use crate::api::Api;
+use crate::relay::Relay;
 use dashmap::DashMap;
-use polymer_hook_prompt::Relay;
 use polymer_ipc::ChannelFrame;
 use rquickjs::{
     CatchResultExt, Context, Ctx, Exception, FromJs, Function, Persistent, Runtime, TypedArray,
@@ -81,7 +81,10 @@ impl Engine {
     pub(crate) fn enter<R>(&'static self, f: impl for<'js> FnOnce(&Ctx<'js>) -> R) -> R {
         let key = std::ptr::from_ref(self) as usize;
         let entered = ENTERED.with_borrow(|stack| {
-            stack.iter().find(|(owner, _)| *owner == key).map(|(_, raw)| *raw)
+            stack
+                .iter()
+                .find(|(owner, _)| *owner == key)
+                .map(|(_, raw)| *raw)
         });
         if let Some(raw) = entered {
             let ctx = unsafe { Ctx::from_raw(raw) };
@@ -152,7 +155,10 @@ impl Engine {
         let id = RELAY.send(request);
         self.prompts.insert(
             id,
-            (thread::current().id(), Held::new(self, ctx, resolve.into_value())),
+            (
+                thread::current().id(),
+                Held::new(self, ctx, resolve.into_value()),
+            ),
         );
         Ok(promise.into_value())
     }
@@ -237,10 +243,11 @@ impl Engine {
                 let request = TypedArray::<u8>::new(ctx.clone(), request)?;
                 Function::from_value(handler)?.call::<_, Value>((request,))
             });
-            self.report(ctx, result).map(|value| match value.is_promise() {
-                true => Err(Held::new(self, ctx, value)),
-                false => Ok(Self::bytes(ctx, value)),
-            })
+            self.report(ctx, result)
+                .map(|value| match value.is_promise() {
+                    true => Err(Held::new(self, ctx, value)),
+                    false => Ok(Self::bytes(ctx, value)),
+                })
         });
         match answered {
             Some(Ok(bytes)) => bytes,
@@ -259,7 +266,9 @@ impl Engine {
     #[cfg(target_os = "macos")]
     pub(crate) fn run(&'static self, task: Held) {
         self.enter(|ctx| {
-            let result = task.get(ctx).and_then(|task| Function::from_value(task)?.call::<_, ()>(()));
+            let result = task
+                .get(ctx)
+                .and_then(|task| Function::from_value(task)?.call::<_, ()>(()));
             self.report(ctx, result);
         });
     }
@@ -269,7 +278,9 @@ impl Engine {
             .name("polymer-hook-script".to_owned())
             .spawn(move || {
                 let promise = self.enter(|ctx| {
-                    let result = task.get(ctx).and_then(|task| Function::from_value(task)?.call::<_, Value>(()));
+                    let result = task
+                        .get(ctx)
+                        .and_then(|task| Function::from_value(task)?.call::<_, Value>(()));
                     self.report(ctx, result)
                         .filter(Value::is_promise)
                         .map(|promise| Held::new(self, ctx, promise))

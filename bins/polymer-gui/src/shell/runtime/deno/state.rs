@@ -7,7 +7,7 @@ use super::{dom::LayoutSnapshot, input::EventResult};
 pub(super) struct BridgeState {
     pub messages: Vec<Value>,
     pub event: EventResult,
-    pub layout: Option<LayoutSnapshot>,
+    pub layout: std::collections::BTreeMap<u8, LayoutSnapshot>,
     pub reload: bool,
 }
 

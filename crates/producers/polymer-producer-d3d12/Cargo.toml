@@ -6,9 +6,10 @@ license.workspace = true
 
 [dependencies]
 polymer-presentation = { workspace = true, features = ["producer"] }
-polymer-hook.workspace = true
 polymer-hook-dxgi = { path = "../../hooks/polymer-hook-dxgi" }
 polymer-platform-windows.workspace = true
 polymer-protocol.workspace = true
-tracing.workspace = true
 windows.workspace = true
+
+[lints]
+workspace = true

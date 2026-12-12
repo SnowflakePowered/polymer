@@ -80,7 +80,7 @@ impl Read for CiaContent {
         self.file.seek(SeekFrom::Start(self.start + first))?;
         self.file.read_exact(&mut blocks)?;
         let mut cipher = cbc::Decryptor::<Aes128>::new(&key.into(), &iv.into());
-        for block in blocks.chunks_exact_mut(16) {
+        for block in blocks.as_chunks_mut::<16>().0 {
             cipher.decrypt_block_mut(block.into());
         }
         let offset = (self.position - first) as usize;

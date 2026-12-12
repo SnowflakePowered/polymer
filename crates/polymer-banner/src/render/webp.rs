@@ -42,7 +42,9 @@ impl WebpTarget {
         for (index, frame) in image.frames.iter().enumerate() {
             let premultiplied = frame
                 .rgba
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .flat_map(|pixel| {
                     let alpha = u16::from(pixel[3]);
                     let scale = |channel: u8| ((u16::from(channel) * alpha + 127) / 255) as u8;

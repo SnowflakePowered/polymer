@@ -199,29 +199,20 @@ impl Handler<WakeDiscovered> for BluetoothActor {
                     address: Some(record.address),
                     message,
                 });
-                Self::arm_ble_wake(
-                    record,
-                    self.config.controllers.clone(),
-                    self.internal.clone(),
-                    self.wake_gate.clone(),
-                    &mut self.wake_tasks,
-                );
+                self.arm_ble_wake(record);
             }
         }
     }
 }
 
 impl BluetoothActor {
-    pub(super) fn arm_ble_wake(
-        record: ControllerRecord,
-        controllers: ControllerRegistry,
-        commands: Internal,
-        gate: Arc<tokio::sync::Mutex<()>>,
-        tasks: &mut HashMap<DeviceAddr, JoinHandle<()>>,
-    ) {
-        if tasks.contains_key(&record.address) {
+    pub(super) fn arm_ble_wake(&mut self, record: ControllerRecord) {
+        if self.wake_tasks.contains_key(&record.address) {
             return;
         }
+        let controllers = self.config.controllers.clone();
+        let commands = self.internal.clone();
+        let gate = self.wake_gate.clone();
         let address = record.address;
         let adapter = record.adapter_index.unwrap_or(0);
         let task = tokio::spawn(async move {
@@ -254,7 +245,7 @@ impl BluetoothActor {
                 backoff = (backoff * 2).min(Duration::from_secs(30));
             }
         });
-        tasks.insert(address, task);
+        self.wake_tasks.insert(address, task);
     }
 }
 

@@ -3,7 +3,6 @@ import type { ManagedControllerDevice } from "@polymer-fe/frontend";
 import { css } from "../../../styled-system/css";
 import { ActionRow, ControllerIllustration, Icon, Screen, ScreenHeader } from "../../ui";
 import { useShell } from "../../app/shell-context";
-import { ControllerReorder } from "../game/ControllerReorder";
 
 const PLAYER_LIGHTS = ["1000", "1100", "1110", "1111", "1001", "1010", "1011", "0110"];
 
@@ -27,7 +26,6 @@ function BatteryMeter(props: { device: ManagedControllerDevice }) {
 
 export function ControllersPage() {
   const shell = useShell();
-  const [reordering, setReordering] = createSignal(false);
   const [revision, setRevision] = createSignal(0);
   const players = () => {
     revision();
@@ -56,10 +54,9 @@ export function ControllersPage() {
         </div>}</For>
       </section>
       <nav class={menu} aria-label="Controller actions">
-        <ActionRow data-input-default onClick={() => setReordering(true)}>Change Grip/Order</ActionRow>
+        <ActionRow data-input-default onClick={() => shell.navigate("/controllers/order")}>Change Grip/Order</ActionRow>
         <ActionRow onClick={() => shell.navigate("/controllers/mapping")}>Button Mapping</ActionRow>
       </nav>
     </div>
-    <Show when={reordering()}><ControllerReorder onClose={() => setReordering(false)} /></Show>
   </Screen></div>;
 }

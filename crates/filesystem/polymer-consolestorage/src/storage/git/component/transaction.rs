@@ -62,20 +62,13 @@ impl ComponentHistory<'_> {
             .write()
             .map_err(|error| Error::git("write component transaction", error))?
             .detach();
-        let signature = PlatformRepository::signature();
-        let mut time = gix::date::parse::TimeBuf::default();
-        let signature = signature.to_ref(&mut time);
-        let journal = self
-            .repo
-            .new_commit_as(
-                signature,
-                signature,
-                "Polymer pending component transition",
-                tree,
-                [old_tip, new_tip],
-            )
-            .map_err(|error| Error::git("write component transaction commit", error))?
-            .id;
+        let journal = GitOps::new(self.repo, GitOps::STORAGE).commit(
+            None,
+            "Polymer pending component transition",
+            tree,
+            [old_tip, new_tip],
+            "write component transaction commit",
+        )?;
         self.update_reference(&self.journal_ref(), None, Some(journal))?;
         *self.storage.inner.cache_ready.lock() = false;
         self.recover()
@@ -90,40 +83,15 @@ impl ComponentHistory<'_> {
         let expected = before.map_or(PreviousValue::MustNotExist, |id| {
             PreviousValue::MustExistAndMatch(Target::Object(id))
         });
-        let change = match after {
-            Some(id) => Change::Update {
-                expected,
-                new: Target::Object(id),
-                log: LogChange {
-                    mode: RefLog::AndReference,
-                    force_create_reflog: true,
-                    message: "Polymer component transition".into(),
-                },
-            },
-            None => Change::Delete {
-                expected,
-                log: RefLog::AndReference,
-            },
+        let edit = match after {
+            Some(id) => GitOps::update_ref(name, expected, id, "Polymer component transition")?,
+            None => GitOps::delete_ref(name, expected, RefLog::AndReference)?,
         };
-        let name = gix::refs::FullName::try_from(name)
-            .map_err(|error| Error::git("validate component reference", error))?;
-        let signature = PlatformRepository::signature();
-        let mut time = gix::date::parse::TimeBuf::default();
-        self.repo
-            .edit_references_as(
-                [RefEdit {
-                    name,
-                    change,
-                    deref: false,
-                }],
-                Some(signature.to_ref(&mut time)),
-            )
-            .map_err(|error| Error::git("publish component reference", error))?;
-        Ok(())
+        GitOps::new(self.repo, GitOps::STORAGE).edit_refs([edit], "publish component reference")
     }
 
     pub(in crate::storage::git) fn recover(&self) -> Result<(), Error> {
-        if GitVolumeStorage::tip_in(
+        if GitOps::tip(
             self.repo,
             &self.storage.kind().deletion_ref(self.storage.id()),
         )?
@@ -132,7 +100,7 @@ impl ComponentHistory<'_> {
             return Err(Error::HistoryConflict("NAND deletion is pending".into()));
         }
         let name = self.journal_ref();
-        let Some(journal) = GitVolumeStorage::tip_in(self.repo, &name)? else {
+        let Some(journal) = GitOps::tip(self.repo, &name)? else {
             return Ok(());
         };
         if !self.storage.inner.working.read().is_empty() {
@@ -187,7 +155,7 @@ impl ComponentHistory<'_> {
         };
         let before = parse(&change.before)?;
         let after = parse(&change.after)?;
-        let current = GitVolumeStorage::tip_in(self.repo, &change.name)?;
+        let current = GitOps::tip(self.repo, &change.name)?;
         if current == after {
             return Ok(());
         }

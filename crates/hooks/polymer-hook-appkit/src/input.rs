@@ -1,11 +1,8 @@
 use dispatch2::DispatchQueue;
-use polymer_protocol::input::{HostInputEvent, HostPointerInput, KeyCode};
-use polymer_ipc::{
-    Message,
-    input::{InputMessage, InputSubscriber},
-};
+use polymer_ipc::input::{InputMessage, InputSubscriber};
 use polymer_platform::GuestInput;
 use polymer_platform_macos::GuestEvents;
+use polymer_protocol::input::{HostInputEvent, HostPointerInput, KeyCode};
 use std::{io, time::Duration};
 
 pub(super) struct Input;
@@ -27,22 +24,7 @@ impl Input {
     fn receive(session: &str) -> io::Result<()> {
         let mut subscriber = InputSubscriber::connect(&format!("{session}-input"))?;
         loop {
-            while let Some(message) = subscriber.control.try_receive()? {
-                match message {
-                    Message::Blob {
-                        kind: polymer_ipc::BlobKind::MacosAutomationEvent,
-                        data: bytes,
-                    } => {
-                        DispatchQueue::main().exec_async(move || {
-                            if let Err(error) = super::automation::AutomationInput::dispatch(&bytes)
-                            {
-                                eprintln!("Polymer automation input failed: {error}");
-                            }
-                        });
-                    }
-                    _ => {}
-                }
-            }
+            while subscriber.control.try_receive()?.is_some() {}
             subscriber.drain(|message| {
                 // Action keys use native macOS key codes and must stay held
                 // across polling ticks, even while the UI thread is busy.

@@ -35,12 +35,15 @@ impl Resource {
         }
         let mut token = [0; 32];
         let mut identifier = [0; 16];
-        for (byte, chunk) in token
-            .iter_mut()
-            .chain(identifier.iter_mut())
-            .zip(encoded.as_bytes().chunks_exact(2).chain(volume.as_bytes().chunks_exact(2)))
-        {
-            let hex = std::str::from_utf8(chunk)
+        for (byte, chunk) in token.iter_mut().chain(identifier.iter_mut()).zip(
+            encoded
+                .as_bytes()
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .chain(volume.as_bytes().as_chunks::<2>().0),
+        ) {
+            let hex = std::str::from_utf8(chunk.as_slice())
                 .map_err(|_| io::Error::from_raw_os_error(libc::EINVAL))?;
             *byte = u8::from_str_radix(hex, 16)
                 .map_err(|_| io::Error::from_raw_os_error(libc::EINVAL))?;

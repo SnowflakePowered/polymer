@@ -24,3 +24,5 @@ smoke-*.png
 bins/polymer-pack/target/
 /.claude/worktrees/
 /plugins/stella/bin/
+.archify/
+/.third-party/

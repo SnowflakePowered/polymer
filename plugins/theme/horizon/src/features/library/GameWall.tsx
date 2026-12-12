@@ -91,7 +91,7 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void; onTop
   useInputScope(() => ({ root: wall, navigation: true,
     hints: () => navigation.origin() === "keyboard"
       ? [{ action: "move", label: "Move" }, { action: "details", label: "Details", keyboard: "tab" }, { action: "details", label: "Settings" }, { action: "activate", label: "Search", keyboard: "space" }, { action: "activate", label: "Start" }]
-      : [{ action: "move", label: "Move" }, { action: "details", label: "Settings" }, { action: "activate", label: "Start" }],
+      : [{ action: "move", label: "Move" }, { action: "option", label: "Search" }, { action: "details", label: "Settings" }, { action: "activate", label: "Start" }],
     handle: action => {
       if (!props.games.length) return false;
       const sourceId = action.sourceId;
@@ -119,7 +119,7 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void; onTop
         reveal(next);
         return true;
       }
-      if (action.type === "activate" && action.origin === "keyboard" && (action.event as KeyboardEvent).key === " ") { shell.setModel("librarySearchOpen", true); return true; }
+      if (action.type === "activate" && action.origin === "keyboard" && (action.event as KeyboardEvent).key === " " || action.type === "option" && action.origin === "controller") { shell.setModel("librarySearchOpen", true); return true; }
       if (action.type === "activate") { const game = gameFor(current); if (game) shell.launchRecent(game); return true; }
       if (action.type === "details") { const game = gameFor(current); if (game) shell.showDetails(game); return true; }
       return false;

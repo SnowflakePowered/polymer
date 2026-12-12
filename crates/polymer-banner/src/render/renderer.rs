@@ -1,20 +1,23 @@
 use super::BannerImages;
-use super::ctr::CtrTarget;
+use super::ctr::{CtrRenderer, CtrTarget};
+use super::gpu::{MsaaTarget, texture_2d};
 use super::mesh::{Mesh, Vertex};
+use super::model::{ModelRenderer, ModelTarget};
 use super::webp::WebpTarget;
 use super::wii::{WiiRenderer, WiiTarget};
 use crate::Banner;
+use glam::camera::rh::proj::directx::perspective;
+use glam::{Mat4, Vec3, Vec4};
 use peniko::ImageData;
 use std::collections::HashMap;
 use std::time::Instant;
 
-const SAMPLES: u32 = 4;
 const COLOR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
-type Matrix = [[f32; 4]; 4];
+pub(super) type Matrix = [[f32; 4]; 4];
 
-struct Camera {
+pub(super) struct Camera {
     yaw: f32,
     /// Turntable speed around the vertical axis, in radians per second.
     spin: f32,
@@ -40,80 +43,37 @@ impl Camera {
     }
 
     fn view_projection(&self, mesh: &Mesh, aspect: f32, yaw: f32) -> Matrix {
-        let center = [0, 1, 2].map(|axis| (mesh.min[axis] + mesh.max[axis]) * 0.5);
-        let radius = (0..3)
-            .map(|axis| (mesh.max[axis] - mesh.min[axis]) * 0.5)
-            .map(|extent| extent * extent)
-            .sum::<f32>()
-            .sqrt()
-            .max(f32::EPSILON);
+        let (min, max) = (Vec3::from(mesh.min), Vec3::from(mesh.max));
+        let center = (min + max) * 0.5;
+        let radius = ((max - min) * 0.5).length().max(f32::EPSILON);
         let fov = if aspect < 1.0 {
             2.0 * ((self.fov * 0.5).tan() / aspect).atan()
         } else {
             self.fov
         };
         let distance = radius / (self.fov * 0.5).sin();
-        let eye = [
-            center[0] + distance * self.pitch.cos() * yaw.sin(),
-            center[1] + distance * self.pitch.sin(),
-            center[2] + distance * self.pitch.cos() * yaw.cos(),
-        ];
+        let eye = center
+            + distance
+                * Vec3::new(
+                    self.pitch.cos() * yaw.sin(),
+                    self.pitch.sin(),
+                    self.pitch.cos() * yaw.cos(),
+                );
         let near = (distance - radius).max(distance * 0.01);
-        Self::multiply(
-            &Self::perspective(fov, aspect, near, distance + radius),
-            &Self::look_at(eye, center),
+        (perspective(fov, aspect, near, distance + radius) * Self::look_at(eye, center))
+            .to_cols_array_2d()
+    }
+
+    pub(super) fn look_at(eye: Vec3, target: Vec3) -> Mat4 {
+        let forward = (target - eye).normalize_or_zero();
+        let side = forward.cross(Vec3::Y).normalize_or_zero();
+        let up = side.cross(forward);
+        Mat4::from_cols(
+            Vec4::new(side.x, up.x, -forward.x, 0.0),
+            Vec4::new(side.y, up.y, -forward.y, 0.0),
+            Vec4::new(side.z, up.z, -forward.z, 0.0),
+            Vec4::new(-side.dot(eye), -up.dot(eye), forward.dot(eye), 1.0),
         )
-    }
-
-    fn perspective(fov: f32, aspect: f32, near: f32, far: f32) -> Matrix {
-        let focal = 1.0 / (fov * 0.5).tan();
-        let depth = far / (near - far);
-        [
-            [focal / aspect, 0.0, 0.0, 0.0],
-            [0.0, focal, 0.0, 0.0],
-            [0.0, 0.0, depth, -1.0],
-            [0.0, 0.0, near * depth, 0.0],
-        ]
-    }
-
-    fn look_at(eye: [f32; 3], target: [f32; 3]) -> Matrix {
-        let forward = Self::normalize([target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]]);
-        let side = Self::normalize(Self::cross(forward, [0.0, 1.0, 0.0]));
-        let up = Self::cross(side, forward);
-        [
-            [side[0], up[0], -forward[0], 0.0],
-            [side[1], up[1], -forward[1], 0.0],
-            [side[2], up[2], -forward[2], 0.0],
-            [
-                -Self::dot(side, eye),
-                -Self::dot(up, eye),
-                Self::dot(forward, eye),
-                1.0,
-            ],
-        ]
-    }
-
-    fn multiply(left: &Matrix, right: &Matrix) -> Matrix {
-        std::array::from_fn(|column| {
-            std::array::from_fn(|row| (0..4).map(|k| left[k][row] * right[column][k]).sum())
-        })
-    }
-
-    fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-        [
-            a[1] * b[2] - a[2] * b[1],
-            a[2] * b[0] - a[0] * b[2],
-            a[0] * b[1] - a[1] * b[0],
-        ]
-    }
-
-    fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
-        a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-    }
-
-    fn normalize(value: [f32; 3]) -> [f32; 3] {
-        let length = Self::dot(value, value).sqrt().max(f32::EPSILON);
-        value.map(|component| component / length)
     }
 }
 
@@ -196,7 +156,7 @@ impl BannerRenderer {
                 bias: Default::default(),
             }),
             multisample: wgpu::MultisampleState {
-                count: SAMPLES,
+                count: MsaaTarget::SAMPLES,
                 ..Default::default()
             },
             fragment: Some(wgpu::FragmentState {
@@ -227,31 +187,6 @@ impl BannerRenderer {
         }
     }
 
-    fn texture(
-        device: &wgpu::Device,
-        label: &str,
-        width: u32,
-        height: u32,
-        samples: u32,
-        format: wgpu::TextureFormat,
-        usage: wgpu::TextureUsages,
-    ) -> wgpu::Texture {
-        device.create_texture(&wgpu::TextureDescriptor {
-            label: Some(label),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: samples,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage,
-            view_formats: &[],
-        })
-    }
-
     fn target(
         &self,
         device: &wgpu::Device,
@@ -272,7 +207,7 @@ impl BannerRenderer {
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let icon = Self::texture(
+        let icon = texture_2d(
             device,
             "polymer banner texture",
             mesh.texture.width,
@@ -310,40 +245,14 @@ impl BannerRenderer {
                 },
             ],
         });
-        let output = Self::texture(
-            device,
-            "polymer banner output",
-            width,
-            height,
-            1,
-            COLOR_FORMAT,
-            wgpu::TextureUsages::RENDER_ATTACHMENT
-                | wgpu::TextureUsages::COPY_SRC
-                | wgpu::TextureUsages::TEXTURE_BINDING,
-        );
-        let multisampled = Self::texture(
-            device,
-            "polymer banner multisample",
-            width,
-            height,
-            SAMPLES,
-            COLOR_FORMAT,
-            wgpu::TextureUsages::RENDER_ATTACHMENT,
-        );
-        let depth = Self::texture(
-            device,
-            "polymer banner depth",
-            width,
-            height,
-            SAMPLES,
-            DEPTH_FORMAT,
-            wgpu::TextureUsages::RENDER_ATTACHMENT,
-        );
         BannerTarget {
-            output_view: output.create_view(&Default::default()),
-            multisampled_view: multisampled.create_view(&Default::default()),
-            depth_view: depth.create_view(&Default::default()),
-            output,
+            msaa: MsaaTarget::new(
+                device,
+                "polymer banner",
+                [width, height],
+                COLOR_FORMAT,
+                Some(DEPTH_FORMAT),
+            ),
             vertex_buffer,
             bindings,
             pose: Vec::with_capacity(mesh.vertex_count()),
@@ -365,29 +274,7 @@ impl BannerRenderer {
             label: Some("polymer banner"),
         });
         {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("polymer banner"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &target.multisampled_view,
-                    depth_slice: None,
-                    resolve_target: Some(&target.output_view),
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Discard,
-                    },
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &target.depth_view,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
-                        store: wgpu::StoreOp::Discard,
-                    }),
-                    stencil_ops: None,
-                }),
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
+            let mut pass = target.msaa.begin(&mut encoder);
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &target.bindings, &[]);
             pass.set_vertex_buffer(0, target.vertex_buffer.slice(..));
@@ -406,10 +293,7 @@ struct BannerTarget {
     pose: Vec<Vertex>,
     vertex_buffer: wgpu::Buffer,
     bindings: wgpu::BindGroup,
-    output: wgpu::Texture,
-    output_view: wgpu::TextureView,
-    multisampled_view: wgpu::TextureView,
-    depth_view: wgpu::TextureView,
+    msaa: MsaaTarget,
     started: Instant,
 }
 
@@ -418,15 +302,17 @@ enum Target {
     Wii(Box<WiiTarget>),
     Webp(Box<WebpTarget>),
     Ctr(Box<CtrTarget>),
+    Model(Box<ModelTarget>),
 }
 
 impl Target {
     fn output(&self) -> &wgpu::Texture {
         match self {
-            Self::Ps2(target) => &target.output,
-            Self::Wii(target) => &target.output,
+            Self::Ps2(target) => &target.msaa.output,
+            Self::Wii(target) => &target.msaa.output,
             Self::Webp(target) => &target.output,
             Self::Ctr(target) => &target.output,
+            Self::Model(target) => &target.msaa.output,
         }
     }
 }
@@ -442,6 +328,8 @@ struct Rendered {
 pub struct BannerTextures {
     ps2: Option<BannerRenderer>,
     wii: Option<WiiRenderer>,
+    models: Option<ModelRenderer>,
+    ctr: Option<CtrRenderer>,
     rendered: HashMap<u64, Rendered>,
 }
 
@@ -458,8 +346,17 @@ impl BannerTextures {
         let id = image.data.id();
         if let Some(rendered) = self.rendered.get_mut(&id) {
             match (&mut rendered.target, &self.ps2, &mut self.wii) {
+                (Target::Model(target), _, _) => {
+                    if let Some(renderer) = &self.models {
+                        target.draw(device, queue, renderer);
+                    }
+                }
                 (Target::Webp(target), _, _) => target.draw(device, queue),
-                (Target::Ctr(target), _, _) => target.draw(device, queue),
+                (Target::Ctr(target), _, _) => {
+                    if let Some(renderer) = &self.ctr {
+                        target.draw(device, queue, renderer);
+                    }
+                }
                 (Target::Ps2(target), Some(renderer), _) => renderer.draw(device, queue, target),
                 (Target::Wii(target), _, Some(renderer)) => renderer.draw(device, queue, target),
                 _ => {}
@@ -488,9 +385,18 @@ impl BannerTextures {
                 Target::Webp(Box::new(target))
             }
             Banner::Ctr(banner) => {
-                let mut target = CtrTarget::new(device, queue, banner, width, height)?;
-                target.draw(device, queue);
+                let renderer = self.ctr.get_or_insert_with(|| CtrRenderer::new(device));
+                let mut target = CtrTarget::new(device, queue, renderer, banner, width, height)?;
+                target.draw(device, queue, renderer);
                 Target::Ctr(Box::new(target))
+            }
+            Banner::Model(view) => {
+                let renderer = self
+                    .models
+                    .get_or_insert_with(|| ModelRenderer::new(device, queue));
+                let mut target = ModelTarget::new(device, queue, renderer, view, width, height)?;
+                target.draw(device, queue, renderer);
+                Target::Model(Box::new(target))
             }
         };
         let texture = target.output().clone();
@@ -504,10 +410,21 @@ impl BannerTextures {
         Some(texture)
     }
 
-    /// Whether `image` is a rendered banner placeholder, so the chrome
-    /// containing it must be rasterized again every frame.
-    pub fn is_animated(&self, image: &ImageData) -> bool {
+    /// Whether `image` is a rendered banner placeholder.
+    pub fn is_rendered(&self, image: &ImageData) -> bool {
         self.rendered.contains_key(&image.data.id())
+    }
+
+    /// Whether the rendered banner `image` will draw new pixels, so the chrome
+    /// containing it must be rasterized again. Models only do while they spin
+    /// or after their element changed them.
+    pub fn is_animated(&self, image: &ImageData) -> bool {
+        self.rendered
+            .get(&image.data.id())
+            .is_some_and(|rendered| match &rendered.target {
+                Target::Model(target) => target.needs_redraw(),
+                _ => true,
+            })
     }
 
     /// Forgets placeholders whose widgets were released, returning the images
@@ -519,10 +436,14 @@ impl BannerTextures {
             .copied()
             .filter(|id| !BannerImages::contains(*id))
             .collect::<Vec<_>>();
-        stale
+        let released = stale
             .into_iter()
             .filter_map(|id| self.rendered.remove(&id))
             .map(|rendered| rendered.image)
-            .collect()
+            .collect();
+        if let Some(models) = &mut self.models {
+            models.release_stale();
+        }
+        released
     }
 }

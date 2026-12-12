@@ -1,10 +1,6 @@
 use std::collections::HashMap;
 
-use petgraph::{
-    Direction::Outgoing,
-    algo::toposort,
-    graphmap::DiGraphMap,
-};
+use petgraph::{Direction::Outgoing, algo::toposort, graphmap::DiGraphMap};
 
 use crate::{
     arena::Handle,
@@ -20,6 +16,12 @@ pub struct TargetDefinition {
     pub repeat: bool,
     pub parent: Option<Handle<TargetDefinition>>,
     pub additional_parents: Box<[OwnedTargetPath]>,
+}
+
+impl TargetDefinition {
+    pub fn is_document_root(&self) -> bool {
+        self.parent.is_none() && self.additional_parents.is_empty()
+    }
 }
 
 #[derive(Clone, Debug)]

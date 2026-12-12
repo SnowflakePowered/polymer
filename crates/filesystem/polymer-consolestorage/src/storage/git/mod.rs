@@ -4,12 +4,11 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use gix::bstr::{BStr, ByteSlice};
 use gix::objs::Write as _;
 use gix::refs::Target;
-use gix::refs::transaction::{Change, LogChange, PreviousValue, RefEdit, RefLog};
+use gix::refs::transaction::{PreviousValue, RefLog};
 use jiff::Timestamp;
 use parking_lot::{Mutex, RwLock};
 use tokio::io::AsyncRead;
@@ -20,6 +19,7 @@ use uuid::Uuid;
 use crate::installable::artifacts::{Artifact, ArtifactEntrypoint};
 use crate::installable::{DepotFile, DepotType, EmbeddedIcon, IconHint, InstallContext, Reporting};
 use crate::storage::manifest::{ArtifactRegistry, ArtifactSummary, VolumeInfo};
+use crate::storage::validate_storage_path;
 use crate::{
     BoxFuture, ChangeSignal, DirectoryStorage, EntryKind, Error, InstallResult, Metadata,
     MountableStorage, ReadDir, Storage, StorageFile, StorageKind, VolumeStorage,
@@ -29,6 +29,7 @@ mod artifact;
 mod checkout;
 mod commit;
 mod component;
+mod ops;
 mod recovery;
 mod registry;
 mod repository;
@@ -37,6 +38,7 @@ mod volume;
 
 use artifact::*;
 pub(crate) use commit::PendingScope;
+pub(crate) use ops::GitOps;
 use registry::*;
 pub use repository::PlatformRepository;
 pub use volume::GitVolumeStorage;

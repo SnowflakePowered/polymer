@@ -88,7 +88,9 @@ impl Fixture {
 
     fn data_block(&self, fill: u8) -> usize {
         self.image
-            .chunks_exact(BLOCK)
+            .as_chunks::<BLOCK>()
+            .0
+            .iter()
             .position(|block| block.iter().all(|byte| *byte == fill))
             .unwrap()
             * BLOCK
@@ -96,7 +98,9 @@ impl Fixture {
 
     fn first_block(&self, name: &[u8]) -> usize {
         let entry = self.image[DIRECTORY_OFFSET..DIRECTORY_OFFSET + BLOCK]
-            .chunks_exact(32)
+            .as_chunks::<32>()
+            .0
+            .iter()
             .find(|entry| entry[4..].starts_with(name))
             .unwrap();
         usize::from(u16::from_le_bytes([entry[2], entry[3]]))

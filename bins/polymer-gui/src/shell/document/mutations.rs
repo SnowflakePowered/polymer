@@ -1,5 +1,8 @@
 use super::ShellDocument;
+use super::css::CssParser;
 use super::image::ImageWidget;
+use super::liquid_glass::LiquidGlassWidget;
+use super::model_viewer::ModelViewerWidget;
 use super::scrolling::Scroller;
 use super::tracked_surface::TrackedSurfaceWidget;
 use crate::shell::runtime::deno::{ScrollBehavior, ScrollCommand};
@@ -38,6 +41,17 @@ impl ShellDocument {
                 && let Some(widget) = TrackedSurfaceWidget::for_element(id, element)
             {
                 widgets.push((id, Box::new(widget)));
+            } else if element.custom_widget_data().is_none()
+                && &*element.name.local == ModelViewerWidget::TAG
+            {
+                widgets.push((
+                    id,
+                    Box::new(ModelViewerWidget::new(self.model_loader.clone())),
+                ));
+            } else if element.custom_widget_data().is_none()
+                && &*element.name.local == LiquidGlassWidget::TAG
+            {
+                widgets.push((id, Box::new(LiquidGlassWidget::default())));
             }
             if element.name.local == local_name!("img") {
                 images.push(id);
@@ -109,6 +123,55 @@ impl ShellDocument {
         };
         self.attach_custom_widgets(clone);
         Some(clone)
+    }
+
+    /// Rebuilds `root` and its subtree from `source` in this document and drops
+    /// it from `source`, recording each node's old and new script ids.
+    pub(crate) fn adopt_from(
+        &mut self,
+        source: &mut ShellDocument,
+        root: NodeId,
+        moved: &mut Vec<f64>,
+    ) {
+        let mut pending = vec![(root, None)];
+        while let Some((id, parent)) = pending.pop() {
+            let Some(node) = source.document.as_ref().get_node(id) else {
+                continue;
+            };
+            let mut mutator = self.document.as_mut().mutate();
+            let copy = match &node.data {
+                NodeData::Element(element) => {
+                    mutator.create_element(element.name.clone(), element.attrs().to_vec())
+                }
+                NodeData::Text(text) => mutator.create_text_node(&text.content),
+                NodeData::Comment { contents } => mutator.create_comment_node(contents),
+                _ => continue,
+            };
+            if let Some(parent) = parent {
+                mutator.append_children(parent, &[copy]);
+            }
+            drop(mutator);
+            moved.extend([source.script_id(id) as f64, self.script_id(copy) as f64]);
+            pending.extend(node.children.iter().rev().map(|child| (*child, Some(copy))));
+        }
+        let Some(&copy) = moved.get(1) else {
+            return;
+        };
+        self.attach_custom_widgets(Self::local_node(copy as u64));
+        let parent = source
+            .document
+            .as_ref()
+            .get_node(root)
+            .and_then(|node| node.parent);
+        if let Some(parent) = parent {
+            source.remove_child(parent, root);
+        }
+        source.detach_media(root);
+        source.detach_shaders(root, true);
+        source.document.as_mut().mutate().remove_and_drop_node(root);
+        if parent.is_some() {
+            source.mark_structure_changed();
+        }
     }
 
     pub(crate) fn set_inner_html(&mut self, node: NodeId, html: &str) {
@@ -335,11 +398,8 @@ pub(super) fn style_change_requires_geometry(
     current: Option<&str>,
 ) -> bool {
     fn declarations(style: Option<&str>) -> HashMap<String, String> {
-        style
-            .unwrap_or_default()
-            .split(';')
-            .filter_map(|declaration| declaration.split_once(':'))
-            .map(|(name, value)| (name.trim().to_ascii_lowercase(), value.trim().to_owned()))
+        CssParser::inline_declarations(style.unwrap_or_default())
+            .map(|(name, value)| (name.to_ascii_lowercase(), value.to_owned()))
             .collect()
     }
 

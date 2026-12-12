@@ -104,6 +104,7 @@ export class SystemData implements Bindable {
   private esdeThemes = new Map<string, EsdeTheme>();
   private loaded: Promise<GameData[]> | null = null;
   favorites = 0;
+  filter = "";
 
   constructor(readonly platform: string, readonly spec: MachineSpec | null, readonly count: number, private settings: Settings) {
     this.folder = themeFolders[platform] ?? platform.toLowerCase();
@@ -166,6 +167,12 @@ export class SystemData implements Bindable {
     return this.loaded;
   }
 
+  /** The games whose title contains the search filter. */
+  async filtered() {
+    const games = await this.games(), filter = this.filter.toLocaleLowerCase();
+    return filter ? games.filter(game => game.game.title.toLocaleLowerCase().includes(filter)) : games;
+  }
+
   async countFavorites() {
     const { total } = await window.Polymer.library.games.list({ platforms: [this.platform], limit: 1, metadataKeys: [], where: { "user.favorite": true } });
     this.favorites = total;
@@ -184,7 +191,7 @@ export class SystemData implements Bindable {
       name: this.folder, fullName: this.fullName, theme: this.folder, manufacturer: this.spec?.manufacturer ?? "",
       releaseYear: this.releaseYear, hardwareType: this.spec?.kind ?? "", collection: false, logo: this.logo(),
       showManual: false, showSaveStates: false, showCheevos: false, showFlags: false, showFavorites: true, showGun: false,
-      showWheel: false, hasfilter: false, filter: "", total: this.count, gameCount: this.count, favorites: this.favorites, played: 0, gamesPlayed: 0, hidden: 0, mostPlayed: "", lastPlayedDate: "",
+      showWheel: false, hasfilter: !!this.filter, filter: this.filter, total: this.count, gameCount: this.count, favorites: this.favorites, played: 0, gamesPlayed: 0, hidden: 0, mostPlayed: "", lastPlayedDate: "",
     };
     return name in values ? values[name] : null;
   }

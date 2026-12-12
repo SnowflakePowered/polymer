@@ -18,11 +18,7 @@ enum RareTimingUiAction {
 
 impl BluetoothTestApp {
     pub(crate) fn begin_rare_timing_experiment(&mut self) {
-        self.stop_motion_experiment();
-        self.lane_experiment.reset();
-        self.class_d_experiment.reset();
-        self.timing_experiment.reset();
-        self.quaternion_experiment.reset();
+        self.reset_guided_experiments();
         let address = self
             .motion_capture
             .as_ref()

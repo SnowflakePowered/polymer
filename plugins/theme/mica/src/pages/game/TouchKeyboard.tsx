@@ -1,6 +1,7 @@
-import { Index, Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import { Index, Show } from "solid-js";
+import { useTextEntry } from "@polymer-fe/solid/text-input";
 import type { TextInputRequest } from "@polymer-fe/frontend";
-import { KEY_SYMBOLS, TextEntry, type EntryResult, type KeyCommand, type KeyDefinition, type KeyboardLayout } from "@polymer-fe/frontend/text-input";
+import { KEY_SYMBOLS, type EntryResult, type KeyCommand, type KeyDefinition, type KeyboardLayout } from "@polymer-fe/frontend/text-input";
 import { FooterLegend, OverlayPortal, useInputScope, useNavigation, type ActionHint, type ActionName } from "../../ui";
 import "./keyboard.css";
 
@@ -29,16 +30,9 @@ const HINTS: readonly ActionHint[] = [
 
 /** The Windows 11 touch keyboard in its default layout, docked to the bottom of the screen for a game's text request. */
 export function TouchKeyboard(props: { request: TextInputRequest; onFinish(result: EntryResult, text: string): void }) {
-  const entry = new TextEntry();
   const navigation = useNavigation();
   const hints = () => navigation.origin() === "controller" ? HINTS : HINTS.filter(hint => hint.keyboard);
-  const snapshot = () => ({ text: entry.text, caret: entry.caret, shift: entry.shift, symbols: entry.symbols });
-  const [state, setState] = createSignal(snapshot());
-  entry.addEventListener("change", () => setState(snapshot()));
-  createEffect(() => entry.reset(props.request.initialText ?? "", props.request.maxLength ?? null));
-  const finish = (result: EntryResult) => props.onFinish(result, entry.text);
-  const press = (key: KeyDefinition) => { const result = entry.press(key); if (result) finish(result); };
-  onMount(() => onCleanup(entry.listen(window, finish)));
+  const { entry, state, finish, press } = useTextEntry(() => props.request, (result, text) => props.onFinish(result, text));
   let root!: HTMLDivElement;
   useInputScope(() => ({ root, overlay: true, navigation: true, hints,
     initialFocus: () => root.querySelector<HTMLElement>(".mc-osk-key:not([data-command])"),

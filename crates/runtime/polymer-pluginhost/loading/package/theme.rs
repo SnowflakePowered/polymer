@@ -29,4 +29,16 @@ impl ThemePluginInstance for ThemePlugin {
     fn titlebar(&self) -> bool {
         PluginManifest::titlebar(self)
     }
+
+    fn corner_radius(&self) -> Option<f32> {
+        PluginManifest::corner_radius(self)
+    }
+
+    fn caption_buttons(&self) -> bool {
+        PluginManifest::caption_buttons(self)
+    }
+
+    fn debugbar(&self) -> polymer_pluginmanifest::DebugBar {
+        PluginManifest::debugbar(self)
+    }
 }

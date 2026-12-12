@@ -1,6 +1,8 @@
 use super::ShellHost;
 use crate::shell::{
-    document::{DomKeyboardEvent, DomMouseEvent, DomWheelEvent, ShellHitSnapshot},
+    document::{
+        DomKeyboardEvent, DomMouseEvent, DomWheelEvent, SharedShellDocument, ShellHitSnapshot,
+    },
     protocol::{InputOutcome, PointerSample, ShellInput},
     runtime::CoalescedPointer,
 };
@@ -12,9 +14,13 @@ impl ShellHost {
     /// `coalesced` holds earlier pointer moves this input replaced.
     pub(super) fn dispatch(
         &mut self,
+        window: u8,
         input: ShellInput,
         coalesced: Vec<PointerSample>,
     ) -> InputOutcome {
+        let Some(mut document) = self.documents.get(window) else {
+            return InputOutcome::default();
+        };
         match input {
             ShellInput::Pointer {
                 kind,
@@ -24,11 +30,12 @@ impl ShellHost {
                 ctrl_key,
                 shift_key,
             } => {
-                let Some((hit, x, y)) = self.hit(sample.x as f32, sample.y as f32) else {
+                let Some((hit, x, y)) = Self::hit(&document, sample.x as f32, sample.y as f32)
+                else {
                     return InputOutcome::default();
                 };
-                let samples = self.coalesced_pointers(coalesced, sample);
-                let claimed = self.document.mouse_event(
+                let samples = Self::coalesced_pointers(&document, coalesced, sample);
+                let claimed = document.mouse_event(
                     &mut self.runtime,
                     hit,
                     DomMouseEvent {
@@ -56,11 +63,11 @@ impl ShellHost {
                 shift_key,
                 alt_key,
             } => {
-                let Some((hit, x, y)) = self.hit(x, y) else {
+                let Some((hit, x, y)) = Self::hit(&document, x, y) else {
                     return InputOutcome::default();
                 };
-                let scale_factor = f64::from(self.document.0.borrow().scale_factor());
-                let claimed = self.document.wheel_event(
+                let scale_factor = f64::from(document.0.borrow().scale_factor());
+                let claimed = document.wheel_event(
                     &mut self.runtime,
                     hit,
                     DomWheelEvent {
@@ -87,7 +94,7 @@ impl ShellHost {
                 ctrl_key,
                 shift_key,
             } => InputOutcome {
-                claimed: self.document.keyboard_event(
+                claimed: document.keyboard_event(
                     &mut self.runtime,
                     DomKeyboardEvent {
                         pressed,
@@ -102,17 +109,15 @@ impl ShellHost {
                 over_tracked_surface: false,
             },
             ShellInput::Ime(event) => {
-                self.document
-                    .ui_event(&mut self.runtime, UiEvent::Ime(event));
+                document.ui_event(&mut self.runtime, UiEvent::Ime(event));
                 InputOutcome::default()
             }
             ShellInput::Paste(text) => {
-                self.document
-                    .ui_event(&mut self.runtime, UiEvent::Paste(text));
+                document.ui_event(&mut self.runtime, UiEvent::Paste(text));
                 InputOutcome::default()
             }
             ShellInput::PointerLeft => {
-                self.document.0.borrow_mut().clear_pointer_hover();
+                document.0.borrow_mut().clear_pointer_hover();
                 InputOutcome::default()
             }
         }
@@ -121,11 +126,11 @@ impl ShellHost {
     /// Converts a move and the moves it coalesced into CSS pixels, aged
     /// relative to now.
     fn coalesced_pointers(
-        &self,
+        document: &SharedShellDocument,
         coalesced: Vec<PointerSample>,
         sample: PointerSample,
     ) -> Vec<CoalescedPointer> {
-        let document = self.document.0.borrow();
+        let document = document.0.borrow();
         let now = Instant::now();
         coalesced
             .into_iter()
@@ -143,8 +148,8 @@ impl ShellHost {
 
     /// Hit tests a physical-pixel position, returning the hit and the
     /// position in CSS pixels.
-    fn hit(&self, x: f32, y: f32) -> Option<(ShellHitSnapshot, f32, f32)> {
-        let document = self.document.0.borrow();
+    fn hit(document: &SharedShellDocument, x: f32, y: f32) -> Option<(ShellHitSnapshot, f32, f32)> {
+        let document = document.0.borrow();
         let (x, y) = document.physical_to_css(x, y);
         document.hit_test(x, y).map(|hit| (hit, x, y))
     }

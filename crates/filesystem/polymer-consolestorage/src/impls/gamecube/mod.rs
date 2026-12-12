@@ -4,126 +4,31 @@ mod raw;
 
 use std::borrow::Cow;
 use std::collections::HashSet;
-use std::fmt;
-use std::io::Read;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use futures::StreamExt;
 use jiff::Timestamp;
-use uuid::Uuid;
 
 use self::dolphin::DolphinMemoryStorage;
 use self::gci::{Region, Save};
 use crate::impls::GameCubeDiscId;
-use crate::impls::memorycard::{RawMemoryCardImage, WriteBack, WriteBackEntry};
+use crate::impls::memorycard::{
+    CanonicalMemoryCard, MemoryCardCodec, RawMemoryCardImage, SAVE_ROOT, WriteBack, WriteBackEntry,
+};
 use crate::savegame::{
-    Package, SaveBlob, SaveBlobStream, SaveDepot, SaveDepotId, SaveDescriptor, SaveDescriptors,
-    SaveGameSink, SaveWatcher, icons::IconSave,
+    Package, SaveBlob, SaveBlobStream, SaveDepotId, SaveDescriptor, icons::IconSave,
+    icons::SaveIcon,
 };
 use crate::savegroups::TARGET_CAPACITY_PERCENT;
-use crate::storage::VolumeOverlay;
-use crate::{
-    BoxFuture, EntryKind, Error, MemoryCard, MemoryCardView, SaveRepo, SaveVersioning, Storage,
-    VersionedStorage, VolumeStorage,
-};
+use crate::{BoxFuture, EntryKind, Error, MemoryCard, MemoryCardView, Reconcile, Storage};
 
-const SAVE_ROOT: &str = "card";
+pub struct GameCube;
 
-#[derive(Clone)]
-pub struct GameCubeMemoryCard {
-    storage: Arc<VersionedStorage>,
-    id: Uuid,
-}
-
-impl VolumeOverlay for GameCubeMemoryCard {
-    fn inner(&self) -> &dyn VolumeStorage {
-        self.storage.as_ref()
-    }
-}
-
-#[async_trait::async_trait]
-impl SaveRepo for GameCubeMemoryCard {
-    fn versioning(&self) -> &SaveVersioning {
-        self.storage.versioning()
-    }
-
-    fn read_save_icon(
-        &self,
-        id: SaveDepotId,
-    ) -> Result<Option<crate::savegame::icons::SaveIcon>, Error> {
-        Ok(self
-            .saves()
-            .into_iter()
-            .find(|save| save.depot_id() == id)
-            .and_then(|save| save.read_icon()))
-    }
-
-    fn blocks(&self, id: SaveDepotId) -> Result<Option<u64>, Error> {
-        Ok(Some(
-            self.saves()
-                .iter()
-                .filter(|save| save.depot_id() == id)
-                .map(|save| u64::from(save.block_count()))
-                .sum(),
-        ))
-    }
-}
+pub type GameCubeMemoryCard = CanonicalMemoryCard<GameCube>;
 
 impl GameCubeMemoryCard {
-    pub const PLATFORM: &str = "NINTENDO_GCN";
-
-    pub async fn new_empty(
-        storage: VersionedStorage,
-        id: Uuid,
-        label: Option<String>,
-    ) -> Result<Self, Error> {
-        let storage = Arc::new(storage);
-        storage.create_dir_all(SAVE_ROOT)?;
-        storage.brand(id, Self::PLATFORM, label.as_deref()).await?;
-        Ok(Self { storage, id })
-    }
-
-    pub async fn open(storage: VersionedStorage) -> Result<Self, Error> {
-        let storage = Arc::new(storage);
-        let identity = storage.volumeinfo().await?.ok_or(Error::UnclaimedNand)?;
-        if identity.platform != Self::PLATFORM {
-            return Err(Error::Unsupported(format!(
-                "`{storage:?}` is a {} volume",
-                identity.platform
-            )));
-        }
-        storage.create_dir_all(SAVE_ROOT)?;
-        Ok(Self {
-            storage,
-            id: identity.id,
-        })
-    }
-
-    fn saves(&self) -> Vec<Save<'static>> {
-        let Ok(entries) = self.storage.read_dir(SAVE_ROOT, false) else {
-            return Vec::new();
-        };
-        let mut saves = entries
-            .filter(|entry| {
-                entry.metadata.kind == EntryKind::File
-                    && entry.name.to_ascii_lowercase().ends_with(".gci")
-            })
-            .filter_map(|entry| {
-                let mut bytes = Vec::new();
-                self.storage
-                    .open_read(&entry.path)
-                    .ok()?
-                    .read_to_end(&mut bytes)
-                    .ok()?;
-                Save::new(bytes).ok()
-            })
-            .collect::<Vec<_>>();
-        saves.sort_by_key(Save::file_name);
-        saves
-    }
-
     fn projection_region(primary: &[SaveDepotId]) -> Result<Region, Error> {
         let mut region = None;
         for id in primary {
@@ -149,8 +54,7 @@ impl GameCubeMemoryCard {
         // saves belonging to every disc of the primary title therefore share the
         // same depot ID and are required together.
         let required_ids = primary.iter().map(|id| id.0).collect::<HashSet<_>>();
-        let mut candidates = self
-            .saves()
+        let mut candidates = GameCube::saves(self)
             .into_iter()
             // A raw card has one text encoding, so optional fill must never pull
             // saves from a different region into either projection format.
@@ -225,49 +129,6 @@ impl GameCubeMemoryCard {
             .collect::<Vec<_>>();
         write_back.pass(&entries)
     }
-
-    fn describe_save(&self, save: &Save<'_>) -> Result<SaveDescriptor, Error> {
-        let (title, description) = save
-            .comments()
-            .map(|(title, description)| (title.into_owned(), description.into_owned()))
-            .unwrap_or_else(|| {
-                (
-                    String::from_utf8_lossy(save.console_name()).into_owned(),
-                    String::from_utf8_lossy(save.game_code()).into_owned(),
-                )
-            });
-        let path = Self::save_path(save);
-        let timestamp = self
-            .storage
-            .metadata(&path)
-            .map(|metadata| metadata.mtime)
-            .unwrap_or_else(|_| Timestamp::now());
-        Ok(SaveDescriptor {
-            id: save.depot_id(),
-            title,
-            description,
-            timestamp,
-            root_path: path,
-        })
-    }
-
-    #[allow(clippy::type_complexity)]
-    fn snapshot(&self, saves: &[SaveDepotId]) -> Vec<(Vec<u8>, Option<(u64, Timestamp)>)> {
-        let selected = saves.iter().map(|id| id.0).collect::<HashSet<_>>();
-        self.saves()
-            .into_iter()
-            .filter(|save| selected.is_empty() || selected.contains(&save.depot_id().0))
-            .map(|save| {
-                let path = Self::save_path(&save);
-                let metadata = self
-                    .storage
-                    .metadata(&path)
-                    .ok()
-                    .map(|metadata| (metadata.len, metadata.mtime));
-                (save.identity(), metadata)
-            })
-            .collect()
-    }
 }
 
 impl From<gci::ParseError> for Error {
@@ -288,70 +149,41 @@ impl From<raw::card::ParseError> for Error {
     }
 }
 
-impl fmt::Debug for GameCubeMemoryCard {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("GameCubeMemoryCard")
-            .field("storage", &self.storage)
-            .finish()
-    }
-}
+impl MemoryCardCodec for GameCube {
+    type Save = Save<'static>;
 
-impl MemoryCard for GameCubeMemoryCard {
+    type Fingerprint = Vec<(Vec<u8>, Option<(u64, Timestamp)>)>;
+
+    const PLATFORM: &'static str = "NINTENDO_GCN";
+
     const RAW_RECONCILE_NAME: &'static str = "gamecube-memory-card";
 
-    fn storage(&self) -> &dyn Storage {
-        self.storage.as_ref()
+    const NAME: &'static str = "GameCube";
+
+    const DEBUG_NAME: &'static str = "GameCubeMemoryCard";
+
+    const SETTLE: Duration = Duration::from_millis(100);
+
+    fn saves(card: &GameCubeMemoryCard) -> Vec<Save<'static>> {
+        let Ok(entries) = card.storage.read_dir(SAVE_ROOT, false) else {
+            return Vec::new();
+        };
+        let mut saves = entries
+            .filter(|entry| {
+                entry.metadata.kind == EntryKind::File
+                    && entry.name.to_ascii_lowercase().ends_with(".gci")
+            })
+            .filter_map(|entry| Save::new(card.read_file(&entry.path).ok()?).ok())
+            .collect::<Vec<_>>();
+        saves.sort_by_key(Save::file_name);
+        saves
     }
 
-    fn reconcile(&self, primary: &[SaveDepotId]) -> Result<crate::Reconcile, Error> {
-        let (region, projected) = self.project(primary)?;
-        let write_back = self.write_back(&projected);
-        let blocks = u32::from(raw::card::MC251_BLOCKS);
-        Ok(Arc::new(move |bytes| {
-            let Ok(image) = raw::card::MemoryCard::new(bytes, blocks) else {
-                return Ok(());
-            };
-            let Ok(saves) = image.lenient_saves() else {
-                return Ok(());
-            };
-            Self::reconcile(&write_back, region, &saves)
-        }))
+    fn depot_id(save: &Save<'static>) -> SaveDepotId {
+        save.depot_id()
     }
 
-    fn view(&self, primary: &[SaveDepotId], format: &str) -> Result<MemoryCardView, Error> {
-        match format {
-            "dolphin" => {
-                let (region, projected) = self.project(primary)?;
-                MemoryCardView::new(
-                    Arc::new(crate::ReconcileStorage::new(
-                        DolphinMemoryStorage::new(self.clone(), region, &projected)?,
-                        "polymer-gci-writeback",
-                    )?),
-                    "",
-                )
-            }
-            "raw" => self.raw_view(primary),
-            _ => Err(Error::Unsupported(format!(
-                "GameCube memory cards do not support the '{format}' format"
-            ))),
-        }
-    }
-
-    fn raw_image(&self, primary: &[SaveDepotId]) -> Result<Vec<u8>, Error> {
-        let (region, projected) = self.project(primary)?;
-        let mut image = raw::card::MemoryCard::empty(u32::from(raw::card::MC251_BLOCKS))?;
-        image.initialize_header(self.id, region)?;
-        let saves = projected
-            .iter()
-            .map(|save| Save::new(save.as_bytes()))
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(image.with_saves(saves)?)
-    }
-}
-
-impl SaveGameSink for GameCubeMemoryCard {
-    fn infer_save_depot(&self, package: &Package) -> SaveDepotId {
+    fn infer_save_depot(package: &Package) -> SaveDepotId {
         let serial = package
             .serial()
             .expect("a GameCube package must expose a product code");
@@ -360,44 +192,74 @@ impl SaveGameSink for GameCubeMemoryCard {
             .into()
     }
 
-    fn enumerate_saves(&self) -> SaveDescriptors<'_> {
-        let mut seen = HashSet::new();
-        Box::new(
-            self.saves()
-                .into_iter()
-                .filter(|save| seen.insert(save.depot_id().0))
-                .filter_map(|save| self.describe_save(&save).ok())
-                .collect::<Vec<_>>()
-                .into_iter(),
-        )
-    }
-
-    fn export_save(&self, id: &SaveDepotId) -> Result<SaveDepot, Error> {
-        let saves = self
-            .saves()
-            .into_iter()
-            .filter(|save| save.depot_id() == *id)
-            .collect::<Vec<_>>();
-        let representative = saves
-            .first()
-            .ok_or_else(|| Error::InvalidPath(format!("unknown save depot {:016x}", id.0)))?;
-        let save_descriptor = self.describe_save(representative)?;
-        let blobs = saves
-            .into_iter()
-            .map(|save| SaveBlob {
-                target_path: PathBuf::from(Self::save_path(&save)),
-                blake3: *blake3::hash(save.as_bytes()).as_bytes(),
-                bytes: save.as_bytes().to_vec(),
-            })
-            .collect();
-        Ok(SaveDepot {
-            save_descriptor,
-            blobs,
+    fn describe_save(
+        card: &GameCubeMemoryCard,
+        save: &Save<'static>,
+    ) -> Result<SaveDescriptor, Error> {
+        let (title, description) = save
+            .comments()
+            .map(|(title, description)| (title.into_owned(), description.into_owned()))
+            .unwrap_or_else(|| {
+                (
+                    String::from_utf8_lossy(save.console_name()).into_owned(),
+                    String::from_utf8_lossy(save.game_code()).into_owned(),
+                )
+            });
+        let path = GameCubeMemoryCard::save_path(save);
+        let timestamp = card
+            .storage
+            .metadata(&path)
+            .map(|metadata| metadata.mtime)
+            .unwrap_or_else(|_| Timestamp::now());
+        Ok(SaveDescriptor {
+            id: save.depot_id(),
+            title,
+            description,
+            timestamp,
+            root_path: path,
         })
     }
 
+    fn read_icon(
+        _card: &GameCubeMemoryCard,
+        save: &Save<'static>,
+    ) -> Result<Option<SaveIcon>, Error> {
+        Ok(save.read_icon())
+    }
+
+    fn blocks(_card: &GameCubeMemoryCard, saves: &[Save<'static>]) -> Result<Option<u64>, Error> {
+        Ok(Some(
+            saves.iter().map(|save| u64::from(save.block_count())).sum(),
+        ))
+    }
+
+    fn blobs(_card: &GameCubeMemoryCard, save: Save<'static>) -> Result<Vec<SaveBlob>, Error> {
+        Ok(vec![SaveBlob {
+            target_path: PathBuf::from(GameCubeMemoryCard::save_path(&save)),
+            blake3: *blake3::hash(save.as_bytes()).as_bytes(),
+            bytes: save.as_bytes().to_vec(),
+        }])
+    }
+
+    fn snapshot(card: &GameCubeMemoryCard, saves: &[SaveDepotId]) -> Self::Fingerprint {
+        let selected = saves.iter().map(|id| id.0).collect::<HashSet<_>>();
+        Self::saves(card)
+            .into_iter()
+            .filter(|save| selected.is_empty() || selected.contains(&save.depot_id().0))
+            .map(|save| {
+                let path = GameCubeMemoryCard::save_path(&save);
+                let metadata = card
+                    .storage
+                    .metadata(&path)
+                    .ok()
+                    .map(|metadata| (metadata.len, metadata.mtime));
+                (save.identity(), metadata)
+            })
+            .collect()
+    }
+
     fn install_save<'a>(
-        &'a self,
+        card: &'a GameCubeMemoryCard,
         blobs: SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
         Box::pin(async move {
@@ -416,27 +278,61 @@ impl SaveGameSink for GameCubeMemoryCard {
                         "a GameCube save install may contain only one depot".to_owned(),
                     ));
                 }
-                let path = Self::save_path(&save);
-                self.storage.write_if_changed(&path, save.as_bytes())?;
+                let path = GameCubeMemoryCard::save_path(&save);
+                card.storage.write_if_changed(&path, save.as_bytes())?;
                 installed = Some(save.depot_id());
                 representative.get_or_insert(save);
             }
-            self.describe_save(&representative.ok_or(Error::InstallIncomplete)?)
+            Self::describe_save(card, &representative.ok_or(Error::InstallIncomplete)?)
         })
     }
 
-    fn watch_saves(&self, saves: &[SaveDepotId]) -> Result<SaveWatcher, Error> {
-        let activity = self
-            .storage
-            .watch()?
-            .ok_or_else(|| Error::Unsupported("GameCube storage cannot watch saves".to_owned()))?;
-        let card = self.clone();
-        let selected = saves.to_vec();
-        Ok(SaveWatcher::with_fingerprint(
-            selected.clone(),
-            activity,
-            Duration::from_millis(100),
-            move || card.snapshot(&selected),
-        ))
+    fn reconcile(card: &GameCubeMemoryCard, primary: &[SaveDepotId]) -> Result<Reconcile, Error> {
+        let (region, projected) = card.project(primary)?;
+        let write_back = card.write_back(&projected);
+        let blocks = u32::from(raw::card::MC251_BLOCKS);
+        Ok(Arc::new(move |bytes| {
+            let Ok(image) = raw::card::MemoryCard::new(bytes, blocks) else {
+                return Ok(());
+            };
+            let Ok(saves) = image.lenient_saves() else {
+                return Ok(());
+            };
+            GameCubeMemoryCard::reconcile(&write_back, region, &saves)
+        }))
+    }
+
+    fn view(
+        card: &GameCubeMemoryCard,
+        primary: &[SaveDepotId],
+        format: &str,
+    ) -> Result<MemoryCardView, Error> {
+        match format {
+            "dolphin" => {
+                let (region, projected) = card.project(primary)?;
+                MemoryCardView::new(
+                    Arc::new(crate::ReconcileStorage::new(
+                        DolphinMemoryStorage::new(card.clone(), region, &projected)?,
+                        "polymer-gci-writeback",
+                    )?),
+                    "",
+                )
+            }
+            "raw" => card.raw_view(primary),
+            _ => Err(Error::Unsupported(format!(
+                "GameCube memory cards do not support the '{format}' format"
+            ))),
+        }
+    }
+
+    fn raw_image(card: &GameCubeMemoryCard, primary: &[SaveDepotId]) -> Result<Vec<u8>, Error> {
+        let (region, projected) = card.project(primary)?;
+        let mut image = raw::card::MemoryCard::empty(u32::from(raw::card::MC251_BLOCKS))?;
+        image.initialize_header(card.id, region)?;
+        let saves = projected
+            .iter()
+            .map(|save| Save::new(save.as_bytes()))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(image.with_saves(saves)?)
     }
 }

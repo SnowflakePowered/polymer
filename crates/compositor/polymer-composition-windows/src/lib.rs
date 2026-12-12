@@ -6,15 +6,9 @@ mod surfaces;
 mod window;
 use polymer_composition::*;
 use polymer_renderer::ReceivedSurface;
-use polymer_renderer::egui::InputDiagnostics;
 use polymer_runtime::{RgbaScreenshot, SurfaceFrameReceiver, SurfaceOffer};
 pub use runtime::{NativeEventLoop, TimerResolution, WinRtApartment, WorkerWinRtApartment};
-use std::{
-    cell::RefCell,
-    error::Error,
-    rc::Rc,
-    time::{Duration, Instant},
-};
+use std::{cell::RefCell, error::Error, rc::Rc, time::Duration};
 use winit::{event::WindowEvent, window::WindowId};
 
 pub use polymer_renderer_d3d12::ShaderStage;
@@ -69,6 +63,15 @@ impl polymer_composition::Compositor for WindowsCompositor {
     fn set_title(&self, title: &str) {
         self.window.set_title(title)
     }
+    fn minimize(&self) {
+        self.window.minimize()
+    }
+    fn toggle_maximized(&self) {
+        self.window.toggle_maximized()
+    }
+    fn drag_window(&self) {
+        self.window.drag_window()
+    }
     fn dialog_parent(&self) -> Option<polymer_composition::DialogParent> {
         self.window.dialog_parent()
     }
@@ -81,29 +84,20 @@ impl polymer_composition::Compositor for WindowsCompositor {
     fn focus_host(&self) {
         self.window.focus_host()
     }
+    fn overlay_state(&self) -> Option<&polymer_composition::overlay::OverlayState> {
+        self.window.overlay_state()
+    }
+    fn overlay_state_mut(&mut self) -> Option<&mut polymer_composition::overlay::OverlayState> {
+        self.window.overlay_state_mut()
+    }
     fn handle_window_event(&mut self, event: &WindowEvent) -> bool {
         self.window.handle_window_event(event)
-    }
-    fn note_overlay_interaction(&mut self, now: Instant) {
-        self.window.note_overlay_interaction(now)
     }
     fn resize_overlay(&mut self) -> Result<(), Box<dyn Error>> {
         self.window.resize_overlay()
     }
     fn draw_overlay(&mut self) -> Result<bool, Box<dyn Error>> {
         self.window.draw_overlay()
-    }
-    fn overlay_repaint_due(&self, now: Instant) -> bool {
-        self.window.overlay_repaint_due(now)
-    }
-    fn next_overlay_repaint(&self) -> Option<Instant> {
-        self.window.next_overlay_repaint()
-    }
-    fn request_overlay_repaint(&mut self) {
-        self.window.request_overlay_repaint()
-    }
-    fn set_overlay_note(&mut self, note: &str) {
-        self.window.set_overlay_note(note)
     }
     fn show_prompt(
         &mut self,
@@ -114,47 +108,13 @@ impl polymer_composition::Compositor for WindowsCompositor {
     fn set_loading(&mut self, message: Option<String>) -> Result<(), Box<dyn Error>> {
         self.window.set_loading(message)
     }
-    fn prompt_action(&mut self, action: polymer_composition::overlay::PromptAction) {
-        self.window.prompt_action(action)
-    }
     fn set_overlay_style(&mut self, style: polymer_composition::overlay::OverlayStyle) {
         self.window.set_overlay_style(style)
     }
-    fn prompt_open(&self) -> bool {
-        self.window.prompt_open()
-    }
-    fn set_input_diagnostics(&mut self, diagnostics: InputDiagnostics) {
-        self.window.set_input_diagnostics(diagnostics)
-    }
-    fn set_backend(&mut self, backend: String) {
-        self.window.set_backend(backend)
-    }
-    fn add_surface(
-        &mut self,
-        connection: u64,
-        surface: u64,
-        target: u32,
-        extent: polymer_renderer::Extent,
-    ) {
-        self.window.add_surface(connection, surface, target, extent)
-    }
-    fn observe_frame_at(
-        &mut self,
-        connection: u64,
-        frame: polymer_protocol::FrameReady,
-        observed_qpc: Option<u64>,
-    ) {
-        self.window
-            .observe_frame_at(connection, frame, observed_qpc)
-    }
-    fn remove_target(&mut self, connection: u64) {
-        self.window.remove_target(connection)
-    }
-    fn record_present(&mut self, carried_new_frame: bool) {
-        self.window.record_present(carried_new_frame)
-    }
-    fn record_clock(&mut self) {
-        self.window.record_clock()
+    fn set_frame(&mut self, radius: Option<f32>) {
+        if let Err(error) = self.window.set_frame(radius) {
+            tracing::warn!(%error, "polymer: could not change the window frame");
+        }
     }
     fn set_clock_active(&self, active: bool) {
         self.window.set_clock_active(active)
@@ -174,6 +134,18 @@ impl polymer_composition::Compositor for WindowsCompositor {
             Ok(handle) => attributes.with_owner_window(handle.0 as isize),
             Err(_) => attributes,
         }
+    }
+    fn attach_window(
+        &mut self,
+        root: u64,
+        window: &winit::window::Window,
+    ) -> Result<(), Box<dyn Error>> {
+        let target = self.window.window_target(window)?;
+        self.shell.attach_window(root, target)?;
+        Ok(())
+    }
+    fn detach_window(&mut self, root: u64) {
+        self.shell.detach_window(root);
     }
     fn submit_scene(&mut self, scene: CompositionScene) -> Option<u64> {
         self.shell.submit(scene)

@@ -1,4 +1,4 @@
-use super::{PluginCancellationToken, PluginInvocationError, PluginRuntimeHandle, run_worker};
+use super::{PluginCancellationToken, PluginInvocationError, PluginRuntimeHandle};
 use crate::{
     credentials::{
         CredentialStatus, CredentialSummary, CredentialsBinding, LoginSession, ReadableCredential,
@@ -332,35 +332,28 @@ impl PluginRuntimeHandle {
             origins: declaration.origins,
             session,
         });
-        let entrypoint = plugin.entrypoint().to_string();
-        arguments.insert(0, Value::String(entrypoint.clone()));
-        let lifecycle = self.lifecycle(plugin.id());
-        let invocation_entrypoint = entrypoint.clone();
-        self.run_with_control(cancellation.control, move |control| {
-            run_worker(
-                invocation_entrypoint,
-                worker,
-                lifecycle,
-                control,
-                move |mut runtime| async move {
-                    let runtime = runtime.js_runtime_mut();
-                    let function = ExtensionFunction::get(runtime, "__polymerCredentials", method)
-                        .map_err(PluginInvocationError::worker)?;
-                    let arguments = arguments
-                        .iter()
-                        .map(|argument| ExtensionFunction::argument(runtime, argument))
-                        .collect::<Result<Vec<_>, _>>()
-                        .map_err(PluginInvocationError::worker)?;
-                    let resolved = function
-                        .call(runtime, &arguments)
-                        .await
-                        .map_err(PluginInvocationError::worker)?;
-                    deno_core::scope!(scope, runtime);
-                    let value = v8::Local::new(scope, resolved);
-                    serde_v8::from_v8(scope, value).map_err(PluginInvocationError::worker)
-                },
-            )
-        })
+        arguments.insert(0, Value::String(plugin.entrypoint().to_string()));
+        self.run_plugin_worker(
+            plugin.as_ref(),
+            worker,
+            cancellation,
+            async move |runtime, _| {
+                let function = ExtensionFunction::get(runtime, "__polymerCredentials", method)
+                    .map_err(PluginInvocationError::worker)?;
+                let arguments = arguments
+                    .iter()
+                    .map(|argument| ExtensionFunction::argument(runtime, argument))
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(PluginInvocationError::worker)?;
+                let resolved = function
+                    .call(runtime, &arguments)
+                    .await
+                    .map_err(PluginInvocationError::worker)?;
+                deno_core::scope!(scope, runtime);
+                let value = v8::Local::new(scope, resolved);
+                serde_v8::from_v8(scope, value).map_err(PluginInvocationError::worker)
+            },
+        )
         .await
     }
 }

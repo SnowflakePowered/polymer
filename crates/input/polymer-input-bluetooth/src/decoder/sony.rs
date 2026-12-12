@@ -1,6 +1,120 @@
-use super::GamepadState;
-use polymer_bluetooth::devices::{SensorCalibration, sony::motion::FactoryCalibration};
-use polymer_input::GamepadButton;
+use super::{BluetoothControllerDevice, DecodedInput, GamepadState, PointerSource};
+use polymer_bluetooth::devices::{
+    SensorCalibration,
+    sony::{SonyEnhancedDevice, dualsense, dualshock4, motion::FactoryCalibration},
+};
+use polymer_input::{Calibration, Capabilities, DeviceRole, GamepadButton};
+use std::time::Instant;
+
+pub struct SonyTouchDecoder {
+    model: SonyEnhancedDevice,
+    calibration: Calibration,
+    sensors: SonySensors,
+}
+
+impl SonyTouchDecoder {
+    const DUALSHOCK4_SENSORS: SonySensorFormat = SonySensorFormat {
+        timestamp_mask: u16::MAX as u32,
+        tick_ns: [16_000, 3],
+        touch_extent: [1920.0, 942.0],
+    };
+    const DUALSENSE_SENSORS: SonySensorFormat = SonySensorFormat {
+        timestamp_mask: u32::MAX,
+        tick_ns: [1000, 3],
+        touch_extent: [1920.0, 1080.0],
+    };
+
+    pub fn new(model: SonyEnhancedDevice) -> Self {
+        Self {
+            model,
+            calibration: Calibration::default(),
+            sensors: SonySensors::default(),
+        }
+    }
+
+    fn decode_dualshock4(&mut self, data: &[u8]) -> Option<(GamepadState, Option<u8>, bool)> {
+        let report = dualshock4::protocol::InputReport::parse(data)?;
+        let mut state = SonyControls::state(
+            report.sticks,
+            report.triggers,
+            u32::from_le_bytes([
+                report.buttons[0],
+                report.buttons[1],
+                report.buttons[2] & 3,
+                0,
+            ]),
+        );
+        self.sensors.read(
+            &Self::DUALSHOCK4_SENSORS,
+            [report.accelerometer, report.gyroscope].map(|axes| axes.map(|v| v.get())),
+            u32::from(report.timestamp.get()),
+            report.latest_touch(),
+            &mut state,
+        );
+        let cable = report.status[0] & 0x10 != 0;
+        let level = report.status[0] & 15;
+        let battery_level = match level {
+            0..=10 => Some((level * 10 + 5).min(100)),
+            11 if cable => Some(100),
+            _ => None,
+        };
+        Some((state, battery_level, cable && level <= 10))
+    }
+
+    fn decode_dualsense(&mut self, data: &[u8]) -> Option<(GamepadState, Option<u8>, bool)> {
+        let report = dualsense::protocol::InputReport::parse(data)?;
+        let mut state = SonyControls::state(report.sticks, report.triggers, report.buttons.get());
+        self.sensors.read(
+            &Self::DUALSENSE_SENSORS,
+            [report.accelerometer, report.gyroscope].map(|axes| axes.map(|v| v.get())),
+            report.timestamp.get(),
+            Some(&report.touch),
+            &mut state,
+        );
+        let charge = report.status[0] >> 4;
+        let battery_level = match charge {
+            0 | 1 => Some(((report.status[0] & 15) * 10 + 5).min(100)),
+            2 => Some(100),
+            _ => None,
+        };
+        Some((state, battery_level, charge == 1))
+    }
+}
+
+impl BluetoothControllerDevice for SonyTouchDecoder {
+    fn set_sensor_calibration(&mut self, calibration: Option<SensorCalibration>) {
+        self.sensors.calibration = calibration;
+    }
+    fn additional_capabilities(&self) -> Capabilities {
+        Capabilities::ACCELEROMETER
+            | Capabilities::GYROSCOPE
+            | Capabilities::TOUCHPAD
+            | Capabilities::POINTER_SURFACE
+            | Capabilities::POINTER_CONTACT
+            | Capabilities::CALIBRATE_MOTION_BIAS
+            | Capabilities::CALIBRATE_MOTION_SCALE
+    }
+    fn decode(&mut self, data: &[u8], _: Instant) -> Option<DecodedInput> {
+        let (state, battery_level, charging) = match self.model {
+            SonyEnhancedDevice::DualShock4 => self.decode_dualshock4(data)?,
+            SonyEnhancedDevice::DualSense => self.decode_dualsense(data)?,
+        };
+        Some(DecodedInput {
+            state,
+            role: DeviceRole::Whole,
+            battery_level,
+            charging,
+            pointer_source: Some(PointerSource::Touchpad),
+            motion: None,
+        })
+    }
+    fn calibration(&self) -> &Calibration {
+        &self.calibration
+    }
+    fn calibration_mut(&mut self) -> &mut Calibration {
+        &mut self.calibration
+    }
+}
 
 pub(super) struct SonyControls;
 

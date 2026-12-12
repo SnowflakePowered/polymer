@@ -1,8 +1,8 @@
 use crate::HookInput;
 use parking_lot::Mutex;
 use polymer_controllers::topology::InputTopology;
-use polymer_protocol::input::Feedback;
 use polymer_ipc::{BlobKind, Message, WireFeedback, input::InputSubscriber};
+use polymer_protocol::input::Feedback;
 use std::{
     sync::{Arc, mpsc},
     thread,

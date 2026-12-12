@@ -29,8 +29,8 @@ mod scratch;
 pub(crate) use composed::ComposedLayer;
 pub use composed::ComposedStorage;
 pub use external::{ExternalTitleStorage, TitleMount};
+pub(crate) use git::{GitOps, PendingScope, WritePass};
 pub use git::{GitVolumeStorage, PlatformRepository};
-pub(crate) use git::{PendingScope, WritePass};
 pub use keystore::{KeyProjection, KeyStoreStorage};
 pub use memory::{MemoryFile, MemoryStorage};
 pub use reconcile::{ReconcileStorage, ReconciliableStorage};
@@ -252,6 +252,41 @@ pub trait Storage: fmt::Debug + Send + Sync {
         Ok(StorageReader::new(self.open(path, false)?))
     }
 
+    fn read_bytes(&self, path: &str) -> Result<Vec<u8>, Error> {
+        let mut bytes = Vec::new();
+        self.open_read(path)?
+            .read_to_end(&mut bytes)
+            .map_err(|source| Error::Io {
+                path: path.to_owned(),
+                source,
+            })?;
+        Ok(bytes)
+    }
+
+    /// Every file beneath `roots`, in path order, as save blobs.
+    fn export_tree(&self, roots: &[String]) -> Result<Vec<crate::savegame::SaveBlob>, Error> {
+        let mut paths = Vec::new();
+        for root in roots {
+            paths.extend(
+                self.read_dir(root, true)?
+                    .filter(|entry| entry.metadata.kind == EntryKind::File)
+                    .map(|entry| entry.path),
+            );
+        }
+        paths.sort();
+        paths
+            .into_iter()
+            .map(|path| {
+                let bytes = self.read_bytes(&path)?;
+                Ok(crate::savegame::SaveBlob {
+                    target_path: PathBuf::from(path),
+                    blake3: *blake3::hash(&bytes).as_bytes(),
+                    bytes,
+                })
+            })
+            .collect()
+    }
+
     /// Remove a file, or an empty directory. A path that is already gone is not
     /// an error, so uninstalling twice is safe.
     fn remove(&self, path: &str) -> Result<(), Error>;
@@ -274,6 +309,25 @@ pub trait Storage: fmt::Debug + Send + Sync {
         source: Box<dyn AsyncRead + Send + Unpin>,
         dest: &str,
     ) -> BoxFuture<'a, Result<InstallResult, Error>>;
+
+    /// Install `bytes` at `dest`, failing if what was written does not hash to `expected`.
+    fn install_verified_blob<'a>(
+        &'a self,
+        bytes: Vec<u8>,
+        expected: [u8; 32],
+        dest: &str,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        let dest = dest.to_owned();
+        Box::pin(async move {
+            let written = self
+                .install_file(Box::new(std::io::Cursor::new(bytes)), &dest)
+                .await?;
+            if written.blake3 != expected {
+                return Err(Error::IntegrityMatchFailed { failed: dest });
+            }
+            Ok(())
+        })
+    }
 }
 
 /// The operations a guest filesystem needs that plain enumeration does not.
@@ -314,6 +368,28 @@ pub trait VolumeStorage: MountableStorage {
     /// Who this volume is, or `None` if nothing has branded it yet.
     fn volumeinfo(&self) -> BoxFuture<'_, Result<Option<VolumeInfo>, Error>>;
 
+    /// Who this volume is, failing if nothing has branded it yet.
+    fn require_volumeinfo(&self) -> BoxFuture<'_, Result<VolumeInfo, Error>> {
+        Box::pin(async move { self.volumeinfo().await?.ok_or(Error::UnclaimedNand) })
+    }
+
+    /// [`Self::require_volumeinfo`], failing unless the volume was branded for `platform`.
+    fn require_platform<'a>(
+        &'a self,
+        platform: &'a str,
+    ) -> BoxFuture<'a, Result<VolumeInfo, Error>> {
+        Box::pin(async move {
+            let info = self.require_volumeinfo().await?;
+            if info.platform != platform {
+                return Err(Error::Unsupported(format!(
+                    "`{self:?}` is a {} volume",
+                    info.platform
+                )));
+            }
+            Ok(info)
+        })
+    }
+
     /// Establish an identity if there is none, returning it either way.
     fn brand<'a>(
         &'a self,
@@ -332,9 +408,48 @@ pub(crate) trait VolumeOverlay: fmt::Debug + Send + Sync {
     }
 }
 
-impl<T: VolumeOverlay> Storage for T {
+pub(crate) trait MountableOverlay: fmt::Debug + Send + Sync {
+    fn inner(&self) -> &dyn MountableStorage;
+
+    fn claims(&self, path: &str) -> bool {
+        let _ = path;
+        true
+    }
+
+    fn create_dir_all(&self, path: &str) -> Result<(), Error> {
+        self.inner().create_dir_all(path)
+    }
+
+    fn create(&self, path: &str) -> Result<Arc<dyn StorageFile>, Error> {
+        self.inner().create(path)
+    }
+
+    fn install_file<'a>(
+        &'a self,
+        source: Box<dyn AsyncRead + Send + Unpin>,
+        dest: &str,
+    ) -> BoxFuture<'a, Result<InstallResult, Error>> {
+        self.inner().install_file(source, dest)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> Result<(), Error> {
+        self.inner().rename(from, to)
+    }
+}
+
+impl<T: VolumeOverlay> MountableOverlay for T {
+    fn inner(&self) -> &dyn MountableStorage {
+        VolumeOverlay::inner(self)
+    }
+
     fn claims(&self, path: &str) -> bool {
         VolumeOverlay::claims(self, path)
+    }
+}
+
+impl<T: MountableOverlay> Storage for T {
+    fn claims(&self, path: &str) -> bool {
+        MountableOverlay::claims(self, path)
     }
 
     fn exists(&self, path: &str) -> bool {
@@ -350,11 +465,11 @@ impl<T: VolumeOverlay> Storage for T {
     }
 
     fn create_dir_all(&self, path: &str) -> Result<(), Error> {
-        self.inner().create_dir_all(path)
+        MountableOverlay::create_dir_all(self, path)
     }
 
     fn create(&self, path: &str) -> Result<Arc<dyn StorageFile>, Error> {
-        self.inner().create(path)
+        MountableOverlay::create(self, path)
     }
 
     fn open(&self, path: &str, write: bool) -> Result<Arc<dyn StorageFile>, Error> {
@@ -378,13 +493,13 @@ impl<T: VolumeOverlay> Storage for T {
         source: Box<dyn AsyncRead + Send + Unpin>,
         dest: &str,
     ) -> BoxFuture<'a, Result<InstallResult, Error>> {
-        self.inner().install_file(source, dest)
+        MountableOverlay::install_file(self, source, dest)
     }
 }
 
-impl<T: VolumeOverlay> MountableStorage for T {
+impl<T: MountableOverlay> MountableStorage for T {
     fn rename(&self, from: &str, to: &str) -> Result<(), Error> {
-        self.inner().rename(from, to)
+        MountableOverlay::rename(self, from, to)
     }
 
     fn truncate(&self, path: &str, len: u64) -> Result<(), Error> {
@@ -402,27 +517,27 @@ impl<T: VolumeOverlay> MountableStorage for T {
 
 impl<T: VolumeOverlay> VolumeStorage for T {
     fn is_dirty(&self) -> Result<bool, Error> {
-        self.inner().is_dirty()
+        VolumeOverlay::inner(self).is_dirty()
     }
 
     fn recover(&self) -> Result<(), Error> {
-        self.inner().recover()
+        VolumeOverlay::inner(self).recover()
     }
 
     fn label(&self) -> BoxFuture<'_, Result<Option<String>, Error>> {
-        self.inner().label()
+        VolumeOverlay::inner(self).label()
     }
 
     fn set_label<'a>(&'a self, label: Option<&'a str>) -> BoxFuture<'a, Result<(), Error>> {
-        self.inner().set_label(label)
+        VolumeOverlay::inner(self).set_label(label)
     }
 
     fn artifacts(&self) -> &dyn ArtifactRegistry {
-        self.inner().artifacts()
+        VolumeOverlay::inner(self).artifacts()
     }
 
     fn volumeinfo(&self) -> BoxFuture<'_, Result<Option<VolumeInfo>, Error>> {
-        self.inner().volumeinfo()
+        VolumeOverlay::inner(self).volumeinfo()
     }
 
     fn brand<'a>(
@@ -431,8 +546,23 @@ impl<T: VolumeOverlay> VolumeStorage for T {
         platform: &'a str,
         label: Option<&'a str>,
     ) -> BoxFuture<'a, Result<VolumeInfo, Error>> {
-        self.inner().brand(id, platform, label)
+        VolumeOverlay::inner(self).brand(id, platform, label)
     }
+}
+
+/// Reject paths that are not normalized `/`-separated relative paths, and
+/// optionally paths that reach into a `.git` directory.
+pub(crate) fn validate_storage_path(path: &str, reject_git: bool) -> Result<(), Error> {
+    if !path.is_empty()
+        && path.split('/').any(|component| {
+            matches!(component, "" | "." | "..")
+                || component.contains('\\')
+                || (reject_git && component == ".git")
+        })
+    {
+        return Err(Error::InvalidPath(path.to_owned()));
+    }
+    Ok(())
 }
 
 pub struct DirectoryStorage {
@@ -451,14 +581,6 @@ impl DirectoryStorage {
         Ok(Self::unmanaged(root))
     }
 
-    /// Opens a directory strictly as a data store. Volume identity and other
-    /// metadata are supplied by an outer storage implementation.
-    pub async fn new_unmanaged(root: impl Into<PathBuf>) -> Result<Self, Error> {
-        let root = root.into();
-        fs::create_dir_all(&root).map_err(|e| Error::io(&root, e))?;
-        Ok(Self::unmanaged(root))
-    }
-
     pub fn root(&self) -> &Path {
         &self.root
     }
@@ -467,17 +589,7 @@ impl DirectoryStorage {
         if path.is_empty() {
             return Ok(self.root.clone());
         }
-        for component in path.split('/') {
-            if component.is_empty() || component == "." || component == ".." {
-                return Err(Error::InvalidPath(path.to_string()));
-            }
-            if component.contains('\\') {
-                return Err(Error::InvalidPath(path.to_string()));
-            }
-            if component == ".git" {
-                return Err(Error::InvalidPath(path.to_string()));
-            }
-        }
+        validate_storage_path(path, true)?;
         Ok(self.root.join(path))
     }
 

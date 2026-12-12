@@ -40,6 +40,18 @@ impl SelectedTheme {
         self.plugin.titlebar()
     }
 
+    pub(crate) fn corner_radius(&self) -> Option<f32> {
+        self.plugin.corner_radius()
+    }
+
+    pub(crate) fn caption_buttons(&self) -> bool {
+        self.plugin.caption_buttons()
+    }
+
+    pub(crate) fn debugbar_bottom(&self) -> bool {
+        self.plugin.debugbar() == polymer_pluginmanifest::DebugBar::Bottom
+    }
+
     pub(crate) fn id(&self) -> &str {
         self.plugin.id()
     }
@@ -369,6 +381,7 @@ impl ThemeServer {
         if let Some(path) = development_path(&root)? {
             command.env("PATH", path);
         }
+        #[cfg_attr(not(windows), allow(unused_mut))]
         let mut child = command.spawn().map_err(|error| {
             format!(
                 "could not start theme debug command '{serve}' in {}: {error}",

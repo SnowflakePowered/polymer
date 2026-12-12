@@ -4,15 +4,13 @@ mod raw;
 
 pub use raw::RawKeyboard;
 
-use parking_lot::{Mutex, RwLock};
-use polymer_hook_input::HookInput;
+use dashmap::DashMap;
+use parking_lot::Mutex;
+use polymer_hook_input::HookInputSlot;
 use polymer_ipc::input::{InputMessage, WireHostKey, WireHostPointer};
-use polymer_platform_windows::{
-    NativeWindow, ProcessId, client_size, forward_focus, forward_raw_key, is_process_window,
-};
+use polymer_platform_windows::{NativeWindow, ProcessId};
 use polymer_protocol::input::{PointerInput, PointerPhase, RawKeyInput};
 use std::{
-    collections::HashMap,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -35,12 +33,11 @@ use windows_sys::Win32::{
 
 #[derive(Default)]
 pub struct WindowMessageForwarder {
-    pointer_buttons: Mutex<HashMap<(u64, u32), u32>>,
+    pointer_buttons: DashMap<(u64, u32), u32>,
 }
 
 pub struct Runtime {
-    receiver_started: AtomicBool,
-    input: RwLock<Option<Arc<HookInput>>>,
+    input: HookInputSlot,
     logged_pointer_receive: AtomicBool,
     logged_pointer_delivery: AtomicBool,
     logged_pointer_rejection: AtomicBool,
@@ -54,8 +51,7 @@ pub struct Runtime {
 impl Runtime {
     pub fn new() -> Self {
         Self {
-            receiver_started: AtomicBool::new(false),
-            input: RwLock::new(None),
+            input: HookInputSlot::default(),
             logged_pointer_receive: AtomicBool::new(false),
             logged_pointer_delivery: AtomicBool::new(false),
             logged_pointer_rejection: AtomicBool::new(false),
@@ -67,16 +63,10 @@ impl Runtime {
         }
     }
 
-    pub fn start_receiver(self: &Arc<Self>, socket_name: String) {
-        if self
-            .receiver_started
-            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .is_err()
-        {
+    pub fn start_receiver(self: &Arc<Self>, session: &str) {
+        if !self.input.start(session) {
             return;
         }
-        let session = socket_name.strip_suffix("-input").unwrap_or(&socket_name);
-        *self.input.write() = Some(HookInput::start(session));
         let runtime = Arc::downgrade(self);
         let _ = std::thread::Builder::new()
             .name("polymer-win32-input".to_owned())
@@ -89,10 +79,7 @@ impl Runtime {
     }
 
     pub fn connected(&self) -> bool {
-        self.input
-            .read()
-            .as_ref()
-            .is_some_and(|input| input.connected())
+        self.input.connected()
     }
 
     pub fn raw_keyboard(&self) -> &RawKeyboard {
@@ -144,8 +131,8 @@ impl Runtime {
     }
 
     fn apply_wire_key(&self, event: WireHostKey) {
-        let action =
-            polymer_protocol::input::KeyCode::from_wire(event.code) == polymer_protocol::input::KeyCode::new("hotkey");
+        let action = polymer_protocol::input::KeyCode::from_wire(event.code)
+            == polymer_protocol::input::KeyCode::new("hotkey");
         self.apply_raw_key(
             action,
             RawKeyInput {
@@ -192,7 +179,7 @@ impl Runtime {
     fn apply_raw_key(&self, action: bool, event: RawKeyInput) {
         let window = NativeWindow(event.target_window as isize);
         if event.target_window == 0
-            || !is_process_window(window, ProcessId(unsafe { GetCurrentProcessId() }))
+            || !window.is_process_window(ProcessId(unsafe { GetCurrentProcessId() }))
         {
             if !self.logged_key_rejection.swap(true, Ordering::AcqRel) {
                 tracing::warn!(
@@ -203,10 +190,9 @@ impl Runtime {
             return;
         }
         if event.pressed {
-            forward_focus(window, true);
+            window.forward_focus(true);
         }
-        forward_raw_key(
-            window,
+        window.forward_raw_key(
             event.virtual_key,
             event.scan_code,
             event.extended,
@@ -242,7 +228,7 @@ impl Default for Runtime {
 
 fn pointer_screen_position(event: PointerInput) -> Option<(i32, i32)> {
     let window = NativeWindow(event.target_window as isize);
-    let client = client_size(window)?;
+    let client = window.client_size()?;
     let mut point = POINT {
         x: scale_pointer_coordinate(event.x, event.coordinate_width, client.0),
         y: scale_pointer_coordinate(event.y, event.coordinate_height, client.1),
@@ -256,10 +242,10 @@ impl WindowMessageForwarder {
             return false;
         }
         let window = NativeWindow(event.target_window as isize);
-        if !is_process_window(window, ProcessId(unsafe { GetCurrentProcessId() })) {
+        if !window.is_process_window(ProcessId(unsafe { GetCurrentProcessId() })) {
             return false;
         }
-        let Some(client) = client_size(window) else {
+        let Some(client) = window.client_size() else {
             return false;
         };
         if client.0 == 0 || client.1 == 0 {
@@ -314,9 +300,8 @@ impl WindowMessageForwarder {
             PointerPhase::Cancel => {
                 let mut buttons = self
                     .pointer_buttons
-                    .lock()
                     .remove(&key)
-                    .unwrap_or(event.buttons);
+                    .map_or(event.buttons, |(_, buttons)| buttons);
                 for button in 1..=5 {
                     let bit = 1 << (button - 1);
                     if buttons & bit == 0 {
@@ -338,11 +323,10 @@ impl WindowMessageForwarder {
     }
 
     fn remember_buttons(&self, key: (u64, u32), buttons: u32) {
-        let mut state = self.pointer_buttons.lock();
         if buttons == 0 {
-            state.remove(&key);
+            self.pointer_buttons.remove(&key);
         } else {
-            state.insert(key, buttons);
+            self.pointer_buttons.insert(key, buttons);
         }
     }
 }

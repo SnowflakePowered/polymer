@@ -76,13 +76,7 @@ impl NativeMotionDecoder {
         received_at: Instant,
         input: &mut DecodedInput,
     ) {
-        let previous_timing = self.last_normal_timing;
-        let continuous_interval =
-            previous_timing.and_then(|timing| timing.interval_to(packet.header.sensor_timestamp()));
-        if previous_timing.is_some() && continuous_interval.is_none() {
-            self.reset_session(input);
-        }
-        let interval_ticks = continuous_interval.unwrap_or_else(|| packet.header.elapsed_ticks());
+        let interval_ticks = self.normal_interval(packet.header, input);
         let motion = packet.decode(received_at, interval_ticks);
         self.publish_normal_motion(motion, packet.header, received_at, input);
     }
@@ -93,18 +87,22 @@ impl NativeMotionDecoder {
         received_at: Instant,
         input: &mut DecodedInput,
     ) {
-        let previous_timing = self.last_normal_timing;
-        let continuous_interval =
-            previous_timing.and_then(|timing| timing.interval_to(packet.header.sensor_timestamp()));
-        if previous_timing.is_some() && continuous_interval.is_none() {
-            self.reset_session(input);
-        }
-        let interval_ticks = continuous_interval.unwrap_or_else(|| packet.header.elapsed_ticks());
+        let interval_ticks = self.normal_interval(packet.header, input);
         let mut motion = packet.decode(received_at, interval_ticks);
         if let Some(previous) = self.last_motion {
             motion.temperature_celsius = previous.temperature_celsius;
         }
         self.publish_normal_motion(motion, packet.header, received_at, input);
+    }
+
+    fn normal_interval(&mut self, header: &NativeMotionHeader, input: &mut DecodedInput) -> u16 {
+        let previous_timing = self.last_normal_timing;
+        let continuous_interval =
+            previous_timing.and_then(|timing| timing.interval_to(header.sensor_timestamp()));
+        if previous_timing.is_some() && continuous_interval.is_none() {
+            self.reset_session(input);
+        }
+        continuous_interval.unwrap_or_else(|| header.elapsed_ticks())
     }
 
     fn publish_normal_motion(
@@ -165,17 +163,8 @@ impl NativeMotionDecoder {
             self.reset_session(input);
             return;
         };
-        let mut motion = packet.decode(previous, received_at, interval_ticks, timing.terminal_at);
-        motion.orientation = self.orientation_tracker.update(motion);
-        input.state.accelerometer = motion.accelerometer[2].value;
-        input.state.gyroscope = motion.gyroscope[1].value;
-        input.motion = Some(motion);
-        self.last_motion = Some(motion);
-        self.last_normal_timing = Some(NormalTiming {
-            terminal_at: received_at,
-            sensor_timestamp: packet.header.sensor_timestamp(),
-            interval_ticks,
-        });
+        let motion = packet.decode(previous, received_at, interval_ticks, timing.terminal_at);
+        self.publish_normal_motion(motion, packet.header, received_at, input);
     }
 
     fn retain_motion(&self, input: &mut DecodedInput) {
@@ -324,12 +313,20 @@ impl<'a> PackedMotionBody<'a> {
     }
 
     pub fn orientation(&self) -> [f32; 4] {
-        let face = self.read_unsigned(2, 2) as usize;
+        Self::quaternion_from_face(
+            self.read_unsigned(2, 2) as usize,
+            [5, 26, 47].map(|offset| {
+                let raw = self.read_unsigned(offset, 21) as i32;
+                (raw - 0x10_0000) as f32 / 0x10_0000 as f32
+            }),
+        )
+    }
+
+    pub fn quaternion_from_face(face: usize, coordinates: [f32; 3]) -> [f32; 4] {
         let mut orientation = [0.0_f32; 4];
         orientation[face] = 1.0;
-        for (coordinate, offset) in [5, 26, 47].into_iter().enumerate() {
-            let raw = self.read_unsigned(offset, 21) as i32;
-            orientation[(face + coordinate + 1) & 3] = (raw - 0x10_0000) as f32 / 0x10_0000 as f32;
+        for (coordinate, value) in coordinates.into_iter().enumerate() {
+            orientation[(face + coordinate + 1) & 3] = value;
         }
         let norm = orientation
             .iter()

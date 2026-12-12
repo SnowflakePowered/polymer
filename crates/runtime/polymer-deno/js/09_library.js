@@ -1,4 +1,4 @@
-import { hostPath } from "./00_infra.js";
+import { fileSystemPath, hostPath } from "./00_infra.js";
 import { Package } from "./00_package.js";
 import {
   op_jobs_import,
@@ -13,6 +13,7 @@ import {
   op_library_launchables_add, op_library_launchables_find, op_library_launchables_delete,
   op_library_metadata_add, op_library_metadata_update, op_library_metadata_delete,
   op_library_metadata_replace, op_library_metadata_set, op_library_metadata_text, op_library_metadata_url,
+  op_library_migration_stage,
   op_library_sources_list, op_library_sources_add, op_library_sources_remove, op_library_sources_scan,
 } from "ext:core/ops";
 
@@ -88,7 +89,24 @@ function gameQuery(options) {
   };
 }
 
-export function createLibrary() {
+/** `path` against `root` unless absolute, with `.` and `..` resolved. */
+function resolveHostPath(root, path) {
+  const separator = root.includes("\\") ? "\\" : "/";
+  const joined = /^(?:[A-Za-z]:)?[\\/]/.test(path) ? path : `${root}${separator}${path}`;
+  const prefix = joined.match(/^(?:[A-Za-z]:)?[\\/]*/)[0];
+  const parts = [];
+  for (const part of joined.slice(prefix.length).split(/[\\/]+/)) {
+    if (part === "..") parts.pop();
+    else if (part && part !== ".") parts.push(part);
+  }
+  return prefix + parts.join(separator);
+}
+
+function hostKey(path) {
+  return path.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase();
+}
+
+export function createLibrary(pluginApi) {
   const Library = new EventTarget();
   const games = Object.freeze({
     async list(options = {}) {
@@ -158,6 +176,25 @@ export function createLibrary() {
       check: launchableId => op_jobs_check_updates(uuid(launchableId, "launchableId")),
       fetch: (launchableId, candidate) => op_jobs_fetch_update(uuid(launchableId, "launchableId"), candidate),
     }) },
+    migrate: { value: async (pluginId, folder) => {
+      const root = fileSystemPath(folder);
+      if (root === undefined) throw new TypeError("folder must be a picked FileSystemDirectoryHandle");
+      const migrator = pluginApi.get(pluginId);
+      if (migrator?.class !== "migration") throw new TypeError(`'${pluginId}' is not a migration plugin`);
+      const discovery = await migrator.exports.onDiscover(folder);
+      const folders = [...new Set((discovery?.folders ?? []).map(path => resolveHostPath(root, String(path))))];
+      const files = (discovery?.files ?? []).map(file => ({ path: resolveHostPath(root, String(file.path)), metadata: file.metadata ?? {} }));
+      await op_library_migration_stage(pluginId, files.filter(file => Object.keys(file.metadata).length));
+      const sources = [];
+      for (const path of folders) sources.push(await op_library_sources_add(path));
+      const covered = folders.map(hostKey);
+      const jobs = [];
+      for (const file of files) {
+        const key = hostKey(file.path);
+        if (!covered.some(root => key.startsWith(`${root}/`))) jobs.push(await op_jobs_import(file.path, null));
+      }
+      return { sources, jobs };
+    } },
     import: { value: async input => {
       if (input === null || typeof input !== "object") throw new TypeError("import input must be an object");
       return op_jobs_import(hostPath(input.path, "path"), optionalString(input.storage, "storage"));

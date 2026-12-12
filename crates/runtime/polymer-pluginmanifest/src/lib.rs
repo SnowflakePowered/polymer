@@ -6,6 +6,7 @@ mod credentials;
 mod emulator;
 mod id;
 mod manifest;
+mod migration;
 mod platform;
 mod scraper;
 mod service;
@@ -19,8 +20,9 @@ pub use id::PluginId;
 pub use manifest::{
     AnyPluginManifest, PackageError, PluginCache, PluginClass, PluginManifest, PluginMeta,
 };
+pub use migration::MigrationBlock;
 pub use platform::PlatformBlock;
 pub use scraper::{ScrapeRequirement, ScraperBlock};
 pub use service::{ServiceBlock, ServiceEventName};
 pub use source::{PackageArchive, PackageEntry, PackageSource};
-pub use theme::{ThemeBlock, ThemeDebug};
+pub use theme::{DebugBar, ThemeBlock, ThemeDebug};

@@ -1,26 +1,35 @@
 @layer horizon {
-.horizon-order-positioner {
-  position: absolute;
+.horizon-order-screen {
+  position: fixed;
   inset: 0;
   z-index: 70;
-  display: grid;
-  width: 100%;
-  height: 100%;
+  overflow: hidden;
+  padding: 0;
+  background: transparent;
+  --horizon-order-chrome: #3c3c3c;
+  --horizon-order-art: brightness(0.25);
 }
 
-.horizon-order-screen {
+[data-color-mode=dark] .horizon-order-screen {
+  --horizon-order-chrome: #1f1f20;
+  --horizon-order-art: none;
+}
+
+.horizon-order-content {
   display: grid;
-  min-width: 0;
-  min-height: 0;
-  grid-template-rows: minmax(0, 1fr) minmax(4.5rem, 10%);
-  overflow: hidden;
-  color: var(--hz-text);
-  background: var(--hz-surface);
-  font-family: var(--hz-font);
   width: 100%;
   height: 100%;
-  max-height: 100%;
-  padding: 0;
+  min-height: 0;
+  grid-template-rows: minmax(4rem, 16%) minmax(0, 1fr) minmax(3.5rem, 7.5%);
+}
+
+.horizon-order-content:focus {
+  outline: 0;
+}
+
+.horizon-order-band {
+  background: color-mix(in srgb, var(--horizon-order-chrome) 55%, transparent);
+  backdrop-filter: blur(24px);
 }
 
 .horizon-order-visually-hidden {
@@ -38,6 +47,7 @@
   min-width: 0;
   min-height: 0;
   grid-row: 1 / -1;
+  height: 100%;
   place-content: center;
   justify-items: center;
   gap: 1rem;
@@ -74,11 +84,10 @@
   display: grid;
   min-height: 0;
   overflow: auto;
-  grid-template-rows: auto auto auto auto auto;
-  align-content: center;
+  align-content: space-evenly;
   justify-items: center;
-  gap: clamp(0.6rem, 1.6vh, 1.2rem);
-  padding: clamp(1rem, 4vh, 2.5rem) clamp(2rem, 8vw, 8rem) clamp(0.75rem, 2vh, 1.5rem);
+  gap: clamp(0.6rem, 2vh, 1.5rem);
+  padding: clamp(0.75rem, 3vh, 2rem) clamp(2rem, 8vw, 8rem);
   background: var(--hz-panel);
 }
 
@@ -89,16 +98,17 @@
   gap: 0.55rem;
   margin: 0;
   color: var(--hz-text);
-  font-size: clamp(1.25rem, 2.3vw, 2.25rem);
+  font-size: clamp(1.1rem, 2vw, 2rem);
   line-height: 1;
 }
 
 .horizon-order-join-prompt img {
-  width: clamp(2.5rem, 3.7vw, 3.7rem);
-  height: clamp(2.5rem, 3.7vw, 3.7rem);
+  width: clamp(2rem, 3.2vw, 3.2rem);
+  height: clamp(2rem, 3.2vw, 3.2rem);
   padding: 0.14rem;
-  border-radius: 0.2rem;
-  background: #2459dc;
+  border-radius: 0.15rem;
+  background: #1062e0;
+  filter: none;
 }
 
 .horizon-order-join-prompt > span {
@@ -107,24 +117,18 @@
 
 .horizon-order-players {
   display: grid;
-  --horizon-order-slot-size: clamp(8rem, 17vw, 15rem);
+  --horizon-order-slot-size: clamp(8rem, 19vw, 19rem);
   grid-template-columns: repeat(var(--horizon-order-columns, 4), var(--horizon-order-slot-size));
-  gap: clamp(0.9rem, 2vw, 1.8rem);
+  gap: clamp(0.75rem, 1.6vw, 1.6rem);
 }
 
 .horizon-order-main:focus {
   outline: 0;
 }
 
-.horizon-order-roster {
-  display: grid;
-  max-width: 100%;
-  gap: 0.6rem;
-}
-
 .horizon-order-lesser-groups {
   display: flex;
-  justify-content: flex-start;
+  justify-content: center;
   gap: 0.6rem;
 }
 
@@ -133,8 +137,8 @@
   gap: 0.3rem;
   padding: 0.35rem;
   border: 1px solid var(--hz-divider);
-  border-radius: 0;
-  background: var(--hz-panel);
+  border-radius: 0.3rem;
+  background: var(--hz-raised);
   box-shadow: none;
 }
 
@@ -173,21 +177,17 @@
   flex-direction: column;
   align-items: center;
   justify-content: space-evenly;
-  padding: 0.6rem;
-  border: 1px solid var(--hz-divider);
+  padding: 0.8rem;
+  border-radius: clamp(0.6rem, 1.2vw, 1.2rem);
   color: var(--hz-muted);
-  background: var(--hz-panel);
-}
-
-.horizon-order-slot[data-connected] {
-  border: 3px solid var(--hz-text);
-  background: var(--hz-surface);
+  background: var(--hz-raised);
 }
 
 .horizon-order-player-number {
   font-size: clamp(2.2rem, 4vw, 4rem);
   font-weight: 400;
   line-height: 1;
+  opacity: 0.5;
 }
 
 .horizon-order-player-lights {
@@ -196,18 +196,58 @@
 }
 
 .horizon-order-player-lights > i {
-  width: 0.7rem;
-  height: 0.7rem;
-  background: var(--hz-divider);
+  width: clamp(0.5rem, 0.8vw, 0.8rem);
+  height: clamp(0.5rem, 0.8vw, 0.8rem);
+  background: #a8a8a8;
 }
 
 .horizon-order-player-lights > i[data-lit] {
-  background: #6cd400;
+  background: #19d21e;
 }
 
 .horizon-order-slot .hz-controller-illustration {
-  width: 70%;
+  width: 55%;
   height: auto;
+  filter: var(--horizon-order-art);
+}
+
+.horizon-order-battery {
+  display: flex;
+  height: clamp(0.8rem, 1.3vw, 1.3rem);
+}
+
+.horizon-order-battery > span {
+  position: relative;
+  width: clamp(1.8rem, 2.8vw, 2.8rem);
+  border: 3px solid var(--hz-text);
+  border-radius: 0.25rem;
+}
+
+.horizon-order-battery > span::after {
+  position: absolute;
+  top: 50%;
+  right: -0.4rem;
+  width: 0.2rem;
+  height: 45%;
+  border-radius: 0 0.1rem 0.1rem 0;
+  background: var(--hz-text);
+  content: "";
+  transform: translateY(-50%);
+}
+
+.horizon-order-battery > span > i {
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  max-width: calc(100% - 4px);
+  background: var(--hz-text);
+}
+
+.horizon-order-battery > span[data-low] > i {
+  background: #f06a1d;
+}
+
+.horizon-order-battery > span[data-charging] > i {
+  background: #19d21e;
 }
 
 .horizon-order-slot strong {
@@ -303,7 +343,13 @@
   height: clamp(2.3rem, 3.3vw, 3.3rem);
   padding: 0.12rem;
   border-radius: 50%;
-  background: #33363a;
+  background: #1062e0;
+}
+
+.horizon-order-screen img[data-key] {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .horizon-order-ready[data-disabled] {
@@ -317,7 +363,7 @@
   gap: 1rem;
   padding: 0.65rem clamp(1.5rem, 4vw, 4.5rem);
   color: white;
-  background: #898e93;
+  background: var(--horizon-order-chrome);
 }
 
 .horizon-order-footer button {
@@ -380,33 +426,14 @@
   box-shadow: 0 0 0.5rem #69e89d;
 }
 
-.horizon-order-help {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  margin-left: auto;
-  font-size: clamp(0.85rem, 1.5vw, 1.3rem);
-  white-space: nowrap;
-}
-
-.horizon-order-help > span {
-  display: flex;
-  margin-right: -0.3rem;
-}
-
-.horizon-order-help img,
 .horizon-order-back img {
   width: clamp(1.7rem, 2.4vw, 2.35rem);
   height: clamp(1.7rem, 2.4vw, 2.35rem);
 }
 
-.horizon-order-help img + img {
-  margin-left: -0.45rem;
-}
-
 @media (max-width: 880px), (max-height: 650px) {
-  .horizon-order-screen {
-    grid-template-rows: minmax(0, 1fr) minmax(4rem, 10%);
+  .horizon-order-content {
+    grid-template-rows: minmax(3rem, 12%) minmax(0, 1fr) minmax(3.25rem, 9%);
   }
 
   .horizon-order-main {

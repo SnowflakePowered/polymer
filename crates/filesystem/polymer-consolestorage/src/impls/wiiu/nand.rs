@@ -3,20 +3,20 @@ use crate::impls::wiiu::xml;
 use crate::keys::{KeyDescription, KeyRecord};
 use crate::nand::{NandCompletion, VirtualNand};
 use crate::savegame::{
-    Package, SaveBlob, SaveBlobStream, SaveDepot, SaveDepotId, SaveDescriptor, SaveDescriptors,
-    SaveGameSink, SaveWatcher, icons::IconSave,
+    Package, SaveBlobStream, SaveDepot, SaveDepotId, SaveDescriptor, SaveDescriptors, SaveGameSink,
+    SaveWatcher, icons::IconSave,
 };
 use crate::storage::VolumeOverlay;
+use crate::structure::{StructureEntry, ensure_structure, require_structure};
 use crate::{
-    BoxFuture, ComposedStorage, EntryKind, Error, KeyProjection, KeyStoreStorage, MountableStorage,
-    Permissions, PermissionsTable, SaveRepo, SaveVersioning, Storage, VersionedStorage,
-    VolumeStorage, ensure_structure, requires_structure,
+    BoxFuture, EntryKind, Error, KeyProjection, KeyStoreStorage, MountableStorage, Permissions,
+    PermissionsTable, SaveRepo, SaveVersioning, Storage, VersionedStorage, VolumeStorage,
+    structure,
 };
 use async_trait::async_trait;
 use futures::StreamExt;
 use jiff::Timestamp;
-use std::io::{BufReader, Read};
-use std::path::PathBuf;
+use std::io::BufReader;
 use std::sync::Arc;
 use std::time::Duration;
 use uuid::Uuid;
@@ -55,10 +55,9 @@ impl KeyProjection for WiiUTickets {
 
     fn len(&self, key: &KeyDescription) -> u64 {
         self.title_root(&key.identity.id)
-            .and_then(|(title_id, _)| {
-                super::ticket::WiiUTicket::synthesize(title_id, 0, &[0; 16]).ok()
+            .map_or(0, |(title_id, _)| {
+                super::ticket::WiiUTicket::synthesized_len(title_id)
             })
-            .map_or(0, |ticket| ticket.len() as u64)
     }
 
     fn render(&self, key: &KeyRecord) -> Result<Vec<u8>, Error> {
@@ -119,32 +118,13 @@ impl VirtualNand for WiiUNand {
         let tickets = WiiUTickets {
             storage: self.storage.clone(),
         };
-        let mut layers: Vec<crate::storage::ComposedLayer> =
-            vec![crate::storage::ComposedLayer::volatile(
-                "keys",
-                Arc::new(KeyStoreStorage::new(keys, tickets).await?),
-            )];
-        if let Some(saves) = saves {
-            layers.push(crate::storage::ComposedLayer::saves("saves", saves));
-        }
-        layers.push(crate::storage::ComposedLayer::volatile(
-            "scratch",
-            Arc::new(crate::ScratchStorage::new(self.root())),
-        ));
-        Ok(Arc::new(ComposedStorage::with_layers(layers)?))
+        let keys = Arc::new(KeyStoreStorage::new(keys, tickets).await?);
+        self.compose_standard(Some(keys), saves, &[])
     }
 
     async fn open<St: VolumeStorage + 'static>(storage: St) -> Result<Self, Error> {
         let storage: Arc<dyn VolumeStorage> = Arc::new(storage);
-        let metadata = storage.volumeinfo().await?.ok_or(Error::UnclaimedNand)?;
-
-        if metadata.platform != Self::PLATFORM {
-            return Err(Error::Unsupported(format!(
-                "`{:?}` is a {} volume",
-                storage, metadata.platform
-            )));
-        }
-
+        storage.require_platform(Self::PLATFORM).await?;
         Ok(Self { storage })
     }
 
@@ -155,15 +135,7 @@ impl VirtualNand for WiiUNand {
     ) -> Result<Self, Error> {
         let storage: Arc<dyn VolumeStorage> = Arc::new(storage);
 
-        ensure_structure!(&*storage as &dyn Storage,
-          "sys/",
-            "sys/title/0005001b/1005c000/content/country.txt": COUNTRY_FILE,
-            "sys/title/0005001b/1005c000/content/language.txt": LANGUAGE_FILE,
-          "usr/",
-            "usr/title/00050000/", // base
-            "usr/title/0005000c/", // dlc
-            "usr/title/0005000e/", // update
-        )?;
+        ensure_structure(&*storage as &dyn Storage, Self::STRUCTURE)?;
 
         storage.brand(id, Self::PLATFORM, label.as_deref()).await?;
 
@@ -177,17 +149,9 @@ impl VirtualNand for WiiUNand {
     fn is_complete(&self, completion_criteria: NandCompletion) -> bool {
         // TODO: verify against mtrees.
         match completion_criteria {
-            NandCompletion::Minimal => requires_structure!(
-                &*self.storage as &dyn Storage,
-                "sys/",
-                "sys/title/0005001b/1005c000/content/country.txt",
-                "sys/title/0005001b/1005c000/content/language.txt",
-                "usr/",
-                "usr/title/00050000/",
-                "usr/title/0005000c/",
-                "usr/title/0005000e/",
-            )
-            .is_ok(),
+            NandCompletion::Minimal => {
+                require_structure(&*self.storage as &dyn Storage, Self::STRUCTURE).is_ok()
+            }
             NandCompletion::Full | NandCompletion::Verified => false,
         }
     }
@@ -235,6 +199,15 @@ impl WiiUSaveLayout for SaveDepotId {
 impl WiiUNand {
     const SAVE_ROOT: &str = "usr/save";
     pub const PLATFORM: &str = "NINTENDO_WIIU";
+    const STRUCTURE: &[StructureEntry<'static>] = structure![
+        "sys/",
+        "sys/title/0005001b/1005c000/content/country.txt": COUNTRY_FILE.as_bytes(),
+        "sys/title/0005001b/1005c000/content/language.txt": LANGUAGE_FILE.as_bytes(),
+        "usr/",
+        "usr/title/00050000/",
+        "usr/title/0005000c/",
+        "usr/title/0005000e/",
+    ];
 
     fn is_save_path(path: &str) -> bool {
         path == Self::SAVE_ROOT || path.starts_with("usr/save/")
@@ -257,13 +230,7 @@ impl WiiUNand {
 
     pub async fn open_save_repo(storage: VersionedStorage) -> Result<Arc<dyn SaveRepo>, Error> {
         let storage = Arc::new(storage);
-        let metadata = storage.volumeinfo().await?.ok_or(Error::UnclaimedNand)?;
-        if metadata.platform != Self::PLATFORM {
-            return Err(Error::Unsupported(format!(
-                "`{storage:?}` is a {} volume",
-                metadata.platform
-            )));
-        }
+        storage.require_platform(Self::PLATFORM).await?;
         Ok(Arc::new(WiiUSaveRepo { root: storage }))
     }
 }
@@ -396,33 +363,7 @@ impl SaveGameSink for WiiUSaveRepo {
     fn export_save(&self, save_descriptor: &SaveDepotId) -> Result<SaveDepot, Error> {
         let root = save_descriptor.save_root();
         let save_descriptor = self.describe_save(*save_descriptor)?;
-
-        let mut blobs = Vec::new();
-        let mut paths: Vec<String> = self
-            .root
-            .read_dir(&root, true)?
-            .filter(|entry| entry.metadata.kind == EntryKind::File)
-            .map(|entry| entry.path)
-            .collect();
-        paths.sort();
-
-        for path in paths {
-            let mut bytes = Vec::new();
-            self.root
-                .open_read(&path)?
-                .read_to_end(&mut bytes)
-                .map_err(|e| Error::Io {
-                    path: path.clone(),
-                    source: e,
-                })?;
-
-            blobs.push(SaveBlob {
-                target_path: PathBuf::from(path),
-                blake3: *blake3::hash(&bytes).as_bytes(),
-                bytes,
-            });
-        }
-
+        let blobs = self.root.export_tree(&[root])?;
         Ok(SaveDepot {
             save_descriptor,
             blobs,
@@ -454,17 +395,9 @@ impl SaveGameSink for WiiUSaveRepo {
 
             while let Some(blob) = blobs.next().await {
                 let target = blob.target_path.to_string_lossy().replace('\\', "/");
-                let expected = blob.blake3;
-
-                let written = self
-                    .root
-                    .install_file(Box::new(std::io::Cursor::new(blob.bytes)), &target)
+                self.root
+                    .install_verified_blob(blob.bytes, blob.blake3, &target)
                     .await?;
-
-                if written.blake3 != expected {
-                    return Err(Error::IntegrityMatchFailed { failed: target });
-                }
-
                 id = id.or_else(|| SaveDepotId::from_save_path(&target));
             }
 

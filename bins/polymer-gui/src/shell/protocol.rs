@@ -23,6 +23,7 @@ use polymer_composition::{
 };
 
 /// Paint output published by Blitz without exposing its document or renderer.
+#[derive(Clone)]
 pub(crate) struct ShellFrame {
     pub raster_chunks: Vec<ShellRasterChunk>,
     pub composition_groups: Vec<ShellCompositionGroup>,
@@ -31,6 +32,62 @@ pub(crate) struct ShellFrame {
     pub height: u32,
     pub mip_generation: u64,
     pub structure_revision: u64,
+}
+
+impl ShellFrame {
+    /// Moves a secondary window's frame under that window's root group, with
+    /// every group id carrying the window.
+    fn into_window(mut self, window: u8) -> Self {
+        let root = polymer_composition::window_root(window);
+        let group = |id: Option<u64>| {
+            Some(id.map_or(root, |id| polymer_composition::in_window(id, window)))
+        };
+        for chunk in &mut self.raster_chunks {
+            chunk.id.owner = group(chunk.id.owner);
+            chunk.group = group(chunk.group);
+        }
+        for composition in &mut self.composition_groups {
+            composition.id = polymer_composition::in_window(composition.id, window);
+            composition.parent = group(composition.parent).filter(|_| composition.id != root);
+        }
+        for surface in &mut self.surface_layout {
+            surface.group = group(surface.group);
+            if let Some(surface_group) = &mut surface.surface_group {
+                surface_group.id = polymer_composition::in_window(surface_group.id, window);
+                surface_group.parent = group(surface_group.parent);
+            }
+        }
+        if self.composition_groups.iter().any(|group| group.id == root) {
+            return self;
+        }
+        self.composition_groups.push(ShellCompositionGroup {
+            id: root,
+            parent: None,
+            bounds: Rect::new(0.0, 0.0, f64::from(self.width), f64::from(self.height)),
+            z_order: 0,
+            opacity: 1.0,
+            shadow: None,
+            backdrop_blur: None,
+            filter: None,
+        });
+        self
+    }
+
+    /// One publication for every window, the main window's frame first.
+    pub(crate) fn merge(main: Self, windows: impl IntoIterator<Item = (u8, Self)>) -> Self {
+        windows
+            .into_iter()
+            .fold(main, |mut merged, (window, frame)| {
+                let frame = frame.into_window(window);
+                merged.raster_chunks.extend(frame.raster_chunks);
+                merged.composition_groups.extend(frame.composition_groups);
+                merged.surface_layout.extend(frame.surface_layout);
+                merged.structure_revision = merged
+                    .structure_revision
+                    .wrapping_add(frame.structure_revision);
+                merged
+            })
+    }
 }
 
 /// Immutable compositor-facing layout published by the shell DOM.
@@ -134,9 +191,12 @@ pub(crate) enum ShellCommand {
     /// script decides whether it claims it.
     Input {
         sequence: Option<u64>,
+        /// `None` targets the window that last received input.
+        window: Option<u8>,
         input: ShellInput,
     },
     Resize {
+        window: u8,
         width: u32,
         height: u32,
         scale_factor: f32,
@@ -153,6 +213,8 @@ pub(crate) enum ShellCommand {
         reply: oneshot::Sender<Result<Reply, ProtocolError>>,
     },
     Media(MediaSignal),
+    /// The user closed a window script opened.
+    CloseWindow(u8),
     Wake,
     Shutdown,
 }
@@ -185,6 +247,18 @@ pub(crate) enum ShellEvent {
     DialogParent {
         reply: oneshot::Sender<Option<polymer_composition::DialogParent>>,
     },
+    /// Script opened a window for the document in `window`.
+    OpenWindow {
+        window: u8,
+        title: String,
+        width: u32,
+        height: u32,
+        titlebar: bool,
+    },
+    /// Script closed a window it opened.
+    CloseWindow(u8),
+    FocusWindow(u8),
+    ControlWindow(u8, polymer_deno::polymer::overlay::WindowControl),
 }
 
 pub(crate) type SurfaceCapture = Result<Option<polymer_runtime::RgbaScreenshot>, String>;

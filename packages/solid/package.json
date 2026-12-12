@@ -7,7 +7,14 @@
   "exports": {
     ".": {
       "types": "./index.d.ts"
-    }
+    },
+    "./navigation": "./src/navigation.tsx",
+    "./jobs": "./src/jobs.ts",
+    "./mapping": "./src/mapping.ts",
+    "./shell": "./src/shell.ts",
+    "./game": "./src/game.ts",
+    "./text-input": "./src/text-input.ts",
+    "./settings": "./src/settings.ts"
   },
   "dependencies": {
     "@polymer-fe/frontend": "file:../frontend"

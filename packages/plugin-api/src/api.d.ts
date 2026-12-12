@@ -34,6 +34,23 @@ export type PluginStorage = Readonly<{
 }>;
 
 export type OnUpdateContents = () => void | Promise<void>;
+
+/**
+ * Metadata another frontend kept for a file. `user.favorite`, `user.hidden`, `user.rating` and
+ * `user.category.<slug>` (the category's display name) apply unless the user already set them,
+ * `play.count`, `play.time` (seconds) and `play.last` (milliseconds since the Unix epoch) add to
+ * what Polymer recorded, and `meta.*` keys become candidates beside scraped values.
+ */
+export type MigratedMetadata = Readonly<Record<string, string | number | boolean>>;
+/** Where another frontend's games are. Relative paths are relative to the folder the user picked. */
+export type Discovery = Readonly<{
+    /** Folders the frontend watched; each becomes a library source. */
+    folders: readonly string[],
+    /** Files the frontend kept, imported unless a folder above covers them. */
+    files: readonly Readonly<{ path: string, metadata?: MigratedMetadata }>[],
+}>;
+/** A migration plugin's export, given the other frontend's folder the user picked. */
+export type OnDiscover = (root: FileSystemDirectoryHandle) => Discovery | Promise<Discovery>;
 export type OnPluginLoad = () => void | boolean | Promise<void | boolean>;
 
 /** A host event listed in a service plugin's `[service].events`. */
@@ -112,9 +129,9 @@ export type Filesystem = {
     /** Mounts a temporary scratch directory; mode defaults to rwx. */
     mount(target: string, options?: { mode?: string, format?: never }): string,
     /** Returns the emulator-visible mounted path, or the entrypoint inside a package. Missing parents outside explicit mounts become rwx scratch directories when the plan is finalized. Configurations refresh on flush and controller changes. */
-    mount(target: string, source: Mountable, options: { mode: string, format?: never }): string,
+    mount(target: string, source: Mountable, options: { mode: string, format?: never, flush?: boolean }): string,
     /** Memory-card storage defaults to the raw format when format is omitted. */
-    mount(target: string, source: Storage, options: { mode: string, format?: string }): string,
+    mount(target: string, source: Storage, options: { mode: string, format?: string, flush?: boolean }): string,
     /** Publishes staged mounted-file and configuration changes to the running emulator. */
     flush(): void,
     path(path: string): string,
@@ -163,93 +180,12 @@ export type OnConfigure = (
     userConfiguration?: UserConfiguration,
 ) => ConfigurationResult | Promise<ConfigurationResult>;
 
-export type InputSourceSelector =
-    | Readonly<{ kind: "keyboardMouse" }>
-    | Readonly<{ kind: "device", deviceId: string }>;
-
-export type ControllerDevice = Readonly<{
-    id: string,
-    name: string,
-    profile: string | null,
-    vendorId: number | null,
-    productId: number | null,
-    serial: string | null,
-    role: "Whole" | "LeftHalf" | "RightHalf",
-    capabilities: readonly string[],
-}>;
-
-export type ControllerMapping = Readonly<{
-    target: Readonly<{ group: string, port: number }>,
-    gamepad: number,
-    source: InputSourceSelector | null,
-    layout: string,
-    connected: boolean,
-    device?: ControllerDevice,
-    mouse: boolean,
-    projectionMode: "name" | "position" | "custom",
-    orientation: "vertical" | "horizontal",
-    mapping: Readonly<Record<string, string>>,
-    pointer: Readonly<{
-        source: "none" | "deviceNative" | "hostMouse" | "deviceThenHostMouse",
-        mode: "none" | "relative" | "absoluteDevice" | "absoluteScreen",
-    }>,
-}>; 
-
-export type ControllerTopology = Readonly<{
-    mappings: readonly ControllerMapping[],
-}>;
-
-export type GraphicsHook = "vulkan" | "d3d11" | "d3d12" | "opengl" | "metal";
-export type InputHook = "sdl2" | "sdl3" | "bluetooth-api-win32" | "xinput";
-
-export type UiNodeSnapshot = Readonly<{
-    role: string,
-    name: string | null,
-    value: string | null,
-    stableId: string | null,
-    states: Readonly<Record<string, unknown>>,
-}>;
-
-export type UiLocator = {
-    nth(index: number): UiLocator,
-    all(options?: { limit?: number }): Promise<readonly UiNodeSnapshot[]>,
-    snapshot(): Promise<UiNodeSnapshot>,
-    click(options?: { button?: string, count?: number }): Promise<void>,
-    press(): Promise<void>,
-    select(): Promise<void>,
-    toggle(): Promise<void>,
-    selectOption(name: string): Promise<void>,
-};
-
-export type UiWindow = {
-    readonly id: number,
-    readonly keyboard: {
-        press(
-            code: string,
-            options?: { modifiers?: readonly string[], repeat?: boolean },
-        ): Promise<void>,
-    },
-    locator(selector: string): UiLocator,
-    setLogicalFocus(): Promise<void>,
-};
-
-export type UiAutomation = {
-    windows(query?: {
-        /** Rust-regex pattern matched against the window title. */
-        pattern?: string,
-        /** Accessibility selector that must match within the window. */
-        selector?: string,
-    }): Promise<readonly UiWindow[]>,
-    waitForWindow(
-        query: {
-            /** Rust-regex pattern matched against the window title. */
-            pattern?: string,
-            /** Accessibility selector that must match within the window. */
-            selector?: string,
-        },
-        options?: { timeoutMs?: number },
-    ): Promise<UiWindow>,
-};
+export type InputSourceSelector = import("@polymer-fe/types").InputSourceSelector;
+export type ControllerDevice = import("@polymer-fe/types").ControllerDevice;
+export type ControllerMapping = import("@polymer-fe/types").ControllerMapping;
+export type ControllerTopology = import("@polymer-fe/types").ControllerTopology;
+export type GraphicsHook = import("@polymer-fe/types").GraphicsHook;
+export type InputHook = import("@polymer-fe/types").InputHook;
 
 export type ParsedHotkey =
     | Readonly<{ kind: "keyboard", code: string, modifiers?: readonly string[] }>
@@ -357,7 +293,7 @@ export type EmulatorLaunchArgs<Options = unknown, Storages = Readonly<Record<str
         retroAchievements: Readonly<{ host: string }> | null,
     }>;
 
-export type DepotType = "system" | "app" | "appcontent" | "appupdate";
+export type DepotType = import("@polymer-fe/types").DepotType;
 export interface PlatformArtifact { id: string; label: string; version: string | null; depotType: DepotType; byteLength: number }
 export interface PlatformDevice {
     readonly artifacts: readonly PlatformArtifact[];
@@ -375,14 +311,7 @@ export interface UpdateQuery {
     /** Installed NAND artifact backing the launchable, when the launchable is an artifact. */
     readonly artifactId: string | null;
 }
-export interface UpdateCandidate {
-    readonly titleId: string;
-    readonly version: string;
-    readonly label: string;
-    readonly byteLength: number | null;
-    /** Plugin-defined JSON-safe payload returned unchanged to onFetchUpdate. */
-    readonly source: unknown;
-}
+export type UpdateCandidate = import("@polymer-fe/types").UpdateCandidate;
 
 export interface DownloadOptions {
     /** Expected size of the complete file. */
@@ -409,12 +338,7 @@ export type FirmwareLookup = { readonly name: string } | {
     readonly sha1?: string;
     readonly sha256?: string;
 };
-export interface FirmwareDescription {
-    readonly platform: string;
-    readonly label: string;
-    readonly names: readonly string[];
-    readonly byteLength: number;
-}
+export type FirmwareDescription = import("@polymer-fe/types").FirmwareDescription;
 /** Mixed into onLaunch arguments and the onBootstrap context by the host. */
 export interface FirmwareContext { readonly firmwareStore: FirmwareStore }
 export interface FirmwareStore {

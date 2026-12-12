@@ -3,41 +3,30 @@ use std::sync::Arc;
 use super::{
     ControllerDevice,
     generic::GenericHidController,
-    nintendo::{
-        switch::{
-            JoyConLeft, JoyConRight, NsoGenesisController, NsoN64Controller, NsoNesController,
-            NsoSnesController, SwitchProController,
-        },
-        switch2::{
-            JoyCon2Left, JoyCon2Right, NsoGameCubeController, Switch2ProController,
-            UnknownSwitch2Controller,
-        },
-        wiimote::{UnknownWiiRemote, WiiRemote, WiiRemotePlus},
-    },
-    sony::{DualSense, DualShock3, DualShock4, UnknownSonyController},
+    nintendo::{switch::SwitchDevice, switch2::Switch2Device, wiimote::WiimoteDevice},
+    sony::{DualShock3, SonyEnhancedDevice, UnknownSonyController},
 };
 
 pub(super) fn controllers() -> Vec<Arc<dyn ControllerDevice>> {
-    vec![
-        Arc::new(SwitchProController::default()),
-        Arc::new(JoyConLeft::default()),
-        Arc::new(JoyConRight::default()),
-        Arc::new(NsoNesController::default()),
-        Arc::new(NsoSnesController::default()),
-        Arc::new(NsoN64Controller::default()),
-        Arc::new(NsoGenesisController::default()),
-        Arc::new(WiiRemote::default()),
-        Arc::new(WiiRemotePlus::default()),
-        Arc::new(UnknownWiiRemote::default()),
-        Arc::new(JoyCon2Left::default()),
-        Arc::new(JoyCon2Right::default()),
-        Arc::new(Switch2ProController::default()),
-        Arc::new(NsoGameCubeController::default()),
-        Arc::new(UnknownSwitch2Controller::default()),
+    let nintendo = SwitchDevice::ALL
+        .into_iter()
+        .map(|device| Arc::new(device) as Arc<dyn ControllerDevice>)
+        .chain(
+            WiimoteDevice::ALL
+                .into_iter()
+                .map(|device| Arc::new(device) as Arc<dyn ControllerDevice>),
+        )
+        .chain(
+            Switch2Device::ALL
+                .into_iter()
+                .map(|device| Arc::new(device) as Arc<dyn ControllerDevice>),
+        );
+    let others: [Arc<dyn ControllerDevice>; 5] = [
         Arc::new(DualShock3),
-        Arc::new(DualShock4),
-        Arc::new(DualSense),
+        Arc::new(SonyEnhancedDevice::DualShock4),
+        Arc::new(SonyEnhancedDevice::DualSense),
         Arc::new(UnknownSonyController),
         Arc::new(GenericHidController),
-    ]
+    ];
+    nintendo.chain(others).collect()
 }

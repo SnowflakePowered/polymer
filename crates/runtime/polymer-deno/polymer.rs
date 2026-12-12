@@ -22,6 +22,10 @@ pub struct PlatformSettings {
     pub emulator: Option<String>,
 }
 
+#[macro_use]
+#[path = "macros.rs"]
+mod macros;
+
 #[path = "consolestorage/mod.rs"]
 pub mod consolestorage;
 pub use consolestorage::ConsoleStorage;
@@ -36,7 +40,7 @@ use consolestorage::{
 
 #[path = "overlay.rs"]
 pub mod overlay;
-use overlay::op_chrome_set_style;
+use overlay::{op_chrome_set_style, op_window_control};
 
 #[path = "shaders.rs"]
 mod shaders;
@@ -61,8 +65,9 @@ use library::{
     op_library_launchables_add, op_library_launchables_delete, op_library_launchables_find,
     op_library_metadata_add, op_library_metadata_delete, op_library_metadata_replace,
     op_library_metadata_set, op_library_metadata_text, op_library_metadata_update,
-    op_library_metadata_url, op_library_sources_add, op_library_sources_list,
-    op_library_sources_remove, op_library_sources_scan, op_scraping_scrapers, op_scraping_start,
+    op_library_metadata_url, op_library_migration_stage, op_library_sources_add,
+    op_library_sources_list, op_library_sources_remove, op_library_sources_scan,
+    op_scraping_scrapers, op_scraping_start,
 };
 
 pub type ApiFuture<T> = Pin<Box<dyn Future<Output = T> + 'static>>;
@@ -142,6 +147,7 @@ pub trait PolymerHost: Send + Sync {
     fn credentials_logout(&self, id: String) -> ApiFuture<Result<(), String>>;
     fn pick_theme(&self) -> ApiFuture<Result<Option<String>, String>>;
     fn set_overlay_style(&self, style: overlay::OverlayStyle) -> ApiFuture<Result<(), String>>;
+    fn control_window(&self, control: overlay::WindowControl) -> ApiFuture<Result<(), String>>;
     fn plugin_options(&self, plugin: String) -> ApiFuture<Result<Value, String>>;
     fn set_plugin_option(
         &self,
@@ -278,88 +284,121 @@ async fn op_polymer_next_notification(state: Rc<RefCell<OpState>>) -> Option<Pol
     notification
 }
 
-#[op2]
-#[serde]
-async fn op_scraping_package_from_path(
-    state: Rc<RefCell<OpState>>,
-    #[string] path: String,
-) -> Result<serde_json::Value, JsErrorBox> {
-    let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
-    host.scrape(path).await.map_err(JsErrorBox::generic)
-}
-
-#[op2]
-#[serde]
-async fn op_configuration_describe(
-    state: Rc<RefCell<OpState>>,
-    #[string] launchable_id: String,
-    #[string] preferred_emulator: Option<String>,
-) -> Result<serde_json::Value, JsErrorBox> {
-    let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
-    host.describe_configuration(launchable_id, preferred_emulator)
-        .await
-        .map_err(JsErrorBox::generic)
-}
-
-#[op2]
-#[serde]
-async fn op_configuration_configure(
-    state: Rc<RefCell<OpState>>,
-    #[string] launchable_id: String,
-    #[string] emulator: String,
-    #[serde] user_configuration: Option<serde_json::Value>,
-) -> Result<serde_json::Value, JsErrorBox> {
-    let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
-    host.configure(launchable_id, emulator, user_configuration)
-        .await
-        .map_err(JsErrorBox::generic)
-}
-
-#[op2]
-async fn op_configuration_select(
-    state: Rc<RefCell<OpState>>,
-    #[string] launchable_id: String,
-    #[string] emulator: Option<String>,
-) -> Result<(), JsErrorBox> {
-    let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
-    host.select_emulator(launchable_id, emulator)
-        .await
-        .map_err(JsErrorBox::generic)
-}
-
-#[op2]
-#[serde]
-async fn op_configuration_platforms(
-    state: Rc<RefCell<OpState>>,
-) -> Result<serde_json::Value, JsErrorBox> {
-    let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
-    host.platform_settings().await.map_err(JsErrorBox::generic)
-}
-
-#[op2]
-#[serde]
-async fn op_configuration_update_platform(
-    state: Rc<RefCell<OpState>>,
-    #[string] platform: String,
-    #[serde] settings: PlatformSettings,
-) -> Result<serde_json::Value, JsErrorBox> {
-    let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
-    host.update_platform_settings(platform, settings)
-        .await
-        .map_err(JsErrorBox::generic)
-}
-
-#[op2]
-#[serde]
-async fn op_configuration_prepare(
-    state: Rc<RefCell<OpState>>,
-    #[string] launchable_id: String,
-    #[serde] request: serde_json::Value,
-) -> Result<serde_json::Value, JsErrorBox> {
-    let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
-    host.prepare_configuration(launchable_id, request)
-        .await
-        .map_err(JsErrorBox::generic)
+host_ops! {
+    #[op2]
+    #[serde]
+    async fn op_scraping_package_from_path(#[string] path: String) -> [serde_json::Value] =
+        scrape(path);
+    #[op2]
+    #[serde]
+    async fn op_configuration_describe(
+        #[string] launchable_id: String,
+        #[string] preferred_emulator: Option<String>,
+    ) -> [serde_json::Value] = describe_configuration(launchable_id, preferred_emulator);
+    #[op2]
+    #[serde]
+    async fn op_configuration_configure(
+        #[string] launchable_id: String,
+        #[string] emulator: String,
+        #[serde] user_configuration: Option<serde_json::Value>,
+    ) -> [serde_json::Value] = configure(launchable_id, emulator, user_configuration);
+    #[op2]
+    async fn op_configuration_select(
+        #[string] launchable_id: String,
+        #[string] emulator: Option<String>,
+    ) -> [()] = select_emulator(launchable_id, emulator);
+    #[op2]
+    #[serde]
+    async fn op_configuration_platforms() -> [serde_json::Value] = platform_settings();
+    #[op2]
+    #[serde]
+    async fn op_configuration_update_platform(
+        #[string] platform: String,
+        #[serde] settings: PlatformSettings,
+    ) -> [serde_json::Value] = update_platform_settings(platform, settings);
+    #[op2]
+    #[serde]
+    async fn op_configuration_prepare(
+        #[string] launchable_id: String,
+        #[serde] request: serde_json::Value,
+    ) -> [serde_json::Value] = prepare_configuration(launchable_id, request);
+    #[op2]
+    #[serde]
+    fn op_credentials_list() -> [serde_json::Value] = credentials_list();
+    #[op2]
+    async fn op_credentials_login(#[string] id: String) -> [()] = credentials_login(id);
+    #[op2]
+    #[string]
+    async fn op_plugin_pick_theme() -> [Option<String>] = pick_theme();
+    #[op2]
+    async fn op_credentials_logout(#[string] id: String) -> [()] = credentials_logout(id);
+    #[op2]
+    #[serde]
+    async fn op_plugin_options(#[string] plugin: String) -> [serde_json::Value] =
+        plugin_options(plugin) as type_error;
+    #[op2]
+    async fn op_plugin_set_option(
+        #[string] plugin: String,
+        #[string] key: String,
+        #[serde] value: serde_json::Value,
+    ) -> [()] = set_plugin_option(plugin, key, value) as type_error;
+    #[op2]
+    #[number]
+    async fn op_plugin_cache_size(#[string] plugin: String, #[string] key: String) -> [u64] =
+        plugin_cache_size(plugin, key) as type_error;
+    #[op2]
+    async fn op_plugin_cache_clear(#[string] plugin: String, #[string] key: String) -> [()] =
+        clear_plugin_cache(plugin, key) as type_error;
+    #[op2(fast)]
+    fn op_prepared_filesystem_release(#[string] token: String) -> [bool] =
+        release_prepared_filesystem(token);
+    #[op2]
+    async fn op_emulator_launch(token: u32, #[serde] options: serde_json::Value) -> [()] =
+        emulator_launch(InstanceToken(token), options);
+    #[op2(fast)]
+    fn op_emulator_close(token: u32) = emulator_close(InstanceToken(token));
+    #[op2(fast)]
+    fn op_emulator_set_volume(token: u32, volume: f64) =
+        emulator_set_volume(InstanceToken(token), volume);
+    #[op2(fast)]
+    fn op_emulator_set_muted(token: u32, muted: bool) =
+        emulator_set_muted(InstanceToken(token), muted);
+    #[op2]
+    fn op_emulator_text_input(token: u32, #[serde] reply: serde_json::Value) =
+        emulator_text_input(InstanceToken(token), reply);
+    #[op2]
+    fn op_emulator_message(token: u32, #[string] name: String, #[serde] args: serde_json::Value) =
+        emulator_message(InstanceToken(token), name, args);
+    #[op2(fast)]
+    fn op_emulator_input(token: u32, active: bool) = emulator_input(InstanceToken(token), active);
+    #[op2]
+    async fn op_emulator_change_disc(token: u32, index: u32) -> [()] =
+        emulator_change_disc(InstanceToken(token), index);
+    #[op2]
+    async fn op_emulator_pause_state(token: u32, pause: bool, timeout_ms: u32) -> [()] =
+        emulator_pause_state(
+            InstanceToken(token),
+            pause,
+            Duration::from_millis(u64::from(timeout_ms)),
+        );
+    #[op2]
+    async fn op_emulator_state_action(token: u32, slot: u32, save: bool, timeout_ms: u32) -> [()] =
+        emulator_state_action(
+            InstanceToken(token),
+            slot,
+            save,
+            Duration::from_millis(u64::from(timeout_ms)),
+        );
+    #[op2]
+    fn op_input_configure(request_id: u32, #[serde] transaction: serde_json::Value) =
+        input_configure(request_id, transaction);
+    #[op2]
+    #[serde]
+    async fn op_controller_api_command(#[serde] command: serde_json::Value)
+        -> [serde_json::Value] = controller_api_command(command);
+    #[op2]
+    #[serde]
+    fn op_input_get(index: u8) -> [Option<serde_json::Value>] = input_get(index);
 }
 
 #[op2]
@@ -376,224 +415,19 @@ fn op_plugin_list(state: &mut OpState) -> Result<serde_json::Value, JsErrorBox> 
 
 #[op2]
 #[serde]
-fn op_credentials_list(state: &mut OpState) -> serde_json::Value {
-    state.borrow::<Arc<dyn PolymerHost>>().credentials_list()
-}
-
-#[op2]
-async fn op_credentials_login(
-    state: Rc<RefCell<OpState>>,
-    #[string] id: String,
-) -> Result<(), JsErrorBox> {
-    let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
-    host.credentials_login(id)
-        .await
-        .map_err(JsErrorBox::generic)
-}
-
-#[op2]
-#[string]
-async fn op_plugin_pick_theme(state: Rc<RefCell<OpState>>) -> Result<Option<String>, JsErrorBox> {
-    let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
-    host.pick_theme().await.map_err(JsErrorBox::generic)
-}
-
-#[op2]
-async fn op_credentials_logout(
-    state: Rc<RefCell<OpState>>,
-    #[string] id: String,
-) -> Result<(), JsErrorBox> {
-    let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
-    host.credentials_logout(id)
-        .await
-        .map_err(JsErrorBox::generic)
-}
-
-#[op2]
-#[serde]
-async fn op_plugin_options(
-    state: Rc<RefCell<OpState>>,
-    #[string] plugin: String,
-) -> Result<serde_json::Value, JsErrorBox> {
-    let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
-    host.plugin_options(plugin)
-        .await
-        .map_err(JsErrorBox::type_error)
-}
-
-#[op2]
-async fn op_plugin_set_option(
-    state: Rc<RefCell<OpState>>,
-    #[string] plugin: String,
-    #[string] key: String,
-    #[serde] value: serde_json::Value,
-) -> Result<(), JsErrorBox> {
-    let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
-    host.set_plugin_option(plugin, key, value)
-        .await
-        .map_err(JsErrorBox::type_error)
-}
-
-#[op2]
-#[number]
-async fn op_plugin_cache_size(
-    state: Rc<RefCell<OpState>>,
-    #[string] plugin: String,
-    #[string] key: String,
-) -> Result<u64, JsErrorBox> {
-    let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
-    host.plugin_cache_size(plugin, key)
-        .await
-        .map_err(JsErrorBox::type_error)
-}
-
-#[op2]
-async fn op_plugin_cache_clear(
-    state: Rc<RefCell<OpState>>,
-    #[string] plugin: String,
-    #[string] key: String,
-) -> Result<(), JsErrorBox> {
-    let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
-    host.clear_plugin_cache(plugin, key)
-        .await
-        .map_err(JsErrorBox::type_error)
-}
-
-#[op2]
-#[serde]
 async fn op_plugin_invoke(
     state: Rc<RefCell<OpState>>,
     #[string] plugin: String,
     #[serde] path: Vec<String>,
     #[serde] arguments: Vec<serde_json::Value>,
-) -> serde_json::Value {
+) -> Result<serde_json::Value, JsErrorBox> {
     let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
-    host.invoke_plugin(plugin, path, arguments).await
-}
-
-#[op2(fast)]
-fn op_prepared_filesystem_release(state: &mut OpState, #[string] token: String) -> bool {
-    state
-        .borrow::<Arc<dyn PolymerHost>>()
-        .release_prepared_filesystem(token)
-}
-
-#[op2]
-async fn op_emulator_launch(
-    state: Rc<RefCell<OpState>>,
-    token: u32,
-    #[serde] options: serde_json::Value,
-) -> Result<(), JsErrorBox> {
-    let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
-    host.emulator_launch(InstanceToken(token), options)
-        .await
-        .map_err(JsErrorBox::generic)
-}
-
-#[op2(fast)]
-fn op_emulator_close(state: &mut OpState, token: u32) {
-    state
-        .borrow::<Arc<dyn PolymerHost>>()
-        .emulator_close(InstanceToken(token));
-}
-
-#[op2(fast)]
-fn op_emulator_set_volume(state: &mut OpState, token: u32, volume: f64) {
-    state
-        .borrow::<Arc<dyn PolymerHost>>()
-        .emulator_set_volume(InstanceToken(token), volume);
-}
-
-#[op2(fast)]
-fn op_emulator_set_muted(state: &mut OpState, token: u32, muted: bool) {
-    state
-        .borrow::<Arc<dyn PolymerHost>>()
-        .emulator_set_muted(InstanceToken(token), muted);
-}
-
-#[op2]
-fn op_emulator_text_input(state: &mut OpState, token: u32, #[serde] reply: serde_json::Value) {
-    state
-        .borrow::<Arc<dyn PolymerHost>>()
-        .emulator_text_input(InstanceToken(token), reply);
-}
-
-#[op2]
-fn op_emulator_message(
-    state: &mut OpState,
-    token: u32,
-    #[string] name: String,
-    #[serde] args: serde_json::Value,
-) {
-    state
-        .borrow::<Arc<dyn PolymerHost>>()
-        .emulator_message(InstanceToken(token), name, args);
-}
-
-#[op2(fast)]
-fn op_emulator_input(state: &mut OpState, token: u32, active: bool) {
-    state
-        .borrow::<Arc<dyn PolymerHost>>()
-        .emulator_input(InstanceToken(token), active);
-}
-
-#[op2]
-async fn op_emulator_change_disc(
-    state: Rc<RefCell<OpState>>,
-    token: u32,
-    index: u32,
-) -> Result<(), JsErrorBox> {
-    let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
-    host.emulator_change_disc(InstanceToken(token), index)
-        .await
-        .map_err(JsErrorBox::generic)
-}
-
-#[op2]
-async fn op_emulator_pause_state(
-    state: Rc<RefCell<OpState>>,
-    token: u32,
-    pause: bool,
-    timeout_ms: u32,
-) -> Result<(), JsErrorBox> {
-    let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
-    host.emulator_pause_state(
-        InstanceToken(token),
-        pause,
-        Duration::from_millis(u64::from(timeout_ms)),
-    )
+    let runtime = tokio::runtime::Handle::current();
+    tokio::task::spawn_blocking(move || {
+        runtime.block_on(host.invoke_plugin(plugin, path, arguments))
+    })
     .await
-    .map_err(JsErrorBox::generic)
-}
-
-#[op2]
-async fn op_emulator_state_action(
-    state: Rc<RefCell<OpState>>,
-    token: u32,
-    slot: u32,
-    save: bool,
-    timeout_ms: u32,
-) -> Result<(), JsErrorBox> {
-    let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
-    host.emulator_state_action(
-        InstanceToken(token),
-        slot,
-        save,
-        Duration::from_millis(u64::from(timeout_ms)),
-    )
-    .await
-    .map_err(JsErrorBox::generic)
-}
-
-#[op2]
-fn op_input_configure(
-    state: &mut OpState,
-    request_id: u32,
-    #[serde] transaction: serde_json::Value,
-) {
-    state
-        .borrow::<Arc<dyn PolymerHost>>()
-        .input_configure(request_id, transaction);
+    .map_err(JsErrorBox::from_err)
 }
 
 #[op2]
@@ -602,24 +436,6 @@ fn op_controller_api_snapshot(state: &mut OpState) -> Result<serde_json::Value, 
     Ok(state
         .borrow::<Arc<dyn PolymerHost>>()
         .controller_api_snapshot())
-}
-
-#[op2]
-#[serde]
-async fn op_controller_api_command(
-    state: Rc<RefCell<OpState>>,
-    #[serde] command: serde_json::Value,
-) -> Result<serde_json::Value, JsErrorBox> {
-    let host = state.borrow().borrow::<Arc<dyn PolymerHost>>().clone();
-    host.controller_api_command(command)
-        .await
-        .map_err(JsErrorBox::generic)
-}
-
-#[op2]
-#[serde]
-fn op_input_get(state: &mut OpState, index: u8) -> Option<serde_json::Value> {
-    state.borrow::<Arc<dyn PolymerHost>>().input_get(index)
 }
 
 #[op2]
@@ -650,6 +466,7 @@ deno_core::extension!(
         op_plugin_list,
         op_plugin_pick_theme,
         op_chrome_set_style,
+        op_window_control,
         op_credentials_list,
         op_credentials_login,
         op_credentials_logout,
@@ -695,6 +512,7 @@ deno_core::extension!(
         op_library_metadata_delete,
         op_library_metadata_replace,
         op_library_metadata_set,
+        op_library_migration_stage,
         op_library_metadata_text,
         op_library_metadata_url,
         op_scraping_start, op_scraping_scrapers, op_contents_refresh,

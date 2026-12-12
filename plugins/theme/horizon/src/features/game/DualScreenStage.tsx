@@ -1,7 +1,6 @@
 import { Show } from "solid-js";
 import "./DualScreenStage.css";
 
-export const DUAL_SCREEN_PLATFORMS = ["NINTENDO_3DS", "NINTENDO_N3DS"];
 export const DUAL_SCREEN_LAYOUTS = ["stacked", "side-by-side", "hybrid"] as const;
 export type DualScreenLayout = typeof DUAL_SCREEN_LAYOUTS[number];
 

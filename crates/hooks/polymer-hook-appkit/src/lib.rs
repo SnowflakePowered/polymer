@@ -1,7 +1,6 @@
 //! Injected AppKit desktop isolation.
 #![cfg(target_os = "macos")]
 
-mod automation;
 mod input;
 mod isolation;
 mod keyboard;

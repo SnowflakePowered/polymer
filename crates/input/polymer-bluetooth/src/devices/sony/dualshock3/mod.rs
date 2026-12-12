@@ -3,7 +3,8 @@ use crate::{
     Error, Result, Transport, TransportKind,
     devices::{
         ConnectOptions, ConnectionPolicy, ControllerDevice, ControllerSession, DeviceIdentity,
-        MatchConfidence, PairingPolicy, ProfileId, ReconnectPolicy, VendorProductId,
+        InboundHidMode, MatchConfidence, PairingPolicy, ProfileId, ReconnectPolicy,
+        VendorProductId,
     },
     transport::HidReportType,
 };
@@ -49,7 +50,7 @@ impl ControllerDevice for DualShock3 {
             pairing: PairingPolicy::PseudoOob,
             reconnect: ReconnectPolicy::ControllerInitiated,
             controller_opens_hid: true,
-            wait_for_encryption_before_inbound_hid: false,
+            inbound_hid: InboundHidMode::AcceptPlain,
             automatic_flush_slots: Some(0),
             ..ConnectionPolicy::default()
         }
@@ -98,7 +99,7 @@ impl Output {
         report[4] = 0xff;
         report[5] = (self.low >> 8) as u8;
         report[10] = led;
-        for block in report[11..31].chunks_exact_mut(5) {
+        for block in report[11..31].as_chunks_mut::<5>().0 {
             block.copy_from_slice(&[0xff, 0x27, 0x10, 0, 0x32]);
         }
         if let Some(motion) = self.motion {

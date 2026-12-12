@@ -1,0 +1,167 @@
+use super::*;
+
+/// A native window script opened with `window.open`, showing the shell
+/// document in `slot`.
+pub(super) struct ShellWindow {
+    slot: u8,
+    window: Window,
+}
+
+impl ShellCoordinator {
+    pub(super) fn request_shell_window(
+        &mut self,
+        slot: u8,
+        title: String,
+        width: u32,
+        height: u32,
+        titlebar: bool,
+    ) {
+        self.requested_windows.push(slot);
+        let _ = self.proxy.send_event(UserEvent::ShellWindowRequested {
+            slot,
+            title,
+            width,
+            height,
+            titlebar,
+            buttons: self.theme.caption_buttons(),
+        });
+    }
+
+    pub(super) fn accept_shell_window(&mut self, slot: u8, window: Window) {
+        let Some(index) = self
+            .requested_windows
+            .iter()
+            .position(|requested| *requested == slot)
+        else {
+            return;
+        };
+        self.requested_windows.remove(index);
+        let root = polymer_composition::window_root(slot);
+        if let Err(error) = self.compositor.borrow_mut().attach_window(root, &window) {
+            tracing::error!("polymer: presenting shell window {slot} failed: {error}");
+            self.shell.send(ShellCommand::CloseWindow(slot));
+            return;
+        }
+        window.set_visible(true);
+        window.focus_window();
+        let size = window.inner_size();
+        self.shell.send(ShellCommand::Resize {
+            window: slot,
+            width: size.width,
+            height: size.height,
+            scale_factor: window.scale_factor() as f32,
+        });
+        self.windows.push(ShellWindow { slot, window });
+        self.compositor.borrow().request_redraw();
+    }
+
+    pub(super) fn shell_window_slot(&self, id: winit::window::WindowId) -> Option<u8> {
+        self.windows
+            .iter()
+            .find(|window| window.window.id() == id)
+            .map(|window| window.slot)
+    }
+
+    pub(super) fn close_shell_windows(&mut self) {
+        self.requested_windows.clear();
+        let slots = self
+            .windows
+            .iter()
+            .map(|window| window.slot)
+            .collect::<Vec<_>>();
+        for slot in slots {
+            self.close_shell_window(slot, false);
+        }
+    }
+
+    /// Closes the window of `slot`. `user` is true when the user closed it,
+    /// which script learns about; script-closed windows are already gone.
+    pub(super) fn close_shell_window(&mut self, slot: u8, user: bool) {
+        let Some(index) = self.windows.iter().position(|window| window.slot == slot) else {
+            self.requested_windows
+                .retain(|requested| *requested != slot);
+            return;
+        };
+        self.compositor
+            .borrow_mut()
+            .detach_window(polymer_composition::window_root(slot));
+        self.windows.remove(index);
+        if user {
+            self.shell.send(ShellCommand::CloseWindow(slot));
+        }
+        if self.input_window == slot {
+            self.input_window = 0;
+        }
+        if let Err(error) = self.compositor.borrow().commit() {
+            tracing::error!("polymer: committing after closing window {slot} failed: {error}");
+        }
+    }
+
+    pub(super) fn focus_shell_window(&self, slot: u8) {
+        if let Some(window) = self.windows.iter().find(|window| window.slot == slot) {
+            window.window.focus_window();
+        }
+    }
+
+    pub(super) fn control_shell_window(
+        &mut self,
+        slot: u8,
+        control: polymer_deno::polymer::overlay::WindowControl,
+    ) {
+        use polymer_deno::polymer::overlay::WindowControl;
+        let Some(window) = self.windows.iter().find(|window| window.slot == slot) else {
+            return;
+        };
+        match control {
+            WindowControl::Minimize => window.window.set_minimized(true),
+            WindowControl::ToggleMaximize => {
+                window.window.set_maximized(!window.window.is_maximized())
+            }
+            WindowControl::Close => self.close_shell_window(slot, true),
+            WindowControl::Drag => {
+                if let Err(error) = window.window.drag_window() {
+                    tracing::warn!(%error, "polymer: could not drag shell window {slot}");
+                }
+            }
+        }
+    }
+
+    pub(super) fn resize_shell_window(&mut self, slot: u8) {
+        let Some(window) = self.windows.iter().find(|window| window.slot == slot) else {
+            return;
+        };
+        let size = window.window.inner_size();
+        if size.width == 0 || size.height == 0 {
+            return;
+        }
+        self.shell.send(ShellCommand::Resize {
+            window: slot,
+            width: size.width,
+            height: size.height,
+            scale_factor: window.window.scale_factor() as f32,
+        });
+    }
+
+    /// Focuses the window the game's keyboard input arrives through: the
+    /// newest script-opened window, or the main window.
+    pub(super) fn window_size(&self, slot: u8) -> winit::dpi::PhysicalSize<u32> {
+        self.windows
+            .iter()
+            .find(|window| window.slot == slot)
+            .map_or_else(
+                || self.compositor.borrow_mut().size(),
+                |window| window.window.inner_size(),
+            )
+    }
+
+    pub(super) fn game_window_slot(&self) -> u8 {
+        self.windows.last().map_or(0, |window| window.slot)
+    }
+
+    pub(super) fn focus_game_window(&self) {
+        match self.windows.last() {
+            Some(window) => window.window.focus_window(),
+            None => self.compositor.borrow_mut().focus_host(),
+        }
+    }
+}

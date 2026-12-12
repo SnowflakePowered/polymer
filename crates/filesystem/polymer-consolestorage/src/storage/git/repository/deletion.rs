@@ -15,8 +15,8 @@ impl PlatformRepository {
         let _guard = self.0.operation.lock();
         let repo = self.0.repository.to_thread_local();
         let marker = kind.deletion_ref(id);
-        if GitVolumeStorage::tip_in(&repo, &marker)?.is_none() {
-            let target = match GitVolumeStorage::tip_in(&repo, &kind.ref_name(id))? {
+        if GitOps::tip(&repo, &marker)?.is_none() {
+            let target = match GitOps::tip(&repo, &kind.ref_name(id))? {
                 Some(target) => target,
                 None => repo
                     .write_blob(b"Polymer pending deletion")
@@ -75,16 +75,11 @@ impl PlatformRepository {
             .map_err(|error| Error::git("find volume reference", error))?;
         let mut edits = Vec::new();
         if let Some(reference) = reference {
-            edits.push(RefEdit {
-                change: Change::Delete {
-                    expected: PreviousValue::MustExistAndMatch(
-                        reference.target().to_owned().into(),
-                    ),
-                    log: RefLog::AndReference,
-                },
-                name: reference.name().to_owned(),
-                deref: false,
-            });
+            edits.push(GitOps::delete_ref(
+                reference.name().to_owned(),
+                PreviousValue::MustExistAndMatch(reference.target().to_owned().into()),
+                RefLog::AndReference,
+            )?);
         }
         {
             let profile = id.simple().to_string();
@@ -123,23 +118,14 @@ impl PlatformRepository {
                 {
                     continue;
                 }
-                edits.push(RefEdit {
-                    change: Change::Delete {
-                        expected: PreviousValue::MustExistAndMatch(
-                            reference.target().to_owned().into(),
-                        ),
-                        log: RefLog::AndReference,
-                    },
-                    name: gix::refs::FullName::try_from(reference_name.as_str())
-                        .map_err(|error| Error::git("validate profile reference", error))?,
-                    deref: false,
-                });
+                edits.push(GitOps::delete_ref(
+                    reference_name.as_str(),
+                    PreviousValue::MustExistAndMatch(reference.target().to_owned().into()),
+                    RefLog::AndReference,
+                )?);
             }
         }
-        let signature = PlatformRepository::signature();
-        let mut time = gix::date::parse::TimeBuf::default();
-        repo.edit_references_as(edits, Some(signature.to_ref(&mut time)))
-            .map_err(|error| Error::git("delete volume reference", error))?;
+        GitOps::new(&repo, GitOps::STORAGE).edit_refs(edits, "delete volume reference")?;
         self.volume(kind, id)
             .remove_from_index(repo.object_hash())?;
         let checkout = self.checkout_path(kind, id);

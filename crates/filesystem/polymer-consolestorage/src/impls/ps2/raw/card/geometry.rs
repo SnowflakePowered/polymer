@@ -57,40 +57,24 @@ impl Geometry {
         self.clusters_per_card as usize * CLUSTER_SIZE
     }
 
-    pub(super) fn header(self) -> Result<[u8; HEADER_SIZE], ParseError> {
-        let mut bytes = [0; HEADER_SIZE];
-        bytes[..MAGIC.len()].copy_from_slice(MAGIC);
-        bytes[0x1c..0x23].copy_from_slice(b"1.2.0.0");
-        let mut cursor = Cursor::new(bytes.as_mut_slice());
-        cursor.set_position(0x28);
-        for value in [
-            (PAGE_SIZE as u16).to_le_bytes(),
-            (PAGES_PER_CLUSTER as u16).to_le_bytes(),
-            (PAGES_PER_BLOCK as u16).to_le_bytes(),
-            0xff00_u16.to_le_bytes(),
-        ] {
-            cursor.write_all(&value).expect("superblock fields fit");
-        }
-        for value in [
-            self.clusters_per_card,
-            self.alloc_offset,
-            self.alloc_end,
-            0,
-            self.blocks - 1,
-            self.blocks - 2,
-        ] {
-            cursor
-                .write_all(&value.to_le_bytes())
-                .expect("superblock fields fit");
-        }
-        cursor.set_position(0x50);
-        cursor
-            .write_all(&self.ifc_cluster.to_le_bytes())
-            .expect("superblock fields fit");
-        bytes[0xd0..0x150].fill(0xff);
-        bytes[0x150] = 2;
-        bytes[0x151] = 0x2b;
-        Ok(bytes)
+    pub(super) fn header(self) -> RawSuperblock {
+        let mut header = RawSuperblock::new_zeroed();
+        header.magic = *MAGIC;
+        header.version[..7].copy_from_slice(b"1.2.0.0");
+        header.page_len = U16::new(PAGE_SIZE as u16);
+        header.pages_per_cluster = U16::new(PAGES_PER_CLUSTER as u16);
+        header.pages_per_block = U16::new(PAGES_PER_BLOCK as u16);
+        header.unused = U16::new(0xff00);
+        header.clusters_per_card = U32::new(self.clusters_per_card);
+        header.alloc_offset = U32::new(self.alloc_offset);
+        header.alloc_end = U32::new(self.alloc_end);
+        header.backup_block1 = U32::new(self.blocks - 1);
+        header.backup_block2 = U32::new(self.blocks - 2);
+        header.ifc_list[0] = U32::new(self.ifc_cluster);
+        header.bad_block_list = [U32::MAX_VALUE; 32];
+        header.card_type = 2;
+        header.card_flags = 0x2b;
+        header
     }
 }
 

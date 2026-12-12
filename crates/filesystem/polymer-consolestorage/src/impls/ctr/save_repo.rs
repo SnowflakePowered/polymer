@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
-use std::io::{Cursor, Read};
-use std::path::{Path, PathBuf};
+use std::io::Cursor;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,8 +14,8 @@ use super::{
     smdh::ExtdataIcon,
 };
 use crate::savegame::{
-    Package, SaveBlob, SaveBlobStream, SaveDepot, SaveDepotId, SaveDescriptor, SaveDescriptors,
-    SaveGameSink, SaveWatcher, icons::SaveIcon,
+    Package, SaveBlobStream, SaveDepot, SaveDepotId, SaveDescriptor, SaveDescriptors, SaveGameSink,
+    SaveWatcher, icons::SaveIcon,
 };
 use crate::storage::VolumeOverlay;
 use crate::{
@@ -54,7 +54,7 @@ impl CtrSaveRepo {
     }
 
     pub async fn open(storage: VersionedStorage) -> Result<Arc<dyn SaveRepo>, Error> {
-        let metadata = storage.volumeinfo().await?.ok_or(Error::UnclaimedNand)?;
+        let metadata = storage.require_volumeinfo().await?;
         if !CtrNand::supports(&metadata.platform) {
             return Err(Error::Unsupported(metadata.platform));
         }
@@ -248,29 +248,9 @@ impl SaveGameSink for CtrSaveRepo {
 
     fn export_save(&self, id: &SaveDepotId) -> Result<SaveDepot, Error> {
         let descriptor = self.describe_save(*id, self.archive_root(*id)?)?;
-        let mut paths = self
+        let blobs = self
             .root
-            .read_dir(&descriptor.root_path, true)?
-            .filter(|entry| entry.metadata.kind == EntryKind::File)
-            .map(|entry| entry.path)
-            .collect::<Vec<_>>();
-        paths.sort();
-        let mut blobs = Vec::with_capacity(paths.len());
-        for path in paths {
-            let mut bytes = Vec::new();
-            self.root
-                .open_read(&path)?
-                .read_to_end(&mut bytes)
-                .map_err(|source| Error::Io {
-                    path: path.clone(),
-                    source,
-                })?;
-            blobs.push(SaveBlob {
-                target_path: PathBuf::from(path),
-                blake3: *blake3::hash(&bytes).as_bytes(),
-                bytes,
-            });
-        }
+            .export_tree(std::slice::from_ref(&descriptor.root_path))?;
         Ok(SaveDepot {
             save_descriptor: descriptor,
             blobs,

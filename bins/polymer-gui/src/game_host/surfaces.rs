@@ -253,9 +253,6 @@ impl GameHost {
         self.pending_offer = None;
         self.mark_composition_dirty();
         let token = active.token;
-        if let Some(automation) = active.automation.take() {
-            automation.close();
-        }
         drop(active.controller_session.take());
         let finalization_error = self
             .session

@@ -1,3 +1,4 @@
+import { fileSystemPath } from "./00_infra.js";
 import { Package } from "./00_package.js";
 import {
   op_contents_refresh, op_plugin_cache_clear, op_plugin_cache_size, op_plugin_invoke, op_plugin_list,
@@ -32,8 +33,9 @@ export function createPlugin() {
     if (typeof value !== "object") {
       throw new TypeError("plugin arguments must contain only JSON-compatible values");
     }
-    if (value instanceof Package) return;
+    if (value instanceof Package || fileSystemPath(value) !== undefined) return;
     if (ancestors.has(value)) throw new TypeError("plugin arguments must not contain cycles");
+    if (Object.hasOwn(value, "__grant")) throw new TypeError("plugin arguments must not contain '__grant'");
     if (!Array.isArray(value) && Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) {
       throw new TypeError("plugin arguments must contain only arrays and plain objects");
     }
@@ -48,7 +50,14 @@ export function createPlugin() {
 
   const invoke = async (plugin, path, args) => {
     assertJson(args);
-    const result = await op_plugin_invoke(plugin, path, Package.serialize(args));
+    const grant = (value) => {
+      const path = fileSystemPath(value);
+      if (path !== undefined) return { __grant: path };
+      if (Array.isArray(value)) return value.map(grant);
+      if (value === null || typeof value !== "object" || value instanceof Package) return value;
+      return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, grant(child)]));
+    };
+    const result = await op_plugin_invoke(plugin, path, Package.serialize(grant(args)));
     if (!result?.ok) throw errorFrom(result?.error);
     return result.value;
   };
@@ -82,6 +91,7 @@ export function createPlugin() {
     }));
     return Object.freeze({
       id,
+      name: value.name == null ? id : String(value.name),
       version: String(value.version),
       class: String(value.class),
       caches: Object.freeze(Object.fromEntries((value.caches ?? []).map((cache) => {

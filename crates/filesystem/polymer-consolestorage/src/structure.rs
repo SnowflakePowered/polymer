@@ -111,6 +111,18 @@ impl<'a> StructureEntry<'a> {
     }
 }
 
+impl AsRef<DepotEntry> for DepotEntry {
+    fn as_ref(&self) -> &DepotEntry {
+        self
+    }
+}
+
+impl AsRef<DepotEntry> for StructureEntry<'_> {
+    fn as_ref(&self) -> &DepotEntry {
+        &self.entry
+    }
+}
+
 /// Something a layout can be asserted against or created under: a host
 /// directory or a [`Storage`].
 pub trait StructureRoot {
@@ -190,12 +202,13 @@ impl StructureRoot for dyn Storage + '_ {
 }
 
 /// Assert that every entry exists under `root` with the declared kind.
-pub fn require_structure<R: StructureRoot + ?Sized>(
+pub fn require_structure<R: StructureRoot + ?Sized, E: AsRef<DepotEntry>>(
     root: &R,
-    entries: &[DepotEntry],
+    entries: &[E],
 ) -> Result<(), Error> {
     let missing: Vec<String> = entries
         .iter()
+        .map(AsRef::as_ref)
         .filter(|entry| !root.has(entry))
         .map(DepotEntry::declared)
         .collect();
@@ -249,42 +262,33 @@ macro_rules! requires_structure {
     };
 }
 
-/// Create a static layout under `root`, which may be a host `&Path` or a
-/// `&dyn `[`Storage`](crate::storage::Storage). Entries that already exist with
-/// the declared kind are left untouched.
-///
-/// A trailing `/` marks a directory, as in
+/// A static layout to create with [`ensure_structure`] and assert with
+/// [`require_structure`]. A trailing `/` marks a directory, as in
 /// [`requires_structure!`](crate::requires_structure). A file may be seeded with
-/// contents by following it with `: expr`, where the expression is anything that
-/// is `AsRef<[u8]>`:
+/// contents by following it with `: expr`, where the expression is a `&[u8]` or
+/// `&[u8; N]` constant:
 ///
 /// ```ignore
-/// ensure_structure!(storage,
+/// const STRUCTURE: &[StructureEntry<'static>] = structure![
 ///     "sys/",
-///     "sys/title/0005001b/1005c000/content/country.txt": COUNTRY_FILE,
-///     "usr/title/00050000/")?;
+///     "sys/title/0005001b/1005c000/content/country.txt": COUNTRY_FILE.as_bytes(),
+///     "usr/title/00050000/",
+/// ];
 /// ```
 #[macro_export]
-macro_rules! ensure_structure {
-    ($root:expr, $($entry:literal $(: $contents:expr)?),+ $(,)?) => {
-        $crate::structure::ensure_structure(
-            $root,
-            &[$(
-                $crate::structure::StructureEntry::new(
-                    const { $crate::structure::DepotEntry::new($entry) },
-                    {
-                        #[allow(unused_mut, unused_assignments)]
-                        let mut contents: ::core::option::Option<&[u8]> =
-                            ::core::option::Option::None;
-                        $(
-                            contents = ::core::option::Option::Some(
-                                ::core::convert::AsRef::<[u8]>::as_ref($contents),
-                            );
-                        )?
-                        contents
-                    },
-                )
-            ),+],
-        )
+macro_rules! structure {
+    ($($entry:literal $(: $contents:expr)?),+ $(,)?) => {
+        &[$(
+            $crate::structure::StructureEntry::new(
+                $crate::structure::DepotEntry::new($entry),
+                $crate::structure!(@contents $($contents)?),
+            )
+        ),+]
+    };
+    (@contents) => {
+        ::core::option::Option::None
+    };
+    (@contents $contents:expr) => {
+        ::core::option::Option::Some($contents as &[u8])
     };
 }

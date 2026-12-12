@@ -23,6 +23,7 @@ polymer-vfs.workspace = true
 semver = "1"
 serde_json.workspace = true
 tempfile.workspace = true
+turso.workspace = true
 tokio = { version = "1.53.0", features = ["macros", "rt", "time", "net", "io-util"] }
 
 [target.'cfg(windows)'.dependencies]

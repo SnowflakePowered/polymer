@@ -1,4 +1,9 @@
-use std::{collections::BTreeSet, error::Error, fs, path::PathBuf};
+use std::{
+    collections::BTreeSet,
+    error::Error,
+    fs,
+    path::{Path, PathBuf},
+};
 
 use shiratsu_naming::naming::{
     TokenizedName,
@@ -20,7 +25,7 @@ struct DiscSetGenerator {
 }
 
 impl DiscSetGenerator {
-    async fn read(database: &PathBuf) -> Result<Self, Box<dyn Error>> {
+    async fn read(database: &Path) -> Result<Self, Box<dyn Error>> {
         let path = database.to_str().ok_or("database path is not UTF-8")?;
         let connection = turso::Builder::new_local(path)
             .read_only(true)
@@ -86,7 +91,7 @@ impl DiscSetGenerator {
         Some((disc?, TOSECName::from(tokens).to_string()))
     }
 
-    fn write(&self, output: &PathBuf) -> std::io::Result<()> {
+    fn write(&self, output: &Path) -> std::io::Result<()> {
         let mut table = String::new();
         for (platform, serial, disc, set) in &self.rows {
             table.push_str(&format!("{platform}\t{serial}\t{disc}\t{set}\n"));

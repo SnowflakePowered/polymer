@@ -22,7 +22,7 @@ use std::collections::HashSet;
 
 use crate::installable::InstallContext;
 use crate::savegame::{SaveDepotId, SaveDescriptor};
-use crate::storage::PendingScope;
+use crate::storage::{GitOps, PendingScope};
 use crate::{CheckpointGate, CheckpointRequest, Error, SaveRepo};
 
 const SCHEMA_VERSION: u32 = 1;
@@ -441,7 +441,7 @@ impl SaveVersioning {
         let exported = owner.export_save(&depot)?;
         let repo = self.inner.repository().to_thread_local();
         let reference = self.refs(depot).head;
-        let parent = Self::tip_in(&repo, &reference)?;
+        let parent = GitOps::tip(&repo, &reference)?;
         let tree = self.write_snapshot(&repo, &exported.blobs)?;
         if self.inner.profile.activity(root) != before {
             return Ok(Checkpointed::Deferred);
@@ -466,14 +466,13 @@ impl SaveVersioning {
             requested
         };
         let message = self.commit_message(depot, &operation);
-        let signature = Self::signature();
-        let mut signature_time = gix::date::parse::TimeBuf::default();
-        let signature = signature.to_ref(&mut signature_time);
-        let parents = parent.into_iter().collect::<Vec<_>>();
-        let id = repo
-            .commit_as(signature, signature, reference, message, tree, parents)
-            .map_err(|error| Error::git("commit save snapshot", error))?
-            .detach();
+        let id = GitOps::new(&repo, GitOps::HISTORY).commit(
+            Some(reference.as_str()),
+            message,
+            tree,
+            parent,
+            "commit save snapshot",
+        )?;
         self.inner.profile.set_save_tip(depot.0, Some(id));
         self.inner.profile.commit_scoped(
             "Polymer profile autosave",
@@ -501,7 +500,7 @@ impl SaveVersioning {
 
     fn history(&self, depot: SaveDepotId) -> Result<Vec<SaveCommitInfo>, Error> {
         let repo = self.inner.repository().to_thread_local();
-        let mut current = Self::tip_in(&repo, &self.refs(depot).head)?;
+        let mut current = GitOps::tip(&repo, &self.refs(depot).head)?;
         let mut history = Vec::new();
         while let Some(id) = current {
             let info = Self::commit_info(&repo, id)?;
@@ -542,19 +541,13 @@ impl SaveVersioning {
             let repo = self.inner.repository().to_thread_local();
             let before = Self::ref_state_in(&repo, &refs)?
                 .ok_or_else(|| Error::UnknownSaveCommit(wanted.to_string()))?;
-            let signature = Self::signature();
-            let mut signature_time = gix::date::parse::TimeBuf::default();
-            let signature = signature.to_ref(&mut signature_time);
-            let id = repo
-                .new_commit_as(
-                    signature,
-                    signature,
-                    self.commit_message(depot, &operation),
-                    Self::commit_tree(&repo, wanted.0)?,
-                    [before.tip],
-                )
-                .map_err(|error| Error::git("write restored save commit", error))?
-                .id;
+            let id = GitOps::new(&repo, GitOps::HISTORY).commit(
+                None,
+                self.commit_message(depot, &operation),
+                Self::commit_tree(&repo, wanted.0)?,
+                [before.tip],
+                "write restored save commit",
+            )?;
             let after = SaveRefState {
                 tip: id,
                 attachments: before.attachments,
@@ -630,11 +623,35 @@ impl<'repo> Save<'repo> {
     }
 
     pub async fn copy_to(&self, destination: &dyn SaveRepo) -> Result<SaveCommitInfo, Error> {
-        copy_to(self.repo, self.id, destination).await
+        let source = self.repo.versioning();
+        let target = destination.versioning();
+        source
+            .checkpoint(self.repo, self.id, SaveCommitOperation::Manual)
+            .await?;
+        if source.platform() != target.platform() {
+            return Err(Error::Unsupported(format!(
+                "cannot copy a {} save to a {} SaveRepo",
+                source.platform(),
+                target.platform()
+            )));
+        }
+        if destination.enumerate_saves().any(|save| save.id == self.id) {
+            target
+                .checkpoint(destination, self.id, SaveCommitOperation::Manual)
+                .await?;
+        }
+        target.copy_from(destination, source, self.id).await
     }
 
     pub async fn delete(&self) -> Result<(), Error> {
-        delete_save(self.repo, self.id).await
+        let versioning = self.repo.versioning();
+        versioning
+            .checkpoint(self.repo, self.id, SaveCommitOperation::Manual)
+            .await?;
+        let _guard = versioning.inner.operation.gate.lock().await;
+        versioning
+            .archive_and_remove_locked(self.repo, self.id)
+            .await
     }
 }
 
@@ -712,77 +729,40 @@ impl SaveCommit<'_> {
     }
 }
 
-// Copy/delete/archive are implemented below so their public API is available
-// while their plumbing remains private to this module.
-async fn copy_to(
-    source: &dyn SaveRepo,
-    depot: SaveDepotId,
-    destination: &dyn SaveRepo,
-) -> Result<SaveCommitInfo, Error> {
-    source
-        .versioning()
-        .checkpoint(source, depot, SaveCommitOperation::Manual)
-        .await?;
-    if source.versioning().platform() != destination.versioning().platform() {
-        return Err(Error::Unsupported(format!(
-            "cannot copy a {} save to a {} SaveRepo",
-            source.versioning().platform(),
-            destination.versioning().platform()
-        )));
-    }
-    if destination.enumerate_saves().any(|save| save.id == depot) {
-        destination
-            .versioning()
-            .checkpoint(destination, depot, SaveCommitOperation::Manual)
-            .await?;
-    }
-    copy_save_locked(source, depot, destination).await
-}
-
-async fn delete_save(owner: &dyn SaveRepo, depot: SaveDepotId) -> Result<(), Error> {
-    owner
-        .versioning()
-        .checkpoint(owner, depot, SaveCommitOperation::Manual)
-        .await?;
-    delete_save_locked(owner, depot).await
-}
-
-async fn copy_save_locked(
-    source: &dyn SaveRepo,
-    depot: SaveDepotId,
-    destination: &dyn SaveRepo,
-) -> Result<SaveCommitInfo, Error> {
-    let source_core = source.versioning();
-    let destination_core = destination.versioning();
-    if Arc::ptr_eq(&source_core.inner, &destination_core.inner) {
-        let tip = source_core
-            .tip(depot)?
-            .ok_or_else(|| Error::InvalidPath(format!("unknown save depot {:016x}", depot.0)))?;
-        return SaveVersioning::commit_info(&source_core.inner.repository().to_thread_local(), tip);
-    }
-
-    let _guard = destination_core.inner.operation.gate.lock().await;
-    destination_core.recover_locked(destination).await?;
-    let (source_state, conflict) = {
-        let source_repo = source_core.inner.repository().to_thread_local();
-        let source_state = SaveVersioning::ref_state_in(&source_repo, &source_core.refs(depot))?
-            .ok_or_else(|| Error::InvalidPath(format!("unknown save depot {:016x}", depot.0)))?;
-        let destination_repo = destination_core.inner.repository().to_thread_local();
-        for root in source_state.reachable_roots() {
-            copy_object_graph(&source_repo, &destination_repo, root)?;
+impl SaveVersioning {
+    async fn copy_from(
+        &self,
+        destination: &dyn SaveRepo,
+        source: &SaveVersioning,
+        depot: SaveDepotId,
+    ) -> Result<SaveCommitInfo, Error> {
+        if Arc::ptr_eq(&source.inner, &self.inner) {
+            let tip = source.tip(depot)?.ok_or_else(|| {
+                Error::InvalidPath(format!("unknown save depot {:016x}", depot.0))
+            })?;
+            return SaveVersioning::commit_info(&source.inner.repository().to_thread_local(), tip);
         }
-        let conflict =
-            SaveVersioning::ref_state_in(&destination_repo, &destination_core.refs(depot))?
-                .is_some();
-        (source_state, conflict)
-    };
-    if conflict {
-        destination_core
-            .archive_and_remove_locked(destination, depot)
-            .await?;
-    }
-    destination_core
-        .apply_transition_locked(
+
+        let _guard = self.inner.operation.gate.lock().await;
+        self.recover_locked(destination).await?;
+        let (source_state, conflict) = {
+            let source_repo = source.inner.repository().to_thread_local();
+            let source_state = SaveVersioning::ref_state_in(&source_repo, &source.refs(depot))?
+                .ok_or_else(|| {
+                    Error::InvalidPath(format!("unknown save depot {:016x}", depot.0))
+                })?;
+            let destination_repo = self.inner.repository().to_thread_local();
+            for root in source_state.reachable_roots() {
+                copy_object_graph(&source_repo, &destination_repo, root)?;
+            }
+            let conflict =
+                SaveVersioning::ref_state_in(&destination_repo, &self.refs(depot))?.is_some();
+            (source_state, conflict)
+        };
+        if conflict {
+            self.archive_and_remove_locked(destination, depot).await?;
+        }
+        self.apply_transition_locked(
             destination,
             SaveTransition {
                 depot,
@@ -791,12 +771,7 @@ async fn copy_save_locked(
             },
         )
         .await?;
-    let destination_repo = destination_core.inner.repository().to_thread_local();
-    SaveVersioning::commit_info(&destination_repo, source_state.tip)
-}
-
-async fn delete_save_locked(owner: &dyn SaveRepo, depot: SaveDepotId) -> Result<(), Error> {
-    let core = owner.versioning();
-    let _guard = core.inner.operation.gate.lock().await;
-    core.archive_and_remove_locked(owner, depot).await
+        let destination_repo = self.inner.repository().to_thread_local();
+        SaveVersioning::commit_info(&destination_repo, source_state.tip)
+    }
 }

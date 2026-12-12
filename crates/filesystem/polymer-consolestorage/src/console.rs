@@ -54,6 +54,87 @@ impl FromStr for StorageKind {
     }
 }
 
+macro_rules! console_platforms {
+    ($mode:ident $($args:expr),+) => {
+        console_platforms!(
+            @$mode ($($args),+)
+            nands [VitaNand, WiiUNand, WiiNand, Ps3Nand, PspMemoryStick]
+            cards [
+                DreamcastMemoryCard,
+                GameCubeMemoryCard,
+                PlaystationMemoryCard,
+                Playstation2MemoryCard
+            ]
+        )
+    };
+    (@supports ($kind:expr, $platform:expr) nands [$($nand:ident),+] cards [$($card:ident),+]) => {
+        match $kind {
+            StorageKind::Nand | StorageKind::SaveRepo => {
+                matches!($platform, $($nand::PLATFORM)|+ | CtrNand::PLATFORM | CtrNand::NEW_PLATFORM)
+            }
+            StorageKind::MemoryCard => matches!($platform, $($card::PLATFORM)|+),
+            StorageKind::Battery => BatterySaveRepo::supports($platform),
+        }
+    };
+    (@create ($kind:expr, $platform:expr, $storage:expr, $id:expr, $label:expr)
+        nands [$($nand:ident),+] cards [$($card:ident),+]) => {
+        match ($kind, $platform) {
+            $((StorageKind::Nand, $nand::PLATFORM) => Ok(Self::Nand(Arc::new(
+                $nand::new_empty($storage, $id, $label).await?,
+            ))),)+
+            $((StorageKind::SaveRepo, $nand::PLATFORM) => Ok(Self::SaveRepo(
+                $nand::new_save_repo(VersionedStorage::new($storage)?, $id, $label).await?,
+            )),)+
+            $((StorageKind::MemoryCard, $card::PLATFORM) => Ok(Self::MemoryCard(Arc::new(
+                $card::new_empty(VersionedStorage::new($storage)?, $id, $label).await?,
+            ))),)+
+            (StorageKind::Nand, platform) if CtrNand::supports(platform) => Ok(Self::Nand(
+                Arc::new(CtrNand::create($storage, $id, platform, $label).await?),
+            )),
+            (StorageKind::SaveRepo, platform) if CtrNand::supports(platform) => Ok(Self::SaveRepo(
+                CtrSaveRepo::create(VersionedStorage::new($storage)?, $id, platform, $label).await?,
+            )),
+            (StorageKind::Battery, platform) if BatterySaveRepo::supports(platform) => {
+                Ok(Self::Battery(
+                    BatterySaveRepo::create(VersionedStorage::new($storage)?, $id, platform, $label)
+                        .await?,
+                ))
+            }
+            (kind, platform) => Err(Error::Unsupported(format!(
+                "no {} layout for `{platform}`",
+                kind.as_str()
+            ))),
+        }
+    };
+    (@open ($kind:expr, $platform:expr, $storage:expr)
+        nands [$($nand:ident),+] cards [$($card:ident),+]) => {
+        match ($kind, $platform) {
+            $((StorageKind::Nand, $nand::PLATFORM) => {
+                Ok(Self::Nand(Arc::new($nand::open($storage).await?)))
+            })+
+            $((StorageKind::SaveRepo, $nand::PLATFORM) => Ok(Self::SaveRepo(
+                $nand::open_save_repo(VersionedStorage::new($storage)?).await?,
+            )),)+
+            $((StorageKind::MemoryCard, $card::PLATFORM) => Ok(Self::MemoryCard(Arc::new(
+                $card::open(VersionedStorage::new($storage)?).await?,
+            ))),)+
+            (StorageKind::Nand, platform) if CtrNand::supports(platform) => {
+                Ok(Self::Nand(Arc::new(CtrNand::open($storage).await?)))
+            }
+            (StorageKind::SaveRepo, platform) if CtrNand::supports(platform) => Ok(Self::SaveRepo(
+                CtrNand::open_save_repo(VersionedStorage::new($storage)?).await?,
+            )),
+            (StorageKind::Battery, platform) if BatterySaveRepo::supports(platform) => Ok(
+                Self::Battery(BatterySaveRepo::open(VersionedStorage::new($storage)?).await?),
+            ),
+            (kind, platform) => Err(Error::Unsupported(format!(
+                "no {} layout for `{platform}`",
+                kind.as_str()
+            ))),
+        }
+    };
+}
+
 pub enum ConsoleStorage {
     Nand(Arc<dyn VirtualNand>),
     SaveRepo(Arc<dyn SaveRepo>),
@@ -80,28 +161,7 @@ impl ConsoleStorage {
     }
 
     pub fn supports(kind: StorageKind, platform: &str) -> bool {
-        match kind {
-            StorageKind::Nand | StorageKind::SaveRepo => {
-                matches!(
-                    platform,
-                    WiiNand::PLATFORM
-                        | CtrNand::PLATFORM
-                        | CtrNand::NEW_PLATFORM
-                        | WiiUNand::PLATFORM
-                        | Ps3Nand::PLATFORM
-                        | PspMemoryStick::PLATFORM
-                        | VitaNand::PLATFORM
-                )
-            }
-            StorageKind::MemoryCard => matches!(
-                platform,
-                DreamcastMemoryCard::PLATFORM
-                    | GameCubeMemoryCard::PLATFORM
-                    | PlaystationMemoryCard::PLATFORM
-                    | Playstation2MemoryCard::PLATFORM
-            ),
-            StorageKind::Battery => BatterySaveRepo::supports(platform),
-        }
+        console_platforms!(supports kind, platform)
     }
 
     pub async fn create(
@@ -111,139 +171,12 @@ impl ConsoleStorage {
         id: Uuid,
         label: Option<String>,
     ) -> Result<Self, Error> {
-        match (kind, platform) {
-            (StorageKind::Nand, VitaNand::PLATFORM) => Ok(Self::Nand(Arc::new(
-                VitaNand::new_empty(storage, id, label).await?,
-            ))),
-            (StorageKind::SaveRepo, VitaNand::PLATFORM) => Ok(Self::SaveRepo(
-                VitaNand::new_save_repo(VersionedStorage::new(storage)?, id, label).await?,
-            )),
-            (StorageKind::Nand, platform) if CtrNand::supports(platform) => Ok(Self::Nand(
-                Arc::new(CtrNand::create(storage, id, platform, label).await?),
-            )),
-            (StorageKind::SaveRepo, platform) if CtrNand::supports(platform) => Ok(Self::SaveRepo(
-                CtrSaveRepo::create(VersionedStorage::new(storage)?, id, platform, label).await?,
-            )),
-            (StorageKind::Nand, WiiUNand::PLATFORM) => Ok(Self::Nand(Arc::new(
-                WiiUNand::new_empty(storage, id, label).await?,
-            ))),
-            (StorageKind::Nand, WiiNand::PLATFORM) => Ok(Self::Nand(Arc::new(
-                WiiNand::new_empty(storage, id, label).await?,
-            ))),
-            (StorageKind::Nand, Ps3Nand::PLATFORM) => Ok(Self::Nand(Arc::new(
-                Ps3Nand::new_empty(storage, id, label).await?,
-            ))),
-            (StorageKind::Nand, PspMemoryStick::PLATFORM) => Ok(Self::Nand(Arc::new(
-                PspMemoryStick::new_empty(storage, id, label).await?,
-            ))),
-            (StorageKind::SaveRepo, WiiUNand::PLATFORM) => Ok(Self::SaveRepo(
-                WiiUNand::new_save_repo(VersionedStorage::new(storage)?, id, label).await?,
-            )),
-            (StorageKind::SaveRepo, WiiNand::PLATFORM) => Ok(Self::SaveRepo(
-                WiiNand::new_save_repo(VersionedStorage::new(storage)?, id, label).await?,
-            )),
-            (StorageKind::SaveRepo, Ps3Nand::PLATFORM) => Ok(Self::SaveRepo(
-                Ps3Nand::new_save_repo(VersionedStorage::new(storage)?, id, label).await?,
-            )),
-            (StorageKind::SaveRepo, PspMemoryStick::PLATFORM) => Ok(Self::SaveRepo(
-                PspMemoryStick::new_save_repo(VersionedStorage::new(storage)?, id, label).await?,
-            )),
-            (StorageKind::MemoryCard, DreamcastMemoryCard::PLATFORM) => {
-                Ok(Self::MemoryCard(Arc::new(
-                    DreamcastMemoryCard::new_empty(VersionedStorage::new(storage)?, id, label)
-                        .await?,
-                )))
-            }
-            (StorageKind::MemoryCard, GameCubeMemoryCard::PLATFORM) => {
-                Ok(Self::MemoryCard(Arc::new(
-                    GameCubeMemoryCard::new_empty(VersionedStorage::new(storage)?, id, label)
-                        .await?,
-                )))
-            }
-            (StorageKind::MemoryCard, PlaystationMemoryCard::PLATFORM) => {
-                Ok(Self::MemoryCard(Arc::new(
-                    PlaystationMemoryCard::new_empty(VersionedStorage::new(storage)?, id, label)
-                        .await?,
-                )))
-            }
-            (StorageKind::MemoryCard, Playstation2MemoryCard::PLATFORM) => {
-                Ok(Self::MemoryCard(Arc::new(
-                    Playstation2MemoryCard::new_empty(VersionedStorage::new(storage)?, id, label)
-                        .await?,
-                )))
-            }
-            (StorageKind::Battery, platform) if BatterySaveRepo::supports(platform) => {
-                Ok(Self::Battery(
-                    BatterySaveRepo::create(VersionedStorage::new(storage)?, id, platform, label)
-                        .await?,
-                ))
-            }
-            (kind, platform) => Err(Error::Unsupported(format!(
-                "no {} layout for `{platform}`",
-                kind.as_str()
-            ))),
-        }
+        console_platforms!(create kind, platform, storage, id, label)
     }
 
     pub async fn open(kind: StorageKind, storage: GitVolumeStorage) -> Result<Self, Error> {
-        let metadata = storage.volumeinfo().await?.ok_or(Error::UnclaimedNand)?;
-        match (kind, metadata.platform.as_str()) {
-            (StorageKind::Nand, VitaNand::PLATFORM) => {
-                Ok(Self::Nand(Arc::new(VitaNand::open(storage).await?)))
-            }
-            (StorageKind::SaveRepo, VitaNand::PLATFORM) => Ok(Self::SaveRepo(
-                VitaNand::open_save_repo(VersionedStorage::new(storage)?).await?,
-            )),
-            (StorageKind::Nand, platform) if CtrNand::supports(platform) => {
-                Ok(Self::Nand(Arc::new(CtrNand::open(storage).await?)))
-            }
-            (StorageKind::SaveRepo, platform) if CtrNand::supports(platform) => Ok(Self::SaveRepo(
-                CtrNand::open_save_repo(VersionedStorage::new(storage)?).await?,
-            )),
-            (StorageKind::Nand, WiiUNand::PLATFORM) => {
-                Ok(Self::Nand(Arc::new(WiiUNand::open(storage).await?)))
-            }
-            (StorageKind::Nand, WiiNand::PLATFORM) => {
-                Ok(Self::Nand(Arc::new(WiiNand::open(storage).await?)))
-            }
-            (StorageKind::Nand, Ps3Nand::PLATFORM) => {
-                Ok(Self::Nand(Arc::new(Ps3Nand::open(storage).await?)))
-            }
-            (StorageKind::Nand, PspMemoryStick::PLATFORM) => {
-                Ok(Self::Nand(Arc::new(PspMemoryStick::open(storage).await?)))
-            }
-            (StorageKind::SaveRepo, WiiUNand::PLATFORM) => Ok(Self::SaveRepo(
-                WiiUNand::open_save_repo(VersionedStorage::new(storage)?).await?,
-            )),
-            (StorageKind::SaveRepo, WiiNand::PLATFORM) => Ok(Self::SaveRepo(
-                WiiNand::open_save_repo(VersionedStorage::new(storage)?).await?,
-            )),
-            (StorageKind::SaveRepo, Ps3Nand::PLATFORM) => Ok(Self::SaveRepo(
-                Ps3Nand::open_save_repo(VersionedStorage::new(storage)?).await?,
-            )),
-            (StorageKind::SaveRepo, PspMemoryStick::PLATFORM) => Ok(Self::SaveRepo(
-                PspMemoryStick::open_save_repo(VersionedStorage::new(storage)?).await?,
-            )),
-            (StorageKind::MemoryCard, DreamcastMemoryCard::PLATFORM) => Ok(Self::MemoryCard(
-                Arc::new(DreamcastMemoryCard::open(VersionedStorage::new(storage)?).await?),
-            )),
-            (StorageKind::MemoryCard, GameCubeMemoryCard::PLATFORM) => Ok(Self::MemoryCard(
-                Arc::new(GameCubeMemoryCard::open(VersionedStorage::new(storage)?).await?),
-            )),
-            (StorageKind::MemoryCard, PlaystationMemoryCard::PLATFORM) => Ok(Self::MemoryCard(
-                Arc::new(PlaystationMemoryCard::open(VersionedStorage::new(storage)?).await?),
-            )),
-            (StorageKind::MemoryCard, Playstation2MemoryCard::PLATFORM) => Ok(Self::MemoryCard(
-                Arc::new(Playstation2MemoryCard::open(VersionedStorage::new(storage)?).await?),
-            )),
-            (StorageKind::Battery, platform) if BatterySaveRepo::supports(platform) => Ok(
-                Self::Battery(BatterySaveRepo::open(VersionedStorage::new(storage)?).await?),
-            ),
-            (other_kind, other_platform) => Err(Error::Unsupported(format!(
-                "no {} layout for `{other_platform}`",
-                other_kind.as_str()
-            ))),
-        }
+        let metadata = storage.require_volumeinfo().await?;
+        console_platforms!(open kind, metadata.platform.as_str(), storage)
     }
 
     pub fn as_nand(&self) -> Option<Arc<dyn VirtualNand>> {
@@ -277,7 +210,7 @@ impl ConsoleStorage {
         match self {
             Self::Nand(nand) => nand.metadata().await,
             Self::SaveRepo(repo) | Self::MemoryCard(repo) | Self::Battery(repo) => {
-                repo.volumeinfo().await?.ok_or(Error::UnclaimedNand)
+                repo.require_volumeinfo().await
             }
         }
     }

@@ -4,16 +4,15 @@ mod clock;
 mod overlay;
 use clock::CompositorClock;
 use overlay::EguiOverlay;
-use polymer_composition::overlay::{OverlayPrompt, OverlayStyle, PromptAction};
+use polymer_composition::overlay::{OverlayPrompt, OverlayStyle};
 use polymer_renderer::Extent;
-use polymer_renderer::egui::InputDiagnostics;
 use polymer_statistics::RecorderHandle;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use std::{cell::Cell, error::Error, ffi::c_void, sync::Arc, time::Instant};
+use std::{cell::Cell, error::Error, ffi::c_void, sync::Arc};
 use windows::{
     UI::Composition::{
-        CompositionStretch, Compositor, ContainerVisual, Core::CompositorController,
-        Desktop::DesktopWindowTarget, SpriteVisual,
+        CompositionRoundedRectangleGeometry, CompositionStretch, Compositor, ContainerVisual,
+        Core::CompositorController, Desktop::DesktopWindowTarget, SpriteVisual,
     },
     Win32::{
         Foundation::HWND,
@@ -118,6 +117,20 @@ impl WindowManager {
         self.window.set_title(title);
     }
 
+    pub fn minimize(&self) {
+        self.window.set_minimized(true);
+    }
+
+    pub fn toggle_maximized(&self) {
+        self.window.set_maximized(!self.window.is_maximized());
+    }
+
+    pub fn drag_window(&self) {
+        if let Err(error) = self.window.drag_window() {
+            tracing::warn!(%error, "polymer: could not drag the shell window");
+        }
+    }
+
     pub fn set_ime_enabled(&self, enabled: bool) {
         self.window.set_ime_allowed(enabled);
     }
@@ -133,15 +146,41 @@ impl WindowManager {
         self.composition.set_shell_root(root)
     }
 
+    /// A composition target for another window, drawn by this window's
+    /// compositor so visuals can move between the two. The target must not
+    /// outlive `window`.
+    pub fn window_target(&self, window: &Window) -> Result<DesktopWindowTarget, Box<dyn Error>> {
+        let host = WindowTarget::new(window)?;
+        let desktop: ICompositorDesktopInterop = self.composition.compositor.cast()?;
+        // SAFETY: the caller drops the target before the window it was made for.
+        Ok(unsafe { desktop.CreateDesktopWindowTarget(host.0, true)? })
+    }
+
     pub fn commit(&self) -> windows::core::Result<()> {
         self.composition.commit()
+    }
+
+    pub fn set_frame(&mut self, radius: Option<f32>) -> windows::core::Result<()> {
+        let radius = radius.map(|radius| radius * self.window.scale_factor() as f32);
+        self.composition.set_frame(radius, self.window.inner_size())
     }
 
     pub fn focus_host(&self) {
         self.composition.focus_host();
     }
 
+    pub fn overlay_state(&self) -> Option<&polymer_composition::overlay::OverlayState> {
+        self.overlay.as_deref()
+    }
+
+    pub fn overlay_state_mut(&mut self) -> Option<&mut polymer_composition::overlay::OverlayState> {
+        self.overlay.as_deref_mut()
+    }
+
     pub fn handle_window_event(&mut self, event: &WindowEvent) -> bool {
+        if let WindowEvent::Resized(size) = event {
+            let _ = self.composition.resize_frame(*size);
+        }
         let Some(overlay) = self.overlay.as_mut() else {
             return false;
         };
@@ -150,12 +189,6 @@ impl WindowManager {
             self.window.request_redraw();
         }
         response.consumed || overlay.prompt_open()
-    }
-
-    pub fn note_overlay_interaction(&mut self, now: Instant) {
-        if let Some(overlay) = self.overlay.as_mut() {
-            overlay.note_interaction(now);
-        }
     }
 
     pub fn resize_overlay(&mut self) -> Result<(), Box<dyn Error>> {
@@ -208,102 +241,12 @@ impl WindowManager {
         Ok(())
     }
 
-    pub fn prompt_action(&mut self, action: PromptAction) {
-        if let Some(overlay) = self.overlay.as_mut() {
-            overlay.prompt_action(action);
-            self.window.request_redraw();
-        }
-    }
-
     pub fn set_overlay_style(&mut self, style: OverlayStyle) {
         if let Some(overlay) = self.overlay.as_mut() {
             overlay.set_style(style.clone());
             self.window.request_redraw();
         }
         self.overlay_style = style;
-    }
-
-    pub fn prompt_open(&self) -> bool {
-        self.overlay
-            .as_ref()
-            .is_some_and(|overlay| overlay.prompt_open())
-    }
-
-    pub fn overlay_repaint_due(&self, now: Instant) -> bool {
-        self.overlay
-            .as_ref()
-            .is_some_and(|overlay| overlay.repaint_due(now))
-    }
-
-    pub fn next_overlay_repaint(&self) -> Option<Instant> {
-        self.overlay
-            .as_ref()
-            .and_then(|overlay| overlay.next_repaint())
-    }
-
-    pub fn request_overlay_repaint(&mut self) {
-        if let Some(overlay) = self.overlay.as_mut() {
-            overlay.request_immediate_repaint();
-        }
-    }
-
-    pub fn set_overlay_note(&mut self, note: &str) {
-        if let Some(overlay) = self.overlay.as_mut() {
-            overlay.set_note(note);
-        }
-    }
-
-    pub fn set_input_diagnostics(&mut self, diagnostics: InputDiagnostics) {
-        if let Some(overlay) = self.overlay.as_mut() {
-            overlay.set_input_diagnostics(diagnostics);
-        }
-    }
-
-    pub fn set_backend(&mut self, backend: String) {
-        if let Some(overlay) = self.overlay.as_mut() {
-            overlay.set_backend(backend);
-        }
-    }
-
-    pub fn add_surface(
-        &mut self,
-        connection: u64,
-        surface: u64,
-        target: u32,
-        extent: polymer_renderer::Extent,
-    ) {
-        if let Some(overlay) = self.overlay.as_mut() {
-            overlay.add_surface(connection, surface, target, extent);
-        }
-    }
-
-    pub fn observe_frame_at(
-        &mut self,
-        connection: u64,
-        frame: polymer_protocol::FrameReady,
-        observed_qpc: Option<u64>,
-    ) {
-        if let Some(overlay) = self.overlay.as_mut() {
-            overlay.observe_frame_at(connection, frame, observed_qpc);
-        }
-    }
-
-    pub fn remove_target(&mut self, connection: u64) {
-        if let Some(overlay) = self.overlay.as_mut() {
-            overlay.remove_target(connection);
-        }
-    }
-
-    pub fn record_present(&mut self, carried_new_frame: bool) {
-        if let Some(overlay) = self.overlay.as_mut() {
-            overlay.record_present(carried_new_frame);
-        }
-    }
-
-    pub fn record_clock(&mut self) {
-        if let Some(overlay) = self.overlay.as_mut() {
-            overlay.record_clock();
-        }
     }
 
     pub fn set_clock_active(&self, active: bool) {
@@ -325,6 +268,8 @@ struct CompositionTree {
     compositor: Compositor,
     _target: DesktopWindowTarget,
     root: ContainerVisual,
+    backdrop: SpriteVisual,
+    frame: Option<CompositionRoundedRectangleGeometry>,
     overlay: SpriteVisual,
 }
 
@@ -361,6 +306,9 @@ impl CompositionTree {
         root.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })?;
         target.SetRoot(&root)?;
 
+        let backdrop = compositor.CreateSpriteVisual()?;
+        backdrop.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })?;
+        root.Children()?.InsertAtTop(&backdrop)?;
         let overlay = compositor.CreateSpriteVisual()?;
         overlay.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })?;
         root.Children()?.InsertAtTop(&overlay)?;
@@ -372,6 +320,8 @@ impl CompositionTree {
             compositor,
             _target: target,
             root,
+            backdrop,
+            frame: None,
             overlay,
         })
     }
@@ -392,8 +342,84 @@ impl CompositionTree {
     pub fn set_shell_root(&self, shell: &ContainerVisual) -> windows::core::Result<()> {
         let children = self.root.Children()?;
         children.RemoveAll()?;
+        children.InsertAtTop(&self.backdrop)?;
         children.InsertAtTop(shell)?;
         children.InsertAtTop(&self.overlay)
+    }
+
+    fn set_frame(
+        &mut self,
+        radius: Option<f32>,
+        size: winit::dpi::PhysicalSize<u32>,
+    ) -> windows::core::Result<()> {
+        use windows::Win32::{
+            Foundation::{FALSE, TRUE},
+            Graphics::Dwm::{
+                DWMSBT_MAINWINDOW, DWMSBT_NONE, DWMWA_BORDER_COLOR, DWMWA_COLOR_DEFAULT,
+                DWMWA_COLOR_NONE, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_HOSTBACKDROPBRUSH,
+                DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DEFAULT, DWMWCP_DONOTROUND,
+                DwmSetWindowAttribute,
+            },
+        };
+        let (host, corners, border, backdrop) = match radius {
+            Some(_) => (TRUE, DWMWCP_DONOTROUND, DWMWA_COLOR_NONE, DWMSBT_NONE),
+            None => (
+                FALSE,
+                DWMWCP_DEFAULT,
+                DWMWA_COLOR_DEFAULT,
+                DWMSBT_MAINWINDOW,
+            ),
+        };
+        let window = self.host.0;
+        // SAFETY: each attribute is written from a live value of the size DWM
+        // expects for it, on the window this tree targets.
+        unsafe {
+            DwmSetWindowAttribute(
+                window,
+                DWMWA_USE_HOSTBACKDROPBRUSH,
+                (&raw const host).cast(),
+                4,
+            )?;
+            DwmSetWindowAttribute(
+                window,
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                (&raw const corners).cast(),
+                4,
+            )?;
+            DwmSetWindowAttribute(window, DWMWA_BORDER_COLOR, (&raw const border).cast(), 4)?;
+            DwmSetWindowAttribute(
+                window,
+                DWMWA_SYSTEMBACKDROP_TYPE,
+                (&raw const backdrop).cast(),
+                4,
+            )?;
+        }
+        let Some(radius) = radius else {
+            self.frame = None;
+            self.backdrop.SetBrush(None)?;
+            return self.root.SetClip(None);
+        };
+        let frame = self.compositor.CreateRoundedRectangleGeometry()?;
+        frame.SetCornerRadius(Vector2 {
+            X: radius,
+            Y: radius,
+        })?;
+        self.backdrop
+            .SetBrush(&self.compositor.CreateHostBackdropBrush()?)?;
+        self.root
+            .SetClip(&self.compositor.CreateGeometricClipWithGeometry(&frame)?)?;
+        self.frame = Some(frame);
+        self.resize_frame(size)
+    }
+
+    fn resize_frame(&self, size: winit::dpi::PhysicalSize<u32>) -> windows::core::Result<()> {
+        let Some(frame) = &self.frame else {
+            return Ok(());
+        };
+        frame.SetSize(Vector2 {
+            X: size.width as f32,
+            Y: size.height as f32,
+        })
     }
 
     fn surface_brush(

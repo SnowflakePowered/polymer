@@ -1,9 +1,9 @@
 use parking_lot::RwLock;
+use polymer_ipc::input::{InputMessage, WireDeviceState};
 use polymer_protocol::input::{
     BatteryState, DeviceState, GamepadReport, PointerFlags, PointerKind, PointerReport,
     SensorReport,
 };
-use polymer_ipc::input::{InputMessage, WireDeviceState};
 
 #[derive(Default)]
 pub struct InputState {

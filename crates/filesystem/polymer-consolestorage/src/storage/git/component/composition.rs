@@ -5,7 +5,7 @@ impl ComponentHistory<'_> {
     pub(super) fn composer_state(&self) -> Result<serde_json::Value, Error> {
         let root = GitVolumeStorage::root_tree(
             self.repo,
-            GitVolumeStorage::tip_in(self.repo, &self.storage.ref_name())?,
+            GitOps::tip(self.repo, &self.storage.ref_name())?,
         )?;
         let entry = root
             .lookup_entry_by_path("meta/resources/composer-state")
@@ -101,20 +101,14 @@ impl ComponentHistory<'_> {
             .write()
             .map_err(|error| Error::git("write composed NAND", error))?
             .detach();
-        let signature = PlatformRepository::signature();
-        let mut time = gix::date::parse::TimeBuf::default();
-        let signature = signature.to_ref(&mut time);
         let parents = std::iter::once(old_tip).chain(after.iter().map(|state| state.tip));
-        self.repo
-            .new_commit_as(
-                signature,
-                signature,
-                "Polymer component transition",
-                tree,
-                parents,
-            )
-            .map(|commit| commit.id)
-            .map_err(|error| Error::git("write composed NAND commit", error))
+        GitOps::new(self.repo, GitOps::STORAGE).commit(
+            None,
+            "Polymer component transition",
+            tree,
+            parents,
+            "write composed NAND commit",
+        )
     }
 
     fn check_destinations(
@@ -191,7 +185,7 @@ impl ComponentHistory<'_> {
     ) -> Result<(), Error> {
         let mut trees = BTreeMap::new();
         for (path, contribution) in &composition.files {
-            GitVolumeStorage::validate(path)?;
+            validate_storage_path(path, true)?;
             if !trees.contains_key(&contribution.revision) {
                 let tip = gix::ObjectId::from_hex(contribution.revision.as_bytes())
                     .map_err(|error| Error::git("parse component contribution", error))?;
@@ -210,7 +204,7 @@ impl ComponentHistory<'_> {
                 .map_err(|error| Error::git("compose component file", error))?;
         }
         for path in &composition.directories {
-            GitVolumeStorage::validate(path)?;
+            validate_storage_path(path, true)?;
             PlatformRepository::write_text(
                 editor,
                 &format!("meta/fs/directories/{}", TreeKey::new(path)),
@@ -218,7 +212,7 @@ impl ComponentHistory<'_> {
             )?;
         }
         for (path, bytes) in &composition.generated {
-            GitVolumeStorage::validate(path)?;
+            validate_storage_path(path, true)?;
             let blob = self
                 .repo
                 .write_blob(bytes)

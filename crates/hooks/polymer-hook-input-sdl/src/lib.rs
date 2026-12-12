@@ -1,13 +1,16 @@
-use parking_lot::{Mutex, RwLock};
+use parking_lot::Mutex;
 use polymer_controllers::{
     layout::{InputLayout, OutputLayout},
     projection::Projection,
 };
-use polymer_hook_input::HookInput;
+use polymer_hook_input::HookInputSlot;
 use polymer_protocol::input::{Feedback, GamepadReport};
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, AtomicU32, Ordering},
+use std::{
+    ffi::c_void,
+    sync::{
+        Arc,
+        atomic::{AtomicU32, Ordering},
+    },
 };
 
 pub const GAMEPAD_AXIS_COUNT: usize = 8;
@@ -90,8 +93,7 @@ pub trait SdlBackend {
 }
 
 pub struct Runtime {
-    receiver_started: AtomicBool,
-    input: RwLock<Option<Arc<HookInput>>>,
+    input: HookInputSlot,
     revision: Mutex<Option<u32>>,
     published: Mutex<Vec<Option<GamepadState>>>,
     connected: Mutex<Vec<Option<bool>>>,
@@ -101,8 +103,7 @@ pub struct Runtime {
 impl Runtime {
     pub fn new() -> Self {
         Self {
-            receiver_started: AtomicBool::new(false),
-            input: RwLock::new(None),
+            input: HookInputSlot::default(),
             revision: Mutex::new(None),
             published: Mutex::new(Vec::new()),
             connected: Mutex::new(Vec::new()),
@@ -110,12 +111,8 @@ impl Runtime {
         }
     }
 
-    pub fn start_receiver(self: &Arc<Self>, socket_name: String) {
-        if self.receiver_started.swap(true, Ordering::AcqRel) {
-            return;
-        }
-        let session = socket_name.strip_suffix("-input").unwrap_or(&socket_name);
-        *self.input.write() = Some(HookInput::start(session));
+    pub fn start_receiver(&self, session: &str) {
+        self.input.start(session);
     }
 
     pub fn prepare_enumeration(&self, backend: &mut impl SdlBackend) -> Result<(), BackendError> {
@@ -239,6 +236,35 @@ impl Runtime {
             accelerometer: raw.sensor.accelerometer,
             gyroscope: raw.sensor.gyroscope,
         }
+    }
+}
+
+pub struct FeedbackContext {
+    runtime: Arc<Runtime>,
+    slot: GamepadSlot,
+}
+
+impl FeedbackContext {
+    pub fn slots(runtime: &Arc<Runtime>, count: usize) -> Vec<Self> {
+        (0..count)
+            .map(|slot| Self {
+                runtime: runtime.clone(),
+                slot: GamepadSlot::new(slot as u8).expect("topology is bounded to eight players"),
+            })
+            .collect()
+    }
+
+    /// # Safety
+    ///
+    /// `userdata` must be null or point to a live `FeedbackContext`.
+    pub unsafe fn rumble(userdata: *mut c_void, low: u16, high: u16) -> Option<bool> {
+        let context = unsafe { userdata.cast::<Self>().as_ref() }?;
+        Some(context.runtime.send_feedback(GamepadFeedback {
+            slot: context.slot,
+            low_frequency: low,
+            high_frequency: high,
+            duration_ms: 0,
+        }))
     }
 }
 

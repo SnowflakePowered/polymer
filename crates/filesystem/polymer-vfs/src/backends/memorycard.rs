@@ -11,7 +11,7 @@ use crate::{
     Volume,
 };
 
-use super::storage::{StorageFileNode, StorageVolume, unrestricted};
+use super::storage::{StorageFileNode, StorageFinishFinalizer, StorageVolume, unrestricted};
 
 /// Adapts a file entry from a [`MemoryCardView`] into a VFS resource.
 pub struct MemoryCardFileFactory {
@@ -34,27 +34,16 @@ impl ResourceFactory<dyn FileNode> for MemoryCardFileFactory {
     }
 
     fn materialize_in(&self, scope: &mut MaterializationScope) -> VfsResult<Arc<dyn FileNode>> {
-        scope.push(Arc::new(MemoryCardLease {
-            view: self.view.clone(),
+        scope.push(Arc::new(StorageFinishFinalizer {
+            storage: self.view.storage().clone(),
+            entry: self.view.entry().to_owned(),
+            after_failed_launch: false,
         }));
         Ok(Arc::new(StorageFileNode::new(
             self.view.storage().clone(),
             self.view.entry().to_owned(),
             unrestricted(),
         )))
-    }
-}
-
-struct MemoryCardLease {
-    view: MemoryCardView,
-}
-
-impl ResourceFinalizer for MemoryCardLease {
-    fn finalize(&self, reason: FinalizationReason) -> VfsResult<()> {
-        if reason != FinalizationReason::LaunchFailed {
-            self.view.storage().finish(self.view.entry())?;
-        }
-        Ok(())
     }
 }
 

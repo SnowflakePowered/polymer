@@ -60,11 +60,23 @@ impl ControllerDevice {
         [
             (polymer_protocol::input::Capabilities::RUMBLE, "rumble"),
             (polymer_protocol::input::Capabilities::HD_RUMBLE, "hdRumble"),
-            (polymer_protocol::input::Capabilities::PLAYER_LED, "playerLed"),
+            (
+                polymer_protocol::input::Capabilities::PLAYER_LED,
+                "playerLed",
+            ),
             (polymer_protocol::input::Capabilities::HOME_LED, "homeLed"),
-            (polymer_protocol::input::Capabilities::ACCELEROMETER, "accelerometer"),
-            (polymer_protocol::input::Capabilities::GYROSCOPE, "gyroscope"),
-            (polymer_protocol::input::Capabilities::ORIENTATION, "orientation"),
+            (
+                polymer_protocol::input::Capabilities::ACCELEROMETER,
+                "accelerometer",
+            ),
+            (
+                polymer_protocol::input::Capabilities::GYROSCOPE,
+                "gyroscope",
+            ),
+            (
+                polymer_protocol::input::Capabilities::ORIENTATION,
+                "orientation",
+            ),
             (polymer_protocol::input::Capabilities::TOUCHPAD, "touchpad"),
             (polymer_protocol::input::Capabilities::BATTERY, "battery"),
             (polymer_protocol::input::Capabilities::RAW_HID, "rawHid"),
@@ -172,16 +184,7 @@ impl ControllerTopology {
                     "connected": mapping.connected,
                     "source": mapping.source,
                     "layout": mapping.layout,
-                    "device": mapping.device.as_ref().map(|device| serde_json::json!({
-                        "id": device.id,
-                        "name": device.name,
-                        "profile": device.profile,
-                        "vendorId": device.vendor_id,
-                        "productId": device.product_id,
-                        "serial": device.serial,
-                        "role": device.role,
-                        "capabilities": device.capabilities,
-                    })),
+                    "device": mapping.device,
                 })
             })
             .collect()
@@ -408,11 +411,7 @@ impl ControllerTopology {
             .mappings
             .iter()
             .map(|mapping| {
-                let mode = match mapping.projection_mode {
-                    ProjectionMode::Position => RemapMode::Position,
-                    ProjectionMode::Name => RemapMode::Name,
-                    ProjectionMode::Custom => RemapMode::Custom,
-                };
+                let mode = RemapMode::from(mapping.projection_mode);
                 let port = u8::try_from(mapping.target.port).map_err(|_| {
                     format!(
                         "controller target {}:{} exceeds 255 ports",

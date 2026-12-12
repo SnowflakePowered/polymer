@@ -1,7 +1,10 @@
 //! DS4 Bluetooth reports, excluding HIDP headers.
 //! Reference: Linux drivers/hid/hid-playstation.c and SDL_hidapi_ps4.c.
 use super::super::protocol::{Report, TouchContact};
-use zerocopy::{FromBytes, Immutable, KnownLayout, Unaligned, byteorder::little_endian::I16};
+use zerocopy::{
+    FromBytes, Immutable, KnownLayout, Unaligned,
+    byteorder::little_endian::{I16, U16},
+};
 
 #[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
@@ -11,7 +14,7 @@ pub struct InputReport {
     pub sticks: [u8; 4],
     pub buttons: [u8; 3],
     pub triggers: [u8; 2],
-    pub timestamp: [u8; 2],
+    pub timestamp: U16,
     temperature: u8,
     pub gyroscope: [I16; 3],
     pub accelerometer: [I16; 3],
@@ -51,7 +54,7 @@ impl InputReport {
 }
 
 #[derive(Clone, Default)]
-pub(super) struct Output {
+pub(in crate::devices::sony) struct Output {
     pub player: u8,
     pub low: u16,
     pub high: u16,

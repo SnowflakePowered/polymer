@@ -5,7 +5,6 @@ mod read_binding;
 use crate::interop::{Hdc, Hglrc, current_context};
 use native::Pbuffer;
 use parking_lot::Mutex;
-use polymer_hook::config;
 use polymer_platform_windows::{FixedWindowBinding, NativeWindow, WindowLifetime};
 use polymer_presentation::{producer::ProducerWindows, swapchain::*};
 use std::{
@@ -53,9 +52,6 @@ type DrawableKey = (isize, u64, i32);
 static DRAWABLES: LazyLock<dashmap::DashMap<DrawableKey, Mutex<Drawable>>> =
     LazyLock::new(Default::default);
 static CREATION: Mutex<()> = Mutex::new(());
-static ASSIGNMENTS: LazyLock<Result<Arc<AssignmentRegistry>, String>> = LazyLock::new(|| {
-    AssignmentRegistry::new(config::render_configuration().map_err(str::to_owned)?)
-});
 
 /// WGL routing is separate from OpenGL state: framebuffer zero stays native.
 pub struct WglSwapchain;
@@ -134,20 +130,17 @@ impl WglSwapchain {
             drawable.contexts.insert(context as usize);
             return Ok(drawable.buffer.dc as Hdc);
         }
-        let registry = ASSIGNMENTS.as_ref().map_err(Clone::clone)?;
+        let registry = AssignmentRegistry::global().map_err(str::to_owned)?;
         let registration = registry
-            .register(Candidate {
-                source: SourceIdentity {
+            .register(ProducerWindows::candidate(
+                window,
+                lifetime,
+                SourceIdentity {
                     device: format as u64,
                     object: hwnd as u64,
                     lifetime,
                 },
-                window: WindowIdentity {
-                    handle: hwnd as u64,
-                    lifetime,
-                },
-                title: polymer_platform_windows::window_title(window).unwrap_or_default(),
-            })
+            ))
             .map_err(str::to_owned)?;
         let Some(reservation) = registration
             .reserve(ProducerWindows::client_extent(window).map_err(|error| error.to_string())?)

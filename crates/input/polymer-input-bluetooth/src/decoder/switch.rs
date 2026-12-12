@@ -1,4 +1,6 @@
-use super::{BluetoothControllerDevice, DecodedInput, GamepadState, normalize_stick, set_button};
+use super::{
+    BluetoothControllerDevice, DecodedInput, GamepadState, decode_packed_stick_12bit, set_button,
+};
 use polymer_input::{Calibration, DeviceRole, GamepadButton};
 use std::time::Instant;
 use zerocopy::{FromBytes, Immutable, KnownLayout, Unaligned};
@@ -36,12 +38,24 @@ struct SimpleReport {
     _hat: u8,
 }
 
-trait SwitchReportModel {
-    const HAS_LEFT_STICK: bool;
-    const HAS_RIGHT_STICK: bool;
-    const ROLE: DeviceRole;
+pub struct SwitchDecoder {
+    calibration: Calibration,
+    role: DeviceRole,
+    left_stick: bool,
+    right_stick: bool,
+}
 
-    fn decode_report(report: &[u8]) -> Option<DecodedInput> {
+impl SwitchDecoder {
+    pub fn new(role: DeviceRole, left_stick: bool, right_stick: bool) -> Self {
+        Self {
+            calibration: Calibration::default(),
+            role,
+            left_stick,
+            right_stick,
+        }
+    }
+
+    fn decode_report(&self, report: &[u8]) -> Option<DecodedInput> {
         let mut state = GamepadState::default();
         let (buttons, battery_level, charging) = match report.first().copied()? {
             0x21 | 0x30 => {
@@ -90,11 +104,11 @@ trait SwitchReportModel {
                 .ok()
                 .map(|(report, _)| report);
             let (report, _) = NativeReport::ref_from_prefix(report).ok()?;
-            if Self::HAS_LEFT_STICK {
-                state.left_stick = Self::decode_stick(&report.left_stick);
+            if self.left_stick {
+                state.left_stick = decode_packed_stick_12bit(&report.left_stick);
             }
-            if Self::HAS_RIGHT_STICK {
-                state.right_stick = Self::decode_stick(&report.right_stick);
+            if self.right_stick {
+                state.right_stick = decode_packed_stick_12bit(&report.right_stick);
             }
             // 0x21 contains subcommand reply data in place of IMU samples.
             if let Some(full_report) = full_report.filter(|_| report.report_id == 0x30) {
@@ -116,58 +130,29 @@ trait SwitchReportModel {
         }
         Some(DecodedInput {
             state,
-            role: Self::ROLE,
+            role: self.role,
             battery_level,
             charging,
             pointer_source: None,
             motion: None,
         })
     }
+}
 
-    fn decode_stick(data: &[u8; 3]) -> [i16; 2] {
-        let x = u16::from(data[0]) | (u16::from(data[1] & 0x0f) << 8);
-        let y = u16::from(data[1] >> 4) | (u16::from(data[2]) << 4);
-        [normalize_stick(x), normalize_stick(y).saturating_neg()]
+impl BluetoothControllerDevice for SwitchDecoder {
+    fn decode(&mut self, report: &[u8], _received_at: Instant) -> Option<DecodedInput> {
+        self.decode_report(report)
+    }
+
+    fn calibration(&self) -> &Calibration {
+        &self.calibration
+    }
+
+    fn calibration_mut(&mut self) -> &mut Calibration {
+        &mut self.calibration
+    }
+
+    fn role(&self) -> DeviceRole {
+        self.role
     }
 }
-
-macro_rules! switch_decoder {
-    ($decoder:ident, $left:literal, $right:literal, $role:expr) => {
-        #[derive(Default)]
-        pub struct $decoder {
-            calibration: Calibration,
-        }
-
-        impl SwitchReportModel for $decoder {
-            const HAS_LEFT_STICK: bool = $left;
-            const HAS_RIGHT_STICK: bool = $right;
-            const ROLE: DeviceRole = $role;
-        }
-
-        impl BluetoothControllerDevice for $decoder {
-            fn decode(&mut self, report: &[u8], _received_at: Instant) -> Option<DecodedInput> {
-                Self::decode_report(report)
-            }
-
-            fn calibration(&self) -> &Calibration {
-                &self.calibration
-            }
-
-            fn calibration_mut(&mut self) -> &mut Calibration {
-                &mut self.calibration
-            }
-
-            fn role(&self) -> DeviceRole {
-                <Self as SwitchReportModel>::ROLE
-            }
-        }
-    };
-}
-
-switch_decoder!(SwitchProDecoder, true, true, DeviceRole::Whole);
-switch_decoder!(JoyConLeftDecoder, true, false, DeviceRole::LeftHalf);
-switch_decoder!(JoyConRightDecoder, false, true, DeviceRole::RightHalf);
-switch_decoder!(NsoNesDecoder, false, false, DeviceRole::Whole);
-switch_decoder!(NsoSnesDecoder, false, false, DeviceRole::Whole);
-switch_decoder!(NsoN64Decoder, true, false, DeviceRole::Whole);
-switch_decoder!(NsoGenesisDecoder, false, false, DeviceRole::Whole);

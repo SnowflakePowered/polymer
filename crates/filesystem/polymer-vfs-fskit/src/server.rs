@@ -2,7 +2,7 @@ use crate::wire::{Attributes, Entry, Frame, MAX_IO, Request, Response};
 use parking_lot::Mutex;
 use polymer_ipc::xpc::{Connection, Listener};
 use polymer_vfs::{
-    CreateOptions, FileKind, MetadataChanges, OpenFile, OpenOptions, PreparedFilesystem,
+    CreateOptions, FileKind, Metadata, MetadataChanges, OpenFile, OpenOptions, PreparedFilesystem,
     RemoveKind, VfsError, VfsPathBuf, VfsResult,
 };
 use std::{
@@ -104,8 +104,7 @@ impl Session {
         }
     }
 
-    fn attributes(&self, path: &VfsPathBuf) -> VfsResult<Attributes> {
-        let metadata = self.filesystem.metadata(path)?;
+    fn attributes(&self, path: &VfsPathBuf, metadata: &Metadata) -> VfsResult<Attributes> {
         let permissions = self
             .filesystem
             .compiled()
@@ -125,9 +124,12 @@ impl Session {
     }
     fn dispatch(&mut self, request: Request) -> VfsResult<Response> {
         match request {
-            Request::Stat { path } => Ok(Response::Attributes(
-                self.attributes(&VfsPathBuf::from_units(path)?)?,
-            )),
+            Request::Stat { path } => {
+                let path = VfsPathBuf::from_units(path)?;
+                Ok(Response::Attributes(
+                    self.attributes(&path, &self.filesystem.metadata(&path)?)?,
+                ))
+            }
             Request::List { path } => {
                 let path = VfsPathBuf::from_units(path)?;
                 let mut entries = Vec::new();
@@ -135,7 +137,7 @@ impl Session {
                     let child = path.as_path().join(&entry.name);
                     entries.push(Entry {
                         name: entry.name.as_slice().to_vec(),
-                        attributes: self.attributes(&child)?,
+                        attributes: self.attributes(&child, &entry.metadata)?,
                     });
                 }
                 Ok(Response::Entries(entries))

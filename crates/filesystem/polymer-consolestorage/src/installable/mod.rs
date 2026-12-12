@@ -166,9 +166,7 @@ impl IconHint {
         if !storage.exists(path) {
             return Ok(Self::Builtin(kind));
         }
-        let mut bytes = Vec::new();
-        std::io::Read::read_to_end(&mut storage.open_read(path)?, &mut bytes)
-            .map_err(|error| crate::Error::io(Path::new(path), error))?;
+        let bytes = storage.read_bytes(path)?;
         let decoded = if path.ends_with(".tga") {
             image::load_from_memory_with_format(&bytes, image::ImageFormat::Tga)
         } else {

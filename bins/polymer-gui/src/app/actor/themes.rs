@@ -1,6 +1,8 @@
 use super::GuiActor;
 use actix::{Context, Handler, ResponseFuture};
-use polymer_runtime::frontend::themes::{PickTheme, SetOverlayStyle};
+use polymer_composition::WindowCommand;
+use polymer_deno::polymer::overlay::WindowControl;
+use polymer_runtime::frontend::themes::{ControlWindow, PickTheme, SetOverlayStyle};
 
 impl Handler<PickTheme> for GuiActor {
     type Result = ResponseFuture<Result<Option<String>, String>>;
@@ -40,5 +42,27 @@ impl Handler<SetOverlayStyle> for GuiActor {
         _: &mut Context<Self>,
     ) -> Self::Result {
         self.state.with(|state| state.set_overlay_style(style))
+    }
+}
+
+impl Handler<ControlWindow> for GuiActor {
+    type Result = Result<(), String>;
+    fn handle(
+        &mut self,
+        ControlWindow(control): ControlWindow,
+        _: &mut Context<Self>,
+    ) -> Self::Result {
+        let command = match control {
+            WindowControl::Minimize => WindowCommand::Minimize,
+            WindowControl::ToggleMaximize => WindowCommand::ToggleMaximize,
+            WindowControl::Close => WindowCommand::Close,
+            WindowControl::Drag => WindowCommand::Drag,
+        };
+        self.state.with(|state| {
+            state
+                .proxy
+                .send_event(super::UserEvent::Window(command))
+                .map_err(|_| "the shell window is closed".to_owned())
+        })
     }
 }

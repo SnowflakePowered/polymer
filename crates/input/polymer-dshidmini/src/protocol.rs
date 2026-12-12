@@ -1,5 +1,5 @@
 use std::io;
-use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout};
+use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, byteorder::little_endian::I32};
 
 /// DsHidMini sys/IPC.h v3.3.1187.0; enums and UINT32s are little endian.
 #[derive(FromBytes, IntoBytes, KnownLayout, Immutable)]
@@ -14,40 +14,62 @@ pub(crate) struct Header {
 
 const _: () = assert!(std::mem::size_of::<Header>() == 20);
 
-impl Header {
-    pub fn pair_request(slot: u32, address: [u8; 6]) -> [u8; 28] {
-        // BD_ADDR is six bytes; the native struct has two trailing pad bytes.
-        let header = Self {
-            kind: 2,
-            target: 2,
-            command: 1,
-            slot,
-            size: 28,
-        };
-        let mut request = [0; 28];
-        request[..20].copy_from_slice(header.as_bytes());
-        request[20..26].copy_from_slice(&address);
-        request
-    }
+/// BD_ADDR is six bytes; the native struct has two trailing pad bytes.
+#[derive(FromBytes, IntoBytes, KnownLayout, Immutable)]
+#[repr(C)]
+pub(crate) struct PairRequest {
+    header: Header,
+    address: [u8; 6],
+    padding: [u8; 2],
+}
 
-    pub fn validate_reply(bytes: &[u8], slot: u32) -> io::Result<()> {
-        let (header, _) =
-            Self::read_from_prefix(bytes).map_err(|_| io::Error::other("short DsHidMini reply"))?;
-        if bytes.len() != 28
-            || (
-                header.kind,
-                header.target,
-                header.command,
-                header.slot,
-                header.size,
-            ) != (4, 3, 1, slot, 28)
+const _: () = assert!(std::mem::size_of::<PairRequest>() == 28);
+
+impl PairRequest {
+    pub fn new(slot: u32, address: [u8; 6]) -> Self {
+        Self {
+            header: Header {
+                kind: 2,
+                target: 2,
+                command: 1,
+                slot,
+                size: 28,
+            },
+            address,
+            padding: [0; 2],
+        }
+    }
+}
+
+#[derive(FromBytes, IntoBytes, KnownLayout, Immutable)]
+#[repr(C)]
+pub(crate) struct PairReply {
+    header: Header,
+    write_status: I32,
+    readback_status: I32,
+}
+
+const _: () = assert!(std::mem::size_of::<PairReply>() == 28);
+
+impl PairReply {
+    pub fn validate(&self, slot: u32) -> io::Result<()> {
+        let header = &self.header;
+        if (
+            header.kind,
+            header.target,
+            header.command,
+            header.slot,
+            header.size,
+        ) != (4, 3, 1, slot, 28)
         {
             return Err(io::Error::other(
                 "unexpected DsHidMini pairing reply; no verified pairing",
             ));
         }
-        for (name, offset) in [("write", 20), ("readback", 24)] {
-            let status = i32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap());
+        for (name, status) in [
+            ("write", self.write_status.get()),
+            ("readback", self.readback_status.get()),
+        ] {
             if status < 0 {
                 return Err(io::Error::other(format!(
                     "DsHidMini pairing {name} failed: NTSTATUS 0x{:08X}",
@@ -57,11 +79,15 @@ impl Header {
         }
         Ok(())
     }
+}
 
+impl Header {
     pub fn legacy_slot(bytes: &[u8]) -> io::Result<u32> {
         // v3.3 packs UINT32 SlotIndex + 49-byte DS3 report without padding.
         let slots: Vec<_> = bytes
-            .chunks_exact(53)
+            .as_chunks::<53>()
+            .0
+            .iter()
             .take(255)
             .enumerate()
             .filter_map(|(index, record)| {

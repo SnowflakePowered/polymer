@@ -29,6 +29,8 @@ pub(crate) struct TicketBody {
 const _: () = assert!(size_of::<TicketBody>() == 0x164);
 
 impl TicketBody {
+    pub(crate) const SIGNED_LEN: u64 = 0x140 + size_of::<Self>() as u64;
+
     pub(crate) fn issued(issuer: &[u8], title_id: u64, encrypted_title_key: [u8; 16]) -> Self {
         let mut body = Self::new_zeroed();
         body.issuer[..issuer.len()].copy_from_slice(issuer);
@@ -38,12 +40,50 @@ impl TicketBody {
         body
     }
 
+    pub(crate) fn parse_signed<'a>(bytes: &'a [u8], file: &str) -> Result<SignedTicket<'a>, Error> {
+        let signature_type = u32::from_be_bytes(
+            *bytes
+                .first_chunk()
+                .ok_or_else(|| Error::malformed(file, "missing signature type"))?,
+        );
+        let offset = match signature_type {
+            0x0001_0000 | 0x0001_0003 => 0x240,
+            0x0001_0001 | 0x0001_0004 => 0x140,
+            0x0001_0002 | 0x0001_0005 => 0x80,
+            _ => return Err(Error::malformed(file, "unsupported signature type")),
+        };
+        let (body, rest) = bytes
+            .get(offset..)
+            .and_then(|bytes| Self::ref_from_prefix(bytes).ok())
+            .ok_or_else(|| Error::malformed(file, "truncated ticket body"))?;
+        Ok(SignedTicket {
+            signature_type,
+            signature: &bytes[4..offset],
+            body,
+            rest,
+        })
+    }
+
+    pub(crate) fn encode_signed(&self, signature_type: u32) -> Vec<u8> {
+        let mut bytes = vec![0u8; 0x140];
+        bytes[..4].copy_from_slice(&signature_type.to_be_bytes());
+        bytes.extend_from_slice(self.as_bytes());
+        bytes
+    }
+
     pub(crate) fn issuer_name(&self) -> &[u8] {
         self.issuer
             .split(|byte| *byte == 0)
             .next()
             .unwrap_or_default()
     }
+}
+
+pub(crate) struct SignedTicket<'a> {
+    pub(crate) signature_type: u32,
+    pub(crate) signature: &'a [u8],
+    pub(crate) body: &'a TicketBody,
+    pub(crate) rest: &'a [u8],
 }
 
 pub(crate) struct TitleKey(pub(crate) [u8; 16]);
@@ -114,12 +154,16 @@ impl RightsHeader {
     const RECORD_SIZE: u32 = size_of::<RightsRecord>() as u32;
     const CONTENT_INDEX: u16 = 3;
 
+    pub(crate) const fn synthesized_len(records: u32) -> u32 {
+        (Self::HEADER_SIZE + Self::SECTION_SIZE) as u32 + records * Self::RECORD_SIZE
+    }
+
     pub(crate) fn synthesize(records: u32) -> Vec<u8> {
         let table = u32::from(Self::HEADER_SIZE + Self::SECTION_SIZE);
         let header = Self {
             version: 1.into(),
             header_size: Self::HEADER_SIZE.into(),
-            size: (table + records * Self::RECORD_SIZE).into(),
+            size: Self::synthesized_len(records).into(),
             offset: u32::from(Self::HEADER_SIZE).into(),
             count: 1.into(),
             stride: Self::SECTION_SIZE.into(),

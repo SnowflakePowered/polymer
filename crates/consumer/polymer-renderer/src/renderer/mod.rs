@@ -77,6 +77,22 @@ impl SurfacePlacement {
 pub struct CompositingPlan {
     clear_color: [f32; 4],
     placements: Vec<SurfacePlacement>,
+    lenses: Vec<GlassLens>,
+}
+
+/// Liquid glass over the composed output: the pixels beneath `rectangle` are
+/// bent along its rounded edge and frosted, in target pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GlassLens {
+    pub rectangle: [f32; 4],
+    pub corner_radius: f32,
+    pub band: f32,
+    pub bend: f32,
+    pub frost: f32,
+    pub dispersion: f32,
+    pub saturation: f32,
+    pub brightness: f32,
+    pub opacity: f32,
 }
 
 impl CompositingPlan {
@@ -85,7 +101,17 @@ impl CompositingPlan {
         Self {
             clear_color,
             placements,
+            lenses: Vec::new(),
         }
+    }
+
+    pub fn with_lenses(mut self, lenses: Vec<GlassLens>) -> Self {
+        self.lenses = lenses;
+        self
+    }
+
+    pub fn lenses(&self) -> impl Iterator<Item = &GlassLens> {
+        self.lenses.iter()
     }
 
     pub const fn clear_color(&self) -> [f32; 4] {
@@ -165,6 +191,39 @@ pub fn image_extent(width: u32, height: u32, quarter_turns: u8) -> Extent {
     } else {
         Extent::new(width, height)
     }
+}
+
+pub fn normalize_rgba(
+    width: u32,
+    height: u32,
+    pixels: &[u8],
+    flip_y: bool,
+    quarter_turns: u8,
+) -> (u32, u32, Vec<u8>) {
+    let rotation = quarter_turns % 4;
+    let (output_width, output_height) = if rotation.is_multiple_of(2) {
+        (width, height)
+    } else {
+        (height, width)
+    };
+    let mut output = vec![0; pixels.len()];
+    for y in 0..output_height {
+        for x in 0..output_width {
+            let (source_x, mut source_y) = match rotation {
+                0 => (x, y),
+                1 => (width - 1 - y, x),
+                2 => (width - 1 - x, height - 1 - y),
+                _ => (y, height - 1 - x),
+            };
+            if flip_y {
+                source_y = height - 1 - source_y;
+            }
+            let source = ((source_y * width + source_x) * 4) as usize;
+            let destination = ((y * output_width + x) * 4) as usize;
+            output[destination..destination + 4].copy_from_slice(&pixels[source..source + 4]);
+        }
+    }
+    (output_width, output_height, output)
 }
 
 #[derive(Clone, Copy)]

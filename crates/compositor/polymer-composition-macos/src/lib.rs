@@ -6,9 +6,8 @@ mod surfaces;
 mod tree;
 use objc2_quartz_core::CATransaction;
 use overlay::EguiOverlay;
-use polymer_composition::overlay::{OverlayPrompt, OverlayStyle, PromptAction};
+use polymer_composition::overlay::{OverlayPrompt, OverlayStyle};
 use polymer_composition::*;
-use polymer_renderer::egui::InputDiagnostics;
 use polymer_renderer::{ReceivedSurface, Renderer};
 use polymer_runtime::{RgbaScreenshot, SurfaceFrameReceiver, SurfaceOffer};
 use raster::{RasterLayer, Rasterizer};
@@ -17,7 +16,7 @@ use std::{
     collections::HashMap,
     error::Error,
     rc::Rc,
-    time::{Duration, Instant},
+    time::Duration,
 };
 use surfaces::Surfaces;
 use tree::LayerTree;
@@ -136,6 +135,17 @@ impl Compositor for MacosCompositor {
     fn set_title(&self, title: &str) {
         self.window.set_title(title);
     }
+    fn minimize(&self) {
+        self.window.set_minimized(true);
+    }
+    fn toggle_maximized(&self) {
+        self.window.set_maximized(!self.window.is_maximized());
+    }
+    fn drag_window(&self) {
+        if let Err(error) = self.window.drag_window() {
+            tracing::warn!(%error, "polymer: could not drag the shell window");
+        }
+    }
     fn dialog_parent(&self) -> Option<polymer_composition::DialogParent> {
         polymer_composition::DialogParent::of(&self.window)
     }
@@ -144,22 +154,28 @@ impl Compositor for MacosCompositor {
     }
     fn set_ime_cursor_area(&self, x: f32, y: f32, width: f32, height: f32) {
         self.window.set_ime_cursor_area(
-            winit::dpi::PhysicalPosition::new(x, y),
-            winit::dpi::PhysicalSize::new(width, height),
+            winit::dpi::LogicalPosition::new(x, y),
+            winit::dpi::LogicalSize::new(width, height),
         );
     }
     fn focus_host(&self) {
         self.window.focus_window();
     }
-    fn handle_window_event(&mut self, event: &WindowEvent) -> bool {
-        self.overlay
-            .as_mut()
-            .is_some_and(|o| o.on_window_event(&self.window, event).consumed || o.prompt_open())
+    fn overlay_state(&self) -> Option<&polymer_composition::overlay::OverlayState> {
+        self.overlay.as_deref()
     }
-    fn note_overlay_interaction(&mut self, now: Instant) {
-        if let Some(o) = &mut self.overlay {
-            o.note_interaction(now);
+    fn overlay_state_mut(&mut self) -> Option<&mut polymer_composition::overlay::OverlayState> {
+        self.overlay.as_deref_mut()
+    }
+    fn handle_window_event(&mut self, event: &WindowEvent) -> bool {
+        let Some(overlay) = self.overlay.as_mut() else {
+            return false;
+        };
+        let response = overlay.on_window_event(&self.window, event);
+        if response.repaint && !matches!(event, WindowEvent::RedrawRequested) {
+            self.window.request_redraw();
         }
+        response.consumed || overlay.prompt_open()
     }
     fn resize_overlay(&mut self) -> Result<(), Box<dyn Error>> {
         if let Some(o) = &mut self.overlay {
@@ -191,17 +207,6 @@ impl Compositor for MacosCompositor {
         }
         Ok(presented)
     }
-    fn overlay_repaint_due(&self, now: Instant) -> bool {
-        self.overlay.as_ref().is_some_and(|o| o.repaint_due(now))
-    }
-    fn next_overlay_repaint(&self) -> Option<Instant> {
-        self.overlay.as_ref().and_then(|o| o.next_repaint())
-    }
-    fn request_overlay_repaint(&mut self) {
-        if let Some(o) = &mut self.overlay {
-            o.request_immediate_repaint();
-        }
-    }
     fn show_prompt(&mut self, prompt: OverlayPrompt) -> Result<(), Box<dyn Error>> {
         self.ensure_overlay()?;
         if let Some(overlay) = self.overlay.as_mut() {
@@ -221,72 +226,12 @@ impl Compositor for MacosCompositor {
         self.window.request_redraw();
         Ok(())
     }
-    fn prompt_action(&mut self, action: PromptAction) {
-        if let Some(overlay) = self.overlay.as_mut() {
-            overlay.prompt_action(action);
-            self.window.request_redraw();
-        }
-    }
     fn set_overlay_style(&mut self, style: OverlayStyle) {
         if let Some(overlay) = self.overlay.as_mut() {
             overlay.set_style(style.clone());
             self.window.request_redraw();
         }
         self.overlay_style = style;
-    }
-    fn prompt_open(&self) -> bool {
-        self.overlay.as_ref().is_some_and(|o| o.prompt_open())
-    }
-    fn set_overlay_note(&mut self, note: &str) {
-        if let Some(o) = &mut self.overlay {
-            o.set_note(note);
-        }
-    }
-    fn set_input_diagnostics(&mut self, diagnostics: InputDiagnostics) {
-        if let Some(o) = &mut self.overlay {
-            o.set_input_diagnostics(diagnostics);
-        }
-    }
-    fn set_backend(&mut self, backend: String) {
-        if let Some(o) = &mut self.overlay {
-            o.set_backend(backend);
-        }
-    }
-    fn add_surface(
-        &mut self,
-        connection: u64,
-        surface: u64,
-        target: u32,
-        extent: polymer_renderer::Extent,
-    ) {
-        if let Some(o) = &mut self.overlay {
-            o.add_surface(connection, surface, target, extent);
-        }
-    }
-    fn observe_frame_at(
-        &mut self,
-        connection: u64,
-        frame: polymer_protocol::FrameReady,
-        observed_qpc: Option<u64>,
-    ) {
-        if let Some(o) = &mut self.overlay {
-            o.observe_frame_at(connection, frame, observed_qpc);
-        }
-    }
-    fn remove_target(&mut self, connection: u64) {
-        if let Some(o) = &mut self.overlay {
-            o.remove_target(connection);
-        }
-    }
-    fn record_present(&mut self, carried_new_frame: bool) {
-        if let Some(o) = &mut self.overlay {
-            o.record_present(carried_new_frame);
-        }
-    }
-    fn record_clock(&mut self) {
-        if let Some(o) = &mut self.overlay {
-            o.record_clock();
-        }
     }
     // CAMetalLayer throttles submissions to display refresh. There is no separate
     // compositor tick source, so the frontend uses its unpaced submission branch.

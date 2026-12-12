@@ -35,3 +35,7 @@ definitions = [
     "config/achievements.toml",
     "config/sections/*.toml",
 ]
+
+[emulator.savestates]
+max = 9
+revision = "0.1-12870"

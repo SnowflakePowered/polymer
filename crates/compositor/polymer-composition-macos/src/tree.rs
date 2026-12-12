@@ -50,7 +50,7 @@ impl Group {
             self.outer.setShadowOpacity(0.);
         }
         let filters = group.backdrop_blur.and_then(|blur| {
-            let radius = NSNumber::new_f64(f64::from(blur) / scale);
+            let radius = NSNumber::new_f64(f64::from(blur.deviation) / scale);
             let radius: &AnyObject = &radius;
             // SAFETY: CIGaussianBlur is a built-in filter whose `inputRadius`
             // takes an NSNumber; macOS leaves inputs undefined until defaulted.

@@ -7,27 +7,13 @@ impl Handler<SendRaw> for BluetoothActor {
         SendRaw { session_id, bytes }: SendRaw,
         _: &mut Context<Self>,
     ) -> Self::Result {
-        let Some(mut session) = self.take_session(session_id) else {
-            return AtomicResponse::new(Box::pin(fut::ready(Err(Error::Unsupported(
-                "controller session is not connected",
-            )))));
-        };
-        AtomicResponse::new(Box::pin(
-            async move {
-                let result = session
-                    .controller
-                    .send_raw_hid(session.transport.as_mut(), &bytes)
-                    .await;
-                (session, result)
-            }
-            .into_actor(self)
-            .map(move |(session, result), actor, _| {
-                actor
-                    .sessions
-                    .insert(session.info.controller_id.address, session);
-                result
-            }),
-        ))
+        self.with_session(session_id, move |mut session| async move {
+            let result = session
+                .controller
+                .send_raw_hid(session.transport.as_mut(), &bytes)
+                .await;
+            (session, result)
+        })
     }
 }
 
@@ -41,30 +27,16 @@ impl Handler<SetExternalOwnership> for BluetoothActor {
         }: SetExternalOwnership,
         _: &mut Context<Self>,
     ) -> Self::Result {
-        let Some(mut session) = self.take_session(session_id) else {
-            return AtomicResponse::new(Box::pin(fut::ready(Err(Error::Unsupported(
-                "controller session is not connected",
-            )))));
-        };
-        AtomicResponse::new(Box::pin(
-            async move {
-                let result = session
-                    .controller
-                    .set_external_ownership(session.transport.as_mut(), enabled)
-                    .await;
-                (session, result)
+        self.with_session(session_id, move |mut session| async move {
+            let result = session
+                .controller
+                .set_external_ownership(session.transport.as_mut(), enabled)
+                .await;
+            if result.is_ok() {
+                session.externally_owned = enabled;
             }
-            .into_actor(self)
-            .map(move |(mut session, result), actor, _| {
-                if result.is_ok() {
-                    session.externally_owned = enabled;
-                }
-                actor
-                    .sessions
-                    .insert(session.info.controller_id.address, session);
-                result
-            }),
-        ))
+            (session, result)
+        })
     }
 }
 
@@ -75,42 +47,28 @@ impl Handler<SetPlayerIndex> for BluetoothActor {
         SetPlayerIndex { session_id, index }: SetPlayerIndex,
         _: &mut Context<Self>,
     ) -> Self::Result {
-        let Some(mut session) = self.take_session(session_id) else {
-            return AtomicResponse::new(Box::pin(fut::ready(Err(Error::Unsupported(
-                "controller session is not connected",
-            )))));
-        };
         let store = self.config.store.clone();
         let events = self.events.clone();
-        AtomicResponse::new(Box::pin(
-            async move {
-                let result = if session.externally_owned {
-                    Ok(())
-                } else {
-                    session
-                        .controller
-                        .set_player_led(session.transport.as_mut(), index)
-                        .await
-                };
-                if result.is_ok() && !session.externally_owned {
-                    session.info.player_index = index;
-                    if let Err(error) = Self::persist_session(store.as_ref(), &session).await {
-                        let _ = events.send(ManagerEvent::Error {
-                            address: Some(session.info.controller_id.address),
-                            message: format!("failed to persist player index: {error}"),
-                        });
-                    }
+        self.with_session(session_id, move |mut session| async move {
+            let result = if session.externally_owned {
+                Ok(())
+            } else {
+                session
+                    .controller
+                    .set_player_led(session.transport.as_mut(), index)
+                    .await
+            };
+            if result.is_ok() && !session.externally_owned {
+                session.info.player_index = index;
+                if let Err(error) = Self::persist_session(store.as_ref(), &session).await {
+                    let _ = events.send(ManagerEvent::Error {
+                        address: Some(session.info.controller_id.address),
+                        message: format!("failed to persist player index: {error}"),
+                    });
                 }
-                (session, result)
             }
-            .into_actor(self)
-            .map(move |(session, result), actor, _| {
-                actor
-                    .sessions
-                    .insert(session.info.controller_id.address, session);
-                result
-            }),
-        ))
+            (session, result)
+        })
     }
 }
 
@@ -125,31 +83,17 @@ impl Handler<SetRumble> for BluetoothActor {
         }: SetRumble,
         _: &mut Context<Self>,
     ) -> Self::Result {
-        let Some(mut session) = self.take_session(session_id) else {
-            return AtomicResponse::new(Box::pin(fut::ready(Err(Error::Unsupported(
-                "controller session is not connected",
-            )))));
-        };
-        AtomicResponse::new(Box::pin(
-            async move {
-                let result = if session.externally_owned {
-                    Ok(())
-                } else {
-                    session
-                        .controller
-                        .set_rumble(session.transport.as_mut(), low_frequency, high_frequency)
-                        .await
-                };
-                (session, result)
-            }
-            .into_actor(self)
-            .map(move |(session, result), actor, _| {
-                actor
-                    .sessions
-                    .insert(session.info.controller_id.address, session);
-                result
-            }),
-        ))
+        self.with_session(session_id, move |mut session| async move {
+            let result = if session.externally_owned {
+                Ok(())
+            } else {
+                session
+                    .controller
+                    .set_rumble(session.transport.as_mut(), low_frequency, high_frequency)
+                    .await
+            };
+            (session, result)
+        })
     }
 }
 
@@ -160,31 +104,17 @@ impl Handler<SetIrCamera> for BluetoothActor {
         SetIrCamera { session_id, setup }: SetIrCamera,
         _: &mut Context<Self>,
     ) -> Self::Result {
-        let Some(mut session) = self.take_session(session_id) else {
-            return AtomicResponse::new(Box::pin(fut::ready(Err(Error::Unsupported(
-                "controller session is not connected",
-            )))));
-        };
-        AtomicResponse::new(Box::pin(
-            async move {
-                let result = if session.externally_owned {
-                    Ok(())
-                } else {
-                    session
-                        .controller
-                        .set_ir_camera(session.transport.as_mut(), setup)
-                        .await
-                };
-                (session, result)
-            }
-            .into_actor(self)
-            .map(move |(session, result), actor, _| {
-                actor
-                    .sessions
-                    .insert(session.info.controller_id.address, session);
-                result
-            }),
-        ))
+        self.with_session(session_id, move |mut session| async move {
+            let result = if session.externally_owned {
+                Ok(())
+            } else {
+                session
+                    .controller
+                    .set_ir_camera(session.transport.as_mut(), setup)
+                    .await
+            };
+            (session, result)
+        })
     }
 }
 
@@ -214,6 +144,29 @@ impl BluetoothActor {
             .find(|(_, session)| session.info.session_id == session_id)
             .map(|(address, _)| *address)?;
         self.sessions.remove(&address)
+    }
+
+    fn with_session<Operation>(
+        &mut self,
+        session_id: SessionId,
+        operation: impl FnOnce(Session) -> Operation,
+    ) -> AtomicResponse<Self, Result<()>>
+    where
+        Operation: Future<Output = (Session, Result<()>)> + 'static,
+    {
+        let Some(session) = self.take_session(session_id) else {
+            return AtomicResponse::new(Box::pin(fut::ready(Err(Error::Unsupported(
+                "controller session is not connected",
+            )))));
+        };
+        AtomicResponse::new(Box::pin(operation(session).into_actor(self).map(
+            |(session, result), actor, _| {
+                actor
+                    .sessions
+                    .insert(session.info.controller_id.address, session);
+                result
+            },
+        )))
     }
 
     fn disconnect_session(
@@ -269,13 +222,7 @@ impl BluetoothActor {
                     actor.sessions.insert(controller_id.address, session);
                 }
                 if let Some(record) = wake {
-                    Self::arm_ble_wake(
-                        record,
-                        actor.config.controllers.clone(),
-                        actor.internal.clone(),
-                        actor.wake_gate.clone(),
-                        &mut actor.wake_tasks,
-                    );
+                    actor.arm_ble_wake(record);
                 }
                 result
             }),
@@ -331,13 +278,7 @@ impl Handler<SessionEnded> for BluetoothActor {
                     reconnecting: wake_record.is_some(),
                 });
                 if let Some(record) = wake_record {
-                    Self::arm_ble_wake(
-                        record,
-                        actor.config.controllers.clone(),
-                        actor.internal.clone(),
-                        actor.wake_gate.clone(),
-                        &mut actor.wake_tasks,
-                    );
+                    actor.arm_ble_wake(record);
                 }
             }),
         ))

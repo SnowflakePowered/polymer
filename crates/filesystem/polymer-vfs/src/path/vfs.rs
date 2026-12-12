@@ -278,6 +278,14 @@ impl VfsPath {
         })
     }
 
+    /// The last component, or `None` at the root.
+    pub fn file_name_component(&self) -> VfsResult<Option<VfsComponent>> {
+        self.components()
+            .next_back()
+            .map(|name| VfsComponent::from_units(super::PathStr::as_slice(name).to_vec()))
+            .transpose()
+    }
+
     pub fn parent(&self) -> Option<VfsPathBuf> {
         if self.is_root() {
             return None;

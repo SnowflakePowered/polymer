@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 use super::{GameCatalog, GameCatalogError, MetadataInput, MetadataInputData, MetadataValue};
 
-const USER: &str = "user";
+pub(super) const USER: &str = "user";
 pub(super) const HOST: &str = "host";
 pub const PLAY_COUNT: &str = "play.count";
 pub const PLAY_LAST: &str = "play.last";
@@ -82,7 +82,7 @@ impl GameCatalog {
         Ok(keys)
     }
 
-    async fn host_number(
+    pub(super) async fn host_number(
         transaction: &Transaction<'_>,
         root: Uuid,
         key: &str,
@@ -99,7 +99,7 @@ impl GameCatalog {
         })
     }
 
-    async fn put_scalar(
+    pub(super) async fn put_scalar(
         &self,
         transaction: &Transaction<'_>,
         root: Uuid,

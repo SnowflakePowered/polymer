@@ -63,13 +63,21 @@ impl KeyStoreStorage {
     }
 
     fn load(&self, path: &str) -> Result<(), Error> {
-        let mut pending = self.pending.lock();
-        let Some((key, _)) = pending.get(path) else {
+        let Some(identity) = self
+            .pending
+            .lock()
+            .get(path)
+            .map(|(key, _)| key.identity.clone())
+        else {
             return Ok(());
         };
-        let record = futures::executor::block_on(self.keys.read(&key.identity))
+        let record = futures::executor::block_on(self.keys.read(&identity))
             .map_err(|error| Error::Unsupported(error.to_string()))?;
         let bytes = self.projection.render(&record)?;
+        let mut pending = self.pending.lock();
+        if !pending.contains_key(path) {
+            return Ok(());
+        }
         self.files.create(path)?.write_all_at(0, &bytes)?;
         pending.remove(path);
         Ok(())

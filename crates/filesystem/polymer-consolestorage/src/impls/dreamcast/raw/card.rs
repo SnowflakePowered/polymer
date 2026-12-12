@@ -36,6 +36,29 @@ struct Dirent {
 
 const _: () = assert!(size_of::<Dirent>() == 32);
 
+#[derive(FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
+#[repr(C)]
+struct VmuRootBlock {
+    magic: [u8; 16],
+    reserved: [u8; 0x30],
+    last_block: U16,
+    reserved_tail: U16,
+    root_block: U16,
+    fat_block: U16,
+    fat_blocks: U16,
+    directory_block: U16,
+    directory_blocks: U16,
+    icon_shape: U16,
+    user_blocks: U16,
+    unused: [u8; BLOCK_SIZE - 0x52],
+}
+
+const _: () = assert!(size_of::<VmuRootBlock>() == BLOCK_SIZE);
+
+type Fat = [U16; PHYSICAL_BLOCKS];
+
+const _: () = assert!(size_of::<Fat>() == BLOCK_SIZE);
+
 #[derive(Debug, thiserror::Error)]
 pub enum ParseError {
     #[error("a VMU image has invalid geometry")]
@@ -64,44 +87,33 @@ pub struct VmuMemory<'a> {
 }
 
 impl VmuMemory<'_> {
-    fn root(bytes: &[u8]) -> Result<&[u8], ParseError> {
-        let root = &bytes[usize::from(ROOT_BLOCK) * BLOCK_SIZE..RAW_SIZE];
-        root[..16]
-            .iter()
-            .all(|byte| *byte == 0x55)
-            .then_some(root)
-            .ok_or(ParseError::InvalidRoot)
-    }
-
-    fn root_field(root: &[u8], offset: usize) -> u16 {
-        u16::from_le_bytes([root[offset], root[offset + 1]])
-    }
-
     fn validate(bytes: &[u8], blocks: u32) -> Result<u16, ParseError> {
         let capacity_blocks = u16::try_from(blocks).map_err(|_| ParseError::InvalidGeometry)?;
         if bytes.len() != RAW_SIZE || capacity_blocks == 0 || blocks > USER_BLOCKS {
             return Err(ParseError::InvalidGeometry);
         }
-        let root = Self::root(bytes)?;
-        if Self::root_field(root, 0x46) != FAT_BLOCK
-            || Self::root_field(root, 0x48) != 1
-            || Self::root_field(root, 0x4a) != DIRECTORY_BLOCK
-            || Self::root_field(root, 0x4c) != DIRECTORY_BLOCKS
-            || Self::root_field(root, 0x50) != capacity_blocks
+        let root = VmuRootBlock::ref_from_bytes(&bytes[usize::from(ROOT_BLOCK) * BLOCK_SIZE..])
+            .map_err(|_| ParseError::InvalidRoot)?;
+        if root.magic != [0x55; 16]
+            || root.fat_block.get() != FAT_BLOCK
+            || root.fat_blocks.get() != 1
+            || root.directory_block.get() != DIRECTORY_BLOCK
+            || root.directory_blocks.get() != DIRECTORY_BLOCKS
+            || root.user_blocks.get() != capacity_blocks
         {
             return Err(ParseError::InvalidRoot);
         }
         Ok(capacity_blocks)
     }
 
-    fn fat(&self) -> &[u8] {
-        &self.bytes.as_slice()
-            [usize::from(FAT_BLOCK) * BLOCK_SIZE..usize::from(FAT_BLOCK + 1) * BLOCK_SIZE]
+    fn fat_range() -> std::ops::Range<usize> {
+        usize::from(FAT_BLOCK) * BLOCK_SIZE..usize::from(FAT_BLOCK + 1) * BLOCK_SIZE
     }
 
     fn fat_entry(&self, block: u16) -> u16 {
-        let offset = usize::from(block) * 2;
-        u16::from_le_bytes([self.fat()[offset], self.fat()[offset + 1]])
+        Fat::ref_from_bytes(&self.bytes.as_slice()[Self::fat_range()])
+            .expect("the FAT is one block")[usize::from(block)]
+        .get()
     }
 
     fn chain(&self, first: u16, count: u16) -> Result<Vec<u16>, ParseError> {
@@ -138,7 +150,10 @@ impl VmuMemory<'_> {
         let mut entries = Vec::with_capacity(DIRECTORY_ENTRIES);
         for block in self.directory_blocks()? {
             let offset = usize::from(block) * BLOCK_SIZE;
-            for bytes in self.bytes.as_slice()[offset..offset + BLOCK_SIZE].chunks_exact(32) {
+            for bytes in self.bytes.as_slice()[offset..offset + BLOCK_SIZE]
+                .as_chunks::<32>()
+                .0
+            {
                 entries.push(Dirent::ref_from_bytes(bytes).map_err(|_| ParseError::InvalidRoot)?);
                 if entries.len() == DIRECTORY_ENTRIES {
                     return Ok(entries);
@@ -202,7 +217,9 @@ impl VmuMemory<'_> {
         for block in self.directory_blocks()? {
             let offset = usize::from(block) * BLOCK_SIZE;
             for (index, bytes) in self.bytes.as_slice()[offset..offset + BLOCK_SIZE]
-                .chunks_exact(32)
+                .as_chunks::<32>()
+                .0
+                .iter()
                 .enumerate()
             {
                 if visited == DIRECTORY_ENTRIES {
@@ -234,29 +251,25 @@ impl<'a> RawMemoryCardImage<'a> for VmuMemory<'a> {
         }
 
         let mut bytes = vec![0; RAW_SIZE];
-        let root = &mut bytes[usize::from(ROOT_BLOCK) * BLOCK_SIZE..RAW_SIZE];
-        root[..16].fill(0x55);
-        root[0x40..0x42].copy_from_slice(&ROOT_BLOCK.to_le_bytes());
-        root[0x44..0x46].copy_from_slice(&ROOT_BLOCK.to_le_bytes());
-        root[0x46..0x48].copy_from_slice(&FAT_BLOCK.to_le_bytes());
-        root[0x48..0x4a].copy_from_slice(&1u16.to_le_bytes());
-        root[0x4a..0x4c].copy_from_slice(&DIRECTORY_BLOCK.to_le_bytes());
-        root[0x4c..0x4e].copy_from_slice(&DIRECTORY_BLOCKS.to_le_bytes());
-        root[0x50..0x52].copy_from_slice(&capacity_blocks.to_le_bytes());
+        let root = VmuRootBlock::mut_from_bytes(&mut bytes[usize::from(ROOT_BLOCK) * BLOCK_SIZE..])
+            .expect("the root is one block");
+        root.magic = [0x55; 16];
+        root.last_block = U16::new(ROOT_BLOCK);
+        root.root_block = U16::new(ROOT_BLOCK);
+        root.fat_block = U16::new(FAT_BLOCK);
+        root.fat_blocks = U16::new(1);
+        root.directory_block = U16::new(DIRECTORY_BLOCK);
+        root.directory_blocks = U16::new(DIRECTORY_BLOCKS);
+        root.user_blocks = U16::new(capacity_blocks);
 
-        let fat = &mut bytes
-            [usize::from(FAT_BLOCK) * BLOCK_SIZE..usize::from(FAT_BLOCK + 1) * BLOCK_SIZE];
-        for entry in fat.chunks_exact_mut(2) {
-            entry.copy_from_slice(&FAT_FREE.to_le_bytes());
-        }
+        let fat = Fat::mut_from_bytes(&mut bytes[Self::fat_range()]).expect("the FAT is one block");
+        fat.fill(U16::new(FAT_FREE));
         let directory_last = DIRECTORY_BLOCK - DIRECTORY_BLOCKS + 1;
         for block in directory_last + 1..=DIRECTORY_BLOCK {
-            let offset = usize::from(block) * 2;
-            fat[offset..offset + 2].copy_from_slice(&(block - 1).to_le_bytes());
+            fat[usize::from(block)] = U16::new(block - 1);
         }
         for block in [directory_last, FAT_BLOCK, ROOT_BLOCK] {
-            let offset = usize::from(block) * 2;
-            fat[offset..offset + 2].copy_from_slice(&FAT_END.to_le_bytes());
+            fat[usize::from(block)] = U16::new(FAT_END);
         }
 
         Ok(Self {
@@ -372,10 +385,11 @@ impl<'a> RawMemoryCardImage<'a> for VmuMemory<'a> {
             let copied = (save.vms().len() - source).min(BLOCK_SIZE);
             bytes[destination..destination + copied]
                 .copy_from_slice(&save.vms()[source..source + copied]);
-
+        }
+        let fat = Fat::mut_from_bytes(&mut bytes[Self::fat_range()]).expect("the FAT is one block");
+        for (index, block) in allocation.iter().copied().enumerate() {
             let next = allocation.get(index + 1).copied().unwrap_or(FAT_END);
-            let fat = usize::from(FAT_BLOCK) * BLOCK_SIZE + usize::from(block) * 2;
-            bytes[fat..fat + 2].copy_from_slice(&next.to_le_bytes());
+            fat[usize::from(block)] = U16::new(next);
         }
 
         let entry = Dirent::mut_from_bytes(&mut bytes[directory_offset..directory_offset + 32])

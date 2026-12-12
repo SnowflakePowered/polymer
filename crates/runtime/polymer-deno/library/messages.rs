@@ -1,4 +1,3 @@
-use actix::Recipient;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -22,100 +21,63 @@ impl From<&str> for LibraryError {
     }
 }
 
-/// Actix recipients exposed to Deno without depending on the runtime backend.
-#[derive(Clone, Debug)]
-pub struct Library {
-    pub import: Recipient<LibraryImport>,
-    pub import_key: Recipient<LibraryImportKey>,
-    pub keys_list: Recipient<KeysList>,
-    pub keys_platforms: Recipient<KeysPlatforms>,
-    pub keys_licensed: Recipient<KeysLicensed>,
-    pub keys_remove: Recipient<KeysRemove>,
-    pub games_list: Recipient<GamesList>,
-    pub games_platforms: Recipient<GamesPlatforms>,
-    pub games_get: Recipient<GamesGet>,
-    pub games_delete: Recipient<GamesDelete>,
-    pub launchables_add: Recipient<LaunchablesAdd>,
-    pub launchables_find: Recipient<LaunchablesFind>,
-    pub launchables_get: Recipient<LaunchablesGet>,
-    pub launchables_delete: Recipient<LaunchablesDelete>,
-    pub metadata_add: Recipient<MetadataAdd>,
-    pub metadata_update: Recipient<MetadataUpdate>,
-    pub metadata_delete: Recipient<MetadataDelete>,
-    pub metadata_replace: Recipient<MetadataReplace>,
-    pub metadata_set: Recipient<MetadataSet>,
-    pub metadata_text: Recipient<MetadataText>,
-    pub metadata_url: Recipient<MetadataUrl>,
-    pub scraping_start: Recipient<ScrapingStart>,
-    pub scraping_scrapers: Recipient<ScrapingScrapers>,
-    pub contents_refresh: Recipient<ContentsRefresh>,
-    pub sources_list: Recipient<SourcesList>,
-    pub sources_add: Recipient<SourcesAdd>,
-    pub sources_remove: Recipient<SourcesRemove>,
-    pub sources_scan: Recipient<SourcesScan>,
-}
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<Value, LibraryError>")]
-pub struct SourcesList;
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<Value, LibraryError>")]
-pub struct SourcesAdd {
-    pub path: String,
-}
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<(), LibraryError>")]
-pub struct SourcesRemove {
-    pub id: String,
-}
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<(), LibraryError>")]
-pub struct SourcesScan {
-    pub id: String,
-}
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<Value, LibraryError>")]
-pub struct LibraryImport {
-    pub path: String,
-}
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<ImportedKey, LibraryError>")]
-pub struct LibraryImportKey {
-    pub platform: String,
-    pub namespace: String,
-    pub key: Vec<u8>,
-    pub title_id: Option<String>,
-}
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<Value, LibraryError>")]
-pub struct KeysList {
-    pub platform: String,
-    pub namespace: Option<String>,
-}
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<Vec<String>, LibraryError>")]
-pub struct KeysPlatforms;
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<bool, LibraryError>")]
-pub struct KeysLicensed {
-    pub platform: String,
-    pub title_id: String,
-}
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<bool, LibraryError>")]
-pub struct KeysRemove {
-    pub platform: String,
-    pub namespace: String,
-    pub id: String,
+service_messages! {
+    /// Actix recipients exposed to Deno without depending on the runtime backend.
+    pub struct Library(LibraryError) {
+        import: LibraryImport { path: String } -> Value,
+        import_key: LibraryImportKey {
+            platform: String,
+            namespace: String,
+            key: Vec<u8>,
+            title_id: Option<String>,
+        } -> ImportedKey,
+        keys_list: KeysList { platform: String, namespace: Option<String> } -> Value,
+        keys_platforms: KeysPlatforms -> Vec<String>,
+        keys_licensed: KeysLicensed { platform: String, title_id: String } -> bool,
+        keys_remove: KeysRemove { platform: String, namespace: String, id: String } -> bool,
+        games_list: GamesList { query: polymer_library::GameQuery } -> Value,
+        games_platforms: GamesPlatforms -> Vec<String>,
+        games_get: GamesGet { id: String } -> Value,
+        games_delete: GamesDelete { id: String } -> (),
+        launchables_add: LaunchablesAdd {
+            path: String,
+            platform: Option<String>,
+            parent_binary_id: Option<String>,
+            artifact: Option<InstalledArtifact>,
+        } -> Value,
+        launchables_find: LaunchablesFind { uri: String } -> Value,
+        launchables_get: LaunchablesGet { id: String } -> Value,
+        launchables_delete: LaunchablesDelete { id: String } -> (),
+        metadata_add: MetadataAdd { parent_binary_id: String, input: Value } -> Value,
+        metadata_update: MetadataUpdate { id: String, input: Value } -> Value,
+        metadata_delete: MetadataDelete { id: String } -> (),
+        metadata_replace: MetadataReplace {
+            parent_binary_id: String,
+            source: String,
+            inputs: Vec<Value>,
+        } -> Value,
+        metadata_set: MetadataSet {
+            root_binary_id: String,
+            key: String,
+            value: Option<polymer_library::MetadataValue>,
+        } -> (),
+        migration_stage: MigrationStage {
+            producer: String,
+            entries: Vec<polymer_library::MigrationEntry>,
+        } -> (),
+        metadata_text: MetadataText { id: String } -> String,
+        metadata_url: MetadataUrl { id: String } -> String,
+        scraping_start: ScrapingStart {
+            root_binary_id: String,
+            trigger_binary_id: String,
+        } -> Value,
+        scraping_scrapers: ScrapingScrapers -> Value,
+        contents_refresh: ContentsRefresh { plugin: String } -> Value,
+        sources_list: SourcesList -> Value,
+        sources_add: SourcesAdd { path: String } -> Value,
+        sources_remove: SourcesRemove { id: String } -> (),
+        sources_scan: SourcesScan { id: String } -> (),
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -128,124 +90,10 @@ pub struct ImportedKey {
     pub byte_length: usize,
 }
 
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<Value, LibraryError>")]
-pub struct GamesList {
-    pub query: polymer_library::GameQuery,
-}
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<Vec<String>, LibraryError>")]
-pub struct GamesPlatforms;
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<Value, LibraryError>")]
-pub struct GamesGet {
-    pub id: String,
-}
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<(), LibraryError>")]
-pub struct GamesDelete {
-    pub id: String,
-}
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<Value, LibraryError>")]
-pub struct LaunchablesAdd {
-    pub path: String,
-    pub platform: Option<String>,
-    pub parent_binary_id: Option<String>,
-    pub artifact: Option<InstalledArtifact>,
-}
-
 #[derive(Debug, serde::Deserialize)]
 pub struct InstalledArtifact {
     pub storage: String,
     pub id: String,
     pub entrypoint: Option<String>,
     pub package: Option<String>,
-}
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<Value, LibraryError>")]
-pub struct LaunchablesFind {
-    pub uri: String,
-}
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<Value, LibraryError>")]
-pub struct LaunchablesGet {
-    pub id: String,
-}
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<(), LibraryError>")]
-pub struct LaunchablesDelete {
-    pub id: String,
-}
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<Value, LibraryError>")]
-pub struct MetadataAdd {
-    pub parent_binary_id: String,
-    pub input: Value,
-}
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<Value, LibraryError>")]
-pub struct MetadataUpdate {
-    pub id: String,
-    pub input: Value,
-}
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<(), LibraryError>")]
-pub struct MetadataDelete {
-    pub id: String,
-}
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<Value, LibraryError>")]
-pub struct MetadataReplace {
-    pub parent_binary_id: String,
-    pub source: String,
-    pub inputs: Vec<Value>,
-}
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<(), LibraryError>")]
-pub struct MetadataSet {
-    pub root_binary_id: String,
-    pub key: String,
-    pub value: Option<polymer_library::MetadataValue>,
-}
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<String, LibraryError>")]
-pub struct MetadataText {
-    pub id: String,
-}
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<String, LibraryError>")]
-pub struct MetadataUrl {
-    pub id: String,
-}
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<Value, LibraryError>")]
-pub struct ScrapingStart {
-    pub root_binary_id: String,
-    pub trigger_binary_id: String,
-}
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<Value, LibraryError>")]
-pub struct ScrapingScrapers;
-
-#[derive(Debug, actix::Message)]
-#[rtype(result = "Result<Value, LibraryError>")]
-pub struct ContentsRefresh {
-    pub plugin: String,
 }

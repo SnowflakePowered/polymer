@@ -1,14 +1,169 @@
 use std::collections::HashSet;
+use std::mem::offset_of;
 
 use uuid::Uuid;
+use zerocopy::byteorder::big_endian::{I16, U16, U64};
+use zerocopy::{FromBytes, FromZeros, Immutable, IntoBytes, KnownLayout, Unaligned};
 
-use super::super::gci::{self, Region, Save};
+use super::super::gci::{self, GciDirent, Region, Save};
 use crate::impls::memorycard::{CardBytes, ClaimCounts, RawMemoryCardImage};
 
 pub const BLOCK_SIZE: usize = gci::BLOCK_SIZE;
 pub const MC251_BLOCKS: u16 = 251;
 const MAX_BLOCKS: u16 = 4091;
 pub(in crate::impls::gamecube) const DIRECTORY_ENTRIES: usize = 127;
+
+#[derive(Clone, PartialEq, Eq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
+#[repr(C)]
+struct Checksum {
+    sum: U16,
+    inverse: U16,
+}
+
+impl Checksum {
+    fn of(data: &[u8]) -> Self {
+        debug_assert_eq!(data.len() % 2, 0);
+        let mut sum = 0u16;
+        let mut inverse = 0u16;
+        for word in data.as_chunks::<2>().0 {
+            let word = u16::from_be_bytes([word[0], word[1]]);
+            sum = sum.wrapping_add(word);
+            inverse = inverse.wrapping_add(!word);
+        }
+        Self {
+            sum: U16::new(if sum == 0xffff { 0 } else { sum }),
+            inverse: U16::new(if inverse == 0xffff { 0 } else { inverse }),
+        }
+    }
+}
+
+#[derive(FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
+#[repr(C)]
+struct CardHeader {
+    serial: [u8; 12],
+    format_time: U64,
+    reserved: [u8; 12],
+    device_id: U16,
+    size_mbits: U16,
+    encoding: U16,
+    unused: [u8; 0x1d6],
+    checksum: Checksum,
+}
+
+const _: () = assert!(size_of::<CardHeader>() == 0x200);
+const _: () = assert!(offset_of!(CardHeader, encoding) == 0x24);
+
+#[derive(Clone, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
+#[repr(C)]
+struct DirectoryBlock {
+    entries: [GciDirent; DIRECTORY_ENTRIES],
+    unused: [u8; 0x3a],
+    update_counter: I16,
+    checksum: Checksum,
+}
+
+const _: () = assert!(size_of::<DirectoryBlock>() == BLOCK_SIZE);
+const _: () = assert!(offset_of!(DirectoryBlock, update_counter) == 0x1ffa);
+
+#[derive(Clone, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
+#[repr(C)]
+struct BlockAllocTable {
+    checksum: Checksum,
+    update_counter: I16,
+    free_blocks: U16,
+    last_allocated: U16,
+    map: [U16; MAX_BLOCKS as usize],
+}
+
+const _: () = assert!(size_of::<BlockAllocTable>() == BLOCK_SIZE);
+const _: () = assert!(offset_of!(BlockAllocTable, map) == 0x0a);
+
+trait Checksummed: IntoBytes + Immutable {
+    fn checked(&self) -> &[u8];
+
+    fn stored(&self) -> &Checksum;
+
+    fn stored_mut(&mut self) -> &mut Checksum;
+
+    fn is_valid(&self) -> bool {
+        Checksum::of(self.checked()) == *self.stored()
+    }
+
+    fn seal(&mut self) {
+        let checksum = Checksum::of(self.checked());
+        *self.stored_mut() = checksum;
+    }
+}
+
+impl Checksummed for CardHeader {
+    fn checked(&self) -> &[u8] {
+        &self.as_bytes()[..offset_of!(Self, checksum)]
+    }
+
+    fn stored(&self) -> &Checksum {
+        &self.checksum
+    }
+
+    fn stored_mut(&mut self) -> &mut Checksum {
+        &mut self.checksum
+    }
+}
+
+trait CardTable: Checksummed + FromBytes + KnownLayout + Clone {
+    const FIRST_BLOCK: usize;
+
+    const NAME: &'static str;
+
+    fn counter(&self) -> i16;
+}
+
+impl Checksummed for DirectoryBlock {
+    fn checked(&self) -> &[u8] {
+        &self.as_bytes()[..offset_of!(Self, checksum)]
+    }
+
+    fn stored(&self) -> &Checksum {
+        &self.checksum
+    }
+
+    fn stored_mut(&mut self) -> &mut Checksum {
+        &mut self.checksum
+    }
+}
+
+impl CardTable for DirectoryBlock {
+    const FIRST_BLOCK: usize = 1;
+
+    const NAME: &'static str = "directory";
+
+    fn counter(&self) -> i16 {
+        self.update_counter.get()
+    }
+}
+
+impl Checksummed for BlockAllocTable {
+    fn checked(&self) -> &[u8] {
+        &self.as_bytes()[size_of::<Checksum>()..]
+    }
+
+    fn stored(&self) -> &Checksum {
+        &self.checksum
+    }
+
+    fn stored_mut(&mut self) -> &mut Checksum {
+        &mut self.checksum
+    }
+}
+
+impl CardTable for BlockAllocTable {
+    const FIRST_BLOCK: usize = 3;
+
+    const NAME: &'static str = "allocation table";
+
+    fn counter(&self) -> i16 {
+        self.update_counter.get()
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum ParseError {
@@ -53,14 +208,14 @@ impl<'a> MemoryCard<'a> {
             return Err(ParseError::InvalidGeometry);
         }
         let size_mbits = (physical_blocks / 16) as u16;
-        let encoding = match u16::from_be_bytes([bytes[0x24], bytes[0x25]]) {
+        let (header, _) =
+            CardHeader::ref_from_prefix(bytes).map_err(|_| ParseError::InvalidHeader)?;
+        let encoding = match header.encoding.get() {
             0 => false,
             1 => true,
             _ => return Err(ParseError::InvalidHeader),
         };
-        if u16::from_be_bytes([bytes[0x22], bytes[0x23]]) != size_mbits
-            || !Self::checksum_matches(&bytes[..0x1fc], &bytes[0x1fc..0x200])
-        {
+        if header.size_mbits.get() != size_mbits || !header.is_valid() {
             return Err(ParseError::InvalidHeader);
         }
         Ok((capacity_blocks, encoding))
@@ -74,98 +229,90 @@ impl<'a> MemoryCard<'a> {
         }
     }
 
+    fn header_mut(bytes: &mut [u8]) -> &mut CardHeader {
+        CardHeader::mut_from_prefix(bytes)
+            .expect("a memory card starts with its header")
+            .0
+    }
+
     pub(in crate::impls::gamecube) fn initialize_header(
         &mut self,
         id: Uuid,
         region: Region,
     ) -> Result<(), ParseError> {
-        let bytes = self.bytes.as_mut_slice().ok_or(ParseError::ReadOnly)?;
+        let header = Self::header_mut(self.bytes.as_mut_slice().ok_or(ParseError::ReadOnly)?);
         let id = id.as_bytes();
-        bytes[..12].copy_from_slice(&id[..12]);
-        bytes[0x0c..0x14]
-            .copy_from_slice(&u64::from_be_bytes(id[8..16].try_into().unwrap()).to_be_bytes());
-        bytes[0x14..0x20].fill(0);
+        header.serial.copy_from_slice(&id[..12]);
+        header.format_time = U64::from_bytes(id[8..16].try_into().unwrap());
+        header.reserved = [0; 12];
         self.initialize_encoding(Self::region_encoding(region)?);
         Ok(())
     }
 
     fn has_saves(&self) -> Result<bool, ParseError> {
-        Ok(
-            self.active_copy(1, 2)?[..DIRECTORY_ENTRIES * gci::DIRENT_SIZE]
-                .chunks_exact(gci::DIRENT_SIZE)
-                .any(|entry| entry[..4] != [0xff; 4]),
-        )
+        Ok(self
+            .active::<DirectoryBlock>()?
+            .entries
+            .iter()
+            .any(GciDirent::is_used))
     }
 
     fn initialize_encoding(&mut self, encoding: bool) {
-        let bytes = self.bytes.as_mut_slice().expect("checked mutable");
-        bytes[0x24..0x26].copy_from_slice(&u16::from(encoding).to_be_bytes());
-        let (checksum, inverse) = Self::checksum(&bytes[..0x1fc]);
-        bytes[0x1fc..0x1fe].copy_from_slice(&checksum.to_be_bytes());
-        bytes[0x1fe..0x200].copy_from_slice(&inverse.to_be_bytes());
+        let header = Self::header_mut(self.bytes.as_mut_slice().expect("checked mutable"));
+        header.encoding = U16::new(u16::from(encoding));
+        header.seal();
         self.encoding = Some(encoding);
     }
 
-    fn active_copy(&self, first: usize, second: usize) -> Result<&[u8], ParseError> {
+    fn active<T: CardTable>(&self) -> Result<&T, ParseError> {
         let bytes = self.bytes.as_slice();
-        let block = |index| &bytes[index * BLOCK_SIZE..(index + 1) * BLOCK_SIZE];
-        let first_block = block(first);
-        let second_block = block(second);
-        let valid = |bytes: &[u8]| {
-            if first == 1 {
-                Self::checksum_matches(&bytes[..0x1ffc], &bytes[0x1ffc..])
-            } else {
-                Self::checksum_matches(&bytes[4..], &bytes[..4])
-            }
+        let block = |index: usize| {
+            T::ref_from_bytes(&bytes[index * BLOCK_SIZE..(index + 1) * BLOCK_SIZE])
+                .expect("a card table is one block")
         };
-        match (valid(first_block), valid(second_block)) {
-            (false, false) => Err(ParseError::InvalidCopies(if first == 1 {
-                "directory"
+        let first = block(T::FIRST_BLOCK);
+        let second = block(T::FIRST_BLOCK + 1);
+        match (first.is_valid(), second.is_valid()) {
+            (false, false) => Err(ParseError::InvalidCopies(T::NAME)),
+            (true, false) => Ok(first),
+            (false, true) => Ok(second),
+            (true, true) => Ok(if first.counter() >= second.counter() {
+                first
             } else {
-                "allocation table"
-            })),
-            (true, false) => Ok(first_block),
-            (false, true) => Ok(second_block),
-            (true, true) => {
-                let counter = |bytes: &[u8]| {
-                    let offset = if first == 1 { 0x1ffa } else { 4 };
-                    i16::from_be_bytes([bytes[offset], bytes[offset + 1]])
-                };
-                Ok(if counter(first_block) >= counter(second_block) {
-                    first_block
-                } else {
-                    second_block
-                })
-            }
+                second
+            }),
         }
     }
 
-    fn tables(&self) -> Result<(&[u8], &[u8], usize), ParseError> {
-        let directory = self.active_copy(1, 2)?;
-        let bat = self.active_copy(3, 4)?;
-        let allocated_blocks = (0..self.capacity_blocks)
-            .filter(|index| {
-                let offset = 0x0a + usize::from(*index) * 2;
-                bat[offset..offset + 2] != [0, 0]
-            })
+    fn store<T: CardTable>(&mut self, table: &T) {
+        let bytes = self.bytes.as_mut_slice().expect("checked mutable");
+        for index in [T::FIRST_BLOCK, T::FIRST_BLOCK + 1] {
+            bytes[index * BLOCK_SIZE..(index + 1) * BLOCK_SIZE].copy_from_slice(table.as_bytes());
+        }
+    }
+
+    fn tables(&self) -> Result<(&DirectoryBlock, &BlockAllocTable, usize), ParseError> {
+        let directory = self.active::<DirectoryBlock>()?;
+        let bat = self.active::<BlockAllocTable>()?;
+        let allocated_blocks = bat.map[..usize::from(self.capacity_blocks)]
+            .iter()
+            .filter(|next| next.get() != 0)
             .count();
-        let recorded_free = u16::from_be_bytes([bat[6], bat[7]]);
-        if usize::from(recorded_free) + allocated_blocks != usize::from(self.capacity_blocks) {
+        if usize::from(bat.free_blocks.get()) + allocated_blocks
+            != usize::from(self.capacity_blocks)
+        {
             return Err(ParseError::InvalidAllocation);
         }
         Ok((directory, bat, allocated_blocks))
     }
 
-    fn entries(directory: &[u8]) -> impl Iterator<Item = &[u8; gci::DIRENT_SIZE]> {
-        directory[..DIRECTORY_ENTRIES * gci::DIRENT_SIZE]
-            .chunks_exact(gci::DIRENT_SIZE)
-            .filter(|entry| entry[..4] != [0xff; 4])
-            .map(|entry| entry.try_into().expect("directory entries are 64 bytes"))
+    fn entries(directory: &DirectoryBlock) -> impl Iterator<Item = &GciDirent> {
+        directory.entries.iter().filter(|entry| entry.is_used())
     }
 
-    fn chain(&self, entry: &[u8], bat: &[u8]) -> Result<Vec<u16>, ParseError> {
-        let count = u16::from_be_bytes([entry[0x38], entry[0x39]]);
-        let mut block = u16::from_be_bytes([entry[0x36], entry[0x37]]);
+    fn chain(&self, entry: &GciDirent, bat: &BlockAllocTable) -> Result<Vec<u16>, ParseError> {
+        let count = entry.block_count.get();
+        let mut block = entry.first_block.get();
         if count == 0 || count > self.capacity_blocks {
             return Err(ParseError::InvalidAllocation);
         }
@@ -178,8 +325,7 @@ impl<'a> MemoryCard<'a> {
                 return Err(ParseError::InvalidAllocation);
             }
             chain.push(block);
-            let map = 0x0a + usize::from(block - 5) * 2;
-            let next = u16::from_be_bytes([bat[map], bat[map + 1]]);
+            let next = bat.map[usize::from(block - 5)].get();
             if (index + 1 == count) != (next == 0xffff) || next == 0 {
                 return Err(ParseError::InvalidAllocation);
             }
@@ -188,9 +334,9 @@ impl<'a> MemoryCard<'a> {
         Ok(chain)
     }
 
-    fn read_save(&self, entry: &[u8], chain: &[u16]) -> Result<Save<'static>, ParseError> {
+    fn read_save(&self, entry: &GciDirent, chain: &[u16]) -> Result<Save<'static>, ParseError> {
         let mut bytes = Vec::with_capacity(gci::DIRENT_SIZE + chain.len() * BLOCK_SIZE);
-        bytes.extend_from_slice(entry);
+        bytes.extend_from_slice(entry.as_bytes());
         for block in chain {
             let offset = usize::from(*block) * BLOCK_SIZE;
             bytes.extend_from_slice(&self.bytes.as_slice()[offset..offset + BLOCK_SIZE]);
@@ -202,24 +348,27 @@ impl<'a> MemoryCard<'a> {
         Ok(save)
     }
 
-    fn checksum_matches(data: &[u8], stored: &[u8]) -> bool {
-        let (checksum, inverse) = Self::checksum(data);
-        stored == [checksum.to_be_bytes(), inverse.to_be_bytes()].concat()
-    }
-
-    fn checksum(data: &[u8]) -> (u16, u16) {
-        debug_assert_eq!(data.len() % 2, 0);
-        let mut checksum = 0u16;
-        let mut inverse = 0u16;
-        for word in data.chunks_exact(2) {
-            let word = u16::from_be_bytes([word[0], word[1]]);
-            checksum = checksum.wrapping_add(word);
-            inverse = inverse.wrapping_add(!word);
+    fn allocate(&self, bat: &BlockAllocTable, required: u16) -> Result<Vec<u16>, ParseError> {
+        let last_allocated = bat.last_allocated.get();
+        let first_candidate = if (5..self.capacity_blocks + 5).contains(&last_allocated) {
+            last_allocated - 4
+        } else {
+            0
+        };
+        let mut allocation = Vec::with_capacity(usize::from(required));
+        for step in 0..self.capacity_blocks {
+            let index = (first_candidate + step) % self.capacity_blocks;
+            if bat.map[usize::from(index)].get() == 0 {
+                allocation.push(index + 5);
+                if allocation.len() == usize::from(required) {
+                    break;
+                }
+            }
         }
-        (
-            if checksum == 0xffff { 0 } else { checksum },
-            if inverse == 0xffff { 0 } else { inverse },
-        )
+        if allocation.len() != usize::from(required) {
+            return Err(ParseError::InvalidAllocation);
+        }
+        Ok(allocation)
     }
 }
 
@@ -239,37 +388,32 @@ impl<'a> RawMemoryCardImage<'a> for MemoryCard<'a> {
         }
 
         let mut bytes = vec![0xff; physical_blocks * BLOCK_SIZE];
-        bytes[..0x20].fill(0);
-        bytes[0x20..0x22].copy_from_slice(&0u16.to_be_bytes());
-        bytes[0x22..0x24]
-            .copy_from_slice(&u16::try_from(physical_blocks / 16).unwrap().to_be_bytes());
-        bytes[0x24..0x26].copy_from_slice(&0u16.to_be_bytes());
-        let (checksum, inverse) = Self::checksum(&bytes[..0x1fc]);
-        bytes[0x1fc..0x1fe].copy_from_slice(&checksum.to_be_bytes());
-        bytes[0x1fe..0x200].copy_from_slice(&inverse.to_be_bytes());
+        let header = Self::header_mut(&mut bytes);
+        header.serial = [0; 12];
+        header.format_time = U64::ZERO;
+        header.reserved = [0; 12];
+        header.device_id = U16::ZERO;
+        header.size_mbits = U16::new(u16::try_from(physical_blocks / 16).unwrap());
+        header.encoding = U16::ZERO;
+        header.seal();
 
-        let mut directory = vec![0xff; BLOCK_SIZE];
-        directory[0x1ffa..0x1ffc].copy_from_slice(&0i16.to_be_bytes());
-        let mut bat = vec![0; BLOCK_SIZE];
-        bat[4..6].copy_from_slice(&0i16.to_be_bytes());
-        bat[6..8].copy_from_slice(&capacity_blocks.to_be_bytes());
-        bat[8..10].copy_from_slice(&4u16.to_be_bytes());
+        let mut directory =
+            DirectoryBlock::read_from_bytes(&[0xff; BLOCK_SIZE]).expect("a directory is one block");
+        directory.update_counter = I16::ZERO;
+        directory.seal();
+        let mut bat = BlockAllocTable::new_zeroed();
+        bat.free_blocks = U16::new(capacity_blocks);
+        bat.last_allocated = U16::new(4);
+        bat.seal();
 
-        let (checksum, inverse) = Self::checksum(&directory[..0x1ffc]);
-        directory[0x1ffc..0x1ffe].copy_from_slice(&checksum.to_be_bytes());
-        directory[0x1ffe..].copy_from_slice(&inverse.to_be_bytes());
-        let (checksum, inverse) = Self::checksum(&bat[4..]);
-        bat[..2].copy_from_slice(&checksum.to_be_bytes());
-        bat[2..4].copy_from_slice(&inverse.to_be_bytes());
-        bytes[BLOCK_SIZE..BLOCK_SIZE * 2].copy_from_slice(&directory);
-        bytes[BLOCK_SIZE * 2..BLOCK_SIZE * 3].copy_from_slice(&directory);
-        bytes[BLOCK_SIZE * 3..BLOCK_SIZE * 4].copy_from_slice(&bat);
-        bytes[BLOCK_SIZE * 4..BLOCK_SIZE * 5].copy_from_slice(&bat);
-        Ok(Self {
+        let mut card = Self {
             bytes: CardBytes::Owned(bytes),
             capacity_blocks,
             encoding: None,
-        })
+        };
+        card.store(&directory);
+        card.store(&bat);
+        Ok(card)
     }
 
     fn new(bytes: &'a [u8], blocks: u32) -> Result<Self, Self::Error> {
@@ -328,7 +472,7 @@ impl<'a> RawMemoryCardImage<'a> for MemoryCard<'a> {
                 let save = chain
                     .filter(|chain| chain.iter().all(|block| owners.unique(block)))
                     .and_then(|chain| self.read_save(entry, &chain).ok());
-                (Save::dirent_identity(entry), save)
+                (entry.identity(), save)
             })
             .collect())
     }
@@ -352,50 +496,30 @@ impl<'a> RawMemoryCardImage<'a> for MemoryCard<'a> {
             return Err(ParseError::EncodingMismatch);
         }
 
-        let mut directory = self.active_copy(1, 2)?.to_vec();
-        let mut bat = self.active_copy(3, 4)?.to_vec();
-        let directory_index = directory[..DIRECTORY_ENTRIES * gci::DIRENT_SIZE]
-            .chunks_exact(gci::DIRENT_SIZE)
-            .position(|entry| entry[..4] == [0xff; 4])
+        let mut directory = self.active::<DirectoryBlock>()?.clone();
+        let mut bat = self.active::<BlockAllocTable>()?.clone();
+        let directory_index = directory
+            .entries
+            .iter()
+            .position(|entry| !entry.is_used())
             .ok_or(ParseError::DirectoryFull)?;
         let required = save.block_count();
-        let available = u16::from_be_bytes([bat[6], bat[7]]);
+        let available = bat.free_blocks.get();
         if required > available {
             return Err(ParseError::CardFull {
                 required: usize::from(required),
                 available,
             });
         }
-
-        let last_allocated = u16::from_be_bytes([bat[8], bat[9]]);
-        let first_candidate = if (5..self.capacity_blocks + 5).contains(&last_allocated) {
-            last_allocated - 4
-        } else {
-            0
-        };
-        let mut allocation = Vec::with_capacity(usize::from(required));
-        for step in 0..self.capacity_blocks {
-            let index = (first_candidate + step) % self.capacity_blocks;
-            let offset = 0x0a + usize::from(index) * 2;
-            if bat[offset..offset + 2] == [0, 0] {
-                allocation.push(index + 5);
-                if allocation.len() == usize::from(required) {
-                    break;
-                }
-            }
-        }
-        if allocation.len() != usize::from(required) {
-            return Err(ParseError::InvalidAllocation);
-        }
+        let allocation = self.allocate(&bat, required)?;
 
         if self.encoding.is_none() {
             self.initialize_encoding(save_encoding);
         }
 
-        let entry = &mut directory
-            [directory_index * gci::DIRENT_SIZE..(directory_index + 1) * gci::DIRENT_SIZE];
-        entry.copy_from_slice(save.dirent());
-        entry[0x36..0x38].copy_from_slice(&allocation[0].to_be_bytes());
+        let entry = &mut directory.entries[directory_index];
+        *entry = *save.dirent();
+        entry.first_block = U16::new(allocation[0]);
         for (index, &block) in allocation.iter().enumerate() {
             let source = index * BLOCK_SIZE;
             let destination = usize::from(block) * BLOCK_SIZE;
@@ -403,30 +527,19 @@ impl<'a> RawMemoryCardImage<'a> for MemoryCard<'a> {
                 [destination..destination + BLOCK_SIZE]
                 .copy_from_slice(&save.data()[source..source + BLOCK_SIZE]);
             let next = allocation.get(index + 1).copied().unwrap_or(0xffff);
-            let map = 0x0a + usize::from(block - 5) * 2;
-            bat[map..map + 2].copy_from_slice(&next.to_be_bytes());
+            bat.map[usize::from(block - 5)] = U16::new(next);
         }
 
-        let directory_counter =
-            i16::from_be_bytes([directory[0x1ffa], directory[0x1ffb]]).wrapping_add(1);
-        directory[0x1ffa..0x1ffc].copy_from_slice(&directory_counter.to_be_bytes());
-        let (checksum, inverse) = Self::checksum(&directory[..0x1ffc]);
-        directory[0x1ffc..0x1ffe].copy_from_slice(&checksum.to_be_bytes());
-        directory[0x1ffe..].copy_from_slice(&inverse.to_be_bytes());
+        directory.update_counter = I16::new(directory.update_counter.get().wrapping_add(1));
+        directory.seal();
 
-        let bat_counter = i16::from_be_bytes([bat[4], bat[5]]).wrapping_add(1);
-        bat[4..6].copy_from_slice(&bat_counter.to_be_bytes());
-        bat[6..8].copy_from_slice(&(available - required).to_be_bytes());
-        bat[8..10].copy_from_slice(&allocation[allocation.len() - 1].to_be_bytes());
-        let (checksum, inverse) = Self::checksum(&bat[4..]);
-        bat[..2].copy_from_slice(&checksum.to_be_bytes());
-        bat[2..4].copy_from_slice(&inverse.to_be_bytes());
+        bat.update_counter = I16::new(bat.update_counter.get().wrapping_add(1));
+        bat.free_blocks = U16::new(available - required);
+        bat.last_allocated = U16::new(allocation[allocation.len() - 1]);
+        bat.seal();
 
-        let bytes = self.bytes.as_mut_slice().expect("checked mutable");
-        bytes[BLOCK_SIZE..BLOCK_SIZE * 2].copy_from_slice(&directory);
-        bytes[BLOCK_SIZE * 2..BLOCK_SIZE * 3].copy_from_slice(&directory);
-        bytes[BLOCK_SIZE * 3..BLOCK_SIZE * 4].copy_from_slice(&bat);
-        bytes[BLOCK_SIZE * 4..BLOCK_SIZE * 5].copy_from_slice(&bat);
+        self.store(&directory);
+        self.store(&bat);
         Ok(())
     }
 }

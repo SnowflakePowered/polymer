@@ -9,7 +9,8 @@ import { NotificationProvider } from "../components/notifications/NotificationPr
 import { ToastRegion } from "../components/notifications/ToastRegion";
 import { InputNavigation } from "../components/InputNavigation";
 import { ColorModeProvider, useNavigation, type ColorMode } from "../ui";
-import { GameLauncher } from "@polymer-fe/frontend/launch";
+import { GameLauncher, LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
+import { PlayerAssignments } from "@polymer-fe/frontend/players";
 import { PlatformShaders } from "@polymer-fe/frontend/shaders";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
 import type { LibraryQueryState, RecentGame, ShellModel } from "./models";
@@ -17,6 +18,7 @@ import "./ShellProvider.css";
 
 const RECENT_KEY = "polymer.recentGames.v2";
 const COLOR_MODE_KEY = "polymer.horizon.colorMode";
+const MOIRE_KEY = "polymer.horizon.moireBackground";
 const RECENT_LIMIT = 100;
 const DEFAULT_AUDIO = { available: false, volume: 1, muted: false };
 
@@ -39,6 +41,14 @@ async function readColorMode(): Promise<ColorMode> {
     return await localStorage.getItem(COLOR_MODE_KEY) === "dark" ? "dark" : "light";
   } catch {
     return "light";
+  }
+}
+
+async function readMoireBackground(): Promise<boolean> {
+  try {
+    return await localStorage.getItem(MOIRE_KEY) !== "off";
+  } catch {
+    return true;
   }
 }
 
@@ -69,14 +79,20 @@ export function ShellProvider(props: ParentProps) {
     shader: { preset: null, enabled: true },
     controllerToast: null,
     colorMode: "light",
+    moireBackground: true,
   });
   const setModel = (...path: any[]) => (updateModel as (...args: any[]) => void)(...path);
   let recentLoaded = false;
   let colorModeLoaded = false;
+  let moireLoaded = false;
   onMount(() => {
     void readColorMode().then((mode) => {
       colorModeLoaded = true;
       setModel("colorMode", mode);
+    });
+    void readMoireBackground().then((enabled) => {
+      moireLoaded = true;
+      setModel("moireBackground", enabled);
     });
     if (model.launch) navigate(gamePath("play"), { replace: true });
     void readRecent().then((recent) => {
@@ -102,7 +118,7 @@ export function ShellProvider(props: ParentProps) {
     setModel("error", message);
     setModel("launcher", { kind: "error", message });
     const code = (error as { code?: string })?.code;
-    if (["PREFLIGHT_BLOCKED", "PLATFORM_UNAVAILABLE", "NAND_REQUIRED"].includes(code || "") && model.draft) {
+    if (LAUNCH_BLOCKED_CODES.includes(code || "") && model.draft) {
       go(`/storage?platform=${encodeURIComponent(model.draft.platform)}`, true);
     } else go("/", true);
   };
@@ -112,19 +128,9 @@ export function ShellProvider(props: ParentProps) {
     setModel("controllerToast", { name: source.name, index });
     toastTimer = setTimeout(() => setModel("controllerToast", null), 3200);
   };
-  let knownPlayers = new Map(window.Polymer.controllers.players.flatMap((player) =>
-    player.controller ? [[player.controller.id, player.index] as const] : []
-  ));
+  const assignments = new PlayerAssignments(window.Polymer.controllers);
   const playersChanged = () => {
-    const next = new Map<string, number>();
-    for (const player of window.Polymer.controllers.players) {
-      if (!player.controller) continue;
-      next.set(player.controller.id, player.index);
-      if (knownPlayers.get(player.controller.id) !== player.index) {
-        showControllerToast(player.controller, player.index);
-      }
-    }
-    knownPlayers = next;
+    for (const player of assignments.changed()) showControllerToast(player.controller, player.index);
   };
   window.Polymer.controllers.addEventListener("playerchange", playersChanged);
 
@@ -276,6 +282,12 @@ export function ShellProvider(props: ParentProps) {
     const mode = model.colorMode;
     if (colorModeLoaded) {
       void Promise.resolve(localStorage.setItem(COLOR_MODE_KEY, mode)).catch(() => {});
+    }
+  });
+  createEffect(() => {
+    const enabled = model.moireBackground;
+    if (moireLoaded) {
+      void Promise.resolve(localStorage.setItem(MOIRE_KEY, enabled ? "on" : "off")).catch(() => {});
     }
   });
   onCleanup(() => {

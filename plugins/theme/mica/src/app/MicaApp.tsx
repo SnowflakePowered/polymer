@@ -1,7 +1,7 @@
 import { For, Show, createMemo, onCleanup, onMount, type ParentProps } from "solid-js";
 import { MemoryRouter, Route, createMemoryHistory, useLocation } from "@solidjs/router";
 import { InputActionSource } from "@polymer-fe/frontend/input-actions";
-import { NavRail, NavigationController, NavigationProvider, Toast, TopBar, useInputScope } from "../ui";
+import { NavRail, NavigationController, NavigationProvider, Toast, TopBar, useInputScope, useNavigation } from "../ui";
 import { HomePage } from "../pages/library/HomePage";
 import { LibraryPage } from "../pages/library/LibraryPage";
 import { DetailsPage } from "../pages/details/DetailsPage";
@@ -17,7 +17,7 @@ import { SaveStatesModal } from "../pages/game/SaveStatesModal";
 import { TextInputModal } from "../pages/game/TextInputModal";
 import { JobsPage } from "../pages/jobs/JobsPage";
 import { AccountsPage } from "../pages/accounts/AccountsPage";
-import { active, useJobs } from "../pages/jobs/jobs";
+import { active, useJobs } from "@polymer-fe/solid/jobs";
 import { ShellProvider, useShell } from "./shell";
 
 const history = createMemoryHistory();
@@ -62,6 +62,7 @@ function Frame(props: ParentProps) {
     <ShaderModal />
     <SaveStatesModal />
     <TextInputModal />
+    <TextInputModal source={useNavigation().fields} />
     <Toasts />
   </div>;
 }

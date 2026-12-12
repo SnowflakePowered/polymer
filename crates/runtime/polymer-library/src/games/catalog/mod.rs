@@ -13,29 +13,40 @@ use super::{
     MediaData, MediaPreview, MediaResource, Metadata, MetadataData, MetadataInput,
     MetadataInputData, MetadataValue, schema::SCHEMA,
 };
-use crate::Directories;
+use crate::{Directories, VersionedDatabase, VersionedDatabaseError};
 
 mod artifacts;
 mod configuration;
 mod identity;
 mod manifest;
 mod metadata;
+mod migration;
 mod objects;
 mod scalars;
 mod sources;
 mod titles;
 mod updates;
 
+pub use migration::MigrationEntry;
 pub use scalars::{PLAY_COUNT, PLAY_LAST, PLAY_TIME, PlayEvent};
 pub use sources::{ImportOrigin, LibrarySource, MountedTitleRow};
 use titles::TitleIndex;
+
+const METADATA_SELECT: &str = r#"SELECT metadata.id, metadata.parent_binary_id, metadata.key,
+                       metadata.source, metadata.producer, metadata.ordinal,
+                       metadata.data_kind, metadata.string_value, metadata.number_value,
+                       metadata.boolean_value, metadata.inline_data,
+                       media_objects.object_key, metadata.media_type, metadata.source_url,
+                       metadata.width, metadata.height, metadata.blurhash
+                FROM metadata
+                LEFT JOIN media_objects ON media_objects.blake3 = metadata.object_blake3"#;
 
 #[derive(Debug, thiserror::Error)]
 pub enum GameCatalogError {
     #[error("could not create the library directory: {0}")]
     CreateDirectory(#[source] std::io::Error),
-    #[error("the library database path is not valid UTF-8")]
-    InvalidDatabasePath,
+    #[error("could not open the library database: {0}")]
+    Open(#[from] VersionedDatabaseError),
     #[error("library database error: {0}")]
     Database(#[from] turso::Error),
     #[error("library object storage error: {0}")]
@@ -102,22 +113,13 @@ impl GameCatalog {
         database_path: impl AsRef<Path>,
         objects: Arc<dyn ObjectStore>,
     ) -> Result<Self, GameCatalogError> {
-        let database_path = database_path.as_ref();
-        if let Some(parent) = database_path.parent() {
-            tokio::fs::create_dir_all(parent)
-                .await
-                .map_err(GameCatalogError::CreateDirectory)?;
-        }
-        let path = database_path
-            .to_str()
-            .ok_or(GameCatalogError::InvalidDatabasePath)?;
-        let database = turso::Builder::new_local(path).build().await?;
+        let VersionedDatabase { database, .. } =
+            VersionedDatabase::open(database_path.as_ref(), SCHEMA, 1, true).await?;
         let store = Self {
             database,
             objects,
             titles: Arc::default(),
         };
-        store.initialize().await?;
         store.reconcile_objects().await?;
         store.sync_titles(true).await?;
         Ok(store)
@@ -287,14 +289,7 @@ impl GameCatalog {
             .query(
                 &format!(
                     r#"
-                SELECT metadata.id, metadata.parent_binary_id, metadata.key,
-                       metadata.source, metadata.producer, metadata.ordinal,
-                       metadata.data_kind, metadata.string_value, metadata.number_value,
-                       metadata.boolean_value, metadata.inline_data,
-                       media_objects.object_key, metadata.media_type, metadata.source_url,
-                       metadata.width, metadata.height, metadata.blurhash
-                FROM metadata
-                LEFT JOIN media_objects ON media_objects.blake3 = metadata.object_blake3
+                {METADATA_SELECT}
                 WHERE metadata.parent_binary_id {scope} {key_filter}
                 ORDER BY metadata.parent_binary_id, metadata.key,
                          metadata.source, metadata.ordinal, metadata.id
@@ -419,7 +414,7 @@ impl GameCatalog {
                     Value::from(path),
                     input.entrypoint.clone().map_or(Value::Null, Value::from),
                     input.package.clone().map_or(Value::Null, Value::from),
-                    host_key.map_or(Value::Null, Value::from),
+                    host_key.clone().map_or(Value::Null, Value::from),
                     install_path.map_or(Value::Null, Value::from),
                     Value::from(i64::from(origin == ImportOrigin::Manual)),
                 ],
@@ -437,6 +432,9 @@ impl GameCatalog {
                 .await?;
         }
         Self::write_manifest(&transaction, id, input.manifest.as_ref()).await?;
+        if let Some(host_key) = &host_key {
+            self.apply_migration(&transaction, host_key).await?;
+        }
         let mut replaced_objects = Vec::new();
         for (producer, values) in prepared_seeds {
             replaced_objects
@@ -539,27 +537,6 @@ impl GameCatalog {
             .await?;
         transaction.commit().await?;
         self.collect_objects(objects).await;
-        Ok(())
-    }
-
-    async fn initialize(&self) -> Result<(), GameCatalogError> {
-        let connection = self.connection().await?;
-        let mut rows = connection.query("PRAGMA user_version", ()).await?;
-        let version = rows
-            .next()
-            .await?
-            .ok_or_else(|| GameCatalogError::InvalidData("missing schema version".to_owned()))?
-            .get::<i64>(0)?;
-        drop(rows);
-        match version {
-            0 => connection.execute_batch(SCHEMA).await?,
-            13 => {}
-            version => {
-                return Err(GameCatalogError::InvalidData(format!(
-                    "library database schema version {version} is not supported"
-                )));
-            }
-        }
         Ok(())
     }
 

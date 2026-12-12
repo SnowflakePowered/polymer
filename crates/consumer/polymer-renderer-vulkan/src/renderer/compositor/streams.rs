@@ -57,7 +57,50 @@ impl VulkanCompositor {
         Ok(())
     }
 
-    pub(crate) fn set_latest(&mut self, connection: u64, frame: FrameReady) {
+    pub(super) fn release_imported_streams(&mut self) -> Result<(), vk::Result> {
+        unsafe {
+            self.device.device_wait_idle()?;
+        }
+        for surface in &self.surfaces {
+            surface.retire(
+                &self.device,
+                self.queue,
+                self.command_buffers[0],
+                self.queue_family,
+            )?;
+        }
+        for mut surface in self.surfaces.drain(..) {
+            unsafe {
+                destroy_surface_samples(
+                    &self.device,
+                    self.composition_pipeline.descriptor_pool,
+                    &mut surface.sample_views,
+                    &mut surface.sample_sets,
+                );
+            };
+        }
+        Ok(())
+    }
+}
+
+impl Renderer for VulkanCompositor {
+    fn import_surface_offer(
+        &mut self,
+        offer: &SurfaceOffer,
+        quarter_turns: u8,
+    ) -> Result<(), Box<dyn Error>> {
+        let shared = offer
+            .win32_resources()
+            .ok_or("stream resources were revoked")?;
+        self.import_stream(
+            offer.connection_id(),
+            offer.stream(),
+            &shared,
+            quarter_turns,
+        )
+    }
+
+    fn set_latest(&mut self, connection: u64, frame: FrameReady) {
         if let Some(surface) = self
             .surfaces
             .iter_mut()
@@ -67,7 +110,7 @@ impl VulkanCompositor {
         }
     }
 
-    pub(crate) fn received_surfaces(&self) -> Vec<ReceivedSurface> {
+    fn received_surfaces(&self) -> Vec<ReceivedSurface> {
         self.surfaces
             .iter()
             .filter_map(|surface| {
@@ -90,13 +133,13 @@ impl VulkanCompositor {
             .collect()
     }
 
-    pub(crate) fn has_pending_frame(&self) -> bool {
+    fn has_pending_frame(&self) -> bool {
         self.surfaces
             .iter()
             .any(|surface| surface.frames.has_pending())
     }
 
-    pub(crate) fn disconnect_stream(&mut self, connection: u64) -> Result<(), vk::Result> {
+    fn disconnect_stream(&mut self, connection: u64) -> Result<(), Box<dyn Error>> {
         let Some(index) = self
             .surfaces
             .iter()
@@ -125,29 +168,12 @@ impl VulkanCompositor {
         Ok(())
     }
 
-    pub(super) fn release_imported_streams(&mut self) -> Result<(), vk::Result> {
-        unsafe {
-            self.device.device_wait_idle()?;
-        }
-        for surface in &self.surfaces {
-            surface.retire(
-                &self.device,
-                self.queue,
-                self.command_buffers[0],
-                self.queue_family,
-            )?;
-        }
-        for mut surface in self.surfaces.drain(..) {
-            unsafe {
-                destroy_surface_samples(
-                    &self.device,
-                    self.composition_pipeline.descriptor_pool,
-                    &mut surface.sample_views,
-                    &mut surface.sample_sets,
-                );
-            };
-        }
-        Ok(())
+    fn recreate_swapchain(&mut self, window: &impl RenderWindow) -> Result<bool, Box<dyn Error>> {
+        VulkanCompositor::recreate_swapchain(self, window)
+    }
+
+    fn present(&mut self, plan: &CompositingPlan) -> Result<bool, Box<dyn Error>> {
+        self.present_with(plan, |_| Ok(()))
     }
 }
 

@@ -48,44 +48,112 @@ pub trait Compositor {
     fn request_redraw(&self);
     fn set_cursor(&self, icon: Option<cursor_icon::CursorIcon>);
     fn set_title(&self, title: &str);
+    fn minimize(&self);
+    fn toggle_maximized(&self);
+    fn drag_window(&self);
     fn dialog_parent(&self) -> Option<DialogParent>;
     fn set_ime_enabled(&self, enabled: bool);
     fn set_ime_cursor_area(&self, x: f32, y: f32, width: f32, height: f32);
     fn focus_host(&self);
     fn handle_window_event(&mut self, event: &WindowEvent) -> bool;
-    fn note_overlay_interaction(&mut self, now: Instant);
+    fn overlay_state(&self) -> Option<&overlay::OverlayState>;
+    fn overlay_state_mut(&mut self) -> Option<&mut overlay::OverlayState>;
+    fn note_overlay_interaction(&mut self, now: Instant) {
+        if let Some(overlay) = self.overlay_state_mut() {
+            overlay.note_interaction(now);
+        }
+    }
     fn resize_overlay(&mut self) -> Result<(), Box<dyn Error>>;
     fn draw_overlay(&mut self) -> Result<bool, Box<dyn Error>>;
-    fn overlay_repaint_due(&self, now: Instant) -> bool;
-    fn next_overlay_repaint(&self) -> Option<Instant>;
-    fn request_overlay_repaint(&mut self);
-    fn set_overlay_note(&mut self, note: &str);
+    fn overlay_repaint_due(&self, now: Instant) -> bool {
+        self.overlay_state()
+            .is_some_and(|overlay| overlay.repaint_due(now))
+    }
+    fn next_overlay_repaint(&self) -> Option<Instant> {
+        self.overlay_state()
+            .and_then(|overlay| overlay.next_repaint())
+    }
+    fn request_overlay_repaint(&mut self) {
+        if let Some(overlay) = self.overlay_state_mut() {
+            overlay.request_immediate_repaint();
+        }
+    }
+    fn set_overlay_note(&mut self, note: &str) {
+        if let Some(overlay) = self.overlay_state_mut() {
+            overlay.set_note(note);
+        }
+    }
     /// Queues a modal prompt over the whole window, creating the overlay when needed.
     fn show_prompt(&mut self, prompt: overlay::OverlayPrompt) -> Result<(), Box<dyn Error>>;
     /// Shows or clears a progress card over the whole window.
     fn set_loading(&mut self, message: Option<String>) -> Result<(), Box<dyn Error>>;
-    fn prompt_action(&mut self, action: overlay::PromptAction);
+    fn prompt_action(&mut self, action: overlay::PromptAction) {
+        if let Some(overlay) = self.overlay_state_mut() {
+            overlay.prompt_action(action);
+            self.request_redraw();
+        }
+    }
     /// Restyles prompts and the loading card, including ones not shown yet.
     fn set_overlay_style(&mut self, style: overlay::OverlayStyle);
-    fn prompt_open(&self) -> bool;
-    fn set_input_diagnostics(&mut self, diagnostics: InputDiagnostics);
-    fn set_backend(&mut self, backend: String);
+    /// Replaces the system window backdrop with a blurred view of what lies
+    /// behind the window, clipped to `radius` logical pixels at the corners.
+    fn set_frame(&mut self, _radius: Option<f32>) {}
+    /// Draws the `--debug` statistics bar along the bottom edge instead of the top.
+    fn set_debug_bar_bottom(&mut self, bottom: bool) {
+        if let Some(overlay) = self.overlay_state_mut() {
+            overlay.set_debug_bar_bottom(bottom);
+        }
+    }
+    fn prompt_open(&self) -> bool {
+        self.overlay_state()
+            .is_some_and(|overlay| overlay.prompt_open())
+    }
+    fn set_input_diagnostics(&mut self, diagnostics: InputDiagnostics) {
+        if let Some(overlay) = self.overlay_state_mut() {
+            overlay.set_input_diagnostics(diagnostics);
+        }
+    }
+    fn set_backend(&mut self, backend: String) {
+        if let Some(overlay) = self.overlay_state_mut() {
+            overlay.set_backend(backend);
+        }
+    }
     fn add_surface(
         &mut self,
         connection: u64,
         surface: u64,
         target: u32,
         extent: polymer_renderer::Extent,
-    );
+    ) {
+        if let Some(overlay) = self.overlay_state_mut() {
+            overlay.add_surface(connection, surface, target, extent);
+        }
+    }
     fn observe_frame_at(
         &mut self,
         connection: u64,
         frame: polymer_protocol::FrameReady,
         observed_qpc: Option<u64>,
-    );
-    fn remove_target(&mut self, connection: u64);
-    fn record_present(&mut self, carried_new_frame: bool);
-    fn record_clock(&mut self);
+    ) {
+        if let Some(overlay) = self.overlay_state_mut() {
+            overlay.observe_frame_at(connection, frame, observed_qpc);
+        }
+    }
+    fn remove_target(&mut self, connection: u64) {
+        if let Some(overlay) = self.overlay_state_mut() {
+            overlay.remove_target(connection);
+        }
+    }
+    fn record_present(&mut self, carried_new_frame: bool) {
+        if let Some(overlay) = self.overlay_state_mut() {
+            overlay.record_present(carried_new_frame);
+        }
+    }
+    fn record_clock(&mut self) {
+        if let Some(overlay) = self.overlay_state_mut() {
+            overlay.record_clock();
+        }
+    }
     fn set_clock_active(&self, active: bool);
     fn is_pacing(&self) -> bool;
     fn clear_clock_tick(&self);
@@ -93,6 +161,12 @@ pub trait Compositor {
         &self,
         attributes: winit::window::WindowAttributes,
     ) -> winit::window::WindowAttributes;
+    /// Presents the content of the window root group `root` (see
+    /// [`window_root`]) in `window`, which must outlive the attachment.
+    fn attach_window(&mut self, _root: u64, _window: &Window) -> Result<(), Box<dyn Error>> {
+        Err("this compositor presents a single window".into())
+    }
+    fn detach_window(&mut self, _root: u64) {}
     /// Returns the revision of a queued scene superseded before rasterization.
     fn submit_scene(&mut self, scene: CompositionScene) -> Option<u64>;
     /// Returns a revision only once all raster layers for it have been published.

@@ -1,13 +1,12 @@
 import { For, Show, createEffect, createMemo, createResource, createSignal, on } from "solid-js";
-import type { ConsoleStorageVolume, SaveCommitOperation, StorageSave } from "@polymer-fe/frontend";
+import type { ConsoleStorageVolume, StorageSave } from "@polymer-fe/frontend";
+import { SaveLibrary, SAVE_OPERATIONS, type SaveEntry as Entry } from "@polymer-fe/frontend/saves";
 import { useShell } from "../../app/shell";
 import { Button, ConfirmModal, ContextMenu, EmptyState, Field, Icon, Modal, Page, PagedSettings, Tabs, TextField, Throbber, type MenuAction } from "../../ui";
 import { platformName } from "../library/platform";
 
-type Entry = { key: string; volume: ConsoleStorageVolume; save: StorageSave };
 type Naming = { title: string; label: string; confirm: string; submit(label: string): Promise<unknown> };
 
-const OPERATIONS: Record<SaveCommitOperation, string> = { initialImport: "Imported", autosave: "Autosave", manual: "Manual", restore: "Restored" };
 const size = (bytes: number) => `${Math.max(1, Math.ceil(bytes / 1024)).toLocaleString()} KB`;
 const when = (timestamp: string) => {
   const date = new Date(timestamp), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(timestamp).setHours(0, 0, 0, 0)) / 86400000);
@@ -31,7 +30,7 @@ function NameModal(props: { request: Naming | null; busy: boolean; onClose(): vo
 }
 
 function SaveModal(props: { entry: Entry | null; subtitle: string; busy: boolean; canCopy: boolean; onCopy(): void; onDelete(): void; onRestore(commit: string): Promise<unknown>; onClose(): void }) {
-  const [history, { refetch }] = createResource(() => props.entry ?? false, async entry => (await entry.volume.saves.history(entry.save.id)).sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)));
+  const [history, { refetch }] = createResource(() => props.entry ?? false, entry => SaveLibrary.history(entry.volume, entry.save.id));
   const [chosenId, setChosenId] = createSignal<string | null>(null);
   const [confirming, setConfirming] = createSignal(false);
   createEffect(on(() => props.entry, () => setChosenId(null)));
@@ -62,7 +61,7 @@ function SaveModal(props: { entry: Entry | null; subtitle: string; busy: boolean
         <div class="vp-checkpoints" role="group" aria-label="Checkpoints"><For each={history()}>{(commit, index) =>
           <button type="button" class="vp-checkpoint" data-autofocus={index() === 0} aria-pressed={commit === chosen()} onFocus={() => setChosenId(commit.id)} onClick={() => setChosenId(commit.id)}>
             <Show when={commit.screenshot} fallback={<span class="vp-checkpoint-art"><SaveIcon save={entry().save} /></span>}>{shot => <img src={shot()} alt="" />}</Show>
-            <span>{when(commit.timestamp)}</span><small>{index() === 0 ? "Current" : OPERATIONS[commit.operation]}</small>
+            <span>{when(commit.timestamp)}</span><small>{index() === 0 ? "Current" : SAVE_OPERATIONS[commit.operation]}</small>
           </button>
         }</For></div>
       </Show>
@@ -80,10 +79,7 @@ function Saves(props: { platform: string; volumes: ConsoleStorageVolume[]; busy:
   const profiles = () => props.volumes.filter(volume => volume.kind !== "battery");
   const batteries = () => props.volumes.filter(volume => volume.kind === "battery");
   const profile = () => profiles().find(volume => volume.id === profileId()) ?? profiles()[0];
-  const [saves, { refetch }] = createResource<Entry[], ConsoleStorageVolume | ConsoleStorageVolume[]>(() => profile() ?? batteries(), async source => {
-    const sources = Array.isArray(source) ? source : [source];
-    return (await Promise.all(sources.map(async volume => (await volume.saves.list()).map(save => ({ key: `${volume.id}:${save.id}`, volume, save: { ...save, title: save.title.normalize("NFKC").trim() } }))))).flat();
-  });
+  const [saves, { refetch }] = createResource<Entry[], ConsoleStorageVolume | ConsoleStorageVolume[]>(() => profile() ?? batteries(), source => SaveLibrary.entries(Array.isArray(source) ? source : [source]));
   const refresh = async (next?: string) => { await Promise.resolve(props.reload()); if (next) setProfileId(next); await refetch(); };
   const create = (then?: (volume: ConsoleStorageVolume) => Promise<unknown>) => setNaming({ title: "New profile", label: "", confirm: "Create", submit: label => props.run(async () => {
     const volume = await window.Polymer.consolestorage.Storage.create(profile()!.kind as "saveRepo" | "memoryCard", props.platform, { label });
@@ -123,7 +119,7 @@ function Saves(props: { platform: string; volumes: ConsoleStorageVolume[]; busy:
 
 export function SavesPage() {
   const shell = useShell();
-  const [volumes, { refetch }] = createResource(async () => (await window.Polymer.consolestorage.Storage.list()).filter(volume => volume.kind !== "nand"));
+  const [volumes, { refetch }] = createResource(() => SaveLibrary.volumes());
   const [platform, setPlatform] = createSignal(shell.state.draft?.platform ?? "");
   const [busy, setBusy] = createSignal(false);
   const platforms = createMemo(() => [...new Set((volumes() ?? []).map(volume => volume.platform))]);

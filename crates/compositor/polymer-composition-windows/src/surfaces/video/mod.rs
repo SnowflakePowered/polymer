@@ -1,9 +1,8 @@
 mod reader;
 mod ring;
 
+use super::group::{GroupEvents, GroupFeed, SurfaceGroup};
 use polymer_composition::{VideoControl, VideoEvent, VideoSink, VideoSource};
-use polymer_renderer::layout::Rect;
-use polymer_renderer::{CompositingPlan, Extent, Renderer, SurfaceContent, SurfacePlacement};
 use polymer_renderer_d3d12::D3d12Compositor;
 use reader::{MediaReader, VideoFrame};
 use ring::FrameRing;
@@ -15,6 +14,7 @@ use std::{
 };
 use windows::{
     Win32::{
+        Graphics::Direct3D12::ID3D12Device,
         Media::MediaFoundation::{MF_VERSION, MFSTARTUP_NOSOCKET, MFShutdown, MFStartup},
         System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize},
     },
@@ -26,19 +26,24 @@ const FRAME_WAIT: Duration = Duration::from_millis(10);
 const AUDIO_LEAD: Duration = Duration::from_millis(200);
 const POSITION_PERIOD: Duration = Duration::from_millis(250);
 
+/// A video decoded on its own thread and presented alone by a surface group,
+/// which places, rounds and shades it like a captured stream.
 pub(crate) struct VideoSurface {
-    content: IUnknown,
     controls: Sender<VideoControl>,
+    group: SurfaceGroup,
 }
 
 impl VideoSurface {
     pub fn spawn(
         id: u64,
         compositor: D3d12Compositor,
+        events: GroupEvents,
         source: VideoSource,
         sink: VideoSink,
     ) -> Result<Self, Box<dyn Error>> {
-        let content = compositor.composition_content()?;
+        let device = compositor.d3d12_device().clone();
+        let group = SurfaceGroup::spawn(id, compositor, events, &[])?;
+        let feed = group.feed();
         let (controls, receiver) = mpsc::channel();
         thread::Builder::new()
             .name(format!("polymer-video-{id}"))
@@ -49,7 +54,7 @@ impl VideoSurface {
                     let _ = MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET);
                 }
                 let result =
-                    VideoSession::open(id, compositor, &source, sink).and_then(|mut session| {
+                    VideoSession::open(id, device, feed, &source, sink).and_then(|mut session| {
                         drop(source);
                         session.run(&receiver)
                     });
@@ -62,11 +67,15 @@ impl VideoSurface {
                     CoUninitialize();
                 }
             })?;
-        Ok(Self { content, controls })
+        Ok(Self { controls, group })
     }
 
     pub fn content(&self) -> IUnknown {
-        self.content.clone()
+        self.group.content()
+    }
+
+    pub(super) const fn presenter(&self) -> &SurfaceGroup {
+        &self.group
     }
 
     pub fn control(&self, control: VideoControl) {
@@ -109,11 +118,11 @@ impl PlaybackClock {
 
 struct VideoSession {
     id: u64,
-    compositor: D3d12Compositor,
+    device: ID3D12Device,
+    feed: GroupFeed,
     reader: MediaReader,
     ring: FrameRing,
     sink: VideoSink,
-    plan: CompositingPlan,
     clock: PlaybackClock,
     looping: bool,
     ended: bool,
@@ -130,20 +139,21 @@ struct VideoSession {
 impl VideoSession {
     fn open(
         id: u64,
-        mut compositor: D3d12Compositor,
+        device: ID3D12Device,
+        feed: GroupFeed,
         source: &VideoSource,
         sink: VideoSink,
     ) -> Result<Self, Box<dyn Error>> {
-        let reader = MediaReader::open(compositor.d3d12_device(), source)?;
-        let (ring, plan) = Self::attach(id, &mut compositor, &reader)?;
+        let reader = MediaReader::open(&device, source)?;
+        let ring = Self::attach(id, &device, &feed, &reader)?;
         let session = Self {
             id,
-            compositor,
+            device,
+            feed,
             audio_done: reader.audio.is_none(),
             reader,
             ring,
             sink,
-            plan,
             clock: PlaybackClock::default(),
             looping: false,
             ended: false,
@@ -161,19 +171,17 @@ impl VideoSession {
 
     fn attach(
         id: u64,
-        compositor: &mut D3d12Compositor,
+        device: &ID3D12Device,
+        feed: &GroupFeed,
         reader: &MediaReader,
-    ) -> Result<(FrameRing, CompositingPlan), Box<dyn Error>> {
-        let (width, height) = (reader.video.width, reader.video.height);
-        compositor.resize_to(Extent::new(width, height))?;
-        let (ring, stream) =
-            FrameRing::new(compositor.d3d12_device(), &reader.device, &reader.video)?;
-        compositor.import_local_stream(id, stream)?;
-        let rectangle = Rect::new(0, 0, width, height);
-        let mut placement = SurfacePlacement::new(id, id, rectangle, 0.0);
-        placement.content = SurfaceContent::fill(rectangle);
-        let plan = CompositingPlan::new([0.0, 0.0, 0.0, 1.0], vec![placement]);
-        Ok((ring, plan))
+    ) -> Result<FrameRing, Box<dyn Error>> {
+        let (ring, stream) = FrameRing::new(device, &reader.device, &reader.video)?;
+        feed.import(
+            id,
+            id,
+            Box::new(move |compositor| compositor.import_local_stream(id, stream)),
+        )?;
+        Ok(ring)
     }
 
     fn ready(&self) {
@@ -276,14 +284,9 @@ impl VideoSession {
             .take_if(|frame| !self.presented || frame.time <= now)
         {
             if let Some(ready) = self.ring.publish(&frame)? {
-                Renderer::set_latest(&mut self.compositor, self.id, ready);
+                self.feed.latest(self.id, ready);
             }
             self.presented = true;
-        }
-        if Renderer::has_pending_frame(&self.compositor)
-            && self.compositor.begin_frame_within(Duration::ZERO)
-        {
-            self.compositor.present(&self.plan)?;
         }
         if self.clock.playing() {
             self.report(now)?;
@@ -294,7 +297,7 @@ impl VideoSession {
     fn read_frame(&mut self) -> Result<Option<VideoFrame>, Box<dyn Error>> {
         let frame = self.reader.read_video()?;
         if std::mem::take(&mut self.reader.reformatted) {
-            (self.ring, self.plan) = Self::attach(self.id, &mut self.compositor, &self.reader)?;
+            self.ring = Self::attach(self.id, &self.device, &self.feed, &self.reader)?;
             self.ready();
         }
         self.video_done = frame.is_none();

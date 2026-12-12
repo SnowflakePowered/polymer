@@ -8,18 +8,17 @@ mod target;
 
 use self::audio::AudioWorker;
 use self::target::TargetProcess;
-use crate::keyboard_code;
-use polymer_protocol::input::{HostInputEvent, KeyCode};
+use crate::NativeWindow;
 use polymer_ipc::input::host::InputIpcListener;
 use polymer_platform::{
     AudioState, Guest, GuestInput, GuestWindowId, HotkeyChord, NormalizedVolume,
     ProcessArchitecture, ProcessExitReceiver, ProcessId,
 };
+use polymer_protocol::input::{HostInputEvent, KeyCode};
 use std::{
     io,
     sync::atomic::{AtomicU32, Ordering},
-    thread,
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 /// Selected by the host at compile time. Isolation has no separate runtime protocol.
@@ -57,29 +56,17 @@ impl WindowsGuest {
     }
 
     fn send_hotkey(&self, window: GuestWindowId, chord: HotkeyChord) -> io::Result<()> {
-        // Resolve every key before emitting any input, so invalid chords cannot
-        // leave modifiers held in the guest.
-        let keys = chord
-            .modifiers
-            .iter()
-            .chain(std::iter::once(&chord.key))
-            .map(|code| {
-                keyboard_code(code).ok_or_else(|| {
+        chord.dispatch(
+            |code| {
+                NativeWindow::keyboard_code(code).ok_or_else(|| {
                     io::Error::new(
                         io::ErrorKind::InvalidInput,
                         format!("unknown KeyboardEvent code '{code}'"),
                     )
                 })
-            })
-            .collect::<io::Result<Vec<_>>>()?;
-        for &key in &keys {
-            self.send_key(window, key, true);
-        }
-        thread::sleep(Duration::from_millis(50));
-        for &key in keys.iter().rev() {
-            self.send_key(window, key, false);
-        }
-        Ok(())
+            },
+            |key, pressed| self.send_key(window, key, pressed),
+        )
     }
 
     fn send_key(

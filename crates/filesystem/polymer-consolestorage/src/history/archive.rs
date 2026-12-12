@@ -1,13 +1,13 @@
 use std::collections::HashSet;
 
 use gix::bstr::ByteSlice;
-use gix::refs::Target;
-use gix::refs::transaction::{Change, LogChange, PreviousValue, RefEdit, RefLog};
+
+use gix::refs::transaction::PreviousValue;
 use jiff::Timestamp;
 use uuid::Uuid;
 
 use super::{
-    AttachmentTips, DeletedSaveInfo, SaveCommitId, SaveCommitInfo, SaveCommitOperation,
+    AttachmentTips, DeletedSaveInfo, GitOps, SaveCommitId, SaveCommitInfo, SaveCommitOperation,
     SaveDepotId, SaveRefState, SaveTransition, SaveVersioning,
 };
 use crate::{Error, SaveRepo};
@@ -26,6 +26,14 @@ enum ArchiveRecord {
 impl SaveVersioning {
     pub fn recently_deleted(&self) -> Result<Vec<DeletedSaveInfo>, Error> {
         let repo = self.inner.repository().to_thread_local();
+        Ok(self
+            .active_deleted_records(&repo)?
+            .into_iter()
+            .map(|record| record.info)
+            .collect())
+    }
+
+    fn active_deleted_records(&self, repo: &gix::Repository) -> Result<Vec<DeletedRecord>, Error> {
         let archive_ref = self.archive_ref();
         let Some(reference) = repo
             .try_find_reference(&archive_ref)
@@ -48,17 +56,16 @@ impl SaveVersioning {
             if id.is_null() {
                 continue;
             }
-            let Ok(record) = Self::archive_record(&repo, id) else {
-                continue;
-            };
-            match record {
-                ArchiveRecord::Restored { deletion_id } => {
+            match Self::archive_record(repo, id) {
+                Ok(ArchiveRecord::Restored { deletion_id }) => {
                     restored.insert(deletion_id);
                 }
-                ArchiveRecord::Deleted(info) if !restored.contains(&info.info.deletion_id) => {
-                    deleted.push(info.info);
+                Ok(ArchiveRecord::Deleted(record))
+                    if !restored.contains(&record.info.deletion_id) =>
+                {
+                    deleted.push(record);
                 }
-                ArchiveRecord::Deleted(_) => {}
+                _ => {}
             }
         }
         Ok(deleted)
@@ -190,53 +197,16 @@ impl SaveVersioning {
 
     fn ensure_archive_sentinel(&self, repo: &gix::Repository) -> Result<gix::ObjectId, Error> {
         let archive_ref = self.archive_ref();
-        if let Some(id) = Self::tip_in(repo, &archive_ref)? {
+        if let Some(id) = GitOps::tip(repo, &archive_ref)? {
             return Ok(id);
         }
-        let signature = Self::signature();
-        let mut signature_time = gix::date::parse::TimeBuf::default();
-        let signature = signature.to_ref(&mut signature_time);
-        repo.commit_as(
-            signature,
-            signature,
-            archive_ref,
+        GitOps::new(repo, GitOps::HISTORY).commit(
+            Some(&archive_ref),
             "Polymer recently-deleted archive sentinel",
             repo.empty_tree().id,
             std::iter::empty::<gix::ObjectId>(),
+            "create archive sentinel",
         )
-        .map(|id| id.detach())
-        .map_err(|error| Error::git("create archive sentinel", error))
-    }
-
-    fn forced_ref_update(
-        repo: &gix::Repository,
-        name: &str,
-        id: gix::ObjectId,
-        message: &str,
-    ) -> Result<(), Error> {
-        let signature = Self::signature();
-        let mut signature_time = gix::date::parse::TimeBuf::default();
-        let signature = signature.to_ref(&mut signature_time);
-        let name = gix::refs::FullName::try_from(name)
-            .map_err(|error| Error::git("validate reference name", error))?;
-        repo.edit_references_as(
-            [RefEdit {
-                change: Change::Update {
-                    log: LogChange {
-                        mode: RefLog::AndReference,
-                        force_create_reflog: true,
-                        message: message.into(),
-                    },
-                    expected: PreviousValue::Any,
-                    new: Target::Object(id),
-                },
-                name,
-                deref: false,
-            }],
-            Some(signature),
-        )
-        .map(|_| ())
-        .map_err(|error| Error::git("update reference", error))
     }
 
     fn pulse_archive(
@@ -247,15 +217,28 @@ impl SaveVersioning {
     ) -> Result<gix::ObjectId, Error> {
         let sentinel = self.ensure_archive_sentinel(repo)?;
         let archive_ref = self.archive_ref();
-        let signature = Self::signature();
-        let mut signature_time = gix::date::parse::TimeBuf::default();
-        let signature = signature.to_ref(&mut signature_time);
-        let record = repo
-            .new_commit_as(signature, signature, message, repo.empty_tree().id, parents)
-            .map_err(|error| Error::git("write archive record", error))?
-            .id;
-        Self::forced_ref_update(repo, &archive_ref, record, "polymer: archive record")?;
-        Self::forced_ref_update(repo, &archive_ref, sentinel, "polymer: archive sentinel")?;
+        let ops = GitOps::new(repo, GitOps::HISTORY);
+        let record = ops.commit(
+            None,
+            message,
+            repo.empty_tree().id,
+            parents,
+            "write archive record",
+        )?;
+        for (id, message) in [
+            (record, "polymer: archive record"),
+            (sentinel, "polymer: archive sentinel"),
+        ] {
+            ops.edit_refs(
+                [GitOps::update_ref(
+                    archive_ref.as_str(),
+                    PreviousValue::Any,
+                    id,
+                    message,
+                )?],
+                "update reference",
+            )?;
+        }
         Ok(record)
     }
 
@@ -303,32 +286,9 @@ impl SaveVersioning {
         repo: &gix::Repository,
         wanted: Uuid,
     ) -> Result<Option<DeletedRecord>, Error> {
-        let Some(reference) = repo
-            .try_find_reference(&self.archive_ref())
-            .map_err(|error| Error::git("find archive", error))?
-        else {
-            return Ok(None);
-        };
-        let mut platform = reference.log_iter();
-        let Some(lines) = platform.rev().map_err(|error| {
-            Error::io(&repo.git_dir().join("logs").join(self.archive_ref()), error)
-        })?
-        else {
-            return Ok(None);
-        };
-        for line in lines {
-            let line = line.map_err(|error| Error::git("read archive reflog", error))?;
-            let id = line.new_oid;
-            match Self::archive_record(repo, id) {
-                Ok(ArchiveRecord::Restored { deletion_id }) if deletion_id == wanted => {
-                    return Ok(None);
-                }
-                Ok(ArchiveRecord::Deleted(record)) if record.info.deletion_id == wanted => {
-                    return Ok(Some(record));
-                }
-                _ => {}
-            }
-        }
-        Ok(None)
+        Ok(self
+            .active_deleted_records(repo)?
+            .into_iter()
+            .find(|record| record.info.deletion_id == wanted))
     }
 }

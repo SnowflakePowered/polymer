@@ -2,7 +2,7 @@
 use crate::{MetalCompositor, MetalRenderPass, MetalVertex};
 use objc2::{rc::Retained, runtime::ProtocolObject};
 use objc2_metal::*;
-use polymer_renderer::egui::EguiPainter;
+use polymer_renderer::egui::{EguiImage, EguiPainter};
 use std::{collections::HashMap, error::Error};
 
 #[derive(Default)]
@@ -11,7 +11,7 @@ pub struct MetalEguiPainter {
 }
 struct Texture {
     native: Retained<ProtocolObject<dyn MTLTexture>>,
-    pixels: Vec<u8>,
+    image: EguiImage,
 }
 impl EguiPainter for MetalEguiPainter {
     type Compositor = MetalCompositor;
@@ -24,34 +24,16 @@ impl EguiPainter for MetalEguiPainter {
         primitives: &[egui::ClippedPrimitive],
     ) -> Result<(), Box<dyn Error>> {
         for (id, delta) in &output.textures_delta.set {
-            let pixels: Vec<u8> = match &delta.image {
-                egui::ImageData::Color(image) => {
-                    image.pixels.iter().flat_map(|p| p.to_array()).collect()
-                }
-                egui::ImageData::Font(image) => image
-                    .srgba_pixels(None)
-                    .flat_map(|p| p.to_array())
-                    .collect(),
-            };
-            let [width, height] = delta.image.size();
-            let (pixels, width, height) = if let Some([x, y]) = delta.pos {
-                let old = self
-                    .textures
-                    .get(id)
-                    .ok_or("egui texture update has no original")?;
-                let (w, h) = (old.native.width(), old.native.height());
-                if x + width > w || y + height > h {
+            let old = self.textures.get(id);
+            if let Some([x, y]) = delta.pos {
+                let old = old.ok_or("egui texture update has no original")?;
+                let [width, height] = delta.image.size();
+                if x + width > old.native.width() || y + height > old.native.height() {
                     return Err("egui texture update exceeds allocation".into());
                 }
-                let mut updated = old.pixels.clone();
-                for row in 0..height {
-                    updated[((row + y) * w + x) * 4..((row + y) * w + x + width) * 4]
-                        .copy_from_slice(&pixels[row * width * 4..(row + 1) * width * 4]);
-                }
-                (updated, w, h)
-            } else {
-                (pixels, width, height)
-            };
+            }
+            let image = EguiImage::apply(old.map(|texture| &texture.image), delta);
+            let [width, height] = image.size;
             // Immutable per submission: updating an atlas must not overwrite
             // a texture still sampled by an asynchronous command buffer.
             let description = unsafe {
@@ -79,11 +61,11 @@ impl EguiPainter for MetalEguiPainter {
                         },
                     },
                     0,
-                    std::ptr::NonNull::new(pixels.as_ptr().cast_mut().cast()).unwrap(),
+                    std::ptr::NonNull::new(image.pixels.as_ptr().cast_mut().cast()).unwrap(),
                     width * 4,
                 );
             }
-            self.textures.insert(*id, Texture { native, pixels });
+            self.textures.insert(*id, Texture { native, image });
         }
         let scale = output.pixels_per_point;
         for primitive in primitives {

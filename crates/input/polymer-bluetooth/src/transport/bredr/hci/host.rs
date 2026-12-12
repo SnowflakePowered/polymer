@@ -1,4 +1,4 @@
-use std::{collections::VecDeque, sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 
 use bytes::Bytes;
 use dashmap::DashMap;
@@ -7,17 +7,18 @@ use tokio::{
     task::JoinHandle,
     time,
 };
+use zerocopy::{FromBytes, Immutable, KnownLayout, Unaligned, byteorder::little_endian::U16};
 
 use crate::{
     DeviceAddr, Error, Result,
-    firmware::{FirmwareIdentity, FirmwareLoader, FirmwareRegistry},
+    firmware::{FirmwareIdentity, FirmwareRegistry},
     transport::bredr::LinkKey,
 };
 
 use super::{
-    AclCredits, AclPacket, AclReassembler, AdapterSelector, Command, Event, InquiryResult, Opcode,
-    UsbHci,
-    usb::{AclReceiver, AclSender, CommandSender, EventReceiver},
+    AclPacket, AclReassembler, AdapterSelector, Command, Event, InquiryResult, Opcode, UsbHci,
+    dispatch::{AclLinks, AclWorker, AclWorkerMessage, HciDispatcher},
+    usb::CommandSender,
 };
 
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(6);
@@ -56,19 +57,47 @@ pub struct L2capFrames {
     pub(crate) signals: broadcast::Receiver<L2capFrame>,
 }
 
-enum AclWorkerMessage {
-    Send {
-        packet: AclPacket,
-        completion: oneshot::Sender<Result<()>>,
-    },
-    Completed(Vec<(u16, u16)>),
-    Forget(u16),
-    SetCapacity(u16),
+#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
+#[repr(C)]
+struct LocalVersionReply {
+    _status: u8,
+    hci_version: u8,
+    hci_revision: U16,
+    lmp_version: u8,
+    manufacturer: U16,
+    lmp_subversion: U16,
 }
 
-struct QueuedAcl {
-    packet: AclPacket,
-    completion: oneshot::Sender<Result<()>>,
+#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
+#[repr(C)]
+struct LocalFeaturesReply {
+    _status: u8,
+    features: [u8; 8],
+}
+
+#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
+#[repr(C)]
+struct BufferSizeReply {
+    _status: u8,
+    acl_data_packet_length: U16,
+    _sco_data_packet_length: u8,
+    total_acl_packets: U16,
+    _total_sco_packets: U16,
+}
+
+#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
+#[repr(C)]
+struct LeBufferSizeReply {
+    _status: u8,
+    acl_data_packet_length: U16,
+    total_acl_packets: u8,
+}
+
+#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
+#[repr(C)]
+struct BdAddrReply {
+    _status: u8,
+    address: [u8; 6],
 }
 
 pub struct HciHost {
@@ -78,7 +107,7 @@ pub struct HciHost {
     events: broadcast::Sender<Event>,
     l2cap_frames: broadcast::Sender<L2capFrame>,
     l2cap_signals: broadcast::Sender<L2capFrame>,
-    links: Arc<DashMap<u16, (u64, DeviceAddr)>>,
+    links: AclLinks,
     connection_gate: RwLock<()>,
     info: ControllerInfo,
     tasks: Vec<JoinHandle<()>>,
@@ -105,16 +134,17 @@ impl HciHost {
 
         // Temporary credit capacity lets initialization run before the actual
         // Read Buffer Size result is known. No ACL packet is sent during init.
-        let acl_task = tokio::spawn(acl_worker(acl_tx, acl_worker_rx, 1, links.clone()));
-        let dispatch_task = tokio::spawn(dispatch_events(
-            event_rx,
-            acl_rx,
-            event_sender.clone(),
-            l2cap_sender.clone(),
-            signal_sender.clone(),
-            acl_worker_sender.clone(),
-            links.clone(),
-        ));
+        let acl_task = tokio::spawn(AclWorker::new(acl_tx, 1, links.clone()).run(acl_worker_rx));
+        let dispatcher = HciDispatcher {
+            events: event_sender.clone(),
+            l2cap_frames: l2cap_sender.clone(),
+            l2cap_signals: signal_sender.clone(),
+            acl_worker: acl_worker_sender.clone(),
+            links: links.clone(),
+            reassembler: AclReassembler::default(),
+            next_link: 0,
+        };
+        let dispatch_task = tokio::spawn(dispatcher.run(event_rx, acl_rx));
 
         let mut host = Self {
             command,
@@ -160,8 +190,9 @@ impl HciHost {
         self.read_local_version().await?;
         let firmware_identity = self.firmware_identity();
         if let Some(loader) = firmware.matching(&firmware_identity) {
-            self.load_firmware(loader.as_ref(), &firmware_identity)
-                .await?;
+            let source = loader.load(self, &firmware_identity).await?;
+            self.info.firmware_loaded_by_host = true;
+            self.info.firmware_source = Some(source);
             self.read_local_version().await?;
             if loader.recognizes(&self.firmware_identity()) {
                 return Err(Error::Firmware(
@@ -170,54 +201,37 @@ impl HciHost {
             }
         }
 
-        let features = self
-            .execute(Command::new(
+        let features: LocalFeaturesReply = self
+            .execute_reply(
                 Opcode::READ_LOCAL_SUPPORTED_FEATURES,
-                Bytes::new(),
-            ))
-            .await?;
-        ensure_status("Read Local Supported Features", &features)?;
-        if features.len() < 9 {
-            return Err(Error::InvalidPacket(
                 "short Read Local Supported Features response",
-            ));
-        }
-        self.info.features.copy_from_slice(&features[1..9]);
-
-        let buffers = self
-            .execute(Command::new(Opcode::READ_BUFFER_SIZE, Bytes::new()))
+            )
             .await?;
-        ensure_status("Read Buffer Size", &buffers)?;
-        if buffers.len() < 8 {
-            return Err(Error::InvalidPacket("short Read Buffer Size response"));
-        }
-        self.info.acl_data_packet_length = u16::from_le_bytes([buffers[1], buffers[2]]);
-        self.info.total_acl_packets = u16::from_le_bytes([buffers[4], buffers[5]]);
+        self.info.features = features.features;
+
+        let buffers: BufferSizeReply = self
+            .execute_reply(Opcode::READ_BUFFER_SIZE, "short Read Buffer Size response")
+            .await?;
+        self.info.acl_data_packet_length = buffers.acl_data_packet_length.get();
+        self.info.total_acl_packets = buffers.total_acl_packets.get();
         if self.info.acl_data_packet_length == 0 || self.info.total_acl_packets == 0 {
             return Err(Error::Unsupported(
                 "Bluetooth controller exposes no BR/EDR ACL buffers",
             ));
         }
 
-        match self
-            .execute(Command::new(Opcode::LE_READ_BUFFER_SIZE, Bytes::new()))
+        if let Ok(le) = self
+            .execute_reply::<LeBufferSizeReply>(Opcode::LE_READ_BUFFER_SIZE, "")
             .await
         {
-            Ok(le) if le.len() >= 4 && le[0] == 0 => {
-                self.info.le_acl_data_packet_length = Some(u16::from_le_bytes([le[1], le[2]]));
-                self.info.total_le_acl_packets = Some(le[3]);
-            }
-            _ => {}
+            self.info.le_acl_data_packet_length = Some(le.acl_data_packet_length.get());
+            self.info.total_le_acl_packets = Some(le.total_acl_packets);
         }
 
-        let address = self
-            .execute(Command::new(Opcode::READ_BD_ADDR, Bytes::new()))
+        let address: BdAddrReply = self
+            .execute_reply(Opcode::READ_BD_ADDR, "short Read BD_ADDR response")
             .await?;
-        ensure_status("Read BD_ADDR", &address)?;
-        if address.len() < 7 {
-            return Err(Error::InvalidPacket("short Read BD_ADDR response"));
-        }
-        self.info.address = DeviceAddr::from_hci_bytes(address[1..7].try_into().unwrap());
+        self.info.address = DeviceAddr::from_hci_bytes(address.address);
 
         self.execute_checked(Command::clear_event_filters(), "Clear Event Filters")
             .await?;
@@ -276,24 +290,25 @@ impl HciHost {
     }
 
     async fn read_local_version(&mut self) -> Result<()> {
-        let version = self
-            .execute(Command::new(
+        let version: LocalVersionReply = self
+            .execute_reply(
                 Opcode::READ_LOCAL_VERSION_INFORMATION,
-                Bytes::new(),
-            ))
-            .await?;
-        ensure_status("Read Local Version Information", &version)?;
-        if version.len() < 9 {
-            return Err(Error::InvalidPacket(
                 "short Read Local Version Information response",
-            ));
-        }
-        self.info.hci_version = version[1];
-        self.info.hci_revision = u16::from_le_bytes([version[2], version[3]]);
-        self.info.lmp_version = version[4];
-        self.info.manufacturer = u16::from_le_bytes([version[5], version[6]]);
-        self.info.lmp_subversion = u16::from_le_bytes([version[7], version[8]]);
+            )
+            .await?;
+        self.info.hci_version = version.hci_version;
+        self.info.hci_revision = version.hci_revision.get();
+        self.info.lmp_version = version.lmp_version;
+        self.info.manufacturer = version.manufacturer.get();
+        self.info.lmp_subversion = version.lmp_subversion.get();
         Ok(())
+    }
+
+    async fn execute_reply<R: FromBytes>(&self, opcode: Opcode, short: &'static str) -> Result<R> {
+        let response = self.execute(Command::new(opcode, Bytes::new())).await?;
+        R::read_from_prefix(&response)
+            .map(|(reply, _)| reply)
+            .map_err(|_| Error::InvalidPacket(short))
     }
 
     fn firmware_identity(&self) -> FirmwareIdentity {
@@ -305,78 +320,6 @@ impl HciHost {
             manufacturer: self.info.manufacturer,
             lmp_subversion: self.info.lmp_subversion,
         }
-    }
-
-    async fn load_firmware(
-        &mut self,
-        loader: &dyn FirmwareLoader,
-        identity: &FirmwareIdentity,
-    ) -> Result<()> {
-        const READ_ROM_VERSION: Opcode = Opcode(0xfc6d);
-        const DOWNLOAD_FIRMWARE: Opcode = Opcode(0xfc20);
-
-        let rom_version = if identity.lmp_subversion == 0x1200 {
-            None
-        } else {
-            let rom = self
-                .execute(Command::new(READ_ROM_VERSION, Bytes::new()))
-                .await?;
-            ensure_status("Read firmware ROM version", &rom)?;
-            Some(
-                *rom.get(1)
-                    .ok_or(Error::InvalidPacket("short firmware ROM version response"))?,
-            )
-        };
-        let security_key_id = if loader.requires_security_key(identity) {
-            const READ_REG16: Opcode = Opcode(0xfc61);
-            let response = self
-                .execute(Command::new(
-                    READ_REG16,
-                    Bytes::from_static(&[0x10, 0xa4, 0xad, 0x00, 0xb0]),
-                ))
-                .await?;
-            ensure_status("Read firmware security project", &response)?;
-            Some(*response.get(1).ok_or(Error::InvalidPacket(
-                "short firmware security project response",
-            ))?)
-        } else {
-            None
-        };
-        let prepared = loader
-            .prepare(identity, rom_version, security_key_id)?
-            .ok_or_else(|| {
-                Error::Firmware(format!("{} did not provide firmware", loader.name()))
-            })?;
-        let patch = prepared.bytes;
-
-        const DOWNLOAD_FRAGMENT_LENGTH: usize = 252;
-        let fragment_count = patch.len().div_ceil(DOWNLOAD_FRAGMENT_LENGTH);
-        let mut packet_index = 0u8;
-        for fragment in 0..fragment_count {
-            let start = fragment * DOWNLOAD_FRAGMENT_LENGTH;
-            let end = (start + DOWNLOAD_FRAGMENT_LENGTH).min(patch.len());
-            let last = fragment + 1 == fragment_count;
-            let mut parameters = Vec::with_capacity(1 + end - start);
-            parameters.push(packet_index | if last { 0x80 } else { 0 });
-            parameters.extend_from_slice(&patch[start..end]);
-            let response = self
-                .execute(Command::new(DOWNLOAD_FIRMWARE, Bytes::from(parameters)))
-                .await?;
-            ensure_status("Download adapter firmware", &response)?;
-            if response.get(1).copied() != Some(packet_index | if last { 0x80 } else { 0 }) {
-                return Err(Error::InvalidPacket(
-                    "firmware fragment acknowledgement mismatch",
-                ));
-            }
-            packet_index = packet_index.wrapping_add(1);
-            if packet_index == 0x7f {
-                packet_index = 1;
-            }
-        }
-
-        self.info.firmware_loaded_by_host = true;
-        self.info.firmware_source = Some(format!("{}:{}", prepared.loader, prepared.family));
-        Ok(())
     }
 
     pub fn info(&self) -> &ControllerInfo {
@@ -430,35 +373,31 @@ impl HciHost {
         max_responses: u8,
         limited: bool,
     ) -> Result<Vec<InquiryResult>> {
-        let mut events = self.events.subscribe();
         let duration_units = duration_units.clamp(1, 0x30);
         let command = if limited {
             Command::limited_inquiry(duration_units, max_responses)
         } else {
             Command::inquiry(duration_units, max_responses)
         };
-        self.execute(command).await?;
-        time::timeout(
+        let mut results = Vec::new();
+        self.execute_and_wait(
+            command,
             Duration::from_secs(u64::from(duration_units) * 2 + 3),
-            async {
-                let mut results = Vec::new();
-                loop {
-                    match events.recv().await.map_err(|_| Error::ChannelClosed)? {
-                        Event::InquiryResults(mut batch) => results.append(&mut batch),
-                        Event::InquiryComplete { status: 0 } => return Ok(results),
-                        Event::InquiryComplete { status } => {
-                            return Err(Error::HciStatus {
-                                operation: "Inquiry",
-                                status,
-                            });
-                        }
-                        _ => {}
-                    }
+            "Bluetooth inquiry",
+            |event| match event {
+                Event::InquiryResults(mut batch) => {
+                    results.append(&mut batch);
+                    None
                 }
+                Event::InquiryComplete { status: 0 } => Some(Ok(std::mem::take(&mut results))),
+                Event::InquiryComplete { status } => Some(Err(Error::HciStatus {
+                    operation: "Inquiry",
+                    status,
+                })),
+                _ => None,
             },
         )
         .await
-        .map_err(|_| Error::Timeout("Bluetooth inquiry"))?
     }
 
     /// Stops an active BR/EDR inquiry. A controller may report Command
@@ -472,32 +411,18 @@ impl HciHost {
     }
 
     pub async fn remote_name(&self, result: &InquiryResult) -> Result<String> {
-        let mut events = self.events.subscribe();
-        self.execute(Command::remote_name_request(
-            result.addr,
-            result.clock_offset,
-        ))
-        .await?;
-        time::timeout(Duration::from_secs(8), async {
-            loop {
-                if let Event::RemoteNameComplete { status, addr, name } =
-                    events.recv().await.map_err(|_| Error::ChannelClosed)?
-                {
-                    if addr != result.addr {
-                        continue;
-                    }
-                    if status == 0 {
-                        return Ok(name);
-                    }
-                    return Err(Error::HciStatus {
-                        operation: "Remote Name Request",
-                        status,
-                    });
+        self.execute_and_wait(
+            Command::remote_name_request(result.addr, result.clock_offset),
+            Duration::from_secs(8),
+            "remote name",
+            |event| match event {
+                Event::RemoteNameComplete { status, addr, name } if addr == result.addr => {
+                    Some(Self::status_result("Remote Name Request", status, name))
                 }
-            }
-        })
+                _ => None,
+            },
+        )
         .await
-        .map_err(|_| Error::Timeout("remote name"))?
     }
 
     pub async fn remote_name_addr(&self, addr: DeviceAddr) -> Result<String> {
@@ -511,66 +436,47 @@ impl HciHost {
     }
 
     pub async fn read_remote_features(&self, handle: u16) -> Result<[u8; 8]> {
-        let mut events = self.events.subscribe();
-        self.execute(Command::handle_only(
-            Opcode::READ_REMOTE_SUPPORTED_FEATURES,
-            handle,
-        ))
-        .await?;
-        time::timeout(Duration::from_secs(5), async {
-            loop {
-                if let Event::RemoteSupportedFeaturesComplete {
+        self.execute_and_wait(
+            Command::handle_only(Opcode::READ_REMOTE_SUPPORTED_FEATURES, handle),
+            Duration::from_secs(5),
+            "remote supported features",
+            |event| match event {
+                Event::RemoteSupportedFeaturesComplete {
                     status,
                     handle: event_handle,
                     features,
-                } = events.recv().await.map_err(|_| Error::ChannelClosed)?
-                {
-                    if event_handle != handle {
-                        continue;
-                    }
-                    if status == 0 {
-                        return Ok(features);
-                    }
-                    return Err(Error::HciStatus {
-                        operation: "Read Remote Supported Features",
-                        status,
-                    });
-                }
-            }
-        })
+                } if event_handle == handle => Some(Self::status_result(
+                    "Read Remote Supported Features",
+                    status,
+                    features,
+                )),
+                _ => None,
+            },
+        )
         .await
-        .map_err(|_| Error::Timeout("remote supported features"))?
     }
 
     pub async fn read_remote_extended_features(&self, handle: u16, page: u8) -> Result<[u8; 8]> {
-        let mut events = self.events.subscribe();
-        self.execute(Command::read_remote_extended_features(handle, page))
-            .await?;
-        time::timeout(Duration::from_secs(5), async {
-            loop {
-                if let Event::RemoteExtendedFeaturesComplete {
+        self.execute_and_wait(
+            Command::read_remote_extended_features(handle, page),
+            Duration::from_secs(5),
+            "remote extended features",
+            |event| match event {
+                Event::RemoteExtendedFeaturesComplete {
                     status,
                     handle: event_handle,
                     page: event_page,
                     features,
                     ..
-                } = events.recv().await.map_err(|_| Error::ChannelClosed)?
-                {
-                    if event_handle != handle || event_page != page {
-                        continue;
-                    }
-                    if status == 0 {
-                        return Ok(features);
-                    }
-                    return Err(Error::HciStatus {
-                        operation: "Read Remote Extended Features",
-                        status,
-                    });
-                }
-            }
-        })
+                } if event_handle == handle && event_page == page => Some(Self::status_result(
+                    "Read Remote Extended Features",
+                    status,
+                    features,
+                )),
+                _ => None,
+            },
+        )
         .await
-        .map_err(|_| Error::Timeout("remote extended features"))?
     }
 
     pub async fn connect(&self, result: &InquiryResult) -> Result<u16> {
@@ -582,7 +488,11 @@ impl HciHost {
         self.connect_with_clock(addr, 0).await
     }
 
-    async fn connect_with_clock(&self, addr: DeviceAddr, clock_offset: u16) -> Result<u16> {
+    pub(crate) async fn connect_with_clock(
+        &self,
+        addr: DeviceAddr,
+        clock_offset: u16,
+    ) -> Result<u16> {
         let _gate = self.connection_gate.read().await;
         let mut events = self.events.subscribe();
         match self.cancel_inquiry().await {
@@ -596,7 +506,7 @@ impl HciHost {
         // DM1/DH1/DM3/DH3/DM5/DH5, with the mandatory reserved bits used by HCI.
         for attempt in 1..=3 {
             match self
-                .execute_with_operation(
+                .execute_checked(
                     Command::create_connection(addr, 0xcc18, clock_offset),
                     "Create Connection",
                 )
@@ -767,39 +677,32 @@ impl HciHost {
         .await?;
         time::timeout(Duration::from_secs(30), async {
             let mut key = None;
-            loop {
-                match events.recv().await.map_err(|_| Error::ChannelClosed)? {
-                    Event::LinkKeyNotification {
-                        addr: event_addr,
-                        key: value,
-                        key_type,
-                    } if event_addr == addr => key = Some(LinkKey { value, key_type }),
-                    Event::AuthenticationComplete {
-                        status: 0,
-                        handle: event_handle,
-                    } if event_handle == handle => break,
-                    Event::AuthenticationComplete {
-                        status,
-                        handle: event_handle,
-                    } if event_handle == handle => {
-                        return Err(Error::HciStatus {
-                            operation: "Authentication Requested",
-                            status,
-                        });
-                    }
-                    Event::DisconnectionComplete {
-                        handle: event_handle,
-                        reason,
-                        ..
-                    } if event_handle == handle => {
-                        return Err(Error::HciStatus {
-                            operation: "Authentication Requested",
-                            status: reason,
-                        });
-                    }
-                    _ => {}
+            Self::wait_event(&mut events, |event| match event {
+                Event::LinkKeyNotification {
+                    addr: event_addr,
+                    key: value,
+                    key_type,
+                } if event_addr == addr => {
+                    key = Some(LinkKey { value, key_type });
+                    None
                 }
-            }
+                Event::AuthenticationComplete {
+                    status,
+                    handle: event_handle,
+                } if event_handle == handle => {
+                    Some(Self::status_result("Authentication Requested", status, ()))
+                }
+                Event::DisconnectionComplete {
+                    handle: event_handle,
+                    reason,
+                    ..
+                } if event_handle == handle => Some(Err(Error::HciStatus {
+                    operation: "Authentication Requested",
+                    status: reason,
+                })),
+                _ => None,
+            })
+            .await?;
             if encrypt {
                 self.enable_encryption(&mut events, handle).await?;
             }
@@ -816,39 +719,72 @@ impl HciHost {
     ) -> Result<()> {
         self.execute(Command::set_connection_encryption(handle, true))
             .await?;
-        loop {
-            let (operation, status, enabled) =
-                match events.recv().await.map_err(|_| Error::ChannelClosed)? {
-                    Event::EncryptionChange {
-                        status,
-                        handle: event_handle,
-                        enabled,
-                    } if event_handle == handle => ("Set Connection Encryption", status, enabled),
-                    // Enabling encryption on an already encrypted bonded link
-                    // completes as a key refresh on Realtek controllers.
-                    Event::EncryptionKeyRefreshComplete {
-                        status,
-                        handle: event_handle,
-                    } if event_handle == handle => ("Refresh Connection Encryption", status, true),
-                    Event::DisconnectionComplete {
-                        handle: event_handle,
-                        reason,
-                        ..
-                    } if event_handle == handle => ("Set Connection Encryption", reason, false),
-                    _ => continue,
-                };
-            if status == 0 && enabled {
-                return Ok(());
+        let (operation, status, enabled) = Self::wait_event(events, |event| match event {
+            Event::EncryptionChange {
+                status,
+                handle: event_handle,
+                enabled,
+            } if event_handle == handle => Some(Ok(("Set Connection Encryption", status, enabled))),
+            // Enabling encryption on an already encrypted bonded link
+            // completes as a key refresh on Realtek controllers.
+            Event::EncryptionKeyRefreshComplete {
+                status,
+                handle: event_handle,
+            } if event_handle == handle => {
+                Some(Ok(("Refresh Connection Encryption", status, true)))
             }
-            return Err(Error::HciStatus { operation, status });
+            Event::DisconnectionComplete {
+                handle: event_handle,
+                reason,
+                ..
+            } if event_handle == handle => Some(Ok(("Set Connection Encryption", reason, false))),
+            _ => None,
+        })
+        .await?;
+        if status == 0 && enabled {
+            return Ok(());
+        }
+        Err(Error::HciStatus { operation, status })
+    }
+
+    async fn wait_event<T>(
+        events: &mut broadcast::Receiver<Event>,
+        mut matcher: impl FnMut(Event) -> Option<Result<T>>,
+    ) -> Result<T> {
+        loop {
+            if let Some(result) = matcher(events.recv().await.map_err(|_| Error::ChannelClosed)?) {
+                return result;
+            }
+        }
+    }
+
+    async fn execute_and_wait<T>(
+        &self,
+        command: Command,
+        timeout: Duration,
+        timeout_label: &'static str,
+        matcher: impl FnMut(Event) -> Option<Result<T>>,
+    ) -> Result<T> {
+        let mut events = self.events.subscribe();
+        self.execute(command).await?;
+        time::timeout(timeout, Self::wait_event(&mut events, matcher))
+            .await
+            .map_err(|_| Error::Timeout(timeout_label))?
+    }
+
+    fn status_result<T>(operation: &'static str, status: u8, value: T) -> Result<T> {
+        if status == 0 {
+            Ok(value)
+        } else {
+            Err(Error::HciStatus { operation, status })
         }
     }
 
     pub async fn execute(&self, command: Command) -> Result<Bytes> {
-        self.execute_with_operation(command, "HCI command").await
+        self.execute_checked(command, "HCI command").await
     }
 
-    async fn execute_with_operation(
+    pub async fn execute_checked(
         &self,
         command: Command,
         operation: &'static str,
@@ -858,40 +794,35 @@ impl HciHost {
         tracing::trace!(?command, "HCI command");
         self.command.send(&command).await?;
         let opcode = command.opcode();
-        time::timeout(COMMAND_TIMEOUT, async {
-            loop {
-                match events.recv().await.map_err(|_| Error::ChannelClosed)? {
-                    Event::CommandComplete {
-                        opcode: received,
-                        return_parameters,
-                        ..
-                    } if received == opcode => {
-                        return checked_return_parameters(operation, return_parameters);
-                    }
-                    Event::CommandStatus {
-                        opcode: received,
-                        status,
-                        ..
-                    } if received == opcode => {
-                        if status == 0 {
-                            return Ok(Bytes::from_static(&[0]));
-                        }
-                        return Err(Error::HciStatus { operation, status });
-                    }
-                    _ => {}
+        let wait =
+            Self::wait_event(&mut events, |event| match event {
+                Event::CommandComplete {
+                    opcode: received,
+                    return_parameters,
+                    ..
+                } if received == opcode => {
+                    let status = return_parameters
+                        .first()
+                        .copied()
+                        .ok_or(Error::InvalidPacket("HCI command returned no status"));
+                    Some(status.and_then(|status| {
+                        Self::status_result(operation, status, return_parameters)
+                    }))
                 }
-            }
-        })
-        .await
-        .map_err(|_| Error::Timeout("HCI command completion"))?
-    }
-
-    pub async fn execute_checked(
-        &self,
-        command: Command,
-        operation: &'static str,
-    ) -> Result<Bytes> {
-        self.execute_with_operation(command, operation).await
+                Event::CommandStatus {
+                    opcode: received,
+                    status,
+                    ..
+                } if received == opcode => Some(Self::status_result(
+                    operation,
+                    status,
+                    Bytes::from_static(&[0]),
+                )),
+                _ => None,
+            });
+        time::timeout(COMMAND_TIMEOUT, wait)
+            .await
+            .map_err(|_| Error::Timeout("HCI command completion"))?
     }
 
     pub async fn send_l2cap(&self, handle: u16, pdu: &[u8], flushable: bool) -> Result<()> {
@@ -921,134 +852,4 @@ impl Drop for HciHost {
             task.abort();
         }
     }
-}
-
-async fn dispatch_events(
-    mut event_rx: EventReceiver,
-    mut acl_rx: AclReceiver,
-    events: broadcast::Sender<Event>,
-    l2cap_frames: broadcast::Sender<L2capFrame>,
-    l2cap_signals: broadcast::Sender<L2capFrame>,
-    acl_worker: mpsc::Sender<AclWorkerMessage>,
-    links: Arc<DashMap<u16, (u64, DeviceAddr)>>,
-) {
-    let mut reassembler = AclReassembler::default();
-    let mut next_link = 0u64;
-    loop {
-        tokio::select! {
-            result = event_rx.receive() => match result {
-                Ok(event) => {
-                    let credit_worker_stopped = match &event {
-                        Event::NumberOfCompletedPackets(completed) => acl_worker
-                            .send(AclWorkerMessage::Completed(completed.clone()))
-                            .await
-                            .is_err(),
-                        _ => false,
-                    };
-                    if credit_worker_stopped { break; }
-                    match &event {
-                        Event::ConnectionComplete {
-                            status: 0,
-                            handle,
-                            addr,
-                            ..
-                        } => {
-                            next_link += 1;
-                            links.insert(*handle, (next_link, *addr));
-                        }
-                        Event::DisconnectionComplete { status, handle, .. } => {
-                            if *status == 0 {
-                                links.remove(handle);
-                                let _ = acl_worker.send(AclWorkerMessage::Forget(*handle)).await;
-                            }
-                            reassembler.discard_handle(*handle);
-                        }
-                        _ => {}
-                    }
-                    tracing::trace!(?event, "HCI event");
-                    let _ = events.send(event);
-                }
-                Err(error) => { tracing::error!(%error, "Bluetooth HCI event receiver stopped"); break; }
-            },
-            result = acl_rx.receive() => match result {
-                Ok(packet) => {
-                    let handle = packet.handle;
-                    match reassembler.push(packet) {
-                        Ok(Some(pdu)) => {
-                            let stream = if pdu.get(2..4) == Some(&[0x01, 0x00]) { &l2cap_signals } else { &l2cap_frames };
-                            let _ = stream.send(L2capFrame { handle, pdu });
-                        }
-                        Ok(None) => {}
-                        Err(error) => tracing::warn!(handle, %error, "dropping malformed ACL packet"),
-                    }
-                }
-                Err(error) => { tracing::error!(%error, "Bluetooth ACL receiver stopped"); break; }
-            },
-        }
-    }
-}
-
-async fn acl_worker(
-    mut usb: AclSender,
-    mut messages: mpsc::Receiver<AclWorkerMessage>,
-    initial_capacity: u16,
-    links: Arc<DashMap<u16, (u64, DeviceAddr)>>,
-) {
-    let mut credits = AclCredits::new(initial_capacity);
-    let mut queue: VecDeque<QueuedAcl> = VecDeque::new();
-    while let Some(message) = messages.recv().await {
-        match message {
-            AclWorkerMessage::Send { packet, completion } => {
-                queue.push_back(QueuedAcl { packet, completion })
-            }
-            AclWorkerMessage::Completed(entries) => {
-                for (handle, count) in entries {
-                    credits.complete(handle, count);
-                }
-            }
-            AclWorkerMessage::Forget(handle) => {
-                credits.forget_handle(handle);
-            }
-            AclWorkerMessage::SetCapacity(capacity) => credits.set_capacity(capacity),
-        }
-        while credits.available() != 0 {
-            let Some(queued) = queue.pop_front() else {
-                break;
-            };
-            if !links.contains_key(&queued.packet.handle) {
-                let _ = queued.completion.send(Err(Error::ChannelClosed));
-                continue;
-            }
-            credits.try_acquire(queued.packet.handle);
-            let result = usb.send(&queued.packet).await;
-            if result.is_err() {
-                credits.complete(queued.packet.handle, 1);
-            }
-            let failed = result.is_err();
-            let _ = queued.completion.send(result);
-            if failed {
-                break;
-            }
-        }
-    }
-    for queued in queue {
-        let _ = queued.completion.send(Err(Error::ChannelClosed));
-    }
-}
-
-fn ensure_status(operation: &'static str, response: &[u8]) -> Result<()> {
-    let status = response
-        .first()
-        .copied()
-        .ok_or(Error::InvalidPacket("HCI command returned no status"))?;
-    if status == 0 {
-        Ok(())
-    } else {
-        Err(Error::HciStatus { operation, status })
-    }
-}
-
-fn checked_return_parameters(operation: &'static str, response: Bytes) -> Result<Bytes> {
-    ensure_status(operation, &response)?;
-    Ok(response)
 }

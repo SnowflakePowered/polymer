@@ -14,8 +14,8 @@ use uuid::Uuid;
 
 #[derive(Debug, thiserror::Error)]
 pub enum JobError {
-    #[error("the jobs database path is not valid UTF-8")]
-    InvalidDatabasePath,
+    #[error("could not open the jobs database: {0}")]
+    Open(#[from] crate::VersionedDatabaseError),
     #[error("jobs database error: {0}")]
     Database(#[from] turso::Error),
     #[error("jobs I/O error: {0}")]

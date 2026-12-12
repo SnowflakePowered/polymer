@@ -8,7 +8,7 @@ use windows::{
     },
     UI::Composition::{
         CompositionEffectBrush, CompositionEffectFactory, CompositionEffectSourceParameter,
-        Compositor, SpriteVisual,
+        CompositionRoundedRectangleGeometry, Compositor, SpriteVisual,
     },
     Win32::{
         Foundation::{E_BOUNDS, E_INVALIDARG},
@@ -19,6 +19,8 @@ use windows::{
     },
     core::{GUID, HSTRING, Interface, PCWSTR, implement},
 };
+
+use windows_numerics::Vector2;
 
 const CLSID_D2D1_GAUSSIAN_BLUR: GUID = GUID::from_u128(0x1feb6d69_2fe6_4ac9_8c58_1d7f93e7a6a5);
 const D2D1_GAUSSIANBLUR_OPTIMIZATION_BALANCED: u32 = 1;
@@ -101,6 +103,7 @@ impl IGraphicsEffectD2D1Interop_Impl for GaussianBlurEffect_Impl {
 /// content, never the guest surfaces painted before it.
 pub(super) struct BackdropVisual {
     pub visual: SpriteVisual,
+    frame: CompositionRoundedRectangleGeometry,
     deviation: f32,
 }
 
@@ -121,23 +124,43 @@ impl BackdropBlurs {
         &mut self,
         compositor: &Compositor,
         group: u64,
-        deviation: f32,
+        blur: polymer_composition::BackdropBlur,
+        size: Vector2,
     ) -> windows::core::Result<&SpriteVisual> {
+        let deviation = blur.deviation;
         if !self
             .visuals
             .get(&group)
             .is_some_and(|backdrop| backdrop.deviation == deviation)
         {
             let brush = self.brush(compositor, deviation)?;
-            let visual = match self.visuals.remove(&group) {
-                Some(backdrop) => backdrop.visual,
-                None => compositor.CreateSpriteVisual()?,
+            let (visual, frame) = match self.visuals.remove(&group) {
+                Some(backdrop) => (backdrop.visual, backdrop.frame),
+                None => {
+                    let visual = compositor.CreateSpriteVisual()?;
+                    let frame = compositor.CreateRoundedRectangleGeometry()?;
+                    visual.SetClip(&compositor.CreateGeometricClipWithGeometry(&frame)?)?;
+                    (visual, frame)
+                }
             };
             visual.SetBrush(&brush)?;
-            self.visuals
-                .insert(group, BackdropVisual { visual, deviation });
+            self.visuals.insert(
+                group,
+                BackdropVisual {
+                    visual,
+                    frame,
+                    deviation,
+                },
+            );
         }
-        Ok(&self.visuals[&group].visual)
+        let backdrop = &self.visuals[&group];
+        backdrop.frame.SetSize(size)?;
+        backdrop.frame.SetCornerRadius(Vector2 {
+            X: blur.radius,
+            Y: blur.radius,
+        })?;
+        backdrop.visual.SetSize(size)?;
+        Ok(&backdrop.visual)
     }
 
     pub fn retain(&mut self, mut live: impl FnMut(u64) -> bool) {

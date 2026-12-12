@@ -51,8 +51,8 @@ impl FrameLatency {
         self.signal(false);
         let ready = match controller.wait_for_pacing(maximum, AcquireDeadline::Nonblocking) {
             Ok(()) => true,
-            Err(ControllerError::WouldBlock) => {
-                let armed = controller
+            Err(ControllerError::WouldBlock)
+                if controller
                     .pacing_release_target(maximum)
                     .or_else(|| controller.pending_release())
                     .filter(|&target| self.armed.swap(target, Ordering::AcqRel) != target)
@@ -61,11 +61,9 @@ impl FrameLatency {
                             .backend()
                             .arm_progress(Some(target), None, self.handle())
                             .is_ok()
-                    });
-                if armed {
-                    return true;
-                }
-                false
+                    }) =>
+            {
+                return true;
             }
             Err(_) => false,
         };

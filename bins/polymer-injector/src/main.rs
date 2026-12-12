@@ -3,13 +3,16 @@ compile_error!("polymer-injector is only supported on Windows");
 
 use clap::Parser;
 use std::{
-    ffi::{CStr, CString},
+    ffi::{CStr, CString, c_void},
     mem,
-    os::windows::{ffi::OsStrExt, io::FromRawHandle},
+    os::windows::{
+        ffi::OsStrExt,
+        io::{AsRawHandle, FromRawHandle, OwnedHandle},
+    },
     path::{Path, PathBuf},
 };
 use windows_sys::Win32::{
-    Foundation::{CloseHandle, FreeLibrary, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0},
+    Foundation::{FreeLibrary, HMODULE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0},
     System::{
         Diagnostics::{
             Debug::WriteProcessMemory,
@@ -63,29 +66,9 @@ fn main() {
 
 fn run(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     let libraries = options.libraries()?;
-    let process = unsafe {
-        OpenProcess(
-            PROCESS_CREATE_THREAD
-                | PROCESS_QUERY_INFORMATION
-                | PROCESS_VM_OPERATION
-                | PROCESS_VM_READ
-                | PROCESS_VM_WRITE,
-            0,
-            options.pid,
-        )
-    };
-    if process.is_null() {
-        return Err(std::io::Error::last_os_error().into());
-    }
-    let process = unsafe { std::os::windows::io::OwnedHandle::from_raw_handle(process) };
-    use std::os::windows::io::AsRawHandle;
+    let process = RemoteProcess::open(options.pid)?;
     for library in libraries {
-        inject_library(
-            process.as_raw_handle(),
-            options.pid,
-            &library.path,
-            &library.export,
-        )?;
+        process.inject(&library)?;
     }
     Ok(())
 }
@@ -114,37 +97,174 @@ impl Options {
     }
 }
 
-fn inject_library(
-    process: HANDLE,
-    process_id: u32,
-    library: &Path,
-    install_export: &CStr,
-) -> std::io::Result<()> {
-    let mut wide = library
-        .as_os_str()
-        .encode_wide()
-        .chain(Some(0))
-        .collect::<Vec<_>>();
-    let bytes = wide.len() * mem::size_of::<u16>();
-    let remote_path = unsafe {
-        VirtualAllocEx(
-            process,
-            std::ptr::null(),
-            bytes,
-            MEM_COMMIT | MEM_RESERVE,
-            PAGE_READWRITE,
-        )
-    };
-    if remote_path.is_null() {
-        return Err(std::io::Error::last_os_error());
+struct RemoteProcess {
+    handle: OwnedHandle,
+    id: u32,
+}
+
+struct RemoteAllocation<'a> {
+    process: &'a RemoteProcess,
+    address: *mut c_void,
+}
+
+struct RemoteThread(OwnedHandle);
+
+struct LocalModule(HMODULE);
+
+impl RemoteProcess {
+    fn open(id: u32) -> std::io::Result<Self> {
+        let handle = unsafe {
+            OpenProcess(
+                PROCESS_CREATE_THREAD
+                    | PROCESS_QUERY_INFORMATION
+                    | PROCESS_VM_OPERATION
+                    | PROCESS_VM_READ
+                    | PROCESS_VM_WRITE,
+                0,
+                id,
+            )
+        };
+        if handle.is_null() {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(Self {
+            handle: unsafe { OwnedHandle::from_raw_handle(handle) },
+            id,
+        })
     }
-    let result = (|| {
+
+    fn inject(&self, library: &Library) -> std::io::Result<()> {
+        let wide = library
+            .path
+            .as_os_str()
+            .encode_wide()
+            .chain(Some(0))
+            .collect::<Vec<_>>();
+        let remote_path = RemoteAllocation::write(self, &wide)?;
+        let kernel_name = "kernel32.dll\0".encode_utf16().collect::<Vec<_>>();
+        let kernel = unsafe { GetModuleHandleW(kernel_name.as_ptr()) };
+        if kernel.is_null() {
+            return Err(std::io::Error::last_os_error());
+        }
+        let load_library = unsafe { GetProcAddress(kernel, c"LoadLibraryW".as_ptr().cast()) }
+            .ok_or_else(std::io::Error::last_os_error)?;
+        // The thread exit value is only a DWORD and cannot reliably carry a
+        // 64-bit HMODULE. Confirm the load through the target's module list.
+        self.spawn(load_library as *const (), remote_path.address)?
+            .wait()?;
+
+        let remote_module = self.find_module(&library.path)?;
+        let export_offset = {
+            let local_module = LocalModule::load(&wide)?;
+            local_module.export(&library.export)? - local_module.0 as usize
+        };
+        let remote_export = (remote_module + export_offset) as *const ();
+        let install_result = self.spawn(remote_export, std::ptr::null_mut())?.wait()?;
+        if install_result != 0 {
+            return Err(std::io::Error::other(format!(
+                "remote hook installer returned HRESULT {install_result:#x}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn spawn(&self, start: *const (), parameter: *mut c_void) -> std::io::Result<RemoteThread> {
+        let thread = unsafe {
+            CreateRemoteThread(
+                self.handle.as_raw_handle(),
+                std::ptr::null(),
+                0,
+                Some(std::mem::transmute::<
+                    *const (),
+                    unsafe extern "system" fn(*mut c_void) -> u32,
+                >(start)),
+                parameter,
+                0,
+                std::ptr::null_mut(),
+            )
+        };
+        if thread.is_null() {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(RemoteThread(unsafe {
+            OwnedHandle::from_raw_handle(thread)
+        }))
+    }
+
+    fn find_module(&self, library: &Path) -> std::io::Result<usize> {
+        let expected = library
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| {
+                std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid DLL name")
+            })?;
+        let snapshot = self.module_snapshot()?;
+        let mut entry = MODULEENTRY32W {
+            dwSize: mem::size_of::<MODULEENTRY32W>() as u32,
+            ..Default::default()
+        };
+        let mut more = unsafe { Module32FirstW(snapshot.as_raw_handle(), &mut entry) } != 0;
+        while more {
+            let length = entry
+                .szModule
+                .iter()
+                .position(|unit| *unit == 0)
+                .unwrap_or(entry.szModule.len());
+            if String::from_utf16_lossy(&entry.szModule[..length]).eq_ignore_ascii_case(expected) {
+                return Ok(entry.modBaseAddr as usize);
+            }
+            more = unsafe { Module32NextW(snapshot.as_raw_handle(), &mut entry) } != 0;
+        }
+        Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "injected DLL was not present in target module list",
+        ))
+    }
+
+    fn module_snapshot(&self) -> std::io::Result<OwnedHandle> {
+        let mut retries = 0;
+        loop {
+            let snapshot = unsafe {
+                CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, self.id)
+            };
+            if snapshot != INVALID_HANDLE_VALUE {
+                return Ok(unsafe { OwnedHandle::from_raw_handle(snapshot) });
+            }
+            let error = std::io::Error::last_os_error();
+            if !matches!(error.raw_os_error(), Some(24 | 299)) {
+                return Err(error);
+            }
+            retries += 1;
+            if retries == 250 {
+                return Err(error);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+}
+
+impl<'a> RemoteAllocation<'a> {
+    fn write(process: &'a RemoteProcess, data: &[u16]) -> std::io::Result<Self> {
+        let bytes = mem::size_of_val(data);
+        let address = unsafe {
+            VirtualAllocEx(
+                process.handle.as_raw_handle(),
+                std::ptr::null(),
+                bytes,
+                MEM_COMMIT | MEM_RESERVE,
+                PAGE_READWRITE,
+            )
+        };
+        if address.is_null() {
+            return Err(std::io::Error::last_os_error());
+        }
+        let allocation = Self { process, address };
         let mut written = 0;
         if unsafe {
             WriteProcessMemory(
-                process,
-                remote_path,
-                wide.as_mut_ptr().cast(),
+                process.handle.as_raw_handle(),
+                address,
+                data.as_ptr().cast(),
                 bytes,
                 &mut written,
             )
@@ -153,145 +273,60 @@ fn inject_library(
         {
             return Err(std::io::Error::last_os_error());
         }
-        let kernel_name = "kernel32.dll\0".encode_utf16().collect::<Vec<_>>();
-        let kernel = unsafe { GetModuleHandleW(kernel_name.as_ptr()) };
-        if kernel.is_null() {
-            return Err(std::io::Error::last_os_error());
-        }
-        let load_library = unsafe { GetProcAddress(kernel, c"LoadLibraryW".as_ptr().cast()) }
-            .ok_or_else(std::io::Error::last_os_error)?;
-        let load_thread = unsafe {
-            CreateRemoteThread(
-                process,
-                std::ptr::null(),
-                0,
-                Some(std::mem::transmute::<
-                    unsafe extern "system" fn() -> isize,
-                    unsafe extern "system" fn(*mut std::ffi::c_void) -> u32,
-                >(load_library)),
-                remote_path,
-                0,
-                std::ptr::null_mut(),
-            )
-        };
-        if load_thread.is_null() {
-            return Err(std::io::Error::last_os_error());
-        }
-        // The thread exit value is only a DWORD and cannot reliably carry a
-        // 64-bit HMODULE. Confirm the load through the target's module list.
-        wait_remote_thread(load_thread)?;
-
-        let remote_module = find_remote_module(process_id, library)?;
-        let local_module = unsafe {
-            LoadLibraryExW(
-                wide.as_ptr(),
-                std::ptr::null_mut(),
-                DONT_RESOLVE_DLL_REFERENCES,
-            )
-        };
-        if local_module.is_null() {
-            return Err(std::io::Error::last_os_error());
-        }
-        let local_export = unsafe { GetProcAddress(local_module, install_export.as_ptr().cast()) }
-            .ok_or_else(std::io::Error::last_os_error)?;
-        let export_offset = local_export as usize - local_module as usize;
-        unsafe { FreeLibrary(local_module) };
-        let remote_export = (remote_module + export_offset) as *const ();
-        let install_thread = unsafe {
-            CreateRemoteThread(
-                process,
-                std::ptr::null(),
-                0,
-                Some(std::mem::transmute::<
-                    *const (),
-                    unsafe extern "system" fn(*mut std::ffi::c_void) -> u32,
-                >(remote_export)),
-                std::ptr::null_mut(),
-                0,
-                std::ptr::null_mut(),
-            )
-        };
-        if install_thread.is_null() {
-            return Err(std::io::Error::last_os_error());
-        }
-        let install_result = wait_remote_thread(install_thread)?;
-        if install_result != 0 {
-            return Err(std::io::Error::other(format!(
-                "remote hook installer returned HRESULT {install_result:#x}"
-            )));
-        }
-        Ok(())
-    })();
-    unsafe { VirtualFreeEx(process, remote_path, 0, MEM_RELEASE) };
-    result
+        Ok(allocation)
+    }
 }
 
-fn wait_remote_thread(thread: HANDLE) -> std::io::Result<u32> {
-    let wait = unsafe { WaitForSingleObject(thread, INFINITE) };
-    if wait != WAIT_OBJECT_0 {
-        let error = std::io::Error::last_os_error();
-        unsafe { CloseHandle(thread) };
-        return Err(error);
+impl Drop for RemoteAllocation<'_> {
+    fn drop(&mut self) {
+        unsafe {
+            VirtualFreeEx(
+                self.process.handle.as_raw_handle(),
+                self.address,
+                0,
+                MEM_RELEASE,
+            )
+        };
     }
-    let mut exit_code = 0;
-    let ok = unsafe { GetExitCodeThread(thread, &mut exit_code) };
-    unsafe { CloseHandle(thread) };
-    if ok == 0 {
-        Err(std::io::Error::last_os_error())
-    } else {
+}
+
+impl RemoteThread {
+    fn wait(self) -> std::io::Result<u32> {
+        if unsafe { WaitForSingleObject(self.0.as_raw_handle(), INFINITE) } != WAIT_OBJECT_0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        let mut exit_code = 0;
+        if unsafe { GetExitCodeThread(self.0.as_raw_handle(), &mut exit_code) } == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
         Ok(exit_code)
     }
 }
 
-fn find_remote_module(process_id: u32, library: &Path) -> std::io::Result<usize> {
-    let expected = library
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid DLL name"))?;
-    let mut retries = 0;
-    let snapshot = loop {
-        let snapshot = unsafe {
-            CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, process_id)
+impl LocalModule {
+    fn load(path: &[u16]) -> std::io::Result<Self> {
+        let module = unsafe {
+            LoadLibraryExW(
+                path.as_ptr(),
+                std::ptr::null_mut(),
+                DONT_RESOLVE_DLL_REFERENCES,
+            )
         };
-        if snapshot != INVALID_HANDLE_VALUE {
-            break snapshot;
+        if module.is_null() {
+            return Err(std::io::Error::last_os_error());
         }
-        let error = std::io::Error::last_os_error();
-        if !matches!(error.raw_os_error(), Some(24 | 299)) {
-            return Err(error);
-        }
-        retries += 1;
-        if retries == 250 {
-            return Err(error);
-        }
-        std::thread::sleep(std::time::Duration::from_millis(1));
-    };
-    let mut entry = MODULEENTRY32W {
-        dwSize: mem::size_of::<MODULEENTRY32W>() as u32,
-        ..Default::default()
-    };
-    let mut found = None;
-    if unsafe { Module32FirstW(snapshot, &mut entry) } != 0 {
-        loop {
-            let length = entry
-                .szModule
-                .iter()
-                .position(|unit| *unit == 0)
-                .unwrap_or(entry.szModule.len());
-            if String::from_utf16_lossy(&entry.szModule[..length]).eq_ignore_ascii_case(expected) {
-                found = Some(entry.modBaseAddr as usize);
-                break;
-            }
-            if unsafe { Module32NextW(snapshot, &mut entry) } == 0 {
-                break;
-            }
-        }
+        Ok(Self(module))
     }
-    unsafe { CloseHandle(snapshot) };
-    found.ok_or_else(|| {
-        std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            "injected DLL was not present in target module list",
-        )
-    })
+
+    fn export(&self, name: &CStr) -> std::io::Result<usize> {
+        unsafe { GetProcAddress(self.0, name.as_ptr().cast()) }
+            .map(|export| export as usize)
+            .ok_or_else(std::io::Error::last_os_error)
+    }
+}
+
+impl Drop for LocalModule {
+    fn drop(&mut self) {
+        unsafe { FreeLibrary(self.0) };
+    }
 }

@@ -11,11 +11,14 @@
 
 mod animated_images;
 mod bands;
+pub(crate) mod css;
 mod events;
 mod hit_test;
 mod image;
 mod image_levels;
+mod liquid_glass;
 mod media;
+mod model_viewer;
 mod mutations;
 mod native_filter;
 mod providers;
@@ -102,6 +105,7 @@ const PAINT_TIMING: &str = "POLYMER_GAME_LAYER_TIMING";
 
 pub struct ShellDocument {
     document: blitz_html::HtmlDocument,
+    slot: u8,
     /// Changes only when the connected DOM tree changes shape. Paints,
     /// pseudo-class changes, and attribute updates must not make DevTools
     /// discard its expanded tree and current selection.
@@ -118,6 +122,7 @@ pub struct ShellDocument {
     animated_images: animated_images::AnimatedImages,
     next_image_frame: Option<std::time::Instant>,
     image_loader: Arc<image::ImageLoader>,
+    model_loader: Arc<model_viewer::ModelLoader>,
     media: MediaPlayers,
     shaders: ShaderPresets,
     outbox: crate::shell::protocol::ShellOutbox,
@@ -179,7 +184,57 @@ impl SharedShellDocument {
             let (logical_width, logical_height) = document.logical_size();
             (logical_width, logical_height, document.scale_factor())
         };
-        runtime.resize(logical_width, logical_height, scale_factor);
+        runtime.resize(self.slot(), logical_width, logical_height, scale_factor);
+    }
+
+    pub fn slot(&self) -> u8 {
+        self.0.borrow().slot
+    }
+}
+
+/// Blitz node ids carry a slot version above bit 32 and an index below it.
+/// Script node ids put the document's window slot in the six index bits
+/// below the version, so main-window ids are Blitz's own.
+const SLOT_SHIFT: u32 = 26;
+const SLOT_MASK: u64 = 0x3f << SLOT_SHIFT;
+
+/// Every shell document, keyed by the window slot script node ids carry.
+/// Slot 0 is the main window.
+#[derive(Clone, Default)]
+pub(crate) struct ShellDocuments(Rc<RefCell<std::collections::BTreeMap<u8, SharedShellDocument>>>);
+
+impl ShellDocuments {
+    pub fn insert(&self, document: SharedShellDocument) {
+        self.0.borrow_mut().insert(document.slot(), document);
+    }
+
+    pub fn remove(&self, slot: u8) -> Option<SharedShellDocument> {
+        self.0.borrow_mut().remove(&slot)
+    }
+
+    pub fn get(&self, slot: u8) -> Option<SharedShellDocument> {
+        self.0.borrow().get(&slot).cloned()
+    }
+
+    pub fn primary(&self) -> SharedShellDocument {
+        self.get(0)
+            .expect("the main shell document is registered first")
+    }
+
+    pub fn all(&self) -> Vec<SharedShellDocument> {
+        self.0.borrow().values().cloned().collect()
+    }
+
+    pub fn free_slot(&self) -> Option<u8> {
+        let documents = self.0.borrow();
+        (1..64).find(|slot| !documents.contains_key(slot))
+    }
+
+    /// The document a script node id belongs to and the node within it.
+    pub fn node(&self, id: f64) -> Option<(SharedShellDocument, NodeId)> {
+        let id = id as u64;
+        let document = self.get(ShellDocument::slot_of(id))?;
+        Some((document, ShellDocument::local_node(id)))
     }
 }
 
@@ -207,6 +262,7 @@ impl ShellDocumentFactory {
     pub(in crate::shell) fn create(
         &self,
         source: &crate::shell::ShellSource,
+        slot: u8,
         shell: ShellInbox,
         outbox: crate::shell::protocol::ShellOutbox,
     ) -> ShellDocument {
@@ -265,6 +321,7 @@ impl ShellDocumentFactory {
         initialise_tracked_surfaces(&mut document);
         let mut document = ShellDocument {
             document,
+            slot,
             dom_structure_revision: 1,
             arrivals,
             bands: vec![anyrender::Scene::new()],
@@ -272,6 +329,7 @@ impl ShellDocumentFactory {
             images,
             animated_images,
             next_image_frame: None,
+            model_loader: Arc::new(model_viewer::ModelLoader::new(image_loader.clone())),
             image_loader,
             media,
             shaders,
@@ -308,6 +366,29 @@ impl ShellDocument {
         self.outbox
             .send(crate::shell::protocol::ShellEvent::DialogParent { reply });
         response
+    }
+
+    /// The id script sees for a node of this document.
+    pub(crate) fn script_id(&self, node: NodeId) -> u64 {
+        Self::script_id_in(self.slot, node)
+    }
+
+    pub(crate) fn script_id_in(slot: u8, node: NodeId) -> u64 {
+        u64::from(slot) << SLOT_SHIFT | node.as_u64()
+    }
+
+    /// The node a script id names, when it belongs to this document.
+    pub(crate) fn own_node(&self, script_id: f64) -> Option<NodeId> {
+        let script_id = script_id as u64;
+        (Self::slot_of(script_id) == self.slot).then(|| Self::local_node(script_id))
+    }
+
+    pub(crate) fn local_node(script_id: u64) -> NodeId {
+        NodeId::from_u64(script_id & !SLOT_MASK)
+    }
+
+    pub(crate) fn slot_of(script_id: u64) -> u8 {
+        ((script_id & SLOT_MASK) >> SLOT_SHIFT) as u8
     }
 
     pub(crate) fn urls(&self) -> Arc<ShellUrls> {
@@ -454,7 +535,7 @@ impl ShellDocument {
     /// Verifies that the attachment is the shell tracked-surface element
     /// whose `src` names this tracked render-target index.
     pub fn validates_attachment(&self, attachment: usize, index: u32) -> bool {
-        let dom_node = Some(NodeId::from_u64(attachment as u64));
+        let dom_node = Some(Self::local_node(attachment as u64));
         let element = dom_node
             .and_then(|node| self.document.as_ref().get_node(node))
             .and_then(blitz_dom::Node::element_data);
@@ -480,8 +561,9 @@ impl ShellDocument {
 
     /// The `<tracked-surface-group>` composing an attached tracked surface.
     pub fn attachment_surface_group(&self, attachment: usize) -> Option<u64> {
-        enclosing_surface_group(self.document.as_ref(), NodeId::from_u64(attachment as u64))
-            .map(SurfaceGroupBounds::id_for)
+        enclosing_surface_group(self.document.as_ref(), Self::local_node(attachment as u64)).map(
+            |group| polymer_composition::in_window(SurfaceGroupBounds::id_for(group), self.slot),
+        )
     }
 
     fn resolve_document(&mut self, invalidate_layout: bool) {
@@ -565,6 +647,7 @@ impl ShellDocument {
                 let (logical_width, logical_height) = self.logical_size();
                 runtime.stage_layout(
                     self.document.as_ref(),
+                    self.slot,
                     logical_width,
                     logical_height,
                     self.scale_factor,
@@ -680,7 +763,7 @@ impl ShellDocument {
                 let Some(node_id) = placement.node_id else {
                     continue;
                 };
-                let node_id = node_id.as_u64() as usize;
+                let node_id = self.script_id(node_id) as usize;
                 surface_layout.push(TrackedSurfaceLayout {
                     node_id,
                     source: TrackedSource::from_id(placement.source_id),
@@ -730,7 +813,10 @@ impl ShellDocument {
                 backdrop_blur: group
                     .backdrop_blur
                     .filter(|_| group_first_z.contains_key(&group.id))
-                    .map(|blur| blur * self.scale_factor),
+                    .map(|blur| polymer_composition::BackdropBlur {
+                        deviation: blur.deviation * self.scale_factor,
+                        radius: blur.radius * self.scale_factor,
+                    }),
                 filter: group.filter.map(|mut filter| {
                     for step in &mut filter.steps {
                         if let CompositionFilterStep::Blur(deviation) = step {

@@ -13,9 +13,9 @@ mod resource;
 mod traits;
 
 pub use backends::{
-    AsarVolumeFactory, BatteryStorageFactory, HostDirectoryFactory, HostFileFactory,
+    AsarVolumeFactory, BatteryStorageFactory, ChannelVolume, HostDirectoryFactory, HostFileFactory,
     MemoryCardFileFactory, MemoryCardStorageFactory, MemoryFileFactory, NandVolumeFactory,
-    PackageDirectoryFactory, TempDirectoryFactory, ChannelVolume,
+    PackageDirectoryFactory, TempDirectoryFactory,
 };
 pub use error::{VfsError, VfsResult};
 pub use host::{

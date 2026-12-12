@@ -15,19 +15,16 @@ exe.workspace = true
 ib-hook.workspace = true
 parking_lot.workspace = true
 polymer-hook.workspace = true
-polymer-automation.workspace = true
 polymer-protocol.workspace = true
 serde_json.workspace = true
-xa11y-core.workspace = true
-xa11y-windows.workspace = true
-    "Networking_Connectivity",
 windows = { workspace = true, features = [
+    "Networking_Connectivity",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_JobObjects",
-    "Win32_System_Power",
     "Win32_System_Performance",
+    "Win32_System_Power",
     "Win32_System_StationsAndDesktops",
     "Win32_System_SystemInformation",
     "Win32_System_SystemServices",
@@ -40,9 +37,6 @@ windows = { workspace = true, features = [
 ] }
 windows-core.workspace = true
 windows-sys.workspace = true
-
-[dev-dependencies]
-tokio = { version = "1.53.0", features = ["rt", "time"] }
 
 [lints]
 workspace = true

@@ -7,7 +7,7 @@ import { ScreenLayoutPicker } from "./ScreenLayoutPicker";
 import { ShaderPanel } from "./ShaderPicker";
 import { SuspendPoints } from "./SuspendPoints";
 import { DiscPicker } from "./DiscPicker";
-import { DUAL_SCREEN_PLATFORMS } from "./DualScreenStage";
+import { DUAL_SCREEN_PLATFORMS } from "@polymer-fe/frontend/launch";
 import { POINTER_PLATFORMS } from "./SurfaceStage";
 import { useMatch } from "@solidjs/router";
 import "./PauseOverlay.css";

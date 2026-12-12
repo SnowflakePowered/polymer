@@ -1,6 +1,7 @@
 //! CSS stylesheet discovery, parsing, and CDP style projection.
 
 use super::protocol::DocumentProtocol;
+use crate::shell::document::css::{CssParser, CssRule};
 use blitz_dom::{BaseDocument, CopyStyleGetters, Node, NodeId};
 use serde_json::{Value, json};
 
@@ -11,26 +12,6 @@ pub(super) struct InspectorStylesheet {
     pub(super) title: String,
     pub(super) source_url: String,
     pub(super) text: String,
-}
-
-#[derive(Clone)]
-struct ParsedRule {
-    selector_text: String,
-    selector_start: usize,
-    selector_end: usize,
-    selectors: Vec<(String, usize, usize)>,
-    declarations: Vec<ParsedDeclaration>,
-    body_start: usize,
-    body_end: usize,
-}
-
-#[derive(Clone)]
-struct ParsedDeclaration {
-    name: String,
-    value: String,
-    important: bool,
-    start: usize,
-    end: usize,
 }
 
 pub(super) struct Stylesheets<'a> {
@@ -93,253 +74,6 @@ impl InspectorStylesheet {
     }
 }
 
-struct CssParser;
-
-impl CssParser {
-    fn parse_rules(css: &str) -> Vec<ParsedRule> {
-        let mut rules = Vec::new();
-        Self::parse_rule_range(css, 0, css.len(), &mut rules);
-        rules
-    }
-
-    fn parse_rule_range(css: &str, mut cursor: usize, end: usize, rules: &mut Vec<ParsedRule>) {
-        while cursor < end {
-            cursor = Self::skip_css_trivia(css, cursor, end);
-            if cursor >= end {
-                break;
-            }
-            let Some(open) = Self::find_css_token(css, cursor, end, b'{') else {
-                break;
-            };
-            let Some(close) = Self::matching_brace(css, open, end) else {
-                break;
-            };
-            let header_start = Self::trim_start(css, cursor, open);
-            let header_end = Self::trim_end(css, header_start, open);
-            let header = &css[header_start..header_end];
-            if header.starts_with("@media")
-                || header.starts_with("@supports")
-                || header.starts_with("@layer")
-                || header.starts_with("@container")
-            {
-                Self::parse_rule_range(css, open + 1, close, rules);
-            } else if !header.starts_with('@') && !header.is_empty() {
-                let selectors = Self::split_css_list(css, header_start, header_end);
-                rules.push(ParsedRule {
-                    selector_text: header.to_owned(),
-                    selector_start: header_start,
-                    selector_end: header_end,
-                    selectors,
-                    declarations: Self::parse_declarations(css, open + 1, close),
-                    body_start: open + 1,
-                    body_end: close,
-                });
-            }
-            cursor = close + 1;
-        }
-    }
-
-    fn skip_css_trivia(css: &str, mut cursor: usize, end: usize) -> usize {
-        let bytes = css.as_bytes();
-        loop {
-            while cursor < end && bytes[cursor].is_ascii_whitespace() {
-                cursor += 1;
-            }
-            if cursor + 1 < end && bytes[cursor] == b'/' && bytes[cursor + 1] == b'*' {
-                cursor += 2;
-                while cursor + 1 < end && !(bytes[cursor] == b'*' && bytes[cursor + 1] == b'/') {
-                    cursor += 1;
-                }
-                cursor = (cursor + 2).min(end);
-                continue;
-            }
-            return cursor;
-        }
-    }
-
-    fn find_css_token(css: &str, start: usize, end: usize, token: u8) -> Option<usize> {
-        let bytes = css.as_bytes();
-        let mut quote = None;
-        let mut escaped = false;
-        let mut comment = false;
-        for index in start..end {
-            let byte = bytes[index];
-            if comment {
-                if index > start && bytes[index - 1] == b'*' && byte == b'/' {
-                    comment = false;
-                }
-                continue;
-            }
-            if quote.is_none() && index + 1 < end && byte == b'/' && bytes[index + 1] == b'*' {
-                comment = true;
-                continue;
-            }
-            if let Some(active) = quote {
-                if escaped {
-                    escaped = false;
-                } else if byte == b'\\' {
-                    escaped = true;
-                } else if byte == active {
-                    quote = None;
-                }
-                continue;
-            }
-            if byte == b'\'' || byte == b'"' {
-                quote = Some(byte);
-            } else if byte == token {
-                return Some(index);
-            }
-        }
-        None
-    }
-
-    fn matching_brace(css: &str, open: usize, end: usize) -> Option<usize> {
-        let bytes = css.as_bytes();
-        let mut depth = 0usize;
-        let mut quote = None;
-        let mut escaped = false;
-        let mut comment = false;
-        let mut index = open;
-        while index < end {
-            let byte = bytes[index];
-            if comment {
-                if index > open && bytes[index - 1] == b'*' && byte == b'/' {
-                    comment = false;
-                }
-                index += 1;
-                continue;
-            }
-            if quote.is_none() && index + 1 < end && byte == b'/' && bytes[index + 1] == b'*' {
-                comment = true;
-                index += 2;
-                continue;
-            }
-            if let Some(active) = quote {
-                if escaped {
-                    escaped = false;
-                } else if byte == b'\\' {
-                    escaped = true;
-                } else if byte == active {
-                    quote = None;
-                }
-            } else if byte == b'\'' || byte == b'"' {
-                quote = Some(byte);
-            } else if byte == b'{' {
-                depth += 1;
-            } else if byte == b'}' {
-                depth = depth.checked_sub(1)?;
-                if depth == 0 {
-                    return Some(index);
-                }
-            }
-            index += 1;
-        }
-        None
-    }
-
-    fn split_css_list(css: &str, start: usize, end: usize) -> Vec<(String, usize, usize)> {
-        Self::split_css_segments(css, start, end, b',')
-            .into_iter()
-            .map(|(start, end)| (css[start..end].to_owned(), start, end))
-            .collect()
-    }
-
-    fn split_css_segments(
-        css: &str,
-        start: usize,
-        end: usize,
-        separator: u8,
-    ) -> Vec<(usize, usize)> {
-        let bytes = css.as_bytes();
-        let mut segments = Vec::new();
-        let mut segment = start;
-        let mut parentheses = 0usize;
-        let mut brackets = 0usize;
-        let mut quote = None;
-        let mut escaped = false;
-        for (index, &byte) in bytes.iter().enumerate().take(end).skip(start) {
-            if let Some(active) = quote {
-                if escaped {
-                    escaped = false;
-                } else if byte == b'\\' {
-                    escaped = true;
-                } else if byte == active {
-                    quote = None;
-                }
-                continue;
-            }
-            match byte {
-                b'\'' | b'"' => quote = Some(byte),
-                b'(' => parentheses += 1,
-                b')' => parentheses = parentheses.saturating_sub(1),
-                b'[' => brackets += 1,
-                b']' => brackets = brackets.saturating_sub(1),
-                byte if byte == separator && parentheses == 0 && brackets == 0 => {
-                    let trimmed_start = Self::trim_start(css, segment, index);
-                    let trimmed_end = Self::trim_end(css, trimmed_start, index);
-                    if trimmed_start < trimmed_end {
-                        segments.push((trimmed_start, trimmed_end));
-                    }
-                    segment = index + 1;
-                }
-                _ => {}
-            }
-        }
-        let trimmed_start = Self::trim_start(css, segment, end);
-        let trimmed_end = Self::trim_end(css, trimmed_start, end);
-        if trimmed_start < trimmed_end {
-            segments.push((trimmed_start, trimmed_end));
-        }
-        segments
-    }
-
-    fn parse_declarations(css: &str, start: usize, end: usize) -> Vec<ParsedDeclaration> {
-        Self::split_css_segments(css, start, end, b';')
-            .into_iter()
-            .filter_map(|(start, end)| {
-                let colon = Self::find_css_token(css, start, end, b':')?;
-                let name_start = Self::trim_start(css, start, colon);
-                let name_end = Self::trim_end(css, name_start, colon);
-                let value_start = Self::trim_start(css, colon + 1, end);
-                let value_end = Self::trim_end(css, value_start, end);
-                if name_start == name_end || value_start == value_end {
-                    return None;
-                }
-                let mut value = css[value_start..value_end].to_owned();
-                let important = value
-                    .to_ascii_lowercase()
-                    .strip_suffix("!important")
-                    .is_some();
-                if important {
-                    value.truncate(value.len() - "!important".len());
-                    value = value.trim_end().to_owned();
-                }
-                Some(ParsedDeclaration {
-                    name: css[name_start..name_end].to_owned(),
-                    value,
-                    important,
-                    start,
-                    end,
-                })
-            })
-            .collect()
-    }
-
-    fn trim_start(css: &str, mut start: usize, end: usize) -> usize {
-        while start < end && css.as_bytes()[start].is_ascii_whitespace() {
-            start += 1;
-        }
-        start
-    }
-
-    fn trim_end(css: &str, start: usize, mut end: usize) -> usize {
-        while end > start && css.as_bytes()[end - 1].is_ascii_whitespace() {
-            end -= 1;
-        }
-        end
-    }
-}
-
 impl InspectorStylesheet {
     pub(super) fn position(&self, offset: usize) -> (usize, usize) {
         let prefix = &self.text[..offset.min(self.text.len())];
@@ -369,12 +103,9 @@ impl Stylesheets<'_> {
             .flatten()
             .find(|attribute| &*attribute.name.local == "style")
             .map(|attribute| {
-                attribute
-                    .value
-                    .split(';')
-                    .filter_map(|declaration| declaration.split_once(':'))
-                    .map(|(name, value)| (name.trim().to_owned(), value.trim().to_owned()))
+                CssParser::inline_declarations(&attribute.value)
                     .filter(|(name, _)| !name.is_empty())
+                    .map(|(name, value)| (name.to_owned(), value.to_owned()))
                     .collect()
             })
             .unwrap_or_default()
@@ -397,7 +128,7 @@ impl Stylesheets<'_> {
     pub(super) fn matched_styles(&self, node: &Node) -> Vec<Value> {
         let mut matched = Vec::new();
         for sheet in self.all() {
-            for rule in CssParser::parse_rules(&sheet.text) {
+            for rule in CssParser::rules(&sheet.text) {
                 let matching_selectors = self.matching_selector_indexes(node, &rule);
                 if matching_selectors.is_empty() {
                     continue;
@@ -411,15 +142,14 @@ impl Stylesheets<'_> {
         matched
     }
 
-    fn matching_selector_indexes(&self, node: &Node, rule: &ParsedRule) -> Vec<usize> {
+    fn matching_selector_indexes(&self, node: &Node, rule: &CssRule) -> Vec<usize> {
         rule.selectors
             .iter()
             .enumerate()
             .filter_map(|(index, (selector, _, _))| {
                 self.document
-                    .query_selector_all(selector)
-                    .ok()
-                    .is_some_and(|nodes| nodes.contains(&node.id))
+                    .matches_selector(node.id, selector)
+                    .unwrap_or(false)
                     .then_some(index)
             })
             .collect()
@@ -427,7 +157,7 @@ impl Stylesheets<'_> {
 }
 
 impl InspectorStylesheet {
-    fn protocol_rule(&self, rule: &ParsedRule) -> Value {
+    fn protocol_rule(&self, rule: &CssRule) -> Value {
         let selectors = rule
             .selectors
             .iter()
@@ -455,7 +185,7 @@ impl InspectorStylesheet {
         })
     }
 
-    fn protocol_style(&self, rule: &ParsedRule) -> Value {
+    fn protocol_style(&self, rule: &CssRule) -> Value {
         let properties = rule
             .declarations
             .iter()
@@ -485,7 +215,7 @@ impl Stylesheets<'_> {
     pub(super) fn computed_style(&self, node: &Node) -> Vec<Value> {
         let mut properties = Vec::<(String, String)>::new();
         for sheet in self.all() {
-            for rule in CssParser::parse_rules(&sheet.text) {
+            for rule in CssParser::rules(&sheet.text) {
                 if self.matching_selector_indexes(node, &rule).is_empty() {
                     continue;
                 }

@@ -17,7 +17,7 @@ import { SaveStatesModal } from "../pages/game/SaveStatesModal";
 import { TextInputModal } from "../pages/game/TextInputModal";
 import { JobsPage } from "../pages/jobs/JobsPage";
 import { AccountsPage } from "../pages/accounts/AccountsPage";
-import { active, useJobs } from "../pages/jobs/jobs";
+import { active, useJobs } from "@polymer-fe/solid/jobs";
 import { ShellProvider, useShell } from "./shell";
 
 const history = createMemoryHistory();
@@ -55,6 +55,7 @@ function Frame(props: ParentProps) {
     <ShaderModal />
     <SaveStatesModal />
     <TextInputModal />
+    <TextInputModal source={navigation.fields} />
     <Toasts />
   </div>;
 }
@@ -63,7 +64,7 @@ function Root(props: ParentProps) {
   const navigation = new NavigationController();
   const source = new InputActionSource(window.Polymer, navigation);
   onMount(() => { source.start(); onCleanup(() => source.dispose()); });
-  return <NavigationProvider controller={navigation}><ShellProvider><Frame>{props.children}</Frame></ShellProvider></NavigationProvider>;
+  return <NavigationProvider controller={navigation}><navigation.sounds.Players /><ShellProvider><Frame>{props.children}</Frame></ShellProvider></NavigationProvider>;
 }
 
 export function VaporApp() {

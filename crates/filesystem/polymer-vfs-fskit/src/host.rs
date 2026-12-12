@@ -6,8 +6,8 @@ use objc2_foundation::{
 };
 use objc2_fs_kit::{FSClient, FSGenericURLResource, FSModuleIdentity};
 use polymer_vfs::{
-    BindingKind, FilesystemEndpoint, FilesystemHost, FinalizationReason, MountedFilesystem,
-    PreparedFilesystem, ResourceOrigin, VfsError, VfsPathBuf, VfsResult,
+    BindingKind, FilesystemEndpoint, FilesystemHost, MountedFilesystem, PreparedFilesystem,
+    ResourceOrigin, VfsPathBuf, VfsResult,
 };
 use std::{
     io,
@@ -161,23 +161,14 @@ impl FilesystemHost for FsKitFilesystemHost {
         endpoint: FilesystemEndpoint,
         filesystem: Arc<PreparedFilesystem>,
     ) -> VfsResult<MountedFilesystem> {
-        filesystem.materialize()?;
-        let result = (|| {
+        filesystem.mount_with(endpoint, |endpoint| {
             let server = Server::start(filesystem.clone())?;
-            let mount = self.mount_volume(&endpoint, &filesystem, &server)?;
-            Ok::<_, io::Error>(MountedFilesystem::new(
-                endpoint,
-                filesystem.clone(),
-                MountSession {
-                    _mount: mount,
-                    _server: server,
-                },
-            ))
-        })();
-        if result.is_err() {
-            let _ = filesystem.finalize(FinalizationReason::LaunchFailed);
-        }
-        result.map_err(VfsError::from)
+            let mount = self.mount_volume(endpoint, &filesystem, &server)?;
+            Ok::<_, io::Error>(MountSession {
+                _mount: mount,
+                _server: server,
+            })
+        })
     }
 }
 struct MountReply;

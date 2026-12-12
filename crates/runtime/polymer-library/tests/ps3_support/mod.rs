@@ -83,7 +83,7 @@ impl Ps3Fixture {
                 &component,
                 &serde_json::Value::Null,
                 &artifact,
-                Arc::new(DirectoryStorage::new_unmanaged(stage.path()).await.unwrap()),
+                Arc::new(DirectoryStorage::new(stage.path()).await.unwrap()),
                 &InstallContext::default(),
             )
             .await

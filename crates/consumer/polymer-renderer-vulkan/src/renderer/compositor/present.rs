@@ -294,10 +294,6 @@ impl VulkanCompositor {
             Ok(!(acquire_suboptimal || present_suboptimal))
         }
     }
-
-    pub fn present(&mut self, plan: &CompositingPlan) -> Result<bool, Box<dyn Error>> {
-        self.present_with(plan, |_| Ok(()))
-    }
 }
 
 pub(super) unsafe fn draw_surface_content(

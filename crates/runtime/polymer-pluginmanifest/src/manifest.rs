@@ -3,8 +3,8 @@ use std::{collections::BTreeSet, path::PathBuf};
 use thiserror::Error;
 
 use crate::{
-    CredentialDeclaration, CredentialUses, EmulatorBlock, PackageSource, PlatformBlock,
-    PluginConfig, ScraperBlock, ServiceBlock, ThemeBlock,
+    CredentialDeclaration, CredentialUses, EmulatorBlock, MigrationBlock, PackageSource,
+    PlatformBlock, PluginConfig, ScraperBlock, ServiceBlock, ThemeBlock,
 };
 
 /// Keys owned by the generic `[plugin]` block.
@@ -151,9 +151,13 @@ pub trait PluginClass: DeserializeOwned + Send + Sync + Sized + 'static {
 impl<B: PluginClass> PluginManifest<B> {
     /// Reads and validates the package's `plugin.toml`.
     pub fn load(source: PackageSource) -> Result<Self, PackageError> {
-        let mut table = source
+        let table = source
             .read_to_string("plugin.toml")?
             .parse::<toml::Table>()?;
+        Self::from_table(source, table)
+    }
+
+    fn from_table(source: PackageSource, mut table: toml::Table) -> Result<Self, PackageError> {
         let document = serde_json::to_value(&table).expect("TOML tables are JSON-compatible");
         let plugin: PluginBlock = table
             .remove("plugin")
@@ -275,6 +279,7 @@ impl<B> PluginManifest<B> {
 /// A manifest of whichever class its `plugin.toml` declares.
 pub enum AnyPluginManifest {
     Emulator(PluginManifest<EmulatorBlock>),
+    Migration(PluginManifest<MigrationBlock>),
     Platform(PluginManifest<PlatformBlock>),
     Scraper(PluginManifest<ScraperBlock>),
     Service(PluginManifest<ServiceBlock>),
@@ -292,55 +297,53 @@ impl AnyPluginManifest {
         struct HeaderPlugin {
             class: String,
         }
-        let header: Header = toml::from_str(&source.read_to_string("plugin.toml")?)?;
+        let text = source.read_to_string("plugin.toml")?;
+        let table = text.parse::<toml::Table>()?;
+        let header: Header = match table.clone().try_into() {
+            Ok(header) => header,
+            Err(error) => {
+                return Err(toml::from_str::<Header>(&text)
+                    .err()
+                    .unwrap_or(error)
+                    .into());
+            }
+        };
         Ok(match header.plugin.class.as_str() {
-            EmulatorBlock::CLASS => Self::Emulator(PluginManifest::load(source)?),
-            PlatformBlock::CLASS => Self::Platform(PluginManifest::load(source)?),
-            ScraperBlock::CLASS => Self::Scraper(PluginManifest::load(source)?),
-            ServiceBlock::CLASS => Self::Service(PluginManifest::load(source)?),
-            ThemeBlock::CLASS => Self::Theme(PluginManifest::load(source)?),
+            EmulatorBlock::CLASS => Self::Emulator(PluginManifest::from_table(source, table)?),
+            MigrationBlock::CLASS => Self::Migration(PluginManifest::from_table(source, table)?),
+            PlatformBlock::CLASS => Self::Platform(PluginManifest::from_table(source, table)?),
+            ScraperBlock::CLASS => Self::Scraper(PluginManifest::from_table(source, table)?),
+            ServiceBlock::CLASS => Self::Service(PluginManifest::from_table(source, table)?),
+            ThemeBlock::CLASS => Self::Theme(PluginManifest::from_table(source, table)?),
             class => return Err(PackageError::UnknownClass(class.to_owned())),
         })
     }
 
-    pub fn id(&self) -> &str {
+    fn common(&self) -> &PluginBlock {
         match self {
-            Self::Emulator(manifest) => manifest.id(),
-            Self::Platform(manifest) => manifest.id(),
-            Self::Scraper(manifest) => manifest.id(),
-            Self::Service(manifest) => manifest.id(),
-            Self::Theme(manifest) => manifest.id(),
+            Self::Emulator(manifest) => &manifest.plugin,
+            Self::Migration(manifest) => &manifest.plugin,
+            Self::Platform(manifest) => &manifest.plugin,
+            Self::Scraper(manifest) => &manifest.plugin,
+            Self::Service(manifest) => &manifest.plugin,
+            Self::Theme(manifest) => &manifest.plugin,
         }
+    }
+
+    pub fn id(&self) -> &str {
+        &self.common().id
     }
 
     pub fn class(&self) -> &str {
-        match self {
-            Self::Emulator(manifest) => manifest.class(),
-            Self::Platform(manifest) => manifest.class(),
-            Self::Scraper(manifest) => manifest.class(),
-            Self::Service(manifest) => manifest.class(),
-            Self::Theme(manifest) => manifest.class(),
-        }
+        &self.common().class
     }
 
     pub fn version(&self) -> &str {
-        match self {
-            Self::Emulator(manifest) => manifest.version(),
-            Self::Platform(manifest) => manifest.version(),
-            Self::Scraper(manifest) => manifest.version(),
-            Self::Service(manifest) => manifest.version(),
-            Self::Theme(manifest) => manifest.version(),
-        }
+        &self.common().version
     }
 
     pub fn api(&self) -> &semver::VersionReq {
-        match self {
-            Self::Emulator(manifest) => manifest.api(),
-            Self::Platform(manifest) => manifest.api(),
-            Self::Scraper(manifest) => manifest.api(),
-            Self::Service(manifest) => manifest.api(),
-            Self::Theme(manifest) => manifest.api(),
-        }
+        &self.common().api
     }
 }
 

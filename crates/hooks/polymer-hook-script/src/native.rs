@@ -20,7 +20,10 @@ impl Kind {
             "i32" => Ok(Self::I32),
             "u32" => Ok(Self::U32),
             "pointer" => Ok(Self::Pointer),
-            _ => Err(Exception::throw_type(ctx, &format!("unknown native type {name}"))),
+            _ => Err(Exception::throw_type(
+                ctx,
+                &format!("unknown native type {name}"),
+            )),
         }
     }
 

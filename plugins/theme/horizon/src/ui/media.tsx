@@ -23,12 +23,12 @@ import button_plus from "../assets/prompts/switch/plus.svg";
 import button_minus from "../assets/prompts/switch/minus.svg";
 import button_home from "../assets/prompts/switch/home.svg";
 import button_dpad from "../assets/prompts/switch/dpad.svg";
-import key_arrows from "../assets/prompts/keyboard/arrows.svg";
-import key_enter from "../assets/prompts/keyboard/enter.svg";
-import key_escape from "../assets/prompts/keyboard/escape.svg";
-import key_shift from "../assets/prompts/keyboard/shift.svg";
-import key_page_up from "../assets/prompts/keyboard/page-up.svg";
-import key_page_down from "../assets/prompts/keyboard/page-down.svg";
+import key_arrows from "@polymer-fe/controller-assets/prompts/keyboard/arrows.svg";
+import key_enter from "@polymer-fe/controller-assets/prompts/keyboard/enter.svg";
+import key_escape from "@polymer-fe/controller-assets/prompts/keyboard/escape.svg";
+import key_shift from "@polymer-fe/controller-assets/prompts/keyboard/shift.svg";
+import key_page_up from "@polymer-fe/controller-assets/prompts/keyboard/page-up.svg";
+import key_page_down from "@polymer-fe/controller-assets/prompts/keyboard/page-down.svg";
 import key_tab from "../assets/prompts/keyboard/tab.svg";
 import key_space from "../assets/prompts/keyboard/space.svg";
 

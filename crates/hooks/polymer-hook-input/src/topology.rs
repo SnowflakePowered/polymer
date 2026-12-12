@@ -6,7 +6,9 @@ use polymer_controllers::{
     mapping::{HostSample, Mapping},
     topology::{InputTopology, PointerBinding, PointerMode, PointerSource, RemapMode},
 };
-use polymer_protocol::input::{GamepadReport, PointerFlags, PointerKind, PointerReport, SensorReport};
+use polymer_protocol::input::{
+    GamepadReport, PointerFlags, PointerKind, PointerReport, SensorReport,
+};
 use std::{collections::BTreeMap, str::FromStr};
 
 struct CompiledPort {

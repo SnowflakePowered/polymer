@@ -1,44 +1,32 @@
 import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup } from "solid-js";
-import { unwrap } from "solid-js/store";
-import type { LaunchInstance } from "@polymer-fe/frontend";
 import type { LibraryShowcase } from "@polymer-fe/frontend/library-state";
 import type { ShaderTarget } from "@polymer-fe/frontend/shaders";
-import { DUAL_SCREEN_PLATFORMS, useShell } from "../../app/shell";
+import { DUAL_SCREEN_PLATFORMS } from "@polymer-fe/frontend/launch";
+import { useGameSession } from "@polymer-fe/solid/game";
+import { useShell } from "../../app/shell";
 import { Icon, Throbber, useInputScope } from "../../ui";
 import { QuickAccess } from "./QuickAccess";
 import "./game.css";
 
 export function GamePage() {
   const shell = useShell();
-  const elements = new Map<number, HTMLElement>();
   const surfaces = createMemo(() => shell.state.request?.surfaces ?? shell.state.launch?.request.surfaces ?? []);
   const dualScreen = () => DUAL_SCREEN_PLATFORMS.includes(shell.state.draft?.platform ?? "");
   let group: HTMLElement | undefined;
   const shaderTarget = () => (dualScreen() ? group : elements.get(surfaces()[0]?.index ?? 0)) as unknown as ShaderTarget | undefined;
-  let sequence = 0, bound = -1, unbind = () => {};
-  onCleanup(() => { sequence++; unbind(); });
-
-  const bind = (instance: LaunchInstance) => {
-    if (bound === instance.id) return;
-    unbind();
-    bound = instance.id;
-    unbind = shell.games.watch(instance, {
-      ready: () => {
-        shell.started(instance);
-        const platform = instance.request.machine ?? shell.state.draft?.platform;
-        if (platform) shell.shaders.start(platform, shaderTarget).then(setting => shell.update("shader", setting), shell.fail);
-      },
-      audio: state => shell.update("audio", state),
-      surfaces: () => {},
-      finished: error => { shell.shaders.stop(); shell.finished(error); },
-    });
-  };
-  createEffect(() => { if (shell.state.launch) bind(shell.state.launch); });
-  createEffect(() => {
-    const request = shell.state.request, current = ++sequence;
-    if (!request || shell.state.launch) return;
-    shell.games.start(unwrap(request), index => elements.get(index), () => current !== sequence || shell.state.request !== request)
-      .then(instance => { if (instance) { shell.update("launch", instance); bind(instance); } }, error => shell.finished(error instanceof Error ? error.message : String(error)));
+  const elements = useGameSession({
+    games: shell.games,
+    request: () => shell.state.request,
+    launch: () => shell.state.launch,
+    launched: instance => shell.update("launch", instance),
+    audio: state => shell.update("audio", state),
+    failed: error => shell.finished(error instanceof Error ? error.message : String(error)),
+    ready: instance => {
+      shell.started(instance);
+      const platform = instance.request.machine ?? shell.state.draft?.platform;
+      if (platform) shell.shaders.start(platform, shaderTarget).then(setting => shell.update("shader", setting), shell.fail);
+    },
+    finished: error => { shell.shaders.stop(); shell.finished(error); },
   });
 
   useInputScope(() => ({ root: document.body, handle: action => {

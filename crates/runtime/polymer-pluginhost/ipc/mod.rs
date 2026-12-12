@@ -37,7 +37,12 @@ impl IpcPermissions {
             require_literal_separator: true,
             ..Default::default()
         };
-        if !plain || !self.0.iter().any(|pattern| pattern.matches_with(name, options)) {
+        if !plain
+            || !self
+                .0
+                .iter()
+                .any(|pattern| pattern.matches_with(name, options))
+        {
             return Err(JsErrorBox::new(
                 "NotCapable",
                 format!("pipe '{name}' is not allowed by [plugin.permissions.ipc]"),

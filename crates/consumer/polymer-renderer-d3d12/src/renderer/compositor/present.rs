@@ -71,7 +71,7 @@ impl D3d12Compositor {
                 D3D12_RESOURCE_STATE_PRESENT,
                 D3D12_RESOURCE_STATE_RENDER_TARGET,
             );
-            let rtv = rtv_handle(&self.rtv_heap, self.rtv_stride, frame_index as u32);
+            let rtv = cpu_handle(&self.rtv_heap, self.rtv_stride, frame_index as u32);
             self.command_list
                 .OMSetRenderTargets(1, Some(&rtv), false, None);
             self.command_list
@@ -87,8 +87,11 @@ impl D3d12Compositor {
         if plan.placements().next().is_some() {
             self.draw_shaded(frame_index, plan, carried)?;
         }
+        if plan.lenses().next().is_some() {
+            self.draw_lenses(frame_index, plan)?;
+        }
         record(&mut D3d12RenderPass {
-            device: self.receiver.device(),
+            device: self.consumer.device(),
             command_list: &self.command_list,
             frame_index,
             extent: self.extent,
@@ -115,7 +118,7 @@ impl D3d12Compositor {
             );
             self.command_list.Close()?;
             let list: ID3D12CommandList = self.command_list.cast()?;
-            self.receiver.queue().ExecuteCommandLists(&[Some(list)]);
+            self.consumer.queue().ExecuteCommandLists(&[Some(list)]);
             // The oldest frame this present carries. A pass composing several
             // streams is only as fresh as the stalest one on it, so display
             // latency is measured against that rather than the most recent.
@@ -139,11 +142,11 @@ impl D3d12Compositor {
                 {
                     surface
                         .imported
-                        .signal_release(self.receiver.queue(), value)?;
+                        .signal_release(self.consumer.queue(), value)?;
                 }
             }
             self.fence_value += 1;
-            self.receiver
+            self.consumer
                 .queue()
                 .Signal(&self.fence, self.fence_value)?;
             self.frame_values[frame_index] = self.fence_value;
@@ -165,10 +168,6 @@ impl D3d12Compositor {
             }
         }
         Ok(true)
-    }
-
-    pub fn present(&mut self, plan: &CompositingPlan) -> Result<bool, Box<dyn Error>> {
-        self.present_with(plan, |_| Ok(()))
     }
 
     pub(super) fn draw_content(
@@ -272,7 +271,7 @@ impl D3d12Compositor {
     ) -> Result<(), Box<dyn Error>> {
         let arena = &mut self.frame_uploads[frame_index];
         let garbage = &mut self.frame_garbage[frame_index];
-        let device = self.receiver.device();
+        let device = self.consumer.device();
         let vbv = D3D12_VERTEX_BUFFER_VIEW {
             BufferLocation: arena.write(device, as_bytes(vertices), garbage)?,
             SizeInBytes: size_of_val(vertices) as u32,

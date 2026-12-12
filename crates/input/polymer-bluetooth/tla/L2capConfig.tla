@@ -2,7 +2,7 @@
 (***************************************************************************)
 (* T9: L2CAP configuration negotiation for one channel.                   *)
 (*                                                                         *)
-(* Host side = link_actor in src/transport/bredr/l2cap/link.rs, with       *)
+(* Host side = LinkActor in src/transport/bredr/l2cap/link.rs, with        *)
 (* ConfigurationOption::negotiate from l2cap/signaling.rs.  Peer side is   *)
 (* an abstract Core-spec L2CAP endpoint (Vol 3 Part A 4.4-4.5, 7.1) whose  *)
 (* optional behaviours are chosen nondeterministically in Init.           *)
@@ -27,7 +27,7 @@
 (* ConfigurationRequest.                                                   *)
 (*                                                                         *)
 (* Host actions: HostReceiveConfigurationResponse / ...Request /           *)
-(* ...DisconnectionRequest are the matching arms of link_actor's frame     *)
+(* ...DisconnectionRequest are the matching arms of LinkActor's frame      *)
 (* branch; FinishIfReady is finish_if_ready (a Channel produced for a      *)
 (* timed-out caller is dropped, whose Drop sends LinkCommand::Close ->     *)
 (* DisconnectionRequest); RequestChannelTimeout is request_channel's       *)
@@ -79,7 +79,7 @@ Init ==
   /\ toHost = <<>>
 
 ----------------------------------------------------------------------------
-\* Host (link_actor)
+\* Host (LinkActor)
 
 FinishIfReady(lc, rc) ==
   IF hState = "pending" /\ lc /\ rc

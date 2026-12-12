@@ -5,6 +5,7 @@ pub mod composition;
 use async_trait::async_trait;
 use uuid::Uuid;
 
+use crate::ScratchStorage;
 use crate::installable::artifacts::Artifact;
 use crate::installable::{DepotType, InPlaceTitle};
 use crate::keys::KeyReader;
@@ -12,7 +13,7 @@ use crate::savegame::Package;
 use crate::storage::manifest::{ArtifactComponent, ArtifactSummary, VolumeInfo};
 use crate::storage::{ComposedLayer, VolumeStorage};
 use crate::{ComposedStorage, ExternalTitleStorage, TitleMount};
-use crate::{Error, MountableStorage, Permissions, SaveRepo};
+use crate::{Error, MountableStorage, Permissions, SaveRepo, Storage};
 
 /// An update or DLC for a game, and where it lives in the NAND.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -79,6 +80,29 @@ pub trait VirtualNand: Send + Sync {
         keys: Arc<dyn KeyReader>,
     ) -> Result<Arc<dyn MountableStorage>, Error>;
 
+    /// Layer optional `keys`, the save repository and a scratch overlay of this
+    /// NAND, with `scratch_directories` created in the scratch layer.
+    fn compose_standard(
+        &self,
+        keys: Option<Arc<dyn MountableStorage>>,
+        saves: Option<Arc<dyn SaveRepo>>,
+        scratch_directories: &[&str],
+    ) -> Result<Arc<dyn MountableStorage>, Error> {
+        let mut layers = Vec::new();
+        if let Some(keys) = keys {
+            layers.push(ComposedLayer::volatile("keys", keys));
+        }
+        if let Some(saves) = saves {
+            layers.push(ComposedLayer::saves("saves", saves));
+        }
+        let scratch = ScratchStorage::new(self.root());
+        for path in scratch_directories {
+            scratch.create_dir_all(path)?;
+        }
+        layers.push(ComposedLayer::volatile("scratch", Arc::new(scratch)));
+        Ok(Arc::new(ComposedStorage::with_layers(layers)?))
+    }
+
     /// [`Self::compose`] with host title directories mounted read-only at their
     /// install paths. Mounts whose install path is already in this NAND are
     /// skipped, so a managed installation always wins.
@@ -119,7 +143,7 @@ pub trait VirtualNand: Send + Sync {
     fn permissions(&self, path: &str) -> Permissions;
 
     async fn metadata(&self) -> Result<VolumeInfo, Error> {
-        self.root().volumeinfo().await?.ok_or(Error::UnclaimedNand)
+        self.root().require_volumeinfo().await
     }
 
     /// Distinguishes this NAND from the user's others, e.g. for scoping saves.

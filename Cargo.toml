@@ -4,6 +4,7 @@ members = [
     "tests",
     "crates/polymer-config",
     "crates/polymer-banner",
+    "crates/polymer-glass",
     "crates/polymer-mipmap",
     "crates/producers/*",
     "crates/hooks/*",
@@ -24,6 +25,7 @@ rust-version = "1.94"
 
 [workspace.dependencies]
 polymer-banner = { path = "crates/polymer-banner" }
+polymer-glass = { path = "crates/polymer-glass" }
 polymer-mipmap = { path = "crates/polymer-mipmap" }
 bannerbobomb-parser = "0.1.1"
 cgfx-parser = "0.2.0"
@@ -132,7 +134,6 @@ objc2-app-kit = "0.3.2"
 objc2-core-audio = "0.3.2"
 objc2-fs-kit = "0.3.2"
 block2 = "0.6.2"
-polymer-automation = { path = "crates/runtime/polymer-automation" }
 polymer-input = { path = "crates/input/polymer-input" }
 polymer-config = { version = "0.1.0", path = "crates/polymer-config" }
 polymer-hook-input-dinput = { path = "crates/hooks/polymer-hook-input-dinput" }
@@ -142,6 +143,7 @@ polymer-hook-input = { path = "crates/hooks/polymer-hook-input" }
 consolespec = { version = "0.0.3" }
 gumshoe = { version = "0.0.5" }
 gix = { version = "0.86", features = ["tree-editor"] }
+glam = "0.33"
 phf = "0.14"
 phf_codegen = "0.14"
 polymer-runtime = { path = "crates/runtime/polymer-runtime" }
@@ -154,13 +156,9 @@ polymer-vfs-winfsp = { path = "crates/filesystem/polymer-vfs-winfsp" }
 polymer-vfs-fskit = { path = "crates/filesystem/polymer-vfs-fskit" }
 
 polymer-hook = { path = "crates/hooks/polymer-hook" }
-polymer-hook-prompt = { path = "crates/hooks/polymer-hook-prompt" }
 
 thiserror = "2"
 arrayref = "=0.3.4"
-xa11y-core = "0.16"
-xa11y-macos = "0.16"
-xa11y-windows = "0.16"
 
 [patch.crates-io]
 stylo = { git = "https://github.com/chyyran/stylo", rev = "48771085232da319bb4897dd85e152a417f8a737" }

@@ -23,7 +23,13 @@ impl PrivateSpace {
         // SAFETY: the loaded functions use the validated SkyLight ABI. The sentinel
         // is an opaque flag, not a dereferenceable pointer; NULL silently fails.
         let connection = unsafe { (api.main_connection)() };
-        let id = unsafe { (api.create)(connection, 1usize as *mut c_void, std::ptr::null()) };
+        let id = unsafe {
+            (api.create)(
+                connection,
+                std::ptr::dangling_mut::<c_void>(),
+                std::ptr::null(),
+            )
+        };
         if id == 0 {
             return Err(io::Error::other("CGSSpaceCreate returned no Space"));
         }

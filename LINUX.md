@@ -8,6 +8,95 @@ A feasibility investigation, companion to [ARCHITECTURE.md](ARCHITECTURE.md).
 > **[verified]** means checked against the tree or upstream sources; **[reasoned]** remains a
 > hypothesis. Hardware rendering, dma-buf sharing and gamescope capture remain unvalidated.
 
+## Direction (2026-12-09): hook WSI, isolate with a stock private X server
+
+**Polymer does not need to become a display server on Linux.** Frame capture stays on the
+same WSI hooking used on Windows and macOS, as `ARCHITECTURE.md` already plans (Vulkan
+timeline semaphores). Desktop isolation comes from a private X server launched per guest,
+an existing program rather than one Polymer writes. The compositor research further down is
+kept as a rejected alternative. **[reasoned]**
+
+### Why not a compositor
+
+A compositor only replaces graphics capture, the private desktop and keyboard/mouse
+routing. The SDL virtual gamepad and `polymer-hook-script` (Qt dialogs, RPCS3's on-screen
+keyboard, Dolphin's channel) still have to run inside the guest. So loading Polymer
+libraries into AppImage and Flatpak guests is required either way, and once that exists the
+compositor's main advantage is gone. **[verified tree; reasoned conclusion]**
+
+### Frame capture
+
+* **Vulkan:** `polymer-hook-vulkan-layer` already supplies Polymer's own swapchain. The Linux
+  work is mainly swapping handle types: exported images become `OPAQUE_FD` or dma-bufs,
+  timeline semaphores become `OPAQUE_FD`, and both travel over the unix socket with
+  `SCM_RIGHTS`. Linux loads layers through environment variables, and Flatpak keeps
+  explicitly set variables (see below). **[verified tree; reasoned port]**
+* **OpenGL:** hook `glXSwapBuffers`/`eglSwapBuffers` and the `GetProcAddress` lookups through
+  `LD_PRELOAD` symbol interposition, which may not need inline detours. Share frames with
+  `GL_EXT_memory_object_fd`/`GL_EXT_semaphore_fd`. Timeline semaphores on GL may be
+  NVIDIA-only (`GL_NV_timeline_semaphore`); on Mesa, use binary semaphores or the extra copy
+  the Windows GL path already makes. **[reasoned; unverified on Mesa]**
+* **Multiple screens:** one swapchain per screen is kept, which a compositor would have
+  had to rebuild.
+* **Hybrid GPUs:** opaque fds only work on the same device. Match devices by UUID, as
+  adapter LUIDs are matched on Windows; dma-bufs are the route for cross-GPU sharing.
+
+Costs that remain on either route:
+
+* Hook libraries load alongside bundled SDL and Vulkan loader copies in AppImage and Flatpak
+  guests, so they must be built against an old glibc baseline.
+* `polymer-hook-script` has no x86_64 inline-detour backend off Windows: `ib-hook` depends on
+  `slim-detours-sys` (Windows-only), and the macOS relocator handles AArch64 only. ELF
+  image, symbol and vtable lookup also need a `platform/linux`. **[verified]**
+
+### Isolation
+
+X11 and Wayland have no per-process desktop object like Windows' `PrivateDesktop` or a macOS
+Space. Real isolation therefore needs a separate display, but a stock one is enough.
+
+**Rejected: hiding the window on the user's display with hooks.** Intercepting
+`XMapWindow`/`xcb_map_window`, or mapping off-screen with skip-taskbar, is fragile:
+
+* Toolkits often wait for the window to be shown before rendering (Qt waits for exposure;
+  SDL's behavior is unverified).
+* Every popup and helper process needs the same treatment.
+* Off-screen positioning is unreliable on Wayland desktops, now the default on most distros.
+* It only hides the window. The guest can still see other windows, grab the keyboard and
+  receive the user's focus, which is weaker than Windows isolation.
+
+**Chosen: a private X server per guest.**
+
+* **Vulkan guests on Xvfb.** The layer already replaces the surface queries
+  (`swapchain/surface/mod.rs`) and supplies its own swapchain, so the guest's X window only
+  has to exist; the X server never displays anything and rendering stays on the real GPU.
+  The layer change is porting surface creation from Win32 (`hooks.rs`) to Xlib/XCB.
+  **[verified tree; reasoned on Xvfb]**
+* **OpenGL guests.** Accelerated GLX, and EGL on X11, need DRI3 from the X server. Xvfb is
+  believed not to provide it, which would leave OpenGL on software rendering.
+  **[unverified]** Two ways around it:
+  * Weston headless with its GL renderer, plus XWayland, should provide DRI3. It is still a
+    stock program. The container experiment above ran Dolphin on this setup with the Pixman
+    renderer, so acceleration remains unverified.
+  * Hook OpenGL context creation so the guest renders into a windowless GPU context (EGL on
+    the render node). Xvfb then works for OpenGL too, at the cost of more hook work.
+* **Input isolation.** The private server has its own keyboard focus, so XTest can drive
+  automation and hotkeys without touching the user's desktop. Gamepads already go through
+  the SDL hook.
+* **Flatpak.** Flatpak mounts the X socket named by the launcher's `DISPLAY` (see
+  [Flatpak X11 guests](#flatpak-x11-guests-a-concrete-route)), so pointing that at the
+  private server is enough.
+* **Guests use X11.** Force it with `SDL_VIDEODRIVER=x11` and `QT_QPA_PLATFORM=xcb`.
+
+Costs: Xvfb or Weston becomes a runtime dependency, which matters for an AppImage build of
+Polymer; each launch starts and tears down its own server; and, as on Windows, this isolates
+display and input only, not the whole system.
+
+### Next experiments
+
+1. Vulkan guest through the layer, on a private Xvfb, into `polymer-debug-viewer`.
+2. OpenGL guest on Weston headless (GL renderer) + XWayland: confirm DRI3 acceleration, or
+   fall back to hooking OpenGL context creation.
+
 ## Container experiment (2026-09-19)
 
 **Dolphin's Flatpak runs against a private XWayland display. Stock gamescope cannot initialize
@@ -162,6 +251,9 @@ Sources for these corrections and the remaining experiments are detailed below. 
 links track moving branches; pin versions/commits before conducting the experiments.
 
 ## The central idea: don't hook, become the display server
+
+> **Superseded** by [Direction (2026-12-09)](#direction-2026-12-09-hook-wsi-isolate-with-a-stock-private-x-server).
+> Kept as the rejected alternative.
 
 On Windows Polymer hands the guest a synthetic `IDXGISwapChain3`; on macOS, a synthetic
 `CAMetalDrawable`. Both are elaborate ways to get at buffers the guest would otherwise hand to the

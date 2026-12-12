@@ -1,7 +1,6 @@
 use crate::Error;
-use crate::impls::es::{RightsHeader, TicketBody, TitleKey};
+use crate::impls::es::{RightsHeader, SignedTicket, TicketBody, TitleKey};
 use crate::keys::KeyRecord;
-use zerocopy::{FromBytes, IntoBytes};
 
 const COMMON_KEY: [u8; 16] = [
     0xd7, 0xb0, 0x04, 0x02, 0x65, 0x9b, 0xa2, 0xab, 0xd2, 0xcb, 0x0d, 0xb2, 0x7f, 0xa2, 0xb6, 0x56,
@@ -13,15 +12,23 @@ const DEV_COMMON_KEY: [u8; 16] = [
 pub struct WiiUTicket;
 
 impl WiiUTicket {
+    pub(crate) const fn synthesized_len(title_id: u64) -> u64 {
+        TicketBody::SIGNED_LEN
+            + if (title_id >> 32) as u32 == 0x0005_000c {
+                RightsHeader::synthesized_len(1) as u64
+            } else {
+                size_of::<RightsHeader>() as u64
+            }
+    }
+
     pub fn decode(bytes: &[u8]) -> Result<KeyRecord, Error> {
-        let (body, rights) = bytes
-            .get(0x140..)
-            .and_then(|bytes| TicketBody::ref_from_prefix(bytes).ok())
-            .ok_or_else(|| Error::malformed("Wii U ticket", "truncated ticket"))?;
-        if !matches!(
-            u32::from_be_bytes(bytes[..4].try_into().unwrap()),
-            0x0001_0001 | 0x0001_0004
-        ) {
+        let SignedTicket {
+            signature_type,
+            body,
+            rest: rights,
+            ..
+        } = TicketBody::parse_signed(bytes, "Wii U ticket")?;
+        if !matches!(signature_type, 0x0001_0001 | 0x0001_0004) {
             return Err(Error::malformed(
                 "Wii U ticket",
                 "unsupported signature type",
@@ -79,10 +86,7 @@ impl WiiUTicket {
         body.version = u8::from(dlc);
         body.title_version.set(title_version);
         body.content_access.fill(0xff);
-        let signature: u32 = if dlc { 0x0001_0004 } else { 0x0001_0001 };
-        let mut bytes = vec![0u8; 0x140];
-        bytes[..4].copy_from_slice(&signature.to_be_bytes());
-        bytes.extend_from_slice(body.as_bytes());
+        let mut bytes = body.encode_signed(if dlc { 0x0001_0004 } else { 0x0001_0001 });
         if dlc {
             bytes.extend_from_slice(&RightsHeader::synthesize(1));
         } else {

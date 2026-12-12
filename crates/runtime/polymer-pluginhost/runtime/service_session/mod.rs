@@ -40,10 +40,14 @@ impl PluginRuntimeHandle {
             if !plugin.events().contains(&event.name) {
                 continue;
             }
-            let mut queue = self.state.services.entry(plugin.id().into()).or_insert_with(|| {
-                let (queue, _) = mpsc::unbounded_channel();
-                queue
-            });
+            let mut queue = self
+                .state
+                .services
+                .entry(plugin.id().into())
+                .or_insert_with(|| {
+                    let (queue, _) = mpsc::unbounded_channel();
+                    queue
+                });
             if queue.is_closed() {
                 let (sender, events) = mpsc::unbounded_channel();
                 tokio::spawn(self.clone().deliver_service_events(plugin.clone(), events));
@@ -65,7 +69,10 @@ impl PluginRuntimeHandle {
     ) {
         let mut session: Option<ServiceSession> = None;
         while let Some(event) = events.recv().await {
-            if !session.as_ref().is_some_and(|session| session.client.connected()) {
+            if !session
+                .as_ref()
+                .is_some_and(|session| session.client.connected())
+            {
                 session = self
                     .start_service(plugin.clone())
                     .await

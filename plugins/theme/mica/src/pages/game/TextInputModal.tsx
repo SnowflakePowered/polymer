@@ -1,15 +1,13 @@
-import { For, Show, createEffect, createSignal, onCleanup } from "solid-js";
-import { TextInputQueue } from "@polymer-fe/frontend/text-input";
+import { For, Show } from "solid-js";
+import { useTextInputQueue } from "@polymer-fe/solid/text-input";
+import type { TextInputSource } from "@polymer-fe/frontend/text-input";
 import { useShell } from "../../app/shell";
 import { Button, Modal } from "../../ui";
 import { TouchKeyboard } from "./TouchKeyboard";
 
-export function TextInputModal() {
+export function TextInputModal(props: { source?: TextInputSource }) {
   const shell = useShell();
-  const queue = new TextInputQueue();
-  const [request, setRequest] = createSignal(queue.current);
-  queue.addEventListener("change", () => setRequest(queue.current));
-  createEffect(() => onCleanup(queue.watch(shell.state.launch)));
+  const { queue, request } = useTextInputQueue(() => props.source ?? shell.state.launch);
   const resume = () => !shell.state.menu;
   return <Show when={request()}>{current =>
     <Show when={current().kind === "keyboard"} fallback={

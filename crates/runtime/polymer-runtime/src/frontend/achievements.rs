@@ -1,13 +1,9 @@
-use dashmap::DashMap;
 use polymer_deno::polymer::{InstanceToken, PolymerNotification, PolymerNotificationSender};
 use polymer_library::{GameCatalog, RetroAchievementsGame};
 use polymer_pluginhost::runtime::PluginRuntimeHandle;
 use polymer_retroachievements::{Relay, RelayEvent, RelayLaunch};
 use serde_json::Value;
-use std::sync::{
-    Arc,
-    atomic::{AtomicU64, Ordering},
-};
+use std::sync::Arc;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 const CREDENTIAL: &str = "retroachievements";
@@ -17,27 +13,6 @@ pub(super) struct PreparedAchievements {
     launch: RelayLaunch,
     events: UnboundedReceiver<RelayEvent>,
     hardcore: bool,
-}
-
-#[derive(Clone, Default)]
-pub(super) struct PreparedAchievementsStore {
-    next: Arc<AtomicU64>,
-    prepared: Arc<DashMap<String, PreparedAchievements>>,
-}
-
-impl PreparedAchievementsStore {
-    pub(super) fn insert(&self, prepared: PreparedAchievements) -> String {
-        let token = format!(
-            "{:016x}",
-            self.next.fetch_add(1, Ordering::Relaxed).wrapping_add(1)
-        );
-        self.prepared.insert(token.clone(), prepared);
-        token
-    }
-
-    pub(super) fn take(&self, token: &str) -> Option<PreparedAchievements> {
-        self.prepared.remove(token).map(|(_, prepared)| prepared)
-    }
 }
 
 impl PreparedAchievements {
@@ -50,9 +25,7 @@ impl PreparedAchievements {
         path: &[String],
         arguments: &mut [Value],
     ) -> Option<Self> {
-        if !matches!(path, [name] if name == "onLaunch")
-            && !matches!(path, [root, name] if root == "default" && name == "onLaunch")
-        {
+        if !polymer_pluginhost::runtime::ExportInvocation::is_emulator_launch(path) {
             return None;
         }
         let argument = arguments.first_mut()?.as_object_mut()?;

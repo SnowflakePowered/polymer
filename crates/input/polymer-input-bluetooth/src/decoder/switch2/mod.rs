@@ -1,15 +1,13 @@
 use super::{
-    BluetoothControllerDevice, DecodedInput, GamepadState, PointerSource, normalize_stick,
-    set_button,
+    BluetoothControllerDevice, DecodedInput, GamepadState, PointerSource,
+    decode_packed_stick_12bit, set_button,
 };
 use polymer_input::{Calibration, Capabilities, DeviceRole, GamepadButton};
 use std::time::Instant;
 use zerocopy::{FromBytes, Immutable, KnownLayout, Unaligned};
 
-mod gamecube;
 mod motion;
 
-pub use gamecube::NsoGameCubeDecoder;
 use motion::{NativeMotionDecoder, NativeMotionLayout};
 
 #[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
@@ -46,41 +44,78 @@ struct FullReport {
     right_trigger: u8,
 }
 
-trait Switch2ReportModel {
-    const ROLE: DeviceRole;
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Switch2Kind {
+    JoyConLeft,
+    JoyConRight,
+    Pro,
+    GameCube,
+}
 
-    fn decode_controls(&mut self, report: &[u8], state: &mut GamepadState) -> Option<()>;
-
-    fn pointer_source(
-        &mut self,
-        _report: &[u8],
-        _state: &mut GamepadState,
-    ) -> Option<PointerSource> {
-        None
+impl Switch2Kind {
+    fn role(self) -> DeviceRole {
+        match self {
+            Self::JoyConLeft => DeviceRole::LeftHalf,
+            Self::JoyConRight => DeviceRole::RightHalf,
+            Self::Pro | Self::GameCube => DeviceRole::Whole,
+        }
     }
 
-    fn decode_switch2(&mut self, report: &[u8]) -> Option<DecodedInput> {
-        let (header, _) = ReportHeader::ref_from_prefix(report).ok()?;
-        let mut state = GamepadState::default();
-        self.decode_controls(report, &mut state)?;
-        let pointer_source = self.pointer_source(report, &mut state);
-        Some(DecodedInput {
-            state,
-            role: Self::ROLE,
-            battery_level: Some((header.status >> 2) & 0x0f),
-            charging: header.status & 0x02 != 0,
-            pointer_source,
-            motion: None,
-        })
+    fn is_half(self) -> bool {
+        matches!(self, Self::JoyConLeft | Self::JoyConRight)
     }
 
-    fn decode_stick(data: &[u8; 3]) -> [i16; 2] {
-        let x = u16::from(data[0]) | (u16::from(data[1] & 0x0f) << 8);
-        let y = u16::from(data[1] >> 4) | (u16::from(data[2]) << 4);
-        [normalize_stick(x), -normalize_stick(y)]
+    fn decode_half(self, report: &[u8], state: &mut GamepadState) -> Option<PointerSource> {
+        const LEFT: &[(u16, GamepadButton)] = &[
+            (0x0080, GamepadButton::LeftStick),
+            (0x0040, GamepadButton::Select),
+            (0x0020, GamepadButton::LeftPaddle1),
+            (0x0010, GamepadButton::L),
+            (0x0008, GamepadButton::DpadUp),
+            (0x0004, GamepadButton::DpadLeft),
+            (0x0002, GamepadButton::DpadRight),
+            (0x0001, GamepadButton::DpadDown),
+            (0x8000, GamepadButton::LeftPaddle2),
+            (0x4000, GamepadButton::RightPaddle2),
+            (0x0100, GamepadButton::Misc1),
+        ];
+        const RIGHT: &[(u16, GamepadButton)] = &[
+            (0x0080, GamepadButton::RightStick),
+            (0x0040, GamepadButton::Start),
+            (0x0020, GamepadButton::RightPaddle1),
+            (0x0010, GamepadButton::R),
+            (0x0008, GamepadButton::X),
+            (0x0004, GamepadButton::Y),
+            (0x0002, GamepadButton::A),
+            (0x0001, GamepadButton::B),
+            (0x8000, GamepadButton::RightPaddle2),
+            (0x4000, GamepadButton::LeftPaddle2),
+            (0x1000, GamepadButton::Misc1),
+            (0x0100, GamepadButton::Guide),
+        ];
+        let (report, _) = HalfReport::ref_from_prefix(report).ok()?;
+        let buttons = u16::from_le_bytes(report.buttons);
+        let left = self == Self::JoyConLeft;
+        for &(mask, button) in if left { LEFT } else { RIGHT } {
+            set_button(state, buttons & mask != 0, button);
+        }
+        let stick = decode_packed_stick_12bit(&report.stick);
+        if left {
+            state.left_stick = stick;
+        } else {
+            state.right_stick = stick;
+        }
+        state.pointer = [
+            i16::from_le_bytes(report.optical_dx),
+            i16::from_le_bytes(report.optical_dy),
+        ];
+        Some(PointerSource::Optical)
     }
 
-    fn map_full_buttons(state: &mut GamepadState, buttons: u32) {
+    fn decode_full(self, report: &[u8], state: &mut GamepadState) -> Option<()> {
+        let (report, _) = FullReport::ref_from_prefix(report).ok()?;
+        let buttons =
+            u32::from_le_bytes([report.buttons[0], report.buttons[1], report.buttons[2], 0]);
         for (mask, button) in [
             (1 << 1, GamepadButton::A),
             (1, GamepadButton::B),
@@ -98,73 +133,58 @@ trait Switch2ReportModel {
             (1 << 10, GamepadButton::DpadLeft),
             (1 << 9, GamepadButton::DpadRight),
             (1 << 17, GamepadButton::Misc1),
+            (1 << 5, GamepadButton::RightPaddle1),
+            (1 << 13, GamepadButton::LeftPaddle1),
         ] {
             set_button(state, buttons & mask != 0, button);
         }
-        set_button(state, buttons & (1 << 5) != 0, GamepadButton::RightPaddle1);
-        set_button(state, buttons & (1 << 13) != 0, GamepadButton::LeftPaddle1);
+        state.left_stick = decode_packed_stick_12bit(&report.left_stick);
+        state.right_stick = decode_packed_stick_12bit(&report.right_stick);
+        if self == Self::GameCube {
+            state.left_trigger = u16::from(report.left_trigger) * 257;
+            state.right_trigger = u16::from(report.right_trigger) * 257;
+        }
+        Some(())
     }
 }
 
-#[derive(Default)]
-pub struct JoyCon2LeftDecoder {
+pub struct Switch2Decoder {
+    kind: Switch2Kind,
     motion_decoder: NativeMotionDecoder,
     calibration: Calibration,
 }
 
-impl Switch2ReportModel for JoyCon2LeftDecoder {
-    const ROLE: DeviceRole = DeviceRole::LeftHalf;
-
-    fn decode_controls(&mut self, report: &[u8], state: &mut GamepadState) -> Option<()> {
-        let (report, _) = HalfReport::ref_from_prefix(report).ok()?;
-        let buttons = u16::from_le_bytes(report.buttons);
-        for (mask, button) in [
-            (0x0080, GamepadButton::LeftStick),
-            (0x0040, GamepadButton::Select),
-            (0x0020, GamepadButton::LeftPaddle1),
-            (0x0010, GamepadButton::L),
-            (0x0008, GamepadButton::DpadUp),
-            (0x0004, GamepadButton::DpadLeft),
-            (0x0002, GamepadButton::DpadRight),
-            (0x0001, GamepadButton::DpadDown),
-            (0x8000, GamepadButton::LeftPaddle2),
-            (0x4000, GamepadButton::RightPaddle2),
-            (0x0100, GamepadButton::Misc1),
-        ] {
-            set_button(state, buttons & mask != 0, button);
+impl Switch2Decoder {
+    pub fn new(kind: Switch2Kind) -> Self {
+        Self {
+            kind,
+            motion_decoder: NativeMotionDecoder::default(),
+            calibration: Calibration::default(),
         }
-        state.left_stick = Self::decode_stick(&report.stick);
-        Some(())
-    }
-
-    fn pointer_source(&mut self, report: &[u8], state: &mut GamepadState) -> Option<PointerSource> {
-        self.optical_position(report, state)
     }
 }
 
-impl JoyCon2LeftDecoder {
-    fn optical_position(
-        &mut self,
-        report: &[u8],
-        state: &mut GamepadState,
-    ) -> Option<PointerSource> {
-        let (report, _) = HalfReport::ref_from_prefix(report).ok()?;
-        let dx = i16::from_le_bytes(report.optical_dx);
-        let dy = i16::from_le_bytes(report.optical_dy);
-        state.pointer = [dx, dy];
-        Some(PointerSource::Optical)
-    }
-}
-
-impl BluetoothControllerDevice for JoyCon2LeftDecoder {
+impl BluetoothControllerDevice for Switch2Decoder {
     fn decode(&mut self, report: &[u8], received_at: Instant) -> Option<DecodedInput> {
-        let mut input = self.decode_switch2(report)?;
-        self.motion_decoder.update_input(
-            report,
-            received_at,
-            NativeMotionLayout::HALF_REPORT,
-            &mut input,
-        );
+        let (header, _) = ReportHeader::ref_from_prefix(report).ok()?;
+        let mut state = GamepadState::default();
+        let (pointer_source, layout) = if self.kind.is_half() {
+            let source = self.kind.decode_half(report, &mut state)?;
+            (Some(source), NativeMotionLayout::HALF_REPORT)
+        } else {
+            self.kind.decode_full(report, &mut state)?;
+            (None, NativeMotionLayout::FULL_REPORT)
+        };
+        let mut input = DecodedInput {
+            state,
+            role: self.kind.role(),
+            battery_level: Some((header.status >> 2) & 0x0f),
+            charging: header.status & 0x02 != 0,
+            pointer_source,
+            motion: None,
+        };
+        self.motion_decoder
+            .update_input(report, received_at, layout, &mut input);
         Some(input)
     }
 
@@ -177,125 +197,14 @@ impl BluetoothControllerDevice for JoyCon2LeftDecoder {
     }
 
     fn role(&self) -> DeviceRole {
-        <Self as Switch2ReportModel>::ROLE
+        self.kind.role()
     }
 
     fn additional_capabilities(&self) -> Capabilities {
-        Capabilities::POINTER_RELATIVE
-    }
-}
-
-#[derive(Default)]
-pub struct JoyCon2RightDecoder {
-    motion_decoder: NativeMotionDecoder,
-    calibration: Calibration,
-}
-
-impl Switch2ReportModel for JoyCon2RightDecoder {
-    const ROLE: DeviceRole = DeviceRole::RightHalf;
-
-    fn decode_controls(&mut self, report: &[u8], state: &mut GamepadState) -> Option<()> {
-        let (report, _) = HalfReport::ref_from_prefix(report).ok()?;
-        let buttons = u16::from_le_bytes(report.buttons);
-        for (mask, button) in [
-            (0x0080, GamepadButton::RightStick),
-            (0x0040, GamepadButton::Start),
-            (0x0020, GamepadButton::RightPaddle1),
-            (0x0010, GamepadButton::R),
-            (0x0008, GamepadButton::X),
-            (0x0004, GamepadButton::Y),
-            (0x0002, GamepadButton::A),
-            (0x0001, GamepadButton::B),
-            (0x8000, GamepadButton::RightPaddle2),
-            (0x4000, GamepadButton::LeftPaddle2),
-            (0x1000, GamepadButton::Misc1),
-            (0x0100, GamepadButton::Guide),
-        ] {
-            set_button(state, buttons & mask != 0, button);
+        if self.kind.is_half() {
+            Capabilities::POINTER_RELATIVE
+        } else {
+            Capabilities::default()
         }
-        state.right_stick = Self::decode_stick(&report.stick);
-        Some(())
-    }
-
-    fn pointer_source(&mut self, report: &[u8], state: &mut GamepadState) -> Option<PointerSource> {
-        let (report, _) = HalfReport::ref_from_prefix(report).ok()?;
-        let dx = i16::from_le_bytes(report.optical_dx);
-        let dy = i16::from_le_bytes(report.optical_dy);
-        state.pointer = [dx, dy];
-        Some(PointerSource::Optical)
-    }
-}
-
-impl BluetoothControllerDevice for JoyCon2RightDecoder {
-    fn decode(&mut self, report: &[u8], received_at: Instant) -> Option<DecodedInput> {
-        let mut input = self.decode_switch2(report)?;
-        self.motion_decoder.update_input(
-            report,
-            received_at,
-            NativeMotionLayout::HALF_REPORT,
-            &mut input,
-        );
-        Some(input)
-    }
-
-    fn calibration(&self) -> &Calibration {
-        &self.calibration
-    }
-
-    fn calibration_mut(&mut self) -> &mut Calibration {
-        &mut self.calibration
-    }
-
-    fn role(&self) -> DeviceRole {
-        <Self as Switch2ReportModel>::ROLE
-    }
-
-    fn additional_capabilities(&self) -> Capabilities {
-        Capabilities::POINTER_RELATIVE
-    }
-}
-
-#[derive(Default)]
-pub struct Switch2ProDecoder {
-    motion_decoder: NativeMotionDecoder,
-    calibration: Calibration,
-}
-
-impl Switch2ReportModel for Switch2ProDecoder {
-    const ROLE: DeviceRole = DeviceRole::Whole;
-
-    fn decode_controls(&mut self, report: &[u8], state: &mut GamepadState) -> Option<()> {
-        let (report, _) = FullReport::ref_from_prefix(report).ok()?;
-        let buttons =
-            u32::from_le_bytes([report.buttons[0], report.buttons[1], report.buttons[2], 0]);
-        Self::map_full_buttons(state, buttons);
-        state.left_stick = Self::decode_stick(&report.left_stick);
-        state.right_stick = Self::decode_stick(&report.right_stick);
-        Some(())
-    }
-}
-
-impl BluetoothControllerDevice for Switch2ProDecoder {
-    fn decode(&mut self, report: &[u8], received_at: Instant) -> Option<DecodedInput> {
-        let mut input = self.decode_switch2(report)?;
-        self.motion_decoder.update_input(
-            report,
-            received_at,
-            NativeMotionLayout::FULL_REPORT,
-            &mut input,
-        );
-        Some(input)
-    }
-
-    fn calibration(&self) -> &Calibration {
-        &self.calibration
-    }
-
-    fn calibration_mut(&mut self) -> &mut Calibration {
-        &mut self.calibration
-    }
-
-    fn role(&self) -> DeviceRole {
-        <Self as Switch2ReportModel>::ROLE
     }
 }

@@ -1,5 +1,6 @@
 //! D3D12 rendering backend.
 #![cfg(windows)]
+mod d3d12;
 pub mod egui;
 pub mod renderer;
 pub use egui::D3d12EguiPainter;

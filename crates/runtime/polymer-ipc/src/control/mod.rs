@@ -1,10 +1,10 @@
 //! Control messages shared by the platform-local transports.
+mod channel;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(windows)]
 mod windows;
 mod wire;
-mod channel;
 pub use channel::ChannelFrame;
 #[cfg(windows)]
 use windows::Stream;
@@ -36,8 +36,6 @@ pub struct WireFeedback {
 #[repr(u32)]
 pub enum BlobKind {
     Topology = 1,
-    /// Serialized CGEvent for process-scoped AppKit automation.
-    MacosAutomationEvent = 2,
     TextInputRequest = 3,
     TextInputReply = 4,
     /// A [`ChannelFrame`] from a plugin to the hook scripts attached to its channel.

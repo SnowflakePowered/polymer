@@ -10,7 +10,7 @@ use polymer_config::input::{
 use polymer_controllers::layout::InputLayout;
 use polymer_input::DeviceDescriptor;
 use polymer_library::{
-    InputGameKey, InputGameOverride, InputIdentityScope, InputMappingMode,
+    InputGameKey, InputGameOverride, InputIdentityScope,
     InputMappingProfile as StoredMappingProfile,
 };
 use serde::Deserialize;
@@ -62,7 +62,7 @@ impl MappingProfile {
 
     pub(super) fn from_stored(profile: StoredMappingProfile) -> Self {
         Self {
-            mode: Self::mode(profile.mode),
+            mode: profile.mode,
             orientation: if profile.horizontal {
                 Orientation::Horizontal
             } else {
@@ -70,22 +70,6 @@ impl MappingProfile {
             },
             overrides: profile.bindings,
             inherited: profile.identity_scope.as_str(),
-        }
-    }
-
-    fn mode(mode: InputMappingMode) -> ProjectionMode {
-        match mode {
-            InputMappingMode::Name => ProjectionMode::Name,
-            InputMappingMode::Position => ProjectionMode::Position,
-            InputMappingMode::Custom => ProjectionMode::Custom,
-        }
-    }
-
-    fn stored_mode(mode: ProjectionMode) -> InputMappingMode {
-        match mode {
-            ProjectionMode::Name => InputMappingMode::Name,
-            ProjectionMode::Position => InputMappingMode::Position,
-            ProjectionMode::Custom => InputMappingMode::Custom,
         }
     }
 
@@ -115,7 +99,7 @@ pub(super) struct GameProfile {
 impl GameProfile {
     pub(super) fn from_stored(game: InputGameOverride) -> Self {
         Self {
-            mode: game.mode.map(MappingProfile::mode),
+            mode: game.mode,
             orientation: game.horizontal.map(|horizontal| {
                 if horizontal {
                     Orientation::Horizontal
@@ -244,10 +228,15 @@ impl ControllerManager {
     }
 
     fn keyboard_profile(&self, layout_id: &str) -> MappingProfile {
-        let mut profile = self
-            .mappings
-            .get("keyboardMouse", layout_id)
-            .unwrap_or(MappingProfile::UNPROFILED);
+        Self::with_keyboard_bindings(
+            self.mappings
+                .get("keyboardMouse", layout_id)
+                .unwrap_or(MappingProfile::UNPROFILED),
+            layout_id,
+        )
+    }
+
+    fn with_keyboard_bindings(mut profile: MappingProfile, layout_id: &str) -> MappingProfile {
         if profile.mode != ProjectionMode::Custom
             && let Some(layout) = InputLayout::get(layout_id)
         {
@@ -374,7 +363,7 @@ impl ControllerManager {
                     identity: identity.clone(),
                     identity_scope: scope,
                     layout_id: layout.id.clone(),
-                    mode: MappingProfile::stored_mode(profile.mode),
+                    mode: profile.mode,
                     horizontal: profile.orientation == Orientation::Horizontal,
                     revision: 0,
                     bindings: profile.overrides.clone(),
@@ -405,7 +394,7 @@ impl ControllerManager {
                 let response = game.response(layout, true, base);
                 let stored = InputGameOverride {
                     key: key.clone(),
-                    mode: game.mode.map(MappingProfile::stored_mode),
+                    mode: game.mode,
                     horizontal: game
                         .orientation
                         .map(|orientation| orientation == Orientation::Horizontal),
@@ -438,6 +427,12 @@ impl ControllerManager {
         match scope {
             MappingScope::Source { source } => {
                 let identity = self.source_identity(&source);
+                let profile = match source {
+                    SourceSelector::KeyboardMouse => {
+                        Self::with_keyboard_bindings(MappingProfile::UNPROFILED, &layout.id)
+                    }
+                    SourceSelector::Device { .. } => MappingProfile::DEFAULT,
+                };
                 let layout_id = layout.id.clone();
                 let write = async move {
                     store
@@ -447,7 +442,7 @@ impl ControllerManager {
                     mappings.remove(&identity, &layout_id);
                     Ok(())
                 };
-                Ok((Box::pin(write), MappingProfile::DEFAULT.response(layout)))
+                Ok((Box::pin(write), profile.response(layout)))
             }
             MappingScope::Game {
                 launchable,

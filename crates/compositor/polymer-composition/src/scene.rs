@@ -58,6 +58,38 @@ pub struct RasterChunkId {
     pub ordinal: u32,
 }
 
+/// Group ids of a secondary window's content carry its window in these bits.
+/// Window 0 is the main window and leaves ids unchanged.
+pub const WINDOW_SHIFT: u32 = 54;
+const WINDOW_MASK: u64 = 0x3f << WINDOW_SHIFT;
+
+/// A group id of `window`'s content.
+pub fn in_window(id: u64, window: u8) -> u64 {
+    id | u64::from(window) << WINDOW_SHIFT
+}
+
+/// The group every root of a secondary window's content is parented to,
+/// presented in that window rather than the main one.
+pub fn window_root(window: u8) -> u64 {
+    in_window(0, window)
+}
+
+/// The window whose root `group` is, if it is one.
+pub fn root_window(group: u64) -> Option<u8> {
+    (group & !WINDOW_MASK == 0 && group != 0).then(|| window_of(group))
+}
+
+/// The window a group id belongs to.
+pub fn window_of(group: u64) -> u8 {
+    ((group & WINDOW_MASK) >> WINDOW_SHIFT) as u8
+}
+
+impl RasterChunkId {
+    pub fn window(&self) -> u8 {
+        self.owner.map_or(0, window_of)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct RasterChunkLayout {
     pub id: RasterChunkId,
@@ -74,10 +106,16 @@ pub struct ShellCompositionGroup {
     pub z_order: i32,
     pub opacity: f32,
     pub shadow: Option<CompositionShadowStyle>,
-    /// Standard deviation, in physical pixels, of a blur applied by the native
-    /// compositor to everything beneath the group's bounds.
-    pub backdrop_blur: Option<f32>,
+    pub backdrop_blur: Option<BackdropBlur>,
     pub filter: Option<CompositionFilter>,
+}
+
+/// A blur the native compositor applies to everything beneath a group's
+/// bounds, rounded to the group's border radius. Both are in physical pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BackdropBlur {
+    pub deviation: f32,
+    pub radius: f32,
 }
 
 /// CSS filter functions the compositor applies to a group, in CSS order.

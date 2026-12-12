@@ -1,5 +1,7 @@
 mod ctr;
+mod gpu;
 mod mesh;
+mod model;
 mod renderer;
 mod webp;
 mod wii;

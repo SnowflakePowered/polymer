@@ -2,7 +2,7 @@ import { Show } from "solid-js";
 import { MemoryRouter, Route, createMemoryHistory, useLocation, type RouteSectionProps } from "@solidjs/router";
 import { css } from "../../styled-system/css";
 import { AppSidebar } from "../components/AppSidebar";
-import { ActionHints } from "../ui";
+import { ActionHints, useNavigation } from "../ui";
 import { ShellProvider } from "./ShellProvider";
 import { StoragePage } from "../features/storage/StoragePage";
 import { SavesPage } from "../features/saves/SavesPage";
@@ -15,8 +15,10 @@ import { GameDetailsPage } from "../features/details/GameDetailsPage";
 import { GameLayout } from "../features/game/GameLayout";
 import { PlayPage } from "../features/game/PlayPage";
 import { ControllerReorder } from "../features/game/ControllerReorder";
+import { TextInputPrompt } from "../features/game/TextInputPrompt";
 import "./ShellRouter.css";
 import { InputProvider } from "./InputProvider";
+import { useShell } from "./shell-context";
 
 const history = createMemoryHistory();
 history.set({ value: "/", replace: true, scroll: false });
@@ -33,7 +35,7 @@ function NotFound() {
 }
 
 export function ShellRouter() {
-  return <MemoryRouter history={history} root={(props) => <InputProvider><ShellProvider>{props.children}<Show when={!useLocation().pathname.startsWith("/game")}><ActionHints floating /></Show></ShellProvider></InputProvider>}>
+  return <MemoryRouter history={history} root={(props) => <InputProvider><ShellProvider>{props.children}<TextInputPrompt source={useNavigation().fields} /><Show when={!useLocation().pathname.startsWith("/game")}><ActionHints floating /></Show></ShellProvider></InputProvider>}>
     <Route path="/" component={SidebarLayout}>
       <Route path="/" component={LibraryPage}>
         <Route path="/" component={() => null} />
@@ -46,6 +48,7 @@ export function ShellRouter() {
       <Route path="/accounts" component={AccountsPage} />
       <Route path="/settings" component={SettingsPage} />
     </Route>
+    <Route path="/controllers/order" component={() => { const shell = useShell(); return <ControllerReorder onClose={() => shell.navigate("/controllers", true)} />; }} />
     <Route path="/game" component={GameLayout}>
       <Route path="/launching" component={() => null} />
       <Route path="/:platform/:game">

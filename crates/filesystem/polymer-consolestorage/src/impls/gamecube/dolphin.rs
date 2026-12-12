@@ -2,14 +2,16 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::sync::Arc;
 
+use zerocopy::FromBytes;
+
 use super::{
     GameCubeMemoryCard,
-    gci::{self, Region, Save},
+    gci::{GciDirent, Region, Save},
 };
 use crate::impls::memorycard::WriteBack;
+use crate::storage::MountableOverlay;
 use crate::{
-    BoxFuture, Error, InstallResult, MemoryStorage, Metadata, MountableStorage, ReadDir, Storage,
-    StorageFile,
+    BoxFuture, Error, InstallResult, MemoryStorage, MountableStorage, Storage, StorageFile,
 };
 
 pub(super) struct DolphinMemoryStorage {
@@ -26,9 +28,9 @@ impl DolphinMemoryStorage {
             if !path.to_ascii_lowercase().ends_with(".gci") {
                 continue;
             }
-            let header = bytes
-                .first_chunk::<{ gci::DIRENT_SIZE }>()
-                .map(Save::dirent_identity);
+            let header = GciDirent::ref_from_prefix(&bytes)
+                .ok()
+                .map(|(dirent, _)| dirent.identity());
             match Save::new(bytes) {
                 Ok(save) => saves.push((save.identity(), Some(save))),
                 Err(_) => saves.extend(
@@ -85,17 +87,9 @@ impl fmt::Debug for DolphinMemoryStorage {
     }
 }
 
-impl Storage for DolphinMemoryStorage {
-    fn exists(&self, path: &str) -> bool {
-        self.storage.exists(path)
-    }
-
-    fn metadata(&self, path: &str) -> Result<Metadata, Error> {
-        self.storage.metadata(path)
-    }
-
-    fn read_dir(&self, path: &str, recursive: bool) -> Result<ReadDir<'_>, Error> {
-        self.storage.read_dir(path, recursive)
+impl MountableOverlay for DolphinMemoryStorage {
+    fn inner(&self) -> &dyn MountableStorage {
+        &self.storage
     }
 
     fn create_dir_all(&self, path: &str) -> Result<(), Error> {
@@ -115,14 +109,6 @@ impl Storage for DolphinMemoryStorage {
         self.storage.create(path)
     }
 
-    fn open(&self, path: &str, write: bool) -> Result<Arc<dyn StorageFile>, Error> {
-        self.storage.open(path, write)
-    }
-
-    fn remove(&self, path: &str) -> Result<(), Error> {
-        self.storage.remove(path)
-    }
-
     fn install_file<'a>(
         &'a self,
         source: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
@@ -134,9 +120,7 @@ impl Storage for DolphinMemoryStorage {
         }
         self.storage.install_file(source, dest)
     }
-}
 
-impl MountableStorage for DolphinMemoryStorage {
     fn rename(&self, from: &str, to: &str) -> Result<(), Error> {
         if from.is_empty() || to.is_empty() || to.contains('/') {
             return Err(Error::InvalidPath(to.to_owned()));
@@ -147,13 +131,5 @@ impl MountableStorage for DolphinMemoryStorage {
         } else {
             self.storage.rename(from, to)
         }
-    }
-
-    fn truncate(&self, path: &str, len: u64) -> Result<(), Error> {
-        self.storage.truncate(path, len)
-    }
-
-    fn sync(&self, path: &str) -> Result<(), Error> {
-        self.storage.sync(path)
     }
 }

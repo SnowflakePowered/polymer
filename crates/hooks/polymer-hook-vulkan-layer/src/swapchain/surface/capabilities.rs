@@ -27,13 +27,11 @@ impl Capabilities {
         info: &vk::PhysicalDeviceSurfaceInfo2KHR<'_>,
     ) -> Result<vk::PresentModeKHR, vk::Result> {
         let mut mode = vk::PresentModeKHR::FIFO;
-        let mut current = info.p_next.cast::<vk::BaseInStructure<'_>>();
-        while let Some(base) = unsafe { current.as_ref() } {
-            if base.s_type != vk::StructureType::SURFACE_PRESENT_MODE_EXT {
+        for current in unsafe { crate::layer::PNextChain::new(info.p_next) } {
+            if unsafe { (*current).s_type } != vk::StructureType::SURFACE_PRESENT_MODE_EXT {
                 return Err(vk::Result::ERROR_EXTENSION_NOT_PRESENT);
             }
             mode = unsafe { (*current.cast::<vk::SurfacePresentModeEXT<'_>>()).present_mode };
-            current = base.p_next;
         }
         if !matches!(
             mode,
@@ -48,9 +46,10 @@ impl Capabilities {
         mode: vk::PresentModeKHR,
     ) -> Result<(), vk::Result> {
         let extent = output.surface_capabilities.current_extent;
-        let mut current = output.p_next.cast::<vk::BaseOutStructure<'_>>();
-        while let Some(base) = unsafe { current.as_mut() } {
-            match base.s_type {
+        for current in
+            unsafe { crate::layer::PNextChain::new(output.p_next) }.map(<*const _>::cast_mut)
+        {
+            match unsafe { (*current).s_type } {
                 vk::StructureType::SURFACE_PROTECTED_CAPABILITIES_KHR => unsafe {
                     (*current.cast::<vk::SurfaceProtectedCapabilitiesKHR<'_>>())
                         .supports_protected = vk::FALSE;
@@ -87,7 +86,6 @@ impl Capabilities {
                 }
                 _ => return Err(vk::Result::ERROR_EXTENSION_NOT_PRESENT),
             }
-            current = base.p_next;
         }
         Ok(())
     }

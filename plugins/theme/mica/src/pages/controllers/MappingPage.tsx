@@ -4,9 +4,9 @@ import { useShell } from "../../app/shell";
 import { Button, DropdownField, Page, PagedSettings } from "../../ui";
 import { OutlinePreview, uiScale } from "./mapping/ButtonGuide";
 import { LayoutPicker } from "./mapping/LayoutPicker";
-import { MappingEditor } from "./mapping/MappingEditor";
+import { MappingEditor } from "@polymer-fe/solid/mapping";
 import { MappingGuide } from "./mapping/MappingGuide";
-import { outlines } from "./mapping/outlines";
+import { outlines } from "@polymer-fe/controller-assets/outlines";
 import "./mapping/mapping.css";
 
 const KEYBOARD = "keyboardMouse";

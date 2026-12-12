@@ -12,7 +12,6 @@ use polymer_composition::{
     CompositorHandle, SurfaceGroupLayout, SurfaceGroupMember,
     SurfaceLayer as CapturedSurfaceSnapshot,
 };
-use polymer_pluginhost::controller::AttachAutomation;
 use polymer_pluginhost::controller::{
     AttachActions, ControllerChanged, DiscChange, PauseResume, PendingReply, Quit, StateAction,
 };
@@ -126,7 +125,6 @@ struct ActivePresentation {
     token: crate::shell::runtime::InstanceToken,
     options: AttachedLaunchPlan,
     controller_session: Option<polymer_pluginhost::controller::ControllerSession>,
-    automation: Option<polymer_automation::AutomationSession>,
     current_disc_index: u32,
     closing: bool,
 }
@@ -226,12 +224,21 @@ impl GameHost {
             .map(|(&connection, surface)| {
                 (connection, surface.source_extent(), &surface.geometries)
             });
-        let videos = self.video_layout.iter().map(|(&id, geometries)| {
-            let source = self.video_extents.get(&id).copied();
-            (id, source.unwrap_or(Extent::new(1, 1)), geometries)
-        });
         let mut snapshots = Vec::new();
-        for (connection, source, geometries) in captured.chain(videos) {
+        for (&id, geometries) in &self.video_layout {
+            let video = self.video_surface(id, geometries);
+            let viewport = self.video_viewport(id);
+            for (instance, geometry) in geometries.iter().enumerate() {
+                snapshots.push(CapturedSurfaceSnapshot {
+                    connection: id,
+                    instance: instance as u32,
+                    parent: geometry.group,
+                    z_order: geometry.z_index,
+                    placement: SurfaceContent::fill(video.shaded_box(geometry, viewport)),
+                });
+            }
+        }
+        for (connection, source, geometries) in captured {
             let shaded = self
                 .shaded_alone(connection)
                 .zip(self.surfaces.get(&connection));
@@ -286,6 +293,27 @@ impl GameHost {
 
     /// Sends each surface group, and each shaded stream presented alone, its
     /// stitched layout whenever it changes.
+    /// A video presents alone, sized to its element unless a shader asks for its image.
+    fn video_surface(&self, id: u64, geometries: &[SurfaceGeometry]) -> CapturedSurface {
+        let source = self
+            .video_extents
+            .get(&id)
+            .copied()
+            .unwrap_or(Extent::new(1, 1));
+        CapturedSurface {
+            index: 0,
+            preferred_width: source.width,
+            preferred_height: source.height,
+            quarter_turns: 0,
+            surface_group: None,
+            geometries: geometries.to_vec(),
+        }
+    }
+
+    fn video_viewport(&self, id: u64) -> ShaderViewport {
+        self.shaded_alone(id).unwrap_or(ShaderViewport::Element)
+    }
+
     fn arrange_surface_groups(&mut self) {
         let mut layouts = HashMap::<u64, (SurfaceGroupLayout, Vec<i32>)>::new();
         for (&connection, surface) in &self.surfaces {
@@ -299,6 +327,14 @@ impl GameHost {
                 let position = order.partition_point(|&other| other <= z_index);
                 order.insert(position, z_index);
                 layout.members.insert(position, member);
+            }
+        }
+        for (&id, geometries) in self.video_layout.iter().filter(|(_, g)| !g.is_empty()) {
+            let video = self.video_surface(id, geometries);
+            let (layout, _) = layouts.entry(id).or_default();
+            for (_, extent, member) in video.group_members(id, Some(self.video_viewport(id))) {
+                layout.extent = extent;
+                layout.members.push(member);
             }
         }
         self.surface_group_layouts
@@ -354,6 +390,7 @@ impl GameHost {
     pub fn pointer_presentation(
         &self,
         extent: Extent,
+        window: u8,
     ) -> (polymer_renderer::Presentation, CompositingPlan) {
         let mut received = Vec::new();
         let mut placements = Vec::new();
@@ -366,7 +403,9 @@ impl GameHost {
         for (&connection, surface) in surfaces {
             let received_surfaces = self.compositor.borrow().received_surfaces(connection);
             for received_surface in received_surfaces {
-                for geometry in &surface.geometries {
+                for geometry in surface.geometries.iter().filter(|geometry| {
+                    polymer_composition::window_of(geometry.group.unwrap_or(0)) == window
+                }) {
                     let rectangle =
                         Rect::new(geometry.x, geometry.y, geometry.width, geometry.height);
                     let mut placement = SurfacePlacement::new(

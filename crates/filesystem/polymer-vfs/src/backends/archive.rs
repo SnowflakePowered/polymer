@@ -6,7 +6,7 @@ use crate::{
 use asar::{AsarReader, Header};
 use memmap2::MmapOptions;
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::BTreeMap,
     fs::File,
     ops::Range,
     path::{Path, PathBuf},
@@ -91,7 +91,7 @@ struct AsarVolume {
 
 struct AsarInner {
     mapping: Bytes,
-    nodes: HashMap<usize, AsarNode>,
+    nodes: Vec<AsarNode>,
 }
 
 enum AsarNode {
@@ -114,9 +114,8 @@ impl AsarVolume {
 
     fn from_reader(mapping: Bytes, reader: &AsarReader<'_>) -> VfsResult<Self> {
         let mut builder = AsarBuilder {
-            nodes: HashMap::from([(Self::ROOT, AsarNode::Directory(BTreeMap::new()))]),
+            nodes: vec![AsarNode::Directory(BTreeMap::new())],
             paths: BTreeMap::from([(Vec::new(), Self::ROOT)]),
-            next_node: Self::ROOT + 1,
         };
 
         let mut directories = reader.directories().keys().collect::<Vec<_>>();
@@ -130,9 +129,8 @@ impl AsarVolume {
             let (name, parent_components) = components
                 .split_last()
                 .ok_or_else(|| VfsError::Asar("archive file has no name".into()))?;
-            let parent = builder.ensure_components(parent_components)?;
+            let (parent, mut path_key) = builder.ensure_components(parent_components)?;
             let normalized = name.normalized()?;
-            let mut path_key = builder.key_for(parent)?;
             path_key.push(normalized.clone());
             if builder.paths.contains_key(&path_key) {
                 return Err(VfsError::NameCollision(archive_vfs_path(path)?));
@@ -141,7 +139,7 @@ impl AsarVolume {
                 range: data_range((*mapping).as_ref(), file.data())?,
             });
             builder.paths.insert(path_key, node);
-            let AsarNode::Directory(children) = builder.nodes.get_mut(&parent).unwrap() else {
+            let AsarNode::Directory(children) = builder.nodes.get_mut(parent).unwrap() else {
                 unreachable!()
             };
             children.insert(normalized, (name.clone(), node));
@@ -159,11 +157,8 @@ impl AsarVolume {
     /// The same archive, rooted at the directory `path` below the archive root.
     fn at(mut self, path: &[String]) -> VfsResult<Self> {
         for name in path {
-            let AsarNode::Directory(children) = self
-                .inner
-                .nodes
-                .get(&self.root)
-                .ok_or(VfsError::StaleNode)?
+            let AsarNode::Directory(children) =
+                self.inner.nodes.get(self.root).ok_or(VfsError::StaleNode)?
             else {
                 return Err(VfsError::NotDirectory(VfsPathBuf::root()));
             };
@@ -179,41 +174,31 @@ impl AsarVolume {
 }
 
 struct AsarBuilder {
-    nodes: HashMap<usize, AsarNode>,
+    nodes: Vec<AsarNode>,
     paths: BTreeMap<Vec<Vec<VfsPathUnit>>, usize>,
-    next_node: usize,
 }
 
 impl AsarBuilder {
     fn allocate(&mut self, value: AsarNode) -> usize {
-        let node = self.next_node;
-        self.next_node = self
-            .next_node
-            .checked_add(1)
-            .expect("ASAR node space exhausted");
-        self.nodes.insert(node, value);
-        node
+        self.nodes.push(value);
+        self.nodes.len() - 1
     }
 
-    fn key_for(&self, node: usize) -> VfsResult<Vec<Vec<VfsPathUnit>>> {
-        self.paths
-            .iter()
-            .find_map(|(path, candidate)| (*candidate == node).then(|| path.clone()))
-            .ok_or(VfsError::StaleNode)
-    }
-
-    fn ensure_directory(&mut self, path: &Path) -> VfsResult<usize> {
+    fn ensure_directory(&mut self, path: &Path) -> VfsResult<(usize, Vec<Vec<VfsPathUnit>>)> {
         self.ensure_components(&archive_components(path)?)
     }
 
-    fn ensure_components(&mut self, components: &[VfsComponent]) -> VfsResult<usize> {
+    fn ensure_components(
+        &mut self,
+        components: &[VfsComponent],
+    ) -> VfsResult<(usize, Vec<Vec<VfsPathUnit>>)> {
         let mut current = AsarVolume::ROOT;
         let mut path = Vec::new();
         for name in components {
             let normalized = name.normalized()?;
             path.push(normalized.clone());
             if let Some(node) = self.paths.get(&path) {
-                if !matches!(self.nodes.get(node), Some(AsarNode::Directory(_))) {
+                if !matches!(self.nodes.get(*node), Some(AsarNode::Directory(_))) {
                     return Err(VfsError::NameCollision(VfsPathBuf::root()));
                 }
                 current = *node;
@@ -221,7 +206,7 @@ impl AsarBuilder {
             }
             let node = self.allocate(AsarNode::Directory(BTreeMap::new()));
             self.paths.insert(path.clone(), node);
-            let AsarNode::Directory(children) = self.nodes.get_mut(&current).unwrap() else {
+            let AsarNode::Directory(children) = self.nodes.get_mut(current).unwrap() else {
                 unreachable!()
             };
             if children.insert(normalized, (name.clone(), node)).is_some() {
@@ -229,13 +214,13 @@ impl AsarBuilder {
             }
             current = node;
         }
-        Ok(current)
+        Ok((current, path))
     }
 }
 
 impl AsarInner {
     fn node(self: &Arc<Self>, node: usize) -> VfsResult<Node> {
-        match self.nodes.get(&node).ok_or(VfsError::StaleNode)? {
+        match self.nodes.get(node).ok_or(VfsError::StaleNode)? {
             AsarNode::Directory(_) => Ok(Node::Directory(Arc::new(AsarDirectory {
                 archive: self.clone(),
                 node,
@@ -279,7 +264,7 @@ impl DirectoryNode for AsarDirectory {
         let AsarNode::Directory(children) = self
             .archive
             .nodes
-            .get(&self.node)
+            .get(self.node)
             .ok_or(VfsError::StaleNode)?
         else {
             return Err(VfsError::NotDirectory(VfsPathBuf::root()));
@@ -294,7 +279,7 @@ impl DirectoryNode for AsarDirectory {
         let AsarNode::Directory(children) = self
             .archive
             .nodes
-            .get(&self.node)
+            .get(self.node)
             .ok_or(VfsError::StaleNode)?
         else {
             return Err(VfsError::NotDirectory(VfsPathBuf::root()));
@@ -333,7 +318,7 @@ impl FileNode for AsarFile {
         let AsarNode::File { range, .. } = self
             .archive
             .nodes
-            .get(&self.node)
+            .get(self.node)
             .ok_or(VfsError::StaleNode)?
         else {
             return Err(VfsError::IsDirectory(VfsPathBuf::root()));
@@ -357,7 +342,7 @@ impl FileNode for AsarFile {
         let AsarNode::File { range, .. } = self
             .archive
             .nodes
-            .get(&self.node)
+            .get(self.node)
             .ok_or(VfsError::StaleNode)?
         else {
             return Err(VfsError::IsDirectory(VfsPathBuf::root()));

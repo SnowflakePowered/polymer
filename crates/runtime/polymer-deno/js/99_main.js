@@ -11,7 +11,7 @@ import { createJobs } from "./10_jobs.js";
 import { createShaders } from "./11_shaders.js";
 import { createCredentials } from "./12_credentials.js";
 import { createChrome } from "./13_chrome.js";
-import { op_controller_api_snapshot, op_machine, op_polymer_next_notification } from "ext:core/ops";
+import { op_controller_api_snapshot, op_machine, op_polymer_next_notification, op_window_control } from "ext:core/ops";
 
 const scraping = createScraping();
 const plugin = createPlugin();
@@ -20,7 +20,7 @@ const initialControllerApi = op_controller_api_snapshot();
 const input = createInput();
 const controllers = createControllers(initialControllerApi.controllers);
 const emulator = createEmulator();
-const library = createLibrary();
+const library = createLibrary(plugin.Plugin);
 const consolestorage = createConsoleStorage(library);
 const jobs = createJobs();
 const shaders = createShaders();
@@ -105,6 +105,14 @@ Object.defineProperty(globalThis, "Polymer", {
   enumerable: true,
   configurable: false,
   writable: false,
+});
+
+const windowControl = (control) => () => op_window_control(control);
+Object.defineProperties(globalThis, {
+  minimize: { value: windowControl("minimize"), configurable: true, writable: true },
+  toggleMaximize: { value: windowControl("toggle-maximize"), configurable: true, writable: true },
+  close: { value: windowControl("close"), configurable: true, writable: true },
+  startDragging: { value: windowControl("drag"), configurable: true, writable: true },
 });
 
 Object.defineProperty(globalThis, "__polymerApi", {

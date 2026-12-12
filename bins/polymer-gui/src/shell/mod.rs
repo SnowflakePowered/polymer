@@ -128,8 +128,12 @@ impl ShellSession {
         }
     }
 
-    pub fn input(&self, sequence: Option<u64>, input: ShellInput) {
-        self.send(ShellCommand::Input { sequence, input });
+    pub fn input(&self, sequence: Option<u64>, window: u8, input: ShellInput) {
+        self.send(ShellCommand::Input {
+            sequence,
+            window: Some(window),
+            input,
+        });
     }
 
     /// Collects every event the shell thread published since the last drain.
@@ -198,6 +202,7 @@ pub(crate) struct ShellSessionFactory {
 }
 
 impl ShellSessionFactory {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         debug: bool,
         plugin_registry: polymer_pluginhost::loading::PluginRegistry,
@@ -215,7 +220,9 @@ impl ShellSessionFactory {
             polymer_pluginhost::runtime::PluginRuntimeOptions {
                 jobs,
                 credentials: Some(credentials),
-                library: library.as_ref().map(polymer_runtime::LibraryService::client),
+                library: library
+                    .as_ref()
+                    .map(polymer_runtime::LibraryService::client),
                 ..Default::default()
             },
         );

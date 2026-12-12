@@ -205,9 +205,8 @@ impl Swapchain {
         Ok(())
     }
     unsafe fn validate_chain(info: &vk::SwapchainCreateInfoKHR<'_>) -> Result<(), vk::Result> {
-        let mut current = info.p_next.cast::<vk::BaseInStructure<'_>>();
-        while let Some(base) = unsafe { current.as_ref() } {
-            match base.s_type {
+        for current in unsafe { crate::layer::PNextChain::new(info.p_next) } {
+            match unsafe { (*current).s_type } {
                 vk::StructureType::DEVICE_GROUP_SWAPCHAIN_CREATE_INFO_KHR => {
                     let modes = unsafe {
                         (*current.cast::<vk::DeviceGroupSwapchainCreateInfoKHR<'_>>()).modes
@@ -234,7 +233,6 @@ impl Swapchain {
                 }
                 _ => return Err(vk::Result::ERROR_FEATURE_NOT_PRESENT),
             }
-            current = base.p_next;
         }
         Ok(())
     }

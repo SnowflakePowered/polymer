@@ -16,6 +16,29 @@ pub enum ProjectionMode {
     Custom,
 }
 
+impl ProjectionMode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Name => "name",
+            Self::Position => "position",
+            Self::Custom => "custom",
+        }
+    }
+}
+
+impl FromStr for ProjectionMode {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "name" => Ok(Self::Name),
+            "position" => Ok(Self::Position),
+            "custom" => Ok(Self::Custom),
+            _ => Err(format!("unknown input mapping mode '{value}'")),
+        }
+    }
+}
+
 /// How the emulated controller is held.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]

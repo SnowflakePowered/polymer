@@ -9,7 +9,7 @@ pub(crate) struct GenerationPermit;
 impl GenerationPermit {
     pub fn acquire() -> Option<Self> {
         GENERATIONS
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |count| {
                 (count < MAX_GENERATIONS).then_some(count + 1)
             })
             .ok()
