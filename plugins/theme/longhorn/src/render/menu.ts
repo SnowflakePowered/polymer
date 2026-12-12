@@ -13,7 +13,7 @@ export type MenuEntry =
   | Readonly<{ kind: "choice"; label: string; choices: readonly MenuChoice[]; value: string; change: (value: string) => void }>
   | Readonly<{ kind: "slider"; label: string; value: number; min: number; max: number; step: number; format: (value: number) => string; change: (value: number) => void }>
   | Readonly<{ kind: "submenu"; label: string; open: () => MenuPage }>;
-export type MenuPage = Readonly<{ title: string; text?: string; entries: readonly MenuEntry[] }>;
+export type MenuPage = Readonly<{ title: string; text?: string; entries: readonly MenuEntry[]; closed?: () => void }>;
 
 type TextStyle = { font: string; size: number; color: number };
 
@@ -147,6 +147,11 @@ export class MenuOverlay extends Overlay {
     this.render();
   }
 
+  close() {
+    for (const { page } of this.stack.splice(0).reverse()) page.closed?.();
+    super.close();
+  }
+
   replace(page: MenuPage) {
     this.top.page = page;
     this.top.cursor = Math.min(this.top.cursor, page.entries.length - 1);
@@ -157,7 +162,7 @@ export class MenuOverlay extends Overlay {
     const { page } = this.top;
     const entry = page.entries[this.top.cursor];
     if (action.type === "back" || action.type === "pause") {
-      this.stack.pop();
+      this.stack.pop()?.page.closed?.();
       if (this.stack.length && action.type === "back") this.render();
       else this.close();
       return true;

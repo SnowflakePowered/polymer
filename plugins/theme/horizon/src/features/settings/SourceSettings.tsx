@@ -1,5 +1,5 @@
 import { For, Show, createSignal, onCleanup } from "solid-js";
-import type { LibrarySource } from "@polymer-fe/frontend";
+import type { LibrarySource, Plugin } from "@polymer-fe/frontend";
 import { Button, ConfirmDialog, IconButton, ListRow, Section } from "../../ui";
 import { useShell } from "../../app/shell-context";
 import "./SourceSettings.css";
@@ -36,6 +36,20 @@ export function SourceSettings() {
       setAdding(false);
     }
   };
+  const migrators = window.Polymer.plugin.list().filter(plugin => plugin.class === "migration");
+  const [migrating, setMigrating] = createSignal<string | null>(null);
+  const migrate = async (plugin: Plugin) => {
+    try {
+      const folder = await showDirectoryPicker();
+      setMigrating(plugin.id);
+      await window.Polymer.library.migrate(plugin.id, folder);
+      setList(await sources.list());
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError")) fail(error);
+    } finally {
+      setMigrating(null);
+    }
+  };
   const remove = async () => {
     const source = removing();
     if (!source) return;
@@ -57,6 +71,17 @@ export function SourceSettings() {
         <Button appearance="primary" pending={adding()} onClick={() => void add()}>Browse…</Button>
       </div>
     </Section>
+    <Show when={migrators.length}>
+      <Section title="Import from another frontend" description="Choose the folder another frontend keeps its library in. Its game folders are added, its games are imported, and favourites, ratings, categories and play history carry over.">
+        <ul class="horizon-source-list">
+          <For each={migrators}>{plugin => <li>
+            <ListRow label={plugin.name}>
+              <Button pending={migrating() === plugin.id} disabled={migrating() !== null} onClick={() => void migrate(plugin)}>Choose folder…</Button>
+            </ListRow>
+          </li>}</For>
+        </ul>
+      </Section>
+    </Show>
     <Section title="Library folders">
       <Show when={list().length} fallback={<p class="hz-description">No folders have been added.</p>}>
         <ul class="horizon-source-list">

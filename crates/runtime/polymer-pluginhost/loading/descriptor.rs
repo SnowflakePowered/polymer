@@ -6,6 +6,7 @@ use serde_json::Value;
 #[serde(rename_all = "camelCase")]
 pub struct PluginDescriptor {
     pub id: String,
+    pub name: Option<String>,
     pub version: String,
     pub class: String,
     pub caches: Vec<PluginCacheDescriptor>,
@@ -34,6 +35,7 @@ impl PluginDescriptor {
     pub(crate) fn from_instance(plugin: &dyn PluginInstance) -> Self {
         Self {
             id: plugin.id().to_owned(),
+            name: plugin.meta().name.clone(),
             version: plugin.version().to_owned(),
             class: plugin.class().to_owned(),
             caches: plugin

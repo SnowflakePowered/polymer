@@ -18,6 +18,7 @@ import { ControllerReorder } from "../features/game/ControllerReorder";
 import { TextInputPrompt } from "../features/game/TextInputPrompt";
 import "./ShellRouter.css";
 import { InputProvider } from "./InputProvider";
+import { useShell } from "./shell-context";
 
 const history = createMemoryHistory();
 history.set({ value: "/", replace: true, scroll: false });
@@ -47,6 +48,7 @@ export function ShellRouter() {
       <Route path="/accounts" component={AccountsPage} />
       <Route path="/settings" component={SettingsPage} />
     </Route>
+    <Route path="/controllers/order" component={() => { const shell = useShell(); return <ControllerReorder onClose={() => shell.navigate("/controllers", true)} />; }} />
     <Route path="/game" component={GameLayout}>
       <Route path="/launching" component={() => null} />
       <Route path="/:platform/:game">
