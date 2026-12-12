@@ -42,7 +42,7 @@ impl WindowLifetime {
             return Ok(existing.0 as u64);
         }
         let serial = NEXT
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
                 value.checked_add(1)
             })
             .map_err(|_| Error::new(E_FAIL, "window lifetime counter exhausted"))?;

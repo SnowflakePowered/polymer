@@ -74,7 +74,7 @@ impl Tmd {
         let mut contents = Vec::with_capacity(usize::from(header.content_count.get()));
         let mut ids = std::collections::BTreeSet::new();
         let mut indices = std::collections::BTreeSet::new();
-        for record in records.chunks_exact(size_of::<TmdContent>()) {
+        for record in records.as_chunks::<{ size_of::<TmdContent>() }>().0 {
             let record = TmdContent::ref_from_bytes(record)
                 .map_err(|_| Error::malformed("TMD", "invalid content record"))?;
             let size = record.size.get();

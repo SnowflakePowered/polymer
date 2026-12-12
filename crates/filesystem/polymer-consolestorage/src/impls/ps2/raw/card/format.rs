@@ -219,7 +219,7 @@ impl MemoryCard<'static> {
 
     fn add_spare(data: &[u8]) -> Vec<u8> {
         let mut raw = Vec::with_capacity(data.len() / PAGE_SIZE * RAW_PAGE_SIZE);
-        for page in data.chunks_exact(PAGE_SIZE) {
+        for page in data.as_chunks::<PAGE_SIZE>().0 {
             raw.extend_from_slice(page);
             raw.extend_from_slice(&Self::spare(page));
         }
@@ -232,10 +232,12 @@ impl MemoryCard<'static> {
         }
         let mut spare = [0; SPARE_SIZE];
         for (chunk, code) in page
-            .chunks_exact(ECC_CHUNK_SIZE)
-            .zip(spare.chunks_exact_mut(3))
+            .as_chunks::<ECC_CHUNK_SIZE>()
+            .0
+            .iter()
+            .zip(spare.as_chunks_mut::<3>().0)
         {
-            code.copy_from_slice(&Self::ecc(chunk));
+            *code = Self::ecc(chunk);
         }
         spare
     }

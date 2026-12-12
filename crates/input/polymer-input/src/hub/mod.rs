@@ -475,7 +475,7 @@ impl HubInner {
     fn next_listener_id(&self) -> ListenerId {
         ListenerId(
             self.next_listener
-                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
+                .try_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
                     Some(value.wrapping_add(1).max(1))
                 })
                 .expect("listener identifiers always advance"),

@@ -52,8 +52,10 @@ impl Image {
                 let address = (self.base + offset).to_ne_bytes();
                 let slot = self
                     .bytes
-                    .chunks_exact(8)
-                    .position(|chunk| chunk == address)?;
+                    .as_chunks::<8>()
+                    .0
+                    .iter()
+                    .position(|chunk| *chunk == address)?;
                 Some((locator.offset, self.base + (slot + 1) * 8))
             })
             .collect()

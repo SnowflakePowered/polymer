@@ -25,7 +25,7 @@ impl Checksum {
         debug_assert_eq!(data.len() % 2, 0);
         let mut sum = 0u16;
         let mut inverse = 0u16;
-        for word in data.chunks_exact(2) {
+        for word in data.as_chunks::<2>().0 {
             let word = u16::from_be_bytes([word[0], word[1]]);
             sum = sum.wrapping_add(word);
             inverse = inverse.wrapping_add(!word);

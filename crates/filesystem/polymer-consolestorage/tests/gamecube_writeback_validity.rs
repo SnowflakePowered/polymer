@@ -77,7 +77,7 @@ fn read_all(storage: &dyn MountableStorage, path: &str) -> Vec<u8> {
 
 fn seal_bat(bat: &mut [u8]) {
     let (mut checksum, mut inverse) = (0u16, 0u16);
-    for word in bat[4..].chunks_exact(2) {
+    for word in bat[4..].as_chunks::<2>().0 {
         let word = u16::from_be_bytes([word[0], word[1]]);
         checksum = checksum.wrapping_add(word);
         inverse = inverse.wrapping_add(!word);
@@ -122,7 +122,11 @@ async fn raw_writeback_keeps_a_broken_chain_and_stores_valid_saves() {
     let storage = view.storage();
     let mut image = read_all(storage.as_ref(), "");
 
-    let entries = image[BLOCK..2 * BLOCK].chunks_exact(0x40).take(127);
+    let entries = image[BLOCK..2 * BLOCK]
+        .as_chunks::<0x40>()
+        .0
+        .iter()
+        .take(127);
     let first_block = |name: &[u8]| {
         entries
             .clone()

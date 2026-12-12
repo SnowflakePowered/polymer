@@ -197,7 +197,9 @@ impl NcchHeader {
         reader.read_exact(&mut bytes)?;
         header.decrypt_exefs(offset, 0, &mut bytes);
         let Some(entry) = bytes[..0xa0]
-            .chunks_exact(size_of::<ExeFsEntry>())
+            .as_chunks::<{ size_of::<ExeFsEntry>() }>()
+            .0
+            .iter()
             .map(|bytes| ExeFsEntry::ref_from_bytes(bytes).expect("fixed ExeFS entry"))
             .find(|entry| entry.name == name)
         else {

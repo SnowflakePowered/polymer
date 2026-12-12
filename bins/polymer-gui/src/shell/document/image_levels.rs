@@ -39,7 +39,7 @@ impl LevelJob {
             let rows = reduced_y * factor..((reduced_y + 1) * factor).min(height);
             let row_count = rows.len();
             for row in rows.map(|y| &source[y * width * 4..(y + 1) * width * 4]) {
-                for (x, pixel) in row.chunks_exact(4).enumerate() {
+                for (x, pixel) in row.as_chunks::<4>().0.iter().enumerate() {
                     let alpha = u64::from(pixel[3]);
                     let weight = if straight { alpha } else { 255 };
                     let sum = &mut sums[x / factor];

@@ -58,7 +58,7 @@ impl ModelAsset {
                 if !indices.len().is_multiple_of(3) {
                     return Err("ngc.glb triangle index count is not divisible by three".into());
                 }
-                triangles.extend(indices.chunks_exact(3).map(|triangle| {
+                triangles.extend(indices.as_chunks::<3>().0.iter().map(|triangle| {
                     [
                         first_vertex + triangle[0],
                         first_vertex + triangle[1],
@@ -113,7 +113,9 @@ impl ModelAsset {
         let rgba = match image.format {
             Format::R8G8B8 => image
                 .pixels
-                .chunks_exact(3)
+                .as_chunks::<3>()
+                .0
+                .iter()
                 .flat_map(|pixel| [pixel[0], pixel[1], pixel[2], u8::MAX])
                 .collect::<Vec<_>>(),
             Format::R8G8B8A8 => image.pixels.clone(),
