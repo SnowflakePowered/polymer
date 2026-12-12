@@ -147,9 +147,8 @@ impl Guest for MacGuest {
                 self.input.publish_host(event);
                 Ok(())
             }
-            GuestInput::Hotkey { window, chord } => chord.dispatch(
-                crate::GuestEvents::key_code,
-                |key, pressed| {
+            GuestInput::Hotkey { window, chord } => {
+                chord.dispatch(crate::GuestEvents::key_code, |key, pressed| {
                     self.input
                         .publish_host_action(polymer_protocol::input::HostInputEvent::Key {
                             code: polymer_protocol::input::KeyCode::new("Unidentified"),
@@ -162,8 +161,8 @@ impl Guest for MacGuest {
                             timestamp_ms: 0,
                             sequence: 0,
                         });
-                },
-            ),
+                })
+            }
         }
     }
     fn audio_state(&self) -> io::Result<AudioState> {
