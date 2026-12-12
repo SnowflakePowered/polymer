@@ -180,44 +180,12 @@ export type OnConfigure = (
     userConfiguration?: UserConfiguration,
 ) => ConfigurationResult | Promise<ConfigurationResult>;
 
-export type InputSourceSelector =
-    | Readonly<{ kind: "keyboardMouse" }>
-    | Readonly<{ kind: "device", deviceId: string }>;
-
-export type ControllerDevice = Readonly<{
-    id: string,
-    name: string,
-    profile: string | null,
-    vendorId: number | null,
-    productId: number | null,
-    serial: string | null,
-    role: "Whole" | "LeftHalf" | "RightHalf",
-    capabilities: readonly string[],
-}>;
-
-export type ControllerMapping = Readonly<{
-    target: Readonly<{ group: string, port: number }>,
-    gamepad: number,
-    source: InputSourceSelector | null,
-    layout: string,
-    connected: boolean,
-    device?: ControllerDevice,
-    mouse: boolean,
-    projectionMode: "name" | "position" | "custom",
-    orientation: "vertical" | "horizontal",
-    mapping: Readonly<Record<string, string>>,
-    pointer: Readonly<{
-        source: "none" | "deviceNative" | "hostMouse" | "deviceThenHostMouse",
-        mode: "none" | "relative" | "absoluteDevice" | "absoluteScreen",
-    }>,
-}>; 
-
-export type ControllerTopology = Readonly<{
-    mappings: readonly ControllerMapping[],
-}>;
-
-export type GraphicsHook = "vulkan" | "d3d11" | "d3d12" | "opengl" | "metal";
-export type InputHook = "sdl2" | "sdl3" | "bluetooth-api-win32" | "xinput";
+export type InputSourceSelector = import("@polymer-fe/types").InputSourceSelector;
+export type ControllerDevice = import("@polymer-fe/types").ControllerDevice;
+export type ControllerMapping = import("@polymer-fe/types").ControllerMapping;
+export type ControllerTopology = import("@polymer-fe/types").ControllerTopology;
+export type GraphicsHook = import("@polymer-fe/types").GraphicsHook;
+export type InputHook = import("@polymer-fe/types").InputHook;
 
 export type ParsedHotkey =
     | Readonly<{ kind: "keyboard", code: string, modifiers?: readonly string[] }>
@@ -325,7 +293,7 @@ export type EmulatorLaunchArgs<Options = unknown, Storages = Readonly<Record<str
         retroAchievements: Readonly<{ host: string }> | null,
     }>;
 
-export type DepotType = "system" | "app" | "appcontent" | "appupdate";
+export type DepotType = import("@polymer-fe/types").DepotType;
 export interface PlatformArtifact { id: string; label: string; version: string | null; depotType: DepotType; byteLength: number }
 export interface PlatformDevice {
     readonly artifacts: readonly PlatformArtifact[];
@@ -343,14 +311,7 @@ export interface UpdateQuery {
     /** Installed NAND artifact backing the launchable, when the launchable is an artifact. */
     readonly artifactId: string | null;
 }
-export interface UpdateCandidate {
-    readonly titleId: string;
-    readonly version: string;
-    readonly label: string;
-    readonly byteLength: number | null;
-    /** Plugin-defined JSON-safe payload returned unchanged to onFetchUpdate. */
-    readonly source: unknown;
-}
+export type UpdateCandidate = import("@polymer-fe/types").UpdateCandidate;
 
 export interface DownloadOptions {
     /** Expected size of the complete file. */
@@ -377,12 +338,7 @@ export type FirmwareLookup = { readonly name: string } | {
     readonly sha1?: string;
     readonly sha256?: string;
 };
-export interface FirmwareDescription {
-    readonly platform: string;
-    readonly label: string;
-    readonly names: readonly string[];
-    readonly byteLength: number;
-}
+export type FirmwareDescription = import("@polymer-fe/types").FirmwareDescription;
 /** Mixed into onLaunch arguments and the onBootstrap context by the host. */
 export interface FirmwareContext { readonly firmwareStore: FirmwareStore }
 export interface FirmwareStore {

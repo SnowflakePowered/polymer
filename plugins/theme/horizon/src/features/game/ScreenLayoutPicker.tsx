@@ -1,7 +1,8 @@
 import { For, Show } from "solid-js";
 import { useMatch } from "@solidjs/router";
 import { useShell } from "../../app/shell-context";
-import { DUAL_SCREEN_LAYOUTS, DUAL_SCREEN_PLATFORMS, type DualScreenLayout } from "./DualScreenStage";
+import { DUAL_SCREEN_PLATFORMS } from "@polymer-fe/frontend/launch";
+import { DUAL_SCREEN_LAYOUTS, type DualScreenLayout } from "./DualScreenStage";
 import "./ScreenLayoutPicker.css";
 
 const LABELS: Record<DualScreenLayout, string> = {

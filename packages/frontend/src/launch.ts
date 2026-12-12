@@ -1,5 +1,8 @@
 import type { ConfigurationApi, ConfigurationSelection, EmulatorApi, LaunchInstance, LaunchOptions, LaunchRequest, LibraryApi, PackageConfiguration } from "./polymer";
 
+export const DUAL_SCREEN_PLATFORMS = ["NINTENDO_3DS", "NINTENDO_N3DS"];
+export const LAUNCH_BLOCKED_CODES = ["PREFLIGHT_BLOCKED", "PLATFORM_UNAVAILABLE", "NAND_REQUIRED"];
+
 const WII = "NINTENDO_WII";
 const WII_REMOTE = "WII_REMOTE_CONTROLLER";
 

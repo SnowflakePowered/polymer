@@ -13,7 +13,6 @@ const RECENT_KEY = "polymer.glass.recent";
 const VIEW_KEY = "polymer.glass.view";
 const RECENT_LIMIT = 60;
 export const FADE_MS = 280;
-export const DUAL_SCREEN_PLATFORMS = ["NINTENDO_3DS", "NINTENDO_N3DS"];
 const GAME_WINDOW = "width=960,height=720,titlebar=no";
 
 export type Section = "all" | "favorites" | "recent" | `platform:${string}`;

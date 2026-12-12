@@ -9,7 +9,7 @@ import { NotificationProvider } from "../components/notifications/NotificationPr
 import { ToastRegion } from "../components/notifications/ToastRegion";
 import { InputNavigation } from "../components/InputNavigation";
 import { ColorModeProvider, useNavigation, type ColorMode } from "../ui";
-import { GameLauncher } from "@polymer-fe/frontend/launch";
+import { GameLauncher, LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
 import { PlatformShaders } from "@polymer-fe/frontend/shaders";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
 import type { LibraryQueryState, RecentGame, ShellModel } from "./models";
@@ -117,7 +117,7 @@ export function ShellProvider(props: ParentProps) {
     setModel("error", message);
     setModel("launcher", { kind: "error", message });
     const code = (error as { code?: string })?.code;
-    if (["PREFLIGHT_BLOCKED", "PLATFORM_UNAVAILABLE", "NAND_REQUIRED"].includes(code || "") && model.draft) {
+    if (LAUNCH_BLOCKED_CODES.includes(code || "") && model.draft) {
       go(`/storage?platform=${encodeURIComponent(model.draft.platform)}`, true);
     } else go("/", true);
   };

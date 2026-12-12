@@ -1,9 +1,8 @@
 import type { LaunchInstance, LaunchRequest } from "@polymer-fe/frontend";
-import type { GameLauncher } from "@polymer-fe/frontend/launch";
+import { DUAL_SCREEN_PLATFORMS, type GameLauncher } from "@polymer-fe/frontend/launch";
 import type { PlatformShaders, ShaderTarget } from "@polymer-fe/frontend/shaders";
 import type { MenuStyle } from "../render/menu";
 
-const DUAL_SCREEN = new Set(["NINTENDO_3DS", "NINTENDO_N3DS"]);
 
 export const SCREEN_LAYOUTS = { stacked: "Stacked", "side-by-side": "Side by side", hybrid: "Hybrid" } as const;
 export type ScreenLayout = keyof typeof SCREEN_LAYOUTS;
@@ -39,7 +38,7 @@ export class GameView {
   constructor(private host: GameHost, parent: HTMLElement, title: string, readonly platform: string, screens: ScreenLayout = "stacked") {
     this.screens = screens in LAYOUTS ? screens : "stacked";
     this.node.style.cssText = "position:absolute;inset:0;background:#000";
-    if (DUAL_SCREEN.has(platform)) this.dualScreen();
+    if (DUAL_SCREEN_PLATFORMS.includes(platform)) this.dualScreen();
     else this.target = this.surface(0, "position:absolute;inset:0;width:100%;height:100%;object-fit:contain");
     const { style } = host;
     this.loading.style.cssText = `position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#000;${style.font(style.title)}`;

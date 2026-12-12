@@ -1,5 +1,6 @@
 import { Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
-import { DUAL_SCREEN_PLATFORMS, SCREEN_LAYOUTS, type ScreenLayout, useShell } from "../../app/shell";
+import { DUAL_SCREEN_PLATFORMS } from "@polymer-fe/frontend/launch";
+import { SCREEN_LAYOUTS, type ScreenLayout, useShell } from "../../app/shell";
 import { Button, ConfirmModal, DropdownField, PanelSection, SidePanel, SliderField } from "../../ui";
 
 export function QuickAccess() {

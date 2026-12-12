@@ -2,7 +2,7 @@ import { createContext, createEffect, onCleanup, onMount, useContext, type Paren
 import { createStore, produce, reconcile, unwrap } from "solid-js/store";
 import { useNavigate } from "@solidjs/router";
 import { LibraryState, type LibraryActivity, type LibraryEntry } from "@polymer-fe/frontend/library-state";
-import { GameLauncher } from "@polymer-fe/frontend/launch";
+import { GameLauncher, LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
 import { NotificationCenter, type Notification } from "@polymer-fe/frontend/notifications";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
 import { PauseRegistry } from "@polymer-fe/frontend/pause";
@@ -17,7 +17,6 @@ export type Phase =
   | { kind: "preparing"; name: string; path: string }
   | { kind: "launching"; name: string };
 export type LibrarySort = "title" | "platform" | "added";
-export const DUAL_SCREEN_PLATFORMS = ["NINTENDO_3DS", "NINTENDO_N3DS"];
 export const SCREEN_LAYOUTS = { stacked: "Top and bottom", "side-by-side": "Side by side", hybrid: "Hybrid" } as const;
 export type ScreenLayout = keyof typeof SCREEN_LAYOUTS;
 export type ShellState = {
@@ -131,7 +130,7 @@ export class Shell {
   private leave(error: unknown) {
     const code = (error as { code?: string })?.code ?? "";
     const platform = this.state.draft?.platform;
-    if (platform && ["PREFLIGHT_BLOCKED", "PLATFORM_UNAVAILABLE", "NAND_REQUIRED"].includes(code)) this.navigate(`/storage?platform=${encodeURIComponent(platform)}`, true);
+    if (platform && LAUNCH_BLOCKED_CODES.includes(code)) this.navigate(`/storage?platform=${encodeURIComponent(platform)}`, true);
     else this.navigate("/", true);
   }
 

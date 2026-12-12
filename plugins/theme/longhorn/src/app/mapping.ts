@@ -1,8 +1,8 @@
-import type { InputLayout, InputMapping, InputState, MappingScope, ResolvedInputMapping } from "@polymer-fe/frontend";
+import type { InputLayout, InputMapping, MappingScope, ResolvedInputMapping } from "@polymer-fe/frontend";
+import { InputCapture } from "@polymer-fe/frontend/mapping";
 import type { CaptureOverlay, MenuEntry, MenuPage } from "../render/menu";
 
 const KEYBOARD = "keyboardMouse";
-const THRESHOLD = 0.6;
 const ARM_MS = 150;
 const IDLE_MS = 10000;
 
@@ -126,25 +126,12 @@ export class MappingMenu {
     const pad = (event: Event) => {
       if ((event as CustomEvent<{ index: number }>).detail.index !== player) return;
       const state = window.Polymer.input.get(player);
-      const source = state && this.padSource(state);
+      const source = state && InputCapture.padSource(state, this.controllers.pad);
       if (!source) released = true;
       else if (released) finish(source);
     };
     window.addEventListener("keydown", keyboard, true);
     window.addEventListener("mousedown", mouse, true);
     if (device) window.Polymer.input.addEventListener("input", pad);
-  }
-
-  private padSource(state: InputState) {
-    const { pad } = this.controllers;
-    const bit = pad.buttons.findIndex((_, index) => (state.buttons >>> index) & 1);
-    if (bit >= 0) return pad.buttons[bit];
-    for (const [[x, y], side] of [[state.leftStick, "left"], [state.rightStick, "right"]] as const) {
-      if (Math.abs(x) > THRESHOLD) return `analog.stick.${side}.x${x > 0 ? "+" : "-"}`;
-      if (Math.abs(y) > THRESHOLD) return `analog.stick.${side}.y${y > 0 ? "+" : "-"}`;
-    }
-    if (state.leftTrigger > THRESHOLD) return "trigger.left";
-    if (state.rightTrigger > THRESHOLD) return "trigger.right";
-    return undefined;
   }
 }
