@@ -7,8 +7,8 @@ use super::{
 use crate::{
     BindingKind, CompiledFilesystem, CreateOptions, DirectoryEntry, DirectoryNode, FileKind,
     FileNode, MemoryFileFactory, Metadata, MetadataChanges, Node, OpenFile, OpenOptions,
-    Permissions, RemoveKind, ResourceFactory, VfsComponent, VfsError, VfsPath, VfsPathBuf, VfsPathUnit,
-    VfsResult, Volume,
+    Permissions, RemoveKind, ResourceFactory, VfsComponent, VfsError, VfsPath, VfsPathBuf,
+    VfsPathUnit, VfsResult, Volume,
 };
 use parking_lot::Mutex;
 use state::{

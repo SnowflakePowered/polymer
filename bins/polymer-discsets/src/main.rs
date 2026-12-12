@@ -1,4 +1,9 @@
-use std::{collections::BTreeSet, error::Error, fs, path::{Path, PathBuf}};
+use std::{
+    collections::BTreeSet,
+    error::Error,
+    fs,
+    path::{Path, PathBuf},
+};
 
 use shiratsu_naming::naming::{
     TokenizedName,

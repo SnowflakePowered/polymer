@@ -47,7 +47,11 @@ impl Handler<SetOverlayStyle> for GuiActor {
 
 impl Handler<ControlWindow> for GuiActor {
     type Result = Result<(), String>;
-    fn handle(&mut self, ControlWindow(control): ControlWindow, _: &mut Context<Self>) -> Self::Result {
+    fn handle(
+        &mut self,
+        ControlWindow(control): ControlWindow,
+        _: &mut Context<Self>,
+    ) -> Self::Result {
         let command = match control {
             WindowControl::Minimize => WindowCommand::Minimize,
             WindowControl::ToggleMaximize => WindowCommand::ToggleMaximize,

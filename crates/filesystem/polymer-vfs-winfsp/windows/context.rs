@@ -117,7 +117,9 @@ impl PolymerFileSystem {
         }
         if permissions.contains(Permissions::FLUSH) {
             unsafe {
-                self.with_operation_response(|response| response.Rsp.Create.Opened.set_DisableCache(1));
+                self.with_operation_response(|response| {
+                    response.Rsp.Create.Opened.set_DisableCache(1)
+                });
             }
         }
         let key = path.normalized_components().map_err(map_vfs_error)?;
