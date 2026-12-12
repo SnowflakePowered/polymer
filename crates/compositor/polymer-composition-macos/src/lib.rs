@@ -1,5 +1,6 @@
 //! AppKit/Core Animation retained composition, with the shared Metal renderer.
 #![cfg(target_os = "macos")]
+mod controls;
 mod overlay;
 mod raster;
 mod surfaces;
@@ -187,7 +188,7 @@ impl Compositor for MacosCompositor {
             CATransaction::setDisableActions(true);
             LayerTree::place(
                 o.layer(),
-                &self.tree.root,
+                &self.tree.main.root,
                 [0., 0., size.width as f64, size.height as f64],
                 i32::MAX,
                 self.window.scale_factor(),
@@ -298,6 +299,21 @@ impl Compositor for MacosCompositor {
         );
         self.reconciled = Some(key);
         Ok(true)
+    }
+    fn attach_window(&mut self, root: u64, window: &Window) -> Result<(), Box<dyn Error>> {
+        self.tree.attach_window(root, window)?;
+        self.reconciled = None;
+        Ok(())
+    }
+    fn detach_window(&mut self, root: u64) {
+        self.tree.detach_window(root);
+        self.reconciled = None;
+    }
+    fn show_native_menu(&mut self, control: &polymer_composition::NativeControl) {
+        self.tree.show_native_menu(control);
+    }
+    fn take_native_control_events(&mut self) -> Vec<polymer_composition::NativeControlEvent> {
+        self.tree.take_native_control_events()
     }
     fn commit(&self) -> Result<(), Box<dyn Error>> {
         self.tree.commit();

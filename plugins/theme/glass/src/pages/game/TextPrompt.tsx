@@ -5,7 +5,7 @@ import type { TextInputRequest } from "@polymer-fe/frontend";
 import { KEY_SYMBOLS, type TextInputSource, type EntryResult, type KeyCommand, type KeyDefinition, type KeyboardLayout } from "@polymer-fe/frontend/text-input";
 import { useShell } from "../../app/shell";
 import { useInputScope, type ActionName } from "../../ui/input";
-import { Button, Glass, INK, OverlayMount, Sheet } from "../../ui/controls";
+import { Button, ControlGlass, Glass, INK, OverlayMount, Sheet, controlGlass } from "../../ui/controls";
 
 const keys = (chars: string): KeyDefinition[] => [...chars].map(char => ({ char }));
 const BACKSPACE: KeyDefinition = { command: "backspace", span: 1.6 };
@@ -50,7 +50,8 @@ function Keyboard(props: { request: TextInputRequest; onFinish(result: EntryResu
         const command = () => { const current = key(); return "command" in current ? current.command : undefined; };
         const symbol = () => command() && !(key() as { label?: string }).label ? KEY_SYMBOLS[command()!] : undefined;
         const active = () => command() === "shift" && state().shift !== "off";
-        return <button type="button" class="gl-key" style={{ "flex-grow": key().span ?? 1 }} data-command={command()} data-active={active() || undefined} aria-label={symbol() ? command() : undefined} onClick={() => press(key())}>
+        return <button type="button" class="gl-key" style={{ "flex-grow": key().span ?? 1 }} data-command={command()} data-active={active() || undefined} aria-label={symbol() ? command() : undefined} data-glass={controlGlass()} onClick={() => press(key())}>
+          <ControlGlass />
           <Show when={symbol()} fallback={label(key())}>{path => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={active() ? "#ffffff" : INK} stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={path()} /></svg>}</Show>
         </button>;
       }}</Index>

@@ -1,4 +1,4 @@
-import { For, Show, createContext, createEffect, createMemo, useContext, type JSX, type ParentProps } from "solid-js";
+import { For, Show, createContext, createEffect, createMemo, createSignal, onCleanup, useContext, type JSX, type ParentProps } from "solid-js";
 import { Portal } from "solid-js/web";
 import { useInputScope, useNavigation, type ActionName, type InputAction } from "./input";
 import button_a from "@polymer-fe/controller-assets/prompts/pads/xbox_button_a.svg";
@@ -50,24 +50,44 @@ const ICONS = {
   right: "M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z",
   storage: "M2 20h20v-4H2v4zm2-3h2v2H4v-2zM2 4v4h20V4H2zm4 3H4V5h2v2zm-4 7h20v-4H2v4zm2-3h2v2H4v-2z",
   display: "M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z",
+  updown: "M12 4l5 5H7zm0 16l-5-5h10z",
+  check: "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z",
 };
 export type IconName = keyof typeof ICONS;
+const SYMBOLS: Partial<Record<IconName, string>> = {
+  grid: "square.grid.2x2", list: "list.bullet", search: "magnifyingglass", settings: "gearshape", star: "star", starred: "star.fill",
+  clock: "clock", games: "rectangle.stack", play: "play.fill", pause: "pause.fill", power: "power",
+  quieter: "speaker.wave.1.fill", louder: "speaker.wave.3.fill", disc: "opticaldisc", close: "xmark", minus: "minus", plus: "plus",
+  folder: "folder", gamepad: "gamecontroller", palette: "paintpalette", refresh: "arrow.clockwise", delete: "trash",
+  extension: "puzzlepiece.extension", left: "chevron.left", right: "chevron.right", display: "display",
+  updown: "chevron.up.chevron.down", check: "checkmark",
+};
 export const INK = "#f5f5f7";
 export const ACCENT = "#0091ff";
 
 export function Icon(props: { name: IconName; color?: string; class?: string }) {
+  if (MACOS && SYMBOLS[props.name]) return <img class={`gl-icon ${props.class ?? ""}`} alt="" aria-hidden="true" src={`symbol:${SYMBOLS[props.name]}?color=${encodeURIComponent(props.color ?? INK)}`} />;
   return <svg class={`gl-icon ${props.class ?? ""}`} viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[props.name]} fill={props.color ?? INK} /></svg>;
 }
 
-export function Glass(props: { variant?: "regular" | "clear" }) {
-  return <liquid-glass class="gl-glass" data-variant={props.variant ?? "regular"} />;
-}
+export const MACOS = window.Polymer.sys.osIdentifier.startsWith("macos-");
 
 export type Tone = "plain" | "prominent" | "destructive" | "bare";
 
+export function Glass(props: { variant?: "regular" | "clear"; tone?: Tone }) {
+  return <liquid-glass class="gl-glass" data-variant={props.variant ?? "regular"} data-tone={props.tone} />;
+}
+
+export function ControlGlass(props: { tone?: Tone }) {
+  return <Show when={MACOS && props.tone !== "bare"}><Glass tone={props.tone} /></Show>;
+}
+
+export const controlGlass = (tone?: Tone) => MACOS && tone !== "bare" || undefined;
+
 export function Button(props: { icon?: IconName; iconColor?: string; label?: string; action?: ActionName; tone?: Tone; class?: string; title?: string; pressed?: boolean; disabled?: boolean; "data-autofocus"?: boolean; onClick(): void }) {
   return <button type="button" class={`gl-button ${props.class ?? ""}`} data-tone={props.tone ?? "plain"} title={props.title ?? props.label} aria-pressed={props.pressed} disabled={props.disabled}
-    data-autofocus={props["data-autofocus"] || undefined} data-icon-only={!props.label || undefined} onClick={() => props.onClick()}>
+    data-autofocus={props["data-autofocus"] || undefined} data-icon-only={!props.label || undefined} data-glass={controlGlass(props.tone)} onClick={() => props.onClick()}>
+    <ControlGlass tone={props.tone} />
     <Show when={props.action}>{action => <Glyph action={action()} />}</Show>
     <Show when={props.icon}>{icon => <Icon name={icon()} color={props.iconColor} />}</Show>
     <Show when={props.label}><span>{props.label}</span></Show>
@@ -143,13 +163,113 @@ export function Picker<T extends string>(props: { label: string; value: T; optio
   } }));
   return <div class="gl-row">
     <div class="gl-row-text"><span>{props.label}</span></div>
-    <button ref={root} type="button" class="gl-picker" onClick={() => step(1)}>
+    <button ref={root} type="button" class="gl-picker" data-glass={controlGlass()} onClick={() => step(1)}>
+      <ControlGlass />
       <Icon name="left" /><span>{props.options[index()]?.label ?? "None"}</span><Icon name="right" />
     </button>
   </div>;
 }
 
+export function Slider(props: { label: string; value: number; min: number; max: number; step?: number; format?: (value: number) => string; onChange(value: number): void }) {
+  let root!: HTMLDivElement, rail!: HTMLDivElement;
+  const [dragging, setDragging] = createSignal<number | null>(null);
+  const value = () => dragging() ?? props.value;
+  const step = () => props.step ?? 1;
+  const clamp = (next: number) => Math.min(props.max, Math.max(props.min, props.min + Math.round((next - props.min) / step()) * step()));
+  const fraction = () => props.max > props.min ? (value() - props.min) / (props.max - props.min) : 0;
+  const at = (x: number) => { const rect = rail.getBoundingClientRect(); return clamp(props.min + (x - rect.left) / Math.max(1, rect.width) * (props.max - props.min)); };
+  const commit = (next: number) => { if (next !== props.value) props.onChange(next); };
+  useInputScope(() => ({ root, handle: action => {
+    if (action.type !== "move" || (action.direction !== "left" && action.direction !== "right")) return false;
+    commit(clamp(value() + (action.direction === "left" ? -step() : step())));
+    return true;
+  } }));
+  const press = (event: MouseEvent) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const owner = root.ownerDocument;
+    const move = (moved: MouseEvent) => { const next = at(moved.clientX); setDragging(next); commit(next); };
+    const release = () => {
+      owner.removeEventListener("mousemove", move, true);
+      owner.removeEventListener("mouseup", release, true);
+      setDragging(null);
+    };
+    owner.addEventListener("mousemove", move, true);
+    owner.addEventListener("mouseup", release, true);
+    move(event);
+  };
+  return <div ref={root} class="gl-slider" role="slider" tabIndex={0} aria-label={props.label} aria-valuemin={props.min} aria-valuemax={props.max} aria-valuenow={value()}
+    data-dragging={dragging() !== null || undefined} onMouseDown={press}>
+    <div ref={rail} class="gl-slider-rail">
+      <div class="gl-slider-track"><div class="gl-slider-fill" style={{ width: `${fraction() * 100}%` }} /></div>
+      <span class="gl-slider-knob" style={{ left: `${fraction() * 100}%` }}><ControlGlass /></span>
+    </div>
+    <Show when={props.format}>{format => <span class="gl-slider-value">{format()(value())}</span>}</Show>
+  </div>;
+}
+
+export function Toggle(props: { label: string; checked: boolean; onChange(checked: boolean): void }) {
+  return <button type="button" class="gl-switch" role="switch" aria-label={props.label} aria-checked={props.checked} onClick={() => props.onChange(!props.checked)}>
+    <span class="gl-switch-knob"><ControlGlass /></span>
+  </button>;
+}
+
+export type DropdownOption<T extends string> = { value: T; label: string; icon?: string };
+
+export function Dropdown<T extends string>(props: { label: string; value: T; options: readonly DropdownOption<T>[]; glass?: boolean; onChange(value: T): void }) {
+  const current = () => props.options.find(option => option.value === props.value);
+  const glass = () => props.glass === false ? "bare" : undefined;
+  if (MACOS) return <div class="gl-dropdown">
+    <div class="gl-dropdown-trigger" data-plain={props.glass === false || undefined} data-glass={controlGlass(glass())}>
+      <ControlGlass tone={glass()} />
+      <Show when={current()?.icon}>{icon => <img class="gl-dropdown-icon" src={icon()} alt="" />}</Show>
+      <span class="gl-dropdown-label">{current()?.label ?? "None"}</span>
+      <Icon name="updown" />
+      <select class="gl-native" data-native-liquid-glass aria-label={props.label} value={props.value} data-value={props.value}
+        onChange={event => props.onChange(event.currentTarget.value as T)}>
+        <For each={props.options}>{option => <option value={option.value} data-icon={option.icon}>{option.label}</option>}</For>
+      </select>
+    </div>
+  </div>;
+  const [open, setOpen] = createSignal(false);
+  let root!: HTMLDivElement, trigger!: HTMLButtonElement, menu: HTMLDivElement | undefined;
+  const iconned = () => props.options.some(option => option.icon);
+  useInputScope(() => ({ root: open() ? menu : undefined, overlay: true, navigation: true, returnFocus: () => trigger,
+    initialFocus: () => menu?.querySelector<HTMLElement>("[aria-selected='true']") ?? menu?.querySelector<HTMLElement>("button"),
+    handle: action => { if (action.type !== "back") return false; setOpen(false); return true; } }));
+  createEffect(() => {
+    if (!open()) return;
+    const outside = (event: MouseEvent) => { if (!root.contains(event.target as Node)) setOpen(false); };
+    const owner = root.ownerDocument;
+    owner.addEventListener("mousedown", outside, true);
+    onCleanup(() => owner.removeEventListener("mousedown", outside, true));
+  });
+  const choose = (value: T) => { setOpen(false); trigger.focus(); if (value !== props.value) props.onChange(value); };
+  return <div ref={root} class="gl-dropdown">
+    <button ref={trigger} type="button" class="gl-dropdown-trigger" aria-label={props.label} aria-expanded={open()} data-plain={props.glass === false || undefined}
+      data-glass={controlGlass(glass())} onClick={() => setOpen(!open())}>
+      <ControlGlass tone={glass()} />
+      <Show when={current()?.icon}>{icon => <img class="gl-dropdown-icon" src={icon()} alt="" />}</Show>
+      <span class="gl-dropdown-label">{current()?.label ?? "None"}</span>
+      <Icon name="updown" />
+    </button>
+    <Show when={open()}>
+      <div ref={menu} class="gl-dropdown-menu gl-surface" role="listbox" aria-label={props.label}>
+        <Glass />
+        <div class="gl-dropdown-list">
+          <For each={props.options}>{option => <button type="button" role="option" class="gl-dropdown-option" aria-selected={option.value === props.value} onClick={() => choose(option.value)}>
+            <span class="gl-dropdown-check"><Show when={option.value === props.value}><Icon name="check" /></Show></span>
+            <Show when={iconned()}><img class="gl-dropdown-icon" src={option.icon ?? ""} alt="" style={{ visibility: option.icon ? "visible" : "hidden" }} /></Show>
+            <span class="gl-dropdown-label">{option.label}</span>
+          </button>}</For>
+        </div>
+      </div>
+    </Show>
+  </div>;
+}
+
 export function TrafficLights(props: { window: Window }) {
+  if (MACOS) return null;
   return <div class="gl-traffic">
     <button type="button" class="gl-light" data-light="close" aria-label="Close" onClick={() => props.window.close()} />
     <button type="button" class="gl-light" data-light="minimize" aria-label="Minimize" onClick={() => void props.window.minimize()} />
@@ -158,7 +278,7 @@ export function TrafficLights(props: { window: Window }) {
 }
 
 export function dragArea(target: () => Window, height = Infinity) {
-  const inside = (event: MouseEvent) => event.button === 0 && event.clientY < height
+  const inside = (event: MouseEvent) => event.button === 0 && event.clientY < height && (event.target as Node).ownerDocument === target().document
     && !(event.target as Element).closest("button, input, select, textarea, a[href], [role=button], [role=slider]");
   return {
     onMouseDown: (event: MouseEvent) => { if (inside(event)) void target().startDragging(); },

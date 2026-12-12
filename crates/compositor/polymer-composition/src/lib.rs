@@ -167,6 +167,11 @@ pub trait Compositor {
         Err("this compositor presents a single window".into())
     }
     fn detach_window(&mut self, _root: u64) {}
+    /// Places platform controls over the shell elements that ask for them.
+    fn show_native_menu(&mut self, _control: &NativeControl) {}
+    fn take_native_control_events(&mut self) -> Vec<NativeControlEvent> {
+        Vec::new()
+    }
     /// Returns the revision of a queued scene superseded before rasterization.
     fn submit_scene(&mut self, scene: CompositionScene) -> Option<u64>;
     /// Returns a revision only once all raster layers for it have been published.

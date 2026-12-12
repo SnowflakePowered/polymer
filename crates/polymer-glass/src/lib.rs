@@ -30,6 +30,8 @@ pub struct GlassParams {
     /// Whether the glass refracts the shell beneath it. Without it the body
     /// is see-through, for glass over a native backdrop blur.
     pub refracts: bool,
+    pub clear: bool,
+    pub tint_color: Option<[f32; 4]>,
 }
 
 impl GlassParams {

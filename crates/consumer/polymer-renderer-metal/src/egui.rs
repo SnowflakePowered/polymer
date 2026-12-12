@@ -85,6 +85,7 @@ impl EguiPainter for MetalEguiPainter {
                     color: v.color.to_array().map(|c| c as f32 / 255.0),
                     local: [0.0; 2],
                     clip: [0.0; 4],
+                    premultiply: 0.0,
                 })
                 .collect::<Vec<_>>();
             let clip = primitive.clip_rect;

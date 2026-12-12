@@ -255,6 +255,15 @@ impl ShellHost {
                 }
                 self.paint_requested = true;
             }
+            ShellCommand::NativeControl { node, selected } => {
+                let value = self.documents.node(node as f64).and_then(|(document, id)| {
+                    document.0.borrow().native_option_value(id, selected)
+                });
+                if let Some(value) = value {
+                    self.runtime.dispatch_change(node as usize, &value);
+                }
+                self.paint_requested = true;
+            }
             ShellCommand::Wake => self.paint_requested = true,
             ShellCommand::Input { .. } | ShellCommand::Shutdown => {}
         }
