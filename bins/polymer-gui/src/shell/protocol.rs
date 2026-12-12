@@ -187,6 +187,12 @@ impl ShellInput {
 }
 
 pub(crate) enum ShellCommand {
+    /// The user picked option `selected` from the native control standing
+    /// for the `<select>` with script id `node`.
+    NativeControl {
+        node: u64,
+        selected: usize,
+    },
     /// `sequence` is present when the window thread holds the event until
     /// script decides whether it claims it.
     Input {
@@ -258,6 +264,8 @@ pub(crate) enum ShellEvent {
     /// Script closed a window it opened.
     CloseWindow(u8),
     FocusWindow(u8),
+    /// A press on a `<select>` marked for a native control.
+    NativeMenu(polymer_composition::NativeControl),
     ControlWindow(u8, polymer_deno::polymer::overlay::WindowControl),
 }
 

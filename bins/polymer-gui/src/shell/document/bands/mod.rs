@@ -282,6 +282,7 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
                 FilterEffect::GaussianBlur(blur) => Some(polymer_composition::BackdropBlur {
                     deviation: blur.std_deviation_x.max(0.0),
                     radius: 0.0,
+                    glass: None,
                 }),
                 _ => None,
             })
@@ -476,6 +477,14 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
         {
             let scale = (transform * brush_transform.unwrap_or_default()).as_coeffs()[0].abs();
             blur.radius = params.radii[0] * scale as f32;
+            blur.glass = Some(polymer_composition::NativeGlass {
+                style: if params.clear {
+                    polymer_composition::GlassStyle::Clear
+                } else {
+                    polymer_composition::GlassStyle::Regular
+                },
+                tint: params.tint_color,
+            });
         }
         if let Paint::Image(image) = &brush
             && image.sampler.quality != ImageQuality::Low

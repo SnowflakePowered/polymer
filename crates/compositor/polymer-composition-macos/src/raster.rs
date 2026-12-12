@@ -234,6 +234,7 @@ impl RasterLayer {
                 color: [1.; 4],
                 local: [0.; 2],
                 clip: [0.; 4],
+                premultiply: 1.,
             });
         let retained = self.texture.clone();
         self.renderer.present_with_capture(

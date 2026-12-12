@@ -116,6 +116,40 @@ pub struct ShellCompositionGroup {
 pub struct BackdropBlur {
     pub deviation: f32,
     pub radius: f32,
+    pub glass: Option<NativeGlass>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NativeGlass {
+    pub style: GlassStyle,
+    pub tint: Option<[f32; 4]>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlassStyle {
+    Regular,
+    Clear,
+}
+
+/// A platform menu for a shell `<select>` marked `data-native-liquid-glass`,
+/// opened under `bounds`, in physical pixels of `window`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NativeControl {
+    pub window: u8,
+    pub node: u64,
+    pub bounds: Rect,
+    pub items: Vec<String>,
+    /// Encoded image bytes for each item that has an icon.
+    pub icons: Vec<Option<std::sync::Arc<[u8]>>>,
+    pub selected: Option<usize>,
+}
+
+/// The user picked item `selected` of a native control.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NativeControlEvent {
+    pub window: u8,
+    pub node: u64,
+    pub selected: usize,
 }
 
 /// CSS filter functions the compositor applies to a group, in CSS order.

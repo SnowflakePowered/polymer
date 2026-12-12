@@ -391,12 +391,25 @@ impl SharedShellDocument {
         };
         let claimed = Rc::new(Cell::new(false));
         let previous_focus = self.0.borrow().document.as_ref().get_focussed_node_id();
-        let handler = self.handler(runtime, claimed.clone(), false);
+        let backspace = cfg!(target_os = "macos")
+            && event.pressed
+            && data.key == keyboard_types::Key::Named(keyboard_types::NamedKey::Backspace);
+        let prevented = Rc::new(Cell::new(false));
+        let handler = DenoEventHandler {
+            default_prevented: Some(prevented.clone()),
+            ..self.handler(runtime, claimed.clone(), false)
+        };
         EventDriver::new(self, handler).handle_ui_event(if event.pressed {
             UiEvent::KeyDown(data)
         } else {
             UiEvent::KeyUp(data)
         });
+        if backspace && !prevented.get() {
+            let command = if event.alt_key { "deleteWordBackward:" } else { "deleteBackward:" };
+            let handler = self.handler(runtime, claimed.clone(), false);
+            EventDriver::new(self, handler)
+                .handle_ui_event(UiEvent::AppleStandardKeybinding(command.into()));
+        }
         let mut shell = self.0.borrow_mut();
         let next_focus = shell.document.as_ref().get_focussed_node_id();
         if next_focus.is_some_and(|node| {

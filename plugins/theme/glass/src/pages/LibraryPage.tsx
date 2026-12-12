@@ -1,7 +1,8 @@
-import { For, Show, createMemo, createResource, type JSX } from "solid-js";
+import { For, Match, Show, Switch, createMemo, createResource, type JSX } from "solid-js";
 import type { LibraryEntry } from "@polymer-fe/frontend/library-state";
 import { platformName, useShell, type Section } from "../app/shell";
-import { ACCENT, Button, Icon, Page, Picker, Row, TrafficLights } from "../ui/controls";
+import { ACCENT, Button, ControlGlass, Dropdown, Icon, Page, Picker, Row, Slider, Toggle, TrafficLights, controlGlass } from "../ui/controls";
+import type { ConfigurationLayoutOption } from "@polymer-fe/frontend";
 import { Systems } from "../ui/systems";
 import { SettingsPage } from "./SettingsPage";
 
@@ -63,11 +64,12 @@ function Toolbar(props: { count: number }) {
       <Button class="gl-round" icon="minus" title="Smaller" onClick={() => shell.view(shell.state.mode, shell.state.scale - 0.2)} />
       <Button class="gl-round" icon="plus" title="Larger" onClick={() => shell.view(shell.state.mode, shell.state.scale + 0.2)} />
     </Show>
-    <label class="gl-search">
-      <Icon name="search" color="rgba(245, 245, 247, 0.6)" />
+    <label class="gl-search" data-glass={controlGlass()}>
+      <ControlGlass />
+      <Icon name="search" color="#f5f5f799" />
       <input type="text" placeholder="Search" aria-label="Search" value={shell.state.search} onInput={event => shell.search(event.currentTarget.value)} />
     </label>
-    <Show when={!subpage()}><Button class="gl-round" icon="settings" title="Settings" iconColor={tint(false)} onClick={() => shell.update("settings", true)} /></Show>
+    <Show when={!subpage()}><Button class="gl-round" icon="settings" title="Settings" iconColor={tint(false)} onClick={() => shell.openSettings()} /></Show>
   </header>;
 }
 
@@ -126,8 +128,26 @@ function Empty() {
     <img src={Systems.app} alt="" />
     <h2>{shell.state.search ? "No Results" : shell.state.section === "favorites" ? "No Favorites" : "No Games"}</h2>
     <p>{shell.state.search ? `Nothing matches “${shell.state.search}”.` : "Add a folder of games in Settings to fill your library."}</p>
-    <Show when={!shell.state.search}><Button tone="prominent" icon="folder" iconColor="#ffffff" label="Open Settings" onClick={() => shell.update("settings", true)} /></Show>
+    <Show when={!shell.state.search}><Button tone="prominent" icon="folder" iconColor="#ffffff" label="Open Settings" onClick={() => shell.openSettings()} /></Show>
   </div>;
+}
+
+type OptionValue = boolean | number | string | null;
+
+function OptionRow(props: { option: ConfigurationLayoutOption; value: OptionValue; onChange(value: OptionValue): void }) {
+  const option = () => props.option;
+  const ranged = () => option().min !== undefined && option().max !== undefined && option().max! - option().min! <= 100;
+  const label = (value: number) => option().choices?.find(choice => choice.key === String(value))?.label ?? String(value);
+  return <Row label={option().title} caption={option().description}>
+    <Switch fallback={<input class="gl-field" aria-label={option().title} value={String(props.value ?? "")} onChange={event => props.onChange(event.currentTarget.value)} />}>
+      <Match when={option().type === "bool"}><Toggle label={option().title} checked={Boolean(props.value)} onChange={props.onChange} /></Match>
+      <Match when={option().type === "select"}><Dropdown label={option().title} value={String(props.value ?? "")}
+        options={(option().choices ?? []).map(choice => ({ value: choice.key, label: choice.label }))} onChange={props.onChange} /></Match>
+      <Match when={option().type === "int" && ranged()}><Slider label={option().title} value={Number(props.value ?? 0)} min={option().min!} max={option().max!} format={label} onChange={props.onChange} /></Match>
+      <Match when={option().type === "int" || option().type === "float"}><input class="gl-field" type="number" aria-label={option().title} value={Number(props.value ?? 0)}
+        min={option().min} max={option().max} step={option().type === "int" ? 1 : "any"} onChange={event => props.onChange(Number(event.currentTarget.value))} /></Match>
+    </Switch>
+  </Row>;
 }
 
 function Details() {
@@ -170,6 +190,12 @@ function Details() {
       <Row icon="folder" label={decodeURI(shell.state.details ?? "")} caption="File" />
     </div>
     <p class="gl-details-summary">Last played {played()}</p>
+    <For each={shell.emulator()?.configuration?.groups ?? []}>{group => <div class="gl-details-group">
+      <h2>{group.title}</h2>
+      <Show when={group.description}><p class="gl-details-summary">{group.description}</p></Show>
+      <For each={group.options}>{option => <OptionRow option={option} value={shell.emulator()?.userConfiguration?.[group.key]?.[option.key] ?? option.default}
+        onChange={value => shell.configure(group.key, option.key, value)} />}</For>
+    </div>}</For>
   </section>;
 }
 
@@ -184,7 +210,7 @@ export function LibraryPage() {
     if (action.type === "back" && shell.state.details) { shell.closeDetails(); return true; }
     if (action.type === "back" && shell.state.settings) { shell.update("settings", false); return true; }
     if (shell.state.settings && (action.type === "previous" || action.type === "next")) { SettingsPage.step(action.type === "next" ? 1 : -1); return true; }
-    if (action.type === "pause") { shell.update("settings", !shell.state.settings); return true; }
+    if (action.type === "pause") { if (shell.state.settings) shell.update("settings", false); else shell.openSettings(); return true; }
     if (action.type !== "details" && action.type !== "option") return false;
     const game = focused();
     if (game) void shell.open(game, "details");

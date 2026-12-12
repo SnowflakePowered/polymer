@@ -20,10 +20,13 @@ mod liquid_glass;
 mod media;
 mod model_viewer;
 mod mutations;
+mod native_controls;
 mod native_filter;
 mod providers;
 mod scrolling;
 mod shaders;
+#[cfg(target_os = "macos")]
+mod symbols;
 mod tracked_surface;
 mod urls;
 
@@ -816,6 +819,7 @@ impl ShellDocument {
                     .map(|blur| polymer_composition::BackdropBlur {
                         deviation: blur.deviation * self.scale_factor,
                         radius: blur.radius * self.scale_factor,
+                        ..blur
                     }),
                 filter: group.filter.map(|mut filter| {
                     for step in &mut filter.steps {

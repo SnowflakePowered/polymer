@@ -46,6 +46,18 @@ impl NetHandler for CompletedAssetHandler {
 
 impl NetProvider for ShellNetProvider {
     fn fetch(&self, doc_id: usize, mut request: Request, handler: Box<dyn NetHandler>) {
+        #[cfg(target_os = "macos")]
+        if request.url.scheme() == super::symbols::SymbolImage::SCHEME {
+            let waker = self.waker.clone();
+            rayon::spawn(move || {
+                let bytes = super::symbols::SymbolImage::from_url(&request.url)
+                    .and_then(|symbol| symbol.png())
+                    .unwrap_or_default();
+                handler.bytes(request.url.to_string(), Bytes::from(bytes));
+                waker.wake(doc_id);
+            });
+            return;
+        }
         let Some(url) = self.urls.resolve(&request.url) else {
             tracing::warn!(url = %request.url, "polymer: unresolvable shell asset");
             handler.bytes(request.url.to_string(), Bytes::new());

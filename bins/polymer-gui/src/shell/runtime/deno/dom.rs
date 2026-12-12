@@ -298,6 +298,19 @@ pub(super) fn op_dom_focused(state: &OpState, slot: u32) -> f64 {
     shell.base().get_focussed_node_id().to_script(&shell)
 }
 
+#[op2(fast)]
+pub(super) fn op_dom_element_from_point(state: &OpState, slot: u32, x: f32, y: f32) -> f64 {
+    let Some(document) = state.borrow::<ShellDocuments>().get(slot as u8) else {
+        return 0.0;
+    };
+    let shell = document.0.borrow();
+    let (width, height) = shell.logical_size();
+    if !(0.0..width as f32).contains(&x) || !(0.0..height as f32).contains(&y) {
+        return 0.0;
+    }
+    shell.hit_test(x, y).map(|hit| hit.node_id).to_script(&shell)
+}
+
 #[op2]
 #[serde]
 pub(super) fn op_dom_rect(state: &OpState, node: f64) -> Vec<f32> {
@@ -308,9 +321,9 @@ pub(super) fn op_dom_rect(state: &OpState, node: f64) -> Vec<f32> {
     let base = shell.base();
     base.get_node(id)
         .filter(|node| node.is_element())
-        .and_then(|node| RectSnapshot::from_layout(base, node))
-        .map_or(vec![0.0; 4], |rect| {
-            vec![rect.x, rect.y, rect.width, rect.height]
+        .map_or(vec![0.0; 4], |node| {
+            let rect = shell.client_rect(node);
+            vec![rect.x0 as f32, rect.y0 as f32, rect.width() as f32, rect.height() as f32]
         })
 }
 
@@ -449,49 +462,6 @@ shell_ops! {
     fn op_dom_remove_attribute(node: f64, #[string] name: &str) =>
         |shell, id| shell.remove_attribute(id, name);
     fn op_dom_focus(node: f64) -> bool => |shell, id| shell.focus(id);
-}
-
-#[derive(Clone, Copy)]
-struct RectSnapshot {
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-}
-
-impl RectSnapshot {
-    const ZERO: Self = Self {
-        x: 0.0,
-        y: 0.0,
-        width: 0.0,
-        height: 0.0,
-    };
-
-    fn from_layout(document: &BaseDocument, node: &Node) -> Option<Self> {
-        if !node.has_boxes() {
-            return Some(Self::ZERO);
-        }
-        let mut x = -document.viewport_scroll().x as f32;
-        let mut y = -document.viewport_scroll().y as f32;
-        let mut current = node;
-        loop {
-            let layout = current.final_layout();
-            x += layout.location.x;
-            y += layout.location.y;
-            let Some(parent) = current.layout_parent.get() else {
-                break;
-            };
-            current = document.get_node(parent)?;
-            x -= current.scroll_offset().x as f32;
-            y -= current.scroll_offset().y as f32;
-        }
-        Some(Self {
-            x,
-            y,
-            width: node.final_layout().size.width,
-            height: node.final_layout().size.height,
-        })
-    }
 }
 
 #[derive(Default, Serialize)]

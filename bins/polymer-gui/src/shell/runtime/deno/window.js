@@ -76,6 +76,10 @@
       return nodeFor(ops.op_dom_create_comment(String(data), this.__slot));
     }
 
+    elementFromPoint(x, y) {
+      return nodeFor(ops.op_dom_element_from_point(this.__slot, Number(x), Number(y)));
+    }
+
     getElementById(id) {
       return nodeFor(ops.op_dom_element_by_id(String(id), this.__slot));
     }

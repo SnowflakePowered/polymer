@@ -221,6 +221,7 @@ impl MetalCompositor {
             color: [1.0; 4],
             local: [positions[index][0] - left, positions[index][1] - top],
             clip: [right - left, bottom - top, 0.0, 0.0],
+            premultiply: 0.0,
         });
         pass.draw(
             &vertices,
