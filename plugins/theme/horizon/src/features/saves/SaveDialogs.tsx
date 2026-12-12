@@ -1,5 +1,6 @@
 import { For, Show, createResource, createSignal, createEffect, on } from "solid-js";
 import type { ConsoleStorageVolume, SaveCommitOperation, StorageSave } from "@polymer-fe/frontend";
+import { SaveLibrary } from "@polymer-fe/frontend/saves";
 import { css } from "../../../styled-system/css";
 import { Dialog, ConfirmDialog, Button, TextField, Spinner, ErrorState, DetailList, Icon, BannerImage } from "../../ui";
 
@@ -42,7 +43,7 @@ export function ProfileNameDialog(props: { request: NameRequest | null; pending:
 }
 
 export function SaveDetailsDialog(props: { open: boolean; entry: { volume: ConsoleStorageVolume; save: StorageSave }; subtitle: string; pending: boolean; canFork: boolean; returnFocus(): HTMLElement | null; onFork(): void; onDelete(): void; onRestore(commit: string): Promise<unknown>; onClose(): void }) {
-  const [history, { refetch }] = createResource(() => props.open && props.entry, async entry => (await entry.volume.saves.history(entry.save.id)).sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)));
+  const [history, { refetch }] = createResource(() => props.open && props.entry, entry => SaveLibrary.history(entry.volume, entry.save.id));
   const [chosenId, setChosenId] = createSignal<string | null>(null);
   const [confirming, setConfirming] = createSignal(false);
   let strip: HTMLDivElement | undefined;
