@@ -5,7 +5,7 @@ use crate::{
 };
 use objc2::{ClassType, MainThreadMarker, rc::Retained, runtime::AnyObject};
 use objc2_app_kit::{
-    NSColor, NSGlassEffectView, NSGlassEffectViewStyle, NSView, NSVisualEffectView,
+    NSAppearance, NSAppearanceCustomization, NSAppearanceNameDarkAqua, NSColor, NSGlassEffectView, NSGlassEffectViewStyle, NSView, NSVisualEffectView,
     NSWindowOrderingMode,
 };
 use objc2_core_image::CIFilter;
@@ -153,6 +153,9 @@ impl Host {
         if let Some(frame) = unsafe { view.superview() } {
             for subview in view.subviews() {
                 if subview.isKindOfClass(NSVisualEffectView::class()) {
+                    subview.setAppearance(
+                        NSAppearance::appearanceNamed(unsafe { NSAppearanceNameDarkAqua }).as_deref(),
+                    );
                     frame.addSubview_positioned_relativeTo(
                         &subview,
                         NSWindowOrderingMode::Below,
