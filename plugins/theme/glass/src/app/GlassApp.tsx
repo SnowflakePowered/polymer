@@ -7,7 +7,7 @@ import { TextPrompt } from "../pages/game/TextPrompt";
 import { LibraryPage } from "../pages/LibraryPage";
 import { GamePage } from "../pages/game/GamePage";
 import { SettingsWindow } from "../pages/SettingsPage";
-import { OverlayMount, dragArea } from "../ui/controls";
+import { MACOS, OverlayMount, dragArea } from "../ui/controls";
 import { ShellProvider, useShell } from "./shell";
 
 const history = createMemoryHistory();
@@ -56,7 +56,7 @@ function Frame(props: ParentProps) {
   const location = useLocation();
   const loading = () => shell.state.phase.kind === "launching" ? shell.state.phase.name : undefined;
   const drag = dragArea(() => window, HEADER);
-  return <div class="gl-window" onMouseDown={drag.onMouseDown} onDblClick={drag.onDblClick} data-playing={location.pathname === "/game" || undefined}>
+  return <div class="gl-window" onMouseDown={drag.onMouseDown} onDblClick={drag.onDblClick} data-playing={location.pathname === "/game" || undefined} data-vibrant={MACOS || undefined}>
     {props.children}
     <Show when={shell.gameWindow()} keyed>{opened => <GameWindow window={opened} />}</Show>
     <Show when={shell.settingsWindow()} keyed>{opened => <SettingsHost window={opened} />}</Show>

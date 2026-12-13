@@ -128,8 +128,8 @@ impl ApplicationHandler<crate::app::UserEvent> for EventLoopApplication<'_> {
                 #[cfg(target_os = "macos")]
                 if let Err(error) = window_vibrancy::apply_vibrancy(
                     &window,
-                    window_vibrancy::NSVisualEffectMaterial::HudWindow,
-                    None,
+                    window_vibrancy::NSVisualEffectMaterial::Sidebar,
+                    Some(window_vibrancy::NSVisualEffectState::Active),
                     None,
                 ) {
                     tracing::warn!(%error, "polymer: could not apply the window vibrancy");

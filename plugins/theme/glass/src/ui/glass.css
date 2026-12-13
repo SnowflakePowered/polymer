@@ -60,6 +60,8 @@ html:not([data-modality="controller"]) [data-focus-ring], html:not([data-modalit
 .gl-light[data-light="close"] { background: #ff5f57; }
 .gl-light[data-light="minimize"] { background: #febc2e; }
 .gl-light[data-light="zoom"] { background: #28c840; }
+.gl-window[data-vibrant]:not([data-playing]) { background: linear-gradient(to right, transparent var(--gl-sidebar), #232323 var(--gl-sidebar)); }
+.gl-window[data-vibrant] .gl-sidebar { background: transparent; border-right-color: rgba(0, 0, 0, 0.5); }
 .gl-sidebar-scroll { position: absolute; inset: 0; padding: 84px 10px 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
 .gl-source-header { font-size: 12px; font-weight: 600; color: #8e8e93; margin: 16px 12px 4px; }
 .gl-source-header:first-child { margin-top: 0; }
