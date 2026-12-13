@@ -36,6 +36,7 @@ export type ShellState = {
   details: string | null;
   settings: boolean;
   storage: string | null;
+  activity: boolean;
   launchableId: string | null;
   draft: PackageConfiguration | null;
   title: string | null;
@@ -68,7 +69,7 @@ export class Shell extends ShellCore<ShellState> {
   constructor(readonly navigate: (path: string, replace?: boolean) => void) {
     super({
       phase: { kind: "idle" }, games: [], total: 0, activities: [], platforms: [], section: "all", search: "", mode: "grid", scale: 1, recent: [],
-      details: null, settings: false, storage: null, launchableId: null, draft: null, title: null, request: null, launch: window.Polymer.emulator.activeLaunch, closing: null, cover: false, paused: false,
+      details: null, settings: false, storage: null, activity: false, launchableId: null, draft: null, title: null, request: null, launch: window.Polymer.emulator.activeLaunch, closing: null, cover: false, paused: false,
       audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null, shader: { preset: null, enabled: true },
     }, { key: RECENT_KEY, limit: RECENT_LIMIT });
   }
