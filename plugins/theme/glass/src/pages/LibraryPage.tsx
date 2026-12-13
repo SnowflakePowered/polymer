@@ -1,4 +1,4 @@
-import { For, Match, Show, Switch, createMemo, createResource, createSignal, type JSX } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createResource, createSignal, on, onCleanup, type JSX } from "solid-js";
 import type { LibraryEntry } from "@polymer-fe/frontend/library-state";
 import { platformName, useShell, type Section } from "../app/shell";
 import { ACCENT, Button, ContextMenu, ControlGlass, Dropdown, Icon, Page, Row, Slider, Toggle, TrafficLights, MACOS, controlGlass } from "../ui/controls";
@@ -130,9 +130,9 @@ function Cover(props: { game: LibraryEntry; size: number }) {
   </Show>;
 }
 
-function Tile(props: { game: LibraryEntry; first: boolean }) {
+function Tile(props: { game: LibraryEntry; first: boolean; scale: number }) {
   const shell = useShell();
-  const size = () => Math.round(CELL * shell.state.scale);
+  const size = () => Math.round(CELL * props.scale);
   const open = useOpen(() => props.game);
   return <button type="button" class="gl-tile" data-path={props.game.path} data-autofocus={props.first || undefined} style={{ width: `${size() + 24}px` }} {...open}>
     <GameMenu game={props.game} />
@@ -235,6 +235,19 @@ function Details() {
 export function LibraryPage() {
   const shell = useShell();
   const games = createMemo(() => shell.visible());
+  const [scale, setScale] = createSignal(shell.state.scale);
+  createEffect(on(() => shell.state.scale, target => {
+    const from = scale();
+    const started = performance.now();
+    let frame = 0;
+    const step = () => {
+      const t = Math.min((performance.now() - started) / 200, 1);
+      setScale(from + (target - from) * (1 - (1 - t) ** 3));
+      if (t < 1) frame = requestAnimationFrame(step);
+    };
+    step();
+    onCleanup(() => cancelAnimationFrame(frame));
+  }, { defer: true }));
   const focused = () => {
     const path = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-path]")?.dataset.path;
     return games().find(game => game.path === path);
@@ -259,7 +272,7 @@ export function LibraryPage() {
             <div class="gl-table-head"><span class="gl-line-icon" /><span class="gl-line-name">Name</span><span class="gl-line-system">System</span><span class="gl-line-played">Last Played</span></div>
             <For each={games()}>{(game, index) => <Line game={game} first={index() === 0} />}</For>
           </div>}>
-          <div class="gl-grid"><For each={games()}>{(game, index) => <Tile game={game} first={index() === 0} />}</For></div>
+          <div class="gl-grid"><For each={games()}>{(game, index) => <Tile game={game} first={index() === 0} scale={scale()} />}</For></div>
         </Show>
       </Show>
       </Show>
