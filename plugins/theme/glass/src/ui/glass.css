@@ -80,8 +80,8 @@ html:not([data-modality="controller"]) [data-focus-ring], html:not([data-modalit
 .gl-source-header:first-child { margin-top: 0; }
 .gl-source { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 12px; border-radius: 8px; width: 100%; flex: none; font-size: 14px; }
 .gl-source:hover { background: rgba(255, 255, 255, 0.06); }
-.gl-sidebar[data-away] .gl-source[aria-current="page"] { background: rgba(255, 255, 255, 0.12); }
-.gl-source[aria-current="page"] { background: #2f6fe4; color: #ffffff; font-weight: 600; }
+.gl-sidebar[data-away] .gl-source[aria-current="page"] { background: rgba(255, 255, 255, 0.06); font-weight: 400; }
+.gl-source[aria-current="page"] { background: rgba(255, 255, 255, 0.14); color: #ffffff; font-weight: 600; }
 .gl-source span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gl-source-icon { width: 18px; height: 18px; flex: none; }
 
