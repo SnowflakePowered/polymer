@@ -248,6 +248,15 @@ impl LayerTree {
     }
 
     pub fn take_native_control_events(&mut self) -> Vec<NativeControlEvent> {
+        for group in self.groups.values() {
+            if let Some(layer) = group.glass.as_ref().and_then(|glass| glass.layer())
+                && !layer.superlayer().is_some_and(|parent| std::ptr::eq(&*parent, &*group.outer))
+            {
+                let frame = layer.frame();
+                group.outer.insertSublayer_atIndex(&layer, 0);
+                layer.setFrame(frame);
+            }
+        }
         std::mem::take(&mut *self.events.borrow_mut())
     }
 
