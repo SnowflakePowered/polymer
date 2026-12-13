@@ -117,6 +117,8 @@ impl Group {
         });
         // SAFETY: the array holds only CIFilter instances.
         unsafe { self.outer.setBackgroundFilters(filters.as_deref()) };
+        self.outer.setMasksToBounds(filters.is_some());
+        self.outer.setCornerRadius(group.backdrop_blur.map_or(0., |blur| f64::from(blur.radius) / scale));
     }
 }
 impl Drop for Group {
