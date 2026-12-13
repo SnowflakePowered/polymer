@@ -1,5 +1,7 @@
 import { For, Match, Show, Switch, createEffect, createMemo, createResource, createSignal, on, onCleanup, type JSX } from "solid-js";
 import type { LibraryEntry } from "@polymer-fe/frontend/library-state";
+import type { Job } from "@polymer-fe/frontend";
+import { active, pending, useJobs } from "@polymer-fe/solid/jobs";
 import { platformName, useShell, type Section } from "../app/shell";
 import { ACCENT, Button, ContextMenu, ControlGlass, Dropdown, Icon, Page, Row, Slider, Toggle, TrafficLights, MACOS, controlGlass } from "../ui/controls";
 import type { ConfigurationLayoutOption } from "@polymer-fe/frontend";
@@ -21,14 +23,16 @@ function SystemIcon(props: { platform: string; class?: string }) {
 
 function Source(props: { section: Section; label: string; children: JSX.Element }) {
   const shell = useShell();
-  return <button type="button" class="gl-source" aria-current={shell.state.section === props.section ? "page" : undefined} onClick={() => shell.choose(props.section)}>
+  return <button type="button" class="gl-source" aria-current={shell.state.section === props.section ? "page" : undefined} onClick={() => { shell.update("activity", false); shell.choose(props.section); }}>
     {props.children}<span>{props.label}</span>
   </button>;
 }
 
 function Sidebar() {
   const shell = useShell();
-  return <nav class="gl-sidebar" data-away={!!shell.state.details || shell.state.settings || undefined} aria-label="Sources">
+  const jobs = useJobs();
+  const working = () => jobs().filter(job => active(job) || pending(job));
+  return <nav class="gl-sidebar" data-away={!!shell.state.details || shell.state.settings || shell.state.activity || undefined} data-jobs={working().length || undefined} aria-label="Sources">
     <div class="gl-sidebar-scroll">
       <h3 class="gl-source-header">Library</h3>
       <Source section="all" label="All Games"><img class="gl-source-icon" src={Systems.collection.smart} alt="" /></Source>
@@ -40,15 +44,55 @@ function Sidebar() {
           <Source section={`platform:${platform}`} label={platformName(platform)}><SystemIcon platform={platform} class="gl-source-icon" /></Source>}</For>
       </Show>
     </div>
+    <Show when={working()[0]}>{first =>
+      <button type="button" class="gl-jobs" aria-current={shell.state.activity ? "page" : undefined} onClick={() => { shell.closeDetails(); shell.update("settings", false); shell.update("activity", true); }}>
+        <Icon name="refresh" color={ACCENT} class="gl-jobs-icon" />
+        <span class="gl-jobs-text">
+          <span>{first().title}</span>
+          <small>{working().length > 1 ? `and ${working().length - 1} more` : first().message ?? JOB_STATES[first().state]}</small>
+          <Progress job={first()} />
+        </span>
+      </button>}
+    </Show>
     <TrafficLights window={window} />
   </nav>;
+}
+
+const JOB_STATES: Record<Job["state"], string> = {
+  queued: "Waiting", running: "In progress", paused: "Paused", completed: "Done", partial: "Partly done", failed: "Failed", cancelled: "Cancelled",
+};
+
+function Progress(props: { job: Job }) {
+  return <Show when={props.job.total}>{total =>
+    <span class="gl-progress"><span style={{ width: `${Math.min(100, (props.job.completed ?? 0) / total() * 100)}%` }} /></span>}
+  </Show>;
+}
+
+function Activity() {
+  const shell = useShell();
+  const jobs = useJobs();
+  const working = () => jobs().filter(job => active(job) || pending(job));
+  return <div class="gl-activity">
+    <Show when={working().length} fallback={<p class="gl-activity-empty">Nothing is in progress.</p>}>
+      <For each={working()}>{job =>
+        <div class="gl-job">
+          <span class="gl-job-text">
+            <strong>{job.title}</strong>
+            <small>{job.message ?? JOB_STATES[job.state]}</small>
+            <Progress job={job} />
+          </span>
+          <Show when={pending(job)}><Button label="Cancel" onClick={() => void window.Polymer.jobs.cancel(job.id).catch(shell.fail)} /></Show>
+        </div>}
+      </For>
+    </Show>
+  </div>;
 }
 
 function Toolbar(props: { count: number }) {
   const shell = useShell();
   const tint = (on: boolean) => on ? ACCENT : undefined;
-  const subpage = () => !!shell.state.details || shell.state.settings;
-  const back = () => shell.state.details ? shell.closeDetails() : shell.update("settings", false);
+  const subpage = () => !!shell.state.details || shell.state.settings || shell.state.activity;
+  const back = () => shell.state.details ? shell.closeDetails() : shell.update(shell.state.settings ? "settings" : "activity", false);
   return <header class="gl-toolbar">
     <Show when={subpage()} fallback={<div class="gl-heading">
       <h1>{sectionTitle(shell.state.section)}</h1>
@@ -56,6 +100,7 @@ function Toolbar(props: { count: number }) {
     </div>}>
       <Button class="gl-round" icon="left" title="Back" onClick={back} />
       <Show when={shell.state.settings && !shell.state.details}><div class="gl-heading"><h1>Settings</h1></div></Show>
+      <Show when={shell.state.activity && !shell.state.details && !shell.state.settings}><div class="gl-heading"><h1>Activity</h1></div></Show>
     </Show>
     <div class="gl-spacer" />
     <Show when={!subpage()}>
@@ -252,9 +297,10 @@ export function LibraryPage() {
     const path = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-path]")?.dataset.path;
     return games().find(game => game.path === path);
   };
-  return <Page class="gl-library" focusWhen={() => [shell.state.section, shell.state.details, shell.state.settings]} onAction={action => {
+  return <Page class="gl-library" focusWhen={() => [shell.state.section, shell.state.details, shell.state.settings, shell.state.activity]} onAction={action => {
     if (action.type === "back" && shell.state.details) { shell.closeDetails(); return true; }
     if (action.type === "back" && shell.state.settings) { shell.update("settings", false); return true; }
+    if (action.type === "back" && shell.state.activity) { shell.update("activity", false); return true; }
     if (shell.state.settings && (action.type === "previous" || action.type === "next")) { SettingsPage.step(action.type === "next" ? 1 : -1); return true; }
     if (action.type === "pause") { if (shell.state.settings) shell.update("settings", false); else shell.openSettings(); return true; }
     if (action.type !== "details" && action.type !== "option") return false;
@@ -266,6 +312,7 @@ export function LibraryPage() {
     <div class="gl-content">
       <Show when={!shell.state.details} fallback={<Details />}>
       <Show when={!shell.state.settings} fallback={<SettingsPage />}>
+      <Show when={!shell.state.activity} fallback={<Activity />}>
       <Show when={games().length} fallback={<Empty />}>
         <Show when={shell.state.mode === "grid"} fallback={
           <div class="gl-table">
@@ -274,6 +321,7 @@ export function LibraryPage() {
           </div>}>
           <div class="gl-grid"><For each={games()}>{(game, index) => <Tile game={game} first={index() === 0} scale={scale()} />}</For></div>
         </Show>
+      </Show>
       </Show>
       </Show>
       </Show>
