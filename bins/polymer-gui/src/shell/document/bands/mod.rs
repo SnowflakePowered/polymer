@@ -50,6 +50,8 @@ const BACKDROP_GROUP: u64 = 1 << 62;
 
 const FILTER_GROUP: u64 = 1 << 61;
 
+const GLASS_GROUP: u64 = BACKDROP_GROUP | 1 << 53;
+
 /// Computed CSS properties the GPU compositor needs for a game view.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GameViewStyle {
@@ -468,13 +470,15 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
         }
         if let Paint::Image(image) = &brush
             && let Some(params) = polymer_glass::GlassImages::params(image.image)
-            && let Some(blur) = self
+            && let Some((layer, group)) = self
                 .stack
                 .iter()
                 .rev()
-                .find_map(|layer| self.promoted_layers.get(&layer.id))
-                .and_then(|group| self.backdrop_blurs.get_mut(group))
+                .find_map(|layer| Some(layer.id).zip(self.promoted_layers.get(&layer.id).copied()))
+            && let Some(mut blur) = self.backdrop_blurs.remove(&group)
         {
+            let group = GLASS_GROUP | image.image.data.id() & ((1 << 53) - 1);
+            self.promoted_layers.insert(layer, group);
             let scale = (transform * brush_transform.unwrap_or_default()).as_coeffs()[0].abs();
             blur.radius = params.radii[0] * scale as f32;
             blur.glass = Some(polymer_composition::NativeGlass {
@@ -485,6 +489,7 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
                 },
                 tint: params.tint_color,
             });
+            self.backdrop_blurs.insert(group, blur);
         }
         if let Paint::Image(image) = &brush
             && image.sampler.quality != ImageQuality::Low

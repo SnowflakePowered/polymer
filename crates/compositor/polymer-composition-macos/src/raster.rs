@@ -76,6 +76,9 @@ impl Rasterizer {
             native,
         })
     }
+    pub fn rendering(&self) -> Option<u64> {
+        self.pending.as_ref().map(|(revision, _)| *revision)
+    }
     pub fn waiting(&self) -> bool {
         self.pending.as_ref().is_some_and(|(_, updates)| {
             updates
