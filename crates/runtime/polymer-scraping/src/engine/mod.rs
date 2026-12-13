@@ -215,11 +215,15 @@ impl ScrapingEngine {
             .filter(|plugin| plugin.accepts(&input))
             .map(|plugin| plugin.id().to_owned())
             .collect::<Vec<_>>();
+        let title = match self.inner.catalog.games_by_ids(&[root], Some(&[])).await?.pop() {
+            Some(game) => format!("Scraping {}", game.title),
+            None => "Scraping metadata".to_owned(),
+        };
         let (root, trigger) = (root.simple().to_string(), trigger.simple().to_string());
         let job = Box::pin(self.inner.jobs.submit(JobSpec {
             kind: JobKind::Scrape,
             parent: None,
-            title: "Scraping metadata".to_owned(),
+            title,
             subject: JobSubject {
                 binary_id: Some(root.clone()),
                 ..Default::default()
