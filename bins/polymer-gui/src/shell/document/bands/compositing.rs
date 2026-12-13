@@ -9,6 +9,7 @@ struct FragmentBuilder {
     bounds: Option<Rect>,
     scene: anyrender::Scene,
     stack: Vec<(u64, RenderCommand)>,
+    slot: Option<usize>,
 }
 
 #[derive(Default)]
@@ -23,12 +24,76 @@ impl FragmentBuilder {
         for _ in 0..self.stack.len() {
             self.scene.commands.push(RenderCommand::PopLayer);
         }
-        output.push(BandFragment {
+        let fragment = BandFragment {
             band,
             group: self.group,
             bounds: self.bounds,
             scene: self.scene,
-        });
+        };
+        match self.slot {
+            Some(slot) => output[slot] = fragment,
+            None => output.push(fragment),
+        }
+    }
+
+    fn park(mut self, band: usize, output: &mut Vec<BandFragment>) -> Self {
+        if self.slot.is_none() {
+            self.slot = Some(output.len());
+            output.push(BandFragment {
+                band,
+                group: None,
+                bounds: None,
+                scene: anyrender::Scene::with_tolerance(self.scene.tolerance),
+            });
+        }
+        self
+    }
+
+    fn draw_bounds(command: &RenderCommand) -> Option<Rect> {
+        match command {
+            RenderCommand::Fill(fill) => {
+                Some(fill.transform.transform_rect_bbox(fill.shape.bounding_box()))
+            }
+            RenderCommand::Stroke(stroke) => Some(stroke.transform.transform_rect_bbox(
+                stroke.shape.bounding_box().inflate(stroke.style.width, stroke.style.width),
+            )),
+            RenderCommand::GlyphRun(run) => {
+                let em = f64::from(run.font_size);
+                let points = run.glyphs.iter().map(|glyph| Rect::new(
+                    f64::from(glyph.x),
+                    f64::from(glyph.y),
+                    f64::from(glyph.x),
+                    f64::from(glyph.y),
+                ));
+                let extent = points.reduce(|left, right| left.union(right))?;
+                let extent = Rect::new(
+                    extent.x0 - 0.25 * em,
+                    extent.y0 - 1.2 * em,
+                    extent.x1 + 1.25 * em,
+                    extent.y1 + 0.5 * em,
+                );
+                Some(run.transform.transform_rect_bbox(extent))
+            }
+            RenderCommand::BoxShadow(shadow) => {
+                let reach = shadow.spread + 3.0 * shadow.std_dev + shadow.offset.hypot();
+                Some(shadow.transform.transform_rect_bbox(
+                    shadow.box_shape.bounding_box().inflate(reach, reach),
+                ))
+            }
+            _ => None,
+        }
+    }
+
+    fn encloses(&self, command: &RenderCommand) -> bool {
+        let (Some(bounds), RenderCommand::PushClipLayer(clip)) = (self.bounds, command) else {
+            return false;
+        };
+        let [_, skew_y, skew_x, ..] = clip.transform.as_coeffs();
+        let rect = clip.clip.bounding_box();
+        skew_y == 0.0
+            && skew_x == 0.0
+            && (clip.clip.area().abs() - rect.area()).abs() < 1e-3
+            && clip.transform.transform_rect_bbox(rect).contains_rect(bounds)
     }
 
     fn reconcile(&mut self, desired: &[(u64, RenderCommand)]) {
@@ -229,6 +294,8 @@ impl BandedScene<'_, anyrender::Scene> {
     ) {
         let mut source_stack = Vec::<(u64, RenderCommand)>::new();
         let mut builder = None::<FragmentBuilder>;
+        let mut parked = None::<FragmentBuilder>;
+        let mut covered = Vec::<Option<Rect>>::new();
         for (index, (command, meta)) in commands.into_iter().zip(metadata).enumerate() {
             match meta {
                 CommandMeta::Push(id) => source_stack.push((id, command)),
@@ -242,20 +309,61 @@ impl BandedScene<'_, anyrender::Scene> {
                             .rev()
                             .find_map(|(id, _)| self.promoted_layers.get(id).copied())
                     });
+                    let group = match (builder.as_ref(), group) {
+                        (Some(open), None)
+                            if open.group.is_some_and(|open| open & super::BACKDROP_GROUP != 0)
+                                && open.bounds.zip(FragmentBuilder::draw_bounds(&command)).is_some_and(
+                                    |(bounds, drawn)| bounds.contains_rect(drawn),
+                                ) =>
+                        {
+                            open.group
+                        }
+                        _ => group,
+                    };
                     if builder
                         .as_ref()
                         .is_some_and(|builder| builder.group != group)
-                        && let Some(builder) = builder.take()
+                        && let Some(open) = builder.take()
                     {
-                        builder.close(band, fragments);
+                        match open.group {
+                            None => {
+                                if open.slot.is_none() {
+                                    covered.clear();
+                                }
+                                parked = Some(open.park(band, fragments));
+                            }
+                            Some(_) => {
+                                covered.push(open.bounds);
+                                open.close(band, fragments);
+                            }
+                        }
+                    }
+                    if builder.is_none()
+                        && group.is_none()
+                        && let Some(root) = parked.take()
+                    {
+                        let clear = FragmentBuilder::draw_bounds(&command).is_some_and(|drawn| {
+                            covered.iter().all(|group| group.is_some_and(|group| !group.overlaps(drawn)))
+                        });
+                        if clear {
+                            builder = Some(root);
+                        } else {
+                            root.close(band, fragments);
+                        }
                     }
                     let builder = builder.get_or_insert_with(|| FragmentBuilder {
                         group,
                         bounds: group.and_then(|group| ownership.group_bounds.get(&group).copied()),
                         scene: anyrender::Scene::with_tolerance(tolerance),
                         stack: Vec::new(),
+                        slot: None,
                     });
-                    builder.reconcile(&source_stack);
+                    let desired = source_stack
+                        .iter()
+                        .filter(|(_, command)| !builder.encloses(command))
+                        .cloned()
+                        .collect::<Vec<_>>();
+                    builder.reconcile(&desired);
                     // A compositor-owned shadow follows the retained visual
                     // through translation without repainting or leaving old
                     // blurred pixels in the swapchain.
@@ -271,6 +379,9 @@ impl BandedScene<'_, anyrender::Scene> {
         }
         if let Some(builder) = builder {
             builder.close(band, fragments);
+        }
+        if let Some(root) = parked {
+            root.close(band, fragments);
         }
     }
 }

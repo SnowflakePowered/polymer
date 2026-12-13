@@ -39,6 +39,7 @@ pub struct MacosCompositor {
     published: Option<CompositionScene>,
     queued_widgets: HashMap<u8, Vec<polymer_composition::NativeWidget>>,
     pending_widgets: HashMap<u8, Vec<polymer_composition::NativeWidget>>,
+    next: Option<(CompositionScene, HashMap<u8, Vec<polymer_composition::NativeWidget>>)>,
     window: Window,
     reconciled: Option<(u64, u64, u64)>,
     recorder: polymer_statistics::RecorderHandle,
@@ -98,6 +99,7 @@ impl MacosCompositor {
                 published: None,
                 queued_widgets: HashMap::new(),
                 pending_widgets: HashMap::new(),
+                next: None,
                 window,
                 reconciled: None,
                 recorder,
@@ -259,7 +261,18 @@ impl Compositor for MacosCompositor {
     }
     fn submit_scene(&mut self, scene: CompositionScene) -> Option<u64> {
         self.window.request_redraw();
-        self.pending_widgets.extend(self.queued_widgets.drain());
+        let widgets = std::mem::take(&mut self.queued_widgets);
+        let rendering = self.rasterizer.rendering();
+        if rendering.is_some() && self.pending.as_ref().map(|s| s.revision) == rendering {
+            let (superseded, mut queued) = self
+                .next
+                .take()
+                .map_or((None, HashMap::new()), |(old, queued)| (Some(old.revision), queued));
+            queued.extend(widgets);
+            self.next = Some((scene, queued));
+            return superseded;
+        }
+        self.pending_widgets.extend(widgets);
         self.pending.replace(scene).map(|s| s.revision)
     }
     fn publish_scene(&mut self) -> Result<Option<u64>, String> {
@@ -278,6 +291,10 @@ impl Compositor for MacosCompositor {
         self.published = self.pending.take();
         for (window, widgets) in self.pending_widgets.drain() {
             self.tree.show_native_widgets(window, &widgets);
+        }
+        if let Some((scene, widgets)) = self.next.take() {
+            self.pending = Some(scene);
+            self.pending_widgets = widgets;
         }
         Ok(Some(revision))
     }
