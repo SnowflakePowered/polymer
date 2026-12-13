@@ -37,6 +37,8 @@ pub struct MacosCompositor {
     tree: LayerTree,
     pending: Option<CompositionScene>,
     published: Option<CompositionScene>,
+    queued_widgets: HashMap<u8, Vec<polymer_composition::NativeWidget>>,
+    pending_widgets: HashMap<u8, Vec<polymer_composition::NativeWidget>>,
     window: Window,
     reconciled: Option<(u64, u64, u64)>,
     recorder: polymer_statistics::RecorderHandle,
@@ -94,6 +96,8 @@ impl MacosCompositor {
                 tree,
                 pending: None,
                 published: None,
+                queued_widgets: HashMap::new(),
+                pending_widgets: HashMap::new(),
                 window,
                 reconciled: None,
                 recorder,
@@ -255,6 +259,7 @@ impl Compositor for MacosCompositor {
     }
     fn submit_scene(&mut self, scene: CompositionScene) -> Option<u64> {
         self.window.request_redraw();
+        self.pending_widgets.extend(self.queued_widgets.drain());
         self.pending.replace(scene).map(|s| s.revision)
     }
     fn publish_scene(&mut self) -> Result<Option<u64>, String> {
@@ -271,6 +276,9 @@ impl Compositor for MacosCompositor {
         }
         let revision = scene.revision;
         self.published = self.pending.take();
+        for (window, widgets) in self.pending_widgets.drain() {
+            self.tree.show_native_widgets(window, &widgets);
+        }
         Ok(Some(revision))
     }
     fn scene_pending(&self) -> bool {
@@ -313,7 +321,7 @@ impl Compositor for MacosCompositor {
         self.tree.show_native_menu(control);
     }
     fn show_native_widgets(&mut self, window: u8, widgets: &[polymer_composition::NativeWidget]) {
-        self.tree.show_native_widgets(window, widgets);
+        self.queued_widgets.insert(window, widgets.to_vec());
     }
     fn take_native_control_events(&mut self) -> Vec<polymer_composition::NativeControlEvent> {
         self.tree.take_native_control_events()
