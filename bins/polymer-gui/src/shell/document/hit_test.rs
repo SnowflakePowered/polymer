@@ -221,9 +221,13 @@ fn pointer_hit_node(
 
     let children = node.paint_children.borrow().clone().unwrap_or_default();
     for child in children.into_iter().rev() {
-        if let Some(hit) = document
-            .get_node(child)
-            .and_then(|child| pointer_hit_node(document, child, local_x, local_y))
+        let Some(child) = document.get_node(child) else {
+            continue;
+        };
+        let (offset_x, offset_y) = child
+            .lifted_paint_offset(node.id)
+            .map_or((0.0, 0.0), |offset| (offset.x, offset.y));
+        if let Some(hit) = pointer_hit_node(document, child, local_x - offset_x, local_y - offset_y)
         {
             return Some(hit);
         }
