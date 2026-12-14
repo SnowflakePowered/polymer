@@ -11612,6 +11612,7 @@ version = "0.1.0"
 dependencies = [
  "hfsplus",
  "sevenz-rust2",
+ "tar",
  "tempfile",
  "thiserror 2.0.20",
  "tracing",
