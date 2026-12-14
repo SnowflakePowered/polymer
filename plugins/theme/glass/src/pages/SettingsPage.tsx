@@ -1,8 +1,9 @@
-import { For, Index, Show, createSignal, type JSX } from "solid-js";
+import { For, Index, Show, createEffect, createSignal, type JSX } from "solid-js";
 import { useControllerDevices, useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
 import type { LibrarySource } from "@polymer-fe/frontend";
 import { platformName, useShell } from "../app/shell";
 import { ACCENT, Button, Icon, Picker, Row, type IconName } from "../ui/controls";
+import { StoragePage } from "./StoragePage";
 
 const SOURCE_STATES: Record<LibrarySource["state"], string> = { watching: "Watching", scanning: "Scanning…", offline: "Offline", idle: "Waiting" };
 
@@ -53,6 +54,7 @@ function Plugins() {
 const TABS: { id: string; title: string; icon: IconName; content: () => JSX.Element }[] = [
   { id: "library", title: "Library", icon: "folder", content: () => <Library /> },
   { id: "cores", title: "Cores", icon: "extension", content: () => <Cores /> },
+  { id: "storage", title: "Storage", icon: "storage", content: () => <StoragePage /> },
   { id: "controls", title: "Controls", icon: "gamepad", content: () => <Controls /> },
   { id: "appearance", title: "Appearance", icon: "palette", content: () => <Appearance /> },
   { id: "plugins", title: "Plugins", icon: "games", content: () => <Plugins /> },
@@ -61,6 +63,8 @@ const TABS: { id: string; title: string; icon: IconName; content: () => JSX.Elem
 const [tab, setTab] = createSignal(TABS[0].id);
 
 export function SettingsPage() {
+  const shell = useShell();
+  createEffect(() => { if (shell.state.storage) setTab("storage"); });
   const active = () => TABS.find(item => item.id === tab()) ?? TABS[0];
   return <section class="gl-subpage gl-settings">
     <div class="gl-tabs">
