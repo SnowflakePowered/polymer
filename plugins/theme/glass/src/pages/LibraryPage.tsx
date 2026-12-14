@@ -3,7 +3,7 @@ import type { LibraryEntry } from "@polymer-fe/frontend/library-state";
 import type { Job } from "@polymer-fe/frontend";
 import { active, pending, useJobs } from "@polymer-fe/solid/jobs";
 import { platformName, useShell, type Section } from "../app/shell";
-import { ACCENT, Button, ContextMenu, ControlGlass, Dropdown, Icon, Page, Row, Slider, Toggle, TrafficLights, MACOS, controlGlass } from "../ui/controls";
+import { ACCENT, Button, ContextMenu, ControlGlass, Dropdown, Icon, Page, Row, Slider, SYMBOLS, Toggle, TrafficLights, MACOS, controlGlass } from "../ui/controls";
 import type { ConfigurationLayoutOption } from "@polymer-fe/frontend";
 import { Systems } from "../ui/systems";
 import { SettingsPage } from "./SettingsPage";
@@ -137,7 +137,7 @@ function useOpen(game: () => LibraryEntry) {
   };
 }
 
-const GAME_ACTIONS = [{ value: "settings", label: "Settings" }, { value: "rescrape", label: "Rescrape" }] as const;
+const GAME_ACTIONS = [{ value: "settings", label: "Settings", icon: "settings" }, { value: "rescrape", label: "Refresh Metadata", icon: "sync" }] as const;
 const [menu, setMenu] = createSignal<{ game: LibraryEntry; x: number; y: number } | null>(null);
 
 function useGameAction() {
@@ -153,7 +153,7 @@ function GameMenu(props: { game: LibraryEntry }) {
   const run = useGameAction();
   return <Show when={MACOS}>
     <select class="gl-context-menu" aria-label={`${props.game.name} actions`} value="" onChange={event => run(props.game, event.currentTarget.value)}>
-      <For each={GAME_ACTIONS}>{action => <option value={action.value}>{action.label}</option>}</For>
+      <For each={GAME_ACTIONS}>{action => <option value={action.value} data-icon={`symbol:${SYMBOLS[action.icon]}?color=%23ffffff`}>{action.label}</option>}</For>
     </select>
   </Show>;
 }

@@ -52,17 +52,18 @@ const ICONS = {
   display: "M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z",
   updown: "M12 4l5 5H7zm0 16l-5-5h10z",
   check: "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z",
+  sync: "M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z",
   tile: "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z",
   keyboard: "M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z",
 };
 export type IconName = keyof typeof ICONS;
-const SYMBOLS: Partial<Record<IconName, string>> = {
+export const SYMBOLS: Partial<Record<IconName, string>> = {
   grid: "square.grid.2x2", list: "list.bullet", search: "magnifyingglass", settings: "gearshape", star: "star", starred: "star.fill",
   clock: "clock", games: "rectangle.stack", play: "play.fill", pause: "pause.fill", power: "power",
   quieter: "speaker.wave.1.fill", louder: "speaker.wave.3.fill", disc: "opticaldisc", close: "xmark", minus: "minus", plus: "plus",
   folder: "folder", gamepad: "gamecontroller", palette: "paintpalette", refresh: "arrow.clockwise", delete: "trash",
   extension: "puzzlepiece.extension", left: "chevron.left", right: "chevron.right", display: "display",
-  updown: "chevron.up.chevron.down", check: "checkmark", keyboard: "keyboard", tile: "square.fill",
+  updown: "chevron.up.chevron.down", check: "checkmark", keyboard: "keyboard", tile: "square.fill", sync: "arrow.triangle.2.circlepath",
 };
 export const INK = "#f5f5f7";
 export const ACCENT = "#0091ff";
@@ -201,7 +202,7 @@ export function Slider(props: { label: string; value: number; min: number; max: 
     move(event);
   };
   return <div ref={root} class="gl-slider" role="slider" tabIndex={0} aria-label={props.label} aria-valuemin={props.min} aria-valuemax={props.max} aria-valuenow={value()}
-    data-dragging={dragging() !== null || undefined} onMouseDown={press}>
+    data-dragging={dragging() !== null || undefined} onMouseDown={MACOS ? undefined : press}>
     <div ref={rail} class="gl-slider-rail" data-native-widget={MACOS ? "slider" : undefined} aria-valuemin={props.min} aria-valuemax={props.max} aria-valuenow={value()}
       on:change={(event: Event) => commit(clamp(Number((event as InputEvent).data)))}>
       <div class="gl-slider-track"><div class="gl-slider-fill" style={{ width: `${fraction() * 100}%` }} /></div>
@@ -213,7 +214,7 @@ export function Slider(props: { label: string; value: number; min: number; max: 
 
 export function Toggle(props: { label: string; checked: boolean; onChange(checked: boolean): void }) {
   return <button type="button" class="gl-switch" role="switch" aria-label={props.label} aria-checked={props.checked} data-native-widget={MACOS ? "switch" : undefined}
-    onClick={() => props.onChange(!props.checked)} on:change={(event: Event) => props.onChange((event as InputEvent).data === "1")}>
+    onClick={(event: MouseEvent) => { if (!MACOS || !event.detail) props.onChange(!props.checked); }} on:change={(event: Event) => props.onChange((event as InputEvent).data === "1")}>
     <span class="gl-switch-knob"><ControlGlass /></span>
   </button>;
 }
@@ -272,7 +273,7 @@ export function Dropdown<T extends string>(props: { label: string; value: T; opt
   </div>;
 }
 
-export type MenuItem = { value: string; label: string };
+export type MenuItem = { value: string; label: string; icon: IconName };
 
 export function ContextMenu(props: { x: number; y: number; label: string; items: readonly MenuItem[]; onChoose(value: string): void; onClose(): void }) {
   let menu!: HTMLDivElement;
@@ -286,6 +287,7 @@ export function ContextMenu(props: { x: number; y: number; label: string; items:
       <Glass />
       <div class="gl-dropdown-list">
         <For each={props.items}>{item => <button type="button" role="menuitem" class="gl-dropdown-option" onClick={() => { props.onClose(); props.onChoose(item.value); }}>
+          <Icon name={item.icon} class="gl-dropdown-icon" />
           <span class="gl-dropdown-label">{item.label}</span>
         </button>}</For>
       </div>
