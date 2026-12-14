@@ -12,7 +12,31 @@ pub struct PluginOption {
     pub display: String,
     pub default: toml::Value,
     #[serde(default)]
-    pub choices: Vec<toml::Value>,
+    pub choices: Vec<PluginChoice>,
+}
+
+/// One allowed value of an option, optionally shown under a label.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(untagged)]
+pub enum PluginChoice {
+    Labeled { value: toml::Value, label: String },
+    Value(toml::Value),
+}
+
+impl PluginChoice {
+    pub fn value(&self) -> Value {
+        match self {
+            Self::Labeled { value, .. } | Self::Value(value) => PluginOption::json(value),
+        }
+    }
+
+    pub fn label(&self) -> String {
+        match self {
+            Self::Labeled { label, .. } => label.clone(),
+            Self::Value(toml::Value::String(value)) => value.clone(),
+            Self::Value(value) => value.to_string(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -45,13 +69,9 @@ impl PluginOption {
         Self::json(&self.default)
     }
 
-    pub fn choice_values(&self) -> Vec<Value> {
-        self.choices.iter().map(Self::json).collect()
-    }
-
     fn accepts(&self, value: &Value) -> bool {
         if !self.choices.is_empty() {
-            return self.choice_values().contains(value);
+            return self.choices.iter().any(|choice| choice.value() == *value);
         }
         matches!(
             (self.default_value(), value),
@@ -68,7 +88,11 @@ impl PluginConfig {
             let valid = match entry {
                 PluginConfigEntry::Option(option) => {
                     !option.display.trim().is_empty()
-                        && (option.choices.is_empty() || option.choices.contains(&option.default))
+                        && (option.choices.is_empty()
+                            || option
+                                .choices
+                                .iter()
+                                .any(|choice| choice.value() == option.default_value()))
                 }
                 PluginConfigEntry::Value(toml::Value::Table(table)) => {
                     !table.contains_key("display")

@@ -231,6 +231,16 @@ impl Swapchain {
                         return Err(vk::Result::ERROR_FORMAT_NOT_SUPPORTED);
                     }
                 }
+                vk::StructureType::SURFACE_FULL_SCREEN_EXCLUSIVE_INFO_EXT => {
+                    let mode = unsafe {
+                        (*current.cast::<vk::SurfaceFullScreenExclusiveInfoEXT<'_>>())
+                            .full_screen_exclusive
+                    };
+                    if mode == vk::FullScreenExclusiveEXT::APPLICATION_CONTROLLED {
+                        return Err(vk::Result::ERROR_FEATURE_NOT_PRESENT);
+                    }
+                }
+                vk::StructureType::SURFACE_FULL_SCREEN_EXCLUSIVE_WIN32_INFO_EXT => {}
                 _ => return Err(vk::Result::ERROR_FEATURE_NOT_PRESENT),
             }
         }

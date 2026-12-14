@@ -23,8 +23,8 @@ export function PluginSettings() {
               <Select
                 label={option.display}
                 value={String(option.value)}
-                items={option.choices.map((choice) => ({ value: String(choice), label: String(choice) }))}
-                onValueChange={(value) => configure(plugin, option, option.choices.find((choice) => String(choice) === value))}
+                items={option.choices.map((choice) => ({ value: String(choice.value), label: choice.label }))}
+                onValueChange={(value) => configure(plugin, option, option.choices.find((choice) => String(choice.value) === value)?.value)}
               />
             </Match>
             <Match when={typeof option.default === "boolean"}>

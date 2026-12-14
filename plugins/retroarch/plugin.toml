@@ -1,5 +1,5 @@
 [plugin]
-id = "retroarch-lrps2"
+id = "retroarch"
 version = "0.0.1"
 class = "emulator"
 api = "^0.1"
@@ -23,8 +23,23 @@ display = "Update channel"
 default = "stable"
 choices = ["stable", "preview", "nightly"]
 
+[plugin.config.core_NINTENDO_N64]
+display = "Nintendo 64 core"
+default = "parallel_n64"
+choices = [
+    { value = "parallel_n64", label = "ParaLLEl N64" },
+    { value = "mupen64plus_next", label = "Mupen64Plus-Next" },
+]
+
+[plugin.config.core_SONY_PS2]
+display = "PlayStation 2 core"
+default = "pcsx2"
+choices = [
+    { value = "pcsx2", label = "LRPS2" },
+]
+
 [emulator]
-platforms = ["SONY_PS2"]
+platforms = ["SONY_PS2", "NINTENDO_N64"]
 
 [emulator.configuration]
 definitions = [

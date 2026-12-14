@@ -149,19 +149,13 @@ url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-202
 yanked = false
 
 [[plugin]]
-id = "retroarch-lrps2"
+id = "retroarch"
 class = "emulator"
 path = "plugins/retroarch"
-name = "RetroArch (LRPS2)"
-description = "PlayStation 2 emulation through RetroArch and the LRPS2 core."
+name = "RetroArch"
+description = "PlayStation 2 and Nintendo 64 emulation through RetroArch with the LRPS2 and ParaLLEl N64 cores."
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
-
-[[plugin.release]]
-version = "0.0.1"
-api = "^0.1"
-url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261116-5/retroarch-lrps2-0.0.1.asar"
-yanked = false
 
 [[plugin]]
 id = "rpcs3"

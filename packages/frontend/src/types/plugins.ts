@@ -12,8 +12,8 @@ export type PluginOption = Readonly<{
   display: string;
   value: unknown;
   default: unknown;
-  /** Allowed values; empty when any value of the default's type is allowed. */
-  choices: readonly unknown[];
+  /** Allowed values and their labels; empty when any value of the default's type is allowed. */
+  choices: readonly Readonly<{ value: unknown; label: string }>[];
 }>;
 
 export interface PluginCache {
