@@ -3,7 +3,7 @@ use objc2::{AnyThread, rc::Retained};
 use objc2_foundation::{NSError, NSPOSIXErrorDomain, NSString, NSUUID};
 use objc2_fs_kit::{FSGenericURLResource, FSResource, FSVolumeIdentifier};
 use polymer_ipc::xpc::Connection as XpcConnection;
-use std::{io, time::Duration};
+use std::{fs::File, io, time::Duration};
 
 pub(super) struct Resource {
     pub name: String,
@@ -92,9 +92,33 @@ impl Connection {
         let reply = self
             .0
             .call(&Frame::encode(request)?, Some(Duration::from_secs(30)))?;
-        match Frame::decode(&reply)? {
+        match Frame::decode_reply(&reply)? {
             Response::Error(code) => Err(io::Error::from_raw_os_error(code)),
             response => Ok(response),
+        }
+    }
+    pub fn call_with_file(&self, request: &Request) -> io::Result<(Response, Option<File>)> {
+        let (reply, file) = self
+            .0
+            .call_with_file(&Frame::encode(request)?, Some(Duration::from_secs(30)))?;
+        match Frame::decode_reply(&reply)? {
+            Response::Error(code) => Err(io::Error::from_raw_os_error(code)),
+            response => Ok((response, file)),
+        }
+    }
+    pub fn call_read(&self, request: &Request, dst: &mut [u8]) -> io::Result<usize> {
+        let reply = self
+            .0
+            .call(&Frame::encode(request)?, Some(Duration::from_secs(30)))?;
+        match Frame::decode_read_reply(&reply)? {
+            Ok(data) => {
+                if data.len() > dst.len() {
+                    return Err(Error::protocol());
+                }
+                dst[..data.len()].copy_from_slice(data);
+                Ok(data.len())
+            }
+            Err(code) => Err(io::Error::from_raw_os_error(code)),
         }
     }
 }

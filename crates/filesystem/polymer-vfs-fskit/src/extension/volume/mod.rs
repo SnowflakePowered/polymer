@@ -1,40 +1,61 @@
 mod operations;
 use super::{
     connection::{Connection, Error, Resource},
-    item::Item,
+    item::{DirectFile, Item, ItemHandle},
 };
-use crate::wire::{Attributes, Entry, MAX_IO, Request, Response};
+use crate::wire::{Attributes, Entry, ItemKind, MAX_IO, Request, Response, WireTime};
 use dashmap::{DashMap, DashSet};
 use objc2::{AnyThread, DefinedClass, define_class, msg_send, rc::Retained};
 use objc2_foundation::{NSData, NSError, NSObjectProtocol};
 use objc2_fs_kit::*;
-use parking_lot::Mutex;
+use parking_lot::RwLock;
 use std::{
     io, ptr,
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, AtomicUsize, Ordering},
+    },
 };
 
 pub(super) struct State {
-    connection: Mutex<Connection>,
+    connection: Connection,
     items: DashMap<Vec<u8>, Retained<Item>>,
     ids: DashSet<u64>,
     next: AtomicU64,
-    // FSKit can call concurrently; serialize namespace changes with lookup and I/O.
-    namespace: Mutex<()>,
+    direct_fds: Arc<AtomicUsize>,
+    direct_fd_limit: usize,
+    namespace: RwLock<()>,
     readonly: bool,
 }
 
 macro_rules! done {
-    ($volume:expr, $reply:expr, $result:expr) => {
-        match $volume.with_namespace(|| $result) {
+    ($volume:expr, read, $reply:expr, $result:expr) => {
+        match $volume.with_read(|| $result) {
+            Ok(_) => $reply.call((ptr::null_mut(),)),
+            Err(error) => $reply.call((Retained::as_ptr(&Error::native(error)).cast_mut(),)),
+        }
+    };
+    ($volume:expr, write, $reply:expr, $result:expr) => {
+        match $volume.with_write(|| $result) {
             Ok(_) => $reply.call((ptr::null_mut(),)),
             Err(error) => $reply.call((Retained::as_ptr(&Error::native(error)).cast_mut(),)),
         }
     };
 }
 macro_rules! object_reply {
-    ($volume:expr, $reply:expr, $result:expr) => {
-        match $volume.with_namespace(|| $result) {
+    ($volume:expr, read, $reply:expr, $result:expr) => {
+        match $volume.with_read(|| $result) {
+            Ok(object) => {
+                $reply.call((Retained::as_ptr(&object).cast_mut().cast(), ptr::null_mut()))
+            }
+            Err(error) => $reply.call((
+                ptr::null_mut(),
+                Retained::as_ptr(&Error::native(error)).cast_mut(),
+            )),
+        }
+    };
+    ($volume:expr, write, $reply:expr, $result:expr) => {
+        match $volume.with_write(|| $result) {
             Ok(object) => {
                 $reply.call((Retained::as_ptr(&object).cast_mut().cast(), ptr::null_mut()))
             }
@@ -46,8 +67,22 @@ macro_rules! object_reply {
     };
 }
 macro_rules! item_reply {
-    ($volume:expr, $reply:expr, $result:expr, $name:expr) => {
-        match $volume.with_namespace(|| $result) {
+    ($volume:expr, read, $reply:expr, $result:expr, $name:expr) => {
+        match $volume.with_read(|| $result) {
+            Ok(object) => $reply.call((
+                Retained::as_ptr(&object).cast_mut().cast(),
+                $name as *const FSFileName as *mut FSFileName,
+                ptr::null_mut(),
+            )),
+            Err(error) => $reply.call((
+                ptr::null_mut(),
+                ptr::null_mut(),
+                Retained::as_ptr(&Error::native(error)).cast_mut(),
+            )),
+        }
+    };
+    ($volume:expr, write, $reply:expr, $result:expr, $name:expr) => {
+        match $volume.with_write(|| $result) {
             Ok(object) => $reply.call((
                 Retained::as_ptr(&object).cast_mut().cast(),
                 $name as *const FSFileName as *mut FSFileName,
@@ -117,6 +152,8 @@ define_class!(
                 let caps = FSVolumeSupportedCapabilities::new();
                 caps.setSupports64BitObjectIDs(true);
                 caps.setSupportsPersistentObjectIDs(true);
+                caps.setSupportsSymbolicLinks(true);
+                caps.setSupportsFastStatFS(true);
                 caps.setDoesNotSupportVolumeSizes(true);
                 caps.setDoesNotSupportSettingFilePermissions(true);
                 caps.setCaseFormat(FSVolumeCaseFormat::Sensitive);
@@ -164,14 +201,14 @@ define_class!(
             reply: &block2::DynBlock<dyn Fn(*mut NSError)>,
         ) {
             unsafe {
-                done!(self, reply, self.call(Request::Sync));
+                done!(self, read, reply, self.call(Request::Sync));
             }
         }
         #[unsafe(method(unmountWithReplyHandler:))]
         #[allow(unused_variables, unused_unsafe)]
         unsafe fn unmount_with_reply_handler(&self, reply: &block2::DynBlock<dyn Fn()>) {
             unsafe {
-                let _ = self.with_namespace(|| self.call(Request::Sync));
+                let _ = self.with_write(|| self.call(Request::Sync));
                 reply.call(());
             }
         }
@@ -183,7 +220,7 @@ define_class!(
             reply: &block2::DynBlock<dyn Fn(*mut NSError)>,
         ) {
             unsafe {
-                done!(self, reply, self.call(Request::Sync));
+                done!(self, read, reply, self.call(Request::Sync));
             }
         }
         #[unsafe(method(getAttributes:ofItem:replyHandler:))]
@@ -195,10 +232,9 @@ define_class!(
             reply: &block2::DynBlock<dyn Fn(*mut FSItemAttributes, *mut NSError)>,
         ) {
             unsafe {
-                // FSKit can request attributes for a missing rename target on
-                // macOS 27, despite the nonnull annotation in FSVolume.h.
                 object_reply!(
                     self,
+                    read,
                     reply,
                     item.ok_or_else(|| io::Error::from_raw_os_error(libc::ENOENT))
                         .and_then(|item| self.stat(item))
@@ -214,7 +250,12 @@ define_class!(
             reply: &block2::DynBlock<dyn Fn(*mut FSItemAttributes, *mut NSError)>,
         ) {
             unsafe {
-                object_reply!(self, reply, self.set_attributes(item, new_attributes));
+                object_reply!(
+                    self,
+                    write,
+                    reply,
+                    self.set_attributes(item, new_attributes)
+                );
             }
         }
         #[unsafe(method(lookupItemNamed:inDirectory:replyHandler:))]
@@ -226,12 +267,7 @@ define_class!(
             reply: &block2::DynBlock<dyn Fn(*mut FSItem, *mut FSFileName, *mut NSError)>,
         ) {
             unsafe {
-                item_reply!(
-                    self,
-                    reply,
-                    Self::child_path(directory, name).and_then(|path| self.item(path)),
-                    name
-                );
+                item_reply!(self, read, reply, self.lookup(directory, name), name);
             }
         }
         #[unsafe(method(reclaimItem:replyHandler:))]
@@ -242,7 +278,7 @@ define_class!(
             reply: &block2::DynBlock<dyn Fn(*mut NSError)>,
         ) {
             unsafe {
-                done!(self, reply, self.close(item));
+                done!(self, write, reply, self.close(item));
             }
         }
         #[unsafe(method(readSymbolicLink:replyHandler:))]
@@ -253,10 +289,7 @@ define_class!(
             reply: &block2::DynBlock<dyn Fn(*mut FSFileName, *mut NSError)>,
         ) {
             unsafe {
-                reply.call((
-                    ptr::null_mut(),
-                    Retained::as_ptr(&Error::unsupported()).cast_mut(),
-                ));
+                object_reply!(self, read, reply, self.read_link(item));
             }
         }
         #[unsafe(method(createItemNamed:type:inDirectory:attributes:replyHandler:))]
@@ -272,6 +305,7 @@ define_class!(
             unsafe {
                 item_reply!(
                     self,
+                    write,
                     reply,
                     self.create(directory, name, r#type, new_attributes),
                     name
@@ -322,7 +356,7 @@ define_class!(
             reply: &block2::DynBlock<dyn Fn(*mut NSError)>,
         ) {
             unsafe {
-                done!(self, reply, self.remove(item, directory, name));
+                done!(self, write, reply, self.remove(item, directory, name));
             }
         }
         #[unsafe(method(renameItem:inDirectory:named:toNewName:inDirectory:overItem:replyHandler:))]
@@ -338,7 +372,7 @@ define_class!(
             reply: &block2::DynBlock<dyn Fn(*mut FSFileName, *mut NSError)>,
         ) {
             unsafe {
-                match self.with_namespace(|| {
+                match self.with_write(|| {
                     self.rename(
                         item,
                         destination_directory,
@@ -369,7 +403,7 @@ define_class!(
             reply: &block2::DynBlock<dyn Fn(FSDirectoryVerifier, *mut NSError)>,
         ) {
             unsafe {
-                match self.with_namespace(|| {
+                match self.with_read(|| {
                     self.enumerate(directory, cookie, verifier, attributes.is_some(), packer)
                 }) {
                     Ok(verifier) => reply.call((verifier, ptr::null_mut())),
@@ -387,7 +421,7 @@ define_class!(
             reply: &block2::DynBlock<dyn Fn(*mut FSItem, *mut NSError)>,
         ) {
             unsafe {
-                object_reply!(self, reply, self.item(b"/".to_vec()));
+                object_reply!(self, read, reply, self.item(b"/".to_vec()));
             }
         }
         #[unsafe(method(deactivateWithOptions:replyHandler:))]
@@ -398,7 +432,7 @@ define_class!(
             reply: &block2::DynBlock<dyn Fn(*mut NSError)>,
         ) {
             unsafe {
-                self.with_namespace(|| {
+                self.with_write(|| {
                     self.ivars().items.clear();
                     self.ivars().ids.clear();
                 });
@@ -416,7 +450,11 @@ define_class!(
             reply: &block2::DynBlock<dyn Fn(*mut NSError)>,
         ) {
             unsafe {
-                done!(self, reply, self.open(item, modes));
+                if modes.contains(FSVolumeOpenModes::Write) {
+                    done!(self, write, reply, self.open(item, modes));
+                } else {
+                    done!(self, read, reply, self.open(item, modes));
+                }
             }
         }
         #[unsafe(method(closeItem:keepingModes:replyHandler:))]
@@ -429,7 +467,7 @@ define_class!(
         ) {
             unsafe {
                 if modes.is_empty() {
-                    done!(self, reply, self.close(item));
+                    done!(self, write, reply, self.close(item));
                 } else {
                     reply.call((ptr::null_mut(),));
                 }
@@ -448,7 +486,7 @@ define_class!(
             reply: &block2::DynBlock<dyn Fn(usize, *mut NSError)>,
         ) {
             unsafe {
-                match self.with_namespace(|| self.read(item, offset, length, buffer)) {
+                match self.with_read(|| self.read(item, offset, length, buffer)) {
                     Ok(count) => reply.call((count, ptr::null_mut())),
                     Err(error) => {
                         reply.call((0, Retained::as_ptr(&Error::native(error)).cast_mut()))
@@ -466,7 +504,7 @@ define_class!(
             reply: &block2::DynBlock<dyn Fn(usize, *mut NSError)>,
         ) {
             unsafe {
-                match self.with_namespace(|| self.write(item, offset, contents)) {
+                match self.with_write(|| self.write(item, offset, contents)) {
                     Ok(count) => reply.call((count, ptr::null_mut())),
                     Err(error) => {
                         reply.call((0, Retained::as_ptr(&Error::native(error)).cast_mut()))

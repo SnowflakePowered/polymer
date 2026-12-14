@@ -1,7 +1,7 @@
 use super::storage::{StorageFileHandle, storage_error};
 use crate::{
     AdoptHandle, FileKind, FileNode, MaterializationScope, Metadata, MetadataChanges, OpenFile,
-    OpenOptions, ResourceFactory, VfsError, VfsResult,
+    OpenOptions, ResourceFactory, Timestamps, VfsError, VfsResult,
 };
 use parking_lot::Mutex;
 use polymer_consolestorage::MemoryFile as StorageMemoryFile;
@@ -56,6 +56,7 @@ impl FileNode for MemoryFile {
             len: metadata.len,
             readonly: !self.writable,
             sparse: false,
+            timestamps: Timestamps::default(),
         })
     }
 

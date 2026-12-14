@@ -12,7 +12,7 @@
            event:(MTLSharedEventHandle *)event
    consumerEvent:(MTLSharedEventHandle *)consumerEvent
            reply:(void (^)(int status))reply;
-- (void)call:(NSData *)data reply:(void (^)(NSData *data, int status))reply;
+- (void)call:(NSData *)data reply:(void (^)(NSData *data, NSFileHandle *file, int status))reply;
 @end
 
 @protocol PolymerDirectory <NSObject>
@@ -29,7 +29,8 @@ void polymer_send(id<PolymerPacket> proxy, NSData *data, NSFileHandle *file,
                   MTLSharedEventHandle *consumerEvent, void (^reply)(int)) {
     [proxy sendData:data file:file surfaces:surfaces event:event consumerEvent:consumerEvent reply:reply];
 }
-void polymer_call(id<PolymerPacket> proxy, NSData *data, void (^reply)(NSData *, int)) {
+void polymer_call(id<PolymerPacket> proxy, NSData *data,
+                  void (^reply)(NSData *, NSFileHandle *, int)) {
     [proxy call:data reply:reply];
 }
 void polymer_publish(id<PolymerDirectory> proxy, NSString *name,

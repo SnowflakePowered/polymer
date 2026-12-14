@@ -28,41 +28,55 @@ pub struct Packet {
 // owns immutable retained references and transfers file ownership with File.
 unsafe impl Send for Packet {}
 
-/// A bytes-only request awaiting exactly one reply. Dropping it unanswered
-/// replies with `ECANCELED`.
+type CallReplyBlock = RcBlock<dyn Fn(*mut NSData, *mut NSFileHandle, i32) + 'static>;
+
 pub struct Call {
     pub data: Vec<u8>,
-    reply: Option<RcBlock<dyn Fn(*mut NSData, i32) + 'static>>,
+    reply: Option<CallReplyBlock>,
 }
-// SAFETY: NSXPC reply blocks may be invoked once from any thread.
 unsafe impl Send for Call {}
 impl Call {
-    pub fn reply(mut self, data: &[u8]) {
+    pub fn reply(self, data: &[u8]) {
+        self.reply_with_file(data, None);
+    }
+    pub fn reply_with_file(mut self, data: &[u8], file: Option<File>) {
         let Some(reply) = self.reply.take() else {
             return;
         };
         if data.len() > MAX_PACKET_SIZE {
-            reply.call((ptr::null_mut(), libc::EMSGSIZE));
+            reply.call((ptr::null_mut(), ptr::null_mut(), libc::EMSGSIZE));
             return;
         }
         let data = NSData::with_bytes(data);
-        reply.call((Retained::as_ptr(&data).cast_mut(), 0));
+        let file = file.map(|file| {
+            NSFileHandle::initWithFileDescriptor_closeOnDealloc(
+                NSFileHandle::alloc(),
+                file.into_raw_fd(),
+                true,
+            )
+        });
+        reply.call((
+            Retained::as_ptr(&data).cast_mut(),
+            file.as_deref().map_or(ptr::null_mut(), |v| {
+                v as *const NSFileHandle as *mut NSFileHandle
+            }),
+            0,
+        ));
     }
 }
 impl Drop for Call {
     fn drop(&mut self) {
         if let Some(reply) = self.reply.take() {
-            reply.call((ptr::null_mut(), libc::ECANCELED));
+            reply.call((ptr::null_mut(), ptr::null_mut(), libc::ECANCELED));
         }
     }
 }
 
 struct DataReply;
-// SAFETY: void (^)(NSData *, int), with NSXPC's required class metadata.
 unsafe impl ManualBlockEncoding for DataReply {
-    type Arguments = (*mut NSData, i32);
+    type Arguments = (*mut NSData, *mut NSFileHandle, i32);
     type Return = ();
-    const ENCODING_CSTR: &'static CStr = cr#"v20@?0@"NSData"8i16"#;
+    const ENCODING_CSTR: &'static CStr = cr#"v28@?0@"NSData"8@"NSFileHandle"16i24"#;
 }
 
 #[derive(Default)]
@@ -117,9 +131,9 @@ define_class!(
             reply.call((status,));
         }
         #[unsafe(method(call:reply:))]
-        fn call(&self, data: Option<&NSData>, reply: &block2::DynBlock<dyn Fn(*mut NSData, i32) + 'static>) {
+        fn call(&self, data: Option<&NSData>, reply: &block2::DynBlock<dyn Fn(*mut NSData, *mut NSFileHandle, i32) + 'static>) {
             let Some(data) = data.filter(|data| data.len() <= MAX_PACKET_SIZE) else {
-                reply.call((ptr::null_mut(), libc::EMSGSIZE));
+                reply.call((ptr::null_mut(), ptr::null_mut(), libc::EMSGSIZE));
                 return;
             };
             self.ivars().calls.push(Call { data: data.to_vec(), reply: Some(reply.copy()) });
@@ -260,6 +274,13 @@ impl Connection {
         self.0.incoming.packets.receive(timeout)
     }
     pub fn call(&self, data: &[u8], timeout: Option<Duration>) -> io::Result<Vec<u8>> {
+        self.call_with_file(data, timeout).map(|(data, _)| data)
+    }
+    pub fn call_with_file(
+        &self,
+        data: &[u8],
+        timeout: Option<Duration>,
+    ) -> io::Result<(Vec<u8>, Option<File>)> {
         if data.len() > MAX_PACKET_SIZE {
             return Err(io::Error::from_raw_os_error(libc::EMSGSIZE));
         }
@@ -268,16 +289,30 @@ impl Connection {
         let error = RcBlock::new(move |error: NonNull<NSError>| {
             let _ = failure.try_send(Err(io::Error::other(unsafe { error.as_ref() }.to_string())));
         });
-        let reply =
-            RcBlock::with_encoding::<_, _, _, DataReply>(move |data: *mut NSData, status: i32| {
+        let reply = RcBlock::with_encoding::<_, _, _, DataReply>(
+            move |data: *mut NSData, file: *mut NSFileHandle, status: i32| {
                 let result = Interface::status(status).and_then(|()| {
-                    unsafe { data.as_ref() }
+                    let bytes = unsafe { data.as_ref() }
                         .filter(|data| data.len() <= MAX_PACKET_SIZE)
                         .map(|data| data.to_vec())
-                        .ok_or_else(|| io::Error::from_raw_os_error(libc::EBADMSG))
+                        .ok_or_else(|| io::Error::from_raw_os_error(libc::EBADMSG))?;
+                    let file = unsafe { file.as_ref() }
+                        .map(|handle| {
+                            let fd = unsafe {
+                                libc::fcntl(handle.fileDescriptor(), libc::F_DUPFD_CLOEXEC, 0)
+                            };
+                            if fd < 0 {
+                                Err(io::Error::last_os_error())
+                            } else {
+                                Ok(unsafe { File::from_raw_fd(fd) })
+                            }
+                        })
+                        .transpose()?;
+                    Ok((bytes, file))
                 });
                 let _ = sender.try_send(result);
-            });
+            },
+        );
         let proxy = self.0.native.remoteObjectProxyWithErrorHandler(&error);
         unsafe {
             polymer_call(&proxy, &NSData::with_bytes(data), &reply);
@@ -304,7 +339,7 @@ unsafe extern "C" {
     fn polymer_call(
         proxy: &objc2::runtime::AnyObject,
         data: &NSData,
-        reply: &block2::DynBlock<dyn Fn(*mut NSData, i32)>,
+        reply: &block2::DynBlock<dyn Fn(*mut NSData, *mut NSFileHandle, i32)>,
     );
     fn polymer_ping(proxy: &objc2::runtime::AnyObject, reply: &block2::DynBlock<dyn Fn(i32)>);
     fn polymer_send(

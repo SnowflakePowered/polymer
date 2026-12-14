@@ -41,6 +41,7 @@ impl WorkerOptions {
     ) -> Result<Self, PackageError> {
         let mut filesystem =
             crate::filesystem::FilesystemOptions::new(plugin.module_loader().source().clone());
+        filesystem.endpoint = Some(polymer_vfs::FilesystemEndpoint::for_key(plugin.id()));
         filesystem.scratch_root = Some(directories.plugin_scratch(plugin.id()));
         filesystem.storage = storage;
         filesystem.quick_resume = quick_resume;
