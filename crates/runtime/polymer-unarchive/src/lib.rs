@@ -1,7 +1,8 @@
-//! Extraction of zip, 7z, and DMG archives into a host directory.
+//! Extraction of zip, 7z, tar, and DMG archives into a host directory.
 
 mod dmg;
 mod sevenz;
+mod tar;
 mod zip;
 
 use std::{
@@ -15,7 +16,7 @@ use std::{
 pub enum Error {
     #[error(transparent)]
     Io(#[from] std::io::Error),
-    #[error("{} is not a zip, 7z, or DMG archive", .0.display())]
+    #[error("{} is not a zip, 7z, tar, or DMG archive", .0.display())]
     UnsupportedFormat(PathBuf),
     #[error("archive entry '{0}' escapes the destination")]
     UnsafePath(String),
@@ -36,6 +37,7 @@ impl Error {
 pub enum Format {
     Zip,
     SevenZip,
+    Tar,
     Dmg,
 }
 
@@ -44,6 +46,7 @@ impl Display for Format {
         formatter.write_str(match self {
             Self::Zip => "zip",
             Self::SevenZip => "7z",
+            Self::Tar => "tar",
             Self::Dmg => "DMG",
         })
     }
@@ -185,6 +188,8 @@ impl Archive {
             Format::Zip
         } else if magic.starts_with(&[0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]) {
             Format::SevenZip
+        } else if Self::is_tar(&mut file)? {
+            Format::Tar
         } else {
             let mut trailer = [0; 4];
             let length = file.seek(SeekFrom::End(0))?;
@@ -201,6 +206,12 @@ impl Archive {
         Ok(Self { path, format })
     }
 
+    fn is_tar(file: &mut File) -> Result<bool, Error> {
+        let mut magic = [0; 5];
+        file.seek(SeekFrom::Start(257))?;
+        Ok(file.read(&mut magic)? == magic.len() && &magic == b"ustar")
+    }
+
     pub fn format(&self) -> Format {
         self.format
     }
@@ -214,6 +225,7 @@ impl Archive {
         let mut unarchiver: Box<dyn Unarchiver> = match self.format {
             Format::Zip => Box::new(zip::ZipUnarchiver::open(&self.path)?),
             Format::SevenZip => Box::new(sevenz::SevenZipUnarchiver::open(&self.path)?),
+            Format::Tar => Box::new(tar::TarUnarchiver::open(&self.path)?),
             Format::Dmg => Box::new(dmg::DmgUnarchiver::open(&self.path)?),
         };
         let entries = unarchiver.entries()?;
