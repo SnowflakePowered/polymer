@@ -58,9 +58,12 @@ function Controllers() {
 
 function Appearance() {
   const shell = useShell();
-  return <Row icon="palette" caption="Polymer theme" label="Reload Polymer in another theme">
-    <ActionButton tone="cyan" label="Switch" focusable onClick={() => void window.Polymer.plugin.pickTheme().catch(shell.fail)} />
-  </Row>;
+  return <>
+    <OptionStrip label="Mode" value={shell.state.mode} options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} onChange={mode => shell.setMode(mode)} />
+    <Row icon="palette" caption="Polymer theme" label="Reload Polymer in another theme">
+      <ActionButton tone="cyan" label="Switch" focusable onClick={() => void window.Polymer.plugin.pickTheme().catch(shell.fail)} />
+    </Row>
+  </>;
 }
 
 function About() {

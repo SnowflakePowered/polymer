@@ -9,6 +9,8 @@ import type { LaunchInstance, LaunchRequest, PackageConfiguration } from "@polym
 import { CartStage } from "../ui/cart";
 
 const RECENT_KEY = "polymer.slot1.recent";
+const MODE_KEY = "polymer.slot1.mode";
+export type ColorMode = "light" | "dark";
 const RECENT_LIMIT = 60;
 
 export type Phase =
@@ -23,6 +25,7 @@ export type ShellState = {
   platforms: string[];
   platform: string | null;
   search: string;
+  mode: ColorMode;
   selected: Record<string, number>;
   recent: LibraryEntry[];
   launchableId: string | null;
@@ -51,10 +54,11 @@ export class Shell extends ShellCore<ShellState> {
 
   constructor(readonly navigate: (path: string, replace?: boolean) => void) {
     super({
-      phase: { kind: "idle" }, games: [], total: 0, activities: [], platforms: [], platform: null, search: "", selected: {}, recent: [],
+      phase: { kind: "idle" }, games: [], total: 0, activities: [], platforms: [], platform: null, search: "", mode: "light", selected: {}, recent: [],
       launchableId: null, draft: null, request: null, launch: window.Polymer.emulator.activeLaunch, closing: null, inserting: null, cover: false, unit: window.innerHeight / 100,
       audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null,
     }, { key: RECENT_KEY, limit: RECENT_LIMIT });
+    void Promise.resolve(localStorage.getItem(MODE_KEY)).then(mode => { if (mode === "dark") this.set("mode", "dark"); }, () => {});
   }
 
   async refreshPlatforms() {
@@ -66,6 +70,11 @@ export class Shell extends ShellCore<ShellState> {
   choosePlatform(platform: string | null) {
     this.set("platform", platform);
     this.library.setQuery({ platforms: platform ? [platform] : [], sort: "title", text: this.state.search });
+  }
+
+  setMode(mode: ColorMode) {
+    void Promise.resolve(localStorage.setItem(MODE_KEY, mode)).catch(() => {});
+    this.set("mode", mode);
   }
 
   search(text: string) {

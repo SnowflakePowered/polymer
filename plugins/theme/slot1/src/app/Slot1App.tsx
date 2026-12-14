@@ -12,6 +12,11 @@ import { ShellProvider, WIPE_MS, useShell } from "./shell";
 
 const history = createMemoryHistory();
 const TOAST_MS = 4000;
+const font = (file: string) => new URL(`/fonts/${file}`, location.href).href;
+const CHROME = {
+  light: { surface: "#f3f3f3", divider: "#dcdcdc", title: "#1d1d1f", body: "#6f6f73", accent: "#12c6ef" },
+  dark: { surface: "#202227", divider: "#2b2c33", title: "#e4e7ed", body: "#cccfd6", accent: "#40d1fa" },
+};
 const CAPTION = 32, EDGE = 4, REACH = 48, REVEAL_MS = 150;
 const CAPTION_GLYPHS = ["M5 12h14", "M6 6h12v12H6z", "M6 6l12 12M18 6L6 18"];
 
@@ -70,6 +75,19 @@ function Frame(props: ParentProps) {
     shell.navigate(location.pathname === "/settings" ? "/" : "/settings");
     return true;
   } }));
+  createEffect(() => {
+    const mode = shell.state.mode, tones = CHROME[mode];
+    document.documentElement.setAttribute("data-color-mode", mode);
+    window.Polymer?.chrome.setStyle({
+      scrim: "#00000040", surface: tones.surface, border: "#00000000", borderWidth: 0, divider: tones.divider, shadow: "#00000059",
+      rounding: 16, padding: 10, width: 416,
+      title: { font: font("DepartureMono-Regular.ttf"), size: 18, color: tones.title }, body: { font: font("DepartureMono-Regular.ttf"), size: 14, color: tones.body },
+      align: "center", accent: tones.accent, selection: "#000000", selectionText: "#ffffff",
+      button: { fill: "#6e6e6e8c", text: "#ffffff", stroke: "#00000000", focusFill: "#000000", focusText: "#ffffff" },
+      primary: { fill: "#24d49a", text: "#ffffff", stroke: "#00000000", focusFill: "#000000", focusText: "#ffffff" },
+      focusRing: "#00000000", buttonRounding: 9,
+    }).catch(error => console.warn("slot1: chrome style", error));
+  });
   const [inset, setInset] = createSignal(EDGE);
   const [height, setHeight] = createSignal(window.innerHeight - EDGE);
   const measure = () => setHeight(window.innerHeight - EDGE);
