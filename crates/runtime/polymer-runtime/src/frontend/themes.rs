@@ -1,8 +1,11 @@
-/// Opens the theme picker. Resolves with the chosen theme's plugin ID once the
-/// shell is ready to reload into it, or `None` when the picker was dismissed.
+/// Opens the theme picker over the shell window of `window`, slot 0 being the
+/// main window. Resolves with the chosen theme's plugin ID once the shell is
+/// ready to reload into it, or `None` when the picker was dismissed.
 #[derive(actix::Message)]
 #[rtype(result = "Result<Option<String>, String>")]
-pub struct PickTheme;
+pub struct PickTheme {
+    pub window: u8,
+}
 
 /// Restyles the host-drawn prompts and loading card until the shell reloads.
 #[derive(actix::Message)]

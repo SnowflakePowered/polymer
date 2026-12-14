@@ -33,6 +33,7 @@ pub struct MacosCompositor {
     rasters: HashMap<RasterChunkId, RasterLayer>,
     rasterizer: Rasterizer,
     overlay: Option<EguiOverlay>,
+    window_overlays: HashMap<u8, (Rc<Window>, EguiOverlay)>,
     overlay_style: OverlayStyle,
     tree: LayerTree,
     pending: Option<CompositionScene>,
@@ -69,6 +70,25 @@ impl MacosCompositor {
         self.resize_overlay()
     }
 
+    fn place_window_overlay(&self, slot: u8) {
+        let (Some(root), Some((window, overlay))) =
+            (self.tree.window_root(slot), self.window_overlays.get(&slot))
+        else {
+            return;
+        };
+        let size = window.inner_size();
+        CATransaction::begin();
+        CATransaction::setDisableActions(true);
+        LayerTree::place(
+            overlay.layer(),
+            root,
+            [0., 0., size.width as f64, size.height as f64],
+            i32::MAX,
+            window.scale_factor(),
+        );
+        CATransaction::commit();
+    }
+
     pub async fn prepare() -> Result<CompositorFactory, Box<dyn Error>> {
         let mut rasterizer = Rasterizer::new().await?;
         Ok(Box::new(move |window, recorder, wake, debug| {
@@ -94,6 +114,7 @@ impl MacosCompositor {
                 rasters: HashMap::new(),
                 rasterizer,
                 overlay,
+                window_overlays: HashMap::new(),
                 tree,
                 pending: None,
                 published: None,
@@ -204,14 +225,33 @@ impl Compositor for MacosCompositor {
         Ok(())
     }
     fn draw_overlay(&mut self) -> Result<bool, Box<dyn Error>> {
-        let presented = self
-            .overlay
-            .as_mut()
-            .map_or(Ok(false), |o| o.draw(&self.window))?;
+        let mut presented = false;
+        if let Some(overlay) = self.overlay.as_mut() {
+            presented = overlay.draw(&self.window)?;
+            if let Some(backdrop) = overlay.take_backdrop() {
+                self.tree.show_overlay_backdrop(0, backdrop.as_ref());
+            }
+        }
+        for (slot, (window, overlay)) in &mut self.window_overlays {
+            presented |= overlay.draw(window)?;
+            if let Some(backdrop) = overlay.take_backdrop() {
+                self.tree.show_overlay_backdrop(*slot, backdrop.as_ref());
+            }
+        }
+        let tree = &mut self.tree;
+        self.window_overlays.retain(|slot, (_, overlay)| {
+            let idle = overlay.idle();
+            if idle {
+                overlay.layer().removeFromSuperlayer();
+                tree.show_overlay_backdrop(*slot, None);
+            }
+            !idle
+        });
         if !self.debug
             && let Some(overlay) = self.overlay.take_if(|o| o.idle())
         {
             overlay.layer().removeFromSuperlayer();
+            self.tree.show_overlay_backdrop(0, None);
             self.set_cursor(self.cursor.get());
         }
         Ok(presented)
@@ -223,6 +263,96 @@ impl Compositor for MacosCompositor {
         }
         self.window.request_redraw();
         Ok(())
+    }
+    fn show_window_prompt(
+        &mut self,
+        root: u64,
+        window: Rc<Window>,
+        prompt: OverlayPrompt,
+    ) -> Result<(), Box<dyn Error>> {
+        let Some(slot) = root_window(root).filter(|slot| self.tree.window_root(*slot).is_some())
+        else {
+            return self.show_prompt(prompt);
+        };
+        if !self.window_overlays.contains_key(&slot) {
+            let wake = self
+                .rasterizer
+                .wake
+                .clone()
+                .ok_or("the compositor has no wake handle")?;
+            let mut overlay = EguiOverlay::new(
+                &window,
+                self.recorder.clone(),
+                self.rasterizer.native.clone(),
+                wake,
+                false,
+            )?;
+            overlay.set_style(self.overlay_style.clone());
+            self.window_overlays.insert(slot, (window, overlay));
+            self.place_window_overlay(slot);
+        }
+        if let Some((window, overlay)) = self.window_overlays.get_mut(&slot) {
+            overlay.push_prompt(prompt);
+            window.request_redraw();
+        }
+        self.window.request_redraw();
+        Ok(())
+    }
+    fn handle_attached_window_event(&mut self, root: u64, event: &WindowEvent) -> bool {
+        let Some(slot) = root_window(root) else {
+            return false;
+        };
+        if matches!(
+            event,
+            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }
+        ) && let Some((window, overlay)) = self.window_overlays.get_mut(&slot)
+        {
+            if let Err(error) = overlay.resize(window) {
+                tracing::warn!(%error, "polymer: resizing the prompt of window {slot} failed");
+            }
+            self.place_window_overlay(slot);
+        }
+        let Some((window, overlay)) = self.window_overlays.get_mut(&slot) else {
+            return false;
+        };
+        let response = overlay.on_window_event(window, event);
+        if response.repaint && !matches!(event, WindowEvent::RedrawRequested) {
+            window.request_redraw();
+        }
+        response.consumed || overlay.prompt_open()
+    }
+    fn prompt_action(&mut self, action: polymer_composition::overlay::PromptAction) {
+        let overlay = self
+            .overlay
+            .iter_mut()
+            .chain(
+                self.window_overlays
+                    .values_mut()
+                    .map(|(_, overlay)| overlay),
+            )
+            .find(|overlay| overlay.prompt_open());
+        if let Some(overlay) = overlay {
+            overlay.prompt_action(action);
+            self.window.request_redraw();
+        }
+    }
+    fn prompt_open(&self) -> bool {
+        self.overlay.as_ref().is_some_and(|o| o.prompt_open())
+            || self.window_overlays.values().any(|(_, o)| o.prompt_open())
+    }
+    fn overlay_repaint_due(&self, now: std::time::Instant) -> bool {
+        self.overlay.as_ref().is_some_and(|o| o.repaint_due(now))
+            || self
+                .window_overlays
+                .values()
+                .any(|(_, o)| o.repaint_due(now))
+    }
+    fn next_overlay_repaint(&self) -> Option<std::time::Instant> {
+        self.overlay
+            .iter()
+            .chain(self.window_overlays.values().map(|(_, o)| o))
+            .filter_map(|o| o.next_repaint())
+            .min()
     }
     fn set_loading(&mut self, message: Option<String>) -> Result<(), Box<dyn Error>> {
         if message.is_none() && self.overlay.is_none() {
@@ -236,10 +366,13 @@ impl Compositor for MacosCompositor {
         Ok(())
     }
     fn set_overlay_style(&mut self, style: OverlayStyle) {
+        for (_, overlay) in self.window_overlays.values_mut() {
+            overlay.set_style(style.clone());
+        }
         if let Some(overlay) = self.overlay.as_mut() {
             overlay.set_style(style.clone());
-            self.window.request_redraw();
         }
+        self.window.request_redraw();
         self.overlay_style = style;
     }
     // CAMetalLayer throttles submissions to display refresh. There is no separate
@@ -331,6 +464,11 @@ impl Compositor for MacosCompositor {
         Ok(())
     }
     fn detach_window(&mut self, root: u64) {
+        if let Some((_, overlay)) =
+            root_window(root).and_then(|slot| self.window_overlays.remove(&slot))
+        {
+            overlay.layer().removeFromSuperlayer();
+        }
         self.tree.detach_window(root);
         self.reconciled = None;
     }
