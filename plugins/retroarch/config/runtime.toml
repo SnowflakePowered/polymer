@@ -1,5 +1,5 @@
 [meta]
-emulator = "retroarch-lrps2"
+emulator = "retroarch"
 
 [bool_style.lower]
 true = "true"
@@ -124,7 +124,7 @@ emit = { key = "assets_directory" }
 key = "video_driver"
 title = "video_driver"
 type = "string"
-default = "d3d11"
+default = "vulkan"
 emit = { key = "video_driver" }
 
 [[sections.retroarch.options]]
@@ -155,8 +155,85 @@ type = "int"
 default = 1
 emit = { key = "quit_on_close_content" }
 
+[[sections.retroarch.options]]
+key = "vrr_runloop_enable"
+title = "vrr_runloop_enable"
+type = "bool"
+default = true
+emit = { key = "vrr_runloop_enable" }
+
+[[sections.retroarch.options]]
+key = "video_windowed_fullscreen"
+title = "video_windowed_fullscreen"
+type = "bool"
+default = true
+emit = { key = "video_windowed_fullscreen" }
+
+[[sections.retroarch.options]]
+key = "input_joypad_driver"
+title = "input_joypad_driver"
+type = "string"
+default = "xinput"
+emit = { key = "input_joypad_driver" }
+
+[[sections.retroarch.options]]
+key = "input_player1_l2_axis"
+title = "input_player1_l2_axis"
+type = "string"
+default = "+4"
+emit = { key = "input_player1_l2_axis" }
+
+[[sections.retroarch.options]]
+key = "input_player1_r2_axis"
+title = "input_player1_r2_axis"
+type = "string"
+default = "+5"
+emit = { key = "input_player1_r2_axis" }
+
+[[sections.retroarch.options]]
+key = "input_player2_l2_axis"
+title = "input_player2_l2_axis"
+type = "string"
+default = "+4"
+emit = { key = "input_player2_l2_axis" }
+
+[[sections.retroarch.options]]
+key = "input_player2_r2_axis"
+title = "input_player2_r2_axis"
+type = "string"
+default = "+5"
+emit = { key = "input_player2_r2_axis" }
+
+[[sections.retroarch.options]]
+key = "input_player3_l2_axis"
+title = "input_player3_l2_axis"
+type = "string"
+default = "+4"
+emit = { key = "input_player3_l2_axis" }
+
+[[sections.retroarch.options]]
+key = "input_player3_r2_axis"
+title = "input_player3_r2_axis"
+type = "string"
+default = "+5"
+emit = { key = "input_player3_r2_axis" }
+
+[[sections.retroarch.options]]
+key = "input_player4_l2_axis"
+title = "input_player4_l2_axis"
+type = "string"
+default = "+4"
+emit = { key = "input_player4_l2_axis" }
+
+[[sections.retroarch.options]]
+key = "input_player4_r2_axis"
+title = "input_player4_r2_axis"
+type = "string"
+default = "+5"
+emit = { key = "input_player4_r2_axis" }
+
 [sections.core]
-title = "LRPS2"
+title = "Core"
 target = "core"
 
 [[sections.core.options]]
@@ -170,7 +247,7 @@ emit = { key = "pcsx2_bios" }
 key = "pcsx2_renderer"
 title = "pcsx2_renderer"
 type = "string"
-default = "D3D11"
+default = "Vulkan"
 emit = { key = "pcsx2_renderer" }
 
 [[sections.core.options]]
@@ -186,3 +263,32 @@ title = "pcsx2_shared_memory_cards"
 type = "string"
 default = "enabled"
 emit = { key = "pcsx2_shared_memory_cards" }
+
+
+[[sections.core.options]]
+key = "parallel-n64-gfxplugin"
+title = "parallel-n64-gfxplugin"
+type = "string"
+default = "parallel"
+emit = { key = "parallel-n64-gfxplugin" }
+
+[[sections.core.options]]
+key = "parallel-n64-rspplugin"
+title = "parallel-n64-rspplugin"
+type = "string"
+default = "parallel"
+emit = { key = "parallel-n64-rspplugin" }
+
+[[sections.core.options]]
+key = "mupen64plus-rdp-plugin"
+title = "mupen64plus-rdp-plugin"
+type = "string"
+default = "parallel"
+emit = { key = "mupen64plus-rdp-plugin" }
+
+[[sections.core.options]]
+key = "mupen64plus-rsp-plugin"
+title = "mupen64plus-rsp-plugin"
+type = "string"
+default = "parallel"
+emit = { key = "mupen64plus-rsp-plugin" }

@@ -8,45 +8,7 @@ import { osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
 
-const runtime = new EmulatorUpdates({
-    name: "RetroArch",
-    cache: caches.runtime,
-    osIdentifier,
-    channel: String(config.channel ?? "stable"),
-    connect,
-    download,
-    unarchive,
-    Job,
-});
-
-export const onPluginLoad = () => runtime.ready();
-
-export const onUpdateContents = async () => runtime.update([await runtime.release("retroarch"), {
-    version: "latest",
-    url: "https://buildbot.libretro.com/nightly/windows/x86_64/latest/pcsx2_libretro.dll.zip",
-    directory: "cores",
-}]);
-
-export const onConfigure = (_pkg: Package, userConfiguration?: UserConfiguration): ConfigurationResult => ({
-    schema: "retroarch/v1",
-    groups: [{
-        key: "achievements",
-        title: "Achievements",
-        options: [{
-            key: "retroachievements",
-            title: "RetroAchievements",
-            description: "Earn achievements with your RetroAchievements account.",
-            type: "bool",
-            default: false,
-            credentials: ["retroachievements"],
-        }],
-    }],
-    values: {
-        achievements: { retroachievements: userConfiguration?.achievements?.retroachievements === true },
-    },
-});
-
-export const onLaunch = async (args: EmulatorLaunchArgs<{
+type LaunchArgs = EmulatorLaunchArgs<{
     retroarch: {
         core_options_path: string,
         system_directory: string,
@@ -61,27 +23,123 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
         cheevos_username: string,
         cheevos_token: string,
         cheevos_custom_host: string,
+        [axis: `input_player${number}_${"l2" | "r2"}_axis`]: string,
     },
     core: { pcsx2_bios: string },
-}>) => {
+}>;
+type LaunchOptions = ReturnType<LaunchArgs["configuration"]["options"]>;
+
+type Core = Readonly<{
+    name: string,
+    platforms: readonly string[],
+    prepare: (args: LaunchArgs, options: LaunchOptions) => void | Promise<void>,
+}>;
+
+const mountPs2Bios = async (args: LaunchArgs, options: LaunchOptions) => {
     const bios = (await args.firmwareStore.list()).find(entry =>
         entry.platform === "SONY_PS2" && entry.byteLength === 4 * 1024 * 1024
     );
     if (!bios) {
-        throw new Error("PCSX2 requires a PS2 BIOS. Drag and drop a PS2 BIOS file into Polymer, then launch again.");
+        throw new Error("LRPS2 requires a PS2 BIOS. Drag and drop a PS2 BIOS file into Polymer, then launch again.");
     }
-    const biosFile = await args.firmwareStore.open(bios.label);
-    const biosName = "bios.bin";
+    args.filesystem.mount("/User/system/pcsx2/memcards");
+    args.filesystem.mount("/User/system/pcsx2/bios/bios.bin", await args.firmwareStore.open(bios.label), { mode: "r" });
+    options.core.pcsx2_bios = "bios.bin";
+};
 
+const swapZTrigger = (_args: LaunchArgs, options: LaunchOptions) => {
+    for (let player = 1; player <= 4; player++) {
+        options.retroarch[`input_player${player}_l2_axis`] = "+5";
+        options.retroarch[`input_player${player}_r2_axis`] = "+4";
+    }
+};
+
+const CORES: Readonly<Record<string, Core>> = {
+    pcsx2: { name: "LRPS2", platforms: ["SONY_PS2"], prepare: mountPs2Bios },
+    parallel_n64: { name: "ParaLLEl N64", platforms: ["NINTENDO_N64"], prepare: swapZTrigger },
+    mupen64plus_next: { name: "Mupen64Plus-Next", platforms: ["NINTENDO_N64"], prepare: swapZTrigger },
+};
+
+const coresFor = (platform: string) => Object.entries(CORES).filter(([, core]) => core.platforms.includes(platform));
+
+const consoleCore = (platform: string) => {
+    const chosen = String(config[`core_${platform}`]);
+    return CORES[chosen]?.platforms.includes(platform) ? chosen : coresFor(platform)[0][0];
+};
+
+const gameCore = (platform: string, userConfiguration?: UserConfiguration) => {
+    const chosen = String(userConfiguration?.core?.core);
+    return CORES[chosen]?.platforms.includes(platform) ? chosen : undefined;
+};
+
+const runtime = new EmulatorUpdates({
+    name: "RetroArch",
+    cache: caches.runtime,
+    osIdentifier,
+    channel: String(config.channel ?? "stable"),
+    connect,
+    download,
+    unarchive,
+    Job,
+});
+
+export const onPluginLoad = () => runtime.ready();
+
+export const onUpdateContents = async () => runtime.update([
+    await runtime.release("retroarch"),
+    ...Object.keys(CORES).map(core => ({
+        version: "latest",
+        url: `https://buildbot.libretro.com/nightly/windows/x86_64/latest/${core}_libretro.dll.zip`,
+        directory: "cores",
+    })),
+]);
+
+export const onConfigure = (pkg: Package, userConfiguration?: UserConfiguration): ConfigurationResult => ({
+    schema: "retroarch/v1",
+    groups: [{
+        key: "core",
+        title: "Core",
+        options: [{
+            key: "core",
+            title: "Core",
+            description: "The libretro core that runs this game.",
+            type: "select",
+            default: "default",
+            choices: [
+                { key: "default", label: `Console default (${CORES[consoleCore(pkg.platform)].name})` },
+                ...coresFor(pkg.platform).map(([key, core]) => ({ key, label: core.name })),
+            ],
+        }],
+    }, {
+        key: "achievements",
+        title: "Achievements",
+        options: [{
+            key: "retroachievements",
+            title: "RetroAchievements",
+            description: "Earn achievements with your RetroAchievements account.",
+            type: "bool",
+            default: false,
+            credentials: ["retroachievements"],
+        }],
+    }],
+    values: {
+        core: { core: gameCore(pkg.platform, userConfiguration) ?? "default" },
+        achievements: { retroachievements: userConfiguration?.achievements?.retroachievements === true },
+    },
+});
+
+export const onLaunch = async (args: LaunchArgs) => {
+    const core = gameCore(args.console, args.userConfiguration) ?? consoleCore(args.console);
+    const options = args.configuration.options();
     args.filesystem.mount("/RetroArch", await runtime.launch(), { mode: "rx" });
     args.filesystem.mount("/User/saves");
     args.filesystem.mount("/User/states");
     args.filesystem.mount("/User/logs");
-    args.filesystem.mount("/User/system/pcsx2/memcards");
-    args.filesystem.mount(`/User/system/pcsx2/bios/${biosName}`, biosFile, { mode: "r" });
+    args.filesystem.mount("/User/system");
     const gamePath = args.filesystem.mount("/Game", args.launchSet[0].package, { mode: "rx" });
 
-    const options = args.configuration.options();
+    await CORES[core].prepare(args, options);
+
     options.retroarch.core_options_path = args.filesystem.path("/User/core-options.cfg");
     options.retroarch.system_directory = args.filesystem.path("/User/system");
     options.retroarch.savefile_directory = args.filesystem.path("/User/saves");
@@ -90,7 +148,6 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
     options.retroarch.libretro_directory = args.filesystem.path("/RetroArch/cores");
     options.retroarch.libretro_info_path = args.filesystem.path("/RetroArch/info");
     options.retroarch.assets_directory = args.filesystem.path("/RetroArch/assets");
-    options.core.pcsx2_bios = biosName;
     const account = args.retroAchievements && await credentials.get("retroachievements");
     options.retroarch.cheevos_enable = Boolean(account);
     if (args.retroAchievements && account) {
@@ -115,14 +172,14 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
         ],
         argv: [
             "-c", args.filesystem.path("/User/retroarch.cfg"),
-            "-L", args.filesystem.path("/RetroArch/cores/pcsx2_libretro.dll"),
+            "-L", args.filesystem.path(`/RetroArch/cores/${core}_libretro.dll`),
             "--verbose",
-            "--log-file", args.filesystem.path("/User/logs/lrps2.log"),
+            "--log-file", args.filesystem.path(`/User/logs/${core}.log`),
             "-f",
             gamePath,
         ],
         isolate: true,
-        hooks: { graphics: ["d3d11"], input: ["sdl3"] },
+        hooks: { graphics: ["vulkan"], input: ["xinput"] },
         surfaces: [
             { index: 0, pattern: "RetroArch" },
         ],

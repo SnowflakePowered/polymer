@@ -10,7 +10,6 @@ impl Extensions {
             b"VK_KHR_present_wait2",
             b"VK_EXT_swapchain_maintenance1",
             b"VK_KHR_swapchain_maintenance1",
-            b"VK_EXT_full_screen_exclusive",
             b"VK_KHR_shared_presentable_image",
             b"VK_GOOGLE_display_timing",
             b"VK_EXT_present_timing",

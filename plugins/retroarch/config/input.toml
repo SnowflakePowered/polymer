@@ -1,39 +1,35 @@
-[targets.generated]
-output = { format = "ini", path = "generated.ini" }
-
-[targets.generated.Pad1]
-[targets.generated.Pad2]
+[targets.input]
 
 [input]
-driver = "sdl3"
-device = "SDL-{index}"
+driver = "xinput"
+device = "{index}"
 
 [input.mapping]
-"button.a"              = "{device}/FaceSouth"
-"button.b"              = "{device}/FaceEast"
-"button.x"              = "{device}/FaceWest"
-"button.y"              = "{device}/FaceNorth"
-"button.select"         = "{device}/Back"
-"button.guide"          = "{device}/Guide"
-"button.start"          = "{device}/Start"
-"button.clickl"         = "{device}/LeftStick"
-"button.clickr"         = "{device}/RightStick"
-"button.l"              = "{device}/LeftShoulder"
-"button.r"              = "{device}/RightShoulder"
-"directional.n"         = "{device}/DPadUp"
-"directional.s"         = "{device}/DPadDown"
-"directional.w"         = "{device}/DPadLeft"
-"directional.e"         = "{device}/DPadRight"
-"analog.stick.left.x+"  = "{device}/+LeftX"
-"analog.stick.left.x-"  = "{device}/-LeftX"
-"analog.stick.left.y+"  = "{device}/-LeftY"
-"analog.stick.left.y-"  = "{device}/+LeftY"
-"analog.stick.right.x+" = "{device}/+RightX"
-"analog.stick.right.x-" = "{device}/-RightX"
-"analog.stick.right.y+" = "{device}/-RightY"
-"analog.stick.right.y-" = "{device}/+RightY"
-"trigger.left"          = "{device}/+LeftTrigger"
-"trigger.right"         = "{device}/+RightTrigger"
+"button.a" = "A"
+"button.b" = "B"
+"button.x" = "X"
+"button.y" = "Y"
+"button.select" = "Back"
+"button.guide" = "Guide"
+"button.start" = "Start"
+"button.clickl" = "LeftThumb"
+"button.clickr" = "RightThumb"
+"button.l" = "LeftShoulder"
+"button.r" = "RightShoulder"
+"trigger.left" = "LeftTrigger"
+"trigger.right" = "RightTrigger"
+"directional.n" = "DPadUp"
+"directional.s" = "DPadDown"
+"directional.w" = "DPadLeft"
+"directional.e" = "DPadRight"
+"analog.stick.left.x+" = "+LeftX"
+"analog.stick.left.x-" = "-LeftX"
+"analog.stick.left.y+" = "+LeftY"
+"analog.stick.left.y-" = "-LeftY"
+"analog.stick.right.x+" = "+RightX"
+"analog.stick.right.x-" = "-RightX"
+"analog.stick.right.y+" = "+RightY"
+"analog.stick.right.y-" = "-RightY"
 
 [input.layouts.DUALSHOCK_2_CONTROLLER]
 "analog.stick.left.x-" = "Left Analog Left"
@@ -62,14 +58,52 @@ device = "SDL-{index}"
 "trigger.left" = "L2"
 "trigger.right" = "R2"
 
+[input.layouts.N64_CONTROLLER]
+"button.a" = "A"
+"button.b" = "B"
+"button.z" = "Z"
+"button.l" = "L"
+"button.r" = "R"
+"button.start" = "Start"
+"directional.left.n" = "D-Pad Up"
+"directional.left.s" = "D-Pad Down"
+"directional.left.w" = "D-Pad Left"
+"directional.left.e" = "D-Pad Right"
+"directional.right.n" = "C-Up"
+"directional.right.s" = "C-Down"
+"directional.right.w" = "C-Left"
+"directional.right.e" = "C-Right"
+"analog.stick.left.x+" = "Control Stick Right"
+"analog.stick.left.x-" = "Control Stick Left"
+"analog.stick.left.y+" = "Control Stick Up"
+"analog.stick.left.y-" = "Control Stick Down"
+
 [platforms.SONY_PS2.ports.controller.0]
-target = "generated.Pad1"
+target = "input"
 layouts = ["DUALSHOCK_2_CONTROLLER"]
-emit.unplugged = [{ key = "Type", value = "None" }]
-emit.DUALSHOCK_2_CONTROLLER = [{ key = "Type", value = "DualShock2" }]
+emit = {}
 
 [platforms.SONY_PS2.ports.controller.1]
-target = "generated.Pad2"
+target = "input"
 layouts = ["DUALSHOCK_2_CONTROLLER"]
-emit.unplugged = [{ key = "Type", value = "None" }]
-emit.DUALSHOCK_2_CONTROLLER = [{ key = "Type", value = "DualShock2" }]
+emit = {}
+
+[platforms.NINTENDO_N64.ports.controller.0]
+target = "input"
+layouts = ["N64_CONTROLLER"]
+emit = {}
+
+[platforms.NINTENDO_N64.ports.controller.1]
+target = "input"
+layouts = ["N64_CONTROLLER"]
+emit = {}
+
+[platforms.NINTENDO_N64.ports.controller.2]
+target = "input"
+layouts = ["N64_CONTROLLER"]
+emit = {}
+
+[platforms.NINTENDO_N64.ports.controller.3]
+target = "input"
+layouts = ["N64_CONTROLLER"]
+emit = {}

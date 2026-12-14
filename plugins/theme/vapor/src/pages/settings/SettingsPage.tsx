@@ -72,8 +72,8 @@ function About() {
     <Field label="Version" description={`${plugin.class} plugin`}><span class="vp-settings-version">{plugin.version}</span></Field>
     <For each={options}>{option => <Switch fallback={<Field label={option.display} description={String(option.value)} />}>
       <Match when={option.choices.length}>
-        <DropdownField label={option.display} value={String(option.value)} options={option.choices.map(choice => ({ value: String(choice), label: String(choice) }))}
-          onChange={value => configure(plugin, option, option.choices.find(choice => String(choice) === value))} />
+        <DropdownField label={option.display} value={String(option.value)} options={option.choices.map(choice => ({ value: String(choice.value), label: choice.label }))}
+          onChange={value => configure(plugin, option, option.choices.find(choice => String(choice.value) === value)?.value)} />
       </Match>
       <Match when={typeof option.default === "boolean"}>
         <ToggleField label={option.display} checked={option.value === true} onChange={checked => configure(plugin, option, checked)} />

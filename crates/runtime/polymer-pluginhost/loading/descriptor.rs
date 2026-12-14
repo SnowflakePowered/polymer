@@ -28,7 +28,14 @@ pub struct PluginOptionDescriptor {
     pub key: String,
     pub display: String,
     pub default: Value,
-    pub choices: Vec<Value>,
+    pub choices: Vec<PluginChoiceDescriptor>,
+}
+
+/// One allowed value of a `[plugin.config]` option and its label.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
+pub struct PluginChoiceDescriptor {
+    pub value: Value,
+    pub label: String,
 }
 
 impl PluginDescriptor {
@@ -53,7 +60,14 @@ impl PluginDescriptor {
                     key: key.to_owned(),
                     display: option.display.clone(),
                     default: option.default_value(),
-                    choices: option.choice_values(),
+                    choices: option
+                        .choices
+                        .iter()
+                        .map(|choice| PluginChoiceDescriptor {
+                            value: choice.value(),
+                            label: choice.label(),
+                        })
+                        .collect(),
                 })
                 .collect(),
         }

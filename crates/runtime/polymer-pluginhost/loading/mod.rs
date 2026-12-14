@@ -5,7 +5,9 @@ mod module_loader;
 pub(crate) mod package;
 mod registry;
 
-pub use descriptor::{PluginCacheDescriptor, PluginDescriptor, PluginOptionDescriptor};
+pub use descriptor::{
+    PluginCacheDescriptor, PluginChoiceDescriptor, PluginDescriptor, PluginOptionDescriptor,
+};
 pub use module_loader::PluginModuleLoader;
 pub use package::{PackageError, PluginCache, PluginConfig, PluginConfigError, PluginOption};
 pub use registry::{PluginRegistry, PluginRegistryError};

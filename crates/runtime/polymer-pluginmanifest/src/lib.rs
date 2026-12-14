@@ -13,7 +13,7 @@ mod service;
 mod source;
 mod theme;
 
-pub use config::{PluginConfig, PluginConfigError, PluginOption};
+pub use config::{PluginChoice, PluginConfig, PluginConfigError, PluginOption};
 pub use credentials::{CredentialDeclaration, CredentialUses};
 pub use emulator::{EmulatorBlock, SaveStateConfig};
 pub use id::PluginId;
