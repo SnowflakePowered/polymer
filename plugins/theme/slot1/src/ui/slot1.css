@@ -106,6 +106,7 @@ h1, h2, h3, p { margin: 0; font-weight: normal; }
 .sk-panel-buttons { display: flex; gap: 0.5rem; }
 
 .sk-row { display: flex; align-items: center; gap: 0.7rem; min-height: 2.7rem; padding: 0.35rem 0.7rem; border-radius: var(--sk-radius); background: var(--sk-chip); }
+.sk-row-banner { width: 4.6rem; height: 2.6rem; flex: none; object-fit: contain; border-radius: 0.3rem; }
 .sk-row > .sk-icon { width: 1.3rem; height: 1.3rem; color: var(--sk-icon); }
 .sk-row-text { display: flex; flex: 1; flex-direction: column; min-width: 0; overflow: hidden; }
 .sk-row-text small, .sk-strip small { color: var(--sk-muted); font-family: "Space Grotesk", sans-serif; font-size: 0.6rem; }

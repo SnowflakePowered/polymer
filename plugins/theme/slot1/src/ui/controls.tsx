@@ -92,9 +92,9 @@ function DialogBody(props: ParentProps<{ title: string; class?: string; buttons?
   </section></div>;
 }
 
-export function Row(props: ParentProps<{ label: string; caption?: string; icon?: IconName }>) {
+export function Row(props: ParentProps<{ label: string; caption?: string; icon?: IconName; image?: string | null }>) {
   return <div class="sk-row">
-    <Show when={props.icon}>{icon => <Icon name={icon()} />}</Show>
+    <Show when={props.image} fallback={<Show when={props.icon}>{icon => <Icon name={icon()} />}</Show>}>{image => <img class="sk-row-banner" src={image()} alt="" />}</Show>
     <div class="sk-row-text"><Show when={props.caption}><small>{props.caption}</small></Show><span>{props.label}</span></div>
     <div class="sk-row-actions">{props.children}</div>
   </div>;
