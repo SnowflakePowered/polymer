@@ -6,6 +6,7 @@ import type { Notification } from "@polymer-fe/frontend/notifications";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
 import { ShellCore } from "@polymer-fe/solid/shell";
 import type { LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
+import { LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
 import { CartStage } from "../ui/cart";
 
 const RECENT_KEY = "polymer.slot1.recent";
@@ -115,7 +116,7 @@ export class Shell extends ShellCore<ShellState> {
     } catch (error) {
       if (preparation.signal.aborted) return;
       this.fail(error);
-      this.uncover();
+      this.uncover(error);
     }
   }
 
@@ -133,7 +134,7 @@ export class Shell extends ShellCore<ShellState> {
       this.set("request", await request);
     } catch (error) {
       this.fail(error);
-      this.uncover();
+      this.uncover(error);
     }
   }
 
@@ -142,9 +143,11 @@ export class Shell extends ShellCore<ShellState> {
     return new Promise<void>(resolve => setTimeout(resolve, CartStage.insertDuration(game.platform) * 1000));
   }
 
-  private uncover() {
+  private uncover(error: unknown) {
     this.set(produce((state: ShellState) => { state.inserting = null; state.cover = false; }));
-    this.navigate("/", true);
+    const platform = this.state.draft?.platform ?? (this.state.phase.kind === "preparing" ? this.state.phase.platform : undefined);
+    const blocked = platform && LAUNCH_BLOCKED_CODES.includes((error as { code?: string })?.code ?? "");
+    this.navigate(blocked ? `/settings?section=storage&platform=${encodeURIComponent(platform)}` : "/", true);
   }
 
   started(instance: LaunchInstance) {
