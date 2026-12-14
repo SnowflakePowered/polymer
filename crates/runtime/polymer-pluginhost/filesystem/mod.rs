@@ -41,6 +41,7 @@ type FileResource = Resource<dyn FileNode>;
 #[derive(Clone)]
 pub struct FilesystemOptions {
     pub package: PackageSource,
+    pub endpoint: Option<FilesystemEndpoint>,
     pub scratch_root: Option<PathBuf>,
     pub caches: Vec<NamedCache>,
     pub storage: StorageFactories,
@@ -62,6 +63,7 @@ impl FilesystemOptions {
     pub fn new(package: PackageSource) -> Self {
         Self {
             package,
+            endpoint: None,
             scratch_root: None,
             caches: Vec::new(),
             storage: BTreeMap::new(),
@@ -161,7 +163,7 @@ pub(crate) struct FilesystemState {
 
 impl FilesystemState {
     fn new(options: FilesystemOptions) -> Result<Self, VfsError> {
-        let endpoint = FilesystemEndpoint::random();
+        let endpoint = options.endpoint.unwrap_or_else(FilesystemEndpoint::random);
         let mut state = Self {
             package: options.package,
             scratch_root: options.scratch_root,

@@ -1,7 +1,8 @@
 use crate::{
     CreateOptions, DirectoryEntry, DirectoryIterator, DirectoryNode, FileKind, FileNode,
     MaterializationScope, Metadata, MetadataChanges, Node, OpenFile, OpenOptions, RemoveKind,
-    ResourceFactory, VfsComponent, VfsError, VfsPath, VfsPathBuf, VfsPathUnit, VfsResult, Volume,
+    ResourceFactory, Timestamps, VfsComponent, VfsError, VfsPath, VfsPathBuf, VfsPathUnit,
+    VfsResult, Volume,
 };
 use asar::{AsarReader, Header};
 use memmap2::MmapOptions;
@@ -253,6 +254,7 @@ impl DirectoryNode for AsarDirectory {
             len: 0,
             readonly: true,
             sparse: false,
+            timestamps: Timestamps::default(),
         })
     }
 
@@ -328,6 +330,7 @@ impl FileNode for AsarFile {
             len: range.len() as u64,
             readonly: true,
             sparse: false,
+            timestamps: Timestamps::default(),
         })
     }
 
@@ -366,6 +369,7 @@ impl OpenFile for AsarOpen {
             len: self.range.len() as u64,
             readonly: true,
             sparse: false,
+            timestamps: Timestamps::default(),
         })
     }
 

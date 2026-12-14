@@ -56,11 +56,29 @@ impl BundleCache {
             ));
         }
         StagedBundle::sign(&staged, directory.path())?;
+        Self::freeze_files(&staged)?;
         StagedBundle::open(staged)?;
         // Only complete, verified bundles become visible as cache entries. Old
         // versions remain available to guests that are still running from them.
         fs::rename(directory.path(), &entry)?;
         StagedBundle::open(bundle)
+    }
+
+    fn freeze_files(root: &Path) -> io::Result<()> {
+        let mut pending = vec![root.to_owned()];
+        while let Some(path) = pending.pop() {
+            let metadata = fs::symlink_metadata(&path)?;
+            if metadata.is_dir() {
+                for entry in fs::read_dir(&path)? {
+                    pending.push(entry?.path());
+                }
+            } else if metadata.is_file() {
+                let mut permissions = metadata.permissions();
+                permissions.set_mode(permissions.mode() & !0o222);
+                fs::set_permissions(&path, permissions)?;
+            }
+        }
+        Ok(())
     }
 
     fn fingerprint(root: &Path) -> io::Result<blake3::Hash> {

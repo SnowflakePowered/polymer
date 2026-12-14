@@ -13,7 +13,7 @@ use std::{
     io,
     path::PathBuf,
     sync::{Arc, mpsc},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 /// Requires the signed Polymer FSKit extension to be installed and enabled.
@@ -187,8 +187,8 @@ struct MountSession {
 struct Mount {
     path: PathBuf,
 }
-impl Drop for Mount {
-    fn drop(&mut self) {
+impl Mount {
+    fn unmount(&self) -> io::Result<()> {
         let url = NSURL::fileURLWithPath(&NSString::from_str(&self.path.to_string_lossy()));
         let (sender, receiver) = mpsc::channel();
         let callback = RcBlock::new(move |error: *mut NSError| {
@@ -205,10 +205,19 @@ impl Drop for Mount {
                 &callback,
             );
         }
-        let result = receiver
+        receiver
             .recv_timeout(Duration::from_secs(30))
-            .map_err(io::Error::other)
-            .and_then(|result| result);
+            .map_err(io::Error::other)?
+    }
+}
+impl Drop for Mount {
+    fn drop(&mut self) {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let mut result = self.unmount();
+        while result.is_err() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(250));
+            result = self.unmount();
+        }
         if let Err(error) = result {
             eprintln!(
                 "could not unmount Polymer FSKit volume {}: {error}",

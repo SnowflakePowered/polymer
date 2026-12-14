@@ -7,12 +7,53 @@ pub enum FileKind {
     Directory,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Timestamp {
+    pub secs: i64,
+    pub nanos: u32,
+}
+
+impl Timestamp {
+    pub fn from_system_time(time: std::time::SystemTime) -> Self {
+        match time.duration_since(std::time::UNIX_EPOCH) {
+            Ok(duration) => Self {
+                secs: duration.as_secs().min(i64::MAX as u64) as i64,
+                nanos: duration.subsec_nanos(),
+            },
+            Err(error) => {
+                let duration = error.duration();
+                let secs = duration.as_secs().min(i64::MAX as u64) as i64;
+                let nanos = duration.subsec_nanos();
+                if nanos == 0 {
+                    Self {
+                        secs: -secs,
+                        nanos: 0,
+                    }
+                } else {
+                    Self {
+                        secs: -secs - 1,
+                        nanos: 1_000_000_000 - nanos,
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Timestamps {
+    pub modified: Timestamp,
+    pub changed: Timestamp,
+    pub created: Timestamp,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Metadata {
     pub kind: FileKind,
     pub len: u64,
     pub readonly: bool,
     pub sparse: bool,
+    pub timestamps: Timestamps,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -63,6 +104,7 @@ impl Node {
                 len: 0,
                 readonly: true,
                 sparse: false,
+                timestamps: Timestamps::default(),
             }),
         }
     }
@@ -100,6 +142,11 @@ pub trait OpenFile: Send + Sync {
         Err(crate::VfsError::Unsupported(
             "the file does not support sparse allocation".into(),
         ))
+    }
+
+    #[cfg(unix)]
+    fn read_only(&self) -> Option<&std::fs::File> {
+        None
     }
 }
 
@@ -193,5 +240,10 @@ pub trait Volume: Send + Sync {
         Err(crate::VfsError::Unsupported(
             "the source volume cannot detach file nodes".into(),
         ))
+    }
+
+    #[cfg(target_os = "macos")]
+    fn symlink_target(&self) -> Option<&std::path::Path> {
+        None
     }
 }

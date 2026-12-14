@@ -136,10 +136,12 @@ impl polymer_vfs::ResourceFactory<dyn polymer_vfs::Volume> for StagedBundle {
         &self,
         scope: &mut polymer_vfs::MaterializationScope,
     ) -> polymer_vfs::VfsResult<std::sync::Arc<dyn polymer_vfs::Volume>> {
-        scope.build(&polymer_vfs::HostDirectoryFactory::new(
-            self.path().to_owned(),
+        let target = self.path().to_owned();
+        let inner = scope.build(&polymer_vfs::HostDirectoryFactory::new(
+            target.clone(),
             true,
-        ))
+        ))?;
+        Ok(std::sync::Arc::new(BundleVolume { inner, target }))
     }
 }
 
@@ -158,11 +160,41 @@ impl polymer_vfs::ResourceFactory<dyn polymer_vfs::Volume> for BundleFactory {
         scope: &mut polymer_vfs::MaterializationScope,
     ) -> polymer_vfs::VfsResult<std::sync::Arc<dyn polymer_vfs::Volume>> {
         let staged = StagedBundle::prepare(&self.source, &StagedBundle::cache_root()?)?;
-        let factory = polymer_vfs::PackageDirectoryFactory::new(staged.path().to_owned())
-            .with_internal_links();
-        let backend = scope.build(&factory)?;
+        let target = staged.path().to_owned();
+        let factory =
+            polymer_vfs::PackageDirectoryFactory::new(target.clone()).with_internal_links();
+        let inner = scope.build(&factory)?;
         scope.push(std::sync::Arc::new(BundleLease { _staged: staged }));
-        Ok(backend)
+        Ok(std::sync::Arc::new(BundleVolume { inner, target }))
+    }
+}
+struct BundleVolume {
+    inner: std::sync::Arc<dyn polymer_vfs::Volume>,
+    target: PathBuf,
+}
+impl polymer_vfs::Volume for BundleVolume {
+    fn root(&self) -> polymer_vfs::VfsResult<std::sync::Arc<dyn polymer_vfs::DirectoryNode>> {
+        self.inner.root()
+    }
+    fn rename(
+        &self,
+        source: &polymer_vfs::VfsPath,
+        target: &polymer_vfs::VfsPath,
+    ) -> polymer_vfs::VfsResult<()> {
+        self.inner.rename(source, target)
+    }
+    fn replace(
+        &self,
+        source: &polymer_vfs::VfsPath,
+        target: &polymer_vfs::VfsPath,
+    ) -> polymer_vfs::VfsResult<()> {
+        self.inner.replace(source, target)
+    }
+    fn detach(&self, source: &polymer_vfs::VfsPath) -> polymer_vfs::VfsResult<()> {
+        self.inner.detach(source)
+    }
+    fn symlink_target(&self) -> Option<&Path> {
+        Some(&self.target)
     }
 }
 struct BundleLease {

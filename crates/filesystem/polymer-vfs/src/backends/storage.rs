@@ -6,8 +6,8 @@ use polymer_consolestorage::{EntryKind, Error as StorageError, MountableStorage,
 use crate::{
     AdoptHandle, CreateOptions, DirectoryEntry, DirectoryIterator, DirectoryNode, FileKind,
     FileNode, FinalizationReason, Metadata, MetadataChanges, Node, OpenFile, OpenOptions,
-    Permissions, RemoveKind, ResourceFinalizer, VfsComponent, VfsError, VfsPath, VfsPathBuf,
-    VfsResult, Volume,
+    Permissions, RemoveKind, ResourceFinalizer, Timestamps, VfsComponent, VfsError, VfsPath,
+    VfsPathBuf, VfsResult, Volume,
 };
 
 pub(crate) type StoragePermissions = Arc<dyn Fn(&str) -> Permissions + Send + Sync>;
@@ -73,6 +73,7 @@ impl DirectoryNode for StorageDirectoryNode {
             len: metadata.len,
             readonly: !can_write(&self.permissions, &self.path),
             sparse: false,
+            timestamps: Timestamps::default(),
         })
     }
 
@@ -126,6 +127,7 @@ impl DirectoryNode for StorageDirectoryNode {
                         len: entry.metadata.len,
                         readonly: !can_write(&node_permissions, &entry.path),
                         sparse: false,
+                        timestamps: Timestamps::default(),
                     },
                 })
             })
@@ -245,6 +247,7 @@ impl FileNode for StorageFileNode {
             len: metadata.len,
             readonly: !can_write(&self.permissions, &self.path),
             sparse: false,
+            timestamps: Timestamps::default(),
         })
     }
 
@@ -385,6 +388,7 @@ impl OpenFile for StorageFileHandle {
             len: metadata.len,
             readonly: self.readonly,
             sparse: false,
+            timestamps: Timestamps::default(),
         })
     }
 

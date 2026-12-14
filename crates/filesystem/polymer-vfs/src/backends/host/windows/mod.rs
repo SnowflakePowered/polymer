@@ -4,8 +4,8 @@ pub(super) use nt::metadata_for;
 
 use crate::{
     CreateOptions, DirectoryIterator, DirectoryNode, FileKind, FileNode, Metadata, MetadataChanges,
-    Node, OpenFile, OpenOptions, RemoveKind, VfsComponent, VfsError, VfsPath, VfsPathBuf,
-    VfsResult, Volume,
+    Node, OpenFile, OpenOptions, RemoveKind, Timestamps, VfsComponent, VfsError, VfsPath,
+    VfsPathBuf, VfsResult, Volume,
 };
 use nt::WinHandle;
 use parking_lot::Mutex;
@@ -236,6 +236,7 @@ impl DirectoryNode for HostDirectory {
             len: 0,
             readonly: !self.volume.writable,
             sparse: false,
+            timestamps: Timestamps::default(),
         })
     }
 
