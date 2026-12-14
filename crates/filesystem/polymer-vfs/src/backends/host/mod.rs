@@ -191,6 +191,11 @@ impl OpenFile for HostOpen {
         Ok(())
     }
 
+    #[cfg(unix)]
+    fn read_only(&self) -> Option<&File> {
+        (!self.writable).then_some(&self.file)
+    }
+
     #[cfg(windows)]
     fn set_sparse(&self) -> VfsResult<()> {
         use ::windows::Win32::{

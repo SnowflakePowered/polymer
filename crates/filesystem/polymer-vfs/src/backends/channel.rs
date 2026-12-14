@@ -6,7 +6,7 @@ use polymer_consolestorage::MemoryFile as StorageMemoryFile;
 use crate::{
     CreateOptions, DirectoryEntry, DirectoryIterator, DirectoryNode, FileKind, FileNode,
     MaterializationScope, Metadata, MetadataChanges, Node, OpenFile, OpenOptions, RemoveKind,
-    ResourceFactory, VfsComponent, VfsError, VfsPath, VfsResult, Volume,
+    ResourceFactory, Timestamps, VfsComponent, VfsError, VfsPath, VfsResult, Volume,
 };
 
 use super::memory::MemoryFile;
@@ -104,6 +104,7 @@ impl DirectoryNode for Directory {
             len: 0,
             readonly: false,
             sparse: false,
+            timestamps: Timestamps::default(),
         })
     }
 
@@ -132,6 +133,7 @@ impl DirectoryNode for Directory {
                         len: entry.value().metadata().len,
                         readonly: !entry.key().starts_with(REQUEST),
                         sparse: false,
+                        timestamps: Timestamps::default(),
                     },
                 })
             })

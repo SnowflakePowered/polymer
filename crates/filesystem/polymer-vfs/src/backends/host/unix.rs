@@ -1,18 +1,18 @@
 use super::HostOpen;
 use crate::{
     CreateOptions, DirectoryEntry, DirectoryIterator, DirectoryNode, FileKind, FileNode, Metadata,
-    MetadataChanges, Node, OpenFile, OpenOptions, RemoveKind, VfsComponent, VfsError, VfsPath,
-    VfsPathBuf, VfsResult, Volume,
+    MetadataChanges, Node, OpenFile, OpenOptions, RemoveKind, Timestamp, Timestamps, VfsComponent,
+    VfsError, VfsPath, VfsPathBuf, VfsResult, Volume,
 };
 use cap_std::{
     ambient_authority,
-    fs::{Dir, OpenOptions as DirOpenOptions},
+    fs::{Dir, MetadataExt as CapMetadataExt, OpenOptions as DirOpenOptions},
 };
 use std::{
     ffi::OsString,
     fs::{self, File},
     io,
-    os::unix::ffi::OsStringExt,
+    os::unix::{ffi::OsStringExt, fs::MetadataExt as StdMetadataExt},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -115,6 +115,26 @@ impl HostVolume {
 }
 
 impl HostVolumeInner {
+    fn cap_timestamps(metadata: &cap_std::fs::Metadata) -> Timestamps {
+        let modified = Timestamp {
+            secs: metadata.mtime(),
+            nanos: metadata.mtime_nsec() as u32,
+        };
+        let changed = Timestamp {
+            secs: metadata.ctime(),
+            nanos: metadata.ctime_nsec() as u32,
+        };
+        let created = metadata
+            .created()
+            .map(|time| Timestamp::from_system_time(time.into_std()))
+            .unwrap_or(modified);
+        Timestamps {
+            modified,
+            changed,
+            created,
+        }
+    }
+
     fn confined(&self, path: &Path) -> VfsResult<cap_std::fs::Metadata> {
         let metadata = self.root.symlink_metadata(path)?;
         if !metadata.file_type().is_symlink() {
@@ -128,6 +148,31 @@ impl HostVolumeInner {
         Ok(self.root.metadata(path)?)
     }
 
+    fn entry_metadata(&self, path: &Path) -> VfsResult<Metadata> {
+        let metadata = self.confined(path)?;
+        if metadata.is_dir() {
+            return Ok(Metadata {
+                kind: FileKind::Directory,
+                len: 0,
+                readonly: !self.writable,
+                sparse: false,
+                timestamps: Self::cap_timestamps(&metadata),
+            });
+        }
+        if metadata.is_file() {
+            return Ok(Metadata {
+                kind: FileKind::File,
+                len: metadata.len(),
+                readonly: !self.writable,
+                sparse: false,
+                timestamps: Self::cap_timestamps(&metadata),
+            });
+        }
+        Err(VfsError::Unsupported(
+            "host volume exposes only files and directories".into(),
+        ))
+    }
+
     fn node(self: &Arc<Self>, path: PathBuf) -> VfsResult<Node> {
         let metadata = self.confined(&path)?;
         if metadata.is_dir() {
@@ -136,9 +181,6 @@ impl HostVolumeInner {
                 path,
             })))
         } else if !self.writable {
-            // Cached package metadata must not pin one descriptor per file.
-            // Read-only trees cannot rename/unlink nodes through this volume;
-            // acquire their descriptors only for the lifetime of an open file.
             Ok(Node::File(Arc::new(HostTreeFile {
                 volume: self.clone(),
                 path,
@@ -215,11 +257,13 @@ impl HostVolume {
 
 impl DirectoryNode for HostDirectory {
     fn metadata(&self) -> VfsResult<Metadata> {
+        let metadata = self.volume.root.symlink_metadata(&self.path)?;
         Ok(Metadata {
             kind: FileKind::Directory,
             len: 0,
             readonly: !self.volume.writable,
             sparse: false,
+            timestamps: HostVolumeInner::cap_timestamps(&metadata),
         })
     }
 
@@ -249,23 +293,10 @@ impl DirectoryNode for HostDirectory {
         let mut entries = Vec::new();
         for entry in self.volume.root.read_dir(&self.path)? {
             let name = entry?.file_name();
-            let metadata = self.volume.confined(&self.path.join(&name))?;
+            let metadata = self.volume.entry_metadata(&self.path.join(&name))?;
             entries.push(Ok(DirectoryEntry {
                 name: component_from_os(name)?,
-                metadata: Metadata {
-                    kind: if metadata.is_dir() {
-                        FileKind::Directory
-                    } else if metadata.is_file() {
-                        FileKind::File
-                    } else {
-                        return Err(VfsError::Unsupported(
-                            "host volume exposes only files and directories".into(),
-                        ));
-                    },
-                    len: metadata.len(),
-                    readonly: !self.volume.writable,
-                    sparse: false,
-                },
+                metadata,
             }));
         }
         Ok(Box::new(entries.into_iter()))
@@ -330,6 +361,7 @@ impl FileNode for HostTreeFile {
             len: metadata.len(),
             readonly: true,
             sparse: false,
+            timestamps: HostVolumeInner::cap_timestamps(&metadata),
         })
     }
 
@@ -356,11 +388,28 @@ pub(super) fn metadata_for(file: &File, writable: bool) -> VfsResult<Metadata> {
             "host volume exposes only files and directories".into(),
         ));
     }
+    let modified = Timestamp {
+        secs: metadata.mtime(),
+        nanos: metadata.mtime_nsec() as u32,
+    };
+    let changed = Timestamp {
+        secs: metadata.ctime(),
+        nanos: metadata.ctime_nsec() as u32,
+    };
+    let created = metadata
+        .created()
+        .map(Timestamp::from_system_time)
+        .unwrap_or(modified);
     Ok(Metadata {
         kind: FileKind::File,
         len: metadata.len(),
         readonly: !writable || metadata.permissions().readonly(),
         sparse: false,
+        timestamps: Timestamps {
+            modified,
+            changed,
+            created,
+        },
     })
 }
 

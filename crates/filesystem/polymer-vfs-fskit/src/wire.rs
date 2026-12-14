@@ -3,10 +3,15 @@ use std::io;
 
 pub(crate) const MAX_IO: usize = 1024 * 1024;
 const MAX_FRAME: usize = 8 * MAX_IO;
+pub(crate) const REPLY_FRAME: u8 = 0;
+pub(crate) const REPLY_DATA: u8 = 1;
 
 #[derive(Serialize, Deserialize)]
 pub(crate) enum Request {
     Stat {
+        path: Vec<u8>,
+    },
+    ReadLink {
         path: Vec<u8>,
     },
     List {
@@ -16,6 +21,7 @@ pub(crate) enum Request {
         path: Vec<u8>,
         read: bool,
         write: bool,
+        direct: bool,
     },
     Read {
         handle: u64,
@@ -52,11 +58,28 @@ pub(crate) enum Request {
     Sync,
 }
 
+#[derive(Clone, Copy, Eq, PartialEq, Serialize, Deserialize)]
+pub(crate) enum ItemKind {
+    File,
+    Directory,
+    Symlink,
+}
+
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+pub(crate) struct WireTime {
+    pub secs: i64,
+    pub nanos: u32,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Attributes {
-    pub directory: bool,
+    pub kind: ItemKind,
     pub size: u64,
     pub mode: u32,
+    pub immutable: bool,
+    pub modified: WireTime,
+    pub changed: WireTime,
+    pub created: WireTime,
 }
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Entry {
@@ -66,10 +89,11 @@ pub(crate) struct Entry {
 #[derive(Serialize, Deserialize)]
 pub(crate) enum Response {
     Done,
+    Direct,
     Attributes(Attributes),
+    Link(#[serde(with = "serde_bytes")] Vec<u8>),
     Entries(Vec<Entry>),
     Handle(u64),
-    Data(#[serde(with = "serde_bytes")] Vec<u8>),
     Count(usize),
     Error(i32),
 }
@@ -106,5 +130,53 @@ impl Frame {
             ));
         }
         Ok(bytes)
+    }
+    pub fn encode_reply(value: &impl Serialize) -> io::Result<Vec<u8>> {
+        let mut bytes = vec![REPLY_FRAME];
+        bincode::serde::encode_into_std_write(value, &mut bytes, bincode::config::standard())
+            .map_err(io::Error::other)?;
+        if bytes.len() > MAX_FRAME {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "oversized FSKit frame",
+            ));
+        }
+        Ok(bytes)
+    }
+    pub fn decode_reply(bytes: &[u8]) -> io::Result<Response> {
+        let (&REPLY_FRAME, payload) = bytes.split_first().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidData, "unexpected FSKit reply tag")
+        })?
+        else {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "unexpected FSKit reply tag",
+            ));
+        };
+        Self::decode(payload)
+    }
+    pub fn decode_read_reply(bytes: &[u8]) -> io::Result<Result<&[u8], i32>> {
+        match bytes.split_first() {
+            Some((&REPLY_DATA, payload)) => {
+                if payload.len() > MAX_IO {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "oversized FSKit read payload",
+                    ));
+                }
+                Ok(Ok(payload))
+            }
+            Some((&REPLY_FRAME, payload)) => match Self::decode::<Response>(payload)? {
+                Response::Error(code) => Ok(Err(code)),
+                _ => Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "unexpected FSKit read response",
+                )),
+            },
+            _ => Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "unexpected FSKit reply tag",
+            )),
+        }
     }
 }

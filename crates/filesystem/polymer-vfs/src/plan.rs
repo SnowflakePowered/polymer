@@ -271,7 +271,7 @@ impl CompiledFilesystem {
         }))
     }
 
-    pub(crate) fn has_descendant(&self, path: &VfsPathBuf) -> VfsResult<bool> {
+    pub fn has_descendant(&self, path: &VfsPathBuf) -> VfsResult<bool> {
         let normalized = path.normalized_components()?;
         Ok(self.bindings.iter().any(|binding| {
             binding.normalized.starts_with(&normalized)

@@ -1,7 +1,7 @@
 use super::super::HostOpen;
 use crate::{
-    DirectoryEntry, FileKind, Metadata, MetadataChanges, OpenFile, OpenOptions, VfsComponent,
-    VfsError, VfsPathBuf, VfsResult,
+    DirectoryEntry, FileKind, Metadata, MetadataChanges, OpenFile, OpenOptions, Timestamps,
+    VfsComponent, VfsError, VfsPathBuf, VfsResult,
 };
 use std::{
     fs::File,
@@ -285,6 +285,7 @@ impl WinHandle<'_> {
                             readonly: !writable
                                 || entry.FileAttributes & FILE_ATTRIBUTE_READONLY.0 != 0,
                             sparse: entry.FileAttributes & FILE_ATTRIBUTE_SPARSE_FILE.0 != 0,
+                            timestamps: Timestamps::default(),
                         },
                     });
                 }
@@ -407,5 +408,6 @@ pub(in super::super) fn metadata_for(file: &File, writable: bool) -> VfsResult<M
         len: metadata.len(),
         readonly: !writable || metadata.file_attributes() & FILE_ATTRIBUTE_READONLY.0 != 0,
         sparse: metadata.file_attributes() & FILE_ATTRIBUTE_SPARSE_FILE.0 != 0,
+        timestamps: Timestamps::default(),
     })
 }

@@ -63,6 +63,24 @@ impl FilesystemEndpoint {
         }
     }
 
+    pub fn for_key(key: &str) -> Self {
+        #[cfg(target_os = "macos")]
+        {
+            let hash = blake3::hash(key.as_bytes());
+            let nonce: String = hash.as_bytes()[..8]
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect();
+            let candidate = Self { nonce };
+            if !candidate.directory().exists() {
+                return candidate;
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = key;
+        Self::random()
+    }
+
     #[cfg(unix)]
     fn directory(&self) -> std::path::PathBuf {
         #[cfg(target_os = "macos")]

@@ -7,8 +7,8 @@ use super::{
 use crate::{
     BindingKind, CompiledFilesystem, CreateOptions, DirectoryEntry, DirectoryNode, FileKind,
     FileNode, MemoryFileFactory, Metadata, MetadataChanges, Node, OpenFile, OpenOptions,
-    Permissions, RemoveKind, ResourceFactory, VfsComponent, VfsError, VfsPath, VfsPathBuf,
-    VfsPathUnit, VfsResult, Volume,
+    Permissions, RemoveKind, ResourceFactory, Timestamps, VfsComponent, VfsError, VfsPath,
+    VfsPathBuf, VfsPathUnit, VfsResult, Volume,
 };
 use parking_lot::Mutex;
 use state::{
@@ -142,6 +142,21 @@ impl PreparedFilesystem {
         self.resolve_node(path)?.node.metadata()
     }
 
+    #[cfg(target_os = "macos")]
+    pub fn mount_symlink_target(&self, path: &VfsPathBuf) -> VfsResult<Option<std::path::PathBuf>> {
+        let Some(binding) = self.compiled.resolve(path)? else {
+            return Ok(None);
+        };
+        if binding.at() != path || self.compiled.has_descendant(path)? {
+            return Ok(None);
+        }
+        let BindingKind::Tree(resource) = binding.kind() else {
+            return Ok(None);
+        };
+        let volume = self.materialized_volume(resource)?;
+        Ok(volume.symlink_target().map(std::path::Path::to_path_buf))
+    }
+
     pub fn set_metadata(&self, path: &VfsPathBuf, changes: MetadataChanges) -> VfsResult<()> {
         let resolved = self.resolve_node(path)?;
         if !resolved.permissions.can_write() {
@@ -190,6 +205,7 @@ impl PreparedFilesystem {
                     len: 0,
                     readonly: true,
                     sparse: false,
+                    timestamps: Timestamps::default(),
                 },
                 None,
                 permissions,

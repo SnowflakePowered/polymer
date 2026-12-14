@@ -2,21 +2,48 @@ use super::*;
 use objc2::Message;
 
 impl Volume {
-    // FSKit may synchronously query the volume from a reply block. Release the
-    // namespace lock before replying so those callbacks can reenter safely.
-    pub(super) fn with_namespace<T>(&self, operation: impl FnOnce() -> T) -> T {
-        let _guard = self.ivars().namespace.lock();
+    pub(super) fn with_read<T>(&self, operation: impl FnOnce() -> T) -> T {
+        let _guard = self.ivars().namespace.read();
         operation()
+    }
+
+    pub(super) fn with_write<T>(&self, operation: impl FnOnce() -> T) -> T {
+        let _guard = self.ivars().namespace.write();
+        operation()
+    }
+
+    fn raise_fd_limit() -> usize {
+        let mut limit = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } != 0 {
+            return 128;
+        }
+        let target = limit.rlim_max.min(10240);
+        if limit.rlim_cur < target {
+            let updated = libc::rlimit {
+                rlim_cur: target,
+                rlim_max: limit.rlim_max,
+            };
+            if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &updated) } == 0 {
+                limit.rlim_cur = target;
+            }
+        }
+        (limit.rlim_cur as usize / 2).clamp(64, 4096)
     }
 
     pub fn new(resource: &Resource, readonly: bool) -> io::Result<Retained<Self>> {
         let connection = Connection::connect(resource)?;
+        let direct_fd_limit = Self::raise_fd_limit();
         let this = Self::alloc().set_ivars(State {
-            connection: Mutex::new(connection),
+            connection,
             items: DashMap::new(),
             ids: DashSet::new(),
             next: AtomicU64::new(3),
-            namespace: Mutex::new(()),
+            direct_fds: Arc::new(AtomicUsize::new(0)),
+            direct_fd_limit,
+            namespace: RwLock::new(()),
             readonly,
         });
         let name =
@@ -26,7 +53,7 @@ impl Volume {
         })
     }
     pub(super) fn call(&self, request: Request) -> io::Result<Response> {
-        self.ivars().connection.lock().call(&request)
+        self.ivars().connection.call(&request)
     }
     pub(super) fn checked(item: &FSItem) -> io::Result<&Item> {
         item.downcast_ref()
@@ -39,13 +66,72 @@ impl Volume {
             Ok(())
         }
     }
+    fn directory_id(path: &[u8]) -> u64 {
+        u64::from_le_bytes(
+            blake3::hash(path).as_bytes()[..8]
+                .try_into()
+                .expect("eight hash bytes"),
+        ) | 1 << 63
+    }
+    pub(super) fn parent_id(&self, path: &[u8]) -> u64 {
+        if path == b"/" {
+            return 1;
+        }
+        let Some(slash) = path.iter().rposition(|byte| *byte == b'/') else {
+            return 2;
+        };
+        if slash == 0 {
+            return 2;
+        }
+        let parent = &path[..slash];
+        self.ivars()
+            .items
+            .get(parent)
+            .map_or_else(|| Self::directory_id(parent), |entry| entry.ivars().id)
+    }
     pub(super) fn stat(&self, item: &FSItem) -> io::Result<Retained<FSItemAttributes>> {
         let item = Self::checked(item)?;
-        let Response::Attributes(attributes) = self.call(Request::Stat { path: item.path() })?
+        let path = item.path();
+        if let Some(attributes) = &item.ivars().immutable {
+            return Ok(item.attributes(attributes, self.parent_id(&path)));
+        }
+        let Response::Attributes(attributes) = self.call(Request::Stat { path: path.clone() })?
         else {
             return Err(Error::protocol());
         };
-        Ok(item.attributes(&attributes))
+        Ok(item.attributes(&attributes, self.parent_id(&path)))
+    }
+    pub(super) fn read_link(&self, item: &FSItem) -> io::Result<Retained<FSFileName>> {
+        let item = Self::checked(item)?;
+        if let Some(target) = item.ivars().link_target.get() {
+            return Ok(unsafe { FSFileName::nameWithData(&NSData::with_bytes(target)) });
+        }
+        let Response::Link(target) = self.call(Request::ReadLink { path: item.path() })? else {
+            return Err(Error::protocol());
+        };
+        if item.ivars().immutable.is_some() {
+            let _ = item.ivars().link_target.set(target.clone());
+        }
+        Ok(unsafe { FSFileName::nameWithData(&NSData::with_bytes(&target)) })
+    }
+    pub(super) fn lookup(
+        &self,
+        directory: &FSItem,
+        name: &FSFileName,
+    ) -> io::Result<Retained<Item>> {
+        let path = Self::child_path(directory, name)?;
+        if let Some(existing) = self.ivars().items.get(&path)
+            && existing.ivars().immutable.is_some()
+        {
+            return Ok(existing.clone());
+        }
+        if let Some(children) = Self::checked(directory)?.ivars().immutable_children.get() {
+            let raw = unsafe { name.data().to_vec() };
+            if !children.contains(&raw) {
+                return Err(io::Error::from_raw_os_error(libc::ENOENT));
+            }
+        }
+        self.item(path)
     }
     pub(super) fn child_path(directory: &FSItem, name: &FSFileName) -> io::Result<Vec<u8>> {
         let name = unsafe { name.data().to_vec() };
@@ -81,13 +167,21 @@ impl Volume {
             .items
             .entry(path.clone())
             .or_insert_with(|| {
-                let mut hasher = blake3::Hasher::new();
-                hasher.update(&path).update(&attributes.size.to_le_bytes());
-                let hashed = u64::from_le_bytes(
-                    hasher.finalize().as_bytes()[..8]
-                        .try_into()
-                        .expect("eight hash bytes"),
-                ) | 1 << 63;
+                let hashed = if attributes.kind == ItemKind::Directory {
+                    Self::directory_id(&path)
+                } else {
+                    let mut hasher = blake3::Hasher::new();
+                    hasher
+                        .update(&path)
+                        .update(&attributes.size.to_le_bytes())
+                        .update(&attributes.modified.secs.to_le_bytes())
+                        .update(&attributes.modified.nanos.to_le_bytes());
+                    u64::from_le_bytes(
+                        hasher.finalize().as_bytes()[..8]
+                            .try_into()
+                            .expect("eight hash bytes"),
+                    ) | 1 << 63
+                };
                 let id = if path == b"/" {
                     2
                 } else if self.ivars().ids.insert(hashed) {
@@ -95,7 +189,7 @@ impl Volume {
                 } else {
                     self.ivars().next.fetch_add(1, Ordering::Relaxed)
                 };
-                Item::new(id, path)
+                Item::new(id, path, attributes)
             })
             .clone()
     }
@@ -150,45 +244,59 @@ impl Volume {
         self.stat(item)
     }
     pub(super) fn open(&self, item: &FSItem, modes: FSVolumeOpenModes) -> io::Result<()> {
+        let item = Self::checked(item)?;
+        if item.ivars().kind == ItemKind::Directory {
+            return Ok(());
+        }
         let read = modes.contains(FSVolumeOpenModes::Read);
         let write = modes.contains(FSVolumeOpenModes::Write);
-        if Self::checked(item)?
+        if item
             .ivars()
             .handle
             .lock()
-            .is_some_and(|(_, r, w)| (!read || r) && (!write || w))
+            .as_ref()
+            .is_some_and(|handle| handle.satisfies(read, write))
         {
             return Ok(());
         }
-        if unsafe { self.stat(item)?.r#type() == FSItemType::Directory } {
-            return Ok(());
-        }
-        let item = Self::checked(item)?;
         if write {
             self.writable()?;
         }
         let mut current = item.ivars().handle.lock();
-        if current.is_some_and(|(_, r, w)| (!read || r) && (!write || w)) {
+        if current
+            .as_ref()
+            .is_some_and(|handle| handle.satisfies(read, write))
+        {
             return Ok(());
         }
-        let read = read || current.is_some_and(|(_, read, _)| read);
-        let write = write || current.is_some_and(|(_, _, write)| write);
-        let Response::Handle(handle) = self.call(Request::Open {
+        let (prev_read, prev_write) = current.as_ref().map_or((false, false), ItemHandle::modes);
+        let read = read || prev_read;
+        let write = write || prev_write;
+        let direct = !write
+            && self.ivars().direct_fds.load(Ordering::Relaxed) < self.ivars().direct_fd_limit;
+        let (response, file) = self.ivars().connection.call_with_file(&Request::Open {
             path: item.path(),
             read,
             write,
-        })?
-        else {
-            return Err(Error::protocol());
+            direct,
+        })?;
+        let next = match (response, file) {
+            (Response::Direct, Some(file)) => ItemHandle::Direct(Arc::new(DirectFile::new(
+                file,
+                self.ivars().direct_fds.clone(),
+            ))),
+            (Response::Handle(id), None) => ItemHandle::Rpc { id, read, write },
+            _ => return Err(Error::protocol()),
         };
-        if let Some((old, _, _)) = current.replace((handle, read, write)) {
-            self.call(Request::Close { handle: old })?;
+        if let Some(ItemHandle::Rpc { id, .. }) = current.replace(next) {
+            self.call(Request::Close { handle: id })?;
         }
         Ok(())
     }
     pub(super) fn close(&self, item: &FSItem) -> io::Result<()> {
-        if let Some((handle, _, _)) = Self::checked(item)?.ivars().handle.lock().take() {
-            self.call(Request::Close { handle })?;
+        if let Some(ItemHandle::Rpc { id, .. }) = Self::checked(item)?.ivars().handle.lock().take()
+        {
+            self.call(Request::Close { handle: id })?;
         }
         Ok(())
     }
@@ -201,46 +309,37 @@ impl Volume {
     ) -> io::Result<usize> {
         let offset =
             u64::try_from(offset).map_err(|_| io::Error::from_raw_os_error(libc::EINVAL))?;
-        // Executable page-ins can arrive without a preceding open callback.
-        // Acquire a VFS read handle for these kernel-authorized reads as well.
         self.open(item, FSVolumeOpenModes::Read)?;
         let handle = Self::checked(item)?
             .ivars()
             .handle
             .lock()
-            .ok_or_else(|| io::Error::from_raw_os_error(libc::EBADF))?
-            .0;
+            .clone()
+            .ok_or_else(|| io::Error::from_raw_os_error(libc::EBADF))?;
         let length = length.min(MAX_IO).min(unsafe { buffer.length() });
-        let Response::Data(data) = self.call(Request::Read {
-            handle,
-            offset,
-            length,
-        })?
-        else {
-            return Err(Error::protocol());
+        let slice = unsafe {
+            std::slice::from_raw_parts_mut(buffer.mutableBytes().as_ptr().cast::<u8>(), length)
         };
-        if data.len() > length {
-            return Err(Error::protocol());
+        match handle {
+            ItemHandle::Direct(file) => file.read_at(offset, slice),
+            ItemHandle::Rpc { id, .. } => self.ivars().connection.call_read(
+                &Request::Read {
+                    handle: id,
+                    offset,
+                    length,
+                },
+                slice,
+            ),
         }
-        unsafe {
-            ptr::copy_nonoverlapping(
-                data.as_ptr(),
-                buffer.mutableBytes().as_ptr().cast(),
-                data.len(),
-            )
-        };
-        Ok(data.len())
     }
     pub(super) fn write(&self, item: &FSItem, offset: i64, data: &NSData) -> io::Result<usize> {
         self.writable()?;
         let offset =
             u64::try_from(offset).map_err(|_| io::Error::from_raw_os_error(libc::EINVAL))?;
-        let handle = Self::checked(item)?
-            .ivars()
-            .handle
-            .lock()
-            .ok_or_else(|| io::Error::from_raw_os_error(libc::EBADF))?
-            .0;
+        let handle = match Self::checked(item)?.ivars().handle.lock().as_ref() {
+            Some(ItemHandle::Rpc { id, .. }) => *id,
+            _ => return Err(io::Error::from_raw_os_error(libc::EBADF)),
+        };
         let mut data = data.to_vec();
         data.truncate(MAX_IO);
         let Response::Count(count) = self.call(Request::Write {
@@ -269,7 +368,7 @@ impl Volume {
         }
         self.call(Request::Remove {
             path: path.clone(),
-            directory: attrs.directory,
+            directory: attrs.kind == ItemKind::Directory,
         })?;
         if let Some((_, item)) = self.ivars().items.remove(&path) {
             self.ivars().ids.remove(&item.ivars().id);
@@ -328,34 +427,50 @@ impl Volume {
         let item = Self::checked(directory)?;
         let mut snapshot = item.ivars().entries.lock();
         if cookie == 0 {
-            let Response::Entries(mut listed) = self.call(Request::List { path: item.path() })?
-            else {
-                return Err(Error::protocol());
-            };
-            if !attributes {
-                let attrs = Attributes {
-                    directory: true,
-                    size: 0,
-                    mode: 0o555,
+            let reuse = item.ivars().immutable.is_some()
+                && snapshot.verifier != 0
+                && snapshot.attributes == attributes;
+            if !reuse {
+                let Response::Entries(mut listed) =
+                    self.call(Request::List { path: item.path() })?
+                else {
+                    return Err(Error::protocol());
                 };
-                listed.insert(
-                    0,
-                    Entry {
-                        name: b"..".to_vec(),
-                        attributes: attrs.clone(),
-                    },
-                );
-                listed.insert(
-                    0,
-                    Entry {
-                        name: b".".to_vec(),
-                        attributes: attrs,
-                    },
-                );
+                if item.ivars().immutable.is_some() {
+                    let _ = item
+                        .ivars()
+                        .immutable_children
+                        .set(listed.iter().map(|entry| entry.name.clone()).collect());
+                }
+                if !attributes {
+                    let attrs = Attributes {
+                        kind: ItemKind::Directory,
+                        size: 0,
+                        mode: 0o555,
+                        immutable: item.ivars().immutable.is_some(),
+                        modified: WireTime::default(),
+                        changed: WireTime::default(),
+                        created: WireTime::default(),
+                    };
+                    listed.insert(
+                        0,
+                        Entry {
+                            name: b"..".to_vec(),
+                            attributes: attrs.clone(),
+                        },
+                    );
+                    listed.insert(
+                        0,
+                        Entry {
+                            name: b".".to_vec(),
+                            attributes: attrs,
+                        },
+                    );
+                }
+                snapshot.verifier = snapshot.verifier.wrapping_add(1).max(1);
+                snapshot.attributes = attributes;
+                snapshot.entries = listed;
             }
-            snapshot.verifier = snapshot.verifier.wrapping_add(1).max(1);
-            snapshot.attributes = attributes;
-            snapshot.entries = listed;
         } else if verifier != snapshot.verifier || attributes != snapshot.attributes {
             // A concurrent scan replaced this snapshot. Ask FSKit to restart
             // instead of using a cookie against another enumeration's entries.
@@ -371,29 +486,32 @@ impl Volume {
         }
         for (index, entry) in entries.iter().enumerate().skip(cookie as usize) {
             let name = unsafe { FSFileName::nameWithData(&NSData::with_bytes(&entry.name)) };
-            let child = if entry.name == b"." {
-                item.retain()
+            let (child, parent_id) = if entry.name == b"." {
+                (item.retain(), self.parent_id(&item.path()))
             } else if entry.name == b".." {
                 let path: polymer_vfs::VfsPathBuf =
                     polymer_vfs::VfsPathBuf::from_units(item.path()).map_err(io::Error::other)?;
-                self.item(
-                    path.parent()
-                        .unwrap_or_else(polymer_vfs::VfsPathBuf::root)
-                        .as_slice()
-                        .to_vec(),
-                )?
+                let parent_path = path
+                    .parent()
+                    .unwrap_or_else(polymer_vfs::VfsPathBuf::root)
+                    .as_slice()
+                    .to_vec();
+                let parent_id = self.parent_id(&parent_path);
+                (self.item(parent_path)?, parent_id)
             } else {
-                self.item_with_attributes(Self::child_path(directory, &name)?, &entry.attributes)
+                (
+                    self.item_with_attributes(
+                        Self::child_path(directory, &name)?,
+                        &entry.attributes,
+                    ),
+                    item.ivars().id,
+                )
             };
-            let attrs = child.attributes(&entry.attributes);
+            let attrs = child.attributes(&entry.attributes, parent_id);
             let packed = unsafe {
                 packer.packEntryWithName_itemType_itemID_nextCookie_attributes(
                     &name,
-                    if entry.attributes.directory {
-                        FSItemType::Directory
-                    } else {
-                        FSItemType::File
-                    },
+                    Item::item_type(entry.attributes.kind),
                     FSItemID(child.ivars().id),
                     (index + 1) as u64,
                     attributes.then_some(&*attrs),

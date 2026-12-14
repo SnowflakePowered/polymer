@@ -1,8 +1,8 @@
 //! VFS preparation for the debug viewer's command-line launcher.
 
 use polymer_vfs::{
-    FilesystemHost, FilesystemPlan, HostDirectoryFactory, HostFileFactory, MountedFilesystem,
-    Permissions, PreparedFilesystemLaunch, Resource, ResourceOrigin, VfsPathBuf,
+    FilesystemPlan, HostDirectoryFactory, HostFileFactory, MountedFilesystem, Permissions,
+    PreparedFilesystemLaunch, Resource, ResourceOrigin, VfsPathBuf,
 };
 use std::{error::Error, path::Path, sync::Arc};
 
@@ -38,7 +38,7 @@ impl DebugFilesystem {
         let factory: Arc<dyn polymer_vfs::ResourceFactory<dyn polymer_vfs::Volume>> =
             staged.as_ref().map_or(factory, |bundle| bundle.clone());
         let host = polymer_runtime::filesystem_host();
-        let endpoint = host.allocate_endpoint();
+        let endpoint = polymer_vfs::FilesystemEndpoint::for_key(&directory.to_string_lossy());
         let mut plan = FilesystemPlan::default();
         let permissions = Permissions::READ | Permissions::WRITE | Permissions::EXECUTE;
         plan.mount_tree(

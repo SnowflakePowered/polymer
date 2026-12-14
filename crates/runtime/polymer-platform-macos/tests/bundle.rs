@@ -141,6 +141,19 @@ fn staging_preserves_entitlements_and_leaves_the_original_untouched() {
     fs::write(source.join("Contents/Resources/data"), b"bundle data").unwrap();
     assert!(source.exists());
     let mounted = BundleFactory::new(source.clone()).materialize().unwrap();
+    let target = mounted
+        .backend
+        .symlink_target()
+        .expect("staged bundle must expose its cached path");
+    assert!(target.is_absolute());
+    assert_eq!(target.file_name().unwrap(), "Emulator.app");
+    assert_eq!(
+        fs::metadata(staged_path.join("Contents/Resources/data"))
+            .unwrap()
+            .mode()
+            & 0o222,
+        0
+    );
     let root_directory = mounted.backend.root().unwrap();
     let Node::Directory(directory) = root_directory
         .lookup(&VfsComponent::new("Contents").unwrap())

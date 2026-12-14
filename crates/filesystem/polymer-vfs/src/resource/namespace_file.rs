@@ -119,4 +119,13 @@ impl OpenFile for NamespaceOpenFile {
     fn set_sparse(&self) -> VfsResult<()> {
         self.inner.set_sparse()
     }
+
+    #[cfg(unix)]
+    fn read_only(&self) -> Option<&std::fs::File> {
+        if self.adoption.read().is_some() {
+            None
+        } else {
+            self.inner.read_only()
+        }
+    }
 }

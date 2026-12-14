@@ -11625,6 +11625,7 @@ version = "0.1.0"
 dependencies = [
  "asar",
  "bitflags 2.13.1",
+ "blake3",
  "bstr",
  "cap-std",
  "dashmap",
