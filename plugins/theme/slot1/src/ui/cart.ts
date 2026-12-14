@@ -55,11 +55,18 @@ export class CartStage {
   }
 
   /** The game's scraped disc or cart label, else its box art, once the scraped media is known. */
+  private static readonly showcases = new Map<string, LibraryShowcase>();
+
   static label(library: LibraryState, game: Accessor<{ path: string; artwork?: string } | undefined>): Accessor<CartLabel> {
-    const [showcase] = createResource(() => game()?.path, path => library.showcase(path).catch((): LibraryShowcase => ({})));
+    const [showcase] = createResource(() => game()?.path, path => library.showcase(path).catch((): LibraryShowcase => ({})).then(found => {
+      CartStage.showcases.set(path, found);
+      return found;
+    }));
     return () => {
-      if (showcase.loading || !game()) return {};
-      const scanned = showcase()?.label;
+      const current = game();
+      const known = current && (showcase.loading ? CartStage.showcases.get(current.path) : showcase());
+      if (!known) return {};
+      const scanned = known.label;
       return { src: scanned ?? game()!.artwork, fit: scanned ? "disc" : undefined };
     };
   }
