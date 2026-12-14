@@ -7,6 +7,8 @@ import { useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
 import { ControllerOrderDialog } from "./ControllerOrderDialog";
 import { MappingSection } from "./MappingSection";
 import { SavesSection } from "./SavesSection";
+import { StorageSection } from "./StorageSection";
+import { useSearchParams } from "@solidjs/router";
 
 const SOURCE_STATES: Record<LibrarySource["state"], string> = { watching: "Watching", scanning: "Scanning…", offline: "Offline", idle: "Waiting" };
 
@@ -75,6 +77,7 @@ const SECTIONS: { id: string; title: string; icon: IconName; content: () => JSX.
   { id: "platforms", title: "Platforms", icon: "library", content: () => <Platforms /> },
   { id: "controllers", title: "Controllers", icon: "gamepad", content: () => <Controllers /> },
   { id: "saves", title: "Saves", icon: "save", content: () => <SavesSection /> },
+  { id: "storage", title: "Storage", icon: "storage", content: () => <StorageSection /> },
   { id: "appearance", title: "Appearance", icon: "palette", content: () => <Appearance /> },
   { id: "about", title: "Plugins", icon: "extension", content: () => <About /> },
 ];
@@ -82,7 +85,8 @@ const SECTIONS: { id: string; title: string; icon: IconName; content: () => JSX.
 export function SettingsPage() {
   const shell = useShell();
   const navigation = useNavigation();
-  const [section, setSection] = createSignal(SECTIONS[0].id);
+  const [query] = useSearchParams<{ section?: string }>();
+  const [section, setSection] = createSignal(query.section ?? SECTIONS[0].id);
   const active = () => SECTIONS.find(item => item.id === section()) ?? SECTIONS[0];
   let chips!: HTMLElement, content!: HTMLDivElement;
   useInputScope(() => ({ root: chips, navigation: true, handle: action => {
