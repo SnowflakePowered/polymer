@@ -52,6 +52,7 @@ html:not([data-modality="controller"]) [data-focus-ring], html:not([data-modalit
 .gl-button[data-tone="destructive"][data-icon-only] { width: 48px; }
 .gl-button[data-tone="bare"] { background: transparent; }
 .gl-button[data-tone="bare"]:hover { background: var(--gl-fill); }
+.gl-button:disabled { opacity: 0.4; pointer-events: none; }
 
 .gl-sidebar { position: absolute; top: 0; bottom: 0; left: 0; width: var(--gl-sidebar); z-index: 2; background: #2a2a2a; border-right: 1px solid #141414; }
 .gl-traffic { position: absolute; top: 18px; left: 20px; z-index: 1; display: flex; gap: 8px; }
@@ -127,6 +128,10 @@ html:not([data-modality="controller"]) .gl-line[data-focus-ring] .gl-line-system
 .gl-row-text span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gl-row-text small { color: var(--gl-secondary); font-size: 11px; }
 .gl-row-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.gl-row-image { width: 24px; height: 24px; border-radius: 6px; object-fit: cover; flex: none; }
+.gl-progress { width: 160px; height: 6px; border-radius: 3px; background: var(--gl-fill); overflow: hidden; }
+.gl-progress > div { height: 100%; border-radius: 3px; background: var(--gl-accent); transition: width .2s ease-out; }
+.gl-progress[data-indeterminate] > div { opacity: 0.4; }
 .gl-picker { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border-radius: 15px; background: var(--gl-fill); flex: none; }
 .gl-picker:hover { background: var(--gl-fill-strong); }
 

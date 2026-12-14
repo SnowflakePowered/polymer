@@ -3,6 +3,7 @@ import { produce, unwrap } from "solid-js/store";
 import { useNavigate } from "@solidjs/router";
 import type { LibraryActivity, LibraryEntry, LibraryQuery } from "@polymer-fe/frontend/library-state";
 import type { Notification } from "@polymer-fe/frontend/notifications";
+import { LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
 import { ShellCore } from "@polymer-fe/solid/shell";
 import { PlatformShaders, type PlatformShader } from "@polymer-fe/frontend/shaders";
@@ -33,6 +34,7 @@ export type ShellState = {
   recent: LibraryEntry[];
   details: string | null;
   settings: boolean;
+  storage: string | null;
   launchableId: string | null;
   draft: PackageConfiguration | null;
   title: string | null;
@@ -63,7 +65,7 @@ export class Shell extends ShellCore<ShellState> {
   constructor(readonly navigate: (path: string, replace?: boolean) => void) {
     super({
       phase: { kind: "idle" }, games: [], total: 0, activities: [], platforms: [], section: "all", search: "", mode: "grid", scale: 1, recent: [],
-      details: null, settings: false, launchableId: null, draft: null, title: null, request: null, launch: window.Polymer.emulator.activeLaunch, closing: null, cover: false, paused: false,
+      details: null, settings: false, storage: null, launchableId: null, draft: null, title: null, request: null, launch: window.Polymer.emulator.activeLaunch, closing: null, cover: false, paused: false,
       audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null, shader: { preset: null, enabled: true },
     }, { key: RECENT_KEY, limit: RECENT_LIMIT });
   }
@@ -147,6 +149,8 @@ export class Shell extends ShellCore<ShellState> {
       this.fail(error);
       this.set("cover", false);
       this.hideGame();
+      const platform = this.state.draft?.platform;
+      if (platform && LAUNCH_BLOCKED_CODES.includes((error as { code?: string })?.code ?? "")) this.set(produce((state: ShellState) => { state.details = null; state.settings = true; state.storage = platform; }));
     }
   }
 
