@@ -107,6 +107,8 @@ export function CarouselPage() {
     }
     return list.sort((a, b) => a - b);
   });
+  const slotOf = createMemo(() => new Map(slots().map(slot => [wrap(slot, count()), slot])));
+  const carts = createMemo(() => [...slotOf().keys()].sort((a, b) => a - b));
   const move = (step: number) => {
     if (!count()) return;
     setTarget(value => value + step);
@@ -129,8 +131,8 @@ export function CarouselPage() {
     return false;
   }}>
     <div class="sk-stage">
-      <For each={slots()}>{slot => <Show when={games()[wrap(slot, count())]}>{game =>
-        <Cart slot={slot} game={game()} position={position} time={time} selected={slot === target()} onClick={() => slot === target() ? play() : move(slot - target())} />
+      <For each={carts()}>{index => <Show when={games()[index]}>{game =>
+        <Cart slot={slotOf().get(index)!} game={game()} position={position} time={time} selected={slotOf().get(index) === target()} onClick={() => { const slot = slotOf().get(index)!; if (slot === target()) play(); else move(slot - target()); }} />
       }</Show>}</For>
     </div>
     <Show when={selected()} fallback={<p class="sk-empty">{shell.state.search ? "No games match your search." : "Add a library folder in Settings to begin!"}</p>}>{game =>
