@@ -45,7 +45,7 @@ export function SavesSection() {
       <OptionStrip label="System" value={platform()} options={platforms().map(value => ({ value, label: platformName(value) }))} onChange={setPlatform} />
       <Show when={profiles().length > 1}><OptionStrip label="Profile" value={profile()!.id} options={profiles().map(volume => ({ value: volume.id, label: profileName(volume) }))} onChange={setProfile} /></Show>
       <Show when={saves()?.length} fallback={<Row icon="save" label={saves() ? "No saves yet." : "Loading saves…"} />}>
-        <For each={saves()}>{entry => <Row icon="save" caption={describe(entry.save)} label={entry.save.title}>
+        <For each={saves()}>{entry => <Row icon="save" image={entry.save.icon} caption={describe(entry.save)} label={entry.save.title}>
           <ActionButton tone="cyan" label="Checkpoints" focusable onClick={() => setCheckpoints(entry)} />
           <Show when={entry.volume.kind !== "battery" && targets(entry).length}><ActionButton tone="gray" label="Copy" focusable onClick={() => setCopying(entry)} /></Show>
           <ActionButton tone="red" icon="delete" label="Delete" focusable onClick={() => setDeleting(entry)} />
