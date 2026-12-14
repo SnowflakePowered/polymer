@@ -19,6 +19,7 @@ import { FolderMenu } from "./folders";
 import { MappingMenu } from "./mapping";
 import { OrderMenu } from "./order";
 import { SaveMenu } from "./saves";
+import { StorageMenu } from "./storage";
 import { GamelistView } from "../views/gamelist";
 import { SystemView } from "../views/system";
 import type { View } from "../views/view";
@@ -211,6 +212,7 @@ export class Shell {
         if (ThemeFiles.current) entries.push({ kind: "submenu", label: "UI settings", open: () => shell.uiSettings() });
         entries.push({ kind: "submenu", label: "Library folders", open: () => new FolderMenu({ refresh: () => shell.overlay instanceof MenuOverlay && shell.overlay.refresh(), failed: (title, error) => shell.message(title, error) }).page() });
         entries.push({ kind: "submenu", label: "Saves", open: () => new SaveMenu({ refresh: () => shell.overlay instanceof MenuOverlay && shell.overlay.refresh(), failed: (title, error) => shell.message(title, error) }).page() });
+        entries.push({ kind: "submenu", label: "System storage", open: () => shell.storageMenu().page() });
         entries.push({ kind: "submenu", label: "Controller order", open: () => shell.orderMenu([]) });
         entries.push({ kind: "submenu", label: "Controller mapping", open: () => shell.mappingMenu() });
         entries.push({ kind: "action", label: "Switch Polymer theme", run: () => { shell.overlay?.close(); window.Polymer.plugin.pickTheme().catch(error => shell.message("Switch Polymer theme", error)); } });
@@ -225,6 +227,10 @@ export class Shell {
       close: () => this.overlay?.close(),
       failed: (title, error) => this.message(title, error),
     }, mappings).page();
+  }
+
+  private storageMenu() {
+    return new StorageMenu({ refresh: () => this.overlay instanceof MenuOverlay && this.overlay.refresh(), failed: (title, error) => this.message(title, error) });
   }
 
   private mappingMenu(): MenuPage {
@@ -374,12 +380,18 @@ export class Shell {
 
   private async launchPath(path: string, title: string, emulator?: string) {
     if (window.Polymer.emulator.activeLaunch) return this.message("Game running", "Close the running game before starting another one.");
+    let platform = "";
     try {
       const { launchableId, draft } = await this.launcher.resolve(path, emulator);
+      platform = draft.platform;
       this.play(await this.launcher.launch(launchableId, draft), title || draft.name, draft.platform);
     } catch (error) {
       const code = (error as { code?: string })?.code ?? "";
-      this.message(LAUNCH_BLOCKED_CODES.includes(code) ? "Missing system files" : "Launch failed", error);
+      if (!platform || !LAUNCH_BLOCKED_CODES.includes(code)) return this.message(LAUNCH_BLOCKED_CODES.includes(code) ? "Missing system files" : "Launch failed", error);
+      const box = this.open({ title: "Missing system files", text: error instanceof Error ? error.message : String(error), entries: [
+        { kind: "submenu", label: "System storage", open: () => this.storageMenu().page(platform) },
+        { kind: "action", label: "OK", run: () => box.close() },
+      ] });
     }
   }
 
