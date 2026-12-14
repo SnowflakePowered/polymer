@@ -1,8 +1,8 @@
+use crate::NativeGlass;
 use egui::{Color32, FontFamily, FontId, Stroke};
 
 const PROMPT_FONT: &str = "polymer-prompt";
 const PROMPT_TITLE_FONT: &str = "polymer-prompt-title";
-const CHOICE_LINES: f32 = 5.4;
 
 /// A modal question drawn over the whole window, answered once. With choices,
 /// confirming replies with the selected index; cancelling always replies `None`.
@@ -92,6 +92,64 @@ pub struct OverlayButton {
     pub stroke: Color32,
     pub focus_fill: Color32,
     pub focus_text: Color32,
+    /// Native glass under the button, replacing `fill` where the backend draws it.
+    pub glass: Option<NativeGlass>,
+}
+
+/// The rows of a prompt that offers choices.
+#[derive(Clone, Copy)]
+pub struct OverlayChoice {
+    pub rounding: f32,
+    /// Draws an accent bar beside the selected row.
+    pub marker: bool,
+    pub badge: Color32,
+    pub hover: Color32,
+    /// Row height in multiples of the body text size.
+    pub lines: f32,
+}
+
+/// What a backend with native glass draws under the overlay: the scrim, and
+/// glass panes in egui points, back to front, that the overlay leaves unfilled.
+#[derive(Default)]
+pub struct OverlayBackdrop {
+    pub scrim: Color32,
+    pub panes: Vec<GlassPane>,
+}
+
+pub struct GlassPane {
+    pub rect: egui::Rect,
+    pub radius: f32,
+    pub glass: NativeGlass,
+}
+
+impl OverlayBackdrop {
+    /// Queues a pane under `rect` when the backend draws glass and the element
+    /// asks for it, `behind` the panes queued so far for a container placed
+    /// after its contents. Returns whether the element should leave its fill out.
+    fn place(
+        backdrop: &mut Option<Self>,
+        glass: Option<NativeGlass>,
+        ui: &egui::Ui,
+        rect: egui::Rect,
+        radius: f32,
+        behind: bool,
+    ) -> bool {
+        let (Some(backdrop), Some(glass)) = (backdrop, glass) else {
+            return false;
+        };
+        if ui.is_visible() {
+            let index = if behind { 0 } else { backdrop.panes.len() };
+            backdrop.panes.insert(
+                index,
+                GlassPane {
+                    rect,
+                    radius,
+                    glass,
+                },
+            );
+        }
+        true
+    }
 }
 
 /// The look of host-drawn prompts and the loading card. The default is a Fluent dialog.
@@ -121,6 +179,9 @@ pub struct OverlayStyle {
     pub button_rounding: f32,
     pub button_bar: bool,
     pub cancel_first: bool,
+    /// Native glass under the dialog, replacing `surface` and `footer` where the backend draws it.
+    pub glass: Option<NativeGlass>,
+    pub choice: OverlayChoice,
 }
 
 impl Default for OverlayStyle {
@@ -161,6 +222,7 @@ impl Default for OverlayStyle {
                 stroke: Color32::from_white_alpha(24),
                 focus_fill: secondary,
                 focus_text: Color32::WHITE,
+                glass: None,
             },
             primary: OverlayButton {
                 fill: accent,
@@ -168,11 +230,20 @@ impl Default for OverlayStyle {
                 stroke: Color32::TRANSPARENT,
                 focus_fill: accent,
                 focus_text: Color32::BLACK,
+                glass: None,
             },
             focus_ring: Color32::WHITE,
             button_rounding: 4.0,
             button_bar: false,
             cancel_first: false,
+            glass: None,
+            choice: OverlayChoice {
+                rounding: 4.0,
+                marker: true,
+                badge: accent.gamma_multiply(0.35),
+                hover: Color32::from_white_alpha(21).gamma_multiply(0.6),
+                lines: 5.4,
+            },
         }
     }
 }
@@ -218,28 +289,52 @@ impl OverlayStyle {
         context.set_fonts(fonts);
     }
 
-    fn draw_scrim(&self, context: &egui::Context, id: &str) {
+    pub(super) fn uses_glass(&self) -> bool {
+        self.glass.is_some() || self.button.glass.is_some() || self.primary.glass.is_some()
+    }
+
+    fn draw_scrim(
+        &self,
+        context: &egui::Context,
+        id: &str,
+        backdrop: &mut Option<OverlayBackdrop>,
+    ) {
         let screen = context.screen_rect();
+        let scrim = match backdrop {
+            Some(backdrop) => {
+                backdrop.scrim = self.scrim;
+                Color32::TRANSPARENT
+            }
+            None => self.scrim,
+        };
         egui::Area::new(egui::Id::new(id))
             .order(egui::Order::Foreground)
             .fixed_pos(screen.min)
             .show(context, |ui| {
-                ui.painter().rect_filled(screen, 0.0, self.scrim);
+                ui.painter().rect_filled(screen, 0.0, scrim);
                 ui.allocate_rect(screen, egui::Sense::click_and_drag());
             });
     }
 
-    fn dialog(&self) -> egui::Frame {
+    fn dialog(&self, glass: bool) -> egui::Frame {
+        let (fill, shadow) = match glass {
+            true => (Color32::TRANSPARENT, Color32::TRANSPARENT),
+            false => (self.surface, self.shadow),
+        };
         egui::Frame::none()
-            .fill(self.surface)
+            .fill(fill)
             .rounding(self.rounding)
             .stroke(self.border)
             .shadow(egui::epaint::Shadow {
                 offset: egui::vec2(0.0, 8.0),
                 blur: 32.0,
                 spread: 0.0,
-                color: self.shadow,
+                color: shadow,
             })
+    }
+
+    fn glass_dialog(&self, backdrop: &Option<OverlayBackdrop>) -> bool {
+        backdrop.is_some() && self.glass.is_some()
     }
 
     pub(super) fn draw_prompt(
@@ -248,8 +343,10 @@ impl OverlayStyle {
         prompt: &OverlayPrompt,
         confirm_focused: bool,
         keys: bool,
+        backdrop: &mut Option<OverlayBackdrop>,
     ) -> Option<PromptAction> {
-        self.draw_scrim(context, "polymer-prompt-scrim");
+        self.draw_scrim(context, "polymer-prompt-scrim", backdrop);
+        let glass = self.glass_dialog(backdrop);
         let mut action =
             context.input(|input| keys.then(|| PromptAction::from_keys(input)).flatten());
         let screen = context.screen_rect();
@@ -265,7 +362,7 @@ impl OverlayStyle {
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .show(context, |ui| {
                 ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
-                self.dialog().show(ui, |ui| {
+                let dialog = self.dialog(glass).show(ui, |ui| {
                     ui.set_width(width);
                     egui::Frame::none()
                         .inner_margin(egui::Margin::same(self.padding))
@@ -292,10 +389,20 @@ impl OverlayStyle {
                                 action = Some(PromptAction::Select(index));
                             }
                         });
-                    if let Some(pressed) = self.draw_footer(ui, prompt, confirm_focused, width) {
+                    if let Some(pressed) =
+                        self.draw_footer(ui, prompt, confirm_focused, width, backdrop)
+                    {
                         action = Some(pressed);
                     }
                 });
+                OverlayBackdrop::place(
+                    backdrop,
+                    self.glass,
+                    ui,
+                    dialog.response.rect,
+                    self.rounding,
+                    true,
+                );
             });
         action
     }
@@ -306,7 +413,12 @@ impl OverlayStyle {
         prompt: &OverlayPrompt,
         confirm_focused: bool,
         width: f32,
+        backdrop: &mut Option<OverlayBackdrop>,
     ) -> Option<PromptAction> {
+        let footer = match self.glass_dialog(backdrop) {
+            true => Color32::TRANSPARENT,
+            false => self.footer,
+        };
         let (margin, gap, height) = if self.button_bar {
             (0.0, 0.0, self.body.size * 3.7)
         } else {
@@ -334,7 +446,7 @@ impl OverlayStyle {
         }
         let mut action = None;
         let footer = egui::Frame::none()
-            .fill(self.footer)
+            .fill(footer)
             .rounding(egui::Rounding {
                 nw: 0.0,
                 ne: 0.0,
@@ -347,7 +459,10 @@ impl OverlayStyle {
                 ui.spacing_mut().item_spacing.x = gap;
                 ui.horizontal(|ui| {
                     for (button, text, focused, pressed) in buttons {
-                        if self.draw_button(ui, button, text, size, focused).clicked() {
+                        if self
+                            .draw_button(ui, button, text, size, focused, backdrop)
+                            .clicked()
+                        {
                             action = Some(pressed);
                         }
                     }
@@ -369,18 +484,20 @@ impl OverlayStyle {
         text: &str,
         size: egui::Vec2,
         focused: bool,
+        backdrop: &mut Option<OverlayBackdrop>,
     ) -> egui::Response {
         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
         let pressed = response.is_pointer_button_down_on();
-        let (fill, color) = if focused {
-            (button.focus_fill, button.focus_text)
-        } else {
-            (button.fill, button.text)
-        };
         let rounding = if self.button_bar {
             0.0
         } else {
             self.button_rounding
+        };
+        let glass = OverlayBackdrop::place(backdrop, button.glass, ui, rect, rounding, false);
+        let (fill, color) = match (focused, glass) {
+            (true, _) => (button.focus_fill, button.focus_text),
+            (false, true) => (Color32::TRANSPARENT, button.text),
+            (false, false) => (button.fill, button.text),
         };
         let painter = ui.painter();
         painter.rect(rect, rounding, fill, Stroke::new(1.0_f32, button.stroke));
@@ -414,7 +531,7 @@ impl OverlayStyle {
         let mut clicked = None;
         let screen = ui.ctx().screen_rect().height();
         egui::ScrollArea::vertical()
-            .max_height((self.body.size * CHOICE_LINES * 4.0 + 12.0).min(screen * 0.5))
+            .max_height((self.body.size * self.choice.lines * 4.0 + 12.0).min(screen * 0.5))
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 4.0;
                 for (index, choice) in prompt.choices.iter().enumerate() {
@@ -434,7 +551,7 @@ impl OverlayStyle {
         selected: bool,
         width: f32,
     ) -> egui::Response {
-        let height = self.body.size * CHOICE_LINES;
+        let height = self.body.size * self.choice.lines;
         let (rect, response) =
             ui.allocate_exact_size(egui::vec2(width - 8.0, height), egui::Sense::click());
         if selected {
@@ -442,12 +559,12 @@ impl OverlayStyle {
         }
         let fill = match (selected, response.hovered()) {
             (true, _) => self.selection,
-            (false, true) => self.selection.gamma_multiply(0.6),
+            (false, true) => self.choice.hover,
             _ => Color32::TRANSPARENT,
         };
         let painter = ui.painter();
-        painter.rect_filled(rect, self.button_rounding, fill);
-        if selected {
+        painter.rect_filled(rect, self.choice.rounding, fill);
+        if selected && self.choice.marker {
             let marker = egui::Rect::from_center_size(
                 egui::pos2(rect.left() + 2.0, rect.center().y),
                 egui::vec2(3.0, height * 0.21),
@@ -464,7 +581,7 @@ impl OverlayStyle {
         } else {
             (self.title.color, self.body.color)
         };
-        painter.rect_filled(badge, badge_size * 0.2, self.accent.gamma_multiply(0.35));
+        painter.rect_filled(badge, badge_size * 0.2, self.choice.badge);
         painter.text(
             badge.center(),
             egui::Align2::CENTER_CENTER,
@@ -518,13 +635,20 @@ impl OverlayStyle {
         response
     }
 
-    pub(super) fn draw_loading(&self, context: &egui::Context, message: &str) {
-        self.draw_scrim(context, "polymer-loading-scrim");
+    pub(super) fn draw_loading(
+        &self,
+        context: &egui::Context,
+        message: &str,
+        backdrop: &mut Option<OverlayBackdrop>,
+    ) {
+        self.draw_scrim(context, "polymer-loading-scrim", backdrop);
+        let glass = self.glass_dialog(backdrop);
         egui::Area::new(egui::Id::new("polymer-loading"))
             .order(egui::Order::Tooltip)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .show(context, |ui| {
-                self.dialog()
+                let dialog = self
+                    .dialog(glass)
                     .inner_margin(egui::Margin::same(self.padding))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
@@ -538,6 +662,14 @@ impl OverlayStyle {
                             );
                         });
                     });
+                OverlayBackdrop::place(
+                    backdrop,
+                    self.glass,
+                    ui,
+                    dialog.response.rect,
+                    self.rounding,
+                    true,
+                );
             });
     }
 }

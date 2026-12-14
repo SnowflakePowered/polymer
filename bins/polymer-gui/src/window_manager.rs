@@ -237,8 +237,13 @@ impl ApplicationHandler<crate::app::UserEvent> for EventLoopApplication<'_> {
             return;
         }
         if let Some(slot) = self.inner.shell_window_slot(window_id) {
+            let prompted = self.inner.compositor_handle().is_some_and(|compositor| {
+                compositor
+                    .borrow_mut()
+                    .handle_attached_window_event(polymer_composition::window_root(slot), &event)
+            });
             self.inner
-                .handle_shell_window_event(slot, translate_window_event(event));
+                .handle_shell_window_event(slot, translate_window_event(event), prompted);
             return;
         }
         let Some(manager_handle) = self.inner.compositor_handle() else {

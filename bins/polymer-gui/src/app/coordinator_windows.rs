@@ -3,8 +3,8 @@ use super::*;
 /// A native window script opened with `window.open`, showing the shell
 /// document in `slot`.
 pub(super) struct ShellWindow {
-    slot: u8,
-    window: Window,
+    pub(super) slot: u8,
+    pub(super) window: std::rc::Rc<Window>,
 }
 
 impl ShellCoordinator {
@@ -51,7 +51,10 @@ impl ShellCoordinator {
             height: size.height,
             scale_factor: window.scale_factor() as f32,
         });
-        self.windows.push(ShellWindow { slot, window });
+        self.windows.push(ShellWindow {
+            slot,
+            window: std::rc::Rc::new(window),
+        });
         self.compositor.borrow().request_redraw();
     }
 
@@ -86,6 +89,7 @@ impl ShellCoordinator {
             .borrow_mut()
             .detach_window(polymer_composition::window_root(slot));
         self.windows.remove(index);
+        self.settle_prompt();
         if user {
             self.shell.send(ShellCommand::CloseWindow(slot));
         }

@@ -85,6 +85,21 @@ pub trait Compositor {
     }
     /// Queues a modal prompt over the whole window, creating the overlay when needed.
     fn show_prompt(&mut self, prompt: overlay::OverlayPrompt) -> Result<(), Box<dyn Error>>;
+    /// Queues a modal prompt over the attached window of root group `root`.
+    /// Backends that draw prompts only in the main window show it there.
+    fn show_window_prompt(
+        &mut self,
+        _root: u64,
+        _window: Rc<Window>,
+        prompt: overlay::OverlayPrompt,
+    ) -> Result<(), Box<dyn Error>> {
+        self.show_prompt(prompt)
+    }
+    /// Feeds an event of the attached window of root group `root` to the
+    /// prompt shown there. Returns true when the prompt took it.
+    fn handle_attached_window_event(&mut self, _root: u64, _event: &WindowEvent) -> bool {
+        false
+    }
     /// Shows or clears a progress card over the whole window.
     fn set_loading(&mut self, message: Option<String>) -> Result<(), Box<dyn Error>>;
     fn prompt_action(&mut self, action: overlay::PromptAction) {

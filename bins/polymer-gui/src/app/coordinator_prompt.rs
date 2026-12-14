@@ -2,8 +2,9 @@ use super::*;
 use crate::login::GrantRequest;
 use eframe::egui::Color32;
 use polymer_composition::overlay::{
-    OverlayButton, OverlayPrompt, OverlayStyle, OverlayText, PromptAction,
+    OverlayButton, OverlayChoice, OverlayPrompt, OverlayStyle, OverlayText, PromptAction,
 };
+use polymer_composition::{GlassStyle, NativeGlass};
 use polymer_deno::polymer::overlay as request;
 use polymer_input::{InputEvent, InputListener};
 use std::sync::{
@@ -60,17 +61,20 @@ impl ShellCoordinator {
             credential,
             reply,
         } = request;
-        self.show_prompt(OverlayPrompt {
-            title: "Allow account access?".to_owned(),
-            message: format!("{plugin} wants to use your {credential} account."),
-            choices: Vec::new(),
-            selected: 0,
-            confirm: "Allow".to_owned(),
-            cancel: "Deny".to_owned(),
-            reply: Box::new(move |allowed| {
-                let _ = reply.send(allowed.is_some());
-            }),
-        });
+        self.show_prompt(
+            0,
+            OverlayPrompt {
+                title: "Allow account access?".to_owned(),
+                message: format!("{plugin} wants to use your {credential} account."),
+                choices: Vec::new(),
+                selected: 0,
+                confirm: "Allow".to_owned(),
+                cancel: "Deny".to_owned(),
+                reply: Box::new(move |allowed| {
+                    let _ = reply.send(allowed.is_some());
+                }),
+            },
+        );
     }
 
     pub(super) fn set_loading(&mut self, message: Option<String>) -> Result<(), String> {
@@ -110,6 +114,27 @@ impl ShellCoordinator {
             text.uppercase = request.uppercase.unwrap_or(text.uppercase);
             Ok::<_, String>(text)
         };
+        let glass = |request: Option<request::OverlayGlass>| {
+            request
+                .map(|glass| {
+                    let tint = glass
+                        .tint
+                        .map(|hex| {
+                            Color32::from_hex(&hex)
+                                .map(|tint| {
+                                    tint.to_srgba_unmultiplied().map(|v| f32::from(v) / 255.)
+                                })
+                                .map_err(|_| format!("'{hex}' is not a #rrggbb or #rrggbbaa color"))
+                        })
+                        .transpose()?;
+                    let style = match glass.style {
+                        Some(request::OverlayGlassStyle::Clear) => GlassStyle::Clear,
+                        _ => GlassStyle::Regular,
+                    };
+                    Ok::<_, String>(NativeGlass { style, tint })
+                })
+                .transpose()
+        };
         let button = |request: request::OverlayButton, button: OverlayButton| {
             let fill = color(request.fill, button.fill)?;
             let text = color(request.text, button.text)?;
@@ -119,11 +144,22 @@ impl ShellCoordinator {
                 stroke: color(request.stroke, button.stroke)?,
                 focus_fill: color(request.focus_fill, fill)?,
                 focus_text: color(request.focus_text, text)?,
+                glass: glass(request.glass)?,
             })
         };
         let footer = color(style.footer.or_else(|| style.surface.clone()), base.footer)?;
         let surface = color(style.surface, base.surface)?;
         let border = color(style.border, base.border.color)?;
+        let accent = color(style.accent, base.accent)?;
+        let selection = color(style.selection, base.selection)?;
+        let button_rounding = measure(style.button_rounding, base.button_rounding, 0.0)?;
+        let choice = OverlayChoice {
+            rounding: measure(style.choice.rounding, button_rounding, 0.0)?,
+            marker: style.choice.marker.unwrap_or(base.choice.marker),
+            badge: color(style.choice.badge, accent.gamma_multiply(0.35))?,
+            hover: color(style.choice.hover, selection.gamma_multiply(0.6))?,
+            lines: measure(style.choice.height, base.choice.lines, 2.0)?.min(12.0),
+        };
         let style = OverlayStyle {
             scrim: color(style.scrim, base.scrim)?,
             surface,
@@ -141,25 +177,37 @@ impl ShellCoordinator {
             body: text(style.body, base.body)?,
             centered: matches!(style.align, Some(request::OverlayAlign::Center)),
             title_underline: style.title_underline.unwrap_or(base.title_underline),
-            accent: color(style.accent, base.accent)?,
-            selection: color(style.selection, base.selection)?,
+            accent,
+            selection,
             selection_text: color(style.selection_text, base.selection_text)?,
             button: button(style.button, base.button)?,
             primary: button(style.primary, base.primary)?,
             focus_ring: color(style.focus_ring, base.focus_ring)?,
-            button_rounding: measure(style.button_rounding, base.button_rounding, 0.0)?,
+            button_rounding,
             button_bar: matches!(style.buttons, Some(request::OverlayButtons::Bar)),
             cancel_first: matches!(
                 style.button_order,
                 Some(request::OverlayButtonOrder::CancelFirst)
             ),
+            glass: glass(style.glass)?,
+            choice,
         };
         self.compositor.borrow_mut().set_overlay_style(style);
         Ok(())
     }
 
-    pub(super) fn show_prompt(&mut self, prompt: OverlayPrompt) {
-        if let Err(error) = self.compositor.borrow_mut().show_prompt(prompt) {
+    /// Shows `prompt` over the shell window of `slot`, or the main window.
+    pub(super) fn show_prompt(&mut self, slot: u8, prompt: OverlayPrompt) {
+        let window = self.windows.iter().find(|window| window.slot == slot);
+        let shown = match window {
+            Some(window) => self.compositor.borrow_mut().show_window_prompt(
+                polymer_composition::window_root(slot),
+                window.window.clone(),
+                prompt,
+            ),
+            None => self.compositor.borrow_mut().show_prompt(prompt),
+        };
+        if let Err(error) = shown {
             tracing::error!(%error, "polymer: showing a prompt failed");
             return;
         }
