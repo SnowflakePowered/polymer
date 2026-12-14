@@ -6,12 +6,12 @@ use polymer_runtime::frontend::themes::{ControlWindow, PickTheme, SetOverlayStyl
 
 impl Handler<PickTheme> for GuiActor {
     type Result = ResponseFuture<Result<Option<String>, String>>;
-    fn handle(&mut self, _: PickTheme, _: &mut Context<Self>) -> Self::Result {
+    fn handle(&mut self, PickTheme { window }: PickTheme, _: &mut Context<Self>) -> Self::Result {
         let state = self.state.clone();
         let (reply, chosen) = tokio::sync::oneshot::channel();
         let started = state.with(|state| {
             let prompt = state.themes.prompt(state.theme.id(), reply);
-            state.show_prompt(prompt);
+            state.show_prompt(window, prompt);
             Ok(state.themes.clone())
         });
         Box::pin(async move {

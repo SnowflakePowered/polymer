@@ -12,12 +12,15 @@ use winit::{event::WindowEvent, window::Window};
 
 mod prompt;
 pub use prompt::{
-    OverlayButton, OverlayPrompt, OverlayStyle, OverlayText, PromptAction, PromptChoice,
+    GlassPane, OverlayBackdrop, OverlayButton, OverlayChoice, OverlayPrompt, OverlayStyle,
+    OverlayText, PromptAction, PromptChoice,
 };
 
 pub struct OverlayFrame {
     pub output: egui::FullOutput,
     pub primitives: Vec<egui::ClippedPrimitive>,
+    /// What the backend draws under this frame, when the style asks for native glass.
+    pub backdrop: Option<OverlayBackdrop>,
 }
 pub struct OverlayState {
     shell_cursor: Cell<egui::CursorIcon>,
@@ -39,6 +42,7 @@ pub struct OverlayState {
     loading: Option<String>,
     cleared: bool,
     style: OverlayStyle,
+    native_glass: bool,
 }
 impl OverlayState {
     #[allow(clippy::too_many_arguments)]
@@ -87,6 +91,7 @@ impl OverlayState {
             confirm_focused: false,
             cleared: true,
             style,
+            native_glass: false,
         }
     }
 
@@ -233,6 +238,11 @@ impl OverlayState {
         self.cleared = false;
         self.request_immediate_repaint();
     }
+    /// Lets prompts ask for native glass, which the backend draws from each
+    /// frame's [`OverlayBackdrop`].
+    pub fn enable_native_glass(&mut self) {
+        self.native_glass = true;
+    }
     pub fn set_style(&mut self, style: OverlayStyle) {
         style.install_fonts(&self.context);
         self.style = style;
@@ -313,14 +323,17 @@ impl OverlayState {
         let loading = self.loading.as_deref();
         let style = &self.style;
         let mut action = None;
+        let mut backdrop = None;
+        let native_glass = self.native_glass;
         let mut output = self.context.run(input, |context| {
+            backdrop = (native_glass && style.uses_glass()).then(OverlayBackdrop::default);
             if debug {
                 draw_debug_overlay(context, diagnostics);
             }
             if let Some(prompt) = prompt {
-                action = style.draw_prompt(context, prompt, confirm_focused, keys);
+                action = style.draw_prompt(context, prompt, confirm_focused, keys, &mut backdrop);
             } else if let Some(message) = loading {
-                style.draw_loading(context, message);
+                style.draw_loading(context, message, &mut backdrop);
             }
         });
         if let Some(action) = action {
@@ -350,7 +363,11 @@ impl OverlayState {
         if self.context.is_using_pointer() || self.context.wants_pointer_input() {
             self.note_interaction(now);
         }
-        Some(OverlayFrame { output, primitives })
+        Some(OverlayFrame {
+            output,
+            primitives,
+            backdrop,
+        })
     }
 }
 const EGUI_STATISTICS_REFRESH: Duration = Duration::from_millis(100);

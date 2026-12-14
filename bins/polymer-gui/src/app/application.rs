@@ -202,11 +202,27 @@ impl ShellApplication {
 
     /// Handles an event for a window script opened. Input goes to that
     /// window's document; everything else concerns the native window.
-    pub(crate) fn handle_shell_window_event(&mut self, slot: u8, event: ShellWindowEvent) {
+    pub(crate) fn handle_shell_window_event(
+        &mut self,
+        slot: u8,
+        event: ShellWindowEvent,
+        prompted: bool,
+    ) {
         let mut state_slot = self.state.borrow_mut();
         let Some(state) = state_slot.as_mut() else {
             return;
         };
+        let input = matches!(
+            event,
+            ShellWindowEvent::Keyboard { .. }
+                | ShellWindowEvent::CursorMoved { .. }
+                | ShellWindowEvent::MouseInput { .. }
+                | ShellWindowEvent::MouseWheel { .. }
+                | ShellWindowEvent::Ime(_)
+        );
+        if prompted && input {
+            return;
+        }
         match event {
             ShellWindowEvent::CloseRequested => state.close_shell_window(slot, true),
             ShellWindowEvent::Resized { .. } | ShellWindowEvent::ScaleFactorChanged => {
@@ -247,6 +263,7 @@ impl ShellApplication {
                 state.input_window = slot;
                 state.handle_ime(event);
             }
+            ShellWindowEvent::RedrawRequested if prompted => state.draw_overlay(),
             _ => {}
         }
     }

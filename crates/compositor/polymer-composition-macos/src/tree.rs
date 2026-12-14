@@ -18,6 +18,7 @@ use polymer_composition::{
     CompositionScene, GlassStyle, NativeControl, NativeControlEvent, NativeGlass, NativeWidget, RasterChunkId, ShellCompositionGroup, SurfaceLayer,
     root_window, window_of,
 };
+use polymer_composition::overlay::OverlayBackdrop;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::{
     collections::{HashMap, HashSet},
@@ -78,17 +79,8 @@ impl Group {
         let Some(glass) = &self.glass else {
             return;
         };
-        let tint = native.tint.map(|[r, g, b, a]| {
-            NSColor::colorWithSRGBRed_green_blue_alpha(r.into(), g.into(), b.into(), a.into())
-        });
-        glass.setTintColor(tint.as_deref());
-        glass.setStyle(match native.style {
-            GlassStyle::Regular => NSGlassEffectViewStyle::Regular,
-            GlassStyle::Clear => NSGlassEffectViewStyle::Clear,
-        });
-        glass.setCornerRadius(f64::from(radius).min(size.width / 2.).min(size.height / 2.));
         let frame = CGRect::new(CGPoint::new(0., 0.), size);
-        glass.setFrame(frame);
+        Host::style_glass(glass, native, f64::from(radius), frame);
         if let Some(layer) = glass.layer() {
             self.outer.insertSublayer_atIndex(&layer, 0);
             layer.setFrame(frame);
@@ -158,6 +150,8 @@ pub(crate) struct Host {
     glass_holder: Retained<NSView>,
     spare_glass: Vec<Retained<NSGlassEffectView>>,
     controls: NativeControls,
+    overlay_scrim: Option<Retained<CALayer>>,
+    overlay_glass: Vec<Retained<NSGlassEffectView>>,
 }
 impl Host {
     fn attach(
@@ -200,7 +194,79 @@ impl Host {
             glass_holder,
             spare_glass: Vec::new(),
             controls,
+            overlay_scrim: None,
+            overlay_glass: Vec::new(),
         })
+    }
+    fn style_glass(glass: &NSGlassEffectView, native: NativeGlass, radius: f64, frame: CGRect) {
+        let tint = native.tint.map(|[r, g, b, a]| {
+            NSColor::colorWithSRGBRed_green_blue_alpha(r.into(), g.into(), b.into(), a.into())
+        });
+        glass.setTintColor(tint.as_deref());
+        glass.setStyle(match native.style {
+            GlassStyle::Regular => NSGlassEffectViewStyle::Regular,
+            GlassStyle::Clear => NSGlassEffectViewStyle::Clear,
+        });
+        glass.setCornerRadius(radius.min(frame.size.width / 2.).min(frame.size.height / 2.));
+        glass.setFrame(frame);
+    }
+    /// Draws the scrim and glass panes of `backdrop`, in physical pixels,
+    /// just under the prompt overlay at the top of the root.
+    fn show_overlay_backdrop(&mut self, backdrop: Option<&OverlayBackdrop>, mtm: MainThreadMarker) {
+        let backdrop = backdrop.filter(|backdrop| !backdrop.panes.is_empty() || backdrop.scrim.a() > 0);
+        if backdrop.is_none() && self.overlay_glass.is_empty() && self.overlay_scrim.is_none() {
+            return;
+        }
+        let panes = backdrop.map_or(&[][..], |backdrop| &backdrop.panes);
+        while self.overlay_glass.len() > panes.len() {
+            if let Some(glass) = self.overlay_glass.pop() {
+                if let Some(layer) = glass.layer() {
+                    layer.removeFromSuperlayer();
+                }
+                self.keep_glass(glass);
+            }
+        }
+        let mut created = false;
+        while self.overlay_glass.len() < panes.len() {
+            let (glass, new) = self.take_glass(mtm);
+            created |= new;
+            self.overlay_glass.push(glass);
+        }
+        if created {
+            CATransaction::flush();
+        }
+        let scale = self.scale(1.);
+        CATransaction::begin();
+        CATransaction::setDisableActions(true);
+        match backdrop.map(|backdrop| backdrop.scrim).filter(|scrim| scrim.a() > 0) {
+            Some(scrim) => {
+                let layer = self.overlay_scrim.get_or_insert_with(CALayer::new);
+                let [r, g, b, a] = scrim.to_srgba_unmultiplied().map(|v| f64::from(v) / 255.);
+                let color = objc2_core_graphics::CGColor::new_generic_rgb(r, g, b, a);
+                layer.setBackgroundColor(Some(&color));
+                layer.setFrame(self.root.bounds());
+                layer.setZPosition(f64::from(i32::MAX) - 2.);
+                self.root.addSublayer(layer);
+            }
+            None => {
+                if let Some(layer) = self.overlay_scrim.take() {
+                    layer.removeFromSuperlayer();
+                }
+            }
+        }
+        for (glass, pane) in self.overlay_glass.iter().zip(panes) {
+            let frame = CGRect::new(
+                CGPoint::new(f64::from(pane.rect.min.x) / scale, f64::from(pane.rect.min.y) / scale),
+                CGSize::new(f64::from(pane.rect.width()) / scale, f64::from(pane.rect.height()) / scale),
+            );
+            Self::style_glass(glass, pane.glass, f64::from(pane.radius) / scale, frame);
+            if let Some(layer) = glass.layer() {
+                self.root.addSublayer(&layer);
+                layer.setFrame(frame);
+                layer.setZPosition(f64::from(i32::MAX) - 1.);
+            }
+        }
+        CATransaction::commit();
     }
     fn take_glass(&mut self, mtm: MainThreadMarker) -> (Retained<NSGlassEffectView>, bool) {
         if let Some(glass) = self.spare_glass.pop() {
@@ -295,6 +361,16 @@ impl LayerTree {
             self.groups.retain(|id, _| window_of(*id) != slot);
             self.windows.remove(&slot);
         }
+    }
+    /// Draws `backdrop` under the prompt overlay of `window`; `None` clears it.
+    pub fn show_overlay_backdrop(&mut self, window: u8, backdrop: Option<&OverlayBackdrop>) {
+        let mtm = self.mtm;
+        if let Some(host) = self.host_mut(window) {
+            host.show_overlay_backdrop(backdrop, mtm);
+        }
+    }
+    pub fn window_root(&self, window: u8) -> Option<&Retained<CALayer>> {
+        self.windows.get(&window).map(|host| &host.root)
     }
     fn host(&self, window: u8) -> Option<&Host> {
         match window {

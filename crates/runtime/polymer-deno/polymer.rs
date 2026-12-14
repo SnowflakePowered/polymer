@@ -145,7 +145,7 @@ pub trait PolymerHost: Send + Sync {
     fn credentials_list(&self) -> Value;
     fn credentials_login(&self, id: String) -> ApiFuture<Result<(), String>>;
     fn credentials_logout(&self, id: String) -> ApiFuture<Result<(), String>>;
-    fn pick_theme(&self) -> ApiFuture<Result<Option<String>, String>>;
+    fn pick_theme(&self, window: u8) -> ApiFuture<Result<Option<String>, String>>;
     fn set_overlay_style(&self, style: overlay::OverlayStyle) -> ApiFuture<Result<(), String>>;
     fn control_window(&self, control: overlay::WindowControl) -> ApiFuture<Result<(), String>>;
     fn plugin_options(&self, plugin: String) -> ApiFuture<Result<Value, String>>;
@@ -329,7 +329,7 @@ host_ops! {
     async fn op_credentials_login(#[string] id: String) -> [()] = credentials_login(id);
     #[op2]
     #[string]
-    async fn op_plugin_pick_theme() -> [Option<String>] = pick_theme();
+    async fn op_plugin_pick_theme(window: u8) -> [Option<String>] = pick_theme(window);
     #[op2]
     async fn op_credentials_logout(#[string] id: String) -> [()] = credentials_logout(id);
     #[op2]

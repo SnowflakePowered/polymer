@@ -266,10 +266,10 @@ impl PolymerHost for FrontendServices {
         Box::pin(async move { Self::run_login(handle, id, window.await?).await })
     }
 
-    fn pick_theme(&self) -> ApiFuture<Result<Option<String>, String>> {
+    fn pick_theme(&self, window: u8) -> ApiFuture<Result<Option<String>, String>> {
         self.commands.request(
             |recipients| &recipients.themes.pick,
-            themes::PickTheme,
+            themes::PickTheme { window },
             "the theme picker is unavailable",
         )
     }

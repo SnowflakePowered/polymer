@@ -34,6 +34,35 @@ pub struct OverlayStyle {
     pub button_rounding: Option<f32>,
     pub buttons: Option<OverlayButtons>,
     pub button_order: Option<OverlayButtonOrder>,
+    pub glass: Option<OverlayGlass>,
+    #[serde(default)]
+    pub choice: OverlayChoice,
+}
+
+/// The rows of a prompt that offers choices, such as the theme picker.
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OverlayChoice {
+    pub rounding: Option<f32>,
+    pub marker: Option<bool>,
+    pub badge: Option<String>,
+    pub hover: Option<String>,
+    pub height: Option<f32>,
+}
+
+/// Native Liquid Glass under a prompt element, where the host can draw it.
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OverlayGlass {
+    pub style: Option<OverlayGlassStyle>,
+    pub tint: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum OverlayGlassStyle {
+    Regular,
+    Clear,
 }
 
 #[derive(Clone, Debug, Default, serde::Deserialize)]
@@ -55,6 +84,7 @@ pub struct OverlayButton {
     pub stroke: Option<String>,
     pub focus_fill: Option<String>,
     pub focus_text: Option<String>,
+    pub glass: Option<OverlayGlass>,
 }
 
 #[derive(Clone, Copy, Debug, serde::Deserialize)]

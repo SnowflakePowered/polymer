@@ -120,8 +120,8 @@ export function createPlugin() {
   const api = Object.assign(target, {
     events: () => Object.freeze([...latest.values()]),
     list,
-    async pickTheme() {
-      return await op_plugin_pick_theme();
+    async pickTheme(window) {
+      return await op_plugin_pick_theme(window?.__slot ?? 0);
     },
     get(id) {
       id = pluginId(id);

@@ -50,7 +50,7 @@ function Controls() {
 function Appearance() {
   const shell = useShell();
   return <Row icon="palette" label="Polymer theme" caption="Reload Polymer in another theme.">
-    <Button label="Switch Theme…" onClick={() => void window.Polymer.plugin.pickTheme().catch(shell.fail)} />
+    <Button label="Switch Theme…" onClick={() => void window.Polymer.plugin.pickTheme(shell.settingsWindow()).catch(shell.fail)} />
   </Row>;
 }
 
