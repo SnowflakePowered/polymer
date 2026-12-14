@@ -3,7 +3,7 @@ use crate::{
     raster::RasterLayer,
     surfaces::Surfaces,
 };
-use objc2::{ClassType, MainThreadMarker, rc::Retained, runtime::AnyObject};
+use objc2::{ClassType, MainThreadMarker, define_class, msg_send, rc::Retained, runtime::AnyObject};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameDarkAqua, NSColor, NSGlassEffectView, NSGlassEffectViewStyle, NSView, NSVisualEffectView,
     NSWindowOrderingMode,
@@ -23,6 +23,31 @@ use std::{
     collections::{HashMap, HashSet},
     error::Error,
 };
+
+define_class!(
+    #[unsafe(super(CALayer))]
+    struct GlassHolderLayer;
+
+    impl GlassHolderLayer {
+        #[unsafe(method(addSublayer:))]
+        fn add_sublayer(&self, _layer: &CALayer) {}
+
+        #[unsafe(method(insertSublayer:atIndex:))]
+        fn insert_sublayer_at(&self, _layer: &CALayer, _index: u32) {}
+
+        #[unsafe(method(insertSublayer:below:))]
+        fn insert_sublayer_below(&self, _layer: &CALayer, _sibling: Option<&CALayer>) {}
+
+        #[unsafe(method(insertSublayer:above:))]
+        fn insert_sublayer_above(&self, _layer: &CALayer, _sibling: Option<&CALayer>) {}
+
+        #[unsafe(method(replaceSublayer:with:))]
+        fn replace_sublayer(&self, _old: &CALayer, _new: &CALayer) {}
+
+        #[unsafe(method(setSublayers:))]
+        fn set_sublayers(&self, _sublayers: Option<&NSArray<CALayer>>) {}
+    }
+);
 
 struct Group {
     outer: Retained<CALayer>,
@@ -166,6 +191,8 @@ impl Host {
         }
         let glass_holder = NSView::initWithFrame(mtm.alloc(), CGRect::ZERO);
         glass_holder.setWantsLayer(true);
+        let holder: Retained<GlassHolderLayer> = unsafe { msg_send![GlassHolderLayer::class(), new] };
+        glass_holder.setLayer(Some(&holder));
         view.addSubview(&glass_holder);
         let controls = NativeControls::attach(view, events.clone(), mtm);
         Ok(Self {
