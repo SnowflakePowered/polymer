@@ -162,7 +162,7 @@ h1, h2, h3, p { margin: 0; font-weight: normal; }
 .sk-game-surface { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
 .sk-dual { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
 .sk-dual-frame { display: grid; grid-template-rows: 1fr 1fr; aspect-ratio: 5 / 6; height: 100%; }
-.sk-dual-frame > tracked-surface { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.sk-dual-frame > tracked-surface { display: block; width: 100%; height: 100%; min-height: 0; object-fit: cover; object-position: center; }
 .sk-dual-frame > [data-screen="bottom"] { width: 80%; justify-self: center; }
 
 .sk-osk-scrim { position: absolute; inset: 0; z-index: 4; display: flex; padding: 1rem; background: rgba(0, 0, 0, .5); animation: sk-fade .25s ease-out; }
