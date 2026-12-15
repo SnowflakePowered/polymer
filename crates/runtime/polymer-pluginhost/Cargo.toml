@@ -9,7 +9,7 @@ path = "lib.rs"
 
 [dependencies]
 polymer-consolestorage = { path = "../../filesystem/polymer-consolestorage" }
-uuid = { version = "1", features = ["v7"] }
+uuid = { version = "1", features = ["v4", "v7"] }
 polymer-protocol.workspace = true
 consolespec.workspace = true
 deno_core = "0.412.0"
@@ -30,7 +30,7 @@ serde_bytes = "0.11"
 serde_json.workspace = true
 semver = { version = "1", features = ["serde"] }
 turso.workspace = true
-reqwest = { version = "0.13.1", default-features = false, features = ["rustls"] }
+reqwest = { version = "0.13.1", default-features = false, features = ["json", "rustls"] }
 polymer-config.workspace = true
 actix.workspace = true
 polymer-controllers.workspace = true
@@ -48,6 +48,13 @@ thiserror.workspace = true
 tracing.workspace = true
 tokio = { version = "1.53.0", features = ["rt", "rt-multi-thread", "sync", "net", "io-util"] }
 url = "2"
+base64 = "0.22"
+blake2 = "0.10"
+http = "1"
+minisign = "0.10.0"
+webpki-root-certs = "1"
+seckey = "0.12"
+zeroize = { version = "1", features = ["serde"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 polymer-platform-macos.workspace = true

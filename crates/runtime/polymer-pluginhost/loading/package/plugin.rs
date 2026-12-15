@@ -91,4 +91,10 @@ where
     fn ipc_pipes(&self) -> &[String] {
         self.manifest.ipc_pipes()
     }
+
+    fn secrets(
+        &self,
+    ) -> &std::collections::BTreeMap<String, polymer_pluginmanifest::SecretDeclaration> {
+        self.manifest.secrets()
+    }
 }

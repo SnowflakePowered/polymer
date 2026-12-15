@@ -13,6 +13,11 @@ pub(crate) struct ShellArguments {
     #[arg(long)]
     debug: bool,
 
+    /// Minisign secret key that unpacked plugins attest to keyservers with. Defaults to the
+    /// POLYMER_DEBUG_PRIV_KEY environment variable, which holds the key itself.
+    #[arg(long, value_name = "PATH")]
+    debug_priv_key: Option<std::path::PathBuf>,
+
     /// Choose the theme in a standalone window, then start the shell with it.
     #[arg(long)]
     pick_theme: bool,
@@ -122,6 +127,9 @@ pub struct ShellOptions {
 
 pub async fn parse() -> Result<ShellOptions, Box<dyn Error>> {
     let arguments = ShellArguments::parse();
+    if let Some(path) = &arguments.debug_priv_key {
+        polymer_pluginhost::secrets::SecretState::global().set_debug_key(fs::read_to_string(path)?);
+    }
     let directories = polymer_library::Directories::discover()?;
     let plugins = ShellArguments::discover_plugins(&directories)?;
     let workspace = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

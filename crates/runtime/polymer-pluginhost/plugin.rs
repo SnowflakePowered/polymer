@@ -40,4 +40,13 @@ pub trait PluginInstance: Send + Sync + 'static {
     fn ipc_pipes(&self) -> &[String] {
         &[]
     }
+
+    /// The secrets the plugin receives from keyservers through `polymer:secrets`.
+    fn secrets(
+        &self,
+    ) -> &std::collections::BTreeMap<String, polymer_pluginmanifest::SecretDeclaration> {
+        static NONE: std::collections::BTreeMap<String, polymer_pluginmanifest::SecretDeclaration> =
+            std::collections::BTreeMap::new();
+        &NONE
+    }
 }

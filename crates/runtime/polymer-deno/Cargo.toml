@@ -22,6 +22,7 @@ deno_tls = "0.246.0"
 deno_web = "0.290.0"
 deno_webidl = "0.259.0"
 deno_websocket = "0.264.0"
+http = "1"
 consolespec.workspace = true
 serde.workspace = true
 serde_json.workspace = true

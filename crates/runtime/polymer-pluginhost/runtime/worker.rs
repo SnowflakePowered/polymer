@@ -18,6 +18,7 @@ pub(super) struct WorkerOptions {
     pub(super) credentials: crate::credentials::CredentialsBinding,
     pub(super) firmware: crate::firmware::FirmwareBinding,
     pub(super) keys: crate::keys::KeyBinding,
+    secrets: crate::secrets::SecretsBinding,
     loader: PluginModuleLoader,
     filesystem: crate::filesystem::FilesystemOptions,
     cache: crate::cache::CacheOptions,
@@ -51,6 +52,11 @@ impl WorkerOptions {
             credentials,
             firmware: crate::firmware::FirmwareBinding::new(directories.firmware()),
             keys: crate::keys::KeyBinding::new(directories.keys()),
+            secrets: crate::secrets::SecretsBinding {
+                plugin: plugin.id().to_owned(),
+                declared: plugin.secrets().clone(),
+                source: plugin.module_loader().source().clone(),
+            },
             platform: crate::platform::PlatformBinding {
                 source: plugin.module_loader().source().clone(),
                 target: None,
@@ -110,6 +116,7 @@ pub(super) fn create_worker_runtime(
         credentials,
         firmware,
         keys,
+        secrets,
         loader,
         filesystem,
         cache,
@@ -134,6 +141,7 @@ pub(super) fn create_worker_runtime(
             crate::credentials::extension(credentials),
             crate::firmware::extension(firmware),
             crate::keys::extension(keys),
+            crate::secrets::extension(secrets),
             crate::digest::extension(),
             polymer_deno::file_system_access::FileSystemAccess::ReadOnly(Vec::new()).extension(),
             crate::grant::Grants::extension(),
@@ -160,6 +168,7 @@ pub(super) fn create_worker_runtime(
         local_storage: None,
         inspect: false,
         insecure_hosts,
+        request_hook: Some(crate::secrets::SecretState::rewrite),
     });
     runtime
         .restrict_network(&network_hosts)

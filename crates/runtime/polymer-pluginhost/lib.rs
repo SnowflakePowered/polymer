@@ -32,5 +32,6 @@ mod plugin_context;
 mod plugin_storage;
 pub mod runtime;
 pub mod scraper;
+pub mod secrets;
 pub mod theme;
 mod unarchive;

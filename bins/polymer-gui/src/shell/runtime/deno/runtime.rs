@@ -211,6 +211,7 @@ impl Runtime {
             local_storage,
             inspect: true,
             insecure_hosts: Vec::new(),
+            request_hook: None,
         });
         worker
             .js_runtime_mut()

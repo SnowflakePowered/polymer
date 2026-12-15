@@ -1,10 +1,13 @@
 use serde::{Deserialize, de::DeserializeOwned};
-use std::{collections::BTreeSet, path::PathBuf};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+};
 use thiserror::Error;
 
 use crate::{
     CredentialDeclaration, CredentialUses, EmulatorBlock, MigrationBlock, PackageSource,
-    PlatformBlock, PluginConfig, ScraperBlock, ServiceBlock, ThemeBlock,
+    PlatformBlock, PluginConfig, ScraperBlock, SecretDeclaration, ServiceBlock, ThemeBlock,
 };
 
 /// Keys owned by the generic `[plugin]` block.
@@ -25,6 +28,8 @@ struct PluginBlock {
     meta: PluginMeta,
     #[serde(default)]
     credentials: CredentialUses,
+    #[serde(default)]
+    secrets: BTreeMap<String, SecretDeclaration>,
 }
 
 /// Human-facing description of a package from `[plugin.meta]`.
@@ -173,6 +178,13 @@ impl<B: PluginClass> PluginManifest<B> {
         PluginCache::validate_all(&plugin.caches)?;
         plugin.config.validate()?;
         plugin.permissions.net.validate()?;
+        for (id, secret) in &plugin.secrets {
+            secret.validate(
+                id,
+                &plugin.permissions.net.allowed_hosts,
+                &plugin.permissions.net.insecure_hosts,
+            )?;
+        }
         plugin.permissions.ipc.validate()?;
         let main = PackageSource::relative(&plugin.main)
             .map_err(|_| PackageError::InvalidPluginMain(plugin.main.clone()))?;
@@ -263,6 +275,11 @@ impl<B> PluginManifest<B> {
     /// The credentials the plugin declares with `[[credentials]]`.
     pub fn credentials(&self) -> &[CredentialDeclaration] {
         &self.credentials
+    }
+
+    /// The secrets the plugin receives from keyservers, from `[plugin.secrets]`.
+    pub fn secrets(&self) -> &BTreeMap<String, SecretDeclaration> {
+        &self.plugin.secrets
     }
 
     /// The credential IDs the plugin reads, from `[plugin.credentials].uses`.
@@ -405,6 +422,8 @@ pub enum PackageError {
     DuplicateCredential(String),
     #[error("credential '{id}': {reason}")]
     InvalidCredential { id: String, reason: String },
+    #[error("secret '{id}': {reason}")]
+    InvalidSecret { id: String, reason: String },
     #[error("invalid namespaced scrape key '{0}'")]
     InvalidScrapeKey(String),
     #[error("duplicate scraper provides key '{0}'")]

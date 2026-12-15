@@ -113,7 +113,13 @@ pub struct RuntimeOptions {
     pub inspect: bool,
     /// Hosts whose certificates Fetch does not verify.
     pub insecure_hosts: Vec<String>,
+    /// Rewrites each outgoing Fetch request after its permission check.
+    pub request_hook: Option<RequestHook>,
 }
+
+pub type RequestHook =
+    fn(&mut http::Request<deno_fetch::ReqBody>) -> Result<(), deno_error::JsErrorBox>;
+pub use deno_fetch::ReqBody;
 
 /// A `deno_core` isolate with a curated browser-like global scope.
 pub struct Runtime {
@@ -187,6 +193,7 @@ impl Runtime {
                 // Deno ignores certificate errors for every host when the list is empty.
                 unsafely_ignore_certificate_errors: (!options.insecure_hosts.is_empty())
                     .then(|| std::mem::take(&mut options.insecure_hosts)),
+                request_builder_hook: options.request_hook,
                 ..Default::default()
             }),
             deno_websocket::deno_websocket::init(),

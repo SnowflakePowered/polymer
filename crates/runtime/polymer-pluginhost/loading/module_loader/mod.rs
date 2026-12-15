@@ -27,6 +27,7 @@ const BUILTIN_MODULES: &[(&str, &str)] = &[
     ("polymer:unarchive", include_str!("js/10_unarchive.js")),
     ("polymer:plugin", include_str!("js/11_plugin.js")),
     ("polymer:credentials", include_str!("js/12_credentials.js")),
+    ("polymer:secrets", include_str!("js/18_secrets.js")),
     ("polymer:database", include_str!("js/02_database.js")),
     ("polymer:channel", include_str!("js/16_channel.js")),
     ("polymer:ipc", include_str!("js/13_ipc.js")),

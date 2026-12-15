@@ -82,6 +82,7 @@ struct Footer {
 /// `[asar][signature][u32 signature length][POLYMSIG]`. Asar readers ignore the trailing bytes.
 pub struct SignedArchive<'a> {
     archive: &'a [u8],
+    text: &'a str,
     signature: minisign_verify::Signature,
 }
 
@@ -100,13 +101,15 @@ impl<'a> SignedArchive<'a> {
             .and_then(|length| rest.len().checked_sub(length))
             .ok_or_else(unsigned)?;
         let (archive, signature) = rest.split_at(split);
-        let signature = std::str::from_utf8(signature)
-            .ok()
-            .and_then(|signature| minisign_verify::Signature::decode(signature).ok())
-            .ok_or_else(|| {
-                Error::Archive("the appended signature is not a minisign signature".to_owned())
-            })?;
-        Ok(Self { archive, signature })
+        let not_minisign =
+            || Error::Archive("the appended signature is not a minisign signature".to_owned());
+        let text = std::str::from_utf8(signature).map_err(|_| not_minisign())?;
+        let signature = minisign_verify::Signature::decode(text).map_err(|_| not_minisign())?;
+        Ok(Self {
+            archive,
+            text,
+            signature,
+        })
     }
 
     /// Appends a minisign signature to an unsigned archive.
@@ -123,6 +126,11 @@ impl<'a> SignedArchive<'a> {
     /// The asar, without the signature.
     pub fn archive(&self) -> &'a [u8] {
         self.archive
+    }
+
+    /// The minisign signature as it is stored in the trailer.
+    pub fn signature(&self) -> &'a str {
+        self.text
     }
 
     /// The plugin and version the signature was made for.
