@@ -1,0 +1,37 @@
+[targets.input]
+
+[input]
+driver = "sdl2"
+device = "{index}"
+
+[input.mapping]
+"button.a" = 0
+"button.b" = 1
+"button.x" = 2
+"button.select" = 4
+"button.start" = 6
+"directional.n" = 11
+"directional.s" = 12
+"directional.w" = 13
+"directional.e" = 14
+
+[input.layouts.JAGUAR_CONTROLLER]
+"button.a" = "A"
+"button.b" = "B"
+"button.x" = "C"
+"button.select" = "Pause"
+"button.start" = "Option"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+"directional.e" = "Right"
+
+[platforms.ATARI_JAGUAR.ports.controller.0]
+target = "input"
+layouts = ["JAGUAR_CONTROLLER"]
+emit = {}
+
+[platforms.ATARI_JAGUAR.ports.controller.1]
+target = "input"
+layouts = ["JAGUAR_CONTROLLER"]
+emit = {}

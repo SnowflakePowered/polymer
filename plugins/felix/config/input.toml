@@ -1,0 +1,30 @@
+[targets.input]
+
+[input]
+driver = "xinput"
+device = "{index}"
+
+[input.mapping]
+"button.a" = "A"
+"button.b" = "B"
+"button.start" = "Start"
+"button.select" = "Back"
+"directional.n" = "DPadUp"
+"directional.s" = "DPadDown"
+"directional.w" = "DPadLeft"
+"directional.e" = "DPadRight"
+
+[input.layouts.LYNX_LAYOUT]
+"button.a" = "A"
+"button.b" = "B"
+"button.start" = "Option 1"
+"button.select" = "Option 2"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+"directional.e" = "Right"
+
+[platforms.ATARI_LYNX.ports.layout.0]
+target = "input"
+layouts = ["LYNX_LAYOUT"]
+emit = {}

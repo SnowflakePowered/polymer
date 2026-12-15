@@ -1,0 +1,45 @@
+[targets.input]
+
+[input]
+driver = "sdl2"
+device = "{index}"
+
+[input.mapping]
+"button.a" = 0
+"button.select" = 4
+"button.guide" = 5
+"button.start" = 6
+"analog.stick.left.x-" = "LeftX-"
+"analog.stick.left.x+" = "LeftX+"
+"analog.stick.left.y-" = "LeftY-"
+"analog.stick.left.y+" = "LeftY+"
+
+[input.layouts.A5200_CONTROLLER]
+"button.a" = "Fire 1"
+"button.select" = "Pause"
+"button.guide" = "Reset"
+"button.start" = "Start"
+"analog.stick.left.x-" = "Left"
+"analog.stick.left.x+" = "Right"
+"analog.stick.left.y-" = "Up"
+"analog.stick.left.y+" = "Down"
+
+[platforms.ATARI_5200.ports.controller.0]
+target = "input"
+layouts = ["A5200_CONTROLLER"]
+emit = {}
+
+[platforms.ATARI_5200.ports.controller.1]
+target = "input"
+layouts = ["A5200_CONTROLLER"]
+emit = {}
+
+[platforms.ATARI_5200.ports.controller.2]
+target = "input"
+layouts = ["A5200_CONTROLLER"]
+emit = {}
+
+[platforms.ATARI_5200.ports.controller.3]
+target = "input"
+layouts = ["A5200_CONTROLLER"]
+emit = {}

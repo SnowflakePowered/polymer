@@ -1,0 +1,62 @@
+[targets.atari800]
+output = { format = "ini", path = "atari800.cfg" }
+
+[sections.joysticks]
+title = "joysticks"
+target = "atari800"
+
+[[sections.joysticks.options]]
+key = "port0Actions"
+title = "port0Actions"
+type = "string"
+default = "1,0,0,0,2,2,2,0,0,0,0,0,0,0,0"
+emit = { key = "SDL2_JOY_PORT_0_BUTTON_ACTIONS" }
+
+[[sections.joysticks.options]]
+key = "port0Keys"
+title = "port0Keys"
+type = "string"
+default = "-100,0,0,0,49,41,57,0,0,0,0,0,0,0,0"
+emit = { key = "SDL2_JOY_PORT_0_BUTTON_KEYS" }
+
+[[sections.joysticks.options]]
+key = "port1Actions"
+title = "port1Actions"
+type = "string"
+default = "1,0,0,0,2,2,2,0,0,0,0,0,0,0,0"
+emit = { key = "SDL2_JOY_PORT_1_BUTTON_ACTIONS" }
+
+[[sections.joysticks.options]]
+key = "port1Keys"
+title = "port1Keys"
+type = "string"
+default = "-100,0,0,0,49,41,57,0,0,0,0,0,0,0,0"
+emit = { key = "SDL2_JOY_PORT_1_BUTTON_KEYS" }
+
+[[sections.joysticks.options]]
+key = "port2Actions"
+title = "port2Actions"
+type = "string"
+default = "1,0,0,0,2,2,2,0,0,0,0,0,0,0,0"
+emit = { key = "SDL2_JOY_PORT_2_BUTTON_ACTIONS" }
+
+[[sections.joysticks.options]]
+key = "port2Keys"
+title = "port2Keys"
+type = "string"
+default = "-100,0,0,0,49,41,57,0,0,0,0,0,0,0,0"
+emit = { key = "SDL2_JOY_PORT_2_BUTTON_KEYS" }
+
+[[sections.joysticks.options]]
+key = "port3Actions"
+title = "port3Actions"
+type = "string"
+default = "1,0,0,0,2,2,2,0,0,0,0,0,0,0,0"
+emit = { key = "SDL2_JOY_PORT_3_BUTTON_ACTIONS" }
+
+[[sections.joysticks.options]]
+key = "port3Keys"
+title = "port3Keys"
+type = "string"
+default = "-100,0,0,0,49,41,57,0,0,0,0,0,0,0,0"
+emit = { key = "SDL2_JOY_PORT_3_BUTTON_KEYS" }
