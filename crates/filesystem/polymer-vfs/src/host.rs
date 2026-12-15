@@ -64,7 +64,7 @@ impl FilesystemEndpoint {
     }
 
     pub fn for_key(key: &str) -> Self {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", windows))]
         {
             let hash = blake3::hash(key.as_bytes());
             let nonce: String = hash.as_bytes()[..8]
@@ -72,13 +72,17 @@ impl FilesystemEndpoint {
                 .map(|byte| format!("{byte:02x}"))
                 .collect();
             let candidate = Self { nonce };
-            if !candidate.directory().exists() {
-                return candidate;
+            #[cfg(target_os = "macos")]
+            if candidate.directory().exists() {
+                return Self::random();
             }
+            candidate
         }
-        #[cfg(not(target_os = "macos"))]
-        let _ = key;
-        Self::random()
+        #[cfg(not(any(target_os = "macos", windows)))]
+        {
+            let _ = key;
+            Self::random()
+        }
     }
 
     #[cfg(unix)]
