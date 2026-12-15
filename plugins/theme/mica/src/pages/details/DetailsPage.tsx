@@ -1,5 +1,6 @@
-import { For, Match, Show, Switch, createMemo, createResource, createSignal } from "solid-js";
+import { For, Match, Show, Switch, createMemo, createResource, createSignal, onCleanup } from "solid-js";
 import type { ConfigurationLayoutOption } from "@polymer-fe/frontend";
+import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
 import { useShell } from "../../app/shell";
 import { DropdownField, Field, Hero, NumberField, Page, PlayBar, PlayButton, SliderField, Tabs, TextField, ToggleField } from "../../ui";
 import { platformName } from "../library/platform";
@@ -18,6 +19,25 @@ function OptionField(props: { option: ConfigurationLayoutOption; value: Value; o
       notches={props.option.max! - props.option.min! <= 10 ? Array.from({ length: props.option.max! - props.option.min! + 1 }, (_, index) => props.option.choices?.length ? `${props.option.min! + index}×` : String(props.option.min! + index)) : undefined} /></Match>
     <Match when={props.option.type === "int" || props.option.type === "float"}><NumberField label={props.option.title} description={props.option.description} value={Number(props.value ?? 0)} min={props.option.min} max={props.option.max} step={props.option.type === "int" ? 1 : .1} onChange={props.onChange} /></Match>
   </Switch>;
+}
+
+function Achievements(props: { path: string }) {
+  const library = new LibraryAchievements(window.Polymer);
+  const [version, setVersion] = createSignal(0);
+  onCleanup(library.onChange(() => setVersion(value => value + 1)));
+  const [game] = createResource(() => ({ path: props.path, version: version() }), ({ path }) => library.load(path));
+  return <Show when={game()}>{set => <section class="mc-achievements">
+    <h2 class="mc-achievements-title">Achievements <span>{set().completion.unlocked} of {set().completion.total} earned</span></h2>
+    <For each={set().achievements}>{achievement => <div class="mc-achievement" tabIndex={0} data-locked={achievement.unlocked ? undefined : ""}>
+      <img src={achievement.unlocked ? achievement.badgeUrl : achievement.badgeLockedUrl} alt="" />
+      <div class="mc-achievement-text">
+        <strong>{achievement.title}</strong>
+        <p>{achievement.description}</p>
+        <Show when={achievement.unlocked}>{unlocked => <p class="mc-achievement-earned">Earned {new Date(unlocked().at).toLocaleDateString()}<Show when={unlocked().hardcore}><span class="mc-achievement-hardcore">Hardcore</span></Show></p>}</Show>
+      </div>
+      <span class="mc-achievement-points">{achievement.points} pts</span>
+    </div>}</For>
+  </section>}</Show>;
 }
 
 export function DetailsPage() {
@@ -78,6 +98,7 @@ export function DetailsPage() {
           <For each={current.options}>{option => <OptionField option={option} value={emulator()?.userConfiguration?.[current.key]?.[option.key] ?? option.default} onChange={value => shell.configure(current.key, option.key, value)} />}</For>
         </>}</Show>
       </div>
+      <Achievements path={draft.path} />
     </section>
   </Page>}</Show>;
 }
