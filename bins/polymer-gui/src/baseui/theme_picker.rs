@@ -28,11 +28,10 @@ impl ThemeCard {
     fn paint(&self, ui: &mut egui::Ui, current: bool, focused: bool) -> egui::Response {
         let (rect, response) =
             ui.allocate_exact_size(Vec2::new(ui.available_width(), CARD_HEIGHT), Sense::click());
-        let hovered = response.hovered() || focused;
-        if hovered {
+        if response.hovered() {
             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
         }
-        let fill = Color32::from_white_alpha(if hovered { 28 } else { 16 });
+        let fill = Color32::from_white_alpha(if focused { 28 } else { 16 });
         let stroke = if focused {
             Stroke::new(2.0_f32, Color32::WHITE)
         } else if current {
@@ -120,6 +119,7 @@ impl ThemePicker {
     pub(super) fn show(&mut self, ui: &mut egui::Ui, actions: &[NavAction]) -> Option<String> {
         let last = self.cards.len().saturating_sub(1);
         let mut chosen = None;
+        let previous = self.focus;
         for action in actions {
             match action {
                 NavAction::Up => self.focus = self.focus.saturating_sub(1),
@@ -130,9 +130,13 @@ impl ThemePicker {
                 _ => {}
             }
         }
+        let navigated = self.focus != previous;
         let pointer_moved = ui.input(|input| input.pointer.delta() != Vec2::ZERO);
         for (index, card) in self.cards.iter().enumerate() {
             let response = card.paint(ui, card.id == self.current, index == self.focus);
+            if navigated && index == self.focus {
+                response.scroll_to_me(None);
+            }
             if pointer_moved && response.hovered() {
                 self.focus = index;
             }
