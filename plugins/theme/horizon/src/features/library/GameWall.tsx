@@ -69,7 +69,7 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void; onTop
     if (!event.ctrlKey || !event.deltaY) return;
     event.preventDefault();
     event.stopPropagation();
-    const direction = event.deltaY < 0 ? -1 : 1;
+    const direction = event.deltaY > 0 ? -1 : 1;
     setZoom((value) => Math.min(1.8, Math.max(0.65, Math.round((value + direction * 0.1) * 10) / 10)));
   };
 

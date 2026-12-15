@@ -33,7 +33,7 @@ export function Shelf(props: ParentProps<{ title?: string; class?: string }>) {
   const scroll = (event: WheelEvent & { currentTarget: HTMLDivElement }) => {
     if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
     const row = event.currentTarget, before = row.scrollLeft;
-    row.scrollLeft = before - event.deltaY;
+    row.scrollLeft = before + event.deltaY;
     if (row.scrollLeft !== before) event.preventDefault();
   };
   return <section class={`mc-shelf ${props.class ?? ""}`}><Show when={props.title}><h2 class="mc-shelf-title">{props.title}</h2></Show><div class="mc-shelf-row" onWheel={scroll}>{props.children}</div></section>;

@@ -333,7 +333,7 @@ impl SharedShellDocument {
         EventDriver::new(self, handler).handle_dom_event(DomEvent::new(
             hit.node_id,
             DomEventData::Wheel(BlitzWheelEvent {
-                delta: BlitzWheelDelta::Pixels(event.horizontal, event.vertical),
+                delta: BlitzWheelDelta::Pixels(-event.horizontal, -event.vertical),
                 phase: BlitzWheelPhase::Moved,
                 source: BlitzWheelSource::Unknown,
                 coords: PointerCoords {
