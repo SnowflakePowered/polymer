@@ -74,7 +74,7 @@ function Frame(props: ParentProps) {
   const sounds = useSounds();
   createEffect(on(() => location.pathname, path => { if (path === "/inspect" || path === "/settings") sounds.play("open"); }, { defer: true }));
   useInputScope(() => ({ root: document.body, handle: action => {
-    if (action.type !== "pause" || playing()) return false;
+    if (action.type !== "pause" && action.type !== "confirm" || playing()) return false;
     shell.navigate(location.pathname === "/settings" ? "/" : "/settings");
     return true;
   } }));
