@@ -1,4 +1,4 @@
-import type { Credentials, OnScrape, ScrapeInput, ScrapeResult } from "polymer:api";
+import type { Credentials, LoginSession, OnScrape, ScrapeInput, ScrapeResult, UserInfo } from "polymer:api";
 import { credentials } from "polymer:credentials";
 import { secrets } from "polymer:secrets";
 
@@ -65,25 +65,32 @@ class ScreenScraper {
     return await fetch(`${API}/${endpoint}.php?${query}`).catch(() => { throw new Error(`ScreenScraper ${endpoint} request failed`); });
   }
 
-  private async user(user: User): Promise<string | null> {
+  private async user(user: User): Promise<Readonly<{ id: string } | { rejected: string }>> {
     const response = await this.query("ssuserInfos", user, {});
     if (!response.ok) {
       const message = await response.text();
-      if (response.status === 403 && !message.includes("développeur")) return null;
+      if (response.status === 403 && !message.includes("développeur")) return { rejected: message.slice(0, 200) };
       throw new Error(`ScreenScraper returned ${response.status}: ${message}`);
     }
-    const account = (await response.json()).response?.ssuser;
-    return typeof account?.id === "string" && account.id && account.niveau !== "0" ? account.id : null;
+    const reply = await response.json();
+    const account = reply.response?.ssuser;
+    if (typeof account?.id === "string" && account.id && account.niveau !== "0") return { id: account.id };
+    return { rejected: JSON.stringify({ response: Object.keys(reply.response ?? {}), ssuser: Object.keys(account ?? {}), id: typeof account?.id, niveau: account?.niveau }) };
   }
 
-  async authenticate(captured: Readonly<Record<string, string>>): Promise<Credentials> {
-    const username = await this.user({ username: captured.username, password: captured.password });
-    if (!username) throw new Error("ScreenScraper rejected the login");
+  async authenticate(captured: Readonly<Record<string, string>>, session: LoginSession): Promise<Credentials> {
+    const page = (await session.fetch("https://www.screenscraper.fr/")).text;
+    const member = [...page.matchAll(/<td[^>]*class="tablelogin"[^>]*>([\s\S]*?)<\/td>/g)]
+      .map(match => /&nbsp;:&nbsp;\s*(\S+)\s*$/.exec(match[1].replace(/<[^>]+>/g, ""))?.[1])
+      .find(name => name !== undefined);
+    const username = member ?? captured.username;
+    const user = await this.user({ username, password: captured.password });
+    if ("rejected" in user) throw new Error(`ScreenScraper rejected the login: ${user.rejected}`);
     return { username, secrets: { password: captured.password } };
   }
 
   async validate(account: Credentials): Promise<boolean> {
-    return await this.user({ username: account.username, password: account.secrets.password }) !== null;
+    return "id" in await this.user({ username: account.username, password: account.secrets.password });
   }
 
   private async game(input: ScrapeInput, system: number): Promise<Game | null> {
@@ -169,6 +176,7 @@ class ScreenScraper {
 
 const scraper = new ScreenScraper();
 export const onScrape: OnScrape = scraper.scrape.bind(scraper);
-export const onAuthenticate = (_id: string, captured: Readonly<Record<string, string>>) => scraper.authenticate(captured);
+export const onAuthenticate = (_id: string, captured: Readonly<Record<string, string>>, session: LoginSession) => scraper.authenticate(captured, session);
 export const onValidate = (_id: string, account: Credentials) => scraper.validate(account);
-export default { onScrape, onAuthenticate, onValidate };
+export const onUserInfo = (_id: string, account: Credentials): UserInfo => ({ username: account.username, avatarUrl: null });
+export default { onScrape, onAuthenticate, onValidate, onUserInfo };
