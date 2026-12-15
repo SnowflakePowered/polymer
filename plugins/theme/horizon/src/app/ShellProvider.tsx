@@ -157,7 +157,7 @@ export function ShellProvider(props: ParentProps) {
       setModel("launchableId", resolved.launchableId);
       setModel("draft", resolved.draft);
       if (destination === "details") {
-        setModel("launcher", { kind: "details" });
+        setModel("launcher", { kind: "details", path });
         go("/details");
       } else {
         await beginLaunch(resolved.launchableId, resolved.draft, preparation.signal);
