@@ -1,7 +1,8 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount, untrack, type ParentProps } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack, type ParentProps } from "solid-js";
 import { MemoryRouter, Route, createMemoryHistory, useLocation } from "@solidjs/router";
 import { InputActionSource } from "@polymer-fe/frontend/input-actions";
-import { NavigationController, NavigationProvider, useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
+import { NavigationProvider, useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
+import { Slot1Navigation, useSounds } from "../ui/sounds";
 import { TextInputPrompt } from "../pages/game/Keyboard";
 import { CarouselPage } from "../pages/CarouselPage";
 import { InspectPage } from "../pages/InspectPage";
@@ -70,6 +71,8 @@ function Frame(props: ParentProps) {
   const shell = useShell();
   const location = useLocation();
   const playing = () => location.pathname === "/game";
+  const sounds = useSounds();
+  createEffect(on(() => location.pathname, path => { if (path === "/inspect" || path === "/settings") sounds.play("open"); }, { defer: true }));
   useInputScope(() => ({ root: document.body, handle: action => {
     if (action.type !== "pause" || playing()) return false;
     shell.navigate(location.pathname === "/settings" ? "/" : "/settings");
@@ -122,7 +125,7 @@ function Frame(props: ParentProps) {
 }
 
 function Root(props: ParentProps) {
-  const navigation = new NavigationController();
+  const navigation = new Slot1Navigation();
   const source = new InputActionSource(window.Polymer, navigation);
   onMount(() => { source.start(); onCleanup(() => source.dispose()); });
   return <NavigationProvider controller={navigation}><ShellProvider><Frame>{props.children}</Frame></ShellProvider></NavigationProvider>;

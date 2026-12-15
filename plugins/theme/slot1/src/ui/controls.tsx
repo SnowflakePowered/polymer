@@ -1,4 +1,5 @@
-import { Show, createEffect, createMemo, type JSX, type ParentProps } from "solid-js";
+import { Show, createEffect, createMemo, onMount, type JSX, type ParentProps } from "solid-js";
+import { useSounds } from "./sounds";
 import { Portal } from "solid-js/web";
 import { useInputScope, useNavigation, type ActionName, type InputAction } from "@polymer-fe/solid/navigation";
 import button_a from "@polymer-fe/controller-assets/prompts/pads/xbox_button_a.svg";
@@ -51,8 +52,9 @@ export type Tone = "gray" | "white" | "red" | "green" | "cyan" | "yellow" | "bla
 
 /** A SLOT-1 action button: a glyph for the input that triggers it, then its label. */
 export function ActionButton(props: { action?: ActionName; icon?: IconName; tone?: Tone; label: string; focusable?: boolean; class?: string; "data-autofocus"?: boolean; onClick(): void }) {
+  const sounds = useSounds();
   return <button type="button" class={`sk-button ${props.class ?? ""}`} data-tone={props.tone ?? "gray"} tabIndex={props.focusable ? 0 : -1} data-autofocus={props["data-autofocus"] || undefined}
-    onMouseDown={event => { if (!props.focusable) event.preventDefault(); }} onClick={() => props.onClick()}>
+    onMouseDown={event => { if (!props.focusable) event.preventDefault(); }} onClick={() => { sounds.play("click"); props.onClick(); }}>
     <Show when={props.action}>{action => <Glyph action={action()} />}</Show>
     <Show when={props.icon}>{icon => <Icon name={icon()} />}</Show>
     <span>{props.label}</span>
@@ -80,6 +82,8 @@ export function Dialog(props: ParentProps<{ open: boolean; title: string; class?
 
 function DialogBody(props: ParentProps<{ title: string; class?: string; buttons?: JSX.Element; onClose(): void; onAction?: (action: InputAction) => boolean }>) {
   let root!: HTMLElement;
+  const sounds = useSounds();
+  onMount(() => sounds.play("open"));
   useInputScope(() => ({ root, overlay: true, navigation: true, initialFocus: () => root.querySelector<HTMLElement>("[data-autofocus]"), handle: action => {
     if (props.onAction?.(action)) return true;
     if (action.type !== "back") return false;
@@ -104,9 +108,12 @@ export function Row(props: ParentProps<{ label: string; caption?: string; icon?:
 /** Cycles through options with the d-pad or a click, like the option strips in the Socket app it's modelled on. */
 export function OptionStrip<T extends string>(props: { label: string; value: T; options: readonly { value: T; label: string }[]; onChange(value: T): void }) {
   const index = () => Math.max(0, props.options.findIndex(option => option.value === props.value));
+  const sounds = useSounds();
   const step = (direction: number) => {
     const count = props.options.length;
-    if (count > 1) props.onChange(props.options[(index() + direction + count) % count].value);
+    if (count < 2) return;
+    sounds.play("scroll");
+    props.onChange(props.options[(index() + direction + count) % count].value);
   };
   let root!: HTMLButtonElement;
   useInputScope(() => ({ root, handle: action => {
