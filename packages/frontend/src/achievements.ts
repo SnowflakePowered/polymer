@@ -9,6 +9,14 @@ export type GameAchievements = Readonly<{
   completion: Readonly<{ unlocked: number; unlockedHardcore: number; total: number }>;
 }>;
 
+/** The signed-in RetroAchievements account. */
+export type AchievementAccount = Readonly<{
+  username: string;
+  avatarUrl: string;
+  points: Readonly<{ hardcore: number; softcore: number }>;
+  motto: string;
+}>;
+
 /** A library game's RetroAchievements set with the signed-in account's unlocks, through the retroachievements plugin. */
 export class LibraryAchievements {
   static readonly CREDENTIAL = "retroachievements";
@@ -23,6 +31,18 @@ export class LibraryAchievements {
   onChange(listener: () => void): () => void {
     this.polymer.credentials.addEventListener("change", listener);
     return () => this.polymer.credentials.removeEventListener("change", listener);
+  }
+
+  /** Null when signed out, or when the plugin is missing or cannot reach RetroAchievements. */
+  async account(): Promise<AchievementAccount | null> {
+    const plugin = this.signedIn() ? this.polymer.plugin.get("retroachievements") : undefined;
+    if (!plugin) return null;
+    try {
+      return await plugin.exports.user() as AchievementAccount | null;
+    } catch (error) {
+      console.error("RetroAchievements account load failed", error);
+      return null;
+    }
   }
 
   /** Null when signed out, when the plugin is missing, or when RetroAchievements does not know the game. */

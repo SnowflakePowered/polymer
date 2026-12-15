@@ -1,5 +1,6 @@
 import { createResource, createSignal, onCleanup, onMount } from "solid-js";
 import type { LibrarySource, ManagedControllerDevice, PlatformConfiguration, Plugin } from "@polymer-fe/frontend";
+import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
 
 export function useLibrarySources(failed: (error: unknown) => void) {
   const sources = window.Polymer.library.sources;
@@ -51,6 +52,15 @@ export function useControllerDevices() {
     onCleanup(() => { for (const event of ["statechange", "playerchange"]) controllers.removeEventListener(event, changed); });
   });
   return devices;
+}
+
+/** The signed-in RetroAchievements account, refreshed when the user signs in or out. */
+export function useAchievementAccount() {
+  const achievements = new LibraryAchievements(window.Polymer);
+  const [version, setVersion] = createSignal(0);
+  onCleanup(achievements.onChange(() => setVersion(value => value + 1)));
+  const [account] = createResource(version, () => achievements.account());
+  return account;
 }
 
 export function useCredentials(failed: (error: unknown) => void) {
