@@ -1,6 +1,6 @@
 use polymer_vfs::{
-    CreateOptions, FilesystemPlan, HostDirectoryFactory, MemoryFileFactory, OpenOptions,
-    Permissions, Resource, ResourceOrigin, VfsError,
+    CreateOptions, FilesystemPlan, FinalizationReason, HostDirectoryFactory, MemoryFileFactory,
+    OpenOptions, Permissions, Resource, ResourceOrigin, VfsError,
 };
 use std::sync::Arc;
 
@@ -143,6 +143,7 @@ fn explicit_parent_keeps_its_contents_and_permissions_in_either_order() {
             ),
             Err(VfsError::PermissionDenied(_))
         ));
+        filesystem.finalize(FinalizationReason::Cancelled).unwrap();
     }
 }
 
