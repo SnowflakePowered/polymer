@@ -91,6 +91,7 @@ h1, h2, h3, p { margin: 0; font-weight: inherit; }
 .mc-topbar-actions { flex: 1 0 auto; display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
 .mc-topbar-icon { justify-content: center; width: 40px; height: 36px; border-radius: var(--mc-radius); }
 .mc-topbar-icon:hover { background: rgba(255, 255, 255, .06); }
+.mc-topbar-avatar { width: 32px; height: 32px; margin-left: 8px; border-radius: 50%; object-fit: cover; }
 
 .mc-footer { display: flex; align-items: center; gap: 2px; }
 .mc-footer-spacer { width: 8px; }

@@ -1,6 +1,7 @@
 import { For, Show, type JSX, type ParentProps } from "solid-js";
 import { Icon, type IconName } from "./icons";
 import { useNavigation, type ActionHint, type ActionName } from "@polymer-fe/solid/navigation";
+import { useAchievementAccount } from "@polymer-fe/solid/settings";
 import button_a from "@polymer-fe/controller-assets/prompts/pads/xbox_button_a.svg";
 import button_b from "@polymer-fe/controller-assets/prompts/pads/xbox_button_b.svg";
 import button_x from "@polymer-fe/controller-assets/prompts/pads/xbox_button_x.svg";
@@ -45,6 +46,7 @@ export type ChromeAction = { icon: IconName; label: string; run(): void };
 export type ChromeSearch = { label: string; value: string; onInput(text: string): void };
 
 export function TopBar(props: ParentProps<{ title?: JSX.Element; search?: ChromeSearch; actions?: readonly ChromeAction[] }>) {
+  const account = useAchievementAccount();
   return <header class="mc-topbar">
     <div class="mc-topbar-title">{props.title}</div>
     <Show when={props.search}>{search => <label class="mc-topbar-search"><Icon name="search" size={16} color="#c5c5c5" />
@@ -54,6 +56,7 @@ export function TopBar(props: ParentProps<{ title?: JSX.Element; search?: Chrome
     <div class="mc-topbar-actions">
       {props.children}
       <For each={props.actions}>{action => <button type="button" tabIndex={-1} class="mc-topbar-icon" aria-label={action.label} title={action.label} onClick={action.run}><Icon name={action.icon} size={20} /></button>}</For>
+      <Show when={account()?.avatarUrl}>{avatar => <img class="mc-topbar-avatar" src={avatar()} alt={account()!.username} title={account()!.username} />}</Show>
     </div>
   </header>;
 }
