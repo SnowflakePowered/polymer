@@ -215,7 +215,13 @@ impl ScrapingEngine {
             .filter(|plugin| plugin.accepts(&input))
             .map(|plugin| plugin.id().to_owned())
             .collect::<Vec<_>>();
-        let title = match self.inner.catalog.games_by_ids(&[root], Some(&[])).await?.pop() {
+        let title = match self
+            .inner
+            .catalog
+            .games_by_ids(&[root], Some(&[]))
+            .await?
+            .pop()
+        {
             Some(game) => format!("Scraping {}", game.title),
             None => "Scraping metadata".to_owned(),
         };

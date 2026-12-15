@@ -51,20 +51,28 @@ impl FragmentBuilder {
 
     fn draw_bounds(command: &RenderCommand) -> Option<Rect> {
         match command {
-            RenderCommand::Fill(fill) => {
-                Some(fill.transform.transform_rect_bbox(fill.shape.bounding_box()))
-            }
-            RenderCommand::Stroke(stroke) => Some(stroke.transform.transform_rect_bbox(
-                stroke.shape.bounding_box().inflate(stroke.style.width, stroke.style.width),
-            )),
+            RenderCommand::Fill(fill) => Some(
+                fill.transform
+                    .transform_rect_bbox(fill.shape.bounding_box()),
+            ),
+            RenderCommand::Stroke(stroke) => Some(
+                stroke.transform.transform_rect_bbox(
+                    stroke
+                        .shape
+                        .bounding_box()
+                        .inflate(stroke.style.width, stroke.style.width),
+                ),
+            ),
             RenderCommand::GlyphRun(run) => {
                 let em = f64::from(run.font_size);
-                let points = run.glyphs.iter().map(|glyph| Rect::new(
-                    f64::from(glyph.x),
-                    f64::from(glyph.y),
-                    f64::from(glyph.x),
-                    f64::from(glyph.y),
-                ));
+                let points = run.glyphs.iter().map(|glyph| {
+                    Rect::new(
+                        f64::from(glyph.x),
+                        f64::from(glyph.y),
+                        f64::from(glyph.x),
+                        f64::from(glyph.y),
+                    )
+                });
                 let extent = points.reduce(|left, right| left.union(right))?;
                 let extent = Rect::new(
                     extent.x0 - 0.25 * em,
@@ -76,9 +84,11 @@ impl FragmentBuilder {
             }
             RenderCommand::BoxShadow(shadow) => {
                 let reach = shadow.spread + 3.0 * shadow.std_dev + shadow.offset.hypot();
-                Some(shadow.transform.transform_rect_bbox(
-                    shadow.box_shape.bounding_box().inflate(reach, reach),
-                ))
+                Some(
+                    shadow
+                        .transform
+                        .transform_rect_bbox(shadow.box_shape.bounding_box().inflate(reach, reach)),
+                )
             }
             _ => None,
         }
@@ -93,7 +103,10 @@ impl FragmentBuilder {
         skew_y == 0.0
             && skew_x == 0.0
             && (clip.clip.area().abs() - rect.area()).abs() < 1e-3
-            && clip.transform.transform_rect_bbox(rect).contains_rect(bounds)
+            && clip
+                .transform
+                .transform_rect_bbox(rect)
+                .contains_rect(bounds)
     }
 
     fn reconcile(&mut self, desired: &[(u64, RenderCommand)]) {
@@ -311,10 +324,13 @@ impl BandedScene<'_, anyrender::Scene> {
                     });
                     let group = match (builder.as_ref(), group) {
                         (Some(open), None)
-                            if open.group.is_some_and(|open| open & super::BACKDROP_GROUP != 0)
-                                && open.bounds.zip(FragmentBuilder::draw_bounds(&command)).is_some_and(
-                                    |(bounds, drawn)| bounds.contains_rect(drawn),
-                                ) =>
+                            if open
+                                .group
+                                .is_some_and(|open| open & super::BACKDROP_GROUP != 0)
+                                && open
+                                    .bounds
+                                    .zip(FragmentBuilder::draw_bounds(&command))
+                                    .is_some_and(|(bounds, drawn)| bounds.contains_rect(drawn)) =>
                         {
                             open.group
                         }
@@ -343,7 +359,9 @@ impl BandedScene<'_, anyrender::Scene> {
                         && let Some(root) = parked.take()
                     {
                         let clear = FragmentBuilder::draw_bounds(&command).is_some_and(|drawn| {
-                            covered.iter().all(|group| group.is_some_and(|group| !group.overlaps(drawn)))
+                            covered
+                                .iter()
+                                .all(|group| group.is_some_and(|group| !group.overlaps(drawn)))
                         });
                         if clear {
                             builder = Some(root);

@@ -249,9 +249,10 @@ impl ShellCoordinator {
                 ShellEvent::NativeMenu(control) => {
                     self.compositor.borrow_mut().show_native_menu(&control)
                 }
-                ShellEvent::NativeWidgets(window, widgets) => {
-                    self.compositor.borrow_mut().show_native_widgets(window, &widgets)
-                }
+                ShellEvent::NativeWidgets(window, widgets) => self
+                    .compositor
+                    .borrow_mut()
+                    .show_native_widgets(window, &widgets),
                 ShellEvent::ControlWindow(window, control) => {
                     self.control_shell_window(window, control)
                 }

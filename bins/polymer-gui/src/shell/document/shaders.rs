@@ -95,13 +95,13 @@ impl LoadedPreset {
                     })
             }
             #[cfg(target_os = "macos")]
-            PresetViewport::Auto => {
-                polymer_composition_macos::ShaderStage::probe_viewport(pack.clone())
-                    .unwrap_or_else(|error| {
-                        tracing::warn!(%error, "polymer: probing a shader preset failed");
-                        ShaderViewport::Content
-                    })
-            }
+            PresetViewport::Auto => polymer_composition_macos::ShaderStage::probe_viewport(
+                pack.clone(),
+            )
+            .unwrap_or_else(|error| {
+                tracing::warn!(%error, "polymer: probing a shader preset failed");
+                ShaderViewport::Content
+            }),
         };
         Ok(Self {
             pack,

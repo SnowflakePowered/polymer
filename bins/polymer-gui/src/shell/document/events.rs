@@ -405,7 +405,11 @@ impl SharedShellDocument {
             UiEvent::KeyUp(data)
         });
         if backspace && !prevented.get() {
-            let command = if event.alt_key { "deleteWordBackward:" } else { "deleteBackward:" };
+            let command = if event.alt_key {
+                "deleteWordBackward:"
+            } else {
+                "deleteBackward:"
+            };
             let handler = self.handler(runtime, claimed.clone(), false);
             EventDriver::new(self, handler)
                 .handle_ui_event(UiEvent::AppleStandardKeybinding(command.into()));

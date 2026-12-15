@@ -3,22 +3,24 @@ use crate::{
     raster::RasterLayer,
     surfaces::Surfaces,
 };
-use objc2::{ClassType, MainThreadMarker, define_class, msg_send, rc::Retained, runtime::AnyObject};
+use objc2::{
+    ClassType, MainThreadMarker, define_class, msg_send, rc::Retained, runtime::AnyObject,
+};
 use objc2_app_kit::{
-    NSAppearance, NSAppearanceCustomization, NSAppearanceNameDarkAqua, NSColor, NSGlassEffectView, NSGlassEffectViewStyle, NSView, NSVisualEffectView,
-    NSWindowOrderingMode,
+    NSAppearance, NSAppearanceCustomization, NSAppearanceNameDarkAqua, NSColor, NSGlassEffectView,
+    NSGlassEffectViewStyle, NSView, NSVisualEffectView, NSWindowOrderingMode,
 };
 use objc2_core_image::CIFilter;
 use objc2_foundation::{
-    NSArray, NSNumber, NSObjectNSKeyValueCoding, NSObjectProtocol, NSPoint as CGPoint, NSRect as CGRect,
-    NSSize as CGSize, ns_string,
+    NSArray, NSNumber, NSObjectNSKeyValueCoding, NSObjectProtocol, NSPoint as CGPoint,
+    NSRect as CGRect, NSSize as CGSize, ns_string,
 };
 use objc2_quartz_core::{CALayer, CATransaction};
-use polymer_composition::{
-    CompositionScene, GlassStyle, NativeControl, NativeControlEvent, NativeGlass, NativeWidget, RasterChunkId, ShellCompositionGroup, SurfaceLayer,
-    root_window, window_of,
-};
 use polymer_composition::overlay::OverlayBackdrop;
+use polymer_composition::{
+    CompositionScene, GlassStyle, NativeControl, NativeControlEvent, NativeGlass, NativeWidget,
+    RasterChunkId, ShellCompositionGroup, SurfaceLayer, root_window, window_of,
+};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::{
     collections::{HashMap, HashSet},
@@ -135,7 +137,11 @@ impl Group {
         // SAFETY: the array holds only CIFilter instances.
         unsafe { self.outer.setBackgroundFilters(filters.as_deref()) };
         self.outer.setMasksToBounds(filters.is_some());
-        self.outer.setCornerRadius(group.backdrop_blur.map_or(0., |blur| f64::from(blur.radius) / scale));
+        self.outer.setCornerRadius(
+            group
+                .backdrop_blur
+                .map_or(0., |blur| f64::from(blur.radius) / scale),
+        );
     }
 }
 impl Drop for Group {
@@ -173,7 +179,8 @@ impl Host {
             for subview in view.subviews() {
                 if subview.isKindOfClass(NSVisualEffectView::class()) {
                     subview.setAppearance(
-                        NSAppearance::appearanceNamed(unsafe { NSAppearanceNameDarkAqua }).as_deref(),
+                        NSAppearance::appearanceNamed(unsafe { NSAppearanceNameDarkAqua })
+                            .as_deref(),
                     );
                     frame.addSubview_positioned_relativeTo(
                         &subview,
@@ -185,7 +192,8 @@ impl Host {
         }
         let glass_holder = NSView::initWithFrame(mtm.alloc(), CGRect::ZERO);
         glass_holder.setWantsLayer(true);
-        let holder: Retained<GlassHolderLayer> = unsafe { msg_send![GlassHolderLayer::class(), new] };
+        let holder: Retained<GlassHolderLayer> =
+            unsafe { msg_send![GlassHolderLayer::class(), new] };
         glass_holder.setLayer(Some(&holder));
         view.addSubview(&glass_holder);
         let controls = NativeControls::attach(view, events.clone(), mtm);
@@ -207,13 +215,18 @@ impl Host {
             GlassStyle::Regular => NSGlassEffectViewStyle::Regular,
             GlassStyle::Clear => NSGlassEffectViewStyle::Clear,
         });
-        glass.setCornerRadius(radius.min(frame.size.width / 2.).min(frame.size.height / 2.));
+        glass.setCornerRadius(
+            radius
+                .min(frame.size.width / 2.)
+                .min(frame.size.height / 2.),
+        );
         glass.setFrame(frame);
     }
     /// Draws the scrim and glass panes of `backdrop`, in physical pixels,
     /// just under the prompt overlay at the top of the root.
     fn show_overlay_backdrop(&mut self, backdrop: Option<&OverlayBackdrop>, mtm: MainThreadMarker) {
-        let backdrop = backdrop.filter(|backdrop| !backdrop.panes.is_empty() || backdrop.scrim.a() > 0);
+        let backdrop =
+            backdrop.filter(|backdrop| !backdrop.panes.is_empty() || backdrop.scrim.a() > 0);
         if backdrop.is_none() && self.overlay_glass.is_empty() && self.overlay_scrim.is_none() {
             return;
         }
@@ -238,7 +251,10 @@ impl Host {
         let scale = self.scale(1.);
         CATransaction::begin();
         CATransaction::setDisableActions(true);
-        match backdrop.map(|backdrop| backdrop.scrim).filter(|scrim| scrim.a() > 0) {
+        match backdrop
+            .map(|backdrop| backdrop.scrim)
+            .filter(|scrim| scrim.a() > 0)
+        {
             Some(scrim) => {
                 let layer = self.overlay_scrim.get_or_insert_with(CALayer::new);
                 let [r, g, b, a] = scrim.to_srgba_unmultiplied().map(|v| f64::from(v) / 255.);
@@ -256,8 +272,14 @@ impl Host {
         }
         for (glass, pane) in self.overlay_glass.iter().zip(panes) {
             let frame = CGRect::new(
-                CGPoint::new(f64::from(pane.rect.min.x) / scale, f64::from(pane.rect.min.y) / scale),
-                CGSize::new(f64::from(pane.rect.width()) / scale, f64::from(pane.rect.height()) / scale),
+                CGPoint::new(
+                    f64::from(pane.rect.min.x) / scale,
+                    f64::from(pane.rect.min.y) / scale,
+                ),
+                CGSize::new(
+                    f64::from(pane.rect.width()) / scale,
+                    f64::from(pane.rect.height()) / scale,
+                ),
             );
             Self::style_glass(glass, pane.glass, f64::from(pane.radius) / scale, frame);
             if let Some(layer) = glass.layer() {
@@ -303,8 +325,8 @@ pub(crate) struct LayerTree {
 }
 impl LayerTree {
     pub fn new(window: &winit::window::Window) -> Result<Self, Box<dyn Error>> {
-        let mtm =
-            MainThreadMarker::new().ok_or("composition must be constructed on the AppKit thread")?;
+        let mtm = MainThreadMarker::new()
+            .ok_or("composition must be constructed on the AppKit thread")?;
         let events = ControlEvents::default();
         Ok(Self {
             main: Host::attach(window, &events, mtm)?,
@@ -346,7 +368,9 @@ impl LayerTree {
     pub fn take_native_control_events(&mut self) -> Vec<NativeControlEvent> {
         for group in self.groups.values() {
             if let Some(layer) = group.glass.as_ref().and_then(|glass| glass.layer())
-                && !layer.superlayer().is_some_and(|parent| std::ptr::eq(&*parent, &*group.outer))
+                && !layer
+                    .superlayer()
+                    .is_some_and(|parent| std::ptr::eq(&*parent, &*group.outer))
             {
                 let frame = layer.frame();
                 group.outer.insertSublayer_atIndex(&layer, 0);
@@ -385,7 +409,8 @@ impl LayerTree {
         }
     }
     fn scale(&self, window: u8, fallback: f64) -> f64 {
-        self.host(window).map_or(fallback, |host| host.scale(fallback))
+        self.host(window)
+            .map_or(fallback, |host| host.scale(fallback))
     }
     pub fn validate(scene: &CompositionScene) -> Result<(), Box<dyn Error>> {
         let parents = scene
@@ -452,7 +477,12 @@ impl LayerTree {
         for group in groups {
             let wanted = group.backdrop_blur.is_some_and(|blur| blur.glass.is_some());
             let window = window_of(group.id);
-            let current = self.groups.entry(group.id).or_insert_with(Group::new).glass.take();
+            let current = self
+                .groups
+                .entry(group.id)
+                .or_insert_with(Group::new)
+                .glass
+                .take();
             let glass = match (current, wanted) {
                 (None, true) => self.host_mut(window).map(|host| {
                     let (glass, new) = host.take_glass(mtm);
@@ -502,7 +532,10 @@ impl LayerTree {
             .filter(|id| !groups.iter().any(|g| g.id == *id))
             .collect();
         for id in dropped {
-            let glass = self.groups.remove(&id).and_then(|mut group| group.glass.take());
+            let glass = self
+                .groups
+                .remove(&id)
+                .and_then(|mut group| group.glass.take());
             if let (Some(glass), Some(host)) = (glass, self.host_mut(window_of(id))) {
                 host.keep_glass(glass);
             }

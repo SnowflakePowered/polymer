@@ -5,11 +5,13 @@ use objc2::{
     sel,
 };
 use objc2_app_kit::{
-    NSAutoresizingMaskOptions, NSControl, NSControlStateValueOff, NSControlStateValueOn, NSEvent, NSImage, NSMenu, NSMenuItem,
-    NSSlider, NSSwitch, NSView, NSWindowOrderingMode,
+    NSAutoresizingMaskOptions, NSControl, NSControlStateValueOff, NSControlStateValueOn, NSEvent,
+    NSImage, NSMenu, NSMenuItem, NSSlider, NSSwitch, NSView, NSWindowOrderingMode,
 };
 use objc2_foundation::{NSData, NSPoint, NSRect, NSSize, NSString};
-use polymer_composition::{NativeControl, NativeControlEvent, NativeControlValue, NativeWidget, NativeWidgetKind};
+use polymer_composition::{
+    NativeControl, NativeControlEvent, NativeControlValue, NativeWidget, NativeWidgetKind,
+};
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 pub(crate) type ControlEvents = Rc<RefCell<Vec<NativeControlEvent>>>;
@@ -111,7 +113,11 @@ define_class!(
 
 impl WidgetTarget {
     fn new(window: u8, node: u64, events: ControlEvents, mtm: MainThreadMarker) -> Retained<Self> {
-        let target = Self::alloc(mtm).set_ivars(WidgetBinding { window, node, events });
+        let target = Self::alloc(mtm).set_ivars(WidgetBinding {
+            window,
+            node,
+            events,
+        });
         unsafe { msg_send![super(target), init] }
     }
 
@@ -137,7 +143,13 @@ struct Widget {
 }
 
 impl Widget {
-    fn new(window: u8, node: u64, kind: NativeWidgetKind, events: ControlEvents, mtm: MainThreadMarker) -> Self {
+    fn new(
+        window: u8,
+        node: u64,
+        kind: NativeWidgetKind,
+        events: ControlEvents,
+        mtm: MainThreadMarker,
+    ) -> Self {
         let target = WidgetTarget::new(window, node, events, mtm);
         let control = match kind {
             NativeWidgetKind::Switch { .. } => {
@@ -159,10 +171,15 @@ impl Widget {
             }
         };
         control.view().setRefusesFirstResponder(true);
-        let clip: Retained<ControlLayer> = unsafe { msg_send![ControlLayer::alloc(mtm), initWithFrame: NSRect::ZERO] };
+        let clip: Retained<ControlLayer> =
+            unsafe { msg_send![ControlLayer::alloc(mtm), initWithFrame: NSRect::ZERO] };
         clip.setClipsToBounds(true);
         clip.addSubview(control.view());
-        Self { clip, control, _target: target }
+        Self {
+            clip,
+            control,
+            _target: target,
+        }
     }
 
     fn matches(&self, kind: NativeWidgetKind) -> bool {
@@ -196,7 +213,11 @@ impl Widget {
         ));
         match (&self.control, widget.kind) {
             (WidgetControl::Switch(control), NativeWidgetKind::Switch { on }) => {
-                let state = if on { NSControlStateValueOn } else { NSControlStateValueOff };
+                let state = if on {
+                    NSControlStateValueOn
+                } else {
+                    NSControlStateValueOff
+                };
                 if control.state() != state {
                     control.setState(state);
                 }
@@ -237,10 +258,15 @@ impl NativeControls {
         let layer: Retained<ControlLayer> =
             unsafe { msg_send![ControlLayer::alloc(mtm), initWithFrame: content.frame()] };
         layer.setAutoresizingMask(
-            NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable,
+            NSAutoresizingMaskOptions::ViewWidthSizable
+                | NSAutoresizingMaskOptions::ViewHeightSizable,
         );
         if let Some(superview) = unsafe { content.superview() } {
-            superview.addSubview_positioned_relativeTo(&layer, NSWindowOrderingMode::Above, Some(content));
+            superview.addSubview_positioned_relativeTo(
+                &layer,
+                NSWindowOrderingMode::Above,
+                Some(content),
+            );
         }
         Self {
             layer,
@@ -277,9 +303,14 @@ impl NativeControls {
             };
             unsafe { item.setTarget(Some(&target)) };
             item.setTag(index as isize);
-            let image = control.icons.get(index).cloned().flatten().and_then(|bytes| {
-                NSImage::initWithData(self.mtm.alloc(), &NSData::with_bytes(&bytes))
-            });
+            let image = control
+                .icons
+                .get(index)
+                .cloned()
+                .flatten()
+                .and_then(|bytes| {
+                    NSImage::initWithData(self.mtm.alloc(), &NSData::with_bytes(&bytes))
+                });
             if let Some(image) = image {
                 image.setSize(NSSize::new(16.0, 16.0));
                 item.setImage(Some(&image));
@@ -301,7 +332,9 @@ impl NativeControls {
 impl NativeControls {
     pub(crate) fn show_widgets(&mut self, window: u8, widgets: &[NativeWidget], scale: f64) {
         self.widgets.retain(|node, shown| {
-            let keep = widgets.iter().any(|widget| widget.node == *node && shown.matches(widget.kind));
+            let keep = widgets
+                .iter()
+                .any(|widget| widget.node == *node && shown.matches(widget.kind));
             if !keep {
                 shown.clip.removeFromSuperview();
             }
@@ -309,7 +342,13 @@ impl NativeControls {
         });
         for widget in widgets {
             let shown = self.widgets.entry(widget.node).or_insert_with(|| {
-                let shown = Widget::new(window, widget.node, widget.kind, self.events.clone(), self.mtm);
+                let shown = Widget::new(
+                    window,
+                    widget.node,
+                    widget.kind,
+                    self.events.clone(),
+                    self.mtm,
+                );
                 self.layer.addSubview(&shown.clip);
                 shown
             });
