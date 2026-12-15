@@ -74,6 +74,9 @@ h1, h2, h3, p { margin: 0; font-weight: normal; }
 [data-focus-ring] { outline: 0.18rem solid var(--sk-ring); outline-offset: 0.12rem; }
 
 .sk-top { position: absolute; top: 1rem; left: 1rem; right: 1rem; display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
+.sk-top-group { display: flex; align-items: center; gap: 0.6rem; }
+.sk-account { padding-left: 0.3rem; }
+.sk-account img { width: 1.8rem; height: 1.8rem; border-radius: calc(var(--sk-radius) - 0.2rem); object-fit: cover; }
 .sk-top > * { pointer-events: auto; }
 .sk-platforms { position: absolute; top: 1rem; left: 50%; display: flex; align-items: center; gap: 0.35rem; transform: translateX(-50%); }
 .sk-platforms .sk-pill { justify-content: center; min-width: 17rem; font-size: 1.1rem; }

@@ -4,6 +4,7 @@ import { platformName, useShell } from "../app/shell";
 import { ActionButton, Glyph, Icon, Page } from "../ui/controls";
 import { CartStage } from "../ui/cart";
 import { useNavigation } from "@polymer-fe/solid/navigation";
+import { useAchievementAccount } from "@polymer-fe/solid/settings";
 
 const wrap = (value: number, count: number) => ((value % count) + count) % count;
 
@@ -13,6 +14,11 @@ function Clock() {
   const timer = setInterval(() => setTime(format()), 5000);
   onCleanup(() => clearInterval(timer));
   return <div class="sk-pill">{time()}</div>;
+}
+
+function Account() {
+  const account = useAchievementAccount();
+  return <Show when={account()}>{user => <div class="sk-pill sk-account"><Show when={user().avatarUrl}><img src={user().avatarUrl} alt="" /></Show><span>{user().username}</span></div>}</Show>;
 }
 
 function Status() {
@@ -141,7 +147,7 @@ export function CarouselPage() {
         <Show when={lastPlayed()}>{text => <span class="sk-focus-meta">{text()}</span>}</Show>
       </div>
     }</Show>
-    <div class="sk-top"><Clock /><Status /></div>
+    <div class="sk-top"><div class="sk-top-group"><Clock /><Account /></div><Status /></div>
     <PlatformSelect />
     <Show when={searching()}><Search onClose={closeSearch} /></Show>
     <div class="sk-bottom">
