@@ -112,10 +112,6 @@ function isNKit(path: string): boolean {
     return /\.nkit\.(?:iso|gcz)$/i.test(path);
 }
 
-function quickResumeEnabled(configuration?: UserConfiguration): boolean {
-    return configuration?.quickResume?.enabled !== false;
-}
-
 const ACHIEVEMENTS_GROUP = {
     key: "achievements",
     title: "Achievements",
@@ -130,21 +126,11 @@ const ACHIEVEMENTS_GROUP = {
 } as const;
 
 export const onConfigure = (
-    pkg: Package,
+    _pkg: Package,
     userConfiguration?: UserConfiguration,
 ): ConfigurationResult => ({
     schema: "dolphin/v1",
     groups: [{
-        key: "quickResume",
-        title: "Quick Resume",
-        options: [{
-            key: "enabled",
-            title: "Quick Resume",
-            description: "Resume this game where you left off on its next launch.",
-            type: "bool",
-            default: true,
-        }],
-    }, {
         key: "graphics",
         title: "Graphics",
         options: [...(GRAPHICS_APIS.length > 1 ? [GRAPHICS_API_OPTION] : []), {
@@ -163,9 +149,6 @@ export const onConfigure = (
         options: [CPU_CLOCK_OPTION],
     }, ACHIEVEMENTS_GROUP],
     values: {
-        quickResume: {
-            enabled: !isNKit(pkg.filename) && quickResumeEnabled(userConfiguration),
-        },
         graphics: {
             api: graphicsApi(userConfiguration)?.hook ?? null,
             resolution: internalResolution(userConfiguration),
@@ -527,7 +510,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
 
     // Batch mode never shows Dolphin's control window. Polymer already
     // isolates that UI on a private desktop and owns process termination.
-    const quickResume = quickResumeEnabled(args.userConfiguration) && !isNKit(args.launchSet[0].package.filename)
+    const quickResume = !isNKit(args.launchSet[0].package.filename)
         ? args.saveStates.quickResume
         : null;
     const argv = ["-u", args.filesystem.path("/User")];
@@ -678,7 +661,7 @@ export const onStateResume = (context: StateContext) => {
 }
 
 export const onQuit = async (context: QuitContext): Promise<FileEntry | null> => {
-    if (!quickResumeEnabled(context.userConfiguration) || isNKit(context.package.filename)) return null;
+    if (isNKit(context.package.filename)) return null;
     await removeNativeState(context.directory, QUICK_RESUME_SLOT);
     activateStateAction(context.actions, "save", QUICK_RESUME_SLOT);
     return await awaitNativeState(context.directory, QUICK_RESUME_SLOT);

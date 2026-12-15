@@ -127,7 +127,7 @@ When it is active:
   * skips `QuickResume::prepare`, so no state is loaded and nothing is saved on quit (`QuickResumeStore::take` is never called, so an existing Quick Resume state survives for a later non-hardcore launch);
   * sets the launch's `save_states` to `None`, so `LaunchInstance.saveStates` is `null` and themes hide save-state UI.
 
-Softcore, meaning logged in with hardcore off, keeps save states and Quick Resume.
+Softcore, meaning logged in with hardcore off, keeps save states and Quick Resume. Hardcore launches have no `quickResumeCache`, so `launch.resumable` is false and themes hide "Suspend game".
 
 The emulator plugin reads the account with `credentials.get("retroachievements")`.
 

@@ -14,7 +14,7 @@ export type ShellContextValue = {
   showDetails(game: RecentGame): void;
   launchDraft(draft?: PackageConfiguration): void;
   cancelDetails(): void;
-  closeGame(): void;
+  closeGame(resumable?: boolean): void;
   rememberGame(): void;
   queryLibrary(query: Partial<LibraryQueryState>): void;
   loadMoreGames(): void;

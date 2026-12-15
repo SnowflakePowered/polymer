@@ -463,7 +463,14 @@ impl FrontendServices {
 }
 
 impl FrontendServices {
-    fn record_play(&self, launch: u32, name: &str, launchable: Option<&str>, at: u64) {
+    fn record_play(
+        &self,
+        launch: u32,
+        name: &str,
+        launchable: Option<&str>,
+        at: u64,
+        payload: &Value,
+    ) {
         let (Some(library), Some(launchable)) = (
             &self.library,
             launchable.and_then(|id| uuid::Uuid::parse_str(id).ok()),
@@ -481,6 +488,11 @@ impl FrontendServices {
                 },
                 None => return,
             },
+            "launch.suspend" => polymer_library::PlayEvent::Suspended {
+                emulator: payload["emulator"].as_str().unwrap_or_default().to_owned(),
+                version: payload["version"].as_str().unwrap_or_default().to_owned(),
+            },
+            "launch.resume" => polymer_library::PlayEvent::Resumed,
             _ => return,
         };
         library.record_play(launchable, event);

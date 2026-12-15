@@ -40,7 +40,7 @@ export function HomePage() {
         </Shelf>
       </section>
       <Show when={rest().length}><h2 class="mc-shelf-title">Library</h2><CapsuleGrid><For each={rest()}>{game =>
-        <Capsule busy={shell.state.closing === game.path} title={game.name} subtitle={platformName(game.platform)} art={game.artwork} badge={game.missingKey ? "Missing key" : undefined}
+        <Capsule busy={shell.state.closing === game.path} title={game.name} subtitle={platformName(game.platform)} art={game.artwork} badge={game.missingKey ? "Missing key" : undefined} suspended={game.suspended && `Suspended in ${game.suspended.emulator} ${game.suspended.version}`}
           progress={game.scraping ? game.scraping.completed / Math.max(1, game.scraping.total) : undefined} onFocus={() => setFocused(game.path)} onClick={() => open(game)} />
       }</For></CapsuleGrid></Show>
     </Show>

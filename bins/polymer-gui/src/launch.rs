@@ -45,6 +45,7 @@ pub struct AttachedLaunchPlan {
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 pub struct QuickResumeCache {
     pub key: String,
+    pub emulator: String,
     pub revision: String,
     #[serde(default)]
     pub disc_index: u32,

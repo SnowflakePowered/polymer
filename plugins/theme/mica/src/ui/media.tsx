@@ -9,14 +9,15 @@ export function Artwork(props: { src?: string; alt?: string; class?: string; fal
   }</Show>;
 }
 
-export type CapsuleProps = JSX.ButtonHTMLAttributes<HTMLButtonElement> & { title: string; subtitle?: string; art?: string; logo?: string; badge?: string; progress?: number; wide?: boolean; compact?: boolean; busy?: boolean };
+export type CapsuleProps = JSX.ButtonHTMLAttributes<HTMLButtonElement> & { title: string; subtitle?: string; art?: string; logo?: string; badge?: string; suspended?: string; progress?: number; wide?: boolean; compact?: boolean; busy?: boolean };
 
 export function Capsule(props: CapsuleProps) {
-  const [local, rest] = splitProps(props, ["title", "subtitle", "art", "logo", "badge", "progress", "wide", "compact", "busy", "class"]);
+  const [local, rest] = splitProps(props, ["title", "subtitle", "art", "logo", "badge", "suspended", "progress", "wide", "compact", "busy", "class"]);
   return <button type="button" {...rest} class={`mc-capsule ${local.class ?? ""}`} data-wide={local.wide || undefined} data-compact={local.compact || undefined} aria-busy={local.busy || undefined} aria-label={local.subtitle ? `${local.title}, ${local.subtitle}` : local.title}>
     <span class="mc-capsule-art">
       <Artwork src={local.art} fallback={<span class="mc-capsule-fallback"><Icon name="controller" size={40} color="#9aa0a8" /><Show when={local.compact}><span>{local.title}</span></Show></span>} />
       <Show when={local.logo}>{logo => <span class="mc-capsule-logo"><img src={logo()} alt="" /></span>}</Show>
+      <Show when={local.suspended}>{suspended => <span class="mc-capsule-suspended" title={suspended()}><Icon name="pause" size={16} filled color="#ffffff" /></span>}</Show>
       <Show when={local.busy}><span class="mc-capsule-busy"><Throbber label={`Closing ${local.title}`} /></span></Show>
       <Show when={local.progress !== undefined}><span class="mc-capsule-progress"><i style={{ width: `${Math.round((local.progress ?? 0) * 100)}%` }} /></span></Show>
       <Show when={local.compact || local.wide}><span class="mc-capsule-caption"><strong>{local.title}</strong><Show when={local.subtitle}><span>{local.subtitle}</span></Show></span></Show>

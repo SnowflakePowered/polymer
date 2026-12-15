@@ -57,7 +57,7 @@ impl Handler<Close> for StateActor {
         AtomicResponse::new(Box::pin(
             async move {
                 if let Ok(Some((pending, response))) =
-                    state.with(|state| Ok(state.begin_quit(message.token)))
+                    state.with(|state| Ok(state.begin_quit(message.token, message.resumable)))
                 {
                     let callback = response
                         .await

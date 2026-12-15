@@ -59,7 +59,7 @@ export type ServiceEvent = Readonly<{
     | "launch.start" | "launch.ready" | "launch.closed" | "launch.error"
     | "launch.surfacesChanged" | "launch.audioChanged" | "launch.discchange" | "launch.message"
     | "launch.achievementsessionchange" | "launch.achievement"
-    | "launch.quickresumeerror" | "launch.controllerchangeerror" | "launch.pauseresumeerror";
+    | "launch.quickresumeerror" | "launch.suspend" | "launch.controllerchangeerror" | "launch.pauseresumeerror";
   /** The launch the event belongs to. */
   launch: number;
   launchable: string | null;

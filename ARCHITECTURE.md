@@ -192,7 +192,7 @@ Emulator plugins are used to orchestrate the execution of guest emulator process
 
   The emulator plugin SHOULD export `onQuit` 
   
-  This function returns the save state used as the quick resume save state if supported.
+  This function returns the save state used as the quick resume save state if supported. It runs only when the theme suspends the game with `launch.close({ resumable: true })`, which `launch.resumable` allows when the plugin declares a save-state revision and RetroAchievements hardcore is off. A committed state sets the game's host metadata `play.suspended` (emulator name) and `play.suspended.version` (save-state revision); the next launch in that emulator consumes the state and clears both.
   
 
 ##### Configuration
@@ -327,7 +327,7 @@ A service plugin that lists events under `[service].events` must export `onEvent
 
 * `onEvent` -- Called with `{ name, launch, launchable, at, detail }` for each listed event. `launch` identifies the launch, `launchable` is its library launchable ID, `at` is when the host published the event in milliseconds since the Unix epoch, and `detail` is the launch event's payload.
 
-Every event a launch instance publishes to the frontend is also published to service plugins as `launch.<event>`, with the same payload: `launch.start`, `launch.ready`, `launch.closed`, `launch.error`, `launch.surfacesChanged`, `launch.audioChanged`, `launch.discchange`, `launch.message`, `launch.achievementsessionchange`, `launch.achievement`, `launch.quickresumeerror`, `launch.controllerchangeerror`, and `launch.pauseresumeerror`. A plugin receives only the events it lists.
+Every event a launch instance publishes to the frontend is also published to service plugins as `launch.<event>`, with the same payload: `launch.start`, `launch.ready`, `launch.closed`, `launch.error`, `launch.surfacesChanged`, `launch.audioChanged`, `launch.discchange`, `launch.message`, `launch.achievementsessionchange`, `launch.achievement`, `launch.quickresumeerror`, `launch.suspend`, `launch.controllerchangeerror`, and `launch.pauseresumeerror`. A plugin receives only the events it lists.
 
 Service plugins commonly use these modules, which every plugin can import:
 

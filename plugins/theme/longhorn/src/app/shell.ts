@@ -491,6 +491,7 @@ export class Shell {
         if (store) entries.push({ kind: "submenu", label: "Save state", open: () => slots(false) }, { kind: "submenu", label: "Load state", open: () => slots(true) });
         entries.push({ kind: "submenu", label: "Controller order", open: () => shell.orderMenu(launch.request.controllerTopology.mappings) });
         entries.push({ kind: "submenu", label: "Shader", open: shaders });
+        if (launch.resumable) entries.push({ kind: "action", label: "Suspend game", run: () => { close(); shell.quit(launch, true); } });
         entries.push({ kind: "action", label: "Quit game", run: () => { close(); shell.quit(launch); } });
         return entries;
       },
@@ -498,9 +499,9 @@ export class Shell {
     this.open(page, () => void release());
   }
 
-  private quit(launch: LaunchInstance) {
+  private quit(launch: LaunchInstance, resumable = false) {
     this.shaders.stop();
-    launch.close();
+    launch.close({ resumable });
   }
 
   private textRequested() {

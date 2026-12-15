@@ -29,6 +29,9 @@
 .horizon-game-tile[aria-busy] .horizon-cover-art { filter: grayscale(1) brightness(.45); }
 .horizon-game-closing { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .horizon-game-missing-key svg { width: 1rem; height: 1rem; }
+.horizon-game-suspended { position: absolute; top: .5rem; right: .5rem; display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: rgb(0 0 0 / 72%); pointer-events: none; }
+.horizon-game-missing-key + .horizon-game-suspended { right: 2.4rem; }
+.horizon-game-suspended svg { width: 1rem; height: 1rem; }
 
 @media (prefers-reduced-motion: reduce) { .horizon-game-tile { transition: none; } }
 .horizon-game-tile::after { z-index: 1; }

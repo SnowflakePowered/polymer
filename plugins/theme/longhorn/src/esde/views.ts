@@ -213,7 +213,7 @@ export class EsdeGamelistView extends EsdeView {
       this.games = games;
       const trigger = this.trigger(system.esde());
       if (trigger) this.apply(system.esde(trigger));
-      this.primary?.setEntries(games.map(game => ({ name: game.game.title, favorite: () => game.favorite, image: types => EsdeMedia.url(game, types), load: () => game.load() })), cursor);
+      this.primary?.setEntries(games.map(game => ({ name: game.game.title, favorite: () => game.favorite, suspended: () => game.suspended, image: types => EsdeMedia.url(game, types), load: () => game.load() })), cursor);
       void this.select();
     });
   }

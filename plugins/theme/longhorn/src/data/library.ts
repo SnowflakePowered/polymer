@@ -5,7 +5,7 @@ import { Theme, type ThemeContext } from "../theme/theme";
 import { esdeFolders, themeFolders } from "./systems";
 
 const mediaKeys = ["media.boxart.front", "media.boxart.back", "media.boxart.full", "media.logo", "media.background", "media.label.disc", "media.label.cart", "media.screenshot", "media.titlescreen", "media.video"];
-const sharedKeys = ["user.favorite", "user.hidden", "play.count", "play.last", "play.time"];
+const sharedKeys = ["user.favorite", "user.hidden", "play.count", "play.last", "play.time", "play.suspended", "play.suspended.version"];
 const metadataKeys = [...mediaKeys, ...sharedKeys, "meta.description", "meta.publisher", "meta.genre", "meta.releasedate", "meta.developer", "meta.players", "meta.rating"];
 
 export type Settings = Omit<ThemeContext, "system" | "variables"> & { esde: Selection };
@@ -43,6 +43,10 @@ export class GameData implements Bindable {
 
   get favorite() {
     return this.scalar("user.favorite") === "true";
+  }
+
+  get suspended() {
+    return this.has("play.suspended");
   }
 
   toggleFavorite() {
@@ -89,7 +93,7 @@ export class GameData implements Bindable {
       favorite: this.favorite, hidden: this.scalar("user.hidden") === "true", kidgame: false,
       playcount: String(this.number("play.count")), lastplayed: GameData.stamp(this.number("play.last")),
       gametime: GameData.duration(this.number("play.time")), folder: false, virtualfolder: false, placeholder: false,
-      video: "", fanart: "", titleshot: "", manual: "", hasManual: false, tags: "", cheevos: false, savestate: false,
+      video: "", fanart: "", titleshot: "", manual: "", hasManual: false, tags: "", cheevos: false, savestate: this.suspended,
       gunGame: false, wheelGame: false, directory: "", path: this.path, system: this.system,
     };
     return name in values ? values[name] : null;

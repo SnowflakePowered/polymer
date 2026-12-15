@@ -20,6 +20,7 @@ export function QuickAccess() {
         <Show when={shell.state.launch?.saveStates}><Button onClick={() => shell.update("menu", "states")}>Save states</Button></Show>
         <Button onClick={() => shell.update("menu", "order")}>Controller order</Button>
         <Button onClick={() => shell.update("menu", "shader")}>Shader</Button>
+        <Show when={shell.state.launch?.resumable}><Button onClick={() => shell.exitGame(true)}>Suspend game</Button></Show>
         <Button danger onClick={() => setConfirm(true)}>Exit game</Button>
       </PanelSection>
       <Show when={DUAL_SCREEN_PLATFORMS.includes(shell.state.draft?.platform ?? "")}>

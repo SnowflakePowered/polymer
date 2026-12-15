@@ -211,7 +211,7 @@ export class Shell extends ShellCore<ShellState> {
     this.hideGame();
   }
 
-  exitGame() {
+  exitGame(resumable = false) {
     const launch = this.state.launch;
     if (!launch) return;
     const path = this.state.draft?.path ?? null;
@@ -220,7 +220,7 @@ export class Shell extends ShellCore<ShellState> {
     this.hideGame();
     const closed = () => { if (this.state.closing === path) this.set("closing", null); };
     this.closed = launch.closed.then(closed, closed);
-    launch.close();
+    launch.close({ resumable });
   }
 
   emulator() {

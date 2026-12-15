@@ -6,9 +6,10 @@ import { ImageInfo } from "../../render/image";
 import type { Updatable } from "../data";
 import { ESDE_FONT, EsdeMarquee, EsdeText } from "./elements";
 
-export type EsdeEntry = { name: string; favorite?: () => boolean; image: (types: string) => string; load?: () => Promise<void> };
+export type EsdeEntry = { name: string; favorite?: () => boolean; suspended?: () => boolean; image: (types: string) => string; load?: () => Promise<void> };
 
 const INDICATORS: Readonly<Record<string, string>> = { symbols: "★ ", ascii: "* " };
+const SUSPENDED: Readonly<Record<string, string>> = { symbols: "⏸ ", ascii: "|| " };
 
 type Item = { node: HTMLElement; image: HTMLElement; text: HTMLElement };
 
@@ -398,7 +399,8 @@ export class EsdeTextList extends EsdePrimary {
       const index = start + offset, item = this.entries[index], style = row.style, isSelected = index === this.cursor;
       style.display = item ? "flex" : "none";
       if (!item) return;
-      const indicator = item.favorite?.() ? INDICATORS[this.string("indicators", "symbols")] ?? "" : "";
+      const indicators = this.string("indicators", "symbols");
+      const indicator = (item.suspended?.() ? SUSPENDED[indicators] ?? "" : "") + (item.favorite?.() ? INDICATORS[indicators] ?? "" : "");
       const label = indicator + EsdeText.letterCase(item.name, this.string("letterCase")), text = row.firstElementChild as HTMLElement;
       if (isSelected && this.bool("textHorizontalScrolling", true)) {
         this.marquee.show(text, label, this.number("textHorizontalScrollSpeed", 1), this.number("textHorizontalScrollDelay", 3) * 1000, this.number("textHorizontalScrollGap", 1.5));

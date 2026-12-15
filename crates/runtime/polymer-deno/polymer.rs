@@ -173,7 +173,7 @@ pub trait PolymerHost: Send + Sync {
         token: InstanceToken,
         options: Value,
     ) -> ApiFuture<Result<(), String>>;
-    fn emulator_close(&self, token: InstanceToken);
+    fn emulator_close(&self, token: InstanceToken, resumable: bool);
     fn emulator_set_volume(&self, token: InstanceToken, volume: f64);
     fn emulator_set_muted(&self, token: InstanceToken, muted: bool);
     fn emulator_message(&self, token: InstanceToken, name: String, args: Value);
@@ -356,7 +356,7 @@ host_ops! {
     async fn op_emulator_launch(token: u32, #[serde] options: serde_json::Value) -> [()] =
         emulator_launch(InstanceToken(token), options);
     #[op2(fast)]
-    fn op_emulator_close(token: u32) = emulator_close(InstanceToken(token));
+    fn op_emulator_close(token: u32, resumable: bool) = emulator_close(InstanceToken(token), resumable);
     #[op2(fast)]
     fn op_emulator_set_volume(token: u32, volume: f64) =
         emulator_set_volume(InstanceToken(token), volume);

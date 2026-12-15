@@ -113,7 +113,10 @@ impl GuiActors {
     }
 
     pub(super) fn close(&self, token: crate::shell::runtime::InstanceToken) {
-        self.state.do_send(frontend::emulator::Close { token });
+        self.state.do_send(frontend::emulator::Close {
+            token,
+            resumable: false,
+        });
     }
 
     pub(super) fn shutdown(&self) {

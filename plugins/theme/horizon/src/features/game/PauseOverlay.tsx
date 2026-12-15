@@ -56,6 +56,9 @@ export function PauseOverlay() {
               </Show>
               {tab("shader", "Shaders")}
               <button type="button" class="horizon-pause-item" onFocus={() => setPanel("options")} onClick={() => { resume(); shell.navigate(shell.gamePath("reorder")); }}>Change Controller Order</button>
+              <Show when={shell.model.launch?.resumable}>
+                <button type="button" class="horizon-pause-item" onFocus={() => setPanel("options")} onClick={() => shell.closeGame(true)}>Suspend Game</button>
+              </Show>
               <button type="button" class="horizon-pause-item" onFocus={() => setPanel("options")} onClick={() => setConfirmClose(true)}>Close Game</button>
             </nav>
             <div class="horizon-pause-divider" aria-hidden="true" />
@@ -75,6 +78,6 @@ export function PauseOverlay() {
         </Dialog.Positioner>
       </OverlayPortal>
     </Dialog.Root>
-    <ConfirmDialog open={confirmClose()} onClose={() => setConfirmClose(false)} title="Close this game?" description="Unsaved progress in the game will be lost." confirmLabel="Close game" onConfirm={shell.closeGame} />
+    <ConfirmDialog open={confirmClose()} onClose={() => setConfirmClose(false)} title="Close this game?" description="Unsaved progress in the game will be lost." confirmLabel="Close game" onConfirm={() => shell.closeGame()} />
   </PauseDecorator></Show>;
 }

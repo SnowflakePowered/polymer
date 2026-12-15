@@ -186,7 +186,7 @@ function Tile(props: { game: LibraryEntry; first: boolean; scale: number }) {
   return <button type="button" class="gl-tile" data-path={props.game.path} data-autofocus={props.first || undefined} style={{ width: `${size() + 24}px` }} {...open}>
     <GameMenu game={props.game} />
     <div class="gl-art" style={{ height: `${size()}px` }}><Cover game={props.game} size={size()} /></div>
-    <span class="gl-tile-title">{props.game.name}</span>
+    <span class="gl-tile-title"><Show when={props.game.suspended}>{suspended => <span class="gl-suspended" title={`Suspended in ${suspended().emulator} ${suspended().version}`}><Icon name="pause" color={ACCENT} /></span>}</Show>{props.game.name}</span>
     <Show when={!shell.state.section.startsWith("platform:")}><small class="gl-tile-caption">{platformName(props.game.platform)}</small></Show>
   </button>;
 }
@@ -198,7 +198,7 @@ function Line(props: { game: LibraryEntry; first: boolean }) {
   return <button type="button" class="gl-line" data-path={props.game.path} data-autofocus={props.first || undefined} {...open}>
     <GameMenu game={props.game} />
     <SystemIcon platform={props.game.platform} class="gl-line-icon" />
-    <span class="gl-line-name">{props.game.name}</span>
+    <span class="gl-line-name"><Show when={props.game.suspended}>{suspended => <span class="gl-suspended" title={`Suspended in ${suspended().emulator} ${suspended().version}`}><Icon name="pause" color={ACCENT} /></span>}</Show>{props.game.name}</span>
     <span class="gl-line-system">{platformName(props.game.platform)}</span>
     <span class="gl-line-played">{played()}</span>
   </button>;

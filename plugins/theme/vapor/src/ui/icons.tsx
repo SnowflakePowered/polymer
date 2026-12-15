@@ -1,9 +1,10 @@
 import { createSignal, type JSX } from "solid-js";
 
-export type IconName = "play" | "stop" | "home" | "library" | "settings" | "power" | "search" | "controller" | "volume" | "close" | "back" | "storage" | "info" | "more" | "display" | "notification" | "user" | "key" | "disc" | "check" | "download" | "theme";
+export type IconName = "play" | "pause" | "stop" | "home" | "library" | "settings" | "power" | "search" | "controller" | "volume" | "close" | "back" | "storage" | "info" | "more" | "display" | "notification" | "user" | "key" | "disc" | "check" | "download" | "theme";
 
 const shapes: Record<IconName, () => JSX.Element> = {
   play: () => <path d="M7 4.5v15l12.5-7.5z" />,
+  pause: () => <><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></>,
   stop: () => <rect x="5.5" y="5.5" width="13" height="13" rx="1.5" />,
   home: () => <path d="M12 3 2.5 11h3v9.5h5v-6h3v6h5V11h3z" />,
   library: () => <path d="M3 4h4v16H3zM9 4h4v16H9zm5.6.9 3.9-1 4 15.5-3.9 1z" />,

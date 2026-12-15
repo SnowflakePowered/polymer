@@ -26,6 +26,16 @@ impl ShellCoordinator {
                     pending.screenshot.as_deref(),
                     pending.cache.disc_index,
                 )
+                .map(|()| {
+                    self.emit_instance_event(
+                        pending.token,
+                        "suspend",
+                        &serde_json::json!({
+                            "emulator": pending.cache.emulator,
+                            "version": pending.cache.revision,
+                        }),
+                    );
+                })
                 .map_err(|error| error.to_string()),
             (Ok(store), Some(key), Ok(None)) => {
                 store.remove(&key).map_err(|error| error.to_string())
@@ -70,9 +80,14 @@ impl ShellCoordinator {
     pub(super) fn begin_quit(
         &mut self,
         token: InstanceToken,
+        resumable: bool,
     ) -> Option<(PendingQuit, PendingReply<Quit>)> {
         if self.game_host.cancel_launch(token) || self.quitting || !self.game_host.is_active(token)
         {
+            return None;
+        }
+        if !resumable {
+            self.close_game(token);
             return None;
         }
         match self.game_host.begin_quit(token, Duration::from_secs(30)) {

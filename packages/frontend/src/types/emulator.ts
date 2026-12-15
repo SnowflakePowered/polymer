@@ -48,7 +48,7 @@ type LaunchFields = {
   canChangeDisc?: boolean;
   saveStates?: Readonly<{ max: number; revision?: string }> | null;
   quickResume?: Readonly<{ screenshot: Blob | null }> | null;
-  quickResumeCache?: Readonly<{ key: string; revision: string }> | null;
+  quickResumeCache?: Readonly<{ key: string; emulator: string; revision: string }> | null;
   /** Handle from onLaunch when RetroAchievements is active for the launch. */
   achievements?: string | null;
 };
@@ -91,6 +91,8 @@ export interface LaunchInstance extends EventTarget {
   /** Null until the emulator starts a RetroAchievements session, and for launches without RetroAchievements. */
   readonly achievements: AchievementSession | null;
   readonly canChangeDisc: boolean;
+  /** True when `close({ resumable: true })` can suspend the game, so its next launch resumes where it stopped. */
+  readonly resumable: boolean;
   /** Last successfully selected disc; initialized before the emulator starts. */
   readonly currentDiscIndex: number;
   /** Immutable snapshot, in the same order supplied to configuration.onLaunch. */
@@ -105,7 +107,7 @@ export interface LaunchInstance extends EventTarget {
   activateInput(): void;
   deactivateInput(): void;
   setPauseState(pauseState: "pause" | "resume", timeoutMs?: number): Promise<void>;
-  close(): void;
+  close(options?: Readonly<{ resumable?: boolean }>): void;
 }
 
 export type Achievement = Readonly<{

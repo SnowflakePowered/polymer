@@ -30,7 +30,13 @@ impl PolymerHost for FrontendServices {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |elapsed| elapsed.as_millis() as u64)
         });
-        self.record_play(launch, name.as_str(), launchable.as_deref(), at);
+        self.record_play(
+            launch,
+            name.as_str(),
+            launchable.as_deref(),
+            at,
+            &event["payload"],
+        );
         self.plugins.handle().publish_service_event(ServiceEvent {
             name,
             launch,
@@ -500,6 +506,15 @@ impl PolymerHost for FrontendServices {
     ) -> ApiFuture<Result<(), String>> {
         self.launches
             .insert(token.0, options["launchable"].as_str().map(str::to_owned));
+        if !options["quickResumeCache"].is_null() {
+            self.record_play(
+                token.0,
+                "launch.resume",
+                options["launchable"].as_str(),
+                0,
+                &Value::Null,
+            );
+        }
         let relay = options
             .get("achievements")
             .and_then(Value::as_str)
@@ -556,10 +571,10 @@ impl PolymerHost for FrontendServices {
         )
     }
 
-    fn emulator_close(&self, token: InstanceToken) {
+    fn emulator_close(&self, token: InstanceToken, resumable: bool) {
         self.commands.notify(
             |recipients| &recipients.emulator.close,
-            emulator::Close { token },
+            emulator::Close { token, resumable },
         );
     }
 

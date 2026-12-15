@@ -35,7 +35,13 @@ impl QuickResume {
         let Some(key) = Self::key(plugin_id, argument) else {
             return (None, None);
         };
-        let cache = serde_json::json!({ "key": key.as_str(), "revision": revision });
+        let emulator = plugin
+            .meta()
+            .name
+            .clone()
+            .unwrap_or_else(|| plugin_id.to_owned());
+        let cache =
+            serde_json::json!({ "key": key.as_str(), "emulator": emulator, "revision": revision });
         let loaded = tokio::task::spawn_blocking({
             let key = key.clone();
             let revision = revision.clone();

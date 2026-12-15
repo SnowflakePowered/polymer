@@ -16,6 +16,7 @@ pub struct Launch {
 #[rtype(result = "()")]
 pub struct Close {
     pub token: InstanceToken,
+    pub resumable: bool,
 }
 
 #[derive(actix::Message)]

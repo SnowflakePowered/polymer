@@ -15,6 +15,7 @@ const EVENTS: &[&str] = &[
     "launch.achievementsessionchange",
     "launch.achievement",
     "launch.quickresumeerror",
+    "launch.suspend",
     "launch.controllerchangeerror",
     "launch.pauseresumeerror",
 ];

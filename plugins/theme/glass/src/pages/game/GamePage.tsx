@@ -153,6 +153,7 @@ export function GamePage() {
     <Show when={shell.state.menu === "shader" && shell.state.launch}><Shaders /></Show>
     <Show when={shell.state.menu === "order" && (shell.state.request ?? shell.state.launch?.request)} keyed>{request => <OrderSheet mappings={request.controllerTopology.mappings} onDone={() => shell.update("menu", "hud")} />}</Show>
     <Alert open={shell.state.menu === "exit"} title="Stop Emulation?" message="Unsaved progress will be lost." onClose={() => shell.update("menu", "hud")} actions={[
+      ...(shell.state.launch?.resumable ? [{ label: "Suspend Game", onClick: () => shell.exitGame(true) }] : []),
       { label: "Stop", role: "destructive", onClick: () => shell.exitGame() },
       { label: "Cancel", role: "cancel", autofocus: true, onClick: () => shell.update("menu", "hud") },
     ]} />

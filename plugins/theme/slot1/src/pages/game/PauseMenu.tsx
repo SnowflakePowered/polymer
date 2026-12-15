@@ -42,6 +42,7 @@ export function PauseMenu() {
       <Show when={discs().length > 1 && shell.state.launch?.canChangeDisc}><ActionButton tone="yellow" label={`Disc ${(shell.state.launch?.currentDiscIndex ?? 0) + 1} of ${discs().length}`} focusable onClick={nextDisc} /></Show>
       <ActionButton icon="gamepad" tone="white" label="Controller order" focusable onClick={() => shell.update("menu", "order")} />
       <ActionButton icon="volume" tone="white" label={`Volume ${Math.round(shell.state.audio.volume * 100)}%`} focusable onClick={() => volume(shell.state.audio.volume >= 1 ? -1 : 0.1)} />
+      <Show when={shell.state.launch?.resumable}><ActionButton icon="pause" tone="yellow" label="Suspend game" focusable onClick={() => shell.exitGame(true)} /></Show>
       <ActionButton tone="red" label="Exit game" focusable onClick={() => shell.update("menu", "exit")} />
     </Dialog>
     <Show when={menu() === "states" && shell.state.launch?.saveStates} keyed>{store => <SaveStates store={store} />}</Show>

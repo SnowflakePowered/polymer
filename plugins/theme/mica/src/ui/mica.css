@@ -267,6 +267,7 @@ button.mc-field:hover { background: var(--mc-surface-hover); }
 .mc-capsule-info { display: flex; flex-direction: column; gap: 1px; min-height: 84px; padding: 2px 10px 12px; text-align: left; }
 .mc-capsule-info strong { max-height: 40px; overflow: hidden; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--mc-white); overflow-wrap: anywhere; }
 .mc-capsule-info > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: var(--mc-secondary); }
+.mc-capsule-suspended { position: absolute; top: 8px; right: 8px; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: rgba(0, 0, 0, .72); pointer-events: none; }
 .mc-capsule-status { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; color: var(--mc-secondary); }
 .mc-capsule[aria-busy] .mc-capsule-art > img { filter: grayscale(1) brightness(.45); }
 .mc-capsule-busy { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; pointer-events: none; }

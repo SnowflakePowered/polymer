@@ -8,10 +8,14 @@ pub(super) const HOST: &str = "host";
 pub const PLAY_COUNT: &str = "play.count";
 pub const PLAY_LAST: &str = "play.last";
 pub const PLAY_TIME: &str = "play.time";
+pub const PLAY_SUSPENDED: &str = "play.suspended";
+pub const PLAY_SUSPENDED_VERSION: &str = "play.suspended.version";
 
 pub enum PlayEvent {
     Started { at: f64 },
     Stopped { seconds: f64 },
+    Suspended { emulator: String, version: String },
+    Resumed,
 }
 
 impl GameCatalog {
@@ -76,6 +80,39 @@ impl GameCatalog {
                 )
                 .await?;
                 &[PLAY_TIME]
+            }
+            PlayEvent::Suspended { emulator, version } => {
+                for (key, value) in [
+                    (PLAY_SUSPENDED, emulator),
+                    (PLAY_SUSPENDED_VERSION, version),
+                ] {
+                    self.put_scalar(
+                        &transaction,
+                        root,
+                        HOST,
+                        key.to_owned(),
+                        Some(MetadataValue::String(value)),
+                    )
+                    .await?;
+                }
+                &[PLAY_SUSPENDED, PLAY_SUSPENDED_VERSION]
+            }
+            PlayEvent::Resumed => {
+                let removed = transaction
+                    .execute(
+                        "DELETE FROM metadata WHERE parent_binary_id = ?1 AND producer = ?2 AND key IN (?3, ?4)",
+                        vec![
+                            Self::id(root),
+                            Value::from(HOST),
+                            Value::from(PLAY_SUSPENDED),
+                            Value::from(PLAY_SUSPENDED_VERSION),
+                        ],
+                    )
+                    .await?;
+                match removed {
+                    0 => &[],
+                    _ => &[PLAY_SUSPENDED, PLAY_SUSPENDED_VERSION],
+                }
             }
         };
         transaction.commit().await?;

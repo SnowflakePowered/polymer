@@ -225,6 +225,7 @@ export function createEmulator() {
     get state() { return this.#state; }
     get error() { return this.#error; }
     get currentDiscIndex() { return this.#currentDiscIndex; }
+    get resumable() { return this.request.quickResumeCache != null; }
     get canChangeDisc() { return this.#launchSet.length > 1 && this.request.canChangeDisc === true; }
     getLaunchSet() { return this.#launchSet; }
 
@@ -271,12 +272,12 @@ export function createEmulator() {
         this.#nativeStarted = true;
         if (this.#state === "pending") this.#state = "starting";
         if (this.#closeRequested) {
-          op_emulator_close(this.id);
+          op_emulator_close(this.id, false);
           return;
         }
       } catch (value) {
         const error = value instanceof Error ? value : new Error(String(value));
-        if (this.#nativeStarted) op_emulator_close(this.id);
+        if (this.#nativeStarted) op_emulator_close(this.id, false);
         this.__fail(error);
       }
     }
@@ -331,12 +332,13 @@ export function createEmulator() {
       }
     }
 
-    close() {
+    close(options = undefined) {
       if (!this.#canControl()) return;
+      const resumable = options?.resumable === true && this.resumable && this.#state === "ready";
       this.#closeRequested = true;
       this.#state = "closing";
       this.#rejectReady(new DOMException("The launch was closed", "AbortError"));
-      if (this.#nativeStarted) op_emulator_close(this.id);
+      if (this.#nativeStarted) op_emulator_close(this.id, resumable);
     }
 
     __nativeEvent(eventName, payload) {
@@ -344,7 +346,7 @@ export function createEmulator() {
         if (this.#state === "pending") this.#state = "starting";
       } else if (eventName === "ready") {
         if (this.#closeRequested) {
-          if (this.#nativeStarted) op_emulator_close(this.id);
+          if (this.#nativeStarted) op_emulator_close(this.id, false);
           return;
         }
         this.#state = "ready";

@@ -198,7 +198,7 @@ export function ShellProvider(props: ParentProps) {
     setModel("error", "");
     go("/", true);
   };
-  const closeGame = () => {
+  const closeGame = (resumable = false) => {
     const launch = model.launch;
     if (!launch) return;
     closingLaunch = launch;
@@ -216,7 +216,7 @@ export function ShellProvider(props: ParentProps) {
     go("/", true);
     const closed = () => { if (model.closingGame === path) setModel("closingGame", null); };
     launch.closed.then(closed, closed);
-    launch.close();
+    launch.close({ resumable });
   };
   const rememberGame = () => {
     const game = model.draft;

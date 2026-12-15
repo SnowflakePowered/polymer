@@ -76,7 +76,11 @@ export type LibraryPlayKey =
   /** When the last launch became ready, in milliseconds since the Unix epoch. */
   | "play.last"
   /** Seconds between `ready` and `closed`, summed over launches. */
-  | "play.time";
+  | "play.time"
+  /** Name of the emulator a launch was suspended in; cleared when that emulator launches the game again. */
+  | "play.suspended"
+  /** Save-state revision of the emulator the game was suspended in. */
+  | "play.suspended.version";
 
 export type GameImport = Readonly<{ launchable: LibraryLaunchable; job: Job | null }>;
 /** What an import found and applied, as `detail.result` of its completed `import` job. */

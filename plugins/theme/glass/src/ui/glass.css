@@ -103,6 +103,8 @@ html:not([data-modality="controller"]) [data-focus-ring], html:not([data-modalit
 .gl-placeholder { display: flex; align-items: center; justify-content: center; border-radius: 10px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.1); }
 .gl-placeholder-icon { width: 32px; height: 32px; opacity: 0.7; }
 .gl-tile-title { width: 100%; text-align: center; font-weight: 600; font-size: 12.5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gl-suspended { display: inline-flex; vertical-align: -2px; margin-right: 4px; }
+.gl-suspended .gl-icon { width: 12px; height: 12px; }
 .gl-tile-caption { width: 100%; text-align: center; color: var(--gl-secondary); font-size: 11px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 .gl-table { display: flex; flex-direction: column; border-radius: 14px; overflow: hidden; background: rgba(255, 255, 255, 0.03); }

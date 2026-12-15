@@ -12,6 +12,7 @@ export type LibraryEntry = {
   icon?: string;
   scraping?: { completed: number; total: number };
   missingKey?: { id: string };
+  suspended?: { emulator: string; version: string };
 };
 
 /** Wide artwork for presenting one game, when its scrapers or package provide it. */
@@ -23,6 +24,7 @@ export type LibraryQuery = Omit<LibraryGameQuery, "offset" | "limit">;
 
 const PAGE_SIZE = 120;
 const ARTWORK_KEYS = ["media.boxart.front", "media.icon", "banner.icon", "banner.banner"];
+const SUSPENDED_KEYS = ["play.suspended", "play.suspended.version"];
 
 /** Catalog and scrape subscriptions, independent of theme rendering. */
 export class LibraryState {
@@ -54,6 +56,7 @@ export class LibraryState {
 
   start() {
     this.library.addEventListener("contentchange", this.refresh);
+    this.library.addEventListener("metadatachange", this.metadataChanged);
     this.jobsApi.addEventListener("jobchange", this.jobChanged);
     this.refresh();
     void this.loadJobs();
@@ -62,6 +65,7 @@ export class LibraryState {
   dispose() {
     this.disposed = true;
     this.library.removeEventListener("contentchange", this.refresh);
+    this.library.removeEventListener("metadatachange", this.metadataChanged);
     this.jobsApi.removeEventListener("jobchange", this.jobChanged);
   }
 
@@ -153,6 +157,11 @@ export class LibraryState {
     void this.load(0, this.limit, true);
   };
 
+  private metadataChanged = (event: Event) => {
+    const { keys } = (event as CustomEvent<{ keys: readonly string[] }>).detail;
+    if (keys.some(key => SUSPENDED_KEYS.includes(key))) void this.load(0, this.limit);
+  };
+
   /** Fetches a game's background, logo, box art and disc or cart label by launchable path, preferring scraped media over package banners. */
   showcase(path: string): Promise<LibraryShowcase> {
     let showcase = this.showcases.get(path);
@@ -178,15 +187,18 @@ export class LibraryState {
   private load(offset: number, limit: number, fresh = false): Promise<void> {
     const revision = offset ? this.revision : ++this.revision;
     const query = this.query;
-    return this.library.games.list({ ...query, offset, limit, metadataKeys: ARTWORK_KEYS }).then(async ({ games, total }) => {
+    return this.library.games.list({ ...query, offset, limit, metadataKeys: [...ARTWORK_KEYS, ...SUSPENDED_KEYS] }).then(async ({ games, total }) => {
       const entries = await Promise.all(games.map(async game => {
         const launchable = game.launchables.find(item => !item.parentBinaryId) ?? game.launchables[0];
         if (!launchable) return [];
         const titleId = launchable.titleId;
+        const scalar = (key: string) => game.metadata.find(item => item.key === key && item.data.kind === "scalar")?.data;
+        const [emulator, version] = SUSPENDED_KEYS.map(key => { const data = scalar(key); return data?.kind === "scalar" ? String(data.value) : undefined; });
         return [[game.id, { path: launchable.uri, name: game.title, platform: game.platform,
           missingKey: titleId && !await this.licensed(launchable.platform, titleId, fresh) ? { id: titleId } : undefined,
           emulator: "", playedAt: 0, ...await this.artworkFor(game, fresh),
-          icon: (await this.media(game, ["media.icon", "banner.icon", "banner.banner"], fresh))?.url }] as const];
+          icon: (await this.media(game, ["media.icon", "banner.icon", "banner.banner"], fresh))?.url,
+          suspended: emulator === undefined ? undefined : { emulator, version: version ?? "" } }] as const];
       }));
       if (this.disposed || revision !== this.revision) return;
       if (!offset && limit !== this.limit) { void this.load(0, this.limit, fresh); return; }

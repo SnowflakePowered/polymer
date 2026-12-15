@@ -199,6 +199,7 @@ impl Handler<crate::library::RecordPlay> for LibraryBackend {
                     ))
                 };
                 match recorded.await {
+                    Ok((_, [])) => {}
                     Ok((root, keys)) => scraping.publish_library_metadata(
                         root,
                         keys.iter().map(|key| (*key).to_owned()).collect(),
