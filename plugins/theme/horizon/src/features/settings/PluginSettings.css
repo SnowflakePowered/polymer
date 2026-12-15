@@ -1,0 +1,8 @@
+@layer horizon {
+.horizon-plugin-settings { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 0 1rem; border-top: 1px solid var(--hz-divider); }
+.horizon-plugin-settings:last-child { border-bottom: 1px solid var(--hz-divider); }
+.horizon-plugin-settings h3 { align-self: start; display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; min-width: 0; overflow-wrap: anywhere; min-height: 3.25rem; margin: 0; font-weight: 500; font-size: 1em; }
+.horizon-plugin-settings h3 span { color: var(--hz-muted); font-size: 0.8em; font-weight: 400; }
+.horizon-plugin-settings .hz-setting-row { padding: 0.25rem 0.75rem; border: 0; }
+.horizon-plugin-settings .hz-setting-row + .hz-setting-row { border-top: 1px solid var(--hz-divider); }
+}
