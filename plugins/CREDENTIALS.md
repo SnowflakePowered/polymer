@@ -149,7 +149,7 @@ On RetroAchievements, an Inertia request (`X-Inertia: true`) returns the same pr
 footer { display: none !important; }
 ```
 
-ScreenScraper's credential (`fields = { username = "loginuser", password = "loginpassword" }`) would ship the stylesheet below. It leaves only the logo and the login box:
+ScreenScraper's credential (`fields = { username = "loginuser", password = "loginpassword" }`) ships `plugins/screenscraper/login/screenscraper.css`, below. It leaves only the logo and the login box:
 
 ```css
 html, body { overflow: hidden !important; }

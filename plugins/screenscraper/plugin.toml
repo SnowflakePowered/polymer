@@ -1,0 +1,46 @@
+[plugin]
+id = "screenscraper"
+version = "0.1.0"
+class = "scraper"
+api = "^0.1"
+main = "screenscraper.ts"
+
+[plugin.meta]
+name = "ScreenScraper"
+
+[plugin.permissions.net]
+allowed-hosts = ["api.screenscraper.fr"]
+
+[plugin.secrets.screenscraper]
+keyserver = "https://keyserver.polymer.gg"
+fields = ["devid", "devpassword"]
+hosts = ["api.screenscraper.fr"]
+
+[[credentials]]
+id = "screenscraper"
+display = "ScreenScraper"
+login = "https://www.screenscraper.fr/"
+origins = ["https://www.screenscraper.fr"]
+fields = { username = "loginuser", password = "loginpassword" }
+stylesheet = "login/screenscraper.css"
+
+[scraper]
+requires = ["package.platform", "package"]
+optional = ["any(meta.region, filename.nointro.region, filename.tosec.region, filename.goodtools.region)"]
+provides = [
+    "meta.description",
+    "meta.publisher",
+    "meta.title",
+    "meta.genre",
+    "meta.rating.esrb",
+    "meta.releasedate",
+    "media.background",
+    "media.banner",
+    "media.boxart.back",
+    "media.boxart.front",
+    "media.boxart.full",
+    "media.boxart.spine",
+    "media.logo",
+    "media.label.disc",
+    "media.label.cart",
+]

@@ -218,6 +218,15 @@ url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-202
 yanked = false
 
 [[plugin]]
+id = "screenscraper"
+class = "scraper"
+path = "plugins/screenscraper"
+name = "ScreenScraper"
+description = "Game metadata and artwork from ScreenScraper."
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
 id = "shiragame"
 class = "scraper"
 path = "plugins/shiragame"
