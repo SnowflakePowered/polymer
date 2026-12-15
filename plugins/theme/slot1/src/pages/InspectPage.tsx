@@ -1,7 +1,27 @@
-import { Show, createMemo } from "solid-js";
+import { For, Show, createMemo, createResource, createSignal, onCleanup } from "solid-js";
+import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
 import { platformName, useShell } from "../app/shell";
 import { ActionButton, OptionStrip, Page, Row } from "../ui/controls";
 import { CartStage } from "../ui/cart";
+
+function Achievements(props: { path: string }) {
+  const library = new LibraryAchievements(window.Polymer);
+  const [version, setVersion] = createSignal(0);
+  onCleanup(library.onChange(() => setVersion(value => value + 1)));
+  const [game] = createResource(() => ({ path: props.path, version: version() }), ({ path }) => library.load(path));
+  return <Show when={game()}>{set => <>
+    <h2 class="sk-heading">Achievements · {set().completion.unlocked} of {set().completion.total} earned</h2>
+    <For each={set().achievements}>{achievement => <div class="sk-row sk-achievement" classList={{ "sk-achievement-locked": !achievement.unlocked }} tabIndex={0}>
+      <img src={achievement.unlocked ? achievement.badgeUrl : achievement.badgeLockedUrl} alt="" />
+      <div class="sk-row-text">
+        <Show when={achievement.unlocked}>{unlocked => <small>Earned {new Date(unlocked().at).toLocaleDateString()}{unlocked().hardcore ? " · Hardcore" : ""}</small>}</Show>
+        <span>{achievement.title}</span>
+        <p>{achievement.description}</p>
+      </div>
+      <span class="sk-achievement-points">{achievement.points}</span>
+    </div>}</For>
+  </>}</Show>;
+}
 
 export function InspectPage() {
   const shell = useShell();
@@ -31,6 +51,7 @@ export function InspectPage() {
           <OptionStrip label="Emulator" value={draft().selectedEmulator} options={emulators()} onChange={value => shell.selectEmulator(value)} />
           <Row icon="refresh" caption="Last played" label={lastPlayed()} />
           <Row icon="folder" caption="File" label={decodeURI(draft().path)} />
+          <Achievements path={draft().path} />
         </div>
         <div class="sk-panel-buttons">
           <ActionButton action="back" tone="red" label="Close" focusable onClick={() => shell.closeInspect()} />
