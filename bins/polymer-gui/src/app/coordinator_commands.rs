@@ -10,34 +10,6 @@ impl ShellCoordinator {
         }
     }
 
-    pub(super) fn launch(
-        &mut self,
-        token: InstanceToken,
-        options: serde_json::Value,
-        prepared_filesystem: Option<polymer_vfs::PreparedFilesystemLaunch>,
-        controller_session: Option<polymer_pluginhost::controller::ControllerSession>,
-        relay: Option<polymer_retroachievements::RelayLaunch>,
-        surface_groups: Result<LaunchSurfaceGroups, u32>,
-    ) -> Result<(), String> {
-        let options = serde_json::from_value::<AttachedLaunchPlan>(options)
-            .map_err(|error| format!("invalid emulator launch options: {error}"))
-            .and_then(|options| {
-                options.validate()?;
-                Ok(options)
-            });
-        options
-            .and_then(|options| {
-                self.launch_game(
-                    token,
-                    options,
-                    prepared_filesystem,
-                    controller_session,
-                    surface_groups,
-                )
-            })
-            .inspect(|()| self.relay = relay)
-    }
-
     pub(super) fn finish_quit(
         &mut self,
         pending: PendingQuit,
@@ -99,7 +71,8 @@ impl ShellCoordinator {
         &mut self,
         token: InstanceToken,
     ) -> Option<(PendingQuit, PendingReply<Quit>)> {
-        if self.quitting || !self.game_host.is_active(token) {
+        if self.game_host.cancel_launch(token) || self.quitting || !self.game_host.is_active(token)
+        {
             return None;
         }
         match self.game_host.begin_quit(token, Duration::from_secs(30)) {

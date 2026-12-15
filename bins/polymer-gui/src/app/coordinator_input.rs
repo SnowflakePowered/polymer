@@ -375,6 +375,7 @@ impl ShellCoordinator {
     }
 
     pub(super) fn poll_target(&mut self) {
+        self.reap_closed_game();
         if !self.game_host.has_active_game() {
             return;
         }

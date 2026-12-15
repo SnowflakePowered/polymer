@@ -239,7 +239,7 @@ impl GameHost {
         removed
     }
 
-    pub fn finish_active_game(&mut self) -> Option<FinishedGame> {
+    pub fn finish_active_game(&mut self, wake: impl Fn() + Send + 'static) -> Option<FinishedGame> {
         let mut active = self.active.take()?;
         let connections = self.surfaces.keys().copied().collect::<Vec<_>>();
         for &connection in &connections {
@@ -254,15 +254,8 @@ impl GameHost {
         self.mark_composition_dirty();
         let token = active.token;
         drop(active.controller_session.take());
-        let finalization_error = self
-            .session
-            .finish(polymer_vfs::FinalizationReason::ProcessExited)
-            .err();
-        Some(FinishedGame {
-            token,
-            connections,
-            finalization_error,
-        })
+        self.retire(token, polymer_vfs::FinalizationReason::ProcessExited, wake);
+        Some(FinishedGame { token, connections })
     }
 
     fn target_configuration(&self, index: u32) -> Option<(u32, u8, Option<u64>)> {

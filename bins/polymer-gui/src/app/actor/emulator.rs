@@ -14,14 +14,25 @@ impl Handler<Launch> for GuiActor {
         Box::pin(
             async move {
                 let surface_groups = validation?.await.unwrap_or_else(|_| Ok(Default::default()));
-                state.with(|state| {
-                    state.launch(
+                let (options, start) = state.with(|state| {
+                    state.begin_launch(
                         message.token,
                         message.options,
                         message.prepared_filesystem,
+                        surface_groups,
+                    )
+                })?;
+                let started = tokio::task::spawn_blocking(move || start.run())
+                    .await
+                    .map_err(|error| error.to_string())
+                    .and_then(|started| started);
+                state.with(|state| {
+                    state.finish_launch(
+                        message.token,
+                        options,
+                        started,
                         message.controller_session,
                         message.relay,
-                        surface_groups,
                     )
                 })
             }

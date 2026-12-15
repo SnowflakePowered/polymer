@@ -1,80 +1,83 @@
 use super::*;
 
 impl ShellCoordinator {
-    pub(super) fn launch_game(
+    pub(super) fn begin_launch(
         &mut self,
         token: InstanceToken,
-        mut options: AttachedLaunchPlan,
+        options: serde_json::Value,
         prepared_filesystem: Option<polymer_vfs::PreparedFilesystemLaunch>,
-        controller_session: Option<polymer_pluginhost::controller::ControllerSession>,
         surface_groups: Result<LaunchSurfaceGroups, u32>,
-    ) -> Result<(), String> {
-        let host = polymer_runtime::filesystem_host();
-        let mounted_filesystem = match prepared_filesystem
-            .ok_or_else(|| "guest launch requires a prepared virtual filesystem".to_owned())
-            .and_then(|prepared| {
-                polymer_runtime::mount_prepared_filesystem(&host, prepared, &options.command)
-            }) {
-            Ok(filesystem) => filesystem,
-            Err(error) => {
-                self.emit_instance_event(token, "error", &instance_events::error(&error));
-                self.emit_instance_event(token, "closed", &serde_json::Value::Null);
-                return Err(error);
-            }
+    ) -> Result<(AttachedLaunchPlan, polymer_runtime::SessionStart), String> {
+        let mut options = serde_json::from_value::<AttachedLaunchPlan>(options)
+            .map_err(|error| format!("invalid emulator launch options: {error}"))?;
+        options.validate()?;
+        let Some(prepared_filesystem) = prepared_filesystem else {
+            let error = "guest launch requires a prepared virtual filesystem".to_owned();
+            return Err(self.abort_launch(token, error));
         };
         if self.game_host.has_active_game() {
             let error = "another emulator instance is active".to_owned();
-            self.emit_instance_event(token, "error", &instance_events::error(&error));
-            self.emit_instance_event(token, "closed", &serde_json::Value::Null);
-            return Err(error);
+            return Err(self.abort_launch(token, error));
         }
-        let surface_groups = match surface_groups {
-            Ok(surface_groups) => surface_groups,
-            Err(index) => {
-                let error = format!("surface {index} does not attach to its shell tracked-surface");
-                self.emit_instance_event(token, "error", &instance_events::error(&error));
-                self.emit_instance_event(token, "closed", &serde_json::Value::Null);
-                return Err(error);
-            }
-        };
+        let surface_groups = surface_groups.map_err(|index| {
+            let error = format!("surface {index} does not attach to its shell tracked-surface");
+            self.abort_launch(token, error)
+        })?;
         for surface in &mut options.surfaces {
             surface.group = surface_groups.get(&surface.index).copied();
         }
         self.emit_instance_event(token, "start", &serde_json::Value::Null);
-        if let Err(error) = self.input.configure_launch(
-            &options.machine,
-            &options.controller_topology,
-            options.launchable.clone(),
-        ) {
-            self.input.clear_input_hooks();
-            self.emit_instance_event(token, "error", &instance_events::error(&error));
-            self.emit_instance_event(token, "closed", &serde_json::Value::Null);
-            return Err(error);
-        }
-        if let Err(error) = self
+        let configured = self
             .input
-            .configure_input_hooks(&options.hooks.input, &self.session)
-        {
+            .configure_launch(
+                &options.machine,
+                &options.controller_topology,
+                options.launchable.clone(),
+            )
+            .and_then(|()| {
+                self.input
+                    .configure_input_hooks(&options.hooks.input, &self.session)
+            });
+        if let Err(error) = configured {
             self.input.clear_input_hooks();
-            self.emit_instance_event(token, "error", &instance_events::error(&error));
-            self.emit_instance_event(token, "closed", &serde_json::Value::Null);
-            return Err(error);
+            return Err(self.abort_launch(token, error));
         }
         self.publish_input_configuration();
         let wake_proxy = self.proxy.clone();
-        match self.game_host.launch(
+        let start = self.game_host.prepare_launch(
             token,
-            options,
-            mounted_filesystem,
-            controller_session,
+            &options,
+            prepared_filesystem,
             self.session.clone(),
             move || {
                 wake_proxy
                     .send_event(UserEvent::Window(WindowCommand::WakeCapture))
                     .is_ok()
             },
-        ) {
-            Ok(()) => {
+        );
+        match start {
+            Ok(start) => Ok((options, start)),
+            Err(error) => {
+                self.input.clear_input_hooks();
+                Err(self.abort_launch(token, error))
+            }
+        }
+    }
+
+    pub(super) fn finish_launch(
+        &mut self,
+        token: InstanceToken,
+        options: AttachedLaunchPlan,
+        started: Result<polymer_runtime::StartedSession, String>,
+        controller_session: Option<polymer_pluginhost::controller::ControllerSession>,
+        relay: Option<polymer_retroachievements::RelayLaunch>,
+    ) -> Result<(), String> {
+        let wake = self.session_wake();
+        match self
+            .game_host
+            .finish_launch(token, options, started, controller_session, wake)
+        {
+            Ok(true) => {
                 self.input.attach(
                     self.game_host
                         .input_endpoint()
@@ -83,15 +86,29 @@ impl ShellCoordinator {
                 self.set_input_priority(InputPriority::Game);
                 self.emit_instance_event(token, "ready", &serde_json::Value::Null);
                 self.publish_audio_state(true);
+                self.relay = relay;
                 Ok(())
+            }
+            Ok(false) => {
+                self.input.clear_input_hooks();
+                Ok(())
+            }
+            Err(error) if self.game_host.has_active_game() => {
+                self.input.clear_input_hooks();
+                self.emit_instance_event(token, "error", &instance_events::error(&error));
+                Err(error)
             }
             Err(error) => {
                 self.input.clear_input_hooks();
-                self.emit_instance_event(token, "error", &instance_events::error(&error));
-                self.emit_instance_event(token, "closed", &serde_json::Value::Null);
-                Err(error)
+                Err(self.abort_launch(token, error))
             }
         }
+    }
+
+    fn abort_launch(&mut self, token: InstanceToken, error: String) -> String {
+        self.emit_instance_event(token, "error", &instance_events::error(&error));
+        self.emit_instance_event(token, "closed", &serde_json::Value::Null);
+        error
     }
 
     pub(super) fn close_game(&mut self, token: InstanceToken) {
@@ -106,7 +123,8 @@ impl ShellCoordinator {
         self.quitting = false;
         self.input.clear_input_hooks();
         self.input.clear_guest_input_state();
-        let Some(finished) = self.game_host.finish_active_game() else {
+        let wake = self.session_wake();
+        let Some(finished) = self.game_host.finish_active_game(wake) else {
             return;
         };
         self.relay = None;
@@ -117,14 +135,23 @@ impl ShellCoordinator {
         let _ = self.compositor.borrow_mut().commit();
         self.set_input_priority(InputPriority::Ui);
         self.publish_targets_for(finished.token);
-        if let Some(error) = finished.finalization_error {
-            self.emit_instance_event(
-                finished.token,
-                "error",
-                &instance_events::error(format!("filesystem finalization failed: {error}")),
-            );
+    }
+
+    pub(super) fn reap_closed_game(&mut self) {
+        let Some((token, error)) = self.game_host.reap_closed_game() else {
+            return;
+        };
+        if let Some(error) = error {
+            self.emit_instance_event(token, "error", &instance_events::error(error));
         }
-        self.emit_instance_event(finished.token, "closed", &serde_json::Value::Null);
+        self.emit_instance_event(token, "closed", &serde_json::Value::Null);
+    }
+
+    fn session_wake(&self) -> impl Fn() + Send + 'static {
+        let proxy = self.proxy.clone();
+        move || {
+            let _ = proxy.send_event(UserEvent::WakeActors);
+        }
     }
 
     pub(super) fn publish_text_input(&mut self) {

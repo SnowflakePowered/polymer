@@ -1,18 +1,14 @@
 use super::*;
 
 impl GameHost {
-    pub fn launch(
+    pub fn prepare_launch(
         &mut self,
         token: crate::shell::runtime::InstanceToken,
-        options: AttachedLaunchPlan,
-        filesystem: polymer_vfs::MountedFilesystem,
-        controller_session: Option<polymer_pluginhost::controller::ControllerSession>,
+        options: &AttachedLaunchPlan,
+        filesystem: polymer_vfs::PreparedFilesystemLaunch,
         session: String,
         wake_window: impl Fn() -> bool + Send + Sync + 'static,
-    ) -> Result<(), String> {
-        if self.session.has_active_session() {
-            return Err("another emulator instance is active".to_owned());
-        }
+    ) -> Result<polymer_runtime::SessionStart, String> {
         let artifact_root = std::env::current_exe()
             .ok()
             .and_then(|path| path.parent().map(std::path::Path::to_path_buf))
@@ -42,23 +38,59 @@ impl GameHost {
         };
         let dirty = self.dirty.clone();
         let wake_pending = self.wake_pending.clone();
-        self.session.launch_with_input(
-            token.0,
+        self.launching = Some(PendingLaunch {
+            token,
+            cancelled: false,
+        });
+        Ok(polymer_runtime::SessionStart {
             config,
             filesystem,
-            move || {
+            wake: Box::new(move || {
                 dirty.store(true, std::sync::atomic::Ordering::Release);
                 if !wake_pending.swap(true, std::sync::atomic::Ordering::AcqRel) && !wake_window() {
                     wake_pending.store(false, std::sync::atomic::Ordering::Release);
                 }
-            },
-            move |_listener| Ok(()),
-        )?;
+            }),
+        })
+    }
+
+    /// Marks the launch of `token` cancelled while its emulator is still starting.
+    pub fn cancel_launch(&mut self, token: crate::shell::runtime::InstanceToken) -> bool {
+        let Some(pending) = self
+            .launching
+            .as_mut()
+            .filter(|pending| pending.token == token)
+        else {
+            return false;
+        };
+        pending.cancelled = true;
+        true
+    }
+
+    /// Takes ownership of the emulator started for `token`. Returns `Ok(false)` when the
+    /// launch was cancelled while it started, after closing the emulator.
+    pub fn finish_launch(
+        &mut self,
+        token: crate::shell::runtime::InstanceToken,
+        options: AttachedLaunchPlan,
+        started: Result<polymer_runtime::StartedSession, String>,
+        controller_session: Option<polymer_pluginhost::controller::ControllerSession>,
+        wake: impl Fn() + Send + 'static,
+    ) -> Result<bool, String> {
+        let pending = self
+            .launching
+            .take_if(|pending| pending.token == token)
+            .ok_or_else(|| "the launch is no longer pending".to_owned())?;
+        self.session.adopt(token.0, started?)?;
+        if pending.cancelled {
+            self.retire(token, polymer_vfs::FinalizationReason::Cancelled, wake);
+            return Ok(false);
+        }
         if let Some(controller_session) = &controller_session {
             let endpoint = self
                 .session
                 .instance()
-                .expect("a successful session launch owns an emulator instance")
+                .expect("an adopted session owns an emulator instance")
                 .action_endpoint();
             let attached = futures::executor::block_on(controller_session.send(AttachActions(
                 std::sync::Arc::new(move |hotkey| match hotkey {
@@ -73,16 +105,14 @@ impl GameHost {
             .map_err(|error| error.to_string())
             .and_then(|result| result);
             if let Err(error) = attached {
-                let _ = self
-                    .session
-                    .finish(polymer_vfs::FinalizationReason::LaunchFailed);
+                self.retire(token, polymer_vfs::FinalizationReason::LaunchFailed, wake);
                 return Err(error);
             }
         }
         self.capture.attach(
             self.session
                 .instance()
-                .expect("a successful session launch owns an emulator instance"),
+                .expect("an adopted session owns an emulator instance"),
         );
         self.active = Some(ActivePresentation {
             token,
@@ -91,15 +121,57 @@ impl GameHost {
             controller_session,
             closing: false,
         });
-        Ok(())
+        Ok(true)
     }
 
     pub fn input_endpoint(&self) -> Option<polymer_ipc::input::host::InputIpcListener> {
         self.session.instance().map(|instance| instance.input())
     }
 
+    /// Closes the session's emulator and finalizes its filesystem off the calling thread, then
+    /// calls `wake`. [`GameHost::reap_closed_game`] reports it once it has finished.
+    pub(super) fn retire(
+        &mut self,
+        token: crate::shell::runtime::InstanceToken,
+        reason: polymer_vfs::FinalizationReason,
+        wake: impl Fn() + Send + 'static,
+    ) {
+        let Some(session) = self.session.take() else {
+            return;
+        };
+        let thread = std::thread::Builder::new()
+            .name("polymer-session-finish".to_owned())
+            .spawn(move || {
+                let finished = session.finish(reason);
+                wake();
+                finished
+            })
+            .expect("session finalization thread spawns");
+        self.closing = Some(ClosingGame {
+            token,
+            thread: Some(thread),
+        });
+    }
+
+    /// Returns the token of a session that finished closing, with its finalization error.
+    pub fn reap_closed_game(
+        &mut self,
+    ) -> Option<(crate::shell::runtime::InstanceToken, Option<String>)> {
+        if !self
+            .closing
+            .as_ref()?
+            .thread
+            .as_ref()
+            .is_none_or(std::thread::JoinHandle::is_finished)
+        {
+            return None;
+        }
+        let mut closing = self.closing.take()?;
+        Some((closing.token, closing.join()))
+    }
+
     pub fn request_close(&mut self, token: crate::shell::runtime::InstanceToken) -> bool {
-        if !self.session.close(token.0) {
+        if !self.session.is_active(token.0) {
             return false;
         }
         self.capture.detach();

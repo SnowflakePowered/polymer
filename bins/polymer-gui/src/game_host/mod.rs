@@ -159,7 +159,31 @@ pub(crate) enum GameHostCaptureEvent {
 pub(crate) struct FinishedGame {
     pub token: crate::shell::runtime::InstanceToken,
     pub connections: Vec<u64>,
-    pub finalization_error: Option<String>,
+}
+
+/// A session closing and finalizing its filesystem on its own thread.
+struct ClosingGame {
+    token: crate::shell::runtime::InstanceToken,
+    thread: Option<std::thread::JoinHandle<Result<u32, String>>>,
+}
+
+impl ClosingGame {
+    fn join(&mut self) -> Option<String> {
+        let thread = self.thread.take()?;
+        let finished = thread
+            .join()
+            .map_err(|_| "session finalization panicked".to_owned())
+            .and_then(|finished| finished);
+        finished
+            .err()
+            .map(|error| format!("filesystem finalization failed: {error}"))
+    }
+}
+
+impl Drop for ClosingGame {
+    fn drop(&mut self) {
+        self.join();
+    }
 }
 
 pub(crate) struct GameSurfaceTarget {
@@ -169,8 +193,15 @@ pub(crate) struct GameSurfaceTarget {
     pub height: u32,
 }
 
+struct PendingLaunch {
+    token: crate::shell::runtime::InstanceToken,
+    cancelled: bool,
+}
+
 pub(crate) struct GameHost {
     active: Option<ActivePresentation>,
+    launching: Option<PendingLaunch>,
+    closing: Option<ClosingGame>,
     session: polymer_runtime::SessionController,
     capture: SurfaceCapture,
     pointer: SurfacePointerSender,
@@ -197,6 +228,8 @@ impl GameHost {
         let pointer = capture.pointer_sender();
         Ok(Self {
             active: None,
+            launching: None,
+            closing: None,
             session: polymer_runtime::SessionController::default(),
             capture,
             pointer,
@@ -368,7 +401,7 @@ impl GameHost {
     }
 
     pub fn has_active_game(&self) -> bool {
-        self.session.has_active_session()
+        self.launching.is_some() || self.closing.is_some() || self.session.has_active_session()
     }
 
     pub fn surface_targets(&self) -> Vec<GameSurfaceTarget> {
