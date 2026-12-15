@@ -37,6 +37,8 @@ pub struct Package {
     /// Filled when preparing a launch, for titles that live in console storage.
     #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
     pub installed: Option<polymer_library::InstalledLocation>,
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub length: Option<u64>,
     pub filename: String,
     pub platform: String,
     pub serial: Option<String>,
@@ -75,6 +77,7 @@ impl Package {
         Self {
             bundle: None,
             manifest: launchable.manifest,
+            length: launchable.path.length(),
             uri: launchable.path,
             installed: None,
             filename,
@@ -95,6 +98,7 @@ impl Package {
     pub fn prepare_launch(&mut self) -> Result<(), crate::ScrapingError> {
         self.ensure_binary_identity()?;
         self.installed = self.uri.installed();
+        self.length = self.uri.length();
         if let Some(manifest) = &mut self.manifest {
             if manifest.template.is_none() {
                 crate::ingest::CuePreparation::finalize(manifest)?;
@@ -214,10 +218,12 @@ impl Package {
             .map(|name| name.to_string_lossy().into_owned())
             .filter(|name| !name.is_empty())
             .unwrap_or_else(|| path.display().to_string());
+        let uri = LaunchableUri::file(&path)?;
         Ok(Self {
             bundle: None,
             manifest,
-            uri: LaunchableUri::file(&path)?,
+            length: uri.length(),
+            uri,
             installed: None,
             filename: name,
             platform: platform.to_owned(),

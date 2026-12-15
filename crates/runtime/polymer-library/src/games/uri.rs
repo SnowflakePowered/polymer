@@ -169,6 +169,15 @@ impl LaunchableUri {
         Ok(entrypoint.map_or_else(|| path.to_owned(), |entrypoint| path.join(entrypoint)))
     }
 
+    /// Byte length of the launched file, or `None` when it is not a single file on disk.
+    pub fn length(&self) -> Option<u64> {
+        self.binary_path()
+            .and_then(std::fs::metadata)
+            .ok()
+            .filter(std::fs::Metadata::is_file)
+            .map(|metadata| metadata.len())
+    }
+
     pub fn resolve(&self) -> io::Result<ResolvedLaunchable> {
         let (path, entrypoint) = self.location()?;
         let metadata = std::fs::metadata(path)?;

@@ -15,6 +15,8 @@ export type Package = Readonly<{
   platform: string;
   serial: string | null;
   titleId: string | null;
+  /** Byte length of the launched file, read from its file metadata when it is a single file. */
+  length?: number;
   /**
    * Set at launch for a title that lives inside console storage, installed or mounted in place:
    * the storage device, the title's path inside it, and the file to boot relative to that path.
