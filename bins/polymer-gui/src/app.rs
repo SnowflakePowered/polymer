@@ -233,6 +233,9 @@ impl ShellCoordinator {
         if !self.shell.take_reload(pending.is_some()) {
             return;
         }
+        if let Some(token) = self.game_host.active_token() {
+            self.close_game(token);
+        }
         self.game_host.clear_shaders();
         self.close_shell_windows();
         self.inspector = None;
