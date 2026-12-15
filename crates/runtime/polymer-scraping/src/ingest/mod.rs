@@ -1,4 +1,5 @@
 mod cue;
+mod descriptor;
 mod manifest;
 
 use crate::{Package, ScrapingEngine, ScrapingError};
@@ -32,13 +33,19 @@ impl Ingestor {
         for entry in std::fs::read_dir(path)? {
             let entry = entry?;
             if entry.file_type()?.is_file()
-                && entry
-                    .path()
-                    .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("cue"))
+                && entry.path().extension().is_some_and(|ext| {
+                    ext.eq_ignore_ascii_case("cue") || ext.eq_ignore_ascii_case("gdi")
+                })
             {
                 sheets.push(entry.path());
             }
+        }
+        let is_cue = |path: &Path| {
+            path.extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("cue"))
+        };
+        if sheets.iter().any(|sheet| is_cue(sheet)) {
+            sheets.retain(|sheet| is_cue(sheet));
         }
         sheets.sort();
         if sheets.is_empty() {

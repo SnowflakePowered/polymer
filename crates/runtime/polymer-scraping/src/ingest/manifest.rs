@@ -177,14 +177,15 @@ impl CuePreparation {
                 })
             })
             .collect::<Result<_, ScrapingError>>()?;
+        let entrypoint = Self::entrypoint(manifest);
         files.push(LaunchFile {
-            name: "disc.cue".into(),
+            name: entrypoint.into(),
             uri: None,
             text: Some(text),
         });
         Ok(LaunchBundle {
             revision: manifest.revision.clone(),
-            entrypoint: "disc.cue".into(),
+            entrypoint: entrypoint.into(),
             files,
         })
     }
