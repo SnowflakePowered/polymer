@@ -366,6 +366,9 @@ export interface KeyWriterContext { readonly keyStore: KeyWriter }
 /** What `onAuthenticate` returns and the host stores in the platform keyring. */
 export type Credentials = Readonly<{ username: string; secrets: Readonly<Record<string, string>> }>;
 
+/** What the optional `onUserInfo` export returns for an active credential: the name and avatar themes show. */
+export type UserInfo = Readonly<{ username: string; avatarUrl: string | null }>;
+
 /** The login window's browser session, for requests made as the logged-in user. */
 export interface LoginSession {
   /** Runs `fetch` inside the login page; limited to the credential's `origins`. */

@@ -1,5 +1,5 @@
 import { For, Show } from "solid-js";
-import { useCredentials } from "@polymer-fe/solid/settings";
+import { useCredentials, useUserInfoProviders } from "@polymer-fe/solid/settings";
 import type { CredentialSummary } from "@polymer-fe/frontend";
 import { css } from "../../../styled-system/css";
 import { Screen, ScreenHeader, Section, SettingRow, Button, ActionGroup, EmptyState, Icon } from "../../ui";
@@ -18,7 +18,9 @@ const status = (account: CredentialSummary) => ({
 
 export function AccountsPage() {
   const shell = useShell();
-  const { accounts, busy, login, logout } = useCredentials(error => shell.setModel("error", error instanceof Error ? error.message : String(error)));
+  const failed = (error: unknown) => shell.setModel("error", error instanceof Error ? error.message : String(error));
+  const { accounts, busy, login, logout } = useCredentials(failed);
+  const profiles = useUserInfoProviders(failed);
   return <div class={shellLayout}><Screen class={screen} hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]} onAction={action => { if (action.type !== "back") return false; shell.navigate("/"); return true; }}>
     <ScreenHeader title="Accounts" description="Sign in to services that plugins use." icon={<Icon name="user" class={headerIcon} strokeWidth={1.4} />} />
     <div class={content}>
@@ -28,6 +30,9 @@ export function AccountsPage() {
             <ActionGroup>
               <Show when={account.status !== "active"}>
                 <Button appearance="primary" pending={busy() === account.id} disabled={busy() !== null} onClick={() => login(account.id)}>Sign in</Button>
+              </Show>
+              <Show when={profiles.provides(account.id)}>
+                <Button disabled={profiles.shown(account.id)} onClick={() => profiles.choose(account.id)}>{profiles.shown(account.id) ? "Shown on profile" : "Show on profile"}</Button>
               </Show>
               <Show when={account.status !== "signedOut"}>
                 <Button disabled={busy() !== null} onClick={() => logout(account.id)}>Sign out</Button>

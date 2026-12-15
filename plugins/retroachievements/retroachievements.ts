@@ -1,4 +1,4 @@
-import type { Credentials, LoginSession } from "polymer:api";
+import type { Credentials, LoginSession, UserInfo } from "polymer:api";
 import { credentials } from "polymer:credentials";
 import type { AccountUnlock, Achievement, AchievementGame, AchievementUser } from "./exports.d.ts";
 
@@ -36,6 +36,14 @@ export async function onValidate(_id: string, credentials: Credentials): Promise
   if (profile.status === 401) return false;
   if (!profile.ok) throw new Error(`RetroAchievements returned ${profile.status}`);
   return true;
+}
+
+export async function onUserInfo(_id: string, account: Credentials): Promise<UserInfo | null> {
+  const query = new URLSearchParams({ u: account.username, y: account.secrets.webApiKey });
+  const response = await fetch(`${SITE}/API/API_GetUserProfile.php?${query}`);
+  if (!response.ok) throw new Error(`RetroAchievements returned ${response.status}`);
+  const profile: WireProfile = await response.json();
+  return { username: profile.User, avatarUrl: media(profile.UserPic) || null };
 }
 
 type WireProfile = Readonly<{ User: string; UserPic: string; TotalPoints: number; TotalSoftcorePoints: number; Motto: string }>;

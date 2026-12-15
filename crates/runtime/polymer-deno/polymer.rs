@@ -145,6 +145,7 @@ pub trait PolymerHost: Send + Sync {
     fn credentials_list(&self) -> Value;
     fn credentials_login(&self, id: String) -> ApiFuture<Result<(), String>>;
     fn credentials_logout(&self, id: String) -> ApiFuture<Result<(), String>>;
+    fn credentials_user_info(&self, id: String) -> ApiFuture<Result<Value, String>>;
     fn pick_theme(&self, window: u8) -> ApiFuture<Result<Option<String>, String>>;
     fn set_overlay_style(&self, style: overlay::OverlayStyle) -> ApiFuture<Result<(), String>>;
     fn control_window(&self, control: overlay::WindowControl) -> ApiFuture<Result<(), String>>;
@@ -334,6 +335,10 @@ host_ops! {
     async fn op_credentials_logout(#[string] id: String) -> [()] = credentials_logout(id);
     #[op2]
     #[serde]
+    async fn op_credentials_user_info(#[string] id: String) -> [serde_json::Value] =
+        credentials_user_info(id);
+    #[op2]
+    #[serde]
     async fn op_plugin_options(#[string] plugin: String) -> [serde_json::Value] =
         plugin_options(plugin) as type_error;
     #[op2]
@@ -470,6 +475,7 @@ deno_core::extension!(
         op_credentials_list,
         op_credentials_login,
         op_credentials_logout,
+        op_credentials_user_info,
         op_plugin_options,
         op_plugin_set_option,
         op_plugin_cache_size,

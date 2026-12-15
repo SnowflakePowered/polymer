@@ -1,6 +1,6 @@
 import { createResource, createSignal, onCleanup, onMount } from "solid-js";
 import type { LibrarySource, ManagedControllerDevice, PlatformConfiguration, Plugin } from "@polymer-fe/frontend";
-import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
+import { UserInfoProvider } from "@polymer-fe/frontend/user-info";
 
 export function useLibrarySources(failed: (error: unknown) => void) {
   const sources = window.Polymer.library.sources;
@@ -54,13 +54,27 @@ export function useControllerDevices() {
   return devices;
 }
 
-/** The signed-in RetroAchievements account, refreshed when the user signs in or out. */
-export function useAchievementAccount() {
-  const achievements = new LibraryAchievements(window.Polymer);
+/** The account themes show as the user, refreshed when the user signs in or out or picks another account. */
+export function useUserInfo() {
+  const provider = new UserInfoProvider(window.Polymer.credentials);
   const [version, setVersion] = createSignal(0);
-  onCleanup(achievements.onChange(() => setVersion(value => value + 1)));
-  const [account] = createResource(version, () => achievements.account());
-  return account;
+  onCleanup(provider.onChange(() => setVersion(value => value + 1)));
+  const [profile] = createResource(version, () => provider.current());
+  return profile;
+}
+
+/** Signed-in accounts that provide user info, the one themes show, and a way to pick another. */
+export function useUserInfoProviders(failed: (error: unknown) => void) {
+  const provider = new UserInfoProvider(window.Polymer.credentials);
+  const [version, setVersion] = createSignal(0);
+  onCleanup(provider.onChange(() => setVersion(value => value + 1)));
+  const [available] = createResource(version, () => provider.available());
+  const [current] = createResource(version, () => provider.current());
+  return {
+    provides: (id: string) => available()?.some(profile => profile.credential === id) ?? false,
+    shown: (id: string) => current()?.credential === id,
+    choose: (id: string) => void provider.choose(id).catch(failed),
+  };
 }
 
 export function useCredentials(failed: (error: unknown) => void) {

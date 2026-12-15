@@ -307,6 +307,17 @@ impl PolymerHost for FrontendServices {
         Box::pin(async move { handle.logout(&id).await.map_err(|error| error.message) })
     }
 
+    fn credentials_user_info(&self, id: String) -> ApiFuture<Result<Value, String>> {
+        let handle = self.plugins.handle();
+        Box::pin(async move {
+            handle
+                .user_info(&id)
+                .await
+                .map(Option::unwrap_or_default)
+                .map_err(|error| error.message)
+        })
+    }
+
     fn plugin_options(&self, plugin: String) -> ApiFuture<Result<Value, String>> {
         let handle = self.plugins.handle();
         Box::pin(async move {

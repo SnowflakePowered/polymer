@@ -4,7 +4,7 @@ import { platformName, useShell } from "../app/shell";
 import { ActionButton, Glyph, Icon, Page } from "../ui/controls";
 import { CartStage } from "../ui/cart";
 import { useNavigation } from "@polymer-fe/solid/navigation";
-import { useAchievementAccount } from "@polymer-fe/solid/settings";
+import { useUserInfo } from "@polymer-fe/solid/settings";
 
 const wrap = (value: number, count: number) => ((value % count) + count) % count;
 
@@ -17,8 +17,8 @@ function Clock() {
 }
 
 function Account() {
-  const account = useAchievementAccount();
-  return <Show when={account()}>{user => <div class="sk-pill sk-account"><Show when={user().avatarUrl}><img src={user().avatarUrl} alt="" /></Show><span>{user().username}</span></div>}</Show>;
+  const account = useUserInfo();
+  return <Show when={account()}>{user => <div class="sk-pill sk-account"><Show when={user().avatarUrl}>{avatar => <img src={avatar()} alt="" />}</Show><span>{user().username}</span></div>}</Show>;
 }
 
 function Status() {

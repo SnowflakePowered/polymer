@@ -283,6 +283,41 @@ impl PluginRuntimeHandle {
         Ok(())
     }
 
+    /// The account's display name and avatar from the declaring plugin's optional `onUserInfo`,
+    /// or `None` when the credential is not active or the plugin does not provide them.
+    pub async fn user_info(&self, id: &str) -> Result<Option<Value>, PluginInvocationError> {
+        self.declaring_plugin(id)?;
+        let active = self
+            .state
+            .credentials
+            .snapshot
+            .get(id)
+            .is_some_and(|state| state.1 == CredentialStatus::Active);
+        if !active {
+            return Ok(None);
+        }
+        let Some(stored) = self
+            .state
+            .credentials
+            .store()
+            .await
+            .map_err(PluginInvocationError::worker)?
+            .secrets(id)
+            .await
+            .map_err(PluginInvocationError::worker)?
+        else {
+            return Ok(None);
+        };
+        let arguments = vec![
+            Value::String(id.to_owned()),
+            serde_json::json!({ "username": stored.username, "secrets": stored.secrets }),
+        ];
+        let value = self
+            .call_credentials(id, "userInfo", arguments, None, self.cancellation_token())
+            .await?;
+        Ok((!value.is_null()).then_some(value))
+    }
+
     pub async fn logout(&self, id: &str) -> Result<(), PluginInvocationError> {
         self.declaring_plugin(id)?;
         let state = &self.state.credentials;

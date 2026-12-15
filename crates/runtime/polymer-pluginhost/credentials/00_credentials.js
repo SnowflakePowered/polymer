@@ -35,7 +35,7 @@ const session = Object.freeze({
   },
 });
 
-async function exported(entrypoint, name) {
+async function exported(entrypoint, name, optional = false) {
   const namespace = await import(entrypoint);
   let receiver = namespace;
   let value = namespace[name];
@@ -43,6 +43,7 @@ async function exported(entrypoint, name) {
     receiver = namespace.default;
     value = receiver?.[name];
   }
+  if (value === undefined && optional) return null;
   if (typeof value !== "function") throw new TypeError(`plugins declaring credentials must export '${name}'`);
   return [value, receiver];
 }
@@ -65,6 +66,23 @@ async function validate(entrypoint, id, stored) {
   return result;
 }
 
+async function userInfo(entrypoint, id, stored) {
+  const found = await exported(entrypoint, "onUserInfo", true);
+  if (found === null) return null;
+  const [onUserInfo, receiver] = found;
+  const result = await Reflect.apply(onUserInfo, receiver, [id, Object.freeze({
+    username: stored.username,
+    secrets: Object.freeze({ ...stored.secrets }),
+  })]);
+  if (result === null) return null;
+  if (typeof result !== "object" || typeof result.username !== "string")
+    throw new TypeError("onUserInfo must return { username, avatarUrl } or null");
+  const avatarUrl = result.avatarUrl ?? null;
+  if (avatarUrl !== null && !(typeof avatarUrl === "string" && URL.canParse(avatarUrl) && ["http:", "https:"].includes(new URL(avatarUrl).protocol)))
+    throw new TypeError("onUserInfo avatarUrl must be an http(s) URL or null");
+  return { username: result.username, avatarUrl };
+}
+
 Object.defineProperty(globalThis, "__polymerCredentials", {
-  value: Object.freeze({ credentials, authenticate, validate }),
+  value: Object.freeze({ credentials, authenticate, validate, userInfo }),
 });

@@ -36,8 +36,10 @@ export async function onAuthenticate(
   session: LoginSession,
 ): Promise<Credentials>;
 export async function onValidate(id: string, credentials: Credentials): Promise<boolean>;
+export async function onUserInfo(id: string, credentials: Credentials): Promise<UserInfo | null>;
 
 type Credentials = Readonly<{ username: string; secrets: Readonly<Record<string, string>> }>;
+type UserInfo = Readonly<{ username: string; avatarUrl: string | null }>;
 
 interface LoginSession {
   fetch(url: string, init?: Readonly<{
@@ -54,6 +56,8 @@ interface LoginSession {
 * ScreenScraper keeps the password, because its API requires it.
 
 `onValidate` runs at startup. If it returns `false`, the credential is marked expired. If it throws, the credential's status is left unchanged.
+
+`onUserInfo` is optional. For an active credential it returns the name and avatar that themes show as the user, or `null`. `avatarUrl` must be an http(s) URL or `null`. It must never return secrets, since the result reaches themes.
 
 ## Login window
 
@@ -93,10 +97,14 @@ export interface CredentialsApi extends EventTarget {
   /** Opens the login window. Rejects if the window is closed before authenticating. */
   login(id: string): Promise<void>;
   logout(id: string): Promise<void>;
+  /** Null when the account is not signed in or its plugin does not provide user info. */
+  userInfo(id: string): Promise<Readonly<{ username: string; avatarUrl: string | null }> | null>;
 }
 ```
 
 A `change` event fires on any status change. Secrets are never exposed.
+
+Themes show the user's name and avatar from one account, chosen on the Accounts page. The `user.userInfoProvider` key in `localStorage`, shared by every theme, holds its credential ID. When it is unset or that account provides nothing, the first signed-in account with user info is shown. `UserInfoProvider` in `@polymer-fe/frontend/user-info` reads and writes the setting, and `useUserInfo` and `useUserInfoProviders` in `@polymer-fe/solid/settings` wrap it.
 
 ## Plugin access
 
