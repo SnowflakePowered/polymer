@@ -1,4 +1,5 @@
 import { For, Match, Show, Switch, createEffect, createMemo, createResource, createSignal, on, onCleanup, type JSX } from "solid-js";
+import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
 import type { LibraryEntry } from "@polymer-fe/frontend/library-state";
 import type { Job } from "@polymer-fe/frontend";
 import { active, pending, useJobs } from "@polymer-fe/solid/jobs";
@@ -228,6 +229,25 @@ function OptionRow(props: { option: ConfigurationLayoutOption; value: OptionValu
   </Row>;
 }
 
+function Achievements(props: { path: string }) {
+  const library = new LibraryAchievements(window.Polymer);
+  const [version, setVersion] = createSignal(0);
+  onCleanup(library.onChange(() => setVersion(value => value + 1)));
+  const [game] = createResource(() => ({ path: props.path, version: version() }), ({ path }) => library.load(path));
+  return <Show when={game()}>{set => <section class="gl-achievements">
+    <h2>Achievements <span>{set().completion.unlocked} of {set().completion.total} earned</span></h2>
+    <For each={set().achievements}>{achievement => <div class="gl-achievement" tabIndex={0} classList={{ "gl-achievement-locked": !achievement.unlocked }}>
+      <img src={achievement.unlocked ? achievement.badgeUrl : achievement.badgeLockedUrl} alt="" />
+      <div class="gl-achievement-text">
+        <strong>{achievement.title}</strong>
+        <p>{achievement.description}</p>
+        <Show when={achievement.unlocked}>{unlocked => <p class="gl-achievement-date">Earned {new Date(unlocked().at).toLocaleDateString()}{unlocked().hardcore ? " · Hardcore" : ""}</p>}</Show>
+      </div>
+      <span class="gl-achievement-points">{achievement.points}</span>
+    </div>}</For>
+  </section>}</Show>;
+}
+
 function Details() {
   const shell = useShell();
   const game = createMemo(() => shell.state.games.find(entry => entry.path === shell.state.details));
@@ -274,6 +294,7 @@ function Details() {
       <For each={group.options}>{option => <OptionRow option={option} value={shell.emulator()?.userConfiguration?.[group.key]?.[option.key] ?? option.default}
         onChange={value => shell.configure(group.key, option.key, value)} />}</For>
     </div>}</For>
+    <Show when={shell.state.details}>{path => <Achievements path={path()} />}</Show>
   </section>;
 }
 
