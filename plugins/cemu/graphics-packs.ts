@@ -24,6 +24,7 @@ export type GraphicsPack = {
     description?: string,
     titleIds: string[],
     renderer?: GraphicsApi,
+    enabledByDefault: boolean,
     defaults: Record<string, Scalar>,
     presets: Preset[],
 };
@@ -69,19 +70,19 @@ export function settleGraphicsPacks(
 ): {
     groups: ConfigurationGroup[],
     values: Record<string, Record<string, boolean | number | string | null>>,
-    entries: Array<{ filename: string, presets: Array<{ category: string, preset: string }> }>,
+    entries: Array<{ filename: string, enabled: boolean, presets: Array<{ category: string, preset: string }> }>,
 } {
     const groups: ConfigurationGroup[] = [];
     const values: Record<string, Record<string, boolean | number | string | null>> = {};
-    const entries: Array<{ filename: string, presets: Array<{ category: string, preset: string }> }> = [];
+    const entries: Array<{ filename: string, enabled: boolean, presets: Array<{ category: string, preset: string }> }> = [];
     for (const pack of matchingPacks(packs, titleId, api)) {
         const selected = userConfiguration?.[pack.rulesPath];
-        const enabled = selected?.enabled === true;
+        const enabled = typeof selected?.enabled === "boolean" ? selected.enabled : pack.enabledByDefault;
         const options: ConfigurationLayoutOption[] = [{
             key: "enabled",
             title: "Enabled",
             type: "bool",
-            default: false,
+            default: pack.enabledByDefault,
         }];
         const settled: Record<string, boolean | number | string | null> = { enabled };
         const presets: Array<{ category: string, preset: string }> = [];
@@ -112,8 +113,11 @@ export function settleGraphicsPacks(
                 presets.push({ category, preset: chosen.name });
                 Object.assign(variables, chosen.values);
             }
+        }
+        if (enabled || pack.enabledByDefault) {
             entries.push({
                 filename: `graphicPacks/downloadedGraphicPacks/${pack.rulesPath}`,
+                enabled,
                 presets,
             });
         }
@@ -174,6 +178,7 @@ function parseGraphicsPack(rulesPath: string, source: string): GraphicsPack {
         description: field(definition, "description") ? unquote(field(definition, "description")!).replaceAll("|", "\n") : undefined,
         titleIds,
         renderer: renderer as GraphicsApi || undefined,
+        enabledByDefault: /^(true|1)$/i.test(unquote(field(definition, "default") || "")),
         defaults,
         presets,
     };

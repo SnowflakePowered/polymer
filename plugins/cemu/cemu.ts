@@ -157,7 +157,7 @@ export async function onLaunch(args: EmulatorLaunchArgs<Options, Storages>) {
     for (const selectedPack of selected) {
         const entry = args.configuration.options().content.graphics_packs.append();
         entry.filename = selectedPack.filename;
-        entry.enabled = true;
+        entry.enabled = selectedPack.enabled;
         for (const selectedPreset of selectedPack.presets) {
             const preset = entry.presets.append();
             if (selectedPreset.category) preset.category = selectedPreset.category;
