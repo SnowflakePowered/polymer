@@ -285,8 +285,7 @@ impl VolumeStorage for GitVolumeStorage {
         if !self.inner.working.read().is_empty() {
             return Ok(true);
         }
-        let target = self.target_index(&repo, &root)?;
-        Ok(!self.checkout_matches_commit(&repo, &root, &target)?)
+        Ok(!self.checkout_matches_index(&repo, &root)?)
     }
 
     fn recover(&self) -> Result<(), Error> {

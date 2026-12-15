@@ -226,6 +226,35 @@ impl GitVolumeStorage {
             .is_some_and(|current| stat.matches(&current, CHECKOUT_STAT))
     }
 
+    #[cfg(windows)]
+    fn entry_stat_matches(stat: &gix::index::entry::Stat, entry: &fs::DirEntry) -> bool {
+        let Ok(metadata) = entry.metadata() else {
+            return false;
+        };
+        let time = |time: std::io::Result<std::time::SystemTime>| {
+            time.unwrap_or(std::time::UNIX_EPOCH).try_into().ok()
+        };
+        let (Some(mtime), Some(ctime)) = (time(metadata.modified()), time(metadata.created()))
+        else {
+            return false;
+        };
+        let current = gix::index::entry::Stat {
+            mtime,
+            ctime,
+            dev: 0,
+            ino: 0,
+            uid: 0,
+            gid: 0,
+            size: metadata.len() as u32,
+        };
+        stat.matches(&current, CHECKOUT_STAT)
+    }
+
+    #[cfg(not(windows))]
+    fn entry_stat_matches(stat: &gix::index::entry::Stat, entry: &fs::DirEntry) -> bool {
+        Self::stat_matches(stat, &entry.path())
+    }
+
     pub(super) fn refresh_checkout_locked(
         &self,
         repo: &gix::Repository,
@@ -239,33 +268,27 @@ impl GitVolumeStorage {
         Ok(())
     }
 
-    fn committed_checkout_entries(
+    fn expected_directories<'p>(
         &self,
         repo: &gix::Repository,
         root: &gix::Tree<'_>,
-        index: &gix::index::File,
-    ) -> Result<BTreeMap<PathBuf, Option<gix::ObjectId>>, Error> {
-        let mut entries = BTreeMap::new();
-        for entry in index.entries() {
-            let path = entry.path(index).to_str_lossy();
-            validate_storage_path(&path, true)?;
-            entries.insert(PathBuf::from(path.as_ref()), Some(entry.id));
-        }
+        files: impl IntoIterator<Item = &'p Path>,
+    ) -> Result<BTreeSet<PathBuf>, Error> {
+        let mut directories = BTreeSet::new();
+        let mut insert = |start: &Path| {
+            for directory in start.ancestors() {
+                if directory.as_os_str().is_empty() || !directories.insert(directory.to_path_buf())
+                {
+                    break;
+                }
+            }
+        };
         for directory in self.base_directories(repo, root)? {
             validate_storage_path(&directory, true)?;
-            entries.insert(PathBuf::from(directory), None);
+            insert(Path::new(&directory));
         }
-        // Git does not store implicit parent directories as separate entries.
-        for path in entries.keys().cloned().collect::<Vec<_>>() {
-            for parent in path
-                .ancestors()
-                .skip(1)
-                .filter(|path| !path.as_os_str().is_empty())
-            {
-                entries.entry(parent.to_path_buf()).or_insert(None);
-            }
-        }
-        Ok(entries)
+        files.into_iter().filter_map(Path::parent).for_each(insert);
+        Ok(directories)
     }
 
     pub(super) fn checkout_matches_commit(
@@ -274,6 +297,44 @@ impl GitVolumeStorage {
         root: &gix::Tree<'_>,
         target: &gix::index::File,
     ) -> Result<bool, Error> {
+        let mut files = BTreeMap::new();
+        for entry in target.entries() {
+            let path = entry.path(target).to_str_lossy();
+            validate_storage_path(&path, true)?;
+            files.insert(PathBuf::from(path.as_ref()), entry.id);
+        }
+        let directories =
+            self.expected_directories(repo, root, files.keys().map(PathBuf::as_path))?;
+        let indexed = self.indexed_checkout(repo.object_hash())?;
+        self.checkout_matches(
+            repo,
+            |path| files.get(path).copied(),
+            files.len(),
+            directories,
+            &indexed,
+        )
+    }
+
+    pub(super) fn checkout_matches_index(
+        &self,
+        repo: &gix::Repository,
+        root: &gix::Tree<'_>,
+    ) -> Result<bool, Error> {
+        let indexed = self.indexed_checkout(repo.object_hash())?;
+        let directories =
+            self.expected_directories(repo, root, indexed.keys().map(PathBuf::as_path))?;
+        let expected = |path: &Path| indexed.get(path).map(|(_, id)| *id);
+        self.checkout_matches(repo, expected, indexed.len(), directories, &indexed)
+    }
+
+    fn checkout_matches(
+        &self,
+        repo: &gix::Repository,
+        expected: impl Fn(&Path) -> Option<gix::ObjectId>,
+        mut remaining: usize,
+        mut directories: BTreeSet<PathBuf>,
+        indexed: &BTreeMap<PathBuf, (gix::index::entry::Stat, gix::ObjectId)>,
+    ) -> Result<bool, Error> {
         let checkout = self.inner.checkout.root();
         match fs::symlink_metadata(checkout) {
             Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => {}
@@ -281,33 +342,38 @@ impl GitVolumeStorage {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
             Err(error) => return Err(Error::io(checkout, error)),
         }
-        let mut expected = self.committed_checkout_entries(repo, root, target)?;
-        let indexed = self.indexed_checkout(repo.object_hash())?;
-        let mut directories = vec![checkout.to_path_buf()];
-        while let Some(directory) = directories.pop() {
+        let mut pending = vec![checkout.to_path_buf()];
+        while let Some(directory) = pending.pop() {
             for entry in fs::read_dir(&directory).map_err(|error| Error::io(&directory, error))? {
                 let entry = entry.map_err(|error| Error::io(&directory, error))?;
                 let path = entry.path();
                 let relative = path
                     .strip_prefix(checkout)
                     .map_err(|_| Error::InvalidPath(path.display().to_string()))?;
-                let Some(object) = expected.remove(relative) else {
-                    return Ok(false);
-                };
-                let unchanged = object.is_some_and(|object| {
-                    indexed
-                        .get(relative)
-                        .is_some_and(|(stat, id)| *id == object && Self::stat_matches(stat, &path))
-                });
-                if !unchanged && !Self::checkout_entry_matches(repo, &path, object)? {
+                let file_type = entry.file_type().map_err(|error| Error::io(&path, error))?;
+                if file_type.is_symlink() {
                     return Ok(false);
                 }
-                if object.is_none() {
-                    directories.push(path);
+                if file_type.is_dir() {
+                    if !directories.remove(relative) {
+                        return Ok(false);
+                    }
+                    pending.push(path);
+                    continue;
+                }
+                let Some(object) = expected(relative) else {
+                    return Ok(false);
+                };
+                remaining -= 1;
+                let unchanged = indexed.get(relative).is_some_and(|(stat, id)| {
+                    *id == object && Self::entry_stat_matches(stat, &entry)
+                });
+                if !unchanged && !Self::checkout_entry_matches(repo, &path, Some(object))? {
+                    return Ok(false);
                 }
             }
         }
-        Ok(expected.is_empty())
+        Ok(remaining == 0 && directories.is_empty())
     }
 
     fn indexed_checkout(
