@@ -27,7 +27,11 @@ impl Unarchiver for TarUnarchiver {
                 continue;
             }
             entries.push(Entry {
-                path: entry.path().map_err(invalid)?.to_string_lossy().into_owned(),
+                path: entry
+                    .path()
+                    .map_err(invalid)?
+                    .to_string_lossy()
+                    .into_owned(),
                 size: entry.size(),
             });
         }
@@ -41,7 +45,11 @@ impl Unarchiver for TarUnarchiver {
             let mut entry = entry.map_err(invalid)?;
             let kind = entry.header().entry_type();
             let mode = entry.header().mode().ok();
-            let path = entry.path().map_err(invalid)?.to_string_lossy().into_owned();
+            let path = entry
+                .path()
+                .map_err(invalid)?
+                .to_string_lossy()
+                .into_owned();
             if kind.is_dir() {
                 continue;
             }

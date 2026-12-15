@@ -262,7 +262,9 @@ impl ShellHost {
                             document.0.borrow().native_option_value(id, selected)
                         })
                     }
-                    polymer_composition::NativeControlValue::Number(value) => Some(value.to_string()),
+                    polymer_composition::NativeControlValue::Number(value) => {
+                        Some(value.to_string())
+                    }
                 };
                 if let Some(value) = value {
                     self.runtime.dispatch_change(node as usize, &value);

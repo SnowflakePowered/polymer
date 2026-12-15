@@ -257,11 +257,20 @@ impl OverlayStyle {
         let directory = if macos {
             Some(std::path::PathBuf::from("/System/Library/Fonts"))
         } else {
-            std::env::var_os("WINDIR").map(|windows| std::path::PathBuf::from(windows).join("Fonts"))
+            std::env::var_os("WINDIR")
+                .map(|windows| std::path::PathBuf::from(windows).join("Fonts"))
         };
         for (family, text, file) in [
-            (PROMPT_FONT, &self.body, if macos { "SFNS.ttf" } else { "segoeui.ttf" }),
-            (PROMPT_TITLE_FONT, &self.title, if macos { "SFNS.ttf" } else { "seguisb.ttf" }),
+            (
+                PROMPT_FONT,
+                &self.body,
+                if macos { "SFNS.ttf" } else { "segoeui.ttf" },
+            ),
+            (
+                PROMPT_TITLE_FONT,
+                &self.title,
+                if macos { "SFNS.ttf" } else { "seguisb.ttf" },
+            ),
         ] {
             let mut names = fallback.clone();
             let bytes = text.font.clone().or_else(|| {

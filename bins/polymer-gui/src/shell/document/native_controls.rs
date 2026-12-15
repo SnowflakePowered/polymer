@@ -1,9 +1,9 @@
 use super::{ShellDocument, hit_test::pointer_hit, scaled_rect};
-use blitz_dom::{CopyStyleGetters, LocalName, Node, NodeId};
 use crate::shell::protocol::{ShellEvent, ShellOutbox};
+use blitz_dom::{CopyStyleGetters, LocalName, Node, NodeId};
 use polymer_composition::{NativeControl, NativeWidget, NativeWidgetKind};
-use style::values::computed::Overflow;
 use std::sync::{Arc, Mutex};
+use style::values::computed::Overflow;
 
 const MARKER: &str = "data-native-liquid-glass";
 const WIDGET: &str = "data-native-widget";
@@ -22,10 +22,19 @@ impl ShellDocument {
         let mut current = node;
         loop {
             let location = current.final_layout().location;
-            let transform = current.transform().as_deref().copied().unwrap_or(kurbo::Affine::IDENTITY);
-            rect = (kurbo::Affine::translate((f64::from(location.x), f64::from(location.y))) * transform)
+            let transform = current
+                .transform()
+                .as_deref()
+                .copied()
+                .unwrap_or(kurbo::Affine::IDENTITY);
+            rect = (kurbo::Affine::translate((f64::from(location.x), f64::from(location.y)))
+                * transform)
                 .transform_rect_bbox(rect);
-            let Some(parent) = current.layout_parent.get().and_then(|parent| document.get_node(parent)) else {
+            let Some(parent) = current
+                .layout_parent
+                .get()
+                .and_then(|parent| document.get_node(parent))
+            else {
                 break;
             };
             current = parent;
@@ -77,19 +86,39 @@ impl ShellDocument {
         let Some(select) = std::iter::successors(document.get_node(node), |node| {
             node.parent.and_then(|parent| document.get_node(parent))
         })
-        .find(|node| node.element_data().is_some_and(|element| element.attr(marker.clone()).is_some()))
+        .find(|node| {
+            node.element_data()
+                .is_some_and(|element| element.attr(marker.clone()).is_some())
+        })
         .and_then(|owner| {
-            owner.children.iter().filter_map(|child| document.get_node(*child)).find(|child| {
-                child.element_data().is_some_and(|element| &*element.name.local == "select")
-            })
+            owner
+                .children
+                .iter()
+                .filter_map(|child| document.get_node(*child))
+                .find(|child| {
+                    child
+                        .element_data()
+                        .is_some_and(|element| &*element.name.local == "select")
+                })
         }) else {
             return;
         };
         let point = kurbo::Point::new(f64::from(x), f64::from(y));
-        self.present_menu(select.id, self.options(select), kurbo::Rect::from_points(point, point), None);
+        self.present_menu(
+            select.id,
+            self.options(select),
+            kurbo::Rect::from_points(point, point),
+            None,
+        );
     }
 
-    fn present_menu(&self, select: NodeId, options: Vec<MenuOption>, bounds: kurbo::Rect, selected: Option<usize>) {
+    fn present_menu(
+        &self,
+        select: NodeId,
+        options: Vec<MenuOption>,
+        bounds: kurbo::Rect,
+        selected: Option<usize>,
+    ) {
         let icons: Vec<_> = options.iter().map(|option| option.icon.clone()).collect();
         let menu = Arc::new(Mutex::new(PendingMenu {
             control: Some(NativeControl {
@@ -106,7 +135,10 @@ impl ShellDocument {
             let Some(icon) = icon else {
                 continue;
             };
-            let arrival = IconArrival { menu: menu.clone(), index };
+            let arrival = IconArrival {
+                menu: menu.clone(),
+                index,
+            };
             self.image_loader
                 .request(&icon, move |bytes| arrival.deliver(bytes.as_ref().into()));
         }
@@ -123,8 +155,13 @@ impl ShellDocument {
                 (&*element.name.local == "option").then(|| {
                     let label = child.text_content().trim().to_owned();
                     MenuOption {
-                        value: element.attr(LocalName::from("value")).map_or_else(|| label.clone(), str::to_owned),
-                        icon: element.attr(LocalName::from("data-icon")).filter(|icon| !icon.is_empty()).map(str::to_owned),
+                        value: element
+                            .attr(LocalName::from("value"))
+                            .map_or_else(|| label.clone(), str::to_owned),
+                        icon: element
+                            .attr(LocalName::from("data-icon"))
+                            .filter(|icon| !icon.is_empty())
+                            .map(str::to_owned),
                         selected: element.attr(LocalName::from("selected")).is_some(),
                         label,
                     }
@@ -146,7 +183,11 @@ impl ShellDocument {
             .iter()
             .filter_map(|(id, node)| {
                 let element = node.element_data()?;
-                let number = |name: &str| element.attr(LocalName::from(name)).and_then(|value| value.parse().ok());
+                let number = |name: &str| {
+                    element
+                        .attr(LocalName::from(name))
+                        .and_then(|value| value.parse().ok())
+                };
                 let kind = match element.attr(marker.clone())? {
                     "switch" => NativeWidgetKind::Switch {
                         on: element.attr(LocalName::from("aria-checked")) == Some("true"),
@@ -161,18 +202,24 @@ impl ShellDocument {
                 let bounds = self.client_rect(node);
                 let center = bounds.center();
                 let hit = pointer_hit(document, center.x as f32, center.y as f32)?;
-                std::iter::successors(Some(hit), |node| document.get_node(*node).and_then(|node| node.parent))
-                    .any(|node| node == id)
-                    .then_some(())?;
-                let clip = std::iter::successors(node.parent.and_then(|parent| document.get_node(parent)), |node| {
-                    node.parent.and_then(|parent| document.get_node(parent))
+                std::iter::successors(Some(hit), |node| {
+                    document.get_node(*node).and_then(|node| node.parent)
                 })
+                .any(|node| node == id)
+                .then_some(())?;
+                let clip = std::iter::successors(
+                    node.parent.and_then(|parent| document.get_node(parent)),
+                    |node| node.parent.and_then(|parent| document.get_node(parent)),
+                )
                 .filter(|ancestor| {
                     ancestor.primary_styles().is_some_and(|styles| {
-                        styles.clone_overflow_x() != Overflow::Visible || styles.clone_overflow_y() != Overflow::Visible
+                        styles.clone_overflow_x() != Overflow::Visible
+                            || styles.clone_overflow_y() != Overflow::Visible
                     })
                 })
-                .fold(viewport, |clip, ancestor| clip.intersect(self.client_rect(ancestor)));
+                .fold(viewport, |clip, ancestor| {
+                    clip.intersect(self.client_rect(ancestor))
+                });
                 (clip.area() > 0.0).then(|| NativeWidget {
                     node: self.script_id(id),
                     bounds: scaled_rect(bounds, scale),
@@ -182,7 +229,8 @@ impl ShellDocument {
             })
             .collect();
         if widgets != self.native_widgets {
-            self.outbox.send(ShellEvent::NativeWidgets(self.slot, widgets.clone()));
+            self.outbox
+                .send(ShellEvent::NativeWidgets(self.slot, widgets.clone()));
             self.native_widgets = widgets;
         }
     }
@@ -190,7 +238,10 @@ impl ShellDocument {
     /// The value of option `index` of the `<select>` a native control stands for.
     pub(crate) fn native_option_value(&self, node: NodeId, index: usize) -> Option<String> {
         let select = self.document.as_ref().get_node(node)?;
-        self.options(select).into_iter().nth(index).map(|option| option.value)
+        self.options(select)
+            .into_iter()
+            .nth(index)
+            .map(|option| option.value)
     }
 }
 
@@ -222,7 +273,10 @@ struct IconArrival {
 
 impl IconArrival {
     fn deliver(self, icon: Arc<[u8]>) {
-        let mut menu = self.menu.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut menu = self
+            .menu
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(control) = menu.control.as_mut() {
             control.icons[self.index] = Some(icon);
         }

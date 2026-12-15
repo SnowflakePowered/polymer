@@ -40,7 +40,10 @@ pub struct MacosCompositor {
     published: Option<CompositionScene>,
     queued_widgets: HashMap<u8, Vec<polymer_composition::NativeWidget>>,
     pending_widgets: HashMap<u8, Vec<polymer_composition::NativeWidget>>,
-    next: Option<(CompositionScene, HashMap<u8, Vec<polymer_composition::NativeWidget>>)>,
+    next: Option<(
+        CompositionScene,
+        HashMap<u8, Vec<polymer_composition::NativeWidget>>,
+    )>,
     window: Window,
     reconciled: Option<(u64, u64, u64)>,
     recorder: polymer_statistics::RecorderHandle,
@@ -400,7 +403,9 @@ impl Compositor for MacosCompositor {
             let (superseded, mut queued) = self
                 .next
                 .take()
-                .map_or((None, HashMap::new()), |(old, queued)| (Some(old.revision), queued));
+                .map_or((None, HashMap::new()), |(old, queued)| {
+                    (Some(old.revision), queued)
+                });
             queued.extend(widgets);
             self.next = Some((scene, queued));
             return superseded;

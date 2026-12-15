@@ -470,11 +470,10 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
         }
         if let Paint::Image(image) = &brush
             && let Some(params) = polymer_glass::GlassImages::params(image.image)
-            && let Some((layer, group)) = self
-                .stack
-                .iter()
-                .rev()
-                .find_map(|layer| Some(layer.id).zip(self.promoted_layers.get(&layer.id).copied()))
+            && let Some((layer, group)) =
+                self.stack.iter().rev().find_map(|layer| {
+                    Some(layer.id).zip(self.promoted_layers.get(&layer.id).copied())
+                })
             && let Some(mut blur) = self.backdrop_blurs.remove(&group)
         {
             let group = GLASS_GROUP | image.image.data.id() & ((1 << 53) - 1);

@@ -51,7 +51,9 @@ impl ShellHost {
                 );
                 match (kind, button) {
                     (PointerKind::Down, 0) => document.0.borrow().open_native_menu(hit.node_id),
-                    (PointerKind::Down, 2) => document.0.borrow().open_context_menu(hit.node_id, x, y),
+                    (PointerKind::Down, 2) => {
+                        document.0.borrow().open_context_menu(hit.node_id, x, y)
+                    }
                     _ => {}
                 }
                 InputOutcome {

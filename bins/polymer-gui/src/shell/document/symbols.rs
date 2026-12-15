@@ -42,13 +42,15 @@ impl SymbolImage {
             let color = NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, a);
             // SAFETY: NSFontWeightMedium is an immutable AppKit constant.
             let weight = unsafe { NSFontWeightMedium };
-            let configuration =
-                NSImageSymbolConfiguration::configurationWithPointSize_weight(Self::POINT_SIZE, weight)
-                    .configurationByApplyingConfiguration(
-                        &NSImageSymbolConfiguration::configurationWithPaletteColors(
-                            &NSArray::from_retained_slice(&[color]),
-                        ),
-                    );
+            let configuration = NSImageSymbolConfiguration::configurationWithPointSize_weight(
+                Self::POINT_SIZE,
+                weight,
+            )
+            .configurationByApplyingConfiguration(
+                &NSImageSymbolConfiguration::configurationWithPaletteColors(
+                    &NSArray::from_retained_slice(&[color]),
+                ),
+            );
             let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(
                 &NSString::from_str(&self.name),
                 None,
@@ -80,7 +82,10 @@ impl SymbolImage {
             NSGraphicsContext::restoreGraphicsState_class();
             // SAFETY: an empty property dictionary is valid for PNG output.
             let data = unsafe {
-                bitmap.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
+                bitmap.representationUsingType_properties(
+                    NSBitmapImageFileType::PNG,
+                    &NSDictionary::new(),
+                )
             }?;
             Some(data.to_vec())
         })

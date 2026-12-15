@@ -308,7 +308,10 @@ pub(super) fn op_dom_element_from_point(state: &OpState, slot: u32, x: f32, y: f
     if !(0.0..width as f32).contains(&x) || !(0.0..height as f32).contains(&y) {
         return 0.0;
     }
-    shell.hit_test(x, y).map(|hit| hit.node_id).to_script(&shell)
+    shell
+        .hit_test(x, y)
+        .map(|hit| hit.node_id)
+        .to_script(&shell)
 }
 
 #[op2]
@@ -323,7 +326,12 @@ pub(super) fn op_dom_rect(state: &OpState, node: f64) -> Vec<f32> {
         .filter(|node| node.is_element())
         .map_or(vec![0.0; 4], |node| {
             let rect = shell.client_rect(node);
-            vec![rect.x0 as f32, rect.y0 as f32, rect.width() as f32, rect.height() as f32]
+            vec![
+                rect.x0 as f32,
+                rect.y0 as f32,
+                rect.width() as f32,
+                rect.height() as f32,
+            ]
         })
 }
 
