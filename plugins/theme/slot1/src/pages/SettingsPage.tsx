@@ -8,6 +8,7 @@ import { ControllerOrderDialog } from "./ControllerOrderDialog";
 import { MappingSection } from "./MappingSection";
 import { SavesSection } from "./SavesSection";
 import { StorageSection } from "./StorageSection";
+import { PluginSettingsSection } from "./PluginSettingsSection";
 import { useSearchParams } from "@solidjs/router";
 
 const SOURCE_STATES: Record<LibrarySource["state"], string> = { watching: "Watching", scanning: "Scanning…", offline: "Offline", idle: "Waiting" };
@@ -79,6 +80,7 @@ const SECTIONS: { id: string; title: string; icon: IconName; content: () => JSX.
   { id: "saves", title: "Saves", icon: "save", content: () => <SavesSection /> },
   { id: "storage", title: "Storage", icon: "storage", content: () => <StorageSection /> },
   { id: "appearance", title: "Appearance", icon: "palette", content: () => <Appearance /> },
+  { id: "plugin-settings", title: "Options", icon: "settings", content: () => <PluginSettingsSection /> },
   { id: "about", title: "Plugins", icon: "extension", content: () => <About /> },
 ];
 
