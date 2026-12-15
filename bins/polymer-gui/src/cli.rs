@@ -127,6 +127,9 @@ pub struct ShellOptions {
 
 pub async fn parse() -> Result<ShellOptions, Box<dyn Error>> {
     let arguments = ShellArguments::parse();
+    if arguments.debug {
+        dotenvy::dotenv().ok();
+    }
     if let Some(path) = &arguments.debug_priv_key {
         polymer_pluginhost::secrets::SecretState::global().set_debug_key(fs::read_to_string(path)?);
     }

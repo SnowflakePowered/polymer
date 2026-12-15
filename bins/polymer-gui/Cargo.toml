@@ -29,6 +29,7 @@ blitz-paint = { git = "https://github.com/DioxusLabs/blitz", rev = "49ca7ba07b8a
 blitz-traits = { git = "https://github.com/DioxusLabs/blitz", rev = "49ca7ba07b8a7378e52205a88c51233b5827c072" }
 arboard = "3.6.1"
 clap = "4.6.1"
+dotenvy = "0.15.7"
 consolespec.workspace = true
 kurbo = "0.13.1"
 cursor-icon = "1.2.0"

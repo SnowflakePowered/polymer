@@ -26,3 +26,4 @@ bins/polymer-pack/target/
 /plugins/stella/bin/
 .archify/
 /.third-party/
+.env
