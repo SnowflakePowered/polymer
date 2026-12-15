@@ -1,5 +1,6 @@
-import { For, Match, Show, Switch, createMemo, createResource, createSignal } from "solid-js";
+import { For, Match, Show, Switch, createMemo, createResource, createSignal, onCleanup } from "solid-js";
 import type { ConfigurationLayoutOption } from "@polymer-fe/frontend";
+import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
 import { useShell } from "../../app/shell";
 import { DropdownField, Field, Hero, NumberField, Page, PlayBar, PlayButton, SliderField, Tabs, TextField, ToggleField } from "../../ui";
 import { platformName } from "../library/platform";
@@ -18,6 +19,25 @@ function OptionField(props: { option: ConfigurationLayoutOption; value: Value; o
       notches={props.option.max! - props.option.min! <= 10 ? Array.from({ length: props.option.max! - props.option.min! + 1 }, (_, index) => props.option.choices?.length ? `${props.option.min! + index}×` : String(props.option.min! + index)) : undefined} /></Match>
     <Match when={props.option.type === "int" || props.option.type === "float"}><NumberField label={props.option.title} description={props.option.description} value={Number(props.value ?? 0)} min={props.option.min} max={props.option.max} step={props.option.type === "int" ? 1 : .1} onChange={props.onChange} /></Match>
   </Switch>;
+}
+
+function Achievements(props: { path: string }) {
+  const library = new LibraryAchievements(window.Polymer);
+  const [version, setVersion] = createSignal(0);
+  onCleanup(library.onChange(() => setVersion(value => value + 1)));
+  const [game] = createResource(() => ({ path: props.path, version: version() }), ({ path }) => library.load(path));
+  return <Show when={game()}>{set => <section class="vp-details-panel vp-achievements">
+    <h2 class="vp-section-title">Achievements <span>{set().completion.unlocked} of {set().completion.total} earned</span></h2>
+    <For each={set().achievements}>{achievement => <div class="vp-achievement" tabIndex={0} data-locked={achievement.unlocked ? undefined : ""}>
+      <img src={achievement.unlocked ? achievement.badgeUrl : achievement.badgeLockedUrl} alt="" />
+      <div class="vp-achievement-text">
+        <strong>{achievement.title}</strong>
+        <p>{achievement.description}</p>
+        <Show when={achievement.unlocked}>{unlocked => <p class="vp-achievement-date">Unlocked {new Date(unlocked().at).toLocaleDateString()}<Show when={unlocked().hardcore}><span class="vp-achievement-hardcore">Hardcore</span></Show></p>}</Show>
+      </div>
+      <span class="vp-achievement-points">{achievement.points}</span>
+    </div>}</For>
+  </section>}</Show>;
 }
 
 export function DetailsPage() {
@@ -79,5 +99,6 @@ export function DetailsPage() {
         </>}</Show>
       </div>
     </section>
+    <Achievements path={draft.path} />
   </Page>}</Show>;
 }
