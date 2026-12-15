@@ -28,6 +28,7 @@ pub struct CreateInfo {
     pub queue: ID3D12CommandQueue,
     pub format: DXGI_FORMAT,
     pub image_count: u32,
+    pub flags: D3D12_RESOURCE_FLAGS,
 }
 
 pub struct WriteToken {
@@ -139,7 +140,7 @@ impl SwapchainBackend for D3d12VirtualBackend {
                     &info.device,
                     binding.extent(),
                     info.format,
-                    D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
+                    D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET | info.flags,
                 )
             })
             .collect::<Result<Vec<_>, _>>()?;

@@ -11,6 +11,35 @@ use windows::{
 pub(crate) struct VirtualCreation;
 impl VirtualCreation {
     #[allow(clippy::too_many_arguments)] // Native export ABI.
+    pub(crate) unsafe fn create_device(
+        adapter: *mut c_void,
+        driver_type: i32,
+        software: windows_sys::Win32::Foundation::HMODULE,
+        flags: u32,
+        levels: *const i32,
+        level_count: u32,
+        sdk: u32,
+        device: *mut *mut c_void,
+        level: *mut i32,
+        context: *mut *mut c_void,
+        mut next: crate::hooks::CreateDeviceContext<'_>,
+    ) -> i32 {
+        polymer_hook::next!(
+            next,
+            adapter,
+            driver_type,
+            software,
+            flags & !(D3D11_CREATE_DEVICE_SINGLETHREADED.0 as u32),
+            levels,
+            level_count,
+            sdk,
+            device,
+            level,
+            context
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)] // Native export ABI.
     pub(crate) unsafe fn create(
         adapter: *mut c_void,
         driver_type: i32,

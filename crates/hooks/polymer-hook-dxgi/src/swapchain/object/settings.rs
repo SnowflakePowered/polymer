@@ -54,10 +54,43 @@ impl VirtualDxgiSwapchain {
         unsafe { Self::write_out(output, std::ptr::null_mut(), DXGI_ERROR_INVALID_CALL) }
     }
     pub(super) unsafe extern "system" fn containing_output(
-        _: *mut c_void,
+        this: *mut c_void,
         output: *mut *mut c_void,
     ) -> HRESULT {
-        unsafe { Self::write_out(output, std::ptr::null_mut(), DXGI_ERROR_NOT_FOUND) }
+        if output.is_null() {
+            return E_POINTER;
+        }
+        unsafe {
+            output.write(std::ptr::null_mut());
+        }
+        let this = unsafe { Self::from_this(this) };
+        Self::guarded(|| {
+            let monitor = unsafe {
+                windows::Win32::Graphics::Gdi::MonitorFromWindow(
+                    this.window,
+                    windows::Win32::Graphics::Gdi::MONITOR_DEFAULTTOPRIMARY,
+                )
+            };
+            let factory: IDXGIFactory1 = this.parent.cast()?;
+            let outputs = (0..)
+                .map_while(|index| unsafe { factory.EnumAdapters1(index) }.ok())
+                .flat_map(|adapter| {
+                    (0..).map_while(move |index| unsafe { adapter.EnumOutputs(index) }.ok())
+                })
+                .collect::<Vec<_>>();
+            let found = outputs
+                .iter()
+                .find(|candidate| {
+                    unsafe { candidate.GetDesc() }
+                        .is_ok_and(|description| description.Monitor == monitor)
+                })
+                .or_else(|| outputs.first())
+                .ok_or_else(|| Error::from_hresult(DXGI_ERROR_NOT_FOUND))?;
+            unsafe {
+                output.write(found.clone().into_raw());
+            }
+            Ok(())
+        })
     }
     pub(super) unsafe extern "system" fn restrict_output(
         _: *mut c_void,

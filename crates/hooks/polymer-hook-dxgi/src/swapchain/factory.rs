@@ -140,7 +140,10 @@ pub trait DxgiSwapchainFactory: Sized {
         description.Width = binding.extent().width;
         description.Height = binding.extent().height;
         VirtualDxgiSwapchain::validate(HWND(info.window), &description)?;
-        let supported = DXGI_USAGE_RENDER_TARGET_OUTPUT | DXGI_USAGE_SHADER_INPUT;
+        let supported = DXGI_USAGE_RENDER_TARGET_OUTPUT
+            | DXGI_USAGE_SHADER_INPUT
+            | DXGI_USAGE_UNORDERED_ACCESS
+            | DXGI_USAGE_BACK_BUFFER;
         if description.BufferUsage.0 & !supported.0 != 0
             || !description
                 .BufferUsage
@@ -148,7 +151,11 @@ pub trait DxgiSwapchainFactory: Sized {
         {
             return Err(Error::new(
                 DXGI_ERROR_UNSUPPORTED,
-                format!("unsupported virtual {} buffer usage", Self::Backend::API),
+                format!(
+                    "unsupported virtual {} buffer usage {:#x}",
+                    Self::Backend::API,
+                    description.BufferUsage.0
+                ),
             ));
         }
         Ok(description)

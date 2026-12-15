@@ -20,6 +20,7 @@ pub struct CreateInfo {
     pub device: ID3D11Device,
     pub format: DXGI_FORMAT,
     pub image_count: u32,
+    pub bind: D3D11_BIND_FLAG,
 }
 impl CreateInfo {
     fn validate_threading(&self) -> Result<(), Error> {
@@ -154,7 +155,7 @@ impl SwapchainBackend for D3d11VirtualBackend {
                 Quality: 0,
             },
             Usage: D3D11_USAGE_DEFAULT,
-            BindFlags: (D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE).0 as u32,
+            BindFlags: (D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE | info.bind).0 as u32,
             ..Default::default()
         };
         let capture = rotation::RotationHooks::begin()?;

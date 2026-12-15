@@ -28,6 +28,11 @@ impl DxgiSwapchainFactory for D3d11Creation {
             device: self.device.clone(),
             format: description.Format,
             image_count: description.BufferCount,
+            bind: if description.BufferUsage.contains(DXGI_USAGE_UNORDERED_ACCESS) {
+                D3D11_BIND_UNORDERED_ACCESS
+            } else {
+                D3D11_BIND_FLAG(0)
+            },
         }
     }
 }

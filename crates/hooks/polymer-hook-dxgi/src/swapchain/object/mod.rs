@@ -103,15 +103,13 @@ impl VirtualDxgiSwapchain {
                 "virtual DXGI profile requires flip-discard with two to four buffers",
             ));
         }
-        if desc.Scaling != DXGI_SCALING_STRETCH
-            || !matches!(
-                desc.AlphaMode,
-                DXGI_ALPHA_MODE_IGNORE | DXGI_ALPHA_MODE_UNSPECIFIED
-            )
-        {
+        if !matches!(
+            desc.AlphaMode,
+            DXGI_ALPHA_MODE_IGNORE | DXGI_ALPHA_MODE_UNSPECIFIED
+        ) {
             return Err(Error::new(
                 DXGI_ERROR_UNSUPPORTED,
-                "virtual HWND profile requires stretch scaling and opaque alpha",
+                "virtual HWND profile requires opaque alpha",
             ));
         }
         let allowed = (DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING
