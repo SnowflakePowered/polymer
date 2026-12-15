@@ -133,10 +133,17 @@ export class EmulatorUpdates<File, Directory extends CacheDirectory, Entry exten
         .run([version]));
       const root = `generation-${lastInsertRowid}`;
       for (const source of sources) {
+        const target = source.directory ? `${root}/${source.directory}` : root;
+        const file = decodeURIComponent(new URL(source.url).pathname.split("/").pop() ?? "");
+        if (file.toLowerCase().endsWith(".exe")) {
+          await this.#host.download(source.url, this.#host.cache.open(`${target}/${file}`),
+            { sha256: source.sha256, byteLength: source.size });
+          continue;
+        }
         const name = `${this.#host.name} ${source.version}`.replace(/[<>:"/\\|?*]/g, "_");
         const archive = this.#host.cache.open(name);
         await this.#host.download(source.url, archive, { sha256: source.sha256, byteLength: source.size });
-        const directory = this.#host.cache.directory(source.directory ? `${root}/${source.directory}` : root);
+        const directory = this.#host.cache.directory(target);
         await this.#host.unarchive(archive, directory, { stripRoot: true });
         await this.#host.cache.remove(name);
       }
