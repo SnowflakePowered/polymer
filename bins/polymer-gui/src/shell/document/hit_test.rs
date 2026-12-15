@@ -1,15 +1,16 @@
+use super::ShellDocument;
 use super::tracked_surface::is_tracked_surface_element;
 use blitz_dom::node::Node;
 use blitz_dom::{CopyStyleGetters, NodeData, NodeId, local_name};
 use style::values::computed::{Overflow, PointerEvents};
 
 struct PointerGeometry<'a> {
-    document: &'a blitz_dom::BaseDocument,
+    shell: &'a ShellDocument,
 }
 
 impl<'a> PointerGeometry<'a> {
-    fn new(document: &'a blitz_dom::BaseDocument) -> Self {
-        Self { document }
+    fn new(shell: &'a ShellDocument) -> Self {
+        Self { shell }
     }
 
     /// Blitz can briefly retain a layout parent that was an anonymous box
@@ -17,23 +18,20 @@ impl<'a> PointerGeometry<'a> {
     /// parent is still present and unwraps that lookup, so reject an invalid
     /// chain before asking it for the bounding rectangle.
     fn contains(&self, node_id: NodeId, x: f32, y: f32) -> bool {
+        let document = self.shell.document.as_ref();
         let mut current = Some(node_id);
         while let Some(node_id) = current {
-            let Some(node) = self.document.get_node(node_id) else {
+            let Some(node) = document.get_node(node_id) else {
                 return false;
             };
             current = node.layout_parent.get();
         }
-        self.document
-            .get_client_bounding_rect(node_id)
-            .is_some_and(|rect| {
-                rect.width > 0.0
-                    && rect.height > 0.0
-                    && f64::from(x) >= rect.x
-                    && f64::from(x) <= rect.x + rect.width
-                    && f64::from(y) >= rect.y
-                    && f64::from(y) <= rect.y + rect.height
-            })
+        document.get_node(node_id).is_some_and(|node| {
+            let rect = self.shell.client_rect(node);
+            rect.width() > 0.0
+                && rect.height() > 0.0
+                && rect.contains(kurbo::Point::new(f64::from(x), f64::from(y)))
+        })
     }
 }
 
@@ -43,8 +41,9 @@ impl<'a> PointerGeometry<'a> {
 /// Blitz 0.3 hoists non-zero z-index descendants out of `paint_children`.
 /// Those lists therefore have to be traversed explicitly around the ordinary
 /// children, just as the painter does.
-pub(super) fn pointer_hit(document: &blitz_dom::BaseDocument, x: f32, y: f32) -> Option<NodeId> {
-    let geometry = PointerGeometry::new(document);
+pub(super) fn pointer_hit(shell: &ShellDocument, x: f32, y: f32) -> Option<NodeId> {
+    let document = shell.document.as_ref();
+    let geometry = PointerGeometry::new(shell);
     let painted = pointer_hit_node(document, document.root_element(), x, y).and_then(|node| {
         std::iter::successors(Some(node), |node| {
             document.get_node(*node).and_then(|node| node.parent)
@@ -60,7 +59,7 @@ pub(super) fn pointer_hit(document: &blitz_dom::BaseDocument, x: f32, y: f32) ->
     if painted.is_some_and(|node| {
         node != root
             && !node_is_within_tracked_surface(document, node)
-            && painted_pointer_target_is_valid(document, node, x, y)
+            && painted_pointer_target_is_valid(shell, node, x, y)
     }) {
         return painted;
     }
@@ -117,13 +116,8 @@ pub(super) fn pointer_hit(document: &blitz_dom::BaseDocument, x: f32, y: f32) ->
     geometry_hit.map(|(_, _, node)| node).or(painted)
 }
 
-fn painted_pointer_target_is_valid(
-    document: &blitz_dom::BaseDocument,
-    node_id: NodeId,
-    x: f32,
-    y: f32,
-) -> bool {
-    let Some(node) = document.get_node(node_id) else {
+fn painted_pointer_target_is_valid(shell: &ShellDocument, node_id: NodeId, x: f32, y: f32) -> bool {
+    let Some(node) = shell.document.as_ref().get_node(node_id) else {
         return false;
     };
     if !node.has_boxes() {
@@ -144,7 +138,7 @@ fn painted_pointer_target_is_valid(
     if !clips_overflow || node.transform().is_some() {
         return true;
     }
-    PointerGeometry::new(document).contains(node_id, x, y)
+    PointerGeometry::new(shell).contains(node_id, x, y)
 }
 
 pub(super) fn node_is_within_tracked_surface(

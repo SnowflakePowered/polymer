@@ -201,7 +201,7 @@ impl ShellDocument {
                 };
                 let bounds = self.client_rect(node);
                 let center = bounds.center();
-                let hit = pointer_hit(document, center.x as f32, center.y as f32)?;
+                let hit = pointer_hit(self, center.x as f32, center.y as f32)?;
                 std::iter::successors(Some(hit), |node| {
                     document.get_node(*node).and_then(|node| node.parent)
                 })

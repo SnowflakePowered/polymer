@@ -515,7 +515,7 @@ impl ShellDocument {
     }
 
     pub fn hit_test(&self, x: f32, y: f32) -> Option<ShellHitSnapshot> {
-        let painted = pointer_hit(self.document.as_ref(), x, y)?;
+        let painted = pointer_hit(self, x, y)?;
         // Blitz may return generated paint/layout elements which have no
         // identity-preserving JavaScript wrapper. Dispatching one of those
         // nodes makes the Deno bridge fall back to `document`, so delegated
