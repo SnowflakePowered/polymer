@@ -1,4 +1,5 @@
 import { For, Show, createSignal, onCleanup, onMount, type JSX, type ParentProps } from "solid-js";
+import { useAchievementAccount } from "@polymer-fe/solid/settings";
 import { Icon, type IconName } from "./icons";
 import { useNavigation, type ActionHint, type ActionName } from "./input";
 import button_a from "../assets/prompts/steamdeck/a.svg";
@@ -49,9 +50,11 @@ export function Clock() {
 }
 
 export function TopBar(props: { title?: JSX.Element; actions?: readonly { icon: IconName; label: string; run(): void }[] }) {
+  const account = useAchievementAccount();
   return <header class="vp-topbar">
     <div class="vp-topbar-title">{props.title}</div>
     <For each={props.actions}>{action => <button type="button" tabIndex={-1} class="vp-topbar-icon" aria-label={action.label} title={action.label} onClick={action.run}><Icon name={action.icon} size={26} /></button>}</For>
+    <Show when={account()?.avatarUrl}>{avatar => <img class="vp-topbar-avatar" src={avatar()} alt={account()!.username} title={account()!.username} />}</Show>
     <Clock />
   </header>;
 }

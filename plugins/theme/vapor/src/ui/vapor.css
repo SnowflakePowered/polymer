@@ -66,6 +66,7 @@ h1, h2, h3, p { margin: 0; font-weight: inherit; }
 .vp-topbar-title { flex: 1; min-width: 0; padding-left: var(--vp-gutter); color: var(--vp-tertiary); }
 .vp-topbar-icon { height: 100%; padding: 0 10px; transition: background-color 50ms ease-out; }
 .vp-topbar-icon:hover { background: rgba(255, 255, 255, .3); }
+.vp-topbar-avatar { width: 32px; height: 32px; margin: 0 6px; border-radius: 2px; object-fit: cover; }
 .vp-clock { display: flex; align-items: center; height: 100%; padding: 0 20px 0 10px; font-weight: 500; }
 
 /* Footer */
