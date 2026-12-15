@@ -45,6 +45,7 @@ export class LibraryState {
   private firmwareActivities = new Map<string, LibraryActivity>();
   private firmwareRevision = 0;
   private revision = 0;
+  private checkRefresh: ReturnType<typeof setTimeout> | undefined;
   private disposed = false;
 
   constructor(
@@ -64,6 +65,7 @@ export class LibraryState {
 
   dispose() {
     this.disposed = true;
+    clearTimeout(this.checkRefresh);
     this.library.removeEventListener("contentchange", this.refresh);
     this.library.removeEventListener("metadatachange", this.metadataChanged);
     this.jobsApi.removeEventListener("jobchange", this.jobChanged);
@@ -216,7 +218,10 @@ export class LibraryState {
     const job = (event as CustomEvent<Job>).detail;
     if (job.kind === "import") return this.importChanged(job);
     if (job.kind === "check") {
-      if (job.state === "completed") this.refresh();
+      if (job.state === "completed") this.checkRefresh ??= setTimeout(() => {
+        this.checkRefresh = undefined;
+        this.refresh();
+      }, 1000);
       return;
     }
     if (job.kind !== "scrape") return;

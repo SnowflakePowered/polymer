@@ -5,7 +5,7 @@ export type Notification = { id: string; title: string; message: string; state: 
 
 /**
  * Background job notices with toast expiry. Job state is kept after its toast expires, and
- * progress updates do not restart expiry. Scrape and import jobs are left to the library state.
+ * progress updates do not restart expiry. Scrape, import and check jobs are left to the library state.
  */
 export class NotificationCenter {
   private items = new Map<string, Notification>();
@@ -74,7 +74,7 @@ export class NotificationCenter {
   private readonly jobChanged = (event: Event) => this.receive((event as CustomEvent<Job>).detail);
 
   private readonly receive = (job: Job) => {
-    if (job.kind === "scrape" || job.kind === "import") return;
+    if (job.kind === "scrape" || job.kind === "import" || job.kind === "check") return;
     const id = `job:${job.id}`;
     if (job.kind === "plugin" && job.state === "completed") return this.remove(id);
     const active = job.state === "queued" || job.state === "running" || job.state === "paused";
