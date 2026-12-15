@@ -1,0 +1,16 @@
+[plugin]
+id = "retroachievements-scraper"
+version = "0.0.1"
+class = "scraper"
+api = "^0.1"
+main = "retroachievements-scraper.ts"
+
+[plugin.meta]
+name = "RetroAchievements Hashes"
+
+[plugin.permissions.net]
+allowed-hosts = ["retroachievements.org"]
+
+[scraper]
+requires = ["package.platform", "package"]
+provides = ["retroachievements.hash", "retroachievements.game"]

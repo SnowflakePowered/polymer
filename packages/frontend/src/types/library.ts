@@ -20,7 +20,7 @@ export type LibraryLaunchableData = Readonly<{
   titleId: string | null;
   parentBinaryId: string | null;
   platform: string;
-  /** Null until the game has been launched once with RetroAchievements active. */
+  /** Recorded by the relay when the game runs with RetroAchievements, else resolved by the retroachievements-scraper plugin; null when neither knows the game. */
   retroAchievements?: Readonly<{ gameId: number; hash: string }> | null;
 }>;
 

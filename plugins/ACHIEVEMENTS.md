@@ -1,10 +1,11 @@
 # Achievements
 
-RetroAchievements support has four parts:
+RetroAchievements support has five parts:
 
 * **The `retroachievements` plugin.** It owns the credential and the hardcore setting, and its exports browse the account through the Web API. It uses the `service` plugin class (see [CREDENTIALS.md](CREDENTIALS.md)); there is no achievements-specific class.
 * **A relay in the Rust core.** Emulators send their RetroAchievements traffic through it. The relay forwards that traffic unchanged and builds the live session state behind `LaunchInstance.achievements`.
 * **Emulator plugins.** They point the emulator at the relay and supply the account.
+* **The `retroachievements-scraper` plugin.** It hashes each library game the way rcheevos does and resolves the RetroAchievements game ID during scraping, so games are known before their first launch.
 * **Themes.** They browse the account through the plugin's exports, and use `LaunchInstance` for the live session and for popups when an achievement is gained.
 
 There is no `Polymer.achievements` API. Authentication belongs to the credentials plugin alone, and themes show login state and log in or out through `Polymer.credentials`.
@@ -53,7 +54,7 @@ export async function onAuthenticate(id: string, captured: Readonly<Record<strin
 
 ### Browsing
 
-Browsing uses the Web API with the user's key, so it covers the whole account, not only games played through Polymer. Themes call the plugin's exports through `Polymer.plugins.get("retroachievements")?.exports`. If the plugin is missing or the user is signed out, there is no data, and themes hide the UI. The plugin ships its export types as a `.d.ts` for themes.
+Browsing uses the Web API with the user's key, so it covers the whole account, not only games played through Polymer. Themes call the plugin's exports through `Polymer.plugin.get("retroachievements")?.exports`; for a library game's achievements they use `LibraryAchievements` from `@polymer-fe/frontend/achievements`, which checks the sign-in, resolves the launchable's game ID, and calls `game`. If the plugin is missing or the user is signed out, there is no data, and themes hide the UI. The plugin ships its export types as a `.d.ts` for themes.
 
 ```ts
 export async function user(): Promise<AchievementUser | null>;
@@ -231,7 +232,25 @@ The relay records the game ID and hash from `startsession` on the launchable:
 readonly retroAchievements: Readonly<{ gameId: number; hash: string }> | null;
 ```
 
-The field is `null` until the game has been launched once with RetroAchievements active. Per-console hashing (`rc_hash`), which would fill it without a launch, is left for later.
+Before a launch, the field comes from scraping: the `retroachievements-scraper` plugin yields `retroachievements.hash` and `retroachievements.game` metadata on the package's binary, and the catalog fills `retroAchievements` from them when the relay has recorded nothing. The relay's record wins. The field is `null` when neither knows the game.
+
+#### Hashing
+
+gumshoe ports rcheevos' `rc_hash` as `Package::rc_hash`, which each package type implements with its platform's algorithm, hashing the streams gumshoe opened to identify it. Plugins reach it as a digest algorithm: `package.digest("retroachievements")` identifies the package and hashes it as that package type, and rejects platforms rcheevos does not hash this way and any digest source that is not a package. The scraper sends the hash in the connect API's `r=gameid&m=<hash>` request, which needs no account, and records the game only when the returned `GameID` is non-zero.
+
+| Scheme | Platforms |
+| --- | --- |
+| MD5 of the first 64 MiB | Atari 2600, Jaguar, ColecoVision, Game Boy / Color / Advance, Game Gear, Master System, SG-1000, Mega Drive, 32X, Intellivision, Odyssey², Neo Geo Pocket / Color, Vectrex, Virtual Boy, WonderSwan / Color, Supervision |
+| Header stripped first | Atari 7800, Lynx, NES / Famicom Disk System, PC Engine, SNES |
+| Byte order normalized | Nintendo 64 / 64DD |
+| Header, code, and icon | Nintendo DS / DSi |
+| Boot executable from `SYSTEM.CNF` | PlayStation, PlayStation 2 |
+| `PARAM.SFO` and `EBOOT.BIN`, or the whole `.pbp` | PSP |
+| Volume and ROM header | Sega CD, Saturn |
+| `IP.BIN` and boot executable | Dreamcast |
+| Partition header and `main.dol` | GameCube |
+
+Disc images are read from CUE/BIN, GDI, single-file ISO or BIN, CSO, ZSO, and CHD dumps, GameCube and Wii discs from any image `nod` opens (ISO, CISO, GCZ, RVZ, WIA, WBFS, NKit), and WiiWare from WADs. A WBFS drops the disc's unused blocks, which the Wii hash covers, so it does not hash like the ISO it came from. A GDI is read as the cue sheet describing the same track files, and a CHD through gumshoe's CHD filesystem, which presents a CD or GD-ROM CHD as a cue sheet with one bin per track and a DVD CHD as an ISO. 3DS, archives, and anything else gumshoe does not identify are not hashed, so those games stay `null` until a launch.
 
 ### Fallback
 
@@ -296,7 +315,7 @@ The workable shape is a host-side connection that a plugin drives:
    * Verify each accepts the relay, and use the fallback for any that do not.
 7. **Themes.**
    * Add unlock popups from `achievement`.
-   * Add an achievements view backed by the plugin's exports.
+   * Add an achievements view backed by the plugin's exports. Done for library games in every bundled theme, through `LibraryAchievements`.
    * Hide save-state and Quick Resume UI when `saveStates` is `null`.
 8. **Verify.** Log in through `polymer-gui --debug`, then launch a game in each emulator with hardcore on and off. Check that:
    * unlocks raise popups;

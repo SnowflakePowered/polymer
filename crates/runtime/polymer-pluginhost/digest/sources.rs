@@ -62,6 +62,15 @@ impl Digestible for PackageBinary<'_> {
         let package = GeneralIdentifier
             .identify_path(self.0)
             .map_err(io::Error::other)?;
+        if algorithm == DigestAlgorithm::RetroAchievements {
+            let hash = package.rc_hash().ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::Unsupported,
+                    "RetroAchievements does not hash this package",
+                )
+            })??;
+            return Ok(DigestAlgorithm::hex(&hash));
+        }
         let binary = package
             .binaries(NormalizationOptions::decrypt_common())
             .next()
@@ -71,7 +80,7 @@ impl Digestible for PackageBinary<'_> {
     }
 }
 
-impl<R: gumshoe::ExactSizedStream> Digestible for gumshoe::binary::Binary<'_, R> {
+impl Digestible for gumshoe::binary::Binary<'_> {
     fn digest(&self, algorithm: DigestAlgorithm) -> io::Result<String> {
         let mut scratch = vec![0; 1024 * 1024];
         let bytes = match algorithm {
@@ -80,6 +89,7 @@ impl<R: gumshoe::ExactSizedStream> Digestible for gumshoe::binary::Binary<'_, R>
             DigestAlgorithm::Md5 => self.digest::<md5::Md5>(Some(&mut scratch))?.to_vec(),
             DigestAlgorithm::Crc32 => self.digest::<Crc32>(Some(&mut scratch))?.to_vec(),
             DigestAlgorithm::Blake3 => self.digest::<blake3::Hasher>(Some(&mut scratch))?.to_vec(),
+            DigestAlgorithm::RetroAchievements => return Err(DigestAlgorithm::platform_required()),
         };
         Ok(DigestAlgorithm::hex(&bytes))
     }

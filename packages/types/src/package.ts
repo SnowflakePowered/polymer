@@ -1,5 +1,9 @@
-export type DigestAlgorithm = "sha2" | "sha1" | "md5" | "crc32" | "blake3";
-/** On-demand lowercase hexadecimal digest. sha2 means SHA-256. */
+export type DigestAlgorithm = "sha2" | "sha1" | "md5" | "crc32" | "blake3" | "retroachievements";
+/**
+ * On-demand lowercase hexadecimal digest. sha2 means SHA-256. retroachievements is the hash
+ * RetroAchievements identifies a game by; only a package's own digest() supports it, for the
+ * platforms rcheevos hashes.
+ */
 export interface Digestible {
   digest(algorithm: DigestAlgorithm): Promise<string>;
 }

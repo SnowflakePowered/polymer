@@ -193,7 +193,7 @@ impl GameCatalog {
                        launchable.id, binary.id, launchable.path, binary.blake3,
                        binary.serial, binary.title_id, binary.parent_binary_id, manifest.manifest_json,
                        launchable.entrypoint, launchable.package, COALESCE(titles.title, ''),
-                       binary.disc_number, binary.requires_license, achievements.game_id, achievements.hash
+                       binary.disc_number, binary.requires_license, {achievements}
                 FROM launchables AS launchable
                 LEFT JOIN launchable_manifests AS manifest ON manifest.launchable_id = launchable.id
                 LEFT JOIN retroachievements AS achievements ON achievements.launchable_id = launchable.id
@@ -209,7 +209,8 @@ impl GameCatalog {
                         AND managed_binary.platform = binary.platform))
                 ORDER BY COALESCE(binary.parent_binary_id, binary.id),
                          binary.parent_binary_id IS NOT NULL, binary.id, launchable.path
-                "#
+                "#,
+                    achievements = Self::RETRO_ACHIEVEMENTS_COLUMNS,
                 ),
                 parameters.clone(),
             )

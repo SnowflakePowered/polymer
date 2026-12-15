@@ -2,6 +2,7 @@ use sha2::digest::{Digest, FixedOutput, HashMarker, Output, OutputSizeUser, Upda
 use std::io::{self, Read};
 
 /// Supported digest algorithms. `sha2` means SHA-256 in serialized requests.
+/// `retroachievements` is the rcheevos game hash, which only a package with a platform can produce.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DigestAlgorithm {
@@ -10,6 +11,7 @@ pub enum DigestAlgorithm {
     Md5,
     Crc32,
     Blake3,
+    RetroAchievements,
 }
 
 impl DigestAlgorithm {
@@ -22,7 +24,15 @@ impl DigestAlgorithm {
             Self::Md5 => Self::hash_reader::<md5::Md5>(reader),
             Self::Crc32 => Self::hash_reader::<Crc32>(reader),
             Self::Blake3 => Self::hash_reader::<blake3::Hasher>(reader),
+            Self::RetroAchievements => Err(Self::platform_required()),
         }
+    }
+
+    pub fn platform_required() -> io::Error {
+        io::Error::new(
+            io::ErrorKind::Unsupported,
+            "retroachievements digests need a package with a platform",
+        )
     }
 
     fn hash_reader<D: Digest>(mut reader: impl Read) -> io::Result<String> {

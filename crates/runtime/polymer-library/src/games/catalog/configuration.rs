@@ -47,7 +47,7 @@ impl GameCatalog {
     pub async fn launchable(&self, id: Uuid) -> Result<Launchable, GameCatalogError> {
         let connection = self.connection().await?;
         let mut rows = connection.query(
-            "SELECT l.binary_id, l.path, b.blake3, b.serial, b.title_id, b.parent_binary_id, b.platform, m.manifest_json, l.entrypoint, l.package, b.disc_number, b.requires_license, r.game_id, r.hash FROM launchables l JOIN binaries b ON b.id = l.binary_id LEFT JOIN launchable_manifests m ON m.launchable_id = l.id LEFT JOIN retroachievements r ON r.launchable_id = l.id WHERE l.id = ?1",
+            &format!("SELECT l.binary_id, l.path, binary.blake3, binary.serial, binary.title_id, binary.parent_binary_id, binary.platform, m.manifest_json, l.entrypoint, l.package, binary.disc_number, binary.requires_license, {} FROM launchables l JOIN binaries binary ON binary.id = l.binary_id LEFT JOIN launchable_manifests m ON m.launchable_id = l.id LEFT JOIN retroachievements achievements ON achievements.launchable_id = l.id WHERE l.id = ?1", Self::RETRO_ACHIEVEMENTS_COLUMNS),
             [Self::id(id)],
         ).await?;
         let row = rows
@@ -94,6 +94,9 @@ impl GameCatalog {
             .await?;
         Ok(())
     }
+
+    /// The relay's recorded game, else the one a scraper resolved for the binary.
+    pub(super) const RETRO_ACHIEVEMENTS_COLUMNS: &str = "COALESCE(achievements.game_id, (SELECT CAST(scraped.number_value AS INTEGER) FROM metadata AS scraped WHERE scraped.parent_binary_id = binary.id AND scraped.key = 'retroachievements.game' ORDER BY scraped.ordinal LIMIT 1)), COALESCE(achievements.hash, (SELECT scraped.string_value FROM metadata AS scraped WHERE scraped.parent_binary_id = binary.id AND scraped.key = 'retroachievements.hash' ORDER BY scraped.ordinal LIMIT 1))";
 
     pub(super) fn retro_achievements(
         game_id: turso::Value,

@@ -305,6 +305,7 @@ impl Package {
             BannerKind::Background => "banner.background",
             BannerKind::Title => "banner.logo",
             BannerKind::Audio => "banner.audio",
+            _ => return None,
         }
         .to_owned();
         match decoded {
@@ -336,6 +337,7 @@ impl Package {
                         Sample::I32(v) => v as f32 / 2_147_483_648.0,
                         Sample::F32(v) => v,
                         Sample::F64(v) => v as f32,
+                        _ => continue,
                     };
                     bytes.extend_from_slice(&value.to_le_bytes());
                 }

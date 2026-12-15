@@ -84,6 +84,11 @@ impl DigestState {
         let algorithm: DigestAlgorithm =
             serde_json::from_value(Value::String(algorithm)).map_err(JsErrorBox::from_err)?;
         let source = match source {
+            DigestSource::Handle { token, .. }
+                if algorithm == DigestAlgorithm::RetroAchievements =>
+            {
+                ResolvedSource::Binary(state.borrow::<Self>().source(&token, true)?)
+            }
             DigestSource::Handle { token, binary } => {
                 let path = state.borrow::<Self>().source(&token, binary)?;
                 if binary {

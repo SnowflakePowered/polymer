@@ -141,7 +141,7 @@ polymer-hook-input-sdl = { path = "crates/hooks/polymer-hook-input-sdl" }
 polymer-hook-input-win32 = { path = "crates/hooks/polymer-hook-input-win32" }
 polymer-hook-input = { path = "crates/hooks/polymer-hook-input" }
 consolespec = { version = "0.0.3" }
-gumshoe = { version = "0.0.5" }
+gumshoe = { version = "0.0.6" }
 gix = { version = "0.86", features = ["tree-editor"] }
 glam = "0.33"
 phf = "0.14"

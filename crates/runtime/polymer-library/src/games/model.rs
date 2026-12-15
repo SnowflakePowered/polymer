@@ -56,7 +56,7 @@ pub struct Launchable {
     pub retro_achievements: Option<RetroAchievementsGame>,
 }
 
-/// The RetroAchievements game and hash the emulator reported for a launchable.
+/// The RetroAchievements game and hash for a launchable: the one an emulator reported, else the one a scraper resolved.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RetroAchievementsGame {
     pub game_id: u64,
