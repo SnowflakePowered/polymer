@@ -75,6 +75,7 @@ impl EventHandler for DenoEventHandler<'_> {
         }
         if matches!(event.data, DomEventData::Click(_))
             && Self::keeps_focus(&document.inner(), event.target)
+            || matches!(event.data, DomEventData::Wheel(_))
         {
             event_state.prevent_default();
         }
@@ -349,9 +350,17 @@ impl SharedShellDocument {
             }),
             EventDispatchSource::Input,
         ));
+        let mut shell = self.0.borrow_mut();
+        if !default_prevented.get() {
+            shell.document.as_mut().scroll_node_by_has_changed(
+                hit.node_id,
+                event.horizontal,
+                event.vertical,
+            );
+        }
         // Native wheel default actions mutate Blitz scroll offsets without a
         // script mutation, so explicitly schedule the resulting repaint.
-        self.0.borrow_mut().mark_changed();
+        shell.mark_changed();
         claimed.get()
     }
 
