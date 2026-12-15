@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "polymer-keyserver",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "routes": [{ "pattern": "keyserver.polymer.gg", "custom_domain": true }],
+  "workers_dev": false,
+  "kv_namespaces": [{ "binding": "STORE" }],
+  "ratelimits": [{ "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }],
+  "triggers": { "crons": ["0 * * * *"] },
+  "vars": {
+    "ORIGIN": "https://keyserver.polymer.gg",
+    "INDEX_REPO": "SnowflakePowered/polymer-index",
+    "INDEX_REF": "master"
+  },
+  "observability": { "enabled": true, "head_sampling_rate": 1 }
+}
