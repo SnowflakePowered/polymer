@@ -20,8 +20,8 @@ export class Serial {
     }
     if (platform === "NEC_TGCD") return serial.replace(/^(\w{4,5})[ -](\w+)$/, "$1$2");
     const nintendo: Readonly<Record<string, RegExp>> = {
-      NINTENDO_GCN: /^DL-DOL-(\w{4})-[-\w()]+$/,
-      NINTENDO_WII: /^RVL-(\w{4})-[-\w()]+$/,
+      NINTENDO_GCN: /^(?:DL-DOL-)?(\w{4})(?:-[-\w()]+|\w{2})$/,
+      NINTENDO_WII: /^(?:RVL-)?(\w{4})(?:-[-\w()]+|\w{2})$/,
       NINTENDO_WIIU: /^WUP-(?:P|M|N|T|U|B)-(\w{4})-[-\w()]+$/,
       NINTENDO_3DS: /^CTR-(?:P|M|N|T|U|B)-(\w{4})(?:-[-\w()]+)*$/,
       NINTENDO_NSW: /^LA-H-(\w{5})(?:-[-\w()]+)*$/,

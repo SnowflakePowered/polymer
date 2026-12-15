@@ -316,7 +316,8 @@ class ArtworkRegions {
     const catalogued = strings(input, ["meta.region"]).flatMap(value => value.split("-"));
     const requested = (catalogued.length ? catalogued : strings(input, ["filename.nointro.region", "filename.tosec.region", "filename.goodtools.region"]))
       .flatMap(value => value.split(/[,;]/)).map(value => this.canonical(value));
-    if (!requested.length || requested.includes("world")) return images;
+    if (requested.includes("world")) return images;
+    if (!requested.length) requested.push(...this.dominant(images));
     const rank = (image: T) => {
       const region = this.canonical(image.region);
       if (requested.includes(region)) return 0;
@@ -325,6 +326,20 @@ class ArtworkRegions {
     const best = new Map<string, number>();
     for (const image of images) best.set(image.key, Math.min(best.get(image.key) ?? 2, rank(image)));
     return images.filter(image => rank(image) === best.get(image.key));
+  }
+
+  static dominant(images: { key: string; region: string }[]): string[] {
+    const coverage = new Map<string, { keys: Set<string>; count: number }>();
+    for (const image of images) {
+      const region = this.canonical(image.region);
+      if (!region || region === "world") continue;
+      const entry = coverage.get(region) ?? { keys: new Set<string>(), count: 0 };
+      entry.keys.add(image.key);
+      entry.count++;
+      coverage.set(region, entry);
+    }
+    const ranked = [...coverage].sort((a, b) => b[1].keys.size - a[1].keys.size || b[1].count - a[1].count);
+    return ranked.length ? [ranked[0][0]] : [];
   }
 }
 
