@@ -151,7 +151,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<
         env: [["USERPROFILE", fs.path("/User")], ["APPDATA", fs.path("/User/AppData/Roaming")],
             ["LOCALAPPDATA", fs.path("/User/AppData/Local")], ["TEMP", fs.path("/User/Temp")],
             ["TMP", fs.path("/User/Temp")]],
-        isolate: false,
+        isolate: true,
         hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: ["sdl2"], scripts: [qtDialogs] },
         surfaces: [{ index: 0, pattern: "^Azahar [^|]*\\| [^|]*$" }, { index: 1, pattern: "\\| Secondary Window$" }],
     };
