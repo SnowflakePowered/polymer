@@ -111,7 +111,7 @@ export class MenuStyle {
 }
 
 /** Overlay that takes input through the navigation router until it is closed. */
-abstract class Overlay {
+export abstract class Overlay {
   readonly node = document.createElement("div");
   private unregister: () => void;
 

@@ -1,4 +1,5 @@
 import type { ControllerMapping, LaunchInstance, LaunchRequest, ShaderPresetEntry } from "@polymer-fe/frontend";
+import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
 import { InputActionSource } from "@polymer-fe/frontend/input-actions";
 import { GameLauncher, LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
 import { NavigationRouter, type InputAction } from "@polymer-fe/frontend/navigation";
@@ -10,6 +11,7 @@ import { TextInputQueue } from "@polymer-fe/frontend/text-input";
 import { Library, type GameData, type Settings, type SystemData } from "../data/library";
 import { Capabilities, type Choice, type Selection } from "../esde/theme";
 import { EsdeGamelistView, EsdeSystemView, EsdeView } from "../esde/views";
+import { AchievementsOverlay } from "../render/achievements";
 import { CaptureOverlay, KeyboardOverlay, MenuOverlay, MenuStyle, type MenuEntry, type MenuPage } from "../render/menu";
 import { ThemeScreen } from "../render/screen";
 import { ThemeFiles, type InstalledTheme } from "../theme/files";
@@ -43,7 +45,8 @@ export class Shell {
   private systems: SystemData[] = [];
   private view: View | EsdeView | null = null;
   private game: GameView | null = null;
-  private overlay: MenuOverlay | KeyboardOverlay | null = null;
+  private overlay: MenuOverlay | KeyboardOverlay | AchievementsOverlay | null = null;
+  private achievements = new LibraryAchievements(window.Polymer);
   private systemCursor = 0;
   private system: SystemData | null = null;
   private presets: Promise<ShaderPresetEntry[]> | null = null;
@@ -201,8 +204,14 @@ export class Shell {
   }
 
   private mainMenu() {
-    const shell = this;
-    this.open({
+    const shell = this, system = this.system;
+    const view = this.view instanceof GamelistView || this.view instanceof EsdeGamelistView ? this.view : null;
+    let game: GameData | undefined;
+    const load = () => void (view && system?.filtered().then(games => {
+      game = games[view.cursor];
+      if (this.overlay === menu) menu.refresh();
+    }).catch(error => console.warn("longhorn: achievements", error)));
+    const menu = this.open({
       title: "Main menu",
       get entries(): MenuEntry[] {
         const entries: MenuEntry[] = [
@@ -216,9 +225,21 @@ export class Shell {
         entries.push({ kind: "submenu", label: "Controller order", open: () => shell.orderMenu([]) });
         entries.push({ kind: "submenu", label: "Controller mapping", open: () => shell.mappingMenu() });
         entries.push({ kind: "action", label: "Switch Polymer theme", run: () => { shell.overlay?.close(); window.Polymer.plugin.pickTheme().catch(error => shell.message("Switch Polymer theme", error)); } });
+        if (game && shell.achievements.signedIn() && game.game.launchables.some(launchable => launchable.retroAchievements?.gameId)) {
+          const path = game.path;
+          entries.push({ kind: "action", label: "Achievements", run: () => {
+            menu.close();
+            void shell.achievements.load(path).then(set => {
+              if (!set) return shell.message("Achievements", new Error("RetroAchievements has no set for this game"));
+              shell.overlay = new AchievementsOverlay(shell.screen, shell.style, shell.router, shell.screen.root, shell.achievements, path, set, () => { shell.overlay = null; shell.syncVideos(); });
+              shell.syncVideos();
+            });
+          } });
+        }
         return entries;
       },
-    });
+    }, this.achievements.onChange(load));
+    load();
   }
 
   private orderMenu(mappings: readonly ControllerMapping[]): MenuPage {
