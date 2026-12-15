@@ -161,6 +161,7 @@ html:not([data-modality="controller"]) .gl-line[data-focus-ring] .gl-line-system
 
 .gl-button.gl-round { width: 36px; height: 36px; padding: 0; border-radius: 18px; background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
 .gl-round:hover { background: rgba(255, 255, 255, 0.16); }
+.gl-avatar { flex: none; width: 36px; height: 36px; border-radius: 18px; object-fit: cover; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
 .gl-details-hero { display: flex; gap: 40px; }
 .gl-details-heading { display: flex; flex-direction: column; flex: 1; min-width: 0; padding: 40px 0 4px; }
 .gl-details-heading h1 { font-size: 30px; line-height: 36px; font-weight: 700; }

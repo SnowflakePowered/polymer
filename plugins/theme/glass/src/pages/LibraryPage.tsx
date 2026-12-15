@@ -3,6 +3,7 @@ import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
 import type { LibraryEntry } from "@polymer-fe/frontend/library-state";
 import type { Job } from "@polymer-fe/frontend";
 import { active, pending, useJobs } from "@polymer-fe/solid/jobs";
+import { useAchievementAccount } from "@polymer-fe/solid/settings";
 import { platformName, useShell, type Section } from "../app/shell";
 import { ACCENT, Button, ContextMenu, ControlGlass, Dropdown, Icon, Page, Row, Slider, SYMBOLS, Toggle, TrafficLights, MACOS, controlGlass } from "../ui/controls";
 import type { ConfigurationLayoutOption } from "@polymer-fe/frontend";
@@ -92,6 +93,7 @@ function Activity() {
 function Toolbar(props: { count: number }) {
   const shell = useShell();
   const tint = (on: boolean) => on ? ACCENT : undefined;
+  const account = useAchievementAccount();
   const subpage = () => !!shell.state.details || shell.state.settings || shell.state.activity;
   const back = () => shell.state.details ? shell.closeDetails() : shell.update(shell.state.settings ? "settings" : "activity", false);
   return <header class="gl-toolbar">
@@ -119,6 +121,7 @@ function Toolbar(props: { count: number }) {
       <input type="text" placeholder="Search" aria-label="Search" value={shell.state.search} onInput={event => shell.search(event.currentTarget.value)} />
     </label>
     <Show when={!subpage()}><Button class="gl-round" icon="settings" title="Settings" iconColor={tint(false)} onClick={() => shell.openSettings()} /></Show>
+    <Show when={account()?.avatarUrl}>{avatar => <img class="gl-avatar" src={avatar()} alt={account()!.username} title={account()!.username} />}</Show>
   </header>;
 }
 
