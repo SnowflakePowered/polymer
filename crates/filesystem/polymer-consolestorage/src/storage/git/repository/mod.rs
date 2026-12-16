@@ -81,15 +81,7 @@ impl PlatformRepository {
         path: &str,
         value: &str,
     ) -> Result<(), Error> {
-        let blob = editor
-            .repo
-            .write_blob(value.as_bytes())
-            .map_err(|error| Error::git("write metadata value", error))?
-            .detach();
-        editor
-            .upsert(path, gix::objs::tree::EntryKind::Blob, blob)
-            .map(|_| ())
-            .map_err(|error| Error::git("update metadata value", error))
+        GitOps::write_text(editor, path, value).map(|_| ())
     }
 
     fn configure(repository: &gix::ThreadSafeRepository, platform: &str) -> Result<(), Error> {

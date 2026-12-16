@@ -5,12 +5,12 @@ use std::sync::Arc;
 use jiff::Timestamp;
 
 use super::{
-    CanonicalMemoryCard, HexName, SAVE_ROOT, SaveFile, SaveFileCodec, WriteBack, WriteBackEntry,
+    CanonicalMemoryCard, CardBudget, HexName, MemoryCardCodec, PackTier, SAVE_ROOT, SaveFile,
+    WriteBack, WriteBackEntry,
 };
 use crate::impls::DreamcastProductId;
-use crate::savegame::{Package, SaveDepotId, SaveDescriptor};
-use crate::savegroups::TARGET_CAPACITY_PERCENT;
-use crate::{EntryKind, Error, Reconcile, Storage};
+use crate::savegame::{Package, SaveBlob, SaveBlobStream, SaveDepotId, SaveDescriptor};
+use crate::{BoxFuture, EntryKind, Error, Reconcile, Storage};
 
 pub(crate) const NAME_SIZE: usize = 11;
 
@@ -85,17 +85,41 @@ pub struct OwnedBackup<F>(PhantomData<fn() -> F>);
 
 #[allow(private_bounds)]
 impl<F: BackupFormat> CanonicalMemoryCard<OwnedBackup<F>> {
-    fn projection_order(&self, primary: &HashSet<u64>) -> Vec<BackupFile> {
+    fn project(&self, primary: &[SaveDepotId]) -> Result<(Vec<u8>, Vec<BackupFile>), Error> {
+        let primary_ids: HashSet<u64> = primary.iter().map(|id| id.0).collect();
         let mut files = OwnedBackup::<F>::saves(self);
         files.sort_by_cached_key(|file| {
             (
-                !primary.contains(&file.depot_id().0),
-                std::cmp::Reverse(self.modified(file)),
+                !primary_ids.contains(&file.depot_id().0),
+                std::cmp::Reverse(self.modified(&file.data_path())),
             )
         });
         let mut names = HashSet::new();
         files.retain(|file| names.insert(file.name));
-        files
+        let loaded = files
+            .into_iter()
+            .map(|file| Ok((file.clone(), self.read_file(&file.data_path())?)))
+            .collect::<Result<Vec<_>, Error>>()?;
+        let packed = CardBudget::new(F::DATA_BLOCKS, None).pack(
+            loaded,
+            |(file, _)| {
+                if primary_ids.contains(&file.depot_id().0) {
+                    PackTier::Required
+                } else {
+                    PackTier::Optional
+                }
+            },
+            |(_, save), index| F::blocks(save, index),
+            |_| {
+                format!(
+                    "primary saves require more than {} {} backup RAM blocks",
+                    F::DATA_BLOCKS,
+                    F::NAME
+                )
+            },
+        )?;
+        let (projected, saves): (Vec<_>, Vec<_>) = packed.into_iter().unzip();
+        Ok((F::image(&saves)?, projected))
     }
 
     fn write_back(
@@ -128,8 +152,10 @@ impl<F: BackupFormat> CanonicalMemoryCard<OwnedBackup<F>> {
     }
 }
 
-impl<F: BackupFormat> SaveFileCodec for OwnedBackup<F> {
+impl<F: BackupFormat> MemoryCardCodec for OwnedBackup<F> {
     type Save = BackupFile;
+
+    type Fingerprint = Vec<(u64, Option<(u64, Timestamp)>)>;
 
     const PLATFORM: &'static str = F::PLATFORM;
 
@@ -160,6 +186,10 @@ impl<F: BackupFormat> SaveFileCodec for OwnedBackup<F> {
         files
     }
 
+    fn depot_id(save: &BackupFile) -> SaveDepotId {
+        save.depot_id()
+    }
+
     fn infer_save_depot(package: &Package) -> SaveDepotId {
         package
             .serial()
@@ -171,60 +201,48 @@ impl<F: BackupFormat> SaveFileCodec for OwnedBackup<F> {
         card: &CanonicalMemoryCard<Self>,
         file: &BackupFile,
     ) -> Result<SaveDescriptor, Error> {
-        let (title, description) = F::describe(&card.read_save(file)?)?;
+        let path = file.data_path();
+        let (title, description) = F::describe(&card.read_file(&path)?)?;
         Ok(SaveDescriptor {
             id: file.depot_id(),
             title,
             description,
-            timestamp: card.modified(file).unwrap_or_else(Timestamp::now),
-            root_path: file.data_path(),
+            timestamp: card.modified(&path).unwrap_or_else(Timestamp::now),
+            root_path: path,
         })
     }
 
-    fn save_blocks(bytes: &[u8]) -> Result<u64, Error> {
-        Ok(F::blocks(bytes, 0)? as u64)
+    fn blocks(
+        card: &CanonicalMemoryCard<Self>,
+        saves: &[BackupFile],
+    ) -> Result<Option<u64>, Error> {
+        let mut total = 0u64;
+        for file in saves {
+            total += F::blocks(&card.read_file(&file.data_path())?, 0)? as u64;
+        }
+        Ok(Some(total))
     }
 
-    fn project(
-        card: &CanonicalMemoryCard<Self>,
-        primary: &[SaveDepotId],
-    ) -> Result<(Vec<u8>, Vec<BackupFile>), Error> {
-        let target_blocks = F::DATA_BLOCKS * TARGET_CAPACITY_PERCENT as usize / 100;
-        let primary = primary.iter().map(|id| id.0).collect::<HashSet<_>>();
-        let mut saves = Vec::new();
-        let mut projected = Vec::new();
-        let mut used = 0;
-        for file in card.projection_order(&primary) {
-            let save = card.read_save(&file)?;
-            let blocks = F::blocks(&save, projected.len())?;
-            let preferred = primary.contains(&file.depot_id().0);
-            let limit = if preferred {
-                F::DATA_BLOCKS
-            } else {
-                target_blocks
-            };
-            if used + blocks > limit {
-                if preferred {
-                    return Err(Error::Unsupported(format!(
-                        "primary saves require more than {} {} backup RAM blocks",
-                        F::DATA_BLOCKS,
-                        F::NAME
-                    )));
-                }
-                continue;
-            }
-            used += blocks;
-            saves.push(save);
-            projected.push(file);
-        }
-        Ok((F::image(&saves)?, projected))
+    fn blobs(card: &CanonicalMemoryCard<Self>, save: BackupFile) -> Result<Vec<SaveBlob>, Error> {
+        card.single_file_blobs(save.data_path())
+    }
+
+    fn snapshot(card: &CanonicalMemoryCard<Self>, saves: &[SaveDepotId]) -> Self::Fingerprint {
+        card.snapshot_paths(saves, SaveFile::data_path, |save| save.depot_id().0)
+    }
+
+    fn install_save<'a>(
+        card: &'a CanonicalMemoryCard<Self>,
+        blobs: SaveBlobStream<'a>,
+    ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
+        card.install_save_file(blobs, |bytes| Ok(F::blocks(bytes, 0)? as u64))
     }
 
     fn reconcile(
         card: &CanonicalMemoryCard<Self>,
         primary: &[SaveDepotId],
     ) -> Result<Reconcile, Error> {
-        let (_, projected) = Self::project(card, primary)?;
+        let (_, projected) = card.project(primary)?;
         let owner = primary
             .first()
             .and_then(|id| DreamcastProductId::try_from(*id).ok())
@@ -242,5 +260,12 @@ impl<F: BackupFormat> SaveFileCodec for OwnedBackup<F> {
         Ok(Arc::new(move |bytes| {
             CanonicalMemoryCard::<Self>::write_back(&write_back, &owners, &owner, bytes)
         }))
+    }
+
+    fn raw_image(
+        card: &CanonicalMemoryCard<Self>,
+        primary: &[SaveDepotId],
+    ) -> Result<Vec<u8>, Error> {
+        Ok(card.project(primary)?.0)
     }
 }

@@ -1,34 +1,24 @@
-use std::sync::Arc;
-use std::time::Duration;
-
 use async_trait::async_trait;
 use futures::StreamExt;
-use jiff::Timestamp;
-use uuid::Uuid;
 
 use super::nand::WiiNand;
 use super::{data_path, save_id_from_path};
 use crate::savegame::icons::{IconSave, SaveIcon};
 use crate::savegame::{
-    Package, SaveBlobStream, SaveDepot, SaveDepotId, SaveDescriptor, SaveDescriptors, SaveGameSink,
-    SaveWatcher,
+    DirectorySaveLayout, DirectorySaveRepo, Package, SaveBlobStream, SaveDepotId, SaveDescriptor,
 };
-use crate::storage::VolumeOverlay;
-use crate::{
-    BoxFuture, EntryKind, Error, SaveRepo, SaveVersioning, Storage, VersionedStorage, VolumeStorage,
-};
+use crate::{EntryKind, Error, Storage, VersionedStorage};
 
-#[derive(Debug)]
-pub struct WiiSaveRepo {
-    root: Arc<VersionedStorage>,
-}
+pub struct WiiSaveLayout;
+
+pub type WiiSaveRepo = DirectorySaveRepo<WiiSaveLayout>;
 
 pub(crate) struct Save<'a> {
     pub(crate) storage: &'a dyn Storage,
     pub(crate) root: String,
 }
 
-impl WiiSaveRepo {
+impl WiiSaveLayout {
     const HIDDEN_RESOURCES: [&'static str; 3] = [
         "shared2/menu/FaceLib",
         "shared2/sys/SYSCONF",
@@ -40,109 +30,28 @@ impl WiiSaveRepo {
             .iter()
             .any(|root| path == *root || path.starts_with(&format!("{root}/")))
     }
-
-    pub(crate) async fn create(
-        storage: VersionedStorage,
-        id: Uuid,
-        label: Option<String>,
-    ) -> Result<Arc<dyn SaveRepo>, Error> {
-        let root = Arc::new(storage);
-        root.create_dir_all("title")?;
-        root.create_dir_all("shared2/menu/FaceLib")?;
-        root.create_dir_all("shared2/sys")?;
-        root.create_dir_all("title/00000001/00000002/data")?;
-        root.brand(id, WiiNand::PLATFORM, label.as_deref()).await?;
-        Ok(Arc::new(Self { root }))
-    }
-
-    pub(crate) async fn open(storage: VersionedStorage) -> Result<Arc<dyn SaveRepo>, Error> {
-        let root = Arc::new(storage);
-        root.require_platform(WiiNand::PLATFORM).await?;
-        Ok(Arc::new(Self { root }))
-    }
-
-    fn describe_save(&self, id: SaveDepotId) -> Result<SaveDescriptor, Error> {
-        let root = data_path(id.0);
-        let timestamp = self
-            .root
-            .read_dir(&root, true)?
-            .filter(|entry| entry.metadata.kind == EntryKind::File)
-            .map(|entry| entry.metadata.mtime)
-            .max()
-            .unwrap_or_else(Timestamp::now);
-        let banner = crate::savegame::icons::wii::Banner::read(self.root.as_ref(), &root);
-        Ok(SaveDescriptor {
-            id,
-            title: banner
-                .as_ref()
-                .map(|banner| banner.title.clone())
-                .filter(|title| !title.is_empty())
-                .unwrap_or_else(|| format!("{:016x}", id.0)),
-            description: banner.map_or_else(String::new, |banner| banner.description),
-            timestamp,
-            root_path: root,
-        })
-    }
-
-    fn save_ids(&self) -> Vec<SaveDepotId> {
-        let Ok(entries) = self.root.read_dir("title", true) else {
-            return Vec::new();
-        };
-        let mut ids = entries
-            .filter(|entry| entry.metadata.kind == EntryKind::Directory)
-            .filter_map(|entry| save_id_from_path(&entry.path))
-            .filter(|id| {
-                self.root
-                    .read_dir(&data_path(id.0), true)
-                    .is_ok_and(|mut entries| entries.next().is_some())
-            })
-            .collect::<Vec<_>>();
-        ids.sort_unstable();
-        ids.dedup();
-        ids
-    }
-}
-
-impl VolumeOverlay for WiiSaveRepo {
-    fn inner(&self) -> &dyn VolumeStorage {
-        self.root.as_ref()
-    }
-
-    fn claims(&self, path: &str) -> bool {
-        Self::is_hidden_resource(path)
-            || save_id_from_path(path).is_some()
-            || (path.starts_with("title") && self.root.exists(path))
-    }
 }
 
 #[async_trait]
-impl SaveRepo for WiiSaveRepo {
-    fn versioning(&self) -> &SaveVersioning {
-        self.root.versioning()
+impl DirectorySaveLayout for WiiSaveLayout {
+    const PLATFORM: &'static str = WiiNand::PLATFORM;
+    const DEBUG_NAME: &'static str = "WiiSaveRepo";
+    const BLOCK_SIZE: Option<u64> = Some(128 * 1024);
+
+    async fn initialize(root: &VersionedStorage) -> Result<(), Error> {
+        root.create_dir_all("title")?;
+        root.create_dir_all("shared2/menu/FaceLib")?;
+        root.create_dir_all("shared2/sys")?;
+        root.create_dir_all("title/00000001/00000002/data")
     }
 
-    fn read_save_icon(&self, id: SaveDepotId) -> Result<Option<SaveIcon>, Error> {
-        Ok(Save {
-            storage: self.root.as_ref(),
-            root: data_path(id.0),
-        }
-        .read_icon())
+    fn claims(root: &VersionedStorage, path: &str) -> bool {
+        Self::is_hidden_resource(path)
+            || save_id_from_path(path).is_some()
+            || (path.starts_with("title") && root.exists(path))
     }
 
-    /// Wii and 3DS data management count 128 KiB blocks.
-    fn blocks(&self, id: SaveDepotId) -> Result<Option<u64>, Error> {
-        let bytes = self
-            .export_save(&id)?
-            .blobs
-            .iter()
-            .map(|blob| blob.bytes.len() as u64)
-            .sum::<u64>();
-        Ok(Some(bytes.div_ceil(128 * 1024)))
-    }
-}
-
-impl SaveGameSink for WiiSaveRepo {
-    fn infer_save_depot(&self, package: &Package) -> SaveDepotId {
+    fn infer_save_depot(package: &Package) -> SaveDepotId {
         if let Some(id) = package
             .title_id()
             .and_then(|id| u64::from_str_radix(id.trim_start_matches("0x"), 16).ok())
@@ -158,65 +67,82 @@ impl SaveGameSink for WiiSaveRepo {
         SaveDepotId((0x0001_0000_u64 << 32) | u64::from(low))
     }
 
-    fn enumerate_saves(&self) -> SaveDescriptors<'_> {
-        Box::new(
-            self.save_ids()
-                .into_iter()
-                .filter_map(|id| self.describe_save(id).ok()),
-        )
-    }
-
-    fn export_save(&self, id: &SaveDepotId) -> Result<SaveDepot, Error> {
-        let blobs = self.root.export_tree(&[data_path(id.0)])?;
-        Ok(SaveDepot {
-            save_descriptor: self.describe_save(*id)?,
-            blobs,
-        })
-    }
-
-    fn install_save<'a>(
-        &'a self,
-        mut blobs: SaveBlobStream<'a>,
-    ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
-        Box::pin(async move {
-            let mut id = None;
-            while let Some(blob) = blobs.next().await {
-                let target = blob.target_path.to_string_lossy().replace('\\', "/");
-                let candidate = save_id_from_path(&target).ok_or_else(|| {
-                    Error::InvalidPath(format!("`{target}` is not a Wii save path"))
-                })?;
-                if id.is_some_and(|id| id != candidate) {
-                    return Err(Error::InvalidPath(
-                        "a Wii save depot cannot contain multiple title IDs".to_owned(),
-                    ));
-                }
-                id = Some(candidate);
-                self.root
-                    .install_verified_blob(blob.bytes, blob.blake3, &target)
-                    .await?;
-            }
-            self.describe_save(
-                id.ok_or_else(|| Error::InvalidPath("a Wii save depot is empty".to_owned()))?,
-            )
-        })
-    }
-
-    fn watch_saves(&self, saves: &[SaveDepotId]) -> Result<SaveWatcher, Error> {
-        let roots = if saves.is_empty() {
-            vec!["title".to_owned()]
-        } else {
-            saves.iter().map(|id| data_path(id.0)).collect()
+    fn save_ids(root: &VersionedStorage) -> Vec<SaveDepotId> {
+        let Ok(entries) = root.read_dir("title", true) else {
+            return Vec::new();
         };
-        for root in &roots {
-            self.root.create_dir_all(root)?;
+        let mut ids = entries
+            .filter(|entry| entry.metadata.kind == EntryKind::Directory)
+            .filter_map(|entry| save_id_from_path(&entry.path))
+            .filter(|id| {
+                root.read_dir(&data_path(id.0), true)
+                    .is_ok_and(|mut entries| entries.next().is_some())
+            })
+            .collect::<Vec<_>>();
+        ids.sort_unstable();
+        ids.dedup();
+        ids
+    }
+
+    fn export_roots(_root: &VersionedStorage, id: SaveDepotId) -> Result<Vec<String>, Error> {
+        Ok(vec![data_path(id.0)])
+    }
+
+    fn describe_save(root: &VersionedStorage, id: SaveDepotId) -> Result<SaveDescriptor, Error> {
+        let dir = data_path(id.0);
+        let timestamp = DirectorySaveRepo::<Self>::latest_mtime_required(root, &dir)?;
+        let banner = crate::savegame::icons::wii::Banner::read(root, &dir);
+        Ok(SaveDescriptor {
+            id,
+            title: banner
+                .as_ref()
+                .map(|banner| banner.title.clone())
+                .filter(|title| !title.is_empty())
+                .unwrap_or_else(|| format!("{:016x}", id.0)),
+            description: banner.map_or_else(String::new, |banner| banner.description),
+            timestamp,
+            root_path: dir,
+        })
+    }
+
+    fn read_save_icon(root: &VersionedStorage, id: SaveDepotId) -> Result<Option<SaveIcon>, Error> {
+        Ok(Save {
+            storage: root,
+            root: data_path(id.0),
         }
-        let activity = self.root.watch()?.ok_or_else(|| {
-            Error::Unsupported(format!("{} cannot watch saves", WiiNand::PLATFORM))
-        })?;
-        Ok(SaveWatcher::with_settle(
-            saves.to_vec(),
-            activity,
-            Duration::from_secs(2),
-        ))
+        .read_icon())
+    }
+
+    async fn install_save(
+        root: &VersionedStorage,
+        mut blobs: SaveBlobStream<'_>,
+    ) -> Result<SaveDepotId, Error> {
+        let mut id = None;
+        while let Some(blob) = blobs.next().await {
+            let target = blob.target_path.to_string_lossy().replace('\\', "/");
+            let candidate = save_id_from_path(&target).ok_or_else(|| {
+                Error::InvalidPath(format!("`{target}` is not a Wii save path"))
+            })?;
+            if id.is_some_and(|id| id != candidate) {
+                return Err(Error::InvalidPath(
+                    "a Wii save depot cannot contain multiple title IDs".to_owned(),
+                ));
+            }
+            id = Some(candidate);
+            root.install_verified_blob(blob.bytes, blob.blake3, &target)
+                .await?;
+        }
+        id.ok_or_else(|| Error::InvalidPath("a Wii save depot is empty".to_owned()))
+    }
+
+    fn prepare_watch(root: &VersionedStorage, saves: &[SaveDepotId]) -> Result<(), Error> {
+        if saves.is_empty() {
+            root.create_dir_all("title")
+        } else {
+            for id in saves {
+                root.create_dir_all(&data_path(id.0))?;
+            }
+            Ok(())
+        }
     }
 }

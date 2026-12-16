@@ -1,89 +1,27 @@
-use std::sync::Arc;
-
-use crate::structure::{StructureEntry, ensure_structure, require_structure};
-use async_trait::async_trait;
-use uuid::Uuid;
-
-use super::save_repo::PspSaveRepo;
-use crate::nand::{NandCompletion, VirtualNand};
-use crate::{
-    Error, MountableStorage, Permissions, PermissionsTable, SaveRepo, Storage, VersionedStorage,
-    VolumeStorage, structure,
-};
+use super::save_repo::PspSaveLayout;
+use crate::impls::sony::save_repo::SonySave;
+use crate::nand::{CanonicalNand, NandLayout};
+use crate::structure::StructureEntry;
+use crate::{Permissions, PermissionsTable, structure};
 
 const LAYOUT: PermissionsTable = PermissionsTable::new(&[
     ("", Permissions::READ_WRITE_EXECUTE),
     ("PSP/GAME", Permissions::READ_EXECUTE),
 ]);
 
-pub struct PspMemoryStick {
-    storage: Arc<dyn VolumeStorage>,
-}
+pub struct PspLayout;
 
-#[async_trait]
-impl VirtualNand for PspMemoryStick {
-    async fn new_empty<St: VolumeStorage + 'static>(
-        storage: St,
-        id: Uuid,
-        label: Option<String>,
-    ) -> Result<Self, Error> {
-        let storage: Arc<dyn VolumeStorage> = Arc::new(storage);
-        ensure_structure(&*storage as &dyn Storage, Self::STRUCTURE)?;
-        storage.brand(id, Self::PLATFORM, label.as_deref()).await?;
-        Ok(Self { storage })
-    }
+pub type PspMemoryStick = CanonicalNand<PspLayout>;
 
-    async fn open<St: VolumeStorage + 'static>(storage: St) -> Result<Self, Error> {
-        let storage: Arc<dyn VolumeStorage> = Arc::new(storage);
-        storage.require_platform(Self::PLATFORM).await?;
-        Ok(Self { storage })
-    }
+impl NandLayout for PspLayout {
+    type SaveLayout = SonySave<PspSaveLayout>;
 
-    fn root(&self) -> Arc<dyn VolumeStorage> {
-        self.storage.clone()
-    }
+    const PLATFORM: &'static str = "SONY_PSP";
+    const NAME: &'static str = "PSP";
+    const STRUCTURE: &'static [StructureEntry<'static>] =
+        structure!["PSP/", "PSP/GAME/", "PSP/SAVEDATA/"];
 
-    async fn compose(
-        &self,
-        saves: Option<Arc<dyn SaveRepo>>,
-        _keys: Arc<dyn crate::keys::KeyReader>,
-    ) -> Result<Arc<dyn MountableStorage>, Error> {
-        <dyn SaveRepo>::require::<PspSaveRepo>(saves.as_ref(), "PSP")?;
-        self.compose_standard(None, saves, &[])
-    }
-
-    fn platform(&self) -> &str {
-        Self::PLATFORM
-    }
-
-    fn is_complete(&self, completion: NandCompletion) -> bool {
-        match completion {
-            NandCompletion::Minimal => {
-                require_structure(&*self.storage as &dyn Storage, Self::STRUCTURE).is_ok()
-            }
-            NandCompletion::Full | NandCompletion::Verified => false,
-        }
-    }
-
-    fn permissions(&self, path: &str) -> Permissions {
+    fn permissions(path: &str) -> Permissions {
         LAYOUT.get(path)
-    }
-}
-
-impl PspMemoryStick {
-    pub const PLATFORM: &str = "SONY_PSP";
-
-    const STRUCTURE: &[StructureEntry<'static>] = structure!["PSP/", "PSP/GAME/", "PSP/SAVEDATA/"];
-
-    pub async fn new_save_repo(
-        storage: VersionedStorage,
-        id: Uuid,
-        label: Option<String>,
-    ) -> Result<Arc<dyn SaveRepo>, Error> {
-        PspSaveRepo::create(storage, id, label, "PSP").await
-    }
-
-    pub async fn open_save_repo(storage: VersionedStorage) -> Result<Arc<dyn SaveRepo>, Error> {
-        PspSaveRepo::open(storage, "PSP").await
     }
 }

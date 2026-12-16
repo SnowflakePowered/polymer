@@ -1,20 +1,17 @@
 use std::sync::Arc;
 
-use crate::structure::{StructureEntry, ensure_structure, require_structure};
 use async_trait::async_trait;
-use uuid::Uuid;
-
-use super::is_user_data_path;
-use super::save_repo::WiiSaveRepo;
-use crate::keys::{KeyDescription, KeyRecord};
-use crate::nand::{NandCompletion, VirtualNand};
-use crate::storage::VolumeStorage;
-use crate::{
-    Error, KeyProjection, KeyStoreStorage, MountableStorage, Permissions, PermissionsTable,
-    SaveRepo, Storage, VersionedStorage, structure,
-};
 
 use super::index;
+use super::is_user_data_path;
+use super::save_repo::WiiSaveLayout;
+use crate::keys::{KeyDescription, KeyReader, KeyRecord};
+use crate::nand::{CanonicalNand, NandLayout};
+use crate::structure::{StructureEntry, require_structure};
+use crate::{
+    Error, KeyProjection, KeyStoreStorage, MountableStorage, Permissions, PermissionsTable,
+    SaveRepo, Storage, VolumeStorage, structure,
+};
 
 const LAYOUT: PermissionsTable = PermissionsTable::new(&[
     ("", Permissions::READ_WRITE_EXECUTE),
@@ -52,85 +49,17 @@ impl KeyProjection for WiiTickets {
     }
 }
 
-pub struct WiiNand {
-    storage: Arc<dyn VolumeStorage>,
-}
+pub struct WiiLayout;
+
+pub type WiiNand = CanonicalNand<WiiLayout>;
 
 #[async_trait]
-impl VirtualNand for WiiNand {
-    crate::nand::nand_depots!(super::depots::wad::WiiWadDepot);
+impl NandLayout for WiiLayout {
+    type SaveLayout = WiiSaveLayout;
 
-    async fn new_empty<St: VolumeStorage + 'static>(
-        storage: St,
-        id: Uuid,
-        label: Option<String>,
-    ) -> Result<Self, Error> {
-        let storage: Arc<dyn VolumeStorage> = Arc::new(storage);
-        ensure_structure(&*storage as &dyn Storage, Self::STRUCTURE)?;
-        storage.brand(id, Self::PLATFORM, label.as_deref()).await?;
-        Ok(Self { storage })
-    }
-
-    async fn open<St: VolumeStorage + 'static>(storage: St) -> Result<Self, Error> {
-        let storage: Arc<dyn VolumeStorage> = Arc::new(storage);
-        storage.require_platform(Self::PLATFORM).await?;
-        Ok(Self { storage })
-    }
-
-    fn root(&self) -> Arc<dyn VolumeStorage> {
-        self.storage.clone()
-    }
-
-    async fn compose(
-        &self,
-        saves: Option<Arc<dyn SaveRepo>>,
-        keys: Arc<dyn crate::keys::KeyReader>,
-    ) -> Result<Arc<dyn MountableStorage>, Error> {
-        <dyn SaveRepo>::require::<WiiSaveRepo>(saves.as_ref(), "Wii")?;
-        let keys = Arc::new(KeyStoreStorage::new(keys, WiiTickets).await?);
-        if let Some(saves) = &saves {
-            for entry in self.storage.read_dir("title", true)? {
-                if let Some(id) = entry
-                    .path
-                    .strip_suffix("/content/title.tmd")
-                    .and_then(super::title_id_from_path)
-                    .filter(|id| (id >> 32) as u32 != super::SYSTEM_TITLE_HIGH)
-                {
-                    saves.create_dir_all(&super::data_path(id))?;
-                }
-            }
-        }
-        self.compose_standard(Some(keys), saves, &[])
-    }
-
-    fn platform(&self) -> &str {
-        Self::PLATFORM
-    }
-
-    fn is_complete(&self, completion: NandCompletion) -> bool {
-        match completion {
-            NandCompletion::Minimal => {
-                Self::has_structure(&*self.storage)
-                    && index::SharedContentMap::load(&*self.storage).is_ok_and(|map| map.is_valid())
-                    && index::UidMap::load(&*self.storage).is_ok_and(|map| map.is_valid())
-            }
-            NandCompletion::Full | NandCompletion::Verified => false,
-        }
-    }
-
-    fn permissions(&self, path: &str) -> Permissions {
-        if is_user_data_path(path) {
-            Permissions::READ_WRITE_EXECUTE
-        } else {
-            LAYOUT.get(path)
-        }
-    }
-}
-
-impl WiiNand {
-    pub const PLATFORM: &str = "NINTENDO_WII";
-
-    const STRUCTURE: &[StructureEntry<'static>] = structure![
+    const PLATFORM: &'static str = "NINTENDO_WII";
+    const NAME: &'static str = "Wii";
+    const STRUCTURE: &'static [StructureEntry<'static>] = structure![
         "import/",
         "meta/",
         "shared1/",
@@ -156,19 +85,43 @@ impl WiiNand {
         "tmp/",
     ];
 
-    pub(crate) fn has_structure(storage: &dyn Storage) -> bool {
+    crate::nand::nand_depots!(super::depots::wad::WiiWadDepot);
+
+    fn permissions(path: &str) -> Permissions {
+        if is_user_data_path(path) {
+            Permissions::READ_WRITE_EXECUTE
+        } else {
+            LAYOUT.get(path)
+        }
+    }
+
+    fn is_minimal_complete(storage: &dyn Storage) -> bool {
         require_structure(storage, Self::STRUCTURE).is_ok()
+            && index::SharedContentMap::load(storage).is_ok_and(|map| map.is_valid())
+            && index::UidMap::load(storage).is_ok_and(|map| map.is_valid())
     }
 
-    pub async fn new_save_repo(
-        storage: VersionedStorage,
-        id: Uuid,
-        label: Option<String>,
-    ) -> Result<Arc<dyn SaveRepo>, Error> {
-        WiiSaveRepo::create(storage, id, label).await
+    async fn compose_keys(
+        _storage: &Arc<dyn VolumeStorage>,
+        keys: Arc<dyn KeyReader>,
+    ) -> Result<Option<Arc<dyn MountableStorage>>, Error> {
+        Ok(Some(Arc::new(KeyStoreStorage::new(keys, WiiTickets).await?)))
     }
 
-    pub async fn open_save_repo(storage: VersionedStorage) -> Result<Arc<dyn SaveRepo>, Error> {
-        WiiSaveRepo::open(storage).await
+    fn prepare_compose(storage: &dyn Storage, saves: Option<&dyn SaveRepo>) -> Result<(), Error> {
+        let Some(saves) = saves else {
+            return Ok(());
+        };
+        for entry in storage.read_dir("title", true)? {
+            if let Some(id) = entry
+                .path
+                .strip_suffix("/content/title.tmd")
+                .and_then(super::title_id_from_path)
+                .filter(|id| (id >> 32) as u32 != super::SYSTEM_TITLE_HIGH)
+            {
+                saves.create_dir_all(&super::data_path(id))?;
+            }
+        }
+        Ok(())
     }
 }

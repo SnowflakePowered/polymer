@@ -15,13 +15,14 @@ use self::vmi::Vmi;
 use self::vms::Save;
 use crate::impls::DreamcastProductId;
 use crate::impls::memorycard::{
-    CanonicalMemoryCard, MemoryCardCodec, RawMemoryCardImage, SAVE_ROOT, WriteBack, WriteBackEntry,
+    CanonicalMemoryCard, CardBudget, MemoryCardCodec, PackTier, RawMemoryCardImage, SAVE_ROOT,
+    WriteBack, WriteBackEntry,
 };
 use crate::savegame::{
     Package, SaveBlob, SaveBlobStream, SaveDepotId, SaveDescriptor, icons::IconSave,
     icons::SaveIcon,
 };
-use crate::savegroups::{DREAMCAST_SAVE_GROUPS, TARGET_CAPACITY_PERCENT};
+use crate::savegroups::DREAMCAST_SAVE_GROUPS;
 use crate::{BoxFuture, EntryKind, Error, Reconcile, Storage};
 
 pub struct Dreamcast;
@@ -88,80 +89,71 @@ impl DreamcastMemoryCard {
         groups.sort_by_key(|(product, _)| {
             (!required.contains(&SaveDepotId::from(*product).0), *product)
         });
-        let target = raw::card::USER_BLOCKS * TARGET_CAPACITY_PERCENT / 100;
-        let mut blocks = 0u32;
-        let mut entries = 0usize;
-        let mut identities = HashSet::new();
-        let mut projected = Vec::new();
-        for (product, saves) in groups {
-            let preferred = required.contains(&SaveDepotId::from(product).0);
-            let group_blocks = saves
-                .iter()
-                .map(|save| u32::try_from(save.block_count()).unwrap())
-                .sum::<u32>();
-            let group_identities = saves.iter().map(Save::identity).collect::<HashSet<_>>();
-            let duplicate = group_identities.len() != saves.len()
-                || group_identities
+        let capacity = raw::card::USER_BLOCKS as usize;
+        let packed = CardBudget::new(capacity, Some(capacity)).pack_with(
+            groups,
+            |(product, _)| {
+                if required.contains(&SaveDepotId::from(*product).0) {
+                    PackTier::Required
+                } else {
+                    PackTier::Optional
+                }
+            },
+            |selected, limit| {
+                let blocks: usize = selected
                     .iter()
-                    .any(|identity| identities.contains(identity));
-            let fits = blocks + group_blocks <= raw::card::USER_BLOCKS
-                && entries + saves.len() <= raw::card::USER_BLOCKS as usize;
-            if preferred && (!fits || duplicate) {
-                return Err(Error::Unsupported(
-                    "the required Dreamcast save groups do not fit on one VMU".to_owned(),
-                ));
-            }
-            if !fits || duplicate || (!preferred && blocks + group_blocks > target) {
-                continue;
-            }
-            blocks += group_blocks;
-            entries += saves.len();
-            identities.extend(group_identities);
-            projected.extend(saves.into_iter().map(|save| (product, save)));
-        }
+                    .flat_map(|(_, saves)| saves)
+                    .map(Save::block_count)
+                    .sum();
+                let entries: usize = selected.iter().map(|(_, saves)| saves.len()).sum();
+                let mut identities = HashSet::with_capacity(entries);
+                let unique = selected
+                    .iter()
+                    .flat_map(|(_, saves)| saves)
+                    .all(|save| identities.insert(save.identity()));
+                Ok(unique && blocks <= limit && entries <= capacity)
+            },
+            |_| "the required Dreamcast save groups do not fit on one VMU".to_owned(),
+        )?;
+        let projected = packed
+            .into_iter()
+            .flat_map(|(product, saves)| saves.into_iter().map(move |save| (product, save)))
+            .collect();
         Ok((mounted_product, projected))
     }
 
-    fn reconcile(
-        write_back: &WriteBack<[u8; 12]>,
+    fn reconcile_entry(
         primary: DreamcastProductId,
         originals: &HashMap<[u8; 12], (DreamcastProductId, Vmi<'static>)>,
-        saves: &[([u8; 12], Option<Save<'_>>)],
-    ) -> Result<(), Error> {
-        let entries = saves
+        identity: [u8; 12],
+        save: Option<Save<'_>>,
+    ) -> WriteBackEntry<'static, [u8; 12]> {
+        let canonical = save.as_ref().and_then(|save| {
+            let (product, vmi) = match originals.get(&identity) {
+                Some((product, original)) => (*product, original.updated_from(save.vmi()).ok()?),
+                None => (primary, save.vmi().clone().into_owned()),
+            };
+            Save::from_parts(vmi, save.vms())
+                .ok()
+                .map(|canonical| (product, canonical))
+        });
+        let paths = canonical
             .iter()
-            .map(|(identity, save)| {
-                let canonical = save.as_ref().and_then(|save| {
-                    let (product, vmi) = match originals.get(identity) {
-                        Some((product, original)) => {
-                            (*product, original.updated_from(save.vmi()).ok()?)
-                        }
-                        None => (primary, save.vmi().clone().into_owned()),
-                    };
-                    Save::from_parts(vmi, save.vms())
-                        .ok()
-                        .map(|canonical| (product, canonical, save.vms()))
-                });
-                let paths = canonical
-                    .iter()
-                    .flat_map(|(product, save, _)| {
-                        let (vmi_path, vms_path) = Self::save_paths(*product, save);
-                        [vms_path, vmi_path]
-                    })
-                    .collect();
-                WriteBackEntry {
-                    identity: *identity,
-                    paths,
-                    contents: canonical.map(|(_, save, vms)| {
-                        vec![
-                            Cow::Borrowed(vms),
-                            Cow::Owned(save.vmi().as_bytes().to_vec()),
-                        ]
-                    }),
-                }
+            .flat_map(|(product, save)| {
+                let (vmi_path, vms_path) = Self::save_paths(*product, save);
+                [vms_path, vmi_path]
             })
-            .collect::<Vec<_>>();
-        write_back.pass(&entries)
+            .collect();
+        WriteBackEntry {
+            identity,
+            paths,
+            contents: canonical.map(|(_, save)| {
+                vec![
+                    Cow::Owned(save.vms().to_vec()),
+                    Cow::Owned(save.vmi().as_bytes().to_vec()),
+                ]
+            }),
+        }
     }
 
     fn write_save(&self, product: DreamcastProductId, save: &Save<'_>) -> Result<(), Error> {
@@ -275,18 +267,13 @@ impl MemoryCardCodec for Dreamcast {
             _ => header.short_description(),
         };
         let (vmi_path, _) = DreamcastMemoryCard::save_paths(*product, save);
-        let timestamp = card
-            .storage
-            .metadata(&vmi_path)
-            .map(|metadata| metadata.mtime)
-            .unwrap_or_else(|_| Timestamp::now());
         Ok(SaveDescriptor {
             id: (*product).into(),
             title: title.into_owned(),
             description: String::from_utf8_lossy(header.application_id())
                 .trim_end_matches(['\0', ' '])
                 .to_owned(),
-            timestamp,
+            timestamp: card.modified(&vmi_path).unwrap_or_else(Timestamp::now),
             root_path: DreamcastMemoryCard::product_path(*product),
         })
     }
@@ -334,13 +321,13 @@ impl MemoryCardCodec for Dreamcast {
             })
             .map(|(product, save)| {
                 let (vmi_path, vms_path) = DreamcastMemoryCard::save_paths(product, &save);
-                let metadata = |path| {
-                    card.storage
-                        .metadata(path)
-                        .ok()
-                        .map(|metadata| (metadata.len, metadata.mtime))
-                };
-                (save.identity(), [metadata(&vmi_path), metadata(&vms_path)])
+                (
+                    save.identity(),
+                    [
+                        card.file_metadata(&vmi_path),
+                        card.file_metadata(&vms_path),
+                    ],
+                )
             })
             .collect()
     }
@@ -416,13 +403,19 @@ impl MemoryCardCodec for Dreamcast {
             }),
         );
         Ok(Arc::new(move |bytes| {
-            let Ok(image) = raw::card::VmuMemory::new(bytes, raw::card::USER_BLOCKS) else {
-                return Ok(());
-            };
-            let Ok(saves) = image.lenient_saves() else {
-                return Ok(());
-            };
-            DreamcastMemoryCard::reconcile(&write_back, mounted_product, &originals, &saves)
+            DreamcastMemoryCard::reconcile_raw::<_, raw::card::VmuMemory<'_>>(
+                &write_back,
+                bytes,
+                raw::card::USER_BLOCKS,
+                |identity, save| {
+                    DreamcastMemoryCard::reconcile_entry(
+                        mounted_product,
+                        &originals,
+                        identity,
+                        save,
+                    )
+                },
+            )
         }))
     }
 

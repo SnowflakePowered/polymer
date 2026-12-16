@@ -310,10 +310,6 @@ impl<'a> MemoryCard<'a> {
         Ok(next_block)
     }
 
-    pub(crate) fn next_block(&self) -> usize {
-        self.next_block
-    }
-
     fn allocation_chain(
         info: InfoBlock<'_>,
         first: usize,

@@ -1,20 +1,18 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use uuid::Uuid;
 
-use super::{
-    CtrSaveRepo,
-    layout::{Archive, Layout},
-};
-use crate::keys::{KeyDescription, KeyRecord};
-use crate::nand::{NandCompletion, VirtualNand};
+use super::layout::{Archive, Layout};
+use super::save_repo::CtrSaveLayout;
+use crate::keys::{KeyDescription, KeyReader, KeyRecord};
+use crate::nand::{CanonicalNand, NandLayout};
+use crate::savegame::Package;
+use crate::structure::StructureEntry;
 use crate::{
-    Error, KeyProjection, KeyStoreStorage, MountableStorage, Permissions, SaveRepo,
-    VersionedStorage, VolumeStorage,
+    Error, KeyProjection, KeyStoreStorage, MountableStorage, Permissions, Storage, VolumeStorage,
+    structure,
 };
 
-/// A single mount with `nand/` and `sdmc/` subdirectories.
 struct CtrTickets;
 
 impl KeyProjection for CtrTickets {
@@ -36,104 +34,36 @@ impl KeyProjection for CtrTickets {
     }
 }
 
-pub struct CtrNand {
-    storage: Arc<dyn VolumeStorage>,
-    platform: String,
-}
+pub struct CtrLayout;
+
+pub type CtrNand = CanonicalNand<CtrLayout>;
 
 impl CtrNand {
-    pub const PLATFORM: &str = "NINTENDO_3DS";
-    pub const NEW_PLATFORM: &str = "NINTENDO_N3DS";
-
-    pub fn supports(platform: &str) -> bool {
-        matches!(platform, Self::PLATFORM | Self::NEW_PLATFORM)
-    }
-
-    pub async fn create<St: VolumeStorage + 'static>(
-        storage: St,
-        id: Uuid,
-        platform: &str,
-        label: Option<String>,
-    ) -> Result<Self, Error> {
-        if !Self::supports(platform) {
-            return Err(Error::Unsupported(platform.to_owned()));
-        }
-        let storage: Arc<dyn VolumeStorage> = Arc::new(storage);
-        for path in [
-            Layout::NAND_TITLE.to_owned(),
-            "nand/dbs".to_owned(),
-            Layout::NAND_DATA.to_owned(),
-            format!("{}/title", Layout::SD),
-            format!("{}/extdata/00000000", Layout::SD),
-        ] {
-            storage.create_dir_all(&path)?;
-        }
-        storage.brand(id, platform, label.as_deref()).await?;
-        Ok(Self {
-            storage,
-            platform: platform.to_owned(),
-        })
-    }
-
-    pub async fn new_save_repo(
-        storage: VersionedStorage,
-        id: Uuid,
-        label: Option<String>,
-    ) -> Result<Arc<dyn SaveRepo>, Error> {
-        CtrSaveRepo::create(storage, id, Self::PLATFORM, label).await
-    }
-
-    pub async fn open_save_repo(storage: VersionedStorage) -> Result<Arc<dyn SaveRepo>, Error> {
-        CtrSaveRepo::open(storage).await
-    }
+    pub const NEW_PLATFORM: &'static str = "NINTENDO_N3DS";
 }
 
 #[async_trait]
-impl VirtualNand for CtrNand {
+impl NandLayout for CtrLayout {
+    type SaveLayout = CtrSaveLayout;
+
+    const PLATFORM: &'static str = "NINTENDO_3DS";
+    const NAME: &'static str = "3DS";
+    const STRUCTURE: &'static [StructureEntry<'static>] = structure![
+        "nand/00000000000000000000000000000000/title/",
+        "nand/dbs/",
+        "nand/data/00000000000000000000000000000000/",
+        "sdmc/Nintendo 3DS/00000000000000000000000000000000/00000000000000000000000000000000/title/",
+        "sdmc/Nintendo 3DS/00000000000000000000000000000000/00000000000000000000000000000000/extdata/00000000/",
+    ];
+    const SCRATCH_DIRS: &'static [&'static str] = &[Layout::NAND_RW, Layout::NAND_RO];
+
     crate::nand::nand_depots!(super::depots::cia::CiaDepot);
 
-    async fn new_empty<St: VolumeStorage + 'static>(
-        storage: St,
-        id: Uuid,
-        label: Option<String>,
-    ) -> Result<Self, Error> {
-        Self::create(storage, id, Self::PLATFORM, label).await
+    fn supports(platform: &str) -> bool {
+        matches!(platform, Self::PLATFORM | CtrNand::NEW_PLATFORM)
     }
 
-    async fn open<St: VolumeStorage + 'static>(storage: St) -> Result<Self, Error> {
-        let metadata = storage.require_volumeinfo().await?;
-        if !Self::supports(&metadata.platform) {
-            return Err(Error::Unsupported(metadata.platform));
-        }
-        Ok(Self {
-            storage: Arc::new(storage),
-            platform: metadata.platform,
-        })
-    }
-
-    fn root(&self) -> Arc<dyn VolumeStorage> {
-        self.storage.clone()
-    }
-    fn addon_title(&self, package: &crate::savegame::Package) -> Option<String> {
-        let id = u64::from_str_radix(package.title_id()?.trim_start_matches("0x"), 16).ok()?;
-        Some(super::depots::cia::CiaDepot::component(id).title)
-    }
-
-    fn platform(&self) -> &str {
-        &self.platform
-    }
-
-    async fn compose(
-        &self,
-        saves: Option<Arc<dyn SaveRepo>>,
-        keys: Arc<dyn crate::keys::KeyReader>,
-    ) -> Result<Arc<dyn MountableStorage>, Error> {
-        <dyn SaveRepo>::require::<CtrSaveRepo>(saves.as_ref(), "3DS")?;
-        let keys = Arc::new(KeyStoreStorage::new(keys, CtrTickets).await?);
-        self.compose_standard(Some(keys), saves, &[Layout::NAND_RW, Layout::NAND_RO])
-    }
-
-    fn permissions(&self, path: &str) -> Permissions {
+    fn permissions(path: &str) -> Permissions {
         if path.is_empty() {
             return Permissions::READ_WRITE_EXECUTE;
         }
@@ -143,7 +73,6 @@ impl VirtualNand for CtrNand {
         if Layout::profile_path(path) || Archive::from_path(path).is_some() {
             return Permissions::READ_WRITE_EXECUTE;
         }
-        // Parent directories must permit first-save creation. Content remains read-only.
         if path.starts_with(&format!("{}/title/", Layout::SD))
             && path.split('/').any(|part| part == "content")
         {
@@ -155,18 +84,26 @@ impl VirtualNand for CtrNand {
         Permissions::READ_EXECUTE
     }
 
-    fn is_complete(&self, completion: NandCompletion) -> bool {
-        match completion {
-            // Minimal means an HLE storage layout, not installed system firmware.
-            NandCompletion::Minimal => [
-                Layout::NAND_TITLE,
-                "nand/dbs",
-                Layout::NAND_DATA,
-                Layout::SD,
-            ]
-            .iter()
-            .all(|path| self.storage.read_dir(path, false).is_ok()),
-            NandCompletion::Full | NandCompletion::Verified => false,
-        }
+    fn is_minimal_complete(storage: &dyn Storage) -> bool {
+        [
+            Layout::NAND_TITLE,
+            "nand/dbs",
+            Layout::NAND_DATA,
+            Layout::SD,
+        ]
+        .iter()
+        .all(|path| storage.read_dir(path, false).is_ok())
+    }
+
+    fn addon_title(package: &Package) -> Option<String> {
+        let id = u64::from_str_radix(package.title_id()?.trim_start_matches("0x"), 16).ok()?;
+        Some(super::depots::cia::CiaDepot::component(id).title)
+    }
+
+    async fn compose_keys(
+        _storage: &Arc<dyn VolumeStorage>,
+        keys: Arc<dyn KeyReader>,
+    ) -> Result<Option<Arc<dyn MountableStorage>>, Error> {
+        Ok(Some(Arc::new(KeyStoreStorage::new(keys, CtrTickets).await?)))
     }
 }

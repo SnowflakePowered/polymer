@@ -490,14 +490,7 @@ impl GitVolumeStorage {
         repo: &gix::Repository,
         tip: Option<gix::ObjectId>,
     ) -> Result<gix::Tree<'_>, Error> {
-        match tip {
-            Some(tip) => repo
-                .find_commit(tip)
-                .map_err(|error| Error::git("find volume commit", error))?
-                .tree()
-                .map_err(|error| Error::git("read volume tree", error)),
-            None => Ok(repo.empty_tree()),
-        }
+        GitOps::commit_tree(repo, tip)
     }
 
     pub(super) fn base_directories(

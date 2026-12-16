@@ -7,21 +7,19 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use futures::StreamExt;
 use jiff::Timestamp;
 use zerocopy::FromBytes;
 
 use self::gci::{GciDirent, Region, Save};
 use crate::impls::GameCubeDiscId;
 use crate::impls::memorycard::{
-    CanonicalMemoryCard, FolderCodecStorage, MemoryCardCodec, RawMemoryCardImage, SAVE_ROOT,
-    WriteBack, WriteBackEntry,
+    CanonicalMemoryCard, CardBudget, FolderCodecStorage, MemoryCardCodec, RawMemoryCardImage,
+    SAVE_ROOT, WriteBack, WriteBackEntry,
 };
 use crate::savegame::{
     Package, SaveBlob, SaveBlobStream, SaveDepotId, SaveDescriptor, icons::IconSave,
     icons::SaveIcon,
 };
-use crate::savegroups::TARGET_CAPACITY_PERCENT;
 use crate::{
     BoxFuture, EntryKind, Error, FolderBuild, FolderCodec, FolderFiles, FolderSave,
     GameCubeFolderSave, MemoryCardView, Reconcile, Storage,
@@ -53,14 +51,9 @@ impl GameCubeMemoryCard {
 
     fn project(&self, primary: &[SaveDepotId]) -> Result<(Region, Vec<Save<'static>>), Error> {
         let region = Self::projection_region(primary)?;
-        // A GameCube disc's number is separate from its six-byte product code. All
-        // saves belonging to every disc of the primary title therefore share the
-        // same depot ID and are required together.
-        let required_ids = primary.iter().map(|id| id.0).collect::<HashSet<_>>();
+        let (required_ids, grouped_ids) = CardBudget::tiers(primary, None);
         let mut candidates = GameCube::saves(self)
             .into_iter()
-            // A raw card has one text encoding, so optional fill must never pull
-            // saves from a different region into either projection format.
             .filter(|save| save.region() == region)
             .collect::<Vec<_>>();
         let mut identities = HashSet::new();
@@ -72,32 +65,22 @@ impl GameCubeMemoryCard {
                 "canonical GameCube storage contains duplicate save identities".to_owned(),
             ));
         }
-        candidates
-            .sort_by_key(|save| (!required_ids.contains(&save.depot_id().0), save.file_name()));
-
-        let mut projected = Vec::new();
-        let mut blocks = 0u32;
-        let capacity_blocks = u32::from(raw::card::MC251_BLOCKS);
-        let target_blocks = capacity_blocks * TARGET_CAPACITY_PERCENT / 100;
-        for save in candidates {
-            let is_required = required_ids.contains(&save.depot_id().0);
-            let save_blocks = u32::from(save.block_count());
-            if projected.len() == raw::card::DIRECTORY_ENTRIES
-                || blocks + save_blocks > capacity_blocks
-            {
-                if is_required {
-                    return Err(Error::Unsupported(
-                        "the required GameCube saves do not fit on an MC-251".to_owned(),
-                    ));
-                }
-                continue;
-            }
-            if !is_required && blocks + save_blocks > target_blocks {
-                continue;
-            }
-            blocks += save_blocks;
-            projected.push(save);
-        }
+        candidates.sort_by_key(|save| {
+            (
+                CardBudget::classify(save.depot_id().0, &required_ids, &grouped_ids),
+                save.file_name(),
+            )
+        });
+        let projected = CardBudget::new(
+            usize::from(raw::card::MC251_BLOCKS),
+            Some(raw::card::DIRECTORY_ENTRIES),
+        )
+        .pack(
+            candidates,
+            |save| CardBudget::classify(save.depot_id().0, &required_ids, &grouped_ids),
+            |save, _| Ok(usize::from(save.block_count())),
+            |_| "the required GameCube saves do not fit on an MC-251".to_owned(),
+        )?;
         Ok((region, projected))
     }
 
@@ -240,16 +223,11 @@ impl MemoryCardCodec for GameCube {
                 )
             });
         let path = GameCubeMemoryCard::save_path(save);
-        let timestamp = card
-            .storage
-            .metadata(&path)
-            .map(|metadata| metadata.mtime)
-            .unwrap_or_else(|_| Timestamp::now());
         Ok(SaveDescriptor {
             id: save.depot_id(),
             title,
             description,
-            timestamp,
+            timestamp: card.modified(&path).unwrap_or_else(Timestamp::now),
             root_path: path,
         })
     }
@@ -276,48 +254,17 @@ impl MemoryCardCodec for GameCube {
     }
 
     fn snapshot(card: &GameCubeMemoryCard, saves: &[SaveDepotId]) -> Self::Fingerprint {
-        let selected = saves.iter().map(|id| id.0).collect::<HashSet<_>>();
-        Self::saves(card)
-            .into_iter()
-            .filter(|save| selected.is_empty() || selected.contains(&save.depot_id().0))
-            .map(|save| {
-                let path = GameCubeMemoryCard::save_path(&save);
-                let metadata = card
-                    .storage
-                    .metadata(&path)
-                    .ok()
-                    .map(|metadata| (metadata.len, metadata.mtime));
-                (save.identity(), metadata)
-            })
-            .collect()
+        card.snapshot_paths(saves, GameCubeMemoryCard::save_path, Save::identity)
     }
 
     fn install_save<'a>(
         card: &'a GameCubeMemoryCard,
         blobs: SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
-        Box::pin(async move {
-            let mut blobs = blobs;
-            let mut installed = None;
-            let mut representative = None;
-            while let Some(blob) = blobs.next().await {
-                if *blake3::hash(&blob.bytes).as_bytes() != blob.blake3 {
-                    return Err(Error::IntegrityMatchFailed {
-                        failed: blob.target_path.to_string_lossy().into_owned(),
-                    });
-                }
-                let save = Save::new(blob.bytes)?;
-                if installed.is_some_and(|id| id != save.depot_id()) {
-                    return Err(Error::Unsupported(
-                        "a GameCube save install may contain only one depot".to_owned(),
-                    ));
-                }
-                let path = GameCubeMemoryCard::save_path(&save);
-                card.storage.write_if_changed(&path, save.as_bytes())?;
-                installed = Some(save.depot_id());
-                representative.get_or_insert(save);
-            }
-            Self::describe_save(card, &representative.ok_or(Error::InstallIncomplete)?)
+        card.install_single_file(blobs, |_target, bytes| {
+            let save = Save::new(bytes.to_vec())?;
+            let path = GameCubeMemoryCard::save_path(&save);
+            Ok((save, path))
         })
     }
 
@@ -326,13 +273,18 @@ impl MemoryCardCodec for GameCube {
         let write_back = card.write_back(&projected);
         let blocks = u32::from(raw::card::MC251_BLOCKS);
         Ok(Arc::new(move |bytes| {
-            let Ok(image) = raw::card::MemoryCard::new(bytes, blocks) else {
-                return Ok(());
-            };
-            let Ok(saves) = image.lenient_saves() else {
-                return Ok(());
-            };
-            GameCubeMemoryCard::reconcile(&write_back, region, &saves)
+            GameCubeMemoryCard::reconcile_raw::<_, raw::card::MemoryCard<'_>>(
+                &write_back,
+                bytes,
+                blocks,
+                |identity, save| WriteBackEntry {
+                    identity,
+                    paths: save.iter().map(GameCubeMemoryCard::save_path).collect(),
+                    contents: save
+                        .filter(|save| save.region() == region)
+                        .map(|save| vec![Cow::Owned(save.as_bytes().to_vec())]),
+                },
+            )
         }))
     }
 

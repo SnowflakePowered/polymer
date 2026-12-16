@@ -142,18 +142,9 @@ impl SaveVersioning {
                     "duplicate save path `{path}`"
                 )));
             }
-            let id = repo
-                .write_blob(&blob.bytes)
-                .map_err(|error| Error::git("write save blob", error))?
-                .detach();
-            editor
-                .upsert(path, gix::objs::tree::EntryKind::Blob, id)
-                .map_err(|error| Error::git("edit save tree", error))?;
+            GitOps::write_blob(&mut editor, &path, &blob.bytes, "write save blob")?;
         }
-        editor
-            .write()
-            .map(|id| id.detach())
-            .map_err(|error| Error::git("write save tree", error))
+        GitOps::write_tree(editor, "write save tree")
     }
 
     pub(super) fn tree_files(
@@ -198,11 +189,7 @@ impl SaveVersioning {
         repo: &gix::Repository,
         commit: gix::ObjectId,
     ) -> Result<gix::ObjectId, Error> {
-        repo.find_commit(commit)
-            .map_err(|error| Error::git("find commit", error))?
-            .tree_id()
-            .map(|id| id.detach())
-            .map_err(|error| Error::git("read commit tree", error))
+        Ok(GitOps::commit_tree(repo, Some(commit))?.id)
     }
 
     pub(super) fn install_save_refs(

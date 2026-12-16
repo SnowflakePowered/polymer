@@ -1,35 +1,8 @@
-use std::sync::Arc;
-
-use async_trait::async_trait;
-use uuid::Uuid;
-
-use super::VitaSaveRepo;
-use crate::nand::{NandCompletion, VirtualNand};
-use crate::{
-    EntryKind, Error, MountableStorage, Permissions, PermissionsTable, SaveRepo, VersionedStorage,
-    VolumeStorage,
-};
-
-const DIRECTORIES: &[&str] = &[
-    "os0",
-    "sa0",
-    "vs0",
-    "ur0",
-    "ux0/app",
-    "ux0/patch",
-    "ux0/addcont",
-    "ux0/license",
-    "ux0/user",
-    "ux0/data",
-    "ux0/music",
-    "ux0/picture",
-    "ux0/video",
-    "ux0/theme",
-    "uma0/data",
-    "vd0/registry",
-    "vd0/network",
-    "tm0",
-];
+use super::save_repo::VitaSaveLayout;
+use crate::impls::sony::save_repo::SonySave;
+use crate::nand::{CanonicalNand, NandLayout};
+use crate::structure::{StructureEntry, require_structure};
+use crate::{EntryKind, Permissions, PermissionsTable, Storage, structure};
 
 const PERMISSIONS: PermissionsTable = PermissionsTable::new(&[
     ("", Permissions::READ_EXECUTE),
@@ -40,97 +13,50 @@ const PERMISSIONS: PermissionsTable = PermissionsTable::new(&[
     ("tm0", Permissions::READ_WRITE_EXECUTE),
 ]);
 
-pub struct VitaNand {
-    storage: Arc<dyn VolumeStorage>,
-}
+pub struct VitaLayout;
 
-impl VitaNand {
-    pub const PLATFORM: &str = "SONY_PSV";
+pub type VitaNand = CanonicalNand<VitaLayout>;
 
-    pub async fn new_save_repo(
-        storage: VersionedStorage,
-        id: Uuid,
-        label: Option<String>,
-    ) -> Result<Arc<dyn SaveRepo>, Error> {
-        VitaSaveRepo::create(storage, id, label, super::GUEST_USER_ROOT).await
-    }
+impl NandLayout for VitaLayout {
+    type SaveLayout = SonySave<VitaSaveLayout>;
 
-    pub async fn open_save_repo(storage: VersionedStorage) -> Result<Arc<dyn SaveRepo>, Error> {
-        VitaSaveRepo::open(storage, super::GUEST_USER_ROOT).await
-    }
-}
+    const PLATFORM: &'static str = "SONY_PSV";
+    const NAME: &'static str = "Vita";
+    const STRUCTURE: &'static [StructureEntry<'static>] = structure![
+        "os0/",
+        "sa0/",
+        "vs0/",
+        "ur0/",
+        "ux0/app/",
+        "ux0/patch/",
+        "ux0/addcont/",
+        "ux0/license/",
+        "ux0/user/",
+        "ux0/data/",
+        "ux0/music/",
+        "ux0/picture/",
+        "ux0/video/",
+        "ux0/theme/",
+        "uma0/data/",
+        "vd0/registry/",
+        "vd0/network/",
+        "tm0/",
+    ];
 
-#[async_trait]
-impl VirtualNand for VitaNand {
     crate::nand::nand_depots!(super::depots::VitaDirectoryDepot);
 
-    async fn new_empty<St: VolumeStorage + 'static>(
-        storage: St,
-        id: Uuid,
-        label: Option<String>,
-    ) -> Result<Self, Error> {
-        for directory in DIRECTORIES {
-            storage.create_dir_all(directory)?;
-        }
-        storage.brand(id, Self::PLATFORM, label.as_deref()).await?;
-        Ok(Self {
-            storage: Arc::new(storage),
-        })
-    }
-
-    async fn open<St: VolumeStorage + 'static>(storage: St) -> Result<Self, Error> {
-        let metadata = storage.require_volumeinfo().await?;
-        if metadata.platform != Self::PLATFORM {
-            return Err(Error::Unsupported(format!(
-                "{} is not a Vita volume",
-                metadata.platform
-            )));
-        }
-        Ok(Self {
-            storage: Arc::new(storage),
-        })
-    }
-
-    fn root(&self) -> Arc<dyn VolumeStorage> {
-        self.storage.clone()
-    }
-
-    fn addon_title(&self, package: &crate::savegame::Package) -> Option<String> {
-        crate::impls::sony::TitleId::code(package)
-    }
-
-    fn platform(&self) -> &str {
-        Self::PLATFORM
-    }
-
-    async fn compose(
-        &self,
-        saves: Option<Arc<dyn SaveRepo>>,
-        _keys: Arc<dyn crate::keys::KeyReader>,
-    ) -> Result<Arc<dyn MountableStorage>, Error> {
-        <dyn SaveRepo>::require::<VitaSaveRepo>(saves.as_ref(), "Vita")?;
-        self.compose_standard(None, saves, &[])
-    }
-
-    fn is_complete(&self, completion: NandCompletion) -> bool {
-        match completion {
-            // A layout alone cannot establish firmware readiness. Full and
-            // verified completion require a firmware manifest in a future installer.
-            NandCompletion::Minimal => {
-                DIRECTORIES.iter().all(|path| {
-                    self.storage
-                        .metadata(path)
-                        .is_ok_and(|metadata| metadata.kind == EntryKind::Directory)
-                }) && self
-                    .storage
-                    .metadata("vs0/sys/external/libSceFt2.suprx")
-                    .is_ok_and(|metadata| metadata.kind == EntryKind::File && metadata.len > 0)
-            }
-            NandCompletion::Full | NandCompletion::Verified => false,
-        }
-    }
-
-    fn permissions(&self, path: &str) -> Permissions {
+    fn permissions(path: &str) -> Permissions {
         PERMISSIONS.get(path)
+    }
+
+    fn is_minimal_complete(storage: &dyn Storage) -> bool {
+        require_structure(storage, Self::STRUCTURE).is_ok()
+            && storage
+                .metadata("vs0/sys/external/libSceFt2.suprx")
+                .is_ok_and(|metadata| metadata.kind == EntryKind::File && metadata.len > 0)
+    }
+
+    fn addon_title(package: &crate::savegame::Package) -> Option<String> {
+        crate::impls::sony::TitleId::code(package)
     }
 }

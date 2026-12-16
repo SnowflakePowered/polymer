@@ -78,19 +78,22 @@ impl ComponentHistory<'_> {
             &mut editor,
             &format!("meta/artifacts/{}", TreeKey::new(artifact.id())),
         )?;
-        let identity = serde_json::to_string(component)
-            .map_err(|error| Error::git("encode component identity", error))?;
-        PlatformRepository::write_text(&mut editor, "meta/component", &identity)?;
-        let metadata = serde_json::to_string(&RevisionMetadata {
-            sequence: revision.sequence,
-            metadata: revision.metadata.clone(),
-        })
-        .map_err(|error| Error::git("encode component revision", error))?;
-        PlatformRepository::write_text(&mut editor, "meta/revision", &metadata)?;
-        editor
-            .write()
-            .map(|id| id.detach())
-            .map_err(|error| Error::git("write component snapshot", error))
+        GitOps::write_json(
+            &mut editor,
+            "meta/component",
+            component,
+            "encode component identity",
+        )?;
+        GitOps::write_json(
+            &mut editor,
+            "meta/revision",
+            &RevisionMetadata {
+                sequence: revision.sequence,
+                metadata: revision.metadata.clone(),
+            },
+            "encode component revision",
+        )?;
+        GitOps::write_tree(editor, "write component snapshot")
     }
 
     pub(in crate::storage::git) fn install(

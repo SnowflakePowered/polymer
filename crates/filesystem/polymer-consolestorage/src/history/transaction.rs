@@ -94,18 +94,14 @@ impl SaveVersioning {
         }));
         for (name, value) in values {
             let Some(value) = value else { continue };
-            let blob = repo
-                .write_blob(value.as_bytes())
-                .map_err(|error| Error::git("write profile transaction value", error))?
-                .detach();
-            editor
-                .upsert(name, gix::objs::tree::EntryKind::Blob, blob)
-                .map_err(|error| Error::git("update profile transaction", error))?;
+            GitOps::write_blob(
+                &mut editor,
+                name,
+                value.as_bytes(),
+                "write profile transaction value",
+            )?;
         }
-        let tree = editor
-            .write()
-            .map_err(|error| Error::git("write profile transaction tree", error))?
-            .detach();
+        let tree = GitOps::write_tree(editor, "write profile transaction tree")?;
         let ops = GitOps::new(&repo, GitOps::HISTORY);
         let commit = ops.commit(
             None,

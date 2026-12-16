@@ -1,7 +1,6 @@
 mod raw;
 
 use std::borrow::Cow;
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use jiff::Timestamp;
@@ -11,13 +10,16 @@ use self::raw::{BLOCK_SIZE, NATIVE_ID_SIZE};
 use crate::impls::{
     SonyProductCode,
     memorycard::{
-        CanonicalMemoryCard, RawMemoryCardImage, SAVE_ROOT, SaveFile, SaveFileCodec, WriteBack,
-        WriteBackEntry,
+        CanonicalMemoryCard, CardBudget, MemoryCardCodec, RawMemoryCardImage, SAVE_ROOT, SaveFile,
+        WriteBack, WriteBackEntry,
     },
 };
-use crate::savegame::{Package, SaveDepotId, SaveDescriptor, icons::IconSave, icons::SaveIcon};
-use crate::savegroups::{PS1_SAVE_GROUPS, TARGET_CAPACITY_PERCENT};
-use crate::{EntryKind, Error, Reconcile, Storage, VolumeStorage};
+use crate::savegame::{
+    Package, SaveBlob, SaveBlobStream, SaveDepotId, SaveDescriptor, icons::IconSave,
+    icons::SaveIcon,
+};
+use crate::savegroups::PS1_SAVE_GROUPS;
+use crate::{BoxFuture, EntryKind, Error, Reconcile, Storage, VolumeStorage};
 
 const SAVE_HEADER_SIZE: usize = 12;
 
@@ -91,36 +93,41 @@ impl PlaystationMemoryCard {
         self.storage.require_volumeinfo().await
     }
 
-    fn projection_order(
-        &self,
-        primary: &HashSet<u64>,
-        grouped: &HashSet<u64>,
-    ) -> Vec<SaveDataHandle> {
+    fn save_blocks(bytes: &[u8]) -> Result<u64, Error> {
+        Ok(bytes.len().max(1).div_ceil(BLOCK_SIZE) as u64)
+    }
+
+    fn project(&self, primary: &[SaveDepotId]) -> Result<(Vec<u8>, Vec<SaveDataHandle>), Error> {
+        let capacity_blocks = <raw::MemoryCard<'_> as RawMemoryCardImage>::MAX_BLOCKS;
+        let (primary_ids, grouped_ids) = CardBudget::tiers(primary, Some(&PS1_SAVE_GROUPS));
         let mut saves = Playstation::saves(self);
-        saves.sort_by_key(|save| {
-            let id = save.depot_id().0;
-            if primary.contains(&id) {
-                0
-            } else if grouped.contains(&id) {
-                1
-            } else {
-                2
-            }
-        });
-        saves
+        saves.sort_by_key(|save| CardBudget::classify(save.depot_id().0, &primary_ids, &grouped_ids));
+        let loaded = saves
+            .into_iter()
+            .map(|save| Ok((save.clone(), self.read_file(&save.data_path())?)))
+            .collect::<Result<Vec<_>, Error>>()?;
+        let packed = CardBudget::new(capacity_blocks as usize, None).pack(
+            loaded,
+            |(save, _)| CardBudget::classify(save.depot_id().0, &primary_ids, &grouped_ids),
+            |(_, payload), _| Ok(payload.len().max(1).div_ceil(BLOCK_SIZE)),
+            |_| format!("primary saves require more than {capacity_blocks} PlayStation blocks"),
+        )?;
+        let mut image = raw::MemoryCard::empty(capacity_blocks)?;
+        let mut projected = Vec::with_capacity(packed.len());
+        for (save, payload) in packed {
+            image.append_save(raw::Save::new(&save.native_id, &payload)?)?;
+            projected.push(save);
+        }
+        Ok((image.into_owned(), projected))
     }
 
     fn reconcile(write_back: &WriteBack<[u8; NATIVE_ID_SIZE]>, image: &[u8]) -> Result<(), Error> {
         let blocks = <raw::MemoryCard<'_> as RawMemoryCardImage>::MAX_BLOCKS;
-        let Ok(card) = raw::MemoryCard::new(image, blocks) else {
-            return Ok(());
-        };
-        let Ok(saves) = card.lenient_saves() else {
-            return Ok(());
-        };
-        let entries = saves
-            .into_iter()
-            .map(|(native_id, raw_save)| WriteBackEntry {
+        Self::reconcile_raw::<_, raw::MemoryCard<'_>>(
+            write_back,
+            image,
+            blocks,
+            |native_id, raw_save| WriteBackEntry {
                 identity: native_id,
                 paths: vec![SaveDataHandle::from_native_id(native_id).data_path()],
                 contents: raw_save.map(|raw_save| {
@@ -130,14 +137,15 @@ impl PlaystationMemoryCard {
                         .for_each(|block| bytes.extend_from_slice(block));
                     vec![Cow::Owned(bytes)]
                 }),
-            })
-            .collect::<Vec<_>>();
-        write_back.pass(&entries)
+            },
+        )
     }
 }
 
-impl SaveFileCodec for Playstation {
+impl MemoryCardCodec for Playstation {
     type Save = SaveDataHandle;
+
+    type Fingerprint = Vec<(String, Option<(u64, Timestamp)>)>;
 
     const PLATFORM: &'static str = "SONY_PSX";
 
@@ -159,6 +167,10 @@ impl SaveFileCodec for Playstation {
         saves
     }
 
+    fn depot_id(save: &SaveDataHandle) -> SaveDepotId {
+        save.depot_id()
+    }
+
     fn infer_save_depot(package: &Package) -> SaveDepotId {
         let serial = package
             .serial()
@@ -170,7 +182,8 @@ impl SaveFileCodec for Playstation {
         card: &PlaystationMemoryCard,
         save: &SaveDataHandle,
     ) -> Result<SaveDescriptor, Error> {
-        let payload = card.read_save(save)?;
+        let path = save.data_path();
+        let payload = card.read_file(&path)?;
         let parsed = raw::Save::new(&save.native_id, &payload)?;
         let header = parsed.describe()?;
         let title = header.title.into_owned();
@@ -183,8 +196,8 @@ impl SaveFileCodec for Playstation {
             id: save.depot_id(),
             title,
             description: save.native_name(),
-            timestamp: card.modified(save).unwrap_or_else(Timestamp::now),
-            root_path: save.data_path(),
+            timestamp: card.modified(&path).unwrap_or_else(Timestamp::now),
+            root_path: path,
         })
     }
 
@@ -192,52 +205,41 @@ impl SaveFileCodec for Playstation {
         card: &PlaystationMemoryCard,
         save: &SaveDataHandle,
     ) -> Result<Option<SaveIcon>, Error> {
-        let payload = card.read_save(save)?;
+        let payload = card.read_file(&save.data_path())?;
         Ok(raw::Save::new(&save.native_id, &payload)?.read_icon())
     }
 
-    fn save_blocks(bytes: &[u8]) -> Result<u64, Error> {
-        Ok(bytes.len().max(1).div_ceil(BLOCK_SIZE) as u64)
+    fn blocks(
+        card: &PlaystationMemoryCard,
+        saves: &[SaveDataHandle],
+    ) -> Result<Option<u64>, Error> {
+        let mut total = 0;
+        for save in saves {
+            total += PlaystationMemoryCard::save_blocks(&card.read_file(&save.data_path())?)?;
+        }
+        Ok(Some(total))
     }
 
-    fn project(
-        card: &PlaystationMemoryCard,
-        primary: &[SaveDepotId],
-    ) -> Result<(Vec<u8>, Vec<SaveDataHandle>), Error> {
-        let capacity_blocks = <raw::MemoryCard<'_> as RawMemoryCardImage>::MAX_BLOCKS;
-        let target_blocks = capacity_blocks * TARGET_CAPACITY_PERCENT / 100;
-        let primary_ids: HashSet<u64> = primary.iter().map(|id| id.0).collect();
-        let grouped_ids = PS1_SAVE_GROUPS.members(primary);
-        let mut image = raw::MemoryCard::empty(capacity_blocks)?;
-        let mut projected = Vec::new();
-        for save in card.projection_order(&primary_ids, &grouped_ids) {
-            let payload = card.read_save(&save)?;
-            let blocks = payload.len().max(1).div_ceil(BLOCK_SIZE);
-            let id = save.depot_id().0;
-            let preferred = primary_ids.contains(&id) || grouped_ids.contains(&id);
-            if image.next_block() + blocks > capacity_blocks as usize {
-                if primary_ids.contains(&save.depot_id().0) {
-                    return Err(Error::Unsupported(format!(
-                        "primary saves require more than {capacity_blocks} PlayStation blocks"
-                    )));
-                }
-                continue;
-            }
-            if !preferred && image.next_block() + blocks > target_blocks as usize {
-                continue;
-            }
-            let raw_save = raw::Save::new(&save.native_id, &payload)?;
-            image.append_save(raw_save)?;
-            projected.push(save);
-        }
-        Ok((image.into_owned(), projected))
+    fn blobs(card: &PlaystationMemoryCard, save: SaveDataHandle) -> Result<Vec<SaveBlob>, Error> {
+        card.single_file_blobs(save.data_path())
+    }
+
+    fn snapshot(card: &PlaystationMemoryCard, saves: &[SaveDepotId]) -> Self::Fingerprint {
+        card.snapshot_paths(saves, SaveDataHandle::data_path, SaveDataHandle::data_path)
+    }
+
+    fn install_save<'a>(
+        card: &'a PlaystationMemoryCard,
+        blobs: SaveBlobStream<'a>,
+    ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
+        card.install_save_file(blobs, PlaystationMemoryCard::save_blocks)
     }
 
     fn reconcile(
         card: &PlaystationMemoryCard,
         primary: &[SaveDepotId],
     ) -> Result<Reconcile, Error> {
-        let (_, projected) = Self::project(card, primary)?;
+        let (_, projected) = card.project(primary)?;
         let write_back = WriteBack::new(
             card.storage.clone(),
             projected
@@ -247,5 +249,9 @@ impl SaveFileCodec for Playstation {
         Ok(Arc::new(move |bytes| {
             PlaystationMemoryCard::reconcile(&write_back, bytes)
         }))
+    }
+
+    fn raw_image(card: &PlaystationMemoryCard, primary: &[SaveDepotId]) -> Result<Vec<u8>, Error> {
+        Ok(card.project(primary)?.0)
     }
 }

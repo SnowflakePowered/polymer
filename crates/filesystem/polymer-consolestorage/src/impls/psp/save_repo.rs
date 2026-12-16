@@ -1,28 +1,22 @@
-use super::super::sony::save_repo::{SaveLayout, SonySaveRepo};
+use crate::impls::sony::save_repo::{SaveLayout, SonySaveRepo};
 use crate::savegame::Package;
-use crate::{Error, VersionedStorage};
-use async_trait::async_trait;
 
 pub type PspSaveRepo = SonySaveRepo<PspSaveLayout>;
 
-#[derive(Debug)]
 pub struct PspSaveLayout;
 
-#[async_trait]
 impl SaveLayout for PspSaveLayout {
     const PLATFORM: &'static str = super::PspMemoryStick::PLATFORM;
-    const SAVE_DIRECTORY: &'static str = "SAVEDATA";
+    const PROFILE_ROOT: &'static str = "PSP";
+    const SAVE_ROOT: &'static str = "PSP/SAVEDATA";
+    const DEBUG_NAME: &'static str = "PspSaveRepo";
     const SUB_TITLE: &'static str = "SAVEDATA_TITLE";
     const DETAIL: &'static str = "SAVEDATA_DETAIL";
 
-    async fn initialize(_root: &VersionedStorage, _profile_root: &str) -> Result<(), Error> {
-        Ok(())
-    }
-
-    fn claims(_profile_root: &str, save_root: &str, path: &str) -> bool {
-        path == save_root
+    fn claims(path: &str) -> bool {
+        path == Self::SAVE_ROOT
             || path
-                .strip_prefix(save_root)
+                .strip_prefix(Self::SAVE_ROOT)
                 .is_some_and(|relative| relative.starts_with('/'))
     }
 

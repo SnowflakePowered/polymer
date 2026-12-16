@@ -8,8 +8,10 @@ use parking_lot::Mutex;
 use crate::BoxFuture;
 use crate::error::Error;
 use crate::storage::ChangeSignal;
+pub use directory::{DirectorySaveLayout, DirectorySaveRepo};
 pub use id::SaveDepotId;
 
+pub mod directory;
 pub mod icons;
 pub mod id;
 

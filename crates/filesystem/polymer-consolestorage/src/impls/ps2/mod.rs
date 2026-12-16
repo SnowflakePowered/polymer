@@ -3,27 +3,24 @@ mod psu;
 mod raw;
 
 use std::borrow::Cow;
-use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
 use encoding_rs::SHIFT_JIS;
-use futures::StreamExt;
 use jiff::Timestamp;
 
 pub(crate) use self::psu::Save as IconSaveContainer;
 use self::psu::Save;
 use crate::impls::SonyProductCode;
 use crate::impls::memorycard::{
-    CanonicalMemoryCard, FolderCodecStorage, MemoryCardCodec, RawMemoryCardImage, SAVE_ROOT,
-    WriteBack, WriteBackEntry,
+    CanonicalMemoryCard, CardBudget, FolderCodecStorage, MemoryCardCodec, SAVE_ROOT, WriteBack,
+    WriteBackEntry,
 };
 use crate::savegame::{
     Package, SaveBlob, SaveBlobStream, SaveDepotId, SaveDescriptor, icons::IconSave,
     icons::SaveIcon,
 };
-use crate::savegroups::{PS2_SAVE_GROUPS, TARGET_CAPACITY_PERCENT};
+use crate::savegroups::PS2_SAVE_GROUPS;
 use crate::{
     BoxFuture, EntryKind, Error, FolderBuild, FolderCodec, FolderFiles, FolderSave, MemoryCardView,
     Reconcile, Storage,
@@ -157,52 +154,43 @@ impl Playstation2MemoryCard {
         Ok(save)
     }
 
-    fn projection_order(
-        &self,
-        primary: &HashSet<u64>,
-        grouped: &HashSet<u64>,
-    ) -> Vec<SaveDataHandle> {
-        let mut saves = Playstation2::saves(self);
-        saves.sort_by_key(|save| {
-            let id = save.depot_id().0;
-            if primary.contains(&id) {
-                0
-            } else if grouped.contains(&id) {
-                1
-            } else {
-                2
-            }
-        });
-        saves
-    }
-
     fn project_saves(
         &self,
         primary: &[SaveDepotId],
         capacity_blocks: u32,
     ) -> Result<Vec<Save<'static>>, Error> {
-        let primary_ids = primary.iter().map(|id| id.0).collect::<HashSet<_>>();
-        let grouped_ids = PS2_SAVE_GROUPS.members(primary);
-        let target_blocks = capacity_blocks * TARGET_CAPACITY_PERCENT / 100;
-        let mut projected = Vec::<Save<'static>>::new();
-        for handle in self.projection_order(&primary_ids, &grouped_ids) {
-            let save = self.read_save(&handle)?;
-            let id = handle.depot_id().0;
-            let preferred = primary_ids.contains(&id) || grouped_ids.contains(&id);
-            projected.push(save);
-            if !raw::card::MemoryCard::fits(capacity_blocks, &projected)? {
-                projected.pop();
-                if primary_ids.contains(&id) {
-                    return Err(Error::Unsupported(format!(
-                        "primary PlayStation 2 save `{}` does not fit the requested card capacity",
-                        handle.display_name()
-                    )));
-                }
-            } else if !preferred && !raw::card::MemoryCard::fits(target_blocks, &projected)? {
-                projected.pop();
-            }
-        }
-        Ok(projected)
+        let (primary_ids, grouped_ids) = CardBudget::tiers(primary, Some(&PS2_SAVE_GROUPS));
+        let mut saves = Playstation2::saves(self);
+        saves.sort_by_key(|save| CardBudget::classify(save.depot_id().0, &primary_ids, &grouped_ids));
+        let loaded = saves
+            .into_iter()
+            .map(|handle| {
+                let save = self.read_save(&handle)?;
+                Ok((handle, save))
+            })
+            .collect::<Result<Vec<_>, Error>>()?;
+        let packed = CardBudget::new(capacity_blocks as usize, None).pack_with(
+            loaded,
+            |(handle, _)| CardBudget::classify(handle.depot_id().0, &primary_ids, &grouped_ids),
+            |projected, limit| {
+                let saves = projected
+                    .iter()
+                    .map(|(_, save)| Save::new(save.as_bytes()))
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|error| Error::MalformedMetadata {
+                        file: "PlayStation 2 PSU".to_owned(),
+                        reason: error.to_string(),
+                    })?;
+                Ok(raw::card::MemoryCard::fits(limit as u32, &saves)?)
+            },
+            |(handle, _)| {
+                format!(
+                    "primary PlayStation 2 save `{}` does not fit the requested card capacity",
+                    handle.display_name()
+                )
+            },
+        )?;
+        Ok(packed.into_iter().map(|(_, save)| save).collect())
     }
 
     fn write_back<'a>(&self, names: impl IntoIterator<Item = &'a [u8]>) -> WriteBack<Vec<u8>> {
@@ -221,16 +209,18 @@ impl Playstation2MemoryCard {
             .collect()
     }
 
+    fn reconcile_entry<'a>(name: Vec<u8>, save: Option<&'a Save<'a>>) -> WriteBackEntry<'a, Vec<u8>> {
+        WriteBackEntry {
+            paths: Self::save_paths(&name),
+            identity: name,
+            contents: save.map(|save| vec![Cow::Borrowed(save.as_bytes())]),
+        }
+    }
+
     fn reconcile(write_back: &WriteBack<Vec<u8>>, decoded: DecodedSaves<'_>) -> Result<(), Error> {
         let entries = decoded
             .iter()
-            .map(|(name, save)| WriteBackEntry {
-                identity: name.clone(),
-                paths: Self::save_paths(name),
-                contents: save
-                    .as_ref()
-                    .map(|save| vec![Cow::Borrowed(save.as_bytes())]),
-            })
+            .map(|(name, save)| Self::reconcile_entry(name.clone(), save.as_ref()))
             .collect::<Vec<_>>();
         write_back.pass(&entries)
     }
@@ -248,7 +238,7 @@ impl Playstation2MemoryCard {
 impl MemoryCardCodec for Playstation2 {
     type Save = SaveDataHandle;
 
-    type Fingerprint = Vec<(String, u64, Timestamp)>;
+    type Fingerprint = Vec<(String, Option<(u64, Timestamp)>)>;
 
     const PLATFORM: &'static str = "SONY_PS2";
 
@@ -257,8 +247,6 @@ impl MemoryCardCodec for Playstation2 {
     const NAME: &'static str = "PlayStation 2";
 
     const DEBUG_NAME: &'static str = "Playstation2MemoryCard";
-
-    const SETTLE: Duration = Duration::from_millis(50);
 
     fn saves(card: &Playstation2MemoryCard) -> Vec<SaveDataHandle> {
         let Ok(entries) = card.storage.read_dir(SAVE_ROOT, false) else {
@@ -287,18 +275,15 @@ impl MemoryCardCodec for Playstation2 {
         card: &Playstation2MemoryCard,
         save: &SaveDataHandle,
     ) -> Result<SaveDescriptor, Error> {
-        let timestamp = card
-            .storage
-            .metadata(&save.path())
-            .map(|metadata| metadata.mtime)
-            .unwrap_or_else(|_| Timestamp::now());
+        let path = save.path();
+        let timestamp = card.modified(&path).unwrap_or_else(Timestamp::now);
         let title = card.read_save(save)?.title();
         Ok(SaveDescriptor {
             id: save.depot_id(),
             title: title.unwrap_or_else(|| save.display_name().into_owned()),
             description: save.display_name().into_owned(),
             timestamp,
-            root_path: save.path(),
+            root_path: path,
         })
     }
 
@@ -310,33 +295,11 @@ impl MemoryCardCodec for Playstation2 {
     }
 
     fn blobs(card: &Playstation2MemoryCard, save: SaveDataHandle) -> Result<Vec<SaveBlob>, Error> {
-        let path = save.path();
-        let bytes = card.read_file(&path)?;
-        Ok(vec![SaveBlob {
-            target_path: PathBuf::from(path),
-            blake3: *blake3::hash(&bytes).as_bytes(),
-            bytes,
-        }])
+        card.single_file_blobs(save.path())
     }
 
     fn snapshot(card: &Playstation2MemoryCard, saves: &[SaveDepotId]) -> Self::Fingerprint {
-        let selected = if saves.is_empty() {
-            None
-        } else {
-            Some(saves.iter().map(|id| id.0).collect::<HashSet<_>>())
-        };
-        let mut snapshot = Vec::new();
-        for save in Self::saves(card) {
-            if selected
-                .as_ref()
-                .is_some_and(|ids| !ids.contains(&save.depot_id().0))
-            {
-                continue;
-            }
-            if let Ok(metadata) = card.storage.metadata(&save.path()) {
-                snapshot.push((save.path(), metadata.len, metadata.mtime));
-            }
-        }
+        let mut snapshot = card.snapshot_paths(saves, SaveDataHandle::path, SaveDataHandle::path);
         snapshot.sort_by(|left, right| left.0.cmp(&right.0));
         snapshot
     }
@@ -345,44 +308,26 @@ impl MemoryCardCodec for Playstation2 {
         card: &'a Playstation2MemoryCard,
         blobs: SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
-        Box::pin(async move {
-            let mut blobs = blobs;
-            let mut installed = None::<SaveDepotId>;
-            let mut representative = None;
-            while let Some(blob) = blobs.next().await {
-                let target = blob.target_path.to_string_lossy().replace('\\', "/");
-                let relative = Path::new(&target)
-                    .strip_prefix(SAVE_ROOT)
-                    .ok()
-                    .filter(|path| path.components().count() == 1)
-                    .and_then(|path| path.file_name())
-                    .and_then(|name| name.to_str())
-                    .and_then(SaveDataHandle::from_path)
-                    .ok_or_else(|| Error::InvalidPath(target.clone()))?;
-                if installed.is_some_and(|installed| installed != relative.depot_id()) {
-                    return Err(Error::Unsupported(
-                        "a PlayStation 2 save install may contain only one depot".to_owned(),
-                    ));
-                }
-                let parsed =
-                    Save::new(blob.bytes.as_slice()).map_err(|error| Error::MalformedMetadata {
-                        file: target.clone(),
-                        reason: error.to_string(),
-                    })?;
-                if parsed.name_bytes() != relative.name {
-                    return Err(Error::MalformedMetadata {
-                        file: target,
-                        reason: format!("PSU contains save `{}`", parsed.name()),
-                    });
-                }
-                card.storage
-                    .install_verified_blob(blob.bytes, blob.blake3, &target)
-                    .await?;
-                installed = Some(relative.depot_id());
-                representative.get_or_insert(relative);
+        card.install_single_file(blobs, |target, bytes| {
+            let relative = Path::new(target)
+                .strip_prefix(SAVE_ROOT)
+                .ok()
+                .filter(|path| path.components().count() == 1)
+                .and_then(|path| path.file_name())
+                .and_then(|name| name.to_str())
+                .and_then(SaveDataHandle::from_path)
+                .ok_or_else(|| Error::InvalidPath(target.to_owned()))?;
+            let parsed = Save::new(bytes).map_err(|error| Error::MalformedMetadata {
+                file: target.to_owned(),
+                reason: error.to_string(),
+            })?;
+            if parsed.name_bytes() != relative.name {
+                return Err(Error::MalformedMetadata {
+                    file: target.to_owned(),
+                    reason: format!("PSU contains save `{}`", parsed.name()),
+                });
             }
-            let save = representative.ok_or(Error::InstallIncomplete)?;
-            Self::describe_save(card, &save)
+            Ok((relative, target.to_owned()))
         })
     }
 
@@ -394,13 +339,16 @@ impl MemoryCardCodec for Playstation2 {
         let projected = card.project_saves(primary, CAPACITY_BLOCKS)?;
         let write_back = card.write_back(projected.iter().map(Save::name_bytes));
         Ok(Arc::new(move |bytes| {
-            let Ok(image) = raw::card::MemoryCard::new(bytes, CAPACITY_BLOCKS) else {
-                return Ok(());
-            };
-            let Ok(decoded) = image.lenient_saves() else {
-                return Ok(());
-            };
-            Playstation2MemoryCard::reconcile(&write_back, decoded)
+            Playstation2MemoryCard::reconcile_raw::<_, raw::card::MemoryCard<'_>>(
+                &write_back,
+                bytes,
+                CAPACITY_BLOCKS,
+                |name, save| WriteBackEntry {
+                    paths: Playstation2MemoryCard::save_paths(&name),
+                    identity: name,
+                    contents: save.map(|save| vec![Cow::Owned(save.as_bytes().to_vec())]),
+                },
+            )
         }))
     }
 

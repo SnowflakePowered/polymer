@@ -4,28 +4,27 @@ use crate::impls::sony::save_repo::{SaveLayout, SonySaveRepo};
 use crate::savegame::Package;
 use crate::{Error, Storage, VersionedStorage};
 
-/// One Polymer save volume, always mounted for the same guest user (00).
-/// Choosing a different volume does not select a different Vita account.
 pub type VitaSaveRepo = SonySaveRepo<VitaSaveLayout>;
 
-#[derive(Debug)]
 pub struct VitaSaveLayout;
 
 #[async_trait]
 impl SaveLayout for VitaSaveLayout {
     const PLATFORM: &'static str = super::VitaNand::PLATFORM;
-    const SAVE_DIRECTORY: &'static str = "savedata";
+    const PROFILE_ROOT: &'static str = super::GUEST_USER_ROOT;
+    const SAVE_ROOT: &'static str = super::GUEST_SAVE_ROOT;
+    const DEBUG_NAME: &'static str = "VitaSaveRepo";
     const SUB_TITLE: &'static str = "SUB_TITLE";
     const DETAIL: &'static str = "DETAIL";
 
-    async fn initialize(root: &VersionedStorage, profile_root: &str) -> Result<(), Error> {
-        root.create_dir_all(&format!("{profile_root}/trophy"))
+    async fn initialize(root: &VersionedStorage) -> Result<(), Error> {
+        root.create_dir_all(&format!("{}/trophy", Self::PROFILE_ROOT))
     }
 
-    fn claims(profile_root: &str, _save_root: &str, path: &str) -> bool {
-        path == profile_root
+    fn claims(path: &str) -> bool {
+        path == Self::PROFILE_ROOT
             || path
-                .strip_prefix(profile_root)
+                .strip_prefix(Self::PROFILE_ROOT)
                 .is_some_and(|tail| tail.starts_with('/'))
     }
 

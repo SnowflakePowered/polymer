@@ -60,26 +60,12 @@ impl SaveVersioning {
         let repo = self.inner.repository().to_thread_local();
         let reference = self.refs(depot).attachment(kind).to_owned();
         let parent = GitOps::tip(&repo, &reference)?;
-        let root = match parent {
-            Some(parent) => repo
-                .find_tree(Self::commit_tree(&repo, parent)?)
-                .map_err(|error| Error::git("read notes tree", error))?,
-            None => repo.empty_tree(),
-        };
-        let blob = repo
-            .write_blob(&bytes)
-            .map_err(|error| Error::git("write attachment", error))?
-            .detach();
+        let root = GitOps::commit_tree(&repo, parent)?;
         let mut editor = root
             .edit()
             .map_err(|error| Error::git("edit notes tree", error))?;
-        editor
-            .upsert(path, gix::objs::tree::EntryKind::Blob, blob)
-            .map_err(|error| Error::git("add note", error))?;
-        let tree = editor
-            .write()
-            .map_err(|error| Error::git("write notes tree", error))?
-            .detach();
+        let blob = GitOps::write_blob(&mut editor, &path, &bytes, "write attachment")?;
+        let tree = GitOps::write_tree(editor, "write notes tree")?;
         GitOps::new(&repo, GitOps::HISTORY).commit(
             Some(reference.as_str()),
             format!("Polymer {} for {scope}", kind.as_str()),
@@ -112,10 +98,8 @@ impl SaveVersioning {
         let Some(parent) = GitOps::tip(&repo, &reference)? else {
             return Ok(false);
         };
-        let root = repo
-            .find_tree(Self::commit_tree(&repo, parent)?)
-            .map_err(|error| Error::git("read notes tree", error))?;
-        if !Self::tree_files(&repo, root.id)?.contains_key(&path) {
+        let root = GitOps::commit_tree(&repo, Some(parent))?;
+        if GitOps::read_blob(&root, &path, "read note")?.is_none() {
             return Ok(false);
         }
         let mut editor = root
@@ -124,10 +108,7 @@ impl SaveVersioning {
         editor
             .remove_leaf(path)
             .map_err(|error| Error::git("remove note", error))?;
-        let tree = editor
-            .write()
-            .map_err(|error| Error::git("write notes tree", error))?
-            .detach();
+        let tree = GitOps::write_tree(editor, "write notes tree")?;
         GitOps::new(&repo, GitOps::HISTORY).commit(
             Some(reference.as_str()),
             format!("Remove Polymer {} for {scope}", kind.as_str()),

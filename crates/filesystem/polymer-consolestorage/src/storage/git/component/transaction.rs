@@ -55,13 +55,13 @@ impl ComponentHistory<'_> {
             .empty_tree()
             .edit()
             .map_err(|error| Error::git("create component transaction", error))?;
-        let json = serde_json::to_string(&changes)
-            .map_err(|error| Error::git("encode component transaction", error))?;
-        PlatformRepository::write_text(&mut editor, "transaction", &json)?;
-        let tree = editor
-            .write()
-            .map_err(|error| Error::git("write component transaction", error))?
-            .detach();
+        GitOps::write_json(
+            &mut editor,
+            "transaction",
+            &changes,
+            "encode component transaction",
+        )?;
+        let tree = GitOps::write_tree(editor, "write component transaction")?;
         let journal = GitOps::new(self.repo, GitOps::STORAGE).commit(
             None,
             "Polymer pending component transition",
@@ -108,17 +108,13 @@ impl ComponentHistory<'_> {
                 "component recovery requires an empty working overlay".into(),
             ));
         }
-        let tree = GitVolumeStorage::root_tree(self.repo, Some(journal))?;
-        let entry = tree
-            .lookup_entry_by_path("transaction")
-            .map_err(|error| Error::git("read component transaction", error))?
-            .ok_or_else(|| Error::HistoryConflict("component transaction is missing".into()))?;
-        let blob = self
-            .repo
-            .find_blob(entry.oid())
-            .map_err(|error| Error::git("read component transaction", error))?;
-        let changes: Vec<ReferenceChange> = serde_json::from_slice(&blob.data)
-            .map_err(|error| Error::git("decode component transaction", error))?;
+        let tree = GitOps::commit_tree(self.repo, Some(journal))?;
+        let changes: Vec<ReferenceChange> = GitOps::read_json(
+            &tree,
+            "transaction",
+            "component transaction is missing",
+            "read component transaction",
+        )?;
         let volume = self.storage.ref_name();
         let target = changes
             .last()

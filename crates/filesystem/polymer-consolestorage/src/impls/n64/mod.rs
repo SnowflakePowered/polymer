@@ -1,6 +1,5 @@
 mod raw;
 
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use jiff::Timestamp;
@@ -9,13 +8,12 @@ use self::raw::{ControllerPak, DATA_PAGES, NATIVE_ID_SIZE, NOTES, Save};
 use crate::impls::{
     Nintendo64GameCode,
     memorycard::{
-        CanonicalMemoryCard, HexName, RawMemoryCardImage, SAVE_ROOT, SaveFile, SaveFileCodec,
-        WriteBack, WriteBackEntry,
+        CanonicalMemoryCard, CardBudget, HexName, MemoryCardCodec, RawMemoryCardImage, SAVE_ROOT,
+        SaveFile, WriteBack, WriteBackEntry,
     },
 };
-use crate::savegame::{Package, SaveDepotId, SaveDescriptor};
-use crate::savegroups::TARGET_CAPACITY_PERCENT;
-use crate::{EntryKind, Error, Reconcile, Storage};
+use crate::savegame::{Package, SaveBlob, SaveBlobStream, SaveDepotId, SaveDescriptor};
+use crate::{BoxFuture, EntryKind, Error, Reconcile, Storage};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct NoteHandle {
@@ -52,27 +50,51 @@ pub struct Nintendo64;
 pub type ControllerPakCard = CanonicalMemoryCard<Nintendo64>;
 
 impl ControllerPakCard {
-    fn reconcile(write_back: &WriteBack<[u8; NATIVE_ID_SIZE]>, image: &[u8]) -> Result<(), Error> {
-        let Ok(pak) = ControllerPak::new(image, DATA_PAGES as u32) else {
-            return Ok(());
-        };
-        let Ok(saves) = pak.lenient_saves() else {
-            return Ok(());
-        };
-        let entries = saves
+    fn save_blocks(bytes: &[u8]) -> Result<u64, Error> {
+        Ok(Save::from_canonical(bytes)?.pages() as u64)
+    }
+
+    fn project(&self, primary: &[SaveDepotId]) -> Result<(Vec<u8>, Vec<NoteHandle>), Error> {
+        let (primary_ids, grouped_ids) = CardBudget::tiers(primary, None);
+        let mut notes = Nintendo64::saves(self);
+        notes.sort_by_key(|note| CardBudget::classify(note.depot_id().0, &primary_ids, &grouped_ids));
+        let loaded = notes
             .into_iter()
-            .map(|(native_id, save)| WriteBackEntry {
+            .map(|note| Ok((note.clone(), self.read_file(&note.data_path())?)))
+            .collect::<Result<Vec<_>, Error>>()?;
+        let packed = CardBudget::new(DATA_PAGES, Some(NOTES)).pack(
+            loaded,
+            |(note, _)| CardBudget::classify(note.depot_id().0, &primary_ids, &grouped_ids),
+            |(_, payload), _| Ok(Save::from_canonical(payload)?.pages()),
+            |_| format!("primary saves require more than {DATA_PAGES} Controller Pak pages"),
+        )?;
+        let mut pak = ControllerPak::empty(DATA_PAGES as u32)?;
+        let mut projected = Vec::with_capacity(packed.len());
+        for (note, payload) in packed {
+            pak.append_save(Save::from_canonical(&payload)?)?;
+            projected.push(note);
+        }
+        Ok((pak.into_owned(), projected))
+    }
+
+    fn reconcile(write_back: &WriteBack<[u8; NATIVE_ID_SIZE]>, image: &[u8]) -> Result<(), Error> {
+        Self::reconcile_raw::<_, ControllerPak<'_>>(
+            write_back,
+            image,
+            DATA_PAGES as u32,
+            |native_id, save| WriteBackEntry {
                 identity: native_id,
                 paths: vec![NoteHandle { native_id }.data_path()],
                 contents: save.map(|save| vec![save.canonical().into()]),
-            })
-            .collect::<Vec<_>>();
-        write_back.pass(&entries)
+            },
+        )
     }
 }
 
-impl SaveFileCodec for Nintendo64 {
+impl MemoryCardCodec for Nintendo64 {
     type Save = NoteHandle;
+
+    type Fingerprint = Vec<(String, Option<(u64, Timestamp)>)>;
 
     const PLATFORM: &'static str = "NINTENDO_N64";
 
@@ -95,6 +117,10 @@ impl SaveFileCodec for Nintendo64 {
         notes
     }
 
+    fn depot_id(note: &NoteHandle) -> SaveDepotId {
+        note.depot_id()
+    }
+
     fn infer_save_depot(package: &Package) -> SaveDepotId {
         package
             .serial()
@@ -103,54 +129,43 @@ impl SaveFileCodec for Nintendo64 {
     }
 
     fn describe_save(card: &ControllerPakCard, note: &NoteHandle) -> Result<SaveDescriptor, Error> {
-        let payload = card.read_save(note)?;
+        let path = note.data_path();
+        let payload = card.read_file(&path)?;
         let save = Save::from_canonical(&payload)?;
         Ok(SaveDescriptor {
             id: note.depot_id(),
             title: save.note().title(),
             description: String::from_utf8_lossy(&save.note().game_code).into_owned(),
-            timestamp: card.modified(note).unwrap_or_else(Timestamp::now),
-            root_path: note.data_path(),
+            timestamp: card.modified(&path).unwrap_or_else(Timestamp::now),
+            root_path: path,
         })
     }
 
-    fn save_blocks(bytes: &[u8]) -> Result<u64, Error> {
-        Ok(Save::from_canonical(bytes)?.pages() as u64)
+    fn blocks(card: &ControllerPakCard, notes: &[NoteHandle]) -> Result<Option<u64>, Error> {
+        let mut total = 0;
+        for note in notes {
+            total += ControllerPakCard::save_blocks(&card.read_file(&note.data_path())?)?;
+        }
+        Ok(Some(total))
     }
 
-    fn project(
-        card: &ControllerPakCard,
-        primary: &[SaveDepotId],
-    ) -> Result<(Vec<u8>, Vec<NoteHandle>), Error> {
-        let target_pages = DATA_PAGES * TARGET_CAPACITY_PERCENT as usize / 100;
-        let primary = primary.iter().map(|id| id.0).collect::<HashSet<_>>();
-        let mut notes = Self::saves(card);
-        notes.sort_by_key(|note| !primary.contains(&note.depot_id().0));
-        let mut pak = ControllerPak::empty(DATA_PAGES as u32)?;
-        let mut projected = Vec::new();
-        let mut used = 0;
-        for note in notes {
-            let payload = card.read_save(&note)?;
-            let save = Save::from_canonical(&payload)?;
-            let preferred = primary.contains(&note.depot_id().0);
-            let limit = if preferred { DATA_PAGES } else { target_pages };
-            if projected.len() == NOTES || used + save.pages() > limit {
-                if preferred {
-                    return Err(Error::Unsupported(format!(
-                        "primary saves require more than {DATA_PAGES} Controller Pak pages"
-                    )));
-                }
-                continue;
-            }
-            used += save.pages();
-            pak.append_save(save)?;
-            projected.push(note);
-        }
-        Ok((pak.into_owned(), projected))
+    fn blobs(card: &ControllerPakCard, note: NoteHandle) -> Result<Vec<SaveBlob>, Error> {
+        card.single_file_blobs(note.data_path())
+    }
+
+    fn snapshot(card: &ControllerPakCard, saves: &[SaveDepotId]) -> Self::Fingerprint {
+        card.snapshot_paths(saves, NoteHandle::data_path, NoteHandle::data_path)
+    }
+
+    fn install_save<'a>(
+        card: &'a ControllerPakCard,
+        blobs: SaveBlobStream<'a>,
+    ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
+        card.install_save_file(blobs, ControllerPakCard::save_blocks)
     }
 
     fn reconcile(card: &ControllerPakCard, primary: &[SaveDepotId]) -> Result<Reconcile, Error> {
-        let (_, projected) = Self::project(card, primary)?;
+        let (_, projected) = card.project(primary)?;
         let write_back = WriteBack::new(
             card.storage.clone(),
             projected
@@ -160,5 +175,9 @@ impl SaveFileCodec for Nintendo64 {
         Ok(Arc::new(move |bytes| {
             ControllerPakCard::reconcile(&write_back, bytes)
         }))
+    }
+
+    fn raw_image(card: &ControllerPakCard, primary: &[SaveDepotId]) -> Result<Vec<u8>, Error> {
+        Ok(card.project(primary)?.0)
     }
 }

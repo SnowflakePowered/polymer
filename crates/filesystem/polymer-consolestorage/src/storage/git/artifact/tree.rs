@@ -4,18 +4,7 @@ pub(in crate::storage::git) struct ArtifactTree<'r>(pub(super) gix::Tree<'r>);
 
 impl ArtifactTree<'_> {
     pub(super) fn value(&self, path: &str) -> Result<Option<Vec<u8>>, Error> {
-        let Some(entry) = self
-            .0
-            .lookup_entry_by_path(path)
-            .map_err(|error| Error::git("lookup artifact value", error))?
-        else {
-            return Ok(None);
-        };
-        self.0
-            .repo
-            .find_blob(entry.oid())
-            .map(|blob| Some(blob.data.clone()))
-            .map_err(|error| Error::git("read artifact value", error))
+        GitOps::read_blob(&self.0, path, "read artifact value")
     }
 
     fn files(&self) -> Result<Option<gix::Tree<'_>>, Error> {

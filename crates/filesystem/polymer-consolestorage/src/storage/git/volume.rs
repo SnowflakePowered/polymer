@@ -188,21 +188,7 @@ impl GitVolumeStorage {
     }
 
     fn tree_value(tree: &gix::Tree<'_>, path: &str) -> Result<Option<Vec<u8>>, Error> {
-        let Some(entry) = tree
-            .lookup_entry_by_path(path)
-            .map_err(|error| Error::git("lookup metadata value", error))?
-        else {
-            return Ok(None);
-        };
-        if entry.mode().kind() != gix::objs::tree::EntryKind::Blob {
-            return Err(Error::HistoryConflict(format!(
-                "metadata `{path}` is not a blob"
-            )));
-        }
-        tree.repo
-            .find_blob(entry.oid())
-            .map(|blob| Some(blob.data.clone()))
-            .map_err(|error| Error::git("read metadata value", error))
+        GitOps::read_blob(tree, path, "read metadata value")
     }
 
     pub(crate) fn hold_writes(&self) -> WritePass {

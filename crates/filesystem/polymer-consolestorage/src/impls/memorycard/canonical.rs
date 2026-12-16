@@ -1,11 +1,16 @@
 use std::collections::HashSet;
 use std::fmt;
+use std::hash::Hash;
 use std::marker::PhantomData;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use futures::StreamExt;
+use jiff::Timestamp;
 use uuid::Uuid;
 
+use super::{RawMemoryCardImage, SaveFile, WriteBack, WriteBackEntry};
 use crate::savegame::icons::SaveIcon;
 use crate::savegame::{
     Package, SaveBlob, SaveBlobStream, SaveDepot, SaveDepotId, SaveDescriptor, SaveDescriptors,
@@ -32,7 +37,7 @@ pub(crate) trait MemoryCardCodec: Send + Sync + Sized + 'static {
 
     const DEBUG_NAME: &'static str;
 
-    const SETTLE: Duration;
+    const SETTLE: Duration = Duration::from_millis(50);
 
     fn saves(card: &CanonicalMemoryCard<Self>) -> Vec<Self::Save>;
 
@@ -48,7 +53,10 @@ pub(crate) trait MemoryCardCodec: Send + Sync + Sized + 'static {
     fn read_icon(
         card: &CanonicalMemoryCard<Self>,
         save: &Self::Save,
-    ) -> Result<Option<SaveIcon>, Error>;
+    ) -> Result<Option<SaveIcon>, Error> {
+        let _ = (card, save);
+        Ok(None)
+    }
 
     fn blocks(
         card: &CanonicalMemoryCard<Self>,
@@ -138,6 +146,124 @@ impl<C: MemoryCardCodec> CanonicalMemoryCard<C> {
 
     pub(crate) fn read_file(&self, path: &str) -> Result<Vec<u8>, Error> {
         self.storage.read_bytes(path)
+    }
+
+    pub(crate) fn modified(&self, path: &str) -> Option<Timestamp> {
+        self.storage
+            .metadata(path)
+            .ok()
+            .map(|metadata| metadata.mtime)
+    }
+
+    pub(crate) fn file_metadata(&self, path: &str) -> Option<(u64, Timestamp)> {
+        self.storage
+            .metadata(path)
+            .ok()
+            .map(|metadata| (metadata.len, metadata.mtime))
+    }
+
+    pub(crate) fn single_file_blobs(&self, path: String) -> Result<Vec<SaveBlob>, Error> {
+        let bytes = self.read_file(&path)?;
+        Ok(vec![SaveBlob {
+            target_path: PathBuf::from(path),
+            blake3: *blake3::hash(&bytes).as_bytes(),
+            bytes,
+        }])
+    }
+
+    pub(crate) fn snapshot_paths<K>(
+        &self,
+        saves: &[SaveDepotId],
+        path: impl Fn(&C::Save) -> String,
+        key: impl Fn(&C::Save) -> K,
+    ) -> Vec<(K, Option<(u64, Timestamp)>)> {
+        let ids = saves.iter().map(|id| id.0).collect::<HashSet<_>>();
+        C::saves(self)
+            .into_iter()
+            .filter(|save| ids.is_empty() || ids.contains(&C::depot_id(save).0))
+            .map(|save| {
+                let metadata = self.file_metadata(&path(&save));
+                (key(&save), metadata)
+            })
+            .collect()
+    }
+
+    pub(crate) fn install_single_file<'a, F>(
+        &'a self,
+        mut blobs: SaveBlobStream<'a>,
+        parse: F,
+    ) -> BoxFuture<'a, Result<SaveDescriptor, Error>>
+    where
+        F: Fn(&str, &[u8]) -> Result<(C::Save, String), Error> + Send + 'a,
+        C::Save: Send + 'a,
+    {
+        Box::pin(async move {
+            let mut representative = None::<C::Save>;
+            while let Some(blob) = blobs.next().await {
+                if *blake3::hash(&blob.bytes).as_bytes() != blob.blake3 {
+                    return Err(Error::IntegrityMatchFailed {
+                        failed: blob.target_path.to_string_lossy().into_owned(),
+                    });
+                }
+                let target = blob.target_path.to_string_lossy().replace('\\', "/");
+                let (save, path) = parse(&target, &blob.bytes)?;
+                if representative
+                    .as_ref()
+                    .is_some_and(|first| C::depot_id(first) != C::depot_id(&save))
+                {
+                    return Err(Error::Unsupported(format!(
+                        "a {} save install may contain only one depot",
+                        C::NAME
+                    )));
+                }
+                self.storage
+                    .install_verified_blob(blob.bytes, blob.blake3, &path)
+                    .await?;
+                representative.get_or_insert(save);
+            }
+            let save = representative.ok_or(Error::InstallIncomplete)?;
+            C::describe_save(self, &save)
+        })
+    }
+
+    pub(crate) fn install_save_file<'a>(
+        &'a self,
+        blobs: SaveBlobStream<'a>,
+        validate: fn(&[u8]) -> Result<u64, Error>,
+    ) -> BoxFuture<'a, Result<SaveDescriptor, Error>>
+    where
+        C::Save: SaveFile + 'a,
+    {
+        self.install_single_file(blobs, move |target, bytes| {
+            let save = C::Save::from_data_path(target)
+                .ok_or_else(|| Error::InvalidPath(target.to_owned()))?;
+            validate(bytes)?;
+            let path = save.data_path();
+            Ok((save, path))
+        })
+    }
+
+    pub(crate) fn reconcile_raw<'a, I, F>(
+        write_back: &WriteBack<I>,
+        image: &'a [u8],
+        blocks: u32,
+        mut entry: impl for<'b> FnMut(I, Option<F::Save<'b>>) -> WriteBackEntry<'static, I>,
+    ) -> Result<(), Error>
+    where
+        I: Eq + Hash + Clone,
+        F: RawMemoryCardImage<'a, Identity = I> + 'a,
+    {
+        let Ok(card) = F::new(image, blocks) else {
+            return Ok(());
+        };
+        let Ok(saves) = card.lenient_saves() else {
+            return Ok(());
+        };
+        let entries = saves
+            .into_iter()
+            .map(|(identity, save)| entry(identity, save))
+            .collect::<Vec<_>>();
+        write_back.pass(&entries)
     }
 
     fn saves_in_depot(&self, id: SaveDepotId) -> Vec<C::Save> {

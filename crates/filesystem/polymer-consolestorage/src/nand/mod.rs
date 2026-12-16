@@ -1,6 +1,9 @@
 use std::sync::Arc;
 
+pub mod canonical;
 pub mod composition;
+
+pub use canonical::{CanonicalNand, NandLayout};
 
 use async_trait::async_trait;
 use uuid::Uuid;
@@ -221,13 +224,17 @@ pub trait VirtualNand: Send + Sync {
 
 macro_rules! nand_depots {
     ($($depot:ty),+ $(,)?) => {
-        fn try_install<'a>(&'a self, path: &std::path::Path, keys: &'a dyn crate::keys::KeyReader) -> Result<crate::installable::Installation<'a>, crate::Error> {
+        fn try_install<'a>(
+            nand: &'a dyn crate::nand::VirtualNand,
+            path: &std::path::Path,
+            keys: &'a dyn crate::keys::KeyReader,
+        ) -> Result<crate::installable::Installation<'a>, crate::Error> {
             use crate::installable::Depot;
             let mut errors = Vec::new();
             $(
                 match <$depot>::open(path) {
                     Ok(depot) => {
-                        return crate::installable::Installation::new(depot, path, self, keys);
+                        return crate::installable::Installation::new(depot, path, nand, keys);
                     }
                     Err(error) => errors.push(error.to_string()),
                 }

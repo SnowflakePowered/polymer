@@ -1,80 +1,41 @@
-use std::io::Read;
-use std::sync::Arc;
-use std::time::Duration;
+use std::marker::PhantomData;
 
 use async_trait::async_trait;
-use jiff::Timestamp;
 use orbis_unpkg::Psf;
-use uuid::Uuid;
 
 use super::TitleId;
 use super::metadata::SonyMetadata;
-
 use crate::savegame::icons::SaveIcon;
 use crate::savegame::{
-    Package, SaveBlobStream, SaveDepot, SaveDepotId, SaveDescriptor, SaveDescriptors, SaveGameSink,
-    SaveWatcher,
+    DirectorySaveLayout, DirectorySaveRepo, Package, SaveBlobStream, SaveDepotId, SaveDescriptor,
 };
-use crate::storage::VolumeOverlay;
-use crate::{
-    BoxFuture, EntryKind, Error, SaveRepo, SaveVersioning, Storage, VersionedStorage, VolumeStorage,
-};
+use crate::{EntryKind, Error, Storage, VersionedStorage};
 
 #[async_trait]
-pub trait SaveLayout: std::fmt::Debug + Send + Sync + 'static {
+pub trait SaveLayout: Send + Sync + 'static {
     const PLATFORM: &'static str;
-    const SAVE_DIRECTORY: &'static str;
+    const PROFILE_ROOT: &'static str;
+    const SAVE_ROOT: &'static str;
+    const DEBUG_NAME: &'static str;
     const SUB_TITLE: &'static str;
     const DETAIL: &'static str;
-    async fn initialize(root: &VersionedStorage, profile_root: &str) -> Result<(), Error>;
-    fn claims(profile_root: &str, save_root: &str, path: &str) -> bool;
+
+    async fn initialize(_root: &VersionedStorage) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn claims(path: &str) -> bool;
+
     fn package_id(package: &Package) -> Option<&str>;
 }
 
-#[derive(Debug)]
-pub struct SonySaveRepo<L: SaveLayout> {
-    layout: std::marker::PhantomData<L>,
-    root: Arc<VersionedStorage>,
-    profile_root: String,
-    save_root: String,
-}
+pub struct SonySave<L>(PhantomData<fn() -> L>);
 
-impl<L: SaveLayout> SonySaveRepo<L> {
-    pub(crate) async fn create(
-        storage: VersionedStorage,
-        id: Uuid,
-        label: Option<String>,
-        profile_root: &str,
-    ) -> Result<Arc<dyn SaveRepo>, Error> {
-        let root = Arc::new(storage);
-        let save_root = format!("{profile_root}/{}", L::SAVE_DIRECTORY);
-        root.create_dir_all(&save_root)?;
-        L::initialize(root.as_ref(), profile_root).await?;
-        root.brand(id, L::PLATFORM, label.as_deref()).await?;
-        Ok(Arc::new(Self {
-            layout: std::marker::PhantomData,
-            root,
-            profile_root: profile_root.to_owned(),
-            save_root,
-        }))
-    }
+pub type SonySaveRepo<L> = DirectorySaveRepo<SonySave<L>>;
 
-    pub(crate) async fn open(
-        storage: VersionedStorage,
-        profile_root: &str,
-    ) -> Result<Arc<dyn SaveRepo>, Error> {
-        let root = Arc::new(storage);
-        root.require_platform(L::PLATFORM).await?;
-        Ok(Arc::new(Self {
-            layout: std::marker::PhantomData,
-            root,
-            profile_root: profile_root.to_owned(),
-            save_root: format!("{profile_root}/{}", L::SAVE_DIRECTORY),
-        }))
-    }
-
-    fn canonical_directories(&self, id: SaveDepotId) -> Vec<String> {
-        let Ok(entries) = self.root.read_dir(&self.save_root, false) else {
+impl<L: SaveLayout> SonySave<L> {
+    fn canonical_directories(root: &VersionedStorage, id: SaveDepotId) -> Vec<String> {
+        let Ok(entries) = root.read_dir(L::SAVE_ROOT, false) else {
             return Vec::new();
         };
         let mut directories = entries
@@ -88,8 +49,44 @@ impl<L: SaveLayout> SonySaveRepo<L> {
         directories
     }
 
-    fn save_ids(&self) -> Vec<SaveDepotId> {
-        let Ok(entries) = self.root.read_dir(&self.save_root, false) else {
+    fn read_sfo(root: &VersionedStorage, directory: &str) -> Option<Psf> {
+        SonyMetadata::SFO_PATHS.iter().find_map(|suffix| {
+            let path = format!("{directory}/{suffix}");
+            SonyMetadata::read(root.open_read(&path).ok()?, &path).ok()
+        })
+    }
+}
+
+#[async_trait]
+impl<L: SaveLayout> DirectorySaveLayout for SonySave<L> {
+    const PLATFORM: &'static str = L::PLATFORM;
+    const DEBUG_NAME: &'static str = L::DEBUG_NAME;
+
+    async fn initialize(root: &VersionedStorage) -> Result<(), Error> {
+        root.create_dir_all(L::SAVE_ROOT)?;
+        L::initialize(root).await
+    }
+
+    fn claims(_root: &VersionedStorage, path: &str) -> bool {
+        L::claims(path)
+    }
+
+    fn infer_save_depot(package: &Package) -> SaveDepotId {
+        let raw = L::package_id(package)
+            .expect("a Sony package must expose a product serial or title ID");
+        let normalized = if raw.len() == 10 && raw.as_bytes()[4] == b'-' {
+            format!("{}{}", &raw[..4], &raw[5..])
+        } else {
+            raw.to_owned()
+        }
+        .to_ascii_uppercase();
+        TitleId::parse(&normalized)
+            .expect("a Sony product code must contain exactly four letters and five digits")
+            .depot
+    }
+
+    fn save_ids(root: &VersionedStorage) -> Vec<SaveDepotId> {
+        let Ok(entries) = root.read_dir(L::SAVE_ROOT, false) else {
             return Vec::new();
         };
         let mut ids = entries
@@ -101,32 +98,22 @@ impl<L: SaveLayout> SonySaveRepo<L> {
         ids
     }
 
-    fn read_sfo(&self, directory: &str) -> Option<Psf> {
-        SonyMetadata::SFO_PATHS.iter().find_map(|suffix| {
-            let path = format!("{directory}/{suffix}");
-            SonyMetadata::read(self.root.open_read(&path).ok()?, &path).ok()
-        })
+    fn export_roots(root: &VersionedStorage, id: SaveDepotId) -> Result<Vec<String>, Error> {
+        Ok(Self::canonical_directories(root, id))
     }
 
-    fn describe_save(&self, id: SaveDepotId) -> Result<SaveDescriptor, Error> {
-        let directories = self.canonical_directories(id);
+    fn describe_save(root: &VersionedStorage, id: SaveDepotId) -> Result<SaveDescriptor, Error> {
+        let directories = Self::canonical_directories(root, id);
         if directories.is_empty() {
             return Err(Error::InvalidPath(format!(
                 "Sony save family {:09x} is empty",
                 id.0
             )));
         }
-        let timestamp = directories
-            .iter()
-            .filter_map(|directory| self.root.read_dir(directory, true).ok())
-            .flatten()
-            .filter(|entry| entry.metadata.kind == EntryKind::File)
-            .map(|entry| entry.metadata.mtime)
-            .max()
-            .unwrap_or_else(Timestamp::now);
+        let timestamp = DirectorySaveRepo::<Self>::latest_mtime(root, &directories);
         let sfo = directories
             .iter()
-            .find_map(|directory| self.read_sfo(directory));
+            .find_map(|directory| Self::read_sfo(root, directory));
         let title = sfo
             .as_ref()
             .and_then(|sfo| sfo.get_string("TITLE"))
@@ -152,46 +139,18 @@ impl<L: SaveLayout> SonySaveRepo<L> {
             title,
             description,
             timestamp,
-            root_path: self.save_root.clone(),
+            root_path: L::SAVE_ROOT.to_owned(),
         })
     }
-}
 
-impl<L: SaveLayout> VolumeOverlay for SonySaveRepo<L> {
-    fn inner(&self) -> &dyn VolumeStorage {
-        self.root.as_ref()
-    }
-
-    fn claims(&self, path: &str) -> bool {
-        L::claims(&self.profile_root, &self.save_root, path)
-    }
-}
-
-#[async_trait]
-impl<L: SaveLayout> SaveRepo for SonySaveRepo<L> {
-    fn versioning(&self) -> &SaveVersioning {
-        self.root.versioning()
-    }
-
-    fn read_save_icon(&self, id: SaveDepotId) -> Result<Option<SaveIcon>, Error> {
-        let paths = self
-            .canonical_directories(id)
+    fn read_save_icon(root: &VersionedStorage, id: SaveDepotId) -> Result<Option<SaveIcon>, Error> {
+        let paths = Self::canonical_directories(root, id)
             .into_iter()
             .flat_map(|directory| {
                 SonyMetadata::ICON_PATHS.map(|suffix| format!("{directory}/{suffix}"))
             });
         for path in paths {
-            let mut bytes = Vec::new();
-            if self
-                .root
-                .open_read(&path)
-                .and_then(|mut source| {
-                    source.read_to_end(&mut bytes).map_err(|source| Error::Io {
-                        path: path.clone(),
-                        source,
-                    })
-                })
-                .is_ok()
+            if let Ok(bytes) = root.read_bytes(&path)
                 && let Ok(icon) = SaveIcon::decode(&bytes)
             {
                 return Ok(Some(icon));
@@ -199,63 +158,20 @@ impl<L: SaveLayout> SaveRepo for SonySaveRepo<L> {
         }
         Ok(None)
     }
-}
 
-impl<L: SaveLayout> SaveGameSink for SonySaveRepo<L> {
-    fn infer_save_depot(&self, package: &Package) -> SaveDepotId {
-        let raw = L::package_id(package)
-            .expect("a Sony package must expose a product serial or title ID");
-        let normalized = if raw.len() == 10 && raw.as_bytes()[4] == b'-' {
-            format!("{}{}", &raw[..4], &raw[5..])
-        } else {
-            raw.to_owned()
+    async fn install_save(
+        root: &VersionedStorage,
+        blobs: SaveBlobStream<'_>,
+    ) -> Result<SaveDepotId, Error> {
+        let import = super::import::SaveImport::read(blobs, L::SAVE_ROOT).await?;
+        for (target, blob) in import.files {
+            root.install_file(Box::new(std::io::Cursor::new(blob.bytes)), &target)
+                .await?;
         }
-        .to_ascii_uppercase();
-        TitleId::parse(&normalized)
-            .expect("a Sony product code must contain exactly four letters and five digits")
-            .depot
+        Ok(import.title.depot)
     }
 
-    fn enumerate_saves(&self) -> SaveDescriptors<'_> {
-        Box::new(
-            self.save_ids()
-                .into_iter()
-                .filter_map(|id| self.describe_save(id).ok()),
-        )
-    }
-
-    fn export_save(&self, id: &SaveDepotId) -> Result<SaveDepot, Error> {
-        let blobs = self.root.export_tree(&self.canonical_directories(*id))?;
-        Ok(SaveDepot {
-            save_descriptor: self.describe_save(*id)?,
-            blobs,
-        })
-    }
-
-    fn install_save<'a>(
-        &'a self,
-        blobs: SaveBlobStream<'a>,
-    ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
-        Box::pin(async move {
-            let import = super::import::SaveImport::read(blobs, &self.save_root).await?;
-            for (target, blob) in import.files {
-                self.root
-                    .install_file(Box::new(std::io::Cursor::new(blob.bytes)), &target)
-                    .await?;
-            }
-            self.describe_save(import.title.depot)
-        })
-    }
-    fn watch_saves(&self, saves: &[SaveDepotId]) -> Result<SaveWatcher, Error> {
-        self.root.create_dir_all(&self.save_root)?;
-        let activity = self
-            .root
-            .watch()?
-            .ok_or_else(|| Error::Unsupported(format!("{} cannot watch saves", L::PLATFORM)))?;
-        Ok(SaveWatcher::with_settle(
-            saves.to_vec(),
-            activity,
-            Duration::from_secs(2),
-        ))
+    fn prepare_watch(root: &VersionedStorage, _saves: &[SaveDepotId]) -> Result<(), Error> {
+        root.create_dir_all(L::SAVE_ROOT)
     }
 }

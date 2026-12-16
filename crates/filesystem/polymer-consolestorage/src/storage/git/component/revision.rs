@@ -85,16 +85,12 @@ impl ComponentHistory<'_> {
         tree: &gix::Tree<'_>,
         path: &str,
     ) -> Result<T, Error> {
-        let entry = tree
-            .lookup_entry_by_path(path)
-            .map_err(|error| Error::git("read component metadata", error))?
-            .ok_or_else(|| Error::HistoryConflict(format!("missing component metadata: {path}")))?;
-        let blob = self
-            .repo
-            .find_blob(entry.oid())
-            .map_err(|error| Error::git("read component metadata", error))?;
-        serde_json::from_slice(&blob.data)
-            .map_err(|error| Error::git("decode component metadata", error))
+        GitOps::read_json(
+            tree,
+            path,
+            &format!("missing component metadata: {path}"),
+            "read component metadata",
+        )
     }
 
     pub(super) fn revisions(

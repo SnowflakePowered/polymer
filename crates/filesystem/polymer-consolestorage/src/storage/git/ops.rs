@@ -39,6 +39,96 @@ impl<'r> GitOps<'r> {
             })
     }
 
+    pub(crate) fn commit_tree(
+        repo: &gix::Repository,
+        tip: Option<gix::ObjectId>,
+    ) -> Result<gix::Tree<'_>, Error> {
+        match tip {
+            Some(tip) => repo
+                .find_commit(tip)
+                .map_err(|error| Error::git("find commit", error))?
+                .tree()
+                .map_err(|error| Error::git("read commit tree", error)),
+            None => Ok(repo.empty_tree()),
+        }
+    }
+
+    pub(crate) fn read_blob(
+        tree: &gix::Tree<'_>,
+        path: &str,
+        operation: &'static str,
+    ) -> Result<Option<Vec<u8>>, Error> {
+        let Some(entry) = tree
+            .lookup_entry_by_path(path)
+            .map_err(|error| Error::git(operation, error))?
+        else {
+            return Ok(None);
+        };
+        if entry.mode().kind() != gix::objs::tree::EntryKind::Blob {
+            return Err(Error::HistoryConflict(format!("`{path}` is not a blob")));
+        }
+        tree.repo
+            .find_blob(entry.oid())
+            .map(|blob| Some(blob.data.clone()))
+            .map_err(|error| Error::git(operation, error))
+    }
+
+    pub(crate) fn read_json<T: serde::de::DeserializeOwned>(
+        tree: &gix::Tree<'_>,
+        path: &str,
+        missing: &str,
+        operation: &'static str,
+    ) -> Result<T, Error> {
+        let bytes = Self::read_blob(tree, path, operation)?
+            .ok_or_else(|| Error::HistoryConflict(missing.to_owned()))?;
+        serde_json::from_slice(&bytes).map_err(|error| Error::git(operation, error))
+    }
+
+    pub(crate) fn write_blob(
+        editor: &mut gix::object::tree::Editor<'_>,
+        path: &str,
+        bytes: &[u8],
+        operation: &'static str,
+    ) -> Result<gix::ObjectId, Error> {
+        let blob = editor
+            .repo
+            .write_blob(bytes)
+            .map_err(|error| Error::git(operation, error))?
+            .detach();
+        editor
+            .upsert(path, gix::objs::tree::EntryKind::Blob, blob)
+            .map_err(|error| Error::git(operation, error))?;
+        Ok(blob)
+    }
+
+    pub(crate) fn write_text(
+        editor: &mut gix::object::tree::Editor<'_>,
+        path: &str,
+        value: &str,
+    ) -> Result<gix::ObjectId, Error> {
+        Self::write_blob(editor, path, value.as_bytes(), "write metadata value")
+    }
+
+    pub(crate) fn write_json<T: serde::Serialize>(
+        editor: &mut gix::object::tree::Editor<'_>,
+        path: &str,
+        value: &T,
+        operation: &'static str,
+    ) -> Result<gix::ObjectId, Error> {
+        let json = serde_json::to_string(value).map_err(|error| Error::git(operation, error))?;
+        Self::write_blob(editor, path, json.as_bytes(), operation)
+    }
+
+    pub(crate) fn write_tree(
+        mut editor: gix::object::tree::Editor<'_>,
+        operation: &'static str,
+    ) -> Result<gix::ObjectId, Error> {
+        editor
+            .write()
+            .map(|id| id.detach())
+            .map_err(|error| Error::git(operation, error))
+    }
+
     pub(crate) fn commit(
         &self,
         reference: Option<&str>,

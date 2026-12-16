@@ -1,15 +1,15 @@
 use std::sync::Arc;
 
-use crate::structure::{StructureEntry, ensure_structure, require_structure};
 use async_trait::async_trait;
-use uuid::Uuid;
 
-use super::save_repo::Ps3SaveRepo;
-use crate::keys::{KeyDescription, KeyRecord};
-use crate::nand::{NandCompletion, VirtualNand};
+use super::save_repo::Ps3SaveLayout;
+use crate::impls::sony::save_repo::SonySave;
+use crate::keys::{KeyDescription, KeyReader, KeyRecord};
+use crate::nand::{CanonicalNand, NandLayout};
+use crate::structure::{StructureEntry, require_structure};
 use crate::{
-    Error, KeyProjection, KeyStoreStorage, MountableStorage, Permissions, PermissionsTable,
-    SaveRepo, Storage, VersionedStorage, VolumeStorage, structure,
+    EntryKind, Error, KeyProjection, KeyStoreStorage, MountableStorage, Permissions,
+    PermissionsTable, Storage, VolumeStorage, structure,
 };
 
 const LAYOUT: PermissionsTable = PermissionsTable::new(&[
@@ -39,77 +39,17 @@ impl KeyProjection for Ps3Licenses {
     }
 }
 
-pub struct Ps3Nand {
-    storage: Arc<dyn VolumeStorage>,
-}
+pub struct Ps3Layout;
+
+pub type Ps3Nand = CanonicalNand<Ps3Layout>;
 
 #[async_trait]
-impl VirtualNand for Ps3Nand {
-    crate::nand::nand_depots!(super::depots::Ps3PupDepot, super::depots::Ps3PkgDepot);
+impl NandLayout for Ps3Layout {
+    type SaveLayout = SonySave<Ps3SaveLayout>;
 
-    async fn new_empty<St: VolumeStorage + 'static>(
-        storage: St,
-        id: Uuid,
-        label: Option<String>,
-    ) -> Result<Self, Error> {
-        let storage: Arc<dyn VolumeStorage> = Arc::new(storage);
-        ensure_structure(&*storage as &dyn Storage, Self::STRUCTURE)?;
-        storage.brand(id, Self::PLATFORM, label.as_deref()).await?;
-        Ok(Self { storage })
-    }
-
-    async fn open<St: VolumeStorage + 'static>(storage: St) -> Result<Self, Error> {
-        let storage: Arc<dyn VolumeStorage> = Arc::new(storage);
-        storage.require_platform(Self::PLATFORM).await?;
-        Ok(Self { storage })
-    }
-
-    fn root(&self) -> Arc<dyn VolumeStorage> {
-        self.storage.clone()
-    }
-
-    async fn compose(
-        &self,
-        saves: Option<Arc<dyn SaveRepo>>,
-        keys: Arc<dyn crate::keys::KeyReader>,
-    ) -> Result<Arc<dyn MountableStorage>, Error> {
-        <dyn SaveRepo>::require::<Ps3SaveRepo>(saves.as_ref(), "PlayStation 3")?;
-        let keys = Arc::new(KeyStoreStorage::new(keys, Ps3Licenses).await?);
-        self.compose_standard(Some(keys), saves, &[])
-    }
-
-    fn addon_title(&self, package: &crate::savegame::Package) -> Option<String> {
-        crate::impls::sony::TitleId::code(package).map(|code| format!("dev_hdd0/game/{code}"))
-    }
-
-    fn platform(&self) -> &str {
-        Self::PLATFORM
-    }
-
-    fn is_complete(&self, completion: NandCompletion) -> bool {
-        match completion {
-            NandCompletion::Minimal => {
-                Self::has_structure(&*self.storage)
-                    && self
-                        .storage
-                        .metadata("dev_flash/sys/external/liblv2.sprx")
-                        .is_ok_and(|metadata| {
-                            metadata.kind == crate::EntryKind::File && metadata.len > 0
-                        })
-            }
-            NandCompletion::Full | NandCompletion::Verified => false,
-        }
-    }
-
-    fn permissions(&self, path: &str) -> Permissions {
-        LAYOUT.get(path)
-    }
-}
-
-impl Ps3Nand {
-    pub const PLATFORM: &str = "SONY_PS3";
-
-    const STRUCTURE: &[StructureEntry<'static>] = structure![
+    const PLATFORM: &'static str = "SONY_PS3";
+    const NAME: &'static str = "PlayStation 3";
+    const STRUCTURE: &'static [StructureEntry<'static>] = structure![
         "dev_flash/",
         "dev_flash2/",
         "dev_flash3/",
@@ -124,19 +64,27 @@ impl Ps3Nand {
         "dev_hdd1/caches/",
     ];
 
-    pub(crate) fn has_structure(storage: &dyn Storage) -> bool {
+    crate::nand::nand_depots!(super::depots::Ps3PupDepot, super::depots::Ps3PkgDepot);
+
+    fn permissions(path: &str) -> Permissions {
+        LAYOUT.get(path)
+    }
+
+    fn is_minimal_complete(storage: &dyn Storage) -> bool {
         require_structure(storage, Self::STRUCTURE).is_ok()
+            && storage
+                .metadata("dev_flash/sys/external/liblv2.sprx")
+                .is_ok_and(|metadata| metadata.kind == EntryKind::File && metadata.len > 0)
     }
 
-    pub async fn new_save_repo(
-        storage: VersionedStorage,
-        id: Uuid,
-        label: Option<String>,
-    ) -> Result<Arc<dyn SaveRepo>, Error> {
-        Ps3SaveRepo::create(storage, id, label, super::GUEST_USER_ROOT).await
+    fn addon_title(package: &crate::savegame::Package) -> Option<String> {
+        crate::impls::sony::TitleId::code(package).map(|code| format!("dev_hdd0/game/{code}"))
     }
 
-    pub async fn open_save_repo(storage: VersionedStorage) -> Result<Arc<dyn SaveRepo>, Error> {
-        Ps3SaveRepo::open(storage, super::GUEST_USER_ROOT).await
+    async fn compose_keys(
+        _storage: &Arc<dyn VolumeStorage>,
+        keys: Arc<dyn KeyReader>,
+    ) -> Result<Option<Arc<dyn MountableStorage>>, Error> {
+        Ok(Some(Arc::new(KeyStoreStorage::new(keys, Ps3Licenses).await?)))
     }
 }
