@@ -1,6 +1,5 @@
 use super::*;
 
-mod history;
 mod record;
 mod tree;
 

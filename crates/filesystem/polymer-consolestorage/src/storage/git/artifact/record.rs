@@ -21,19 +21,6 @@ pub(super) struct ArtifactFileRecord {
     pub(super) byte_length: u64,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct TreeLeaf {
-    pub(super) kind: gix::objs::tree::EntryKind,
-    pub(super) id: gix::ObjectId,
-}
-
-#[derive(Clone)]
-pub(in crate::storage::git) struct NandCommit {
-    pub(super) id: gix::ObjectId,
-    pub(super) commit: gix::objs::Commit,
-    pub(super) artifact: Option<String>,
-}
-
 impl From<&Artifact> for ArtifactRecord {
     fn from(artifact: &Artifact) -> Self {
         Self {
