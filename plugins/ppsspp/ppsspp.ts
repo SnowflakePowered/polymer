@@ -8,7 +8,7 @@ import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
 import type {
     Actions, ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, GraphicsHook, Package, PauseResumeContext,
-    QuitContext, StateContext, UserConfiguration,
+    QuitContext, StateContext, Storage, UserConfiguration,
 } from "polymer:api";
 import { HotkeyParser } from "pkg:hotkeys.ts";
 
@@ -157,11 +157,13 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
     graphics: { GraphicsBackend: string, DisabledGraphicsBackends: string, VerticalSync: boolean },
     cpu: { CPUSpeed: number },
     achievements: { AchievementsEnable: boolean, AchievementsChallengeMode: boolean, AchievementsUserName: string, AchievementsHost: string },
-}>) => {
+}, Readonly<{ ms0?: Storage }>>) => {
+    if (!args.storage.ms0) {
+        throw new Error("Select a PSP memory stick and save repository before launching PPSSPP.");
+    }
     const fs = args.filesystem;
     fs.mount("/PPSSPP", await runtime.launch(), { mode: "rx" });
-    fs.mount("/PPSSPP/memstick");
-    fs.mount("/PPSSPP/memstick/PSP/SAVEDATA", caches.saves, { mode: "rw" });
+    fs.mount("/PPSSPP/memstick", args.storage.ms0, { mode: "rwx" });
     fs.mount("/PPSSPP/memstick/PSP/PPSSPP_STATE", args.saveStates.directory, { mode: "rwx" });
     fs.mount("/User");
     const game = fs.mount("/Game", args.launchSet[0].package, { mode: "rx" });

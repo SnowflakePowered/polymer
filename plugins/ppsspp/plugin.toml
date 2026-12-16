@@ -23,10 +23,6 @@ display = "Update channel"
 default = "stable"
 choices = ["stable", "preview", "nightly"]
 
-[[plugin.caches]]
-key = "saves"
-label = "PSP save data"
-
 [emulator]
 platforms = ["SONY_PSP"]
 

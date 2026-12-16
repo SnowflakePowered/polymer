@@ -156,6 +156,7 @@ impl ConsoleStorage {
             WiiUNand::PLATFORM => ("mlc", StorageKind::Nand),
             Ps3Nand::PLATFORM => ("hdd", StorageKind::Nand),
             VitaNand::PLATFORM => ("emmc", StorageKind::Nand),
+            PspMemoryStick::PLATFORM => ("ms0", StorageKind::Nand),
             GameCubeMemoryCard::PLATFORM => ("slotA", StorageKind::MemoryCard),
             DreamcastMemoryCard::PLATFORM => ("vmu", StorageKind::MemoryCard),
             ControllerPakCard::PLATFORM => ("pak1", StorageKind::MemoryCard),

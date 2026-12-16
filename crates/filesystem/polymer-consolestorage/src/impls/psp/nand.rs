@@ -12,8 +12,8 @@ use crate::{
 };
 
 const LAYOUT: PermissionsTable = PermissionsTable::new(&[
-    ("", Permissions::READ_EXECUTE),
-    ("PSP/SAVEDATA", Permissions::READ_WRITE_EXECUTE),
+    ("", Permissions::READ_WRITE_EXECUTE),
+    ("PSP/GAME", Permissions::READ_EXECUTE),
 ]);
 
 pub struct PspMemoryStick {
