@@ -102,9 +102,35 @@ where
         ))
     }
 
-    fn mount(&self, format: Option<&str>) -> VfsResult<Node> {
-        let format = format.unwrap_or("raw");
-        let view = self.card.view(&self.primary, format)?;
+    fn mount(&self, codec: Option<crate::StorageCodec>) -> VfsResult<Node> {
+        let format = codec
+            .as_ref()
+            .map_or_else(|| "raw".to_owned(), |codec| codec.name.clone());
+        let view = self
+            .card
+            .view(&self.primary, codec.map(|codec| codec.codec))?;
+        self.attach(format, view)
+    }
+
+    fn rename(&self, source: &VfsPath, target: &VfsPath) -> VfsResult<()> {
+        self.route_pair(source, target, |volume, src, dst| volume.rename(src, dst))
+    }
+
+    fn replace(&self, source: &VfsPath, target: &VfsPath) -> VfsResult<()> {
+        self.route_pair(source, target, |volume, src, dst| volume.replace(src, dst))
+    }
+
+    fn detach(&self, source: &VfsPath) -> VfsResult<()> {
+        let (volume, source) = self.route(source)?;
+        volume.detach(source.as_path())
+    }
+}
+
+impl<M> MemoryCardStorageVolume<M>
+where
+    M: MemoryCard + ?Sized + 'static,
+{
+    fn attach(&self, format: String, view: MemoryCardView) -> VfsResult<Node> {
         let (node, volume) = match view.kind() {
             EntryKind::File => (
                 Node::File(Arc::new(StorageFileNode::new(
@@ -124,24 +150,11 @@ where
             }
         };
         *self.view.lock() = Some(MountedMemoryCardView {
-            format: format.to_owned(),
+            format,
             view,
             volume,
         });
         Ok(node)
-    }
-
-    fn rename(&self, source: &VfsPath, target: &VfsPath) -> VfsResult<()> {
-        self.route_pair(source, target, |volume, src, dst| volume.rename(src, dst))
-    }
-
-    fn replace(&self, source: &VfsPath, target: &VfsPath) -> VfsResult<()> {
-        self.route_pair(source, target, |volume, src, dst| volume.replace(src, dst))
-    }
-
-    fn detach(&self, source: &VfsPath) -> VfsResult<()> {
-        let (volume, source) = self.route(source)?;
-        volume.detach(source.as_path())
     }
 }
 

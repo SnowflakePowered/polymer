@@ -123,15 +123,15 @@ const filesystem = Object.freeze({
     }
     const flush = options.flush === true;
     if (storageHandles.has(source)) {
-      const format = options.format;
-      if (format !== undefined && typeof format !== "string") {
-        throw new TypeError("mount format must be a string");
+      const codec = options.codec;
+      if (codec !== undefined && typeof codec !== "string") {
+        throw new TypeError("mount codec must be a package-relative module path");
       }
       const handle = handles.get(source);
-      return op_vfs_mount(target, { type: "storage", kind: handle.kind, token: handle.handle, format }, permissions, flush);
+      return op_vfs_mount(target, { type: "storage", kind: handle.kind, token: handle.handle, codec }, permissions, flush);
     }
-    if ("format" in options) {
-      throw new TypeError("mount format is only supported for storage");
+    if ("codec" in options) {
+      throw new TypeError("mount codec is only supported for storage");
     }
     if (packages.has(source)) {
       const { uri, bundle } = packages.get(source);

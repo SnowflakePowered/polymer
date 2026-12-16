@@ -4,6 +4,8 @@ use std::fmt;
 use encoding_rs::SHIFT_JIS;
 use zerocopy::{FromBytes, IntoBytes};
 
+use crate::{Playstation2FolderFile, Playstation2FolderSave};
+
 use super::dirent::{DEFAULT_DIRECTORY_MODE, DEFAULT_FILE_MODE, DIRENT_SIZE, Dirent};
 
 pub(super) const EXTENSION: &str = "psu";
@@ -157,6 +159,42 @@ impl<'a> Save<'a> {
         }
 
         Save::new(bytes)
+    }
+
+    pub(super) fn from_folder(save: &Playstation2FolderSave) -> Result<Save<'static>, ParseError> {
+        Self::from_files(
+            &save.name,
+            Self::named_dirent(&save.dirent, &save.name),
+            save.files.iter().map(|file| {
+                (
+                    file.name.as_str(),
+                    Self::named_dirent(&file.dirent, &file.name),
+                    file.data.as_slice(),
+                )
+            }),
+        )
+    }
+
+    fn named_dirent<'d>(dirent: &'d [u8], name: &str) -> &'d [u8] {
+        dirent
+            .get(..DIRENT_SIZE)
+            .filter(|raw| Dirent::parse(raw).is_ok_and(|parsed| parsed.name() == name))
+            .unwrap_or_default()
+    }
+
+    pub(super) fn to_folder(&self) -> Playstation2FolderSave {
+        Playstation2FolderSave {
+            name: self.name().into_owned(),
+            dirent: self.raw_dirent().to_vec(),
+            files: self
+                .files()
+                .map(|file| Playstation2FolderFile {
+                    name: file.name().into_owned(),
+                    dirent: file.raw_dirent().to_vec(),
+                    data: file.data().to_vec(),
+                })
+                .collect(),
+        }
     }
 
     pub(super) fn name(&self) -> Cow<'_, str> {

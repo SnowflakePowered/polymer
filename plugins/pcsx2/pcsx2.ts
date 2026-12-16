@@ -272,10 +272,9 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ mem1
     args.filesystem.mount("/PCSX2", await runtime.launch(), { mode: "rx" });
     args.filesystem.mount("/PCSX2/inis");
     if (args.storage.mem1) {
-        args.filesystem.mount("/User/memcards/Mcd001.ps2", args.storage.mem1, {
-            mode: "rwx",
-            format: String(config.memory_card_format),
-        });
+        args.filesystem.mount("/User/memcards/Mcd001.ps2", args.storage.mem1, String(config.memory_card_format) === "raw"
+            ? { mode: "rwx" }
+            : { mode: "rwx", codec: "codecs/pcsx2.ts" });
     }
     args.filesystem.mount(`/User/bios/${biosName}`, biosFile, { mode: "r" });
     args.filesystem.mount("/User/sstates", args.saveStates.directory, { mode: "rwx" });

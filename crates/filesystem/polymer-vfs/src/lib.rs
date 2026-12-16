@@ -24,7 +24,9 @@ pub use host::{
 };
 pub(crate) use path::Native;
 pub use path::{PathStr, VfsComponent, VfsPath, VfsPathBuf, VfsPathUnit, VfsStr};
-pub use plan::{Binding, BindingKind, BindingSpec, CompiledFilesystem, FilesystemPlan};
+pub use plan::{
+    Binding, BindingKind, BindingSpec, CompiledFilesystem, FilesystemPlan, StorageCodec,
+};
 pub use polymer_consolestorage::Permissions;
 pub use resource::{
     ExclusiveResourceKey, FinalizationReason, ManagedResourceLease, MaterializationScope,

@@ -2,10 +2,28 @@ use crate::{
     FileKind, FileNode, Permissions, PreparedFilesystem, Resource, ResourceOrigin,
     TempDirectoryFactory, VfsComponent, VfsError, VfsPathBuf, VfsPathUnit, VfsResult, Volume,
 };
+use polymer_consolestorage::FolderCodec;
 use std::{
     collections::{BTreeMap, HashSet},
+    fmt,
     sync::Arc,
 };
+
+/// A plugin codec for a storage mount. `name` tells apart mounts of one storage.
+#[derive(Clone)]
+pub struct StorageCodec {
+    pub name: String,
+    pub codec: Arc<dyn FolderCodec>,
+}
+
+impl fmt::Debug for StorageCodec {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("StorageCodec")
+            .field("name", &self.name)
+            .finish_non_exhaustive()
+    }
+}
 
 #[derive(Clone, Debug)]
 pub enum BindingKind {
@@ -13,7 +31,7 @@ pub enum BindingKind {
     File(Arc<Resource<dyn FileNode>>),
     Storage {
         resource: Arc<Resource<dyn Volume>>,
-        format: Option<String>,
+        codec: Option<StorageCodec>,
     },
 }
 
@@ -91,11 +109,11 @@ impl FilesystemPlan {
         at: VfsPathBuf,
         resource: Arc<Resource<dyn Volume>>,
         permissions: Permissions,
-        format: Option<String>,
+        codec: Option<StorageCodec>,
     ) {
         self.bindings.push(BindingSpec {
             at,
-            kind: BindingKind::Storage { resource, format },
+            kind: BindingKind::Storage { resource, codec },
             permissions,
         });
     }
@@ -145,10 +163,13 @@ impl CompiledFilesystem {
         let mut indexed = BTreeMap::<Vec<Vec<VfsPathUnit>>, Binding>::new();
         let mut storages = HashSet::new();
         for spec in plan.bindings {
-            if let BindingKind::Storage { resource, format } = &spec.kind
+            if let BindingKind::Storage { resource, codec } = &spec.kind
                 && !storages.insert((
                     resource.key(),
-                    format.clone().filter(|_| resource.mounts_per_format()),
+                    codec
+                        .as_ref()
+                        .map(|codec| codec.name.clone())
+                        .filter(|_| resource.mounts_per_format()),
                 ))
             {
                 return Err(VfsError::Unsupported(format!(

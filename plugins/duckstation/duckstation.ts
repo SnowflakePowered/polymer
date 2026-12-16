@@ -270,7 +270,6 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
     if (args.storage.card1) {
         args.filesystem.mount("/User/memcards/polymer.mcd", args.storage.card1, {
             mode: "rw",
-            format: "raw",
         });
     } else {
         args.filesystem.mount("/User/memcards");

@@ -1,5 +1,6 @@
 //! Filesystem composition capabilities owned by plugin-worker isolates.
 
+mod codec;
 mod ops;
 pub(crate) use ops::JsResource;
 mod entry;

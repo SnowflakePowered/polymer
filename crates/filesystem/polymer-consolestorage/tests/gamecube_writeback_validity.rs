@@ -88,37 +88,12 @@ fn seal_bat(bat: &mut [u8]) {
 }
 
 #[tokio::test]
-async fn dolphin_writeback_keeps_truncated_saves_and_stores_valid_ones() {
-    let fixture = Fixture::new(&["empty", "half", "edited"]).await;
-    let originals = (0..3)
-        .map(|index| fixture.canonical(index))
-        .collect::<Vec<_>>();
-    let view = fixture.card.view(&fixture.primary, "dolphin").unwrap();
-    let storage = view.storage();
-
-    storage.truncate(&fixture.names[0], 0).unwrap();
-    storage.truncate(&fixture.names[1], 100).unwrap();
-    storage
-        .open(&fixture.names[2], true)
-        .unwrap()
-        .write_all_at(0x40, &[0xab; 16])
-        .unwrap();
-    storage.sync(&fixture.names[2]).unwrap();
-
-    assert_eq!(fixture.canonical(0), originals[0]);
-    assert_eq!(fixture.canonical(1), originals[1]);
-    let mut expected = originals[2].clone();
-    expected[0x40..0x50].fill(0xab);
-    assert_eq!(fixture.canonical(2), expected);
-}
-
-#[tokio::test]
 async fn raw_writeback_keeps_a_broken_chain_and_stores_valid_saves() {
     let fixture = Fixture::new(&["broken", "edited"]).await;
     let originals = (0..2)
         .map(|index| fixture.canonical(index))
         .collect::<Vec<_>>();
-    let view = fixture.card.view(&fixture.primary, "raw").unwrap();
+    let view = fixture.card.view(&fixture.primary, None).unwrap();
     let storage = view.storage();
     let mut image = read_all(storage.as_ref(), "");
 
@@ -164,7 +139,7 @@ async fn raw_writeback_ignores_a_card_with_both_directories_invalid() {
     let originals = (0..2)
         .map(|index| fixture.canonical(index))
         .collect::<Vec<_>>();
-    let view = fixture.card.view(&fixture.primary, "raw").unwrap();
+    let view = fixture.card.view(&fixture.primary, None).unwrap();
     let storage = view.storage();
     let mut image = read_all(storage.as_ref(), "");
 
@@ -178,23 +153,4 @@ async fn raw_writeback_ignores_a_card_with_both_directories_invalid() {
 
     assert_eq!(fixture.canonical(0), originals[0]);
     assert_eq!(fixture.canonical(1), originals[1]);
-}
-
-#[tokio::test]
-async fn dolphin_writeback_keeps_a_new_save_sharing_a_deleted_saves_path() {
-    let fixture = Fixture::new(&["a:b"]).await;
-    let original = fixture.canonical(0);
-    let view = fixture.card.view(&fixture.primary, "dolphin").unwrap();
-    let storage = view.storage();
-
-    storage
-        .open(&fixture.names[0], true)
-        .unwrap()
-        .write_all_at(8, b"a_b")
-        .unwrap();
-    storage.sync(&fixture.names[0]).unwrap();
-
-    let mut expected = original;
-    expected[8..11].copy_from_slice(b"a_b");
-    assert_eq!(fixture.canonical(0), expected);
 }

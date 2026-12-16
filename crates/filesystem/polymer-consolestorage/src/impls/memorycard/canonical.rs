@@ -13,8 +13,8 @@ use crate::savegame::{
 };
 use crate::storage::VolumeOverlay;
 use crate::{
-    BoxFuture, Error, MemoryCard, MemoryCardView, Reconcile, SaveRepo, SaveVersioning, Storage,
-    VersionedStorage, VolumeStorage,
+    BoxFuture, Error, FolderCodec, MemoryCard, MemoryCardView, Reconcile, SaveRepo, SaveVersioning,
+    Storage, VersionedStorage, VolumeStorage,
 };
 
 pub(crate) const SAVE_ROOT: &str = "card";
@@ -72,11 +72,17 @@ pub(crate) trait MemoryCardCodec: Send + Sync + Sized + 'static {
         primary: &[SaveDepotId],
     ) -> Result<Reconcile, Error>;
 
-    fn view(
+    fn codec_view(
         card: &CanonicalMemoryCard<Self>,
         primary: &[SaveDepotId],
-        format: &str,
-    ) -> Result<MemoryCardView, Error>;
+        codec: Arc<dyn FolderCodec>,
+    ) -> Result<MemoryCardView, Error> {
+        let _ = (card, primary, codec);
+        Err(Error::Unsupported(format!(
+            "{} memory cards do not support plugin codecs",
+            Self::NAME
+        )))
+    }
 
     fn raw_image(
         card: &CanonicalMemoryCard<Self>,
@@ -186,8 +192,15 @@ impl<C: MemoryCardCodec> MemoryCard for CanonicalMemoryCard<C> {
         C::reconcile(self, primary)
     }
 
-    fn view(&self, primary: &[SaveDepotId], format: &str) -> Result<MemoryCardView, Error> {
-        C::view(self, primary, format)
+    fn view(
+        &self,
+        primary: &[SaveDepotId],
+        codec: Option<Arc<dyn FolderCodec>>,
+    ) -> Result<MemoryCardView, Error> {
+        match codec {
+            Some(codec) => C::codec_view(self, primary, codec),
+            None => self.raw_view(primary),
+        }
     }
 
     fn raw_image(&self, primary: &[SaveDepotId]) -> Result<Vec<u8>, Error> {

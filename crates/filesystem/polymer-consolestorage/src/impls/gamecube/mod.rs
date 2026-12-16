@@ -1,28 +1,31 @@
-mod dolphin;
 pub mod gci;
 mod raw;
 
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use futures::StreamExt;
 use jiff::Timestamp;
+use zerocopy::FromBytes;
 
-use self::dolphin::DolphinMemoryStorage;
-use self::gci::{Region, Save};
+use self::gci::{GciDirent, Region, Save};
 use crate::impls::GameCubeDiscId;
 use crate::impls::memorycard::{
-    CanonicalMemoryCard, MemoryCardCodec, RawMemoryCardImage, SAVE_ROOT, WriteBack, WriteBackEntry,
+    CanonicalMemoryCard, FolderCodecStorage, MemoryCardCodec, RawMemoryCardImage, SAVE_ROOT,
+    WriteBack, WriteBackEntry,
 };
 use crate::savegame::{
     Package, SaveBlob, SaveBlobStream, SaveDepotId, SaveDescriptor, icons::IconSave,
     icons::SaveIcon,
 };
 use crate::savegroups::TARGET_CAPACITY_PERCENT;
-use crate::{BoxFuture, EntryKind, Error, MemoryCard, MemoryCardView, Reconcile, Storage};
+use crate::{
+    BoxFuture, EntryKind, Error, FolderBuild, FolderCodec, FolderFiles, FolderSave,
+    GameCubeFolderSave, MemoryCardView, Reconcile, Storage,
+};
 
 pub struct GameCube;
 
@@ -105,6 +108,37 @@ impl GameCubeMemoryCard {
                 .iter()
                 .map(|save| (save.identity(), vec![Self::save_path(save)])),
         )
+    }
+
+    fn file_names(saves: &[Save<'_>]) -> Vec<String> {
+        let mut names = HashSet::new();
+        saves
+            .iter()
+            .map(|save| {
+                let mut name = save.file_name();
+                while !names.insert(name.clone()) {
+                    name.insert(name.len() - 4, '0');
+                }
+                name
+            })
+            .collect()
+    }
+
+    fn folder_save(
+        known: Option<&Vec<u8>>,
+        bytes: Vec<u8>,
+    ) -> Vec<(Vec<u8>, Option<Save<'static>>)> {
+        let header = GciDirent::ref_from_prefix(&bytes)
+            .ok()
+            .map(|(dirent, _)| dirent.identity());
+        match Save::new(bytes) {
+            Ok(save) => vec![(save.identity(), Some(save))],
+            Err(_) => header
+                .into_iter()
+                .chain(known.cloned())
+                .map(|identity| (identity, None))
+                .collect(),
+        }
     }
 
     fn save_path(save: &Save<'_>) -> String {
@@ -302,27 +336,53 @@ impl MemoryCardCodec for GameCube {
         }))
     }
 
-    fn view(
+    fn codec_view(
         card: &GameCubeMemoryCard,
         primary: &[SaveDepotId],
-        format: &str,
+        codec: Arc<dyn FolderCodec>,
     ) -> Result<MemoryCardView, Error> {
-        match format {
-            "dolphin" => {
-                let (region, projected) = card.project(primary)?;
-                MemoryCardView::new(
-                    Arc::new(crate::ReconcileStorage::new(
-                        DolphinMemoryStorage::new(card.clone(), region, &projected)?,
-                        "polymer-gci-writeback",
-                    )?),
-                    "",
-                )
-            }
-            "raw" => card.raw_view(primary),
-            _ => Err(Error::Unsupported(format!(
-                "GameCube memory cards do not support the '{format}' format"
-            ))),
-        }
+        let (region, projected) = card.project(primary)?;
+        let write_back = card.write_back(&projected);
+        let names = GameCubeMemoryCard::file_names(&projected);
+        let identities = names
+            .iter()
+            .zip(&projected)
+            .map(|(name, save)| (name.clone(), save.identity()))
+            .collect::<HashMap<_, _>>();
+        let input = FolderBuild {
+            context: FolderFiles::new(),
+            saves: names
+                .into_iter()
+                .zip(&projected)
+                .map(|(name, save)| {
+                    FolderSave::GameCube(GameCubeFolderSave {
+                        name,
+                        gci: save.as_bytes().to_vec(),
+                    })
+                })
+                .collect(),
+        };
+        let storage = FolderCodecStorage::new(codec, input, move |split| {
+            let saves = split
+                .entries
+                .into_iter()
+                .flat_map(|entry| {
+                    let bytes = match entry.save {
+                        Some(FolderSave::GameCube(save)) => save.gci,
+                        _ => Vec::new(),
+                    };
+                    GameCubeMemoryCard::folder_save(identities.get(&entry.name), bytes)
+                })
+                .collect::<Vec<_>>();
+            GameCubeMemoryCard::reconcile(&write_back, region, &saves)
+        })?;
+        MemoryCardView::new(
+            Arc::new(crate::ReconcileStorage::new(
+                storage,
+                "polymer-gci-codec-writeback",
+            )?),
+            "",
+        )
     }
 
     fn raw_image(card: &GameCubeMemoryCard, primary: &[SaveDepotId]) -> Result<Vec<u8>, Error> {

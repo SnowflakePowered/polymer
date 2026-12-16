@@ -69,7 +69,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{ qt: { videoSync: boole
     if (args.storage.battery) {
         args.filesystem.mount(`/Game/${saveName(gameName)}`, args.storage.battery, {
             mode: "rw",
-            format: "mgba-gba",
+            codec: "codecs/mgba.ts",
         });
     }
 

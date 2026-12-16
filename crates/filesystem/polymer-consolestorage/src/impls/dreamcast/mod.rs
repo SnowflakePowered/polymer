@@ -22,7 +22,7 @@ use crate::savegame::{
     icons::SaveIcon,
 };
 use crate::savegroups::{DREAMCAST_SAVE_GROUPS, TARGET_CAPACITY_PERCENT};
-use crate::{BoxFuture, EntryKind, Error, MemoryCard, MemoryCardView, Reconcile, Storage};
+use crate::{BoxFuture, EntryKind, Error, Reconcile, Storage};
 
 pub struct Dreamcast;
 
@@ -424,19 +424,6 @@ impl MemoryCardCodec for Dreamcast {
             };
             DreamcastMemoryCard::reconcile(&write_back, mounted_product, &originals, &saves)
         }))
-    }
-
-    fn view(
-        card: &DreamcastMemoryCard,
-        primary: &[SaveDepotId],
-        format: &str,
-    ) -> Result<MemoryCardView, Error> {
-        if format != "raw" {
-            return Err(Error::Unsupported(format!(
-                "Dreamcast memory cards do not support the '{format}' format"
-            )));
-        }
-        card.raw_view(primary)
     }
 
     fn raw_image(card: &DreamcastMemoryCard, primary: &[SaveDepotId]) -> Result<Vec<u8>, Error> {

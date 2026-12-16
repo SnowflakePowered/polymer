@@ -26,7 +26,11 @@ pub use save_repo::{ChangeKind, ChangedEntry, CheckpointGate, CheckpointRequest,
 pub use storage::manifest::{
     ArtifactComponent, ArtifactRegistry, ArtifactRevision, ArtifactSummary, VolumeInfo,
 };
-pub use storage::memorycard::{MemoryCard, MemoryCardView, Reconcile};
+pub use storage::memorycard::{
+    BatteryFolderSave, FolderBuild, FolderCodec, FolderEntry, FolderFiles, FolderSave, FolderSplit,
+    GameCubeFolderSave, MemoryCard, MemoryCardView, Playstation2FolderFile, Playstation2FolderSave,
+    Reconcile,
+};
 pub use storage::{
     BoxFuture, ChangeSignal, ComposedStorage, DirEntry, DirectoryStorage, EntryKind,
     ExternalTitleStorage, GitVolumeStorage, InstallResult, KeyProjection, KeyStoreStorage,

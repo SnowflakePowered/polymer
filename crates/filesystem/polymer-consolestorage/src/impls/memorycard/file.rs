@@ -11,7 +11,7 @@ use super::{CanonicalMemoryCard, MemoryCardCodec};
 use crate::savegame::{
     Package, SaveBlob, SaveBlobStream, SaveDepotId, SaveDescriptor, icons::SaveIcon,
 };
-use crate::{BoxFuture, Error, MemoryCard, MemoryCardView, Reconcile, Storage};
+use crate::{BoxFuture, Error, Reconcile, Storage};
 
 pub(crate) struct HexName<const N: usize>(pub(crate) [u8; N]);
 
@@ -216,20 +216,6 @@ impl<C: SaveFileCodec> MemoryCardCodec for C {
         primary: &[SaveDepotId],
     ) -> Result<Reconcile, Error> {
         <C as SaveFileCodec>::reconcile(card, primary)
-    }
-
-    fn view(
-        card: &CanonicalMemoryCard<Self>,
-        primary: &[SaveDepotId],
-        format: &str,
-    ) -> Result<MemoryCardView, Error> {
-        if format != "raw" {
-            return Err(Error::Unsupported(format!(
-                "{} memory cards do not support the '{format}' format",
-                <C as SaveFileCodec>::NAME
-            )));
-        }
-        card.raw_view(primary)
     }
 
     fn raw_image(

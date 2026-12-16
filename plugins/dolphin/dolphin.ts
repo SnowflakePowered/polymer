@@ -423,7 +423,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
     if (args.storage.slotA) {
         args.filesystem.mount("/MemoryCard/USA", args.storage.slotA, {
             mode: "rwx",
-            format: "dolphin",
+            codec: "codecs/dolphin.ts",
         });
     }
     if (isWii) {

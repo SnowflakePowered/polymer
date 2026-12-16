@@ -2,10 +2,7 @@ use std::{io::Read, sync::Arc, time::Duration};
 
 use polymer_consolestorage::{
     MemoryCard, Storage, StorageKind,
-    impls::{
-        gamecube::{GameCubeMemoryCard, gci},
-        ps2::Playstation2MemoryCard,
-    },
+    impls::gamecube::{GameCubeMemoryCard, gci},
 };
 use polymer_library::StorageManager;
 use polymer_vfs::{MemoryFileFactory, OpenOptions, ResourceFactory, VfsError};
@@ -56,10 +53,7 @@ impl GameCubeFixture {
 #[tokio::test]
 async fn raw_card_sync_retries_bad_images_and_open_handles_keep_writeback_alive() {
     let fixture = GameCubeFixture::new().await;
-    let view = fixture
-        .card
-        .view(&[fixture.save.depot_id()], "raw")
-        .unwrap();
+    let view = fixture.card.view(&[fixture.save.depot_id()], None).unwrap();
     let file = view.storage().open("", true).unwrap();
     let mut image = Vec::new();
     view.storage()
@@ -94,150 +88,6 @@ async fn raw_card_sync_retries_bad_images_and_open_handles_keep_writeback_alive(
     })
     .await
     .unwrap();
-}
-
-#[tokio::test]
-async fn dolphin_folder_writes_reconcile_in_background_and_tombstones_delete_saves() {
-    let fixture = GameCubeFixture::new().await;
-    let view = fixture
-        .card
-        .view(&[fixture.save.depot_id()], "dolphin")
-        .unwrap();
-    let path = fixture.save.file_name();
-    let file = view.storage().open(&path, true).unwrap();
-    file.write_all_at(gci::DIRENT_SIZE as u64, b"background")
-        .unwrap();
-    tokio::time::timeout(Duration::from_secs(5), async {
-        while &fixture.saved_bytes()[gci::DIRENT_SIZE..][..10] != b"background" {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .unwrap();
-    // Replacing the directory entry leaves the old handle detached from the
-    // projection that reconciliation persists.
-    view.storage().remove(&path).unwrap();
-    let replacement = view.storage().create(&path).unwrap();
-    replacement
-        .write_all_at(0, fixture.save.as_bytes())
-        .unwrap();
-    replacement
-        .write_all_at(gci::DIRENT_SIZE as u64, b"replacement")
-        .unwrap();
-    file.write_all_at(gci::DIRENT_SIZE as u64, b"old handle")
-        .unwrap();
-    file.sync().unwrap();
-    assert_eq!(
-        &fixture.saved_bytes()[gci::DIRENT_SIZE..][..11],
-        b"replacement"
-    );
-    view.storage()
-        .rename(&path, &format!("{path}.deleted"))
-        .unwrap();
-    assert!(!view.storage().exists(&path));
-    assert!(!view.storage().exists(&format!("{path}.deleted")));
-    let mut retained = [0; 10];
-    file.read_at(gci::DIRENT_SIZE as u64, &mut retained)
-        .unwrap();
-    assert_eq!(&retained, b"old handle");
-    view.storage().finish("").unwrap();
-    assert!(!fixture.card.exists(&format!("card/{path}")));
-}
-
-#[tokio::test]
-async fn pcsx2_folder_edits_roundtrip_through_psu_and_delete_at_finish() {
-    let directory = tempfile::tempdir().unwrap();
-    let card = StorageManager::new(directory.path())
-        .create(
-            StorageKind::MemoryCard,
-            Playstation2MemoryCard::PLATFORM,
-            None,
-        )
-        .await
-        .unwrap()
-        .downcast::<Playstation2MemoryCard>()
-        .unwrap();
-    let view = card.view(&[], "pcsx2").unwrap();
-    let root = "BASLUS-12345SAVE";
-    let path = format!("{root}/data");
-    view.storage().create_dir_all(root).unwrap();
-    view.storage()
-        .install_file(Box::new(std::io::Cursor::new(b"first payload")), &path)
-        .await
-        .unwrap();
-    let old = view.storage().open(&path, true).unwrap();
-    view.storage().remove(&path).unwrap();
-    view.storage()
-        .create(&path)
-        .unwrap()
-        .write_all_at(0, b"first payload")
-        .unwrap();
-    old.write_all_at(0, b"stale").unwrap();
-    let mut retained = [0; 5];
-    old.read_at(0, &mut retained).unwrap();
-    assert_eq!(&retained, b"stale");
-    view.storage()
-        .rename(&path, &format!("{root}/renamed"))
-        .unwrap();
-    let path = format!("{root}/renamed");
-    view.storage().truncate(&path, 5).unwrap();
-    view.storage()
-        .open(&path, true)
-        .unwrap()
-        .write_all_at(5, b" revision")
-        .unwrap();
-    view.storage().sync("").unwrap();
-
-    let reopened = card.view(&[], "pcsx2").unwrap();
-    let mut bytes = Vec::new();
-    reopened
-        .storage()
-        .open_read(&path)
-        .unwrap()
-        .read_to_end(&mut bytes)
-        .unwrap();
-    assert_eq!(bytes, b"first revision");
-    reopened.storage().finish("").unwrap();
-    view.storage()
-        .rename(root, &format!("_pcsx2_deleted_{root}"))
-        .unwrap();
-    assert!(!view.storage().exists(root));
-    assert!(!view.storage().exists(&path));
-    assert!(!view.storage().exists(&format!("_pcsx2_deleted_{root}")));
-    assert!(
-        !view
-            .storage()
-            .exists(&format!("_pcsx2_deleted_{root}/renamed"))
-    );
-    view.storage().finish("").unwrap();
-    assert!(!card.exists(&format!("card/{root}.psu")));
-}
-
-#[tokio::test]
-async fn card_reconciliation_retries_failed_persistence_on_sync() {
-    let fixture = GameCubeFixture::new().await;
-    let view = fixture
-        .card
-        .view(&[fixture.save.depot_id()], "dolphin")
-        .unwrap();
-    let path = fixture.save.file_name();
-    let destination = format!("card/{path}");
-    let file = view.storage().open(&path, true).unwrap();
-
-    // An obstructing directory makes persistence fail through the real backing storage.
-    fixture.card.remove(&destination).unwrap();
-    fixture.card.create_dir_all(&destination).unwrap();
-    file.write_all_at(gci::DIRENT_SIZE as u64, b"recovered")
-        .unwrap();
-    assert!(file.sync().is_err());
-    fixture.card.remove(&destination).unwrap();
-    // No new write is needed: failed reconciliation stays dirty.
-    file.sync().unwrap();
-    assert_eq!(
-        &fixture.saved_bytes()[gci::DIRENT_SIZE..][..9],
-        b"recovered"
-    );
-    view.storage().finish("").unwrap();
 }
 
 #[test]

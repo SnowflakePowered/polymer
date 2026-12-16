@@ -1,6 +1,3 @@
-mod clock;
-mod layout;
-
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -10,6 +7,7 @@ use async_trait::async_trait;
 use futures::StreamExt;
 use uuid::Uuid;
 
+use crate::impls::memorycard::FolderCodecStorage;
 use crate::savegame::icons::SaveIcon;
 use crate::savegame::{
     Package, SaveBlob, SaveBlobStream, SaveDepot, SaveDepotId, SaveDescriptor, SaveDescriptors,
@@ -17,11 +15,10 @@ use crate::savegame::{
 };
 use crate::storage::VolumeOverlay;
 use crate::{
-    BoxFuture, Error, MountableStorage, ReconcileStorage, SaveRepo, SaveVersioning, Storage,
-    VersionedStorage, VolumeStorage,
+    BatteryFolderSave, BoxFuture, Error, FolderBuild, FolderCodec, FolderFiles, FolderSave,
+    MountableStorage, ReconcileStorage, SaveRepo, SaveVersioning, Storage, VersionedStorage,
+    VolumeStorage,
 };
-
-use layout::{BatteryLayout, BatteryLayoutStorage};
 
 const SAVE_FILE: &str = "save.bin";
 const RTC_FILE: &str = "rtc.bin";
@@ -144,7 +141,7 @@ impl BatteryIdentity {
 #[derive(Clone)]
 pub struct BatterySaveView {
     storage: Arc<dyn MountableStorage>,
-    entry: &'static str,
+    entry: String,
 }
 
 impl BatterySaveView {
@@ -152,8 +149,8 @@ impl BatterySaveView {
         &self.storage
     }
 
-    pub fn entry(&self) -> &'static str {
-        self.entry
+    pub fn entry(&self) -> &str {
+        &self.entry
     }
 
     pub fn depot(&self) -> SaveDepotId {
@@ -231,21 +228,58 @@ impl BatterySaveRepo {
         }))
     }
 
-    pub fn view(self: &Arc<Self>, format: Option<&str>) -> Result<BatterySaveView, Error> {
-        let Some(format) = format else {
+    /// The raw `save.bin`, or with `codec` the one file the codec builds from the stored
+    /// parts, which it also receives as context.
+    pub fn view(
+        self: &Arc<Self>,
+        codec: Option<Arc<dyn FolderCodec>>,
+    ) -> Result<BatterySaveView, Error> {
+        let Some(codec) = codec else {
             if !self.root.exists(SAVE_FILE) {
                 self.root.create(SAVE_FILE)?.sync()?;
             }
             return Ok(BatterySaveView {
                 storage: self.root.clone(),
-                entry: SAVE_FILE,
+                entry: SAVE_FILE.to_owned(),
             });
         };
-        let layout = BatteryLayout::parse(format, &self.platform)?;
-        let storage = BatteryLayoutStorage::new(self.clone(), layout)?;
+        let mut parts = FolderFiles::new();
+        for part in PARTS {
+            if let Some(bytes) = self.read_part(part)? {
+                parts.insert(part.to_owned(), bytes.into());
+            }
+        }
+        let input = FolderBuild {
+            context: parts.clone(),
+            saves: vec![FolderSave::Battery(BatteryFolderSave {
+                name: "battery".to_owned(),
+                parts,
+            })],
+        };
+        let repo = self.clone();
+        let storage = FolderCodecStorage::new(codec, input, move |split| {
+            let parts = split
+                .entries
+                .into_iter()
+                .find_map(|entry| match entry.save {
+                    Some(FolderSave::Battery(save)) => Some(save.parts),
+                    _ => None,
+                })
+                .unwrap_or_default();
+            let _pass = repo.root.hold_writes();
+            for (part, bytes) in parts {
+                if PARTS.contains(&part.as_str()) {
+                    repo.root.write_if_changed(&part, &bytes)?;
+                }
+            }
+            Ok(())
+        })?;
+        let [entry] = <[String; 1]>::try_from(storage.file_names()).map_err(|_| {
+            Error::Unsupported("a battery codec must build exactly one file".to_owned())
+        })?;
         Ok(BatterySaveView {
-            storage: Arc::new(ReconcileStorage::new(storage, "battery-layout")?),
-            entry: "",
+            storage: Arc::new(ReconcileStorage::new(storage, "battery-codec")?),
+            entry,
         })
     }
 

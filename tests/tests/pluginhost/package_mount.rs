@@ -58,12 +58,12 @@ async fn package_mounts_images_directories_and_cues_read_only() {
             args.filesystem.mount("/ScratchReadOnly", { mode: "rx" });
             for (const source of [assets, image, new Uint8Array(), args.launchSet[0].package]) {
                 let rejected = false;
-                try { args.filesystem.mount("/InvalidFormat", source, { mode: "r", format: "raw" }); }
+                try { args.filesystem.mount("/InvalidCodec", source, { mode: "r", codec: "codec.ts" }); }
                 catch { rejected = true; }
-                if (!rejected) throw Error("format accepted for a non-storage source");
+                if (!rejected) throw Error("codec accepted for a non-storage source");
             }
             if (args.storage.card) {
-                args.filesystem.mount("/Card.mcd", args.storage.card, { mode: "r", format: "raw" });
+                args.filesystem.mount("/Card.mcd", args.storage.card, { mode: "r" });
             }
             args.filesystem.mount("/Imported.iso", image, { mode: "r" });
             args.filesystem.mount("/Assets", assets, { mode: "rx" });

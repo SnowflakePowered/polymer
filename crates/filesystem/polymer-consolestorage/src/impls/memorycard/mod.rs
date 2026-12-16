@@ -1,5 +1,6 @@
 mod canonical;
 mod file;
+mod folder;
 mod owned;
 mod raw;
 
@@ -16,6 +17,7 @@ pub use canonical::CanonicalMemoryCard;
 pub(crate) use canonical::MemoryCardCodec;
 pub(crate) use canonical::SAVE_ROOT;
 pub(crate) use file::{HexName, SaveFile, SaveFileCodec};
+pub(crate) use folder::FolderCodecStorage;
 pub use owned::OwnedBackup;
 pub(crate) use owned::{BackupFormat, DecodedBackup, NAME_SIZE};
 pub(crate) use raw::MemoryCardStorage;

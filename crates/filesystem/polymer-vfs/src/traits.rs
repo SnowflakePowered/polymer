@@ -264,10 +264,11 @@ pub trait DirectoryNode: Send + Sync {
 pub trait Volume: Send + Sync {
     fn root(&self) -> VfsResult<Arc<dyn DirectoryNode>>;
 
-    fn mount(&self, format: Option<&str>) -> VfsResult<Node> {
-        if let Some(format) = format {
+    fn mount(&self, codec: Option<crate::StorageCodec>) -> VfsResult<Node> {
+        if let Some(codec) = codec {
             return Err(VfsError::Unsupported(format!(
-                "this storage does not support the '{format}' format"
+                "this storage does not support the '{}' codec",
+                codec.name
             )));
         }
         Ok(Node::Directory(self.root()?))

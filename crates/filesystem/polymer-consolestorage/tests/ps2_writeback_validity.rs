@@ -67,34 +67,11 @@ fn assert_written_back(checkout: &Path) {
 }
 
 #[tokio::test]
-async fn a_pcsx2_save_with_invalid_metadata_is_kept_while_valid_saves_are_written() {
-    let directory = tempfile::tempdir().unwrap();
-    let (card, checkout) = card(directory.path()).await;
-    let view = card.view(&[], "pcsx2").unwrap();
-    let storage = view.storage();
-
-    storage
-        .open(&format!("{KEPT}/_pcsx2_meta_directory"), true)
-        .unwrap()
-        .write_all_at(0, &dirent(0x8497, 3, KEPT))
-        .unwrap();
-    let data = format!("{UPDATED}/{DATA}");
-    storage
-        .open(&data, true)
-        .unwrap()
-        .write_all_at(0, &[0x5a; 64])
-        .unwrap();
-    storage.sync(&data).unwrap();
-
-    assert_written_back(&checkout);
-}
-
-#[tokio::test]
 async fn a_raw_save_being_created_is_kept_while_valid_saves_are_written() {
     let directory = tempfile::tempdir().unwrap();
     let (card, checkout) = card(directory.path()).await;
     let mut image = card.raw_image(&[]).unwrap();
-    let view = card.view(&[], "raw").unwrap();
+    let view = card.view(&[], None).unwrap();
     let storage = view.storage();
 
     let name = image

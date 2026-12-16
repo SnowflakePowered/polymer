@@ -8,7 +8,7 @@ use polymer_vfs::{
 };
 use uuid::Uuid;
 
-async fn mount(platform: &PlatformRepository, formats: &[&str]) -> VfsResult<PreparedFilesystem> {
+async fn mount(platform: &PlatformRepository, mounts: usize) -> VfsResult<PreparedFilesystem> {
     let id = Uuid::new_v4();
     let card = Playstation2MemoryCard::new_empty(
         VersionedStorage::new(platform.volume(StorageKind::MemoryCard, id)).unwrap(),
@@ -27,12 +27,12 @@ async fn mount(platform: &PlatformRepository, formats: &[&str]) -> VfsResult<Pre
         ResourceOrigin::Scratch,
     ));
     let mut plan = FilesystemPlan::default();
-    for (index, format) in formats.iter().enumerate() {
+    for index in 0..mounts {
         plan.mount_storage(
             VfsPathBuf::new(format!("/card{index}")).unwrap(),
             resource.clone(),
             Permissions::ALL,
-            Some((*format).to_owned()),
+            None,
         );
     }
     plan.seal()
@@ -42,11 +42,7 @@ async fn mount(platform: &PlatformRepository, formats: &[&str]) -> VfsResult<Pre
 async fn a_storage_can_only_be_mounted_once() {
     let directory = tempfile::tempdir().unwrap();
     let platform = PlatformRepository::open(directory.path().join("platform"), "SONY_PS2").unwrap();
-    for format in ["raw", "pcsx2"] {
-        let filesystem = mount(&platform, &[format]).await.unwrap();
-        assert!(filesystem.materialize().is_ok());
-    }
-    for formats in [["raw", "raw"], ["raw", "pcsx2"]] {
-        assert!(mount(&platform, &formats).await.is_err(), "{formats:?}");
-    }
+    let filesystem = mount(&platform, 1).await.unwrap();
+    assert!(filesystem.materialize().is_ok());
+    assert!(mount(&platform, 2).await.is_err());
 }

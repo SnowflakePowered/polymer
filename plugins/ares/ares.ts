@@ -93,17 +93,18 @@ export const onLaunch = async (args: LaunchArgs) => {
     if (args.storage.battery && battery) {
         const folder = args.console === "NINTENDO_GBC" ? "Game Boy" : system.name;
         fs.mount(`/User/saves/${folder}/${stem}${battery}`, args.storage.battery, { mode: "rw" });
-        fs.mount(`/User/saves/${folder}/${stem}.rtc`, args.storage.battery, { mode: "rw", format: "ares-rtc" });
+        const clock = ({ NINTENDO_GB: "ares-gb-rtc", NINTENDO_GBC: "ares-gb-rtc", NINTENDO_GBA: "ares-gba-rtc" } as Record<string, string>)[args.console] ?? "ares-rtc";
+        fs.mount(`/User/saves/${folder}/${stem}.rtc`, args.storage.battery, { mode: "rw", codec: `codecs/${clock}.ts` });
     }
     if (args.console === "NINTENDO_N64" && args.storage.pak1) {
-        fs.mount(`/User/saves/${system.name}/${stem}.pak`, args.storage.pak1, { mode: "rw", format: "raw" });
+        fs.mount(`/User/saves/${system.name}/${stem}.pak`, args.storage.pak1, { mode: "rw" });
     }
     if (args.console === "SONY_PSX" && args.storage.card1) {
-        fs.mount(`/User/saves/PlayStation/${stem}.card`, args.storage.card1, { mode: "rw", format: "raw" });
+        fs.mount(`/User/saves/PlayStation/${stem}.card`, args.storage.card1, { mode: "rw" });
     }
     if (["SEGA_CD", "SEGA_32X_CD"].includes(args.console) && args.storage.backup) {
         const bram = args.console === "SEGA_CD" ? "Mega CD" : "Mega CD 32X";
-        fs.mount(`/User/saves/${bram}/${bram}.bram`, args.storage.backup, { mode: "rw", format: "raw" });
+        fs.mount(`/User/saves/${bram}/${bram}.bram`, args.storage.backup, { mode: "rw" });
     }
 
     const options = args.configuration.options();

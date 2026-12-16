@@ -136,7 +136,6 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ vmu?
     if (args.storage.vmu) {
         args.filesystem.mount("/Flycast/data/vmu_save_A1.bin", args.storage.vmu, {
             mode: "rw",
-            format: "raw",
         });
     }
     discPaths = args.launchSet.length > 1

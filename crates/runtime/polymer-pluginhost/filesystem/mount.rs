@@ -13,7 +13,7 @@ pub(super) enum MountSource {
     Storage {
         kind: String,
         token: String,
-        format: Option<String>,
+        codec: Option<String>,
     },
     Bytes {
         contents: ByteBuf,
@@ -68,14 +68,22 @@ impl FilesystemState {
                 let handle = self.handle(&kind, &token)?;
                 self.mount_entry(target.clone(), handle, components, directory, permissions)?;
             }
-            MountSource::Storage {
-                kind,
-                token,
-                format,
-            } => {
+            MountSource::Storage { kind, token, codec } => {
                 let volume = self.storage_volume(&kind, &token)?;
+                let codec = match codec {
+                    Some(module) => Some(polymer_vfs::StorageCodec {
+                        name: std::path::Path::new(&module)
+                            .file_stem()
+                            .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned()),
+                        codec: Arc::new(super::codec::JsFolderCodec::spawn(
+                            crate::loading::PluginModuleLoader::new("codec", self.package.clone()),
+                            &module,
+                        )?),
+                    }),
+                    None => None,
+                };
                 self.plan
-                    .mount_storage(target.clone(), volume, permissions, format);
+                    .mount_storage(target.clone(), volume, permissions, codec);
             }
             MountSource::Bytes { contents } => {
                 let contents = contents.into_vec();

@@ -56,8 +56,8 @@ impl Volume for BatteryStorageVolume {
         ))
     }
 
-    fn mount(&self, format: Option<&str>) -> VfsResult<Node> {
-        let view = self.repository.view(format)?;
+    fn mount(&self, codec: Option<crate::StorageCodec>) -> VfsResult<Node> {
+        let view = self.repository.view(codec.map(|codec| codec.codec))?;
         let node = Node::File(Arc::new(StorageFileNode::new(
             view.storage().clone(),
             view.entry().to_owned(),

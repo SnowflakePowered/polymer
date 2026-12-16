@@ -57,7 +57,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
     fs.mount("/Ymir", await runtime.launch(), { mode: "rx" });
     fs.mount("/Profile");
     fs.mount("/Profile/state", caches.state, { mode: "rw" });
-    if (args.storage.backup) fs.mount("/Profile/state/bup-int.bin", args.storage.backup, { mode: "rw", format: "raw" });
+    if (args.storage.backup) fs.mount("/Profile/state/bup-int.bin", args.storage.backup, { mode: "rw" });
     fs.mount("/Profile/bios.bin", await args.firmwareStore.open(bios.label), { mode: "r" });
     fs.mount("/User");
     const game = fs.mount("/Game", args.launchSet[0].package, { mode: "rx" });

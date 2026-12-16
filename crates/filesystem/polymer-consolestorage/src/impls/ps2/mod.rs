@@ -1,5 +1,4 @@
 mod dirent;
-mod pcsx2;
 mod psu;
 mod raw;
 
@@ -13,19 +12,22 @@ use encoding_rs::SHIFT_JIS;
 use futures::StreamExt;
 use jiff::Timestamp;
 
-use self::pcsx2::Pcsx2MemoryStorage;
 pub(crate) use self::psu::Save as IconSaveContainer;
 use self::psu::Save;
 use crate::impls::SonyProductCode;
 use crate::impls::memorycard::{
-    CanonicalMemoryCard, MemoryCardCodec, RawMemoryCardImage, SAVE_ROOT, WriteBack, WriteBackEntry,
+    CanonicalMemoryCard, FolderCodecStorage, MemoryCardCodec, RawMemoryCardImage, SAVE_ROOT,
+    WriteBack, WriteBackEntry,
 };
 use crate::savegame::{
     Package, SaveBlob, SaveBlobStream, SaveDepotId, SaveDescriptor, icons::IconSave,
     icons::SaveIcon,
 };
 use crate::savegroups::{PS2_SAVE_GROUPS, TARGET_CAPACITY_PERCENT};
-use crate::{BoxFuture, EntryKind, Error, MemoryCard, MemoryCardView, Reconcile, Storage};
+use crate::{
+    BoxFuture, EntryKind, Error, FolderBuild, FolderCodec, FolderFiles, FolderSave, MemoryCardView,
+    Reconcile, Storage,
+};
 
 const CAPACITY_BLOCKS: u32 = 1024;
 const PRODUCT_CODE_SIZE: usize = 12;
@@ -402,29 +404,52 @@ impl MemoryCardCodec for Playstation2 {
         }))
     }
 
-    fn view(
+    fn codec_view(
         card: &Playstation2MemoryCard,
         primary: &[SaveDepotId],
-        format: &str,
+        codec: Arc<dyn FolderCodec>,
     ) -> Result<MemoryCardView, Error> {
         Playstation2MemoryCard::validate_capacity(CAPACITY_BLOCKS)?;
-        match format {
-            "raw" => card.raw_view(primary),
-            "pcsx2" => MemoryCardView::new(
-                Arc::new(crate::ReconcileStorage::new(
-                    Pcsx2MemoryStorage::new(
-                        card.clone(),
-                        CAPACITY_BLOCKS,
-                        card.project_saves(primary, CAPACITY_BLOCKS)?,
-                    )?,
-                    "polymer-pcsx2-writeback",
-                )?),
-                "",
-            ),
-            _ => Err(Error::Unsupported(format!(
-                "PlayStation 2 memory cards do not support the '{format}' format"
-            ))),
-        }
+        let saves = card.project_saves(primary, CAPACITY_BLOCKS)?;
+        let write_back = card.write_back(saves.iter().map(Save::name_bytes));
+        let input = FolderBuild {
+            context: FolderFiles::from([(
+                "superblock".to_owned(),
+                raw::card::MemoryCard::formatted_superblock(CAPACITY_BLOCKS)?.into(),
+            )]),
+            saves: saves
+                .iter()
+                .map(|save| FolderSave::Playstation2(save.to_folder()))
+                .collect(),
+        };
+        let storage = FolderCodecStorage::new(codec, input, move |split| {
+            if !split.context.get("superblock").is_some_and(|superblock| {
+                raw::card::MemoryCard::validate_superblock(superblock, CAPACITY_BLOCKS).is_ok()
+            }) {
+                return Ok(());
+            }
+            let decoded = split
+                .entries
+                .into_iter()
+                .map(|entry| {
+                    let save = match entry.save {
+                        Some(FolderSave::Playstation2(save)) if save.name == entry.name => {
+                            Save::from_folder(&save).ok()
+                        }
+                        _ => None,
+                    };
+                    (SHIFT_JIS.encode(&entry.name).0.into_owned(), save)
+                })
+                .collect();
+            Playstation2MemoryCard::reconcile(&write_back, decoded)
+        })?;
+        MemoryCardView::new(
+            Arc::new(crate::ReconcileStorage::new(
+                storage,
+                "polymer-ps2-codec-writeback",
+            )?),
+            "",
+        )
     }
 
     fn raw_image(card: &Playstation2MemoryCard, primary: &[SaveDepotId]) -> Result<Vec<u8>, Error> {
