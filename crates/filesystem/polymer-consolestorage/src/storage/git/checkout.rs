@@ -93,14 +93,22 @@ impl GitVolumeStorage {
                 .checkout
                 .root()
                 .join(relative.replace('/', std::path::MAIN_SEPARATOR_STR));
-            let stat = if pending.contains(relative.as_ref()) {
-                gix::index::entry::Stat::default()
+            let metadata = if pending.contains(relative.as_ref()) {
+                None
             } else {
-                let metadata = gix::index::fs::Metadata::from_path_no_follow(&path)
-                    .map_err(|error| Error::io(&path, error))?;
-                gix::index::entry::Stat::from_fs(&metadata)
-                    .map_err(|error| Error::git("record checkout file metadata", error))?
+                match gix::index::fs::Metadata::from_path_no_follow(&path) {
+                    Ok(metadata) => Some(metadata),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+                    Err(error) => return Err(Error::io(&path, error)),
+                }
             };
+            let stat = metadata
+                .map(|metadata| {
+                    gix::index::entry::Stat::from_fs(&metadata)
+                        .map_err(|error| Error::git("record checkout file metadata", error))
+                })
+                .transpose()?
+                .unwrap_or_default();
             let path = format!("{prefix}{relative}");
             index.dangerously_push_entry(
                 stat,
