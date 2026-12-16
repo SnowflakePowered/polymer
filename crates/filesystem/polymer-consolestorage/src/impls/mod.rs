@@ -4,6 +4,7 @@ pub mod dreamcast;
 mod es;
 pub mod gamecube;
 pub mod memorycard;
+pub mod n64;
 pub mod ps1;
 pub mod ps2;
 pub mod ps3;
@@ -31,5 +32,5 @@ impl dyn crate::nand::composition::NandComposer {
 }
 
 pub use crate::savegame::id::{
-    DreamcastProductId, GameCubeDiscId, NintendoTitleId, SonyProductCode,
+    DreamcastProductId, GameCubeDiscId, Nintendo64GameCode, NintendoTitleId, SonyProductCode,
 };

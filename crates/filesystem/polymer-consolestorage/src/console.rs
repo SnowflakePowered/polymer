@@ -7,6 +7,7 @@ use crate::impls::battery::BatterySaveRepo;
 use crate::impls::ctr::{CtrNand, CtrSaveRepo};
 use crate::impls::dreamcast::DreamcastMemoryCard;
 use crate::impls::gamecube::GameCubeMemoryCard;
+use crate::impls::n64::ControllerPakCard;
 use crate::impls::ps1::PlaystationMemoryCard;
 use crate::impls::ps2::Playstation2MemoryCard;
 use crate::impls::ps3::Ps3Nand;
@@ -62,6 +63,7 @@ macro_rules! console_platforms {
             cards [
                 DreamcastMemoryCard,
                 GameCubeMemoryCard,
+                ControllerPakCard,
                 PlaystationMemoryCard,
                 Playstation2MemoryCard
             ]
@@ -154,6 +156,7 @@ impl ConsoleStorage {
             VitaNand::PLATFORM => ("emmc", StorageKind::Nand),
             GameCubeMemoryCard::PLATFORM => ("slotA", StorageKind::MemoryCard),
             DreamcastMemoryCard::PLATFORM => ("vmu", StorageKind::MemoryCard),
+            ControllerPakCard::PLATFORM => ("pak1", StorageKind::MemoryCard),
             PlaystationMemoryCard::PLATFORM => ("card1", StorageKind::MemoryCard),
             Playstation2MemoryCard::PLATFORM => ("mem1", StorageKind::MemoryCard),
             _ => return None,

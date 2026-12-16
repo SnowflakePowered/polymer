@@ -7,6 +7,7 @@ use consolespec::MachineSpec;
 use parking_lot::Mutex;
 use polymer_consolestorage::impls::dreamcast::DreamcastMemoryCard;
 use polymer_consolestorage::impls::gamecube::GameCubeMemoryCard;
+use polymer_consolestorage::impls::n64::ControllerPakCard;
 use polymer_consolestorage::impls::ps1::PlaystationMemoryCard;
 use polymer_consolestorage::impls::ps2::Playstation2MemoryCard;
 use polymer_consolestorage::installable::InPlaceTitle;
@@ -651,6 +652,9 @@ impl<'a> LaunchStorageBuilder<'a> {
             }
             GameCubeMemoryCard::PLATFORM => {
                 Self::card::<GameCubeMemoryCard>(volume, package, console, id)?
+            }
+            ControllerPakCard::PLATFORM => {
+                Self::card::<ControllerPakCard>(volume, package, console, id)?
             }
             PlaystationMemoryCard::PLATFORM => {
                 Self::card::<PlaystationMemoryCard>(volume, package, console, id)?

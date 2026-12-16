@@ -52,6 +52,37 @@ impl NintendoTitleId {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GameCubeDiscId([u8; 6]);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Nintendo64GameCode([u8; 4]);
+
+impl Nintendo64GameCode {
+    pub fn from_serial(serial: &str) -> Option<Self> {
+        let code = serial
+            .split('-')
+            .find(|part| part.len() == 4)
+            .unwrap_or(serial)
+            .as_bytes()
+            .get(..4)?;
+        Self::new(code)
+    }
+
+    pub fn new(code: &[u8]) -> Option<Self> {
+        let code: [u8; 4] = code.try_into().ok()?;
+        code.iter()
+            .all(u8::is_ascii_alphanumeric)
+            .then_some(Self(code))
+    }
+}
+
+impl From<Nintendo64GameCode> for SaveDepotId {
+    fn from(code: Nintendo64GameCode) -> Self {
+        let mut encoded = [0; 8];
+        encoded[..4].copy_from_slice(&code.0);
+        encoded[6..].copy_from_slice(b"N6");
+        Self(u64::from_le_bytes(encoded))
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DreamcastProductId {
     bytes: [u8; 10],
