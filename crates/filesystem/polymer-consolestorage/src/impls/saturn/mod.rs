@@ -1,27 +1,21 @@
 mod raw;
 
 use std::collections::{HashMap, HashSet};
-use std::io::Cursor;
-use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
 
-use futures::StreamExt;
 use jiff::Timestamp;
 
 use self::raw::{BackupRam, DATA_BLOCKS, FileHeader, NAME_SIZE, Save};
 use crate::impls::{
     DreamcastProductId,
     memorycard::{
-        CanonicalMemoryCard, MemoryCardCodec, RawMemoryCardImage, SAVE_ROOT, WriteBack,
-        WriteBackEntry,
+        CanonicalMemoryCard, HexName, RawMemoryCardImage, SAVE_ROOT, SaveFile, SaveFileCodec,
+        WriteBack, WriteBackEntry,
     },
 };
-use crate::savegame::{
-    Package, SaveBlob, SaveBlobStream, SaveDepotId, SaveDescriptor, icons::SaveIcon,
-};
+use crate::savegame::{Package, SaveDepotId, SaveDescriptor};
 use crate::savegroups::TARGET_CAPACITY_PERCENT;
-use crate::{BoxFuture, EntryKind, Error, MemoryCard, MemoryCardView, Reconcile, Storage};
+use crate::{EntryKind, Error, Reconcile, Storage};
 
 const UNOWNED: &str = "_unowned";
 
@@ -33,21 +27,17 @@ pub(crate) struct BackupFile {
 
 impl BackupFile {
     fn from_path(owner: &str, file: &str) -> Option<Self> {
-        if file.len() != NAME_SIZE * 2
-            || (owner != UNOWNED && DreamcastProductId::new(owner.as_bytes()).is_none())
-        {
+        if owner != UNOWNED && DreamcastProductId::new(owner.as_bytes()).is_none() {
             return None;
         }
-        let mut name = [0; NAME_SIZE];
-        for (byte, digits) in name.iter_mut().zip(file.as_bytes().chunks_exact(2)) {
-            *byte = u8::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok()?;
-        }
-        Some(Self {
+        HexName::parse(file).map(|HexName(name)| Self {
             owner: owner.to_owned(),
             name,
         })
     }
+}
 
+impl SaveFile for BackupFile {
     fn from_data_path(path: &str) -> Option<Self> {
         let mut components = path.split('/');
         (components.next()? == SAVE_ROOT).then_some(())?;
@@ -55,20 +45,8 @@ impl BackupFile {
         components.next().is_none().then_some(save)
     }
 
-    fn owned_by(owner: Option<DreamcastProductId>, name: [u8; NAME_SIZE]) -> Self {
-        Self {
-            owner: owner.map_or_else(|| UNOWNED.to_owned(), |owner| owner.to_string()),
-            name,
-        }
-    }
-
     fn data_path(&self) -> String {
-        let name = self
-            .name
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>();
-        format!("{SAVE_ROOT}/{}/{name}", self.owner)
+        format!("{SAVE_ROOT}/{}/{}", self.owner, HexName(self.name))
     }
 
     fn depot_id(&self) -> SaveDepotId {
@@ -96,17 +74,6 @@ pub struct Saturn;
 pub type SaturnBackupRam = CanonicalMemoryCard<Saturn>;
 
 impl SaturnBackupRam {
-    fn read_payload(&self, file: &BackupFile) -> Result<Vec<u8>, Error> {
-        self.read_file(&file.data_path())
-    }
-
-    fn modified(&self, file: &BackupFile) -> Option<Timestamp> {
-        self.storage
-            .metadata(&file.data_path())
-            .ok()
-            .map(|metadata| metadata.mtime)
-    }
-
     fn projection_order(&self, primary: &HashSet<u64>) -> Vec<BackupFile> {
         let mut files = Saturn::saves(self);
         files.sort_by_cached_key(|file| {
@@ -118,36 +85,6 @@ impl SaturnBackupRam {
         let mut names = HashSet::new();
         files.retain(|file| names.insert(file.name));
         files
-    }
-
-    fn project(&self, primary: &[SaveDepotId]) -> Result<(Vec<u8>, Vec<BackupFile>), Error> {
-        let target_blocks = DATA_BLOCKS * TARGET_CAPACITY_PERCENT as usize / 100;
-        let primary = primary.iter().map(|id| id.0).collect::<HashSet<_>>();
-        let mut ram = BackupRam::empty(DATA_BLOCKS as u32)?;
-        let mut projected = Vec::new();
-        let mut used = 0;
-        for file in self.projection_order(&primary) {
-            let payload = self.read_payload(&file)?;
-            let save = Save::from_canonical(&payload)?;
-            let preferred = primary.contains(&file.depot_id().0);
-            let limit = if preferred {
-                DATA_BLOCKS
-            } else {
-                target_blocks
-            };
-            if used + save.blocks() > limit {
-                if preferred {
-                    return Err(Error::Unsupported(format!(
-                        "primary saves require more than {DATA_BLOCKS} backup RAM blocks"
-                    )));
-                }
-                continue;
-            }
-            used += save.blocks();
-            ram.append_save(save)?;
-            projected.push(file);
-        }
-        Ok((ram.into_owned(), projected))
     }
 
     fn reconcile(
@@ -162,6 +99,7 @@ impl SaturnBackupRam {
         let Ok(saves) = ram.lenient_saves() else {
             return Ok(());
         };
+        let owner = owner.map_or_else(|| UNOWNED.to_owned(), |owner| owner.to_string());
         let entries = saves
             .into_iter()
             .map(|(name, save)| WriteBackEntry {
@@ -170,7 +108,10 @@ impl SaturnBackupRam {
                     owners
                         .get(&name)
                         .cloned()
-                        .unwrap_or_else(|| BackupFile::owned_by(owner, name))
+                        .unwrap_or_else(|| BackupFile {
+                            owner: owner.clone(),
+                            name,
+                        })
                         .data_path(),
                 ],
                 contents: save.map(|save| vec![save.canonical().into()]),
@@ -180,10 +121,8 @@ impl SaturnBackupRam {
     }
 }
 
-impl MemoryCardCodec for Saturn {
+impl SaveFileCodec for Saturn {
     type Save = BackupFile;
-
-    type Fingerprint = Vec<(u64, Option<(u64, Timestamp)>)>;
 
     const PLATFORM: &'static str = "SEGA_SAT";
 
@@ -192,8 +131,6 @@ impl MemoryCardCodec for Saturn {
     const NAME: &'static str = "Saturn";
 
     const DEBUG_NAME: &'static str = "SaturnBackupRam";
-
-    const SETTLE: Duration = Duration::from_millis(50);
 
     fn saves(card: &SaturnBackupRam) -> Vec<BackupFile> {
         let Ok(owners) = card.storage.read_dir(SAVE_ROOT, false) else {
@@ -216,10 +153,6 @@ impl MemoryCardCodec for Saturn {
         files
     }
 
-    fn depot_id(file: &BackupFile) -> SaveDepotId {
-        file.depot_id()
-    }
-
     fn infer_save_depot(package: &Package) -> SaveDepotId {
         package
             .serial()
@@ -228,7 +161,7 @@ impl MemoryCardCodec for Saturn {
     }
 
     fn describe_save(card: &SaturnBackupRam, file: &BackupFile) -> Result<SaveDescriptor, Error> {
-        let payload = card.read_payload(file)?;
+        let payload = card.read_save(file)?;
         let save = Save::from_canonical(&payload)?;
         let name = FileHeader::text(&save.header().name);
         let comment = save.header().comment();
@@ -245,79 +178,45 @@ impl MemoryCardCodec for Saturn {
         })
     }
 
-    fn read_icon(_card: &SaturnBackupRam, _file: &BackupFile) -> Result<Option<SaveIcon>, Error> {
-        Ok(None)
+    fn save_blocks(bytes: &[u8]) -> Result<u64, Error> {
+        Ok(Save::from_canonical(bytes)?.blocks() as u64)
     }
 
-    fn blocks(card: &SaturnBackupRam, files: &[BackupFile]) -> Result<Option<u64>, Error> {
-        let mut blocks = 0;
-        for file in files {
-            blocks += Save::from_canonical(&card.read_payload(file)?)?.blocks() as u64;
-        }
-        Ok(Some(blocks))
-    }
-
-    fn blobs(card: &SaturnBackupRam, file: BackupFile) -> Result<Vec<SaveBlob>, Error> {
-        let bytes = card.read_payload(&file)?;
-        Ok(vec![SaveBlob {
-            target_path: PathBuf::from(file.data_path()),
-            blake3: *blake3::hash(&bytes).as_bytes(),
-            bytes,
-        }])
-    }
-
-    fn snapshot(card: &SaturnBackupRam, saves: &[SaveDepotId]) -> Self::Fingerprint {
-        let ids = saves.iter().map(|id| id.0).collect::<HashSet<_>>();
-        Self::saves(card)
-            .into_iter()
-            .filter(|file| ids.is_empty() || ids.contains(&file.depot_id().0))
-            .map(|file| {
-                let metadata = card
-                    .storage
-                    .metadata(&file.data_path())
-                    .ok()
-                    .map(|metadata| (metadata.len, metadata.mtime));
-                (file.depot_id().0, metadata)
-            })
-            .collect()
-    }
-
-    fn install_save<'a>(
-        card: &'a SaturnBackupRam,
-        blobs: SaveBlobStream<'a>,
-    ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
-        Box::pin(async move {
-            let mut blobs = blobs;
-            let mut representative = None::<BackupFile>;
-            while let Some(blob) = blobs.next().await {
-                let target = blob.target_path.to_string_lossy().replace('\\', "/");
-                let file = BackupFile::from_data_path(&target)
-                    .ok_or_else(|| Error::InvalidPath(target.clone()))?;
-                if representative
-                    .as_ref()
-                    .is_some_and(|first| first.depot_id() != file.depot_id())
-                {
-                    return Err(Error::Unsupported(
-                        "a Saturn save install may contain only one depot".to_owned(),
-                    ));
+    fn project(
+        card: &SaturnBackupRam,
+        primary: &[SaveDepotId],
+    ) -> Result<(Vec<u8>, Vec<BackupFile>), Error> {
+        let target_blocks = DATA_BLOCKS * TARGET_CAPACITY_PERCENT as usize / 100;
+        let primary = primary.iter().map(|id| id.0).collect::<HashSet<_>>();
+        let mut ram = BackupRam::empty(DATA_BLOCKS as u32)?;
+        let mut projected = Vec::new();
+        let mut used = 0;
+        for file in card.projection_order(&primary) {
+            let payload = card.read_save(&file)?;
+            let save = Save::from_canonical(&payload)?;
+            let preferred = primary.contains(&file.depot_id().0);
+            let limit = if preferred {
+                DATA_BLOCKS
+            } else {
+                target_blocks
+            };
+            if used + save.blocks() > limit {
+                if preferred {
+                    return Err(Error::Unsupported(format!(
+                        "primary saves require more than {DATA_BLOCKS} backup RAM blocks"
+                    )));
                 }
-                Save::from_canonical(&blob.bytes)?;
-                let written = card
-                    .storage
-                    .install_file(Box::new(Cursor::new(blob.bytes)), &file.data_path())
-                    .await?;
-                if written.blake3 != blob.blake3 {
-                    return Err(Error::IntegrityMatchFailed { failed: target });
-                }
-                representative.get_or_insert(file);
+                continue;
             }
-            let file = representative.ok_or(Error::InstallIncomplete)?;
-            Self::describe_save(card, &file)
-        })
+            used += save.blocks();
+            ram.append_save(save)?;
+            projected.push(file);
+        }
+        Ok((ram.into_owned(), projected))
     }
 
     fn reconcile(card: &SaturnBackupRam, primary: &[SaveDepotId]) -> Result<Reconcile, Error> {
-        let (_, projected) = card.project(primary)?;
+        let (_, projected) = Self::project(card, primary)?;
         let owner = primary
             .first()
             .and_then(|id| DreamcastProductId::try_from(*id).ok());
@@ -334,22 +233,5 @@ impl MemoryCardCodec for Saturn {
         Ok(Arc::new(move |bytes| {
             SaturnBackupRam::reconcile(&write_back, &owners, owner, bytes)
         }))
-    }
-
-    fn view(
-        card: &SaturnBackupRam,
-        primary: &[SaveDepotId],
-        format: &str,
-    ) -> Result<MemoryCardView, Error> {
-        if format != "raw" {
-            return Err(Error::Unsupported(format!(
-                "Saturn backup RAM does not support the '{format}' format"
-            )));
-        }
-        card.raw_view(primary)
-    }
-
-    fn raw_image(card: &SaturnBackupRam, primary: &[SaveDepotId]) -> Result<Vec<u8>, Error> {
-        Ok(card.project(primary)?.0)
     }
 }
