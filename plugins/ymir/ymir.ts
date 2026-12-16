@@ -5,7 +5,7 @@ import { Job } from "polymer:jobs";
 import { graphicsApis, osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
-import type { ConfigurationResult, EmulatorLaunchArgs, GraphicsHook, Package, UserConfiguration } from "polymer:api";
+import type { ConfigurationResult, EmulatorLaunchArgs, GraphicsHook, Package, Storage, UserConfiguration } from "polymer:api";
 
 const runtime = new EmulatorUpdates({
     name: "Ymir",
@@ -50,13 +50,14 @@ export const onConfigure = (_pkg: Package, userConfiguration?: UserConfiguration
 export const onLaunch = async (args: EmulatorLaunchArgs<{
     system: { InternalBackupRAMImagePath: string },
     ipl: { Path: string },
-}>) => {
+}, Readonly<{ backup?: Storage }>>) => {
     const bios = (await args.firmwareStore.list()).find(file => file.byteLength === 512 * 1024);
     if (!bios) throw new Error("Ymir requires a Saturn BIOS. Import a Saturn BIOS into Polymer first.");
     const fs = args.filesystem;
     fs.mount("/Ymir", await runtime.launch(), { mode: "rx" });
     fs.mount("/Profile");
-    fs.mount("/Profile/state", caches.saves, { mode: "rw" });
+    fs.mount("/Profile/state", caches.state, { mode: "rw" });
+    if (args.storage.backup) fs.mount("/Profile/state/bup-int.bin", args.storage.backup, { mode: "rw", format: "raw" });
     fs.mount("/Profile/bios.bin", await args.firmwareStore.open(bios.label), { mode: "r" });
     fs.mount("/User");
     const game = fs.mount("/Game", args.launchSet[0].package, { mode: "rx" });

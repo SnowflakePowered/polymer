@@ -18,8 +18,8 @@ default = "stable"
 choices = ["stable", "preview", "nightly"]
 
 [[plugin.caches]]
-key = "saves"
-label = "Saturn backup memory"
+key = "state"
+label = "Saturn system state"
 
 [emulator]
 platforms = ["SEGA_SAT"]
