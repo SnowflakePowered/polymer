@@ -6106,7 +6106,9 @@ dependencies = [
 
 [[package]]
 name = "gumshoe"
-version = "0.0.6"
+version = "0.0.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "22c0ab3c887cf6405fe2a1cf8099b215ed425a44aa182eae07ac68e9c3bd12d9"
 dependencies = [
  "aes 0.8.4",
  "atrac3p-decoder2",
