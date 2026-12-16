@@ -7,6 +7,7 @@ use consolespec::MachineSpec;
 use parking_lot::Mutex;
 use polymer_consolestorage::impls::dreamcast::DreamcastMemoryCard;
 use polymer_consolestorage::impls::gamecube::GameCubeMemoryCard;
+use polymer_consolestorage::impls::megacd::{MegaCd32xBackupRam, MegaCdBackupRam};
 use polymer_consolestorage::impls::n64::ControllerPakCard;
 use polymer_consolestorage::impls::ps1::PlaystationMemoryCard;
 use polymer_consolestorage::impls::ps2::Playstation2MemoryCard;
@@ -659,6 +660,12 @@ impl<'a> LaunchStorageBuilder<'a> {
             }
             SaturnBackupRam::PLATFORM => {
                 Self::card::<SaturnBackupRam>(volume, package, console, id)?
+            }
+            MegaCdBackupRam::PLATFORM => {
+                Self::card::<MegaCdBackupRam>(volume, package, console, id)?
+            }
+            MegaCd32xBackupRam::PLATFORM => {
+                Self::card::<MegaCd32xBackupRam>(volume, package, console, id)?
             }
             PlaystationMemoryCard::PLATFORM => {
                 Self::card::<PlaystationMemoryCard>(volume, package, console, id)?

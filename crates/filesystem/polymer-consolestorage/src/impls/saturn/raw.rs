@@ -7,13 +7,12 @@ use zerocopy::{
     byteorder::big_endian::{U16, U32},
 };
 
-use crate::impls::memorycard::{CardBytes, RawMemoryCardImage};
+use crate::impls::memorycard::{CardBytes, NAME_SIZE, RawMemoryCardImage};
 
 pub(crate) const BLOCK_SIZE: usize = 64;
 pub(crate) const BLOCKS: usize = 512;
 pub(crate) const DATA_BLOCKS: usize = BLOCKS - 2;
 pub(crate) const RAW_SIZE: usize = BLOCK_SIZE * BLOCKS;
-pub(crate) const NAME_SIZE: usize = 11;
 
 const SIGNATURE: &[u8; 16] = b"BackUpRam Format";
 const HEADER_SIZE: usize = size_of::<FileHeader>();

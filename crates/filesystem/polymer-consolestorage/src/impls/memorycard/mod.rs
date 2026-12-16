@@ -1,5 +1,6 @@
 mod canonical;
 mod file;
+mod owned;
 mod raw;
 
 use std::borrow::{Borrow, Cow};
@@ -15,6 +16,8 @@ pub use canonical::CanonicalMemoryCard;
 pub(crate) use canonical::MemoryCardCodec;
 pub(crate) use canonical::SAVE_ROOT;
 pub(crate) use file::{HexName, SaveFile, SaveFileCodec};
+pub use owned::OwnedBackup;
+pub(crate) use owned::{BackupFormat, DecodedBackup, NAME_SIZE};
 pub(crate) use raw::MemoryCardStorage;
 
 #[derive(Debug)]

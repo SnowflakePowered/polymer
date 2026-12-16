@@ -4,6 +4,7 @@ pub mod dreamcast;
 mod es;
 pub mod gamecube;
 pub mod memorycard;
+pub mod megacd;
 pub mod n64;
 pub mod ps1;
 pub mod ps2;

@@ -15,7 +15,7 @@ type LaunchArgs = EmulatorLaunchArgs<{
     general: { auto_save_memory: boolean, no_file_prompt: boolean, show_status_bar: boolean },
     paths: { home: string, saves: string, firmware: string, screenshots: string },
     [firmware: `${string}_firmware`]: Record<string, string>,
-}, BatteryStorage & Readonly<{ card1?: Storage, pak1?: Storage }>>;
+}, BatteryStorage & Readonly<{ card1?: Storage, pak1?: Storage, backup?: Storage }>>;
 
 const isMacos = osIdentifier.startsWith("macos-");
 
@@ -99,6 +99,10 @@ export const onLaunch = async (args: LaunchArgs) => {
     }
     if (args.console === "SONY_PSX" && args.storage.card1) {
         fs.mount(`/User/saves/PlayStation/${stem}.card`, args.storage.card1, { mode: "rw", format: "raw" });
+    }
+    if (["SEGA_CD", "SEGA_32X_CD"].includes(args.console) && args.storage.backup) {
+        const bram = args.console === "SEGA_CD" ? "Mega CD" : "Mega CD 32X";
+        fs.mount(`/User/saves/${bram}/${bram}.bram`, args.storage.backup, { mode: "rw", format: "raw" });
     }
 
     const options = args.configuration.options();
