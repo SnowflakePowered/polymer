@@ -2422,7 +2422,9 @@ dependencies = [
 
 [[package]]
 name = "consolespec"
-version = "0.0.3"
+version = "0.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bfc4fe36b50d36a91abaf6cfe028af227e1ec8025076b556eb463d59a0f36fed"
 dependencies = [
  "consolespec-build",
  "phf 0.14.0",
@@ -2435,6 +2437,8 @@ dependencies = [
 [[package]]
 name = "consolespec-build"
 version = "0.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "622394d818a1e3325137c9b5f7bd03f54f387fb45c476de332a7669d34ab0941"
 dependencies = [
  "ruzstd",
 ]
@@ -5393,7 +5397,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c91d8cffac8849493a82233811bd02b2b183b8cf39bf704de0fa0841b737595"
 dependencies = [
  "bstr",
- "hashbrown 0.15.5",
+ "hashbrown 0.17.1",
 ]
 
 [[package]]
@@ -18388,9 +18392,9 @@ dependencies = [
  "libc",
  "lzma-rust2 0.25.0",
  "memchr",
- "nix 0.30.1",
+ "nix 0.31.3",
  "typed-path 0.13.0",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
  "zeroize",
 ]
 
