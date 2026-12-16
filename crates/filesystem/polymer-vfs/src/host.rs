@@ -32,7 +32,7 @@ impl PreparedFilesystemLaunch {
         let binding = self
             .filesystem
             .compiled()
-            .resolve(&path)?
+            .resolve(&path)
             .ok_or_else(|| VfsError::NotFound(path.clone()))?;
         if !binding.permissions().can_execute() {
             return Err(VfsError::PermissionDenied(path));
@@ -142,7 +142,11 @@ impl FilesystemEndpoint {
 
 pub trait FilesystemHost: Send + Sync {
     fn supported(&self) -> bool;
-    fn allocate_endpoint(&self) -> FilesystemEndpoint;
+
+    fn allocate_endpoint(&self) -> FilesystemEndpoint {
+        FilesystemEndpoint::random()
+    }
+
     fn mount(
         &self,
         endpoint: FilesystemEndpoint,
@@ -219,10 +223,6 @@ pub struct UnsupportedFilesystemHost;
 impl FilesystemHost for UnsupportedFilesystemHost {
     fn supported(&self) -> bool {
         false
-    }
-
-    fn allocate_endpoint(&self) -> FilesystemEndpoint {
-        FilesystemEndpoint::random()
     }
 
     fn mount(

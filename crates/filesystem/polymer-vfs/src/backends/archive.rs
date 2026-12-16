@@ -1,7 +1,6 @@
 use crate::{
-    CreateOptions, DirectoryEntry, DirectoryIterator, DirectoryNode, FileKind, FileNode,
-    MaterializationScope, Metadata, MetadataChanges, Node, OpenFile, OpenOptions, RemoveKind,
-    ResourceFactory, Timestamps, VfsComponent, VfsError, VfsPath, VfsPathBuf, VfsPathUnit,
+    DirectoryEntry, DirectoryIterator, DirectoryNode, FileNode, MaterializationScope, Metadata,
+    Node, OpenFile, OpenOptions, ResourceFactory, VfsComponent, VfsError, VfsPathBuf, VfsPathUnit,
     VfsResult, Volume,
 };
 use asar::{AsarReader, Header};
@@ -34,8 +33,6 @@ impl AsarVolumeFactory {
         }
     }
 
-    /// An archive held in memory, whose volume is rooted at the `/`-separated directory
-    /// `root`, or the archive root when it is empty.
     pub fn memory(bytes: Arc<[u8]>, root: &str) -> Self {
         Self {
             source: AsarSource::Memory(Arc::new(bytes)),
@@ -53,7 +50,6 @@ impl ResourceFactory<dyn Volume> for AsarVolumeFactory {
         let mapping: Bytes = match &self.source {
             AsarSource::File(path) => {
                 let file = File::open(path)?;
-                // SAFETY: the read-only mapping owns its operating-system mapping handle.
                 Arc::new(unsafe { MmapOptions::new().map(&file)? })
             }
             AsarSource::Memory(bytes) => bytes.clone(),
@@ -95,8 +91,10 @@ struct AsarInner {
     nodes: Vec<AsarNode>,
 }
 
+type ChildrenMap = BTreeMap<Vec<VfsPathUnit>, (VfsComponent, usize)>;
+
 enum AsarNode {
-    Directory(BTreeMap<Vec<VfsPathUnit>, (VfsComponent, usize)>),
+    Directory(ChildrenMap),
     File { range: Range<usize> },
 }
 
@@ -105,9 +103,10 @@ struct AsarDirectory {
     node: usize,
 }
 
+#[derive(Clone)]
 struct AsarFile {
-    archive: Arc<AsarInner>,
-    node: usize,
+    mapping: Bytes,
+    range: Range<usize>,
 }
 
 impl AsarVolume {
@@ -122,7 +121,7 @@ impl AsarVolume {
         let mut directories = reader.directories().keys().collect::<Vec<_>>();
         directories.sort_by_key(|path| path.components().count());
         for path in directories {
-            builder.ensure_directory(path)?;
+            builder.ensure_components(&archive_components(path)?)?;
         }
 
         for (path, file) in reader.files() {
@@ -131,7 +130,7 @@ impl AsarVolume {
                 .split_last()
                 .ok_or_else(|| VfsError::Asar("archive file has no name".into()))?;
             let (parent, mut path_key) = builder.ensure_components(parent_components)?;
-            let normalized = name.normalized()?;
+            let normalized = name.normalized();
             path_key.push(normalized.clone());
             if builder.paths.contains_key(&path_key) {
                 return Err(VfsError::NameCollision(archive_vfs_path(path)?));
@@ -155,7 +154,6 @@ impl AsarVolume {
         })
     }
 
-    /// The same archive, rooted at the directory `path` below the archive root.
     fn at(mut self, path: &[String]) -> VfsResult<Self> {
         for name in path {
             let AsarNode::Directory(children) =
@@ -164,7 +162,7 @@ impl AsarVolume {
                 return Err(VfsError::NotDirectory(VfsPathBuf::root()));
             };
             self.root = children
-                .get(&VfsComponent::new(name)?.normalized()?)
+                .get(&VfsComponent::new(name)?.normalized())
                 .map(|(_, child)| *child)
                 .ok_or_else(|| {
                     VfsError::Asar(format!("archive has no directory '{}'", path.join("/")))
@@ -185,10 +183,6 @@ impl AsarBuilder {
         self.nodes.len() - 1
     }
 
-    fn ensure_directory(&mut self, path: &Path) -> VfsResult<(usize, Vec<Vec<VfsPathUnit>>)> {
-        self.ensure_components(&archive_components(path)?)
-    }
-
     fn ensure_components(
         &mut self,
         components: &[VfsComponent],
@@ -196,7 +190,7 @@ impl AsarBuilder {
         let mut current = AsarVolume::ROOT;
         let mut path = Vec::new();
         for name in components {
-            let normalized = name.normalized()?;
+            let normalized = name.normalized();
             path.push(normalized.clone());
             if let Some(node) = self.paths.get(&path) {
                 if !matches!(self.nodes.get(*node), Some(AsarNode::Directory(_))) {
@@ -226,9 +220,9 @@ impl AsarInner {
                 archive: self.clone(),
                 node,
             }))),
-            AsarNode::File { .. } => Ok(Node::File(Arc::new(AsarFile {
-                archive: self.clone(),
-                node,
+            AsarNode::File { range } => Ok(Node::File(Arc::new(AsarFile {
+                mapping: self.mapping.clone(),
+                range: range.clone(),
             }))),
         }
     }
@@ -241,52 +235,32 @@ impl Volume for AsarVolume {
             node: self.root,
         }))
     }
+}
 
-    fn rename(&self, _source: &VfsPath, _target: &VfsPath) -> VfsResult<()> {
-        readonly()
+impl AsarDirectory {
+    fn children(&self) -> VfsResult<&ChildrenMap> {
+        match self.archive.nodes.get(self.node).ok_or(VfsError::StaleNode)? {
+            AsarNode::Directory(children) => Ok(children),
+            AsarNode::File { .. } => Err(VfsError::NotDirectory(VfsPathBuf::root())),
+        }
     }
 }
 
 impl DirectoryNode for AsarDirectory {
     fn metadata(&self) -> VfsResult<Metadata> {
-        Ok(Metadata {
-            kind: FileKind::Directory,
-            len: 0,
-            readonly: true,
-            sparse: false,
-            timestamps: Timestamps::default(),
-        })
-    }
-
-    fn set_metadata(&self, _changes: MetadataChanges) -> VfsResult<()> {
-        readonly()
+        Ok(Metadata::directory(true))
     }
 
     fn lookup(&self, name: &VfsComponent) -> VfsResult<Option<Node>> {
-        let AsarNode::Directory(children) = self
-            .archive
-            .nodes
-            .get(self.node)
-            .ok_or(VfsError::StaleNode)?
-        else {
-            return Err(VfsError::NotDirectory(VfsPathBuf::root()));
-        };
-        children
-            .get(&name.normalized()?)
+        self.children()?
+            .get(&name.normalized())
             .map(|(_, child)| self.archive.node(*child))
             .transpose()
     }
 
     fn read_dir(&self) -> VfsResult<Box<DirectoryIterator>> {
-        let AsarNode::Directory(children) = self
-            .archive
-            .nodes
-            .get(self.node)
-            .ok_or(VfsError::StaleNode)?
-        else {
-            return Err(VfsError::NotDirectory(VfsPathBuf::root()));
-        };
-        let entries = children
+        let entries = self
+            .children()?
             .values()
             .map(|(name, child)| {
                 Ok(DirectoryEntry {
@@ -297,80 +271,24 @@ impl DirectoryNode for AsarDirectory {
             .collect::<Vec<_>>();
         Ok(Box::new(entries.into_iter()))
     }
-
-    fn create_file(
-        &self,
-        _name: &VfsComponent,
-        _options: CreateOptions,
-    ) -> VfsResult<Arc<dyn FileNode>> {
-        readonly()
-    }
-
-    fn create_dir(&self, _name: &VfsComponent) -> VfsResult<Arc<dyn DirectoryNode>> {
-        readonly()
-    }
-
-    fn remove(&self, _name: &VfsComponent, _kind: RemoveKind) -> VfsResult<()> {
-        readonly()
-    }
 }
 
 impl FileNode for AsarFile {
     fn metadata(&self) -> VfsResult<Metadata> {
-        let AsarNode::File { range, .. } = self
-            .archive
-            .nodes
-            .get(self.node)
-            .ok_or(VfsError::StaleNode)?
-        else {
-            return Err(VfsError::IsDirectory(VfsPathBuf::root()));
-        };
-        Ok(Metadata {
-            kind: FileKind::File,
-            len: range.len() as u64,
-            readonly: true,
-            sparse: false,
-            timestamps: Timestamps::default(),
-        })
-    }
-
-    fn set_metadata(&self, _changes: MetadataChanges) -> VfsResult<()> {
-        readonly()
+        Ok(Metadata::file(self.range.len() as u64, true))
     }
 
     fn open(&self, options: OpenOptions) -> VfsResult<Box<dyn OpenFile>> {
         if options.write || options.truncate {
-            return readonly();
+            return Err(VfsError::PermissionDenied(VfsPathBuf::root()));
         }
-        let AsarNode::File { range, .. } = self
-            .archive
-            .nodes
-            .get(self.node)
-            .ok_or(VfsError::StaleNode)?
-        else {
-            return Err(VfsError::IsDirectory(VfsPathBuf::root()));
-        };
-        Ok(Box::new(AsarOpen {
-            mapping: self.archive.mapping.clone(),
-            range: range.clone(),
-        }))
+        Ok(Box::new(self.clone()))
     }
 }
 
-struct AsarOpen {
-    mapping: Bytes,
-    range: Range<usize>,
-}
-
-impl OpenFile for AsarOpen {
+impl OpenFile for AsarFile {
     fn metadata(&self) -> VfsResult<Metadata> {
-        Ok(Metadata {
-            kind: FileKind::File,
-            len: self.range.len() as u64,
-            readonly: true,
-            sparse: false,
-            timestamps: Timestamps::default(),
-        })
+        Ok(Metadata::file(self.range.len() as u64, true))
     }
 
     fn read(&self, offset: u64, buffer: &mut [u8]) -> VfsResult<usize> {
@@ -383,14 +301,6 @@ impl OpenFile for AsarOpen {
         let start = self.range.start + offset;
         buffer[..count].copy_from_slice(&(*self.mapping).as_ref()[start..start + count]);
         Ok(count)
-    }
-
-    fn write(&self, _offset: u64, _buffer: &[u8]) -> VfsResult<usize> {
-        readonly()
-    }
-
-    fn truncate(&self, _len: u64) -> VfsResult<()> {
-        readonly()
     }
 
     fn flush(&self) -> VfsResult<()> {
@@ -440,8 +350,4 @@ fn archive_vfs_path(path: &Path) -> VfsResult<VfsPathBuf> {
             .as_str(),
     );
     VfsPathBuf::new(value)
-}
-
-fn readonly<T>() -> VfsResult<T> {
-    Err(VfsError::PermissionDenied(VfsPathBuf::root()))
 }

@@ -1,6 +1,5 @@
 use super::super::{
     FinalizationReason, ManagedResourceLease, ResourceLease, namespace_file::NamespaceFile,
-    retry::FinalizationRetry,
 };
 use crate::{
     DirectoryNode, Node, OpenOptions, Permissions, VfsComponent, VfsError, VfsPathBuf, VfsPathUnit,
@@ -20,8 +19,6 @@ pub(super) struct MaterializedResources {
     pub(super) lifecycle: Mutex<Lifecycle>,
 }
 
-/// Files resolved inside tree and storage mounts, fenced against in-flight
-/// namespace mutations as modelled by `NamespaceRename.tla`.
 pub(super) struct TreeFileCache {
     pub(super) files: HashMap<NormalizedPath, Arc<NamespaceFile>>,
     pub(super) mutations: Vec<NormalizedPath>,
@@ -29,10 +26,8 @@ pub(super) struct TreeFileCache {
 }
 
 pub(super) struct Lifecycle {
-    pub(super) leases: Vec<ManagedResourceLease>,
-    pub(super) finalized: bool,
+    pub(super) lease: Option<ManagedResourceLease>,
     pub(super) reason: Option<FinalizationReason>,
-    pub(super) retry: Option<FinalizationRetry>,
 }
 
 impl TreeFileCache {
@@ -43,10 +38,42 @@ impl TreeFileCache {
     }
 }
 
+pub(super) struct MutationGuard<'a> {
+    tree: &'a Mutex<TreeFileCache>,
+    prefixes: Vec<NormalizedPath>,
+}
+
+impl<'a> MutationGuard<'a> {
+    pub(super) fn enter(tree: &'a Mutex<TreeFileCache>, paths: &[&VfsPathBuf]) -> Self {
+        let prefixes = paths
+            .iter()
+            .map(|path| path.normalized_components())
+            .collect::<Vec<_>>();
+        {
+            let mut cache = tree.lock();
+            cache.forget(&prefixes);
+            cache.mutations.extend(prefixes.iter().cloned());
+        }
+        Self { tree, prefixes }
+    }
+}
+
+impl Drop for MutationGuard<'_> {
+    fn drop(&mut self) {
+        let mut cache = self.tree.lock();
+        for prefix in &self.prefixes {
+            if let Some(index) = cache.mutations.iter().position(|active| active == prefix) {
+                cache.mutations.swap_remove(index);
+            }
+        }
+        cache.forget(&self.prefixes);
+    }
+}
+
 impl MaterializedResources {
     pub(super) fn finalize(&self, reason: FinalizationReason) -> VfsResult<()> {
         let mut lifecycle = self.lifecycle.lock();
-        if lifecycle.finalized {
+        if lifecycle.lease.is_none() {
             return Ok(());
         }
         let reason = *lifecycle.reason.get_or_insert(reason);
@@ -58,20 +85,21 @@ impl MaterializedResources {
                 file.finalize_adoption()?;
             }
         }
-        while let Some(lease) = lifecycle.leases.last() {
+        if let Some(lease) = &lifecycle.lease {
             lease.finalize(reason)?;
-            lifecycle.leases.pop();
+            lifecycle.lease = None;
         }
-        lifecycle.finalized = true;
         Ok(())
+    }
+
+    pub(super) fn is_finalized(&self) -> bool {
+        self.lifecycle.lock().lease.is_none()
     }
 }
 
-pub(super) struct FinalizingResources(pub(super) MaterializedResources);
-
-impl ResourceLease for FinalizingResources {
+impl ResourceLease for MaterializedResources {
     fn finalize(&self, reason: FinalizationReason) -> VfsResult<()> {
-        self.0.finalize(reason)
+        MaterializedResources::finalize(self, reason)
     }
 }
 

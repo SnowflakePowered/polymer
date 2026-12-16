@@ -1,42 +1,79 @@
-use std::sync::mpsc::{self, SyncSender};
-use std::time::Duration;
+use std::{
+    sync::{
+        OnceLock,
+        mpsc::{self, Receiver, RecvTimeoutError, Sender},
+    },
+    time::Duration,
+};
 
 use super::{FinalizationReason, ResourceLease};
 use crate::VfsResult;
 
-pub(super) struct FinalizationRetry {
-    sender: SyncSender<Box<dyn ResourceLease>>,
-}
+static WORKER: OnceLock<Sender<Box<dyn ResourceLease>>> = OnceLock::new();
+
+pub(super) struct FinalizationRetry;
 
 impl FinalizationRetry {
-    pub(super) fn reserve() -> VfsResult<Self> {
-        let (sender, receiver) = mpsc::sync_channel::<Box<dyn ResourceLease>>(1);
+    pub(super) fn ensure() -> VfsResult<()> {
+        if WORKER.get().is_some() {
+            return Ok(());
+        }
+        let (sender, receiver) = mpsc::channel::<Box<dyn ResourceLease>>();
         std::thread::Builder::new()
             .name("polymer-storage-finalization".to_owned())
-            .spawn(move || {
-                if let Ok(lease) = receiver.recv() {
-                    Self::run(lease);
-                }
-            })?;
-        Ok(Self { sender })
+            .spawn(move || Self::worker_loop(receiver))?;
+        let _ = WORKER.set(sender);
+        Ok(())
     }
 
-    pub(super) fn retain(self, lease: impl ResourceLease + 'static) {
-        if let Err(error) = self.sender.send(Box::new(lease)) {
+    pub(super) fn retain(lease: impl ResourceLease + 'static) {
+        let boxed: Box<dyn ResourceLease> = Box::new(lease);
+        let Some(sender) = WORKER.get() else {
+            tracing::error!("storage finalization worker uninitialized; resources remain retained");
+            std::mem::forget(boxed);
+            return;
+        };
+        if let Err(error) = sender.send(boxed) {
             tracing::error!("storage finalization worker stopped; resources remain retained");
             std::mem::forget(error.0);
         }
     }
 
-    fn run(lease: Box<dyn ResourceLease>) {
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            while lease.finalize(FinalizationReason::Cancelled).is_err() {
-                std::thread::sleep(Duration::from_secs(2));
+    fn worker_loop(receiver: Receiver<Box<dyn ResourceLease>>) {
+        let mut pending: Vec<Box<dyn ResourceLease>> = Vec::new();
+        loop {
+            if pending.is_empty() {
+                match receiver.recv() {
+                    Ok(lease) => pending.push(lease),
+                    Err(_) => return,
+                }
+            } else {
+                match receiver.recv_timeout(Duration::from_secs(2)) {
+                    Ok(lease) => pending.push(lease),
+                    Err(RecvTimeoutError::Timeout) => {}
+                    Err(RecvTimeoutError::Disconnected) if pending.is_empty() => return,
+                    Err(RecvTimeoutError::Disconnected) => {}
+                }
             }
-        }));
-        if result.is_err() {
-            tracing::error!("storage finalization panicked; resources remain retained");
-            std::mem::forget(lease);
+            while let Ok(lease) = receiver.try_recv() {
+                pending.push(lease);
+            }
+            let mut remaining = Vec::with_capacity(pending.len());
+            for lease in pending.drain(..) {
+                match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    lease.finalize(FinalizationReason::Cancelled)
+                })) {
+                    Ok(Ok(())) => {}
+                    Ok(Err(_)) => remaining.push(lease),
+                    Err(_) => {
+                        tracing::error!(
+                            "storage finalization panicked; resources remain retained"
+                        );
+                        std::mem::forget(lease);
+                    }
+                }
+            }
+            pending = remaining;
         }
     }
 }

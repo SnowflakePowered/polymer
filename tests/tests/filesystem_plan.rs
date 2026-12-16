@@ -81,7 +81,6 @@ fn missing_mount_parents_allow_sibling_writes_in_either_order() {
                 .compiled()
                 .resolve(&"/User/Config".parse().unwrap())
                 .unwrap()
-                .unwrap()
                 .permissions(),
             permissions
         );

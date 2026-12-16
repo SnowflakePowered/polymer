@@ -17,52 +17,40 @@ pub enum BindingKind {
     },
 }
 
+impl BindingKind {
+    pub fn authority(&self) -> Permissions {
+        match self {
+            Self::Tree(resource) | Self::Storage { resource, .. } => resource.authority(),
+            Self::File(resource) => resource.authority(),
+        }
+    }
+
+    pub fn origin(&self) -> &ResourceOrigin {
+        match self {
+            Self::Tree(resource) | Self::Storage { resource, .. } => resource.origin(),
+            Self::File(resource) => resource.origin(),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
-pub enum BindingSpec {
-    Tree {
-        at: VfsPathBuf,
-        resource: Arc<Resource<dyn Volume>>,
-        permissions: Permissions,
-    },
-    File {
-        at: VfsPathBuf,
-        resource: Arc<Resource<dyn FileNode>>,
-        permissions: Permissions,
-    },
-    Storage {
-        at: VfsPathBuf,
-        resource: Arc<Resource<dyn Volume>>,
-        permissions: Permissions,
-        format: Option<String>,
-    },
+pub struct BindingSpec {
+    at: VfsPathBuf,
+    kind: BindingKind,
+    permissions: Permissions,
 }
 
 impl BindingSpec {
     pub fn at(&self) -> &VfsPathBuf {
-        match self {
-            Self::Tree { at, .. } | Self::File { at, .. } | Self::Storage { at, .. } => at,
-        }
+        &self.at
     }
 
     pub const fn permissions(&self) -> Permissions {
-        match self {
-            Self::Tree { permissions, .. }
-            | Self::File { permissions, .. }
-            | Self::Storage { permissions, .. } => *permissions,
-        }
+        self.permissions
     }
 
-    pub fn kind(&self) -> BindingKind {
-        match self {
-            Self::Tree { resource, .. } => BindingKind::Tree(resource.clone()),
-            Self::File { resource, .. } => BindingKind::File(resource.clone()),
-            Self::Storage {
-                resource, format, ..
-            } => BindingKind::Storage {
-                resource: resource.clone(),
-                format: format.clone(),
-            },
-        }
+    pub fn kind(&self) -> &BindingKind {
+        &self.kind
     }
 }
 
@@ -78,9 +66,9 @@ impl FilesystemPlan {
         resource: Arc<Resource<dyn Volume>>,
         permissions: Permissions,
     ) {
-        self.bindings.push(BindingSpec::Tree {
+        self.bindings.push(BindingSpec {
             at,
-            resource,
+            kind: BindingKind::Tree(resource),
             permissions,
         });
     }
@@ -91,9 +79,9 @@ impl FilesystemPlan {
         resource: Arc<Resource<dyn FileNode>>,
         permissions: Permissions,
     ) {
-        self.bindings.push(BindingSpec::File {
+        self.bindings.push(BindingSpec {
             at,
-            resource,
+            kind: BindingKind::File(resource),
             permissions,
         });
     }
@@ -105,11 +93,10 @@ impl FilesystemPlan {
         permissions: Permissions,
         format: Option<String>,
     ) {
-        self.bindings.push(BindingSpec::Storage {
+        self.bindings.push(BindingSpec {
             at,
-            resource,
+            kind: BindingKind::Storage { resource, format },
             permissions,
-            format,
         });
     }
 
@@ -118,8 +105,7 @@ impl FilesystemPlan {
     }
 
     pub fn seal(self) -> VfsResult<PreparedFilesystem> {
-        let compiled = CompiledFilesystem::compile(self)?;
-        Ok(PreparedFilesystem::new(compiled))
+        Ok(PreparedFilesystem::new(CompiledFilesystem::compile(self)?))
     }
 }
 
@@ -159,7 +145,7 @@ impl CompiledFilesystem {
         let mut indexed = BTreeMap::<Vec<Vec<VfsPathUnit>>, Binding>::new();
         let mut storages = HashSet::new();
         for spec in plan.bindings {
-            if let BindingKind::Storage { resource, format } = spec.kind()
+            if let BindingKind::Storage { resource, format } = &spec.kind
                 && !storages.insert((
                     resource.key(),
                     format.clone().filter(|_| resource.mounts_per_format()),
@@ -167,35 +153,31 @@ impl CompiledFilesystem {
             {
                 return Err(VfsError::Unsupported(format!(
                     "storage mounted at {} is already mounted",
-                    spec.at().to_string_lossy()
+                    spec.at.to_string_lossy()
                 )));
             }
-            let normalized = spec.at().normalized_components()?;
-            let authority = match spec.kind() {
-                BindingKind::Tree(resource) => resource.authority(),
-                BindingKind::File(resource) => resource.authority(),
-                BindingKind::Storage { resource, .. } => resource.authority(),
-            };
-            if !authority.contains(spec.permissions()) {
+            let normalized = spec.at.normalized_components();
+            let authority = spec.kind.authority();
+            if !authority.contains(spec.permissions) {
                 return Err(VfsError::AuthorityExceeded {
                     authority,
-                    requested: spec.permissions(),
+                    requested: spec.permissions,
                 });
             }
             if let Some(existing) = indexed.get(&normalized) {
-                return Err(if existing.at == *spec.at() {
-                    VfsError::DuplicateBinding(spec.at().clone())
+                return Err(if existing.at == spec.at {
+                    VfsError::DuplicateBinding(spec.at)
                 } else {
-                    VfsError::NameCollision(spec.at().clone())
+                    VfsError::NameCollision(spec.at)
                 });
             }
             indexed.insert(
                 normalized.clone(),
                 Binding {
-                    at: spec.at().clone(),
+                    at: spec.at,
                     normalized,
-                    kind: spec.kind(),
-                    permissions: spec.permissions(),
+                    kind: spec.kind,
+                    permissions: spec.permissions,
                 },
             );
         }
@@ -211,7 +193,7 @@ impl CompiledFilesystem {
             }
         }
 
-        Self::insert_scratch_parents(&mut indexed)?;
+        Self::insert_scratch_parents(&mut indexed);
         let mut bindings = indexed.into_values().collect::<Vec<_>>();
         bindings.sort_by(|left, right| {
             left.normalized
@@ -222,16 +204,12 @@ impl CompiledFilesystem {
         Ok(Self { bindings })
     }
 
-    fn insert_scratch_parents(
-        indexed: &mut BTreeMap<Vec<Vec<VfsPathUnit>>, Binding>,
-    ) -> VfsResult<()> {
+    fn insert_scratch_parents(indexed: &mut BTreeMap<Vec<Vec<VfsPathUnit>>, Binding>) {
         let mut missing = BTreeMap::new();
         for binding in indexed.values() {
             let mut parent = binding.at.parent();
             while let Some(at) = parent {
-                let normalized = at.normalized_components()?;
-                // Explicit volumes own their whole subtree, including directories
-                // supplied by the backend. Only fill gaps outside those mounts.
+                let normalized = at.normalized_components();
                 let covered =
                     (0..=normalized.len()).any(|depth| indexed.contains_key(&normalized[..depth]));
                 parent = at.parent();
@@ -256,45 +234,44 @@ impl CompiledFilesystem {
                 },
             );
         }
-        Ok(())
     }
 
     pub fn bindings(&self) -> &[Binding] {
         &self.bindings
     }
 
-    pub fn resolve(&self, path: &VfsPathBuf) -> VfsResult<Option<&Binding>> {
-        let normalized = path.normalized_components()?;
-        Ok(self.bindings.iter().rev().find(|binding| {
+    pub fn resolve(&self, path: &VfsPathBuf) -> Option<&Binding> {
+        let normalized = path.normalized_components();
+        self.bindings.iter().rev().find(|binding| {
             normalized.starts_with(&binding.normalized)
                 && (matches!(
                     binding.kind,
                     BindingKind::Tree(_) | BindingKind::Storage { .. }
                 ) || normalized.len() == binding.normalized.len())
-        }))
+        })
     }
 
-    pub fn has_descendant(&self, path: &VfsPathBuf) -> VfsResult<bool> {
-        let normalized = path.normalized_components()?;
-        Ok(self.bindings.iter().any(|binding| {
+    pub(crate) fn exact_binding(&self, path: &VfsPathBuf) -> Option<&Binding> {
+        let normalized = path.normalized_components();
+        self.bindings
+            .iter()
+            .find(|binding| binding.normalized == normalized)
+    }
+
+    pub fn has_descendant(&self, path: &VfsPathBuf) -> bool {
+        let normalized = path.normalized_components();
+        self.bindings.iter().any(|binding| {
             binding.normalized.starts_with(&normalized)
                 && binding.normalized.len() > normalized.len()
-        }))
+        })
     }
 
-    pub(crate) fn is_mount_point(&self, path: &VfsPathBuf) -> VfsResult<bool> {
-        let normalized = path.normalized_components()?;
-        Ok(self
-            .bindings
-            .iter()
-            .any(|binding| binding.normalized == normalized))
+    pub(crate) fn is_mount_point(&self, path: &VfsPathBuf) -> bool {
+        self.exact_binding(path).is_some()
     }
 
-    pub(crate) fn mount_children(
-        &self,
-        path: &VfsPathBuf,
-    ) -> VfsResult<Vec<(VfsComponent, FileKind)>> {
-        let normalized = path.normalized_components()?;
+    pub(crate) fn mount_children(&self, path: &VfsPathBuf) -> Vec<(VfsComponent, FileKind)> {
+        let normalized = path.normalized_components();
         let mut children = BTreeMap::<Vec<VfsPathUnit>, (VfsComponent, FileKind)>::new();
         for binding in &self.bindings {
             if !binding.normalized.starts_with(&normalized)
@@ -303,24 +280,22 @@ impl CompiledFilesystem {
                 continue;
             }
             let index = normalized.len();
-            let name = binding
+            let component = binding
                 .at
-                .components()
+                .as_path()
+                .component_iter()
                 .nth(index)
                 .expect("binding contains descendant component");
-            let component = VfsComponent::from_units(crate::PathStr::as_slice(name).to_vec())?;
             let kind = if binding.normalized.len() == normalized.len() + 1 {
                 match binding.kind {
-                    BindingKind::Tree(_) => FileKind::Directory,
+                    BindingKind::Tree(_) | BindingKind::Storage { .. } => FileKind::Directory,
                     BindingKind::File(_) => FileKind::File,
-                    // Storage roots are resolved after their volume is materialized.
-                    BindingKind::Storage { .. } => FileKind::Directory,
                 }
             } else {
                 FileKind::Directory
             };
             children.insert(binding.normalized[index].clone(), (component, kind));
         }
-        Ok(children.into_values().collect())
+        children.into_values().collect()
     }
 }

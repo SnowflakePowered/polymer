@@ -5,7 +5,7 @@ use dashmap::DashMap;
 use parking_lot::Mutex;
 use polymer_ipc::xpc::{Connection, Listener};
 use polymer_vfs::{
-    BindingKind, CreateOptions, FileKind, Metadata, MetadataChanges, OpenFile, OpenOptions,
+    CreateOptions, FileKind, Metadata, MetadataChanges, OpenFile, OpenOptions,
     PreparedFilesystem, RemoveKind, ResourceOrigin, Timestamp, VfsError, VfsPathBuf, VfsResult,
 };
 use std::{
@@ -175,7 +175,7 @@ impl Session {
                 created: Self::wire_time(metadata.timestamps.created),
             });
         }
-        let binding = self.filesystem.compiled().resolve(path)?;
+        let binding = self.filesystem.compiled().resolve(path);
         let permissions = binding.map(|binding| binding.permissions());
         let kind = match metadata.kind {
             FileKind::Directory => ItemKind::Directory,
@@ -189,22 +189,15 @@ impl Session {
             | (u32::from(writable) * 0o222)
             | (u32::from(executable) * 0o111);
         let immutable = binding.is_some_and(|binding| {
-            let origin = match binding.kind() {
-                BindingKind::Tree(resource) | BindingKind::Storage { resource, .. } => {
-                    resource.origin()
-                }
-                BindingKind::File(resource) => resource.origin(),
-            };
             !binding.permissions().can_write()
                 && matches!(
-                    origin,
+                    binding.kind().origin(),
                     ResourceOrigin::Cache(_)
                         | ResourceOrigin::Package(_)
                         | ResourceOrigin::Asar(_)
                         | ResourceOrigin::HostFile
                 )
-        }) && (kind != ItemKind::Directory
-            || !self.filesystem.compiled().has_descendant(path)?);
+        }) && (kind != ItemKind::Directory || !self.filesystem.compiled().has_descendant(path));
         Ok(Attributes {
             kind,
             size: metadata.len,

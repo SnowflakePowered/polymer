@@ -1,14 +1,7 @@
-#[cfg(unix)]
-use super::PathStr;
-use super::{Path, PathOwned};
-#[cfg(unix)]
-use super::{U8Path, U8PathBuf};
-#[cfg(windows)]
-use super::{U16Path, U16PathBuf};
 use crate::{VfsError, VfsResult};
 #[cfg(unix)]
 use bstr::{BStr, BString, ByteSlice};
-use std::{borrow::Borrow, fmt, str::FromStr};
+use std::{borrow::Borrow, fmt, hash::Hash, str::FromStr};
 #[cfg(windows)]
 use widestring::{U16Str, U16String};
 
@@ -18,10 +11,6 @@ pub type VfsPathUnit = u16;
 pub type VfsStr = U16Str;
 #[cfg(windows)]
 type NativeString = U16String;
-#[cfg(windows)]
-type NativePath = U16Path;
-#[cfg(windows)]
-type NativePathBuf = U16PathBuf;
 
 #[cfg(unix)]
 pub type VfsPathUnit = u8;
@@ -29,73 +18,107 @@ pub type VfsPathUnit = u8;
 pub type VfsStr = BStr;
 #[cfg(unix)]
 type NativeString = BString;
-#[cfg(unix)]
-type NativePath = U8Path;
-#[cfg(unix)]
-type NativePathBuf = U8PathBuf;
 
 #[cfg(not(any(windows, unix)))]
 compile_error!("polymer-vfs path handling requires a Windows or Unix target");
+
+pub trait PathStr: 'static + Eq + Hash {
+    type Unit: Copy + Eq + Hash;
+
+    fn as_slice(&self) -> &[Self::Unit];
+    fn from_slice(slice: &[Self::Unit]) -> &Self;
+
+    fn len(&self) -> usize {
+        self.as_slice().len()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.as_slice().is_empty()
+    }
+}
+
+#[cfg(windows)]
+impl PathStr for U16Str {
+    type Unit = u16;
+
+    fn as_slice(&self) -> &[u16] {
+        U16Str::as_slice(self)
+    }
+
+    fn from_slice(slice: &[u16]) -> &Self {
+        U16Str::from_slice(slice)
+    }
+}
+
+#[cfg(unix)]
+impl PathStr for BStr {
+    type Unit = u8;
+
+    fn as_slice(&self) -> &[u8] {
+        self.as_bytes()
+    }
+
+    fn from_slice(slice: &[u8]) -> &Self {
+        BStr::new(slice)
+    }
+}
 
 pub(crate) struct Native;
 
 #[cfg(windows)]
 impl Native {
-    fn encode(value: &str) -> Vec<VfsPathUnit> {
+    const SEPARATOR: u16 = b'/' as u16;
+    const CURRENT: &[u16] = &[b'.' as u16];
+    const PARENT: &[u16] = &[b'.' as u16, b'.' as u16];
+
+    fn encode(value: &str) -> Vec<u16> {
         value.encode_utf16().collect()
     }
 
-    fn string_from_units(units: Vec<VfsPathUnit>) -> NativeString {
+    fn string_from_units(units: Vec<u16>) -> NativeString {
         U16String::from_vec(units)
     }
 
-    fn path_buf_from_units(units: Vec<VfsPathUnit>) -> NativePathBuf {
-        U16PathBuf::from_vec(units)
-    }
-
-    pub(crate) fn units_to_string_lossy(units: &[VfsPathUnit]) -> String {
+    pub(crate) fn units_to_string_lossy(units: &[u16]) -> String {
         U16String::from_vec(units.to_vec()).to_string_lossy()
     }
 
-    fn is_reserved_name(units: &[VfsPathUnit]) -> bool {
+    fn is_separator(unit: u16) -> bool {
+        unit == b'/' as u16 || unit == b'\\' as u16
+    }
+
+    fn is_reserved_name(units: &[u16]) -> bool {
         let stem = units
             .split(|unit| *unit == b'.' as u16)
             .next()
             .unwrap_or(units);
         let ascii_upper = stem
             .iter()
-            .map(|unit| {
-                u8::try_from(*unit)
-                    .ok()
-                    .map(|byte| byte.to_ascii_uppercase())
-            })
+            .map(|unit| u8::try_from(*unit).ok().map(|b| b.to_ascii_uppercase()))
             .collect::<Option<Vec<_>>>();
         ascii_upper.as_deref().is_some_and(|value| {
             matches!(value, b"CON" | b"PRN" | b"AUX" | b"NUL")
                 || value
                     .strip_prefix(b"COM")
                     .or_else(|| value.strip_prefix(b"LPT"))
-                    .is_some_and(|number| {
+                    .is_some_and(|n| {
                         matches!(
-                            number,
+                            n,
                             b"1" | b"2" | b"3" | b"4" | b"5" | b"6" | b"7" | b"8" | b"9"
                         )
                     })
         })
     }
 
-    fn validate_platform_component(units: &[VfsPathUnit]) -> VfsResult<()> {
-        if units
-            .last()
-            .is_some_and(|unit| matches!(*unit, 0x20 | 0x2e))
-        {
+    fn validate_platform_component(units: &[u16]) -> VfsResult<()> {
+        if units.last().is_some_and(|u| matches!(*u, 0x20 | 0x2e)) {
             return Err(VfsError::invalid_path(
                 units,
                 "Windows names cannot end in a space or dot",
             ));
         }
-        if units.iter().any(|unit| {
-            *unit < 0x20 || matches!(*unit, 0x22 | 0x2a | 0x3a | 0x3c | 0x3e | 0x3f | 0x7c)
+        if units.iter().any(|u| {
+            *u < 0x20 || matches!(*u, 0x22 | 0x2a | 0x3a | 0x3c | 0x3e | 0x3f | 0x7c)
         }) {
             return Err(VfsError::invalid_path(
                 units,
@@ -105,15 +128,15 @@ impl Native {
         Ok(())
     }
 
-    fn normalize_valid_component(units: &[VfsPathUnit]) -> Vec<VfsPathUnit> {
+    pub(crate) fn normalize_valid_component(units: &[u16]) -> Vec<u16> {
         String::from_utf16(units).map_or_else(
             |_| {
                 units
                     .iter()
-                    .map(|unit| {
-                        u8::try_from(*unit)
+                    .map(|u| {
+                        u8::try_from(*u)
                             .ok()
-                            .map_or(*unit, |byte| byte.to_ascii_lowercase() as u16)
+                            .map_or(*u, |b| b.to_ascii_lowercase() as u16)
                     })
                     .collect()
             },
@@ -124,49 +147,48 @@ impl Native {
 
 #[cfg(unix)]
 impl Native {
-    fn encode(value: &str) -> Vec<VfsPathUnit> {
+    const SEPARATOR: u8 = b'/';
+    const CURRENT: &[u8] = b".";
+    const PARENT: &[u8] = b"..";
+
+    fn encode(value: &str) -> Vec<u8> {
         value.as_bytes().to_vec()
     }
 
-    fn string_from_units(units: Vec<VfsPathUnit>) -> NativeString {
+    fn string_from_units(units: Vec<u8>) -> NativeString {
         BString::new(units)
     }
 
-    fn path_buf_from_units(units: Vec<VfsPathUnit>) -> NativePathBuf {
-        U8PathBuf::from_vec(units)
-    }
-
-    pub(crate) fn units_to_string_lossy(units: &[VfsPathUnit]) -> String {
+    pub(crate) fn units_to_string_lossy(units: &[u8]) -> String {
         units.to_str_lossy().into_owned()
     }
 
-    fn is_reserved_name(_units: &[VfsPathUnit]) -> bool {
+    fn is_separator(unit: u8) -> bool {
+        unit == b'/'
+    }
+
+    fn is_reserved_name(_units: &[u8]) -> bool {
         false
     }
 
-    fn validate_platform_component(_units: &[VfsPathUnit]) -> VfsResult<()> {
+    fn validate_platform_component(_units: &[u8]) -> VfsResult<()> {
         Ok(())
     }
 
-    fn normalize_valid_component(units: &[VfsPathUnit]) -> Vec<VfsPathUnit> {
+    pub(crate) fn normalize_valid_component(units: &[u8]) -> Vec<u8> {
         units.to_vec()
     }
 }
 
 impl Native {
     fn validate_component(units: &[VfsPathUnit]) -> VfsResult<()> {
-        let current = NativePath::CURRENT_DIR.as_slice();
-        let parent = NativePath::PARENT_DIR.as_slice();
-        if units.is_empty() || units == current || units == parent {
+        if units.is_empty() || units == Self::CURRENT || units == Self::PARENT {
             return Err(VfsError::invalid_path(
                 units,
                 "empty, '.' and '..' components are forbidden",
             ));
         }
-        if units
-            .iter()
-            .any(|unit| *unit == 0 || NativePath::is_separator(*unit))
-        {
+        if units.iter().any(|u| *u == 0 || Self::is_separator(*u)) {
             return Err(VfsError::invalid_path(
                 units,
                 "component contains a separator or NUL",
@@ -180,11 +202,6 @@ impl Native {
             ));
         }
         Ok(())
-    }
-
-    fn normalized_component(units: &[VfsPathUnit]) -> VfsResult<Vec<VfsPathUnit>> {
-        Self::validate_component(units)?;
-        Ok(Self::normalize_valid_component(units))
     }
 }
 
@@ -200,9 +217,13 @@ impl VfsComponent {
 
     pub fn from_units(units: Vec<VfsPathUnit>) -> VfsResult<Self> {
         Native::validate_component(&units)?;
-        Ok(Self {
+        Ok(Self::from_validated(units))
+    }
+
+    pub(crate) fn from_validated(units: Vec<VfsPathUnit>) -> Self {
+        Self {
             value: Native::string_from_units(units),
-        })
+        }
     }
 
     pub fn as_str(&self) -> &VfsStr {
@@ -217,8 +238,8 @@ impl VfsComponent {
         Native::units_to_string_lossy(self.as_slice())
     }
 
-    pub(crate) fn normalized(&self) -> VfsResult<Vec<VfsPathUnit>> {
-        Native::normalized_component(self.as_slice())
+    pub(crate) fn normalized(&self) -> Vec<VfsPathUnit> {
+        Native::normalize_valid_component(self.as_slice())
     }
 }
 
@@ -228,99 +249,91 @@ impl fmt::Display for VfsComponent {
     }
 }
 
+#[derive(Eq, Hash, PartialEq)]
 #[repr(transparent)]
-pub struct VfsPath(NativePath);
+pub struct VfsPath([VfsPathUnit]);
 
 impl VfsPath {
-    pub fn from_path(path: &NativePath) -> VfsResult<&Self> {
-        Self::validate_path(path.as_str().as_slice())?;
-        Ok(Self::from_path_unchecked(path))
-    }
-
-    fn validate_path(units: &[VfsPathUnit]) -> VfsResult<()> {
-        let separator = NativePath::SEPARATOR;
-        if units.first() != Some(&separator) {
+    fn validate_units(units: &[VfsPathUnit]) -> VfsResult<()> {
+        if units.first() != Some(&Native::SEPARATOR) {
             return Err(VfsError::invalid_path(units, "path must be absolute"));
         }
         if units.len() == 1 {
             return Ok(());
         }
-        if units.len() > 1 && units.last() == Some(&separator) {
+        if units.last() == Some(&Native::SEPARATOR) {
             return Err(VfsError::invalid_path(
                 units,
                 "trailing separators are not canonical",
             ));
         }
-        for component in units[1..].split(|unit| *unit == separator) {
+        for component in units[1..].split(|unit| *unit == Native::SEPARATOR) {
             Native::validate_component(component)
                 .map_err(|error| VfsError::invalid_path(units, error.to_string()))?;
         }
         Ok(())
     }
 
-    fn from_path_unchecked(path: &NativePath) -> &Self {
-        // SAFETY: VfsPath is transparent over the native borrowed path.
-        unsafe { &*(path as *const NativePath as *const Self) }
+    fn from_units_unchecked(units: &[VfsPathUnit]) -> &Self {
+        unsafe { &*(units as *const [VfsPathUnit] as *const Self) }
     }
 
     pub fn as_slice(&self) -> &[VfsPathUnit] {
-        self.0.as_str().as_slice()
+        &self.0
     }
 
     pub fn is_root(&self) -> bool {
-        &self.0 == NativePath::root()
+        self.0.len() == 1
     }
 
     pub fn components(&self) -> impl DoubleEndedIterator<Item = &VfsStr> {
-        self.0.components().filter_map(|component| match component {
-            super::Component::Normal(value) => Some(value),
-            super::Component::Root | super::Component::Current | super::Component::Parent => None,
-        })
+        let rest = &self.0[1..];
+        let mut split = rest.split(|unit| *unit == Native::SEPARATOR);
+        if rest.is_empty() {
+            split.next();
+        }
+        split.map(VfsStr::from_slice)
     }
 
-    /// The last component, or `None` at the root.
-    pub fn file_name_component(&self) -> VfsResult<Option<VfsComponent>> {
+    pub(crate) fn component_iter(&self) -> impl DoubleEndedIterator<Item = VfsComponent> + '_ {
         self.components()
-            .next_back()
-            .map(|name| VfsComponent::from_units(super::PathStr::as_slice(name).to_vec()))
-            .transpose()
+            .map(|component| VfsComponent::from_validated(component.as_slice().to_vec()))
+    }
+
+    pub fn file_name_component(&self) -> Option<VfsComponent> {
+        self.component_iter().next_back()
     }
 
     pub fn parent(&self) -> Option<VfsPathBuf> {
         if self.is_root() {
             return None;
         }
-        let mut owned = VfsPathBuf {
-            value: self.0.to_owned(),
-        };
-        let popped = PathOwned::pop(&mut owned.value);
-        debug_assert!(popped);
-        let path: &NativePath = Borrow::borrow(&owned.value);
-        if path.as_str().is_empty() {
-            Some(VfsPathBuf::root())
-        } else {
-            Some(owned)
-        }
+        let split = self.0.iter().rposition(|unit| *unit == Native::SEPARATOR)?;
+        Some(VfsPathBuf(self.0[..split.max(1)].to_vec()))
     }
 
     pub fn join(&self, component: &VfsComponent) -> VfsPathBuf {
-        let mut value = self.0.to_owned();
-        PathOwned::push(&mut value, component.as_str());
-        VfsPathBuf { value }
+        let mut units = Vec::with_capacity(
+            self.0.len() + usize::from(!self.is_root()) + component.as_slice().len(),
+        );
+        units.extend_from_slice(&self.0);
+        if !self.is_root() {
+            units.push(Native::SEPARATOR);
+        }
+        units.extend_from_slice(component.as_slice());
+        VfsPathBuf(units)
+    }
+
+    pub fn normalized_components(&self) -> Vec<Vec<VfsPathUnit>> {
+        self.components()
+            .map(|component| Native::normalize_valid_component(component.as_slice()))
+            .collect()
     }
 
     pub fn to_string_lossy(&self) -> String {
         Native::units_to_string_lossy(self.as_slice())
     }
 }
-
-impl PartialEq for VfsPath {
-    fn eq(&self, other: &Self) -> bool {
-        self.0 == other.0
-    }
-}
-
-impl Eq for VfsPath {}
 
 impl fmt::Debug for VfsPath {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -341,22 +354,16 @@ impl ToOwned for VfsPath {
     type Owned = VfsPathBuf;
 
     fn to_owned(&self) -> Self::Owned {
-        VfsPathBuf {
-            value: self.0.to_owned(),
-        }
+        VfsPathBuf(self.0.to_vec())
     }
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub struct VfsPathBuf {
-    value: NativePathBuf,
-}
+pub struct VfsPathBuf(Vec<VfsPathUnit>);
 
 impl VfsPathBuf {
     pub fn root() -> Self {
-        Self {
-            value: NativePath::root().to_owned(),
-        }
+        Self(vec![Native::SEPARATOR])
     }
 
     pub fn new(value: impl AsRef<str>) -> VfsResult<Self> {
@@ -368,18 +375,16 @@ impl VfsPathBuf {
     }
 
     pub fn from_units(units: Vec<VfsPathUnit>) -> VfsResult<Self> {
-        VfsPath::validate_path(&units)?;
-        Ok(Self {
-            value: Native::path_buf_from_units(units),
-        })
+        VfsPath::validate_units(&units)?;
+        Ok(Self(units))
     }
 
     pub fn as_path(&self) -> &VfsPath {
-        VfsPath::from_path_unchecked(self.value.borrow())
+        VfsPath::from_units_unchecked(&self.0)
     }
 
     pub fn as_slice(&self) -> &[VfsPathUnit] {
-        self.as_path().as_slice()
+        &self.0
     }
 
     pub fn components(&self) -> impl DoubleEndedIterator<Item = &VfsStr> {
@@ -390,10 +395,8 @@ impl VfsPathBuf {
         self.as_path().parent()
     }
 
-    pub fn normalized_components(&self) -> VfsResult<Vec<Vec<VfsPathUnit>>> {
-        self.components()
-            .map(|component| Native::normalized_component(component.as_slice()))
-            .collect()
+    pub fn normalized_components(&self) -> Vec<Vec<VfsPathUnit>> {
+        self.as_path().normalized_components()
     }
 
     pub fn to_string_lossy(&self) -> String {

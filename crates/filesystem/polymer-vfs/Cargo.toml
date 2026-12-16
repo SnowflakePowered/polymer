@@ -6,7 +6,6 @@ license.workspace = true
 
 [dependencies]
 asar.workspace = true
-bitflags = "2.13.1"
 blake3.workspace = true
 bstr = "1"
 dashmap.workspace = true

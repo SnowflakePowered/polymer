@@ -4,19 +4,14 @@ pub(super) use nt::metadata_for;
 
 use crate::{
     CreateOptions, DirectoryIterator, DirectoryNode, FileKind, FileNode, Metadata, MetadataChanges,
-    Node, OpenFile, OpenOptions, RemoveKind, Timestamps, VfsComponent, VfsError, VfsPath,
-    VfsPathBuf, VfsResult, Volume,
+    Node, OpenFile, OpenOptions, RemoveKind, VfsComponent, VfsError, VfsPath, VfsPathBuf,
+    VfsResult, Volume,
 };
 use nt::WinHandle;
 use parking_lot::Mutex;
 use std::{fs::File, path::Path, sync::Arc};
 use windows::Wdk::Storage::FileSystem::{
-    FILE_CREATE, FILE_DIRECTORY_FILE, FILE_NON_DIRECTORY_FILE, FILE_OPEN,
-    FILE_OPEN_FOR_BACKUP_INTENT, FILE_OPEN_IF, FILE_OPEN_REPARSE_POINT,
-    FILE_SYNCHRONOUS_IO_NONALERT,
-};
-use windows::Win32::Foundation::{
-    STATUS_OBJECT_NAME_COLLISION, STATUS_OBJECT_NAME_NOT_FOUND, STATUS_OBJECT_PATH_NOT_FOUND,
+    FILE_CREATE, FILE_DIRECTORY_FILE, FILE_NON_DIRECTORY_FILE, FILE_OPEN_IF,
 };
 
 pub(super) struct HostFile {
@@ -64,11 +59,6 @@ struct HostDirectory {
     enumeration: Mutex<()>,
 }
 
-struct HostTreeFile {
-    volume: Arc<HostVolumeInner>,
-    handle: Arc<File>,
-}
-
 struct CapturedNode {
     handle: Arc<File>,
     kind: FileKind,
@@ -88,21 +78,12 @@ impl HostVolume {
 }
 
 impl HostVolumeInner {
-    fn node(self: &Arc<Self>, handle: File) -> VfsResult<Node> {
-        WinHandle(&handle).reject_reparse_point()?;
+    fn handle_kind(handle: &File) -> VfsResult<FileKind> {
         let metadata = handle.metadata()?;
-        let handle = Arc::new(handle);
         if metadata.is_dir() {
-            Ok(Node::Directory(Arc::new(HostDirectory {
-                volume: self.clone(),
-                handle,
-                enumeration: Mutex::new(()),
-            })))
+            Ok(FileKind::Directory)
         } else if metadata.is_file() {
-            Ok(Node::File(Arc::new(HostTreeFile {
-                volume: self.clone(),
-                handle,
-            })))
+            Ok(FileKind::File)
         } else {
             Err(VfsError::Unsupported(
                 "host volume exposes only files and directories".into(),
@@ -110,22 +91,27 @@ impl HostVolumeInner {
         }
     }
 
+    fn node(self: &Arc<Self>, handle: File) -> VfsResult<Node> {
+        let kind = Self::handle_kind(&handle)?;
+        let handle = Arc::new(handle);
+        Ok(match kind {
+            FileKind::Directory => Node::Directory(Arc::new(HostDirectory {
+                volume: self.clone(),
+                handle,
+                enumeration: Mutex::new(()),
+            })),
+            FileKind::File => Node::File(Arc::new(HostFile {
+                handle,
+                writable: self.writable,
+            })),
+        })
+    }
+
     fn open_child(self: &Arc<Self>, parent: &File, name: &VfsComponent) -> VfsResult<Option<Node>> {
-        match WinHandle(parent).open_relative(
-            name.as_slice(),
-            WinHandle::desired_access(self.writable),
-            FILE_OPEN,
-            FILE_OPEN_FOR_BACKUP_INTENT | FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT,
-        ) {
-            Ok(handle) => self.node(handle).map(Some),
-            Err(status)
-                if status == STATUS_OBJECT_NAME_NOT_FOUND
-                    || status == STATUS_OBJECT_PATH_NOT_FOUND =>
-            {
-                Ok(None)
-            }
-            Err(status) => Err(WinHandle::nt_error(status)),
-        }
+        WinHandle(parent)
+            .open_existing(name.as_slice(), self.writable)?
+            .map(|handle| self.node(handle))
+            .transpose()
     }
 
     fn resolve(self: &Arc<Self>, path: &VfsPath) -> VfsResult<CapturedNode> {
@@ -133,40 +119,14 @@ impl HostVolumeInner {
             handle: self.root.clone(),
             kind: FileKind::Directory,
         };
-        for component in path.components() {
+        for component in path.component_iter() {
             if current.kind != FileKind::Directory {
                 return Err(VfsError::NotDirectory(VfsPathBuf::root()));
             }
-            let name: VfsComponent =
-                VfsComponent::from_units(crate::PathStr::as_slice(component).to_vec())?;
-            let handle = match WinHandle(&current.handle).open_relative(
-                name.as_slice(),
-                WinHandle::desired_access(self.writable),
-                FILE_OPEN,
-                FILE_OPEN_FOR_BACKUP_INTENT
-                    | FILE_OPEN_REPARSE_POINT
-                    | FILE_SYNCHRONOUS_IO_NONALERT,
-            ) {
-                Ok(handle) => handle,
-                Err(status)
-                    if status == STATUS_OBJECT_NAME_NOT_FOUND
-                        || status == STATUS_OBJECT_PATH_NOT_FOUND =>
-                {
-                    return Err(VfsError::NotFound(path.to_owned()));
-                }
-                Err(status) => return Err(WinHandle::nt_error(status)),
-            };
-            WinHandle(&handle).reject_reparse_point()?;
-            let metadata = handle.metadata()?;
-            let kind = if metadata.is_dir() {
-                FileKind::Directory
-            } else if metadata.is_file() {
-                FileKind::File
-            } else {
-                return Err(VfsError::Unsupported(
-                    "host volume exposes only files and directories".into(),
-                ));
-            };
+            let handle = WinHandle(&current.handle)
+                .open_existing(component.as_slice(), self.writable)?
+                .ok_or_else(|| VfsError::NotFound(path.to_owned()))?;
+            let kind = Self::handle_kind(&handle)?;
             current = CapturedNode {
                 handle: Arc::new(handle),
                 kind,
@@ -219,25 +179,16 @@ impl HostVolume {
         if target_parent.kind != FileKind::Directory {
             return Err(VfsError::NotDirectory(VfsPathBuf::root()));
         }
-        WinHandle(&source.handle).rename(
-            &target_parent.handle,
-            &target
-                .file_name_component()?
-                .ok_or_else(|| VfsError::Unsupported("the volume root has no name".into()))?,
-            replace_if_exists,
-        )
+        let name = target
+            .file_name_component()
+            .ok_or_else(|| VfsError::Unsupported("the volume root has no name".into()))?;
+        WinHandle(&source.handle).rename(&target_parent.handle, &name, replace_if_exists)
     }
 }
 
 impl DirectoryNode for HostDirectory {
     fn metadata(&self) -> VfsResult<Metadata> {
-        Ok(Metadata {
-            kind: FileKind::Directory,
-            len: 0,
-            readonly: !self.volume.writable,
-            sparse: false,
-            timestamps: Timestamps::default(),
-        })
+        Ok(Metadata::directory(!self.volume.writable))
     }
 
     fn set_metadata(&self, changes: MetadataChanges) -> VfsResult<()> {
@@ -269,48 +220,30 @@ impl DirectoryNode for HostDirectory {
         } else {
             FILE_OPEN_IF
         };
-        let handle = match WinHandle(&self.handle).open_relative(
+        let handle = WinHandle(&self.handle).create_child(
             name.as_slice(),
-            WinHandle::desired_access(true),
             disposition,
-            FILE_NON_DIRECTORY_FILE
-                | FILE_OPEN_FOR_BACKUP_INTENT
-                | FILE_OPEN_REPARSE_POINT
-                | FILE_SYNCHRONOUS_IO_NONALERT,
-        ) {
-            Ok(handle) => handle,
-            Err(status) if status == STATUS_OBJECT_NAME_COLLISION => {
-                return Err(VfsError::AlreadyExists(VfsPathBuf::root()));
-            }
-            Err(status) => return Err(WinHandle::nt_error(status)),
-        };
-        WinHandle(&handle).reject_reparse_point()?;
-        WinHandle(&handle).require_regular_file()?;
-        Ok(Arc::new(HostTreeFile {
-            volume: self.volume.clone(),
+            FILE_NON_DIRECTORY_FILE,
+        )?;
+        if !handle.metadata()?.is_file() {
+            return Err(VfsError::IsDirectory(VfsPathBuf::root()));
+        }
+        Ok(Arc::new(HostFile {
             handle: Arc::new(handle),
+            writable: self.volume.writable,
         }))
     }
 
     fn create_dir(&self, name: &VfsComponent) -> VfsResult<Arc<dyn DirectoryNode>> {
         VfsError::require_writable(self.volume.writable)?;
-        let handle = match WinHandle(&self.handle).open_relative(
+        let handle = WinHandle(&self.handle).create_child(
             name.as_slice(),
-            WinHandle::desired_access(true),
             FILE_CREATE,
-            FILE_DIRECTORY_FILE
-                | FILE_OPEN_FOR_BACKUP_INTENT
-                | FILE_OPEN_REPARSE_POINT
-                | FILE_SYNCHRONOUS_IO_NONALERT,
-        ) {
-            Ok(handle) => handle,
-            Err(status) if status == STATUS_OBJECT_NAME_COLLISION => {
-                return Err(VfsError::AlreadyExists(VfsPathBuf::root()));
-            }
-            Err(status) => return Err(WinHandle::nt_error(status)),
-        };
-        WinHandle(&handle).reject_reparse_point()?;
-        WinHandle(&handle).require_directory()?;
+            FILE_DIRECTORY_FILE,
+        )?;
+        if !handle.metadata()?.is_dir() {
+            return Err(VfsError::NotDirectory(VfsPathBuf::root()));
+        }
         Ok(Arc::new(HostDirectory {
             volume: self.volume.clone(),
             handle: Arc::new(handle),
@@ -320,53 +253,20 @@ impl DirectoryNode for HostDirectory {
 
     fn remove(&self, name: &VfsComponent, kind: RemoveKind) -> VfsResult<()> {
         VfsError::require_writable(self.volume.writable)?;
-        let handle = match WinHandle(&self.handle).open_relative(
-            name.as_slice(),
-            WinHandle::desired_access(true),
-            FILE_OPEN,
-            FILE_OPEN_FOR_BACKUP_INTENT | FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT,
-        ) {
-            Ok(handle) => handle,
-            Err(status)
-                if status == STATUS_OBJECT_NAME_NOT_FOUND
-                    || status == STATUS_OBJECT_PATH_NOT_FOUND =>
-            {
-                return Err(VfsError::NotFound(VfsPathBuf::root()));
-            }
-            Err(status) => return Err(WinHandle::nt_error(status)),
-        };
-        WinHandle(&handle).reject_reparse_point()?;
-        let metadata = handle.metadata()?;
-        let actual_kind = if metadata.is_dir() {
+        let handle = WinHandle(&self.handle)
+            .open_existing(name.as_slice(), true)?
+            .ok_or_else(|| VfsError::NotFound(VfsPathBuf::root()))?;
+        let actual_kind = if handle.metadata()?.is_dir() {
             FileKind::Directory
         } else {
             FileKind::File
         };
-        if actual_kind
-            != match kind {
-                RemoveKind::File => FileKind::File,
-                RemoveKind::Directory => FileKind::Directory,
-            }
-        {
+        if actual_kind != kind {
             return match kind {
-                RemoveKind::File => Err(VfsError::IsDirectory(VfsPathBuf::root())),
-                RemoveKind::Directory => Err(VfsError::NotDirectory(VfsPathBuf::root())),
+                FileKind::File => Err(VfsError::IsDirectory(VfsPathBuf::root())),
+                FileKind::Directory => Err(VfsError::NotDirectory(VfsPathBuf::root())),
             };
         }
         WinHandle(&handle).delete()
-    }
-}
-
-impl FileNode for HostTreeFile {
-    fn metadata(&self) -> VfsResult<Metadata> {
-        metadata_for(&self.handle, self.volume.writable)
-    }
-
-    fn set_metadata(&self, changes: MetadataChanges) -> VfsResult<()> {
-        WinHandle(&self.handle).set_metadata(self.volume.writable, changes, false)
-    }
-
-    fn open(&self, options: OpenOptions) -> VfsResult<Box<dyn OpenFile>> {
-        WinHandle(&self.handle).reopen(self.volume.writable, options)
     }
 }

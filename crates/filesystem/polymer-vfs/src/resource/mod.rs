@@ -9,8 +9,8 @@ use crate::{Permissions, VfsResult};
 use std::{fmt, sync::Arc};
 
 pub use exclusive::ExclusiveResourceKey;
-pub use lease::{FinalizationReason, ResourceLease};
-pub use managed::{ManagedResourceLease, MaterializationScope, ResourceFinalizer};
+pub use lease::{FinalizationReason, ResourceLease, ResourceLease as ResourceFinalizer};
+pub use managed::{ManagedResourceLease, MaterializationScope};
 pub use prepared::PreparedFilesystem;
 
 #[derive(Clone, Debug, Eq, PartialEq)]

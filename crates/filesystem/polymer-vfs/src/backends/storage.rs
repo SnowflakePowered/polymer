@@ -6,8 +6,8 @@ use polymer_consolestorage::{EntryKind, Error as StorageError, MountableStorage,
 use crate::{
     AdoptHandle, CreateOptions, DirectoryEntry, DirectoryIterator, DirectoryNode, FileKind,
     FileNode, FinalizationReason, Metadata, MetadataChanges, Node, OpenFile, OpenOptions,
-    Permissions, RemoveKind, ResourceFinalizer, Timestamps, VfsComponent, VfsError, VfsPath,
-    VfsPathBuf, VfsResult, Volume,
+    Permissions, RemoveKind, ResourceLease, VfsComponent, VfsError, VfsPath, VfsPathBuf, VfsResult,
+    Volume,
 };
 
 pub(crate) type StoragePermissions = Arc<dyn Fn(&str) -> Permissions + Send + Sync>;
@@ -16,11 +16,105 @@ pub(crate) fn unrestricted() -> StoragePermissions {
     Arc::new(|_| Permissions::ALL)
 }
 
-pub(super) struct StorageVolume {
+#[derive(Clone)]
+pub(super) struct StorageNode {
     storage: Arc<dyn MountableStorage>,
-    root: String,
+    path: String,
     permissions: StoragePermissions,
 }
+
+impl StorageNode {
+    pub(super) fn new(
+        storage: Arc<dyn MountableStorage>,
+        path: String,
+        permissions: StoragePermissions,
+    ) -> Self {
+        Self {
+            storage,
+            path,
+            permissions,
+        }
+    }
+
+    fn can_read(&self) -> bool {
+        (self.permissions)(&self.path).can_read()
+    }
+
+    fn can_write(&self) -> bool {
+        (self.permissions)(&self.path).can_write()
+    }
+
+    fn require_read(&self) -> VfsResult<()> {
+        if self.can_read() {
+            Ok(())
+        } else {
+            Err(VfsError::PermissionDenied(VfsPathBuf::storage(&self.path)))
+        }
+    }
+
+    fn require_write(&self) -> VfsResult<()> {
+        if self.can_write() {
+            Ok(())
+        } else {
+            Err(VfsError::PermissionDenied(VfsPathBuf::storage(&self.path)))
+        }
+    }
+
+    fn child(&self, name: &VfsComponent) -> Self {
+        let name = name.to_string_lossy();
+        let path = if self.path.is_empty() {
+            name
+        } else {
+            format!("{}/{name}", self.path)
+        };
+        Self {
+            storage: self.storage.clone(),
+            path,
+            permissions: self.permissions.clone(),
+        }
+    }
+
+    fn rebase(&self, relative: &VfsPath) -> Self {
+        let relative = relative.to_string_lossy();
+        let relative = relative.trim_start_matches('/');
+        let path = match (self.path.is_empty(), relative.is_empty()) {
+            (true, _) => relative.to_owned(),
+            (_, true) => self.path.clone(),
+            _ => format!("{}/{relative}", self.path),
+        };
+        Self {
+            storage: self.storage.clone(),
+            path,
+            permissions: self.permissions.clone(),
+        }
+    }
+
+    fn error(&self, error: StorageError) -> VfsError {
+        storage_error(error, &self.path)
+    }
+
+    fn metadata(&self, kind: FileKind) -> VfsResult<Metadata> {
+        let metadata = self
+            .storage
+            .metadata(&self.path)
+            .map_err(|error| self.error(error))?;
+        let mut result = match kind {
+            FileKind::File => Metadata::file(metadata.len, !self.can_write()),
+            FileKind::Directory => Metadata::directory(!self.can_write()),
+        };
+        result.len = metadata.len;
+        Ok(result)
+    }
+
+    fn into_node(self, kind: EntryKind) -> Node {
+        match kind {
+            EntryKind::Directory => Node::Directory(Arc::new(StorageDirectoryNode(self))),
+            EntryKind::File => Node::File(Arc::new(StorageFileNode(self))),
+        }
+    }
+}
+
+pub(super) struct StorageVolume(StorageNode);
 
 impl StorageVolume {
     pub(super) fn new(
@@ -28,106 +122,79 @@ impl StorageVolume {
         root: String,
         permissions: StoragePermissions,
     ) -> Self {
-        Self {
-            storage,
-            root,
-            permissions,
-        }
+        Self(StorageNode::new(storage, root, permissions))
     }
 }
 
 impl Volume for StorageVolume {
     fn root(&self) -> VfsResult<Arc<dyn DirectoryNode>> {
-        Ok(Arc::new(StorageDirectoryNode {
-            storage: self.storage.clone(),
-            path: self.root.clone(),
-            permissions: self.permissions.clone(),
-        }))
+        Ok(Arc::new(StorageDirectoryNode(self.0.clone())))
     }
 
     fn rename(&self, source: &VfsPath, target: &VfsPath) -> VfsResult<()> {
-        let source = rebase(&self.root, source);
-        let target = rebase(&self.root, target);
-        require_write(&self.permissions, &source)?;
-        require_write(&self.permissions, &target)?;
-        self.storage
-            .rename(&source, &target)
-            .map_err(|error| storage_error(error, &source))
+        let source = self.0.rebase(source);
+        let target = self.0.rebase(target);
+        source.require_write()?;
+        target.require_write()?;
+        self.0
+            .storage
+            .rename(&source.path, &target.path)
+            .map_err(|error| source.error(error))
     }
 }
 
-struct StorageDirectoryNode {
-    storage: Arc<dyn MountableStorage>,
-    path: String,
-    permissions: StoragePermissions,
-}
+struct StorageDirectoryNode(StorageNode);
 
 impl DirectoryNode for StorageDirectoryNode {
     fn metadata(&self) -> VfsResult<Metadata> {
-        let metadata = self
-            .storage
-            .metadata(&self.path)
-            .map_err(|error| storage_error(error, &self.path))?;
-        Ok(Metadata {
-            kind: FileKind::Directory,
-            len: metadata.len,
-            readonly: !can_write(&self.permissions, &self.path),
-            sparse: false,
-            timestamps: Timestamps::default(),
-        })
+        self.0.metadata(FileKind::Directory)
     }
 
     fn set_metadata(&self, changes: MetadataChanges) -> VfsResult<()> {
-        require_write(&self.permissions, &self.path)?;
+        self.0.require_write()?;
         if changes.len.is_some() {
-            return Err(VfsError::IsDirectory(VfsPathBuf::storage(&self.path)));
+            return Err(VfsError::IsDirectory(VfsPathBuf::storage(&self.0.path)));
         }
         Ok(())
     }
 
     fn lookup(&self, name: &VfsComponent) -> VfsResult<Option<Node>> {
-        let path = child(&self.path, &name.to_string_lossy());
-        if !can_read(&self.permissions, &path) {
+        let child = self.0.child(name);
+        if !child.can_read() {
             return Ok(None);
         }
-        match self.storage.metadata(&path) {
-            Ok(metadata) => Ok(Some(node(
-                &self.storage,
-                &self.permissions,
-                path,
-                metadata.kind,
-            ))),
+        match child.storage.metadata(&child.path) {
+            Ok(metadata) => Ok(Some(child.into_node(metadata.kind))),
             Err(StorageError::Io { source, .. })
                 if source.kind() == std::io::ErrorKind::NotFound =>
             {
                 Ok(None)
             }
-            Err(error) => Err(storage_error(error, &path)),
+            Err(error) => Err(child.error(error)),
         }
     }
 
     fn read_dir(&self) -> VfsResult<Box<DirectoryIterator>> {
-        require_read(&self.permissions, &self.path)?;
+        self.0.require_read()?;
         let listing = self
+            .0
             .storage
-            .read_dir(&self.path, false)
-            .map_err(|error| storage_error(error, &self.path))?;
-        let filter_permissions = self.permissions.clone();
-        let node_permissions = self.permissions.clone();
+            .read_dir(&self.0.path, false)
+            .map_err(|error| self.0.error(error))?;
+        let permissions = self.0.permissions.clone();
         let entries = listing
-            .filter(move |entry| can_read(&filter_permissions, &entry.path))
-            .map(move |entry| {
+            .filter(|entry| permissions(&entry.path).can_read())
+            .map(|entry| {
+                let readonly = !permissions(&entry.path).can_write();
                 VfsComponent::new(&entry.name).map(|name| DirectoryEntry {
                     name,
-                    metadata: Metadata {
-                        kind: match entry.metadata.kind {
-                            EntryKind::Directory => FileKind::Directory,
-                            EntryKind::File => FileKind::File,
-                        },
-                        len: entry.metadata.len,
-                        readonly: !can_write(&node_permissions, &entry.path),
-                        sparse: false,
-                        timestamps: Timestamps::default(),
+                    metadata: match entry.metadata.kind {
+                        EntryKind::Directory => {
+                            let mut meta = Metadata::directory(readonly);
+                            meta.len = entry.metadata.len;
+                            meta
+                        }
+                        EntryKind::File => Metadata::file(entry.metadata.len, readonly),
                     },
                 })
             })
@@ -140,87 +207,57 @@ impl DirectoryNode for StorageDirectoryNode {
         name: &VfsComponent,
         options: CreateOptions,
     ) -> VfsResult<Arc<dyn FileNode>> {
-        let path = child(&self.path, &name.to_string_lossy());
-        require_write(&self.permissions, &path)?;
-        let exists = self.storage.exists(&path);
+        let child = self.0.child(name);
+        child.require_write()?;
+        let exists = child.storage.exists(&child.path);
         if options.exclusive && exists {
-            return Err(VfsError::AlreadyExists(VfsPathBuf::storage(&path)));
+            return Err(VfsError::AlreadyExists(VfsPathBuf::storage(&child.path)));
         }
         if !exists {
-            self.storage
-                .create(&path)
-                .map_err(|error| storage_error(error, &path))?;
+            child
+                .storage
+                .create(&child.path)
+                .map_err(|error| child.error(error))?;
         }
-        Ok(Arc::new(StorageFileNode::new(
-            self.storage.clone(),
-            path,
-            self.permissions.clone(),
-        )))
+        Ok(Arc::new(StorageFileNode(child)))
     }
 
     fn create_dir(&self, name: &VfsComponent) -> VfsResult<Arc<dyn DirectoryNode>> {
-        let path = child(&self.path, &name.to_string_lossy());
-        require_write(&self.permissions, &path)?;
-        if self.storage.exists(&path) {
-            return Err(VfsError::AlreadyExists(VfsPathBuf::storage(&path)));
+        let child = self.0.child(name);
+        child.require_write()?;
+        if child.storage.exists(&child.path) {
+            return Err(VfsError::AlreadyExists(VfsPathBuf::storage(&child.path)));
         }
-        self.storage
-            .create_dir_all(&path)
-            .map_err(|error| storage_error(error, &path))?;
-        Ok(Arc::new(StorageDirectoryNode {
-            storage: self.storage.clone(),
-            path,
-            permissions: self.permissions.clone(),
-        }))
+        child
+            .storage
+            .create_dir_all(&child.path)
+            .map_err(|error| child.error(error))?;
+        Ok(Arc::new(StorageDirectoryNode(child)))
     }
 
     fn remove(&self, name: &VfsComponent, kind: RemoveKind) -> VfsResult<()> {
-        let path = child(&self.path, &name.to_string_lossy());
-        require_write(&self.permissions, &path)?;
-        let metadata = self
+        let child = self.0.child(name);
+        child.require_write()?;
+        let metadata = child
             .storage
-            .metadata(&path)
-            .map_err(|error| storage_error(error, &path))?;
+            .metadata(&child.path)
+            .map_err(|error| child.error(error))?;
         match (kind, metadata.kind) {
-            (RemoveKind::File, EntryKind::Directory) => {
-                Err(VfsError::IsDirectory(VfsPathBuf::storage(&path)))
+            (FileKind::File, EntryKind::Directory) => {
+                Err(VfsError::IsDirectory(VfsPathBuf::storage(&child.path)))
             }
-            (RemoveKind::Directory, EntryKind::File) => {
-                Err(VfsError::NotDirectory(VfsPathBuf::storage(&path)))
+            (FileKind::Directory, EntryKind::File) => {
+                Err(VfsError::NotDirectory(VfsPathBuf::storage(&child.path)))
             }
-            _ => self
+            _ => child
                 .storage
-                .remove(&path)
-                .map_err(|error| storage_error(error, &path)),
+                .remove(&child.path)
+                .map_err(|error| child.error(error)),
         }
     }
 }
 
-fn node(
-    storage: &Arc<dyn MountableStorage>,
-    permissions: &StoragePermissions,
-    path: String,
-    kind: EntryKind,
-) -> Node {
-    match kind {
-        EntryKind::Directory => Node::Directory(Arc::new(StorageDirectoryNode {
-            storage: storage.clone(),
-            path,
-            permissions: permissions.clone(),
-        })),
-        EntryKind::File => Node::File(Arc::new(StorageFileNode::new(
-            storage.clone(),
-            path,
-            permissions.clone(),
-        ))),
-    }
-}
-
-pub(super) struct StorageFileNode {
-    storage: Arc<dyn MountableStorage>,
-    path: String,
-    permissions: StoragePermissions,
-}
+pub(super) struct StorageFileNode(StorageNode);
 
 impl StorageFileNode {
     pub(super) fn new(
@@ -228,73 +265,78 @@ impl StorageFileNode {
         path: String,
         permissions: StoragePermissions,
     ) -> Self {
-        Self {
-            storage,
-            path,
-            permissions,
-        }
+        Self(StorageNode::new(storage, path, permissions))
     }
 }
 
 impl FileNode for StorageFileNode {
     fn metadata(&self) -> VfsResult<Metadata> {
-        let metadata = self
-            .storage
-            .metadata(&self.path)
-            .map_err(|error| storage_error(error, &self.path))?;
-        Ok(Metadata {
-            kind: FileKind::File,
-            len: metadata.len,
-            readonly: !can_write(&self.permissions, &self.path),
-            sparse: false,
-            timestamps: Timestamps::default(),
-        })
+        self.0.metadata(FileKind::File)
     }
 
     fn set_metadata(&self, changes: MetadataChanges) -> VfsResult<()> {
-        require_write(&self.permissions, &self.path)?;
+        self.0.require_write()?;
         if let Some(len) = changes.len {
-            self.storage
-                .truncate(&self.path, len)
-                .map_err(|error| storage_error(error, &self.path))?;
+            self.0
+                .storage
+                .truncate(&self.0.path, len)
+                .map_err(|error| self.0.error(error))?;
         }
         Ok(())
     }
 
     fn open(&self, options: OpenOptions) -> VfsResult<Box<dyn OpenFile>> {
-        require_read(&self.permissions, &self.path)?;
-        if options.write {
-            require_write(&self.permissions, &self.path)?;
+        self.0.require_read()?;
+        if options.write || options.truncate {
+            self.0.require_write()?;
         }
         let handle = self
+            .0
             .storage
-            .open(&self.path, options.write)
-            .map_err(|error| storage_error(error, &self.path))?;
+            .open(&self.0.path, options.write)
+            .map_err(|error| self.0.error(error))?;
         if options.truncate {
-            require_write(&self.permissions, &self.path)?;
-            self.storage
-                .truncate(&self.path, 0)
-                .map_err(|error| storage_error(error, &self.path))?;
+            self.0
+                .storage
+                .truncate(&self.0.path, 0)
+                .map_err(|error| self.0.error(error))?;
         }
-        let writable = can_write(&self.permissions, &self.path);
+        let writable = self.0.can_write();
         Ok(Box::new(StorageFileHandle {
             handle,
-            path: self.path.clone(),
+            path: self.0.path.clone(),
             readonly: !writable,
             write_access: writable,
         }))
     }
 
     fn adopt(&self, source: Arc<dyn FileNode>) -> VfsResult<Arc<dyn AdoptHandle>> {
-        let permissions = self.permissions.as_ref()(&self.path);
+        let permissions = (self.0.permissions)(&self.0.path);
         if !permissions.contains(Permissions::WRITE | Permissions::ADOPT) {
             return Err(VfsError::Unsupported(
                 "the storage file does not accept source-node adoption".into(),
             ));
         }
-        let adoption = Arc::new(StorageFileAdoption {
-            storage: self.storage.clone(),
-            path: self.path.clone(),
+        SourceAdoption::start(StorageAdoptSink(self.0.clone()), source)
+    }
+}
+
+pub(super) trait AdoptSink: Send + Sync + 'static {
+    fn write(&self, offset: u64, buffer: &[u8]) -> VfsResult<()>;
+    fn truncate(&self, len: u64) -> VfsResult<()>;
+    fn replace_from(&self, reader: &dyn OpenFile, len: u64) -> VfsResult<()>;
+}
+
+pub(super) struct SourceAdoption<S> {
+    sink: S,
+    source: Arc<dyn FileNode>,
+    finalizing: Mutex<()>,
+}
+
+impl<S: AdoptSink> SourceAdoption<S> {
+    pub(super) fn start(sink: S, source: Arc<dyn FileNode>) -> VfsResult<Arc<dyn AdoptHandle>> {
+        let adoption = Arc::new(Self {
+            sink,
             source,
             finalizing: Mutex::new(()),
         });
@@ -303,73 +345,62 @@ impl FileNode for StorageFileNode {
     }
 }
 
-struct StorageFileAdoption {
-    storage: Arc<dyn MountableStorage>,
-    path: String,
-    source: Arc<dyn FileNode>,
-    finalizing: Mutex<()>,
-}
-
-impl AdoptHandle for StorageFileAdoption {
+impl<S: AdoptSink> AdoptHandle for SourceAdoption<S> {
     fn write(&self, offset: u64, buffer: &[u8]) -> VfsResult<()> {
         let _finalizing = self.finalizing.lock();
-        let writer = self
-            .storage
-            .open(&self.path, true)
-            .map_err(|error| storage_error(error, &self.path))?;
-        let written = writer
-            .write_at(offset, buffer)
-            .map_err(|error| storage_error(error, &self.path))?;
-        if written != buffer.len() {
-            return Err(VfsError::Io(std::io::Error::new(
-                std::io::ErrorKind::WriteZero,
-                "storage adoption write was incomplete",
-            )));
-        }
-        Ok(())
+        self.sink.write(offset, buffer)
     }
 
     fn truncate(&self, len: u64) -> VfsResult<()> {
         let _finalizing = self.finalizing.lock();
-        self.storage
-            .truncate(&self.path, len)
-            .map_err(|error| storage_error(error, &self.path))
+        self.sink.truncate(len)
     }
 
     fn finalize(&self) -> VfsResult<()> {
         let _finalizing = self.finalizing.lock();
         let len = self.source.metadata()?.len;
-        let reader = self.source.open(OpenOptions {
-            read: true,
-            write: false,
-            truncate: false,
-        })?;
-        self.storage
-            .truncate(&self.path, len)
-            .map_err(|error| storage_error(error, &self.path))?;
-        let writer = self
-            .storage
-            .open(&self.path, true)
-            .map_err(|error| storage_error(error, &self.path))?;
-        reader.copy_from_node(len, |offset, bytes| {
-            let written = writer
-                .write_at(offset, bytes)
-                .map_err(|error| storage_error(error, &self.path))?;
-            if written != bytes.len() {
-                return Err(VfsError::Io(std::io::Error::new(
-                    std::io::ErrorKind::WriteZero,
-                    "storage adoption write was incomplete",
-                )));
-            }
-            Ok(())
-        })?;
-        writer
-            .sync()
-            .map_err(|error| storage_error(error, &self.path))
+        let reader = self.source.open(OpenOptions::read_only())?;
+        self.sink.replace_from(&*reader, len)
     }
 }
 
-/// An open [`StorageFile`] whose errors are reported at `path`.
+struct StorageAdoptSink(StorageNode);
+
+impl AdoptSink for StorageAdoptSink {
+    fn write(&self, offset: u64, buffer: &[u8]) -> VfsResult<()> {
+        let writer = self
+            .0
+            .storage
+            .open(&self.0.path, true)
+            .map_err(|error| self.0.error(error))?;
+        writer
+            .write_all_at(offset, buffer)
+            .map_err(|error| self.0.error(error))
+    }
+
+    fn truncate(&self, len: u64) -> VfsResult<()> {
+        self.0
+            .storage
+            .truncate(&self.0.path, len)
+            .map_err(|error| self.0.error(error))
+    }
+
+    fn replace_from(&self, reader: &dyn OpenFile, len: u64) -> VfsResult<()> {
+        self.truncate(len)?;
+        let writer = self
+            .0
+            .storage
+            .open(&self.0.path, true)
+            .map_err(|error| self.0.error(error))?;
+        reader.copy_from_node(len, |offset, bytes| {
+            writer
+                .write_all_at(offset, bytes)
+                .map_err(|error| self.0.error(error))
+        })?;
+        writer.sync().map_err(|error| self.0.error(error))
+    }
+}
+
 pub(super) struct StorageFileHandle {
     pub(super) handle: Arc<dyn StorageFile>,
     pub(super) path: String,
@@ -383,13 +414,7 @@ impl OpenFile for StorageFileHandle {
             .handle
             .metadata()
             .map_err(|error| storage_error(error, &self.path))?;
-        Ok(Metadata {
-            kind: FileKind::File,
-            len: metadata.len,
-            readonly: self.readonly,
-            sparse: false,
-            timestamps: Timestamps::default(),
-        })
+        Ok(Metadata::file(metadata.len, self.readonly))
     }
 
     fn read(&self, offset: u64, buffer: &mut [u8]) -> VfsResult<usize> {
@@ -429,54 +454,13 @@ impl OpenFile for StorageFileHandle {
     }
 }
 
-fn can_read(permissions: &StoragePermissions, path: &str) -> bool {
-    permissions(path).can_read()
-}
-
-fn can_write(permissions: &StoragePermissions, path: &str) -> bool {
-    permissions(path).can_write()
-}
-
-fn require_read(permissions: &StoragePermissions, path: &str) -> VfsResult<()> {
-    match can_read(permissions, path) {
-        true => Ok(()),
-        false => Err(VfsError::PermissionDenied(VfsPathBuf::storage(path))),
-    }
-}
-
-fn require_write(permissions: &StoragePermissions, path: &str) -> VfsResult<()> {
-    match can_write(permissions, path) {
-        true => Ok(()),
-        false => Err(VfsError::PermissionDenied(VfsPathBuf::storage(path))),
-    }
-}
-
-fn child(parent: &str, name: &str) -> String {
-    match parent.is_empty() {
-        true => name.to_owned(),
-        false => format!("{parent}/{name}"),
-    }
-}
-
-fn rebase(root: &str, path: &VfsPath) -> String {
-    let path = path.to_string_lossy();
-    let path = path.trim_start_matches('/');
-    match (root.is_empty(), path.is_empty()) {
-        (true, _) => path.to_owned(),
-        (_, true) => root.to_owned(),
-        _ => format!("{root}/{path}"),
-    }
-}
-
-/// Finishes `entry` of a storage when its launch ends, unless the launch failed
-/// and `after_failed_launch` is unset.
 pub(super) struct StorageFinishFinalizer {
     pub(super) storage: Arc<dyn MountableStorage>,
     pub(super) entry: String,
     pub(super) after_failed_launch: bool,
 }
 
-impl ResourceFinalizer for StorageFinishFinalizer {
+impl ResourceLease for StorageFinishFinalizer {
     fn finalize(&self, reason: FinalizationReason) -> VfsResult<()> {
         if reason == FinalizationReason::LaunchFailed && !self.after_failed_launch {
             return Ok(());

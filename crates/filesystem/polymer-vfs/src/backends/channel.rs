@@ -4,9 +4,9 @@ use dashmap::DashMap;
 use polymer_consolestorage::MemoryFile as StorageMemoryFile;
 
 use crate::{
-    CreateOptions, DirectoryEntry, DirectoryIterator, DirectoryNode, FileKind, FileNode,
+    CreateOptions, DirectoryEntry, DirectoryIterator, DirectoryNode, FileNode,
     MaterializationScope, Metadata, MetadataChanges, Node, OpenFile, OpenOptions, RemoveKind,
-    ResourceFactory, Timestamps, VfsComponent, VfsError, VfsPath, VfsResult, Volume,
+    ResourceFactory, VfsComponent, VfsError, VfsPath, VfsResult, Volume,
 };
 
 use super::memory::MemoryFile;
@@ -99,13 +99,7 @@ impl Inbox {
 
 impl DirectoryNode for Directory {
     fn metadata(&self) -> VfsResult<Metadata> {
-        Ok(Metadata {
-            kind: FileKind::Directory,
-            len: 0,
-            readonly: false,
-            sparse: false,
-            timestamps: Timestamps::default(),
-        })
+        Ok(Metadata::directory(false))
     }
 
     fn set_metadata(&self, _changes: MetadataChanges) -> VfsResult<()> {
@@ -128,13 +122,10 @@ impl DirectoryNode for Directory {
             .map(|entry| {
                 Ok(DirectoryEntry {
                     name: VfsComponent::new(entry.key())?,
-                    metadata: Metadata {
-                        kind: FileKind::File,
-                        len: entry.value().metadata().len,
-                        readonly: !entry.key().starts_with(REQUEST),
-                        sparse: false,
-                        timestamps: Timestamps::default(),
-                    },
+                    metadata: Metadata::file(
+                        entry.value().metadata().len,
+                        !entry.key().starts_with(REQUEST),
+                    ),
                 })
             })
             .collect::<Vec<_>>();

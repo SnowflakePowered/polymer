@@ -6,12 +6,11 @@ use uuid::Uuid;
 
 use crate::{
     DirectoryNode, ExclusiveResourceKey, FinalizationReason, MaterializationScope, Node,
-    ResourceFactory, ResourceFinalizer, VfsError, VfsPath, VfsResult, Volume,
+    ResourceFactory, ResourceLease, VfsError, VfsPath, VfsResult, Volume,
 };
 
 use super::storage::{StorageFileNode, unrestricted};
 
-/// Exposes a battery-backed save as one file per mounted layout.
 pub struct BatteryStorageFactory {
     repository: Arc<BatterySaveRepo>,
     resource_id: Uuid,
@@ -75,7 +74,7 @@ impl Volume for BatteryStorageVolume {
     }
 }
 
-impl ResourceFinalizer for BatteryStorageVolume {
+impl ResourceLease for BatteryStorageVolume {
     fn finalize(&self, reason: FinalizationReason) -> VfsResult<()> {
         if reason == FinalizationReason::LaunchFailed {
             return Ok(());

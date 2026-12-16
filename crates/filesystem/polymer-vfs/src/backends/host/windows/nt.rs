@@ -14,16 +14,18 @@ use windows::{
     Wdk::{
         Foundation::OBJECT_ATTRIBUTES,
         Storage::FileSystem::{
+            FILE_OPEN, FILE_OPEN_FOR_BACKUP_INTENT, FILE_OPEN_REPARSE_POINT,
             FILE_RENAME_INFORMATION, FILE_RENAME_POSIX_SEMANTICS, FILE_RENAME_REPLACE_IF_EXISTS,
-            FileRenameInformation, FileRenameInformationEx, NTCREATEFILE_CREATE_DISPOSITION,
-            NTCREATEFILE_CREATE_OPTIONS, NtCreateFile, NtSetInformationFile,
-            RtlNtStatusToDosErrorNoTeb,
+            FILE_SYNCHRONOUS_IO_NONALERT, FileRenameInformation, FileRenameInformationEx,
+            NTCREATEFILE_CREATE_DISPOSITION, NTCREATEFILE_CREATE_OPTIONS, NtCreateFile,
+            NtSetInformationFile, RtlNtStatusToDosErrorNoTeb,
         },
     },
     Win32::{
         Foundation::{
             ERROR_NO_MORE_FILES, GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE, NTSTATUS,
-            OBJ_CASE_INSENSITIVE, UNICODE_STRING,
+            OBJ_CASE_INSENSITIVE, STATUS_OBJECT_NAME_COLLISION, STATUS_OBJECT_NAME_NOT_FOUND,
+            STATUS_OBJECT_PATH_NOT_FOUND, UNICODE_STRING,
         },
         Storage::FileSystem::{
             CreateFileW, DELETE, FILE_ACCESS_RIGHTS, FILE_ATTRIBUTE_DIRECTORY,
@@ -83,6 +85,55 @@ impl WinHandle<'_> {
     pub(super) fn nt_error(status: NTSTATUS) -> VfsError {
         let error = unsafe { RtlNtStatusToDosErrorNoTeb(status) };
         std::io::Error::from_raw_os_error(error as i32).into()
+    }
+
+    const BASE_OPTIONS: NTCREATEFILE_CREATE_OPTIONS = NTCREATEFILE_CREATE_OPTIONS(
+        FILE_OPEN_FOR_BACKUP_INTENT.0
+            | FILE_OPEN_REPARSE_POINT.0
+            | FILE_SYNCHRONOUS_IO_NONALERT.0,
+    );
+
+    pub(super) fn open_existing(self, name: &[u16], writable: bool) -> VfsResult<Option<File>> {
+        match self.open_relative(
+            name,
+            Self::desired_access(writable),
+            FILE_OPEN,
+            Self::BASE_OPTIONS,
+        ) {
+            Ok(handle) => {
+                WinHandle(&handle).reject_reparse_point()?;
+                Ok(Some(handle))
+            }
+            Err(status)
+                if status == STATUS_OBJECT_NAME_NOT_FOUND
+                    || status == STATUS_OBJECT_PATH_NOT_FOUND =>
+            {
+                Ok(None)
+            }
+            Err(status) => Err(Self::nt_error(status)),
+        }
+    }
+
+    pub(super) fn create_child(
+        self,
+        name: &[u16],
+        disposition: NTCREATEFILE_CREATE_DISPOSITION,
+        extra_options: NTCREATEFILE_CREATE_OPTIONS,
+    ) -> VfsResult<File> {
+        let handle = match self.open_relative(
+            name,
+            Self::desired_access(true),
+            disposition,
+            NTCREATEFILE_CREATE_OPTIONS(Self::BASE_OPTIONS.0 | extra_options.0),
+        ) {
+            Ok(handle) => handle,
+            Err(status) if status == STATUS_OBJECT_NAME_COLLISION => {
+                return Err(VfsError::AlreadyExists(VfsPathBuf::root()));
+            }
+            Err(status) => return Err(Self::nt_error(status)),
+        };
+        WinHandle(&handle).reject_reparse_point()?;
+        Ok(handle)
     }
 
     pub(super) fn open_relative(

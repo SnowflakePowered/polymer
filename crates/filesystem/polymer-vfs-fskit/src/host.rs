@@ -6,8 +6,8 @@ use objc2_foundation::{
 };
 use objc2_fs_kit::{FSClient, FSGenericURLResource, FSModuleIdentity};
 use polymer_vfs::{
-    BindingKind, FilesystemEndpoint, FilesystemHost, MountedFilesystem, PreparedFilesystem,
-    ResourceOrigin, VfsPathBuf, VfsResult,
+    FilesystemEndpoint, FilesystemHost, MountedFilesystem, PreparedFilesystem, ResourceOrigin,
+    VfsPathBuf, VfsResult,
 };
 use std::{
     io,
@@ -31,15 +31,9 @@ impl FsKitFilesystemHost {
         let mut hasher = blake3::Hasher::new();
         let mut stable = false;
         for binding in filesystem.compiled().bindings() {
-            let origin = match binding.kind() {
-                BindingKind::Tree(resource) | BindingKind::Storage { resource, .. } => {
-                    resource.origin()
-                }
-                BindingKind::File(resource) => resource.origin(),
-            };
             let (ResourceOrigin::Cache(source)
             | ResourceOrigin::Package(source)
-            | ResourceOrigin::Asar(source)) = origin
+            | ResourceOrigin::Asar(source)) = binding.kind().origin()
             else {
                 continue;
             };
@@ -152,9 +146,6 @@ impl FilesystemHost for FsKitFilesystemHost {
         receiver
             .recv_timeout(Duration::from_secs(5))
             .unwrap_or(false)
-    }
-    fn allocate_endpoint(&self) -> FilesystemEndpoint {
-        FilesystemEndpoint::random()
     }
     fn mount(
         &self,

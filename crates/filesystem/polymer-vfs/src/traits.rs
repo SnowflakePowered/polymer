@@ -1,4 +1,4 @@
-use crate::{VfsComponent, VfsPath, VfsResult};
+use crate::{VfsComponent, VfsError, VfsPath, VfsPathBuf, VfsResult};
 use std::{fmt, sync::Arc};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -6,6 +6,8 @@ pub enum FileKind {
     File,
     Directory,
 }
+
+pub type RemoveKind = FileKind;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Timestamp {
@@ -56,6 +58,36 @@ pub struct Metadata {
     pub timestamps: Timestamps,
 }
 
+impl Metadata {
+    pub const fn file(len: u64, readonly: bool) -> Self {
+        Self {
+            kind: FileKind::File,
+            len,
+            readonly,
+            sparse: false,
+            timestamps: Timestamps {
+                modified: Timestamp { secs: 0, nanos: 0 },
+                changed: Timestamp { secs: 0, nanos: 0 },
+                created: Timestamp { secs: 0, nanos: 0 },
+            },
+        }
+    }
+
+    pub const fn directory(readonly: bool) -> Self {
+        Self {
+            kind: FileKind::Directory,
+            len: 0,
+            readonly,
+            sparse: false,
+            timestamps: Timestamps {
+                modified: Timestamp { secs: 0, nanos: 0 },
+                changed: Timestamp { secs: 0, nanos: 0 },
+                created: Timestamp { secs: 0, nanos: 0 },
+            },
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct MetadataChanges {
     pub len: Option<u64>,
@@ -69,15 +101,19 @@ pub struct OpenOptions {
     pub truncate: bool,
 }
 
+impl OpenOptions {
+    pub const fn read_only() -> Self {
+        Self {
+            read: true,
+            write: false,
+            truncate: false,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct CreateOptions {
     pub exclusive: bool,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum RemoveKind {
-    File,
-    Directory,
 }
 
 #[derive(Clone)]
@@ -99,13 +135,7 @@ impl Node {
         match self {
             Self::File(file) => file.metadata(),
             Self::Directory(directory) => directory.metadata(),
-            Self::SyntheticDirectory => Ok(Metadata {
-                kind: FileKind::Directory,
-                len: 0,
-                readonly: true,
-                sparse: false,
-                timestamps: Timestamps::default(),
-            }),
+            Self::SyntheticDirectory => Ok(Metadata::directory(true)),
         }
     }
 }
@@ -133,13 +163,20 @@ pub type DirectoryIterator = dyn Iterator<Item = VfsResult<DirectoryEntry>> + Se
 pub trait OpenFile: Send + Sync {
     fn metadata(&self) -> VfsResult<Metadata>;
     fn read(&self, offset: u64, buffer: &mut [u8]) -> VfsResult<usize>;
-    fn write(&self, offset: u64, buffer: &[u8]) -> VfsResult<usize>;
-    fn truncate(&self, len: u64) -> VfsResult<()>;
+
+    fn write(&self, _offset: u64, _buffer: &[u8]) -> VfsResult<usize> {
+        Err(VfsError::PermissionDenied(VfsPathBuf::root()))
+    }
+
+    fn truncate(&self, _len: u64) -> VfsResult<()> {
+        Err(VfsError::PermissionDenied(VfsPathBuf::root()))
+    }
+
     fn flush(&self) -> VfsResult<()>;
     fn sync(&self) -> VfsResult<()>;
 
     fn set_sparse(&self) -> VfsResult<()> {
-        Err(crate::VfsError::Unsupported(
+        Err(VfsError::Unsupported(
             "the file does not support sparse allocation".into(),
         ))
     }
@@ -150,9 +187,7 @@ pub trait OpenFile: Send + Sync {
     }
 }
 
-impl dyn OpenFile {
-    /// Stream the first `len` bytes of an adopted source to `write`, failing
-    /// if the source turns out to be shorter.
+impl dyn OpenFile + '_ {
     pub(crate) fn copy_from_node(
         &self,
         len: u64,
@@ -165,7 +200,7 @@ impl dyn OpenFile {
                 .expect("bounded by the transfer buffer");
             let read = self.read(offset, &mut buffer[..remaining])?;
             if read == 0 {
-                return Err(crate::VfsError::Io(std::io::Error::new(
+                return Err(VfsError::Io(std::io::Error::new(
                     std::io::ErrorKind::UnexpectedEof,
                     "adopted source became shorter while reconciling",
                 )));
@@ -185,12 +220,15 @@ pub trait AdoptHandle: Send + Sync {
 
 pub trait FileNode: Send + Sync {
     fn metadata(&self) -> VfsResult<Metadata>;
-    fn set_metadata(&self, changes: MetadataChanges) -> VfsResult<()>;
+
+    fn set_metadata(&self, _changes: MetadataChanges) -> VfsResult<()> {
+        Err(VfsError::PermissionDenied(VfsPathBuf::root()))
+    }
+
     fn open(&self, options: OpenOptions) -> VfsResult<Box<dyn OpenFile>>;
 
-    /// Begin an atomic adoption operation. Requires [`Permissions::ADOPT`].
     fn adopt(&self, _source: Arc<dyn FileNode>) -> VfsResult<Arc<dyn AdoptHandle>> {
-        Err(crate::VfsError::Unsupported(
+        Err(VfsError::Unsupported(
             "the target file does not accept source-node adoption".into(),
         ))
     }
@@ -198,16 +236,29 @@ pub trait FileNode: Send + Sync {
 
 pub trait DirectoryNode: Send + Sync {
     fn metadata(&self) -> VfsResult<Metadata>;
-    fn set_metadata(&self, changes: MetadataChanges) -> VfsResult<()>;
+
+    fn set_metadata(&self, _changes: MetadataChanges) -> VfsResult<()> {
+        Err(VfsError::PermissionDenied(VfsPathBuf::root()))
+    }
+
     fn lookup(&self, name: &VfsComponent) -> VfsResult<Option<Node>>;
     fn read_dir(&self) -> VfsResult<Box<DirectoryIterator>>;
+
     fn create_file(
         &self,
-        name: &VfsComponent,
-        options: CreateOptions,
-    ) -> VfsResult<Arc<dyn FileNode>>;
-    fn create_dir(&self, name: &VfsComponent) -> VfsResult<Arc<dyn DirectoryNode>>;
-    fn remove(&self, name: &VfsComponent, kind: RemoveKind) -> VfsResult<()>;
+        _name: &VfsComponent,
+        _options: CreateOptions,
+    ) -> VfsResult<Arc<dyn FileNode>> {
+        Err(VfsError::PermissionDenied(VfsPathBuf::root()))
+    }
+
+    fn create_dir(&self, _name: &VfsComponent) -> VfsResult<Arc<dyn DirectoryNode>> {
+        Err(VfsError::PermissionDenied(VfsPathBuf::root()))
+    }
+
+    fn remove(&self, _name: &VfsComponent, _kind: RemoveKind) -> VfsResult<()> {
+        Err(VfsError::PermissionDenied(VfsPathBuf::root()))
+    }
 }
 
 pub trait Volume: Send + Sync {
@@ -215,29 +266,23 @@ pub trait Volume: Send + Sync {
 
     fn mount(&self, format: Option<&str>) -> VfsResult<Node> {
         if let Some(format) = format {
-            return Err(crate::VfsError::Unsupported(format!(
+            return Err(VfsError::Unsupported(format!(
                 "this storage does not support the '{format}' format"
             )));
         }
         Ok(Node::Directory(self.root()?))
     }
 
-    /// Atomically renames two mount-relative paths within this volume.
-    fn rename(&self, source: &VfsPath, target: &VfsPath) -> VfsResult<()>;
+    fn rename(&self, _source: &VfsPath, _target: &VfsPath) -> VfsResult<()> {
+        Err(VfsError::PermissionDenied(VfsPathBuf::root()))
+    }
 
-    /// Atomically renames `source` over `target` within this volume.
-    ///
-    /// Backends which cannot replace an existing target retain their normal
-    /// rename behavior and should return `AlreadyExists`.
     fn replace(&self, source: &VfsPath, target: &VfsPath) -> VfsResult<()> {
         self.rename(source, target)
     }
 
-    /// Removes a file from this volume's namespace while preserving the file
-    /// object already returned by [`DirectoryNode::lookup`] or
-    /// [`DirectoryNode::create_file`].
     fn detach(&self, _source: &VfsPath) -> VfsResult<()> {
-        Err(crate::VfsError::Unsupported(
+        Err(VfsError::Unsupported(
             "the source volume cannot detach file nodes".into(),
         ))
     }

@@ -1,6 +1,6 @@
 use crate::{
     ExclusiveResourceKey, FileNode, FinalizationReason, MaterializationScope, Metadata, OpenFile,
-    ResourceFactory, ResourceFinalizer, VfsResult, Volume,
+    ResourceFactory, ResourceLease, VfsResult, Volume,
 };
 use parking_lot::Mutex;
 use std::{fs::File, path::PathBuf, sync::Arc};
@@ -136,7 +136,7 @@ impl ResourceFactory<dyn Volume> for TempDirectoryFactory {
 
 struct TemporaryLease(Mutex<Option<tempfile::TempDir>>);
 
-impl ResourceFinalizer for TemporaryLease {
+impl ResourceLease for TemporaryLease {
     fn finalize(&self, _reason: FinalizationReason) -> VfsResult<()> {
         self.0.lock().take();
         Ok(())

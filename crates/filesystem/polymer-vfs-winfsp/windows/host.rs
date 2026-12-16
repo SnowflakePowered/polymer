@@ -22,10 +22,6 @@ impl FilesystemHost for WinFspFilesystemHost {
         winfsp::winfsp_init().is_ok()
     }
 
-    fn allocate_endpoint(&self) -> FilesystemEndpoint {
-        FilesystemEndpoint::random()
-    }
-
     fn mount(
         &self,
         endpoint: FilesystemEndpoint,

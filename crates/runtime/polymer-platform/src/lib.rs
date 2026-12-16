@@ -36,7 +36,6 @@ impl GuestLaunchRequest {
             .filesystem()
             .compiled()
             .resolve(&self.executable)
-            .map_err(io::Error::other)?
             .ok_or_else(|| {
                 io::Error::new(io::ErrorKind::NotFound, "guest executable is not mounted")
             })?;

@@ -7,21 +7,17 @@ use super::retry::FinalizationRetry;
 use super::{ExclusiveResourceKey, FinalizationReason, ResourceFactory, ResourceLease};
 use crate::VfsResult;
 
-pub trait ResourceFinalizer: Send + Sync {
-    fn finalize(&self, reason: FinalizationReason) -> VfsResult<()>;
-}
-
 pub struct MaterializationScope(ManagedResourceLease);
 
 impl MaterializationScope {
     pub fn new() -> VfsResult<Self> {
+        FinalizationRetry::ensure()?;
         Ok(Self(ManagedResourceLease {
             pending: PendingFinalization(Mutex::new(Some(FinalizationState {
                 ownership: Vec::new(),
                 cleanup: VecDeque::new(),
                 reason: None,
             }))),
-            retry: Some(FinalizationRetry::reserve()?),
             fallback: FinalizationReason::LaunchFailed,
         }))
     }
@@ -40,7 +36,7 @@ impl MaterializationScope {
         factory.materialize_in(self)
     }
 
-    pub fn push(&mut self, finalizer: Arc<dyn ResourceFinalizer>) {
+    pub fn push(&mut self, finalizer: Arc<dyn ResourceLease>) {
         self.state().cleanup.push_back(finalizer);
     }
 
@@ -66,7 +62,6 @@ impl MaterializationScope {
 
 pub struct ManagedResourceLease {
     pending: PendingFinalization,
-    retry: Option<FinalizationRetry>,
     fallback: FinalizationReason,
 }
 
@@ -79,18 +74,17 @@ impl ResourceLease for ManagedResourceLease {
 impl Drop for ManagedResourceLease {
     fn drop(&mut self) {
         if let Some(mut state) = self.pending.0.get_mut().take() {
-            state.reason.get_or_insert(self.fallback);
-            self.retry
-                .take()
-                .expect("reserved finalization worker")
-                .retain(PendingFinalization(Mutex::new(Some(state))));
+            let reason = *state.reason.get_or_insert(self.fallback);
+            if state.finalize(reason).is_err() {
+                FinalizationRetry::retain(PendingFinalization(Mutex::new(Some(state))));
+            }
         }
     }
 }
 
 struct FinalizationState {
     ownership: Vec<Arc<dyn ResourceLease>>,
-    cleanup: VecDeque<Arc<dyn ResourceFinalizer>>,
+    cleanup: VecDeque<Arc<dyn ResourceLease>>,
     reason: Option<FinalizationReason>,
 }
 

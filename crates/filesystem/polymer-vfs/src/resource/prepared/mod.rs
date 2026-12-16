@@ -6,13 +6,13 @@ use super::{
 };
 use crate::{
     BindingKind, CompiledFilesystem, CreateOptions, DirectoryEntry, DirectoryNode, FileKind,
-    FileNode, MemoryFileFactory, Metadata, MetadataChanges, Node, OpenFile, OpenOptions,
-    Permissions, RemoveKind, ResourceFactory, Timestamps, VfsComponent, VfsError, VfsPath,
-    VfsPathBuf, VfsPathUnit, VfsResult, Volume,
+    FileNode, Metadata, MetadataChanges, Node, OpenFile, OpenOptions, Permissions, RemoveKind,
+    VfsComponent, VfsError, VfsPath, VfsPathBuf, VfsPathUnit, VfsResult, Volume,
+    backends::MemoryFile,
 };
 use parking_lot::Mutex;
 use state::{
-    FinalizingResources, Lifecycle, MaterializedResources, MaterializedStorageMount, ResolvedNode,
+    Lifecycle, MaterializedResources, MaterializedStorageMount, MutationGuard, ResolvedNode,
     TreeFileCache, WritableParent,
 };
 use std::{
@@ -44,7 +44,6 @@ impl PreparedFilesystem {
         if self.materialized.get().is_some() {
             return Ok(());
         }
-        let retry = FinalizationRetry::reserve()?;
         let mut volumes = HashMap::new();
         let mut files = HashMap::new();
         let mut storage_mounts = HashMap::new();
@@ -74,7 +73,7 @@ impl PreparedFilesystem {
                 .ok_or(VfsError::StaleNode)?;
             let mounted = volume.mount(format.as_deref())?;
             storage_mounts.insert(
-                binding.at().normalized_components()?,
+                binding.at().normalized_components(),
                 MaterializedStorageMount::new(mounted, volume, format.as_deref())?,
             );
         }
@@ -88,10 +87,8 @@ impl PreparedFilesystem {
                 generation: 0,
             }),
             lifecycle: Mutex::new(Lifecycle {
-                leases: vec![scope.into_lease()],
-                finalized: false,
+                lease: Some(scope.into_lease()),
                 reason: None,
-                retry: Some(retry),
             }),
         };
         if self.materialized.set(resources).is_err() {
@@ -107,15 +104,11 @@ impl PreparedFilesystem {
         }
     }
 
-    /// Atomically changes the file backing an existing direct file mount.
-    /// Namespace lookups after this call see the replacement, while handles
-    /// opened before it retain their original file object.
     pub fn replace_mounted_file(&self, path: &VfsPathBuf, contents: Vec<u8>) -> VfsResult<()> {
         self.materialize()?;
         let binding = self
             .compiled
-            .resolve(path)?
-            .filter(|binding| binding.at() == path)
+            .exact_binding(path)
             .ok_or_else(|| VfsError::NotFound(path.clone()))?;
         let BindingKind::File(resource) = binding.kind() else {
             return Err(VfsError::Unsupported(format!(
@@ -123,18 +116,13 @@ impl PreparedFilesystem {
                 path.to_string_lossy()
             )));
         };
-        let factory = if binding.permissions().can_write() {
-            MemoryFileFactory::writable(contents)
-        } else {
-            MemoryFileFactory::immutable(contents)
-        };
-        let replacement = factory.materialize()?;
-        let resources = self.resources()?;
-        resources.lifecycle.lock().leases.push(replacement.lease);
-        resources.files.insert(
-            resource.key(),
-            Arc::new(NamespaceFile::new(replacement.backend)),
-        );
+        let backend: Arc<dyn FileNode> = Arc::new(MemoryFile::from_bytes(
+            contents,
+            binding.permissions().can_write(),
+        ));
+        self.resources()?
+            .files
+            .insert(resource.key(), Arc::new(NamespaceFile::new(backend)));
         Ok(())
     }
 
@@ -144,10 +132,10 @@ impl PreparedFilesystem {
 
     #[cfg(target_os = "macos")]
     pub fn mount_symlink_target(&self, path: &VfsPathBuf) -> VfsResult<Option<std::path::PathBuf>> {
-        let Some(binding) = self.compiled.resolve(path)? else {
+        let Some(binding) = self.compiled.exact_binding(path) else {
             return Ok(None);
         };
-        if binding.at() != path || self.compiled.has_descendant(path)? {
+        if self.compiled.has_descendant(path) {
             return Ok(None);
         }
         let BindingKind::Tree(resource) = binding.kind() else {
@@ -180,9 +168,6 @@ impl PreparedFilesystem {
         }
     }
 
-    /// Resolves a namespace path once and returns both its metadata and, for files,
-    /// an open handle. Files report metadata through the captured handle so callers
-    /// do not have to repeat the namespace walk after opening.
     #[allow(clippy::type_complexity)]
     pub fn open_with_metadata(
         &self,
@@ -199,17 +184,7 @@ impl PreparedFilesystem {
                 Ok((metadata, Some(handle), permissions))
             }
             Node::Directory(directory) => Ok((directory.metadata()?, None, permissions)),
-            Node::SyntheticDirectory => Ok((
-                Metadata {
-                    kind: FileKind::Directory,
-                    len: 0,
-                    readonly: true,
-                    sparse: false,
-                    timestamps: Timestamps::default(),
-                },
-                None,
-                permissions,
-            )),
+            Node::SyntheticDirectory => Ok((Metadata::directory(true), None, permissions)),
         }
     }
 
@@ -225,21 +200,20 @@ impl PreparedFilesystem {
             Node::Directory(directory) => {
                 for entry in directory.read_dir()? {
                     let entry = entry?;
-                    entries.insert(entry.name.normalized()?, entry);
+                    entries.insert(entry.name.normalized(), entry);
                 }
             }
         }
-        for (name, _) in self.compiled.mount_children(path)? {
+        for (name, _) in self.compiled.mount_children(path) {
             let child_path = path.as_path().join(&name);
-            let node = self.resolve_node(&child_path)?.node;
-            let metadata = node.metadata()?;
-            entries.insert(name.normalized()?, DirectoryEntry { name, metadata });
+            let metadata = self.resolve_node(&child_path)?.node.metadata()?;
+            entries.insert(name.normalized(), DirectoryEntry { name, metadata });
         }
         Ok(entries.into_values().collect())
     }
 
     pub fn create_file(&self, path: &VfsPathBuf, options: CreateOptions) -> VfsResult<()> {
-        if self.compiled.is_mount_point(path)? {
+        if self.compiled.is_mount_point(path) {
             return Err(VfsError::AlreadyExists(path.clone()));
         }
         let generation = self.generation()?;
@@ -250,7 +224,7 @@ impl PreparedFilesystem {
     }
 
     pub fn create_dir(&self, path: &VfsPathBuf) -> VfsResult<()> {
-        if self.compiled.is_mount_point(path)? {
+        if self.compiled.is_mount_point(path) {
             return Err(VfsError::AlreadyExists(path.clone()));
         }
         let parent = self.writable_parent(path)?;
@@ -261,14 +235,12 @@ impl PreparedFilesystem {
     pub fn remove(&self, path: &VfsPathBuf, kind: RemoveKind) -> VfsResult<()> {
         self.validate_remove(path, kind)?;
         let parent = self.writable_parent(path)?;
-        self.begin_mutation(&[path])?;
-        let removed = parent.directory.remove(&parent.name, kind);
-        self.end_mutation(&[path])?;
-        removed
+        let _guard = MutationGuard::enter(&self.resources()?.tree, &[path]);
+        parent.directory.remove(&parent.name, kind)
     }
 
     pub fn validate_remove(&self, path: &VfsPathBuf, kind: RemoveKind) -> VfsResult<()> {
-        if self.compiled.is_mount_point(path)? || self.compiled.has_descendant(path)? {
+        if self.compiled.is_mount_point(path) || self.compiled.has_descendant(path) {
             return Err(VfsError::Unsupported(
                 "mounted nodes cannot be removed".into(),
             ));
@@ -279,13 +251,12 @@ impl PreparedFilesystem {
             .lookup(&parent.name)?
             .ok_or_else(|| VfsError::NotFound(path.clone()))?;
         match (node, kind) {
-            (Node::File(_), RemoveKind::File) => Ok(()),
-            (Node::File(_), RemoveKind::Directory) => Err(VfsError::NotDirectory(path.clone())),
-            (Node::Directory(_), RemoveKind::File)
-            | (Node::SyntheticDirectory, RemoveKind::File) => {
+            (Node::File(_), FileKind::File) => Ok(()),
+            (Node::File(_), FileKind::Directory) => Err(VfsError::NotDirectory(path.clone())),
+            (Node::Directory(_) | Node::SyntheticDirectory, FileKind::File) => {
                 Err(VfsError::IsDirectory(path.clone()))
             }
-            (Node::Directory(directory), RemoveKind::Directory) => {
+            (Node::Directory(directory), FileKind::Directory) => {
                 if let Some(entry) = directory.read_dir()?.next() {
                     entry?;
                     Err(VfsError::DirectoryNotEmpty(path.clone()))
@@ -293,7 +264,7 @@ impl PreparedFilesystem {
                     Ok(())
                 }
             }
-            (Node::SyntheticDirectory, RemoveKind::Directory) => {
+            (Node::SyntheticDirectory, FileKind::Directory) => {
                 Err(VfsError::PermissionDenied(path.clone()))
             }
         }
@@ -309,45 +280,41 @@ impl PreparedFilesystem {
         target: &VfsPathBuf,
         replace_if_exists: bool,
     ) -> VfsResult<()> {
-        let source_is_mount = self.compiled.is_mount_point(source)?;
-        let target_is_mount = self.compiled.is_mount_point(target)?;
+        let source_is_mount = self.compiled.is_mount_point(source);
+        let target_is_mount = self.compiled.is_mount_point(target);
         if replace_if_exists && !source_is_mount && target_is_mount {
             return self.adopt_source_node(source, target);
         }
         if source_is_mount
-            || self.compiled.has_descendant(source)?
+            || self.compiled.has_descendant(source)
             || target_is_mount
-            || self.compiled.has_descendant(target)?
+            || self.compiled.has_descendant(target)
         {
             return Err(VfsError::Unsupported(
                 "mounted nodes cannot be renamed or replaced".into(),
             ));
         }
-        let source_path = source.clone();
-        let target_path = target.clone();
-        let source = self.writable_parent(source)?;
-        let target = self.writable_parent(target)?;
-        if !Arc::ptr_eq(&source.volume, &target.volume) {
+        let source_parent = self.writable_parent(source)?;
+        let target_parent = self.writable_parent(target)?;
+        if !Arc::ptr_eq(&source_parent.volume, &target_parent.volume) {
             return Err(VfsError::CrossDevice);
         }
-        self.begin_mutation(&[&source_path, &target_path])?;
-        let renamed = if replace_if_exists {
-            source.volume.replace(
-                source.child_relative.as_path(),
-                target.child_relative.as_path(),
+        let _guard = MutationGuard::enter(&self.resources()?.tree, &[source, target]);
+        if replace_if_exists {
+            source_parent.volume.replace(
+                source_parent.child_relative.as_path(),
+                target_parent.child_relative.as_path(),
             )
         } else {
-            source.volume.rename(
-                source.child_relative.as_path(),
-                target.child_relative.as_path(),
+            source_parent.volume.rename(
+                source_parent.child_relative.as_path(),
+                target_parent.child_relative.as_path(),
             )
-        };
-        self.end_mutation(&[&source_path, &target_path])?;
-        renamed
+        }
     }
 
     fn adopt_source_node(&self, source: &VfsPathBuf, target: &VfsPathBuf) -> VfsResult<()> {
-        if self.compiled.has_descendant(source)? || self.compiled.has_descendant(target)? {
+        if self.compiled.has_descendant(source) || self.compiled.has_descendant(target) {
             return Err(VfsError::Unsupported(
                 "nodes containing mounts cannot be adopted".into(),
             ));
@@ -361,8 +328,7 @@ impl PreparedFilesystem {
 
         let target_binding = self
             .compiled
-            .resolve(target)?
-            .filter(|binding| binding.at() == target)
+            .exact_binding(target)
             .ok_or_else(|| VfsError::NotFound(target.clone()))?;
         if !target_binding.permissions().can_write() {
             return Err(VfsError::PermissionDenied(target.clone()));
@@ -380,8 +346,7 @@ impl PreparedFilesystem {
         source_file.install_adoption(adoption, &target_file);
 
         let resources = self.resources()?;
-        let source_key = source.normalized_components()?;
-        resources.tree.lock().files.remove(&source_key);
+        resources.tree.lock().files.remove(&source.normalized_components());
         match target_binding.kind() {
             BindingKind::File(resource) => {
                 resources.files.insert(resource.key(), source_file);
@@ -389,7 +354,7 @@ impl PreparedFilesystem {
             BindingKind::Storage { .. } => {
                 let mut mounted = resources
                     .storage_mounts
-                    .get_mut(&target.normalized_components()?)
+                    .get_mut(&target.normalized_components())
                     .ok_or(VfsError::StaleNode)?;
                 mounted.node = Node::File(source_file.clone());
                 mounted.namespace_file = Some(source_file);
@@ -418,7 +383,7 @@ impl PreparedFilesystem {
         backend: Arc<dyn FileNode>,
         generation: u64,
     ) -> VfsResult<Arc<NamespaceFile>> {
-        let key = path.normalized_components()?;
+        let key = path.normalized_components();
         let mut tree = self.resources()?.tree.lock();
         if tree.generation != generation
             || tree.mutations.iter().any(|prefix| key.starts_with(prefix))
@@ -432,39 +397,13 @@ impl PreparedFilesystem {
             .clone())
     }
 
-    fn begin_mutation(&self, paths: &[&VfsPathBuf]) -> VfsResult<()> {
-        let prefixes = paths
-            .iter()
-            .map(|path| path.normalized_components())
-            .collect::<VfsResult<Vec<_>>>()?;
-        let mut tree = self.resources()?.tree.lock();
-        tree.forget(&prefixes);
-        tree.mutations.extend(prefixes);
-        Ok(())
-    }
-
-    fn end_mutation(&self, paths: &[&VfsPathBuf]) -> VfsResult<()> {
-        let prefixes = paths
-            .iter()
-            .map(|path| path.normalized_components())
-            .collect::<VfsResult<Vec<_>>>()?;
-        let mut tree = self.resources()?.tree.lock();
-        for prefix in &prefixes {
-            if let Some(index) = tree.mutations.iter().position(|active| active == prefix) {
-                tree.mutations.swap_remove(index);
-            }
-        }
-        tree.forget(&prefixes);
-        Ok(())
-    }
-
     fn writable_parent(&self, path: &VfsPathBuf) -> VfsResult<WritableParent> {
         let parent_path = path
             .parent()
             .ok_or_else(|| VfsError::Unsupported("the namespace root cannot be mutated".into()))?;
         let name = path
             .as_path()
-            .file_name_component()?
+            .file_name_component()
             .ok_or_else(|| VfsError::Unsupported("the namespace root has no name".into()))?;
         let resolved = self.resolve_node(&parent_path)?;
         if !resolved.permissions.can_write() || !resolved.permissions.can_execute() {
@@ -498,8 +437,7 @@ impl PreparedFilesystem {
         relative: &VfsPath,
     ) -> VfsResult<Arc<dyn DirectoryNode>> {
         let mut directory = volume.root()?;
-        for component in relative.components() {
-            let component = VfsComponent::from_units(crate::PathStr::as_slice(component).to_vec())?;
+        for component in relative.component_iter() {
             directory = match directory.lookup(&component)? {
                 Some(Node::Directory(directory)) => directory,
                 Some(Node::File(_)) => return Err(VfsError::NotDirectory(relative.to_owned())),
@@ -511,8 +449,8 @@ impl PreparedFilesystem {
     }
 
     fn resolve_node(&self, path: &VfsPathBuf) -> VfsResult<ResolvedNode> {
-        let Some(binding) = self.compiled.resolve(path)? else {
-            return if path == &VfsPathBuf::root() || self.compiled.has_descendant(path)? {
+        let Some(binding) = self.compiled.resolve(path) else {
+            return if path.as_path().is_root() || self.compiled.has_descendant(path) {
                 Ok(ResolvedNode::synthetic())
             } else {
                 Err(VfsError::NotFound(path.clone()))
@@ -520,11 +458,11 @@ impl PreparedFilesystem {
         };
         let generation = self.generation()?;
         let permissions = binding.permissions();
-        let relative_components = path
-            .components()
+        let relative_components: Vec<VfsComponent> = path
+            .as_path()
+            .component_iter()
             .skip(binding.depth())
-            .map(|component| VfsComponent::from_units(crate::PathStr::as_slice(component).to_vec()))
-            .collect::<VfsResult<Vec<_>>>()?;
+            .collect();
         if !relative_components.is_empty() && !permissions.can_execute() {
             return Err(VfsError::PermissionDenied(path.clone()));
         }
@@ -545,66 +483,79 @@ impl PreparedFilesystem {
             BindingKind::Tree(resource) => {
                 let volume = self.materialized_volume(resource)?;
                 let root = Node::Directory(volume.root()?);
-                let (node, relative) = match self.walk_relative(
+                self.resolve_in_mount(
                     path,
                     root,
                     VfsPathBuf::root(),
                     relative_components,
-                )? {
-                    (Some(node), relative) => (node, relative),
-                    (None, relative) => {
-                        return Ok(ResolvedNode::synthetic_in(volume, relative, permissions));
-                    }
-                };
-                let (node, namespace_file) = match node {
-                    Node::File(file) => {
-                        let file = self.remember_tree_file(path, file, generation)?;
-                        (Node::File(file.clone()), Some(file))
-                    }
-                    node => (node, None),
-                };
-                Ok(ResolvedNode {
-                    node,
-                    namespace_file,
-                    volume: Some(volume),
-                    relative: Some(relative),
+                    Some(volume),
+                    None,
                     permissions,
-                })
+                    generation,
+                    true,
+                )
             }
             BindingKind::Storage { .. } => {
                 let mounted = self.materialized_storage_mount(binding.at())?;
-                let mut namespace_file = mounted.namespace_file.clone();
-                if !relative_components.is_empty() {
-                    namespace_file = None;
-                }
-                let (Some(mut node), relative) = self.walk_relative(
+                let preset_file = relative_components
+                    .is_empty()
+                    .then_some(mounted.namespace_file)
+                    .flatten();
+                self.resolve_in_mount(
                     path,
-                    mounted.node.clone(),
-                    mounted.relative.clone(),
+                    mounted.node,
+                    mounted.relative,
                     relative_components,
-                )?
-                else {
-                    return Ok(ResolvedNode::synthetic());
-                };
-                if let Node::File(file) = node {
-                    let file =
-                        namespace_file.unwrap_or(self.remember_tree_file(path, file, generation)?);
-                    node = Node::File(file.clone());
-                    namespace_file = Some(file);
-                }
-                Ok(ResolvedNode {
-                    node,
-                    namespace_file,
-                    volume: mounted.volume.clone(),
-                    relative: mounted.volume.as_ref().map(|_| relative),
+                    mounted.volume,
+                    preset_file,
                     permissions,
-                })
+                    generation,
+                    false,
+                )
             }
         }
     }
 
-    /// Walk `components` down from `node`, returning the node reached and its
-    /// mount-relative path, or no node where a missing directory only holds mounts.
+    #[allow(clippy::too_many_arguments)]
+    fn resolve_in_mount(
+        &self,
+        path: &VfsPathBuf,
+        root: Node,
+        base_relative: VfsPathBuf,
+        relative_components: Vec<VfsComponent>,
+        volume: Option<Arc<dyn Volume>>,
+        preset_file: Option<Arc<NamespaceFile>>,
+        permissions: Permissions,
+        generation: u64,
+        synthetic_inherits_volume: bool,
+    ) -> VfsResult<ResolvedNode> {
+        let (node, relative) =
+            self.walk_relative(path, root, base_relative, relative_components)?;
+        let Some(mut node) = node else {
+            return Ok(match (synthetic_inherits_volume, volume) {
+                (true, Some(volume)) => ResolvedNode::synthetic_in(volume, relative, permissions),
+                _ => ResolvedNode::synthetic(),
+            });
+        };
+        let mut namespace_file = preset_file;
+        if let Node::File(file) = node {
+            let file = match namespace_file {
+                Some(existing) => existing,
+                None => self.remember_tree_file(path, file, generation)?,
+            };
+            node = Node::File(file.clone());
+            namespace_file = Some(file);
+        }
+        let relative = volume.as_ref().map(|_| relative);
+        Ok(ResolvedNode {
+            node,
+            namespace_file,
+            volume,
+            relative,
+            permissions,
+        })
+    }
+
     fn walk_relative(
         &self,
         path: &VfsPathBuf,
@@ -619,7 +570,7 @@ impl PreparedFilesystem {
             };
             match directory.lookup(&component)? {
                 Some(found) => node = found,
-                None if self.compiled.has_descendant(path)? => return Ok((None, relative)),
+                None if self.compiled.has_descendant(path) => return Ok((None, relative)),
                 None => return Err(VfsError::NotFound(path.clone())),
             }
         }
@@ -651,7 +602,7 @@ impl PreparedFilesystem {
     fn materialized_storage_mount(&self, at: &VfsPathBuf) -> VfsResult<MaterializedStorageMount> {
         self.resources()?
             .storage_mounts
-            .get(&at.normalized_components()?)
+            .get(&at.normalized_components())
             .map(|mounted| mounted.clone())
             .ok_or(VfsError::StaleNode)
     }
@@ -662,16 +613,10 @@ impl Drop for PreparedFilesystem {
         let Some(resources) = self.materialized.take() else {
             return;
         };
-        let retry = {
-            let mut lifecycle = resources.lifecycle.lock();
-            if lifecycle.finalized {
-                return;
-            }
-            lifecycle
-                .retry
-                .take()
-                .expect("reserved finalization worker")
-        };
-        retry.retain(FinalizingResources(resources));
+        if !resources.is_finalized()
+            && resources.finalize(FinalizationReason::Cancelled).is_err()
+        {
+            FinalizationRetry::retain(resources);
+        }
     }
 }

@@ -62,8 +62,8 @@ impl PolymerFileSystem {
     }
 
     fn move_paths(&self, source: &VfsPathBuf, target: &VfsPathBuf) -> winfsp::Result<()> {
-        let from = source.normalized_components().map_err(map_vfs_error)?;
-        let to = target.normalized_components().map_err(map_vfs_error)?;
+        let from = source.normalized_components();
+        let to = target.normalized_components();
         let moved = self
             .paths
             .iter()
@@ -122,7 +122,7 @@ impl PolymerFileSystem {
                 });
             }
         }
-        let key = path.normalized_components().map_err(map_vfs_error)?;
+        let key = path.normalized_components();
         let mut entry = self.paths.entry(key).or_default();
         let path = entry.upgrade().unwrap_or_else(|| {
             let shared = Arc::new(RwLock::new(path));
@@ -267,10 +267,8 @@ impl FileSystemContext for PolymerFileSystem {
     fn close(&self, context: Self::FileContext) {
         let key = context.path.read().normalized_components();
         drop(context);
-        if let Ok(key) = key {
-            self.paths
-                .remove_if(&key, |_, shared| shared.strong_count() == 0);
-        }
+        self.paths
+            .remove_if(&key, |_, shared| shared.strong_count() == 0);
     }
 
     fn create(
@@ -324,14 +322,8 @@ impl FileSystemContext for PolymerFileSystem {
         }
         if FspCleanupFlags::FspCleanupDelete.is_flagged(flags) {
             let path = context.path.read().clone();
-            if let Ok(key) = path.normalized_components() {
-                self.paths.remove(&key);
-            }
-            let kind = match context.kind {
-                FileKind::File => RemoveKind::File,
-                FileKind::Directory => RemoveKind::Directory,
-            };
-            let _ = self.filesystem.remove(&path, kind);
+            self.paths.remove(&path.normalized_components());
+            let _ = self.filesystem.remove(&path, context.kind);
         }
     }
 
@@ -458,12 +450,8 @@ impl FileSystemContext for PolymerFileSystem {
     ) -> winfsp::Result<()> {
         if delete_file {
             let path = context.path.read();
-            let kind = match context.kind {
-                FileKind::File => RemoveKind::File,
-                FileKind::Directory => RemoveKind::Directory,
-            };
             self.filesystem
-                .validate_remove(&path, kind)
+                .validate_remove(&path, context.kind)
                 .map_err(map_vfs_error)?;
         }
         Ok(())

@@ -15,6 +15,7 @@ use std::{
     os::unix::{ffi::OsStringExt, fs::MetadataExt as StdMetadataExt},
     path::{Path, PathBuf},
     sync::Arc,
+    time::SystemTime,
 };
 
 pub(super) struct HostFile {
@@ -104,35 +105,24 @@ impl HostVolume {
         })
     }
 
-    fn relative(path: &VfsPath) -> VfsResult<PathBuf> {
+    fn relative(path: &VfsPath) -> PathBuf {
         let mut relative = PathBuf::from(".");
-        for component in path.components() {
-            let component = VfsComponent::from_units(crate::PathStr::as_slice(component).to_vec())?;
+        for component in path.component_iter() {
             relative.push(component_os_string(&component));
         }
-        Ok(relative)
+        relative
     }
 }
 
 impl HostVolumeInner {
     fn cap_timestamps(metadata: &cap_std::fs::Metadata) -> Timestamps {
-        let modified = Timestamp {
-            secs: metadata.mtime(),
-            nanos: metadata.mtime_nsec() as u32,
-        };
-        let changed = Timestamp {
-            secs: metadata.ctime(),
-            nanos: metadata.ctime_nsec() as u32,
-        };
-        let created = metadata
-            .created()
-            .map(|time| Timestamp::from_system_time(time.into_std()))
-            .unwrap_or(modified);
-        Timestamps {
-            modified,
-            changed,
-            created,
-        }
+        build_timestamps(
+            metadata.mtime(),
+            metadata.mtime_nsec(),
+            metadata.ctime(),
+            metadata.ctime_nsec(),
+            metadata.created().ok().map(|time| time.into_std()),
+        )
     }
 
     fn confined(&self, path: &Path) -> VfsResult<cap_std::fs::Metadata> {
@@ -150,27 +140,17 @@ impl HostVolumeInner {
 
     fn entry_metadata(&self, path: &Path) -> VfsResult<Metadata> {
         let metadata = self.confined(path)?;
-        if metadata.is_dir() {
-            return Ok(Metadata {
-                kind: FileKind::Directory,
-                len: 0,
-                readonly: !self.writable,
-                sparse: false,
-                timestamps: Self::cap_timestamps(&metadata),
-            });
-        }
-        if metadata.is_file() {
-            return Ok(Metadata {
-                kind: FileKind::File,
-                len: metadata.len(),
-                readonly: !self.writable,
-                sparse: false,
-                timestamps: Self::cap_timestamps(&metadata),
-            });
-        }
-        Err(VfsError::Unsupported(
-            "host volume exposes only files and directories".into(),
-        ))
+        let mut result = if metadata.is_dir() {
+            Metadata::directory(!self.writable)
+        } else if metadata.is_file() {
+            Metadata::file(metadata.len(), !self.writable)
+        } else {
+            return Err(VfsError::Unsupported(
+                "host volume exposes only files and directories".into(),
+            ));
+        };
+        result.timestamps = Self::cap_timestamps(&metadata);
+        Ok(result)
     }
 
     fn node(self: &Arc<Self>, path: PathBuf) -> VfsResult<Node> {
@@ -216,7 +196,7 @@ impl Volume for HostVolume {
 
     fn detach(&self, source: &VfsPath) -> VfsResult<()> {
         VfsError::require_writable(self.inner.writable)?;
-        let source = Self::relative(source)?;
+        let source = Self::relative(source);
         if !self.inner.confined(&source)?.is_file() {
             return Err(VfsError::IsDirectory(VfsPathBuf::root()));
         }
@@ -233,20 +213,19 @@ impl HostVolume {
         replace_if_exists: bool,
     ) -> VfsResult<()> {
         VfsError::require_writable(self.inner.writable)?;
-        let source = Self::relative(source)?;
+        let source = Self::relative(source);
         self.inner.confined(&source)?;
         let target_parent = target
             .parent()
             .ok_or_else(|| VfsError::Unsupported("the volume root cannot be replaced".into()))?;
-        let target_parent = Self::relative(target_parent.as_path())?;
+        let target_parent = Self::relative(target_parent.as_path());
         if !self.inner.confined(&target_parent)?.is_dir() {
             return Err(VfsError::NotDirectory(VfsPathBuf::root()));
         }
-        let target = target_parent.join(component_os_string(
-            &target
-                .file_name_component()?
-                .ok_or_else(|| VfsError::Unsupported("the volume root has no name".into()))?,
-        ));
+        let target_name = target
+            .file_name_component()
+            .ok_or_else(|| VfsError::Unsupported("the volume root has no name".into()))?;
+        let target = target_parent.join(component_os_string(&target_name));
         if !replace_if_exists && self.inner.root.exists(&target) {
             return Err(VfsError::AlreadyExists(VfsPathBuf::root()));
         }
@@ -258,13 +237,9 @@ impl HostVolume {
 impl DirectoryNode for HostDirectory {
     fn metadata(&self) -> VfsResult<Metadata> {
         let metadata = self.volume.root.symlink_metadata(&self.path)?;
-        Ok(Metadata {
-            kind: FileKind::Directory,
-            len: 0,
-            readonly: !self.volume.writable,
-            sparse: false,
-            timestamps: HostVolumeInner::cap_timestamps(&metadata),
-        })
+        let mut result = Metadata::directory(!self.volume.writable);
+        result.timestamps = HostVolumeInner::cap_timestamps(&metadata);
+        Ok(result)
     }
 
     fn set_metadata(&self, changes: MetadataChanges) -> VfsResult<()> {
@@ -295,7 +270,7 @@ impl DirectoryNode for HostDirectory {
             let name = entry?.file_name();
             let metadata = self.volume.entry_metadata(&self.path.join(&name))?;
             entries.push(Ok(DirectoryEntry {
-                name: component_from_os(name)?,
+                name: VfsComponent::from_units(name.into_vec())?,
                 metadata,
             }));
         }
@@ -341,8 +316,8 @@ impl DirectoryNode for HostDirectory {
         let path = self.path.join(component_os_string(name));
         self.volume.confined(&path)?;
         match kind {
-            RemoveKind::File => self.volume.root.remove_file(path)?,
-            RemoveKind::Directory => self.volume.root.remove_dir(path)?,
+            FileKind::File => self.volume.root.remove_file(path)?,
+            FileKind::Directory => self.volume.root.remove_dir(path)?,
         }
         Ok(())
     }
@@ -350,23 +325,13 @@ impl DirectoryNode for HostDirectory {
 
 impl FileNode for HostTreeFile {
     fn metadata(&self) -> VfsResult<Metadata> {
-        let metadata = self.volume.confined(&self.path)?;
-        if !metadata.is_file() {
+        let metadata = self.volume.entry_metadata(&self.path)?;
+        if metadata.kind != FileKind::File {
             return Err(VfsError::Unsupported(
                 "host volume exposes only files and directories".into(),
             ));
         }
-        Ok(Metadata {
-            kind: FileKind::File,
-            len: metadata.len(),
-            readonly: true,
-            sparse: false,
-            timestamps: HostVolumeInner::cap_timestamps(&metadata),
-        })
-    }
-
-    fn set_metadata(&self, _changes: MetadataChanges) -> VfsResult<()> {
-        VfsError::require_writable(false)
+        Ok(metadata)
     }
 
     fn open(&self, options: OpenOptions) -> VfsResult<Box<dyn OpenFile>> {
@@ -388,35 +353,43 @@ pub(super) fn metadata_for(file: &File, writable: bool) -> VfsResult<Metadata> {
             "host volume exposes only files and directories".into(),
         ));
     }
+    let mut result = Metadata::file(
+        metadata.len(),
+        !writable || metadata.permissions().readonly(),
+    );
+    result.timestamps = build_timestamps(
+        metadata.mtime(),
+        metadata.mtime_nsec(),
+        metadata.ctime(),
+        metadata.ctime_nsec(),
+        metadata.created().ok(),
+    );
+    Ok(result)
+}
+
+fn build_timestamps(
+    mtime: i64,
+    mtime_nsec: i64,
+    ctime: i64,
+    ctime_nsec: i64,
+    created: Option<SystemTime>,
+) -> Timestamps {
     let modified = Timestamp {
-        secs: metadata.mtime(),
-        nanos: metadata.mtime_nsec() as u32,
+        secs: mtime,
+        nanos: mtime_nsec as u32,
     };
     let changed = Timestamp {
-        secs: metadata.ctime(),
-        nanos: metadata.ctime_nsec() as u32,
+        secs: ctime,
+        nanos: ctime_nsec as u32,
     };
-    let created = metadata
-        .created()
-        .map(Timestamp::from_system_time)
-        .unwrap_or(modified);
-    Ok(Metadata {
-        kind: FileKind::File,
-        len: metadata.len(),
-        readonly: !writable || metadata.permissions().readonly(),
-        sparse: false,
-        timestamps: Timestamps {
-            modified,
-            changed,
-            created,
-        },
-    })
+    let created = created.map(Timestamp::from_system_time).unwrap_or(modified);
+    Timestamps {
+        modified,
+        changed,
+        created,
+    }
 }
 
 fn component_os_string(component: &VfsComponent) -> OsString {
     OsString::from_vec(component.as_slice().to_vec())
-}
-
-fn component_from_os(value: OsString) -> VfsResult<VfsComponent> {
-    VfsComponent::from_units(value.into_vec())
 }
