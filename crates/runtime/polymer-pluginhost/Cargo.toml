@@ -59,8 +59,5 @@ zeroize = { version = "1", features = ["serde"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 polymer-platform-macos.workspace = true
 
-[target.'cfg(windows)'.dependencies]
-polymer-platform-windows.workspace = true
-
 [lints]
 workspace = true

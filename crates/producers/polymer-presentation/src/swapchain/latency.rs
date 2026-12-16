@@ -87,9 +87,9 @@ impl FrameLatency {
         }
     }
     pub fn duplicate(&self) -> HANDLE {
-        polymer_platform_windows::duplicate_handle_into_process(
+        polymer_os_windows::duplicate_handle_into_process(
             self.event.as_raw_handle() as isize,
-            polymer_platform_windows::ProcessId(std::process::id()),
+            polymer_os_windows::ProcessId(std::process::id()),
         )
         .map_or(HANDLE::default(), |handle| HANDLE(handle as *mut _))
     }

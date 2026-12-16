@@ -276,7 +276,7 @@ impl MetalCompositor {
 impl Renderer for MetalCompositor {
     fn import_surface_offer(
         &mut self,
-        offer: &polymer_runtime::SurfaceOffer,
+        offer: &polymer_surface::SurfaceOffer,
         quarter_turns: u8,
     ) -> Result<(), Box<dyn Error>> {
         let resources = offer

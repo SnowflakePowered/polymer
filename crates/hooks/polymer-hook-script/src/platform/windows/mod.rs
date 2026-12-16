@@ -2,7 +2,7 @@ mod image;
 
 use crate::native::Native;
 use image::Image;
-use polymer_platform_windows::InlineDetour;
+use polymer_os_windows::InlineDetour;
 use std::ffi::CStr;
 use windows_sys::Win32::System::{
     LibraryLoader::{GetModuleHandleW, GetProcAddress},

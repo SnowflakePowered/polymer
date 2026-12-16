@@ -1,4 +1,4 @@
-use polymer_platform_windows::{performance_counter, performance_frequency};
+use polymer_os_windows::{performance_counter, performance_frequency};
 use polymer_renderer::egui::EguiPainter;
 use polymer_renderer::{CompositingPlan, Renderer};
 use polymer_renderer_d3d12::D3d12Compositor;

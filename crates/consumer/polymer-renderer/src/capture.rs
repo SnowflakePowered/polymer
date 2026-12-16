@@ -3,9 +3,9 @@
 use crate::input::PointerEventSink;
 use dashmap::DashMap;
 use polymer_protocol::input::PointerInput;
-use polymer_runtime::{
-    EmulatorInstance, SurfaceError, SurfaceEvent, SurfaceEventReceiver, SurfaceFrameReceiver,
-    SurfaceFrameUpdate, SurfaceOffer, SurfacePointerUpdate, TrackedSurfaceHandle, TrackedSurfaceId,
+use polymer_surface::{
+    SurfaceError, SurfaceEvent, SurfaceEventReceiver, SurfaceFrameReceiver, SurfaceFrameUpdate,
+    SurfaceOffer, SurfacePointerUpdate, SurfaceSource, TrackedSurfaceHandle, TrackedSurfaceId,
 };
 use std::{collections::HashMap, sync::Arc};
 
@@ -85,9 +85,9 @@ pub struct AcceptedSurface {
 }
 
 impl SurfaceCapture {
-    pub fn attach(&mut self, instance: &EmulatorInstance) {
+    pub fn attach(&mut self, source: &impl SurfaceSource) {
         self.detach();
-        self.events = Some(instance.subscribe_surfaces());
+        self.events = Some(source.subscribe_surfaces());
     }
 
     pub fn detach(&mut self) {

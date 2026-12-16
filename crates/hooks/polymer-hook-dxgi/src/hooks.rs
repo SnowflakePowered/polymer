@@ -2,7 +2,7 @@ use std::ffi::c_void;
 
 polymer_hook::chain_hooks! {
     #![order(reverse)]
-    #![detour(polymer_platform_windows::InlineDetour<_>)]
+    #![detour(polymer_os_windows::InlineDetour<_>)]
     #[installer]
     pub(crate) struct HookInstallation;
 

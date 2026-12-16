@@ -126,6 +126,8 @@ polymer-platform = { path = "crates/runtime/polymer-platform" }
 polymer-unarchive = { path = "crates/runtime/polymer-unarchive" }
 polymer-distribution = { version = "0.1.0", path = "crates/runtime/polymer-distribution" }
 polymer-pluginmanifest = { version = "0.1.0", path = "crates/runtime/polymer-pluginmanifest" }
+polymer-os-windows = { path = "crates/runtime/polymer-os-windows" }
+polymer-os-macos = { path = "crates/runtime/polymer-os-macos" }
 polymer-platform-windows = { path = "crates/runtime/polymer-platform-windows" }
 polymer-platform-macos = { path = "crates/runtime/polymer-platform-macos" }
 objc2 = "0.6.4"
@@ -146,6 +148,7 @@ gix = { version = "0.86", features = ["tree-editor"] }
 glam = "0.33"
 phf = "0.14"
 phf_codegen = "0.14"
+polymer-surface = { path = "crates/runtime/polymer-surface" }
 polymer-runtime = { path = "crates/runtime/polymer-runtime" }
 polymer-controllers = { path = "crates/runtime/polymer-controllers" }
 polymer-library = { path = "crates/runtime/polymer-library" }

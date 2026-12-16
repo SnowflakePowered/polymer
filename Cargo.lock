@@ -10458,8 +10458,8 @@ dependencies = [
  "librashader",
  "polymer-protocol",
  "polymer-renderer",
- "polymer-runtime",
  "polymer-statistics",
+ "polymer-surface",
  "winit",
 ]
 
@@ -10491,12 +10491,12 @@ dependencies = [
  "polymer-banner",
  "polymer-composition",
  "polymer-mipmap",
- "polymer-platform-macos",
+ "polymer-os-macos",
  "polymer-protocol",
  "polymer-renderer",
  "polymer-renderer-metal",
- "polymer-runtime",
  "polymer-statistics",
+ "polymer-surface",
  "raw-window-handle",
  "tempfile",
  "tracing",
@@ -10523,12 +10523,12 @@ dependencies = [
  "polymer-consumer-d3d12",
  "polymer-glass",
  "polymer-mipmap",
- "polymer-platform-windows",
+ "polymer-os-windows",
  "polymer-protocol",
  "polymer-renderer",
  "polymer-renderer-d3d12",
- "polymer-runtime",
  "polymer-statistics",
+ "polymer-surface",
  "raw-window-handle",
  "tracing",
  "vello",
@@ -10669,8 +10669,9 @@ dependencies = [
  "polymer-input",
  "polymer-input-sdl3",
  "polymer-ipc",
+ "polymer-os-macos",
+ "polymer-os-windows",
  "polymer-platform-macos",
- "polymer-platform-windows",
  "polymer-protocol",
  "polymer-renderer",
  "polymer-renderer-d3d12",
@@ -10710,8 +10711,8 @@ dependencies = [
  "deno_websocket",
  "http",
  "polymer-library",
- "polymer-platform-macos",
- "polymer-platform-windows",
+ "polymer-os-macos",
+ "polymer-os-windows",
  "polymer-protocol",
  "serde",
  "serde_json",
@@ -10817,8 +10818,8 @@ dependencies = [
  "polymer-ipc",
  "polymer-library",
  "polymer-mipmap",
- "polymer-platform-macos",
- "polymer-platform-windows",
+ "polymer-os-macos",
+ "polymer-os-windows",
  "polymer-pluginhost",
  "polymer-pluginmanifest",
  "polymer-protocol",
@@ -10883,8 +10884,7 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
  "polymer-ipc",
- "polymer-platform",
- "polymer-platform-macos",
+ "polymer-os-macos",
  "polymer-protocol",
  "tempfile",
 ]
@@ -10898,7 +10898,7 @@ dependencies = [
  "polymer-controllers",
  "polymer-hook",
  "polymer-hook-input",
- "polymer-platform-windows",
+ "polymer-os-windows",
  "tracing",
  "windows-sys 0.61.2",
 ]
@@ -10911,7 +10911,7 @@ dependencies = [
  "parking_lot",
  "polymer-hook",
  "polymer-hook-dxgi",
- "polymer-platform-windows",
+ "polymer-os-windows",
  "polymer-producer-d3d11",
  "tracing",
  "windows 0.62.2",
@@ -10935,7 +10935,7 @@ version = "0.1.0"
 dependencies = [
  "polymer-hook",
  "polymer-hook-input-dinput",
- "polymer-platform-windows",
+ "polymer-os-windows",
  "polymer-protocol",
  "tracing",
  "windows 0.62.2",
@@ -10950,7 +10950,7 @@ dependencies = [
  "dashmap",
  "parking_lot",
  "polymer-hook",
- "polymer-platform-windows",
+ "polymer-os-windows",
  "polymer-presentation",
  "tracing",
  "windows 0.62.2",
@@ -11001,7 +11001,7 @@ dependencies = [
  "parking_lot",
  "polymer-hook-input",
  "polymer-ipc",
- "polymer-platform-windows",
+ "polymer-os-windows",
  "polymer-protocol",
  "tracing",
  "windows-sys 0.61.2",
@@ -11032,7 +11032,7 @@ name = "polymer-hook-opengl32"
 version = "0.1.0"
 dependencies = [
  "polymer-hook",
- "polymer-platform-windows",
+ "polymer-os-windows",
  "polymer-producer-opengl",
  "windows-sys 0.61.2",
 ]
@@ -11047,7 +11047,7 @@ dependencies = [
  "mach2",
  "polymer-hook",
  "polymer-ipc",
- "polymer-platform-windows",
+ "polymer-os-windows",
  "rquickjs",
  "serde_json",
  "tracing",
@@ -11064,7 +11064,7 @@ dependencies = [
  "polymer-hook",
  "polymer-hook-input-sdl",
  "polymer-ipc",
- "polymer-platform-windows",
+ "polymer-os-windows",
  "tracing",
  "windows-sys 0.61.2",
 ]
@@ -11081,7 +11081,7 @@ dependencies = [
  "polymer-hook",
  "polymer-hook-input-sdl",
  "polymer-ipc",
- "polymer-platform-windows",
+ "polymer-os-windows",
  "tempfile",
  "tracing",
  "windows-sys 0.61.2",
@@ -11096,7 +11096,7 @@ dependencies = [
  "parking_lot",
  "polymer-hook",
  "polymer-ipc",
- "polymer-platform-windows",
+ "polymer-os-windows",
  "polymer-presentation",
  "polymer-producer-vulkan",
  "polymer-protocol",
@@ -11110,7 +11110,7 @@ version = "0.1.0"
 dependencies = [
  "polymer-hook",
  "polymer-hook-input-win32",
- "polymer-platform-windows",
+ "polymer-os-windows",
  "tracing",
  "windows-sys 0.61.2",
 ]
@@ -11122,7 +11122,7 @@ dependencies = [
  "parking_lot",
  "polymer-hook",
  "polymer-hook-input",
- "polymer-platform-windows",
+ "polymer-os-windows",
  "polymer-protocol",
  "tracing",
  "windows-sys 0.61.2",
@@ -11272,6 +11272,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "polymer-os-macos"
+version = "0.1.0"
+dependencies = [
+ "libloading",
+ "mach2",
+ "objc2 0.6.5",
+ "objc2-core-audio",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation 0.3.2",
+ "polymer-protocol",
+ "zerocopy",
+]
+
+[[package]]
+name = "polymer-os-windows"
+version = "0.1.0"
+dependencies = [
+ "ash",
+ "ib-hook",
+ "parking_lot",
+ "polymer-hook",
+ "polymer-protocol",
+ "tracing",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "polymer-pack"
 version = "0.1.0"
 dependencies = [
@@ -11300,34 +11330,29 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "libc",
- "libloading",
- "mach2",
  "objc2 0.6.5",
  "objc2-core-audio",
- "objc2-core-foundation",
- "objc2-core-graphics",
  "objc2-foundation 0.3.2",
  "plist",
  "polymer-hook",
  "polymer-ipc",
+ "polymer-os-macos",
  "polymer-platform",
  "polymer-protocol",
  "polymer-vfs",
  "serde_json",
  "tempfile",
- "zerocopy",
 ]
 
 [[package]]
 name = "polymer-platform-windows"
 version = "0.1.0"
 dependencies = [
- "ash",
  "exe",
- "ib-hook",
  "parking_lot",
  "polymer-hook",
  "polymer-ipc",
+ "polymer-os-windows",
  "polymer-platform",
  "polymer-protocol",
  "polymer-vfs",
@@ -11368,7 +11393,6 @@ dependencies = [
  "polymer-ipc",
  "polymer-library",
  "polymer-platform-macos",
- "polymer-platform-windows",
  "polymer-pluginmanifest",
  "polymer-protocol",
  "polymer-retroachievements",
@@ -11418,7 +11442,7 @@ dependencies = [
  "parking_lot",
  "polymer-hook",
  "polymer-ipc",
- "polymer-platform-windows",
+ "polymer-os-windows",
  "polymer-protocol",
  "regex",
  "tracing",
@@ -11430,7 +11454,6 @@ name = "polymer-producer-d3d11"
 version = "0.1.0"
 dependencies = [
  "polymer-hook-dxgi",
- "polymer-platform-windows",
  "polymer-presentation",
  "polymer-protocol",
  "windows 0.62.2",
@@ -11441,7 +11464,6 @@ name = "polymer-producer-d3d12"
 version = "0.1.0"
 dependencies = [
  "polymer-hook-dxgi",
- "polymer-platform-windows",
  "polymer-presentation",
  "polymer-protocol",
  "windows 0.62.2",
@@ -11467,7 +11489,7 @@ dependencies = [
  "dashmap",
  "parking_lot",
  "polymer-hook",
- "polymer-platform-windows",
+ "polymer-os-windows",
  "polymer-presentation",
  "polymer-protocol",
  "tracing",
@@ -11505,8 +11527,8 @@ dependencies = [
  "parking_lot",
  "polymer-ipc",
  "polymer-protocol",
- "polymer-runtime",
  "polymer-statistics",
+ "polymer-surface",
  "raw-window-handle",
  "regex",
  "serde_json",
@@ -11526,8 +11548,8 @@ dependencies = [
  "polymer-ipc",
  "polymer-protocol",
  "polymer-renderer",
- "polymer-runtime",
  "polymer-statistics",
+ "polymer-surface",
  "raw-window-handle",
  "tracing",
  "windows 0.62.2",
@@ -11551,8 +11573,8 @@ dependencies = [
  "polymer-ipc",
  "polymer-protocol",
  "polymer-renderer",
- "polymer-runtime",
  "polymer-statistics",
+ "polymer-surface",
  "raw-window-handle",
 ]
 
@@ -11569,8 +11591,8 @@ dependencies = [
  "polymer-ipc",
  "polymer-protocol",
  "polymer-renderer",
- "polymer-runtime",
  "polymer-statistics",
+ "polymer-surface",
  "raw-window-handle",
  "tracing",
 ]
@@ -11613,8 +11635,6 @@ dependencies = [
  "parking_lot",
  "polymer-config",
  "polymer-consolestorage",
- "polymer-consumer-d3d12",
- "polymer-consumer-metal",
  "polymer-controllers",
  "polymer-deno",
  "polymer-input",
@@ -11629,6 +11649,7 @@ dependencies = [
  "polymer-retroachievements",
  "polymer-scraping",
  "polymer-statistics",
+ "polymer-surface",
  "polymer-vfs",
  "polymer-vfs-fskit",
  "polymer-vfs-winfsp",
@@ -11676,6 +11697,22 @@ version = "0.1.0"
 dependencies = [
  "metrics",
  "metrics-util",
+]
+
+[[package]]
+name = "polymer-surface"
+version = "0.1.0"
+dependencies = [
+ "crossfire",
+ "dashmap",
+ "image 0.25.10",
+ "parking_lot",
+ "polymer-consumer-d3d12",
+ "polymer-consumer-metal",
+ "polymer-ipc",
+ "polymer-protocol",
+ "tracing",
+ "watchable",
 ]
 
 [[package]]

@@ -13,8 +13,8 @@ polymer-banner = { workspace = true, features = ["render"] }
 polymer-mipmap = { workspace = true, features = ["render"] }
 polymer-renderer = { path = "../../consumer/polymer-renderer" }
 polymer-renderer-metal = { path = "../../consumer/polymer-renderer-metal" }
-polymer-platform-macos.workspace = true
-polymer-runtime.workspace = true
+polymer-os-macos.workspace = true
+polymer-surface.workspace = true
 polymer-protocol.workspace = true
 polymer-statistics.workspace = true
 objc2.workspace = true

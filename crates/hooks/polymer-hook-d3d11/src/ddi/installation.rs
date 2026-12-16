@@ -1,6 +1,6 @@
 use super::{ffi::*, registry::Registry};
 use parking_lot::Mutex;
-use polymer_platform_windows::InlineDetour;
+use polymer_os_windows::InlineDetour;
 use std::sync::OnceLock;
 use windows::{
     Wdk::Graphics::Direct3D::*,

@@ -15,7 +15,7 @@ use polymer_protocol::{AdapterLuid, FrameReady, RELEASE_ALL_SYNC_VALUE};
 use polymer_renderer::renderer::{
     CompositingPlan, ReceivedSurface, RenderWindow, Renderer, SwapchainMode,
 };
-use polymer_runtime::SurfaceOffer;
+use polymer_surface::SurfaceOffer;
 use raw_window_handle::RawWindowHandle;
 use windows::{
     Win32::{

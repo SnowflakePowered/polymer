@@ -2,7 +2,7 @@
 
 use clap::ValueEnum;
 use clap::{ArgAction, ArgMatches, Command, CommandFactory, FromArgMatches, Parser};
-pub use polymer_runtime::GraphicsHook;
+pub use polymer_surface::GraphicsHook;
 use std::{collections::HashSet, error::Error};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]

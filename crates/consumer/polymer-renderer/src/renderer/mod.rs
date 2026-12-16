@@ -2,7 +2,7 @@ use std::error::Error;
 
 use crate::layout::{Extent, Point, Rect};
 use polymer_protocol::FrameReady;
-use polymer_runtime::SurfaceOffer;
+use polymer_surface::SurfaceOffer;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 pub mod frame_ownership;

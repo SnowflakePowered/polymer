@@ -4,7 +4,7 @@ mod capabilities;
 mod profile;
 use crate::layer::PhysicalDeviceState;
 use parking_lot::Mutex;
-use polymer_platform_windows::{NativeWindow, WindowLifetime};
+use polymer_os_windows::{NativeWindow, WindowLifetime};
 use std::ffi::CStr;
 
 pub(crate) struct Surface {

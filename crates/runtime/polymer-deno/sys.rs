@@ -21,9 +21,9 @@ impl SystemInfo {
             architecture => architecture,
         };
         #[cfg(windows)]
-        let graphics_apis = polymer_platform_windows::GraphicsSupport::available();
+        let graphics_apis = polymer_os_windows::GraphicsSupport::available();
         #[cfg(target_os = "macos")]
-        let graphics_apis = polymer_platform_macos::GraphicsSupport::available();
+        let graphics_apis = polymer_os_macos::GraphicsSupport::available();
         #[cfg(not(any(windows, target_os = "macos")))]
         let graphics_apis: &[GraphicsHook] = &[];
         Self {
@@ -35,14 +35,14 @@ impl SystemInfo {
 
     fn battery() -> Option<BatteryStatus> {
         #[cfg(windows)]
-        return polymer_platform_windows::SystemStatus::battery();
+        return polymer_os_windows::SystemStatus::battery();
         #[cfg(not(windows))]
         None
     }
 
     fn network() -> Option<NetworkStatus> {
         #[cfg(windows)]
-        return polymer_platform_windows::SystemStatus::network();
+        return polymer_os_windows::SystemStatus::network();
         #[cfg(not(windows))]
         None
     }

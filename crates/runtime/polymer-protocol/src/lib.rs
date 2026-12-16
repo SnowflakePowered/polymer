@@ -143,6 +143,9 @@ impl FrameReady {
     }
 }
 
+mod guest;
+pub use guest::{GuestInput, GuestWindowId, HotkeyChord, ProcessId};
+
 mod hooks;
 pub use hooks::{GraphicsHook, Hooks, InputHook};
 

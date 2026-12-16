@@ -20,7 +20,7 @@ polymer-hook-input-sdl.workspace = true
 libloading.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
-polymer-platform-windows.workspace = true
+polymer-os-windows.workspace = true
 windows-sys.workspace = true
 
 [lints]

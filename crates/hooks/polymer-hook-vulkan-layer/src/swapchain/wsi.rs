@@ -29,7 +29,7 @@ const MAXIMUM_LATENCY: u32 = 1;
 
 enum Attachment {
     Bound {
-        _window: polymer_platform_windows::FixedWindowBinding,
+        _window: polymer_os_windows::FixedWindowBinding,
     },
     Detached(Arc<Surface>),
 }

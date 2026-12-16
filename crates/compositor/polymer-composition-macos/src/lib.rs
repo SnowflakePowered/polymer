@@ -12,7 +12,7 @@ use polymer_composition::overlay::{OverlayPrompt, OverlayStyle};
 use polymer_composition::*;
 use polymer_renderer::ReceivedSurface;
 pub use polymer_renderer_metal::ShaderStage;
-use polymer_runtime::{RgbaScreenshot, SurfaceFrameReceiver, SurfaceOffer};
+use polymer_surface::{RgbaScreenshot, SurfaceFrameReceiver, SurfaceOffer};
 use raster::{RasterLayer, Rasterizer};
 use std::{
     cell::{Cell, RefCell},
@@ -137,8 +137,8 @@ impl MacosCompositor {
     }
 }
 impl Compositor for MacosCompositor {
-    fn consumer_preference(&self) -> polymer_runtime::ConsumerPreference {
-        polymer_runtime::ConsumerPreference::Metal
+    fn consumer_preference(&self) -> polymer_surface::ConsumerPreference {
+        polymer_surface::ConsumerPreference::Metal
     }
     fn id(&self) -> WindowId {
         self.window.id()

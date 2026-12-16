@@ -12,7 +12,7 @@ parking_lot.workspace = true
 polymer-hook.workspace = true
 polymer-hook-input.workspace = true
 polymer-protocol.workspace = true
-polymer-platform-windows.workspace = true
+polymer-os-windows.workspace = true
 tracing.workspace = true
 windows-sys = { workspace = true, features = [
     "Win32_System_LibraryLoader",

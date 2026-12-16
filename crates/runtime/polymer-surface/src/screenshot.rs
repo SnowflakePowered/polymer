@@ -1,6 +1,3 @@
-use image::{DynamicImage, ImageFormat, RgbaImage};
-use std::io::Cursor;
-
 #[derive(Clone, Debug)]
 pub struct RgbaScreenshot {
     pub width: u32,
@@ -8,8 +5,12 @@ pub struct RgbaScreenshot {
     pub pixels: Vec<u8>,
 }
 
+#[cfg(feature = "encode")]
 impl RgbaScreenshot {
-    pub fn encode(self, format: ImageFormat) -> Result<Vec<u8>, image::ImageError> {
+    pub fn encode(self, format: image::ImageFormat) -> Result<Vec<u8>, image::ImageError> {
+        use image::{DynamicImage, ImageFormat, RgbaImage};
+        use std::io::Cursor;
+
         let image = RgbaImage::from_raw(self.width, self.height, self.pixels)
             .filter(|image| image.width() != 0 && image.height() != 0)
             .ok_or_else(|| {

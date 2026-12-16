@@ -1,0 +1,19 @@
+[package]
+name = "polymer-os-macos"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libloading.workspace = true
+mach2 = "0.5"
+objc2.workspace = true
+objc2-core-audio = "0.3.2"
+objc2-core-foundation = "0.3.2"
+objc2-core-graphics = "0.3.2"
+objc2-foundation.workspace = true
+polymer-protocol.workspace = true
+zerocopy.workspace = true
+
+[lints]
+workspace = true

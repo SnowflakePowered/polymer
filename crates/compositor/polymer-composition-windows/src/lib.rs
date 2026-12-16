@@ -6,7 +6,7 @@ mod surfaces;
 mod window;
 use polymer_composition::*;
 use polymer_renderer::ReceivedSurface;
-use polymer_runtime::{RgbaScreenshot, SurfaceFrameReceiver, SurfaceOffer};
+use polymer_surface::{RgbaScreenshot, SurfaceFrameReceiver, SurfaceOffer};
 pub use runtime::{NativeEventLoop, TimerResolution, WinRtApartment, WorkerWinRtApartment};
 use std::{cell::RefCell, error::Error, rc::Rc, time::Duration};
 use winit::{event::WindowEvent, window::WindowId};
@@ -42,8 +42,8 @@ impl WindowsCompositor {
     }
 }
 impl polymer_composition::Compositor for WindowsCompositor {
-    fn consumer_preference(&self) -> polymer_runtime::ConsumerPreference {
-        polymer_runtime::ConsumerPreference::D3d12
+    fn consumer_preference(&self) -> polymer_surface::ConsumerPreference {
+        polymer_surface::ConsumerPreference::D3d12
     }
     fn id(&self) -> WindowId {
         self.window.id()

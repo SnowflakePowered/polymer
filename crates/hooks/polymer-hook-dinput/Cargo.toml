@@ -11,7 +11,7 @@ crate-type = ["cdylib"]
 tracing.workspace = true
 polymer-hook.workspace = true
 polymer-hook-input-dinput.workspace = true
-polymer-platform-windows.workspace = true
+polymer-os-windows.workspace = true
 polymer-protocol.workspace = true
 windows = { workspace = true, features = ["Win32_Devices_HumanInterfaceDevice"] }
 windows-sys = { workspace = true, features = ["Win32_System_SystemServices"] }

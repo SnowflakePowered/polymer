@@ -1,9 +1,9 @@
 use super::MediaSignal;
 use crate::shell::protocol::{ShellCommand, ShellInbox};
 #[cfg(target_os = "macos")]
-use polymer_platform_macos::DefaultOutputWatcher;
+use polymer_os_macos::DefaultOutputWatcher;
 #[cfg(windows)]
-use polymer_platform_windows::DefaultOutputWatcher;
+use polymer_os_windows::DefaultOutputWatcher;
 use rodio::{DeviceSinkBuilder, MixerDeviceSink, cpal::StreamError};
 use std::{
     sync::mpsc::{self, Receiver, RecvTimeoutError, Sender},

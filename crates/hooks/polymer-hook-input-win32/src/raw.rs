@@ -1,5 +1,5 @@
 use dashmap::DashMap;
-use polymer_platform_windows::NativeWindow;
+use polymer_os_windows::NativeWindow;
 use std::{
     mem::{offset_of, size_of},
     sync::atomic::{AtomicBool, AtomicIsize, Ordering},

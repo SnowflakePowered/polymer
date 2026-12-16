@@ -17,6 +17,6 @@ cursor-icon = "1.2.0"
 polymer-renderer = { path = "../../consumer/polymer-renderer" }
 librashader = { workspace = true, features = ["presets", "preprocess"] }
 polymer-protocol.workspace = true
-polymer-runtime.workspace = true
+polymer-surface.workspace = true
 polymer-statistics.workspace = true
 winit.workspace = true

@@ -1,4 +1,4 @@
-use polymer_platform_macos::{performance_counter, performance_frequency};
+use polymer_os_macos::{performance_counter, performance_frequency};
 use polymer_renderer::CompositingPlan;
 use polymer_renderer::egui::EguiPainter;
 use polymer_renderer_metal::MetalCompositor;

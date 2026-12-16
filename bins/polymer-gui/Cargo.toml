@@ -88,7 +88,7 @@ window-vibrancy = "0.6"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 polymer-composition-macos.workspace = true
-polymer-platform-macos.workspace = true
+polymer-os-macos.workspace = true
 objc2.workspace = true
 objc2-app-kit.workspace = true
 objc2-foundation.workspace = true
@@ -96,7 +96,7 @@ objc2-web-kit = "0.3.2"
 
 [target.'cfg(windows)'.dependencies]
 polymer-composition-windows.workspace = true
-polymer-platform-windows.workspace = true
+polymer-os-windows.workspace = true
 polymer-hook-input-dinput.workspace = true
 windows = { workspace = true, features = [
     "Devices_Radios",

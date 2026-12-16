@@ -5,7 +5,7 @@ mod read_binding;
 use crate::interop::{Hdc, Hglrc, current_context};
 use native::Pbuffer;
 use parking_lot::Mutex;
-use polymer_platform_windows::{FixedWindowBinding, NativeWindow, WindowLifetime};
+use polymer_os_windows::{FixedWindowBinding, NativeWindow, WindowLifetime};
 use polymer_presentation::{producer::ProducerWindows, swapchain::*};
 use std::{
     cell::Cell,

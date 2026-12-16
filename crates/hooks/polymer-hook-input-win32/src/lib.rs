@@ -8,7 +8,7 @@ use dashmap::DashMap;
 use parking_lot::Mutex;
 use polymer_hook_input::HookInputSlot;
 use polymer_ipc::input::{InputMessage, WireHostKey, WireHostPointer};
-use polymer_platform_windows::{NativeWindow, ProcessId};
+use polymer_os_windows::{NativeWindow, ProcessId};
 use polymer_protocol::input::{PointerInput, PointerPhase, RawKeyInput};
 use std::{
     sync::{

@@ -5,7 +5,7 @@ impl MetalCompositor {
     pub fn snapshot(
         &self,
         connection: u64,
-    ) -> Result<Option<polymer_runtime::RgbaScreenshot>, Box<dyn Error>> {
+    ) -> Result<Option<polymer_surface::RgbaScreenshot>, Box<dyn Error>> {
         let Some(surface) = self.surfaces.get(&connection) else {
             return Ok(None);
         };
@@ -65,7 +65,7 @@ impl MetalCompositor {
             false,
             surface.quarter_turns,
         );
-        Ok(Some(polymer_runtime::RgbaScreenshot {
+        Ok(Some(polymer_surface::RgbaScreenshot {
             width,
             height,
             pixels,

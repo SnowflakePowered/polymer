@@ -5,35 +5,20 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-ash.workspace = true
-polymer-platform.workspace = true
-polymer-vfs.workspace = true
-polymer-ipc = { workspace = true, features = ["input-host"] }
-tempfile.workspace = true
-tracing.workspace = true
 exe.workspace = true
-ib-hook.workspace = true
 parking_lot.workspace = true
 polymer-hook.workspace = true
+polymer-ipc = { workspace = true, features = ["input-host"] }
+polymer-os-windows.workspace = true
+polymer-platform.workspace = true
 polymer-protocol.workspace = true
+polymer-vfs.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
+tracing.workspace = true
 windows = { workspace = true, features = [
-    "Networking_Connectivity",
-    "Win32_Graphics_Dwm",
-    "Win32_Graphics_Gdi",
     "Win32_System_Diagnostics_ToolHelp",
-    "Win32_System_JobObjects",
-    "Win32_System_Performance",
-    "Win32_System_Power",
-    "Win32_System_StationsAndDesktops",
-    "Win32_System_SystemInformation",
-    "Win32_System_SystemServices",
     "Win32_System_Threading",
-    "Win32_UI_Controls",
-    "Win32_UI_HiDpi",
-    "Win32_UI_Input_KeyboardAndMouse",
-    "Win32_UI_Shell",
-    "Win32_UI_WindowsAndMessaging",
 ] }
 windows-core.workspace = true
 windows-sys.workspace = true

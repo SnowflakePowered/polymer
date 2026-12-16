@@ -1,4 +1,4 @@
-pub use polymer_platform::ProcessId;
+pub use polymer_protocol::ProcessId;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(transparent)]

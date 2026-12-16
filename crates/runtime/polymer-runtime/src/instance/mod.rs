@@ -1,47 +1,90 @@
-use crate::{
-    GraphicsHook, Hooks,
-    capture::{self, ConsumerPreference, FrameRouter},
-};
-use crossfire::{MRx, MTx, mpmc, oneshot::TxOneshot};
-use dashmap::{DashMap, DashSet};
-use parking_lot::{Mutex, RwLock};
-use polymer_input::{HostInputEvent, HostPointerInput};
-use polymer_ipc::StreamReady;
+use crate::Hooks;
+use crossfire::mpmc;
+use parking_lot::Mutex;
 use polymer_ipc::input::host::InputIpcListener;
 pub use polymer_platform::{AudioState, HotkeyChord, NormalizedVolume};
-use polymer_platform::{Guest, GuestInput, GuestWindowId, ProcessExitReceiver};
-
-use polymer_protocol::{
-    FrameReady,
-    input::{PointerPhase, PointerSource},
+use polymer_platform::{Guest, GuestInput, ProcessExitReceiver};
+use polymer_surface::{
+    ConsumerPreference, SurfaceEventReceiver, SurfaceInputSink, SurfaceManager, SurfaceSource,
+    TrackedSurfaceConfig, TrackedSurfaceHandle, TrackedSurfaceId,
 };
 use std::{
     collections::HashSet,
-    fmt,
+    fmt, io,
     path::PathBuf,
     sync::{
-        Arc, Weak,
-        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
+        Arc,
+        atomic::{AtomicBool, Ordering},
     },
     thread::{self, JoinHandle},
-    time::Duration,
 };
-use watchable::{TimeoutError, Watchable, Watcher};
-
-type SurfaceEventSender = MTx<mpmc::List<SurfaceEvent>>;
+use watchable::Watchable;
 
 mod config;
-mod manager;
-mod surface;
 
 pub use config::*;
-pub(crate) use manager::*;
-pub use surface::*;
+
+struct GuestSlot(Mutex<Option<Box<dyn Guest>>>);
+
+impl SurfaceInputSink for GuestSlot {
+    fn send_input(&self, input: GuestInput) -> io::Result<()> {
+        let guard = self.0.lock();
+        let guest = guard
+            .as_ref()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotConnected, "guest unavailable"))?;
+        guest.send_input(input)
+    }
+}
+
+#[derive(Clone)]
+pub struct EmulatorActionEndpoint {
+    lifecycle: Arc<InstanceLifecycle>,
+}
+
+impl EmulatorActionEndpoint {
+    pub fn activate_keyboard(&self, code: &str, modifiers: &[String]) -> Result<(), String> {
+        let surface = self
+            .lifecycle
+            .surfaces
+            .primary_handle()
+            .ok_or_else(|| "emulator action has no active target surface".to_owned())?;
+        surface
+            .send_hotkey(&HotkeyChord {
+                modifiers: modifiers.to_vec(),
+                key: code.to_owned(),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn activate_bindings(&self, player: u8, keys: &[String]) -> Result<(), String> {
+        let mut buttons = 0u32;
+        for key in keys {
+            let key = key
+                .parse::<consolespec::input::BindingKey>()
+                .map_err(|error| error.to_string())?;
+            let Some(polymer_controllers::model::Control::Button(button)) =
+                polymer_controllers::model::Control::from_key(key)
+            else {
+                return Err(format!("action binding '{key}' is not a gamepad button"));
+            };
+            buttons |= 1 << button;
+        }
+        self.lifecycle
+            .input
+            .activate_buttons(polymer_input::PlayerIndex::new(player), buttons)
+    }
+}
 
 pub struct EmulatorInstance {
     process_id: u32,
     lifecycle: Arc<InstanceLifecycle>,
     events: SurfaceEventReceiver,
+}
+
+impl SurfaceSource for EmulatorInstance {
+    fn subscribe_surfaces(&self) -> SurfaceEventReceiver {
+        self.events.clone()
+    }
 }
 
 impl EmulatorInstance {
@@ -68,7 +111,7 @@ impl EmulatorInstance {
     ) -> Result<Self, LaunchError> {
         config.validate()?;
         let request = config.guest_request(filesystem)?;
-        let guest = Arc::new(Mutex::new(None));
+        let guest = Arc::new(GuestSlot(Mutex::new(None)));
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
         let input = InputIpcListener::bind(&config.session)?;
         if let Err(error) = configure_input(input.clone()) {
@@ -76,35 +119,18 @@ impl EmulatorInstance {
             return Err(LaunchError::InvalidConfig(error));
         }
         let (event_sender, event_receiver) = mpmc::unbounded_blocking();
+        let sink: Arc<dyn SurfaceInputSink> = guest.clone();
         let surfaces = Arc::new(SurfaceManager::new(
-            &config,
-            Arc::downgrade(&guest),
+            &config.hooks.graphics,
+            config.tracked_surfaces.clone(),
+            config.skip_surfaces,
+            Arc::downgrade(&sink),
             event_sender,
         ));
-        let offer_manager = Arc::downgrade(&surfaces);
-        let disconnect_manager = Arc::downgrade(&surfaces);
-        let callbacks = capture::CaptureCallbacks {
-            offer: Arc::new(move |connection, stream, accepted| {
-                if let Some(manager) = offer_manager.upgrade() {
-                    manager.offer(connection, stream, accepted);
-                } else {
-                    accepted.send(false);
-                }
-            }),
-            disconnected: Arc::new(move |connection| {
-                if let Some(manager) = disconnect_manager.upgrade() {
-                    manager.disconnected(connection);
-                }
-            }),
-        };
-        let router = match capture::bind(&config.session, config.consumer, callbacks, Some(wake)) {
-            Ok(router) => router,
-            Err(error) => {
-                input.shutdown();
-                return Err(error.into());
-            }
-        };
-        surfaces.install_router(router.clone());
+        if let Err(error) = surfaces.start_capture(&config.session, config.consumer, Some(wake)) {
+            input.shutdown();
+            return Err(error.into());
+        }
         let mut process =
             match crate::launch::GuestPlatform::launch(&request, filesystem, input.clone()) {
                 Ok(process) => process,
@@ -124,7 +150,7 @@ impl EmulatorInstance {
                 return Err(error.into());
             }
         };
-        *guest.lock() = Some(process);
+        *guest.0.lock() = Some(process);
         let state = Watchable::new(InstanceState::Starting);
         let lifecycle = Arc::new(InstanceLifecycle {
             guest,
@@ -165,23 +191,11 @@ impl EmulatorInstance {
     }
 
     pub fn tracked_surface(&self, id: TrackedSurfaceId) -> Option<TrackedSurfaceHandle> {
-        self.lifecycle
-            .surfaces
-            .active
-            .get(&id)
-            .map(|surface| surface.value().handle.clone())
+        self.lifecycle.surfaces.active_handle(id)
     }
 
     pub fn tracked_surfaces(&self) -> Vec<TrackedSurfaceHandle> {
-        let mut surfaces = self
-            .lifecycle
-            .surfaces
-            .active
-            .iter()
-            .map(|surface| surface.value().handle.clone())
-            .collect::<Vec<_>>();
-        surfaces.sort_by_key(TrackedSurfaceHandle::id);
-        surfaces
+        self.lifecycle.surfaces.active_handles()
     }
 
     pub fn subscribe_surfaces(&self) -> SurfaceEventReceiver {
@@ -191,6 +205,7 @@ impl EmulatorInstance {
     pub fn audio_state(&self) -> AudioState {
         self.lifecycle
             .guest
+            .0
             .lock()
             .as_ref()
             .and_then(|guest| guest.audio_state().ok())
@@ -198,7 +213,7 @@ impl EmulatorInstance {
     }
 
     pub fn set_volume(&self, volume: NormalizedVolume) {
-        if let Some(guest) = self.lifecycle.guest.lock().as_ref()
+        if let Some(guest) = self.lifecycle.guest.0.lock().as_ref()
             && let Err(error) = guest.set_volume(volume)
         {
             tracing::warn!("polymer: setting guest volume failed: {error}");
@@ -206,7 +221,7 @@ impl EmulatorInstance {
     }
 
     pub fn set_muted(&self, muted: bool) {
-        if let Some(guest) = self.lifecycle.guest.lock().as_ref()
+        if let Some(guest) = self.lifecycle.guest.0.lock().as_ref()
             && let Err(error) = guest.set_muted(muted)
         {
             tracing::warn!("polymer: setting guest mute failed: {error}");
@@ -251,7 +266,7 @@ fn terminal_exit(state: &Watchable<InstanceState>) -> Option<InstanceExit> {
 }
 
 struct InstanceLifecycle {
-    guest: Arc<Mutex<Option<Box<dyn Guest>>>>,
+    guest: Arc<GuestSlot>,
     input: InputIpcListener,
     state: Watchable<InstanceState>,
     surfaces: Arc<SurfaceManager>,
@@ -260,7 +275,7 @@ struct InstanceLifecycle {
 }
 
 impl InstanceLifecycle {
-    fn start_monitor(self: &Arc<Self>, wait: ProcessExitReceiver) -> std::io::Result<()> {
+    fn start_monitor(self: &Arc<Self>, wait: ProcessExitReceiver) -> io::Result<()> {
         let lifecycle = Arc::downgrade(self);
         let worker = thread::Builder::new()
             .name("polymer-process-wait".to_owned())
@@ -286,11 +301,7 @@ impl InstanceLifecycle {
             return;
         }
         self.state.replace(InstanceState::Closing);
-        // End the producer before waiting for capture/audio transports to
-        // shut down. Those workers can be blocked in target-owned IPC while
-        // the emulator is alive, which previously prevented close() from ever
-        // reaching the process termination step.
-        let process = self.guest.lock().take();
+        let process = self.guest.0.lock().take();
         if let Some(mut process) = process {
             let _ = process.terminate_tree_and_wait();
         }

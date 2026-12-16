@@ -4,9 +4,9 @@ pub(crate) mod dinput;
 pub(crate) mod pointer;
 
 #[cfg(target_os = "macos")]
-use polymer_platform_macos::NativeWindow;
+use polymer_os_macos::NativeWindow;
 #[cfg(windows)]
-use polymer_platform_windows::NativeWindow;
+use polymer_os_windows::NativeWindow;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::{
     error::Error,

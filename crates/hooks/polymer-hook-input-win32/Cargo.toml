@@ -10,7 +10,7 @@ parking_lot.workspace = true
 dashmap.workspace = true
 polymer-ipc.workspace = true
 polymer-hook-input.workspace = true
-polymer-platform-windows.workspace = true
+polymer-os-windows.workspace = true
 polymer-protocol.workspace = true
 windows-sys = { workspace = true, features = ["Win32_System_SystemServices", "Win32_UI_Input"] }
 

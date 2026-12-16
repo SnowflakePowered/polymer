@@ -6,7 +6,7 @@ use windows_sys::Win32::{
 
 polymer_hook::chain_hooks! {
     #![order(reverse)]
-    #![detour(polymer_platform_windows::InlineDetour<_>)]
+    #![detour(polymer_os_windows::InlineDetour<_>)]
     #[installer(state = crate::runtime::Runtime)]
     pub(crate) struct HookInstallation;
 

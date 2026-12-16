@@ -1,4 +1,23 @@
-use super::*;
+use crate::{
+    CaptureCallbacks, ConsumerPreference, FrameRouter, SurfaceError, SurfaceEvent,
+    SurfaceEventSender, SurfaceInputSink, SurfaceOffer, TrackedSurfaceConfig, TrackedSurfaceHandle,
+    TrackedSurfaceId,
+    capture,
+    surface::{SurfaceShared, SurfaceSnapshot},
+};
+use crossfire::oneshot::TxOneshot;
+use dashmap::{DashMap, DashSet};
+use parking_lot::{Mutex, RwLock};
+use polymer_ipc::StreamReady;
+use polymer_protocol::{FrameReady, GraphicsHook};
+use std::{
+    io,
+    sync::{
+        Arc, Weak,
+        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
+    },
+};
+use watchable::Watchable;
 
 struct PendingOffer {
     connection: u64,
@@ -11,19 +30,19 @@ struct PendingOffer {
     replacing: Option<u64>,
 }
 
-pub(super) struct ActiveSurface {
+struct ActiveSurface {
     connection: u64,
     protocol_surface_id: u64,
-    pub(super) handle: TrackedSurfaceHandle,
+    handle: TrackedSurfaceHandle,
 }
 
-pub(crate) struct SurfaceManager {
+pub struct SurfaceManager {
     hooks: Arc<[GraphicsHook]>,
     tracked_surfaces: Arc<[TrackedSurfaceConfig]>,
-    guest: Weak<Mutex<Option<Box<dyn Guest>>>>,
+    input: Weak<dyn SurfaceInputSink>,
     router: RwLock<Option<FrameRouter>>,
     events: SurfaceEventSender,
-    pub(super) active: DashMap<TrackedSurfaceId, ActiveSurface>,
+    active: DashMap<TrackedSurfaceId, ActiveSurface>,
     pending: DashMap<u64, PendingOffer>,
     topology: Mutex<()>,
     next_offer: AtomicU64,
@@ -33,15 +52,15 @@ pub(crate) struct SurfaceManager {
 }
 
 impl SurfaceManager {
-    pub(super) fn new(
-        config: &EmulatorLaunchConfig,
-        guest: Weak<Mutex<Option<Box<dyn Guest>>>>,
+    pub fn new(
+        hooks: &[GraphicsHook],
+        tracked_surfaces: Vec<TrackedSurfaceConfig>,
+        skip_surfaces: u32,
+        input: Weak<dyn SurfaceInputSink>,
         events: SurfaceEventSender,
     ) -> Self {
         Self {
-            hooks: config
-                .hooks
-                .graphics
+            hooks: hooks
                 .iter()
                 .map(|hook| match hook {
                     #[cfg(target_os = "macos")]
@@ -49,29 +68,79 @@ impl SurfaceManager {
                     hook => *hook,
                 })
                 .collect(),
-            tracked_surfaces: Arc::from(config.tracked_surfaces.clone()),
-            guest,
+            tracked_surfaces: Arc::from(tracked_surfaces),
+            input,
             router: RwLock::new(None),
             events,
             active: DashMap::new(),
             pending: DashMap::new(),
             topology: Mutex::new(()),
             next_offer: AtomicU64::new(1),
-            remaining_skips: AtomicU32::new(config.skip_surfaces),
+            remaining_skips: AtomicU32::new(skip_surfaces),
             skipped_surfaces: DashSet::new(),
             stopping: AtomicBool::new(false),
         }
     }
 
-    pub(super) fn install_router(&self, router: FrameRouter) {
+    pub fn start_capture(
+        self: &Arc<Self>,
+        session: &str,
+        consumer: ConsumerPreference,
+        wake: Option<Arc<dyn Fn() + Send + Sync>>,
+    ) -> io::Result<()> {
+        let offer_manager = Arc::downgrade(self);
+        let disconnect_manager = Arc::downgrade(self);
+        let callbacks = CaptureCallbacks {
+            offer: Arc::new(move |connection, stream, accepted| {
+                if let Some(manager) = offer_manager.upgrade() {
+                    manager.offer(connection, stream, accepted);
+                } else {
+                    accepted.send(false);
+                }
+            }),
+            disconnected: Arc::new(move |connection| {
+                if let Some(manager) = disconnect_manager.upgrade() {
+                    manager.disconnected(connection);
+                }
+            }),
+        };
+        let router = capture::bind(session, consumer, callbacks, wake)?;
+        self.install_router(router);
+        Ok(())
+    }
+
+    pub fn active_handle(&self, id: TrackedSurfaceId) -> Option<TrackedSurfaceHandle> {
+        self.active
+            .get(&id)
+            .map(|surface| surface.value().handle.clone())
+    }
+
+    pub fn active_handles(&self) -> Vec<TrackedSurfaceHandle> {
+        let mut surfaces = self
+            .active
+            .iter()
+            .map(|surface| surface.value().handle.clone())
+            .collect::<Vec<_>>();
+        surfaces.sort_by_key(TrackedSurfaceHandle::id);
+        surfaces
+    }
+
+    pub fn primary_handle(&self) -> Option<TrackedSurfaceHandle> {
+        self.active
+            .iter()
+            .min_by_key(|surface| surface.key().0)
+            .map(|surface| surface.value().handle.clone())
+    }
+
+    pub(crate) fn install_router(&self, router: FrameRouter) {
         *self.router.write() = Some(router);
     }
 
-    pub(super) fn router(&self) -> Option<FrameRouter> {
+    pub(crate) fn router(&self) -> Option<FrameRouter> {
         self.router.read().clone()
     }
 
-    pub(crate) fn offer(
+    pub fn offer(
         self: &Arc<Self>,
         connection: u64,
         stream: StreamReady,
@@ -183,7 +252,7 @@ impl SurfaceManager {
                 id: surface_id,
                 shared: Arc::new(SurfaceShared {
                     snapshot: RwLock::new(snapshot.clone()),
-                    guest: self.guest.clone(),
+                    input: self.input.clone(),
                     frames: RwLock::new(frames.clone()),
                 }),
             });
@@ -218,7 +287,7 @@ impl SurfaceManager {
         }
     }
 
-    pub(super) fn resolve_offer(&self, offer: u64, accept: bool) -> Result<(), SurfaceError> {
+    pub(crate) fn resolve_offer(&self, offer: u64, accept: bool) -> Result<(), SurfaceError> {
         let _topology = self.topology.lock();
         let Some((_, pending)) = self.pending.remove(&offer) else {
             return Err(SurfaceError::Unavailable);
@@ -272,7 +341,7 @@ impl SurfaceManager {
         pending.accepted.send(false);
     }
 
-    pub(crate) fn disconnected(&self, connection: u64) {
+    pub fn disconnected(&self, connection: u64) {
         let _topology = self.topology.lock();
         let removed = self
             .active
@@ -306,7 +375,7 @@ impl SurfaceManager {
             .map(|surface| surface.id)
     }
 
-    pub(super) fn shutdown(&self) {
+    pub fn shutdown(&self) {
         if self.stopping.swap(true, Ordering::AcqRel) {
             return;
         }

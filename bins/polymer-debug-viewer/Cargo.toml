@@ -33,6 +33,7 @@ tracing-subscriber.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 polymer-renderer-metal = { path = "../../crates/consumer/polymer-renderer-metal" }
+polymer-os-macos.workspace = true
 polymer-platform-macos.workspace = true
 
 [target.'cfg(windows)'.dependencies]
@@ -40,5 +41,5 @@ polymer-renderer-vulkan = { path = "../../crates/consumer/polymer-renderer-vulka
 polymer-renderer-d3d12 = { path = "../../crates/consumer/polymer-renderer-d3d12" }
 polymer-input-sdl3 = { path = "../../crates/input/polymer-input-sdl3" }
 polymer-hook-input-dinput.workspace = true
-polymer-platform-windows.workspace = true
+polymer-os-windows.workspace = true
 windows.workspace = true

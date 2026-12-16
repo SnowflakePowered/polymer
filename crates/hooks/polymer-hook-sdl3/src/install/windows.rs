@@ -98,7 +98,7 @@ fn frontend_symbol<T: Copy>(name: &std::ffi::CStr) -> T {
 
 polymer_hook::chain_hooks! {
     #![order(reverse)]
-    #![detour(polymer_platform_windows::InlineDetour<_>)]
+    #![detour(polymer_os_windows::InlineDetour<_>)]
     #[installer(state = Sdl3ExportState)]
     pub(super) struct Sdl3ExportInstallation;
 

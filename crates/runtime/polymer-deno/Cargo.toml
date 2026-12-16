@@ -34,10 +34,10 @@ tokio = { version = "1.53.0", features = ["fs", "rt", "sync", "time"] }
 turso.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
-polymer-platform-macos.workspace = true
+polymer-os-macos.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-polymer-platform-windows.workspace = true
+polymer-os-windows = { workspace = true, features = ["graphics"] }
 
 [lints]
 workspace = true

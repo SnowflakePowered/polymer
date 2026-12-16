@@ -4,7 +4,7 @@ use polymer_input::InputHub;
 #[cfg(windows)]
 use polymer_ipc::StreamReady;
 #[cfg(windows)]
-use polymer_platform_windows::{NativeWindow, performance_counter, performance_frequency};
+use polymer_os_windows::{NativeWindow, performance_counter, performance_frequency};
 #[cfg(windows)]
 use polymer_protocol::{ExternalImageKind, FrameReady, input::PointerPhase};
 use polymer_renderer::Extent;
@@ -35,7 +35,7 @@ mod layout;
 
 use gui::{LauncherState, draw_gamepad_window, draw_launcher_window, draw_layout_css_window};
 #[cfg(target_os = "macos")]
-use polymer_platform_macos::{performance_counter, performance_frequency};
+use polymer_os_macos::{performance_counter, performance_frequency};
 use polymer_renderer::egui::{EguiPainter, RenderTargetExtent, draw_statistics_graph};
 use polymer_renderer::{
     CompositingPlan, Presentation, Renderer, SurfaceCapture, SurfaceCaptureEvent,

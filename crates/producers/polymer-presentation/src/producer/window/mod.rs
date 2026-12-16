@@ -1,4 +1,4 @@
-use polymer_platform_windows::NativeWindow;
+use polymer_os_windows::NativeWindow;
 
 /// Native window metadata collection, separate from computational assignment.
 pub struct ProducerWindows;
@@ -42,8 +42,8 @@ impl ProducerWindows {
     /// connection that can disconnect independently.
     pub fn bind_fixed(
         binding: &crate::swapchain::FixedSurfaceBinding,
-    ) -> windows::core::Result<polymer_platform_windows::FixedWindowBinding> {
-        polymer_platform_windows::FixedWindowBinding::new(NativeWindow(
+    ) -> windows::core::Result<polymer_os_windows::FixedWindowBinding> {
+        polymer_os_windows::FixedWindowBinding::new(NativeWindow(
             binding.window().handle as isize,
         ))
     }

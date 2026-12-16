@@ -7,7 +7,7 @@ use polymer_renderer::{
     CompositingPlan, Extent, Renderer, SurfaceContent, SurfacePlacement, layout::Rect,
 };
 use polymer_renderer_metal::{MetalCompositor, ShaderStage};
-use polymer_runtime::SurfaceOffer;
+use polymer_surface::SurfaceOffer;
 use std::{
     collections::BTreeMap,
     error::Error,

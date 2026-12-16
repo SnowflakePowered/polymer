@@ -1,0 +1,27 @@
+[package]
+name = "polymer-surface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+encode = ["dep:image"]
+
+[dependencies]
+crossfire.workspace = true
+dashmap.workspace = true
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"], optional = true }
+parking_lot.workspace = true
+polymer-ipc.workspace = true
+polymer-protocol.workspace = true
+tracing.workspace = true
+watchable.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+polymer-consumer-d3d12 = { path = "../../consumer/polymer-consumer-d3d12" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+polymer-consumer-metal = { path = "../../consumer/polymer-consumer-metal" }
+
+[lints]
+workspace = true

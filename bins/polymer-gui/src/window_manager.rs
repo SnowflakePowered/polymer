@@ -83,8 +83,8 @@ impl<'a> EventLoopApplication<'a> {
             use raw_window_handle::{HasWindowHandle, RawWindowHandle};
             let extended = match window.window_handle().map(|handle| handle.as_raw()) {
                 Ok(RawWindowHandle::Win32(handle)) => {
-                    polymer_platform_windows::ExtendedTitleBar::install(
-                        polymer_platform_windows::NativeWindow(handle.hwnd.get()),
+                    polymer_os_windows::ExtendedTitleBar::install(
+                        polymer_os_windows::NativeWindow(handle.hwnd.get()),
                         buttons,
                     )
                 }

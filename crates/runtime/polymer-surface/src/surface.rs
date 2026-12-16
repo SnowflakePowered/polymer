@@ -1,4 +1,28 @@
-use super::*;
+use crate::{SurfaceManager, TrackedSurfaceId};
+use crossfire::{MRx, MTx, mpmc};
+use parking_lot::RwLock;
+use polymer_ipc::StreamReady;
+use polymer_protocol::{
+    FrameReady, GraphicsHook, GuestInput, GuestWindowId, HotkeyChord,
+    input::{HostInputEvent, HostPointerInput, PointerPhase, PointerSource},
+};
+use std::{
+    fmt, io,
+    sync::{Arc, Weak},
+    time::Duration,
+};
+use watchable::{TimeoutError, Watchable, Watcher};
+
+pub type SurfaceEventSender = MTx<mpmc::List<SurfaceEvent>>;
+pub type SurfaceEventReceiver = MRx<mpmc::List<SurfaceEvent>>;
+
+pub trait SurfaceInputSink: Send + Sync {
+    fn send_input(&self, input: GuestInput) -> io::Result<()>;
+}
+
+pub trait SurfaceSource {
+    fn subscribe_surfaces(&self) -> SurfaceEventReceiver;
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct SurfaceFrameUpdate {
@@ -12,7 +36,6 @@ pub struct SurfaceFrameReceiver {
 }
 
 impl SurfaceFrameReceiver {
-    /// The surface generation these frames belong to.
     pub const fn generation(&self) -> u64 {
         self.generation
     }
@@ -40,10 +63,6 @@ impl SurfaceFrameReceiver {
         self.next_frame_timeout(Duration::ZERO)
     }
 
-    /// Waits for the newest frame for at most `timeout`.
-    ///
-    /// Native consumers use this from a dedicated presentation thread so a
-    /// busy UI event loop cannot hold the producer's finite export slots.
     pub fn next_frame_timeout(
         &mut self,
         timeout: Duration,
@@ -75,67 +94,25 @@ pub struct SurfacePointerUpdate {
     pub timestamp: u32,
 }
 
-#[derive(Clone)]
-pub struct EmulatorActionEndpoint {
-    pub(super) lifecycle: Arc<InstanceLifecycle>,
-}
-
-impl EmulatorActionEndpoint {
-    pub fn activate_keyboard(&self, code: &str, modifiers: &[String]) -> Result<(), String> {
-        let surface = self
-            .lifecycle
-            .surfaces
-            .active
-            .iter()
-            .min_by_key(|surface| surface.key().0)
-            .map(|surface| surface.value().handle.clone())
-            .ok_or_else(|| "emulator action has no active target surface".to_owned())?;
-        surface
-            .send_hotkey(&HotkeyChord {
-                modifiers: modifiers.to_vec(),
-                key: code.to_owned(),
-            })
-            .map_err(|error| error.to_string())
-    }
-
-    pub fn activate_bindings(&self, player: u8, keys: &[String]) -> Result<(), String> {
-        let mut buttons = 0u32;
-        for key in keys {
-            let key = key
-                .parse::<consolespec::input::BindingKey>()
-                .map_err(|error| error.to_string())?;
-            let Some(polymer_controllers::model::Control::Button(button)) =
-                polymer_controllers::model::Control::from_key(key)
-            else {
-                return Err(format!("action binding '{key}' is not a gamepad button"));
-            };
-            buttons |= 1 << button;
-        }
-        self.lifecycle
-            .input
-            .activate_buttons(polymer_input::PlayerIndex::new(player), buttons)
-    }
-}
-
 #[derive(Clone, Debug)]
-pub(super) struct SurfaceSnapshot {
-    pub(super) generation: u64,
-    pub(super) protocol_surface_id: u64,
-    pub(super) target_window: i64,
-    pub(super) backend: GraphicsHook,
-    pub(super) active: bool,
+pub(crate) struct SurfaceSnapshot {
+    pub(crate) generation: u64,
+    pub(crate) protocol_surface_id: u64,
+    pub(crate) target_window: i64,
+    pub(crate) backend: GraphicsHook,
+    pub(crate) active: bool,
 }
 
-pub(super) struct SurfaceShared {
-    pub(super) snapshot: RwLock<SurfaceSnapshot>,
-    pub(super) guest: Weak<Mutex<Option<Box<dyn Guest>>>>,
-    pub(super) frames: RwLock<Watchable<Option<FrameReady>>>,
+pub(crate) struct SurfaceShared {
+    pub(crate) snapshot: RwLock<SurfaceSnapshot>,
+    pub(crate) input: Weak<dyn SurfaceInputSink>,
+    pub(crate) frames: RwLock<Watchable<Option<FrameReady>>>,
 }
 
 #[derive(Clone)]
 pub struct TrackedSurfaceHandle {
-    pub(super) id: TrackedSurfaceId,
-    pub(super) shared: Arc<SurfaceShared>,
+    pub(crate) id: TrackedSurfaceId,
+    pub(crate) shared: Arc<SurfaceShared>,
 }
 
 impl TrackedSurfaceHandle {
@@ -162,8 +139,6 @@ impl TrackedSurfaceHandle {
         }
     }
 
-    /// Delivers pointer input mapped against `generation`'s frames, rejecting
-    /// it once a replacement stream has become active.
     pub fn send_pointer_update(
         &self,
         generation: u64,
@@ -173,14 +148,12 @@ impl TrackedSurfaceHandle {
         self.validate_active_generation(&snapshot, generation)?;
         let width = f64::from(update.coordinate_width.max(1));
         let height = f64::from(update.coordinate_height.max(1));
-        let guest = self
+        let input = self
             .shared
-            .guest
+            .input
             .upgrade()
             .ok_or(SurfaceError::Unavailable)?;
-        let guard = guest.lock();
-        let guest = guard.as_ref().ok_or(SurfaceError::Unavailable)?;
-        guest
+        input
             .send_input(GuestInput::Host(HostInputEvent::Pointer(
                 HostPointerInput {
                     surface_id: snapshot.protocol_surface_id,
@@ -203,7 +176,7 @@ impl TrackedSurfaceHandle {
             )))
             .map_err(SurfaceError::Io)?;
         if update.wheel_horizontal != 0 || update.wheel_vertical != 0 {
-            guest
+            input
                 .send_input(GuestInput::Host(HostInputEvent::Wheel {
                     horizontal: update.wheel_horizontal,
                     vertical: update.wheel_vertical,
@@ -216,15 +189,12 @@ impl TrackedSurfaceHandle {
     pub fn send_hotkey(&self, chord: &HotkeyChord) -> Result<(), SurfaceError> {
         let snapshot = self.snapshot();
         self.validate_active_generation(&snapshot, snapshot.generation)?;
-        let guest = self
+        let input = self
             .shared
-            .guest
+            .input
             .upgrade()
             .ok_or(SurfaceError::Unavailable)?;
-        let guard = guest.lock();
-        guard
-            .as_ref()
-            .ok_or(SurfaceError::Unavailable)?
+        input
             .send_input(GuestInput::Hotkey {
                 window: GuestWindowId(snapshot.target_window),
                 chord: chord.clone(),
@@ -232,7 +202,7 @@ impl TrackedSurfaceHandle {
             .map_err(SurfaceError::Io)
     }
 
-    pub(super) fn snapshot(&self) -> SurfaceSnapshot {
+    pub(crate) fn snapshot(&self) -> SurfaceSnapshot {
         self.shared.snapshot.read().clone()
     }
 
@@ -255,7 +225,7 @@ impl TrackedSurfaceHandle {
 pub enum SurfaceError {
     Unavailable,
     StaleGeneration,
-    Io(std::io::Error),
+    Io(io::Error),
 }
 
 impl fmt::Display for SurfaceError {
@@ -278,16 +248,14 @@ pub enum SurfaceEvent {
     },
 }
 
-pub type SurfaceEventReceiver = MRx<mpmc::List<SurfaceEvent>>;
-
 pub struct SurfaceOffer {
-    pub(super) offer: u64,
-    pub(super) connection: u64,
-    pub(super) stream: StreamReady,
-    pub(super) surface: TrackedSurfaceHandle,
-    pub(super) replacing: Option<u64>,
-    pub(super) manager: Weak<SurfaceManager>,
-    pub(super) resolved: bool,
+    pub(crate) offer: u64,
+    pub(crate) connection: u64,
+    pub(crate) stream: StreamReady,
+    pub(crate) surface: TrackedSurfaceHandle,
+    pub(crate) replacing: Option<u64>,
+    pub(crate) manager: Weak<SurfaceManager>,
+    pub(crate) resolved: bool,
 }
 
 impl SurfaceOffer {
@@ -300,7 +268,7 @@ impl SurfaceOffer {
     }
 
     #[cfg(windows)]
-    pub fn win32_resources(&self) -> Option<std::sync::Arc<polymer_ipc::Win32Resources>> {
+    pub fn win32_resources(&self) -> Option<Arc<polymer_ipc::Win32Resources>> {
         self.manager
             .upgrade()?
             .router()?

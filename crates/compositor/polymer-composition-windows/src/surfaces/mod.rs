@@ -7,7 +7,7 @@ use polymer_renderer::{
     CompositingPlan, Extent, ReceivedSurface, Renderer, SurfaceContent, SurfacePlacement,
 };
 use polymer_renderer_d3d12::D3d12Compositor;
-use polymer_runtime::{SurfaceFrameReceiver, SurfaceOffer};
+use polymer_surface::{SurfaceFrameReceiver, SurfaceOffer};
 use std::{collections::HashMap, error::Error, sync::mpsc, time::Duration};
 use windows::core::IUnknown;
 mod group;
@@ -309,7 +309,7 @@ impl RenderDevice {
     pub(crate) fn snapshot(
         &mut self,
         connection: u64,
-    ) -> Result<Option<polymer_runtime::RgbaScreenshot>, String> {
+    ) -> Result<Option<polymer_surface::RgbaScreenshot>, String> {
         let Some(output) = self.surface_compositors.get_mut(&connection) else {
             return Ok(None);
         };
@@ -325,7 +325,7 @@ impl RenderDevice {
         compositor
             .snapshot_rgba()
             .map(|snapshot| {
-                snapshot.map(|(width, height, pixels)| polymer_runtime::RgbaScreenshot {
+                snapshot.map(|(width, height, pixels)| polymer_surface::RgbaScreenshot {
                     width,
                     height,
                     pixels,

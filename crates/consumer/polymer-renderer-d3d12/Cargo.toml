@@ -9,7 +9,7 @@ egui = "0.29.1"
 polymer-renderer = { path = "../polymer-renderer" }
 polymer-ipc.workspace = true
 polymer-protocol.workspace = true
-polymer-runtime.workspace = true
+polymer-surface.workspace = true
 polymer-statistics.workspace = true
 raw-window-handle.workspace = true
 polymer-consumer-d3d12 = { path = "../polymer-consumer-d3d12" }

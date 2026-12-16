@@ -24,9 +24,9 @@ cursor-icon = "1.2.0"
 parking_lot.workspace = true
 pollster = "0.4"
 raw-window-handle.workspace = true
-polymer-platform-windows.workspace = true
+polymer-os-windows.workspace = true
 polymer-protocol.workspace = true
-polymer-runtime.workspace = true
+polymer-surface.workspace = true
 polymer-statistics.workspace = true
 windows = { workspace = true, features = [
     "Foundation",

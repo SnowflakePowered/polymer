@@ -15,7 +15,7 @@ polymer-hook.workspace = true
 polymer-controllers.workspace = true
 polymer-ipc.workspace = true
 polymer-hook-input-sdl.workspace = true
-polymer-platform-windows.workspace = true
+polymer-os-windows.workspace = true
 windows-sys.workspace = true
 
 [lints]

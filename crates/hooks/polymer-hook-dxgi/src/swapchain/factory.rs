@@ -1,5 +1,5 @@
 use super::{DxgiFrontend, DxgiRing, SwapchainCreateInfo, VirtualDxgiSwapchain};
-use polymer_platform_windows::{NativeWindow, WindowLifetime};
+use polymer_os_windows::{NativeWindow, WindowLifetime};
 use polymer_presentation::{
     Extent2D,
     producer::{ProducerSession, ProducerWindows},

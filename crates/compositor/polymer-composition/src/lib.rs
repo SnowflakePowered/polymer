@@ -10,7 +10,7 @@ pub use dialog::DialogParent;
 pub use events::*;
 use polymer_renderer::ReceivedSurface;
 use polymer_renderer::egui::InputDiagnostics;
-use polymer_runtime::{RgbaScreenshot, SurfaceFrameReceiver, SurfaceOffer};
+use polymer_surface::{RgbaScreenshot, SurfaceFrameReceiver, SurfaceOffer};
 use polymer_statistics::RecorderHandle;
 pub use scene::*;
 pub use shader::*;
@@ -34,14 +34,14 @@ pub type CompositorFactory =
     Box<dyn FnOnce(Window, RecorderHandle, Wake, bool) -> Result<CompositorHandle, Box<dyn Error>>>;
 pub struct SurfaceFrameEvent {
     pub connection: u64,
-    pub update: polymer_runtime::SurfaceFrameUpdate,
+    pub update: polymer_surface::SurfaceFrameUpdate,
     pub observed_qpc: u64,
 }
 /// Owns the window's device domain, imported surfaces, raster publications and pacing.
 /// Surface registration follows successful capture acceptance; removing a surface
 /// retires its worker and native content before its capture lease is revoked.
 pub trait Compositor {
-    fn consumer_preference(&self) -> polymer_runtime::ConsumerPreference;
+    fn consumer_preference(&self) -> polymer_surface::ConsumerPreference;
     fn id(&self) -> WindowId;
     fn size(&self) -> winit::dpi::PhysicalSize<u32>;
     fn scale_factor(&self) -> f32;

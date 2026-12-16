@@ -3,7 +3,7 @@ mod session;
 use polymer_composition::{ShaderContent, ShaderControl, SurfaceFrameEvent, SurfaceGroupLayout};
 use polymer_renderer::renderer::GlassLens;
 use polymer_renderer_d3d12::D3d12Compositor;
-use polymer_runtime::{SurfaceFrameReceiver, SurfaceFrameUpdate};
+use polymer_surface::{SurfaceFrameReceiver, SurfaceFrameUpdate};
 use session::GroupSession;
 use std::{
     collections::HashMap,
@@ -22,7 +22,7 @@ const IDLE_WAIT: Duration = Duration::from_millis(100);
 const REPLY_WAIT: Duration = Duration::from_secs(2);
 
 pub(super) type Import = Box<dyn FnOnce(&mut D3d12Compositor) -> Result<(), Box<dyn Error>> + Send>;
-pub(super) type SnapshotResult = Result<Option<polymer_runtime::RgbaScreenshot>, String>;
+pub(super) type SnapshotResult = Result<Option<polymer_surface::RgbaScreenshot>, String>;
 
 /// Where presentation threads report back to the window thread.
 #[derive(Clone)]

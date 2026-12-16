@@ -7,7 +7,7 @@ use std::error::Error;
 
 use polymer_renderer::renderer::SwapchainMode;
 use polymer_renderer::{ReceivedSurface, Renderer, surface_sort_key};
-use polymer_runtime::SurfaceOffer;
+use polymer_surface::SurfaceOffer;
 
 use super::VulkanReceiver;
 use super::surface::{ImportedVulkanSurface, SurfaceCache};

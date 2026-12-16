@@ -364,14 +364,14 @@ impl ThemeCatalog {
 struct ThemeServer {
     child: Child,
     #[cfg(windows)]
-    job: polymer_platform_windows::KillOnCloseJob,
+    job: polymer_os_windows::KillOnCloseJob,
 }
 
 impl ThemeServer {
     fn spawn(root: &Path, serve: &str) -> Result<Self, Box<dyn Error>> {
         let root = command_path(root);
         #[cfg(windows)]
-        let job = polymer_platform_windows::KillOnCloseJob::new()?;
+        let job = polymer_os_windows::KillOnCloseJob::new()?;
         let mut command = platform_shell(serve);
         command
             .current_dir(&root)

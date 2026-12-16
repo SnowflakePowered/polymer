@@ -274,8 +274,8 @@ impl ShellCoordinator {
             && let Ok(RawWindowHandle::Win32(handle)) =
                 parent.window_handle().map(|handle| handle.as_raw())
         {
-            use polymer_platform_windows::ExtendedTitleBar;
-            let window = polymer_platform_windows::NativeWindow(handle.hwnd.get());
+            use polymer_os_windows::ExtendedTitleBar;
+            let window = polymer_os_windows::NativeWindow(handle.hwnd.get());
             let removed = match self.theme.titlebar() {
                 true => Ok(()),
                 false => ExtendedTitleBar::remove(window),

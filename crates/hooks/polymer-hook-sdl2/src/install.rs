@@ -85,7 +85,7 @@ fn create_table_state() -> Result<Sdl2TableState, &'static str> {
 
 polymer_hook::chain_hooks! {
     #![order(reverse)]
-    #![detour(polymer_platform_windows::InlineDetour<_>)]
+    #![detour(polymer_os_windows::InlineDetour<_>)]
     #[installer(state = Sdl2EntryState)]
     pub(crate) struct Sdl2EntryInstallation;
 

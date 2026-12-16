@@ -13,7 +13,7 @@ dashmap.workspace = true
 parking_lot.workspace = true
 polymer-hook.workspace = true
 polymer-hook-dxgi = { path = "../polymer-hook-dxgi" }
-polymer-platform-windows.workspace = true
+polymer-os-windows.workspace = true
 polymer-producer-d3d11 = { path = "../../producers/polymer-producer-d3d11" }
 tracing.workspace = true
 windows-sys.workspace = true

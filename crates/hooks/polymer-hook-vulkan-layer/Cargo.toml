@@ -14,7 +14,7 @@ parking_lot.workspace = true
 polymer-presentation = { workspace = true, features = ["producer"] }
 polymer-hook.workspace = true
 polymer-ipc.workspace = true
-polymer-platform-windows.workspace = true
+polymer-os-windows.workspace = true
 polymer-protocol.workspace = true
 polymer-producer-vulkan = { path = "../../producers/polymer-producer-vulkan" }
 tracing.workspace = true

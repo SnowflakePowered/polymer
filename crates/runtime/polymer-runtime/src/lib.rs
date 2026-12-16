@@ -2,7 +2,6 @@
 
 #![forbid(unsafe_code)]
 
-mod capture;
 mod configuration;
 mod consolestorage;
 pub mod controllers;
@@ -12,12 +11,15 @@ mod jobs;
 mod launch;
 mod launchable_configuration;
 mod library;
-mod screenshot;
 mod session;
 mod sources;
 mod storage;
 
-pub use capture::ConsumerPreference;
+pub use polymer_surface::{
+    ConsumerPreference, RgbaScreenshot, SurfaceError, SurfaceEvent, SurfaceEventReceiver,
+    SurfaceFrameReceiver, SurfaceFrameUpdate, SurfaceOffer, SurfacePointerUpdate, SurfaceSource,
+    TrackedSurfaceConfig, TrackedSurfaceHandle, TrackedSurfaceId,
+};
 pub use configuration::{
     ConfigurationDefaults, ConfigurationRequest, DefaultGamepad, DetectedGame, EmulatorDescriptor,
     GameDescriptor, LaunchGroupRequest, LaunchPortRequest, PortDescriptor, PortGroupDescriptor,
@@ -32,14 +34,11 @@ pub use controllers::{
 pub use frontend::{ControllerApiState, FrontendCommands, FrontendServices};
 pub use instance::{
     AudioState, EmulatorActionEndpoint, EmulatorInstance, EmulatorLaunchConfig, HotkeyChord,
-    InstanceExit, InstanceState, LaunchError, NormalizedVolume, SurfaceError, SurfaceEvent,
-    SurfaceEventReceiver, SurfaceFrameReceiver, SurfaceFrameUpdate, SurfaceOffer,
-    SurfacePointerUpdate, TrackedSurfaceConfig, TrackedSurfaceHandle, TrackedSurfaceId,
+    InstanceExit, InstanceState, LaunchError, NormalizedVolume,
 };
 pub use jobs::JobService;
 pub use library::LibraryService;
 pub use polymer_platform::{GraphicsHook, GuestWindowId, Hooks, InputHook};
-pub use screenshot::RgbaScreenshot;
 pub use session::{
     FinishingSession, SessionController, SessionStart, StartedSession, filesystem_host,
     mount_prepared_filesystem,

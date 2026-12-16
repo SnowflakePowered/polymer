@@ -27,14 +27,13 @@ pub enum ConsumerPreference {
 }
 
 #[derive(Clone)]
-pub(crate) struct CaptureCallbacks {
-    pub(crate) offer:
-        Arc<dyn Fn(u64, polymer_ipc::StreamReady, oneshot::TxOneshot<bool>) + Send + Sync>,
-    pub(crate) disconnected: Arc<dyn Fn(u64) + Send + Sync>,
+pub struct CaptureCallbacks {
+    pub offer: Arc<dyn Fn(u64, polymer_ipc::StreamReady, oneshot::TxOneshot<bool>) + Send + Sync>,
+    pub disconnected: Arc<dyn Fn(u64) + Send + Sync>,
 }
 
 #[derive(Clone)]
-pub(crate) struct FrameRouter {
+pub struct FrameRouter {
     shared: Arc<CaptureShared>,
     workers: Arc<CaptureWorkers>,
 }
@@ -175,7 +174,7 @@ impl Drop for CaptureWorkers {
     }
 }
 
-pub(crate) fn bind(
+pub fn bind(
     session: &str,
     preference: ConsumerPreference,
     callbacks: CaptureCallbacks,

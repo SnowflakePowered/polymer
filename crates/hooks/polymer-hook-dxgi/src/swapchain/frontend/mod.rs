@@ -1,7 +1,7 @@
 mod presentation;
 
 use super::VirtualDxgiDriver;
-use polymer_platform_windows::FixedWindowBinding;
+use polymer_os_windows::FixedWindowBinding;
 use polymer_presentation::swapchain::*;
 use std::{
     sync::atomic::{AtomicU32, Ordering},

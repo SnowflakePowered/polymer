@@ -4,7 +4,7 @@ use objc2::{
     sel,
 };
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSWindow};
-use polymer_platform_macos::spaces::PrivateSpace;
+use polymer_os_macos::spaces::PrivateSpace;
 use std::{cell::RefCell, io, sync::OnceLock};
 
 type Order = unsafe extern "C-unwind" fn(&NSWindow, Sel, *mut AnyObject);

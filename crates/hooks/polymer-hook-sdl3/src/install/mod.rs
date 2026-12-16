@@ -79,7 +79,7 @@ fn create_table_state() -> Result<Sdl3TableState, &'static str> {
 
 polymer_hook::chain_hooks! {
     #![order(reverse)]
-    #![cfg_attr(target_os = "windows", detour(polymer_platform_windows::InlineDetour<_>))]
+    #![cfg_attr(target_os = "windows", detour(polymer_os_windows::InlineDetour<_>))]
     #![cfg_attr(target_os = "macos", detour(polymer_hook::macos::ExportDetour<_>))]
     #[installer(state = Sdl3EntryState)]
     pub(crate) struct Sdl3EntryInstallation;

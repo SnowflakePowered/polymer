@@ -2,7 +2,7 @@ use super::{GroupEvents, GroupMessage, IDLE_WAIT};
 use polymer_composition::{
     ShaderContent, ShaderControl, SurfaceFrameEvent, SurfaceGroupLayout, SurfaceShader,
 };
-use polymer_platform_windows::performance_counter;
+use polymer_os_windows::performance_counter;
 use polymer_renderer::renderer::GlassLens;
 use polymer_renderer::{CompositingPlan, Renderer, SurfacePlacement};
 use polymer_renderer_d3d12::{D3d12Compositor, ShaderStage};
@@ -174,7 +174,7 @@ impl GroupSession {
                     .compositor
                     .snapshot_stream_rgba(connection)
                     .map(|snapshot| {
-                        snapshot.map(|(width, height, pixels)| polymer_runtime::RgbaScreenshot {
+                        snapshot.map(|(width, height, pixels)| polymer_surface::RgbaScreenshot {
                             width,
                             height,
                             pixels,

@@ -10,7 +10,7 @@ use polymer_composition::{
 };
 use polymer_protocol::FrameReady;
 use polymer_renderer::{ReceivedSurface, Renderer};
-use polymer_runtime::{RgbaScreenshot, SurfaceOffer};
+use polymer_surface::{RgbaScreenshot, SurfaceOffer};
 use presenter::Presenter;
 use std::{
     collections::HashMap,
