@@ -1,3 +1,6 @@
+mod clock;
+mod layout;
+
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -14,11 +17,16 @@ use crate::savegame::{
 };
 use crate::storage::VolumeOverlay;
 use crate::{
-    BoxFuture, Error, MountableStorage, SaveRepo, SaveVersioning, Storage, VersionedStorage,
-    VolumeStorage,
+    BoxFuture, Error, MountableStorage, ReconcileStorage, SaveRepo, SaveVersioning, Storage,
+    VersionedStorage, VolumeStorage,
 };
 
+use layout::{BatteryLayout, BatteryLayoutStorage};
+
 const SAVE_FILE: &str = "save.bin";
+const RTC_FILE: &str = "rtc.bin";
+const ARES_RTC_FILE: &str = "ares.rtc";
+const PARTS: [&str; 3] = [SAVE_FILE, RTC_FILE, ARES_RTC_FILE];
 const SAVE_DEPOT: SaveDepotId = SaveDepotId(0);
 const SETTLE_TIME: Duration = Duration::from_secs(2);
 
@@ -136,6 +144,7 @@ impl BatteryIdentity {
 #[derive(Clone)]
 pub struct BatterySaveView {
     storage: Arc<dyn MountableStorage>,
+    entry: &'static str,
 }
 
 impl BatterySaveView {
@@ -144,7 +153,7 @@ impl BatterySaveView {
     }
 
     pub fn entry(&self) -> &'static str {
-        SAVE_FILE
+        self.entry
     }
 
     pub fn depot(&self) -> SaveDepotId {
@@ -156,7 +165,7 @@ impl fmt::Debug for BatterySaveView {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("BatterySaveView")
-            .field("entry", &SAVE_FILE)
+            .field("entry", &self.entry)
             .field("depot", &SAVE_DEPOT)
             .finish_non_exhaustive()
     }
@@ -222,12 +231,29 @@ impl BatterySaveRepo {
         }))
     }
 
-    pub fn mount(self: &Arc<Self>) -> Result<BatterySaveView, Error> {
-        if !self.root.exists(SAVE_FILE) {
-            self.root.create(SAVE_FILE)?.sync()?;
+    pub fn view(self: &Arc<Self>, format: Option<&str>) -> Result<BatterySaveView, Error> {
+        let Some(format) = format else {
+            if !self.root.exists(SAVE_FILE) {
+                self.root.create(SAVE_FILE)?.sync()?;
+            }
+            return Ok(BatterySaveView {
+                storage: self.root.clone(),
+                entry: SAVE_FILE,
+            });
+        };
+        let layout = BatteryLayout::parse(format, &self.platform)?;
+        let storage = BatteryLayoutStorage::new(self.clone(), layout)?;
+        Ok(BatterySaveView {
+            storage: Arc::new(ReconcileStorage::new(storage, "battery-layout")?),
+            entry: "",
+        })
+    }
+
+    fn read_part(&self, part: &str) -> Result<Option<Vec<u8>>, Error> {
+        if !self.root.exists(part) {
+            return Ok(None);
         }
-        let storage: Arc<dyn MountableStorage> = self.root.clone();
-        Ok(BatterySaveView { storage })
+        self.root.read_bytes(part).map(Some)
     }
 
     fn describe(&self, id: SaveDepotId) -> Result<SaveDescriptor, Error> {
@@ -272,14 +298,18 @@ impl SaveGameSink for BatterySaveRepo {
 
     fn export_save(&self, id: &SaveDepotId) -> Result<SaveDepot, Error> {
         let save_descriptor = self.describe(*id)?;
-        let bytes = self.root.read_bytes(SAVE_FILE)?;
-        Ok(SaveDepot {
-            save_descriptor,
-            blobs: vec![SaveBlob {
-                target_path: PathBuf::from(SAVE_FILE),
+        let mut blobs = Vec::new();
+        for entry in PARTS.into_iter().filter(|entry| self.root.exists(entry)) {
+            let bytes = self.root.read_bytes(entry)?;
+            blobs.push(SaveBlob {
+                target_path: PathBuf::from(entry),
                 blake3: *blake3::hash(&bytes).as_bytes(),
                 bytes,
-            }],
+            });
+        }
+        Ok(SaveDepot {
+            save_descriptor,
+            blobs,
         })
     }
 
@@ -288,17 +318,23 @@ impl SaveGameSink for BatterySaveRepo {
         mut blobs: SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
         Box::pin(async move {
-            let blob = blobs.next().await.ok_or_else(|| {
-                Error::InvalidPath("a battery save depot must contain one file".to_owned())
-            })?;
-            if blobs.next().await.is_some() || blob.target_path != *SAVE_FILE {
-                return Err(Error::InvalidPath(
-                    "a battery save depot must contain only save.bin".to_owned(),
-                ));
+            let mut installed = Vec::new();
+            while let Some(blob) = blobs.next().await {
+                let entry = PARTS
+                    .into_iter()
+                    .find(|entry| blob.target_path.as_path() == std::path::Path::new(entry))
+                    .filter(|entry| !installed.contains(entry))
+                    .ok_or_else(|| {
+                        Error::InvalidPath(
+                            "a battery save depot may contain only save.bin, rtc.bin and ares.rtc"
+                                .to_owned(),
+                        )
+                    })?;
+                self.root
+                    .install_verified_blob(blob.bytes, blob.blake3, entry)
+                    .await?;
+                installed.push(entry);
             }
-            self.root
-                .install_verified_blob(blob.bytes, blob.blake3, SAVE_FILE)
-                .await?;
             self.describe(SAVE_DEPOT)
         })
     }

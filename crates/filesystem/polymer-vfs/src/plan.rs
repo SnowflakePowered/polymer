@@ -159,8 +159,11 @@ impl CompiledFilesystem {
         let mut indexed = BTreeMap::<Vec<Vec<VfsPathUnit>>, Binding>::new();
         let mut storages = HashSet::new();
         for spec in plan.bindings {
-            if let BindingKind::Storage { resource, .. } = spec.kind()
-                && !storages.insert(resource.key())
+            if let BindingKind::Storage { resource, format } = spec.kind()
+                && !storages.insert((
+                    resource.key(),
+                    format.clone().filter(|_| resource.mounts_per_format()),
+                ))
             {
                 return Err(VfsError::Unsupported(format!(
                     "storage mounted at {} is already mounted",

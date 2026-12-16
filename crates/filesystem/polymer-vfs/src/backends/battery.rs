@@ -1,16 +1,17 @@
 use std::sync::Arc;
 
+use parking_lot::Mutex;
 use polymer_consolestorage::{BatterySaveRepo, BatterySaveView};
 use uuid::Uuid;
 
 use crate::{
-    DirectoryNode, ExclusiveResourceKey, MaterializationScope, Node, ResourceFactory, VfsError,
-    VfsPath, VfsResult, Volume,
+    DirectoryNode, ExclusiveResourceKey, FinalizationReason, MaterializationScope, Node,
+    ResourceFactory, ResourceFinalizer, VfsError, VfsPath, VfsResult, Volume,
 };
 
-use super::storage::{StorageFileNode, StorageFinishFinalizer, unrestricted};
+use super::storage::{StorageFileNode, unrestricted};
 
-/// Exposes one battery-backed save as a format-free storage mount.
+/// Exposes a battery-backed save as one file per mounted layout.
 pub struct BatteryStorageFactory {
     repository: Arc<BatterySaveRepo>,
     resource_id: Uuid,
@@ -30,19 +31,23 @@ impl ResourceFactory<dyn Volume> for BatteryStorageFactory {
         vec![ExclusiveResourceKey::Resource(self.resource_id)]
     }
 
+    fn mounts_per_format(&self) -> bool {
+        true
+    }
+
     fn materialize_in(&self, scope: &mut MaterializationScope) -> VfsResult<Arc<dyn Volume>> {
-        let view = self.repository.mount()?;
-        scope.push(Arc::new(StorageFinishFinalizer {
-            storage: view.storage().clone(),
-            entry: view.entry().to_owned(),
-            after_failed_launch: false,
-        }));
-        Ok(Arc::new(BatteryStorageVolume { view }))
+        let volume = Arc::new(BatteryStorageVolume {
+            repository: self.repository.clone(),
+            views: Mutex::new(Vec::new()),
+        });
+        scope.push(volume.clone());
+        Ok(volume)
     }
 }
 
 struct BatteryStorageVolume {
-    view: BatterySaveView,
+    repository: Arc<BatterySaveRepo>,
+    views: Mutex<Vec<BatterySaveView>>,
 }
 
 impl Volume for BatteryStorageVolume {
@@ -53,21 +58,32 @@ impl Volume for BatteryStorageVolume {
     }
 
     fn mount(&self, format: Option<&str>) -> VfsResult<Node> {
-        if let Some(format) = format {
-            return Err(VfsError::Unsupported(format!(
-                "battery storage does not support the '{format}' format"
-            )));
-        }
-        Ok(Node::File(Arc::new(StorageFileNode::new(
-            self.view.storage().clone(),
-            self.view.entry().to_owned(),
+        let view = self.repository.view(format)?;
+        let node = Node::File(Arc::new(StorageFileNode::new(
+            view.storage().clone(),
+            view.entry().to_owned(),
             unrestricted(),
-        ))))
+        )));
+        self.views.lock().push(view);
+        Ok(node)
     }
 
     fn rename(&self, _source: &VfsPath, _target: &VfsPath) -> VfsResult<()> {
         Err(VfsError::Unsupported(
             "a battery storage root cannot be renamed".to_owned(),
         ))
+    }
+}
+
+impl ResourceFinalizer for BatteryStorageVolume {
+    fn finalize(&self, reason: FinalizationReason) -> VfsResult<()> {
+        if reason == FinalizationReason::LaunchFailed {
+            return Ok(());
+        }
+        let views = self.views.lock().clone();
+        for view in views {
+            view.storage().finish(view.entry())?;
+        }
+        Ok(())
     }
 }

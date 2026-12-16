@@ -59,6 +59,10 @@ impl<T: ?Sized> Resource<T> {
         scope.build(&*self.factory)
     }
 
+    pub(crate) fn mounts_per_format(&self) -> bool {
+        self.factory.mounts_per_format()
+    }
+
     pub(crate) fn key(self: &Arc<Self>) -> usize {
         Arc::as_ptr(self) as *const () as usize
     }
@@ -77,6 +81,10 @@ impl<T: ?Sized> fmt::Debug for Resource<T> {
 pub trait ResourceFactory<T: ?Sized>: Send + Sync {
     fn resource_keys(&self) -> Vec<ExclusiveResourceKey> {
         Vec::new()
+    }
+
+    fn mounts_per_format(&self) -> bool {
+        false
     }
 
     fn materialize_in(&self, scope: &mut MaterializationScope) -> VfsResult<Arc<T>>;

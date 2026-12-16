@@ -110,6 +110,10 @@ impl GameSavedNotification {
 }
 
 impl ResourceFactory<dyn Volume> for SaveWatchFactory {
+    fn mounts_per_format(&self) -> bool {
+        self.inner.mounts_per_format()
+    }
+
     fn materialize_in(&self, scope: &mut MaterializationScope) -> VfsResult<Arc<dyn Volume>> {
         let watcher = self.saves.watch_saves(&[])?;
         let baseline_runtime = tokio::runtime::Builder::new_current_thread()

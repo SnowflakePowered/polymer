@@ -93,6 +93,7 @@ export const onLaunch = async (args: LaunchArgs) => {
     if (args.storage.battery && battery) {
         const folder = args.console === "NINTENDO_GBC" ? "Game Boy" : system.name;
         fs.mount(`/User/saves/${folder}/${stem}${battery}`, args.storage.battery, { mode: "rw" });
+        fs.mount(`/User/saves/${folder}/${stem}.rtc`, args.storage.battery, { mode: "rw", format: "ares-rtc" });
     }
     if (args.console === "NINTENDO_N64" && args.storage.pak1) {
         fs.mount(`/User/saves/${system.name}/${stem}.pak`, args.storage.pak1, { mode: "rw", format: "raw" });
