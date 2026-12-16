@@ -157,8 +157,8 @@ export type RepeatedSection<Options> = Readonly<{
     append(): Options,
 }>;
 
-/** digest() hashes the whole file; binary.digest() hashes the normalized executable. */
-export type Package = import("@polymer-fe/types").Package & Digestible & Readonly<{ binary: Digestible }>;
+/** digest() hashes the whole file; binary.digest() hashes the normalized executable. bytes() reads the launched file as stored. */
+export type Package = import("@polymer-fe/types").Package & Digestible & Readonly<{ binary: Digestible, bytes(): Promise<Uint8Array> }>;
 
 export type ConfigurationChoice = import("@polymer-fe/types").ConfigurationChoice;
 export type UserConfiguration = import("@polymer-fe/types").UserConfiguration;

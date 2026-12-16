@@ -1,5 +1,5 @@
 use super::{DigestAlgorithm, Digestible, PackageBinary};
-use deno_core::OpState;
+use deno_core::{OpState, op2};
 use deno_error::JsErrorBox;
 use polymer_deno::digest::{DigestFuture, DigestHandler, DigestSource};
 use serde_json::Value;
@@ -127,6 +127,22 @@ impl DigestState {
     }
 }
 
+#[op2]
+#[buffer]
+async fn op_package_bytes(
+    state: std::rc::Rc<std::cell::RefCell<OpState>>,
+    #[string] token: String,
+) -> Result<Vec<u8>, JsErrorBox> {
+    let path = state
+        .borrow()
+        .borrow::<DigestState>()
+        .source(&token, false)?;
+    tokio::task::spawn_blocking(move || std::fs::read(path))
+        .await
+        .map_err(JsErrorBox::from_err)?
+        .map_err(JsErrorBox::from_err)
+}
+
 enum ResolvedSource {
     Path(PathBuf),
     Binary(PathBuf),
@@ -144,6 +160,7 @@ impl Digestible for ResolvedSource {
 }
 
 deno_core::extension!(polymer_digest,
+    ops = [op_package_bytes],
     esm = [dir "digest/js", "00_digest.js"],
     state = |state| {
         state.put(DigestState::default());

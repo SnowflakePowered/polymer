@@ -1,4 +1,4 @@
-import { op_digest } from "ext:core/ops";
+import { op_digest, op_package_bytes } from "ext:core/ops";
 
 export function createFile({ __digestToken: token, ...metadata }) {
   return Object.freeze({
@@ -15,6 +15,7 @@ export function createPackage(value) {
     ...metadata,
     ...(files === undefined ? {} : { files: Object.freeze(files.map(createFile)) }),
     digest: async algorithm => op_digest({ type: "handle", token, binary: false }, algorithm),
+    bytes: () => op_package_bytes(token),
     binary: Object.freeze({
       digest: async algorithm => op_digest({ type: "handle", token, binary: true }, algorithm),
     }),
