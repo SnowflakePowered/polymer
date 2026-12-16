@@ -211,7 +211,21 @@ impl PluginModuleLoader {
             .read(&relative)
             .map_err(|error| ModuleLoaderError::type_error(error.to_string()))?
             .into_owned();
-        let code = self.transform_source(specifier, code)?;
+        let mut code = self.transform_source(specifier, code)?;
+        if module_type == ModuleType::JavaScript && extension != "json" && extension != "toml" {
+            code.extend_from_slice(
+                include_str!("js/05_module_default.js")
+                    .replace(
+                        "__POLYMER_SELF__",
+                        &serde_json::to_string(specifier.as_str()).expect("URL is JSON-compatible"),
+                    )
+                    .replace(
+                        "__POLYMER_MODULE__",
+                        &serde_json::to_string(&relative).expect("path is JSON-compatible"),
+                    )
+                    .as_bytes(),
+            );
+        }
         Ok(ModuleSource::new(
             module_type,
             ModuleSourceCode::Bytes(code.into_boxed_slice().into()),

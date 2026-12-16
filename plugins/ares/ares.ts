@@ -7,6 +7,9 @@ import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
 import { systems } from "pkg:systems.ts";
 import { AresBattery } from "pkg:battery.ts";
+import aresRtc from "pkg:codecs/ares-rtc.ts";
+import aresGbRtc from "pkg:codecs/ares-gb-rtc.ts";
+import aresGbaRtc from "pkg:codecs/ares-gba-rtc.ts";
 import type { BatteryStorage, ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, Package, Storage, UserConfiguration } from "polymer:api";
 
 type LaunchArgs = EmulatorLaunchArgs<{
@@ -93,8 +96,8 @@ export const onLaunch = async (args: LaunchArgs) => {
     if (args.storage.battery && battery) {
         const folder = args.console === "NINTENDO_GBC" ? "Game Boy" : system.name;
         fs.mount(`/User/saves/${folder}/${stem}${battery}`, args.storage.battery, { mode: "rw" });
-        const clock = ({ NINTENDO_GB: "ares-gb-rtc", NINTENDO_GBC: "ares-gb-rtc", NINTENDO_GBA: "ares-gba-rtc" } as Record<string, string>)[args.console] ?? "ares-rtc";
-        fs.mount(`/User/saves/${folder}/${stem}.rtc`, args.storage.battery, { mode: "rw", codec: `codecs/${clock}.ts` });
+        const clock = ({ NINTENDO_GB: aresGbRtc, NINTENDO_GBC: aresGbRtc, NINTENDO_GBA: aresGbaRtc } as Record<string, typeof aresRtc>)[args.console] ?? aresRtc;
+        fs.mount(`/User/saves/${folder}/${stem}.rtc`, args.storage.battery, { mode: "rw", format: clock });
     }
     if (args.console === "NINTENDO_N64" && args.storage.pak1) {
         fs.mount(`/User/saves/${system.name}/${stem}.pak`, args.storage.pak1, { mode: "rw" });

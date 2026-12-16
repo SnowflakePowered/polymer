@@ -16,6 +16,21 @@ import {
 } from "ext:core/ops";
 
 const handles = new WeakMap();
+const moduleDefaults = new WeakMap();
+
+Object.defineProperty(globalThis, "__polymerModules", {
+  value: Object.freeze({
+    register(namespace, module) {
+      const value = namespace.default;
+      if (value !== null && (typeof value === "object" || typeof value === "function") && !moduleDefaults.has(value)) {
+        moduleDefaults.set(value, module);
+      }
+    },
+  }),
+  configurable: false,
+  enumerable: false,
+  writable: false,
+});
 const saveStateEntries = new WeakSet();
 const storageHandles = new WeakSet();
 const packages = new WeakMap();
@@ -123,15 +138,15 @@ const filesystem = Object.freeze({
     }
     const flush = options.flush === true;
     if (storageHandles.has(source)) {
-      const codec = options.codec;
-      if (codec !== undefined && typeof codec !== "string") {
-        throw new TypeError("mount codec must be a package-relative module path");
+      const codec = options.format === undefined ? undefined : moduleDefaults.get(options.format);
+      if (options.format !== undefined && codec === undefined) {
+        throw new TypeError("mount format must be the default export of a codec module in this plugin");
       }
       const handle = handles.get(source);
-      return op_vfs_mount(target, { type: "storage", kind: handle.kind, token: handle.handle, codec }, permissions, flush);
+      return op_vfs_mount(target, { type: "storage", kind: handle.kind, token: handle.handle, format: codec }, permissions, flush);
     }
-    if ("codec" in options) {
-      throw new TypeError("mount codec is only supported for storage");
+    if ("format" in options) {
+      throw new TypeError("mount format is only supported for storage");
     }
     if (packages.has(source)) {
       const { uri, bundle } = packages.get(source);

@@ -127,11 +127,14 @@ export type Mountable = DirEntry | Uint8Array | Configuration | Storage | Packag
 
 export type Filesystem = {
     /** Mounts a temporary scratch directory; mode defaults to rwx. */
-    mount(target: string, options?: { mode?: string, codec?: never }): string,
+    mount(target: string, options?: { mode?: string, format?: never }): string,
     /** Returns the emulator-visible mounted path, or the entrypoint inside a package. Missing parents outside explicit mounts become rwx scratch directories when the plan is finalized. Configurations refresh on flush and controller changes. */
-    mount(target: string, source: Mountable, options: { mode: string, codec?: never, flush?: boolean }): string,
-    /** Storage mounts as its raw bytes. `codec` names a package-relative module whose default export is a `FolderCodec` from `polymer:savegame` that builds and splits the emulator's layout instead. */
-    mount(target: string, source: Storage, options: { mode: string, codec?: string, flush?: boolean }): string,
+    mount(target: string, source: Mountable, options: { mode: string, format?: never, flush?: boolean }): string,
+    /**
+     * Storage mounts as its raw bytes. `format` is a `FolderCodec` from `polymer:savegame` that builds and splits
+     * the emulator's layout instead; it must be imported as the default export of a codec module in this plugin.
+     */
+    mount(target: string, source: Storage, options: { mode: string, format?: import("polymer:savegame").FolderCodec<any>, flush?: boolean }): string,
     /** Publishes staged mounted-file and configuration changes to the running emulator. */
     flush(): void,
     path(path: string): string,

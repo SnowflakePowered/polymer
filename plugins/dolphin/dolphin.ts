@@ -8,6 +8,7 @@ import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
 import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.1.0";
 import { controllers } from "pkg:hooks/controllers.ts";
+import dolphinCodec from "pkg:codecs/dolphin.ts";
 import { Channel } from "polymer:channel";
 const isMacos = osIdentifier.startsWith("macos-");
 const runtime = new EmulatorUpdates({
@@ -423,7 +424,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
     if (args.storage.slotA) {
         args.filesystem.mount("/MemoryCard/USA", args.storage.slotA, {
             mode: "rwx",
-            codec: "codecs/dolphin.ts",
+            format: dolphinCodec,
         });
     }
     if (isWii) {

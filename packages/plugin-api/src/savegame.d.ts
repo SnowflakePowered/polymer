@@ -1,6 +1,7 @@
 /**
- * Save codecs a plugin ships for its emulator's save layouts. A codec module runs in an isolate
- * without host APIs, so it may import only other pure modules from its own package.
+ * Save codecs a plugin ships for its emulator's save layouts. A plugin mounts storage with a codec
+ * module's default export as `format`; the module also runs in an isolate without host APIs, so it
+ * may import only other pure modules from its own package.
  */
 export type Playstation2File = { name: string, dirent: Uint8Array, data: Uint8Array };
 

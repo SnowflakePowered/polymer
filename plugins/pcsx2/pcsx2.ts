@@ -7,6 +7,7 @@ import { graphicsApis, osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
 import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.1.0";
+import pcsx2Codec from "pkg:codecs/pcsx2.ts";
 import type {
     Actions, ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, Package, PauseResumeContext, QuitContext, StateContext, Storage,
     GraphicsHook, UserConfiguration,
@@ -274,7 +275,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ mem1
     if (args.storage.mem1) {
         args.filesystem.mount("/User/memcards/Mcd001.ps2", args.storage.mem1, String(config.memory_card_format) === "raw"
             ? { mode: "rwx" }
-            : { mode: "rwx", codec: "codecs/pcsx2.ts" });
+            : { mode: "rwx", format: pcsx2Codec });
     }
     args.filesystem.mount(`/User/bios/${biosName}`, biosFile, { mode: "r" });
     args.filesystem.mount("/User/sstates", args.saveStates.directory, { mode: "rwx" });

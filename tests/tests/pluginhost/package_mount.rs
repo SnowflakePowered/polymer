@@ -11,6 +11,11 @@ use std::{collections::BTreeMap, sync::Arc};
 async fn package_mounts_images_directories_and_cues_read_only() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("game.iso"), b"game").unwrap();
+    std::fs::write(
+        root.path().join("codec.js"),
+        "export default { build: () => ({}), split: () => null };",
+    )
+    .unwrap();
     std::fs::create_dir(root.path().join("assets")).unwrap();
     std::fs::write(root.path().join("assets/resource.bin"), b"asset").unwrap();
     std::fs::create_dir(root.path().join("assets/nested")).unwrap();
@@ -52,15 +57,16 @@ async fn package_mounts_images_directories_and_cues_read_only() {
         import assets from "pkg:assets";
         import image from "pkg:game.iso";
         import { caches } from "polymer:plugin";
+        import codec from "pkg:codec.js";
         export async function onLaunch(args) {
             args.filesystem.mount("/ScratchDefault");
             args.filesystem.mount("/ScratchOptions", {});
             args.filesystem.mount("/ScratchReadOnly", { mode: "rx" });
             for (const source of [assets, image, new Uint8Array(), args.launchSet[0].package]) {
                 let rejected = false;
-                try { args.filesystem.mount("/InvalidCodec", source, { mode: "r", codec: "codec.ts" }); }
+                try { args.filesystem.mount("/InvalidCodec", source, { mode: "r", format: codec }); }
                 catch { rejected = true; }
-                if (!rejected) throw Error("codec accepted for a non-storage source");
+                if (!rejected) throw Error("format accepted for a non-storage source");
             }
             if (args.storage.card) {
                 args.filesystem.mount("/Card.mcd", args.storage.card, { mode: "r" });

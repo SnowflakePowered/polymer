@@ -5,6 +5,7 @@ import { Job } from "polymer:jobs";
 import { osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
+import mgbaCodec from "pkg:codecs/mgba.ts";
 import type { BatteryStorage, ConfigurationResult, EmulatorLaunchArgs, Package, UserConfiguration } from "polymer:api";
 
 function saveName(romName: string): string {
@@ -69,7 +70,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{ qt: { videoSync: boole
     if (args.storage.battery) {
         args.filesystem.mount(`/Game/${saveName(gameName)}`, args.storage.battery, {
             mode: "rw",
-            codec: "codecs/mgba.ts",
+            format: mgbaCodec,
         });
     }
 
