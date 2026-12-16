@@ -1,5 +1,5 @@
 // System names and firmware slots from ares v148 desktop-ui/emulator.
-export type AresSystem = { name: string, firmwareSystem?: string, battery?: readonly [string, string], firmware: readonly (readonly [string, string?])[] };
+export type AresSystem = { name: string, firmwareSystem?: string, firmware: readonly (readonly [string, string?])[] };
 
 export const systems: Readonly<Record<string, AresSystem>> = {
     BANDAI_WS: { name: "WonderSwan", firmware: [] },
@@ -20,12 +20,12 @@ export const systems: Readonly<Record<string, AresSystem>> = {
     SEGA_32X_CD: { name: "Mega 32X", firmwareSystem: "Mega CD", firmware: [["BIOS.US", "fb477cdbf94c84424c2feca4fe40656d85393fe7b7b401911b45ad2eb991258c"], ["BIOS.Japan", "7133fc2dd2fe5b7d0acd53a5f10f3d00b5d31270239ad20d74ef32393e24af88"], ["BIOS.Europe", "fe608a2a07676a23ab5fd5eee2f53c9e2526d69a28aa16ccd85c0ec42e6933cb"]] },
     SEGA_CD: { name: "Mega CD", firmware: [["BIOS.US", "fb477cdbf94c84424c2feca4fe40656d85393fe7b7b401911b45ad2eb991258c"], ["BIOS.Japan", "7133fc2dd2fe5b7d0acd53a5f10f3d00b5d31270239ad20d74ef32393e24af88"], ["BIOS.Europe", "fe608a2a07676a23ab5fd5eee2f53c9e2526d69a28aa16ccd85c0ec42e6933cb"]] },
     SEGA_GEN: { name: "Mega Drive", firmware: [] },
-    SEGA_GG: { name: "Game Gear", battery: ["Game Gear", ".ram"], firmware: [["BIOS.World", "8c8a21335038285cfa03dc076100c1f0bfadf3e4ff70796f11f3dfaaab60eee2"]] },
+    SEGA_GG: { name: "Game Gear", firmware: [["BIOS.World", "8c8a21335038285cfa03dc076100c1f0bfadf3e4ff70796f11f3dfaaab60eee2"]] },
     SEGA_SAT: { name: "Saturn", firmware: [["BIOS.US"], ["BIOS.Japan"], ["BIOS.Europe"]] },
     SEGA_SG1000: { name: "SG-1000", firmware: [] },
-    SEGA_SMS: { name: "Master System", battery: ["Master System", ".ram"], firmware: [["BIOS.US", "477617917a12a30f9f43844909dc2de6e6a617430f5c9a36306c86414a670d50"], ["BIOS.Japan", "67846e26764bd862f19179294347f7353a4166b62ac4198a5ec32933b7da486e"], ["BIOS.Europe", "477617917a12a30f9f43844909dc2de6e6a617430f5c9a36306c86414a670d50"]] },
+    SEGA_SMS: { name: "Master System", firmware: [["BIOS.US", "477617917a12a30f9f43844909dc2de6e6a617430f5c9a36306c86414a670d50"], ["BIOS.Japan", "67846e26764bd862f19179294347f7353a4166b62ac4198a5ec32933b7da486e"], ["BIOS.Europe", "477617917a12a30f9f43844909dc2de6e6a617430f5c9a36306c86414a670d50"]] },
     SNK_NG: { name: "Neo Geo AES", firmware: [["BIOS.World"]] },
-    SNK_NGP: { name: "Neo Geo Pocket", battery: ["Neo Geo Pocket", ".sav"], firmware: [["BIOS.World", "0293555b21c4fac516d25199df7809b26beeae150e1d4504a050db32264a6ad7"]] },
-    SNK_NGPC: { name: "Neo Geo Pocket Color", battery: ["Neo Geo Pocket Color", ".sav"], firmware: [["BIOS.World", "8fb845a2f71514cec20728e2f0fecfade69444f8d50898b92c2259f1ba63e10d"]] },
+    SNK_NGP: { name: "Neo Geo Pocket", firmware: [["BIOS.World", "0293555b21c4fac516d25199df7809b26beeae150e1d4504a050db32264a6ad7"]] },
+    SNK_NGPC: { name: "Neo Geo Pocket Color", firmware: [["BIOS.World", "8fb845a2f71514cec20728e2f0fecfade69444f8d50898b92c2259f1ba63e10d"]] },
     SONY_PSX: { name: "PlayStation", firmware: [["BIOS.US", "11052b6499e466bbf0a709b1f9cb6834a9418e66680387912451e971cf8a1fef"], ["BIOS.Japan", "9c0421858e217805f4abe18698afea8d5aa36ff0727eb8484944e00eb5e7eadb"], ["BIOS.Europe", "1faaa18fa820a0225e488d9f086296b8e6c46df739666093987ff7d8fd352c09"]] },
 };

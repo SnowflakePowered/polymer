@@ -6,6 +6,7 @@ import { osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
 import { systems } from "pkg:systems.ts";
+import { AresBattery } from "pkg:battery.ts";
 import type { BatteryStorage, ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, Package, Storage, UserConfiguration } from "polymer:api";
 
 type LaunchArgs = EmulatorLaunchArgs<{
@@ -14,7 +15,7 @@ type LaunchArgs = EmulatorLaunchArgs<{
     general: { auto_save_memory: boolean, no_file_prompt: boolean, show_status_bar: boolean },
     paths: { home: string, saves: string, firmware: string, screenshots: string },
     [firmware: `${string}_firmware`]: Record<string, string>,
-}, BatteryStorage & Readonly<{ card1?: Storage }>>;
+}, BatteryStorage & Readonly<{ card1?: Storage, pak1?: Storage }>>;
 
 const isMacos = osIdentifier.startsWith("macos-");
 
@@ -88,8 +89,13 @@ export const onLaunch = async (args: LaunchArgs) => {
     const game = fs.mount("/Game", args.launchSet[0].package, { mode: "rx" });
     const filename = game.replaceAll("\\", "/").split("/").at(-1)!;
     const stem = filename.replace(/\.[^.]+$/, "");
-    if (args.storage.battery && system.battery) {
-        fs.mount(`/User/saves/${system.battery[0]}/${stem}${system.battery[1]}`, args.storage.battery, { mode: "rw" });
+    const battery = args.storage.battery && await AresBattery.suffix(args.console, args.launchSet[0].package);
+    if (args.storage.battery && battery) {
+        const folder = args.console === "NINTENDO_GBC" ? "Game Boy" : system.name;
+        fs.mount(`/User/saves/${folder}/${stem}${battery}`, args.storage.battery, { mode: "rw" });
+    }
+    if (args.console === "NINTENDO_N64" && args.storage.pak1) {
+        fs.mount(`/User/saves/${system.name}/${stem}.pak`, args.storage.pak1, { mode: "rw", format: "raw" });
     }
     if (args.console === "SONY_PSX" && args.storage.card1) {
         fs.mount(`/User/saves/PlayStation/${stem}.card`, args.storage.card1, { mode: "rw", format: "raw" });
