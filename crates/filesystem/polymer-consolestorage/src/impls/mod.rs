@@ -9,6 +9,7 @@ pub mod ps1;
 pub mod ps2;
 pub mod ps3;
 pub mod psp;
+pub mod saturn;
 pub(crate) mod sony;
 pub mod vita;
 pub mod wii;

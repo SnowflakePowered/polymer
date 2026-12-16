@@ -10,6 +10,7 @@ use polymer_consolestorage::impls::gamecube::GameCubeMemoryCard;
 use polymer_consolestorage::impls::n64::ControllerPakCard;
 use polymer_consolestorage::impls::ps1::PlaystationMemoryCard;
 use polymer_consolestorage::impls::ps2::Playstation2MemoryCard;
+use polymer_consolestorage::impls::saturn::SaturnBackupRam;
 use polymer_consolestorage::installable::InPlaceTitle;
 use polymer_consolestorage::keys::{KeyQuery, KeyReader};
 use polymer_consolestorage::nand::VirtualNand;
@@ -655,6 +656,9 @@ impl<'a> LaunchStorageBuilder<'a> {
             }
             ControllerPakCard::PLATFORM => {
                 Self::card::<ControllerPakCard>(volume, package, console, id)?
+            }
+            SaturnBackupRam::PLATFORM => {
+                Self::card::<SaturnBackupRam>(volume, package, console, id)?
             }
             PlaystationMemoryCard::PLATFORM => {
                 Self::card::<PlaystationMemoryCard>(volume, package, console, id)?

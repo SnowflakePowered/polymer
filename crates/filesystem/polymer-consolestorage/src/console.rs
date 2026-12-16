@@ -12,6 +12,7 @@ use crate::impls::ps1::PlaystationMemoryCard;
 use crate::impls::ps2::Playstation2MemoryCard;
 use crate::impls::ps3::Ps3Nand;
 use crate::impls::psp::PspMemoryStick;
+use crate::impls::saturn::SaturnBackupRam;
 use crate::impls::vita::VitaNand;
 use crate::impls::wii::nand::WiiNand;
 use crate::impls::wiiu::nand::WiiUNand;
@@ -65,7 +66,8 @@ macro_rules! console_platforms {
                 GameCubeMemoryCard,
                 ControllerPakCard,
                 PlaystationMemoryCard,
-                Playstation2MemoryCard
+                Playstation2MemoryCard,
+                SaturnBackupRam
             ]
         )
     };
@@ -157,6 +159,7 @@ impl ConsoleStorage {
             GameCubeMemoryCard::PLATFORM => ("slotA", StorageKind::MemoryCard),
             DreamcastMemoryCard::PLATFORM => ("vmu", StorageKind::MemoryCard),
             ControllerPakCard::PLATFORM => ("pak1", StorageKind::MemoryCard),
+            SaturnBackupRam::PLATFORM => ("backup", StorageKind::MemoryCard),
             PlaystationMemoryCard::PLATFORM => ("card1", StorageKind::MemoryCard),
             Playstation2MemoryCard::PLATFORM => ("mem1", StorageKind::MemoryCard),
             _ => return None,
