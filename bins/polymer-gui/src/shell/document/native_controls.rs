@@ -1,8 +1,9 @@
-use super::{ShellDocument, hit_test::pointer_hit, scaled_rect};
+use super::{DomTreeExt, ShellDocument, hit_test::pointer_hit, scaled_rect};
 use crate::shell::protocol::{ShellEvent, ShellOutbox};
 use blitz_dom::{CopyStyleGetters, LocalName, Node, NodeId};
+use parking_lot::Mutex;
 use polymer_composition::{NativeControl, NativeWidget, NativeWidgetKind};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use style::values::computed::Overflow;
 
 const MARKER: &str = "data-native-liquid-glass";
@@ -50,10 +51,7 @@ impl ShellDocument {
     pub(crate) fn open_native_menu(&self, node: NodeId) {
         let document = self.document.as_ref();
         let marker = LocalName::from(MARKER);
-        let Some(select) = std::iter::successors(document.get_node(node), |node| {
-            node.parent.and_then(|parent| document.get_node(parent))
-        })
-        .find(|node| {
+        let Some(select) = document.ancestor_nodes(node).find(|node| {
             node.element_data().is_some_and(|element| {
                 &*element.name.local == "select" && element.attr(marker.clone()).is_some()
             })
@@ -83,24 +81,15 @@ impl ShellDocument {
     pub(crate) fn open_context_menu(&self, node: NodeId, x: f32, y: f32) {
         let document = self.document.as_ref();
         let marker = LocalName::from(CONTEXT);
-        let Some(select) = std::iter::successors(document.get_node(node), |node| {
-            node.parent.and_then(|parent| document.get_node(parent))
-        })
-        .find(|node| {
-            node.element_data()
-                .is_some_and(|element| element.attr(marker.clone()).is_some())
-        })
-        .and_then(|owner| {
-            owner
-                .children
-                .iter()
-                .filter_map(|child| document.get_node(*child))
-                .find(|child| {
-                    child
-                        .element_data()
-                        .is_some_and(|element| &*element.name.local == "select")
+        let Some(select) = document
+            .ancestor_nodes(node)
+            .find(|node| node.element_data().is_some_and(|element| element.attr(marker.clone()).is_some()))
+            .and_then(|owner| {
+                owner.children.iter().filter_map(|child| document.get_node(*child)).find(|child| {
+                    child.element_data().is_some_and(|element| &*element.name.local == "select")
                 })
-        }) else {
+            })
+        else {
             return;
         };
         let point = kurbo::Point::new(f64::from(x), f64::from(y));
@@ -202,24 +191,17 @@ impl ShellDocument {
                 let bounds = self.client_rect(node);
                 let center = bounds.center();
                 let hit = pointer_hit(self, center.x as f32, center.y as f32)?;
-                std::iter::successors(Some(hit), |node| {
-                    document.get_node(*node).and_then(|node| node.parent)
-                })
-                .any(|node| node == id)
-                .then_some(())?;
-                let clip = std::iter::successors(
-                    node.parent.and_then(|parent| document.get_node(parent)),
-                    |node| node.parent.and_then(|parent| document.get_node(parent)),
-                )
-                .filter(|ancestor| {
-                    ancestor.primary_styles().is_some_and(|styles| {
-                        styles.clone_overflow_x() != Overflow::Visible
-                            || styles.clone_overflow_y() != Overflow::Visible
+                document.is_descendant(hit, id, true).then_some(())?;
+                let clip = document
+                    .ancestor_nodes(id)
+                    .skip(1)
+                    .filter(|ancestor| {
+                        ancestor.primary_styles().is_some_and(|styles| {
+                            styles.clone_overflow_x() != Overflow::Visible
+                                || styles.clone_overflow_y() != Overflow::Visible
+                        })
                     })
-                })
-                .fold(viewport, |clip, ancestor| {
-                    clip.intersect(self.client_rect(ancestor))
-                });
+                    .fold(viewport, |clip, ancestor| clip.intersect(self.client_rect(ancestor)));
                 (clip.area() > 0.0).then(|| NativeWidget {
                     node: self.script_id(id),
                     bounds: scaled_rect(bounds, scale),
@@ -273,10 +255,7 @@ struct IconArrival {
 
 impl IconArrival {
     fn deliver(self, icon: Arc<[u8]>) {
-        let mut menu = self
-            .menu
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut menu = self.menu.lock();
         if let Some(control) = menu.control.as_mut() {
             control.icons[self.index] = Some(icon);
         }

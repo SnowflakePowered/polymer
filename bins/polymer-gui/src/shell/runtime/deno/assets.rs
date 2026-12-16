@@ -4,7 +4,7 @@ use deno_error::JsErrorBox;
 use serde::Serialize;
 use std::{cell::RefCell, rc::Rc};
 
-use crate::shell::document::SharedShellDocument;
+use crate::shell::document::{ResolvedAsset, SharedShellDocument};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,18 +34,19 @@ pub(super) async fn op_shell_read_asset(
         .borrow()
         .urls();
     let parsed = Url::parse(&url)
-        .map_err(|_| JsErrorBox::type_error(format!("{url} is not a local shell asset")))?;
-    let (body, guess) = match urls.archived(&parsed) {
-        Some(body) => (body, mime_guess::from_path(parsed.path())),
-        None => {
-            let path = urls.local_file(&parsed).ok_or_else(|| {
-                JsErrorBox::type_error(format!("{url} is not a local shell asset"))
-            })?;
-            let guess = mime_guess::from_path(&path);
-            (
-                tokio::fs::read(&path).await.map_err(JsErrorBox::from_err)?,
-                guess,
-            )
+        .ok()
+        .filter(|parsed| matches!(parsed.scheme(), "theme" | "library" | "theme-data"))
+        .ok_or_else(|| JsErrorBox::type_error(format!("{url} is not a local shell asset")))?;
+    let (body, guess) = match urls.locate(&parsed) {
+        Some(ResolvedAsset::Archived(body)) => (body, mime_guess::from_path(parsed.path())),
+        Some(ResolvedAsset::File(path)) => (
+            tokio::fs::read(&path).await.map_err(JsErrorBox::from_err)?,
+            mime_guess::from_path(&path),
+        ),
+        _ => {
+            return Err(JsErrorBox::type_error(format!(
+                "{url} is not a local shell asset"
+            )));
         }
     };
     let content_type = guess.first_or_octet_stream().to_string();

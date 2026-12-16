@@ -193,20 +193,28 @@ impl GameHost {
         }))
     }
 
-    pub(crate) fn replace_render_device(&mut self) -> Result<Vec<u64>, Box<dyn Error>> {
-        let offer = self
-            .pending_offer
-            .as_ref()
-            .ok_or("there is no pending surface offer")?;
-        self.compositor.borrow_mut().replace_device(offer)?;
-        let stale_connections = self.surfaces.keys().copied().collect::<Vec<_>>();
-        for &connection in &stale_connections {
+    fn clear_captured_surfaces(&mut self, remove_from_compositor: bool) -> Vec<u64> {
+        let connections = self.surfaces.keys().copied().collect::<Vec<_>>();
+        for &connection in &connections {
+            if remove_from_compositor {
+                self.compositor.borrow_mut().remove_surface(connection);
+            }
             self.capture.revoke(connection);
         }
         self.surfaces.clear();
         self.surface_group_layouts.clear();
         self.forget_shader_presenters();
         self.mark_composition_dirty();
+        connections
+    }
+
+    pub(crate) fn replace_render_device(&mut self) -> Result<Vec<u64>, Box<dyn Error>> {
+        let offer = self
+            .pending_offer
+            .as_ref()
+            .ok_or("there is no pending surface offer")?;
+        self.compositor.borrow_mut().replace_device(offer)?;
+        let stale_connections = self.clear_captured_surfaces(false);
         self.shell_refresh_pending = true;
         Ok(stale_connections)
     }
@@ -241,17 +249,9 @@ impl GameHost {
 
     pub fn finish_active_game(&mut self, wake: impl Fn() + Send + 'static) -> Option<FinishedGame> {
         let mut active = self.active.take()?;
-        let connections = self.surfaces.keys().copied().collect::<Vec<_>>();
-        for &connection in &connections {
-            self.compositor.borrow_mut().remove_surface(connection);
-            self.capture.revoke(connection);
-        }
+        let connections = self.clear_captured_surfaces(true);
         self.capture.detach();
-        self.surfaces.clear();
-        self.surface_group_layouts.clear();
-        self.forget_shader_presenters();
         self.pending_offer = None;
-        self.mark_composition_dirty();
         let token = active.token;
         drop(active.controller_session.take());
         self.retire(token, polymer_vfs::FinalizationReason::ProcessExited, wake);
@@ -317,23 +317,16 @@ impl GameHost {
                     (connection, false)
                 }
             };
-            // Keep the guest visual in the tracked element's full coordinate
-            // space. Shrinking this rectangle to the accumulated paint clip
-            // changes object-fit and relocates the sampled image whenever a
-            // panel approaches a viewport edge, while its chrome remains in
-            // the original space. The desktop composition root already clips
-            // visuals at the window boundary; finer clips belong on the WUC
-            // visual itself, not in its layout geometry.
-            let rect = placement.bounds;
+            let rect = Self::rect_from_kurbo(placement.bounds);
             let geometries = if video { &mut videos } else { &mut placed };
             geometries
                 .entry(connection)
                 .or_default()
                 .push(SurfaceGeometry {
-                    x: rect.x0.round() as i32,
-                    y: rect.y0.round() as i32,
-                    width: rect.width().round().max(0.0) as u32,
-                    height: rect.height().round().max(0.0) as u32,
+                    x: rect.x,
+                    y: rect.y,
+                    width: rect.width,
+                    height: rect.height,
                     pointer_events: !video,
                     z_index: placement.z_order,
                     group: placement.group,
@@ -341,15 +334,9 @@ impl GameHost {
                     style: placement.style.clone(),
                     opacity: placement.opacity,
                     surface_group: placement.surface_group.map(|surface_group| {
-                        let bounds = surface_group.bounds;
                         SurfaceGroupGeometry {
                             id: surface_group.id,
-                            bounds: Rect::new(
-                                bounds.x0.round() as i32,
-                                bounds.y0.round() as i32,
-                                bounds.width().round().max(0.0) as u32,
-                                bounds.height().round().max(0.0) as u32,
-                            ),
+                            bounds: Self::rect_from_kurbo(surface_group.bounds),
                             parent: surface_group.parent,
                         }
                     }),
@@ -369,8 +356,26 @@ impl GameHost {
                     .collect::<HashSet<_>>()
             })
             .unwrap_or_default();
-        let mut changed = self.video_layout != videos;
-        self.video_layout = videos;
+        let mut changed = false;
+        for (id, video) in &mut self.videos {
+            let next = videos.remove(id).unwrap_or_default();
+            if video.geometries != next {
+                video.geometries = next;
+                changed = true;
+            }
+        }
+        for (id, geometries) in videos {
+            self.videos.insert(
+                id,
+                VideoSurface {
+                    extent: Extent::new(1, 1),
+                    geometries,
+                },
+            );
+            changed = true;
+        }
+        self.videos
+            .retain(|_, video| !video.geometries.is_empty() || video.extent != Extent::new(1, 1));
         for (connection, surface) in &mut self.surfaces {
             let geometries = match placed.remove(connection) {
                 Some(geometries) => geometries,

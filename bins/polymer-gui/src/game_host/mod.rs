@@ -57,26 +57,19 @@ impl CapturedSurface {
         Extent::new(self.preferred_width.max(1), self.preferred_height.max(1))
     }
 
-    /// The box a shaded stream presented alone renders into: its fitted image
-    /// for content presets, or its whole element for presets that draw borders.
     fn shaded_box(&self, geometry: &SurfaceGeometry, viewport: ShaderViewport) -> Rect {
         let rectangle = Rect::new(geometry.x, geometry.y, geometry.width, geometry.height);
         if viewport == ShaderViewport::Element {
             return rectangle;
         }
-        let [left, top, right, bottom] = fit_surface_content(
+        let destination = fit_surface_content(
             rectangle,
             self.source_extent(),
             geometry.style.as_ref(),
             geometry.opacity,
         )
         .destination;
-        Rect::new(
-            left.round() as i32,
-            top.round() as i32,
-            (right - left).round().max(0.0) as u32,
-            (bottom - top).round().max(0.0) as u32,
-        )
+        GameHost::rect_from_bounds(destination)
     }
 
     /// This stream's placements inside its group's box, in group-local pixels.
@@ -198,6 +191,20 @@ struct PendingLaunch {
     cancelled: bool,
 }
 
+struct VideoSurface {
+    extent: Extent,
+    geometries: Vec<SurfaceGeometry>,
+}
+
+impl Default for VideoSurface {
+    fn default() -> Self {
+        Self {
+            extent: Extent::new(1, 1),
+            geometries: Vec::new(),
+        }
+    }
+}
+
 pub(crate) struct GameHost {
     active: Option<ActivePresentation>,
     launching: Option<PendingLaunch>,
@@ -209,20 +216,35 @@ pub(crate) struct GameHost {
     dirty: Arc<AtomicBool>,
     work_pending: bool,
     surfaces: HashMap<u64, CapturedSurface>,
-    video_layout: HashMap<u64, Vec<SurfaceGeometry>>,
-    video_extents: HashMap<u64, Extent>,
+    videos: HashMap<u64, VideoSurface>,
     surface_group_layouts: HashMap<u64, SurfaceGroupLayout>,
     shaders: HashMap<crate::shell::protocol::ShaderTarget, shaders::ShaderAttachment>,
-    /// Where each shaded presenter's chain drew its composed surfaces, in box pixels.
     shader_contents: HashMap<u64, [f32; 4]>,
     pending_offer: Option<polymer_runtime::SurfaceOffer>,
-    /// Adapter-local capture device and imported captured streams.
     compositor: CompositorHandle,
     composition_revision: u64,
     shell_refresh_pending: bool,
 }
 
 impl GameHost {
+    pub(super) fn rect_from_bounds([left, top, right, bottom]: [f32; 4]) -> Rect {
+        Rect::new(
+            left.round() as i32,
+            top.round() as i32,
+            (right - left).round().max(0.0) as u32,
+            (bottom - top).round().max(0.0) as u32,
+        )
+    }
+
+    pub(super) fn rect_from_kurbo(bounds: kurbo::Rect) -> Rect {
+        Rect::new(
+            bounds.x0.round() as i32,
+            bounds.y0.round() as i32,
+            bounds.width().round().max(0.0) as u32,
+            bounds.height().round().max(0.0) as u32,
+        )
+    }
+
     pub fn new(compositor: CompositorHandle) -> Result<Self, Box<dyn Error>> {
         let capture = SurfaceCapture::default();
         let pointer = capture.pointer_sender();
@@ -237,8 +259,7 @@ impl GameHost {
             dirty: Arc::new(AtomicBool::new(false)),
             work_pending: false,
             surfaces: HashMap::new(),
-            video_layout: HashMap::new(),
-            video_extents: HashMap::new(),
+            videos: HashMap::new(),
             surface_group_layouts: HashMap::new(),
             shaders: HashMap::new(),
             shader_contents: HashMap::new(),
@@ -258,16 +279,19 @@ impl GameHost {
                 (connection, surface.source_extent(), &surface.geometries)
             });
         let mut snapshots = Vec::new();
-        for (&id, geometries) in &self.video_layout {
-            let video = self.video_surface(id, geometries);
+        for (&id, video) in &self.videos {
+            if video.geometries.is_empty() {
+                continue;
+            }
+            let surface = Self::video_surface(video);
             let viewport = self.video_viewport(id);
-            for (instance, geometry) in geometries.iter().enumerate() {
+            for (instance, geometry) in video.geometries.iter().enumerate() {
                 snapshots.push(CapturedSurfaceSnapshot {
                     connection: id,
                     instance: instance as u32,
                     parent: geometry.group,
                     z_order: geometry.z_index,
-                    placement: SurfaceContent::fill(video.shaded_box(geometry, viewport)),
+                    placement: SurfaceContent::fill(surface.shaded_box(geometry, viewport)),
                 });
             }
         }
@@ -324,22 +348,14 @@ impl GameHost {
         layers.into_values()
     }
 
-    /// Sends each surface group, and each shaded stream presented alone, its
-    /// stitched layout whenever it changes.
-    /// A video presents alone, sized to its element unless a shader asks for its image.
-    fn video_surface(&self, id: u64, geometries: &[SurfaceGeometry]) -> CapturedSurface {
-        let source = self
-            .video_extents
-            .get(&id)
-            .copied()
-            .unwrap_or(Extent::new(1, 1));
+    fn video_surface(video: &VideoSurface) -> CapturedSurface {
         CapturedSurface {
             index: 0,
-            preferred_width: source.width,
-            preferred_height: source.height,
+            preferred_width: video.extent.width,
+            preferred_height: video.extent.height,
             quarter_turns: 0,
             surface_group: None,
-            geometries: geometries.to_vec(),
+            geometries: video.geometries.clone(),
         }
     }
 
@@ -362,10 +378,14 @@ impl GameHost {
                 layout.members.insert(position, member);
             }
         }
-        for (&id, geometries) in self.video_layout.iter().filter(|(_, g)| !g.is_empty()) {
-            let video = self.video_surface(id, geometries);
+        for (&id, video) in self
+            .videos
+            .iter()
+            .filter(|(_, video)| !video.geometries.is_empty())
+        {
+            let surface = Self::video_surface(video);
             let (layout, _) = layouts.entry(id).or_default();
-            for (_, extent, member) in video.group_members(id, Some(self.video_viewport(id))) {
+            for (_, extent, member) in surface.group_members(id, Some(self.video_viewport(id))) {
                 layout.extent = extent;
                 layout.members.push(member);
             }
@@ -457,12 +477,7 @@ impl GameHost {
                         self.shaded_destination(connection, surface, geometry, &placement)
                     {
                         placement.content.destination = destination;
-                        placement.rectangle = Rect::new(
-                            destination[0].round() as i32,
-                            destination[1].round() as i32,
-                            (destination[2] - destination[0]).round().max(0.0) as u32,
-                            (destination[3] - destination[1]).round().max(0.0) as u32,
-                        );
+                        placement.rectangle = Self::rect_from_bounds(destination);
                     }
                     placements.push(placement);
                 }

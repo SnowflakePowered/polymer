@@ -1,11 +1,10 @@
 use super::image::ImageLoader;
-use anyrender::PaintScene as _;
+use super::placeholder::{BannerBacking, WidgetPlaceholder};
 use blitz_dom::IntrinsicSizes;
 use blitz_dom::node::{ComputedStyles, Widget};
 use dashmap::DashMap;
-use peniko::{ImageData, ImageQuality};
+use polymer_banner::Banner;
 use polymer_banner::model::{ModelCamera, ModelImage, ModelScene, ModelView};
-use polymer_banner::{Banner, BannerImages};
 use std::sync::{Arc, OnceLock, Weak};
 
 /// Fetches and parses each model `src` once for every `<model-viewer>` that
@@ -54,7 +53,7 @@ pub(super) struct ModelViewerWidget {
     camera: ModelCamera,
     rotate: bool,
     rate: f32,
-    placeholder: Option<ImageData>,
+    placeholder: WidgetPlaceholder<BannerBacking>,
 }
 
 impl ModelViewerWidget {
@@ -68,7 +67,7 @@ impl ModelViewerWidget {
             camera: ModelCamera::default(),
             rotate: false,
             rate: Self::DEFAULT_RATE.to_radians(),
-            placeholder: None,
+            placeholder: WidgetPlaceholder::default(),
         }
     }
 
@@ -80,7 +79,7 @@ impl ModelViewerWidget {
     }
 
     fn load(&mut self, source: Option<&str>) {
-        self.release();
+        self.placeholder.release();
         self.view = Arc::new(ModelView {
             scene: source.map_or_else(Arc::default, |source| self.loader.scene(source)),
             label: self.view.label.clone(),
@@ -117,18 +116,6 @@ impl ModelViewerWidget {
         camera.spin = if self.rotate { self.rate } else { 0.0 };
         *self.view.camera.lock().expect("model camera lock") = camera;
         self.view.touch();
-    }
-
-    fn release(&mut self) {
-        if let Some(image) = self.placeholder.take() {
-            BannerImages::release(&image);
-        }
-    }
-}
-
-impl Drop for ModelViewerWidget {
-    fn drop(&mut self) {
-        self.release();
     }
 }
 
@@ -202,34 +189,10 @@ impl Widget for ModelViewerWidget {
         height: u32,
         scale: f64,
     ) -> anyrender::Scene {
-        let mut scene = anyrender::Scene::new();
         if self.view.scene.get().is_none() {
-            return scene;
+            return anyrender::Scene::new();
         }
-        let pixels = |length: u32| ((f64::from(length) * scale).ceil() as u32).max(1);
-        let size = (pixels(width), pixels(height));
-        if self
-            .placeholder
-            .as_ref()
-            .is_none_or(|image| (image.width, image.height) != size)
-        {
-            self.release();
-            self.placeholder = Some(BannerImages::placeholder(
-                Banner::Model(self.view.clone()),
-                size.0,
-                size.1,
-            ));
-        }
-        if let Some(image) = &self.placeholder {
-            let brush = peniko::ImageBrush::new(image.clone()).with_quality(ImageQuality::Medium);
-            scene.draw_image(
-                brush.as_ref(),
-                kurbo::Affine::scale_non_uniform(
-                    f64::from(width) / f64::from(size.0),
-                    f64::from(height) / f64::from(size.1),
-                ),
-            );
-        }
-        scene
+        self.placeholder
+            .paint_filled(width, height, scale, Banner::Model(self.view.clone()))
     }
 }

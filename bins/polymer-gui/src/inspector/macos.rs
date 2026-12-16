@@ -1,28 +1,17 @@
-use super::{DEVTOOLS_FRONTEND_BASE, elements, inspector_target};
 use objc2::{MainThreadMarker, rc::Retained};
 use objc2_app_kit::{NSAutoresizingMaskOptions, NSView};
 use objc2_foundation::{NSString, NSURL, NSURLRequest};
 use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use std::{cell::Cell, error::Error, net::SocketAddr};
-use winit::{
-    event::WindowEvent,
-    window::{Window, WindowId},
-};
-pub(crate) struct InspectorWindow {
+use std::error::Error;
+use winit::{dpi::PhysicalSize, window::Window};
+
+pub(super) struct InspectorWebView {
     view: Retained<WKWebView>,
-    window: Window,
-    bridge: elements::Bridge,
-    revision: Cell<Option<u64>>,
 }
-impl InspectorWindow {
-    pub(crate) fn open(
-        window: Window,
-        address: SocketAddr,
-        shell: crate::shell::protocol::ShellInbox,
-    ) -> Result<Self, Box<dyn Error>> {
-        let target = inspector_target(address)?;
-        let bridge = elements::Bridge::start(target.web_socket_debugger_url, target.url, shell)?;
+
+impl InspectorWebView {
+    pub(super) fn open(window: &Window, frontend: String) -> Result<Self, Box<dyn Error>> {
         let main = MainThreadMarker::new().ok_or("inspector requires the AppKit thread")?;
         let RawWindowHandle::AppKit(handle) = window.window_handle()?.as_raw() else {
             return Err("inspector requires an AppKit window".into());
@@ -37,47 +26,18 @@ impl InspectorWindow {
                 | NSAutoresizingMaskOptions::ViewHeightSizable,
         );
         parent.addSubview(&view);
-        let url = NSURL::URLWithString(&NSString::from_str(&format!(
-            "{DEVTOOLS_FRONTEND_BASE}?ws={}&experiments=true",
-            bridge.websocket_target()
-        )))
-        .ok_or("invalid inspector URL")?;
+        let url = NSURL::URLWithString(&NSString::from_str(&frontend))
+            .ok_or("invalid inspector URL")?;
         unsafe {
             view.loadRequest(&NSURLRequest::requestWithURL(&url));
         }
-        window.set_visible(true);
-        window.focus_window();
-        Ok(Self {
-            view,
-            window,
-            bridge,
-            revision: Cell::new(None),
-        })
+        Ok(Self { view })
     }
-    pub(crate) fn show(&self) {
-        self.window.set_minimized(false);
-        self.window.set_visible(true);
-        self.window.focus_window();
-    }
-    pub(crate) fn id(&self) -> WindowId {
-        self.window.id()
-    }
-    pub(crate) fn handle_window_event(&self, event: &WindowEvent) {
-        if matches!(event, WindowEvent::CloseRequested) {
-            self.window.set_visible(false);
-        }
-    }
-    pub(crate) fn document_updated(&self, revision: u64) {
-        if self
-            .revision
-            .replace(Some(revision))
-            .is_some_and(|old| old != revision)
-        {
-            self.bridge.document_updated();
-        }
-    }
+
+    pub(super) fn resize(&self, _size: PhysicalSize<u32>) {}
 }
-impl Drop for InspectorWindow {
+
+impl Drop for InspectorWebView {
     fn drop(&mut self) {
         self.view.removeFromSuperview();
     }

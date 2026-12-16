@@ -42,7 +42,7 @@ pub(crate) struct InputRouter {
     pub(crate) controllers: ControllerManager,
     controller_api: polymer_runtime::ControllerApiState,
     listener: Option<InputIpcListener>,
-    sdl: Arc<polymer_input_sdl3::Sdl3Backend>,
+    _sdl: Arc<polymer_input_sdl3::Sdl3Backend>,
     bluetooth: Arc<polymer_input_bluetooth::BluetoothBackend>,
     bluetooth_ui: BluetoothUi,
     topology: Option<polymer_controllers::topology::InputTopology>,
@@ -117,7 +117,7 @@ impl InputRouter {
             controllers: controller_manager,
             controller_api,
             listener: None,
-            sdl,
+            _sdl: sdl,
             bluetooth,
             bluetooth_ui,
             topology: None,
@@ -185,16 +185,11 @@ impl InputRouter {
         }
     }
 
-    pub fn configuration_result(
-        request_id: u64,
-        result: Result<InputConfiguration, String>,
-    ) -> (serde_json::Value, serde_json::Value) {
-        let result = match result {
+    pub fn configuration_result(result: Result<InputConfiguration, String>) -> serde_json::Value {
+        match result {
             Ok(configuration) => serde_json::json!({"ok": true, "configuration": configuration}),
             Err(error) => serde_json::json!({"ok": false, "error": error}),
-        };
-        let command = serde_json::json!({"type": "inputConfigurationResult", "id": request_id, "result": result});
-        (result, command)
+        }
     }
 
     pub fn attach(&mut self, listener: InputIpcListener) {
@@ -344,12 +339,5 @@ impl InputRouter {
         } else {
             *flags &= !flag;
         }
-    }
-}
-
-impl Drop for InputRouter {
-    fn drop(&mut self) {
-        let _ = Arc::strong_count(&self.sdl);
-        let _ = Arc::strong_count(&self.bluetooth);
     }
 }

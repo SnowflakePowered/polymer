@@ -1,16 +1,32 @@
-use anyrender::PaintScene as _;
+use super::placeholder::{PlaceholderBacking, WidgetPlaceholder};
 use blitz_dom::CopyStyleGetters as _;
 use blitz_dom::node::{ComputedStyles, Widget};
-use peniko::{ImageData, ImageQuality};
+use peniko::ImageData;
 use polymer_glass::{GlassImages, GlassParams};
 use style::Atom;
 use style::values::computed::{BorderCornerRadius, CSSPixelLength};
 
-/// `<liquid-glass>`: refracts the chrome painted beneath it, styled through
-/// `border-radius` and `--liquid-glass-*` custom properties.
+struct GlassBacking;
+
+impl PlaceholderBacking for GlassBacking {
+    type Params = GlassParams;
+
+    fn create(params: Self::Params, width: u32, height: u32) -> ImageData {
+        GlassImages::placeholder(params, width, height)
+    }
+
+    fn update(image: &ImageData, params: Self::Params) {
+        GlassImages::update(image, params);
+    }
+
+    fn release(image: &ImageData) {
+        GlassImages::release(image);
+    }
+}
+
 #[derive(Default)]
 pub(super) struct LiquidGlassWidget {
-    placeholder: Option<ImageData>,
+    placeholder: WidgetPlaceholder<GlassBacking>,
 }
 
 impl LiquidGlassWidget {
@@ -63,18 +79,6 @@ impl LiquidGlassWidget {
             }),
         }
     }
-
-    fn release(&mut self) {
-        if let Some(image) = self.placeholder.take() {
-            GlassImages::release(&image);
-        }
-    }
-}
-
-impl Drop for LiquidGlassWidget {
-    fn drop(&mut self) {
-        self.release();
-    }
 }
 
 impl Widget for LiquidGlassWidget {
@@ -86,29 +90,7 @@ impl Widget for LiquidGlassWidget {
         height: u32,
         scale: f64,
     ) -> anyrender::Scene {
-        let mut scene = anyrender::Scene::new();
-        let pixels = |length: u32| ((f64::from(length) * scale).ceil() as u32).max(1);
-        let size = (pixels(width), pixels(height));
         let params = Self::params(styles, width, scale);
-        match &self.placeholder {
-            Some(image) if (image.width, image.height) == size => {
-                GlassImages::update(image, params);
-            }
-            _ => {
-                self.release();
-                self.placeholder = Some(GlassImages::placeholder(params, size.0, size.1));
-            }
-        }
-        if let Some(image) = &self.placeholder {
-            let brush = peniko::ImageBrush::new(image.clone()).with_quality(ImageQuality::Medium);
-            scene.draw_image(
-                brush.as_ref(),
-                kurbo::Affine::scale_non_uniform(
-                    f64::from(width) / f64::from(size.0),
-                    f64::from(height) / f64::from(size.1),
-                ),
-            );
-        }
-        scene
+        self.placeholder.paint_filled(width, height, scale, params)
     }
 }

@@ -168,4 +168,57 @@ impl ShellCoordinator {
             None => self.compositor.borrow_mut().focus_host(),
         }
     }
+
+    pub(super) fn handle_common_window_event(
+        &mut self,
+        slot: u8,
+        event: ShellWindowEvent,
+        consumed: bool,
+    ) -> Option<ShellWindowEvent> {
+        let allow_pointer = !consumed || (slot == 0 && self.input.has_active_pointer_sequence());
+        match event {
+            ShellWindowEvent::FocusLost => self.handle_focus_lost(),
+            ShellWindowEvent::Modifiers {
+                alt,
+                shift,
+                control,
+            } => self.input.set_modifiers(alt, shift, control),
+            ShellWindowEvent::CursorLeft => self.shell.input(None, slot, ShellInput::PointerLeft),
+            ShellWindowEvent::Keyboard {
+                physical_key: Some(code),
+                logical_key,
+                pressed,
+                repeat,
+            } if !consumed => {
+                self.input_window = slot;
+                self.shell_keyboard(pressed, logical_key, code, repeat);
+            }
+            ShellWindowEvent::CursorMoved { x, y } if allow_pointer => {
+                self.input_window = slot;
+                self.handle_cursor_moved(x, y, consumed);
+            }
+            ShellWindowEvent::MouseInput { button, pressed } if allow_pointer => {
+                self.input_window = slot;
+                self.handle_mouse_button(button, pressed, consumed);
+            }
+            ShellWindowEvent::MouseWheel {
+                horizontal,
+                vertical,
+            } if !consumed => {
+                self.input_window = slot;
+                self.handle_mouse_wheel(horizontal, vertical);
+            }
+            ShellWindowEvent::Ime(event) if !consumed => {
+                self.input_window = slot;
+                self.handle_ime(event);
+            }
+            ShellWindowEvent::Keyboard { .. }
+            | ShellWindowEvent::CursorMoved { .. }
+            | ShellWindowEvent::MouseInput { .. }
+            | ShellWindowEvent::MouseWheel { .. }
+            | ShellWindowEvent::Ime(_) => {}
+            other => return Some(other),
+        }
+        None
+    }
 }

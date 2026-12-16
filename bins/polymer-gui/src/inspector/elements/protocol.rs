@@ -71,63 +71,44 @@ impl<'a> DocumentProtocol<'a> {
     }
 
     fn handle(&self, request: &Value) -> Result<Value, ProtocolError> {
-        let document = self.document;
-        let target_url = self.target_url;
         let method = request
             .get("method")
             .and_then(Value::as_str)
             .ok_or_else(|| ProtocolError::invalid("CDP request has no method"))?;
         let params = RequestParams::new(request.get("params").unwrap_or(&Value::Null));
         tracing::debug!(method, "polymer: Elements inspector command");
-        match method {
-            "DOM.enable"
-            | "DOM.disable"
-            | "CSS.enable"
-            | "CSS.disable"
-            | "Overlay.enable"
-            | "Overlay.disable"
-            | "Overlay.hideHighlight"
-            | "Overlay.highlightNode"
-            | "Overlay.highlightQuad"
-            | "Page.enable"
-            | "Page.disable"
-            | "Page.setLifecycleEventsEnabled" => Ok(json!({})),
-            "DOM.getDocument" => Ok(json!({
+        let Some((domain, command)) = method.split_once('.') else {
+            return Ok(json!({}));
+        };
+        match domain {
+            "DOM" => self.handle_dom(command, &params),
+            "CSS" => self.handle_css(command, &params),
+            "Page" => self.handle_page(command),
+            "Schema" if command == "getDomains" => Ok(json!({"domains": Self::protocol_domains()})),
+            _ => Ok(json!({})),
+        }
+    }
+
+    fn handle_dom(&self, command: &str, params: &RequestParams<'_>) -> Result<Value, ProtocolError> {
+        let document = self.document;
+        match command {
+            "getDocument" => Ok(json!({
                 "root": self.protocol_node(document.root_node(), true)
             })),
-            "DOM.describeNode" => {
+            "describeNode" => {
                 let node = self.request_node(params.value())?;
                 Ok(json!({"node": self.protocol_node(node, true)}))
             }
-            "DOM.requestChildNodes" => Ok(json!({})),
-            "DOM.getAttributes" => {
+            "getAttributes" => {
                 let node = self.request_node(params.value())?;
                 Ok(json!({"attributes": Self::attributes(node)}))
             }
-            "DOM.getOuterHTML" => {
+            "getOuterHTML" => {
                 let node = self.request_node(params.value())?;
                 Ok(json!({"outerHTML": node.outer_html()}))
             }
-            "DOM.querySelector" => {
-                let selector = params.string("selector")?;
-                let node_id = document
-                    .query_selector(selector)
-                    .map_err(|_| ProtocolError::invalid("Invalid CSS selector"))?
-                    .map(Self::protocol_id)
-                    .unwrap_or(0);
-                Ok(json!({"nodeId": node_id}))
-            }
-            "DOM.querySelectorAll" => {
-                let selector = params.string("selector")?;
-                let node_ids = document
-                    .query_selector_all(selector)
-                    .map_err(|_| ProtocolError::invalid("Invalid CSS selector"))?
-                    .into_iter()
-                    .map(Self::protocol_id)
-                    .collect::<Vec<_>>();
-                Ok(json!({"nodeIds": node_ids}))
-            }
-            "DOM.pushNodesByBackendIdsToFrontend" => {
+            "querySelector" | "querySelectorAll" => self.handle_dom_query(command, params),
+            "pushNodesByBackendIdsToFrontend" => {
                 let node_ids = params
                     .value()
                     .get("backendNodeIds")
@@ -141,46 +122,90 @@ impl<'a> DocumentProtocol<'a> {
                     .collect::<Vec<_>>();
                 Ok(json!({"nodeIds": node_ids}))
             }
-            "DOM.getBoxModel" => {
+            "getBoxModel" => {
                 let node = self.request_node(params.value())?;
                 Ok(json!({"model": NodeGeometry::new(document, node).box_model()}))
             }
-            "DOM.getContentQuads" => {
+            "getContentQuads" => {
                 let node = self.request_node(params.value())?;
                 Ok(json!({"quads": [NodeGeometry::new(document, node).content_quad()]}))
             }
-            "DOM.getNodeForLocation" => {
-                let x = params.number("x")? as f32;
-                let y = params.number("y")? as f32;
-                let node = document
-                    .hit(x, y)
-                    .and_then(|hit| document.get_node(hit.node_id))
-                    .ok_or_else(|| ProtocolError::unavailable("No node exists at that location"))?;
-                Ok(json!({
-                    "backendNodeId": Self::protocol_id(node.id),
-                    "nodeId": Self::protocol_id(node.id),
-                    "frameId": "polymer-main"
-                }))
+            "getNodeForLocation" => self.handle_dom_location(params),
+            command
+                if command.starts_with("set")
+                    || command.starts_with("remove")
+                    || command.starts_with("move") =>
+            {
+                Err(ProtocolError::unavailable(
+                    "Editing the Blitz DOM from DevTools is not supported yet",
+                ))
             }
-            "CSS.getComputedStyleForNode" => {
+            _ => Ok(json!({})),
+        }
+    }
+
+    fn handle_dom_query(
+        &self,
+        command: &str,
+        params: &RequestParams<'_>,
+    ) -> Result<Value, ProtocolError> {
+        let selector = params.string("selector")?;
+        if command == "querySelector" {
+            let node_id = self
+                .document
+                .query_selector(selector)
+                .map_err(|_| ProtocolError::invalid("Invalid CSS selector"))?
+                .map(Self::protocol_id)
+                .unwrap_or(0);
+            return Ok(json!({"nodeId": node_id}));
+        }
+        let node_ids = self
+            .document
+            .query_selector_all(selector)
+            .map_err(|_| ProtocolError::invalid("Invalid CSS selector"))?
+            .into_iter()
+            .map(Self::protocol_id)
+            .collect::<Vec<_>>();
+        Ok(json!({"nodeIds": node_ids}))
+    }
+
+    fn handle_dom_location(&self, params: &RequestParams<'_>) -> Result<Value, ProtocolError> {
+        let x = params.number("x")? as f32;
+        let y = params.number("y")? as f32;
+        let node = self
+            .document
+            .hit(x, y)
+            .and_then(|hit| self.document.get_node(hit.node_id))
+            .ok_or_else(|| ProtocolError::unavailable("No node exists at that location"))?;
+        Ok(json!({
+            "backendNodeId": Self::protocol_id(node.id),
+            "nodeId": Self::protocol_id(node.id),
+            "frameId": "polymer-main"
+        }))
+    }
+
+    fn handle_css(&self, command: &str, params: &RequestParams<'_>) -> Result<Value, ProtocolError> {
+        let document = self.document;
+        match command {
+            "getComputedStyleForNode" => {
                 let node = self.request_node(params.value())?;
                 Ok(json!({"computedStyle": Stylesheets::new(document).computed_style(node)}))
             }
-            "CSS.getInlineStylesForNode" => {
+            "getInlineStylesForNode" => {
                 let node = self.request_node(params.value())?;
                 Ok(json!({"inlineStyle": Stylesheets::inline_style(node)}))
             }
-            "CSS.getMatchedStylesForNode" => {
+            "getMatchedStylesForNode" => {
                 let node = self.request_node(params.value())?;
                 Ok(json!({
-                "inlineStyle": Stylesheets::inline_style(node),
-                "matchedCSSRules": Stylesheets::new(document).matched_styles(node),
+                    "inlineStyle": Stylesheets::inline_style(node),
+                    "matchedCSSRules": Stylesheets::new(document).matched_styles(node),
                     "inherited": [],
                     "inheritedPseudoElements": [],
                     "pseudoElements": []
                 }))
             }
-            "CSS.getStyleSheetText" => {
+            "getStyleSheetText" => {
                 let id = params.string("styleSheetId")?;
                 let sheet = Stylesheets::new(document)
                     .all()
@@ -189,30 +214,26 @@ impl<'a> DocumentProtocol<'a> {
                     .ok_or_else(|| ProtocolError::unavailable("The stylesheet no longer exists"))?;
                 Ok(json!({"text": sheet.text}))
             }
-            "CSS.getMediaQueries" => Ok(json!({"medias": []})),
-            "CSS.getEnvironmentVariables" => Ok(json!({"environmentVariables": []})),
-            "CSS.getPlatformFontsForNode" => Ok(json!({"fonts": []})),
-            "CSS.getBackgroundColors" => Ok(json!({"backgroundColors": []})),
-            "Page.getFrameTree" | "Page.getResourceTree" => {
-                Ok(json!({"frameTree": self.frame_tree()}))
-            }
-            "Page.getNavigationHistory" => Ok(json!({
+            "getMediaQueries" => Ok(json!({"medias": []})),
+            "getEnvironmentVariables" => Ok(json!({"environmentVariables": []})),
+            "getPlatformFontsForNode" => Ok(json!({"fonts": []})),
+            "getBackgroundColors" => Ok(json!({"backgroundColors": []})),
+            command if command.starts_with("set") => Err(ProtocolError::unavailable(
+                "Editing the Blitz DOM from DevTools is not supported yet",
+            )),
+            _ => Ok(json!({})),
+        }
+    }
+
+    fn handle_page(&self, command: &str) -> Result<Value, ProtocolError> {
+        match command {
+            "getFrameTree" | "getResourceTree" => Ok(json!({"frameTree": self.frame_tree()})),
+            "getNavigationHistory" => Ok(json!({
                 "currentIndex": 0,
-                "entries": [{"id": 1, "url": target_url, "userTypedURL": target_url, "title": "Polymer"}]
+                "entries": [{"id": 1, "url": self.target_url, "userTypedURL": self.target_url, "title": "Polymer"}]
             })),
-            "Page.getAppManifest" => Ok(json!({"url": "", "errors": [], "data": ""})),
-            "Page.getInstallabilityErrors" => Ok(json!({"installabilityErrors": []})),
-            "Schema.getDomains" => Ok(json!({"domains": Self::protocol_domains()})),
-            method
-                if method.starts_with("DOM.set")
-                    || method.starts_with("DOM.remove")
-                    || method.starts_with("DOM.move")
-                    || method.starts_with("CSS.set") =>
-            {
-                Err(ProtocolError::unavailable(
-                    "Editing the Blitz DOM from DevTools is not supported yet",
-                ))
-            }
+            "getAppManifest" => Ok(json!({"url": "", "errors": [], "data": ""})),
+            "getInstallabilityErrors" => Ok(json!({"installabilityErrors": []})),
             _ => Ok(json!({})),
         }
     }

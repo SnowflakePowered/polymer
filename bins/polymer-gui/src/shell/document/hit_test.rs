@@ -1,5 +1,5 @@
-use super::ShellDocument;
 use super::tracked_surface::is_tracked_surface_element;
+use super::{DomTreeExt, ShellDocument};
 use blitz_dom::node::Node;
 use blitz_dom::{CopyStyleGetters, NodeData, NodeId, local_name};
 use style::values::computed::{Overflow, PointerEvents};
@@ -44,17 +44,8 @@ impl<'a> PointerGeometry<'a> {
 pub(super) fn pointer_hit(shell: &ShellDocument, x: f32, y: f32) -> Option<NodeId> {
     let document = shell.document.as_ref();
     let geometry = PointerGeometry::new(shell);
-    let painted = pointer_hit_node(document, document.root_element(), x, y).and_then(|node| {
-        std::iter::successors(Some(node), |node| {
-            document.get_node(*node).and_then(|node| node.parent)
-        })
-        .find(|node| {
-            document
-                .get_node(*node)
-                .and_then(blitz_dom::Node::element_data)
-                .is_some()
-        })
-    });
+    let painted = pointer_hit_node(document, document.root_element(), x, y)
+        .and_then(|node| document.closest_element(node, true, |_| true));
     let root = document.root_element().id;
     if painted.is_some_and(|node| {
         node != root
@@ -77,32 +68,14 @@ pub(super) fn pointer_hit(shell: &ShellDocument, x: f32, y: f32) -> Option<NodeI
         if !geometry.contains(node_id, x, y) {
             continue;
         }
-        let mut depth = 0usize;
-        let mut ancestor = node_id;
-        while ancestor != root {
-            let Some(parent) = document.get_node(ancestor).and_then(|node| node.parent) else {
-                depth = 0;
-                break;
-            };
-            depth += 1;
-            ancestor = parent;
-        }
-        if ancestor != root {
+        let Some(depth) = document.ancestors(node_id).position(|ancestor| ancestor == root) else {
             continue;
-        }
-        let Some(interactive) = std::iter::successors(Some(node_id), |node| {
-            document.get_node(*node).and_then(|node| node.parent)
-        })
-        .find(|node| {
-            document
-                .get_node(*node)
-                .and_then(blitz_dom::Node::element_data)
-                .is_some_and(|element| {
-                    matches!(
-                        &*element.name.local,
-                        "button" | "input" | "textarea" | "select" | "a" | "label"
-                    ) || matches!(element.attr(local_name!("role")), Some("button" | "link"))
-                })
+        };
+        let Some(interactive) = document.closest_element(node_id, true, |element| {
+            matches!(
+                &*element.name.local,
+                "button" | "input" | "textarea" | "select" | "a" | "label"
+            ) || matches!(element.attr(local_name!("role")), Some("button" | "link"))
         }) else {
             continue;
         };
@@ -145,15 +118,9 @@ pub(super) fn node_is_within_tracked_surface(
     document: &blitz_dom::BaseDocument,
     node_id: NodeId,
 ) -> bool {
-    std::iter::successors(Some(node_id), |node| {
-        document.get_node(*node).and_then(|node| node.parent)
-    })
-    .any(|node| {
-        document
-            .get_node(node)
-            .and_then(blitz_dom::Node::element_data)
-            .is_some_and(is_tracked_surface_element)
-    })
+    document
+        .closest_element(node_id, true, is_tracked_surface_element)
+        .is_some()
 }
 
 fn pointer_hit_node(

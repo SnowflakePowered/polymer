@@ -4,7 +4,7 @@ mod output;
 mod status;
 mod video;
 
-use super::{ShellDocument, urls::ShellUrls};
+use super::{DomTreeExt, ResolvedAsset, ShellDocument, urls::ShellUrls};
 use crate::shell::protocol::{ShellCommand, ShellInbox, ShellOutbox};
 use audio::{AudioPlayback, DecodedSource};
 use blitz_dom::{LocalName, Node, NodeId, local_name, node::ElementData};
@@ -186,38 +186,28 @@ impl MediaPlayers {
     }
 
     fn fetch(&self, node: NodeId, generation: u64, url: Url) {
-        let resolved = self.urls.resolve(&url);
-        if let Some(bytes) = resolved.as_ref().and_then(|url| self.urls.archived(url)) {
-            NodeSignal::send(
-                &self.shell,
-                node,
-                generation,
-                MediaSignalKind::Fetched(Some(MediaData::Memory(Bytes::from(bytes)))),
-            );
-            return;
-        }
-        if resolved.as_ref().is_none_or(|url| url.scheme() == "file") {
-            let file = resolved
-                .and_then(|url| url.to_file_path().ok())
-                .filter(|path| path.is_file())
-                .map(MediaData::File);
-            NodeSignal::send(
-                &self.shell,
-                node,
-                generation,
-                MediaSignalKind::Fetched(file),
-            );
-            return;
-        }
-        let url = resolved.unwrap_or(url);
-        let fetch = MediaFetch {
-            shell: self.shell.clone(),
+        let fetched = match self.urls.locate(&url) {
+            Some(ResolvedAsset::Archived(bytes)) => Some(MediaData::Memory(Bytes::from(bytes))),
+            Some(ResolvedAsset::File(path)) => path.is_file().then_some(MediaData::File(path)),
+            None => None,
+            Some(ResolvedAsset::Remote(url)) => {
+                let fetch = MediaFetch {
+                    shell: self.shell.clone(),
+                    node,
+                    generation,
+                    delivered: false,
+                };
+                self.net
+                    .fetch(self.doc_id, Request::get(url), Box::new(fetch));
+                return;
+            }
+        };
+        NodeSignal::send(
+            &self.shell,
             node,
             generation,
-            delivered: false,
-        };
-        self.net
-            .fetch(self.doc_id, Request::get(url), Box::new(fetch));
+            MediaSignalKind::Fetched(fetched),
+        );
     }
 
     fn element(&mut self, node: NodeId, video: bool, muted: bool) -> &mut MediaElement {
@@ -409,11 +399,7 @@ impl ShellDocument {
     pub(super) fn detach_media(&self, root: NodeId) {
         let document = self.document.as_ref();
         for node in self.media.elements.keys().copied() {
-            let removed = std::iter::successors(Some(node), |node| {
-                document.get_node(*node).and_then(|node| node.parent)
-            })
-            .any(|node| node == root);
-            if removed {
+            if document.is_descendant(node, root, true) {
                 NodeSignal::send(&self.media.shell, node, 0, MediaSignalKind::Detached);
             }
         }

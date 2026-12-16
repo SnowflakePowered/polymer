@@ -47,59 +47,26 @@ pub(super) async fn op_shader_preset_load(
 
 #[op2(fast)]
 pub(super) fn op_shader_attach(state: &OpState, node: f64, preset: u32) -> Result<(), JsErrorBox> {
-    let Some((shared, node)) = state.borrow::<ShellDocuments>().node(node) else {
-        return Err(JsErrorBox::type_error("no such node"));
-    };
-    let mut shell = shared.0.borrow_mut();
-    shell
-        .attach_shader(node, preset)
-        .map_err(JsErrorBox::type_error)
+    state
+        .borrow::<ShellDocuments>()
+        .with_node_mut(node, |shell, node| {
+            shell.attach_shader(node, preset).map_err(JsErrorBox::type_error)
+        })
+        .unwrap_or_else(|| Err(JsErrorBox::type_error("no such node")))
 }
 
 #[op2(fast)]
 pub(super) fn op_shader_preset_drop(state: &OpState, preset: u32) {
-    let shared = state.borrow::<SharedShellDocument>();
-    shared.0.borrow_mut().drop_shader_preset(preset);
+    state.borrow::<SharedShellDocument>().0.borrow_mut().drop_shader_preset(preset);
 }
 
-#[op2(fast)]
-pub(super) fn op_shader_attached(state: &OpState, node: f64, attachment: u32) -> bool {
-    let Some((shared, node)) = state.borrow::<ShellDocuments>().node(node) else {
-        return Default::default();
-    };
-    let shell = shared.0.borrow();
-    shell.shader_attached(node, attachment)
-}
-
-#[op2(fast)]
-pub(super) fn op_shader_parameter(
-    state: &OpState,
-    node: f64,
-    attachment: u32,
-    #[string] name: String,
-    value: f32,
-) {
-    let Some((shared, node)) = state.borrow::<ShellDocuments>().node(node) else {
-        return Default::default();
-    };
-    let mut shell = shared.0.borrow_mut();
-    shell.control_shader(node, attachment, ShaderControl::Parameter(name, value));
-}
-
-#[op2(fast)]
-pub(super) fn op_shader_passes(state: &OpState, node: f64, attachment: u32, passes: u32) {
-    let Some((shared, node)) = state.borrow::<ShellDocuments>().node(node) else {
-        return Default::default();
-    };
-    let mut shell = shared.0.borrow_mut();
-    shell.control_shader(node, attachment, ShaderControl::Passes(passes as usize));
-}
-
-#[op2(fast)]
-pub(super) fn op_shader_detach(state: &OpState, node: f64, attachment: u32) {
-    let Some((shared, node)) = state.borrow::<ShellDocuments>().node(node) else {
-        return Default::default();
-    };
-    let mut shell = shared.0.borrow_mut();
-    shell.control_shader(node, attachment, ShaderControl::Detach);
+shell_ops! {
+    fn op_shader_attached(node: f64, attachment: u32) -> bool =>
+        |shell, id| shell.shader_attached(id, attachment);
+    fn op_shader_parameter(node: f64, attachment: u32, #[string] name: String, value: f32) =>
+        |shell, id| shell.control_shader(id, attachment, ShaderControl::Parameter(name, value));
+    fn op_shader_passes(node: f64, attachment: u32, passes: u32) =>
+        |shell, id| shell.control_shader(id, attachment, ShaderControl::Passes(passes as usize));
+    fn op_shader_detach(node: f64, attachment: u32) =>
+        |shell, id| shell.control_shader(id, attachment, ShaderControl::Detach);
 }

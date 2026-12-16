@@ -26,11 +26,24 @@ impl Handler<Launch> for GuiActor {
                     .await
                     .map_err(|error| error.to_string())
                     .and_then(|started| started);
+                let Some(actions) =
+                    state.with(|state| state.adopt_launch(message.token, started))?
+                else {
+                    return Ok(());
+                };
+                let attached = match &message.controller_session {
+                    Some(controller_session) => controller_session
+                        .send(actions)
+                        .await
+                        .map_err(|error| error.to_string())
+                        .and_then(|result| result),
+                    None => Ok(()),
+                };
                 state.with(|state| {
                     state.finish_launch(
                         message.token,
                         options,
-                        started,
+                        attached,
                         message.controller_session,
                         message.relay,
                     )
@@ -123,7 +136,13 @@ impl Handler<PauseState> for GuiActor {
         let state = self.state.clone();
         Box::pin(async move {
             let result = match response {
-                Ok(Some(response)) => response.await.map_err(|_| "emulator plugin session closed during pause/resume".to_owned()).and_then(|result| result),
+                Ok(Some(response)) => {
+                    super::GuiState::await_reply(
+                        response,
+                        "emulator plugin session during pause/resume",
+                    )
+                    .await
+                }
                 Ok(None) => Ok(()),
                 Err(error) => Err(error),
             };

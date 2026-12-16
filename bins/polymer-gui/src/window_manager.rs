@@ -97,6 +97,25 @@ impl<'a> EventLoopApplication<'a> {
             }
         }
     }
+
+    fn create_owned_window(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        title: &str,
+        size: LogicalSize<f64>,
+    ) -> Result<Window, winit::error::OsError> {
+        let attributes = Window::default_attributes()
+            .with_title(title)
+            .with_inner_size(size)
+            .with_visible(false);
+        let attributes = self
+            .inner
+            .compositor_handle()
+            .map_or(attributes.clone(), |host| {
+                host.borrow().owned_window_attributes(attributes)
+            });
+        event_loop.create_window(attributes)
+    }
 }
 
 impl ApplicationHandler<crate::app::UserEvent> for EventLoopApplication<'_> {
@@ -146,17 +165,7 @@ impl ApplicationHandler<crate::app::UserEvent> for EventLoopApplication<'_> {
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: crate::app::UserEvent) {
         if let crate::app::UserEvent::LoginWindowRequested(request) = event {
-            let attributes = Window::default_attributes()
-                .with_title("Sign in")
-                .with_inner_size(LogicalSize::new(520.0, 760.0))
-                .with_visible(false);
-            let attributes = self
-                .inner
-                .compositor_handle()
-                .map_or(attributes.clone(), |host| {
-                    host.borrow().owned_window_attributes(attributes)
-                });
-            match event_loop.create_window(attributes) {
+            match self.create_owned_window(event_loop, "Sign in", LogicalSize::new(520.0, 760.0)) {
                 Ok(window) => self.inner.accept_login_window(window, request),
                 Err(error) => {
                     let _ = request.reply.send(Err(error.to_string()));
@@ -192,17 +201,11 @@ impl ApplicationHandler<crate::app::UserEvent> for EventLoopApplication<'_> {
             if self.inner.inspector_window_id().is_some() {
                 return;
             }
-            let attributes = Window::default_attributes()
-                .with_title("Polymer Inspector")
-                .with_inner_size(LogicalSize::new(1280.0, 800.0))
-                .with_visible(false);
-            let attributes = self
-                .inner
-                .compositor_handle()
-                .map_or(attributes.clone(), |host| {
-                    host.borrow().owned_window_attributes(attributes)
-                });
-            match event_loop.create_window(attributes) {
+            match self.create_owned_window(
+                event_loop,
+                "Polymer Inspector",
+                LogicalSize::new(1280.0, 800.0),
+            ) {
                 Ok(window) => self.inner.accept_inspector_window(window, address),
                 Err(error) => {
                     tracing::error!(%error, "polymer: creating inspector window failed")

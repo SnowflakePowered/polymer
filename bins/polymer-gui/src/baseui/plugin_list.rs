@@ -1,4 +1,5 @@
-use eframe::egui::{self, Color32, Frame, Margin, RichText, Rounding};
+use super::BaseUi;
+use eframe::egui::{self, Color32, Margin, RichText};
 use polymer_pluginhost::{loading::PluginRegistry, plugin::PluginInstance};
 use std::collections::BTreeMap;
 
@@ -39,11 +40,7 @@ impl PluginList {
                     .color(Color32::from_white_alpha(150)),
             );
             for row in rows {
-                Frame::none()
-                    .fill(Color32::from_white_alpha(16))
-                    .rounding(Rounding::same(8.0))
-                    .inner_margin(Margin::symmetric(10.0, 6.0))
-                    .show(ui, |ui| {
+                BaseUi::card_frame(8.0, Margin::symmetric(10.0, 6.0)).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.label(RichText::new(&row.name).size(14.0).color(Color32::WHITE));
                         let author = row

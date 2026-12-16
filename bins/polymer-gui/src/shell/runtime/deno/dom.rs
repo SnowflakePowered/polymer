@@ -41,67 +41,67 @@ pub(super) struct NodeInfo {
 #[op2]
 #[serde]
 pub(super) fn op_dom_node_info(state: &OpState, node: f64) -> Option<NodeInfo> {
-    let (document, id) = state.borrow::<ShellDocuments>().node(node)?;
-    let shell = document.0.borrow();
-    let node = shell.base().get_node(id)?;
-    let (kind, element) = match &node.data {
-        NodeData::Document(_) => ("document", None),
-        NodeData::Element(element) if &*element.name.local == "#document-fragment" => {
-            ("fragment", None)
-        }
-        NodeData::Element(element) => ("element", Some(element)),
-        NodeData::Text(_) => ("text", None),
-        NodeData::Comment { .. } => ("comment", None),
-        _ => return None,
-    };
-    Some(NodeInfo {
-        kind,
-        tag: element.map(|element| element.name.local.to_string()),
-        namespace: element.map(|element| element.name.ns.to_string()),
-    })
+    state
+        .borrow::<ShellDocuments>()
+        .with_node(node, |shell, id| {
+            let node = shell.base().get_node(id)?;
+            let (kind, element) = match &node.data {
+                NodeData::Document(_) => ("document", None),
+                NodeData::Element(element) if &*element.name.local == "#document-fragment" => {
+                    ("fragment", None)
+                }
+                NodeData::Element(element) => ("element", Some(element)),
+                NodeData::Text(_) => ("text", None),
+                NodeData::Comment { .. } => ("comment", None),
+                _ => return None,
+            };
+            Some(NodeInfo {
+                kind,
+                tag: element.map(|element| element.name.local.to_string()),
+                namespace: element.map(|element| element.name.ns.to_string()),
+            })
+        })
+        .flatten()
 }
 
 #[op2(fast)]
 pub(super) fn op_dom_relative(state: &OpState, node: f64, relation: u32) -> f64 {
-    let Some((document, id)) = state.borrow::<ShellDocuments>().node(node) else {
-        return 0.0;
-    };
-    let shell = document.0.borrow();
-    let base = shell.base();
-    let Some(node) = base.get_node(id) else {
-        return 0.0;
-    };
-    let sibling = |offset: isize| {
-        let siblings = &base.get_node(node.parent?)?.children;
-        let index = siblings.iter().position(|child| *child == id)?;
-        siblings.get(index.checked_add_signed(offset)?).copied()
-    };
-    match relation {
-        0 => node.parent,
-        1 => node.children.first().copied(),
-        2 => node.children.last().copied(),
-        3 => sibling(1),
-        4 => sibling(-1),
-        _ => None,
-    }
-    .to_script(&shell)
+    state
+        .borrow::<ShellDocuments>()
+        .with_node(node, |shell, id| {
+            let base = shell.base();
+            let Some(node) = base.get_node(id) else {
+                return 0.0;
+            };
+            let sibling = |offset: isize| {
+                let siblings = &base.get_node(node.parent?)?.children;
+                let index = siblings.iter().position(|child| *child == id)?;
+                siblings.get(index.checked_add_signed(offset)?).copied()
+            };
+            match relation {
+                0 => node.parent,
+                1 => node.children.first().copied(),
+                2 => node.children.last().copied(),
+                3 => sibling(1),
+                4 => sibling(-1),
+                _ => None,
+            }
+            .to_script(shell)
+        })
+        .unwrap_or(0.0)
 }
 
 #[op2]
 #[serde]
 pub(super) fn op_dom_children(state: &OpState, node: f64) -> Vec<f64> {
-    let Some((document, id)) = state.borrow::<ShellDocuments>().node(node) else {
-        return Vec::new();
-    };
-    let shell = document.0.borrow();
-    shell
-        .base()
-        .get_node(id)
-        .map(|node| {
-            node.children
-                .iter()
-                .map(|child| child.to_script(&shell))
-                .collect()
+    state
+        .borrow::<ShellDocuments>()
+        .with_node(node, |shell, id| {
+            shell
+                .base()
+                .get_node(id)
+                .map(|node| node.children.iter().map(|child| child.to_script(shell)).collect())
+                .unwrap_or_default()
         })
         .unwrap_or_default()
 }
@@ -109,65 +109,69 @@ pub(super) fn op_dom_children(state: &OpState, node: f64) -> Vec<f64> {
 #[op2]
 #[string]
 pub(super) fn op_dom_text(state: &OpState, node: f64) -> String {
-    let Some((document, id)) = state.borrow::<ShellDocuments>().node(node) else {
-        return String::new();
-    };
-    let shell = document.0.borrow();
-    match shell.base().get_node(id).map(|node| &node.data) {
-        Some(NodeData::Text(text)) => text.content.clone(),
-        Some(NodeData::Comment { contents }) => contents.clone(),
-        _ => String::new(),
-    }
+    state
+        .borrow::<ShellDocuments>()
+        .with_node(node, |shell, id| {
+            match shell.base().get_node(id).map(|node| &node.data) {
+                Some(NodeData::Text(text)) => text.content.clone(),
+                Some(NodeData::Comment { contents }) => contents.clone(),
+                _ => String::new(),
+            }
+        })
+        .unwrap_or_default()
 }
 
 #[op2]
 #[string]
 pub(super) fn op_dom_text_content(state: &OpState, node: f64) -> String {
-    let Some((document, id)) = state.borrow::<ShellDocuments>().node(node) else {
-        return String::new();
-    };
-    let shell = document.0.borrow();
-    shell
-        .base()
-        .get_node(id)
-        .map(Node::text_content)
+    state
+        .borrow::<ShellDocuments>()
+        .with_node(node, |shell, id| {
+            shell
+                .base()
+                .get_node(id)
+                .map(Node::text_content)
+                .unwrap_or_default()
+        })
         .unwrap_or_default()
 }
 
 #[op2(fast)]
 pub(super) fn op_dom_is_connected(state: &OpState, node: f64) -> bool {
-    let Some((document, id)) = state.borrow::<ShellDocuments>().node(node) else {
-        return false;
-    };
-    let shell = document.0.borrow();
-    shell
-        .base()
-        .get_node(id)
-        .is_some_and(|node| node.flags.is_in_document())
+    state
+        .borrow::<ShellDocuments>()
+        .with_node(node, |shell, id| {
+            shell
+                .base()
+                .get_node(id)
+                .is_some_and(|node| node.flags.is_in_document())
+        })
+        .unwrap_or(false)
 }
 
 #[op2]
 #[serde]
 pub(super) fn op_dom_attributes(state: &OpState, node: f64) -> Vec<(String, String)> {
-    let Some((document, id)) = state.borrow::<ShellDocuments>().node(node) else {
-        return Vec::new();
-    };
-    let shell = document.0.borrow();
-    shell
-        .base()
-        .get_node(id)
-        .and_then(Node::element_data)
-        .map(|element| {
-            element
-                .attrs()
-                .iter()
-                .map(|attribute| {
-                    (
-                        attribute.name.local.to_string(),
-                        attribute.value.to_string(),
-                    )
+    state
+        .borrow::<ShellDocuments>()
+        .with_node(node, |shell, id| {
+            shell
+                .base()
+                .get_node(id)
+                .and_then(Node::element_data)
+                .map(|element| {
+                    element
+                        .attrs()
+                        .iter()
+                        .map(|attribute| {
+                            (
+                                attribute.name.local.to_string(),
+                                attribute.value.to_string(),
+                            )
+                        })
+                        .collect()
                 })
-                .collect()
+                .unwrap_or_default()
         })
         .unwrap_or_default()
 }
@@ -179,14 +183,17 @@ pub(super) fn op_dom_get_attribute(
     node: f64,
     #[string] name: String,
 ) -> Option<String> {
-    let (document, id) = state.borrow::<ShellDocuments>().node(node)?;
-    let shell = document.0.borrow();
-    shell
-        .base()
-        .get_node(id)
-        .and_then(Node::element_data)
-        .and_then(|element| element.attr(blitz_dom::LocalName::from(name)))
-        .map(str::to_owned)
+    state
+        .borrow::<ShellDocuments>()
+        .with_node(node, |shell, id| {
+            shell
+                .base()
+                .get_node(id)
+                .and_then(Node::element_data)
+                .and_then(|element| element.attr(blitz_dom::LocalName::from(name)))
+                .map(str::to_owned)
+        })
+        .flatten()
 }
 
 #[op2]
@@ -196,16 +203,18 @@ pub(super) fn op_dom_computed_style(
     node: f64,
     #[string] name: String,
 ) -> Option<String> {
-    let (document, id) = state.borrow::<ShellDocuments>().node(node)?;
-    let shell = document.0.borrow();
-    let node = shell.base().get_node(id)?;
-    let styles = node.primary_styles()?;
-    let property = PropertyId::parse_enabled_for_all_content(&name).ok()?;
-    let declaration = match &property {
-        PropertyId::Custom(name) => PropertyDeclarationId::Custom(name),
-        PropertyId::NonCustom(_) => PropertyDeclarationId::Longhand(property.longhand_id()?),
-    };
-    Some(styles.computed_value_to_string(declaration))
+    state
+        .borrow::<ShellDocuments>()
+        .with_node(node, |shell, id| {
+            let styles = shell.base().get_node(id)?.primary_styles()?;
+            let property = PropertyId::parse_enabled_for_all_content(&name).ok()?;
+            let declaration = match &property {
+                PropertyId::Custom(name) => PropertyDeclarationId::Custom(name),
+                PropertyId::NonCustom(_) => PropertyDeclarationId::Longhand(property.longhand_id()?),
+            };
+            Some(styles.computed_value_to_string(declaration))
+        })
+        .flatten()
 }
 
 #[op2]
@@ -216,29 +225,27 @@ pub(super) fn op_dom_query(
     #[string] selector: String,
     all: bool,
 ) -> Result<Vec<f64>, JsErrorBox> {
-    let Some((document, scope)) = state.borrow::<ShellDocuments>().node(scope) else {
-        return Ok(Vec::new());
-    };
-    let shell = document.0.borrow();
-    let base = shell.base();
-    if base.get_node(scope).is_none() {
-        return Ok(Vec::new());
-    }
-    let nodes = if all {
-        base.query_selector_all_in(scope, &selector)
-            .map_err(selector_error)?
-            .into_iter()
-            .collect()
-    } else {
-        base.query_selector_in(scope, &selector)
-            .map_err(selector_error)?
-            .into_iter()
-            .collect::<Vec<_>>()
-    };
-    Ok(nodes
-        .into_iter()
-        .map(|node| node.to_script(&shell))
-        .collect())
+    state
+        .borrow::<ShellDocuments>()
+        .with_node(scope, |shell, scope| {
+            let base = shell.base();
+            if base.get_node(scope).is_none() {
+                return Ok(Vec::new());
+            }
+            let nodes = if all {
+                base.query_selector_all_in(scope, &selector)
+                    .map_err(selector_error)?
+                    .into_iter()
+                    .collect()
+            } else {
+                base.query_selector_in(scope, &selector)
+                    .map_err(selector_error)?
+                    .into_iter()
+                    .collect::<Vec<_>>()
+            };
+            Ok(nodes.into_iter().map(|node| node.to_script(shell)).collect())
+        })
+        .unwrap_or_else(|| Ok(Vec::new()))
 }
 
 #[op2(fast)]
@@ -247,17 +254,18 @@ pub(super) fn op_dom_matches(
     node: f64,
     #[string] selector: &str,
 ) -> Result<bool, JsErrorBox> {
-    let Some((document, node)) = state.borrow::<ShellDocuments>().node(node) else {
-        return Ok(false);
-    };
-    let shell = document.0.borrow();
-    if shell.base().get_node(node).is_none() {
-        return Ok(false);
-    }
-    shell
-        .base()
-        .matches_selector(node, selector)
-        .map_err(selector_error)
+    state
+        .borrow::<ShellDocuments>()
+        .with_node(node, |shell, node| {
+            if shell.base().get_node(node).is_none() {
+                return Ok(false);
+            }
+            shell
+                .base()
+                .matches_selector(node, selector)
+                .map_err(selector_error)
+        })
+        .unwrap_or(Ok(false))
 }
 
 #[op2(fast)]
@@ -266,111 +274,112 @@ pub(super) fn op_dom_closest(
     node: f64,
     #[string] selector: &str,
 ) -> Result<f64, JsErrorBox> {
-    let Some((document, node)) = state.borrow::<ShellDocuments>().node(node) else {
-        return Ok(0.0);
-    };
-    let shell = document.0.borrow();
-    if shell.base().get_node(node).is_none() {
-        return Ok(0.0);
-    }
-    Ok(shell
-        .base()
-        .closest(node, selector)
-        .map_err(selector_error)?
-        .to_script(&shell))
+    state
+        .borrow::<ShellDocuments>()
+        .with_node(node, |shell, node| {
+            if shell.base().get_node(node).is_none() {
+                return Ok(0.0);
+            }
+            Ok(shell
+                .base()
+                .closest(node, selector)
+                .map_err(selector_error)?
+                .to_script(shell))
+        })
+        .unwrap_or(Ok(0.0))
 }
 
 #[op2(fast)]
 pub(super) fn op_dom_element_by_id(state: &OpState, #[string] id: &str, slot: u32) -> f64 {
-    let Some(document) = state.borrow::<ShellDocuments>().get(slot as u8) else {
-        return 0.0;
-    };
-    let shell = document.0.borrow();
-    shell.base().get_element_by_id(id).to_script(&shell)
+    state
+        .borrow::<ShellDocuments>()
+        .with_slot(slot, |shell| shell.base().get_element_by_id(id).to_script(shell))
+        .unwrap_or(0.0)
 }
 
 #[op2(fast)]
 pub(super) fn op_dom_focused(state: &OpState, slot: u32) -> f64 {
-    let Some(document) = state.borrow::<ShellDocuments>().get(slot as u8) else {
-        return 0.0;
-    };
-    let shell = document.0.borrow();
-    shell.base().get_focussed_node_id().to_script(&shell)
+    state
+        .borrow::<ShellDocuments>()
+        .with_slot(slot, |shell| shell.base().get_focussed_node_id().to_script(shell))
+        .unwrap_or(0.0)
 }
 
 #[op2(fast)]
 pub(super) fn op_dom_element_from_point(state: &OpState, slot: u32, x: f32, y: f32) -> f64 {
-    let Some(document) = state.borrow::<ShellDocuments>().get(slot as u8) else {
-        return 0.0;
-    };
-    let shell = document.0.borrow();
-    let (width, height) = shell.logical_size();
-    if !(0.0..width as f32).contains(&x) || !(0.0..height as f32).contains(&y) {
-        return 0.0;
-    }
-    shell
-        .hit_test(x, y)
-        .map(|hit| hit.node_id)
-        .to_script(&shell)
+    state
+        .borrow::<ShellDocuments>()
+        .with_slot(slot, |shell| {
+            let (width, height) = shell.logical_size();
+            if !(0.0..width as f32).contains(&x) || !(0.0..height as f32).contains(&y) {
+                return 0.0;
+            }
+            shell.hit_test(x, y).map(|hit| hit.node_id).to_script(shell)
+        })
+        .unwrap_or(0.0)
 }
 
 #[op2]
 #[serde]
 pub(super) fn op_dom_rect(state: &OpState, node: f64) -> Vec<f32> {
-    let Some((document, id)) = state.borrow::<ShellDocuments>().node(node) else {
-        return vec![0.0; 4];
-    };
-    let shell = document.0.borrow();
-    let base = shell.base();
-    base.get_node(id)
-        .filter(|node| node.is_element())
-        .map_or(vec![0.0; 4], |node| {
-            let rect = shell.client_rect(node);
-            vec![
-                rect.x0 as f32,
-                rect.y0 as f32,
-                rect.width() as f32,
-                rect.height() as f32,
-            ]
+    state
+        .borrow::<ShellDocuments>()
+        .with_node(node, |shell, id| {
+            shell
+                .base()
+                .get_node(id)
+                .filter(|node| node.is_element())
+                .map_or(vec![0.0; 4], |node| {
+                    let rect = shell.client_rect(node);
+                    vec![
+                        rect.x0 as f32,
+                        rect.y0 as f32,
+                        rect.width() as f32,
+                        rect.height() as f32,
+                    ]
+                })
         })
+        .unwrap_or_else(|| vec![0.0; 4])
 }
 
 #[op2]
 #[serde]
 pub(super) fn op_dom_scroll_metrics(state: &OpState, node: f64) -> ScrollSnapshot {
-    let Some((document, id)) = state.borrow::<ShellDocuments>().node(node) else {
-        return ScrollSnapshot::default();
-    };
-    let shell = document.0.borrow();
-    let base = shell.base();
-    base.get_node(id)
-        .map(|node| ScrollSnapshot::from_node(base, node))
+    state
+        .borrow::<ShellDocuments>()
+        .with_node(node, |shell, id| {
+            let base = shell.base();
+            base.get_node(id)
+                .map(|node| ScrollSnapshot::from_node(base, node))
+                .unwrap_or_default()
+        })
         .unwrap_or_default()
 }
 
 #[op2]
 #[serde]
 pub(super) fn op_dom_image_size(state: &OpState, node: f64) -> Vec<f32> {
-    let Some((document, id)) = state.borrow::<ShellDocuments>().node(node) else {
-        return vec![0.0; 2];
-    };
-    let shell = document.0.borrow();
-    shell.base().get_node(id).map_or(vec![0.0; 2], |node| {
-        LayoutSnapshot::image_size(node).to_vec()
-    })
+    state
+        .borrow::<ShellDocuments>()
+        .with_node(node, |shell, id| {
+            shell.base().get_node(id).map_or(vec![0.0; 2], |node| {
+                LayoutSnapshot::image_size(node).to_vec()
+            })
+        })
+        .unwrap_or_else(|| vec![0.0; 2])
 }
 
 #[op2]
 pub(super) fn op_dom_replace_children(state: &OpState, parent: f64, #[serde] children: Vec<f64>) {
-    let Some((document, parent)) = state.borrow::<ShellDocuments>().node(parent) else {
-        return;
-    };
-    let mut shell = document.0.borrow_mut();
-    let children: Vec<NodeId> = children
-        .into_iter()
-        .filter_map(|child| shell.own_node(child))
-        .collect();
-    shell.replace_children(parent, &children);
+    state
+        .borrow::<ShellDocuments>()
+        .with_node_mut(parent, |shell, parent| {
+            let children: Vec<NodeId> = children
+                .into_iter()
+                .filter_map(|child| shell.own_node(child))
+                .collect();
+            shell.replace_children(parent, &children);
+        });
 }
 
 /// Moves a subtree into the document of `slot`, returning each moved node's
@@ -392,22 +401,6 @@ pub(super) fn op_dom_adopt(state: &OpState, node: f64, slot: u32) -> Vec<f64> {
     let mut target = target.0.borrow_mut();
     target.adopt_from(&mut source, id, &mut moved);
     moved
-}
-
-macro_rules! shell_ops {
-    ($(fn $name:ident($node:ident: f64 $(, $(#[$attr:ident])? $arg:ident: $(&$borrowed:ident)? $($owned:ident)?)*) $(-> $ret:ident)? => |$shell:ident, $id:ident| $body:expr;)*) => {
-        $(
-            #[op2(fast)]
-            pub(super) fn $name(state: &OpState, $node: f64 $(, $(#[$attr])? $arg: $(&$borrowed)? $($owned)?)*) $(-> $ret)? {
-                let Some((document, $id)) = state.borrow::<ShellDocuments>().node($node) else {
-                    return Default::default();
-                };
-                #[allow(unused_mut)]
-                let mut $shell = document.0.borrow_mut();
-                $body
-            }
-        )*
-    };
 }
 
 macro_rules! create_ops {
@@ -443,9 +436,9 @@ create_ops! {
 
 shell_ops! {
     fn op_dom_template_content(node: f64) -> f64 =>
-        |shell, id| { let content = shell.template_content(id); content.to_script(&shell) };
+        |shell, id| { let content = shell.template_content(id); content.to_script(shell) };
     fn op_dom_clone(node: f64, deep: bool) -> f64 =>
-        |shell, id| { let clone = shell.clone_node(id, deep); clone.to_script(&shell) };
+        |shell, id| { let clone = shell.clone_node(id, deep); clone.to_script(shell) };
     fn op_dom_set_inner_html(node: f64, #[string] html: &str) =>
         |shell, id| shell.set_inner_html(id, html);
     fn op_dom_append_child(parent: f64, child: f64) => |shell, id| {

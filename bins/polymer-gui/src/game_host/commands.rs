@@ -1,23 +1,48 @@
 use super::*;
+use actix::{Handler, Message};
+use polymer_pluginhost::controller::{ControllerActor, ControllerSession};
 
 impl GameHost {
+    fn open_session(&self) -> Result<(&ActivePresentation, &ControllerSession), String> {
+        let active = self
+            .active
+            .as_ref()
+            .ok_or_else(|| "emulator is no longer active".to_owned())?;
+        if active.closing {
+            return Err("emulator is closing".to_owned());
+        }
+        let session = active
+            .controller_session
+            .as_ref()
+            .ok_or_else(|| "emulator plugin session is unavailable".to_owned())?;
+        Ok((active, session))
+    }
+
+    fn send_optional<M>(&self, message: M) -> Option<PendingReply<M>>
+    where
+        M: Message + Send + 'static,
+        M::Result: Send,
+        ControllerActor: Handler<M>,
+    {
+        let session = self.active.as_ref()?.controller_session.as_ref()?;
+        Some(Box::pin(session.send(message)))
+    }
+
     pub fn controller_change(
         &self,
         change: polymer_controllers::ControllerTopologyChange,
     ) -> Result<Option<PendingReply<ControllerChanged>>, String> {
-        let Some(active) = &self.active else {
-            return Ok(None);
-        };
-        let Some(session) = &active.controller_session else {
-            return Ok(None);
-        };
-        tracing::info!(
-            token = active.token.0,
-            previous = %change.previous.assignment_diagnostics(),
-            requested = %change.requested.assignment_diagnostics(),
-            "polymer: host queued controller topology for plugin"
-        );
-        Ok(Some(Box::pin(session.send(ControllerChanged(change)))))
+        if let Some(active) = &self.active
+            && active.controller_session.is_some()
+        {
+            tracing::info!(
+                token = active.token.0,
+                previous = %change.previous.assignment_diagnostics(),
+                requested = %change.requested.assignment_diagnostics(),
+                "polymer: host queued controller topology for plugin"
+            );
+        }
+        Ok(self.send_optional(ControllerChanged(change)))
     }
 
     pub fn pause_resume(
@@ -25,30 +50,17 @@ impl GameHost {
         state: polymer_pluginhost::controller::PauseState,
         timeout: std::time::Duration,
     ) -> Result<Option<PendingReply<PauseResume>>, String> {
-        let Some(active) = &self.active else {
-            return Ok(None);
-        };
-        let Some(session) = &active.controller_session else {
-            return Ok(None);
-        };
-        Ok(Some(Box::pin(session.send(PauseResume { state, timeout }))))
+        Ok(self.send_optional(PauseResume { state, timeout }))
     }
 
     pub fn change_disc(&self, index: u32) -> Result<PendingReply<DiscChange>, String> {
-        let active = self.active.as_ref().ok_or("emulator is no longer active")?;
-        if active.closing {
-            return Err("emulator is closing".to_owned());
-        }
+        let (active, session) = self.open_session()?;
         if !active.options.can_change_disc || active.options.launch_set.len() < 2 {
             return Err("emulator does not support disc changes".to_owned());
         }
         if index as usize >= active.options.launch_set.len() {
             return Err("disc index is outside the launch set".to_owned());
         }
-        let session = active
-            .controller_session
-            .as_ref()
-            .ok_or("emulator plugin session is unavailable")?;
         Ok(Box::pin(session.send(DiscChange {
             index,
             timeout: Duration::from_secs(30),
@@ -67,13 +79,7 @@ impl GameHost {
         save: bool,
         timeout: std::time::Duration,
     ) -> Result<PendingReply<StateAction>, String> {
-        let active = self
-            .active
-            .as_ref()
-            .ok_or_else(|| "emulator is no longer active".to_owned())?;
-        if active.closing {
-            return Err("emulator is closing".to_owned());
-        }
+        let (active, session) = self.open_session()?;
         let max = active
             .options
             .save_states
@@ -83,10 +89,6 @@ impl GameHost {
         if slot >= max.get() {
             return Err(format!("save-state slot {slot} is outside 0..{max}"));
         }
-        let session = active
-            .controller_session
-            .as_ref()
-            .ok_or_else(|| "emulator plugin session is unavailable".to_owned())?;
         Ok(Box::pin(session.send(StateAction {
             slot,
             save,

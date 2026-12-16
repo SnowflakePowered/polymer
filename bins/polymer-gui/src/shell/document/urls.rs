@@ -4,6 +4,12 @@ use polymer_library::Directories;
 use polymer_pluginmanifest::PackageArchive;
 use std::path::PathBuf;
 
+pub(crate) enum ResolvedAsset {
+    Archived(Vec<u8>),
+    File(PathBuf),
+    Remote(Url),
+}
+
 /// Files of a theme: a host directory, or a directory inside an archived theme package.
 #[derive(Clone, Debug)]
 pub(crate) enum ThemeFiles {
@@ -96,6 +102,17 @@ impl ShellUrls {
             "theme-data" => self.theme_data(url),
             _ => Some(url.clone()),
         }
+    }
+
+    pub fn locate(&self, url: &Url) -> Option<ResolvedAsset> {
+        let resolved = self.resolve(url)?;
+        if let Some(bytes) = self.archived(&resolved) {
+            return Some(ResolvedAsset::Archived(bytes));
+        }
+        if resolved.scheme() == "file" {
+            return resolved.to_file_path().ok().map(ResolvedAsset::File);
+        }
+        Some(ResolvedAsset::Remote(resolved))
     }
 
     pub fn local_file(&self, url: &Url) -> Option<PathBuf> {

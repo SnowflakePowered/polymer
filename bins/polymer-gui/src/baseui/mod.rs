@@ -9,7 +9,7 @@ use setup::BluetoothPanel;
 #[cfg(windows)]
 pub(crate) use setup::{ElevatedTask, Setup};
 
-use eframe::egui::{self, Align2, Color32, FontId, Frame, Margin, Sense, Stroke, Vec2};
+use eframe::egui::{self, Align2, Color32, FontId, Frame, Margin, Rounding, Sense, Stroke, Vec2};
 use navigation::{GamepadNavigation, NavAction};
 use plugin_list::PluginList;
 use std::{cell::RefCell, error::Error, rc::Rc};
@@ -19,6 +19,87 @@ const WINDOW_SIZE: [f32; 2] = [380.0, 520.0];
 const WINDOW_PADDING: f32 = 16.0;
 const TAB_HEIGHT: f32 = 32.0;
 const ACCENT: Color32 = Color32::from_rgb(120, 170, 255);
+
+trait BaseUiPage {
+    fn busy(&self) -> bool {
+        false
+    }
+
+    fn show(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, actions: &[NavAction]);
+}
+
+struct BaseUiShell<P> {
+    page: P,
+    gamepads: Option<GamepadNavigation>,
+}
+
+impl<P: BaseUiPage + 'static> BaseUiShell<P> {
+    fn run(build: impl FnOnce() -> P + 'static) -> Result<(), Box<dyn Error>> {
+        eframe::run_native(
+            "Polymer",
+            Self::window_options(),
+            Box::new(move |creation| {
+                Self::apply_backdrop(creation);
+                Ok(Box::new(Self {
+                    page: build(),
+                    gamepads: GamepadNavigation::new(),
+                }))
+            }),
+        )
+        .map_err(|error| error.to_string().into())
+    }
+
+    fn window_options() -> eframe::NativeOptions {
+        eframe::NativeOptions {
+            viewport: egui::ViewportBuilder::default()
+                .with_title("Polymer")
+                .with_inner_size(WINDOW_SIZE)
+                .with_resizable(false)
+                .with_maximize_button(false)
+                .with_transparent(true),
+            ..Default::default()
+        }
+    }
+
+    fn apply_backdrop(creation: &eframe::CreationContext<'_>) {
+        #[cfg(windows)]
+        if let Err(error) = window_vibrancy::apply_mica(creation, Some(true)) {
+            tracing::warn!(%error, "polymer: could not apply the Mica backdrop");
+        }
+        #[cfg(target_os = "macos")]
+        if let Err(error) = window_vibrancy::apply_vibrancy(
+            creation,
+            window_vibrancy::NSVisualEffectMaterial::HudWindow,
+            None,
+            None,
+        ) {
+            tracing::warn!(%error, "polymer: could not apply the window vibrancy");
+        }
+        creation.egui_ctx.set_visuals(egui::Visuals::dark());
+    }
+}
+
+impl<P: BaseUiPage> eframe::App for BaseUiShell<P> {
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        [0.0; 4]
+    }
+
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let mut actions = ctx.input(NavAction::from_keyboard);
+        if let Some(gamepads) = &mut self.gamepads {
+            actions.extend(gamepads.poll());
+            ctx.request_repaint_after(std::time::Duration::from_millis(16));
+        }
+        if !self.page.busy() && actions.contains(&NavAction::Cancel) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        egui::CentralPanel::default()
+            .frame(Frame::none().inner_margin(Margin::same(WINDOW_PADDING)))
+            .show(ctx, |ui| {
+                self.page.show(ctx, ui, &actions);
+            });
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
@@ -100,7 +181,6 @@ pub(crate) struct BaseUi {
     themes: ThemePicker,
     plugins: PluginList,
     chosen: Rc<RefCell<Option<String>>>,
-    gamepads: Option<GamepadNavigation>,
     #[cfg(windows)]
     runtime: tokio::runtime::Handle,
     #[cfg(windows)]
@@ -108,6 +188,20 @@ pub(crate) struct BaseUi {
 }
 
 impl BaseUi {
+    fn card_frame(rounding: f32, margin: Margin) -> Frame {
+        Frame::none()
+            .fill(Color32::from_white_alpha(16))
+            .rounding(Rounding::same(rounding))
+            .inner_margin(margin)
+    }
+
+    fn relaunch_without(flag: &str) -> Result<(), Box<dyn Error>> {
+        std::process::Command::new(std::env::current_exe()?)
+            .args(std::env::args_os().skip(1).filter(|argument| argument != flag))
+            .spawn()?;
+        Ok(())
+    }
+
     pub(crate) fn run(runtime: &tokio::runtime::Runtime) -> Result<(), Box<dyn Error>> {
         let directories = polymer_library::Directories::discover()?;
         let registry = crate::cli::ShellArguments::discover_plugins(&directories)?;
@@ -120,39 +214,25 @@ impl BaseUi {
         let app_chosen = chosen.clone();
         #[cfg(windows)]
         let handle = runtime.handle().clone();
-        eframe::run_native(
-            "Polymer",
-            Self::window_options(),
-            Box::new(move |creation| {
-                Self::apply_backdrop(creation);
-                Ok(Box::new(Self {
-                    tab: Tab::Themes,
-                    themes: ThemePicker::new(&registry, current),
-                    plugins: PluginList::new(&registry),
-                    chosen: app_chosen,
-                    gamepads: GamepadNavigation::new(),
-                    #[cfg(windows)]
-                    runtime: handle,
-                    #[cfg(windows)]
-                    bluetooth: None,
-                }))
-            }),
-        )
-        .map_err(|error| error.to_string())?;
+        BaseUiShell::run(move || Self {
+            tab: Tab::Themes,
+            themes: ThemePicker::new(&registry, current),
+            plugins: PluginList::new(&registry),
+            chosen: app_chosen,
+            #[cfg(windows)]
+            runtime: handle,
+            #[cfg(windows)]
+            bluetooth: None,
+        })?;
         let Some(theme) = chosen.take() else {
             return Ok(());
         };
         runtime.block_on(storage.set_item(crate::theme::STORAGE_KEY, &theme))?;
-        std::process::Command::new(std::env::current_exe()?)
-            .args(
-                std::env::args_os()
-                    .skip(1)
-                    .filter(|argument| argument != "--pick-theme"),
-            )
-            .spawn()?;
-        Ok(())
+        Self::relaunch_without("--pick-theme")
     }
+}
 
+impl BaseUiPage for BaseUi {
     fn busy(&self) -> bool {
         #[cfg(windows)]
         return self.bluetooth.as_ref().is_some_and(BluetoothPanel::busy);
@@ -160,90 +240,43 @@ impl BaseUi {
         false
     }
 
-    fn window_options() -> eframe::NativeOptions {
-        eframe::NativeOptions {
-            viewport: egui::ViewportBuilder::default()
-                .with_title("Polymer")
-                .with_inner_size(WINDOW_SIZE)
-                .with_resizable(false)
-                .with_maximize_button(false)
-                .with_transparent(true),
-            ..Default::default()
-        }
-    }
-
-    fn apply_backdrop(creation: &eframe::CreationContext<'_>) {
-        #[cfg(windows)]
-        if let Err(error) = window_vibrancy::apply_mica(creation, Some(true)) {
-            tracing::warn!(%error, "polymer: could not apply the Mica backdrop");
-        }
-        #[cfg(target_os = "macos")]
-        if let Err(error) = window_vibrancy::apply_vibrancy(
-            creation,
-            window_vibrancy::NSVisualEffectMaterial::HudWindow,
-            None,
-            None,
-        ) {
-            tracing::warn!(%error, "polymer: could not apply the window vibrancy");
-        }
-        creation.egui_ctx.set_visuals(egui::Visuals::dark());
-    }
-}
-
-impl eframe::App for BaseUi {
-    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        [0.0; 4]
-    }
-
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        let mut actions = ctx.input(NavAction::from_keyboard);
-        if let Some(gamepads) = &mut self.gamepads {
-            actions.extend(gamepads.poll());
-            ctx.request_repaint_after(std::time::Duration::from_millis(16));
-        }
-        for action in &actions {
+    fn show(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, actions: &[NavAction]) {
+        for action in actions {
             match action {
                 NavAction::PrevTab => self.tab = self.tab.shifted(-1),
                 NavAction::NextTab => self.tab = self.tab.shifted(1),
-                NavAction::Cancel if !self.busy() => {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close)
-                }
                 _ => {}
             }
         }
-        egui::CentralPanel::default()
-            .frame(Frame::none().inner_margin(Margin::same(WINDOW_PADDING)))
-            .show(ctx, |ui| {
-                self.tab.bar(ui);
-                ui.add_space(8.0);
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 8.0;
-                    match self.tab {
-                        Tab::Themes => {
-                            if let Some(theme) = self.themes.show(ui, &actions) {
-                                *self.chosen.borrow_mut() = Some(theme);
-                                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                            }
-                        }
-                        Tab::Plugins => {
-                            self.plugins.show(ui);
-                            for action in &actions {
-                                match action {
-                                    NavAction::Up => ui.scroll_with_delta(Vec2::new(0.0, 80.0)),
-                                    NavAction::Down => ui.scroll_with_delta(Vec2::new(0.0, -80.0)),
-                                    _ => {}
-                                }
-                            }
-                        }
-                        #[cfg(windows)]
-                        Tab::Bluetooth => {
-                            let runtime = &self.runtime;
-                            self.bluetooth
-                                .get_or_insert_with(|| BluetoothPanel::new(runtime.clone(), false))
-                                .show(ui, &actions);
+        self.tab.bar(ui);
+        ui.add_space(8.0);
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 8.0;
+            match self.tab {
+                Tab::Themes => {
+                    if let Some(theme) = self.themes.show(ui, actions) {
+                        *self.chosen.borrow_mut() = Some(theme);
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                }
+                Tab::Plugins => {
+                    self.plugins.show(ui);
+                    for action in actions {
+                        match action {
+                            NavAction::Up => ui.scroll_with_delta(Vec2::new(0.0, 80.0)),
+                            NavAction::Down => ui.scroll_with_delta(Vec2::new(0.0, -80.0)),
+                            _ => {}
                         }
                     }
-                });
-            });
+                }
+                #[cfg(windows)]
+                Tab::Bluetooth => {
+                    let runtime = &self.runtime;
+                    self.bluetooth
+                        .get_or_insert_with(|| BluetoothPanel::new(runtime.clone(), false))
+                        .show(ui, actions);
+                }
+            }
+        });
     }
 }

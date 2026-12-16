@@ -7,7 +7,6 @@ repository.workspace = true
 
 [dependencies]
 polymer-composition.workspace = true
-librashader = { workspace = true, features = ["presets", "preprocess"] }
 polymer-banner = { workspace = true, features = ["render"] }
 polymer-glass.workspace = true
 polymer-mipmap.workspace = true
@@ -30,12 +29,10 @@ blitz-traits = { git = "https://github.com/DioxusLabs/blitz", rev = "49ca7ba07b8
 arboard = "3.6.1"
 clap = "4.6.1"
 dotenvy = "0.15.7"
-consolespec.workspace = true
 kurbo = "0.13.1"
 cursor-icon = "1.2.0"
 keyboard-types = "0.8.3"
 futures-util = "0.3.32"
-futures = "0.3.32"
 parking_lot.workspace = true
 peniko = "0.6.1"
 raw-window-handle.workspace = true
@@ -43,7 +40,6 @@ rfd = "0.15"
 regex.workspace = true
 rodio = { version = "0.22.2", default-features = false, features = ["playback", "flac", "mp3", "mp4", "vorbis", "wav"] }
 serde.workspace = true
-serde_bytes = "0.11"
 serde_json.workspace = true
 polymer-config.workspace = true
 style = { package = "stylo", version = "0.25.0" }
@@ -78,7 +74,6 @@ tokio = { version = "1.53.0", features = ["full"] }
 tokio-tungstenite = "0.29.0"
 tracing.workspace = true
 tracing-subscriber.workspace = true
-uuid = "1.24.1"
 
 [lints]
 workspace = true
@@ -97,7 +92,6 @@ objc2-web-kit = "0.3.2"
 [target.'cfg(windows)'.dependencies]
 polymer-composition-windows.workspace = true
 polymer-os-windows.workspace = true
-polymer-hook-input-dinput.workspace = true
 windows = { workspace = true, features = [
     "Devices_Radios",
     "Foundation_Collections",
@@ -106,7 +100,6 @@ windows = { workspace = true, features = [
     "Win32_Security_Authorization",
     "Win32_Storage_FileSystem",
     "Win32_System_ApplicationInstallationAndServicing",
-    "Win32_System_Registry",
     "Win32_System_SystemInformation",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",

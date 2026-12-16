@@ -67,16 +67,12 @@ impl GameHost {
         true
     }
 
-    /// Takes ownership of the emulator started for `token`. Returns `Ok(false)` when the
-    /// launch was cancelled while it started, after closing the emulator.
-    pub fn finish_launch(
+    pub fn adopt_launch(
         &mut self,
         token: crate::shell::runtime::InstanceToken,
-        options: AttachedLaunchPlan,
         started: Result<polymer_runtime::StartedSession, String>,
-        controller_session: Option<polymer_pluginhost::controller::ControllerSession>,
         wake: impl Fn() + Send + 'static,
-    ) -> Result<bool, String> {
+    ) -> Result<Option<AttachActions>, String> {
         let pending = self
             .launching
             .take_if(|pending| pending.token == token)
@@ -84,36 +80,46 @@ impl GameHost {
         self.session.adopt(token.0, started?)?;
         if pending.cancelled {
             self.retire(token, polymer_vfs::FinalizationReason::Cancelled, wake);
-            return Ok(false);
+            return Ok(None);
         }
-        if let Some(controller_session) = &controller_session {
-            let endpoint = self
-                .session
-                .instance()
-                .expect("an adopted session owns an emulator instance")
-                .action_endpoint();
-            let attached = futures::executor::block_on(controller_session.send(AttachActions(
-                std::sync::Arc::new(move |hotkey| match hotkey {
-                    polymer_pluginhost::actions::ParsedHotkey::Keyboard { code, modifiers } => {
-                        endpoint.activate_keyboard(code, modifiers)
-                    }
-                    polymer_pluginhost::actions::ParsedHotkey::Binding { player, keys } => {
-                        endpoint.activate_bindings(*player, keys)
-                    }
-                }),
-            )))
-            .map_err(|error| error.to_string())
-            .and_then(|result| result);
-            if let Err(error) = attached {
-                self.retire(token, polymer_vfs::FinalizationReason::LaunchFailed, wake);
-                return Err(error);
-            }
+        let endpoint = self
+            .session
+            .instance()
+            .expect("an adopted session owns an emulator instance")
+            .action_endpoint();
+        Ok(Some(AttachActions(std::sync::Arc::new(
+            move |hotkey| match hotkey {
+                polymer_pluginhost::actions::ParsedHotkey::Keyboard { code, modifiers } => {
+                    endpoint.activate_keyboard(code, modifiers)
+                }
+                polymer_pluginhost::actions::ParsedHotkey::Binding { player, keys } => {
+                    endpoint.activate_bindings(*player, keys)
+                }
+            },
+        ))))
+    }
+
+    pub fn fail_adopted_launch(
+        &mut self,
+        token: crate::shell::runtime::InstanceToken,
+        wake: impl Fn() + Send + 'static,
+    ) {
+        self.retire(token, polymer_vfs::FinalizationReason::LaunchFailed, wake);
+    }
+
+    pub fn activate_launch(
+        &mut self,
+        token: crate::shell::runtime::InstanceToken,
+        options: AttachedLaunchPlan,
+        controller_session: Option<polymer_pluginhost::controller::ControllerSession>,
+    ) -> bool {
+        if !self.session.is_active(token.0) {
+            return false;
         }
-        self.capture.attach(
-            self.session
-                .instance()
-                .expect("an adopted session owns an emulator instance"),
-        );
+        let Some(instance) = self.session.instance() else {
+            return false;
+        };
+        self.capture.attach(instance);
         self.active = Some(ActivePresentation {
             token,
             current_disc_index: options.initial_disc_index,
@@ -121,7 +127,7 @@ impl GameHost {
             controller_session,
             closing: false,
         });
-        Ok(true)
+        true
     }
 
     pub fn input_endpoint(&self) -> Option<polymer_ipc::input::host::InputIpcListener> {

@@ -107,10 +107,10 @@ impl GameHost {
                 })
                 .map(|(&connection, _)| connection)
                 .or_else(|| {
-                    self.video_layout
+                    self.videos
                         .iter()
-                        .find(|(_, geometries)| {
-                            geometries.iter().any(|geometry| geometry.node == node)
+                        .find(|(_, video)| {
+                            video.geometries.iter().any(|geometry| geometry.node == node)
                         })
                         .map(|(&id, _)| id)
                 }),
@@ -123,7 +123,12 @@ impl GameHost {
             .surfaces
             .get(&connection)
             .is_some_and(|surface| surface.surface_group.is_none());
-        if !alone && !self.video_layout.contains_key(&connection) {
+        if !alone
+            && !self
+                .videos
+                .get(&connection)
+                .is_some_and(|video| !video.geometries.is_empty())
+        {
             return None;
         }
         self.shaders

@@ -1,5 +1,5 @@
 use super::animated_images::AnimatedSources;
-use super::urls::ShellUrls;
+use super::urls::{ResolvedAsset, ShellUrls};
 use blitz_traits::net::{Bytes, NetHandler, NetProvider, NetWaker, Request};
 use blitz_traits::shell::{ClipboardError, ShellProvider};
 use parking_lot::Mutex;
@@ -58,59 +58,50 @@ impl NetProvider for ShellNetProvider {
             });
             return;
         }
-        let Some(url) = self.urls.resolve(&request.url) else {
-            tracing::warn!(url = %request.url, "polymer: unresolvable shell asset");
-            handler.bytes(request.url.to_string(), Bytes::new());
-            self.waker.wake(doc_id);
-            return;
-        };
-        let requested = std::mem::replace(&mut request.url, url).to_string();
-        if let Some(bytes) = self.urls.archived(&request.url) {
-            let bytes = Bytes::from(bytes);
-            self.animated.observe(&requested, &bytes);
-            handler.bytes(requested, bytes);
-            self.waker.wake(doc_id);
-            return;
-        }
-        if request.url.scheme() != "file" {
-            self.remote.fetch(
-                doc_id,
-                request,
-                Box::new(CompletedAssetHandler {
-                    handler,
-                    requested,
-                    waker: self.waker.clone(),
+        let requested = request.url.to_string();
+        match self.urls.locate(&request.url) {
+            None => {
+                tracing::warn!(url = %request.url, "polymer: unresolvable shell asset");
+                handler.bytes(requested, Bytes::new());
+                self.waker.wake(doc_id);
+            }
+            Some(ResolvedAsset::Archived(bytes)) => {
+                let bytes = Bytes::from(bytes);
+                self.animated.observe(&requested, &bytes);
+                handler.bytes(requested, bytes);
+                self.waker.wake(doc_id);
+            }
+            Some(ResolvedAsset::Remote(url)) => {
+                request.url = url;
+                self.remote.fetch(
                     doc_id,
-                    animated: self.animated.clone(),
-                }),
-            );
-            return;
+                    request,
+                    Box::new(CompletedAssetHandler {
+                        handler,
+                        requested,
+                        waker: self.waker.clone(),
+                        doc_id,
+                        animated: self.animated.clone(),
+                    }),
+                );
+            }
+            Some(ResolvedAsset::File(path)) => {
+                let waker = self.waker.clone();
+                let animated = self.animated.clone();
+                rayon::spawn(move || {
+                    let bytes = match std::fs::read(&path) {
+                        Ok(bytes) => Bytes::from(bytes),
+                        Err(error) => {
+                            tracing::warn!(url = %requested, %error, "polymer: loading shell asset failed");
+                            Bytes::new()
+                        }
+                    };
+                    animated.observe(&requested, &bytes);
+                    handler.bytes(requested, bytes);
+                    waker.wake(doc_id);
+                });
+            }
         }
-        let waker = self.waker.clone();
-        let animated = self.animated.clone();
-        rayon::spawn(move || {
-            // URL paths retain percent escapes and a leading slash before Windows
-            // drive letters. Convert the URL instead of passing its path to read.
-            let result = request
-                .url
-                .to_file_path()
-                .map_err(|_| {
-                    std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid file URL")
-                })
-                .and_then(std::fs::read);
-            let bytes = match result {
-                Ok(bytes) => Bytes::from(bytes),
-                Err(error) => {
-                    tracing::warn!(url = %request.url, %error, "polymer: loading shell asset failed");
-                    // Complete failed stylesheets too, so they cannot leave layout
-                    // waiting permanently for a critical resource.
-                    Bytes::new()
-                }
-            };
-            animated.observe(&requested, &bytes);
-            handler.bytes(requested, bytes);
-            waker.wake(doc_id);
-        });
     }
 }
 

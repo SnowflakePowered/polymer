@@ -200,8 +200,6 @@ impl ShellApplication {
             .and_then(|state| state.shell_window_slot(window))
     }
 
-    /// Handles an event for a window script opened. Input goes to that
-    /// window's document; everything else concerns the native window.
     pub(crate) fn handle_shell_window_event(
         &mut self,
         slot: u8,
@@ -212,56 +210,13 @@ impl ShellApplication {
         let Some(state) = state_slot.as_mut() else {
             return;
         };
-        let input = matches!(
-            event,
-            ShellWindowEvent::Keyboard { .. }
-                | ShellWindowEvent::CursorMoved { .. }
-                | ShellWindowEvent::MouseInput { .. }
-                | ShellWindowEvent::MouseWheel { .. }
-                | ShellWindowEvent::Ime(_)
-        );
-        if prompted && input {
+        let Some(event) = state.handle_common_window_event(slot, event, prompted) else {
             return;
-        }
+        };
         match event {
             ShellWindowEvent::CloseRequested => state.close_shell_window(slot, true),
             ShellWindowEvent::Resized { .. } | ShellWindowEvent::ScaleFactorChanged => {
                 state.resize_shell_window(slot)
-            }
-            ShellWindowEvent::FocusLost => state.handle_focus_lost(),
-            ShellWindowEvent::Keyboard {
-                physical_key: Some(code),
-                logical_key,
-                pressed,
-                repeat,
-            } => {
-                state.input_window = slot;
-                state.shell_keyboard(pressed, logical_key, code, repeat);
-            }
-            ShellWindowEvent::Modifiers {
-                alt,
-                shift,
-                control,
-            } => state.input.set_modifiers(alt, shift, control),
-            ShellWindowEvent::CursorMoved { x, y } => {
-                state.input_window = slot;
-                state.handle_cursor_moved(x, y, false);
-            }
-            ShellWindowEvent::CursorLeft => state.shell.input(None, slot, ShellInput::PointerLeft),
-            ShellWindowEvent::MouseInput { button, pressed } => {
-                state.input_window = slot;
-                state.handle_mouse_button(button, pressed, false);
-            }
-            ShellWindowEvent::MouseWheel {
-                horizontal,
-                vertical,
-            } => {
-                state.input_window = slot;
-                state.handle_mouse_wheel(horizontal, vertical);
-            }
-            ShellWindowEvent::Ime(event) => {
-                state.input_window = slot;
-                state.handle_ime(event);
             }
             ShellWindowEvent::RedrawRequested if prompted => state.draw_overlay(),
             _ => {}
@@ -408,23 +363,14 @@ impl ShellApplication {
         let consumed = overlay_consumed
             && (!keyboard_owned_by_game || state.compositor.borrow().prompt_open());
         if consumed {
-            // egui took this event, so it is being interacted with and gets to
-            // set its own repaint rate until the interaction settles.
             state
                 .compositor
                 .borrow_mut()
                 .note_overlay_interaction(Instant::now());
         }
-        if !consumed
-            && let ShellWindowEvent::Keyboard {
-                physical_key: Some(code),
-                logical_key,
-                pressed,
-                repeat,
-            } = &event
-        {
-            state.shell_keyboard(*pressed, logical_key.clone(), code.clone(), *repeat);
-        }
+        let Some(event) = state.handle_common_window_event(0, event, consumed) else {
+            return false;
+        };
         match event {
             ShellWindowEvent::CloseRequested => unreachable!(),
             ShellWindowEvent::DroppedFile(path) => {
@@ -434,7 +380,6 @@ impl ShellApplication {
             ShellWindowEvent::FileHover(active) => {
                 state.notify_polymer(PolymerNotification::DropActiveChanged(active))
             }
-            ShellWindowEvent::Moved => {}
             ShellWindowEvent::Resized { width, height } if width != 0 && height != 0 => {
                 state.resize(width, height);
             }
@@ -444,36 +389,6 @@ impl ShellApplication {
                     state.resize(size.width, size.height);
                 }
             }
-            ShellWindowEvent::FocusLost => state.handle_focus_lost(),
-            ShellWindowEvent::Modifiers {
-                alt,
-                shift,
-                control,
-            } => {
-                state.input.set_modifiers(alt, shift, control);
-            }
-            ShellWindowEvent::CursorMoved { x, y }
-                if !consumed || state.input.has_active_pointer_sequence() =>
-            {
-                state.handle_cursor_moved(x, y, consumed);
-            }
-            ShellWindowEvent::CursorLeft => {
-                state
-                    .shell
-                    .input(None, state.input_window, ShellInput::PointerLeft)
-            }
-            ShellWindowEvent::MouseInput { button, pressed }
-                if !consumed || state.input.has_active_pointer_sequence() =>
-            {
-                state.handle_mouse_button(button, pressed, consumed);
-            }
-            ShellWindowEvent::MouseWheel {
-                horizontal,
-                vertical,
-            } if !consumed => {
-                state.handle_mouse_wheel(horizontal, vertical);
-            }
-            ShellWindowEvent::Ime(event) if !consumed => state.handle_ime(event),
             ShellWindowEvent::RedrawRequested => state.draw_overlay(),
             _ => {}
         }

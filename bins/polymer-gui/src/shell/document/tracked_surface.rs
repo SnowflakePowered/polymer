@@ -1,5 +1,4 @@
-use super::ShellDocument;
-use super::{GamePlacement, GameViewStyle};
+use super::{DomTreeExt, GamePlacement, GameViewStyle, ShellDocument};
 use crate::shell::protocol::{ShellEvent, SurfaceCapture, SurfaceGroupBounds, TrackedSource};
 use anyrender::PaintScene as _;
 use blitz_dom::node::{ElementData, Widget};
@@ -223,18 +222,11 @@ pub(super) fn is_tracked_surface_element(element: &blitz_dom::node::ElementData)
     &*element.name.local == "tracked-surface"
 }
 
-/// The nearest `<tracked-surface-group>` ancestor that composes this surface.
 pub(super) fn enclosing_surface_group(
     document: &blitz_dom::BaseDocument,
     node: blitz_dom::NodeId,
 ) -> Option<blitz_dom::NodeId> {
-    std::iter::successors(document.get_node(node)?.parent, |&parent| {
-        document.get_node(parent)?.parent
-    })
-    .find(|&ancestor| {
-        document
-            .get_node(ancestor)
-            .and_then(blitz_dom::Node::element_data)
-            .is_some_and(|element| &*element.name.local == "tracked-surface-group")
+    document.closest_element(node, false, |element| {
+        &*element.name.local == "tracked-surface-group"
     })
 }

@@ -22,6 +22,7 @@ mod model_viewer;
 mod mutations;
 mod native_controls;
 mod native_filter;
+mod placeholder;
 mod providers;
 mod scrolling;
 mod shaders;
@@ -49,6 +50,7 @@ use polymer_composition::{
     CompositionFilterStep, RasterChunkId, ShellCompositionGroup, ShellRasterChunk,
 };
 use providers::NativeShellProvider;
+pub(crate) use placeholder::FittedBox;
 pub(crate) use shaders::{LoadedPreset, PresetOptions, PresetParameter, ShaderPresets};
 use std::{
     cell::{Ref, RefCell, RefMut},
@@ -63,7 +65,61 @@ use tracked_surface::{
     apply_tracked_surface_styles, enclosing_surface_group, initialise_tracked_surfaces,
     is_tracked_surface_element,
 };
-pub(crate) use urls::{ShellUrls, ThemeFiles, ThemeLocation};
+pub(crate) use urls::{ResolvedAsset, ShellUrls, ThemeFiles, ThemeLocation};
+
+pub(crate) trait DomTreeExt {
+    fn ancestors(&self, start: NodeId) -> impl Iterator<Item = NodeId> + '_;
+    fn ancestor_nodes(&self, start: NodeId) -> impl Iterator<Item = &blitz_dom::Node> + '_;
+    fn is_descendant(&self, node: NodeId, ancestor: NodeId, inclusive: bool) -> bool;
+    fn closest_element(
+        &self,
+        start: NodeId,
+        inclusive: bool,
+        predicate: impl Fn(&blitz_dom::node::ElementData) -> bool,
+    ) -> Option<NodeId>;
+    fn layout_ancestors(&self, start: NodeId) -> impl Iterator<Item = NodeId> + '_;
+}
+
+impl DomTreeExt for blitz_dom::BaseDocument {
+    fn ancestors(&self, start: NodeId) -> impl Iterator<Item = NodeId> + '_ {
+        std::iter::successors(Some(start), |&node| {
+            self.get_node(node).and_then(|node| node.parent)
+        })
+    }
+
+    fn ancestor_nodes(&self, start: NodeId) -> impl Iterator<Item = &blitz_dom::Node> + '_ {
+        std::iter::successors(self.get_node(start), |node| {
+            node.parent.and_then(|parent| self.get_node(parent))
+        })
+    }
+
+    fn is_descendant(&self, node: NodeId, ancestor: NodeId, inclusive: bool) -> bool {
+        self.ancestors(node)
+            .skip(usize::from(!inclusive))
+            .any(|current| current == ancestor)
+    }
+
+    fn closest_element(
+        &self,
+        start: NodeId,
+        inclusive: bool,
+        predicate: impl Fn(&blitz_dom::node::ElementData) -> bool,
+    ) -> Option<NodeId> {
+        self.ancestors(start)
+            .skip(usize::from(!inclusive))
+            .find(|&id| {
+                self.get_node(id)
+                    .and_then(blitz_dom::Node::element_data)
+                    .is_some_and(&predicate)
+            })
+    }
+
+    fn layout_ancestors(&self, start: NodeId) -> impl Iterator<Item = NodeId> + '_ {
+        std::iter::successors(Some(start), |&node| {
+            self.get_node(node).and_then(|node| node.layout_parent.get())
+        })
+    }
+}
 
 /// How many times a paint will re-resolve to pick up assets that only became
 /// reachable through an asset it just loaded.
@@ -234,11 +290,29 @@ impl ShellDocuments {
         (1..64).find(|slot| !documents.contains_key(slot))
     }
 
-    /// The document a script node id belongs to and the node within it.
     pub fn node(&self, id: f64) -> Option<(SharedShellDocument, NodeId)> {
         let id = id as u64;
         let document = self.get(ShellDocument::slot_of(id))?;
         Some((document, ShellDocument::local_node(id)))
+    }
+
+    pub fn with_node<R>(&self, id: f64, f: impl FnOnce(&ShellDocument, NodeId) -> R) -> Option<R> {
+        let (document, node) = self.node(id)?;
+        Some(f(&document.0.borrow(), node))
+    }
+
+    pub fn with_node_mut<R>(
+        &self,
+        id: f64,
+        f: impl FnOnce(&mut ShellDocument, NodeId) -> R,
+    ) -> Option<R> {
+        let (document, node) = self.node(id)?;
+        Some(f(&mut document.0.borrow_mut(), node))
+    }
+
+    pub fn with_slot<R>(&self, slot: u32, f: impl FnOnce(&ShellDocument) -> R) -> Option<R> {
+        let slot = u8::try_from(slot).ok()?;
+        Some(f(&self.get(slot)?.0.borrow()))
     }
 }
 
@@ -514,21 +588,16 @@ impl ShellDocument {
         self.animation_epoch.elapsed().as_secs_f64()
     }
 
+    pub(super) fn script_target(&self, start: NodeId) -> Option<NodeId> {
+        self.document
+            .as_ref()
+            .ancestors(start)
+            .find(|node| self.is_script_node(*node))
+    }
+
     pub fn hit_test(&self, x: f32, y: f32) -> Option<ShellHitSnapshot> {
         let painted = pointer_hit(self, x, y)?;
-        // Blitz may return generated paint/layout elements which have no
-        // identity-preserving JavaScript wrapper. Dispatching one of those
-        // nodes makes the Deno bridge fall back to `document`, so delegated
-        // DOM handlers never see the button underneath. Browser event
-        // targets are DOM nodes: promote the paint hit to the nearest mapped
-        // DOM ancestor before handing it to the event driver.
-        let target = std::iter::successors(Some(painted), |node| {
-            self.document
-                .as_ref()
-                .get_node(*node)
-                .and_then(|node| node.parent)
-        })
-        .find(|node| self.is_script_node(*node))?;
+        let target = self.script_target(painted)?;
         let over_tracked_surface = node_is_within_tracked_surface(self.document.as_ref(), target)
             || self.is_within_shaded_element(target);
         Some(ShellHitSnapshot {

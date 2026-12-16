@@ -1,4 +1,4 @@
-use super::{SharedShellDocument, ShellDocument, ShellHitSnapshot};
+use super::{DomTreeExt, SharedShellDocument, ShellDocument, ShellHitSnapshot};
 use crate::shell::protocol::PointerKind;
 use crate::shell::runtime::{CoalescedPointer, ShellRuntime};
 use blitz_dom::{BaseDocument, EventDriver, EventHandler, NodeId, local_name};
@@ -89,11 +89,8 @@ impl EventHandler for DenoEventHandler<'_> {
 }
 
 impl DenoEventHandler<'_> {
-    /// Whether the nearest focusable ancestor of `target` is a control whose click Blitz
-    /// gives no default action: not a form field, label, summary, link or submit button.
     fn keeps_focus(document: &BaseDocument, target: NodeId) -> bool {
-        let mut current = Some(target);
-        while let Some(node) = current.and_then(|id| document.get_node(id)) {
+        for node in document.ancestor_nodes(target) {
             if let Some(element) = node.element_data() {
                 if element.attr(local_name!("disabled")).is_some() {
                     return false;
@@ -105,7 +102,6 @@ impl DenoEventHandler<'_> {
                     _ => {}
                 }
             }
-            current = node.parent;
         }
         false
     }
@@ -196,15 +192,11 @@ impl ShellDocument {
     }
 
     fn pointer_target_override(&self, hit: ShellHitSnapshot, x: f32, y: f32) -> Option<usize> {
-        let native_script_target = self.document.as_ref().hit(x, y).and_then(|native| {
-            std::iter::successors(Some(native.node_id), |node| {
-                self.document
-                    .as_ref()
-                    .get_node(*node)
-                    .and_then(|node| node.parent)
-            })
-            .find(|node| self.is_script_node(*node))
-        });
+        let native_script_target = self
+            .document
+            .as_ref()
+            .hit(x, y)
+            .and_then(|native| self.script_target(native.node_id));
         (Some(hit.node_id) != native_script_target).then_some(self.script_id(hit.node_id) as usize)
     }
 

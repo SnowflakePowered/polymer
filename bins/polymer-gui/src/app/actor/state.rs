@@ -1,5 +1,4 @@
-//! Save and restore remain sequential through plugin completion.
-use super::StateActor;
+use super::{GuiState, StateActor};
 use actix::{AtomicResponse, Context, Handler, WrapFuture};
 use polymer_runtime::frontend::emulator::{ChangeDisc, Close, StateAction};
 
@@ -12,9 +11,8 @@ impl Handler<ChangeDisc> for StateActor {
                 let response = state.with_active(message.token, |state| {
                     state.game_host.change_disc(message.index)
                 })?;
-                response.await.map_err(|_| {
-                    "emulator plugin session closed during disc change".to_owned()
-                })??;
+                GuiState::await_reply(response, "emulator plugin session during disc change")
+                    .await?;
                 state.with_active(message.token, |state| {
                     state.game_host.commit_disc_change(message.index)?;
                     state.emit_instance_event(
@@ -41,9 +39,11 @@ impl Handler<StateAction> for StateActor {
                         .game_host
                         .state_action(message.slot, message.save, message.timeout)
                 })?;
-                response.await.map_err(|_| {
-                    "emulator plugin session closed during save-state action".to_owned()
-                })?
+                GuiState::await_reply(
+                    response,
+                    "emulator plugin session during save-state action",
+                )
+                .await
             }
             .into_actor(self),
         ))
@@ -59,10 +59,11 @@ impl Handler<Close> for StateActor {
                 if let Ok(Some((pending, response))) =
                     state.with(|state| Ok(state.begin_quit(message.token, message.resumable)))
                 {
-                    let callback = response
-                        .await
-                        .map_err(|_| "emulator plugin session closed during onQuit".to_owned())
-                        .and_then(|result| result);
+                    let callback = GuiState::await_reply(
+                        response,
+                        "emulator plugin session during onQuit",
+                    )
+                    .await;
                     let _ = state.with(|state| {
                         state.finish_quit(pending, callback);
                         Ok(())

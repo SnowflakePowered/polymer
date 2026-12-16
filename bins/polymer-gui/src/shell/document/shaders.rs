@@ -1,9 +1,8 @@
-use super::{ShellDocument, enclosing_surface_group, is_tracked_surface_element};
+use super::{DomTreeExt, ShellDocument, enclosing_surface_group, is_tracked_surface_element};
 use crate::shell::protocol::{ShaderTarget, ShellEvent, ShellOutbox, SurfaceGroupBounds};
 use blitz_dom::{NodeId, local_name};
 use blitz_traits::net::Url;
-use librashader::presets::{ShaderFeatures, ShaderPreset, ShaderPresetPack, context::VideoDriver};
-use polymer_composition::{ShaderControl, SurfaceShader};
+use polymer_composition::{ParsedShaderPreset, ShaderControl, ShaderPresetParameter, SurfaceShader};
 use polymer_renderer::ShaderViewport;
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, path::PathBuf};
@@ -38,9 +37,22 @@ pub(crate) struct PresetParameter {
     value: f32,
 }
 
-/// A shader preset read from disk, with every pass and lookup texture loaded.
+impl From<ShaderPresetParameter> for PresetParameter {
+    fn from(parameter: ShaderPresetParameter) -> Self {
+        Self {
+            id: parameter.id,
+            description: parameter.description,
+            initial: parameter.initial,
+            minimum: parameter.minimum,
+            maximum: parameter.maximum,
+            step: parameter.step,
+            value: parameter.value,
+        }
+    }
+}
+
 pub(crate) struct LoadedPreset {
-    pack: ShaderPresetPack,
+    preset: ParsedShaderPreset,
     parameters: Vec<PresetParameter>,
     viewport: ShaderViewport,
     aspect_ratio: f32,
@@ -48,63 +60,35 @@ pub(crate) struct LoadedPreset {
 
 impl LoadedPreset {
     pub(crate) fn load(path: PathBuf, options: PresetOptions) -> Result<Self, String> {
-        let features =
-            ShaderFeatures::ORIGINAL_ASPECT_UNIFORMS | ShaderFeatures::FRAMETIME_UNIFORMS;
-        let preset =
-            ShaderPreset::try_parse_with_driver_context(&path, features, VideoDriver::Direct3D12)
-                .map_err(|error| error.to_string())?;
-        let pack =
-            ShaderPresetPack::load_from_preset::<Box<dyn std::error::Error + Send + Sync>>(preset)
-                .map_err(|error| error.to_string())?;
-        let mut parameters = Vec::<PresetParameter>::new();
-        for parameter in pack
-            .passes
+        let preset = ParsedShaderPreset::load(&path)?;
+        let parameters = preset
+            .parameters
             .iter()
-            .flat_map(|pass| pass.data.parameters.values())
-        {
-            if parameters
-                .iter()
-                .any(|existing| existing.id == *parameter.id)
-            {
-                continue;
-            }
-            let value = pack
-                .parameters
-                .iter()
-                .find(|meta| meta.name == parameter.id)
-                .map_or(parameter.initial, |meta| meta.value);
-            parameters.push(PresetParameter {
-                id: parameter.id.to_string(),
-                description: parameter.description.clone(),
-                initial: parameter.initial,
-                minimum: parameter.minimum,
-                maximum: parameter.maximum,
-                step: parameter.step,
-                value,
-            });
-        }
+            .cloned()
+            .map(PresetParameter::from)
+            .collect();
         let viewport = match options.viewport {
             PresetViewport::Content => ShaderViewport::Content,
             PresetViewport::Element => ShaderViewport::Element,
             #[cfg(windows)]
             PresetViewport::Auto => {
-                polymer_composition_windows::ShaderStage::probe_viewport(pack.clone())
+                polymer_composition_windows::ShaderStage::probe_viewport(preset.pack.clone())
                     .unwrap_or_else(|error| {
                         tracing::warn!(%error, "polymer: probing a shader preset failed");
                         ShaderViewport::Content
                     })
             }
             #[cfg(target_os = "macos")]
-            PresetViewport::Auto => polymer_composition_macos::ShaderStage::probe_viewport(
-                pack.clone(),
-            )
-            .unwrap_or_else(|error| {
-                tracing::warn!(%error, "polymer: probing a shader preset failed");
-                ShaderViewport::Content
-            }),
+            PresetViewport::Auto => {
+                polymer_composition_macos::ShaderStage::probe_viewport(preset.pack.clone())
+                    .unwrap_or_else(|error| {
+                        tracing::warn!(%error, "polymer: probing a shader preset failed");
+                        ShaderViewport::Content
+                    })
+            }
         };
         Ok(Self {
-            pack,
+            preset,
             parameters,
             viewport,
             aspect_ratio: options.aspect_ratio.unwrap_or_default(),
@@ -200,7 +184,7 @@ impl ShellDocument {
             .ok_or("this ShaderPreset was already attached")?;
         self.shaders.attached.insert(node, (target, id));
         let shader = SurfaceShader {
-            pack: preset.pack,
+            pack: preset.preset.pack,
             viewport: preset.viewport,
             aspect_ratio: preset.aspect_ratio,
             parameters: Vec::new(),
@@ -232,29 +216,20 @@ impl ShellDocument {
         }
     }
 
-    /// Whether `node` lies inside an element whose shader can draw anywhere in its box.
     pub(super) fn is_within_shaded_element(&self, node: NodeId) -> bool {
-        let document = self.document.as_ref();
-        std::iter::successors(Some(node), |node| {
-            document.get_node(*node).and_then(|node| node.parent)
-        })
-        .any(|node| self.shaders.attached.contains_key(&node))
+        self.document
+            .as_ref()
+            .ancestors(node)
+            .any(|node| self.shaders.attached.contains_key(&node))
     }
 
-    /// Detaches every shader in the subtree at `root`, or only those below it.
     pub(super) fn detach_shaders(&mut self, root: NodeId, inclusive: bool) {
         let document = self.document.as_ref();
         let removed = self
             .shaders
             .attached
             .iter()
-            .filter(|(node, _)| {
-                std::iter::successors(Some(**node), |node| {
-                    document.get_node(*node).and_then(|node| node.parent)
-                })
-                .skip(usize::from(!inclusive))
-                .any(|node| node == root)
-            })
+            .filter(|(node, _)| document.is_descendant(**node, root, inclusive))
             .map(|(&node, &(_, attachment))| (node, attachment))
             .collect::<Vec<_>>();
         for (node, attachment) in removed {

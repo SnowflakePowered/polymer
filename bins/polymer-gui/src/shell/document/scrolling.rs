@@ -1,3 +1,4 @@
+use super::DomTreeExt;
 use blitz_dom::{BaseDocument, CopyStyleGetters, NodeId, ScrollBehavior};
 use style::values::computed::Overflow;
 
@@ -45,8 +46,6 @@ impl Scroller {
         }
     }
 
-    // Blitz's own scroll_into_view currently targets only the viewport. Walk the
-    // layout ancestors instead, resolving each outer target after inner scrolling.
     fn into_view(
         document: &mut BaseDocument,
         target: NodeId,
@@ -54,14 +53,11 @@ impl Scroller {
         inline: ScrollAlignment,
         nearest: bool,
     ) {
-        let mut parent = document
-            .get_node(target)
-            .and_then(|node| node.layout_parent.get());
-        while let Some(id) = parent {
+        let ancestors: Vec<_> = document.layout_ancestors(target).skip(1).collect();
+        for id in ancestors {
             let Some(node) = document.get_node(id) else {
                 break;
             };
-            parent = node.layout_parent.get();
             let Some(style) = node.primary_styles() else {
                 continue;
             };

@@ -1,11 +1,11 @@
 use super::{
-    ACCENT, ElevatedJob, ElevatedTask, NavAction, Setup, SetupState,
+    ACCENT, BaseUi, ElevatedJob, ElevatedTask, NavAction, Setup, SetupState,
     driver::{DeviceNode, DriverPackage},
     winusb::{DeviceList, WinUsbInstaller},
 };
 use eframe::egui::{
-    self, Align, Color32, CursorIcon, FontId, Frame, Margin, RichText, Rounding, Sense, Shape,
-    Stroke, Vec2, pos2, text::LayoutJob,
+    self, Align, Color32, CursorIcon, FontId, Margin, RichText, Rounding, Sense, Shape, Stroke,
+    Vec2, pos2, text::LayoutJob,
 };
 use libwdi_sys::wdi_device_info;
 use std::{
@@ -278,11 +278,7 @@ impl BluetoothPanel {
             .map(|adapter| adapter.name.as_str())
             .ok_or("Needs an adapter assigned to Polymer");
         let ready = low_energy.is_ok() && classic.is_ok();
-        Frame::none()
-            .fill(Color32::from_white_alpha(16))
-            .rounding(Rounding::same(10.0))
-            .inner_margin(Margin::same(12.0))
-            .show(ui, |ui| {
+        BaseUi::card_frame(10.0, Margin::same(12.0)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 let (title, color) = if ready {
                     ("Ready", READY)

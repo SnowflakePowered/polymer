@@ -64,45 +64,56 @@ impl ShellCoordinator {
         }
     }
 
-    pub(super) fn finish_launch(
+    pub(super) fn adopt_launch(
         &mut self,
         token: InstanceToken,
-        options: AttachedLaunchPlan,
         started: Result<polymer_runtime::StartedSession, String>,
-        controller_session: Option<polymer_pluginhost::controller::ControllerSession>,
-        relay: Option<polymer_retroachievements::RelayLaunch>,
-    ) -> Result<(), String> {
+    ) -> Result<Option<polymer_pluginhost::controller::AttachActions>, String> {
         let wake = self.session_wake();
-        match self
-            .game_host
-            .finish_launch(token, options, started, controller_session, wake)
-        {
-            Ok(true) => {
-                self.input.attach(
-                    self.game_host
-                        .input_endpoint()
-                        .expect("the launched game host exposes input capabilities"),
-                );
-                self.set_input_priority(InputPriority::Game);
-                self.emit_instance_event(token, "ready", &serde_json::Value::Null);
-                self.publish_audio_state(true);
-                self.relay = relay;
-                Ok(())
-            }
-            Ok(false) => {
+        match self.game_host.adopt_launch(token, started, wake) {
+            Ok(Some(actions)) => Ok(Some(actions)),
+            Ok(None) => {
                 self.input.clear_input_hooks();
-                Ok(())
-            }
-            Err(error) if self.game_host.has_active_game() => {
-                self.input.clear_input_hooks();
-                self.emit_instance_event(token, "error", &instance_events::error(&error));
-                Err(error)
+                Ok(None)
             }
             Err(error) => {
                 self.input.clear_input_hooks();
                 Err(self.abort_launch(token, error))
             }
         }
+    }
+
+    pub(super) fn finish_launch(
+        &mut self,
+        token: InstanceToken,
+        options: AttachedLaunchPlan,
+        attached: Result<(), String>,
+        controller_session: Option<polymer_pluginhost::controller::ControllerSession>,
+        relay: Option<polymer_retroachievements::RelayLaunch>,
+    ) -> Result<(), String> {
+        if let Err(error) = attached {
+            self.game_host.fail_adopted_launch(token, self.session_wake());
+            self.input.clear_input_hooks();
+            self.emit_instance_event(token, "error", &instance_events::error(&error));
+            return Err(error);
+        }
+        if !self
+            .game_host
+            .activate_launch(token, options, controller_session)
+        {
+            self.input.clear_input_hooks();
+            return Ok(());
+        }
+        self.input.attach(
+            self.game_host
+                .input_endpoint()
+                .expect("the launched game host exposes input capabilities"),
+        );
+        self.set_input_priority(InputPriority::Game);
+        self.emit_instance_event(token, "ready", &serde_json::Value::Null);
+        self.publish_audio_state(true);
+        self.relay = relay;
+        Ok(())
     }
 
     fn abort_launch(&mut self, token: InstanceToken, error: String) -> String {

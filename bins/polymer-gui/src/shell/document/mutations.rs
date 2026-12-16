@@ -1,4 +1,4 @@
-use super::ShellDocument;
+use super::{DomTreeExt, ShellDocument};
 use super::css::CssParser;
 use super::image::ImageWidget;
 use super::liquid_glass::LiquidGlassWidget;
@@ -230,15 +230,8 @@ impl ShellDocument {
         }
         self.detach_shaders(child, true);
         let document = self.document.as_mut();
-        // A conditional UI subtree can be removed while one of its controls owns
-        // focus. Pause dialogs exercise this whenever their focussed Resume
-        // button disappears. Clear focus before detaching any subtree which
-        // contains it.
         if let Some(focused) = document.get_focussed_node_id()
-            && std::iter::successors(Some(focused), |node| {
-                document.get_node(*node).and_then(|node| node.parent)
-            })
-            .any(|node| node == child)
+            && document.is_descendant(focused, child, true)
         {
             document.clear_focus();
         }
@@ -423,14 +416,12 @@ fn hoisted_layout_containers(document: &blitz_dom::BaseDocument, root: NodeId) -
         }
     }
     for id in &subtree {
-        let mut container = document
-            .get_node(*id)
-            .and_then(|node| node.layout_parent.get());
-        while let Some(node) = container.and_then(|id| document.get_node(id))
-            && matches!(node.data, blitz_dom::node::NodeData::AnonymousBlock(_))
-        {
-            container = node.layout_parent.get();
-        }
+        let container = document.layout_ancestors(*id).skip(1).find(|&id| {
+            !matches!(
+                document.get_node(id).map(|node| &node.data),
+                Some(blitz_dom::node::NodeData::AnonymousBlock(_))
+            )
+        });
         if let Some(container) = container
             .filter(|container| !subtree.contains(container) && !containers.contains(container))
         {

@@ -73,7 +73,7 @@ impl ShellCoordinator {
         request_id: u64,
         result: Result<polymer_config::input::InputConfiguration, String>,
     ) {
-        let (result, _) = InputRouter::configuration_result(request_id, result);
+        let result = InputRouter::configuration_result(result);
         self.notify_polymer(PolymerNotification::InputConfigurationSettled { request_id, result });
     }
 

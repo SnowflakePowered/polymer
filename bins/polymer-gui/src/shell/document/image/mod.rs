@@ -1,5 +1,6 @@
 mod loader;
 
+use super::placeholder::{BannerBacking, FittedBox, WidgetPlaceholder};
 use anyrender::PaintScene as _;
 use base64::Engine as _;
 use blitz_dom::node::{ComputedStyles, Widget};
@@ -7,11 +8,9 @@ use blitz_dom::{BaseDocument, CopyStyleGetters, IntrinsicSizes, LocalName, NodeI
 use loader::ImageEntry;
 pub(super) use loader::ImageLoader;
 use peniko::{Blob, ImageAlphaType, ImageData, ImageFormat, ImageQuality};
-use polymer_banner::{Banner, BannerImages};
+use polymer_banner::Banner;
 use polymer_mipmap::MipPlaceholder;
 use std::sync::Arc;
-use style::properties::generated::longhands::object_fit::computed_value::T as ObjectFit;
-use style::values::computed::CSSPixelLength;
 use style::values::specified::image::ImageRendering;
 
 /// Owns an `<img>` that shows a `data-blurhash` placeholder until its `src`
@@ -28,15 +27,7 @@ pub(super) struct ImageWidget {
 enum Content {
     None,
     Raster(Arc<ImageEntry>, Option<(MipPlaceholder, u64)>),
-    Banner(Banner, Option<Placeholder>),
-}
-
-struct Placeholder(ImageData);
-
-impl Drop for Placeholder {
-    fn drop(&mut self) {
-        BannerImages::release(&self.0);
-    }
+    Banner(Banner, WidgetPlaceholder<BannerBacking>),
 }
 
 impl Content {
@@ -45,7 +36,10 @@ impl Content {
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(data)
             .ok()?;
-        Some(Self::Banner(Banner::parse(media_type, &bytes)?, None))
+        Some(Self::Banner(
+            Banner::parse(media_type, &bytes)?,
+            WidgetPlaceholder::default(),
+        ))
     }
 
     fn new(loader: &ImageLoader, source: Option<&str>) -> Self {
@@ -101,37 +95,13 @@ impl ImageWidget {
     }
 
     fn fit(styles: &ComputedStyles, width: u32, height: u32, image: (u32, u32)) -> kurbo::Affine {
-        let (container_width, container_height) = (f64::from(width), f64::from(height));
-        let (image_width, image_height) = (f64::from(image.0), f64::from(image.1));
-        let contain = (container_width / image_width).min(container_height / image_height);
-        let (x_scale, y_scale) = match styles.clone_object_fit() {
-            ObjectFit::Fill => (
-                container_width / image_width,
-                container_height / image_height,
-            ),
-            ObjectFit::Contain => (contain, contain),
-            ObjectFit::Cover => {
-                let cover = (container_width / image_width).max(container_height / image_height);
-                (cover, cover)
-            }
-            ObjectFit::None => (1.0, 1.0),
-            ObjectFit::ScaleDown => (contain.min(1.0), contain.min(1.0)),
-        };
-        let position = styles.slow_clone_object_position();
-        let offset = |free: f64, axis: &style::values::computed::LengthPercentage| {
-            f64::from(axis.resolve(CSSPixelLength::new(free as f32)).px())
-        };
-        kurbo::Affine::translate((
-            offset(
-                container_width - image_width * x_scale,
-                &position.horizontal,
-            ),
-            offset(
-                container_height - image_height * y_scale,
-                &position.vertical,
-            ),
-        ))
-        .pre_scale_non_uniform(x_scale, y_scale)
+        FittedBox::compute(
+            (f64::from(width), f64::from(height)),
+            (f64::from(image.0), f64::from(image.1)),
+            styles.clone_object_fit(),
+            &styles.slow_clone_object_position(),
+        )
+        .affine()
     }
 
     fn raster_image(
@@ -181,24 +151,15 @@ impl ImageWidget {
 
     fn banner_image(
         banner: &Banner,
-        placeholder: &mut Option<Placeholder>,
+        placeholder: &mut WidgetPlaceholder<BannerBacking>,
         width: u32,
         height: u32,
         scale: f64,
     ) -> ImageData {
-        let pixels = |length: u32| ((f64::from(length) * scale).ceil() as u32).max(1);
         let size = banner
             .native_size()
-            .unwrap_or_else(|| (pixels(width), pixels(height)));
-        match placeholder {
-            Some(Placeholder(image)) if (image.width, image.height) == size => image.clone(),
-            _ => {
-                *placeholder = None;
-                let image = BannerImages::placeholder(banner.clone(), size.0, size.1);
-                *placeholder = Some(Placeholder(image.clone()));
-                image
-            }
-        }
+            .unwrap_or_else(|| WidgetPlaceholder::<BannerBacking>::pixel_size(width, height, scale));
+        placeholder.ensure(size, banner.clone()).clone()
     }
 }
 
@@ -212,7 +173,7 @@ impl Widget for ImageWidget {
     }
 
     fn requires_redraw(&self) -> bool {
-        matches!(self.content, Content::Banner(_, Some(_)))
+        matches!(&self.content, Content::Banner(_, placeholder) if placeholder.is_some())
     }
 
     fn intrinsic_sizes(&self) -> IntrinsicSizes {

@@ -47,6 +47,16 @@ impl GuiState {
         })
     }
 
+    pub(super) async fn await_reply<T, E>(
+        response: impl std::future::Future<Output = Result<Result<T, String>, E>>,
+        context: &str,
+    ) -> Result<T, String> {
+        response
+            .await
+            .map_err(|_| format!("{context} closed"))
+            .and_then(|result| result)
+    }
+
     async fn finish_controller_change(
         &self,
         change: ControllerChange,
@@ -58,12 +68,11 @@ impl GuiState {
                 completion,
                 response,
             } => {
-                let callback = response
-                    .await
-                    .map_err(|_| {
-                        "controller plugin session closed during topology change".to_owned()
-                    })
-                    .and_then(|result| result);
+                let callback = Self::await_reply(
+                    response,
+                    "controller plugin session during topology change",
+                )
+                .await;
                 self.with(move |state| {
                     let result = state
                         .input
@@ -75,36 +84,41 @@ impl GuiState {
     }
 }
 
+pub(super) struct Control;
+pub(super) struct Input;
+pub(super) struct State;
+
+pub(super) struct Mailbox<Tag> {
+    state: GuiState,
+    _tag: std::marker::PhantomData<Tag>,
+}
+
+impl<Tag> Mailbox<Tag> {
+    fn new(state: GuiState) -> Self {
+        Self {
+            state,
+            _tag: std::marker::PhantomData,
+        }
+    }
+}
+
+pub(super) type GuiActor = Mailbox<Control>;
+pub(super) type InputActor = Mailbox<Input>;
+pub(super) type StateActor = Mailbox<State>;
+
 pub(super) struct GuiActors {
     control: Addr<GuiActor>,
     input: Addr<InputActor>,
     state: Addr<StateActor>,
 }
 
-// Each of these mailboxes waits for its own transaction, never the GUI as a whole.
-struct InputActor {
-    state: GuiState,
-}
-struct StateActor {
-    state: GuiState,
-}
-pub(super) struct GuiActor {
-    state: GuiState,
-}
-
 impl GuiActors {
     pub(super) fn start_for(state: &Rc<RefCell<Option<ShellCoordinator>>>) -> Self {
         let state = GuiState(Rc::downgrade(state));
         Self {
-            control: GuiActor {
-                state: state.clone(),
-            }
-            .start(),
-            input: InputActor {
-                state: state.clone(),
-            }
-            .start(),
-            state: StateActor { state }.start(),
+            control: GuiActor::new(state.clone()).start(),
+            input: InputActor::new(state.clone()).start(),
+            state: StateActor::new(state).start(),
         }
     }
 
@@ -163,7 +177,7 @@ impl GuiActors {
     }
 }
 
-impl Actor for GuiActor {
+impl<Tag: Unpin + 'static> Actor for Mailbox<Tag> {
     type Context = Context<Self>;
 }
 
@@ -171,27 +185,7 @@ impl Actor for GuiActor {
 #[rtype(result = "()")]
 pub(super) struct Shutdown;
 
-impl Handler<Shutdown> for GuiActor {
-    type Result = ();
-    fn handle(&mut self, _: Shutdown, ctx: &mut Context<Self>) {
-        ctx.stop();
-    }
-}
-
-impl Actor for InputActor {
-    type Context = Context<Self>;
-}
-impl Actor for StateActor {
-    type Context = Context<Self>;
-}
-
-impl Handler<Shutdown> for InputActor {
-    type Result = ();
-    fn handle(&mut self, _: Shutdown, ctx: &mut Context<Self>) {
-        ctx.stop();
-    }
-}
-impl Handler<Shutdown> for StateActor {
+impl<Tag: Unpin + 'static> Handler<Shutdown> for Mailbox<Tag> {
     type Result = ();
     fn handle(&mut self, _: Shutdown, ctx: &mut Context<Self>) {
         ctx.stop();

@@ -18,13 +18,13 @@ impl GameHost {
                 return;
             }
             VideoRequest::Extent { width, height } => {
-                self.video_extents
-                    .insert(id, Extent::new(width.max(1), height.max(1)));
+                self.videos.entry(id).or_default().extent =
+                    Extent::new(width.max(1), height.max(1));
             }
             VideoRequest::Close => {
                 self.forget_shader_presenter(id);
                 self.compositor.borrow_mut().close_video(id);
-                self.video_extents.remove(&id);
+                self.videos.remove(&id);
             }
         }
         self.sync_surface_shaders();

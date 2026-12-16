@@ -1,5 +1,6 @@
+use actix::{Handler, Message};
 use polymer_bluetooth::manager::{
-    COMMAND_RESPONSE_TIMEOUT, Connect, Forget, Scan, Sleep, StopScan,
+    BluetoothActor, COMMAND_RESPONSE_TIMEOUT, Connect, Forget, Scan, Sleep, StopScan,
 };
 use polymer_bluetooth::{
     ControllerId, ManagerEvent, ScanRequest, SessionId, TransportKind, devices::ConnectOptions,
@@ -56,6 +57,45 @@ impl BluetoothUi {
         }
     }
 
+    fn send_command<M>(&self, message: M)
+    where
+        M: Message + Send + 'static,
+        M::Result: Send,
+        BluetoothActor: Handler<M>,
+    {
+        let manager = self.manager.clone();
+        tokio::spawn(async move {
+            let _ = manager
+                .actor
+                .send(message)
+                .timeout(COMMAND_RESPONSE_TIMEOUT)
+                .await;
+        });
+    }
+
+    fn record_candidate(
+        &mut self,
+        controller: ControllerId,
+        name: String,
+        profile: String,
+        ids: Option<(u16, u16)>,
+    ) -> String {
+        let id = Self::device_id(controller);
+        self.identities.insert(id.clone(), controller);
+        self.devices.insert(
+            id.clone(),
+            Candidate {
+                id: id.clone(),
+                name,
+                profile: Some(profile),
+                vendor_id: ids.map(|(vendor, _)| vendor),
+                product_id: ids.map(|(_, product)| product),
+                pairing: false,
+            },
+        );
+        id
+    }
+
     pub(super) fn set_session_active(&mut self, active: bool) {
         self.session_active = active;
         for transport in [TransportKind::Ble, TransportKind::BrEdr] {
@@ -63,14 +103,7 @@ impl BluetoothUi {
             if active && self.availability[index] != Some(false) && !self.scans[index] {
                 self.start_scan(transport);
             } else if !active && self.scans[index] {
-                let manager = self.manager.clone();
-                tokio::spawn(async move {
-                    let _ = manager
-                        .actor
-                        .send(StopScan { transport })
-                        .timeout(COMMAND_RESPONSE_TIMEOUT)
-                        .await;
-                });
+                self.send_command(StopScan { transport });
             }
         }
     }
@@ -113,15 +146,8 @@ impl BluetoothUi {
         self.devices.remove(id);
         self.identities.remove(id);
         self.sessions.remove(id);
-        let manager = self.manager.clone();
-        tokio::spawn(async move {
-            let _ = manager
-                .actor
-                .send(Forget {
-                    controller_id: controller,
-                })
-                .timeout(COMMAND_RESPONSE_TIMEOUT)
-                .await;
+        self.send_command(Forget {
+            controller_id: controller,
         });
         Ok(())
     }
@@ -130,15 +156,8 @@ impl BluetoothUi {
         let Some(session) = self.sessions.get(id).copied() else {
             return;
         };
-        let manager = self.manager.clone();
-        tokio::spawn(async move {
-            let _ = manager
-                .actor
-                .send(Sleep {
-                    session_id: session,
-                })
-                .timeout(COMMAND_RESPONSE_TIMEOUT)
-                .await;
+        self.send_command(Sleep {
+            session_id: session,
         });
     }
 
@@ -245,21 +264,10 @@ impl BluetoothUi {
                 ..
             } => {
                 let controller = ControllerId::new(identity.transport, identity.address);
-                let id = Self::device_id(controller);
-                let vendor_id = identity.pnp.as_ref().map(|value| value.vendor_id);
-                let product_id = identity.pnp.as_ref().map(|value| value.product_id);
-                self.identities.insert(id.clone(), controller);
-                self.devices.insert(
-                    id.clone(),
-                    Candidate {
-                        id,
-                        name: identity.name.unwrap_or_else(|| profile.to_string()),
-                        profile: Some(profile.to_string()),
-                        vendor_id,
-                        product_id,
-                        pairing: false,
-                    },
-                );
+                let ids = identity.pnp.map(|value| (value.vendor_id, value.product_id));
+                let profile = profile.to_string();
+                let name = identity.name.unwrap_or_else(|| profile.clone());
+                self.record_candidate(controller, name, profile, ids);
             }
             ManagerEvent::Connecting { controller_id, .. } => {
                 self.scans[Self::transport_index(controller_id.transport)] = false;
@@ -268,33 +276,14 @@ impl BluetoothUi {
                 }
             }
             ManagerEvent::Connected(controller) => {
-                let id = Self::device_id(controller.controller_id);
-                let vendor_id = controller
+                let ids = controller
                     .identity
                     .pnp
-                    .as_ref()
-                    .map(|value| value.vendor_id);
-                let product_id = controller
-                    .identity
-                    .pnp
-                    .as_ref()
-                    .map(|value| value.product_id);
-                self.identities.insert(id.clone(), controller.controller_id);
-                self.sessions.insert(id.clone(), controller.session_id);
-                self.devices.insert(
-                    id.clone(),
-                    Candidate {
-                        id,
-                        name: controller
-                            .identity
-                            .name
-                            .unwrap_or_else(|| controller.profile_id.to_string()),
-                        profile: Some(controller.profile_id.to_string()),
-                        vendor_id,
-                        product_id,
-                        pairing: false,
-                    },
-                );
+                    .map(|value| (value.vendor_id, value.product_id));
+                let profile = controller.profile_id.to_string();
+                let name = controller.identity.name.unwrap_or_else(|| profile.clone());
+                let id = self.record_candidate(controller.controller_id, name, profile, ids);
+                self.sessions.insert(id, controller.session_id);
             }
             ManagerEvent::Paired {
                 controller_id,
@@ -342,20 +331,13 @@ impl BluetoothUi {
     }
 
     fn start_scan(&self, transport: TransportKind) {
-        let manager = self.manager.clone();
-        tokio::spawn(async move {
-            let request = match transport {
-                TransportKind::Ble => ScanRequest::Ble {
-                    duration: Duration::from_secs(30),
-                },
-                TransportKind::BrEdr => ScanRequest::BrEdr { duration_units: 8 },
-            };
-            let _ = manager
-                .actor
-                .send(Scan { request })
-                .timeout(COMMAND_RESPONSE_TIMEOUT)
-                .await;
-        });
+        let request = match transport {
+            TransportKind::Ble => ScanRequest::Ble {
+                duration: Duration::from_secs(30),
+            },
+            TransportKind::BrEdr => ScanRequest::BrEdr { duration_units: 8 },
+        };
+        self.send_command(Scan { request });
     }
 
     fn device_id(controller: ControllerId) -> String {

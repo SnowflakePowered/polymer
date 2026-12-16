@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use crate::shell::document::ResolvedAsset;
 use deno_core::error::ModuleLoaderError;
 use deno_core::{
     ModuleLoadOptions, ModuleLoadReferrer, ModuleLoadResponse, ModuleLoader, ModuleSource,
@@ -45,25 +46,19 @@ impl BrowserModuleLoader {
         let (code, found) = if let Some(code) = self.inline.borrow().get(specifier).cloned() {
             (code, specifier.clone())
         } else {
-            match specifier.scheme() {
-                "file" => {
-                    let path = specifier.to_file_path().map_err(|()| {
-                        ModuleLoaderError::type_error(format!(
-                            "Cannot convert module URL to a file path: {specifier}"
-                        ))
-                    })?;
+            if !matches!(specifier.scheme(), "file" | "theme" | "http" | "https") {
+                return Err(ModuleLoaderError::type_error(format!(
+                    "Shell modules cannot be loaded from the {}: scheme",
+                    specifier.scheme()
+                )));
+            }
+            match self.urls.locate(specifier) {
+                Some(ResolvedAsset::Archived(code)) => (code, specifier.clone()),
+                Some(ResolvedAsset::File(path)) => {
                     let code = std::fs::read(path).map_err(ModuleLoaderError::from_err)?;
                     (code, specifier.clone())
                 }
-                "theme" => {
-                    let code = self.urls.archived(specifier).ok_or_else(|| {
-                        ModuleLoaderError::type_error(format!(
-                            "Theme module {specifier} does not exist"
-                        ))
-                    })?;
-                    (code, specifier.clone())
-                }
-                "http" | "https" => {
+                Some(ResolvedAsset::Remote(url)) => {
                     let _permit = self
                         .requests
                         .acquire()
@@ -71,7 +66,7 @@ impl BrowserModuleLoader {
                         .map_err(|error| ModuleLoaderError::generic(error.to_string()))?;
                     let response = self
                         .client
-                        .get(specifier.clone())
+                        .get(url)
                         .send()
                         .await
                         .and_then(reqwest::Response::error_for_status)
@@ -85,9 +80,9 @@ impl BrowserModuleLoader {
                         .to_vec();
                     (code, found)
                 }
-                scheme => {
+                None => {
                     return Err(ModuleLoaderError::type_error(format!(
-                        "Shell modules cannot be loaded from the {scheme}: scheme"
+                        "Shell module {specifier} does not exist"
                     )));
                 }
             }

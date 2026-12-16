@@ -161,6 +161,31 @@ impl InputRouter {
         Ok(())
     }
 
+    pub(super) fn slot_diagnostics(
+        slot: u8,
+        layout: &str,
+        name: String,
+        gamepad: &polymer_input::GamepadReport,
+    ) -> InputSlotDiagnostics {
+        InputSlotDiagnostics {
+            slot: usize::from(slot),
+            layout: layout.to_owned(),
+            connected: true,
+            name,
+            pressed: polymer_input::GamepadButton::ALL
+                .into_iter()
+                .filter(|button| gamepad.buttons & button.mask() != 0)
+                .map(|button| format!("{button:?}"))
+                .collect(),
+            mapped_buttons: gamepad.buttons,
+            left_stick: gamepad.left_stick,
+            right_stick: gamepad.right_stick,
+            left_trigger: gamepad.left_trigger,
+            right_trigger: gamepad.right_trigger,
+            ..Default::default()
+        }
+    }
+
     pub fn build_publication(
         &mut self,
         mappings: &[polymer_controllers::ControllerMapping],
@@ -186,17 +211,14 @@ impl InputRouter {
                         layout: mapping.layout.clone(),
                         ..Default::default()
                     },
-                    |(_, device, state)| InputSlotDiagnostics {
-                        slot: usize::from(mapping.gamepad),
-                        layout: mapping.layout.clone(),
-                        connected: true,
-                        name: device.name.to_string(),
-                        pressed: polymer_input::GamepadButton::ALL
-                            .into_iter()
-                            .filter(|button| state.gamepad.buttons & button.mask() != 0)
-                            .map(|button| format!("{button:?}"))
-                            .collect(),
-                        axes: state
+                    |(_, device, state)| {
+                        let mut diagnostics = Self::slot_diagnostics(
+                            mapping.gamepad,
+                            &mapping.layout,
+                            device.name.to_string(),
+                            &state.gamepad,
+                        );
+                        diagnostics.axes = state
                             .gamepad
                             .left_stick
                             .into_iter()
@@ -205,16 +227,11 @@ impl InputRouter {
                                 name: format!("axis{index}"),
                                 value,
                             })
-                            .collect(),
-                        mapped_buttons: state.gamepad.buttons,
-                        left_stick: state.gamepad.left_stick,
-                        right_stick: state.gamepad.right_stick,
-                        left_trigger: state.gamepad.left_trigger,
-                        right_trigger: state.gamepad.right_trigger,
-                        pointer: state.pointer.position,
-                        accelerometer: state.sensor.accelerometer,
-                        gyroscope: state.sensor.gyroscope,
-                        ..Default::default()
+                            .collect();
+                        diagnostics.pointer = state.pointer.position;
+                        diagnostics.accelerometer = state.sensor.accelerometer;
+                        diagnostics.gyroscope = state.sensor.gyroscope;
+                        diagnostics
                     },
                 )
             })

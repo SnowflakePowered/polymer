@@ -78,9 +78,9 @@ impl ScrollCommand {
 
 #[op2]
 pub(super) fn op_dom_scroll(state: &mut OpState, node: f64, #[serde] command: ScrollCommand) {
-    if let Some((document, node)) = state.borrow::<ShellDocuments>().node(node) {
-        document.0.borrow_mut().scroll(node, command);
-    }
+    state
+        .borrow::<ShellDocuments>()
+        .with_node_mut(node, |shell, node| shell.scroll(node, command));
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Serialize)]

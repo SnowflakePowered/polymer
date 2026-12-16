@@ -6,12 +6,9 @@ mod winusb;
 
 pub(crate) use bluetooth::BluetoothPanel;
 
-use super::{
-    ACCENT, BaseUi, WINDOW_PADDING,
-    navigation::{GamepadNavigation, NavAction},
-};
+use super::{ACCENT, BaseUi, BaseUiPage, BaseUiShell, navigation::NavAction};
 use crate::cli::ShellArguments;
-use eframe::egui::{self, Color32, FontId, Frame, Margin, RichText, Rounding, Stroke, Vec2};
+use eframe::egui::{self, Color32, FontId, Margin, RichText, Rounding, Stroke, Vec2};
 use launcher::ElevatedInstall;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -181,7 +178,6 @@ impl ElevatedJob {
 pub(crate) struct Setup {
     job: ElevatedJob,
     winfsp_installed: bool,
-    gamepads: Option<GamepadNavigation>,
     bluetooth: Option<BluetoothPanel>,
     finished: Rc<Cell<bool>>,
 }
@@ -198,29 +194,14 @@ impl Setup {
         let finished = Rc::new(Cell::new(false));
         let app_finished = finished.clone();
         let handle = runtime.handle().clone();
-        eframe::run_native(
-            "Polymer",
-            BaseUi::window_options(),
-            Box::new(move |creation| {
-                BaseUi::apply_backdrop(creation);
-                Ok(Box::new(Self {
-                    job: ElevatedJob::new(handle),
-                    winfsp_installed: WinFspInstaller::installed(),
-                    gamepads: GamepadNavigation::new(),
-                    bluetooth: None,
-                    finished: app_finished,
-                }))
-            }),
-        )
-        .map_err(|error| error.to_string())?;
+        BaseUiShell::run(move || Self {
+            job: ElevatedJob::new(handle),
+            winfsp_installed: WinFspInstaller::installed(),
+            bluetooth: None,
+            finished: app_finished,
+        })?;
         if finished.get() {
-            std::process::Command::new(std::env::current_exe()?)
-                .args(
-                    std::env::args_os()
-                        .skip(1)
-                        .filter(|argument| argument != Self::DEPENDENCIES_FLAG),
-                )
-                .spawn()?;
+            BaseUi::relaunch_without(Self::DEPENDENCIES_FLAG)?;
         }
         Ok(())
     }
@@ -229,10 +210,6 @@ impl Setup {
         self.job.reset();
         self.bluetooth = Some(BluetoothPanel::new(self.job.runtime.clone(), true));
         self.finished.set(true);
-    }
-
-    fn busy(&self) -> bool {
-        self.job.busy() || self.bluetooth.as_ref().is_some_and(BluetoothPanel::busy)
     }
 
     fn show_step(&mut self, ui: &mut egui::Ui, actions: &[NavAction]) {
@@ -276,46 +253,30 @@ impl Setup {
     }
 
     fn notice(ui: &mut egui::Ui, notice: &str, link: &str) {
-        Frame::none()
-            .fill(Color32::from_white_alpha(16))
-            .rounding(Rounding::same(10.0))
-            .inner_margin(Margin::same(12.0))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.label(
-                    RichText::new(notice)
-                        .size(12.0)
-                        .color(Color32::from_white_alpha(190)),
-                );
-                ui.hyperlink_to(RichText::new(link).size(12.0), link);
-            });
+        BaseUi::card_frame(10.0, Margin::same(12.0)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new(notice)
+                    .size(12.0)
+                    .color(Color32::from_white_alpha(190)),
+            );
+            ui.hyperlink_to(RichText::new(link).size(12.0), link);
+        });
     }
 }
 
-impl eframe::App for Setup {
-    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        [0.0; 4]
+impl BaseUiPage for Setup {
+    fn busy(&self) -> bool {
+        self.job.busy() || self.bluetooth.as_ref().is_some_and(BluetoothPanel::busy)
     }
 
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        let mut actions = ctx.input(NavAction::from_keyboard);
-        if let Some(gamepads) = &mut self.gamepads {
-            actions.extend(gamepads.poll());
-            ctx.request_repaint_after(std::time::Duration::from_millis(16));
-        }
+    fn show(&mut self, _ctx: &egui::Context, ui: &mut egui::Ui, actions: &[NavAction]) {
         if self.bluetooth.is_none() && matches!(self.job.state(), SetupState::Installed) {
             self.enter_bluetooth();
         }
-        if !self.busy() && actions.contains(&NavAction::Cancel) {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        }
-        egui::CentralPanel::default()
-            .frame(Frame::none().inner_margin(Margin::same(WINDOW_PADDING)))
-            .show(ctx, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 12.0;
-                    self.show_step(ui, &actions);
-                });
-            });
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 12.0;
+            self.show_step(ui, actions);
+        });
     }
 }
