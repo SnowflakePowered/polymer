@@ -1,7 +1,7 @@
 use super::*;
 
 impl ShellCoordinator {
-    pub(super) fn handle_compositor_tick(&mut self) {
+    pub(in crate::app) fn handle_compositor_tick(&mut self) {
         self.compositor.borrow_mut().clear_clock_tick();
         self.compositor.borrow_mut().record_clock();
         self.forward_shell_refresh_request();
@@ -13,13 +13,13 @@ impl ShellCoordinator {
         self.compositor.borrow().set_clock_active(pending);
     }
 
-    pub(super) fn process_capture(&mut self) {
+    pub(in crate::app) fn process_capture(&mut self) {
         let entered = self.profile.enter();
         self.process_capture_inner();
         self.profile.record(TurnPhase::Capture, entered);
     }
 
-    pub(super) fn process_capture_inner(&mut self) {
+    pub(in crate::app) fn process_capture_inner(&mut self) {
         // Leave the notification latched while draining. Producers can mark
         // `capture_dirty`, but cannot flood the event loop with one user event
         // per captured frame.
@@ -116,19 +116,19 @@ impl ShellCoordinator {
     /// display at nominally the same rate drift that phase slowly across the
     /// deadline — a stretch of doubled and dropped frames every time it
     /// crosses.
-    pub(super) fn draw_unpaced_surfaces(&mut self) {
+    pub(in crate::app) fn draw_unpaced_surfaces(&mut self) {
         if !self.compositor.borrow_mut().is_pacing() {
             self.draw_pending_surfaces();
         }
     }
 
-    pub(super) fn draw_pending_surfaces(&mut self) {
+    pub(in crate::app) fn draw_pending_surfaces(&mut self) {
         self.present_pending_surfaces(Duration::ZERO);
     }
 
     /// Presents every surface holding new content, waiting up to `permit_wait`
     /// for DXGI to hand back a present slot.
-    pub(super) fn present_pending_surfaces(&mut self, permit_wait: Duration) {
+    pub(in crate::app) fn present_pending_surfaces(&mut self, permit_wait: Duration) {
         let entered = self.profile.enter();
         let timing = std::env::var_os("POLYMER_GAME_LAYER_TIMING")
             .is_some()
@@ -159,7 +159,7 @@ impl ShellCoordinator {
         self.profile.record(TurnPhase::Present, entered);
     }
 
-    pub(super) fn has_pending_surfaces(&self) -> bool {
+    pub(in crate::app) fn has_pending_surfaces(&self) -> bool {
         // Re-presenting an unchanged shared buffer burns GPU time and can
         // occupy the one-frame DXGI queue when a real guest frame arrives.
         // DirectComposition retains the last buffer, so only new content or
@@ -167,7 +167,7 @@ impl ShellCoordinator {
         self.game_host.has_pending_frame()
     }
 
-    pub(super) fn draw_pending_chrome(&mut self) {
+    pub(in crate::app) fn draw_pending_chrome(&mut self) {
         let publication = self.compositor.borrow_mut().publish_scene();
         match publication {
             Ok(Some(revision)) => {
@@ -187,7 +187,7 @@ impl ShellCoordinator {
     }
 
     /// Hands script what the user did with native controls since the last turn.
-    pub(super) fn deliver_native_controls(&mut self) {
+    pub(in crate::app) fn deliver_native_controls(&mut self) {
         for event in self.compositor.borrow_mut().take_native_control_events() {
             self.shell.send(ShellCommand::NativeControl {
                 node: event.node,
@@ -213,7 +213,7 @@ impl ShellCoordinator {
 
     /// Applies everything the shell thread published: the newest frame, and
     /// script's decisions about held input.
-    pub(super) fn drain_shell(&mut self) {
+    pub(in crate::app) fn drain_shell(&mut self) {
         let mut latest = None;
         let mut visuals = false;
         let events = self.shell.drain().collect::<Vec<_>>();

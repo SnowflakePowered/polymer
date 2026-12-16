@@ -30,13 +30,7 @@ use winit::window::Window;
 
 mod actor;
 mod application;
-mod coordinator_commands;
-mod coordinator_game;
-mod coordinator_input;
-mod coordinator_login;
-mod coordinator_presentation;
-mod coordinator_prompt;
-mod coordinator_windows;
+mod coordinator;
 mod held_input;
 
 pub(crate) use application::ShellApplication;
@@ -76,7 +70,7 @@ struct ShellCoordinator {
     held: InputHold,
     inspector: Option<InspectorWindow>,
     /// Windows script opened, newest last.
-    windows: Vec<coordinator_windows::ShellWindow>,
+    windows: Vec<coordinator::ShellWindow>,
     /// Slots script opened whose native windows are still being created.
     requested_windows: Vec<u8>,
     /// The shell window the input being handled arrived through.

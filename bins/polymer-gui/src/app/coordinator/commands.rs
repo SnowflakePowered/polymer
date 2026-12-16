@@ -1,7 +1,7 @@
 use super::*;
 
 impl ShellCoordinator {
-    pub(super) fn notify_polymer(&self, notification: PolymerNotification) {
+    pub(in crate::app) fn notify_polymer(&self, notification: PolymerNotification) {
         let Some(notifications) = &self.notifications else {
             return;
         };
@@ -10,7 +10,7 @@ impl ShellCoordinator {
         }
     }
 
-    pub(super) fn finish_quit(
+    pub(in crate::app) fn finish_quit(
         &mut self,
         pending: PendingQuit,
         callback: Result<Option<Vec<u8>>, String>,
@@ -60,7 +60,7 @@ impl ShellCoordinator {
         }
     }
 
-    pub(super) fn publish_input_configuration(&mut self) {
+    pub(in crate::app) fn publish_input_configuration(&mut self) {
         let publication = self.input.configuration_publication();
         self.notify_polymer(PolymerNotification::InputConfigurationChanged {
             configuration: publication.configuration,
@@ -68,7 +68,7 @@ impl ShellCoordinator {
         });
     }
 
-    pub(super) fn send_input_configuration_result(
+    pub(in crate::app) fn send_input_configuration_result(
         &mut self,
         request_id: u64,
         result: Result<polymer_config::input::InputConfiguration, String>,
@@ -77,7 +77,7 @@ impl ShellCoordinator {
         self.notify_polymer(PolymerNotification::InputConfigurationSettled { request_id, result });
     }
 
-    pub(super) fn begin_quit(
+    pub(in crate::app) fn begin_quit(
         &mut self,
         token: InstanceToken,
         resumable: bool,
@@ -118,7 +118,7 @@ impl ShellCoordinator {
         }
     }
 
-    pub(super) fn configure(
+    pub(in crate::app) fn configure(
         &mut self,
         request_id: u32,
         transaction: serde_json::Value,
@@ -140,7 +140,7 @@ impl ShellCoordinator {
         }
     }
 
-    pub(super) fn controller_api_response(
+    pub(in crate::app) fn controller_api_response(
         &mut self,
         outcome: polymer_runtime::ControllerCommandOutcome,
     ) -> Result<ControllerChange, String> {
@@ -173,7 +173,7 @@ impl ShellCoordinator {
         )
     }
 
-    pub(super) fn adopt_controller_assignments(&mut self) -> Result<ControllerChange, String> {
+    pub(in crate::app) fn adopt_controller_assignments(&mut self) -> Result<ControllerChange, String> {
         let transaction = self.input.controllers.adoption_transaction()?;
         self.dispatch_controller_transaction(
             transaction,
@@ -223,7 +223,7 @@ impl ShellCoordinator {
         }
     }
 
-    pub(super) fn complete_controller_transaction(
+    pub(in crate::app) fn complete_controller_transaction(
         &mut self,
         completion: InputChangeCompletion,
         result: Result<polymer_config::input::InputConfiguration, String>,

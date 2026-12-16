@@ -2,7 +2,7 @@ use super::*;
 use crate::login::{LoginCommand, LoginRequest, LoginWindowHost};
 
 impl ShellCoordinator {
-    pub(super) fn request_login_window(&self, request: LoginRequest) {
+    pub(in crate::app) fn request_login_window(&self, request: LoginRequest) {
         if let Err(error) = self
             .proxy
             .send_event(UserEvent::LoginWindowRequested(request))
@@ -14,14 +14,14 @@ impl ShellCoordinator {
         }
     }
 
-    pub(super) fn accept_login_window(&mut self, window: Window, request: LoginRequest) {
+    pub(in crate::app) fn accept_login_window(&mut self, window: Window, request: LoginRequest) {
         match LoginWindowHost::open(window, request, self.proxy.clone()) {
             Ok(login) => self.logins.push(login),
             Err(error) => tracing::error!(%error, "polymer: opening a login window failed"),
         }
     }
 
-    pub(super) fn handle_login_window_event(
+    pub(in crate::app) fn handle_login_window_event(
         &mut self,
         window: winit::window::WindowId,
         event: &winit::event::WindowEvent,
@@ -35,7 +35,7 @@ impl ShellCoordinator {
         true
     }
 
-    pub(super) fn handle_login_command(&mut self, command: LoginCommand) {
+    pub(in crate::app) fn handle_login_command(&mut self, command: LoginCommand) {
         match command {
             LoginCommand::Fetch {
                 window,

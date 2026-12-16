@@ -2,13 +2,13 @@ use super::*;
 
 /// A native window script opened with `window.open`, showing the shell
 /// document in `slot`.
-pub(super) struct ShellWindow {
-    pub(super) slot: u8,
-    pub(super) window: std::rc::Rc<Window>,
+pub(in crate::app) struct ShellWindow {
+    pub(in crate::app) slot: u8,
+    pub(in crate::app) window: std::rc::Rc<Window>,
 }
 
 impl ShellCoordinator {
-    pub(super) fn request_shell_window(
+    pub(in crate::app) fn request_shell_window(
         &mut self,
         slot: u8,
         title: String,
@@ -27,7 +27,7 @@ impl ShellCoordinator {
         });
     }
 
-    pub(super) fn accept_shell_window(&mut self, slot: u8, window: Window) {
+    pub(in crate::app) fn accept_shell_window(&mut self, slot: u8, window: Window) {
         let Some(index) = self
             .requested_windows
             .iter()
@@ -58,14 +58,14 @@ impl ShellCoordinator {
         self.compositor.borrow().request_redraw();
     }
 
-    pub(super) fn shell_window_slot(&self, id: winit::window::WindowId) -> Option<u8> {
+    pub(in crate::app) fn shell_window_slot(&self, id: winit::window::WindowId) -> Option<u8> {
         self.windows
             .iter()
             .find(|window| window.window.id() == id)
             .map(|window| window.slot)
     }
 
-    pub(super) fn close_shell_windows(&mut self) {
+    pub(in crate::app) fn close_shell_windows(&mut self) {
         self.requested_windows.clear();
         let slots = self
             .windows
@@ -79,7 +79,7 @@ impl ShellCoordinator {
 
     /// Closes the window of `slot`. `user` is true when the user closed it,
     /// which script learns about; script-closed windows are already gone.
-    pub(super) fn close_shell_window(&mut self, slot: u8, user: bool) {
+    pub(in crate::app) fn close_shell_window(&mut self, slot: u8, user: bool) {
         let Some(index) = self.windows.iter().position(|window| window.slot == slot) else {
             self.requested_windows
                 .retain(|requested| *requested != slot);
@@ -101,13 +101,13 @@ impl ShellCoordinator {
         }
     }
 
-    pub(super) fn focus_shell_window(&self, slot: u8) {
+    pub(in crate::app) fn focus_shell_window(&self, slot: u8) {
         if let Some(window) = self.windows.iter().find(|window| window.slot == slot) {
             window.window.focus_window();
         }
     }
 
-    pub(super) fn control_shell_window(
+    pub(in crate::app) fn control_shell_window(
         &mut self,
         slot: u8,
         control: polymer_deno::polymer::overlay::WindowControl,
@@ -130,7 +130,7 @@ impl ShellCoordinator {
         }
     }
 
-    pub(super) fn resize_shell_window(&mut self, slot: u8) {
+    pub(in crate::app) fn resize_shell_window(&mut self, slot: u8) {
         let Some(window) = self.windows.iter().find(|window| window.slot == slot) else {
             return;
         };
@@ -148,7 +148,7 @@ impl ShellCoordinator {
 
     /// Focuses the window the game's keyboard input arrives through: the
     /// newest script-opened window, or the main window.
-    pub(super) fn window_size(&self, slot: u8) -> winit::dpi::PhysicalSize<u32> {
+    pub(in crate::app) fn window_size(&self, slot: u8) -> winit::dpi::PhysicalSize<u32> {
         self.windows
             .iter()
             .find(|window| window.slot == slot)
@@ -158,18 +158,18 @@ impl ShellCoordinator {
             )
     }
 
-    pub(super) fn game_window_slot(&self) -> u8 {
+    pub(in crate::app) fn game_window_slot(&self) -> u8 {
         self.windows.last().map_or(0, |window| window.slot)
     }
 
-    pub(super) fn focus_game_window(&self) {
+    pub(in crate::app) fn focus_game_window(&self) {
         match self.windows.last() {
             Some(window) => window.window.focus_window(),
             None => self.compositor.borrow_mut().focus_host(),
         }
     }
 
-    pub(super) fn handle_common_window_event(
+    pub(in crate::app) fn handle_common_window_event(
         &mut self,
         slot: u8,
         event: ShellWindowEvent,

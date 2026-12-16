@@ -1,7 +1,7 @@
 use super::*;
 
 impl ShellCoordinator {
-    pub(super) fn begin_launch(
+    pub(in crate::app) fn begin_launch(
         &mut self,
         token: InstanceToken,
         options: serde_json::Value,
@@ -64,7 +64,7 @@ impl ShellCoordinator {
         }
     }
 
-    pub(super) fn adopt_launch(
+    pub(in crate::app) fn adopt_launch(
         &mut self,
         token: InstanceToken,
         started: Result<polymer_runtime::StartedSession, String>,
@@ -83,7 +83,7 @@ impl ShellCoordinator {
         }
     }
 
-    pub(super) fn finish_launch(
+    pub(in crate::app) fn finish_launch(
         &mut self,
         token: InstanceToken,
         options: AttachedLaunchPlan,
@@ -122,7 +122,7 @@ impl ShellCoordinator {
         error
     }
 
-    pub(super) fn close_game(&mut self, token: InstanceToken) {
+    pub(in crate::app) fn close_game(&mut self, token: InstanceToken) {
         if !self.game_host.request_close(token) {
             return;
         }
@@ -130,7 +130,7 @@ impl ShellCoordinator {
         self.finish_active_game();
     }
 
-    pub(super) fn finish_active_game(&mut self) {
+    pub(in crate::app) fn finish_active_game(&mut self) {
         self.quitting = false;
         self.input.clear_input_hooks();
         self.input.clear_guest_input_state();
@@ -148,7 +148,7 @@ impl ShellCoordinator {
         self.publish_targets_for(finished.token);
     }
 
-    pub(super) fn reap_closed_game(&mut self) {
+    pub(in crate::app) fn reap_closed_game(&mut self) {
         let Some((token, error)) = self.game_host.reap_closed_game() else {
             return;
         };
@@ -165,7 +165,7 @@ impl ShellCoordinator {
         }
     }
 
-    pub(super) fn publish_text_input(&mut self) {
+    pub(in crate::app) fn publish_text_input(&mut self) {
         let Some((token, requests)) = self.game_host.exchange_guest_messages() else {
             return;
         };
@@ -177,14 +177,14 @@ impl ShellCoordinator {
         }
     }
 
-    pub(super) fn publish_audio_state(&mut self, force: bool) {
+    pub(in crate::app) fn publish_audio_state(&mut self, force: bool) {
         let Some((token, audio)) = self.game_host.audio_change(force) else {
             return;
         };
         self.emit_instance_event(token, "audioChanged", &instance_events::audio(audio));
     }
 
-    pub(super) fn emit_instance_event(
+    pub(in crate::app) fn emit_instance_event(
         &mut self,
         token: InstanceToken,
         event_name: &str,

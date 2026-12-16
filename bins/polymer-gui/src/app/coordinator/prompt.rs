@@ -55,7 +55,7 @@ impl InputListener for PromptControllers {
 }
 
 impl ShellCoordinator {
-    pub(super) fn show_grant(&mut self, request: GrantRequest) {
+    pub(in crate::app) fn show_grant(&mut self, request: GrantRequest) {
         let GrantRequest {
             plugin,
             credential,
@@ -77,14 +77,14 @@ impl ShellCoordinator {
         );
     }
 
-    pub(super) fn set_loading(&mut self, message: Option<String>) -> Result<(), String> {
+    pub(in crate::app) fn set_loading(&mut self, message: Option<String>) -> Result<(), String> {
         self.compositor
             .borrow_mut()
             .set_loading(message)
             .map_err(|error| error.to_string())
     }
 
-    pub(super) fn set_overlay_style(&mut self, style: request::OverlayStyle) -> Result<(), String> {
+    pub(in crate::app) fn set_overlay_style(&mut self, style: request::OverlayStyle) -> Result<(), String> {
         let base = OverlayStyle::default();
         let color = |value: Option<String>, fallback: Color32| {
             value.map_or(Ok::<_, String>(fallback), |hex| {
@@ -197,7 +197,7 @@ impl ShellCoordinator {
     }
 
     /// Shows `prompt` over the shell window of `slot`, or the main window.
-    pub(super) fn show_prompt(&mut self, slot: u8, prompt: OverlayPrompt) {
+    pub(in crate::app) fn show_prompt(&mut self, slot: u8, prompt: OverlayPrompt) {
         let window = self.windows.iter().find(|window| window.slot == slot);
         let shown = match window {
             Some(window) => self.compositor.borrow_mut().show_window_prompt(
@@ -222,13 +222,13 @@ impl ShellCoordinator {
         }
     }
 
-    pub(super) fn prompt_action(&mut self, action: PromptAction) {
+    pub(in crate::app) fn prompt_action(&mut self, action: PromptAction) {
         self.compositor.borrow_mut().prompt_action(action);
         self.settle_prompt();
     }
 
     /// Returns the controllers to the shell and game once every prompt is answered.
-    pub(super) fn settle_prompt(&mut self) {
+    pub(in crate::app) fn settle_prompt(&mut self) {
         if self.prompt_input.is_some() && !self.compositor.borrow().prompt_open() {
             self.input.hub().set_exclusive_listener(None);
             self.prompt_input = None;

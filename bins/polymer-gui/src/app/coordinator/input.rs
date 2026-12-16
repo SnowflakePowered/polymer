@@ -1,7 +1,7 @@
 use super::*;
 
 impl ShellCoordinator {
-    pub(super) fn open_inspector(&mut self) {
+    pub(in crate::app) fn open_inspector(&mut self) {
         if let Some(inspector) = &self.inspector {
             inspector.show();
             return;
@@ -18,7 +18,7 @@ impl ShellCoordinator {
         }
     }
 
-    pub(super) fn accept_inspector_window(
+    pub(in crate::app) fn accept_inspector_window(
         &mut self,
         window: Window,
         address: std::net::SocketAddr,
@@ -83,7 +83,7 @@ impl ShellCoordinator {
 
     /// Sends a key to the shell thread. While the game owns the keyboard the
     /// key is held, and reaches the game unless script cancels it.
-    pub(super) fn shell_keyboard(
+    pub(in crate::app) fn shell_keyboard(
         &mut self,
         pressed: bool,
         key: String,
@@ -123,7 +123,7 @@ impl ShellCoordinator {
     /// Routes held input the shell has settled, or that waited too long, to
     /// the game in arrival order. A release reaches the game whenever the game
     /// holds its press, whatever script decided.
-    pub(super) fn release_held_input(&mut self, now: Instant) {
+    pub(in crate::app) fn release_held_input(&mut self, now: Instant) {
         for (input, outcome) in self.held.release(now) {
             match input {
                 HeldInput::Key {
@@ -160,13 +160,13 @@ impl ShellCoordinator {
         }
     }
 
-    pub(super) fn forward_shell_refresh_request(&mut self) {
+    pub(in crate::app) fn forward_shell_refresh_request(&mut self) {
         if self.game_host.take_shell_refresh_request() {
             self.shell.send(ShellCommand::Invalidate);
         }
     }
 
-    pub(super) fn pointer_presentation(
+    pub(in crate::app) fn pointer_presentation(
         &self,
         window: u8,
     ) -> (polymer_renderer::Presentation, CompositingPlan) {
@@ -175,7 +175,7 @@ impl ShellCoordinator {
             .pointer_presentation(Extent::new(size.width, size.height), window)
     }
 
-    pub(super) fn route_pointer(
+    pub(in crate::app) fn route_pointer(
         &mut self,
         phase: PointerPhase,
         button: u32,
@@ -194,7 +194,7 @@ impl ShellCoordinator {
         );
     }
 
-    pub(super) fn set_input_priority(&mut self, priority: InputPriority) {
+    pub(in crate::app) fn set_input_priority(&mut self, priority: InputPriority) {
         let priority = if priority == InputPriority::Game && !self.game_host.has_active_game() {
             InputPriority::Ui
         } else {
@@ -220,11 +220,11 @@ impl ShellCoordinator {
         self.focus_game_input();
     }
 
-    pub(super) fn focus_game_input(&self) {
+    pub(in crate::app) fn focus_game_input(&self) {
         self.focus_game_window();
     }
 
-    pub(super) fn cancel_pointer_connection(&mut self, connection: u64) {
+    pub(in crate::app) fn cancel_pointer_connection(&mut self, connection: u64) {
         let (presentation, plan) = self.pointer_presentation(self.input_window);
         self.input.cancel_pointer_connection(
             connection,
@@ -234,14 +234,14 @@ impl ShellCoordinator {
         );
     }
 
-    pub(super) fn handle_dropped_file(&mut self, path: std::path::PathBuf) {
+    pub(in crate::app) fn handle_dropped_file(&mut self, path: std::path::PathBuf) {
         self.notify_polymer(PolymerNotification::OpenRequested(serde_json::json!({
             "kind": "scrape",
             "path": path.to_string_lossy(),
         })));
     }
 
-    pub(super) fn resize(&mut self, width: u32, height: u32) {
+    pub(in crate::app) fn resize(&mut self, width: u32, height: u32) {
         if let Err(error) = self.compositor.borrow_mut().resize_overlay() {
             tracing::error!("polymer: resizing egui composition overlay failed: {error}");
         }
@@ -255,7 +255,7 @@ impl ShellCoordinator {
         self.compositor.borrow_mut().request_redraw();
     }
 
-    pub(super) fn handle_focus_lost(&mut self) {
+    pub(in crate::app) fn handle_focus_lost(&mut self) {
         if let Some(connection) = self.input.captured_connection() {
             self.cancel_pointer_connection(connection);
         }
@@ -267,12 +267,12 @@ impl ShellCoordinator {
         self.input.finish_focus_lost();
     }
 
-    pub(super) fn route_keyboard_to_game(&mut self, key: Option<String>, pressed: bool) {
+    pub(in crate::app) fn route_keyboard_to_game(&mut self, key: Option<String>, pressed: bool) {
         let Some(key) = key else { return };
         self.input.route_game_key(&key, pressed);
     }
 
-    pub(super) fn handle_cursor_moved(&mut self, x: f64, y: f64, consumed: bool) {
+    pub(in crate::app) fn handle_cursor_moved(&mut self, x: f64, y: f64, consumed: bool) {
         self.input.set_cursor(x, y);
         if consumed {
             return;
@@ -280,7 +280,7 @@ impl ShellCoordinator {
         self.shell_mouse(PointerKind::Move, 0, None, PointerPhase::Move, 0);
     }
 
-    pub(super) fn handle_mouse_button(
+    pub(in crate::app) fn handle_mouse_button(
         &mut self,
         button: Option<u16>,
         pressed: bool,
@@ -304,7 +304,7 @@ impl ShellCoordinator {
         self.shell_mouse(kind, dom_button, Some(pressed), phase, u32::from(button));
     }
 
-    pub(super) fn handle_mouse_wheel(&mut self, horizontal: i32, vertical: i32) {
+    pub(in crate::app) fn handle_mouse_wheel(&mut self, horizontal: i32, vertical: i32) {
         if !self.shell.is_active() {
             return;
         }
@@ -325,7 +325,7 @@ impl ShellCoordinator {
         self.shell.input(Some(sequence), self.input_window, input);
     }
 
-    pub(super) fn handle_ime(&mut self, event: ShellImeEvent) {
+    pub(in crate::app) fn handle_ime(&mut self, event: ShellImeEvent) {
         let event = match event {
             ShellImeEvent::Enabled => blitz_traits::events::BlitzImeEvent::Enabled,
             ShellImeEvent::Preedit(value, range) => {
@@ -338,7 +338,7 @@ impl ShellCoordinator {
             .input(None, self.input_window, ShellInput::Ime(event));
     }
 
-    pub(super) fn draw_overlay(&mut self) {
+    pub(in crate::app) fn draw_overlay(&mut self) {
         let entered = self.profile.enter();
         if self.compositor.borrow().scene_pending() {
             self.draw_pending_chrome();
@@ -350,7 +350,7 @@ impl ShellCoordinator {
         self.profile.record(TurnPhase::Overlay, entered);
     }
 
-    pub(super) fn publish_input_state(&mut self) {
+    pub(in crate::app) fn publish_input_state(&mut self) {
         if !self.input.publication_due(Instant::now()) {
             return;
         }
@@ -369,12 +369,12 @@ impl ShellCoordinator {
         }
     }
 
-    pub(super) fn publish_targets_for(&mut self, token: InstanceToken) {
+    pub(in crate::app) fn publish_targets_for(&mut self, token: InstanceToken) {
         let payload = instance_events::surfaces(self.game_host.surface_targets());
         self.emit_instance_event(token, "surfacesChanged", &payload);
     }
 
-    pub(super) fn poll_target(&mut self) {
+    pub(in crate::app) fn poll_target(&mut self) {
         self.reap_closed_game();
         if !self.game_host.has_active_game() {
             return;
