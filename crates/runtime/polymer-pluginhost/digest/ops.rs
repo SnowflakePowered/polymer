@@ -136,8 +136,8 @@ async fn op_package_bytes(
     let path = state
         .borrow()
         .borrow::<DigestState>()
-        .source(&token, false)?;
-    tokio::task::spawn_blocking(move || std::fs::read(path))
+        .source(&token, true)?;
+    tokio::task::spawn_blocking(move || PackageBinary(&path).bytes())
         .await
         .map_err(JsErrorBox::from_err)?
         .map_err(JsErrorBox::from_err)

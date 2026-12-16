@@ -57,12 +57,33 @@ impl Digestible for polymer_library::LaunchableUri {
 /// The first normalized executable in a package, as used for library identity.
 pub struct PackageBinary<'a>(pub &'a Path);
 
-impl Digestible for PackageBinary<'_> {
-    fn digest(&self, algorithm: DigestAlgorithm) -> io::Result<String> {
+impl PackageBinary<'_> {
+    fn read<T>(
+        &self,
+        read: impl FnOnce(&gumshoe::binary::Binary<'_>) -> io::Result<T>,
+    ) -> io::Result<T> {
         let package = GeneralIdentifier
             .identify_path(self.0)
             .map_err(io::Error::other)?;
+        let binary = package
+            .binaries(NormalizationOptions::decrypt_common())
+            .next()
+            .ok_or_else(|| io::Error::other("package has no executable binary"))?
+            .map_err(io::Error::other)?;
+        read(&binary)
+    }
+
+    pub fn bytes(&self) -> io::Result<Vec<u8>> {
+        self.read(|binary| binary.to_vec())
+    }
+}
+
+impl Digestible for PackageBinary<'_> {
+    fn digest(&self, algorithm: DigestAlgorithm) -> io::Result<String> {
         if algorithm == DigestAlgorithm::RetroAchievements {
+            let package = GeneralIdentifier
+                .identify_path(self.0)
+                .map_err(io::Error::other)?;
             let hash = package.rc_hash().ok_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::Unsupported,
@@ -71,12 +92,7 @@ impl Digestible for PackageBinary<'_> {
             })??;
             return Ok(DigestAlgorithm::hex(&hash));
         }
-        let binary = package
-            .binaries(NormalizationOptions::decrypt_common())
-            .next()
-            .ok_or_else(|| io::Error::other("package has no executable binary"))?
-            .map_err(io::Error::other)?;
-        Digestible::digest(&binary, algorithm)
+        self.read(|binary| Digestible::digest(binary, algorithm))
     }
 }
 

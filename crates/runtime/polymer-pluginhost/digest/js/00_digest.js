@@ -15,9 +15,9 @@ export function createPackage(value) {
     ...metadata,
     ...(files === undefined ? {} : { files: Object.freeze(files.map(createFile)) }),
     digest: async algorithm => op_digest({ type: "handle", token, binary: false }, algorithm),
-    bytes: () => op_package_bytes(token),
     binary: Object.freeze({
       digest: async algorithm => op_digest({ type: "handle", token, binary: true }, algorithm),
+      bytes: () => op_package_bytes(token),
     }),
   });
 }

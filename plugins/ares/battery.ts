@@ -70,24 +70,24 @@ const WONDERSWAN_SAVES: Readonly<Record<number, string>> = {
 
 export class AresBattery {
     static readonly detectors: Readonly<Record<string, (pkg: Package) => Promise<string | undefined>>> = {
-        NINTENDO_GB: async pkg => AresBattery.gameBoy(await pkg.bytes()),
-        NINTENDO_GBC: async pkg => AresBattery.gameBoy(await pkg.bytes()),
-        NINTENDO_GBA: async pkg => AresBattery.gameBoyAdvance(await pkg.bytes()),
-        NINTENDO_NES: async pkg => AresBattery.famicom(await pkg.bytes()),
+        NINTENDO_GB: async pkg => AresBattery.gameBoy(await pkg.binary.bytes()),
+        NINTENDO_GBC: async pkg => AresBattery.gameBoy(await pkg.binary.bytes()),
+        NINTENDO_GBA: async pkg => AresBattery.gameBoyAdvance(await pkg.binary.bytes()),
+        NINTENDO_NES: async pkg => AresBattery.famicom(await pkg.binary.bytes()),
         NINTENDO_SNES: async () => ".ram",
-        NINTENDO_N64: async pkg => AresBattery.nintendo64(await pkg.bytes()),
-        SEGA_GEN: async pkg => MEGA_DRIVE_EEPROM.has(await pkg.digest("sha2")) ? ".eeprom" : ".ram",
-        SEGA_32X: async pkg => MEGA_DRIVE_EEPROM.has(await pkg.digest("sha2")) ? ".eeprom" : ".ram",
+        NINTENDO_N64: async pkg => AresBattery.nintendo64(await pkg.binary.bytes()),
+        SEGA_GEN: async pkg => MEGA_DRIVE_EEPROM.has(await pkg.binary.digest("sha2")) ? ".eeprom" : ".ram",
+        SEGA_32X: async pkg => MEGA_DRIVE_EEPROM.has(await pkg.binary.digest("sha2")) ? ".eeprom" : ".ram",
         SEGA_GG: async () => ".ram",
         SEGA_SMS: async () => ".ram",
-        BANDAI_WS: async pkg => AresBattery.wonderSwan(await pkg.bytes()),
-        BANDAI_WSC: async pkg => AresBattery.wonderSwan(await pkg.bytes()),
+        BANDAI_WS: async pkg => AresBattery.wonderSwan(await pkg.binary.bytes()),
+        BANDAI_WSC: async pkg => AresBattery.wonderSwan(await pkg.binary.bytes()),
         SNK_NGP: async () => ".sav",
         SNK_NGPC: async () => ".sav",
     };
 
     static suffix(console: string, pkg: Package): Promise<string | undefined> {
-        return AresBattery.detectors[console]?.(pkg) ?? Promise.resolve(undefined);
+        return AresBattery.detectors[console]?.(pkg).catch(() => undefined) ?? Promise.resolve(undefined);
     }
 
     static gameBoy(rom: Uint8Array): string | undefined {
