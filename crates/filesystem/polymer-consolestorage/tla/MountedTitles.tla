@@ -161,6 +161,9 @@ Next ==
   \/ RecRead \/ RecCommit \/ OpCatalog
   \/ \E k \in {"artifact", "mount"} : Pick(k)
   \/ Launch \/ Quit
+  \/ /\ env = MaxEnv /\ ops = MaxOps /\ recPc = "idle" /\ opPc = "idle"
+     /\ ext = rows /\ pick = "none" /\ ~session /\ ~artL /\ ~mountL
+     /\ UNCHANGED vars
 
 Spec == Init /\ [][Next]_vars
         /\ WF_vars(RecRead) /\ WF_vars(RecCommit) /\ WF_vars(OpCatalog) /\ WF_vars(Quit)
@@ -180,6 +183,38 @@ NoMixedPath ==
 
 \* Launch fails only when no copy of the base exists.
 LaunchFailsOnlyWhenAbsent == ~failed
+
+Paths == {"key", "save", "replacement", "original", "writable"}
+Writable == {"save", "writable"}
+Claims(layer, path, bug) ==
+  CASE layer = "keys" -> path = "key"
+    [] layer = "saves" -> path = "save"
+    [] layer = "mod" -> path = "replacement" \/ (bug = "Writable" /\ path = "writable")
+    [] layer = "external" -> view["base"] = "external"
+    [] OTHER -> TRUE
+
+Layers(bug) ==
+  CASE bug = "Below" -> <<"keys", "saves", "external", "mod", "scratch">>
+    [] bug = "First" -> <<"external", "keys", "saves", "mod", "scratch">>
+    [] OTHER -> <<"keys", "saves", "mod", "external", "scratch">>
+
+Owner(path, bug) ==
+  LET layers == Layers(bug)
+      matches == {i \in 1..5 : Claims(layers[i], path, bug)}
+  IN layers[CHOOSE i \in matches : \A j \in matches : i <= j]
+
+LayerOrder(bug) ==
+  session =>
+    /\ Owner("key", bug) = "keys" /\ Owner("save", bug) = "saves"
+    /\ Owner("replacement", bug) = "mod"
+    /\ Owner("original", bug) = (IF view["base"] = "external" THEN "external" ELSE "scratch")
+
+ReadOnly(bug) == session => \A p \in Writable : ~Claims("mod", p, bug) /\ Owner(p, bug) # "mod"
+FlatLayerOrder == LayerOrder("Normal")
+ModLayerReadOnly == ReadOnly("Normal")
+BelowExternal == LayerOrder("Below")
+ExternalFirst == LayerOrder("First")
+WritableClaim == ReadOnly("Writable")
 
 \* An update can be installed over an externally mounted base.
 UpdatesInstallable == ~rejected

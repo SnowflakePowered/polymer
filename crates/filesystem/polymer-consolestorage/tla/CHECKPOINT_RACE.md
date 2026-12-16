@@ -33,6 +33,16 @@ Invariants: `FilesComplete` (every committed file existed with no write call in 
 
 Without a plugin gate, a committed save can be a state the guest paused in between files; this is the accepted risk of mid-session checkpoints. The model checks per-file activity, which the Rust implements per path and sums over a save's root. The gate's request contents, its timeout, and asynchronous plugin delivery are not modeled.
 
+## SD write-back
+
+One worker updates a save and a ghost file twice on the same card. A volume-wide activity counter covers the entire pass. The checkpoint reads two blocks per file and checks both the active call count and generation before committing. The reference run explored 3,709 distinct states and passed `FilesComplete`, `BoundedSavesComplete` and `CheckpointsResume`. Counting each file installation separately lets a checkpoint commit a new save with the old ghost and violates `BoundedSavesComplete`.
+
+```powershell
+$spec = 'crates/filesystem/polymer-consolestorage/tla/MCCheckpointRace.tla'
+./scripts/tlc.ps1 -Spec $spec -Config MCCheckpointRaceSd.cfg
+./scripts/tlc.ps1 -Spec $spec -Config MCCheckpointRaceSdPerFile.cfg
+```
+
 ## Emulator survey
 
 Source review on 2026-10-09 found that Dolphin, Azahar, and RPCS3 open save files only while the guest has them open; melonDS and ares write with short open–write–close bursts; mGBA keeps its `.sav` open and memory-mapped for the session; Cemu keeps `usr/save/system/pdm/` open for the whole game. Per-save scoping and the activity check allow mid-session checkpoints for all of them. Emulator-specific readiness belongs in plugin `onSaveCheckpoint` callbacks. The Cemu plugin defers a save whose `user/` files changed until Cemu has rewritten that save's `meta/saveinfo.xml`, which it does when the game flushes its save quota; the pending-change list has no order, so a commit followed by further writes before the next checkpoint is still accepted, and a game that never flushes is only checkpointed at exit. The RPCS3 plugin defers while any path in the request is under a `.working_*` or `.backup_*` directory, which RPCS3 uses to publish a save by renaming. While the save directory is briefly missing between those renames, the missing save's request carries every pending change on the volume, including the staging directories. Storage no longer special-cases dot-prefixed directories on PS3 or Vita; no Vita emulator plugin exists to take over that rule.

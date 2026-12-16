@@ -1,0 +1,147 @@
+------------------------- MODULE VariantLifecycle -------------------------
+EXTENDS Naturals, FiniteSets
+
+CONSTANTS Chains, Discs, Bug
+
+VARIABLES bases, rows, owner, selected, identity, volumes, written, online, baseId
+
+VARIABLES mods, bindings, toggles
+core == <<bases, rows, owner, selected, identity, volumes, written, online, baseId>>
+vars == <<core, mods, bindings, toggles>>
+Roots == {c \in Chains : rows[c] # {}}
+Key(c) == IF Bug = "VersionKey" THEN c ELSE 1
+Unkeyed == {3}
+Candidates == IF Bug = "Oldest" THEN Unkeyed \cup volumes ELSE Unkeyed
+Default == CHOOSE v \in Candidates : \A w \in Candidates : v <= w
+
+Init ==
+  /\ mods = Chains /\ bindings = {} /\ toggles = {}
+  /\ bases = Discs
+  /\ rows = [c \in Chains |-> {}]
+  /\ owner = 0
+  /\ baseId = 0
+  /\ selected = FALSE
+  /\ identity = 0
+  /\ volumes = {}
+  /\ written = FALSE
+  /\ online = TRUE
+
+Create(c) ==
+  /\ c \in mods
+  /\ bases = Discs
+  /\ c \notin Roots
+  /\ Bug = "ChainOnly" \/ \A r \in Roots : Key(r) # Key(c)
+  /\ rows' = [rows EXCEPT ![c] = Discs]
+  /\ selected' = (owner = baseId)
+  /\ UNCHANGED <<bases, owner, identity, volumes, written, online>>
+
+OpenVolume(c) ==
+  /\ c \in Roots
+  /\ Key(c) \notin volumes
+  /\ volumes' = volumes \cup {Key(c)}
+  /\ UNCHANGED <<bases, rows, owner, selected, identity, written, online>>
+
+Play(c) ==
+  /\ c \in Roots /\ Key(c) \in volumes
+  /\ written' = TRUE
+  /\ UNCHANGED <<bases, rows, owner, selected, identity, volumes, online>>
+
+Replace(c, d) ==
+  /\ d \in mods
+  /\ c \in Roots /\ d \notin Roots
+  /\ rows' = [rows EXCEPT ![c] = {}, ![d] = Discs]
+  /\ UNCHANGED <<bases, owner, selected, identity, volumes, written, online>>
+
+DeleteVariant(c) ==
+  /\ c \in Roots
+  /\ rows' = [rows EXCEPT ![c] = {}]
+  /\ UNCHANGED <<bases, owner, selected, identity, volumes, written, online>>
+
+RemoveDisc(d, deliberate) ==
+  /\ d \in bases
+  /\ deliberate \/ Roots = {} \/ Bug = "Implicit"
+  /\ bases' = IF d = 1 THEN {} ELSE bases \ {d}
+  /\ rows' = [c \in Chains |->
+       IF Bug = "Partial" /\ d # 1 THEN rows[c] \ {d} ELSE {}]
+  /\ UNCHANGED <<owner, selected, identity, volumes, written, online>>
+
+Restore ==
+  /\ bases # Discs
+  /\ bases' = Discs
+  /\ UNCHANGED <<rows, owner, selected, identity, volumes, written, online>>
+
+MoveLaunchable ==
+  /\ bases = Discs
+  /\ owner' = 1 - owner
+  /\ selected' = IF Bug = "Stale" THEN selected ELSE FALSE
+  /\ UNCHANGED <<bases, rows, identity, volumes, written, online>>
+
+Reidentify ==
+  /\ bases = Discs /\ Roots # {} /\ owner = baseId
+  /\ baseId' = 1 - baseId
+  /\ owner' = baseId'
+  /\ identity' = IF Bug = "NewId" THEN 1 - identity ELSE identity
+  /\ bases' = IF Bug = "DeleteFirst" THEN {} ELSE bases
+  /\ UNCHANGED <<rows, selected, volumes, written, online>>
+
+Restart ==
+  /\ online' = ~online
+  /\ volumes' = IF ~online /\ Roots = {} /\ Bug = "Sweep" THEN {} ELSE volumes
+  /\ UNCHANGED <<bases, rows, owner, selected, identity, written>>
+
+Implicit == \E d \in Discs : RemoveDisc(d, FALSE)
+
+Ordinary ==
+  \/ Restart
+  \/ /\ online
+     /\ \/ \E c \in Chains : Create(c) \/ OpenVolume(c) \/ Play(c) \/ DeleteVariant(c)
+        \/ \E c, d \in Chains : Replace(c, d)
+        \/ \E d \in Discs : RemoveDisc(d, TRUE)
+        \/ Implicit \/ Restore \/ MoveLaunchable
+
+Catalog ==
+  /\ (Ordinary /\ UNCHANGED baseId) \/ (online /\ Reidentify)
+  /\ IF Roots # {} /\ Roots' = {}
+     THEN /\ bindings' = {} /\ toggles' = {}
+          /\ mods' = IF Bug = "Cascade" THEN mods \ Roots ELSE mods
+     ELSE /\ UNCHANGED mods
+          /\ IF Bug = "LoseState" /\ Roots # {} /\ Roots # Roots'
+             THEN /\ bindings' = {} /\ toggles' = {}
+             ELSE UNCHANGED <<bindings, toggles>>
+
+Configure(m) ==
+  /\ online /\ Roots # {} /\ m \in mods
+  /\ bindings' = bindings \cup {m}
+  /\ toggles' = toggles \cup {m}
+  /\ UNCHANGED <<core, mods>>
+
+RemoveMod(m) ==
+  /\ online /\ m \in mods \ Roots
+  /\ mods' = mods \ {m} /\ bindings' = bindings \ {m} /\ toggles' = toggles \ {m}
+  /\ UNCHANGED core
+
+Next == Catalog \/ (\E m \in Chains : Configure(m) \/ RemoveMod(m))
+
+TypeOK ==
+  /\ Roots \subseteq mods /\ bindings \subseteq mods /\ toggles \subseteq mods
+  /\ bases \subseteq Discs
+  /\ rows \in [Chains -> SUBSET Discs]
+  /\ owner \in 0..1 /\ baseId \in 0..1 /\ selected \in BOOLEAN /\ identity \in 0..1
+  /\ volumes \subseteq Chains /\ written \in BOOLEAN /\ online \in BOOLEAN
+
+NoOrphanVariant == \A c \in Roots : rows[c] = Discs /\ rows[c] \subseteq bases
+OneRootPerSaveKey == Cardinality(Roots) = Cardinality({Key(c) : c \in Roots})
+SaveVolumesNeverDeletedImplicitly == [][volumes \subseteq volumes']_vars
+RecreatedVariantFindsItsSaves == written => \A c \in Roots : Key(c) \in volumes
+DefaultNeverKeyed == Default \notin volumes
+SelectedLaunchableBelongsToBase == Roots # {} /\ selected => owner = baseId
+VariantIdentitySurvivesReidentification == [][Reidentify => identity' = identity]_vars
+UpdateKeepsSaves == [][\A c, d \in Chains : Replace(c,d) => Key(c) = Key(d)]_vars
+VariantsOnlyDeletedDeliberately == [][Implicit => Roots' = Roots]_vars
+ModsNeverDeletedImplicitly == [][mods' # mods => (\E m \in Chains : RemoveMod(m))]_vars
+MovedStateSurvives ==
+  [][(Roots # {} /\ Roots' # {} /\ (Roots # Roots' \/ baseId # baseId')) =>
+     (bindings' = bindings /\ toggles' = toggles)]_vars
+
+Spec == Init /\ [][Next]_vars
+=============================================================================
