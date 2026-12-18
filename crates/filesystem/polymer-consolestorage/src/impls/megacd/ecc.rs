@@ -111,7 +111,12 @@ impl BlockCode {
 
     fn interleave(frame: &[u8; FRAME_SIZE]) -> [u8; BLOCK_SIZE] {
         let mut block = [0; BLOCK_SIZE];
-        for (input, output) in frame.chunks_exact(3).zip(block.chunks_exact_mut(4)) {
+        for (input, output) in frame
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .zip(block.as_chunks_mut::<4>().0)
+        {
             let mut sr = u16::from(input[0]);
             output[0] = sr as u8;
             sr = (sr << 8) | u16::from(input[1]);
@@ -125,7 +130,12 @@ impl BlockCode {
 
     fn deinterleave(block: &[u8; BLOCK_SIZE]) -> [u8; FRAME_SIZE] {
         let mut frame = [0; FRAME_SIZE];
-        for (input, output) in block.chunks_exact(4).zip(frame.chunks_exact_mut(3)) {
+        for (input, output) in block
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(frame.as_chunks_mut::<3>().0)
+        {
             let mut sr = u16::from(input[0]) << 6;
             sr = (sr & 0xff00) | u16::from(input[1]);
             output[0] = (sr >> 6) as u8;

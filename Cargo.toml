@@ -157,6 +157,7 @@ polymer-retroachievements = { path = "crates/runtime/polymer-retroachievements" 
 polymer-vfs = { path = "crates/filesystem/polymer-vfs" }
 polymer-vfs-winfsp = { path = "crates/filesystem/polymer-vfs-winfsp" }
 polymer-vfs-fskit = { path = "crates/filesystem/polymer-vfs-fskit" }
+polymer-vfs-fuse = { path = "crates/filesystem/polymer-vfs-fuse" }
 
 polymer-hook = { path = "crates/hooks/polymer-hook" }
 

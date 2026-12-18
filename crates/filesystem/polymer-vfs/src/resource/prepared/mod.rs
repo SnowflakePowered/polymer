@@ -134,6 +134,36 @@ impl PreparedFilesystem {
         self.resolve_node(path)?.node.metadata()
     }
 
+    #[cfg(unix)]
+    pub fn unix_mode(&self, path: &VfsPathBuf, metadata: &Metadata) -> u16 {
+        let permissions = self
+            .compiled
+            .resolve(path)
+            .map(|binding| binding.permissions());
+        let readable = permissions.is_none_or(|p| p.can_read());
+        let writable = !metadata.readonly && permissions.is_some_and(|p| p.can_write());
+        let executable =
+            metadata.kind == FileKind::Directory || permissions.is_some_and(|p| p.can_execute());
+        (u16::from(readable) * 0o444)
+            | (u16::from(writable) * 0o222)
+            | (u16::from(executable) * 0o111)
+    }
+
+    #[cfg(unix)]
+    pub fn immutable(&self, path: &VfsPathBuf, kind: FileKind) -> bool {
+        use super::ResourceOrigin;
+        self.compiled.resolve(path).is_some_and(|binding| {
+            !binding.permissions().can_write()
+                && matches!(
+                    binding.kind().origin(),
+                    ResourceOrigin::Cache(_)
+                        | ResourceOrigin::Package(_)
+                        | ResourceOrigin::Asar(_)
+                        | ResourceOrigin::HostFile
+                )
+        }) && (kind != FileKind::Directory || !self.compiled.has_descendant(path))
+    }
+
     #[cfg(target_os = "macos")]
     pub fn mount_symlink_target(&self, path: &VfsPathBuf) -> VfsResult<Option<std::path::PathBuf>> {
         let Some(binding) = self.compiled.exact_binding(path) else {

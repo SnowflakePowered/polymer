@@ -176,32 +176,17 @@ impl Session {
                 created: Self::wire_time(metadata.timestamps.created),
             });
         }
-        let binding = self.filesystem.compiled().resolve(path);
-        let permissions = binding.map(|binding| binding.permissions());
         let kind = match metadata.kind {
             FileKind::Directory => ItemKind::Directory,
             FileKind::File => ItemKind::File,
         };
-        let directory = kind == ItemKind::Directory;
-        let readable = permissions.is_none_or(|p| p.can_read());
-        let writable = !metadata.readonly && permissions.is_some_and(|p| p.can_write());
-        let executable = directory || permissions.is_some_and(|p| p.can_execute());
-        let mode = (u32::from(readable) * 0o444)
-            | (u32::from(writable) * 0o222)
-            | (u32::from(executable) * 0o111);
-        let immutable = binding.is_some_and(|binding| {
-            !binding.permissions().can_write()
-                && matches!(
-                    binding.kind().origin(),
-                    ResourceOrigin::Cache(_)
-                        | ResourceOrigin::Package(_)
-                        | ResourceOrigin::Asar(_)
-                        | ResourceOrigin::HostFile
-                )
-        }) && (kind != ItemKind::Directory
-            || !self.filesystem.compiled().has_descendant(path));
-        let volatile =
-            binding.is_some_and(|binding| *binding.kind().origin() == ResourceOrigin::Memory);
+        let mode = u32::from(self.filesystem.unix_mode(path, metadata));
+        let immutable = self.filesystem.immutable(path, metadata.kind);
+        let volatile = self
+            .filesystem
+            .compiled()
+            .resolve(path)
+            .is_some_and(|binding| *binding.kind().origin() == ResourceOrigin::Memory);
         Ok(Attributes {
             kind,
             size: metadata.len,
