@@ -20,23 +20,7 @@ use polymer_consumer_d3d12::ProducerTimeline;
 use polymer_consumer_metal::ProducerTimeline;
 
 #[cfg(target_os = "linux")]
-struct ProducerTimeline;
-
-#[cfg(target_os = "linux")]
-impl ProducerTimeline {
-    fn open() -> std::io::Result<Self> {
-        Err(std::io::Error::new(
-            std::io::ErrorKind::Unsupported,
-            "graphics capture is not supported on Linux",
-        ))
-    }
-
-    fn wait_beyond(&self, _observed: u64) -> Option<u64> {
-        None
-    }
-
-    fn close(&self) {}
-}
+use polymer_consumer_vulkan::ProducerTimeline;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ConsumerPreference {
@@ -62,6 +46,8 @@ struct CaptureShared {
     resources: DashMap<u64, polymer_ipc::xpc::MetalResources>,
     #[cfg(windows)]
     resources: DashMap<u64, Arc<polymer_ipc::Win32Resources>>,
+    #[cfg(target_os = "linux")]
+    resources: DashMap<u64, Arc<polymer_ipc::FdResources>>,
     routes: DashMap<u64, Watchable<Option<FrameReady>>>,
     timelines: DashMap<u64, Arc<ProducerTimeline>>,
     revoked: DashSet<u64>,
@@ -91,6 +77,11 @@ impl FrameRouter {
         &self,
         connection: u64,
     ) -> Option<Arc<polymer_ipc::Win32Resources>> {
+        self.shared.resources.get(&connection).map(|v| v.clone())
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn fd_resources(&self, connection: u64) -> Option<Arc<polymer_ipc::FdResources>> {
         self.shared.resources.get(&connection).map(|v| v.clone())
     }
 
@@ -138,7 +129,6 @@ impl CaptureShared {
     }
 
     fn revoke(&self, connection: u64) {
-        #[cfg(any(windows, target_os = "macos"))]
         self.resources.remove(&connection);
         self.revoked.insert(connection);
         self.routes.remove(&connection);
@@ -202,7 +192,6 @@ pub fn bind(
 ) -> std::io::Result<FrameRouter> {
     let listener = LocalSocketListener::bind(session)?;
     let shared = Arc::new(CaptureShared {
-        #[cfg(any(windows, target_os = "macos"))]
         resources: DashMap::new(),
         routes: DashMap::new(),
         timelines: DashMap::new(),
@@ -333,7 +322,14 @@ fn receive_connection(
                 timeline
             };
             #[cfg(target_os = "linux")]
-            let timeline = ProducerTimeline::open()?;
+            let timeline = {
+                let resources = socket
+                    .take_stream_resources()
+                    .ok_or_else(|| std::io::Error::other("missing stream descriptors"))?;
+                let timeline = ProducerTimeline::open(&stream, &resources)?;
+                shared.resources.insert(connection, Arc::new(resources));
+                timeline
+            };
             let (accepted, response) = oneshot::oneshot();
             (callbacks.offer)(connection, stream, accepted);
             // Every offer is resolved, and shutdown rejects pending ones

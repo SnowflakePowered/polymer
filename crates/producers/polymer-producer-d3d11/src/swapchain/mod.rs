@@ -204,6 +204,7 @@ impl SwapchainBackend for D3d11VirtualBackend {
         ExportDescriptor {
             surface_id: SurfaceId(self.binding.logical_id()),
             adapter_luid: self.adapter_luid,
+            device_uuids: polymer_protocol::DeviceUuids::default(),
             source_window: self.binding.window().handle as i64,
             hook: GraphicsHook::D3d11,
             width: extent.width,

@@ -1,5 +1,15 @@
 use super::*;
 impl Surface {
+    #[cfg(windows)]
+    const SHARED: vk::ExternalMemoryHandleTypeFlags =
+        vk::ExternalMemoryHandleTypeFlags::D3D12_RESOURCE;
+    #[cfg(windows)]
+    const SHARING: vk::ExternalMemoryFeatureFlags = vk::ExternalMemoryFeatureFlags::IMPORTABLE;
+    #[cfg(target_os = "linux")]
+    const SHARED: vk::ExternalMemoryHandleTypeFlags = vk::ExternalMemoryHandleTypeFlags::OPAQUE_FD;
+    #[cfg(target_os = "linux")]
+    const SHARING: vk::ExternalMemoryFeatureFlags = vk::ExternalMemoryFeatureFlags::EXPORTABLE;
+
     pub(in crate::swapchain) fn profile(
         physical: vk::PhysicalDevice,
     ) -> Result<Profile, vk::Result> {
@@ -25,8 +35,8 @@ impl Surface {
             vk::Format::B8G8R8A8_SRGB,
             vk::Format::R8G8B8A8_SRGB,
         ] {
-            let mut external = vk::PhysicalDeviceExternalImageFormatInfo::default()
-                .handle_type(vk::ExternalMemoryHandleTypeFlags::D3D12_RESOURCE);
+            let mut external =
+                vk::PhysicalDeviceExternalImageFormatInfo::default().handle_type(Self::SHARED);
             let info = vk::PhysicalDeviceImageFormatInfo2::default()
                 .push_next(&mut external)
                 .format(format)
@@ -42,7 +52,7 @@ impl Surface {
                 && external_properties
                     .external_memory_properties
                     .external_memory_features
-                    .contains(vk::ExternalMemoryFeatureFlags::IMPORTABLE)
+                    .contains(Self::SHARING)
             {
                 max_extent.width = max_extent.width.min(maximum.width);
                 max_extent.height = max_extent.height.min(maximum.height);

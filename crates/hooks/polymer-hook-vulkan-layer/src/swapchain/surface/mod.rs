@@ -4,6 +4,9 @@ mod capabilities;
 mod profile;
 use crate::layer::PhysicalDeviceState;
 use parking_lot::Mutex;
+#[cfg(target_os = "linux")]
+use polymer_os_linux::{NativeWindow, WindowLifetime};
+#[cfg(windows)]
 use polymer_os_windows::{NativeWindow, WindowLifetime};
 use std::ffi::CStr;
 
@@ -156,6 +159,10 @@ pub(super) fn hook(name: &[u8]) -> vk::PFN_vkVoidFunction {
         b"vkGetPhysicalDeviceSurfacePresentModesKHR" => {
             vkGetPhysicalDeviceSurfacePresentModesKHR as *const ()
         }
+        #[cfg(target_os = "linux")]
+        b"vkCreateXlibSurfaceKHR" => vkCreateXlibSurfaceKHR as *const (),
+        #[cfg(target_os = "linux")]
+        b"vkCreateXcbSurfaceKHR" => vkCreateXcbSurfaceKHR as *const (),
         _ => return None,
     })
 }
@@ -309,4 +316,40 @@ pub unsafe extern "system" fn vkGetPhysicalDeviceSurfacePresentModesKHR(
         physical_device physical, vkGetPhysicalDeviceSurfacePresentModesKHR,
         else ERROR_SURFACE_LOST_KHR; (physical, surface, count, output)
     )
+}
+
+#[cfg(target_os = "linux")]
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn vkCreateXlibSurfaceKHR(
+    instance: vk::Instance,
+    info: *const vk::XlibSurfaceCreateInfoKHR<'_>,
+    allocator: *const vk::AllocationCallbacks<'_>,
+    surface: *mut vk::SurfaceKHR,
+) -> vk::Result {
+    let result = crate::hook_chain::forward_vk_proc!(
+        instance instance, vkCreateXlibSurfaceKHR,
+        else ERROR_EXTENSION_NOT_PRESENT; (instance, info, allocator, surface)
+    );
+    if result == vk::Result::SUCCESS {
+        unsafe { Surface::created(instance, *surface, (*info).window as isize) };
+    }
+    result
+}
+
+#[cfg(target_os = "linux")]
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn vkCreateXcbSurfaceKHR(
+    instance: vk::Instance,
+    info: *const vk::XcbSurfaceCreateInfoKHR<'_>,
+    allocator: *const vk::AllocationCallbacks<'_>,
+    surface: *mut vk::SurfaceKHR,
+) -> vk::Result {
+    let result = crate::hook_chain::forward_vk_proc!(
+        instance instance, vkCreateXcbSurfaceKHR,
+        else ERROR_EXTENSION_NOT_PRESENT; (instance, info, allocator, surface)
+    );
+    if result == vk::Result::SUCCESS {
+        unsafe { Surface::created(instance, *surface, (*info).window as isize) };
+    }
+    result
 }

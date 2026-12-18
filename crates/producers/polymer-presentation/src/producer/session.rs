@@ -81,7 +81,7 @@ impl ProducerSession {
         let mut export = Export::prepare(self.viewer_pid, &mut ready)?;
         #[cfg(windows)]
         export.transfer();
-        #[cfg(windows)]
+        #[cfg(not(target_os = "macos"))]
         self.socket.send(Message::StreamReady(ready))?;
         #[cfg(target_os = "macos")]
         self.socket.send_stream(ready, resources)?;

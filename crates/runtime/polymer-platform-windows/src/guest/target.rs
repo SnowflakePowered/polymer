@@ -14,7 +14,7 @@ pub(super) struct TargetProcess {
     job: KillOnCloseJob,
     desktop: Option<PrivateDesktop>,
     pub(super) architecture: ProcessArchitecture,
-    pub(super) vulkan_manifest: Option<tempfile::TempDir>,
+    pub(super) vulkan_manifest: Option<polymer_platform::VulkanLayer>,
     pub(super) hook_scripts: Option<tempfile::TempDir>,
 }
 

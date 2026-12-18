@@ -94,6 +94,7 @@ impl SwapchainBackend for ExtCapture {
         ExportDescriptor {
             surface_id: SurfaceId(self.binding.logical_id()),
             adapter_luid: self.adapter_luid,
+            device_uuids: polymer_protocol::DeviceUuids::default(),
             source_window: self.binding.window().handle as i64,
             hook: GraphicsHook::OpenGl,
             width: extent.width,

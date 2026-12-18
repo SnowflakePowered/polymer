@@ -102,6 +102,7 @@ impl SwapchainBackend for MetalVirtualBackend {
                 low_part: 0,
                 high_part: 0,
             },
+            device_uuids: polymer_protocol::DeviceUuids::default(),
             source_window: self.binding.window().handle as i64,
             hook: GraphicsHook::Metal,
             width: self.binding.extent().width,

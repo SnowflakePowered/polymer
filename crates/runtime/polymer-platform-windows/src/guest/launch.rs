@@ -1,7 +1,7 @@
 use super::{GuestPlatform, WindowsGuest, injection::InjectionLibrary, target::TargetProcess};
 use crate::executable_architecture;
 use polymer_hook::config;
-use polymer_platform::{GraphicsHook, Guest, GuestLaunchRequest, InputHook};
+use polymer_platform::{GraphicsHook, Guest, GuestLaunchRequest, InputHook, VulkanLayer};
 use std::{
     ffi::{CStr, OsString},
     path::Path,
@@ -33,11 +33,7 @@ impl GuestPlatform {
             .hooks
             .graphics
             .contains(&GraphicsHook::Vulkan)
-            .then(|| {
-                Self::create_vulkan_layer_manifest(
-                    &artifact_dir.join("polymer_hook_vulkan_layer.dll"),
-                )
-            })
+            .then(|| VulkanLayer::install(&artifact_dir.join("polymer_hook_vulkan_layer.dll")))
             .transpose()?;
 
         let mut environment = Self::hook_environment(config);
@@ -56,14 +52,7 @@ impl GuestPlatform {
             ));
         }
         if let Some(manifest) = &vulkan_manifest {
-            environment.push((
-                OsString::from("VK_LAYER_PATH"),
-                manifest.path().as_os_str().to_owned(),
-            ));
-            environment.push((
-                OsString::from("VK_INSTANCE_LAYERS"),
-                OsString::from("VK_LAYER_POLYMER_swapchain"),
-            ));
+            environment.extend(manifest.environment());
         }
 
         let hook_scripts = config.write_hook_scripts()?;
@@ -130,42 +119,6 @@ impl GuestPlatform {
             polymer_ipc::LocalSocketListener::directory().into_os_string(),
         ));
         environment
-    }
-
-    fn create_vulkan_layer_manifest(layer_dll: &Path) -> std::io::Result<tempfile::TempDir> {
-        if !layer_dll.is_file() {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::NotFound,
-                format!("Vulkan hook is missing at {}", layer_dll.display()),
-            ));
-        }
-        let directory = tempfile::Builder::new()
-            .prefix("polymer-vulkan-layer-")
-            .tempdir()?;
-        let manifest = serde_json::json!({
-            "file_format_version": "1.2.0",
-            "layer": {
-                "name": "VK_LAYER_POLYMER_swapchain",
-                "type": "GLOBAL",
-                "library_path": layer_dll,
-                "api_version": "1.4.0",
-                "implementation_version": "1",
-                "description": "Polymer Vulkan swapchain layer",
-                "functions": {
-                    "vkNegotiateLoaderLayerInterfaceVersion":
-                        "vkNegotiateLoaderLayerInterfaceVersion"
-                },
-                "enable_environment": {
-                    "POLYMER_VULKAN_LAYER": "1"
-                },
-                "disable_environment": {
-                    "DISABLE_POLYMER_VULKAN_LAYER": "1"
-                }
-            }
-        });
-        let file = std::fs::File::create(directory.path().join("polymer-layer.json"))?;
-        serde_json::to_writer_pretty(file, &manifest).map_err(std::io::Error::other)?;
-        Ok(directory)
     }
 
     fn hook_libraries(hooks: &[GraphicsHook], input_hooks: &[InputHook]) -> Vec<InjectionLibrary> {

@@ -14,11 +14,12 @@ use windows::Stream;
 pub use windows::{LocalSocketListener, Win32Resources};
 
 #[cfg(target_os = "linux")]
-pub use linux::{LocalSocket, LocalSocketListener};
+pub use linux::{FdResources, LocalSocket, LocalSocketListener};
 #[cfg(target_os = "macos")]
 pub use macos::{LocalSocket, LocalSocketListener};
 use polymer_protocol::{
-    AdapterLuid, ExternalImageKind, GraphicsHook, Handshake, MAX_IMAGE_SLOTS, SurfaceId,
+    AdapterLuid, DeviceUuids, ExternalImageKind, GraphicsHook, Handshake, MAX_IMAGE_SLOTS,
+    SurfaceId,
 };
 use std::{io, mem, time::Duration};
 #[cfg(windows)]
@@ -56,6 +57,7 @@ pub struct StreamReady {
     /// synthesized to distinguish multiple frame-graph surfaces from one HWND.
     pub surface_id: SurfaceId,
     pub adapter_luid: AdapterLuid,
+    pub device_uuids: DeviceUuids,
     /// Real Win32 HWND used as the target for pointer and keyboard messages.
     pub source_window: i64,
     pub hook: GraphicsHook,

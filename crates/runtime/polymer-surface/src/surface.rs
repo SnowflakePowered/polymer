@@ -275,6 +275,14 @@ impl SurfaceOffer {
             .win32_resources(self.connection)
     }
 
+    #[cfg(target_os = "linux")]
+    pub fn fd_resources(&self) -> Option<Arc<polymer_ipc::FdResources>> {
+        self.manager
+            .upgrade()?
+            .router()?
+            .fd_resources(self.connection)
+    }
+
     pub const fn id(&self) -> TrackedSurfaceId {
         self.surface.id()
     }

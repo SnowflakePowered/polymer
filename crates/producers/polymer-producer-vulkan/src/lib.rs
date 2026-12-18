@@ -1,24 +1,24 @@
-//! Native Vulkan swapchain presentation and Win32 external-memory sharing.
+//! Native Vulkan swapchain presentation and external-memory sharing.
 //!
 //! Unsafe Vulkan calls are contained in this backend instead of leaking into
 //! the API-neutral Polymer crates.
 
 #[cfg(windows)]
 mod d3d12_interop;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod device;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod image_ring;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub mod swapchain;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod timeline;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub use device::{ExternalDevice, SetDeviceLoaderData};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub(crate) use image_ring::{ExportImageRing, ExportImageRingDesc};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub(crate) use timeline::ExportTimelineSemaphore;
 
 pub const BACKEND_NAME: &str = "vulkan";

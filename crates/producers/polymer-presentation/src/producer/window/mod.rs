@@ -1,9 +1,22 @@
+#[cfg(target_os = "linux")]
+use polymer_os_linux::NativeWindow;
+#[cfg(windows)]
 use polymer_os_windows::NativeWindow;
 
 /// Native window metadata collection, separate from computational assignment.
 pub struct ProducerWindows;
 
 impl ProducerWindows {
+    #[cfg(target_os = "linux")]
+    pub fn client_extent(window: NativeWindow) -> std::io::Result<crate::Extent2D> {
+        window
+            .client_size()
+            .filter(|&(width, height)| width > 0 && height > 0)
+            .map(|(width, height)| crate::Extent2D { width, height })
+            .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))
+    }
+
+    #[cfg(windows)]
     pub fn client_extent(window: NativeWindow) -> windows::core::Result<crate::Extent2D> {
         use windows::Win32::{
             Foundation::{E_INVALIDARG, HWND, RECT},
@@ -40,6 +53,7 @@ impl ProducerWindows {
     /// Called after the fixed assignment commits. Keep the returned guard on
     /// the application-facing object until that binding ends, not on an IPC
     /// connection that can disconnect independently.
+    #[cfg(windows)]
     pub fn bind_fixed(
         binding: &crate::swapchain::FixedSurfaceBinding,
     ) -> windows::core::Result<polymer_os_windows::FixedWindowBinding> {

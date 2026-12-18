@@ -3,6 +3,8 @@
 
 mod output_watcher;
 mod performance;
+mod window;
 
 pub use output_watcher::DefaultOutputWatcher;
 pub use performance::PerformanceCounter;
+pub use window::{NativeWindow, WindowLifetime};
