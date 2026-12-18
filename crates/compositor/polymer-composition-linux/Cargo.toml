@@ -12,6 +12,9 @@ polymer-composition.workspace = true
 polymer-banner = { workspace = true, features = ["render"] }
 polymer-mipmap = { workspace = true, features = ["render"] }
 polymer-renderer = { path = "../../consumer/polymer-renderer" }
+polymer-consumer-vulkan = { path = "../../consumer/polymer-consumer-vulkan" }
+polymer-ipc.workspace = true
+ash.workspace = true
 polymer-os-linux.workspace = true
 polymer-surface.workspace = true
 polymer-protocol.workspace = true

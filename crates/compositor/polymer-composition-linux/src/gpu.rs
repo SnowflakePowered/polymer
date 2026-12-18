@@ -1,6 +1,12 @@
+use ash::vk;
 use bytemuck::{Pod, Zeroable};
-use std::error::Error;
-use vello::wgpu;
+use std::{error::Error, ffi::CStr};
+use vello::wgpu::{self, hal};
+
+const CAPTURE_EXTENSIONS: [&CStr; 2] = [
+    ash::khr::external_semaphore_fd::NAME,
+    ash::ext::queue_family_foreign::NAME,
+];
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -19,6 +25,16 @@ pub(crate) struct Batch<'a> {
     pub scissor: [u32; 4],
 }
 
+/// wgpu's own Vulkan objects, for work wgpu cannot express.
+#[derive(Clone)]
+pub(crate) struct Vulkan {
+    pub instance: ash::Instance,
+    pub device: ash::Device,
+    pub physical_device: vk::PhysicalDevice,
+    pub queue: vk::Queue,
+    pub family: u32,
+}
+
 /// The device shared by rasterization, composition and the overlay.
 pub(crate) struct Gpu {
     pub instance: wgpu::Instance,
@@ -28,6 +44,7 @@ pub(crate) struct Gpu {
     pub textures: wgpu::BindGroupLayout,
     pub nearest: wgpu::Sampler,
     pub linear: wgpu::Sampler,
+    pub capture: bool,
 }
 
 impl Gpu {
@@ -38,9 +55,7 @@ impl Gpu {
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions::default())
             .await?;
-        let (device, queue) = adapter
-            .request_device(&wgpu::DeviceDescriptor::default())
-            .await?;
+        let (device, queue, capture) = Self::open(&adapter)?;
         let fragment = |binding, ty| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -80,6 +95,53 @@ impl Gpu {
             device,
             queue,
             textures,
+            capture,
+        })
+    }
+
+    /// Opens the device with the extensions that importing captured frames
+    /// needs, when the adapter has them.
+    fn open(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue, bool), Box<dyn Error>> {
+        let descriptor = wgpu::DeviceDescriptor::default();
+        let raw = unsafe { adapter.as_hal::<hal::api::Vulkan>() }
+            .ok_or("the Linux compositor requires a Vulkan adapter")?;
+        let supported = unsafe {
+            raw.shared_instance()
+                .raw_instance()
+                .enumerate_device_extension_properties(raw.raw_physical_device())?
+        };
+        let capture = CAPTURE_EXTENSIONS.iter().all(|name| {
+            supported
+                .iter()
+                .any(|property| property.extension_name_as_c_str() == Ok(*name))
+        });
+        let open = unsafe {
+            raw.open_with_callback(
+                descriptor.required_features,
+                &descriptor.required_limits,
+                &descriptor.memory_hints,
+                Some(Box::new(
+                    move |arguments: hal::vulkan::CreateDeviceCallbackArgs| {
+                        if capture {
+                            arguments.extensions.extend(CAPTURE_EXTENSIONS);
+                        }
+                    },
+                )),
+            )?
+        };
+        drop(raw);
+        let (device, queue) = unsafe { adapter.create_device_from_hal(open, &descriptor)? };
+        Ok((device, queue, capture))
+    }
+
+    pub fn vulkan(&self) -> Option<Vulkan> {
+        let device = unsafe { self.device.as_hal::<hal::api::Vulkan>() }?;
+        Some(Vulkan {
+            instance: device.shared_instance().raw_instance().clone(),
+            device: device.raw_device().clone(),
+            physical_device: device.raw_physical_device(),
+            queue: device.raw_queue(),
+            family: device.queue_family_index(),
         })
     }
 

@@ -18,6 +18,7 @@ pub struct CompositionShadowStyle {
     pub color: [u8; 4],
 }
 /// Logical captured content; its native resource is owned by the backend.
+#[derive(Clone, PartialEq)]
 pub struct SurfaceLayer {
     pub connection: u64,
     pub instance: u32,

@@ -6,6 +6,7 @@ mod gpu;
 mod overlay;
 mod raster;
 mod scene;
+mod surfaces;
 use frame::FrameRenderer;
 use gpu::Gpu;
 use overlay::EguiOverlay;
@@ -23,6 +24,7 @@ use std::{
     sync::Arc,
     time::Duration,
 };
+use surfaces::Surfaces;
 use winit::{
     event::WindowEvent,
     window::{Window, WindowId},
@@ -40,6 +42,7 @@ pub struct LinuxCompositor {
     radius: Option<f32>,
     pending: Option<CompositionScene>,
     published: Option<CompositionScene>,
+    surfaces: Surfaces,
     gpu: Gpu,
     window: Arc<Window>,
     recorder: polymer_statistics::RecorderHandle,
@@ -68,6 +71,7 @@ impl LinuxCompositor {
                 radius: None,
                 pending: None,
                 published: None,
+                surfaces: Surfaces::new(&gpu)?,
                 gpu,
                 window,
                 recorder,
@@ -182,9 +186,10 @@ impl Compositor for LinuxCompositor {
         if !self.dirty.get() && !overlay_changed {
             return Ok(false);
         }
+        self.surfaces.latch()?;
         let size = self.frame.size();
         let scene = self.published.as_ref();
-        let mut batches = SceneBatches::collect(scene, &self.rasters, size, 0);
+        let mut batches = SceneBatches::collect(scene, &self.rasters, &self.surfaces, size, 0);
         if let Some(overlay) = &self.overlay {
             batches.extend(overlay.batches(size));
         }
@@ -194,7 +199,8 @@ impl Compositor for LinuxCompositor {
         self.frame.set_radius(&self.gpu, radius);
         let mut presented = self.frame.present(&self.gpu, &batches, radius);
         for (slot, frame) in &mut self.windows {
-            let batches = SceneBatches::collect(scene, &self.rasters, frame.size(), *slot);
+            let batches =
+                SceneBatches::collect(scene, &self.rasters, &self.surfaces, frame.size(), *slot);
             presented &= frame.present(&self.gpu, &batches, 0.0);
         }
         self.dirty.set(!presented);
@@ -299,28 +305,39 @@ impl Compositor for LinuxCompositor {
     }
     fn reconcile(
         &mut self,
-        _surfaces: &[SurfaceLayer],
+        surfaces: &[SurfaceLayer],
         _revision: u64,
     ) -> Result<bool, Box<dyn Error>> {
-        Ok(false)
+        if self.surfaces.layers() == surfaces {
+            return Ok(false);
+        }
+        self.surfaces.place(surfaces);
+        self.invalidate();
+        Ok(true)
     }
     fn commit(&self) -> Result<(), Box<dyn Error>> {
         self.invalidate();
         Ok(())
     }
-    fn matches_device(&self, _offer: &SurfaceOffer) -> bool {
-        false
+    fn matches_device(&self, offer: &SurfaceOffer) -> bool {
+        self.surfaces.matches(offer)
     }
-    fn replace_device(&mut self, _offer: &SurfaceOffer) -> Result<(), Box<dyn Error>> {
-        Err(NO_CAPTURE.into())
+    fn replace_device(&mut self, offer: &SurfaceOffer) -> Result<(), Box<dyn Error>> {
+        if !self.matches_device(offer) {
+            return Err("the stream was exported from another GPU".into());
+        }
+        self.surfaces.clear();
+        Ok(())
     }
     fn import_surface(
         &mut self,
-        _offer: &SurfaceOffer,
-        _quarter_turns: u8,
+        offer: &SurfaceOffer,
+        quarter_turns: u8,
         _group: Option<u64>,
     ) -> Result<Option<u64>, Box<dyn Error>> {
-        Err(NO_CAPTURE.into())
+        self.surfaces.import(&self.gpu, offer, quarter_turns)?;
+        self.invalidate();
+        Ok(None)
     }
     fn arrange_surface_group(&mut self, _group: u64, _layout: SurfaceGroupLayout) {}
     fn accepts_detached_frames(&self) -> bool {
@@ -333,23 +350,34 @@ impl Compositor for LinuxCompositor {
     ) -> Result<(), Box<dyn Error>> {
         Err(NO_CAPTURE.into())
     }
-    fn remove_surface(&mut self, _connection: u64) {}
-    fn set_latest(&mut self, _connection: u64, _frame: polymer_protocol::FrameReady) {}
-    fn received_surfaces(&self, _connection: u64) -> Vec<ReceivedSurface> {
-        Vec::new()
+    fn remove_surface(&mut self, connection: u64) {
+        self.surfaces.remove(connection);
+        self.invalidate();
+    }
+    fn set_latest(&mut self, connection: u64, frame: polymer_protocol::FrameReady) {
+        self.surfaces.set_latest(connection, frame);
+    }
+    fn received_surfaces(&self, connection: u64) -> Vec<ReceivedSurface> {
+        self.surfaces.received(connection)
     }
     fn try_surface_event(&mut self) -> Option<SurfaceFrameEvent> {
         None
     }
     fn has_pending_frame(&self) -> bool {
-        false
+        self.surfaces.pending()
     }
     fn present_surfaces(
         &mut self,
         _corners: &[(u64, f32)],
         _permit_wait: Duration,
     ) -> Result<Option<bool>, String> {
-        Ok(None)
+        if !self.surfaces.pending() {
+            return Ok(None);
+        }
+        self.dirty.set(true);
+        self.draw_overlay()
+            .map(|presented| presented.then_some(true))
+            .map_err(|error| error.to_string())
     }
     fn snapshot(&mut self, _connection: u64) -> Result<Option<RgbaScreenshot>, String> {
         Ok(None)

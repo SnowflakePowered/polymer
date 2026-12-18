@@ -35,7 +35,9 @@ fn vs_main(input: VertexInput) -> VertexOutput {
 @fragment
 fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     var texel = textureSample(source, source_sampler, input.uv);
-    if input.premultiply > 0.5 {
+    if input.premultiply > 1.5 {
+        texel = vec4<f32>(texel.rgb, 1.0);
+    } else if input.premultiply > 0.5 {
         texel = vec4<f32>(texel.rgb * texel.a, texel.a);
     }
     return texel * input.color;
