@@ -113,23 +113,23 @@ impl Drop for ExclusiveResourceLease {
 }
 
 fn normalize_host_path(path: &Path) -> String {
-    let normalized = path.to_string_lossy().replace('/', "\\");
     #[cfg(windows)]
     {
-        normalized.to_lowercase()
+        path.to_string_lossy().replace('/', "\\").to_lowercase()
     }
     #[cfg(not(windows))]
     {
-        normalized
+        path.to_string_lossy().into_owned()
     }
 }
 
 fn path_keys_overlap(left: &str, right: &str) -> bool {
     fn contains(parent: &str, child: &str) -> bool {
         child == parent
-            || child
-                .strip_prefix(parent)
-                .is_some_and(|suffix| suffix.starts_with('\\'))
+            || child.strip_prefix(parent).is_some_and(|suffix| {
+                parent.ends_with(std::path::MAIN_SEPARATOR)
+                    || suffix.starts_with(std::path::MAIN_SEPARATOR)
+            })
     }
     contains(left, right) || contains(right, left)
 }
