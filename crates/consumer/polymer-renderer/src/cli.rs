@@ -9,8 +9,9 @@ use std::{collections::HashSet, error::Error};
 pub enum ViewerApi {
     #[cfg_attr(windows, default)]
     D3d12,
+    #[cfg_attr(target_os = "linux", default)]
     Vulkan,
-    #[cfg_attr(not(windows), default)]
+    #[cfg_attr(target_os = "macos", default)]
     Metal,
 }
 
@@ -49,6 +50,9 @@ pub const AUTO_HOOKS: [GraphicsHook; 3] = [
 
 #[cfg(target_os = "macos")]
 pub const AUTO_HOOKS: [GraphicsHook; 1] = [GraphicsHook::Metal];
+
+#[cfg(target_os = "linux")]
+pub const AUTO_HOOKS: [GraphicsHook; 1] = [GraphicsHook::Vulkan];
 
 fn expand_hook_choices(
     hooks: &mut Vec<GraphicsHook>,
