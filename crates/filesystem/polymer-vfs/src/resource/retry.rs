@@ -66,9 +66,7 @@ impl FinalizationRetry {
                     Ok(Ok(())) => {}
                     Ok(Err(_)) => remaining.push(lease),
                     Err(_) => {
-                        tracing::error!(
-                            "storage finalization panicked; resources remain retained"
-                        );
+                        tracing::error!("storage finalization panicked; resources remain retained");
                         std::mem::forget(lease);
                     }
                 }

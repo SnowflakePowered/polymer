@@ -239,7 +239,12 @@ impl Volume for AsarVolume {
 
 impl AsarDirectory {
     fn children(&self) -> VfsResult<&ChildrenMap> {
-        match self.archive.nodes.get(self.node).ok_or(VfsError::StaleNode)? {
+        match self
+            .archive
+            .nodes
+            .get(self.node)
+            .ok_or(VfsError::StaleNode)?
+        {
             AsarNode::Directory(children) => Ok(children),
             AsarNode::File { .. } => Err(VfsError::NotDirectory(VfsPathBuf::root())),
         }

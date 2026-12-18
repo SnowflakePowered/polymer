@@ -350,7 +350,11 @@ impl PreparedFilesystem {
         source_file.install_adoption(adoption, &target_file);
 
         let resources = self.resources()?;
-        resources.tree.lock().files.remove(&source.normalized_components());
+        resources
+            .tree
+            .lock()
+            .files
+            .remove(&source.normalized_components());
         match target_binding.kind() {
             BindingKind::File(resource) => {
                 resources.files.insert(resource.key(), source_file);
@@ -617,9 +621,7 @@ impl Drop for PreparedFilesystem {
         let Some(resources) = self.materialized.take() else {
             return;
         };
-        if !resources.is_finalized()
-            && resources.finalize(FinalizationReason::Cancelled).is_err()
-        {
+        if !resources.is_finalized() && resources.finalize(FinalizationReason::Cancelled).is_err() {
             FinalizationRetry::retain(resources);
         }
     }
