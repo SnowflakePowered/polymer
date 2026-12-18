@@ -29,6 +29,7 @@ struct LinuxGuest {
     audio: GuestAudio,
     architecture: ProcessArchitecture,
     input: InputIpcListener,
+    _vulkan: Option<VulkanLayer>,
 }
 
 impl GuestPlatform {
@@ -46,11 +47,24 @@ impl GuestPlatform {
             .validate()
             .map_err(io::Error::other)?;
         let architecture = Self::architecture(Path::new(&executable))?;
-        if !request.hooks.graphics.is_empty()
+        let artifacts = architecture
+            .packaged_artifact_dir(&request.artifact_root)
+            .unwrap_or_else(|| request.artifact_root.clone());
+        let vulkan = request
+            .hooks
+            .graphics
+            .contains(&GraphicsHook::Vulkan)
+            .then(|| VulkanLayer::install(&artifacts.join("libpolymer_hook_vulkan_layer.so")))
+            .transpose()?;
+        if request
+            .hooks
+            .graphics
+            .iter()
+            .any(|hook| *hook != GraphicsHook::Vulkan)
             || !request.hooks.input.is_empty()
             || !request.hooks.scripts.is_empty()
         {
-            tracing::warn!("polymer: Linux guests launch without hooks for now");
+            tracing::warn!("polymer: Linux guests only load the Vulkan hook for now");
         }
         let watchdog = Watchdog::start()?;
         let display = request
@@ -75,6 +89,9 @@ impl GuestPlatform {
             if let Some(directory) = &working_directory {
                 command.current_dir(directory);
             }
+            if let Some(layer) = &vulkan {
+                command.envs(layer.environment());
+            }
             if let Some(display) = &display {
                 command
                     .env_remove("WAYLAND_DISPLAY")
@@ -87,6 +104,7 @@ impl GuestPlatform {
             display,
             architecture,
             input,
+            _vulkan: vulkan,
         }))
     }
 

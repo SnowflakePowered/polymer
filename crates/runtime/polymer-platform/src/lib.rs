@@ -4,6 +4,7 @@
 
 mod audio;
 mod types;
+mod vulkan_layer;
 
 pub use audio::{AudioState, NormalizedVolume};
 pub use polymer_protocol::{GraphicsHook, Hooks, InputHook};
@@ -12,6 +13,7 @@ pub use types::{
     GuestInput, GuestWindowId, HotkeyChord, ProcessArchitecture, ProcessExit, ProcessExitReceiver,
     ProcessId,
 };
+pub use vulkan_layer::VulkanLayer;
 
 /// Platform launch mechanics consume a command inside the mandatory VFS mount.
 pub struct GuestLaunchRequest {

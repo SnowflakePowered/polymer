@@ -6,7 +6,7 @@ use crate::{ExportImageRing, ExportImageRingDesc, ExportTimelineSemaphore, Exter
 use ash::vk;
 use native::{Queue, Semaphore, Submission};
 use polymer_presentation::{producer::ExportDescriptor, swapchain::*};
-use polymer_protocol::{ConsumerApi, ExternalImageKind, GraphicsHook, SurfaceId};
+use polymer_protocol::{ConsumerApi, GraphicsHook, SurfaceId};
 use std::sync::Arc;
 
 pub struct CreateInfo {
@@ -91,7 +91,7 @@ impl SwapchainBackend for VulkanVirtualBackend {
             return Err(vk::Result::ERROR_INITIALIZATION_FAILED);
         }
         Ok(BackendProfile {
-            image_kind: ExternalImageKind::D3d12Resource,
+            image_kind: ExportImageRing::KIND,
             format: Self::format(info.format).ok_or(vk::Result::ERROR_FORMAT_NOT_SUPPORTED)?,
             image_count: info.count,
         })
@@ -120,11 +120,7 @@ impl SwapchainBackend for VulkanVirtualBackend {
             .map(|_| ExportTimelineSemaphore::create(external))
             .collect::<Result<Vec<_>, _>>()?;
         let mut timelines = timelines.into_iter();
-        let handles = ring
-            .slots()
-            .iter()
-            .map(|slot| slot.raw_handle() as i64)
-            .collect();
+        let handles = ring.slots().iter().map(|slot| slot.raw_handle()).collect();
         Ok(Self {
             external: info.external,
             acquire_queue: info.acquire_queue,
@@ -144,15 +140,16 @@ impl SwapchainBackend for VulkanVirtualBackend {
         ExportDescriptor {
             surface_id: SurfaceId(self.binding.logical_id()),
             adapter_luid: self.external.adapter_luid,
+            device_uuids: self.external.device_uuids,
             source_window: self.binding.window().handle as i64,
             hook: GraphicsHook::Vulkan,
             width: self.binding.extent().width,
             height: self.binding.extent().height,
             format: self.format,
-            image_kind: ExternalImageKind::D3d12Resource,
+            image_kind: ExportImageRing::KIND,
             image_handles: &self.handles,
-            timeline_semaphore_handle: self.ready.raw_handle() as i64,
-            consumer_semaphore_handle: self.released.raw_handle() as i64,
+            timeline_semaphore_handle: self.ready.raw_handle(),
+            consumer_semaphore_handle: self.released.raw_handle(),
             bottom_up: false,
         }
     }

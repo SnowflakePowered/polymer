@@ -8,7 +8,6 @@ use rustix::{
     },
 };
 use std::{
-    collections::VecDeque,
     fs,
     io::{IoSlice, IoSliceMut},
     mem::MaybeUninit,
@@ -88,10 +87,51 @@ impl Drop for ListenerInner {
     }
 }
 
+/// Descriptors received with an opaque-fd `StreamReady`, images in slot order.
+#[derive(Debug)]
+pub struct FdResources {
+    pub images: Vec<OwnedFd>,
+    pub ready: OwnedFd,
+    pub released: OwnedFd,
+}
+
+impl FdResources {
+    fn take(ready: &StreamReady, mut descriptors: Vec<OwnedFd>) -> io::Result<Self> {
+        let slots = ready.slot_count as usize;
+        if ready.image_kind != ExternalImageKind::OpaqueFd
+            || !(1..=MAX_IMAGE_SLOTS).contains(&slots)
+            || descriptors.len() != slots + 2
+        {
+            return Err(invalid_data("invalid opaque-fd stream resources"));
+        }
+        let released = descriptors.pop().expect("descriptor count checked");
+        let ready = descriptors.pop().expect("descriptor count checked");
+        Ok(Self {
+            images: descriptors,
+            ready,
+            released,
+        })
+    }
+
+    /// Opaque-fd imports consume their descriptor, so each import takes a copy.
+    pub fn try_clone(&self) -> io::Result<Self> {
+        Ok(Self {
+            images: self
+                .images
+                .iter()
+                .map(OwnedFd::try_clone)
+                .collect::<io::Result<_>>()?,
+            ready: self.ready.try_clone()?,
+            released: self.released.try_clone()?,
+        })
+    }
+}
+
 pub struct LocalSocket {
     stream: UnixStream,
     incoming: Vec<u8>,
-    descriptors: VecDeque<OwnedFd>,
+    descriptors: Vec<OwnedFd>,
+    resources: Option<FdResources>,
 }
 
 impl LocalSocket {
@@ -99,7 +139,8 @@ impl LocalSocket {
         Self {
             stream,
             incoming: Vec::new(),
-            descriptors: VecDeque::new(),
+            descriptors: Vec::new(),
+            resources: None,
         }
     }
 
@@ -138,27 +179,46 @@ impl LocalSocket {
             .intersects(PollFlags::ERR | PollFlags::HUP | PollFlags::NVAL))
     }
 
+    /// Map offers and stream announcements carry descriptors owned by this
+    /// process in their handle fields. They go out as `SCM_RIGHTS` and the
+    /// fields are zeroed on the wire.
     pub fn send(&mut self, mut message: Message) -> io::Result<()> {
-        let descriptor = match &mut message {
-            Message::MapOffer(offer) => {
-                let descriptor = i32::try_from(mem::take(&mut offer.handle))
-                    .map_err(|_| invalid_data("invalid mapping descriptor"))?;
-                // SAFETY: map offers carry a descriptor owned by this process that
-                // stays open until sendmsg has duplicated it into the message.
-                Some(unsafe { BorrowedFd::borrow_raw(descriptor) })
-            }
-            _ => None,
+        let attached: Vec<i64> = match &mut message {
+            Message::MapOffer(offer) => vec![mem::take(&mut offer.handle)],
+            Message::StreamReady(ready) => ready
+                .image_handles
+                .get_mut(..ready.slot_count as usize)
+                .ok_or_else(|| invalid_data("invalid capture slot count"))?
+                .iter_mut()
+                .chain([
+                    &mut ready.timeline_semaphore_handle,
+                    &mut ready.consumer_semaphore_handle,
+                ])
+                .map(mem::take)
+                .collect(),
+            _ => Vec::new(),
         };
+        let descriptors = attached
+            .into_iter()
+            .map(|descriptor| {
+                let descriptor = i32::try_from(descriptor)
+                    .ok()
+                    .filter(|descriptor| *descriptor >= 0)
+                    .ok_or_else(|| invalid_data("invalid attached descriptor"))?;
+                // SAFETY: attached descriptors are owned by this process and stay
+                // open until sendmsg has duplicated them into the message.
+                Ok(unsafe { BorrowedFd::borrow_raw(descriptor) })
+            })
+            .collect::<io::Result<Vec<_>>>()?;
         let mut bytes = encode(&message)?.as_bytes().to_vec();
         if let Message::Blob { data, .. } = &message {
             bytes.extend_from_slice(data);
         }
-        let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
+        let mut space =
+            [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(MAX_RECEIVED_DESCRIPTORS))];
         let mut control = SendAncillaryBuffer::new(&mut space);
-        if let Some(descriptor) = &descriptor {
-            control.push(SendAncillaryMessage::ScmRights(std::slice::from_ref(
-                descriptor,
-            )));
+        if !descriptors.is_empty() && !control.push(SendAncillaryMessage::ScmRights(&descriptors)) {
+            return Err(invalid_data("too many attached descriptors"));
         }
         let mut sent = 0;
         while sent < bytes.len() {
@@ -189,18 +249,26 @@ impl LocalSocket {
         let (wire, data) = WireMessage::ref_from_prefix(&bytes)
             .map_err(|_| invalid_data("invalid wire message layout"))?;
         let mut message = decode(wire, data.to_vec())?;
-        let descriptor = self.descriptors.pop_front();
-        if !self.descriptors.is_empty() {
-            return Err(invalid_data("unexpected descriptors in control message"));
-        }
-        match (&mut message, descriptor) {
-            (Message::MapOffer(offer), Some(file)) => offer.handle = i64::from(file.into_raw_fd()),
-            (Message::MapOffer(_), None) | (_, Some(_)) => {
-                return Err(invalid_data("unexpected mapping attachment"));
+        let descriptors = mem::take(&mut self.descriptors);
+        match &mut message {
+            Message::MapOffer(offer) => {
+                let [file] = <[OwnedFd; 1]>::try_from(descriptors)
+                    .map_err(|_| invalid_data("unexpected mapping attachment"))?;
+                offer.handle = i64::from(file.into_raw_fd());
+            }
+            Message::StreamReady(ready) => {
+                self.resources = Some(FdResources::take(ready, descriptors)?);
+            }
+            _ if !descriptors.is_empty() => {
+                return Err(invalid_data("unexpected descriptors in control message"));
             }
             _ => {}
         }
         Ok(message)
+    }
+
+    pub fn take_stream_resources(&mut self) -> Option<FdResources> {
+        self.resources.take()
     }
 
     // Preserve partial reads across timeouts and polling calls, including blobs

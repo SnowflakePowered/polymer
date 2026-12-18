@@ -210,9 +210,16 @@ struct DeviceExtensions<'a> {
 }
 
 impl<'a> DeviceExtensions<'a> {
+    #[cfg(windows)]
     const EXTERNAL: [&'static CStr; 3] = [
         ash::khr::external_memory_win32::NAME,
         ash::khr::external_semaphore_win32::NAME,
+        ash::khr::timeline_semaphore::NAME,
+    ];
+    #[cfg(target_os = "linux")]
+    const EXTERNAL: [&'static CStr; 3] = [
+        ash::khr::external_memory_fd::NAME,
+        ash::khr::external_semaphore_fd::NAME,
         ash::khr::timeline_semaphore::NAME,
     ];
 
@@ -303,6 +310,7 @@ impl crate::layer::DeviceBootstrap {
         state: &crate::layer::PhysicalDeviceState,
         supports_foreign_queue: bool,
     ) -> Option<Arc<crate::layer::ExternalDevice>> {
+        #[cfg(windows)]
         let get_memory_win32_handle_properties = unsafe {
             device_proc(
                 self.next_gdpa,
@@ -310,8 +318,14 @@ impl crate::layer::DeviceBootstrap {
                 c"vkGetMemoryWin32HandlePropertiesKHR",
             )
         }?;
+        #[cfg(windows)]
         let import_semaphore_win32_handle =
             unsafe { device_proc(self.next_gdpa, created, c"vkImportSemaphoreWin32HandleKHR") }?;
+        #[cfg(target_os = "linux")]
+        let get_memory_fd = unsafe { device_proc(self.next_gdpa, created, c"vkGetMemoryFdKHR") }?;
+        #[cfg(target_os = "linux")]
+        let get_semaphore_fd =
+            unsafe { device_proc(self.next_gdpa, created, c"vkGetSemaphoreFdKHR") }?;
         let get_memory_properties: vk::PFN_vkGetPhysicalDeviceMemoryProperties = unsafe {
             instance_proc(
                 state.next_gipa,
@@ -331,37 +345,53 @@ impl crate::layer::DeviceBootstrap {
                 created,
             )
         };
-        let adapter_luid = unsafe {
+        let id = unsafe {
             instance_proc::<vk::PFN_vkGetPhysicalDeviceProperties2>(
                 state.next_gipa,
                 state.instance,
                 c"vkGetPhysicalDeviceProperties2",
             )
         }
-        .and_then(|get_properties2| {
+        .map(|get_properties2| {
             let mut id = vk::PhysicalDeviceIDProperties::default();
             let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut id);
             unsafe { get_properties2(physical_device, &mut properties) };
-            (id.device_luid_valid == vk::TRUE).then(|| {
+            id
+        });
+        let adapter_luid = id
+            .filter(|id| id.device_luid_valid == vk::TRUE)
+            .map(|id| {
                 let bytes = id.device_luid;
                 polymer_protocol::AdapterLuid {
                     low_part: u32::from_le_bytes(bytes[0..4].try_into().expect("LUID size")),
                     high_part: i32::from_le_bytes(bytes[4..8].try_into().expect("LUID size")),
                 }
             })
-        })
-        .unwrap_or(polymer_protocol::AdapterLuid {
-            low_part: 0,
-            high_part: 0,
-        });
+            .unwrap_or(polymer_protocol::AdapterLuid {
+                low_part: 0,
+                high_part: 0,
+            });
+        let device_uuids = id
+            .map(|id| polymer_protocol::DeviceUuids {
+                device: id.device_uuid,
+                driver: id.driver_uuid,
+            })
+            .unwrap_or_default();
         Some(Arc::new(crate::layer::ExternalDevice {
             device: ash_device,
             memory_properties,
+            #[cfg(windows)]
             get_memory_win32_handle_properties,
+            #[cfg(windows)]
             import_semaphore_win32_handle,
+            #[cfg(target_os = "linux")]
+            get_memory_fd,
+            #[cfg(target_os = "linux")]
+            get_semaphore_fd,
             set_loader_data: self.set_loader_data,
             supports_foreign_queue,
             adapter_luid,
+            device_uuids,
         }))
     }
 

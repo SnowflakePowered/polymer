@@ -10,11 +10,11 @@ mod failure;
 mod retry;
 
 mod session;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod window;
 pub use descriptor::ExportDescriptor;
 pub use failure::SessionFailure;
 pub use retry::ConnectionRetry;
 pub use session::ProducerSession;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub use window::ProducerWindows;

@@ -5,6 +5,8 @@ pub mod input;
 
 pub mod shared;
 
+#[cfg(target_os = "linux")]
+pub use control::FdResources;
 #[cfg(windows)]
 pub use control::Win32Resources;
 pub use control::{

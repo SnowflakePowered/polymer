@@ -6,7 +6,7 @@ license.workspace = true
 
 [features]
 default = []
-producer = ["dep:parking_lot", "dep:polymer-hook", "dep:polymer-ipc", "dep:polymer-os-windows", "dep:windows", "dep:tracing"]
+producer = ["dep:parking_lot", "dep:polymer-hook", "dep:polymer-ipc", "dep:polymer-os-linux", "dep:polymer-os-windows", "dep:windows", "dep:tracing"]
 
 [dependencies]
 regex.workspace = true
@@ -22,3 +22,6 @@ workspace = true
 [target.'cfg(windows)'.dependencies]
 polymer-os-windows = { workspace = true, optional = true }
 windows = { workspace = true, optional = true, features = ["Win32_System_LibraryLoader"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+polymer-os-linux = { workspace = true, optional = true }

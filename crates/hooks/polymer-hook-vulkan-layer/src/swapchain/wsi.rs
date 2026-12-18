@@ -1,6 +1,6 @@
 use super::wakeup::AcquireWakeup;
 use super::*;
-use polymer_presentation::producer::{ProducerSession, ProducerWindows};
+use polymer_presentation::producer::ProducerSession;
 use polymer_producer_vulkan::swapchain::{AcquireInfo, CreateInfo, ReleaseTimeline};
 use std::{
     sync::atomic::{AtomicBool, Ordering},
@@ -29,6 +29,7 @@ const MAXIMUM_LATENCY: u32 = 1;
 
 enum Attachment {
     Bound {
+        #[cfg(windows)]
         _window: polymer_os_windows::FixedWindowBinding,
     },
     Detached(Arc<Surface>),
@@ -95,7 +96,8 @@ impl Swapchain {
         unsafe {
             Self::validate(device, info, binding.extent())?;
         }
-        let window = ProducerWindows::bind_fixed(&binding)
+        #[cfg(windows)]
+        let window = polymer_presentation::producer::ProducerWindows::bind_fixed(&binding)
             .map_err(|_| vk::Result::ERROR_SURFACE_LOST_KHR)?;
         let session = ProducerSession::connect(
             &polymer_hook::config::session()
@@ -109,7 +111,13 @@ impl Swapchain {
             .commit()
             .map_err(|_| vk::Result::ERROR_SURFACE_LOST_KHR)?;
         surface.commit(committed);
-        Ok((controller, Attachment::Bound { _window: window }))
+        Ok((
+            controller,
+            Attachment::Bound {
+                #[cfg(windows)]
+                _window: window,
+            },
+        ))
     }
     unsafe fn detached(
         device: &Arc<Device>,
@@ -126,7 +134,11 @@ impl Swapchain {
         let controller = SwapchainController::detached(
             Self::create_info(device, info),
             binding,
-            polymer_protocol::ConsumerApi::D3d12,
+            if cfg!(windows) {
+                polymer_protocol::ConsumerApi::D3d12
+            } else {
+                polymer_protocol::ConsumerApi::Vulkan
+            },
         )
         .map_err(|failure| Self::failed(device, failure))?;
         Ok((controller, Attachment::Detached(surface.clone())))

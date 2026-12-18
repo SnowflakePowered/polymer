@@ -11245,6 +11245,7 @@ dependencies = [
  "parking_lot",
  "polymer-hook",
  "polymer-ipc",
+ "polymer-os-linux",
  "polymer-os-windows",
  "polymer-presentation",
  "polymer-producer-vulkan",
@@ -11425,7 +11426,9 @@ dependencies = [
 name = "polymer-os-linux"
 version = "0.1.0"
 dependencies = [
+ "parking_lot",
  "rustix 1.1.6",
+ "x11rb",
 ]
 
 [[package]]
@@ -11478,6 +11481,7 @@ version = "0.1.0"
 dependencies = [
  "polymer-protocol",
  "polymer-vfs",
+ "serde_json",
  "tempfile",
 ]
 
@@ -11617,6 +11621,7 @@ dependencies = [
  "parking_lot",
  "polymer-hook",
  "polymer-ipc",
+ "polymer-os-linux",
  "polymer-os-windows",
  "polymer-protocol",
  "regex",
@@ -11886,6 +11891,7 @@ dependencies = [
  "parking_lot",
  "polymer-consumer-d3d12",
  "polymer-consumer-metal",
+ "polymer-consumer-vulkan",
  "polymer-ipc",
  "polymer-protocol",
  "tracing",
@@ -11897,12 +11903,14 @@ name = "polymer-tests"
 version = "0.1.0"
 dependencies = [
  "asar",
+ "ash",
  "blake3",
  "cuna",
  "minisign",
  "minisign-verify",
  "object_store",
  "polymer-consolestorage",
+ "polymer-consumer-vulkan",
  "polymer-distribution",
  "polymer-ipc",
  "polymer-library",
@@ -11922,6 +11930,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "turso",
+ "x11rb",
 ]
 
 [[package]]

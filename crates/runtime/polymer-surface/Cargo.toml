@@ -20,6 +20,9 @@ watchable.workspace = true
 [target.'cfg(windows)'.dependencies]
 polymer-consumer-d3d12 = { path = "../../consumer/polymer-consumer-d3d12" }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+polymer-consumer-vulkan = { path = "../../consumer/polymer-consumer-vulkan" }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 polymer-consumer-metal = { path = "../../consumer/polymer-consumer-metal" }
 

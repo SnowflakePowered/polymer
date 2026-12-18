@@ -60,6 +60,8 @@ struct WireStreamReady {
     surface_id: U64,
     adapter_luid_low: U32,
     adapter_luid_high: I32,
+    device_uuid: [u8; 16],
+    driver_uuid: [u8; 16],
     source_window: I64,
     hook: U32,
     width: U32,
@@ -121,6 +123,8 @@ pub(super) fn encode(message: &Message) -> io::Result<WireMessage> {
                     surface_id: U64::new(value.surface_id.0),
                     adapter_luid_low: U32::new(value.adapter_luid.low_part),
                     adapter_luid_high: I32::new(value.adapter_luid.high_part),
+                    device_uuid: value.device_uuids.device,
+                    driver_uuid: value.device_uuids.driver,
                     source_window: I64::new(value.source_window),
                     hook: U32::new(u32::from(value.hook.class())),
                     width: U32::new(value.width),
@@ -213,6 +217,10 @@ pub(super) fn decode(wire: &WireMessage, data: Vec<u8>) -> io::Result<Message> {
                 adapter_luid: AdapterLuid {
                     low_part: value.adapter_luid_low.get(),
                     high_part: value.adapter_luid_high.get(),
+                },
+                device_uuids: DeviceUuids {
+                    device: value.device_uuid,
+                    driver: value.driver_uuid,
                 },
                 source_window: value.source_window.get(),
                 hook,
