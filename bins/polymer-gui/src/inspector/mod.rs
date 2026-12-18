@@ -97,7 +97,8 @@ impl InspectorWindow {
         let mut stream = TcpStream::connect_timeout(&address, Duration::from_secs(1))?;
         stream.set_read_timeout(Some(Duration::from_secs(1)))?;
         stream.write_all(
-            format!("GET /json HTTP/1.0\r\nHost: {address}\r\nConnection: close\r\n\r\n").as_bytes(),
+            format!("GET /json HTTP/1.0\r\nHost: {address}\r\nConnection: close\r\n\r\n")
+                .as_bytes(),
         )?;
         let mut response = Vec::new();
         stream.read_to_end(&mut response)?;

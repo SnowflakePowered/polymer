@@ -104,6 +104,8 @@ impl NandLayout for CtrLayout {
         _storage: &Arc<dyn VolumeStorage>,
         keys: Arc<dyn KeyReader>,
     ) -> Result<Option<Arc<dyn MountableStorage>>, Error> {
-        Ok(Some(Arc::new(KeyStoreStorage::new(keys, CtrTickets).await?)))
+        Ok(Some(Arc::new(
+            KeyStoreStorage::new(keys, CtrTickets).await?,
+        )))
     }
 }

@@ -279,16 +279,16 @@ impl BluetoothPanel {
             .ok_or("Needs an adapter assigned to Polymer");
         let ready = low_energy.is_ok() && classic.is_ok();
         BaseUi::card_frame(10.0, Margin::same(12.0)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                let (title, color) = if ready {
-                    ("Ready", READY)
-                } else {
-                    ("Not ready", Setup::ERROR)
-                };
-                ui.label(RichText::new(title).size(16.0).color(color));
-                Self::requirement(ui, "Bluetooth LE", low_energy);
-                Self::requirement(ui, "Bluetooth Classic", classic);
-            });
+            ui.set_width(ui.available_width());
+            let (title, color) = if ready {
+                ("Ready", READY)
+            } else {
+                ("Not ready", Setup::ERROR)
+            };
+            ui.label(RichText::new(title).size(16.0).color(color));
+            Self::requirement(ui, "Bluetooth LE", low_energy);
+            Self::requirement(ui, "Bluetooth Classic", classic);
+        });
     }
 
     fn requirement(ui: &mut egui::Ui, role: &str, status: Result<&str, &str>) {

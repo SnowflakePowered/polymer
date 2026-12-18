@@ -2,7 +2,9 @@ use super::{DomTreeExt, ShellDocument, enclosing_surface_group, is_tracked_surfa
 use crate::shell::protocol::{ShaderTarget, ShellEvent, ShellOutbox, SurfaceGroupBounds};
 use blitz_dom::{NodeId, local_name};
 use blitz_traits::net::Url;
-use polymer_composition::{ParsedShaderPreset, ShaderControl, ShaderPresetParameter, SurfaceShader};
+use polymer_composition::{
+    ParsedShaderPreset, ShaderControl, ShaderPresetParameter, SurfaceShader,
+};
 use polymer_renderer::ShaderViewport;
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, path::PathBuf};

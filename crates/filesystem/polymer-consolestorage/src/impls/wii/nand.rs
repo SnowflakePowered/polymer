@@ -105,7 +105,9 @@ impl NandLayout for WiiLayout {
         _storage: &Arc<dyn VolumeStorage>,
         keys: Arc<dyn KeyReader>,
     ) -> Result<Option<Arc<dyn MountableStorage>>, Error> {
-        Ok(Some(Arc::new(KeyStoreStorage::new(keys, WiiTickets).await?)))
+        Ok(Some(Arc::new(
+            KeyStoreStorage::new(keys, WiiTickets).await?,
+        )))
     }
 
     fn prepare_compose(storage: &dyn Storage, saves: Option<&dyn SaveRepo>) -> Result<(), Error> {

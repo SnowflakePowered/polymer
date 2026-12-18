@@ -84,7 +84,10 @@ impl ShellCoordinator {
             .map_err(|error| error.to_string())
     }
 
-    pub(in crate::app) fn set_overlay_style(&mut self, style: request::OverlayStyle) -> Result<(), String> {
+    pub(in crate::app) fn set_overlay_style(
+        &mut self,
+        style: request::OverlayStyle,
+    ) -> Result<(), String> {
         let base = OverlayStyle::default();
         let color = |value: Option<String>, fallback: Color32| {
             value.map_or(Ok::<_, String>(fallback), |hex| {

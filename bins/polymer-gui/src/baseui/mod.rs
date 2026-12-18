@@ -197,7 +197,11 @@ impl BaseUi {
 
     fn relaunch_without(flag: &str) -> Result<(), Box<dyn Error>> {
         std::process::Command::new(std::env::current_exe()?)
-            .args(std::env::args_os().skip(1).filter(|argument| argument != flag))
+            .args(
+                std::env::args_os()
+                    .skip(1)
+                    .filter(|argument| argument != flag),
+            )
             .spawn()?;
         Ok(())
     }

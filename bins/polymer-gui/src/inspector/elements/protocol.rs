@@ -89,7 +89,11 @@ impl<'a> DocumentProtocol<'a> {
         }
     }
 
-    fn handle_dom(&self, command: &str, params: &RequestParams<'_>) -> Result<Value, ProtocolError> {
+    fn handle_dom(
+        &self,
+        command: &str,
+        params: &RequestParams<'_>,
+    ) -> Result<Value, ProtocolError> {
         let document = self.document;
         match command {
             "getDocument" => Ok(json!({
@@ -184,7 +188,11 @@ impl<'a> DocumentProtocol<'a> {
         }))
     }
 
-    fn handle_css(&self, command: &str, params: &RequestParams<'_>) -> Result<Value, ProtocolError> {
+    fn handle_css(
+        &self,
+        command: &str,
+        params: &RequestParams<'_>,
+    ) -> Result<Value, ProtocolError> {
         let document = self.document;
         match command {
             "getComputedStyleForNode" => {

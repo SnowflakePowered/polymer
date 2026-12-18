@@ -41,18 +41,18 @@ impl PluginList {
             );
             for row in rows {
                 BaseUi::card_frame(8.0, Margin::symmetric(10.0, 6.0)).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.label(RichText::new(&row.name).size(14.0).color(Color32::WHITE));
-                        let author = row
-                            .author
-                            .as_deref()
-                            .map_or(String::new(), |author| format!(" · by {author}"));
-                        ui.label(
-                            RichText::new(format!("{} · v{}{author}", row.id, row.version))
-                                .size(11.0)
-                                .color(Color32::from_white_alpha(130)),
-                        );
-                    });
+                    ui.set_width(ui.available_width());
+                    ui.label(RichText::new(&row.name).size(14.0).color(Color32::WHITE));
+                    let author = row
+                        .author
+                        .as_deref()
+                        .map_or(String::new(), |author| format!(" · by {author}"));
+                    ui.label(
+                        RichText::new(format!("{} · v{}{author}", row.id, row.version))
+                            .size(11.0)
+                            .color(Color32::from_white_alpha(130)),
+                    );
+                });
             }
             ui.add_space(8.0);
         }

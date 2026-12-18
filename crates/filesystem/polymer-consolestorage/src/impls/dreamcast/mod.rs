@@ -323,10 +323,7 @@ impl MemoryCardCodec for Dreamcast {
                 let (vmi_path, vms_path) = DreamcastMemoryCard::save_paths(product, &save);
                 (
                     save.identity(),
-                    [
-                        card.file_metadata(&vmi_path),
-                        card.file_metadata(&vms_path),
-                    ],
+                    [card.file_metadata(&vmi_path), card.file_metadata(&vms_path)],
                 )
             })
             .collect()

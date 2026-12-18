@@ -100,7 +100,12 @@ pub(super) fn op_dom_children(state: &OpState, node: f64) -> Vec<f64> {
             shell
                 .base()
                 .get_node(id)
-                .map(|node| node.children.iter().map(|child| child.to_script(shell)).collect())
+                .map(|node| {
+                    node.children
+                        .iter()
+                        .map(|child| child.to_script(shell))
+                        .collect()
+                })
                 .unwrap_or_default()
         })
         .unwrap_or_default()
@@ -210,7 +215,9 @@ pub(super) fn op_dom_computed_style(
             let property = PropertyId::parse_enabled_for_all_content(&name).ok()?;
             let declaration = match &property {
                 PropertyId::Custom(name) => PropertyDeclarationId::Custom(name),
-                PropertyId::NonCustom(_) => PropertyDeclarationId::Longhand(property.longhand_id()?),
+                PropertyId::NonCustom(_) => {
+                    PropertyDeclarationId::Longhand(property.longhand_id()?)
+                }
             };
             Some(styles.computed_value_to_string(declaration))
         })
@@ -243,7 +250,10 @@ pub(super) fn op_dom_query(
                     .into_iter()
                     .collect::<Vec<_>>()
             };
-            Ok(nodes.into_iter().map(|node| node.to_script(shell)).collect())
+            Ok(nodes
+                .into_iter()
+                .map(|node| node.to_script(shell))
+                .collect())
         })
         .unwrap_or_else(|| Ok(Vec::new()))
 }
@@ -293,7 +303,9 @@ pub(super) fn op_dom_closest(
 pub(super) fn op_dom_element_by_id(state: &OpState, #[string] id: &str, slot: u32) -> f64 {
     state
         .borrow::<ShellDocuments>()
-        .with_slot(slot, |shell| shell.base().get_element_by_id(id).to_script(shell))
+        .with_slot(slot, |shell| {
+            shell.base().get_element_by_id(id).to_script(shell)
+        })
         .unwrap_or(0.0)
 }
 
@@ -301,7 +313,9 @@ pub(super) fn op_dom_element_by_id(state: &OpState, #[string] id: &str, slot: u3
 pub(super) fn op_dom_focused(state: &OpState, slot: u32) -> f64 {
     state
         .borrow::<ShellDocuments>()
-        .with_slot(slot, |shell| shell.base().get_focussed_node_id().to_script(shell))
+        .with_slot(slot, |shell| {
+            shell.base().get_focussed_node_id().to_script(shell)
+        })
         .unwrap_or(0.0)
 }
 

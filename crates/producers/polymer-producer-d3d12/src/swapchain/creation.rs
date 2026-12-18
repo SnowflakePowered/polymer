@@ -38,7 +38,10 @@ impl DxgiSwapchainFactory for D3d12Creation {
             queue: self.queue.clone(),
             format: description.Format,
             image_count: description.BufferCount,
-            flags: if description.BufferUsage.contains(DXGI_USAGE_UNORDERED_ACCESS) {
+            flags: if description
+                .BufferUsage
+                .contains(DXGI_USAGE_UNORDERED_ACCESS)
+            {
                 D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS
             } else {
                 D3D12_RESOURCE_FLAG_NONE

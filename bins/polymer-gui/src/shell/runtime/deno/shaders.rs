@@ -50,14 +50,20 @@ pub(super) fn op_shader_attach(state: &OpState, node: f64, preset: u32) -> Resul
     state
         .borrow::<ShellDocuments>()
         .with_node_mut(node, |shell, node| {
-            shell.attach_shader(node, preset).map_err(JsErrorBox::type_error)
+            shell
+                .attach_shader(node, preset)
+                .map_err(JsErrorBox::type_error)
         })
         .unwrap_or_else(|| Err(JsErrorBox::type_error("no such node")))
 }
 
 #[op2(fast)]
 pub(super) fn op_shader_preset_drop(state: &OpState, preset: u32) {
-    state.borrow::<SharedShellDocument>().0.borrow_mut().drop_shader_preset(preset);
+    state
+        .borrow::<SharedShellDocument>()
+        .0
+        .borrow_mut()
+        .drop_shader_preset(preset);
 }
 
 shell_ops! {

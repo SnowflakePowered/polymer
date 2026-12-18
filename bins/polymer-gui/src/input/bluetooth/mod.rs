@@ -264,7 +264,9 @@ impl BluetoothUi {
                 ..
             } => {
                 let controller = ControllerId::new(identity.transport, identity.address);
-                let ids = identity.pnp.map(|value| (value.vendor_id, value.product_id));
+                let ids = identity
+                    .pnp
+                    .map(|value| (value.vendor_id, value.product_id));
                 let profile = profile.to_string();
                 let name = identity.name.unwrap_or_else(|| profile.clone());
                 self.record_candidate(controller, name, profile, ids);

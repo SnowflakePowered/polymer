@@ -157,7 +157,6 @@ impl FittedBox {
     }
 
     pub(crate) fn affine(&self) -> kurbo::Affine {
-        kurbo::Affine::translate((self.x, self.y))
-            .pre_scale_non_uniform(self.scale_x, self.scale_y)
+        kurbo::Affine::translate((self.x, self.y)).pre_scale_non_uniform(self.scale_x, self.scale_y)
     }
 }
