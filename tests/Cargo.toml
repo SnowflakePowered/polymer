@@ -32,5 +32,12 @@ polymer-platform.workspace = true
 polymer-ipc.workspace = true
 polymer-vfs-winfsp.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+polymer-platform-linux.workspace = true
+polymer-protocol.workspace = true
+polymer-platform.workspace = true
+polymer-ipc = { workspace = true, features = ["input-host"] }
+polymer-vfs-fuse.workspace = true
+
 [lints]
 workspace = true

@@ -10,21 +10,7 @@ pub(crate) use polymer_platform_windows::GuestPlatform;
 pub(crate) use polymer_platform_macos::GuestPlatform;
 
 #[cfg(target_os = "linux")]
-pub(crate) struct GuestPlatform;
-
-#[cfg(target_os = "linux")]
-impl GuestPlatform {
-    pub(crate) fn launch(
-        _request: &GuestLaunchRequest,
-        _filesystem: &polymer_vfs::MountedFilesystem,
-        _input: polymer_ipc::input::host::InputIpcListener,
-    ) -> std::io::Result<Box<dyn polymer_platform::Guest>> {
-        Err(std::io::Error::new(
-            std::io::ErrorKind::Unsupported,
-            "guest launch is not supported on Linux",
-        ))
-    }
-}
+pub(crate) use polymer_platform_linux::GuestPlatform;
 
 impl EmulatorLaunchConfig {
     pub(crate) fn guest_request(
