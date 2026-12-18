@@ -35,11 +35,7 @@ impl CardBudget {
         (primary_ids, grouped_ids)
     }
 
-    pub(crate) fn classify(
-        id: u64,
-        primary: &HashSet<u64>,
-        grouped: &HashSet<u64>,
-    ) -> PackTier {
+    pub(crate) fn classify(id: u64, primary: &HashSet<u64>, grouped: &HashSet<u64>) -> PackTier {
         if primary.contains(&id) {
             PackTier::Required
         } else if grouped.contains(&id) {
@@ -81,9 +77,7 @@ impl CardBudget {
                 PackTier::Required | PackTier::Preferred => self.capacity,
                 PackTier::Optional => self.target,
             };
-            let within_entries = self
-                .max_entries
-                .is_none_or(|max| entries + count <= max);
+            let within_entries = self.max_entries.is_none_or(|max| entries + count <= max);
             if !within_entries || used + blocks > limit {
                 if item_tier == PackTier::Required {
                     return Err(Error::Unsupported(overflow(&item)));

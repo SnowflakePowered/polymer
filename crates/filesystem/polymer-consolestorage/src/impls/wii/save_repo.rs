@@ -120,9 +120,8 @@ impl DirectorySaveLayout for WiiSaveLayout {
         let mut id = None;
         while let Some(blob) = blobs.next().await {
             let target = blob.target_path.to_string_lossy().replace('\\', "/");
-            let candidate = save_id_from_path(&target).ok_or_else(|| {
-                Error::InvalidPath(format!("`{target}` is not a Wii save path"))
-            })?;
+            let candidate = save_id_from_path(&target)
+                .ok_or_else(|| Error::InvalidPath(format!("`{target}` is not a Wii save path")))?;
             if id.is_some_and(|id| id != candidate) {
                 return Err(Error::InvalidPath(
                     "a Wii save depot cannot contain multiple title IDs".to_owned(),

@@ -39,11 +39,8 @@ impl Handler<StateAction> for StateActor {
                         .game_host
                         .state_action(message.slot, message.save, message.timeout)
                 })?;
-                GuiState::await_reply(
-                    response,
-                    "emulator plugin session during save-state action",
-                )
-                .await
+                GuiState::await_reply(response, "emulator plugin session during save-state action")
+                    .await
             }
             .into_actor(self),
         ))
@@ -59,11 +56,9 @@ impl Handler<Close> for StateActor {
                 if let Ok(Some((pending, response))) =
                     state.with(|state| Ok(state.begin_quit(message.token, message.resumable)))
                 {
-                    let callback = GuiState::await_reply(
-                        response,
-                        "emulator plugin session during onQuit",
-                    )
-                    .await;
+                    let callback =
+                        GuiState::await_reply(response, "emulator plugin session during onQuit")
+                            .await;
                     let _ = state.with(|state| {
                         state.finish_quit(pending, callback);
                         Ok(())

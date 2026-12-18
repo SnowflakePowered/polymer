@@ -161,7 +161,9 @@ impl Playstation2MemoryCard {
     ) -> Result<Vec<Save<'static>>, Error> {
         let (primary_ids, grouped_ids) = CardBudget::tiers(primary, Some(&PS2_SAVE_GROUPS));
         let mut saves = Playstation2::saves(self);
-        saves.sort_by_key(|save| CardBudget::classify(save.depot_id().0, &primary_ids, &grouped_ids));
+        saves.sort_by_key(|save| {
+            CardBudget::classify(save.depot_id().0, &primary_ids, &grouped_ids)
+        });
         let loaded = saves
             .into_iter()
             .map(|handle| {
@@ -209,7 +211,10 @@ impl Playstation2MemoryCard {
             .collect()
     }
 
-    fn reconcile_entry<'a>(name: Vec<u8>, save: Option<&'a Save<'a>>) -> WriteBackEntry<'a, Vec<u8>> {
+    fn reconcile_entry<'a>(
+        name: Vec<u8>,
+        save: Option<&'a Save<'a>>,
+    ) -> WriteBackEntry<'a, Vec<u8>> {
         WriteBackEntry {
             paths: Self::save_paths(&name),
             identity: name,

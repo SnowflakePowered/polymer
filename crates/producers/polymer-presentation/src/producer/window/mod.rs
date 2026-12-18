@@ -43,8 +43,6 @@ impl ProducerWindows {
     pub fn bind_fixed(
         binding: &crate::swapchain::FixedSurfaceBinding,
     ) -> windows::core::Result<polymer_os_windows::FixedWindowBinding> {
-        polymer_os_windows::FixedWindowBinding::new(NativeWindow(
-            binding.window().handle as isize,
-        ))
+        polymer_os_windows::FixedWindowBinding::new(NativeWindow(binding.window().handle as isize))
     }
 }

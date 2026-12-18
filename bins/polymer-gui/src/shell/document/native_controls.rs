@@ -83,11 +83,20 @@ impl ShellDocument {
         let marker = LocalName::from(CONTEXT);
         let Some(select) = document
             .ancestor_nodes(node)
-            .find(|node| node.element_data().is_some_and(|element| element.attr(marker.clone()).is_some()))
+            .find(|node| {
+                node.element_data()
+                    .is_some_and(|element| element.attr(marker.clone()).is_some())
+            })
             .and_then(|owner| {
-                owner.children.iter().filter_map(|child| document.get_node(*child)).find(|child| {
-                    child.element_data().is_some_and(|element| &*element.name.local == "select")
-                })
+                owner
+                    .children
+                    .iter()
+                    .filter_map(|child| document.get_node(*child))
+                    .find(|child| {
+                        child
+                            .element_data()
+                            .is_some_and(|element| &*element.name.local == "select")
+                    })
             })
         else {
             return;
@@ -201,7 +210,9 @@ impl ShellDocument {
                                 || styles.clone_overflow_y() != Overflow::Visible
                         })
                     })
-                    .fold(viewport, |clip, ancestor| clip.intersect(self.client_rect(ancestor)));
+                    .fold(viewport, |clip, ancestor| {
+                        clip.intersect(self.client_rect(ancestor))
+                    });
                 (clip.area() > 0.0).then(|| NativeWidget {
                     node: self.script_id(id),
                     bounds: scaled_rect(bounds, scale),

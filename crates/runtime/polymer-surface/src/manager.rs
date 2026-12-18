@@ -1,8 +1,7 @@
 use crate::{
     CaptureCallbacks, ConsumerPreference, FrameRouter, SurfaceError, SurfaceEvent,
     SurfaceEventSender, SurfaceInputSink, SurfaceOffer, TrackedSurfaceConfig, TrackedSurfaceHandle,
-    TrackedSurfaceId,
-    capture,
+    TrackedSurfaceId, capture,
     surface::{SurfaceShared, SurfaceSnapshot},
 };
 use crossfire::oneshot::TxOneshot;

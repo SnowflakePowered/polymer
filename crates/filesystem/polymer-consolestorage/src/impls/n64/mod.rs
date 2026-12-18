@@ -57,7 +57,9 @@ impl ControllerPakCard {
     fn project(&self, primary: &[SaveDepotId]) -> Result<(Vec<u8>, Vec<NoteHandle>), Error> {
         let (primary_ids, grouped_ids) = CardBudget::tiers(primary, None);
         let mut notes = Nintendo64::saves(self);
-        notes.sort_by_key(|note| CardBudget::classify(note.depot_id().0, &primary_ids, &grouped_ids));
+        notes.sort_by_key(|note| {
+            CardBudget::classify(note.depot_id().0, &primary_ids, &grouped_ids)
+        });
         let loaded = notes
             .into_iter()
             .map(|note| Ok((note.clone(), self.read_file(&note.data_path())?)))

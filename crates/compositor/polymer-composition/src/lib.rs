@@ -10,8 +10,8 @@ pub use dialog::DialogParent;
 pub use events::*;
 use polymer_renderer::ReceivedSurface;
 use polymer_renderer::egui::InputDiagnostics;
-use polymer_surface::{RgbaScreenshot, SurfaceFrameReceiver, SurfaceOffer};
 use polymer_statistics::RecorderHandle;
+use polymer_surface::{RgbaScreenshot, SurfaceFrameReceiver, SurfaceOffer};
 pub use scene::*;
 pub use shader::*;
 use std::{

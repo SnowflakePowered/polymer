@@ -68,7 +68,10 @@ pub(super) fn pointer_hit(shell: &ShellDocument, x: f32, y: f32) -> Option<NodeI
         if !geometry.contains(node_id, x, y) {
             continue;
         }
-        let Some(depth) = document.ancestors(node_id).position(|ancestor| ancestor == root) else {
+        let Some(depth) = document
+            .ancestors(node_id)
+            .position(|ancestor| ancestor == root)
+        else {
             continue;
         };
         let Some(interactive) = document.closest_element(node_id, true, |element| {

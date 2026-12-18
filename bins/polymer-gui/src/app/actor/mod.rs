@@ -68,11 +68,9 @@ impl GuiState {
                 completion,
                 response,
             } => {
-                let callback = Self::await_reply(
-                    response,
-                    "controller plugin session during topology change",
-                )
-                .await;
+                let callback =
+                    Self::await_reply(response, "controller plugin session during topology change")
+                        .await;
                 self.with(move |state| {
                     let result = state
                         .input

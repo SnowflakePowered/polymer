@@ -46,11 +46,11 @@ pub use events::{DomKeyboardEvent, DomMouseEvent, DomWheelEvent};
 use hit_test::{node_is_within_tracked_surface, pointer_hit};
 use image_levels::ImageLevels;
 pub(crate) use media::{MediaEvents, MediaPlayers, MediaSignal, MediaState};
+pub(crate) use placeholder::FittedBox;
 use polymer_composition::{
     CompositionFilterStep, RasterChunkId, ShellCompositionGroup, ShellRasterChunk,
 };
 use providers::NativeShellProvider;
-pub(crate) use placeholder::FittedBox;
 pub(crate) use shaders::{LoadedPreset, PresetOptions, PresetParameter, ShaderPresets};
 use std::{
     cell::{Ref, RefCell, RefMut},
@@ -116,7 +116,8 @@ impl DomTreeExt for blitz_dom::BaseDocument {
 
     fn layout_ancestors(&self, start: NodeId) -> impl Iterator<Item = NodeId> + '_ {
         std::iter::successors(Some(start), |&node| {
-            self.get_node(node).and_then(|node| node.layout_parent.get())
+            self.get_node(node)
+                .and_then(|node| node.layout_parent.get())
         })
     }
 }

@@ -15,7 +15,9 @@ use crate::savegame::icons::SaveIcon;
 use crate::savegame::{
     DirectorySaveLayout, DirectorySaveRepo, Package, SaveBlobStream, SaveDepotId, SaveDescriptor,
 };
-use crate::{AttachmentScope, EntryKind, Error, SaveAttachmentKind, SaveRepo, Storage, VersionedStorage};
+use crate::{
+    AttachmentScope, EntryKind, Error, SaveAttachmentKind, SaveRepo, Storage, VersionedStorage,
+};
 
 pub struct CtrSaveLayout;
 

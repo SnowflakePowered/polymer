@@ -26,8 +26,8 @@ impl InspectorWebView {
                 | NSAutoresizingMaskOptions::ViewHeightSizable,
         );
         parent.addSubview(&view);
-        let url = NSURL::URLWithString(&NSString::from_str(&frontend))
-            .ok_or("invalid inspector URL")?;
+        let url =
+            NSURL::URLWithString(&NSString::from_str(&frontend)).ok_or("invalid inspector URL")?;
         unsafe {
             view.loadRequest(&NSURLRequest::requestWithURL(&url));
         }

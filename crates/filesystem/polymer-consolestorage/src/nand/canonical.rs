@@ -10,7 +10,9 @@ use crate::installable::Installation;
 use crate::keys::KeyReader;
 use crate::savegame::{DirectorySaveLayout, DirectorySaveRepo, Package};
 use crate::structure::{StructureEntry, ensure_structure, require_structure};
-use crate::{Error, MountableStorage, Permissions, SaveRepo, Storage, VersionedStorage, VolumeStorage};
+use crate::{
+    Error, MountableStorage, Permissions, SaveRepo, Storage, VersionedStorage, VolumeStorage,
+};
 
 #[async_trait]
 pub trait NandLayout: Send + Sync + Sized + 'static {

@@ -1,10 +1,10 @@
-use super::{DomTreeExt, ShellDocument};
 use super::css::CssParser;
 use super::image::ImageWidget;
 use super::liquid_glass::LiquidGlassWidget;
 use super::model_viewer::ModelViewerWidget;
 use super::scrolling::Scroller;
 use super::tracked_surface::TrackedSurfaceWidget;
+use super::{DomTreeExt, ShellDocument};
 use crate::shell::runtime::deno::{ScrollBehavior, ScrollCommand};
 use blitz_dom::node::NodeData;
 use blitz_dom::node::Widget;

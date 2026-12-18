@@ -173,7 +173,9 @@ impl ShellCoordinator {
         )
     }
 
-    pub(in crate::app) fn adopt_controller_assignments(&mut self) -> Result<ControllerChange, String> {
+    pub(in crate::app) fn adopt_controller_assignments(
+        &mut self,
+    ) -> Result<ControllerChange, String> {
         let transaction = self.input.controllers.adoption_transaction()?;
         self.dispatch_controller_transaction(
             transaction,

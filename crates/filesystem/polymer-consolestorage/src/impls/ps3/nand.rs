@@ -85,6 +85,8 @@ impl NandLayout for Ps3Layout {
         _storage: &Arc<dyn VolumeStorage>,
         keys: Arc<dyn KeyReader>,
     ) -> Result<Option<Arc<dyn MountableStorage>>, Error> {
-        Ok(Some(Arc::new(KeyStoreStorage::new(keys, Ps3Licenses).await?)))
+        Ok(Some(Arc::new(
+            KeyStoreStorage::new(keys, Ps3Licenses).await?,
+        )))
     }
 }

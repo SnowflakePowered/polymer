@@ -101,7 +101,9 @@ impl PlaystationMemoryCard {
         let capacity_blocks = <raw::MemoryCard<'_> as RawMemoryCardImage>::MAX_BLOCKS;
         let (primary_ids, grouped_ids) = CardBudget::tiers(primary, Some(&PS1_SAVE_GROUPS));
         let mut saves = Playstation::saves(self);
-        saves.sort_by_key(|save| CardBudget::classify(save.depot_id().0, &primary_ids, &grouped_ids));
+        saves.sort_by_key(|save| {
+            CardBudget::classify(save.depot_id().0, &primary_ids, &grouped_ids)
+        });
         let loaded = saves
             .into_iter()
             .map(|save| Ok((save.clone(), self.read_file(&save.data_path())?)))

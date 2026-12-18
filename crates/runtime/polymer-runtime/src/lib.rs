@@ -15,11 +15,6 @@ mod session;
 mod sources;
 mod storage;
 
-pub use polymer_surface::{
-    ConsumerPreference, RgbaScreenshot, SurfaceError, SurfaceEvent, SurfaceEventReceiver,
-    SurfaceFrameReceiver, SurfaceFrameUpdate, SurfaceOffer, SurfacePointerUpdate, SurfaceSource,
-    TrackedSurfaceConfig, TrackedSurfaceHandle, TrackedSurfaceId,
-};
 pub use configuration::{
     ConfigurationDefaults, ConfigurationRequest, DefaultGamepad, DetectedGame, EmulatorDescriptor,
     GameDescriptor, LaunchGroupRequest, LaunchPortRequest, PortDescriptor, PortGroupDescriptor,
@@ -39,6 +34,11 @@ pub use instance::{
 pub use jobs::JobService;
 pub use library::LibraryService;
 pub use polymer_platform::{GraphicsHook, GuestWindowId, Hooks, InputHook};
+pub use polymer_surface::{
+    ConsumerPreference, RgbaScreenshot, SurfaceError, SurfaceEvent, SurfaceEventReceiver,
+    SurfaceFrameReceiver, SurfaceFrameUpdate, SurfaceOffer, SurfacePointerUpdate, SurfaceSource,
+    TrackedSurfaceConfig, TrackedSurfaceHandle, TrackedSurfaceId,
+};
 pub use session::{
     FinishingSession, SessionController, SessionStart, StartedSession, filesystem_host,
     mount_prepared_filesystem,

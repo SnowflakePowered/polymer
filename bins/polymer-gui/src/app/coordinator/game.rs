@@ -92,7 +92,8 @@ impl ShellCoordinator {
         relay: Option<polymer_retroachievements::RelayLaunch>,
     ) -> Result<(), String> {
         if let Err(error) = attached {
-            self.game_host.fail_adopted_launch(token, self.session_wake());
+            self.game_host
+                .fail_adopted_launch(token, self.session_wake());
             self.input.clear_input_hooks();
             self.emit_instance_event(token, "error", &instance_events::error(&error));
             return Err(error);

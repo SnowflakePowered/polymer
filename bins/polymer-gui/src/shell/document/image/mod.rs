@@ -156,9 +156,9 @@ impl ImageWidget {
         height: u32,
         scale: f64,
     ) -> ImageData {
-        let size = banner
-            .native_size()
-            .unwrap_or_else(|| WidgetPlaceholder::<BannerBacking>::pixel_size(width, height, scale));
+        let size = banner.native_size().unwrap_or_else(|| {
+            WidgetPlaceholder::<BannerBacking>::pixel_size(width, height, scale)
+        });
         placeholder.ensure(size, banner.clone()).clone()
     }
 }

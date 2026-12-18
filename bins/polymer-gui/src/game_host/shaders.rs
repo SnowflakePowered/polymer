@@ -110,7 +110,10 @@ impl GameHost {
                     self.videos
                         .iter()
                         .find(|(_, video)| {
-                            video.geometries.iter().any(|geometry| geometry.node == node)
+                            video
+                                .geometries
+                                .iter()
+                                .any(|geometry| geometry.node == node)
                         })
                         .map(|(&id, _)| id)
                 }),
