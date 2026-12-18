@@ -34,6 +34,12 @@ function adopt(target: Document, className: string) {
     style.textContent = source.textContent;
     target.head.appendChild(style);
   }
+  for (const source of document.head.querySelectorAll('link[rel="stylesheet"]')) {
+    const link = target.createElement("link");
+    link.setAttribute("rel", "stylesheet");
+    link.setAttribute("href", source.getAttribute("href") ?? "");
+    target.head.appendChild(link);
+  }
   target.body.className = className;
   useNavigation().track(target);
   delegateEvents([...DelegatedEvents], target);
