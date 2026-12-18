@@ -11343,6 +11343,7 @@ dependencies = [
  "polymer-vfs",
  "serde_json",
  "tempfile",
+ "zerocopy",
 ]
 
 [[package]]

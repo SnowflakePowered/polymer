@@ -140,7 +140,7 @@ impl GuestEvents {
         CGEvent::post_to_pid(pid as i32, Some(&event));
         Ok(())
     }
-    pub(crate) fn key_code(code: &str) -> io::Result<u16> {
+    pub fn key_code(code: &str) -> io::Result<u16> {
         const CODES: &[&str] = &[
             "KeyA",
             "KeyS",

@@ -19,6 +19,7 @@ polymer-protocol.workspace = true
 polymer-vfs.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
+zerocopy.workspace = true
 
 [lints]
 workspace = true

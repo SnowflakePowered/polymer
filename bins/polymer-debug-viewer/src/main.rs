@@ -6,7 +6,8 @@ use polymer_ipc::StreamReady;
 #[cfg(windows)]
 use polymer_os_windows::{NativeWindow, performance_counter, performance_frequency};
 #[cfg(windows)]
-use polymer_protocol::{ExternalImageKind, FrameReady, input::PointerPhase};
+use polymer_protocol::ExternalImageKind;
+use polymer_protocol::{FrameReady, input::PointerPhase};
 use polymer_renderer::Extent;
 use std::{
     collections::{HashMap, HashSet},
