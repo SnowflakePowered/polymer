@@ -10,7 +10,7 @@ impl<const N: usize> HexName<N> {
             return None;
         }
         let mut bytes = [0; N];
-        for (byte, digits) in bytes.iter_mut().zip(name.as_bytes().chunks_exact(2)) {
+        for (byte, digits) in bytes.iter_mut().zip(name.as_bytes().as_chunks::<2>().0) {
             *byte = u8::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok()?;
         }
         Some(Self(bytes))

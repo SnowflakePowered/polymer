@@ -158,7 +158,7 @@ impl<'a> RawMemoryCardImage<'a> for BackupRam<'a> {
             return Err(ParseError::InvalidCapacity(blocks));
         }
         let mut bytes = vec![0; RAW_SIZE];
-        for chunk in bytes[..BLOCK_SIZE].chunks_exact_mut(SIGNATURE.len()) {
+        for chunk in bytes[..BLOCK_SIZE].as_chunks_mut::<{ SIGNATURE.len() }>().0 {
             chunk.copy_from_slice(SIGNATURE);
         }
         Ok(Self {
@@ -175,7 +175,9 @@ impl<'a> RawMemoryCardImage<'a> for BackupRam<'a> {
             return Err(ParseError::InvalidCardSize(bytes.len()));
         }
         if bytes[..BLOCK_SIZE]
-            .chunks_exact(SIGNATURE.len())
+            .as_chunks::<{ SIGNATURE.len() }>()
+            .0
+            .iter()
             .any(|chunk| chunk != SIGNATURE)
         {
             return Err(ParseError::InvalidSignature);
@@ -216,7 +218,7 @@ impl<'a> RawMemoryCardImage<'a> for BackupRam<'a> {
         stream.extend_from_slice(&save.data);
         stream.resize(count * BLOCK_PAYLOAD, 0);
         let bytes = self.bytes.as_mut_slice().ok_or(ParseError::ReadOnly)?;
-        for (index, payload) in stream.chunks_exact(BLOCK_PAYLOAD).enumerate() {
+        for (index, payload) in stream.as_chunks::<BLOCK_PAYLOAD>().0.iter().enumerate() {
             let offset = (first + index) * BLOCK_SIZE;
             let flag = if index == 0 { IN_USE } else { [0; 4] };
             bytes[offset..offset + 4].copy_from_slice(&flag);
