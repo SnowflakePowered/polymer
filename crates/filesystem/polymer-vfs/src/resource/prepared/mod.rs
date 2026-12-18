@@ -1,8 +1,8 @@
 mod state;
 
 use super::{
-    FinalizationReason, MaterializationScope, Resource, ResourceOrigin,
-    namespace_file::NamespaceFile, retry::FinalizationRetry,
+    FinalizationReason, MaterializationScope, Resource, namespace_file::NamespaceFile,
+    retry::FinalizationRetry,
 };
 use crate::{
     BindingKind, CompiledFilesystem, CreateOptions, DirectoryEntry, DirectoryNode, FileKind,
@@ -151,6 +151,7 @@ impl PreparedFilesystem {
 
     #[cfg(unix)]
     pub fn immutable(&self, path: &VfsPathBuf, kind: FileKind) -> bool {
+        use super::ResourceOrigin;
         self.compiled.resolve(path).is_some_and(|binding| {
             !binding.permissions().can_write()
                 && matches!(
