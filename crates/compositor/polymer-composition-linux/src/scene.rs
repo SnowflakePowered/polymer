@@ -1,17 +1,21 @@
 use crate::{
     gpu::{Batch, Vertex},
     raster::RasterLayer,
+    surfaces::Surfaces,
 };
 use kurbo::Rect;
 use polymer_composition::{
-    CompositionScene, RasterChunkId, ShellCompositionGroup, ShellRasterChunk, window_of,
+    CompositionScene, RasterChunkId, ShellCompositionGroup, ShellRasterChunk, SurfaceLayer,
+    window_of,
 };
 use std::collections::HashMap;
+use vello::wgpu;
 use winit::dpi::PhysicalSize;
 
 enum Node<'a> {
     Group(&'a ShellCompositionGroup),
     Chunk(&'a ShellRasterChunk),
+    Surface(&'a SurfaceLayer),
 }
 
 /// One window's part of a published scene, as draw batches in paint order.
@@ -19,6 +23,7 @@ enum Node<'a> {
 pub(crate) struct SceneBatches<'a> {
     children: HashMap<Option<u64>, Vec<(i32, Node<'a>)>>,
     rasters: &'a HashMap<RasterChunkId, RasterLayer>,
+    surfaces: &'a Surfaces,
     batches: Vec<Batch<'a>>,
 }
 
@@ -26,6 +31,7 @@ impl<'a> SceneBatches<'a> {
     pub fn collect(
         scene: Option<&'a CompositionScene>,
         rasters: &'a HashMap<RasterChunkId, RasterLayer>,
+        surfaces: &'a Surfaces,
         size: PhysicalSize<u32>,
         window: u8,
     ) -> Vec<Batch<'a>> {
@@ -53,12 +59,23 @@ impl<'a> SceneBatches<'a> {
                 .or_default()
                 .push((chunk.z_order, Node::Chunk(chunk)));
         }
+        for layer in surfaces
+            .layers()
+            .iter()
+            .filter(|layer| layer.parent.map_or(0, window_of) == window)
+        {
+            children
+                .entry(layer.parent)
+                .or_default()
+                .push((layer.z_order, Node::Surface(layer)));
+        }
         for nodes in children.values_mut() {
             nodes.sort_by_key(|(z_order, _)| *z_order);
         }
         let mut batches = Self {
             children,
             rasters,
+            surfaces,
             batches: Vec::new(),
         };
         let window = Rect::new(0., 0., f64::from(size.width), f64::from(size.height));
@@ -80,6 +97,7 @@ impl<'a> SceneBatches<'a> {
                     }
                 }
                 Node::Chunk(chunk) => self.push_chunk(chunk, clip, opacity),
+                Node::Surface(layer) => self.push_surface(layer, clip, opacity),
             }
         }
     }
@@ -97,22 +115,51 @@ impl<'a> SceneBatches<'a> {
             x0 + raster.extent.width as f32,
             y0 + raster.extent.height as f32,
         ];
-        let corner = |position: [f32; 2], uv: [f32; 2]| Vertex {
-            position,
-            uv,
-            color: [opacity; 4],
-            premultiply: 1.,
+        let corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+        let uvs = [[0., 0.], [1., 0.], [1., 1.], [0., 1.]];
+        self.push(
+            &raster.bind,
+            corners.into_iter().zip(uvs),
+            clip,
+            [opacity, 1.],
+        );
+    }
+
+    /// Draws a captured stream opaque, whatever alpha the guest left in it.
+    fn push_surface(&mut self, layer: &SurfaceLayer, clip: Rect, opacity: f32) {
+        let Some((bind, uvs)) = self.surfaces.quad(layer) else {
+            return;
         };
+        let [x0, y0, x1, y1] = layer.placement.destination;
+        let bounds = Rect::new(f64::from(x0), f64::from(y0), f64::from(x1), f64::from(y1));
+        let clip = clip.intersect(bounds);
+        let opacity = opacity * layer.placement.opacity.clamp(0., 1.);
+        if clip.area() <= 0. || opacity <= 0. {
+            return;
+        }
+        let corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+        self.push(bind, corners.into_iter().zip(uvs), clip, [opacity, 2.]);
+    }
+
+    fn push(
+        &mut self,
+        bind: &'a wgpu::BindGroup,
+        corners: impl Iterator<Item = ([f32; 2], [f32; 2])>,
+        clip: Rect,
+        [opacity, premultiply]: [f32; 2],
+    ) {
         let x = clip.x0.floor().max(0.);
         let y = clip.y0.floor().max(0.);
         self.batches.push(Batch {
-            bind: &raster.bind,
-            vertices: vec![
-                corner([x0, y0], [0., 0.]),
-                corner([x1, y0], [1., 0.]),
-                corner([x1, y1], [1., 1.]),
-                corner([x0, y1], [0., 1.]),
-            ],
+            bind,
+            vertices: corners
+                .map(|(position, uv)| Vertex {
+                    position,
+                    uv,
+                    color: [opacity; 4],
+                    premultiply,
+                })
+                .collect(),
             indices: vec![0, 1, 2, 0, 2, 3],
             scissor: [
                 x as u32,
