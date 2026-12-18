@@ -7,7 +7,9 @@ pub fn filesystem_host() -> impl polymer_vfs::FilesystemHost {
     let host = polymer_vfs_winfsp::WinFspFilesystemHost::default();
     #[cfg(target_os = "macos")]
     let host = polymer_vfs_fskit::FsKitFilesystemHost::new("gg.polymer.filesystem");
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    let host = polymer_vfs_fuse::FuseFilesystemHost;
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     let host = polymer_vfs::UnsupportedFilesystemHost;
     host
 }
