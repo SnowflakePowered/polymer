@@ -1,5 +1,6 @@
 //! SDL3 virtual gamepad injection.
 #![allow(unsafe_code)]
+#![cfg(any(windows, target_os = "macos"))]
 
 mod api;
 mod install;

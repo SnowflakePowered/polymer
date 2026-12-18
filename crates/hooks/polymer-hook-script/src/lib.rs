@@ -1,5 +1,6 @@
 //! Runs plugin-provided JavaScript hooks inside the guest process.
 #![allow(unsafe_code)]
+#![cfg(any(windows, target_os = "macos"))]
 
 mod api;
 mod engine;

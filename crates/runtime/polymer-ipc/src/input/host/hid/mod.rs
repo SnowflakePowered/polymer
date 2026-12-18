@@ -1,7 +1,11 @@
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(windows)]
 mod windows;
+#[cfg(target_os = "linux")]
+use linux::Server;
 #[cfg(target_os = "macos")]
 use macos::Server;
 use parking_lot::Mutex;

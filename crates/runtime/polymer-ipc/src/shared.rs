@@ -1,6 +1,6 @@
 use bcast::{HEADER_SIZE, Reader, RingBuffer, Writer};
 use memmap2::{Mmap, MmapMut, MmapOptions};
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 use std::os::fd::{AsRawFd, FromRawFd};
 #[cfg(windows)]
 use std::os::windows::io::{AsRawHandle, FromRawHandle};
@@ -88,9 +88,9 @@ impl Publisher {
         }
     }
 
-    // XPC send wraps this borrowed descriptor in NSFileHandle; the receiver
-    // gets its own descriptor, never this process-local integer.
-    #[cfg(target_os = "macos")]
+    // The control transport duplicates this borrowed descriptor into the
+    // receiver, which gets its own descriptor, never this process-local integer.
+    #[cfg(unix)]
     pub fn duplicate_for(&self, _process_id: u32) -> io::Result<i64> {
         Ok(i64::from(self.file.as_file().as_raw_fd()))
     }
@@ -126,7 +126,7 @@ impl Subscriber {
     pub unsafe fn from_handle(handle: i64, len: u64) -> io::Result<Self> {
         #[cfg(windows)]
         let file = unsafe { File::from_raw_handle(handle as isize as _) };
-        #[cfg(target_os = "macos")]
+        #[cfg(unix)]
         let file =
             unsafe {
                 File::from_raw_fd(i32::try_from(handle).map_err(|_| {
