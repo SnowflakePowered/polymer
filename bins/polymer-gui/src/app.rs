@@ -282,6 +282,10 @@ impl ShellCoordinator {
                 tracing::warn!(%error, "polymer: could not change the shell title bar");
             }
         }
+        #[cfg(target_os = "linux")]
+        if theme.titlebar() != self.theme.titlebar() {
+            self.compositor.borrow().set_titlebar(theme.titlebar());
+        }
         if theme.debugbar_bottom() != self.theme.debugbar_bottom() {
             self.compositor
                 .borrow_mut()

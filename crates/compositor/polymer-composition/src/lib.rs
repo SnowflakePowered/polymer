@@ -113,6 +113,8 @@ pub trait Compositor {
     /// Replaces the system window backdrop with a blurred view of what lies
     /// behind the window, clipped to `radius` logical pixels at the corners.
     fn set_frame(&mut self, _radius: Option<f32>) {}
+    /// Shows or hides the window system's title bar and borders.
+    fn set_titlebar(&self, _titlebar: bool) {}
     /// Draws the `--debug` statistics bar along the bottom edge instead of the top.
     fn set_debug_bar_bottom(&mut self, bottom: bool) {
         if let Some(overlay) = self.overlay_state_mut() {

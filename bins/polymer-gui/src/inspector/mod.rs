@@ -1,9 +1,13 @@
 pub(crate) mod elements;
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(windows)]
 mod windows;
 
+#[cfg(target_os = "linux")]
+use linux::InspectorWebView;
 #[cfg(target_os = "macos")]
 use macos::InspectorWebView;
 #[cfg(windows)]

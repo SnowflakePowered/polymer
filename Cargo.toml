@@ -34,6 +34,7 @@ cgfx-wgpu = "0.2.0"
 u8arc = "1"
 polymer-composition = { path = "crates/compositor/polymer-composition" }
 polymer-composition-macos = { path = "crates/compositor/polymer-composition-macos" }
+polymer-composition-linux = { path = "crates/compositor/polymer-composition-linux" }
 polymer-composition-windows = { path = "crates/compositor/polymer-composition-windows" }
 actix = "=0.13.5"
 polymer-presentation = { path = "crates/producers/polymer-presentation" }
@@ -128,6 +129,7 @@ polymer-distribution = { version = "0.1.0", path = "crates/runtime/polymer-distr
 polymer-pluginmanifest = { version = "0.1.0", path = "crates/runtime/polymer-pluginmanifest" }
 polymer-os-windows = { path = "crates/runtime/polymer-os-windows" }
 polymer-os-macos = { path = "crates/runtime/polymer-os-macos" }
+polymer-os-linux = { path = "crates/runtime/polymer-os-linux" }
 polymer-platform-windows = { path = "crates/runtime/polymer-platform-windows" }
 polymer-platform-macos = { path = "crates/runtime/polymer-platform-macos" }
 objc2 = "0.6.4"

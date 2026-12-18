@@ -1,5 +1,7 @@
 use super::MediaSignal;
 use crate::shell::protocol::{ShellCommand, ShellInbox};
+#[cfg(target_os = "linux")]
+use polymer_os_linux::DefaultOutputWatcher;
 #[cfg(target_os = "macos")]
 use polymer_os_macos::DefaultOutputWatcher;
 #[cfg(windows)]

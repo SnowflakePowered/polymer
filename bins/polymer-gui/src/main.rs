@@ -125,6 +125,9 @@ fn run(
     #[cfg(target_os = "macos")]
     let compositor_factory =
         runtime.block_on(polymer_composition_macos::MacosCompositor::prepare())?;
+    #[cfg(target_os = "linux")]
+    let compositor_factory =
+        runtime.block_on(polymer_composition_linux::LinuxCompositor::prepare())?;
     #[cfg(windows)]
     let _timer_resolution = TimerResolution::raise();
     let event_loop = EventLoop::<app::UserEvent>::with_user_event().build()?;
@@ -160,10 +163,11 @@ fn run(
             polymer_composition_windows::NativeEventLoop::wait_for_events,
         ))
     });
-    #[cfg(target_os = "macos")]
+    #[cfg(not(windows))]
     {
-        // AppKit owns its run loop. Pumping and restarting NSApplication can
-        // repeatedly fire expired run-loop timers between external turns.
+        // AppKit and the Linux backends own their run loops. Pumping and
+        // restarting NSApplication can repeatedly fire expired run-loop timers
+        // between external turns.
         application.set_native_turn(|inner| {
             system.block_on(async { tokio::task::yield_now().await });
             runtime.block_on(inner.run_async_tasks());

@@ -10513,6 +10513,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "polymer-composition-linux"
+version = "0.1.0"
+dependencies = [
+ "anyrender",
+ "anyrender_vello",
+ "bytemuck",
+ "cursor-icon",
+ "egui",
+ "kurbo",
+ "polymer-banner",
+ "polymer-composition",
+ "polymer-mipmap",
+ "polymer-os-linux",
+ "polymer-protocol",
+ "polymer-renderer",
+ "polymer-statistics",
+ "polymer-surface",
+ "tracing",
+ "vello",
+ "vello_encoding",
+ "winit",
+]
+
+[[package]]
 name = "polymer-composition-macos"
 version = "0.1.0"
 dependencies = [
@@ -10851,6 +10875,7 @@ dependencies = [
  "polymer-banner",
  "polymer-bluetooth",
  "polymer-composition",
+ "polymer-composition-linux",
  "polymer-composition-macos",
  "polymer-composition-windows",
  "polymer-config",
@@ -10864,6 +10889,7 @@ dependencies = [
  "polymer-ipc",
  "polymer-library",
  "polymer-mipmap",
+ "polymer-os-linux",
  "polymer-os-macos",
  "polymer-os-windows",
  "polymer-pluginhost",
@@ -11249,6 +11275,7 @@ dependencies = [
  "parking_lot",
  "polymer-controllers",
  "polymer-protocol",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "tempfile",
@@ -11313,6 +11340,13 @@ dependencies = [
  "parking_lot",
  "peniko",
  "wgpu",
+]
+
+[[package]]
+name = "polymer-os-linux"
+version = "0.1.0"
+dependencies = [
+ "rustix 1.1.6",
 ]
 
 [[package]]
