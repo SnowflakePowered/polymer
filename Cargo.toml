@@ -132,6 +132,7 @@ polymer-os-macos = { path = "crates/runtime/polymer-os-macos" }
 polymer-os-linux = { path = "crates/runtime/polymer-os-linux" }
 polymer-platform-windows = { path = "crates/runtime/polymer-platform-windows" }
 polymer-platform-macos = { path = "crates/runtime/polymer-platform-macos" }
+polymer-platform-linux = { path = "crates/runtime/polymer-platform-linux" }
 objc2 = "0.6.4"
 objc2-foundation = "0.3.2"
 objc2-app-kit = "0.3.2"

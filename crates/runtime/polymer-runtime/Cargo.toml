@@ -61,4 +61,5 @@ polymer-platform-macos.workspace = true
 polymer-vfs-fskit.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
+polymer-platform-linux.workspace = true
 polymer-vfs-fuse.workspace = true
