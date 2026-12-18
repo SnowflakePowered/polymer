@@ -300,7 +300,7 @@ impl<'a> RawMemoryCardImage<'a> for ControllerPak<'a> {
         let first = self.next_page;
         let note_index = self.next_note;
         let bytes = self.bytes.as_mut_slice().ok_or(ParseError::ReadOnly)?;
-        for (index, chunk) in save.data.chunks_exact(PAGE_SIZE).enumerate() {
+        for (index, chunk) in save.data.as_chunks::<PAGE_SIZE>().0.iter().enumerate() {
             let page = first + index;
             bytes[page * PAGE_SIZE..(page + 1) * PAGE_SIZE].copy_from_slice(chunk);
             let next = if index + 1 == pages {

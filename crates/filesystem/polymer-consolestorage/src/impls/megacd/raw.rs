@@ -93,7 +93,7 @@ impl BackupRam<'_> {
     }
 
     fn set_repeated(bytes: &mut [u8], offset: usize, value: u16) {
-        for chunk in bytes[offset..offset + 8].chunks_exact_mut(2) {
+        for chunk in bytes[offset..offset + 8].as_chunks_mut::<2>().0 {
             chunk.copy_from_slice(&value.to_be_bytes());
         }
     }
