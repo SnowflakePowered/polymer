@@ -29,7 +29,7 @@ impl VirtualCreation {
             adapter,
             driver_type,
             software,
-            flags & !(D3D11_CREATE_DEVICE_SINGLETHREADED.0 as u32),
+            flags & !D3D11_CREATE_DEVICE_SINGLETHREADED.0,
             levels,
             level_count,
             sdk,
