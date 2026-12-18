@@ -7,7 +7,7 @@ license.workspace = true
 [features]
 graphics = ["dep:ash"]
 
-[dependencies]
+[target.'cfg(windows)'.dependencies]
 ash = { workspace = true, optional = true }
 ib-hook.workspace = true
 parking_lot.workspace = true

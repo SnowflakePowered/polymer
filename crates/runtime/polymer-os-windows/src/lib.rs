@@ -1,3 +1,4 @@
+#![cfg(windows)]
 mod desktop;
 mod detour;
 mod fixed_window;

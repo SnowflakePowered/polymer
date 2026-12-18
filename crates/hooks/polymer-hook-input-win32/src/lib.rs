@@ -1,3 +1,4 @@
+#![cfg(windows)]
 #![allow(unsafe_code)]
 
 mod raw;

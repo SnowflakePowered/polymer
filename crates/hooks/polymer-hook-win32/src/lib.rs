@@ -1,4 +1,5 @@
 //! Early-process Win32 pointer and cursor interception.
+#![cfg(windows)]
 #![allow(unsafe_code)]
 
 mod hooks;

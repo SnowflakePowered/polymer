@@ -1,4 +1,5 @@
 //! SDL2 virtual gamepad injection.
+#![cfg(windows)]
 #![allow(unsafe_code)]
 
 mod api;

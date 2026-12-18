@@ -8,7 +8,7 @@ build = "build.rs"
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-[dependencies]
+[target.'cfg(windows)'.dependencies]
 tracing.workspace = true
 parking_lot.workspace = true
 polymer-hook.workspace = true

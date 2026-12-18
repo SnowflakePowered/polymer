@@ -1,4 +1,5 @@
 //! Dolphin native-Windows Wii Remote enumeration and named-pipe redirection.
+#![cfg(windows)]
 #![allow(unsafe_code)]
 
 mod configuration;

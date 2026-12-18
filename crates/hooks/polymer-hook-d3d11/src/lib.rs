@@ -1,4 +1,5 @@
 //! D3D11 export detours and COM device bootstrap.
+#![cfg(windows)]
 #![allow(unsafe_code)]
 
 mod ddi;

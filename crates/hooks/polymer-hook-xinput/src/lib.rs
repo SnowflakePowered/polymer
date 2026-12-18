@@ -1,4 +1,5 @@
 //! Synthetic XInput pads backed by Polymer's projected controllers.
+#![cfg(windows)]
 #![allow(unsafe_code)]
 
 mod hooks;

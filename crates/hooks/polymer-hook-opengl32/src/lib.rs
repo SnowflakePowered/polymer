@@ -1,4 +1,5 @@
 //! Early-process OpenGL presentation hooks.
+#![cfg(windows)]
 #![allow(unsafe_code)]
 
 mod hooks;

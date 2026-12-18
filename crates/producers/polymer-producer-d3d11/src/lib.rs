@@ -1,4 +1,5 @@
 //! Native D3D11 swapchain presentation and shared image allocation.
+#![cfg(windows)]
 #![allow(unsafe_code)]
 
 mod image_ring;

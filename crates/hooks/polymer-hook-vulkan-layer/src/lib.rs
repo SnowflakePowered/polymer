@@ -1,4 +1,5 @@
 //! Vulkan loader layer for native zero-copy swapchain presentation.
+#![cfg(windows)]
 mod dispatch;
 mod hook_chain;
 mod hooks;

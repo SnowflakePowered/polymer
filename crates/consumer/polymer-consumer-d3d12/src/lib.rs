@@ -1,4 +1,5 @@
 //! Native D3D12 import of Polymer shared image rings and fences.
+#![cfg(windows)]
 #![allow(unsafe_code)]
 
 use polymer_ipc::{StreamReady, Win32Resources};

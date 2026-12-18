@@ -7,7 +7,7 @@ license.workspace = true
 [lib]
 crate-type = ["cdylib"]
 
-[dependencies]
+[target.'cfg(windows)'.dependencies]
 tracing.workspace = true
 polymer-hook.workspace = true
 polymer-hook-input-win32.workspace = true

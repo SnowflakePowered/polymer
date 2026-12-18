@@ -1,3 +1,4 @@
+#![cfg(windows)]
 mod guest;
 mod process;
 

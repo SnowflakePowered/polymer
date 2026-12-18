@@ -1,4 +1,5 @@
 //! Register native D3D12 swapchain creation with the central DXGI hook.
+#![cfg(windows)]
 #![allow(unsafe_code)]
 
 polymer_hook::export_hook_entrypoints! {

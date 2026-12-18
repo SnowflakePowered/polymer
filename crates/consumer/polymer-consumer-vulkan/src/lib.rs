@@ -1,4 +1,5 @@
 //! Vulkan external-resource import and synchronization backend.
+#![cfg(windows)]
 
 use ash::vk;
 use polymer_ipc::{StreamReady, Win32Resources};
