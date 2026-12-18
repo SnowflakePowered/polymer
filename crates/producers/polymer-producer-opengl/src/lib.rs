@@ -1,4 +1,5 @@
 //! Fixed WGL pbuffer swapchains, exported through EXT memory objects and semaphores.
+#![cfg(windows)]
 #![allow(unsafe_code)]
 
 mod interop;

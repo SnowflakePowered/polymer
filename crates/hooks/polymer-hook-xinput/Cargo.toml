@@ -7,7 +7,7 @@ license.workspace = true
 [lib]
 crate-type = ["cdylib"]
 
-[dependencies]
+[target.'cfg(windows)'.dependencies]
 parking_lot.workspace = true
 polymer-hook.workspace = true
 polymer-hook-input.workspace = true

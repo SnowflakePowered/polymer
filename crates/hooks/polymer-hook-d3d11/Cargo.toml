@@ -8,7 +8,7 @@ license.workspace = true
 name = "polymer_hook_d3d11"
 crate-type = ["cdylib", "rlib"]
 
-[dependencies]
+[target.'cfg(windows)'.dependencies]
 dashmap.workspace = true
 parking_lot.workspace = true
 polymer-hook.workspace = true

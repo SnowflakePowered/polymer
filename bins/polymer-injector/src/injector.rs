@@ -1,6 +1,3 @@
-#[cfg(not(windows))]
-compile_error!("polymer-injector is only supported on Windows");
-
 use clap::Parser;
 use std::{
     ffi::{CStr, CString, c_void},
@@ -42,7 +39,7 @@ struct Library {
 
 #[derive(Debug, Parser)]
 #[command(name = "polymer-injector", version, about)]
-struct Options {
+pub(crate) struct Options {
     /// Process ID of the suspended target.
     #[arg(long)]
     pid: u32,
@@ -56,15 +53,7 @@ struct Options {
     export: Vec<String>,
 }
 
-fn main() {
-    tracing_subscriber::fmt::init();
-    if let Err(error) = run(Options::parse()) {
-        tracing::error!("polymer-injector: {error}");
-        std::process::exit(1);
-    }
-}
-
-fn run(options: Options) -> Result<(), Box<dyn std::error::Error>> {
+pub(crate) fn run(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     let libraries = options.libraries()?;
     let process = RemoteProcess::open(options.pid)?;
     for library in libraries {

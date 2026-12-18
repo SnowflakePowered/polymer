@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-[dependencies]
+[target.'cfg(windows)'.dependencies]
 dashmap.workspace = true
 polymer-presentation = { workspace = true, features = ["producer"] }
 parking_lot.workspace = true

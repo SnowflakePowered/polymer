@@ -7,7 +7,7 @@ license.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-[dependencies]
+[target.'cfg(windows)'.dependencies]
 polymer-hook.workspace = true
 polymer-hook-dxgi = { path = "../polymer-hook-dxgi" }
 polymer-producer-d3d12 = { path = "../../producers/polymer-producer-d3d12" }

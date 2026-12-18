@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-[dependencies]
+[target.'cfg(windows)'.dependencies]
 polymer-presentation = { workspace = true, features = ["producer"] }
 polymer-hook-dxgi = { path = "../../hooks/polymer-hook-dxgi" }
 polymer-protocol.workspace = true

@@ -1,4 +1,5 @@
 //! Early-process DirectInput detour and COM device interception.
+#![cfg(windows)]
 #![allow(unsafe_code)]
 
 mod hooks;

@@ -1,30 +1,16 @@
-#[cfg(not(windows))]
-compile_error!("polymer-watcher is only supported on Windows");
-
 use std::{
     ffi::OsString,
     io::{self, Write},
     os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
 };
 
-mod game_bar;
-mod lifecycle;
-mod steam;
-
-use lifecycle::LifecycleAdjustments;
+use crate::lifecycle::LifecycleAdjustments;
 use windows::Win32::{
     Foundation::{HANDLE, WAIT_FAILED, WAIT_OBJECT_0},
     System::Threading::{INFINITE, OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
 };
 
-fn main() {
-    if let Err(error) = run() {
-        eprintln!("polymer-watcher: {error}");
-        std::process::exit(1);
-    }
-}
-
-fn run() -> io::Result<()> {
+pub(crate) fn run() -> io::Result<()> {
     let parent_id = parse_parent_id(std::env::args_os().skip(1))?;
     let parent = open_process(parent_id)?;
     let _adjustments = LifecycleAdjustments::new()?;

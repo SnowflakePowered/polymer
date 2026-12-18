@@ -9,6 +9,8 @@ polymer-presentation = { workspace = true, features = ["producer"] }
 ash.workspace = true
 parking_lot.workspace = true
 polymer-protocol.workspace = true
+
+[target.'cfg(windows)'.dependencies]
 windows.workspace = true
 
 [lints]

@@ -7,7 +7,7 @@ license.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-[dependencies]
+[target.'cfg(windows)'.dependencies]
 polymer-hook.workspace = true
 polymer-os-windows.workspace = true
 polymer-producer-opengl = { path = "../../producers/polymer-producer-opengl" }
