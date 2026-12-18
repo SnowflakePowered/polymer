@@ -11183,6 +11183,7 @@ dependencies = [
 name = "polymer-hook-opengl32"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "polymer-hook",
  "polymer-os-windows",
  "polymer-producer-opengl",
@@ -11669,11 +11670,15 @@ dependencies = [
 name = "polymer-producer-opengl"
 version = "0.1.0"
 dependencies = [
+ "ash",
  "dashmap",
+ "libc",
  "parking_lot",
  "polymer-hook",
+ "polymer-os-linux",
  "polymer-os-windows",
  "polymer-presentation",
+ "polymer-producer-vulkan",
  "polymer-protocol",
  "tracing",
  "windows 0.62.2",

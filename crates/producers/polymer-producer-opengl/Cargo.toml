@@ -4,15 +4,23 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-[target.'cfg(windows)'.dependencies]
+[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
 dashmap.workspace = true
 polymer-presentation = { workspace = true, features = ["producer"] }
 parking_lot.workspace = true
 polymer-hook.workspace = true
-polymer-os-windows.workspace = true
 polymer-protocol.workspace = true
 tracing.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+polymer-os-windows.workspace = true
 windows.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ash.workspace = true
+libc = "0.2"
+polymer-os-linux.workspace = true
+polymer-producer-vulkan = { path = "../polymer-producer-vulkan" }
 
 [lints]
 workspace = true

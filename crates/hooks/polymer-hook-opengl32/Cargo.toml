@@ -12,3 +12,8 @@ polymer-hook.workspace = true
 polymer-os-windows.workspace = true
 polymer-producer-opengl = { path = "../../producers/polymer-producer-opengl" }
 windows-sys.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+polymer-hook.workspace = true
+polymer-producer-opengl = { path = "../../producers/polymer-producer-opengl" }

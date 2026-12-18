@@ -1,0 +1,148 @@
+//! GLX entry points interposed through `LD_PRELOAD`. Loaders that resolve
+//! GLX through `dlsym` on a libGL handle bypass symbol interposition, so
+//! `dlsym` and `glXGetProcAddress` hand out these entry points too.
+
+use polymer_producer_opengl::GlxSwapchain;
+use std::ffi::{CStr, c_char, c_void};
+use std::sync::{Once, OnceLock};
+
+type Dlsym = unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_void;
+type SwapBuffers = unsafe extern "C" fn(*mut c_void, u64);
+type DestroyContext = unsafe extern "C" fn(*mut c_void, *mut c_void);
+type CreateWindow = unsafe extern "C" fn(*mut c_void, *mut c_void, u64, *const i32) -> u64;
+type GetCurrentContext = unsafe extern "C" fn() -> *mut c_void;
+type GetProcAddress = unsafe extern "C" fn(*const u8) -> *mut c_void;
+
+struct Next;
+
+impl Next {
+    fn dlsym() -> Dlsym {
+        static DLSYM: OnceLock<Dlsym> = OnceLock::new();
+        *DLSYM.get_or_init(|| {
+            let symbol = [c"GLIBC_2.34", c"GLIBC_2.17"]
+                .into_iter()
+                .map(|version| unsafe {
+                    libc::dlvsym(libc::RTLD_NEXT, c"dlsym".as_ptr(), version.as_ptr())
+                })
+                .find(|symbol| !symbol.is_null())
+                .expect("glibc exports dlsym");
+            unsafe { std::mem::transmute::<*mut c_void, Dlsym>(symbol) }
+        })
+    }
+
+    /// The definition this library shadows, from libGL once it is loaded.
+    unsafe fn resolve<T: Copy>(name: &CStr) -> Option<T> {
+        let mut symbol = unsafe { Self::dlsym()(libc::RTLD_NEXT, name.as_ptr()) };
+        if symbol.is_null() {
+            let library = unsafe {
+                libc::dlopen(c"libGL.so.1".as_ptr(), libc::RTLD_NOLOAD | libc::RTLD_LAZY)
+            };
+            if !library.is_null() {
+                symbol = unsafe { Self::dlsym()(library, name.as_ptr()) };
+            }
+        }
+        (!symbol.is_null()).then(|| unsafe { std::mem::transmute_copy(&symbol) })
+    }
+
+    fn replacement(name: &CStr) -> Option<*mut c_void> {
+        let entry: *mut c_void = match name.to_bytes() {
+            b"glXSwapBuffers" => glXSwapBuffers as *mut c_void,
+            b"glXDestroyContext" => glXDestroyContext as *mut c_void,
+            b"glXCreateWindow" => glXCreateWindow as *mut c_void,
+            b"glXGetProcAddress" => glXGetProcAddress as *mut c_void,
+            b"glXGetProcAddressARB" => glXGetProcAddressARB as *mut c_void,
+            _ => return None,
+        };
+        Some(entry)
+    }
+
+    fn initialize() {
+        static TRACING: Once = Once::new();
+        TRACING.call_once(|| {
+            polymer_hook::telemetry::init_file_tracing(polymer_hook::config::log_file(
+                polymer_hook::config::OPENGL_LOG_FILE,
+            ));
+        });
+    }
+
+    unsafe fn procedure(name: *const u8, real: &CStr) -> *mut c_void {
+        if name.is_null() {
+            return std::ptr::null_mut();
+        }
+        if let Some(entry) = Self::replacement(unsafe { CStr::from_ptr(name.cast()) }) {
+            return entry;
+        }
+        unsafe { Self::resolve::<GetProcAddress>(real) }
+            .map_or(std::ptr::null_mut(), |next| unsafe { next(name) })
+    }
+}
+
+/// # Safety
+/// Called by the guest with dlsym's contract.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dlsym(handle: *mut c_void, name: *const c_char) -> *mut c_void {
+    if !name.is_null()
+        && let Some(entry) = Next::replacement(unsafe { CStr::from_ptr(name) })
+    {
+        return entry;
+    }
+    unsafe { Next::dlsym()(handle, name) }
+}
+
+/// # Safety
+/// Called by the guest with glXSwapBuffers's contract.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn glXSwapBuffers(display: *mut c_void, drawable: u64) {
+    Next::initialize();
+    let context = unsafe { Next::resolve::<GetCurrentContext>(c"glXGetCurrentContext") }
+        .map_or(std::ptr::null_mut(), |current| unsafe { current() });
+    unsafe { GlxSwapchain::present(drawable, context as usize) };
+    if let Some(next) = unsafe { Next::resolve::<SwapBuffers>(c"glXSwapBuffers") } {
+        unsafe { next(display, drawable) };
+    }
+}
+
+/// # Safety
+/// Called by the guest with glXDestroyContext's contract.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn glXDestroyContext(display: *mut c_void, context: *mut c_void) {
+    let current = unsafe { Next::resolve::<GetCurrentContext>(c"glXGetCurrentContext") }
+        .is_some_and(|current| unsafe { current() } == context);
+    unsafe { GlxSwapchain::destroy_context(context as usize, current) };
+    if let Some(next) = unsafe { Next::resolve::<DestroyContext>(c"glXDestroyContext") } {
+        unsafe { next(display, context) };
+    }
+}
+
+/// # Safety
+/// Called by the guest with glXCreateWindow's contract.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn glXCreateWindow(
+    display: *mut c_void,
+    config: *mut c_void,
+    window: u64,
+    attributes: *const i32,
+) -> u64 {
+    let Some(next) = (unsafe { Next::resolve::<CreateWindow>(c"glXCreateWindow") }) else {
+        return 0;
+    };
+    let drawable = unsafe { next(display, config, window, attributes) };
+    if drawable != 0 {
+        GlxSwapchain::window_created(drawable, window);
+    }
+    drawable
+}
+
+/// # Safety
+/// Called by the guest with glXGetProcAddress's contract.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn glXGetProcAddress(name: *const u8) -> *mut c_void {
+    unsafe { Next::procedure(name, c"glXGetProcAddress") }
+}
+
+/// # Safety
+/// Called by the guest with glXGetProcAddressARB's contract.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn glXGetProcAddressARB(name: *const u8) -> *mut c_void {
+    unsafe { Next::procedure(name, c"glXGetProcAddressARB") }
+}

@@ -17,8 +17,8 @@ mod timeline;
 #[cfg(any(windows, target_os = "linux"))]
 pub use device::{ExternalDevice, SetDeviceLoaderData};
 #[cfg(any(windows, target_os = "linux"))]
-pub(crate) use image_ring::{ExportImageRing, ExportImageRingDesc};
+pub use image_ring::{ExportImageRing, ExportImageRingDesc, ExportImageSlot};
 #[cfg(any(windows, target_os = "linux"))]
-pub(crate) use timeline::ExportTimelineSemaphore;
+pub use timeline::ExportTimelineSemaphore;
 
 pub const BACKEND_NAME: &str = "vulkan";

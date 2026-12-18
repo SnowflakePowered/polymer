@@ -11,14 +11,14 @@ use crate::ExternalDevice;
 use ash::vk;
 
 /// Timeline semaphore the producer shares with the consumer.
-pub(crate) struct ExportTimelineSemaphore {
+pub struct ExportTimelineSemaphore {
     device: ash::Device,
     semaphore: vk::Semaphore,
     shared: SharedTimeline,
 }
 
 impl ExportTimelineSemaphore {
-    pub(crate) fn create(external: &ExternalDevice) -> Result<Self, vk::Result> {
+    pub fn create(external: &ExternalDevice) -> Result<Self, vk::Result> {
         let device = &external.device;
         let mut timeline = vk::SemaphoreTypeCreateInfo::default()
             .semaphore_type(vk::SemaphoreType::TIMELINE)
@@ -41,13 +41,13 @@ impl ExportTimelineSemaphore {
             }
         }
     }
-    pub(crate) fn semaphore(&self) -> vk::Semaphore {
+    pub fn semaphore(&self) -> vk::Semaphore {
         self.semaphore
     }
-    pub(crate) fn raw_handle(&self) -> i64 {
+    pub fn raw_handle(&self) -> i64 {
         self.shared.raw_handle()
     }
-    pub(crate) fn wait(&self, value: u64, timeout: u64) -> Result<(), vk::Result> {
+    pub fn wait(&self, value: u64, timeout: u64) -> Result<(), vk::Result> {
         let semaphores = [self.semaphore];
         let values = [value];
         unsafe {
