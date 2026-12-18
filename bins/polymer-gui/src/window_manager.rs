@@ -45,7 +45,7 @@ impl<'a> EventLoopApplication<'a> {
         }
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(not(windows))]
     pub fn set_native_turn(&mut self, turn: impl FnMut(&mut crate::app::ShellApplication) + 'a) {
         self.native_turn = Some(Box::new(turn));
     }
@@ -63,7 +63,7 @@ impl<'a> EventLoopApplication<'a> {
         self.inner.into_result().await
     }
 
-    #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+    #[cfg_attr(windows, allow(unused_variables))]
     fn chrome(attributes: WindowAttributes, titlebar: bool) -> WindowAttributes {
         #[cfg(target_os = "macos")]
         let attributes = {
@@ -73,6 +73,8 @@ impl<'a> EventLoopApplication<'a> {
                 .with_title_hidden(!titlebar)
                 .with_fullsize_content_view(!titlebar)
         };
+        #[cfg(target_os = "linux")]
+        let attributes = attributes.with_decorations(titlebar);
         attributes
     }
 

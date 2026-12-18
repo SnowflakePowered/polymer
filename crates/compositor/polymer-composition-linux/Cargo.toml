@@ -1,0 +1,28 @@
+[package]
+name = "polymer-composition-linux"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+polymer-composition.workspace = true
+polymer-banner = { workspace = true, features = ["render"] }
+polymer-mipmap = { workspace = true, features = ["render"] }
+polymer-renderer = { path = "../../consumer/polymer-renderer" }
+polymer-os-linux.workspace = true
+polymer-surface.workspace = true
+polymer-protocol.workspace = true
+polymer-statistics.workspace = true
+anyrender = "0.16.0"
+anyrender_vello = "0.17.0"
+bytemuck = { version = "1", features = ["derive"] }
+cursor-icon = "1.2.0"
+egui = "0.29.1"
+kurbo = "0.13.1"
+tracing.workspace = true
+vello = "0.12"
+vello_encoding = "0.12"
+winit.workspace = true

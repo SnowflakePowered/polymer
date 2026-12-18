@@ -88,6 +88,8 @@ impl LoadedPreset {
                         ShaderViewport::Content
                     })
             }
+            #[cfg(target_os = "linux")]
+            PresetViewport::Auto => ShaderViewport::Content,
         };
         Ok(Self {
             preset,

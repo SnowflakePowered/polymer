@@ -81,6 +81,10 @@ workspace = true
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 window-vibrancy = "0.6"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+polymer-composition-linux.workspace = true
+polymer-os-linux.workspace = true
+
 [target.'cfg(target_os = "macos")'.dependencies]
 polymer-composition-macos.workspace = true
 polymer-os-macos.workspace = true
