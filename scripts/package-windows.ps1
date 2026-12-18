@@ -1,6 +1,7 @@
 param(
     [string]$Version,
     [switch]$Publish,
+    [switch]$Sign,
     [string]$Token = $env:GITHUB_TOKEN
 )
 
@@ -55,8 +56,9 @@ try {
     if ($Token) {
         vpk download github --repoUrl $repository --token $Token --channel $channel -o $output
     }
+    $signing = if ($Sign) { '--azureTrustedSignFile', (Join-Path $PSScriptRoot 'signing-metadata.json') } else { @() }
     vpk pack --packId $packId --packVersion $Version --packTitle $packId --packAuthors 'SnowflakePowered' `
-        --packDir $stage --mainExe 'polymer-gui.exe' --channel $channel --framework 'vcredist143-x64' -o $output
+        --packDir $stage --mainExe 'polymer-gui.exe' --channel $channel --framework 'vcredist143-x64' -o $output @signing
     if ($LASTEXITCODE -ne 0) { throw 'vpk pack failed' }
 
     if ($Publish) {
