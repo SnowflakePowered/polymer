@@ -134,9 +134,6 @@ impl Error {
             )
         }
     }
-    pub fn unsupported() -> Retained<NSError> {
-        Self::native(io::Error::from_raw_os_error(libc::ENOTSUP))
-    }
     pub fn protocol() -> io::Error {
         io::Error::new(io::ErrorKind::InvalidData, "unexpected VFS response")
     }

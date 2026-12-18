@@ -1,5 +1,6 @@
 //! Rust FSKit classes. The extension's Swift entry point only supplies lifecycle.
 mod connection;
+mod handler;
 mod item;
 mod volume;
 

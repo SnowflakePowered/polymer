@@ -1,6 +1,7 @@
 mod operations;
 use super::{
     connection::{Connection, Error, Resource},
+    handler::*,
     item::{DirectFile, Item, ItemHandle},
 };
 use crate::wire::{Attributes, Entry, ItemKind, MAX_IO, Request, Response, WireTime};
@@ -28,80 +29,20 @@ pub(super) struct State {
     readonly: bool,
 }
 
-macro_rules! done {
-    ($volume:expr, read, $reply:expr, $result:expr) => {
-        match $volume.with_read(|| $result) {
-            Ok(_) => $reply.call((ptr::null_mut(),)),
-            Err(error) => $reply.call((Retained::as_ptr(&Error::native(error)).cast_mut(),)),
-        }
-    };
-    ($volume:expr, write, $reply:expr, $result:expr) => {
-        match $volume.with_write(|| $result) {
-            Ok(_) => $reply.call((ptr::null_mut(),)),
-            Err(error) => $reply.call((Retained::as_ptr(&Error::native(error)).cast_mut(),)),
-        }
-    };
-}
-macro_rules! object_reply {
-    ($volume:expr, read, $reply:expr, $result:expr) => {
-        match $volume.with_read(|| $result) {
-            Ok(object) => {
-                $reply.call((Retained::as_ptr(&object).cast_mut().cast(), ptr::null_mut()))
-            }
-            Err(error) => $reply.call((
-                ptr::null_mut(),
-                Retained::as_ptr(&Error::native(error)).cast_mut(),
-            )),
-        }
-    };
-    ($volume:expr, write, $reply:expr, $result:expr) => {
-        match $volume.with_write(|| $result) {
-            Ok(object) => {
-                $reply.call((Retained::as_ptr(&object).cast_mut().cast(), ptr::null_mut()))
-            }
-            Err(error) => $reply.call((
-                ptr::null_mut(),
-                Retained::as_ptr(&Error::native(error)).cast_mut(),
-            )),
-        }
-    };
-}
-macro_rules! item_reply {
-    ($volume:expr, read, $reply:expr, $result:expr, $name:expr) => {
-        match $volume.with_read(|| $result) {
-            Ok(object) => $reply.call((
-                Retained::as_ptr(&object).cast_mut().cast(),
-                $name as *const FSFileName as *mut FSFileName,
-                ptr::null_mut(),
-            )),
-            Err(error) => $reply.call((
-                ptr::null_mut(),
-                ptr::null_mut(),
-                Retained::as_ptr(&Error::native(error)).cast_mut(),
-            )),
-        }
-    };
-    ($volume:expr, write, $reply:expr, $result:expr, $name:expr) => {
-        match $volume.with_write(|| $result) {
-            Ok(object) => $reply.call((
-                Retained::as_ptr(&object).cast_mut().cast(),
-                $name as *const FSFileName as *mut FSFileName,
-                ptr::null_mut(),
-            )),
-            Err(error) => $reply.call((
-                ptr::null_mut(),
-                ptr::null_mut(),
-                Retained::as_ptr(&Error::native(error)).cast_mut(),
-            )),
-        }
-    };
-}
+type Reply<T> = block2::DynBlock<dyn Fn(*mut T, *mut NSError)>;
+type Done = block2::DynBlock<dyn Fn(*mut NSError)>;
 
 define_class!(
     #[unsafe(super(FSVolume))]
     #[ivars = State]
     pub(super) struct Volume;
     unsafe impl NSObjectProtocol for Volume {}
+    impl Volume {
+        #[unsafe(method(enableOpenUnlinkEmulation))]
+        fn enable_open_unlink_emulation(&self) -> bool {
+            true
+        }
+    }
     unsafe impl FSVolumePathConfOperations for Volume {
         #[unsafe(method(maximumLinkCount))]
         #[allow(unused_variables, unused_unsafe)]
@@ -144,7 +85,7 @@ define_class!(
             unsafe { 63 }
         }
     }
-    unsafe impl FSVolumeOperations for Volume {
+    unsafe impl FSVolumeHandler for Volume {
         #[unsafe(method_id(supportedVolumeCapabilities))]
         #[allow(unused_variables, unused_unsafe)]
         unsafe fn supported_volume_capabilities(&self) -> Retained<FSVolumeSupportedCapabilities> {
@@ -170,8 +111,7 @@ define_class!(
                 );
                 stats.setBlockSize(4096);
                 stats.setIoSize(MAX_IO as isize);
-                let mut host: libc::statfs = std::mem::zeroed();
-                if libc::statfs(c"/System/Volumes/Data".as_ptr(), &mut host) == 0 {
+                if let Some(host) = Self::host_statfs() {
                     let block = u64::from(host.f_bsize);
                     let total = host.f_blocks * block;
                     let available = host.f_bavail * block;
@@ -188,329 +128,223 @@ define_class!(
                 stats
             }
         }
-        #[unsafe(method(enableOpenUnlinkEmulation))]
-        #[allow(unused_variables, unused_unsafe)]
-        unsafe fn enable_open_unlink_emulation(&self) -> bool {
-            unsafe { true }
+        #[unsafe(method(activateVolumeWithOptions:replyHandler:))]
+        fn activate_volume(&self, _options: &FSTaskOptions, reply: &Reply<FSActivateResult>) {
+            Self::respond(reply, self.with_read(|| self.activate()));
+        }
+        #[unsafe(method(deactivateVolumeWithOptions:replyHandler:))]
+        fn deactivate_volume(&self, _options: FSDeactivateOptions, reply: &Done) {
+            self.with_write(|| {
+                self.ivars().items.clear();
+                self.ivars().ids.clear();
+            });
+            Self::finish(reply, Ok(()));
         }
         #[unsafe(method(mountWithOptions:replyHandler:))]
-        #[allow(unused_variables, unused_unsafe)]
-        unsafe fn mount_with_options_reply_handler(
-            &self,
-            options: &FSTaskOptions,
-            reply: &block2::DynBlock<dyn Fn(*mut NSError)>,
-        ) {
-            unsafe {
-                done!(self, read, reply, self.call(Request::Sync));
-            }
+        fn mount_volume(&self, _options: &FSTaskOptions, reply: &Done) {
+            Self::finish(reply, self.with_read(|| self.call(Request::Sync).map(drop)));
         }
         #[unsafe(method(unmountWithReplyHandler:))]
-        #[allow(unused_variables, unused_unsafe)]
-        unsafe fn unmount_with_reply_handler(&self, reply: &block2::DynBlock<dyn Fn()>) {
-            unsafe {
-                let _ = self.with_write(|| self.call(Request::Sync));
-                reply.call(());
-            }
+        fn unmount_volume(&self, reply: &block2::DynBlock<dyn Fn()>) {
+            let _ = self.with_write(|| self.synchronize());
+            reply.call(());
         }
         #[unsafe(method(synchronizeWithFlags:replyHandler:))]
-        #[allow(unused_variables, unused_unsafe)]
-        unsafe fn synchronize_with_flags_reply_handler(
-            &self,
-            flags: FSSyncFlags,
-            reply: &block2::DynBlock<dyn Fn(*mut NSError)>,
-        ) {
-            unsafe {
-                done!(self, read, reply, self.call(Request::Sync));
-            }
+        fn synchronize_volume(&self, _flags: FSSyncFlags, reply: &Done) {
+            Self::finish(reply, self.with_read(|| self.synchronize()));
         }
-        #[unsafe(method(getAttributes:ofItem:replyHandler:))]
-        #[allow(unused_variables, unused_unsafe)]
-        unsafe fn get_attributes_of_item_reply_handler(
-            &self,
-            desired_attributes: &FSItemGetAttributesRequest,
-            item: Option<&FSItem>,
-            reply: &block2::DynBlock<dyn Fn(*mut FSItemAttributes, *mut NSError)>,
-        ) {
-            unsafe {
-                object_reply!(
-                    self,
-                    read,
-                    reply,
-                    item.ok_or_else(|| io::Error::from_raw_os_error(libc::ENOENT))
-                        .and_then(|item| self.stat(item))
-                );
-            }
-        }
-        #[unsafe(method(setAttributes:onItem:replyHandler:))]
-        #[allow(unused_variables, unused_unsafe)]
-        unsafe fn set_attributes_on_item_reply_handler(
-            &self,
-            new_attributes: &FSItemSetAttributesRequest,
-            item: &FSItem,
-            reply: &block2::DynBlock<dyn Fn(*mut FSItemAttributes, *mut NSError)>,
-        ) {
-            unsafe {
-                object_reply!(
-                    self,
-                    write,
-                    reply,
-                    self.set_attributes(item, new_attributes)
-                );
-            }
-        }
-        #[unsafe(method(lookupItemNamed:inDirectory:replyHandler:))]
-        #[allow(unused_variables, unused_unsafe)]
-        unsafe fn lookup_item_named_in_directory_reply_handler(
+        #[unsafe(method(lookupItemNamed:inDirectory:context:replyHandler:))]
+        fn lookup_item(
             &self,
             name: &FSFileName,
             directory: &FSItem,
-            reply: &block2::DynBlock<dyn Fn(*mut FSItem, *mut FSFileName, *mut NSError)>,
+            _context: &FSContext,
+            reply: &Reply<FSLookupItemResult>,
         ) {
-            unsafe {
-                item_reply!(self, read, reply, self.lookup(directory, name), name);
-            }
+            Self::respond(reply, self.with_read(|| self.lookup(directory, name)));
         }
         #[unsafe(method(reclaimItem:replyHandler:))]
-        #[allow(unused_variables, unused_unsafe)]
-        unsafe fn reclaim_item_reply_handler(
-            &self,
-            item: &FSItem,
-            reply: &block2::DynBlock<dyn Fn(*mut NSError)>,
-        ) {
-            unsafe {
-                done!(self, write, reply, self.close(item));
-            }
+        fn reclaim_item(&self, item: &FSItem, reply: &Done) {
+            Self::finish(reply, self.reclaim(item));
         }
-        #[unsafe(method(readSymbolicLink:replyHandler:))]
-        #[allow(unused_variables, unused_unsafe)]
-        unsafe fn read_symbolic_link_reply_handler(
-            &self,
-            item: &FSItem,
-            reply: &block2::DynBlock<dyn Fn(*mut FSFileName, *mut NSError)>,
-        ) {
-            unsafe {
-                object_reply!(self, read, reply, self.read_link(item));
-            }
-        }
-        #[unsafe(method(createItemNamed:type:inDirectory:attributes:replyHandler:))]
-        #[allow(unused_variables, unused_unsafe)]
-        unsafe fn create_item_named_type_in_directory_attributes_reply_handler(
+        #[unsafe(method(createItemNamed:type:inDirectory:attributes:context:replyHandler:))]
+        fn create_item(
             &self,
             name: &FSFileName,
-            r#type: FSItemType,
+            kind: FSItemType,
             directory: &FSItem,
-            new_attributes: &FSItemSetAttributesRequest,
-            reply: &block2::DynBlock<dyn Fn(*mut FSItem, *mut FSFileName, *mut NSError)>,
+            attributes: &FSItemSetAttributesRequest,
+            _context: &FSContext,
+            reply: &Reply<FSCreateItemResult>,
         ) {
-            unsafe {
-                item_reply!(
-                    self,
-                    write,
-                    reply,
-                    self.create(directory, name, r#type, new_attributes),
-                    name
-                );
-            }
+            Self::respond(
+                reply,
+                self.with_read(|| self.create(directory, name, kind, attributes)),
+            );
         }
-        #[unsafe(method(createSymbolicLinkNamed:inDirectory:attributes:linkContents:replyHandler:))]
-        #[allow(unused_variables, unused_unsafe)]
-        unsafe fn create_symbolic_link_named_in_directory_attributes_link_contents_reply_handler(
+        #[unsafe(method(createSymbolicLinkNamed:inDirectory:attributes:linkContents:context:replyHandler:))]
+        fn create_symbolic_link(
             &self,
-            name: &FSFileName,
-            directory: &FSItem,
-            new_attributes: &FSItemSetAttributesRequest,
-            contents: &FSFileName,
-            reply: &block2::DynBlock<dyn Fn(*mut FSItem, *mut FSFileName, *mut NSError)>,
+            _name: &FSFileName,
+            _directory: &FSItem,
+            _attributes: &FSItemSetAttributesRequest,
+            _contents: &FSFileName,
+            _context: &FSContext,
+            reply: &Reply<FSCreateSymlinkResult>,
         ) {
-            unsafe {
-                reply.call((
-                    ptr::null_mut(),
-                    ptr::null_mut(),
-                    Retained::as_ptr(&Error::unsupported()).cast_mut(),
-                ));
-            }
+            Self::respond(reply, Err(io::Error::from_raw_os_error(libc::ENOTSUP)));
         }
-        #[unsafe(method(createLinkToItem:named:inDirectory:replyHandler:))]
-        #[allow(unused_variables, unused_unsafe)]
-        unsafe fn create_link_to_item_named_in_directory_reply_handler(
+        #[unsafe(method(createLinkToItem:named:inDirectory:context:replyHandler:))]
+        fn create_link(
             &self,
-            item: &FSItem,
-            name: &FSFileName,
-            directory: &FSItem,
-            reply: &block2::DynBlock<dyn Fn(*mut FSFileName, *mut NSError)>,
+            _item: &FSItem,
+            _name: &FSFileName,
+            _directory: &FSItem,
+            _context: &FSContext,
+            reply: &Reply<FSCreateLinkResult>,
         ) {
-            unsafe {
-                reply.call((
-                    ptr::null_mut(),
-                    Retained::as_ptr(&Error::unsupported()).cast_mut(),
-                ));
-            }
+            Self::respond(reply, Err(io::Error::from_raw_os_error(libc::ENOTSUP)));
         }
-        #[unsafe(method(removeItem:named:fromDirectory:replyHandler:))]
-        #[allow(unused_variables, unused_unsafe)]
-        unsafe fn remove_item_named_from_directory_reply_handler(
-            &self,
-            item: &FSItem,
-            name: &FSFileName,
-            directory: &FSItem,
-            reply: &block2::DynBlock<dyn Fn(*mut NSError)>,
-        ) {
-            unsafe {
-                done!(self, write, reply, self.remove(item, directory, name));
-            }
-        }
-        #[unsafe(method(renameItem:inDirectory:named:toNewName:inDirectory:overItem:replyHandler:))]
-        #[allow(unused_variables, unused_unsafe)]
-        unsafe fn rename_item_in_directory_named_to_new_name_in_directory_over_item_reply_handler(
+        #[unsafe(method(renameItem:inDirectory:named:toNewName:inDirectory:overItem:context:replyHandler:))]
+        #[allow(clippy::too_many_arguments)]
+        fn rename_item(
             &self,
             item: &FSItem,
             source_directory: &FSItem,
-            source_name: &FSFileName,
+            _source_name: &FSFileName,
             destination_name: &FSFileName,
             destination_directory: &FSItem,
             over_item: Option<&FSItem>,
-            reply: &block2::DynBlock<dyn Fn(*mut FSFileName, *mut NSError)>,
+            _context: &FSContext,
+            reply: &Reply<FSRenameItemResult>,
         ) {
-            unsafe {
-                match self.with_write(|| {
+            Self::respond(
+                reply,
+                self.with_write(|| {
                     self.rename(
                         item,
+                        source_directory,
                         destination_directory,
                         destination_name,
-                        over_item.is_some(),
+                        over_item,
                     )
-                }) {
-                    Ok(()) => reply.call((
-                        destination_name as *const FSFileName as *mut FSFileName,
-                        ptr::null_mut(),
-                    )),
-                    Err(error) => reply.call((
-                        ptr::null_mut(),
-                        Retained::as_ptr(&Error::native(error)).cast_mut(),
-                    )),
-                }
-            }
+                }),
+            );
         }
-        #[unsafe(method(enumerateDirectory:startingAtCookie:verifier:providingAttributes:usingPacker:replyHandler:))]
-        #[allow(unused_variables, unused_unsafe)]
-        unsafe fn enumerate_directory_starting_at_cookie_verifier_providing_attributes_using_packer_reply_handler(
+        #[unsafe(method(removeItem:named:fromDirectory:context:replyHandler:))]
+        fn remove_item(
+            &self,
+            item: &FSItem,
+            name: &FSFileName,
+            directory: &FSItem,
+            _context: &FSContext,
+            reply: &Reply<FSRemoveItemResult>,
+        ) {
+            Self::respond(reply, self.with_write(|| self.remove(item, directory, name)));
+        }
+        #[unsafe(method(getAttributes:ofItem:context:replyHandler:))]
+        fn get_attributes(
+            &self,
+            _desired: &FSItemGetAttributesRequest,
+            item: Option<&FSItem>,
+            _context: &FSContext,
+            reply: &Reply<FSGetAttributesResult>,
+        ) {
+            Self::respond(reply, self.with_read(|| self.stat(item)));
+        }
+        #[unsafe(method(setAttributes:onItem:context:replyHandler:))]
+        fn set_attributes_on_item(
+            &self,
+            attributes: &FSItemSetAttributesRequest,
+            item: &FSItem,
+            _context: &FSContext,
+            reply: &Reply<FSSetAttributesResult>,
+        ) {
+            Self::respond(reply, self.with_read(|| self.set_attributes(item, attributes)));
+        }
+        #[unsafe(method(enumerateDirectory:startingAtCookie:verifier:providingAttributes:usingPacker:context:replyHandler:))]
+        #[allow(clippy::too_many_arguments)]
+        fn enumerate_directory(
             &self,
             directory: &FSItem,
             cookie: FSDirectoryCookie,
             verifier: FSDirectoryVerifier,
             attributes: Option<&FSItemGetAttributesRequest>,
             packer: &FSDirectoryEntryPacker,
-            reply: &block2::DynBlock<dyn Fn(FSDirectoryVerifier, *mut NSError)>,
+            _context: &FSContext,
+            reply: &Reply<FSEnumerateDirectoryResult>,
         ) {
-            unsafe {
-                match self.with_read(|| {
+            Self::respond(
+                reply,
+                self.with_read(|| {
                     self.enumerate(directory, cookie, verifier, attributes.is_some(), packer)
-                }) {
-                    Ok(verifier) => reply.call((verifier, ptr::null_mut())),
-                    Err(error) => {
-                        reply.call((0, Retained::as_ptr(&Error::native(error)).cast_mut()))
-                    }
-                }
-            }
+                }),
+            );
         }
-        #[unsafe(method(activateWithOptions:replyHandler:))]
-        #[allow(unused_variables, unused_unsafe)]
-        unsafe fn activate_with_options_reply_handler(
+        #[unsafe(method(readSymbolicLink:context:replyHandler:))]
+        fn read_symbolic_link(
             &self,
-            options: &FSTaskOptions,
-            reply: &block2::DynBlock<dyn Fn(*mut FSItem, *mut NSError)>,
+            item: &FSItem,
+            _context: &FSContext,
+            reply: &Reply<FSReadSymlinkResult>,
         ) {
-            unsafe {
-                object_reply!(self, read, reply, self.item(b"/".to_vec()));
-            }
-        }
-        #[unsafe(method(deactivateWithOptions:replyHandler:))]
-        #[allow(unused_variables, unused_unsafe)]
-        unsafe fn deactivate_with_options_reply_handler(
-            &self,
-            options: FSDeactivateOptions,
-            reply: &block2::DynBlock<dyn Fn(*mut NSError)>,
-        ) {
-            unsafe {
-                self.with_write(|| {
-                    self.ivars().items.clear();
-                    self.ivars().ids.clear();
-                });
-                reply.call((ptr::null_mut(),));
-            }
+            Self::respond(reply, self.with_read(|| self.read_link(item)));
         }
     }
-    unsafe impl FSVolumeOpenCloseOperations for Volume {
-        #[unsafe(method(openItem:withModes:replyHandler:))]
-        #[allow(unused_variables, unused_unsafe)]
-        unsafe fn open_item_with_modes_reply_handler(
+    unsafe impl FSVolumeDataCacheHandler for Volume {
+        #[unsafe(method(openItem:modes:cacheMode:context:replyHandler:))]
+        fn open_item(
             &self,
             item: &FSItem,
             modes: FSVolumeOpenModes,
-            reply: &block2::DynBlock<dyn Fn(*mut NSError)>,
+            cache_mode: FSDataCacheMode,
+            _context: &FSContext,
+            reply: &Reply<FSOpenItemResult>,
         ) {
-            unsafe {
-                if modes.contains(FSVolumeOpenModes::Write) {
-                    done!(self, write, reply, self.open(item, modes));
-                } else {
-                    done!(self, read, reply, self.open(item, modes));
-                }
-            }
+            Self::respond(reply, self.with_read(|| self.open(item, modes, cache_mode)));
         }
-        #[unsafe(method(closeItem:keepingModes:replyHandler:))]
-        #[allow(unused_variables, unused_unsafe)]
-        unsafe fn close_item_keeping_modes_reply_handler(
+        #[unsafe(method(closeItem:context:replyHandler:))]
+        fn close_item(
             &self,
             item: &FSItem,
-            modes: FSVolumeOpenModes,
-            reply: &block2::DynBlock<dyn Fn(*mut NSError)>,
+            _context: &FSContext,
+            reply: &block2::DynBlock<dyn Fn()>,
         ) {
-            unsafe {
-                if modes.is_empty() {
-                    done!(self, write, reply, self.close(item));
-                } else {
-                    reply.call((ptr::null_mut(),));
-                }
-            }
+            let _ = self.with_read(|| self.close(item));
+            reply.call(());
+        }
+        #[unsafe(method(upgradeItem:cacheMode:context:replyHandler:))]
+        fn upgrade_item(
+            &self,
+            item: &FSItem,
+            cache_mode: FSDataCacheMode,
+            _context: &FSContext,
+            reply: &Reply<FSUpgradeItemResult>,
+        ) {
+            Self::respond(reply, self.with_read(|| self.upgrade(item, cache_mode)));
         }
     }
-    unsafe impl FSVolumeReadWriteOperations for Volume {
+    unsafe impl FSVolumeReadWriteHandler for Volume {
         #[unsafe(method(readFromFile:offset:length:intoBuffer:replyHandler:))]
-        #[allow(unused_variables, unused_unsafe)]
-        unsafe fn read_from_file_offset_length_into_buffer_reply_handler(
+        fn read_from_file(
             &self,
             item: &FSItem,
             offset: libc::off_t,
             length: usize,
             buffer: &FSMutableFileDataBuffer,
-            reply: &block2::DynBlock<dyn Fn(usize, *mut NSError)>,
+            reply: &Reply<FSReadFileResult>,
         ) {
-            unsafe {
-                match self.with_read(|| self.read(item, offset, length, buffer)) {
-                    Ok(count) => reply.call((count, ptr::null_mut())),
-                    Err(error) => {
-                        reply.call((0, Retained::as_ptr(&Error::native(error)).cast_mut()))
-                    }
-                }
-            }
+            Self::respond(reply, self.with_read(|| self.read(item, offset, length, buffer)));
         }
         #[unsafe(method(writeContents:toFile:atOffset:replyHandler:))]
-        #[allow(unused_variables, unused_unsafe)]
-        unsafe fn write_contents_to_file_at_offset_reply_handler(
+        fn write_to_file(
             &self,
             contents: &NSData,
             item: &FSItem,
             offset: libc::off_t,
-            reply: &block2::DynBlock<dyn Fn(usize, *mut NSError)>,
+            reply: &Reply<FSWriteFileResult>,
         ) {
-            unsafe {
-                match self.with_write(|| self.write(item, offset, contents)) {
-                    Ok(count) => reply.call((count, ptr::null_mut())),
-                    Err(error) => {
-                        reply.call((0, Retained::as_ptr(&Error::native(error)).cast_mut()))
-                    }
-                }
-            }
+            Self::respond(reply, self.with_read(|| self.write(item, offset, contents)));
         }
     }
 );

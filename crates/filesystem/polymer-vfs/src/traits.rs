@@ -182,7 +182,7 @@ pub trait OpenFile: Send + Sync {
     }
 
     #[cfg(unix)]
-    fn read_only(&self) -> Option<&std::fs::File> {
+    fn host_file(&self, _writable: bool) -> Option<&std::fs::File> {
         None
     }
 }

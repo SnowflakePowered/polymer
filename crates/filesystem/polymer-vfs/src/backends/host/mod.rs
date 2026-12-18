@@ -192,8 +192,8 @@ impl OpenFile for HostOpen {
     }
 
     #[cfg(unix)]
-    fn read_only(&self) -> Option<&File> {
-        (!self.writable).then_some(&self.file)
+    fn host_file(&self, writable: bool) -> Option<&File> {
+        (!self.writable || writable).then_some(&self.file)
     }
 
     #[cfg(windows)]
