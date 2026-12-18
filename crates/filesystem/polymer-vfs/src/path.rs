@@ -117,9 +117,10 @@ impl Native {
                 "Windows names cannot end in a space or dot",
             ));
         }
-        if units.iter().any(|u| {
-            *u < 0x20 || matches!(*u, 0x22 | 0x2a | 0x3a | 0x3c | 0x3e | 0x3f | 0x7c)
-        }) {
+        if units
+            .iter()
+            .any(|u| *u < 0x20 || matches!(*u, 0x22 | 0x2a | 0x3a | 0x3c | 0x3e | 0x3f | 0x7c))
+        {
             return Err(VfsError::invalid_path(
                 units,
                 "component is not a valid Windows name",

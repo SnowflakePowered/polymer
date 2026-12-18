@@ -88,9 +88,7 @@ impl WinHandle<'_> {
     }
 
     const BASE_OPTIONS: NTCREATEFILE_CREATE_OPTIONS = NTCREATEFILE_CREATE_OPTIONS(
-        FILE_OPEN_FOR_BACKUP_INTENT.0
-            | FILE_OPEN_REPARSE_POINT.0
-            | FILE_SYNCHRONOUS_IO_NONALERT.0,
+        FILE_OPEN_FOR_BACKUP_INTENT.0 | FILE_OPEN_REPARSE_POINT.0 | FILE_SYNCHRONOUS_IO_NONALERT.0,
     );
 
     pub(super) fn open_existing(self, name: &[u16], writable: bool) -> VfsResult<Option<File>> {
