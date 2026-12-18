@@ -7,7 +7,14 @@ Desktop isolation does not control filesystem mounting.
 
 The host retains the live VFS and storage leases. The FSKit app extension runs
 Rust `objc2` implementations of `FSUnaryFileSystem` and `FSVolume`; only the
-Swift-only `UnaryFileSystemExtension` entry point is Swift. File operations
+Swift-only `UnaryFileSystemExtension` entry point is Swift. The volume adopts the
+macOS 27 handler protocols (`FSVolumeHandler`, `FSVolumeReadWriteHandler`,
+`FSVolumeDataCacheHandler`), so replies carry item attributes and the kernel
+caches file data: read-only and immutable files get read caching, writable
+files get write-through caching (so host readers observe writes immediately
+without requiring `fsync`), and memory-backed files (channels and files the
+host replaces while mounted) are uncached. Host-backed files are opened in the
+extension directly unless the namespace has adopted them. File operations
 cross a bounded NSXPC connection directly to the host. The per-user
 `gg.polymer.ipc` broker transfers the anonymous listener endpoint; VFS traffic
 does not pass through the broker. A random per-mount capability in the FSKit
@@ -61,8 +68,8 @@ the live VFS, deletion, enumeration, and removal of the mount point. Unmount
 uses FileManager/Disk Arbitration because direct `unmount(2)` returns EPERM
 for mounts owned by the FSKit service.
 
-The first adapter exposes the VFS's files and directories, read/write access,
-metadata size/readonly changes, creation, removal, rename/replacement, and
-synchronization. Symlinks, hard links, extended attributes, and arbitrary POSIX
-ownership/mode changes are not advertised. Native FSKit performance and full
-guest execution still need validation.
+The adapter exposes the VFS's files, directories, and mount-level symlinks,
+read/write access, metadata size/readonly changes, creation, removal,
+rename/replacement, and synchronization. Hard links, extended attributes, and
+arbitrary POSIX ownership/mode changes are not advertised. Native FSKit
+performance and full guest execution still need validation.

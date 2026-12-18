@@ -1,13 +1,14 @@
 #![cfg(target_os = "macos")]
 use polymer_vfs::{
-    FilesystemHost, FilesystemPlan, FinalizationReason, Permissions, Resource, ResourceOrigin,
-    TempDirectoryFactory, VfsPathBuf,
+    ChannelVolume, FilesystemHost, FilesystemPlan, FinalizationReason, MemoryFileFactory,
+    Permissions, Resource, ResourceOrigin, TempDirectoryFactory, VfsPathBuf,
 };
 use polymer_vfs_fskit::FsKitFilesystemHost;
 use std::{
     fs,
     io::{Read, Seek, SeekFrom, Write},
-    sync::Arc,
+    sync::{Arc, mpsc},
+    time::Duration,
 };
 
 #[test]
@@ -35,6 +36,27 @@ fn mounted_files_delegate_mutations_to_the_live_vfs() {
             )),
             Permissions::ALL,
             ResourceOrigin::Scratch,
+        )),
+        Permissions::ALL,
+    );
+    plan.mount_file(
+        VfsPathBuf::new("/config.ini").unwrap(),
+        Arc::new(Resource::new(
+            Arc::new(MemoryFileFactory::writable(b"old".to_vec())),
+            Permissions::ALL,
+            ResourceOrigin::Scratch,
+        )),
+        Permissions::ALL,
+    );
+    let (sender, requests) = mpsc::channel();
+    plan.mount_tree(
+        VfsPathBuf::new("/channel").unwrap(),
+        Arc::new(Resource::new(
+            Arc::new(ChannelVolume::new(move |id, bytes| {
+                let _ = sender.send((id, bytes));
+            })),
+            Permissions::ALL,
+            ResourceOrigin::Memory,
         )),
         Permissions::ALL,
     );
@@ -73,6 +95,31 @@ fn mounted_files_delegate_mutations_to_the_live_vfs() {
     assert_eq!(handle.read(0, &mut bytes).unwrap(), 11);
     assert_eq!(&bytes, b"first save!");
     fs::remove_file(root.join("saves/renamed")).unwrap();
+    let mut config = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(root.join("config.ini"))
+        .unwrap();
+    config.write_all(b"new contents").unwrap();
+    drop(config);
+    let mut bytes = [0; 12];
+    let handle = filesystem
+        .open(
+            &VfsPathBuf::new("/config.ini").unwrap(),
+            polymer_vfs::OpenOptions {
+                read: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(handle.read(0, &mut bytes).unwrap(), 12);
+    assert_eq!(&bytes, b"new contents");
+    assert_eq!(fs::read(root.join("config.ini")).unwrap(), b"new contents");
+    fs::write(root.join("channel/request-7"), b"ping").unwrap();
+    assert_eq!(
+        requests.recv_timeout(Duration::from_secs(5)).unwrap(),
+        (7, b"ping".to_vec())
+    );
     assert!(fs::read_dir(root.join("saves")).unwrap().next().is_none());
     // Executable mappings must remain readable after the loader closes its FD.
     let executable = root.join("true");

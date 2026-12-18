@@ -1,9 +1,11 @@
 use crate::wire::{Attributes, Entry, ItemKind, WireTime};
+use block2::StackBlock;
 use objc2::{AnyThread, DefinedClass, Encode, Encoding, define_class, msg_send, rc::Retained};
 use objc2_foundation::NSObjectProtocol;
 use objc2_fs_kit::{FSItem, FSItemAttributes, FSItemID, FSItemType};
 use parking_lot::{Mutex, RwLock};
 use std::{
+    cell::Cell,
     collections::HashSet,
     fs::File,
     io,
@@ -63,6 +65,15 @@ impl DirectFile {
         }
         Ok(total)
     }
+
+    pub fn write_at(&self, offset: u64, data: &[u8]) -> io::Result<usize> {
+        self.file.write_all_at(data, offset)?;
+        Ok(data.len())
+    }
+
+    pub fn sync(&self) -> io::Result<()> {
+        self.file.sync_data()
+    }
 }
 
 impl Drop for DirectFile {
@@ -71,25 +82,20 @@ impl Drop for DirectFile {
     }
 }
 
-#[derive(Clone)]
 pub(super) enum ItemHandle {
-    Direct(Arc<DirectFile>),
+    Direct { file: DirectFile, writable: bool },
     Rpc { id: u64, read: bool, write: bool },
 }
 
 impl ItemHandle {
     pub fn satisfies(&self, read: bool, write: bool) -> bool {
-        match self {
-            Self::Direct(_) => !write,
-            Self::Rpc {
-                read: r, write: w, ..
-            } => (!read || *r) && (!write || *w),
-        }
+        let (r, w) = self.modes();
+        (!read || r) && (!write || w)
     }
 
     pub fn modes(&self) -> (bool, bool) {
         match self {
-            Self::Direct(_) => (true, false),
+            Self::Direct { writable, .. } => (true, *writable),
             Self::Rpc { read, write, .. } => (*read, *write),
         }
     }
@@ -99,10 +105,11 @@ pub(super) struct ItemState {
     pub id: u64,
     pub kind: ItemKind,
     pub path: RwLock<Vec<u8>>,
-    pub immutable: Option<Attributes>,
+    pub immutable: bool,
+    pub attributes: Mutex<Attributes>,
     pub link_target: OnceLock<Vec<u8>>,
     pub immutable_children: OnceLock<HashSet<Vec<u8>>>,
-    pub handle: Mutex<Option<ItemHandle>>,
+    pub handle: RwLock<Option<ItemHandle>>,
     pub entries: Mutex<DirectorySnapshot>,
 }
 
@@ -125,16 +132,68 @@ impl Item {
             id,
             kind: attributes.kind,
             path: RwLock::new(path),
-            immutable: attributes.immutable.then(|| attributes.clone()),
+            immutable: attributes.immutable,
+            attributes: Mutex::new(attributes.clone()),
             link_target: OnceLock::new(),
             immutable_children: OnceLock::new(),
-            handle: Mutex::new(None),
+            handle: RwLock::new(None),
             entries: Mutex::new(DirectorySnapshot::default()),
         });
         unsafe { msg_send![super(item), init] }
     }
     pub fn path(&self) -> Vec<u8> {
         self.ivars().path.read().clone()
+    }
+    pub fn update(&self, attributes: &Attributes) {
+        if !self.ivars().immutable {
+            *self.ivars().attributes.lock() = attributes.clone();
+        }
+    }
+    pub fn describe(&self, parent_id: u64) -> Retained<FSItemAttributes> {
+        let attributes = self.ivars().attributes.lock();
+        self.attributes(&attributes, parent_id, 1)
+    }
+    pub fn update_and_describe(
+        &self,
+        value: &Attributes,
+        parent_id: u64,
+        link_count: u32,
+    ) -> Retained<FSItemAttributes> {
+        let mut attributes = self.ivars().attributes.lock();
+        if !self.ivars().immutable {
+            *attributes = value.clone();
+        }
+        self.attributes(&attributes, parent_id, link_count)
+    }
+    pub fn record_read(&self, end: u64, parent_id: u64) -> Retained<FSItemAttributes> {
+        let mut attributes = self.ivars().attributes.lock();
+        if attributes.volatile && end > attributes.size {
+            attributes.size = end;
+        }
+        self.attributes(&attributes, parent_id, 1)
+    }
+    pub fn record_write(
+        &self,
+        end: u64,
+        now: WireTime,
+        parent_id: u64,
+    ) -> Retained<FSItemAttributes> {
+        let mut attributes = self.ivars().attributes.lock();
+        if !self.ivars().immutable {
+            attributes.size = attributes.size.max(end);
+            attributes.modified = now;
+            attributes.changed = now;
+        }
+        self.attributes(&attributes, parent_id, 1)
+    }
+    pub fn try_reclaim(&self, cleanup: impl FnOnce()) -> bool {
+        let cleanup = Cell::new(Some(cleanup));
+        let block = StackBlock::new(|| {
+            if let Some(run) = cleanup.take() {
+                run();
+            }
+        });
+        unsafe { msg_send![self, tryReclaimWithBlock: &*block] }
     }
     pub fn item_type(kind: ItemKind) -> FSItemType {
         match kind {
@@ -143,7 +202,12 @@ impl Item {
             ItemKind::Symlink => FSItemType::Symlink,
         }
     }
-    pub fn attributes(&self, value: &Attributes, parent_id: u64) -> Retained<FSItemAttributes> {
+    pub fn attributes(
+        &self,
+        value: &Attributes,
+        parent_id: u64,
+        link_count: u32,
+    ) -> Retained<FSItemAttributes> {
         unsafe {
             let result = FSItemAttributes::new();
             result.setType(Self::item_type(value.kind));
@@ -152,7 +216,8 @@ impl Item {
             result.setAllocSize(value.size.div_ceil(4096) * 4096);
             result.setFileID(FSItemID(self.ivars().id));
             result.setParentID(FSItemID(parent_id));
-            result.setLinkCount(1);
+            result.setLinkCount(link_count);
+            result.setFlags(0);
             result.setUid(libc::getuid());
             result.setGid(libc::getgid());
             result.setInhibitKernelOffloadedIO(true);

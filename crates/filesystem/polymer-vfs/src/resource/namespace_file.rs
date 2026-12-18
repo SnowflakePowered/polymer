@@ -121,11 +121,11 @@ impl OpenFile for NamespaceOpenFile {
     }
 
     #[cfg(unix)]
-    fn read_only(&self) -> Option<&std::fs::File> {
+    fn host_file(&self, writable: bool) -> Option<&std::fs::File> {
         if self.adoption.read().is_some() {
             None
         } else {
-            self.inner.read_only()
+            self.inner.host_file(writable)
         }
     }
 }

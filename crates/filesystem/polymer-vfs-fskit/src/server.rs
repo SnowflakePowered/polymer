@@ -1,12 +1,12 @@
 use crate::wire::{
-    Attributes, Entry, Frame, ItemKind, MAX_IO, REPLY_DATA, Request, Response, WireTime,
+    Attributes, Change, Entry, Frame, ItemKind, MAX_IO, REPLY_DATA, Request, Response, WireTime,
 };
 use dashmap::DashMap;
 use parking_lot::Mutex;
 use polymer_ipc::xpc::{Connection, Listener};
 use polymer_vfs::{
-    CreateOptions, FileKind, Metadata, MetadataChanges, OpenFile, OpenOptions,
-    PreparedFilesystem, RemoveKind, ResourceOrigin, Timestamp, VfsError, VfsPathBuf, VfsResult,
+    CreateOptions, FileKind, Metadata, MetadataChanges, OpenFile, OpenOptions, PreparedFilesystem,
+    RemoveKind, ResourceOrigin, Timestamp, VfsError, VfsPathBuf, VfsResult,
 };
 use std::{
     fs::File,
@@ -170,6 +170,7 @@ impl Session {
                 size: target.into_os_string().into_vec().len() as u64,
                 mode: 0o777,
                 immutable: true,
+                volatile: false,
                 modified: Self::wire_time(metadata.timestamps.modified),
                 changed: Self::wire_time(metadata.timestamps.changed),
                 created: Self::wire_time(metadata.timestamps.created),
@@ -197,28 +198,33 @@ impl Session {
                         | ResourceOrigin::Asar(_)
                         | ResourceOrigin::HostFile
                 )
-        }) && (kind != ItemKind::Directory || !self.filesystem.compiled().has_descendant(path));
+        }) && (kind != ItemKind::Directory
+            || !self.filesystem.compiled().has_descendant(path));
+        let volatile =
+            binding.is_some_and(|binding| *binding.kind().origin() == ResourceOrigin::Memory);
         Ok(Attributes {
             kind,
             size: metadata.len,
             mode,
             immutable,
+            volatile,
             modified: Self::wire_time(metadata.timestamps.modified),
             changed: Self::wire_time(metadata.timestamps.changed),
             created: Self::wire_time(metadata.timestamps.created),
         })
     }
+    fn stat(&self, path: &VfsPathBuf) -> VfsResult<Attributes> {
+        self.attributes(path, &self.filesystem.metadata(path)?)
+    }
+    fn parent(path: &VfsPathBuf) -> VfsPathBuf {
+        path.parent().unwrap_or_else(VfsPathBuf::root)
+    }
     fn dispatch(&self, request: Request) -> VfsResult<(Response, Option<File>)> {
         match request {
-            Request::Stat { path } => {
-                let path = VfsPathBuf::from_units(path)?;
-                Ok((
-                    Response::Attributes(
-                        self.attributes(&path, &self.filesystem.metadata(&path)?)?,
-                    ),
-                    None,
-                ))
-            }
+            Request::Stat { path } => Ok((
+                Response::Attributes(self.stat(&VfsPathBuf::from_units(path)?)?),
+                None,
+            )),
             Request::ReadLink { path } => {
                 let path = VfsPathBuf::from_units(path)?;
                 let target = self
@@ -258,9 +264,9 @@ impl Session {
                         truncate: false,
                     },
                 )?;
-                if !write
-                    && direct
-                    && let Some(cloned) = file.read_only().and_then(|host| host.try_clone().ok())
+                if direct
+                    && let Some(cloned) =
+                        file.host_file(write).and_then(|host| host.try_clone().ok())
                 {
                     return Ok((Response::Direct, Some(cloned)));
                 }
@@ -289,12 +295,35 @@ impl Session {
                 }
                 Ok((Response::Done, None))
             }
-            other => Ok((self.mutate(other)?, None)),
+            Request::SetAttributes {
+                path,
+                size,
+                readonly,
+            } => {
+                let path = VfsPathBuf::from_units(path)?;
+                if size.is_some() || readonly.is_some() {
+                    self.filesystem.set_metadata(
+                        &path,
+                        MetadataChanges {
+                            len: size,
+                            readonly,
+                        },
+                    )?;
+                }
+                Ok((Response::Attributes(self.stat(&path)?), None))
+            }
+            Request::Sync => Ok((self.sync()?, None)),
+            other => Ok((Response::Changed(self.change(other)?), None)),
         }
     }
-    fn mutate(&self, request: Request) -> VfsResult<Response> {
+    fn change(&self, request: Request) -> VfsResult<Change> {
         match request {
-            Request::Create { path, directory } => {
+            Request::Create {
+                path,
+                directory,
+                size,
+                readonly,
+            } => {
                 let path = VfsPathBuf::from_units(path)?;
                 if directory {
                     self.filesystem.create_dir(&path)?;
@@ -302,46 +331,74 @@ impl Session {
                     self.filesystem
                         .create_file(&path, CreateOptions { exclusive: true })?;
                 }
+                if size.is_some() || readonly.is_some() {
+                    self.filesystem.set_metadata(
+                        &path,
+                        MetadataChanges {
+                            len: size,
+                            readonly,
+                        },
+                    )?;
+                }
+                Ok(Change {
+                    item: self.stat(&path)?,
+                    directory: self.stat(&Self::parent(&path))?,
+                    destination: None,
+                    replaced: None,
+                })
             }
-            Request::Remove { path, directory } => self.filesystem.remove(
-                &VfsPathBuf::from_units(path)?,
-                if directory {
-                    RemoveKind::Directory
-                } else {
-                    RemoveKind::File
-                },
-            )?,
+            Request::Remove { path, directory } => {
+                let path = VfsPathBuf::from_units(path)?;
+                let item = self.stat(&path)?;
+                self.filesystem.remove(
+                    &path,
+                    if directory {
+                        RemoveKind::Directory
+                    } else {
+                        RemoveKind::File
+                    },
+                )?;
+                Ok(Change {
+                    item,
+                    directory: self.stat(&Self::parent(&path))?,
+                    destination: None,
+                    replaced: None,
+                })
+            }
             Request::Rename {
                 source,
                 target,
                 replace,
-            } => self.filesystem.rename_with_options(
-                &VfsPathBuf::from_units(source)?,
-                &VfsPathBuf::from_units(target)?,
-                replace,
-            )?,
-            Request::SetAttributes {
-                path,
-                size,
-                readonly,
-            } => self.filesystem.set_metadata(
-                &VfsPathBuf::from_units(path)?,
-                MetadataChanges {
-                    len: size,
-                    readonly,
-                },
-            )?,
-            Request::Sync => {
-                let files: Vec<_> = self
-                    .files
-                    .iter()
-                    .map(|entry| entry.value().clone())
-                    .collect();
-                for file in files {
-                    file.sync()?;
+            } => {
+                let source = VfsPathBuf::from_units(source)?;
+                let target = VfsPathBuf::from_units(target)?;
+                let replaced = if replace && source != target {
+                    self.stat(&target).ok()
+                } else {
+                    None
+                };
+                if source != target {
+                    self.filesystem
+                        .rename_with_options(&source, &target, replace)?;
                 }
+                Ok(Change {
+                    item: self.stat(&target)?,
+                    directory: self.stat(&Self::parent(&source))?,
+                    destination: Some(self.stat(&Self::parent(&target))?),
+                    replaced,
+                })
             }
-            _ => unreachable!("read-only request handled in dispatch"),
+            _ => unreachable!("non-mutating request handled in dispatch"),
+        }
+    }
+    fn sync(&self) -> VfsResult<Response> {
+        let files: Vec<_> = self
+            .files
+            .iter()
+            .map(|entry| entry.value().clone())
+            .collect();
+        for file in files {
+            file.sync()?;
         }
         Ok(Response::Done)
     }

@@ -40,6 +40,8 @@ pub(crate) enum Request {
     Create {
         path: Vec<u8>,
         directory: bool,
+        size: Option<u64>,
+        readonly: Option<bool>,
     },
     Remove {
         path: Vec<u8>,
@@ -77,6 +79,7 @@ pub(crate) struct Attributes {
     pub size: u64,
     pub mode: u32,
     pub immutable: bool,
+    pub volatile: bool,
     pub modified: WireTime,
     pub changed: WireTime,
     pub created: WireTime,
@@ -87,10 +90,18 @@ pub(crate) struct Entry {
     pub attributes: Attributes,
 }
 #[derive(Serialize, Deserialize)]
+pub(crate) struct Change {
+    pub item: Attributes,
+    pub directory: Attributes,
+    pub destination: Option<Attributes>,
+    pub replaced: Option<Attributes>,
+}
+#[derive(Serialize, Deserialize)]
 pub(crate) enum Response {
     Done,
     Direct,
     Attributes(Attributes),
+    Changed(Change),
     Link(#[serde(with = "serde_bytes")] Vec<u8>),
     Entries(Vec<Entry>),
     Handle(u64),
