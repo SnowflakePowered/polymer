@@ -20,6 +20,7 @@ jobs:
     name: Windows installer
     runs-on: windows-latest
     environment: release
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,6 +35,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: Add-Content $env:GITHUB_PATH (Join-Path $env:USERPROFILE '.dotnet\tools')
+      - run: ./scripts/package-windows.ps1 -Version ($env:GITHUB_REF_NAME -replace '^v')
       - uses: azure/login@v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
