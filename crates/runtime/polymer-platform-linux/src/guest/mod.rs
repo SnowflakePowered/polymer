@@ -56,15 +56,26 @@ impl GuestPlatform {
             .contains(&GraphicsHook::Vulkan)
             .then(|| VulkanLayer::install(&artifacts.join("libpolymer_hook_vulkan_layer.so")))
             .transpose()?;
+        let opengl = request
+            .hooks
+            .graphics
+            .contains(&GraphicsHook::OpenGl)
+            .then(|| artifacts.join("libpolymer_hook_opengl32.so"));
+        if let Some(library) = opengl.as_ref().filter(|library| !library.is_file()) {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("OpenGL hook is missing at {}", library.display()),
+            ));
+        }
         if request
             .hooks
             .graphics
             .iter()
-            .any(|hook| *hook != GraphicsHook::Vulkan)
+            .any(|hook| !matches!(hook, GraphicsHook::Vulkan | GraphicsHook::OpenGl))
             || !request.hooks.input.is_empty()
             || !request.hooks.scripts.is_empty()
         {
-            tracing::warn!("polymer: Linux guests only load the Vulkan hook for now");
+            tracing::warn!("polymer: Linux guests only load the Vulkan and OpenGL hooks for now");
         }
         let watchdog = Watchdog::start()?;
         let display = request
@@ -91,6 +102,11 @@ impl GuestPlatform {
             }
             if let Some(layer) = &vulkan {
                 command.envs(layer.environment());
+            }
+            if let Some(library) = &opengl {
+                command
+                    .env("LD_PRELOAD", library)
+                    .env("GALLIUM_DRIVER", "zink");
             }
             if let Some(display) = &display {
                 command

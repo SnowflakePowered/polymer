@@ -1,53 +1,41 @@
+#[cfg(windows)]
 mod context;
+#[cfg(windows)]
 mod ext;
+#[cfg(target_os = "linux")]
+pub mod glx;
 mod lifecycle;
 mod storage;
+#[cfg(windows)]
 pub mod wgl;
-use lifecycle::Capture;
-use storage::CaptureStore;
 // Per-context capture lifecycle and framebuffer presentation.
 
-use crate::{
-    interop::{
-        GL_COLOR_ATTACHMENT0, GL_COLOR_BUFFER_BIT, GL_DRAW_FRAMEBUFFER,
-        GL_DRAW_FRAMEBUFFER_BINDING, GL_NEAREST, GL_READ_FRAMEBUFFER, GL_READ_FRAMEBUFFER_BINDING,
-        GL_SCISSOR_TEST, GL_TEXTURE_2D, glDisable, glEnable, glGetIntegerv, glIsEnabled,
-        memory_object_win32::{ExternalImage, GL_DEVICE_LUID_EXT, GlFunctions},
-    },
-    timeline::Timeline,
-};
+#[cfg(windows)]
+use ext::ExtCapture as Backend;
+#[cfg(target_os = "linux")]
+use glx::capture::FdCapture as Backend;
+use lifecycle::Capture;
 use parking_lot::Mutex;
 use polymer_hook::config;
-use polymer_presentation::producer::ExportDescriptor;
 use polymer_presentation::producer::ProducerSession;
 use polymer_presentation::swapchain::*;
-use polymer_protocol::{AdapterLuid, ConsumerApi, ExternalImageKind, GraphicsHook, SurfaceId};
 use std::sync::{Arc, OnceLock};
-use windows::Win32::Graphics::{
-    Direct3D12::{ID3D12Device, ID3D12Fence},
-    Dxgi::Common::DXGI_FORMAT_R8G8B8A8_UNORM,
-};
+use storage::CaptureStore;
 
-struct ExtCapture {
-    binding: FixedSurfaceBinding,
-    functions: GlFunctions,
-    framebuffer: u32,
-    images: Vec<ExternalImage>,
-    waits: Vec<u64>,
-    handles: Vec<i64>,
-    adapter_luid: AdapterLuid,
-    device: ID3D12Device,
-    ready: Timeline,
-    consumer: Timeline,
+/// The platform's shared-image backend, as the capture lifecycle drives it.
+trait GlBackend: SwapchainBackend<Error = String, AcquireInfo = (), PresentInfo = ()> + Send {
+    /// Resolves the interop entry points on the current context.
+    unsafe fn load() -> Result<Self::CreateInfo, String>;
+    /// Blocks until the current context's GL work completes.
+    unsafe fn finish();
 }
-
-unsafe impl Send for ExtCapture {}
 
 static CAPTURES: OnceLock<CaptureStore> = OnceLock::new();
 static PRESENTATION_LOCK: Mutex<()> = Mutex::new(());
 
 /// # Safety
 /// Called on the context-deletion thread before the real WGL call.
+#[cfg(windows)]
 pub unsafe fn before_delete_context(context: usize) {
     let Some(store) = CAPTURES.get() else {
         return;
@@ -66,6 +54,7 @@ pub unsafe fn before_delete_context(context: usize) {
 
 /// # Safety
 /// The native context must have been successfully deleted.
+#[cfg(windows)]
 pub unsafe fn after_delete_context(context: usize) {
     let _presentation = PRESENTATION_LOCK.lock();
     if let Some(store) = CAPTURES.get() {

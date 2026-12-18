@@ -265,6 +265,7 @@ struct Viewer {
     command: vk::CommandBuffer,
     buffer: vk::Buffer,
     memory: vk::DeviceMemory,
+    extent: vk::Extent2D,
 }
 
 impl Viewer {
@@ -307,7 +308,7 @@ impl Viewer {
         let buffer = unsafe {
             device.create_buffer(
                 &vk::BufferCreateInfo::default()
-                    .size(u64::from(WIDTH * HEIGHT * 4))
+                    .size(u64::from(stream.width * stream.height * 4))
                     .usage(vk::BufferUsageFlags::TRANSFER_DST),
                 None,
             )
@@ -361,6 +362,10 @@ impl Viewer {
             command,
             buffer,
             memory,
+            extent: vk::Extent2D {
+                width: stream.width,
+                height: stream.height,
+            },
         }
     }
 
@@ -414,8 +419,8 @@ impl Viewer {
                     .layer_count(1),
             )
             .image_extent(vk::Extent3D {
-                width: WIDTH,
-                height: HEIGHT,
+                width: self.extent.width,
+                height: self.extent.height,
                 depth: 1,
             });
         let commands = [self.command];
@@ -463,9 +468,11 @@ impl Viewer {
             let mapped = device
                 .map_memory(self.memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty())
                 .unwrap();
-            let pixels =
-                std::slice::from_raw_parts(mapped.cast::<u8>(), (WIDTH * HEIGHT * 4) as usize)
-                    .to_vec();
+            let pixels = std::slice::from_raw_parts(
+                mapped.cast::<u8>(),
+                (self.extent.width * self.extent.height * 4) as usize,
+            )
+            .to_vec();
             device.unmap_memory(self.memory);
             pixels
         }
@@ -480,17 +487,22 @@ fn artifacts() -> PathBuf {
 }
 
 /// Launches this test executable as the guest, through a FUSE mount.
-fn launch(session: &str) -> (MountedFilesystem, Box<dyn Guest>) {
+/// A program to run as the guest, and the hook that captures it.
+struct Program {
+    path: PathBuf,
+    arguments: Vec<String>,
+    environment: Vec<(OsString, OsString)>,
+    hook: GraphicsHook,
+}
+
+fn launch(session: &str, program: Program) -> (MountedFilesystem, Box<dyn Guest>) {
     let host = FuseFilesystemHost;
     assert!(host.supported(), "/dev/fuse is unavailable");
     let mut plan = FilesystemPlan::default();
     plan.mount_file(
         "/guest".parse().unwrap(),
         Arc::new(Resource::new(
-            Arc::new(HostFileFactory::new(
-                std::env::current_exe().unwrap(),
-                false,
-            )),
+            Arc::new(HostFileFactory::new(program.path, false)),
             "rx".parse::<Permissions>().unwrap(),
             ResourceOrigin::HostFile,
         )),
@@ -502,17 +514,12 @@ fn launch(session: &str) -> (MountedFilesystem, Box<dyn Guest>) {
     let request = GuestLaunchRequest {
         session: session.to_owned(),
         executable: "/guest".parse().unwrap(),
-        arguments: vec![
-            TEST.into(),
-            "--exact".into(),
-            "--ignored".into(),
-            "--nocapture".into(),
-        ],
-        environment: vec![(OsString::from(GUEST), OsString::from("1"))],
+        arguments: program.arguments,
+        environment: program.environment,
         working_directory: None,
         artifact_root: artifacts(),
         hooks: Hooks {
-            graphics: vec![GraphicsHook::Vulkan],
+            graphics: vec![program.hook],
             input: Vec::new(),
             scripts: Vec::new(),
         },
@@ -549,24 +556,21 @@ fn announce(control: &mut LocalSocket) -> StreamReady {
     }
 }
 
-#[test]
-#[ignore = "requires a Vulkan GPU, Xvfb, and the layer built by cargo build -p polymer-hook-vulkan-layer"]
-fn vulkan_guests_present_into_shared_images() {
-    if std::env::var_os(GUEST).is_some() {
-        let application = GuestApplication::start();
-        while application.present().is_ok() {}
-        return;
-    }
-    let session = format!("polymer-capture-test-{}", std::process::id());
+/// Launches `program`, accepts its stream, and checks `FRAMES` of its frames.
+fn receive(program: Program, check: impl Fn(&StreamReady, &[u8])) {
+    let session = format!(
+        "polymer-capture-test-{}-{:?}",
+        std::process::id(),
+        program.hook
+    );
     let listener = LocalSocketListener::bind(&session).unwrap();
-    let (_filesystem, mut guest) = launch(&session);
+    let (_filesystem, mut guest) = launch(&session, program);
     let mut control = listener.accept().unwrap();
     control
         .set_read_timeout(Some(Duration::from_secs(20)))
         .unwrap();
     let stream = announce(&mut control);
     assert_eq!(stream.image_kind, ExternalImageKind::OpaqueFd);
-    assert_eq!((stream.width, stream.height), (WIDTH, HEIGHT));
     let resources = control.take_stream_resources().unwrap();
     let timeline = ProducerTimeline::open(&stream, &resources).unwrap();
     let viewer = Viewer::new(&stream);
@@ -576,12 +580,7 @@ fn vulkan_guests_present_into_shared_images() {
     for _ in 0..FRAMES {
         observed = timeline.wait_beyond(observed).unwrap();
         let frame = FrameReady::observed(observed);
-        let pixels = viewer.read(ring.image(frame.slot).unwrap());
-        for pixel in pixels.as_chunks::<4>().0 {
-            for (channel, expected) in pixel.iter().zip(CLEARED) {
-                assert!(channel.abs_diff(expected) <= 1, "pixel {pixel:?}");
-            }
-        }
+        check(&stream, &viewer.read(ring.image(frame.slot).unwrap()));
         unsafe {
             viewer.device.signal_semaphore(
                 &vk::SemaphoreSignalInfo::default()
@@ -594,4 +593,60 @@ fn vulkan_guests_present_into_shared_images() {
     timeline.close();
     drop(ring);
     guest.terminate_tree_and_wait().unwrap();
+}
+
+#[test]
+#[ignore = "requires a Vulkan GPU, Xvfb, and the layer built by cargo build -p polymer-hook-vulkan-layer"]
+fn vulkan_guests_present_into_shared_images() {
+    if std::env::var_os(GUEST).is_some() {
+        let application = GuestApplication::start();
+        while application.present().is_ok() {}
+        return;
+    }
+    let program = Program {
+        path: std::env::current_exe().unwrap(),
+        arguments: [TEST, "--exact", "--ignored", "--nocapture"]
+            .map(String::from)
+            .into(),
+        environment: vec![(OsString::from(GUEST), OsString::from("1"))],
+        hook: GraphicsHook::Vulkan,
+    };
+    receive(program, |stream, pixels| {
+        assert_eq!((stream.width, stream.height), (WIDTH, HEIGHT));
+        for pixel in pixels.as_chunks::<4>().0 {
+            for (channel, expected) in pixel.iter().zip(CLEARED) {
+                assert!(channel.abs_diff(expected) <= 1, "pixel {pixel:?}");
+            }
+        }
+    });
+}
+
+#[test]
+#[ignore = "requires a Vulkan GPU, Xvfb, glxgears, and the hook built by cargo build -p polymer-hook-opengl32"]
+fn opengl_guests_present_into_shared_images() {
+    let program = Program {
+        path: "/usr/bin/glxgears".into(),
+        arguments: Vec::new(),
+        environment: Vec::new(),
+        hook: GraphicsHook::OpenGl,
+    };
+    receive(program, |stream, pixels| {
+        let pixels = pixels.as_chunks::<4>().0;
+        let red = pixels.iter().filter(|pixel| pixel[0] > 128).count();
+        let lower = pixels[pixels.len() / 2..]
+            .iter()
+            .filter(|pixel| pixel[0] > 128)
+            .count();
+        assert!(
+            lower * 2 > red,
+            "the red gear is drawn low in a {}x{} frame",
+            stream.width,
+            stream.height
+        );
+        let dark = pixels
+            .iter()
+            .filter(|pixel| pixel[..3].iter().all(|&channel| channel < 16))
+            .count();
+        assert!(red > 0 && dark > 0, "{red} red and {dark} dark pixels");
+    });
 }

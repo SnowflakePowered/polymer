@@ -1,5 +1,47 @@
 use super::*;
+use crate::{
+    interop::{
+        GL_COLOR_ATTACHMENT0, GL_COLOR_BUFFER_BIT, GL_DRAW_FRAMEBUFFER,
+        GL_DRAW_FRAMEBUFFER_BINDING, GL_NEAREST, GL_READ_FRAMEBUFFER, GL_READ_FRAMEBUFFER_BINDING,
+        GL_SCISSOR_TEST, GL_TEXTURE_2D, glDisable, glEnable, glGetIntegerv, glIsEnabled,
+        memory_object_win32::{ExternalImage, GL_DEVICE_LUID_EXT, GlFunctions},
+    },
+    timeline::Timeline,
+};
+use polymer_presentation::producer::ExportDescriptor;
 use polymer_presentation::producer::d3d12::D3d12Adapter;
+use polymer_protocol::{AdapterLuid, ConsumerApi, ExternalImageKind, GraphicsHook, SurfaceId};
+use windows::Win32::Graphics::{
+    Direct3D12::{ID3D12Device, ID3D12Fence},
+    Dxgi::Common::DXGI_FORMAT_R8G8B8A8_UNORM,
+};
+
+pub(super) struct ExtCapture {
+    binding: FixedSurfaceBinding,
+    functions: GlFunctions,
+    framebuffer: u32,
+    images: Vec<ExternalImage>,
+    waits: Vec<u64>,
+    handles: Vec<i64>,
+    adapter_luid: AdapterLuid,
+    device: ID3D12Device,
+    ready: Timeline,
+    consumer: Timeline,
+}
+
+unsafe impl Send for ExtCapture {}
+
+impl GlBackend for ExtCapture {
+    unsafe fn load() -> Result<GlFunctions, String> {
+        unsafe { GlFunctions::load() }.ok_or_else(|| {
+            "GL_EXT_memory_object_win32 and GL_EXT_semaphore_win32 are unavailable".into()
+        })
+    }
+
+    unsafe fn finish() {
+        unsafe { crate::interop::glFinish() };
+    }
+}
 
 impl SwapchainBackend for ExtCapture {
     type CreateInfo = GlFunctions;

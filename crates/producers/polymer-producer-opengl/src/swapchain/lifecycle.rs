@@ -2,8 +2,8 @@ use super::*;
 use polymer_presentation::producer::{ConnectionRetry, SessionFailure};
 
 pub(super) struct Capture {
-    controller: Option<SwapchainController<ExtCapture>>,
-    retired: Vec<BackendRetirement<ExtCapture>>,
+    controller: Option<SwapchainController<Backend>>,
+    retired: Vec<BackendRetirement<Backend>>,
     retry: ConnectionRetry,
     binding: Arc<FixedSurfaceBinding>,
 }
@@ -29,7 +29,7 @@ impl Capture {
     pub(super) unsafe fn delete(mut self) {
         self.retire(RetireReason::ApplicationDestroyed);
         if !self.retired.is_empty() {
-            unsafe { crate::interop::glFinish() };
+            unsafe { Backend::finish() };
             self.poll_retired();
         }
         if !self.retired.is_empty() {
@@ -75,8 +75,7 @@ impl Capture {
     }
 
     unsafe fn connect(&mut self) -> Result<(), String> {
-        let functions = unsafe { GlFunctions::load() }
-            .ok_or("GL_EXT_memory_object_win32 and GL_EXT_semaphore_win32 are unavailable")?;
+        let functions = unsafe { Backend::load() }?;
         let name = config::session().map_err(|error| error.to_string())?;
         let Some(session) = ProducerSession::setup_result(ProducerSession::connect(&name))
             .map_err(|error| error.to_string())?
@@ -101,7 +100,7 @@ impl Capture {
         }
     }
 
-    fn creation_failed(&mut self, failure: CreationFailure<ExtCapture>) -> Result<(), String> {
+    fn creation_failed(&mut self, failure: CreationFailure<Backend>) -> Result<(), String> {
         self.retired.extend(failure.retirement);
         self.poll_retired();
         match failure.error {

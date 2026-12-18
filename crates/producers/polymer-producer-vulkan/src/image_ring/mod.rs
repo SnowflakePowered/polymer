@@ -10,7 +10,7 @@ use self::windows::{Exporter, SharedImage};
 use crate::ExternalDevice;
 use ash::vk;
 
-pub(crate) struct ExportImageRingDesc {
+pub struct ExportImageRingDesc {
     pub extent: vk::Extent2D,
     pub format: vk::Format,
     pub slots: u32,
@@ -19,21 +19,21 @@ pub(crate) struct ExportImageRingDesc {
 }
 
 /// Native Vulkan images bound to the allocations shared with the consumer.
-pub(crate) struct ExportImageRing {
+pub struct ExportImageRing {
     device: ash::Device,
     slots: Vec<ExportImageSlot>,
 }
 
-pub(crate) struct ExportImageSlot {
+pub struct ExportImageSlot {
     image: vk::Image,
     memory: vk::DeviceMemory,
     shared: SharedImage,
 }
 
 impl ExportImageRing {
-    pub(crate) const KIND: polymer_protocol::ExternalImageKind = Exporter::KIND;
+    pub const KIND: polymer_protocol::ExternalImageKind = Exporter::KIND;
 
-    pub(crate) fn create(
+    pub fn create(
         external: &ExternalDevice,
         desc: ExportImageRingDesc,
     ) -> Result<Self, vk::Result> {
@@ -52,7 +52,7 @@ impl ExportImageRing {
         Ok(ring)
     }
 
-    pub(crate) fn slots(&self) -> &[ExportImageSlot] {
+    pub fn slots(&self) -> &[ExportImageSlot] {
         &self.slots
     }
 }
@@ -69,10 +69,10 @@ impl Drop for ExportImageRing {
 }
 
 impl ExportImageSlot {
-    pub(crate) fn image(&self) -> vk::Image {
+    pub fn image(&self) -> vk::Image {
         self.image
     }
-    pub(crate) fn raw_handle(&self) -> i64 {
+    pub fn raw_handle(&self) -> i64 {
         self.shared.raw_handle()
     }
 
