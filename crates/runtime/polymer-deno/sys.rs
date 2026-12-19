@@ -24,7 +24,9 @@ impl SystemInfo {
         let graphics_apis = polymer_os_windows::GraphicsSupport::available();
         #[cfg(target_os = "macos")]
         let graphics_apis = polymer_os_macos::GraphicsSupport::available();
-        #[cfg(not(any(windows, target_os = "macos")))]
+        #[cfg(target_os = "linux")]
+        let graphics_apis: &[GraphicsHook] = &[GraphicsHook::Vulkan, GraphicsHook::OpenGl];
+        #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
         let graphics_apis: &[GraphicsHook] = &[];
         Self {
             os_identifier: format!("{os}-{architecture}"),
