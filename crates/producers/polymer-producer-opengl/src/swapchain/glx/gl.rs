@@ -23,6 +23,8 @@ pub(super) const GL_FRONT: u32 = 0x0404;
 pub(super) const GL_DEDICATED_MEMORY_OBJECT_EXT: u32 = 0x9581;
 pub(super) const GL_HANDLE_TYPE_OPAQUE_FD_EXT: u32 = 0x9586;
 pub(super) const GL_LAYOUT_GENERAL_EXT: u32 = 0x958D;
+pub(super) const GL_TEXTURE_TILING_EXT: u32 = 0x9580;
+pub(super) const GL_LINEAR_TILING_EXT: i32 = 0x9585;
 const GL_DEVICE_UUID_EXT: u32 = 0x9597;
 const GL_DRIVER_UUID_EXT: u32 = 0x9598;
 const GL_EXTENSIONS: u32 = 0x1F03;
@@ -63,6 +65,7 @@ gl_functions! {
     gen_textures: fn(i32, *mut u32) = "glGenTextures";
     delete_textures: fn(i32, *const u32) = "glDeleteTextures";
     bind_texture: fn(u32, u32) = "glBindTexture";
+    tex_parameter: fn(u32, u32, i32) = "glTexParameteri";
     gen_framebuffers: fn(i32, *mut u32) = "glGenFramebuffers";
     delete_framebuffers: fn(i32, *const u32) = "glDeleteFramebuffers";
     bind_framebuffer: fn(u32, u32) = "glBindFramebuffer";

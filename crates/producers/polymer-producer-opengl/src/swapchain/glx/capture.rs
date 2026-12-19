@@ -80,6 +80,7 @@ impl Slot {
             (gl.get_integer)(GL_TEXTURE_BINDING_2D, &mut previous);
             (gl.gen_textures)(1, &mut texture);
             (gl.bind_texture)(GL_TEXTURE_2D, texture);
+            (gl.tex_parameter)(GL_TEXTURE_2D, GL_TEXTURE_TILING_EXT, GL_LINEAR_TILING_EXT);
             (gl.tex_storage_mem_2d)(
                 GL_TEXTURE_2D,
                 1,
