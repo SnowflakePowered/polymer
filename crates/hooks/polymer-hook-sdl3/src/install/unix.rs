@@ -4,7 +4,9 @@ pub(super) fn backend_module() -> Option<api::Module> {
     static MODULE: std::sync::OnceLock<Option<libloading::Library>> = std::sync::OnceLock::new();
     MODULE
         .get_or_init(|| {
-            let path = std::env::var_os("POLYMER_SDL3_RUNTIME")?;
+            let path = std::env::var_os("POLYMER_SDL3_RUNTIME").or_else(|| {
+                cfg!(target_os = "linux").then(|| std::ffi::OsString::from("libSDL3.so.0"))
+            })?;
             let library = unsafe { libloading::Library::new(path).ok()? };
             let entry = unsafe {
                 library

@@ -1,6 +1,6 @@
 //! Runs plugin-provided JavaScript hooks inside the guest process.
 #![allow(unsafe_code)]
-#![cfg(any(windows, target_os = "macos"))]
+#![cfg(any(windows, target_os = "macos", target_os = "linux"))]
 
 mod api;
 mod engine;
@@ -55,4 +55,9 @@ pub extern "system" fn PolymerInstallScriptHook() -> windows_sys::core::HRESULT 
 #[cfg(target_os = "macos")]
 #[used]
 #[unsafe(link_section = "__DATA,__mod_init_func")]
+static INITIALIZE: extern "C" fn() = Scripts::install;
+
+#[cfg(target_os = "linux")]
+#[used]
+#[unsafe(link_section = ".init_array")]
 static INITIALIZE: extern "C" fn() = Scripts::install;

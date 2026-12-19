@@ -68,6 +68,9 @@ impl Interceptor {
     }
 
     pub(crate) fn detour(self, target: usize) -> bool {
+        if target == 0 {
+            return false;
+        }
         let Some((index, interceptor)) = self.claim() else {
             return false;
         };

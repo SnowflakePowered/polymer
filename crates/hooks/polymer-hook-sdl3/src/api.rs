@@ -322,9 +322,9 @@ impl SdlBackend for Api {
 pub(crate) use polymer_hook::module::symbol;
 #[cfg(target_os = "windows")]
 pub(crate) type Module = HMODULE;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 pub(crate) type Module = &'static libloading::Library;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 pub(crate) unsafe fn symbol<T: Copy>(module: Module, name: &std::ffi::CStr) -> Option<T> {
     unsafe {
         module

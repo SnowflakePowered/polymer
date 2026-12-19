@@ -11203,6 +11203,7 @@ dependencies = [
  "polymer-os-windows",
  "rquickjs",
  "serde_json",
+ "tempfile",
  "tracing",
  "windows-sys 0.61.2",
  "zerocopy",
@@ -11494,6 +11495,7 @@ name = "polymer-platform-linux"
 version = "0.1.0"
 dependencies = [
  "pipewire",
+ "polymer-hook",
  "polymer-ipc",
  "polymer-platform",
  "polymer-protocol",

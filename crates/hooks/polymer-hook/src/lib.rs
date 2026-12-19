@@ -2,6 +2,8 @@
 
 mod chain;
 pub mod config;
+#[cfg(unix)]
+pub mod export;
 #[cfg(target_os = "macos")]
 pub mod macos;
 #[cfg(windows)]
