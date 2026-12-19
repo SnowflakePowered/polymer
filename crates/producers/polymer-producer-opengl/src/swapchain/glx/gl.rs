@@ -97,12 +97,14 @@ impl Gl {
     /// # Safety
     /// A GL context must be current on this thread.
     pub(super) unsafe fn load() -> Result<Self, String> {
-        let get = unsafe { libc::dlsym(libc::RTLD_DEFAULT, c"glXGetProcAddressARB".as_ptr()) };
-        if get.is_null() {
-            return Err("glXGetProcAddressARB is unavailable".into());
-        }
-        let get: GetProcAddress = unsafe { std::mem::transmute(get) };
-        let gl = unsafe { Self::resolve(get) }.ok_or("an OpenGL entry point is missing")?;
+        let gl = [c"glXGetProcAddressARB", c"eglGetProcAddress"]
+            .into_iter()
+            .map(|name| unsafe { libc::dlsym(libc::RTLD_DEFAULT, name.as_ptr()) })
+            .filter(|get| !get.is_null())
+            .find_map(|get| unsafe {
+                Self::resolve(std::mem::transmute::<*mut c_void, GetProcAddress>(get))
+            })
+            .ok_or("an OpenGL entry point is missing")?;
         let mut count = 0;
         unsafe { (gl.get_integer)(GL_NUM_EXTENSIONS, &mut count) };
         let names = (0..count.max(0) as u32)
