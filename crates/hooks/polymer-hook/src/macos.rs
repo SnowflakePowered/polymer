@@ -1,30 +1,7 @@
-//! Lifecycle backends for exported entry points and Objective-C methods.
+//! Lifecycle backend for Objective-C methods.
 use crate::{TerminalCallable, TerminalDetour, TerminalLifecycle};
 use objc2::runtime::{Imp, Method};
 use std::{marker::PhantomData, mem};
-
-/// An entry point selected by the guest's dynamic API loader.
-/// The export is permanently present; the terminal slot controls dispatch.
-pub struct ExportDetour<F>(F);
-impl<F: Copy + Send + Sync + 'static> TerminalLifecycle for ExportDetour<F> {
-    fn enable(&self) -> Result<(), i32> {
-        Ok(())
-    }
-    fn disable(&self) -> Result<(), i32> {
-        Ok(())
-    }
-}
-impl<F: Copy + Send + Sync + 'static> TerminalCallable for ExportDetour<F> {
-    type Function = F;
-    fn terminal_callable(&self) -> F {
-        self.0
-    }
-}
-impl<F: Copy + Send + Sync + 'static> TerminalDetour<F> for ExportDetour<F> {
-    fn create(target: F, _detour: F) -> Self {
-        Self(target)
-    }
-}
 
 /// Identifies the method whose ABI matches the hook's function signature.
 ///

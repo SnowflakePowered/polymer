@@ -1,4 +1,4 @@
-use super::pages::Pages;
+use super::Pages;
 use crate::native::Native;
 
 const PATCHED: usize = 4;

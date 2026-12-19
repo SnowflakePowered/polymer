@@ -1,4 +1,4 @@
-#![cfg(target_os = "macos")]
+#![cfg(unix)]
 use polymer_controllers::topology::{InputTopology, PortBinding, RemapMode};
 use polymer_ipc::{
     BlobKind, LocalSocketListener, Message,
@@ -7,15 +7,16 @@ use polymer_ipc::{
 use std::{path::PathBuf, process::Command, time::Duration};
 
 #[test]
-#[ignore = "requires the registered XPC broker, built SDL3 hook, and SDL3 development files"]
+#[ignore = "requires the built SDL3 hook and SDL3 development files"]
 fn guest_receives_virtual_controller_and_returns_feedback() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let hook = root
-        .join("../../../target/debug/libpolymer_hook_sdl3.dylib")
+        .join(format!(
+            "../../../target/debug/libpolymer_hook_sdl3{}",
+            std::env::consts::DLL_SUFFIX
+        ))
         .canonicalize()
         .unwrap();
-    let runtime = std::env::var("POLYMER_SDL3_RUNTIME")
-        .expect("set POLYMER_SDL3_RUNTIME to the backing SDL3 dylib");
     let temporary = tempfile::tempdir().unwrap();
     let guest = temporary.path().join("guest");
     let flags = Command::new("pkg-config")
@@ -23,9 +24,13 @@ fn guest_receives_virtual_controller_and_returns_feedback() {
         .output()
         .unwrap();
     assert!(flags.status.success());
+    let compiler = match cfg!(target_os = "macos") {
+        true => ["xcrun", "clang"].as_slice(),
+        false => ["cc"].as_slice(),
+    };
     assert!(
-        Command::new("xcrun")
-            .arg("clang")
+        Command::new(compiler[0])
+            .args(&compiler[1..])
             .arg(root.join("tests/guest.c"))
             .args(String::from_utf8(flags.stdout).unwrap().split_whitespace())
             .arg("-o")
@@ -38,11 +43,10 @@ fn guest_receives_virtual_controller_and_returns_feedback() {
     let listener = LocalSocketListener::bind(&format!("{session}-input")).unwrap();
     let mut child = Command::new(guest)
         .env("SDL3_DYNAMIC_API", hook)
-        .env("POLYMER_SDL3_RUNTIME", runtime)
         .env("POLYMER_SESSION", &session)
         .spawn()
         .unwrap();
-    let mut socket = listener.accept_timeout(Duration::from_secs(10)).unwrap();
+    let mut socket = listener.accept().unwrap();
     socket
         .set_read_timeout(Some(Duration::from_secs(10)))
         .unwrap();

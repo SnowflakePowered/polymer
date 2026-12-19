@@ -57,7 +57,7 @@ export type HookApi = {
     prompt(request: PromptRequest): Promise<PromptReply>,
     log(message: string): void,
     readonly next: symbol,
-    readonly platform: { os: "windows" | "macos", arch: "x86_64" | "aarch64" },
+    readonly platform: { os: "windows" | "macos" | "linux", arch: "x86_64" | "aarch64" },
 };
 
 /** The script's end of a plugin `Channel`, passed when the plugin lists `{ script, channel }`. */

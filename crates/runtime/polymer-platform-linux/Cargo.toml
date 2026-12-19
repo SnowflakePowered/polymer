@@ -6,6 +6,7 @@ license.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 polymer-ipc = { workspace = true, features = ["input-host"] }
+polymer-hook.workspace = true
 pipewire = "0.10.1"
 polymer-platform.workspace = true
 polymer-protocol.workspace = true

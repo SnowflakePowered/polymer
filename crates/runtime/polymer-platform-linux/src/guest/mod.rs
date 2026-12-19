@@ -30,6 +30,7 @@ struct LinuxGuest {
     architecture: ProcessArchitecture,
     input: InputIpcListener,
     _vulkan: Option<VulkanLayer>,
+    _scripts: Option<tempfile::TempDir>,
 }
 
 impl GuestPlatform {
@@ -56,15 +57,29 @@ impl GuestPlatform {
             .contains(&GraphicsHook::Vulkan)
             .then(|| VulkanLayer::install(&artifacts.join("libpolymer_hook_vulkan_layer.so")))
             .transpose()?;
-        let opengl = request
+        let scripts = request.write_hook_scripts()?;
+        let preload = [
+            request
+                .hooks
+                .graphics
+                .contains(&GraphicsHook::OpenGl)
+                .then(|| artifacts.join("libpolymer_hook_opengl32.so")),
+            scripts
+                .is_some()
+                .then(|| artifacts.join("libpolymer_hook_script.so")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>();
+        let sdl3 = request
             .hooks
-            .graphics
-            .contains(&GraphicsHook::OpenGl)
-            .then(|| artifacts.join("libpolymer_hook_opengl32.so"));
-        if let Some(library) = opengl.as_ref().filter(|library| !library.is_file()) {
+            .input
+            .contains(&InputHook::Sdl3)
+            .then(|| artifacts.join("libpolymer_hook_sdl3.so"));
+        if let Some(library) = preload.iter().chain(&sdl3).find(|library| !library.is_file()) {
             return Err(io::Error::new(
                 io::ErrorKind::NotFound,
-                format!("OpenGL hook is missing at {}", library.display()),
+                format!("hook library is missing at {}", library.display()),
             ));
         }
         if request
@@ -72,10 +87,13 @@ impl GuestPlatform {
             .graphics
             .iter()
             .any(|hook| !matches!(hook, GraphicsHook::Vulkan | GraphicsHook::OpenGl))
-            || !request.hooks.input.is_empty()
-            || !request.hooks.scripts.is_empty()
+            || request
+                .hooks
+                .input
+                .iter()
+                .any(|hook| !matches!(hook, InputHook::Sdl3))
         {
-            tracing::warn!("polymer: Linux guests only load the Vulkan and OpenGL hooks for now");
+            tracing::warn!("polymer: Linux guests only load the Vulkan, OpenGL and SDL3 hooks");
         }
         let watchdog = Watchdog::start()?;
         let display = request
@@ -103,10 +121,17 @@ impl GuestPlatform {
             if let Some(layer) = &vulkan {
                 command.envs(layer.environment());
             }
-            if let Some(library) = &opengl {
-                command
-                    .env("LD_PRELOAD", library)
-                    .env("GALLIUM_DRIVER", "zink");
+            if !preload.is_empty() {
+                command.env("LD_PRELOAD", std::env::join_paths(&preload).unwrap_or_default());
+            }
+            if request.hooks.graphics.contains(&GraphicsHook::OpenGl) {
+                command.env("GALLIUM_DRIVER", "zink");
+            }
+            if let Some(library) = &sdl3 {
+                command.env("SDL3_DYNAMIC_API", library);
+            }
+            if let Some(directory) = &scripts {
+                command.env(polymer_hook::config::HOOK_SCRIPTS, directory.path());
             }
             if let Some(display) = &display {
                 command
@@ -121,6 +146,7 @@ impl GuestPlatform {
             architecture,
             input,
             _vulkan: vulkan,
+            _scripts: scripts,
         }))
     }
 

@@ -1,11 +1,9 @@
-mod detour;
 mod image;
 mod pages;
 
-pub(crate) use detour::Detour;
 use dispatch2::DispatchQueue;
-use image::Image;
-use pages::Pages;
+use super::itanium::Image;
+pub(super) use pages::Pages;
 use std::{
     ffi::{CStr, OsStr},
     os::unix::ffi::OsStrExt,
