@@ -114,6 +114,7 @@ impl SwapchainBackend for VulkanVirtualBackend {
                 slots: info.count,
                 usage: info.usage,
                 queue_families: info.queue_families.clone(),
+                linear: false,
             },
         )?;
         let timelines = (0..2)
@@ -140,7 +141,7 @@ impl SwapchainBackend for VulkanVirtualBackend {
         ExportDescriptor {
             surface_id: SurfaceId(self.binding.logical_id()),
             adapter_luid: self.external.adapter_luid,
-            device_uuids: self.external.device_uuids,
+            dma_buf: self.ring.layout(),
             source_window: self.binding.window().handle as i64,
             hook: GraphicsHook::Vulkan,
             width: self.binding.extent().width,
@@ -208,12 +209,18 @@ impl SwapchainBackend for VulkanVirtualBackend {
         match info.queue.submit(
             &[barrier],
             &waits,
-            &[(self.ready.semaphore(), signal.value())],
+            &self.ready.signals(signal.value()),
             vk::Fence::null(),
             vec![info.dependency],
         ) {
             Ok(work) => {
                 self.last_ready = signal.value();
+                if let Err(error) = self.ready.publish(signal.value()) {
+                    return SubmitOutcome::Indeterminate {
+                        work: Some(token),
+                        error,
+                    };
+                }
                 SubmitOutcome::Submitted(work)
             }
             Err(error)
@@ -246,11 +253,7 @@ impl SwapchainBackend for VulkanVirtualBackend {
                 completed.push(submission.slot);
             }
         }
-        let released = unsafe {
-            self.external
-                .device
-                .get_semaphore_counter_value(self.released.semaphore())?
-        };
+        let released = self.released.value()?;
         Ok(BackendProgress {
             completed,
             released,

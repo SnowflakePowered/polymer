@@ -10,6 +10,9 @@ ash.workspace = true
 parking_lot.workspace = true
 polymer-protocol.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+polymer-os-linux.workspace = true
+
 [target.'cfg(windows)'.dependencies]
 windows.workspace = true
 

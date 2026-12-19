@@ -170,7 +170,7 @@ impl SwapchainBackend for D3d12VirtualBackend {
                 low_part: luid.LowPart,
                 high_part: luid.HighPart,
             },
-            device_uuids: polymer_protocol::DeviceUuids::default(),
+            dma_buf: polymer_protocol::DmaBufLayout::default(),
             source_window: self.binding.window().handle as i64,
             hook: GraphicsHook::D3d12,
             width: extent.width,

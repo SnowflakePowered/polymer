@@ -1,6 +1,6 @@
 use polymer_ipc::StreamReady;
 use polymer_protocol::{
-    AdapterLuid, DeviceUuids, ExternalImageKind, GraphicsHook, MAX_IMAGE_SLOTS, SurfaceId,
+    AdapterLuid, DmaBufLayout, ExternalImageKind, GraphicsHook, MAX_IMAGE_SLOTS, SurfaceId,
 };
 use std::io;
 
@@ -11,7 +11,7 @@ pub struct ExportDescriptor<'a> {
     pub resources: polymer_ipc::xpc::MetalResources,
     pub surface_id: SurfaceId,
     pub adapter_luid: AdapterLuid,
-    pub device_uuids: DeviceUuids,
+    pub dma_buf: DmaBufLayout,
     pub source_window: i64,
     pub hook: GraphicsHook,
     pub width: u32,
@@ -37,7 +37,7 @@ impl ExportDescriptor<'_> {
         Ok(StreamReady {
             surface_id: self.surface_id,
             adapter_luid: self.adapter_luid,
-            device_uuids: self.device_uuids,
+            dma_buf: self.dma_buf,
             source_window: self.source_window,
             hook: self.hook,
             width: self.width,

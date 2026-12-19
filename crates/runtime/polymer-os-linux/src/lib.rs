@@ -3,8 +3,10 @@
 
 mod output_watcher;
 mod performance;
+mod syncobj;
 mod window;
 
 pub use output_watcher::DefaultOutputWatcher;
 pub use performance::PerformanceCounter;
+pub use syncobj::Syncobj;
 pub use window::{NativeWindow, WindowLifetime};

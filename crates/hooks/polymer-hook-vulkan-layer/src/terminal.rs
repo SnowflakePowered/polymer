@@ -217,8 +217,11 @@ impl<'a> DeviceExtensions<'a> {
         ash::khr::timeline_semaphore::NAME,
     ];
     #[cfg(target_os = "linux")]
-    const EXTERNAL: [&'static CStr; 3] = [
+    const EXTERNAL: [&'static CStr; 6] = [
         ash::khr::external_memory_fd::NAME,
+        ash::ext::external_memory_dma_buf::NAME,
+        ash::ext::image_drm_format_modifier::NAME,
+        ash::khr::image_format_list::NAME,
         ash::khr::external_semaphore_fd::NAME,
         ash::khr::timeline_semaphore::NAME,
     ];
@@ -326,6 +329,30 @@ impl crate::layer::DeviceBootstrap {
         #[cfg(target_os = "linux")]
         let get_semaphore_fd =
             unsafe { device_proc(self.next_gdpa, created, c"vkGetSemaphoreFdKHR") }?;
+        #[cfg(target_os = "linux")]
+        let get_image_modifier = unsafe {
+            device_proc(
+                self.next_gdpa,
+                created,
+                c"vkGetImageDrmFormatModifierPropertiesEXT",
+            )
+        }?;
+        #[cfg(target_os = "linux")]
+        let get_format_properties2 = unsafe {
+            instance_proc(
+                state.next_gipa,
+                state.instance,
+                c"vkGetPhysicalDeviceFormatProperties2",
+            )
+        }?;
+        #[cfg(target_os = "linux")]
+        let get_image_format_properties2 = unsafe {
+            instance_proc(
+                state.next_gipa,
+                state.instance,
+                c"vkGetPhysicalDeviceImageFormatProperties2",
+            )
+        }?;
         let get_memory_properties: vk::PFN_vkGetPhysicalDeviceMemoryProperties = unsafe {
             instance_proc(
                 state.next_gipa,
@@ -371,12 +398,7 @@ impl crate::layer::DeviceBootstrap {
                 low_part: 0,
                 high_part: 0,
             });
-        let device_uuids = id
-            .map(|id| polymer_protocol::DeviceUuids {
-                device: id.device_uuid,
-                driver: id.driver_uuid,
-            })
-            .unwrap_or_default();
+        let device_uuid = id.map(|id| id.device_uuid).unwrap_or_default();
         Some(Arc::new(crate::layer::ExternalDevice {
             device: ash_device,
             memory_properties,
@@ -391,7 +413,15 @@ impl crate::layer::DeviceBootstrap {
             set_loader_data: self.set_loader_data,
             supports_foreign_queue,
             adapter_luid,
-            device_uuids,
+            device_uuid,
+            #[cfg(target_os = "linux")]
+            physical_device,
+            #[cfg(target_os = "linux")]
+            get_format_properties2,
+            #[cfg(target_os = "linux")]
+            get_image_format_properties2,
+            #[cfg(target_os = "linux")]
+            get_image_modifier,
         }))
     }
 

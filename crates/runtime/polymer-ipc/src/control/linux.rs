@@ -87,7 +87,7 @@ impl Drop for ListenerInner {
     }
 }
 
-/// Descriptors received with an opaque-fd `StreamReady`, images in slot order.
+/// Descriptors received with a dma-buf `StreamReady`: images in slot order, then the ready and release syncobjs.
 #[derive(Debug)]
 pub struct FdResources {
     pub images: Vec<OwnedFd>,
@@ -98,11 +98,11 @@ pub struct FdResources {
 impl FdResources {
     fn take(ready: &StreamReady, mut descriptors: Vec<OwnedFd>) -> io::Result<Self> {
         let slots = ready.slot_count as usize;
-        if ready.image_kind != ExternalImageKind::OpaqueFd
+        if ready.image_kind != ExternalImageKind::DmaBuf
             || !(1..=MAX_IMAGE_SLOTS).contains(&slots)
             || descriptors.len() != slots + 2
         {
-            return Err(invalid_data("invalid opaque-fd stream resources"));
+            return Err(invalid_data("invalid dma-buf stream resources"));
         }
         let released = descriptors.pop().expect("descriptor count checked");
         let ready = descriptors.pop().expect("descriptor count checked");
@@ -113,7 +113,7 @@ impl FdResources {
         })
     }
 
-    /// Opaque-fd imports consume their descriptor, so each import takes a copy.
+    /// Imports consume their descriptor, so each import takes a copy.
     pub fn try_clone(&self) -> io::Result<Self> {
         Ok(Self {
             images: self

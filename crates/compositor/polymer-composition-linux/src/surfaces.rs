@@ -316,18 +316,21 @@ impl Surfaces {
             return Ok(());
         };
         let mut barriers = Vec::new();
-        let mut signals = Vec::new();
-        for stream in self.streams.values_mut() {
+        let mut releases = Vec::new();
+        for (&connection, stream) in self.streams.iter_mut() {
             if let Some(value) = stream.latch(&mut barriers, family) {
-                signals.extend(
-                    stream
-                        .ring
-                        .consumer_timeline()
-                        .map(|timeline| (timeline, value)),
-                );
+                releases.push((connection, value));
             }
         }
-        self.submit(&barriers, &signals)
+        let signals = releases
+            .iter()
+            .filter_map(|(connection, _)| self.streams[connection].ring.release_semaphore())
+            .map(|semaphore| (semaphore, 0))
+            .collect::<Vec<_>>();
+        self.submit(&barriers, &signals)?;
+        releases
+            .into_iter()
+            .try_for_each(|(connection, value)| self.streams[&connection].ring.released(value))
     }
 
     fn submit(

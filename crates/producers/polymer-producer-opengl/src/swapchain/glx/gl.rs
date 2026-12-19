@@ -116,12 +116,13 @@ impl Gl {
         }
     }
 
-    pub(super) fn uuids(&self) -> polymer_protocol::DeviceUuids {
-        let mut uuids = polymer_protocol::DeviceUuids::default();
+    /// The context's device and driver UUIDs.
+    pub(super) fn uuids(&self) -> ([u8; 16], [u8; 16]) {
+        let (mut device, mut driver) = ([0; 16], [0; 16]);
         unsafe {
-            (self.get_unsigned_byte_indexed)(GL_DEVICE_UUID_EXT, 0, uuids.device.as_mut_ptr());
-            (self.get_unsigned_byte)(GL_DRIVER_UUID_EXT, uuids.driver.as_mut_ptr());
+            (self.get_unsigned_byte_indexed)(GL_DEVICE_UUID_EXT, 0, device.as_mut_ptr());
+            (self.get_unsigned_byte)(GL_DRIVER_UUID_EXT, driver.as_mut_ptr());
         }
-        uuids
+        (device, driver)
     }
 }
