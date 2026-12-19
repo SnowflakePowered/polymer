@@ -11,6 +11,7 @@ import { controllers } from "pkg:hooks/controllers.ts";
 import dolphinCodec from "pkg:codecs/dolphin.ts";
 import { Channel } from "polymer:channel";
 const isMacos = osIdentifier.startsWith("macos-");
+const isLinux = osIdentifier.startsWith("linux-");
 const runtime = new EmulatorUpdates({
     name: "Dolphin",
     cache: caches.runtime,
@@ -413,10 +414,10 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
     const launchesNandTitle = isWii && !isDiscImage(gameName);
 
     let dolphin: DirectoryResource = await runtime.launch();
-    if (isMacos) {
-        for await (const entry of dolphin) {
-            if (entry.kind === "directory" && entry.name === "Dolphin.app") dolphin = entry;
-        }
+    let executable = isMacos ? "/Dolphin.app/Contents/MacOS/Dolphin" : "/Dolphin/Dolphin.exe";
+    for await (const entry of dolphin) {
+        if (isMacos && entry.kind === "directory" && entry.name === "Dolphin.app") dolphin = entry;
+        if (isLinux && entry.kind === "file" && entry.name.endsWith(".flatpak")) executable = `/Dolphin/${entry.name}`;
     }
     args.filesystem.mount(isMacos ? "/Dolphin.app" : "/Dolphin", dolphin, { mode: "rx" });
     args.filesystem.mount("/User/StateSaves", args.saveStates.directory, { mode: "rwx" });
@@ -552,9 +553,9 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
     args.filesystem.mount("/User", configuration, { mode: "rw" });
 
     return {
-        command: args.filesystem.path(isMacos ? "/Dolphin.app/Contents/MacOS/Dolphin" : "/Dolphin/Dolphin.exe"),
+        command: args.filesystem.path(executable),
         workingDirectory: args.filesystem.path(isMacos ? "/Dolphin.app/Contents/MacOS" : "/Dolphin"),
-        env: isMacos ? [] : [
+        env: isMacos || isLinux ? [] : [
             ["USERPROFILE", args.filesystem.path("/User")],
             ["APPDATA", args.filesystem.path("/User/AppData/Roaming")],
             ["LOCALAPPDATA", args.filesystem.path("/User/AppData/Local")],
@@ -565,7 +566,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
         isolate: true,
         hooks: {
             graphics: [graphicsApi(args.userConfiguration).hook],
-            input: isMacos ? ["sdl3"] : ["sdl3", "bluetooth-api-win32"],
+            input: isMacos || isLinux ? ["sdl3"] : ["sdl3", "bluetooth-api-win32"],
             scripts: controllerChannel ? [qtDialogs, { script: controllers, channel: controllerChannel }] : [],
         },
         controllerTopology,
