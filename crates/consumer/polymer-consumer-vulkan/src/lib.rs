@@ -12,13 +12,13 @@ use polymer_protocol::{ExternalImageKind, FrameReady};
 use std::fmt;
 
 #[cfg(target_os = "linux")]
-pub use self::linux::{ProducerTimeline, physical_device_matches};
+use self::linux::{ConsumerTimeline, SharedResources, import_resources};
 #[cfg(target_os = "linux")]
-use self::linux::{SharedResources, import_resources};
+pub use self::linux::{ProducerTimeline, physical_device_matches};
 #[cfg(windows)]
 pub use self::windows::physical_device_matches_luid;
 #[cfg(windows)]
-use self::windows::{SharedResources, import_resources, physical_device_matches};
+use self::windows::{ConsumerTimeline, SharedResources, import_resources, physical_device_matches};
 
 pub const BACKEND_NAME: &str = "vulkan";
 
@@ -35,7 +35,7 @@ pub fn format_for_stream(stream: &StreamReady) -> Result<vk::Format, ImportError
                 _ => return Err(ImportError::InvalidStream("unsupported DXGI format")),
             }
         }
-        ExternalImageKind::OpaqueFd => match stream.format {
+        ExternalImageKind::DmaBuf => match stream.format {
             10 => vk::Format::R16G16B16A16_SFLOAT,
             24 => vk::Format::A2B10G10R10_UNORM_PACK32,
             28 | 29 => vk::Format::R8G8B8A8_UNORM,
@@ -57,7 +57,7 @@ pub struct ImportedImageRing {
     device: ash::Device,
     images: Vec<vk::Image>,
     memories: Vec<vk::DeviceMemory>,
-    consumer_timeline: Option<vk::Semaphore>,
+    consumer_timeline: Option<ConsumerTimeline>,
     image_kind: ExternalImageKind,
     pub width: u32,
     pub height: u32,
@@ -99,16 +99,33 @@ impl ImportedImageRing {
         self.images.get(slot as usize).copied()
     }
 
+    #[cfg(windows)]
     pub fn consumer_timeline(&self) -> Option<vk::Semaphore> {
+        self.consumer_timeline.as_ref().map(|timeline| timeline.0)
+    }
+
+    /// The semaphore a submission signals once it stops reading a slot;
+    /// publish the release value after submitting it.
+    #[cfg(target_os = "linux")]
+    pub fn release_semaphore(&self) -> Option<vk::Semaphore> {
         self.consumer_timeline
+            .as_ref()
+            .map(ConsumerTimeline::carrier)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn released(&self, value: u64) -> Result<(), vk::Result> {
+        self.consumer_timeline
+            .as_ref()
+            .map_or(Ok(()), |timeline| timeline.publish(&self.device, value))
     }
 
     /// The caller must finish all GPU accesses and release external ownership first.
     pub fn release_all_idle(&self, last_received: u64) -> Result<(), vk::Result> {
-        let Some(semaphore) = self.consumer_timeline else {
+        let Some(timeline) = &self.consumer_timeline else {
             return Ok(());
         };
-        let current = unsafe { self.device.get_semaphore_counter_value(semaphore)? };
+        let current = timeline.value(&self.device)?;
         // Every unreleased publication holds a ring slot, so none can be more
         // than the ring's length past the newest released or received frame.
         // A near-u64::MAX sentinel exceeds Vulkan's permitted timeline difference.
@@ -117,13 +134,7 @@ impl ImportedImageRing {
             0,
         );
         if value > current {
-            unsafe {
-                self.device.signal_semaphore(
-                    &vk::SemaphoreSignalInfo::default()
-                        .semaphore(semaphore)
-                        .value(value),
-                )?;
-            }
+            timeline.signal(&self.device, value)?;
         }
         Ok(())
     }
@@ -147,8 +158,8 @@ impl ImportedImageRing {
 impl Drop for ImportedImageRing {
     fn drop(&mut self) {
         unsafe {
-            if let Some(semaphore) = self.consumer_timeline.take() {
-                self.device.destroy_semaphore(semaphore, None);
+            if let Some(timeline) = self.consumer_timeline.take() {
+                timeline.destroy(&self.device);
             }
             for image in self.images.drain(..) {
                 self.device.destroy_image(image, None);

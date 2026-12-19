@@ -8,3 +8,6 @@ license.workspace = true
 ash.workspace = true
 polymer-ipc.workspace = true
 polymer-protocol.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+polymer-os-linux.workspace = true

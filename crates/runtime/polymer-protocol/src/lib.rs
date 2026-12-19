@@ -7,7 +7,7 @@ pub mod input;
 
 pub use configuration::{RenderConfiguration, SurfaceRequest};
 
-pub const PROTOCOL_VERSION: u32 = 27;
+pub const PROTOCOL_VERSION: u32 = 28;
 pub const MAX_IMAGE_SLOTS: usize = 4;
 /// Terminal consumer-fence value used when abandoning an entire image ring.
 pub const RELEASE_ALL_SYNC_VALUE: u64 = u64::MAX - 1;
@@ -87,12 +87,14 @@ pub struct AdapterLuid {
     pub high_part: i32,
 }
 
-/// Vulkan device and driver UUIDs. Opaque external handles only import on a
-/// device whose UUIDs both match the exporter's.
+/// Where a `DmaBuf` stream's single memory plane lies, and the Vulkan device
+/// that rendered it.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct DeviceUuids {
+pub struct DmaBufLayout {
     pub device: [u8; 16],
-    pub driver: [u8; 16],
+    pub modifier: u64,
+    pub offset: u32,
+    pub stride: u32,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -104,12 +106,12 @@ pub enum ExternalImageKind {
     /// D3D12 shared resource opened through its NT handle.
     D3d12Resource = 2,
     IOSurface = 3,
-    /// Dedicated Vulkan memory exported as an opaque file descriptor. The
-    /// image is 2D, single-sampled, optimally tiled, mutable-format, in the
-    /// linear member of its format family, with color-attachment, sampled,
-    /// transfer-source and transfer-destination usage. Each slot has its own
-    /// allocation of the first device-local memory type the image allows.
-    OpaqueFd = 4,
+    /// Dedicated memory exported as a single-plane dma-buf, laid out as the
+    /// stream's `DmaBufLayout` describes. The image is 2D, single-sampled,
+    /// mutable-format, in the linear member of its format family, with
+    /// color-attachment, sampled, transfer-source and transfer-destination
+    /// usage. The ready and release timelines are DRM syncobjs.
+    DmaBuf = 4,
 }
 
 impl TryFrom<u32> for ExternalImageKind {
@@ -120,7 +122,7 @@ impl TryFrom<u32> for ExternalImageKind {
             1 => Ok(Self::D3d11Resource),
             2 => Ok(Self::D3d12Resource),
             3 => Ok(Self::IOSurface),
-            4 => Ok(Self::OpaqueFd),
+            4 => Ok(Self::DmaBuf),
             _ => Err(()),
         }
     }

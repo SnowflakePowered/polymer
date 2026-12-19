@@ -61,7 +61,10 @@ impl Slot {
                 .get_image_memory_requirements(exported.image())
                 .size
         };
-        let descriptor: OwnedFd = unsafe { BorrowedFd::borrow_raw(exported.raw_handle() as i32) }
+        let opaque = exported
+            .opaque_handle()
+            .ok_or("the shared image has no opaque descriptor")?;
+        let descriptor: OwnedFd = unsafe { BorrowedFd::borrow_raw(opaque) }
             .try_clone_to_owned()
             .map_err(|error| error.to_string())?;
         let (mut memory, mut texture, mut previous) = (0, 0, 0);
@@ -104,7 +107,7 @@ pub(crate) struct FdCapture {
     slots: Vec<Slot>,
     waits: Vec<u64>,
     handles: Vec<i64>,
-    _ring: ExportImageRing,
+    ring: ExportImageRing,
     ready: ExportTimelineSemaphore,
     released: ExportTimelineSemaphore,
     bridge: Bridge,
@@ -183,7 +186,7 @@ impl SwapchainBackend for FdCapture {
 
     fn probe(_: &Gl, _: &FixedSurfaceBinding, _: ConsumerApi) -> Result<BackendProfile, String> {
         Ok(BackendProfile {
-            image_kind: ExternalImageKind::OpaqueFd,
+            image_kind: ExternalImageKind::DmaBuf,
             format: FORMAT,
             image_count: 3,
         })
@@ -207,6 +210,7 @@ impl SwapchainBackend for FdCapture {
                 slots: profile.image_count,
                 usage: vk::ImageUsageFlags::empty(),
                 queue_families: Vec::new(),
+                linear: true,
             },
         )
         .map_err(|error| format!("shared image ring: {error}"))?;
@@ -233,7 +237,7 @@ impl SwapchainBackend for FdCapture {
                 .map(ExportImageSlot::raw_handle)
                 .collect(),
             slots,
-            _ring: ring,
+            ring,
             ready,
             released,
             bridge,
@@ -249,7 +253,7 @@ impl SwapchainBackend for FdCapture {
         ExportDescriptor {
             surface_id: SurfaceId(self.binding.logical_id()),
             adapter_luid: self.bridge.external.adapter_luid,
-            device_uuids: self.bridge.external.device_uuids,
+            dma_buf: self.ring.layout(),
             source_window: self.binding.window().handle as i64,
             hook: GraphicsHook::OpenGl,
             width: extent.width,
@@ -278,10 +282,12 @@ impl SwapchainBackend for FdCapture {
             return AcquirePoll::Acquired(slot);
         }
         let target = &self.slots[index];
-        if let Err(error) = self.bridge.relay(
-            (self.released.semaphore(), self.waits[index]),
-            (target.writable.semaphore, 0),
-        ) {
+        let fence = match self.released.fence(self.waits[index]) {
+            Ok(Some(fence)) => fence,
+            Ok(None) => return AcquirePoll::Pending,
+            Err(error) => return AcquirePoll::Failed(error.to_string()),
+        };
+        if let Err(error) = self.bridge.relay_fence(fence, target.writable.semaphore) {
             return AcquirePoll::Failed(error.to_string());
         }
         unsafe {
@@ -323,10 +329,14 @@ impl SwapchainBackend for FdCapture {
             );
             (self.gl.flush)();
         }
-        if let Err(error) = self.bridge.relay(
-            (target.written.semaphore, 0),
-            (self.ready.semaphore(), signal.value()),
-        ) {
+        if let Err(error) = self
+            .bridge
+            .relay(
+                (target.written.semaphore, 0),
+                &self.ready.signals(signal.value()),
+            )
+            .and_then(|()| self.ready.publish(signal.value()))
+        {
             return SubmitOutcome::Indeterminate {
                 work: token,
                 error: error.to_string(),
@@ -344,19 +354,14 @@ impl SwapchainBackend for FdCapture {
         &mut self,
         submissions: &[SubmissionRef<'_, u64>],
     ) -> Result<BackendProgress, String> {
-        let counter = |semaphore| {
-            self.bridge
-                .counter(semaphore)
-                .map_err(|error| error.to_string())
-        };
-        let ready = counter(self.ready.semaphore())?;
+        let ready = self.ready.value().map_err(|error| error.to_string())?;
         Ok(BackendProgress {
             completed: submissions
                 .iter()
                 .filter(|submission| *submission.submission <= ready)
                 .map(|submission| submission.slot)
                 .collect(),
-            released: counter(self.released.semaphore())?,
+            released: self.released.value().map_err(|error| error.to_string())?,
             device_lost: false,
         })
     }
@@ -370,7 +375,7 @@ impl SwapchainBackend for FdCapture {
         if !work.uncertain.is_empty() {
             return RetirementProgress::Quarantined;
         }
-        match self.bridge.counter(self.ready.semaphore()) {
+        match self.ready.value() {
             Err(_) => RetirementProgress::Quarantined,
             Ok(ready) if work.submissions.iter().any(|(_, value)| *value > ready) => {
                 RetirementProgress::Pending

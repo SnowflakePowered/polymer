@@ -1,6 +1,6 @@
 //! Native device dispatch and external-memory support.
 use ash::vk;
-use polymer_protocol::{AdapterLuid, DeviceUuids};
+use polymer_protocol::AdapterLuid;
 use std::ffi::c_void;
 
 pub type SetDeviceLoaderData = unsafe extern "system" fn(vk::Device, *mut c_void) -> vk::Result;
@@ -19,12 +19,19 @@ pub struct ExternalDevice {
     pub set_loader_data: Option<SetDeviceLoaderData>,
     pub supports_foreign_queue: bool,
     pub adapter_luid: AdapterLuid,
-    pub device_uuids: DeviceUuids,
+    pub device_uuid: [u8; 16],
+    #[cfg(target_os = "linux")]
+    pub physical_device: vk::PhysicalDevice,
+    #[cfg(target_os = "linux")]
+    pub get_format_properties2: vk::PFN_vkGetPhysicalDeviceFormatProperties2,
+    #[cfg(target_os = "linux")]
+    pub get_image_format_properties2: vk::PFN_vkGetPhysicalDeviceImageFormatProperties2,
+    #[cfg(target_os = "linux")]
+    pub get_image_modifier: vk::PFN_vkGetImageDrmFormatModifierPropertiesEXT,
 }
 
 impl ExternalDevice {
-    /// The first device-local type `allowed` permits. Opaque-fd importers
-    /// choose the same way, so both sides agree on the memory type.
+    /// The first device-local type `allowed` permits.
     pub(crate) fn device_local_type(&self, allowed: u32) -> Result<u32, vk::Result> {
         self.memory_properties.memory_types[..self.memory_properties.memory_type_count as usize]
             .iter()

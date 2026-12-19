@@ -16,12 +16,16 @@ pub struct ExportImageRingDesc {
     pub slots: u32,
     pub usage: vk::ImageUsageFlags,
     pub queue_families: Vec<u32>,
+    /// Linear tiling, for consumers that import by tiling rather than by
+    /// modifier, such as OpenGL memory objects.
+    pub linear: bool,
 }
 
 /// Native Vulkan images bound to the allocations shared with the consumer.
 pub struct ExportImageRing {
     device: ash::Device,
     slots: Vec<ExportImageSlot>,
+    layout: polymer_protocol::DmaBufLayout,
 }
 
 pub struct ExportImageSlot {
@@ -40,20 +44,40 @@ impl ExportImageRing {
         if desc.slots == 0 || desc.extent.width == 0 || desc.extent.height == 0 {
             return Err(vk::Result::ERROR_INITIALIZATION_FAILED);
         }
-        let exporter = Exporter::new(external)?;
+        let exporter = Exporter::new(external, &desc)?;
         let mut ring = Self {
             device: external.device.clone(),
             slots: Vec::with_capacity(desc.slots as usize),
+            layout: polymer_protocol::DmaBufLayout::default(),
         };
         for _ in 0..desc.slots {
             ring.slots
                 .push(ExportImageSlot::create(external, &exporter, &desc)?);
         }
+        let (modifier, offset, stride) = ring.slots[0].shared.layout;
+        if ring
+            .slots
+            .iter()
+            .any(|slot| slot.shared.layout != ring.slots[0].shared.layout)
+        {
+            return Err(vk::Result::ERROR_FORMAT_NOT_SUPPORTED);
+        }
+        ring.layout = polymer_protocol::DmaBufLayout {
+            device: external.device_uuid,
+            modifier,
+            offset,
+            stride,
+        };
         Ok(ring)
     }
 
     pub fn slots(&self) -> &[ExportImageSlot] {
         &self.slots
+    }
+
+    /// How every slot's memory is laid out.
+    pub fn layout(&self) -> polymer_protocol::DmaBufLayout {
+        self.layout
     }
 }
 
@@ -76,6 +100,12 @@ impl ExportImageSlot {
         self.shared.raw_handle()
     }
 
+    /// The slot's memory as an opaque descriptor, for linear rings.
+    #[cfg(target_os = "linux")]
+    pub fn opaque_handle(&self) -> Option<std::os::fd::RawFd> {
+        self.shared.opaque_handle()
+    }
+
     fn create(
         external: &ExternalDevice,
         exporter: &Exporter,
@@ -83,10 +113,7 @@ impl ExportImageSlot {
     ) -> Result<Self, vk::Result> {
         let device = &external.device;
         let (flags, format, usage) = Exporter::describe(desc);
-        let mut external_image =
-            vk::ExternalMemoryImageCreateInfo::default().handle_types(Exporter::HANDLE_TYPE);
         let info = vk::ImageCreateInfo::default()
-            .push_next(&mut external_image)
             .flags(flags)
             .image_type(vk::ImageType::TYPE_2D)
             .format(format)
@@ -98,7 +125,6 @@ impl ExportImageSlot {
             .mip_levels(1)
             .array_layers(1)
             .samples(vk::SampleCountFlags::TYPE_1)
-            .tiling(vk::ImageTiling::OPTIMAL)
             .usage(usage)
             .sharing_mode(if desc.queue_families.len() > 1 {
                 vk::SharingMode::CONCURRENT
@@ -107,7 +133,7 @@ impl ExportImageSlot {
             })
             .queue_family_indices(&desc.queue_families)
             .initial_layout(vk::ImageLayout::UNDEFINED);
-        let image = unsafe { device.create_image(&info, None)? };
+        let image = exporter.create_image(external, info)?;
         let (memory, shared) = match exporter.allocate(external, image, desc) {
             Ok(allocated) => allocated,
             Err(error) => {

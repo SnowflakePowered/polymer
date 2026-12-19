@@ -18,7 +18,7 @@ pub use linux::{FdResources, LocalSocket, LocalSocketListener};
 #[cfg(target_os = "macos")]
 pub use macos::{LocalSocket, LocalSocketListener};
 use polymer_protocol::{
-    AdapterLuid, DeviceUuids, ExternalImageKind, GraphicsHook, Handshake, MAX_IMAGE_SLOTS,
+    AdapterLuid, DmaBufLayout, ExternalImageKind, GraphicsHook, Handshake, MAX_IMAGE_SLOTS,
     SurfaceId,
 };
 use std::{io, mem, time::Duration};
@@ -57,7 +57,7 @@ pub struct StreamReady {
     /// synthesized to distinguish multiple frame-graph surfaces from one HWND.
     pub surface_id: SurfaceId,
     pub adapter_luid: AdapterLuid,
-    pub device_uuids: DeviceUuids,
+    pub dma_buf: DmaBufLayout,
     /// Real Win32 HWND used as the target for pointer and keyboard messages.
     pub source_window: i64,
     pub hook: GraphicsHook,

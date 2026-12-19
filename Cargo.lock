@@ -10792,6 +10792,7 @@ version = "0.1.0"
 dependencies = [
  "ash",
  "polymer-ipc",
+ "polymer-os-linux",
  "polymer-protocol",
 ]
 
@@ -11431,6 +11432,7 @@ dependencies = [
 name = "polymer-os-linux"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "parking_lot",
  "rustix 1.1.6",
  "x11rb",
@@ -11692,6 +11694,7 @@ version = "0.1.0"
 dependencies = [
  "ash",
  "parking_lot",
+ "polymer-os-linux",
  "polymer-presentation",
  "polymer-protocol",
  "windows 0.62.2",

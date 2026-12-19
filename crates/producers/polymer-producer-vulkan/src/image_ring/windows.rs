@@ -12,6 +12,7 @@ pub(super) struct Exporter {
 pub(super) struct SharedImage {
     handle: OwnedHandle,
     _resource: ID3D12Resource,
+    pub(super) layout: (u64, u32, u32),
 }
 
 impl SharedImage {
@@ -26,7 +27,10 @@ impl Exporter {
     pub(super) const HANDLE_TYPE: vk::ExternalMemoryHandleTypeFlags =
         vk::ExternalMemoryHandleTypeFlags::D3D12_RESOURCE;
 
-    pub(super) fn new(external: &ExternalDevice) -> Result<Self, vk::Result> {
+    pub(super) fn new(
+        external: &ExternalDevice,
+        _desc: &ExportImageRingDesc,
+    ) -> Result<Self, vk::Result> {
         Ok(Self {
             d3d12: crate::d3d12_interop::create_device(external.adapter_luid)?,
         })
@@ -36,6 +40,19 @@ impl Exporter {
         desc: &ExportImageRingDesc,
     ) -> (vk::ImageCreateFlags, vk::Format, vk::ImageUsageFlags) {
         (vk::ImageCreateFlags::empty(), desc.format, desc.usage)
+    }
+
+    pub(super) fn create_image(
+        &self,
+        external: &ExternalDevice,
+        info: vk::ImageCreateInfo<'_>,
+    ) -> Result<vk::Image, vk::Result> {
+        let mut external_image =
+            vk::ExternalMemoryImageCreateInfo::default().handle_types(Self::HANDLE_TYPE);
+        let info = info
+            .push_next(&mut external_image)
+            .tiling(vk::ImageTiling::OPTIMAL);
+        unsafe { external.device.create_image(&info, None) }
     }
 
     pub(super) fn allocate(
@@ -81,6 +98,7 @@ impl Exporter {
             SharedImage {
                 handle: shared.handle,
                 _resource: shared.resource,
+                layout: (0, 0, 0),
             },
         ))
     }

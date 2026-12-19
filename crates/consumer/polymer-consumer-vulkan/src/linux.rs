@@ -1,20 +1,19 @@
 use ash::vk;
 use polymer_ipc::{FdResources, StreamReady};
-use polymer_protocol::{DeviceUuids, ExternalImageKind};
+use polymer_os_linux::Syncobj;
+use polymer_protocol::ExternalImageKind;
 use std::{
     io,
-    os::fd::{AsRawFd, IntoRawFd, OwnedFd},
+    os::fd::{AsFd, AsRawFd, FromRawFd, IntoRawFd, OwnedFd},
     sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
 };
 
 pub(crate) type SharedResources = FdResources;
 
-const MEMORY: vk::ExternalMemoryHandleTypeFlags = vk::ExternalMemoryHandleTypeFlags::OPAQUE_FD;
-const SEMAPHORE: vk::ExternalSemaphoreHandleTypeFlags =
-    vk::ExternalSemaphoreHandleTypeFlags::OPAQUE_FD;
+const MEMORY: vk::ExternalMemoryHandleTypeFlags = vk::ExternalMemoryHandleTypeFlags::DMA_BUF_EXT;
 
-/// Whether `physical_device` can import `stream`: opaque handles only import
-/// on the exporter's device and driver.
+/// Whether `physical_device` is the GPU that rendered `stream`.
 pub fn physical_device_matches(
     instance: &ash::Instance,
     physical_device: vk::PhysicalDevice,
@@ -23,11 +22,7 @@ pub fn physical_device_matches(
     let mut id = vk::PhysicalDeviceIDProperties::default();
     let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut id);
     unsafe { instance.get_physical_device_properties2(physical_device, &mut properties) };
-    let uuids = DeviceUuids {
-        device: id.device_uuid,
-        driver: id.driver_uuid,
-    };
-    stream.image_kind == ExternalImageKind::OpaqueFd && uuids == stream.device_uuids
+    stream.image_kind == ExternalImageKind::DmaBuf && id.device_uuid == stream.dma_buf.device
 }
 
 fn duplicate(descriptor: &OwnedFd) -> Result<OwnedFd, vk::Result> {
@@ -36,45 +31,37 @@ fn duplicate(descriptor: &OwnedFd) -> Result<OwnedFd, vk::Result> {
         .map_err(|_| vk::Result::ERROR_TOO_MANY_OBJECTS)
 }
 
-/// Imports a timeline semaphore, taking ownership of `descriptor` on success.
-unsafe fn import_timeline(
-    instance: &ash::Instance,
-    device: &ash::Device,
-    descriptor: OwnedFd,
-) -> Result<vk::Semaphore, vk::Result> {
-    let mut timeline =
-        vk::SemaphoreTypeCreateInfo::default().semaphore_type(vk::SemaphoreType::TIMELINE);
-    let semaphore = unsafe {
-        device.create_semaphore(
-            &vk::SemaphoreCreateInfo::default().push_next(&mut timeline),
-            None,
-        )?
-    };
-    let import = vk::ImportSemaphoreFdInfoKHR::default()
-        .semaphore(semaphore)
-        .handle_type(SEMAPHORE)
-        .fd(descriptor.as_raw_fd());
-    let importer = ash::khr::external_semaphore_fd::Device::new(instance, device);
-    if let Err(error) = unsafe { importer.import_semaphore_fd(&import) } {
-        unsafe { device.destroy_semaphore(semaphore, None) };
-        return Err(error);
+fn view_formats(format: vk::Format) -> Vec<vk::Format> {
+    match format {
+        vk::Format::B8G8R8A8_UNORM => vec![format, vk::Format::B8G8R8A8_SRGB],
+        vk::Format::R8G8B8A8_UNORM => vec![format, vk::Format::R8G8B8A8_SRGB],
+        format => vec![format],
     }
-    let _ = descriptor.into_raw_fd();
-    Ok(semaphore)
 }
 
-/// Creates an image laid out as `ExternalImageKind::OpaqueFd` describes and
+/// Creates an image laid out as the stream's `DmaBufLayout` describes and
 /// binds it to an import of `descriptor`.
 unsafe fn import_image(
+    instance: &ash::Instance,
     device: &ash::Device,
     memory_properties: &vk::PhysicalDeviceMemoryProperties,
     stream: &StreamReady,
     format: vk::Format,
     descriptor: &OwnedFd,
 ) -> Result<(vk::Image, vk::DeviceMemory), vk::Result> {
+    let planes = [vk::SubresourceLayout::default()
+        .offset(u64::from(stream.dma_buf.offset))
+        .row_pitch(u64::from(stream.dma_buf.stride))];
+    let mut explicit = vk::ImageDrmFormatModifierExplicitCreateInfoEXT::default()
+        .drm_format_modifier(stream.dma_buf.modifier)
+        .plane_layouts(&planes);
     let mut external = vk::ExternalMemoryImageCreateInfo::default().handle_types(MEMORY);
+    let formats = view_formats(format);
+    let mut list = vk::ImageFormatListCreateInfo::default().view_formats(&formats);
     let info = vk::ImageCreateInfo::default()
+        .push_next(&mut explicit)
         .push_next(&mut external)
+        .push_next(&mut list)
         .flags(vk::ImageCreateFlags::MUTABLE_FORMAT)
         .image_type(vk::ImageType::TYPE_2D)
         .format(format)
@@ -86,7 +73,7 @@ unsafe fn import_image(
         .mip_levels(1)
         .array_layers(1)
         .samples(vk::SampleCountFlags::TYPE_1)
-        .tiling(vk::ImageTiling::OPTIMAL)
+        .tiling(vk::ImageTiling::DRM_FORMAT_MODIFIER_EXT)
         .usage(
             vk::ImageUsageFlags::COLOR_ATTACHMENT
                 | vk::ImageUsageFlags::SAMPLED
@@ -96,7 +83,7 @@ unsafe fn import_image(
         .sharing_mode(vk::SharingMode::EXCLUSIVE)
         .initial_layout(vk::ImageLayout::UNDEFINED);
     let image = unsafe { device.create_image(&info, None)? };
-    match unsafe { import_memory(device, memory_properties, image, descriptor) } {
+    match unsafe { import_memory(instance, device, memory_properties, image, descriptor) } {
         Ok(memory) => Ok((image, memory)),
         Err(error) => {
             unsafe { device.destroy_image(image, None) };
@@ -106,24 +93,28 @@ unsafe fn import_image(
 }
 
 unsafe fn import_memory(
+    instance: &ash::Instance,
     device: &ash::Device,
     memory_properties: &vk::PhysicalDeviceMemoryProperties,
     image: vk::Image,
     descriptor: &OwnedFd,
 ) -> Result<vk::DeviceMemory, vk::Result> {
     let requirements = unsafe { device.get_image_memory_requirements(image) };
-    let memory_type = memory_properties.memory_types
-        [..memory_properties.memory_type_count as usize]
-        .iter()
-        .enumerate()
-        .find(|(index, ty)| {
-            requirements.memory_type_bits & (1 << index) != 0
-                && ty
-                    .property_flags
-                    .contains(vk::MemoryPropertyFlags::DEVICE_LOCAL)
-        })
-        .map(|(index, _)| index as u32)
-        .ok_or(vk::Result::ERROR_FEATURE_NOT_PRESENT)?;
+    let importer = ash::khr::external_memory_fd::Device::new(instance, device);
+    let mut fd_properties = vk::MemoryFdPropertiesKHR::default();
+    unsafe {
+        importer.get_memory_fd_properties(MEMORY, descriptor.as_raw_fd(), &mut fd_properties)?
+    };
+    let allowed = requirements.memory_type_bits & fd_properties.memory_type_bits;
+    let types = &memory_properties.memory_types[..memory_properties.memory_type_count as usize];
+    let device_local = |ty: &vk::MemoryType| {
+        ty.property_flags
+            .contains(vk::MemoryPropertyFlags::DEVICE_LOCAL)
+    };
+    let memory_type = (0..types.len())
+        .filter(|index| allowed & (1 << index) != 0)
+        .min_by_key(|&index| !device_local(&types[index]))
+        .ok_or(vk::Result::ERROR_FEATURE_NOT_PRESENT)? as u32;
     let descriptor = duplicate(descriptor)?;
     let mut import = vk::ImportMemoryFdInfoKHR::default()
         .handle_type(MEMORY)
@@ -150,7 +141,14 @@ pub(crate) unsafe fn import_resources(
     physical_device: vk::PhysicalDevice,
     stream: &StreamReady,
     shared: &FdResources,
-) -> Result<(Vec<vk::Image>, Vec<vk::DeviceMemory>, Option<vk::Semaphore>), vk::Result> {
+) -> Result<
+    (
+        Vec<vk::Image>,
+        Vec<vk::DeviceMemory>,
+        Option<ConsumerTimeline>,
+    ),
+    vk::Result,
+> {
     let format =
         crate::format_for_stream(stream).map_err(|_| vk::Result::ERROR_FORMAT_NOT_SUPPORTED)?;
     let memory_properties =
@@ -161,13 +159,21 @@ pub(crate) unsafe fn import_resources(
         .images
         .iter()
         .try_for_each(|descriptor| {
-            let (image, memory) =
-                unsafe { import_image(device, &memory_properties, stream, format, descriptor)? };
+            let (image, memory) = unsafe {
+                import_image(
+                    instance,
+                    device,
+                    &memory_properties,
+                    stream,
+                    format,
+                    descriptor,
+                )?
+            };
             images.push(image);
             memories.push(memory);
             Ok(())
         })
-        .and_then(|()| unsafe { import_timeline(instance, device, duplicate(&shared.released)?) });
+        .and_then(|()| ConsumerTimeline::import(instance, device, &shared.released));
     match imported {
         Ok(released) => Ok((images, memories, Some(released))),
         Err(error) => {
@@ -182,102 +188,116 @@ pub(crate) unsafe fn import_resources(
     }
 }
 
-/// Waits on a producer's ready timeline through a device of its own.
+/// The consumer's release timeline: the producer's syncobj, which each
+/// release reaches through a binary semaphore's fence.
+pub(crate) struct ConsumerTimeline {
+    carrier: vk::Semaphore,
+    exporter: ash::khr::external_semaphore_fd::Device,
+    syncobj: Syncobj,
+}
+
+impl ConsumerTimeline {
+    fn import(
+        instance: &ash::Instance,
+        device: &ash::Device,
+        descriptor: &OwnedFd,
+    ) -> Result<Self, vk::Result> {
+        let syncobj = Syncobj::import(descriptor.as_fd())
+            .map_err(|_| vk::Result::ERROR_INVALID_EXTERNAL_HANDLE)?;
+        let mut export = vk::ExportSemaphoreCreateInfo::default()
+            .handle_types(vk::ExternalSemaphoreHandleTypeFlags::SYNC_FD);
+        let carrier = unsafe {
+            device.create_semaphore(
+                &vk::SemaphoreCreateInfo::default().push_next(&mut export),
+                None,
+            )?
+        };
+        Ok(Self {
+            carrier,
+            exporter: ash::khr::external_semaphore_fd::Device::new(instance, device),
+            syncobj,
+        })
+    }
+
+    pub(crate) fn carrier(&self) -> vk::Semaphore {
+        self.carrier
+    }
+
+    /// Moves the fence of the submission that signalled the carrier onto
+    /// `value`.
+    pub(crate) fn publish(&self, _device: &ash::Device, value: u64) -> Result<(), vk::Result> {
+        let descriptor = unsafe {
+            self.exporter.get_semaphore_fd(
+                &vk::SemaphoreGetFdInfoKHR::default()
+                    .semaphore(self.carrier)
+                    .handle_type(vk::ExternalSemaphoreHandleTypeFlags::SYNC_FD),
+            )?
+        };
+        let published = match descriptor {
+            -1 => self.syncobj.signal(value),
+            descriptor => self
+                .syncobj
+                .attach(value, unsafe { OwnedFd::from_raw_fd(descriptor) }),
+        };
+        published.map_err(|_| vk::Result::ERROR_DEVICE_LOST)
+    }
+
+    pub(crate) fn value(&self, _device: &ash::Device) -> Result<u64, vk::Result> {
+        self.syncobj
+            .value()
+            .map_err(|_| vk::Result::ERROR_DEVICE_LOST)
+    }
+
+    pub(crate) fn signal(&self, _device: &ash::Device, value: u64) -> Result<(), vk::Result> {
+        self.syncobj
+            .signal(value)
+            .map_err(|_| vk::Result::ERROR_DEVICE_LOST)
+    }
+
+    pub(crate) fn destroy(&self, device: &ash::Device) {
+        unsafe { device.destroy_semaphore(self.carrier, None) };
+    }
+}
+
+/// Waits on a producer's ready timeline.
 pub struct ProducerTimeline {
-    _entry: ash::Entry,
-    instance: ash::Instance,
-    device: ash::Device,
-    semaphore: vk::Semaphore,
+    syncobj: Syncobj,
     closed: AtomicBool,
 }
 
 impl ProducerTimeline {
-    /// `vkWaitSemaphores` cannot be interrupted, so waits run in slices that
-    /// notice `close`.
-    const WAIT_SLICE: u64 = 50_000_000;
+    /// Waits cannot be interrupted, so they run in slices that notice `close`.
+    const WAIT_SLICE: Duration = Duration::from_millis(50);
 
     pub fn open(stream: &StreamReady, resources: &FdResources) -> io::Result<Self> {
-        let entry = unsafe { ash::Entry::load() }.map_err(io::Error::other)?;
-        let application = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_2);
-        let instance = unsafe {
-            entry.create_instance(
-                &vk::InstanceCreateInfo::default().application_info(&application),
-                None,
-            )
+        if stream.image_kind != ExternalImageKind::DmaBuf {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "stream is not a dma-buf stream",
+            ));
         }
-        .map_err(io::Error::other)?;
-        let opened = Self::device(&instance, stream).and_then(|device| {
-            let semaphore = duplicate(&resources.ready)
-                .and_then(|ready| unsafe { import_timeline(&instance, &device, ready) });
-            semaphore
-                .map(|semaphore| (device.clone(), semaphore))
-                .inspect_err(|_| unsafe { device.destroy_device(None) })
-        });
-        match opened {
-            Ok((device, semaphore)) => Ok(Self {
-                _entry: entry,
-                instance,
-                device,
-                semaphore,
-                closed: AtomicBool::new(false),
-            }),
-            Err(error) => {
-                unsafe { instance.destroy_instance(None) };
-                Err(io::Error::other(error))
-            }
-        }
-    }
-
-    fn device(instance: &ash::Instance, stream: &StreamReady) -> Result<ash::Device, vk::Result> {
-        let physical_device = unsafe { instance.enumerate_physical_devices()? }
-            .into_iter()
-            .find(|&physical_device| physical_device_matches(instance, physical_device, stream))
-            .ok_or(vk::Result::ERROR_INCOMPATIBLE_DRIVER)?;
-        let priorities = [1.0];
-        let queues = [vk::DeviceQueueCreateInfo::default()
-            .queue_family_index(0)
-            .queue_priorities(&priorities)];
-        let extensions = [ash::khr::external_semaphore_fd::NAME.as_ptr()];
-        let mut features = vk::PhysicalDeviceVulkan12Features::default().timeline_semaphore(true);
-        let info = vk::DeviceCreateInfo::default()
-            .push_next(&mut features)
-            .queue_create_infos(&queues)
-            .enabled_extension_names(&extensions);
-        unsafe { instance.create_device(physical_device, &info, None) }
+        Ok(Self {
+            syncobj: Syncobj::import(resources.ready.as_fd())?,
+            closed: AtomicBool::new(false),
+        })
     }
 
     /// Blocks until the timeline passes `observed`, returning its new value,
-    /// or `None` once closed or the device is lost.
+    /// or `None` once closed or the timeline fails.
     pub fn wait_beyond(&self, observed: u64) -> Option<u64> {
-        let semaphores = [self.semaphore];
-        let values = [observed.saturating_add(1)];
-        let wait = vk::SemaphoreWaitInfo::default()
-            .semaphores(&semaphores)
-            .values(&values);
         while !self.closed.load(Ordering::Acquire) {
-            let value = unsafe { self.device.get_semaphore_counter_value(self.semaphore) }.ok()?;
+            let value = self.syncobj.value().ok()?;
             if value > observed {
                 return Some(value);
             }
-            match unsafe { self.device.wait_semaphores(&wait, Self::WAIT_SLICE) } {
-                Ok(()) | Err(vk::Result::TIMEOUT) => {}
-                Err(_) => return None,
-            }
+            self.syncobj
+                .wait(observed.saturating_add(1), Self::WAIT_SLICE)
+                .ok()?;
         }
         None
     }
 
     pub fn close(&self) {
         self.closed.store(true, Ordering::Release);
-    }
-}
-
-impl Drop for ProducerTimeline {
-    fn drop(&mut self) {
-        unsafe {
-            self.device.destroy_semaphore(self.semaphore, None);
-            self.device.destroy_device(None);
-            self.instance.destroy_instance(None);
-        }
     }
 }

@@ -38,13 +38,20 @@ pub(crate) unsafe fn import_resources(
     physical_device: vk::PhysicalDevice,
     stream: &StreamReady,
     shared: &Win32Resources,
-) -> Result<(Vec<vk::Image>, Vec<vk::DeviceMemory>, Option<vk::Semaphore>), vk::Result> {
+) -> Result<
+    (
+        Vec<vk::Image>,
+        Vec<vk::DeviceMemory>,
+        Option<ConsumerTimeline>,
+    ),
+    vk::Result,
+> {
     let format =
         crate::format_for_stream(stream).map_err(|_| vk::Result::ERROR_FORMAT_NOT_SUPPORTED)?;
     let memory_handle_type = match stream.image_kind {
         ExternalImageKind::D3d11Resource => vk::ExternalMemoryHandleTypeFlags::D3D11_TEXTURE,
         ExternalImageKind::D3d12Resource => vk::ExternalMemoryHandleTypeFlags::D3D12_RESOURCE,
-        ExternalImageKind::IOSurface | ExternalImageKind::OpaqueFd => {
+        ExternalImageKind::IOSurface | ExternalImageKind::DmaBuf => {
             return Err(vk::Result::ERROR_FORMAT_NOT_SUPPORTED);
         }
     };
@@ -114,15 +121,38 @@ pub(crate) unsafe fn import_resources(
         memories.push(memory);
     }
     let importer = ash::khr::external_semaphore_win32::Device::new(instance, device);
-    let consumer_timeline = Some(unsafe {
+    let consumer_timeline = Some(ConsumerTimeline(unsafe {
         import_timeline(
             device,
             &importer,
             semaphore_handle_type,
             shared.released.as_raw_handle() as isize,
         )?
-    });
+    }));
     Ok((images, memories, consumer_timeline))
+}
+
+/// The consumer's release timeline: the producer's shared fence, imported.
+pub(crate) struct ConsumerTimeline(pub(crate) vk::Semaphore);
+
+impl ConsumerTimeline {
+    pub(crate) fn value(&self, device: &ash::Device) -> Result<u64, vk::Result> {
+        unsafe { device.get_semaphore_counter_value(self.0) }
+    }
+
+    pub(crate) fn signal(&self, device: &ash::Device, value: u64) -> Result<(), vk::Result> {
+        unsafe {
+            device.signal_semaphore(
+                &vk::SemaphoreSignalInfo::default()
+                    .semaphore(self.0)
+                    .value(value),
+            )
+        }
+    }
+
+    pub(crate) fn destroy(&self, device: &ash::Device) {
+        unsafe { device.destroy_semaphore(self.0, None) };
+    }
 }
 
 unsafe fn import_timeline(

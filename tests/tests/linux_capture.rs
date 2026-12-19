@@ -290,6 +290,8 @@ impl Viewer {
             .queue_priorities(&priorities)];
         let extensions = [
             khr::external_memory_fd::NAME.as_ptr(),
+            ash::ext::external_memory_dma_buf::NAME.as_ptr(),
+            ash::ext::image_drm_format_modifier::NAME.as_ptr(),
             khr::external_semaphore_fd::NAME.as_ptr(),
             ash::ext::queue_family_foreign::NAME.as_ptr(),
         ];
@@ -570,7 +572,7 @@ fn receive(program: Program, check: impl Fn(&StreamReady, &[u8])) {
         .set_read_timeout(Some(Duration::from_secs(20)))
         .unwrap();
     let stream = announce(&mut control);
-    assert_eq!(stream.image_kind, ExternalImageKind::OpaqueFd);
+    assert_eq!(stream.image_kind, ExternalImageKind::DmaBuf);
     let resources = control.take_stream_resources().unwrap();
     let timeline = ProducerTimeline::open(&stream, &resources).unwrap();
     let viewer = Viewer::new(&stream);
@@ -581,14 +583,16 @@ fn receive(program: Program, check: impl Fn(&StreamReady, &[u8])) {
         observed = timeline.wait_beyond(observed).unwrap();
         let frame = FrameReady::observed(observed);
         check(&stream, &viewer.read(ring.image(frame.slot).unwrap()));
+        let release = [ring.release_semaphore().unwrap()];
         unsafe {
-            viewer.device.signal_semaphore(
-                &vk::SemaphoreSignalInfo::default()
-                    .semaphore(ring.consumer_timeline().unwrap())
-                    .value(observed),
+            viewer.device.queue_submit(
+                viewer.queue,
+                &[vk::SubmitInfo::default().signal_semaphores(&release)],
+                vk::Fence::null(),
             )
         }
         .unwrap();
+        ring.released(observed).unwrap();
     }
     timeline.close();
     drop(ring);

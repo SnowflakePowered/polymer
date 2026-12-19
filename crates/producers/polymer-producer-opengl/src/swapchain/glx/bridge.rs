@@ -1,26 +1,29 @@
-//! A Vulkan device on the GL context's GPU. GL cannot export allocations or
-//! signal timeline values, so this device allocates the shared images and
-//! relays binary GL semaphores onto the stream's timelines.
+//! A Vulkan device on the GL context's GPU and driver. GL cannot export
+//! dma-bufs or signal timeline values, so this device allocates the shared
+//! images and relays binary GL semaphores onto the stream's timelines.
 
 use ash::vk;
 use polymer_producer_vulkan::ExternalDevice;
-use polymer_protocol::{AdapterLuid, DeviceUuids};
-use std::os::fd::{FromRawFd, OwnedFd};
+use polymer_protocol::AdapterLuid;
+use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd};
 
 pub(super) struct Bridge {
     pub external: ExternalDevice,
     queue: vk::Queue,
+    import_semaphore_fd: vk::PFN_vkImportSemaphoreFdKHR,
+    fence: vk::Semaphore,
     instance: ash::Instance,
     _entry: ash::Entry,
 }
 
 impl Bridge {
-    const EXTENSIONS: [&std::ffi::CStr; 2] = [
+    const EXTENSIONS: [&std::ffi::CStr; 3] = [
         ash::khr::external_memory_fd::NAME,
+        ash::ext::external_memory_dma_buf::NAME,
         ash::khr::external_semaphore_fd::NAME,
     ];
 
-    pub fn open(uuids: DeviceUuids) -> Result<Self, String> {
+    pub fn open(uuids: ([u8; 16], [u8; 16])) -> Result<Self, String> {
         let entry = unsafe { ash::Entry::load() }.map_err(|error| error.to_string())?;
         let application = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_2);
         let instance = unsafe {
@@ -31,12 +34,21 @@ impl Bridge {
         }
         .map_err(|error| format!("vkCreateInstance: {error}"))?;
         match unsafe { Self::device(&instance, uuids) } {
-            Ok((external, queue)) => Ok(Self {
-                external,
-                queue,
-                instance,
-                _entry: entry,
-            }),
+            Ok((external, queue, import_semaphore_fd)) => {
+                let fence = unsafe {
+                    external
+                        .device
+                        .create_semaphore(&vk::SemaphoreCreateInfo::default(), None)
+                };
+                Ok(Self {
+                    fence: fence.map_err(|error| error.to_string())?,
+                    external,
+                    queue,
+                    import_semaphore_fd,
+                    instance,
+                    _entry: entry,
+                })
+            }
             Err(error) => {
                 unsafe { instance.destroy_instance(None) };
                 Err(error)
@@ -46,8 +58,8 @@ impl Bridge {
 
     unsafe fn device(
         instance: &ash::Instance,
-        uuids: DeviceUuids,
-    ) -> Result<(ExternalDevice, vk::Queue), String> {
+        uuids: ([u8; 16], [u8; 16]),
+    ) -> Result<(ExternalDevice, vk::Queue, vk::PFN_vkImportSemaphoreFdKHR), String> {
         let physical = unsafe { instance.enumerate_physical_devices() }
             .map_err(|error| error.to_string())?
             .into_iter()
@@ -55,7 +67,7 @@ impl Bridge {
                 let mut id = vk::PhysicalDeviceIDProperties::default();
                 let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut id);
                 unsafe { instance.get_physical_device_properties2(physical, &mut properties) };
-                id.device_uuid == uuids.device && id.driver_uuid == uuids.driver
+                (id.device_uuid, id.driver_uuid) == uuids
             })
             .ok_or("no Vulkan device matches the OpenGL context's GPU")?;
         let priorities = [1.0];
@@ -77,9 +89,16 @@ impl Bridge {
         .map_err(|error| format!("vkCreateDevice: {error}"))?;
         let memory_fd = ash::khr::external_memory_fd::Device::new(instance, &device);
         let semaphore_fd = ash::khr::external_semaphore_fd::Device::new(instance, &device);
+        let modifier = ash::ext::image_drm_format_modifier::Device::new(instance, &device);
         let queue = unsafe { device.get_device_queue(0, 0) };
         Ok((
             ExternalDevice {
+                physical_device: physical,
+                get_format_properties2: instance.fp_v1_1().get_physical_device_format_properties2,
+                get_image_format_properties2: instance
+                    .fp_v1_1()
+                    .get_physical_device_image_format_properties2,
+                get_image_modifier: modifier.fp().get_image_drm_format_modifier_properties_ext,
                 memory_properties: unsafe {
                     instance.get_physical_device_memory_properties(physical)
                 },
@@ -92,9 +111,10 @@ impl Bridge {
                     low_part: 0,
                     high_part: 0,
                 },
-                device_uuids: uuids,
+                device_uuid: uuids.0,
             },
             queue,
+            semaphore_fd.fp().import_semaphore_fd_khr,
         ))
     }
 
@@ -122,18 +142,32 @@ impl Bridge {
         Ok((semaphore, unsafe { OwnedFd::from_raw_fd(descriptor) }))
     }
 
+    /// Relays a sync file onto `signal`.
+    pub fn relay_fence(&self, fence: OwnedFd, signal: vk::Semaphore) -> Result<(), vk::Result> {
+        let import = vk::ImportSemaphoreFdInfoKHR::default()
+            .semaphore(self.fence)
+            .flags(vk::SemaphoreImportFlags::TEMPORARY)
+            .handle_type(vk::ExternalSemaphoreHandleTypeFlags::SYNC_FD)
+            .fd(fence.as_raw_fd());
+        let result = unsafe { (self.import_semaphore_fd)(self.external.device.handle(), &import) };
+        if result != vk::Result::SUCCESS {
+            return Err(result);
+        }
+        let _ = fence.into_raw_fd();
+        self.relay((self.fence, 0), &[(signal, 0)])
+    }
+
     /// Submits no work: only waits and signals, with timeline values for
     /// timeline semaphores and zero for binary ones.
     pub fn relay(
         &self,
         wait: (vk::Semaphore, u64),
-        signal: (vk::Semaphore, u64),
+        signal: &[(vk::Semaphore, u64)],
     ) -> Result<(), vk::Result> {
         let waits = [wait.0];
         let wait_values = [wait.1];
         let stages = [vk::PipelineStageFlags::ALL_COMMANDS];
-        let signals = [signal.0];
-        let signal_values = [signal.1];
+        let (signals, signal_values): (Vec<_>, Vec<_>) = signal.iter().copied().unzip();
         let mut values = vk::TimelineSemaphoreSubmitInfo::default()
             .wait_semaphore_values(&wait_values)
             .signal_semaphore_values(&signal_values);
@@ -149,16 +183,13 @@ impl Bridge {
             )
         }
     }
-
-    pub fn counter(&self, semaphore: vk::Semaphore) -> Result<u64, vk::Result> {
-        unsafe { self.external.device.get_semaphore_counter_value(semaphore) }
-    }
 }
 
 impl Drop for Bridge {
     fn drop(&mut self) {
         unsafe {
             let _ = self.external.device.device_wait_idle();
+            self.external.device.destroy_semaphore(self.fence, None);
             self.external.device.destroy_device(None);
             self.instance.destroy_instance(None);
         }
