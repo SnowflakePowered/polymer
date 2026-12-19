@@ -1,6 +1,7 @@
 //! GLX entry points interposed through `LD_PRELOAD`. Loaders that resolve
-//! GLX through `dlsym` on a libGL handle bypass symbol interposition, so
-//! `dlsym` and `glXGetProcAddress` hand out these entry points too.
+//! GLX or EGL through `dlsym` on a library handle bypass symbol
+//! interposition, so `dlsym` and the `GetProcAddress` entry points hand out
+//! these entry points too.
 
 use polymer_producer_opengl::GlxSwapchain;
 use std::ffi::{CStr, c_char, c_void};
@@ -13,7 +14,7 @@ type CreateWindow = unsafe extern "C" fn(*mut c_void, *mut c_void, u64, *const i
 type GetCurrentContext = unsafe extern "C" fn() -> *mut c_void;
 type GetProcAddress = unsafe extern "C" fn(*const u8) -> *mut c_void;
 
-struct Next;
+pub(crate) struct Next;
 
 impl Next {
     fn dlsym() -> Dlsym {
@@ -31,12 +32,14 @@ impl Next {
     }
 
     /// The definition this library shadows, from libGL once it is loaded.
-    unsafe fn resolve<T: Copy>(name: &CStr) -> Option<T> {
+    pub(crate) unsafe fn resolve<T: Copy>(name: &CStr) -> Option<T> {
         let mut symbol = unsafe { Self::dlsym()(libc::RTLD_NEXT, name.as_ptr()) };
-        if symbol.is_null() {
-            let library = unsafe {
-                libc::dlopen(c"libGL.so.1".as_ptr(), libc::RTLD_NOLOAD | libc::RTLD_LAZY)
-            };
+        for library in [c"libGL.so.1", c"libEGL.so.1"] {
+            if !symbol.is_null() {
+                break;
+            }
+            let library =
+                unsafe { libc::dlopen(library.as_ptr(), libc::RTLD_NOLOAD | libc::RTLD_LAZY) };
             if !library.is_null() {
                 symbol = unsafe { Self::dlsym()(library, name.as_ptr()) };
             }
@@ -51,12 +54,22 @@ impl Next {
             b"glXCreateWindow" => glXCreateWindow as *mut c_void,
             b"glXGetProcAddress" => glXGetProcAddress as *mut c_void,
             b"glXGetProcAddressARB" => glXGetProcAddressARB as *mut c_void,
+            b"eglSwapBuffers" => crate::egl::eglSwapBuffers as *mut c_void,
+            b"eglDestroyContext" => crate::egl::eglDestroyContext as *mut c_void,
+            b"eglCreateWindowSurface" => crate::egl::eglCreateWindowSurface as *mut c_void,
+            b"eglCreatePlatformWindowSurface" => {
+                crate::egl::eglCreatePlatformWindowSurface as *mut c_void
+            }
+            b"eglCreatePlatformWindowSurfaceEXT" => {
+                crate::egl::eglCreatePlatformWindowSurfaceEXT as *mut c_void
+            }
+            b"eglGetProcAddress" => eglGetProcAddress as *mut c_void,
             _ => return None,
         };
         Some(entry)
     }
 
-    fn initialize() {
+    pub(crate) fn initialize() {
         static TRACING: Once = Once::new();
         TRACING.call_once(|| {
             polymer_hook::telemetry::init_file_tracing(polymer_hook::config::log_file(
@@ -138,6 +151,13 @@ pub unsafe extern "C" fn glXCreateWindow(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn glXGetProcAddress(name: *const u8) -> *mut c_void {
     unsafe { Next::procedure(name, c"glXGetProcAddress") }
+}
+
+/// # Safety
+/// Called by the guest with eglGetProcAddress's contract.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn eglGetProcAddress(name: *const u8) -> *mut c_void {
+    unsafe { Next::procedure(name, c"eglGetProcAddress") }
 }
 
 /// # Safety

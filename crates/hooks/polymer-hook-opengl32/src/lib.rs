@@ -3,6 +3,8 @@
 #![allow(unsafe_code)]
 
 #[cfg(target_os = "linux")]
+mod egl;
+#[cfg(target_os = "linux")]
 mod glx;
 #[cfg(windows)]
 mod hooks;
