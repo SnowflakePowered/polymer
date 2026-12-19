@@ -3,11 +3,19 @@ use crate::{
     display::PrivateDisplay,
     process::{Process, Watchdog},
 };
+use flatpak::FlatpakApp;
 use polymer_ipc::input::host::InputIpcListener;
 use polymer_platform::*;
 use polymer_protocol::input::{HostInputEvent, KeyCode};
-use std::{io, io::Read, path::Path};
+use std::{
+    ffi::OsString,
+    io,
+    io::Read,
+    path::{Path, PathBuf},
+};
 use zerocopy::{FromBytes, Immutable, KnownLayout, little_endian::U16};
+
+mod flatpak;
 
 pub struct GuestPlatform;
 
@@ -47,7 +55,11 @@ impl GuestPlatform {
             .render_configuration
             .validate()
             .map_err(io::Error::other)?;
-        let architecture = Self::architecture(Path::new(&executable))?;
+        let flatpak = FlatpakApp::install(Path::new(&executable))?;
+        let architecture = match flatpak {
+            Some(_) => Self::host(),
+            None => Self::architecture(Path::new(&executable))?,
+        };
         let target = match architecture {
             ProcessArchitecture::X86_64 => "x86_64-unknown-linux-gnu",
             ProcessArchitecture::Arm64 => "aarch64-unknown-linux-gnu",
@@ -60,10 +72,84 @@ impl GuestPlatform {
             .then(|| VulkanLayer::install(&artifacts.join("libpolymer_hook_vulkan_layer.so")))
             .transpose()?;
         let scripts = request.write_hook_scripts()?;
+        let watchdog = Watchdog::start()?;
+        let display = request
+            .isolate
+            .then(|| PrivateDisplay::start(&watchdog))
+            .transpose()?;
+        let environment = Self::environment(request, &artifacts, &vulkan, &scripts, &display)?;
+        let working_directory = request
+            .working_directory
+            .clone()
+            .or_else(|| Path::new(&executable).parent().map(Path::to_path_buf));
+        let process = match &flatpak {
+            Some(app) => {
+                let root = filesystem
+                    .endpoint()
+                    .project(polymer_vfs::VfsPathBuf::root().as_path());
+                let grants = [
+                    (PathBuf::from(root), true),
+                    (polymer_ipc::LocalSocketListener::directory(), true),
+                    (artifacts.clone(), false),
+                ]
+                .into_iter()
+                .chain(
+                    scripts
+                        .iter()
+                        .map(|directory| (directory.path().to_owned(), false)),
+                )
+                .chain(
+                    vulkan
+                        .iter()
+                        .map(|layer| (layer.environment()[0].1.clone().into(), false)),
+                )
+                .collect::<Vec<_>>();
+                Process::spawn("flatpak", &watchdog, |command| {
+                    command.env_remove("WAYLAND_DISPLAY");
+                    app.configure(
+                        command,
+                        &grants,
+                        &environment,
+                        working_directory.as_deref(),
+                        &request.arguments,
+                    );
+                })?
+            }
+            None => Process::spawn(&executable, &watchdog, |command| {
+                command
+                    .args(&request.arguments)
+                    .envs(environment.iter().cloned());
+                if display.is_some() {
+                    command.env_remove("WAYLAND_DISPLAY");
+                }
+                if let Some(directory) = &working_directory {
+                    command.current_dir(directory);
+                }
+            })?,
+        };
+        Ok(Box::new(LinuxGuest {
+            audio: GuestAudio::start(process.membership())?,
+            process,
+            display,
+            architecture,
+            input,
+            _vulkan: vulkan,
+            _scripts: scripts,
+        }))
+    }
+
+    /// The variables the guest sees: the request's own, Polymer's session and
+    /// the hooks it loads, then the private display's.
+    fn environment(
+        request: &GuestLaunchRequest,
+        artifacts: &Path,
+        vulkan: &Option<VulkanLayer>,
+        scripts: &Option<tempfile::TempDir>,
+        display: &Option<PrivateDisplay>,
+    ) -> io::Result<Vec<(OsString, OsString)>> {
+        let graphics = &request.hooks.graphics;
         let preload = [
-            request
-                .hooks
-                .graphics
+            graphics
                 .contains(&GraphicsHook::OpenGl)
                 .then(|| artifacts.join("libpolymer_hook_opengl32.so")),
             scripts
@@ -78,15 +164,17 @@ impl GuestPlatform {
             .input
             .contains(&InputHook::Sdl3)
             .then(|| artifacts.join("libpolymer_hook_sdl3.so"));
-        if let Some(library) = preload.iter().chain(&sdl3).find(|library| !library.is_file()) {
+        if let Some(library) = preload
+            .iter()
+            .chain(&sdl3)
+            .find(|library| !library.is_file())
+        {
             return Err(io::Error::new(
                 io::ErrorKind::NotFound,
                 format!("hook library is missing at {}", library.display()),
             ));
         }
-        if request
-            .hooks
-            .graphics
+        if graphics
             .iter()
             .any(|hook| !matches!(hook, GraphicsHook::Vulkan | GraphicsHook::OpenGl))
             || request
@@ -97,68 +185,55 @@ impl GuestPlatform {
         {
             tracing::warn!("polymer: Linux guests only load the Vulkan, OpenGL and SDL3 hooks");
         }
-        let watchdog = Watchdog::start()?;
-        let display = request
-            .isolate
-            .then(|| PrivateDisplay::start(&watchdog))
-            .transpose()?;
-        let render_configuration = serde_json::to_string(&request.render_configuration)?;
-        let working_directory = request
-            .working_directory
-            .clone()
-            .or_else(|| Path::new(&executable).parent().map(Path::to_path_buf));
-        let process = Process::spawn(&executable, &watchdog, |command| {
-            command
-                .args(&request.arguments)
-                .envs(request.environment.iter().cloned())
-                .env("POLYMER_SESSION", &request.session)
-                .env("POLYMER_RENDER_CONFIGURATION", &render_configuration)
-                .env(
-                    "POLYMER_DESKTOP_ISOLATION",
-                    if request.isolate { "1" } else { "0" },
-                );
-            if let Some(directory) = &working_directory {
-                command.current_dir(directory);
-            }
-            if let Some(layer) = &vulkan {
-                command.envs(layer.environment());
-            }
-            if !preload.is_empty() {
-                command.env("LD_PRELOAD", std::env::join_paths(&preload).unwrap_or_default());
-            }
-            if request.hooks.graphics.contains(&GraphicsHook::OpenGl) {
-                command.env("GALLIUM_DRIVER", "zink");
-            }
-            if let Some(library) = &sdl3 {
-                command.env("SDL3_DYNAMIC_API", library);
-            }
-            if let Some(directory) = &scripts {
-                command.env(polymer_hook::config::HOOK_SCRIPTS, directory.path());
-            }
-            if let Some(display) = &display {
-                command
-                    .env_remove("WAYLAND_DISPLAY")
-                    .envs(display.environment());
-            }
-        })?;
-        Ok(Box::new(LinuxGuest {
-            audio: GuestAudio::start(process.membership())?,
-            process,
-            display,
-            architecture,
-            input,
-            _vulkan: vulkan,
-            _scripts: scripts,
-        }))
+        let isolation = if request.isolate { "1" } else { "0" };
+        let mut environment = request.environment.clone();
+        environment.extend(
+            [
+                ("POLYMER_SESSION", OsString::from(&request.session)),
+                (
+                    "POLYMER_RENDER_CONFIGURATION",
+                    serde_json::to_string(&request.render_configuration)?.into(),
+                ),
+                ("POLYMER_DESKTOP_ISOLATION", isolation.into()),
+            ]
+            .map(|(key, value)| (key.into(), value)),
+        );
+        environment.extend(vulkan.iter().flat_map(VulkanLayer::environment));
+        if !preload.is_empty() {
+            environment.push((
+                "LD_PRELOAD".into(),
+                std::env::join_paths(&preload).unwrap_or_default(),
+            ));
+        }
+        if graphics.contains(&GraphicsHook::OpenGl) {
+            environment.push(("GALLIUM_DRIVER".into(), "zink".into()));
+        }
+        environment.extend(sdl3.map(|library| ("SDL3_DYNAMIC_API".into(), library.into())));
+        environment.extend(scripts.iter().map(|directory| {
+            (
+                polymer_hook::config::HOOK_SCRIPTS.into(),
+                directory.path().into(),
+            )
+        }));
+        environment.extend(display.iter().flat_map(|display| {
+            display
+                .environment()
+                .map(|(key, value)| (key.into(), value.into()))
+        }));
+        Ok(environment)
+    }
+
+    fn host() -> ProcessArchitecture {
+        match cfg!(target_arch = "aarch64") {
+            true => ProcessArchitecture::Arm64,
+            false => ProcessArchitecture::X86_64,
+        }
     }
 
     /// Linux guests run natively, so they must match the host architecture.
     /// Scripts run under an interpreter of the host's architecture.
     fn architecture(path: &Path) -> io::Result<ProcessArchitecture> {
-        let host = match cfg!(target_arch = "aarch64") {
-            true => ProcessArchitecture::Arm64,
-            false => ProcessArchitecture::X86_64,
-        };
+        let host = Self::host();
         let mut header = [0u8; size_of::<ElfPrefix>()];
         let read = std::fs::File::open(path)?.read(&mut header)?;
         if header.starts_with(b"#!") {
