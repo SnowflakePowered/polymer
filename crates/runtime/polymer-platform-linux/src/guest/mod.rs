@@ -48,9 +48,11 @@ impl GuestPlatform {
             .validate()
             .map_err(io::Error::other)?;
         let architecture = Self::architecture(Path::new(&executable))?;
-        let artifacts = architecture
-            .packaged_artifact_dir(&request.artifact_root)
-            .unwrap_or_else(|| request.artifact_root.clone());
+        let target = match architecture {
+            ProcessArchitecture::X86_64 => "x86_64-unknown-linux-gnu",
+            ProcessArchitecture::Arm64 => "aarch64-unknown-linux-gnu",
+        };
+        let artifacts = architecture.artifact_dir(&request.artifact_root, target);
         let vulkan = request
             .hooks
             .graphics
