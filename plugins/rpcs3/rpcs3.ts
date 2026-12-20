@@ -7,9 +7,10 @@ import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
 import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.1.0";
 import { osk } from "pkg:hooks/osk.ts";
-import type { ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, GraphicsHook, Package, SaveCheckpointContext, Storage, UserConfiguration } from "polymer:api";
+import type { ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, GraphicsHook, Package, SaveCheckpointContext, Storage, UserConfiguration } from "polymer:api";
 
 const isMacos = osIdentifier.startsWith("macos-");
+const isLinux = osIdentifier.startsWith("linux-");
 
 const runtime = new EmulatorUpdates({
     name: "RPCS3",
@@ -86,13 +87,13 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
         throw new Error("Select a PlayStation 3 NAND and save repository for the HDD, and install system software before launching RPCS3.");
     }
     const fs = args.filesystem;
-    let rpcs3: DirectoryResource = await runtime.launch();
-    if (isMacos) {
-        for await (const entry of rpcs3) {
-            if (entry.kind === "directory" && entry.name === "RPCS3.app") rpcs3 = entry;
-        }
+    let rpcs3: DirectoryResource | FileEntry = await runtime.launch();
+    for await (const entry of rpcs3) {
+        if (isMacos && entry.kind === "directory" && entry.name === "RPCS3.app") rpcs3 = entry;
+        if (isLinux && entry.kind === "file" && /\.appimage$/i.test(entry.name)) rpcs3 = entry;
     }
-    const root = isMacos ? "/User/Library/Application Support/rpcs3" : "/RPCS3";
+    const root = isMacos ? "/User/Library/Application Support/rpcs3" : isLinux ? "/User/.config/rpcs3" : "/RPCS3";
+    const cache = isMacos ? "/User/Library/Caches/rpcs3" : "/User/.cache/rpcs3";
     fs.mount(isMacos ? "/RPCS3.app" : "/RPCS3", rpcs3, { mode: "rx" });
     fs.mount("/Storage/hdd", args.storage.hdd, { mode: "rwx" });
     if (args.storage.flash) fs.mount("/Storage/flash", args.storage.flash, { mode: "rwx" });
@@ -100,12 +101,12 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
     // is optional and overrides only the firmware partitions.
     const flash = args.storage.flash ? "/Storage/flash" : "/Storage/hdd";
     fs.mount("/User");
-    if (isMacos) {
+    if (isMacos || isLinux) {
         fs.mount(root);
-        fs.mount("/User/Library/Caches/rpcs3");
-        fs.mount("/User/Library/Caches/rpcs3/cache", caches.cache, { mode: "rwx" });
+        fs.mount(cache);
+        fs.mount(`${cache}/cache`, caches.cache, { mode: "rwx" });
         fs.mount(`${root}/GuiConfigs/CurrentSettings.ini`, new TextEncoder().encode("[main_window]\ninfoBoxEnabledWelcome=false\n"), { mode: "rw" });
-        args.configuration.options().core["SPU Decoder"] = "Interpreter (static)";
+        if (isMacos) args.configuration.options().core["SPU Decoder"] = "Interpreter (static)";
     } else {
         fs.mount("/RPCS3/cache", caches.cache, { mode: "rwx" });
         for (const dir of ["config", "GuiConfigs", "captures", "savestates", "dev_hdd1", "log"]) fs.mount(`/RPCS3/${dir}`);
@@ -130,13 +131,14 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
     args.configuration.options().video.Renderer = api.value;
     args.configuration.options().video["Shader Mode"] = shaderMode(args.userConfiguration);
     for (const [name, bytes] of Object.entries(args.configuration.render())) {
-        fs.mount(`${root}/${isMacos ? name.replace(/^config\//, "") : name}`, bytes, { mode: "rw" });
+        fs.mount(`${root}/${isMacos || isLinux ? name.replace(/^config\//, "") : name}`, bytes, { mode: "rw" });
     }
     return {
-        command: fs.path(isMacos ? "/RPCS3.app/Contents/MacOS/rpcs3" : "/RPCS3/rpcs3.exe"),
-        workingDirectory: fs.path(isMacos ? "/RPCS3.app/Contents/MacOS" : "/RPCS3"),
+        command: fs.path(isMacos ? "/RPCS3.app/Contents/MacOS/rpcs3" : isLinux ? "/RPCS3/usr/bin/rpcs3" : "/RPCS3/rpcs3.exe"),
+        workingDirectory: fs.path(isMacos ? "/RPCS3.app/Contents/MacOS" : isLinux ? "/RPCS3/usr/bin" : "/RPCS3"),
         argv: ["--no-gui", "--user-id", "00000001", "--config", fs.path(`${root}/config.yml`), game],
-        env: isMacos ? [["HOME", fs.path("/User")], ["VK_DRIVER_FILES", fs.path("/RPCS3.app/Contents/Resources/vulkan/icd.d/MoltenVK_icd.json")]] : [["USERPROFILE", fs.path("/User")], ["APPDATA", fs.path("/User/AppData/Roaming")],
+        env: isMacos ? [["HOME", fs.path("/User")], ["VK_DRIVER_FILES", fs.path("/RPCS3.app/Contents/Resources/vulkan/icd.d/MoltenVK_icd.json")]]
+            : isLinux ? [["HOME", fs.path("/User")], ["XDG_CONFIG_HOME", fs.path("/User/.config")], ["XDG_CACHE_HOME", fs.path("/User/.cache")]] : [["USERPROFILE", fs.path("/User")], ["APPDATA", fs.path("/User/AppData/Roaming")],
             ["LOCALAPPDATA", fs.path("/User/AppData/Local")], ["TEMP", fs.path("/User/Temp")],
             ["TMP", fs.path("/User/Temp")]],
         isolate: false,

@@ -6,7 +6,11 @@ import { osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
 import mgbaCodec from "pkg:codecs/mgba.ts";
-import type { BatteryStorage, ConfigurationResult, EmulatorLaunchArgs, Package, UserConfiguration } from "polymer:api";
+import type {
+    BatteryStorage, ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, Package, UserConfiguration,
+} from "polymer:api";
+
+const isLinux = osIdentifier.startsWith("linux-");
 
 function saveName(romName: string): string {
     const extension = romName.lastIndexOf(".");
@@ -61,7 +65,14 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{ qt: { videoSync: boole
     const gameName = args.launchSet[0].package.filename;
     const path = (virtualPath: string) => args.filesystem.path(virtualPath);
 
-    args.filesystem.mount("/mGBA", await runtime.launch(), { mode: "rx" });
+    let mgba: DirectoryResource | FileEntry = await runtime.launch();
+    if (isLinux) {
+        for await (const entry of mgba) {
+            if (entry.kind === "file" && /\.appimage$/i.test(entry.name)) mgba = entry;
+        }
+    }
+    args.filesystem.mount("/mGBA", mgba, { mode: "rx" });
+    if (isLinux) args.filesystem.mount("/mGBA/portable.ini", new Uint8Array(), { mode: "r" });
     args.configuration.options().qt.videoSync = args.userConfiguration?.graphics?.vsync === true;
     args.configuration.options().qt.fpsTarget = 60 * frameLimit(args.userConfiguration) / 100;
     args.filesystem.mount("/mGBA/config.ini", args.configuration.render()["config.ini"], { mode: "rw" });
@@ -75,9 +86,9 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{ qt: { videoSync: boole
     }
 
     return {
-        command: path("/mGBA/mGBA.exe"),
+        command: path(isLinux ? "/mGBA/usr/bin/mgba-qt" : "/mGBA/mGBA.exe"),
         workingDirectory: args.filesystem.path("/mGBA"),
-        env: [
+        env: isLinux ? [] : [
             ["USERPROFILE", args.filesystem.path("/User")],
             ["APPDATA", args.filesystem.path("/User/AppData/Roaming")],
             ["LOCALAPPDATA", args.filesystem.path("/User/AppData/Local")],
