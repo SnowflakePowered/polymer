@@ -1,8 +1,11 @@
+mod host_gl;
+
 use crate::{
     audio::GuestAudio,
     display::PrivateDisplay,
     process::{Process, Watchdog},
 };
+use host_gl::HostGl;
 use polymer_ipc::input::host::InputIpcListener;
 use polymer_platform::*;
 use polymer_protocol::input::{HostInputEvent, KeyCode};
@@ -58,7 +61,7 @@ impl GuestPlatform {
             .then(|| VulkanLayer::install(&artifacts.join("libpolymer_hook_vulkan_layer.so")))
             .transpose()?;
         let scripts = request.write_hook_scripts()?;
-        let preload = [
+        let mut preload = [
             request
                 .hooks
                 .graphics
@@ -81,6 +84,9 @@ impl GuestPlatform {
                 io::ErrorKind::NotFound,
                 format!("hook library is missing at {}", library.display()),
             ));
+        }
+        if request.hooks.graphics.contains(&GraphicsHook::OpenGl) {
+            preload.extend(HostGl::libraries().iter().cloned());
         }
         if request
             .hooks

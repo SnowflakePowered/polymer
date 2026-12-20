@@ -11626,6 +11626,7 @@ dependencies = [
 name = "polymer-platform-linux"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "pipewire",
  "polymer-hook",
  "polymer-ipc",
