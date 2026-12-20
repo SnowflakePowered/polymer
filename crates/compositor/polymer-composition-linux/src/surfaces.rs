@@ -1,6 +1,7 @@
 use crate::gpu::{Gpu, Vulkan};
+use crate::video::{VideoSurface, Wake};
 use ash::vk;
-use polymer_composition::SurfaceLayer;
+use polymer_composition::{SurfaceLayer, VideoControl, VideoSink, VideoSource};
 use polymer_consumer_vulkan::ImportedImageRing;
 use polymer_ipc::StreamReady;
 use polymer_protocol::FrameReady;
@@ -96,6 +97,8 @@ impl Stream {
 /// slot it last drew until a newer frame replaces it.
 pub(crate) struct Surfaces {
     streams: HashMap<u64, Stream>,
+    videos: HashMap<u64, VideoSurface>,
+    wake: Wake,
     layers: Vec<SurfaceLayer>,
     vulkan: Option<Vulkan>,
     pool: vk::CommandPool,
@@ -104,9 +107,11 @@ pub(crate) struct Surfaces {
 }
 
 impl Surfaces {
-    pub fn new(gpu: &Gpu) -> Result<Self, vk::Result> {
+    pub fn new(gpu: &Gpu, wake: Wake) -> Result<Self, vk::Result> {
         let mut surfaces = Self {
             streams: HashMap::new(),
+            videos: HashMap::new(),
+            wake,
             layers: Vec::new(),
             vulkan: gpu.capture.then(|| gpu.vulkan()).flatten(),
             pool: vk::CommandPool::null(),
@@ -299,6 +304,29 @@ impl Surfaces {
         self.streams
             .values()
             .any(|stream| stream.frames.has_pending())
+            || self.videos.values().any(VideoSurface::pending)
+    }
+
+    pub fn open_video(
+        &mut self,
+        id: u64,
+        source: VideoSource,
+        sink: VideoSink,
+    ) -> Result<(), Box<dyn Error>> {
+        self.videos.remove(&id);
+        let video = VideoSurface::spawn(id, source, sink, self.wake.clone())?;
+        self.videos.insert(id, video);
+        Ok(())
+    }
+
+    pub fn control_video(&self, id: u64, control: VideoControl) {
+        if let Some(video) = self.videos.get(&id) {
+            video.control(control);
+        }
+    }
+
+    pub fn close_video(&mut self, id: u64) {
+        self.videos.remove(&id);
     }
 
     pub fn place(&mut self, layers: &[SurfaceLayer]) {
@@ -311,7 +339,12 @@ impl Surfaces {
 
     /// Before a composite: takes ownership of each newest frame and hands the
     /// producer back every older one.
-    pub fn latch(&mut self) -> Result<(), vk::Result> {
+    pub fn latch(&mut self, gpu: &Gpu) -> Result<(), vk::Result> {
+        for video in self.videos.values_mut() {
+            if let Err(error) = video.upload(gpu) {
+                tracing::warn!(%error, "polymer: could not upload a shell video frame");
+            }
+        }
         let Some(family) = self.vulkan.as_ref().map(|vulkan| vulkan.family) else {
             return Ok(());
         };
@@ -382,11 +415,16 @@ impl Surfaces {
     /// The image a composite draws for `connection`, and the texture
     /// coordinates of the destination's corners, clockwise from top left.
     pub fn quad(&self, layer: &SurfaceLayer) -> Option<(&wgpu::BindGroup, [[f32; 2]; 4])> {
-        let stream = self.streams.get(&layer.connection)?;
-        let bind = stream.binds.get(stream.held? as usize)?;
+        let (bind, turns) = match self.streams.get(&layer.connection) {
+            Some(stream) => (
+                stream.binds.get(stream.held? as usize)?,
+                stream.quarter_turns,
+            ),
+            None => (self.videos.get(&layer.connection)?.bind()?, 0),
+        };
         let [left, top, right, bottom] = layer.placement.source;
         let raw = [[0., 0.], [1., 0.], [1., 1.], [0., 1.]];
-        let turns = usize::from(stream.quarter_turns % 4);
+        let turns = usize::from(turns % 4);
         let corner = |[x, y]: [f32; 2]| {
             let edge = |from: [f32; 2], to: [f32; 2]| {
                 [

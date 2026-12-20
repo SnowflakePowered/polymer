@@ -7,6 +7,7 @@ mod overlay;
 mod raster;
 mod scene;
 mod surfaces;
+mod video;
 use frame::FrameRenderer;
 use gpu::Gpu;
 use overlay::EguiOverlay;
@@ -55,6 +56,7 @@ impl LinuxCompositor {
         let rasterizer = Rasterizer::new(&gpu)?;
         Ok(Box::new(move |window, recorder, _wake, debug| {
             let window = Arc::new(window);
+            let redraw = window.clone();
             let size = window.inner_size();
             let frame =
                 FrameRenderer::new(&gpu, gpu.instance.create_surface(window.clone())?, size)?;
@@ -69,7 +71,7 @@ impl LinuxCompositor {
                 radius: None,
                 pending: None,
                 published: None,
-                surfaces: Surfaces::new(&gpu)?,
+                surfaces: Surfaces::new(&gpu, Arc::new(move || redraw.request_redraw()))?,
                 gpu,
                 window,
                 recorder,
@@ -181,10 +183,10 @@ impl Compositor for LinuxCompositor {
             .overlay
             .as_mut()
             .is_some_and(|overlay| overlay.update(&self.gpu, &self.window));
-        if !self.dirty.get() && !overlay_changed {
+        if !self.dirty.get() && !overlay_changed && !self.surfaces.pending() {
             return Ok(false);
         }
-        self.surfaces.latch()?;
+        self.surfaces.latch(&self.gpu)?;
         let size = self.frame.size();
         let scene = self.published.as_ref();
         let mut batches = SceneBatches::collect(scene, &self.rasters, &self.surfaces, size, 0);
@@ -382,14 +384,21 @@ impl Compositor for LinuxCompositor {
     }
     fn open_video(
         &mut self,
-        _id: u64,
-        _source: VideoSource,
-        _sink: VideoSink,
+        id: u64,
+        source: VideoSource,
+        sink: VideoSink,
     ) -> Result<(), Box<dyn Error>> {
-        Err("video playback is not supported on Linux".into())
+        self.surfaces.open_video(id, source, sink)?;
+        self.invalidate();
+        Ok(())
     }
-    fn control_video(&mut self, _id: u64, _control: VideoControl) {}
-    fn close_video(&mut self, _id: u64) {}
+    fn control_video(&mut self, id: u64, control: VideoControl) {
+        self.surfaces.control_video(id, control);
+    }
+    fn close_video(&mut self, id: u64) {
+        self.surfaces.close_video(id);
+        self.invalidate();
+    }
     fn control_shader(&mut self, _target: u64, _control: ShaderControl) -> bool {
         false
     }

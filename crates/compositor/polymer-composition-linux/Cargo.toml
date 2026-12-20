@@ -24,7 +24,12 @@ anyrender_vello = "0.17.0"
 bytemuck = { version = "1", features = ["derive"] }
 cursor-icon = "1.2.0"
 egui = "0.29.1"
+gstreamer = "0.25"
+gstreamer-app = "0.25"
+gstreamer-video = "0.25"
 kurbo = "0.13.1"
+parking_lot.workspace = true
+rustix = { version = "1.1", features = ["fs"] }
 tracing.workspace = true
 vello = "0.12"
 vello_encoding = "0.12"
