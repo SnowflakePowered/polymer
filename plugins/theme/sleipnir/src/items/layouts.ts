@@ -15,18 +15,19 @@ export class LayoutAttached extends QObject {
   static override readonly properties: typeof QObject.properties = {
     minimumWidth: REAL, minimumHeight: REAL, preferredWidth: { type: "real", value: -1 }, preferredHeight: { type: "real", value: -1 },
     maximumWidth: { type: "real", value: Infinity }, maximumHeight: { type: "real", value: Infinity },
-    fillWidth: { type: "var", value: null }, fillHeight: { type: "var", value: null }, alignment: { type: "int" },
+    fillWidth: { type: "bool" }, fillHeight: { type: "bool" }, alignment: { type: "int" },
     row: { type: "int", value: -1 }, column: { type: "int", value: -1 }, rowSpan: { type: "int", value: 1 }, columnSpan: { type: "int", value: 1 },
     margins: REAL, leftMargin: REAL, rightMargin: REAL, topMargin: REAL, bottomMargin: REAL,
   };
 
-  constructor() {
+  constructor(layout: boolean) {
     super();
+    if (layout) for (const name of ["fillWidth", "fillHeight"]) this.property(name)!.store(true);
     for (const name of MARGINS) this.property(name)!.bind(() => this.property("margins")!.get(), "margins");
   }
 
-  static attach(object: QObject, create: boolean) {
-    return create ? object.attached("Layout", () => new LayoutAttached()) : object.attachments.get("Layout") ?? null;
+  static attach(object: QObject) {
+    return object.attached("Layout", () => new LayoutAttached(object instanceof GridLayout));
   }
 
   read(name: string) {
@@ -62,7 +63,7 @@ export class GridLayout extends Item {
     const byColumn = this.real("flow") === 1, limit = this.real(byColumn ? "rows" : "columns"), taken = new Set<string>();
     let major = 0, minor = 0;
     return items.map(item => {
-      const layout = LayoutAttached.attach(item, false) as LayoutAttached | null;
+      const layout = LayoutAttached.attach(item);
       const rowSpan = Math.max(1, Number(layout?.read("rowSpan") ?? 1)), columnSpan = Math.max(1, Number(layout?.read("columnSpan") ?? 1));
       const span = byColumn ? rowSpan : columnSpan;
       while ((limit > 0 && minor > 0 && minor + span > limit) || taken.has(`${major}:${minor}`)) [major, minor] = minor > 0 && limit > 0 && minor + span > limit ? [major + 1, 0] : [major, minor + 1];
@@ -80,7 +81,7 @@ export class GridLayout extends Item {
     const minimum = Number(layout?.read(`minimum${Size}`) ?? 0), maximum = Number(layout?.read(`maximum${Size}`) ?? Infinity);
     const fixed = item.explicit(size) && !this.managed[size].has(item) ? item.property(size)!.get() as number : item.property(`implicit${Size}`)!.get() as number;
     const preferred = Number(layout?.read(`preferred${Size}`) ?? -1);
-    const fill = layout?.read(`fill${Size}`) ?? item instanceof GridLayout;
+    const fill = layout ? layout.read(`fill${Size}`) : item instanceof GridLayout;
     const margins = before + after;
     return {
       start: horizontal ? cell.column : cell.row, span: horizontal ? cell.columnSpan : cell.rowSpan, fill: !!fill, before, after,
@@ -106,7 +107,8 @@ export class GridLayout extends Item {
     }
     const used = (sizes: number[]) => sizes.reduce((sum, size) => sum + size, 0) + gap * Math.max(0, count - 1);
     const sizes = [...preferred];
-    this.distribute(sizes, available - used(sizes), fill.map((grows, index) => !fill.includes(true) ? Infinity : grows ? maximum[index] : preferred[index]), minimum);
+    const extra = this.distribute(sizes, available - used(sizes), fill.map((grows, index) => grows ? maximum[index] : preferred[index]), minimum);
+    if (extra > 0) this.distribute(sizes, extra, sizes.map(() => Infinity), minimum);
     const offsets = sizes.map((_, index) => sizes.slice(0, index).reduce((sum, size) => sum + size + gap, 0));
     return { sizes, offsets, implicit: used(preferred) };
   }
@@ -114,7 +116,7 @@ export class GridLayout extends Item {
   private distribute(sizes: number[], extra: number, limits: number[], floors: number[]) {
     for (let pass = 0; pass < sizes.length && Math.abs(extra) > 0.01; pass++) {
       const open = sizes.flatMap((size, index) => extra > 0 ? size < limits[index] ? [index] : [] : size > floors[index] ? [index] : []);
-      if (!open.length) return;
+      if (!open.length) return extra;
       const weight = extra > 0 ? () => 1 / open.length : (index: number) => (sizes[index] - floors[index]) / open.reduce((sum, cell) => sum + sizes[cell] - floors[cell], 0);
       let spent = 0;
       for (const index of open) {
@@ -124,6 +126,7 @@ export class GridLayout extends Item {
       }
       extra -= spent;
     }
+    return extra;
   }
 
   private arrange() {
@@ -131,17 +134,18 @@ export class GridLayout extends Item {
     const [columnGap, rowGap] = this.gaps();
     const hints = cells.map(cell => [this.hint(cell, true), this.hint(cell, false)]);
     const alignments = cells.map(cell => Number(cell.layout?.read("alignment") ?? 0));
+    const mirror = this.real("layoutDirection") === 1 ? this.real("width") : null;
     const columns = this.axis(hints.map(([hint]) => hint), columnGap, this.real("width"));
     const rows = this.axis(hints.map(([, hint]) => hint), rowGap, this.real("height"));
     Cell.untracked(() => {
-      cells.forEach((cell, index) => this.fit(cell.item, hints[index], alignments[index], [columns, rows], [columnGap, rowGap]));
+      cells.forEach((cell, index) => this.fit(cell.item, hints[index], alignments[index], [columns, rows], [columnGap, rowGap], mirror));
       this.property("implicitWidth")!.store(columns.implicit);
       this.property("implicitHeight")!.store(rows.implicit);
     });
   }
 
-  private fit(item: Item, [across, down]: Hint[], alignment: number, [columns, rows]: Axis[], [columnGap, rowGap]: number[]) {
-    const [x, width] = this.span(across, columns, columnGap, alignment & 2 ? 1 : alignment & 4 ? 0.5 : 0);
+  private fit(item: Item, [across, down]: Hint[], alignment: number, [columns, rows]: Axis[], [columnGap, rowGap]: number[], mirror: number | null) {
+    const [start, width] = this.span(across, columns, columnGap, alignment & 2 ? 1 : alignment & 4 ? 0.5 : 0), x = mirror === null ? start : mirror - start - width;
     const [y, height] = this.span(down, rows, rowGap, alignment & 0x20 ? 0 : alignment & 0x40 ? 1 : 0.5);
     for (const name of ["width", "height"]) {
       if (item.explicit(name)) continue;
@@ -174,7 +178,7 @@ export class RowLayout extends GridLayout {
   }
 
   protected override cells(items: Item[]): Cellular[] {
-    return items.map((item, index) => ({ item, layout: LayoutAttached.attach(item, false) as LayoutAttached | null, row: this.vertical ? index : 0, column: this.vertical ? 0 : index, rowSpan: 1, columnSpan: 1 }));
+    return items.map((item, index) => ({ item, layout: LayoutAttached.attach(item), row: this.vertical ? index : 0, column: this.vertical ? 0 : index, rowSpan: 1, columnSpan: 1 }));
   }
 }
 QObject.install(RowLayout);

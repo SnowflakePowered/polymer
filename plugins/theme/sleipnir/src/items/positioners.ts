@@ -9,10 +9,11 @@ const ALIGNMENT = { AlignLeft: 1, AlignRight: 2, AlignHCenter: 4, AlignTop: 0x20
 /** The base of `Column`, `Row`, `Grid` and `Flow`: places visible, non-empty children inside its padding. */
 export class Positioner extends Item {
   static override readonly properties: typeof QObject.properties = {
-    spacing: REAL, padding: REAL, leftPadding: REAL, rightPadding: REAL, topPadding: REAL, bottomPadding: REAL,
+    spacing: REAL, padding: REAL, leftPadding: REAL, rightPadding: REAL, topPadding: REAL, bottomPadding: REAL, layoutDirection: { type: "int" },
   };
   protected readonly vertical: boolean = true;
   private layout = new Effect(() => this.arrange(), "positioner", true);
+  private placed: [Item, number, number][] = [];
 
   constructor() {
     super();
@@ -37,16 +38,21 @@ export class Positioner extends Item {
   }
 
   protected place(child: Item, x: number, y: number) {
-    Cell.untracked(() => {
-      child.property("x")!.store(x);
-      child.property("y")!.store(y);
-    });
+    this.placed.push([child, x, y]);
   }
 
   protected resize(width: number, height: number) {
     Cell.untracked(() => {
       this.property("implicitWidth")!.store(width);
       this.property("implicitHeight")!.store(height);
+    });
+    const placed = this.placed, mirror = this.real("layoutDirection") === 1 && !(this instanceof Column) ? this.real("width") : null;
+    this.placed = [];
+    Cell.untracked(() => {
+      for (const [child, x, y] of placed) {
+        child.property("x")!.store(mirror === null ? x : mirror - x - child.width);
+        child.property("y")!.store(y);
+      }
     });
   }
 
