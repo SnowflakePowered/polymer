@@ -222,6 +222,10 @@
       const node = wrappers.get(id);
       if (node instanceof HTMLImageElement) node.__syncImage();
     }
+    for (const id of snapshot.failedImages) {
+      const node = wrappers.get(id);
+      if (node instanceof HTMLImageElement) node.__failImage();
+    }
     const resized = snapshot.resized.map((id) => wrappers.get(id)).filter(Boolean);
     if (scrolled.length) queueMicrotask(() => {
       for (const element of scrolled) {

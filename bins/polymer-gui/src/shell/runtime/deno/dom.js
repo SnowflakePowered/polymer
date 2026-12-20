@@ -611,6 +611,12 @@
         if (this.__loadedImage === key && this.isConnected) this.dispatchEvent(new Event("load"));
       });
     }
+    __failImage() {
+      const source = this.getAttribute("src");
+      queueMicrotask(() => {
+        if (this.getAttribute("src") === source && this.isConnected) this.dispatchEvent(new Event("error"));
+      });
+    }
   }
   class HTMLHeadElement extends HTMLElement {}
   class HTMLBodyElement extends HTMLElement {}

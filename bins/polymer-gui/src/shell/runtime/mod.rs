@@ -139,13 +139,14 @@ impl ShellRuntime {
     pub fn stage_layout(
         &mut self,
         document: &BaseDocument,
+        failed: &crate::shell::document::FailedFetches,
         slot: u8,
         width: u32,
         height: u32,
         scale_factor: f32,
     ) {
         self.runtime
-            .stage_layout(document, slot, width, height, scale_factor);
+            .stage_layout(document, failed, slot, width, height, scale_factor);
     }
 
     pub fn window_closed(&mut self, slot: u8) {
