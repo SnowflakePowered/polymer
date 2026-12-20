@@ -1,3 +1,5 @@
+#[cfg(target_os = "linux")]
+mod appimage;
 mod archive;
 mod battery;
 mod channel;
@@ -7,6 +9,8 @@ mod memorycard;
 mod nand;
 mod storage;
 
+#[cfg(target_os = "linux")]
+pub use appimage::AppImageVolumeFactory;
 pub use archive::AsarVolumeFactory;
 pub use battery::BatteryStorageFactory;
 pub use channel::ChannelVolume;
