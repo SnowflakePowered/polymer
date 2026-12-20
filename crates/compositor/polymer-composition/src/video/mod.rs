@@ -1,3 +1,6 @@
+mod session;
+
+pub use session::{AudioChunk, AudioFormat, MediaReader, VideoFrame, VideoSession};
 use std::{
     path::PathBuf,
     sync::Arc,
