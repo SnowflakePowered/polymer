@@ -32,11 +32,20 @@ impl InjectionLibrary {
 
 impl GuestPlatform {
     pub(super) fn artifact_dir(artifact_root: &Path, architecture: ProcessArchitecture) -> PathBuf {
+        if let Some(packaged) = architecture.packaged_artifact_dir(artifact_root) {
+            return packaged;
+        }
         let target = match architecture {
             ProcessArchitecture::X86_64 => "x86_64-pc-windows-msvc",
             ProcessArchitecture::Arm64 => "aarch64-pc-windows-msvc",
         };
-        architecture.artifact_dir(artifact_root, target)
+        let cargo = artifact_root
+            .parent()
+            .zip(artifact_root.file_name())
+            .map(|(target_dir, profile)| target_dir.join(target).join(profile));
+        cargo
+            .filter(|directory| directory.is_dir())
+            .unwrap_or_else(|| artifact_root.to_path_buf())
     }
 }
 
