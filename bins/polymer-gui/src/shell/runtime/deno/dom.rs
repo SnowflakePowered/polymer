@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use blitz_dom::{BaseDocument, Node, NodeData, NodeId, local_name};
+use blitz_dom::{BaseDocument, ElementData, Node, NodeData, NodeId, local_name};
 use deno_core::{OpState, op2};
 use deno_error::JsErrorBox;
 use serde::Serialize;
@@ -8,7 +8,7 @@ use style::properties::{PropertyDeclarationId, PropertyId};
 
 use super::scroll::ScrollSnapshot;
 use super::state::BridgeState;
-use crate::shell::document::{ShellDocument, ShellDocuments};
+use crate::shell::document::{FailedFetches, ShellDocument, ShellDocuments};
 
 pub(crate) trait ScriptNodeId {
     fn to_script(self, shell: &ShellDocument) -> f64;
@@ -489,6 +489,7 @@ pub(super) struct LayoutSnapshot {
     resized: Vec<f64>,
     scrolled: Vec<f64>,
     images: Vec<f64>,
+    failed_images: Vec<f64>,
 }
 
 pub(super) type LayoutCache = HashMap<NodeId, ([f32; 4], u64, ScrollSnapshot)>;
@@ -511,7 +512,23 @@ impl LayoutSnapshot {
         [0.0; 2]
     }
 
-    fn image_identity(node: &Node) -> u64 {
+    const FAILED_IMAGE: u64 = 1 << 63;
+
+    fn failed_image(document: &BaseDocument, failed: &FailedFetches, element: &ElementData) -> u64 {
+        let source = element
+            .attr(local_name!("src"))
+            .filter(|_| element.name.local == local_name!("img") && element.svg_data().is_none())
+            .and_then(|source| document.base_url().join(source).ok());
+        source
+            .filter(|url| failed.contains(url.as_str()))
+            .map_or(0, |url| {
+                let mut hasher = std::hash::DefaultHasher::new();
+                std::hash::Hash::hash(url.as_str(), &mut hasher);
+                std::hash::Hasher::finish(&hasher) | Self::FAILED_IMAGE
+            })
+    }
+
+    fn image_identity(document: &BaseDocument, failed: &FailedFetches, node: &Node) -> u64 {
         match &node.data {
             NodeData::Element(element) if element.custom_widget_data().is_some() => {
                 element.attr(local_name!("src")).map_or(0, |source| {
@@ -520,15 +537,19 @@ impl LayoutSnapshot {
                     std::hash::Hasher::finish(&hasher)
                 })
             }
-            NodeData::Element(element) => element
-                .raster_image_data()
-                .map_or(0, |image| image.data.id()),
+            NodeData::Element(element) => element.raster_image_data().map_or_else(
+                || Self::failed_image(document, failed, element),
+                |image| image.data.id(),
+            ),
             _ => 0,
         }
     }
 
     pub(super) fn has_changes(&self) -> bool {
-        !self.resized.is_empty() || !self.scrolled.is_empty() || !self.images.is_empty()
+        !self.resized.is_empty()
+            || !self.scrolled.is_empty()
+            || !self.images.is_empty()
+            || !self.failed_images.is_empty()
     }
 
     pub(super) fn view_state(&self) -> (u32, u32, u32) {
@@ -537,6 +558,7 @@ impl LayoutSnapshot {
 
     pub(super) fn capture(
         document: &BaseDocument,
+        failed: &FailedFetches,
         slot: u8,
         width: u32,
         height: u32,
@@ -564,7 +586,7 @@ impl LayoutSnapshot {
             let image = Self::image_size(node);
             let geometry = [size[0], size[1], image[0], image[1]];
             let scroll = ScrollSnapshot::from_node(document, node);
-            let identity = Self::image_identity(node);
+            let identity = Self::image_identity(document, failed, node);
             let (old_geometry, old_identity, old_scroll) =
                 previous.get(&id).copied().unwrap_or_default();
             let script_id = ShellDocument::script_id_in(slot, id) as f64;
@@ -576,6 +598,9 @@ impl LayoutSnapshot {
             }
             if old_geometry[2..] != geometry[2..] || old_identity != identity {
                 snapshot.images.push(script_id);
+            }
+            if identity & Self::FAILED_IMAGE != 0 && old_identity != identity {
+                snapshot.failed_images.push(script_id);
             }
             current.insert(id, (geometry, identity, scroll));
         }

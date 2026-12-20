@@ -266,14 +266,22 @@ impl Runtime {
     pub fn stage_layout(
         &mut self,
         document: &BaseDocument,
+        failed: &crate::shell::document::FailedFetches,
         slot: u8,
         width: u32,
         height: u32,
         device_pixel_ratio: f32,
     ) {
         let (cache, view) = self.layouts.entry(slot).or_default();
-        let layout =
-            LayoutSnapshot::capture(document, slot, width, height, device_pixel_ratio, cache);
+        let layout = LayoutSnapshot::capture(
+            document,
+            failed,
+            slot,
+            width,
+            height,
+            device_pixel_ratio,
+            cache,
+        );
         let view_state = layout.view_state();
         if !layout.has_changes() && *view == Some(view_state) {
             return;

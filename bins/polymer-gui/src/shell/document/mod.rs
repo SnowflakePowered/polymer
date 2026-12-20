@@ -50,6 +50,7 @@ pub(crate) use placeholder::FittedBox;
 use polymer_composition::{
     CompositionFilterStep, RasterChunkId, ShellCompositionGroup, ShellRasterChunk,
 };
+pub(crate) use providers::FailedFetches;
 use providers::NativeShellProvider;
 pub(crate) use shaders::{LoadedPreset, PresetOptions, PresetParameter, ShaderPresets};
 use std::{
@@ -187,6 +188,7 @@ pub struct ShellDocument {
     shaders: ShaderPresets,
     outbox: crate::shell::protocol::ShellOutbox,
     urls: Arc<ShellUrls>,
+    failed_fetches: Arc<FailedFetches>,
     width: u32,
     height: u32,
     scale_factor: f32,
@@ -361,10 +363,12 @@ impl ShellDocumentFactory {
         let animated_sources = Arc::new(animated_images::AnimatedSources::new(move || {
             animated_shell.wake()
         }));
+        let failed_fetches = Arc::new(FailedFetches::default());
         let net: Arc<dyn NetProvider> = Arc::new(providers::ShellNetProvider::new(
             waker.clone(),
             urls.clone(),
             animated_sources.clone(),
+            failed_fetches.clone(),
         ));
         let level_shell = shell.clone();
         let images = ImageLevels::new(move || level_shell.wake(), animated_sources.clone());
@@ -414,6 +418,7 @@ impl ShellDocumentFactory {
             shaders,
             outbox,
             urls,
+            failed_fetches,
             native_widgets: Vec::new(),
             width: 0,
             height: 0,
@@ -722,6 +727,7 @@ impl ShellDocument {
                 let (logical_width, logical_height) = self.logical_size();
                 runtime.stage_layout(
                     self.document.as_ref(),
+                    &self.failed_fetches,
                     self.slot,
                     logical_width,
                     logical_height,
