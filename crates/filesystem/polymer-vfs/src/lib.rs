@@ -12,6 +12,8 @@ mod plan;
 mod resource;
 mod traits;
 
+#[cfg(target_os = "linux")]
+pub use backends::AppImageVolumeFactory;
 pub use backends::{
     AsarVolumeFactory, BatteryStorageFactory, ChannelVolume, HostDirectoryFactory, HostFileFactory,
     MemoryCardFileFactory, MemoryCardStorageFactory, MemoryFileFactory, NandVolumeFactory,
