@@ -12,6 +12,8 @@ import type {
 } from "polymer:api";
 import { HotkeyParser } from "pkg:hotkeys.ts";
 
+const isLinux = osIdentifier.startsWith("linux-");
+
 const SLOT_COUNT = 11;
 const QUICK_RESUME_SLOT = 10;
 
@@ -162,7 +164,13 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
         throw new Error("Select a PSP memory stick and save repository before launching PPSSPP.");
     }
     const fs = args.filesystem;
-    fs.mount("/PPSSPP", await runtime.launch(), { mode: "rx" });
+    let ppsspp: DirectoryResource | FileEntry = await runtime.launch();
+    if (isLinux) {
+        for await (const entry of ppsspp) {
+            if (entry.kind === "file" && /\.appimage$/i.test(entry.name)) ppsspp = entry;
+        }
+    }
+    fs.mount("/PPSSPP", ppsspp, { mode: "rx" });
     fs.mount("/PPSSPP/memstick", args.storage.ms0, { mode: "rwx" });
     fs.mount("/PPSSPP/memstick/PSP/PPSSPP_STATE", args.saveStates.directory, { mode: "rwx" });
     fs.mount("/User");
@@ -192,20 +200,20 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
         fs.mount(`/PPSSPP/memstick/PSP/SYSTEM/${name}`, bytes, { mode: "rw" });
     }
     const quickResume = args.saveStates.quickResume;
-    const argv = [game];
+    const argv = isLinux ? [`--memstick=${fs.path("/PPSSPP/memstick")}`, game] : [game];
     if (quickResume) {
         argv.push(`--state=${fs.mount("/QuickResume/state.ppst", quickResume.state, { mode: "r" })}`);
     }
 
     return {
-        command: fs.path("/PPSSPP/PPSSPPWindows64.exe"),
+        command: fs.path(isLinux ? "/PPSSPP/bin/PPSSPPSDL" : "/PPSSPP/PPSSPPWindows64.exe"),
         workingDirectory: fs.path("/PPSSPP"),
         argv,
-        env: [["USERPROFILE", fs.path("/User")], ["APPDATA", fs.path("/User/AppData/Roaming")],
+        env: isLinux ? [["HOME", fs.path("/User")], ["XDG_CONFIG_HOME", fs.path("/User/.config")]] : [["USERPROFILE", fs.path("/User")], ["APPDATA", fs.path("/User/AppData/Roaming")],
             ["LOCALAPPDATA", fs.path("/User/AppData/Local")], ["TEMP", fs.path("/User/Temp")],
             ["TMP", fs.path("/User/Temp")]],
         isolate: true,
-        hooks: { graphics: [api.hook], input: ["xinput"] },
+        hooks: { graphics: [api.hook], input: [isLinux ? "sdl3" : "xinput"] },
         surfaces: [{ index: 0, pattern: "^PPSSPP" }],
         quickResume,
     };

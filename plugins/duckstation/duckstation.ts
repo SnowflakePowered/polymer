@@ -15,6 +15,8 @@ import type {
 } from "polymer:api";
 import { HotkeyParser } from "pkg:hotkeys.ts";
 
+const isLinux = osIdentifier.startsWith("linux-");
+
 type Options = {
         cheevos: { enabled: boolean, challenge_mode: boolean },
         retroachievements: { username: string, token: string, login_timestamp: string, host: string },
@@ -264,7 +266,13 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
     }
     const path = (virtualPath: string) => args.filesystem.path(virtualPath);
 
-    args.filesystem.mount("/DuckStation", await runtime.launch(), { mode: "rx" });
+    let duckstation: DirectoryResource | FileEntry = await runtime.launch();
+    if (isLinux) {
+        for await (const entry of duckstation) {
+            if (entry.kind === "file" && /\.appimage$/i.test(entry.name)) duckstation = entry;
+        }
+    }
+    args.filesystem.mount("/DuckStation", duckstation, { mode: "rx" });
     args.filesystem.mount("/DuckStation/portable.txt", new Uint8Array(), { mode: "r" });
     args.filesystem.mount("/DuckStation/duckstation.log", new Uint8Array(), { mode: "rw" });
     if (args.storage.card1) {
@@ -343,9 +351,9 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
     }
     argv.push("--", discPaths[args.initialDiscIndex]);
     return {
-        command: path("/DuckStation/duckstation-qt-x64-ReleaseLTCG.exe"),
+        command: path(isLinux ? "/DuckStation/usr/bin/duckstation-qt" : "/DuckStation/duckstation-qt-x64-ReleaseLTCG.exe"),
         workingDirectory: args.filesystem.path("/DuckStation"),
-        env: [
+        env: isLinux ? [["APPIMAGE", path("/DuckStation/DuckStation.AppImage")]] : [
             ["USERPROFILE", args.filesystem.path("/User")],
             ["APPDATA", args.filesystem.path("/User/AppData/Roaming")],
             ["LOCALAPPDATA", args.filesystem.path("/User/AppData/Local")],
