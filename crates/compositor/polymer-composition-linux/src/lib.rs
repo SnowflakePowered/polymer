@@ -30,8 +30,6 @@ use winit::{
     window::{Window, WindowId},
 };
 
-const NO_CAPTURE: &str = "captured surfaces are not supported on Linux";
-
 pub struct LinuxCompositor {
     frame: FrameRenderer,
     windows: HashMap<u8, FrameRenderer>,
@@ -348,7 +346,7 @@ impl Compositor for LinuxCompositor {
         _connection: u64,
         _frames: SurfaceFrameReceiver,
     ) -> Result<(), Box<dyn Error>> {
-        Err(NO_CAPTURE.into())
+        Err("wgpu composition receives frames through the frontend capture dispatcher".into())
     }
     fn remove_surface(&mut self, connection: u64) {
         self.surfaces.remove(connection);
