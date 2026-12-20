@@ -40,15 +40,10 @@ done 2>/dev/null"#;
         }))
     }
 
-    pub(super) fn guard(&self, target: &str) {
+    pub(super) fn guard_tree(&self, tree: &TreeMembership) {
+        let target = tree.target();
         if let Err(error) = writeln!(self.input.lock().unwrap(), "{target}") {
             tracing::warn!(%error, "polymer: the guest watchdog could not be told about {target}");
-        }
-    }
-
-    pub(super) fn guard_tree(&self, tree: &TreeMembership) {
-        for target in tree.targets() {
-            self.guard(&target);
         }
     }
 }

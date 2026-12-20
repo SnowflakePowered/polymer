@@ -26,7 +26,7 @@ struct State {
 pub(crate) struct Process {
     child: Child,
     tree: TreeMembership,
-    watchdog: Arc<Watchdog>,
+    _watchdog: Arc<Watchdog>,
     state: Arc<Mutex<State>>,
     threads: Vec<JoinHandle<()>>,
     reaped: bool,
@@ -35,7 +35,6 @@ pub(crate) struct Process {
 impl Process {
     const SCOPE_TIMEOUT: Duration = Duration::from_secs(5);
     const EXIT_TIMEOUT: Duration = Duration::from_secs(10);
-    const FOLLOW_INTERVAL: Duration = Duration::from_millis(250);
 
     pub fn spawn(
         program: &str,
@@ -47,15 +46,12 @@ impl Process {
         let mut process = Self {
             child,
             tree,
-            watchdog: watchdog.clone(),
+            _watchdog: watchdog.clone(),
             state: Arc::new(Mutex::new(State::default())),
             threads: Vec::new(),
             reaped: false,
         };
         process.threads.push(process.waiter()?);
-        if matches!(process.tree, TreeMembership::Scopes(_)) {
-            process.threads.push(process.follower()?);
-        }
         Ok(process)
     }
 
@@ -79,10 +75,7 @@ impl Process {
             .spawn()
             .and_then(|mut child| Self::enter_scope(&mut child).map(|scope| (child, scope)));
         match scope {
-            Ok((child, scope)) => Ok((
-                child,
-                TreeMembership::Scopes(Arc::new(Mutex::new(vec![scope]))),
-            )),
+            Ok((child, scope)) => Ok((child, TreeMembership::Scope(scope))),
             Err(error) => {
                 tracing::warn!(%error, "polymer: starting {program} outside a systemd scope");
                 let mut command = Command::new(program);
@@ -153,22 +146,6 @@ impl Process {
             })
     }
 
-    /// Tracks the scopes the leader moves into until it exits.
-    fn follower(&self) -> io::Result<JoinHandle<()>> {
-        let leader = self.id();
-        let tree = self.tree.clone();
-        let watchdog = self.watchdog.clone();
-        let state = self.state.clone();
-        std::thread::Builder::new()
-            .name("polymer-linux-process-follow".into())
-            .spawn(move || {
-                while state.lock().unwrap().exit.is_none() {
-                    tree.follow(leader, &watchdog);
-                    std::thread::sleep(Self::FOLLOW_INTERVAL);
-                }
-            })
-    }
-
     /// Leaves the leader unreaped, so its PID, group ID and cgroup stay
     /// readable until `terminate` has signalled the tree.
     fn wait_exit(pid: Pid) -> ExitResult {
@@ -221,7 +198,6 @@ impl Process {
         if self.reaped {
             return Ok(());
         }
-        self.tree.follow(self.id(), &self.watchdog);
         self.tree.kill()?;
         for thread in self.threads.drain(..) {
             thread
