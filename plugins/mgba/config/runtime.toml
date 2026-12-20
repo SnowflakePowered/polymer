@@ -24,3 +24,31 @@ title = "fpsTarget"
 type = "float"
 default = 60.0
 emit = { key = "fpsTarget" }
+
+[[sections.qt.options]]
+key = "savegamePath"
+title = "savegamePath"
+type = "string"
+default = ""
+emit = { key = "savegamePath" }
+
+[[sections.qt.options]]
+key = "savestatePath"
+title = "savestatePath"
+type = "string"
+default = ""
+emit = { key = "savestatePath" }
+
+[[sections.qt.options]]
+key = "screenshotPath"
+title = "screenshotPath"
+type = "string"
+default = ""
+emit = { key = "screenshotPath" }
+
+[[sections.qt.options]]
+key = "cheatsPath"
+title = "cheatsPath"
+type = "string"
+default = ""
+emit = { key = "cheatsPath" }
