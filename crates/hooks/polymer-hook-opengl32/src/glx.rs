@@ -44,6 +44,12 @@ impl Next {
                 symbol = unsafe { Self::dlsym()(library, name.as_ptr()) };
             }
         }
+        if symbol.is_null()
+            && name.to_bytes().starts_with(b"egl")
+            && let Some(next) = unsafe { Self::resolve::<GetProcAddress>(c"eglGetProcAddress") }
+        {
+            symbol = unsafe { next(name.as_ptr().cast()) };
+        }
         (!symbol.is_null()).then(|| unsafe { std::mem::transmute_copy(&symbol) })
     }
 

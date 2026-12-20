@@ -111,7 +111,7 @@ unsafe fn create_platform_surface(
     };
     let surface = unsafe { next(display, config, window, attributes) };
     if !surface.is_null() && !window.is_null() {
-        GlxSwapchain::window_created(surface as u64, unsafe { *window.cast::<u64>() });
+        GlxSwapchain::window_created(surface as u64, u64::from(unsafe { *window.cast::<u32>() }));
     }
     surface
 }
