@@ -2,11 +2,11 @@ mod dwarfs;
 mod squashfs;
 mod tree;
 
-use crate::{MaterializationScope, ResourceFactory, VfsResult, Volume};
+use crate::{ApplicationBundle, MaterializationScope, ResourceFactory, VfsResult, Volume};
 use std::{
     fs::File,
     io::{self, Read, Seek, SeekFrom},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Arc,
 };
 use zerocopy::{
@@ -113,6 +113,15 @@ impl AppImageVolumeFactory {
             format!("the AppImage {message}"),
         )
         .into()
+    }
+}
+
+impl ApplicationBundle for AppImageVolumeFactory {
+    fn recognize(path: &Path) -> Option<Self> {
+        let appimage = path
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("appimage"));
+        (appimage && path.is_file()).then(|| Self::new(path.to_owned()))
     }
 }
 

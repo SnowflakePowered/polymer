@@ -154,6 +154,12 @@ impl BundleFactory {
         Self { source }
     }
 }
+impl polymer_vfs::ApplicationBundle for BundleFactory {
+    fn recognize(path: &std::path::Path) -> Option<Self> {
+        let app = path.extension().is_some_and(|extension| extension == "app");
+        (app && path.is_dir()).then(|| Self::new(path.to_owned()))
+    }
+}
 impl polymer_vfs::ResourceFactory<dyn polymer_vfs::Volume> for BundleFactory {
     fn materialize_in(
         &self,
