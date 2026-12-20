@@ -61,7 +61,7 @@ function frameLimit(configuration?: UserConfiguration): number {
     return typeof value === "number" && Number.isInteger(value) ? Math.min(150, Math.max(50, value)) : 100;
 }
 
-export const onLaunch = async (args: EmulatorLaunchArgs<{ qt: { videoSync: boolean, fpsTarget: number } }, BatteryStorage>) => {
+export const onLaunch = async (args: EmulatorLaunchArgs<{ qt: { videoSync: boolean, fpsTarget: number, savegamePath: string, savestatePath: string, screenshotPath: string, cheatsPath: string } }, BatteryStorage>) => {
     const gameName = args.launchSet[0].package.filename;
     const path = (virtualPath: string) => args.filesystem.path(virtualPath);
 
@@ -75,6 +75,10 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{ qt: { videoSync: boole
     if (isLinux) args.filesystem.mount("/mGBA/portable.ini", new Uint8Array(), { mode: "r" });
     args.configuration.options().qt.videoSync = args.userConfiguration?.graphics?.vsync === true;
     args.configuration.options().qt.fpsTarget = 60 * frameLimit(args.userConfiguration) / 100;
+    if (isLinux) {
+        const qt = args.configuration.options().qt;
+        qt.savegamePath = qt.savestatePath = qt.screenshotPath = qt.cheatsPath = path("/Game");
+    }
     args.filesystem.mount("/mGBA/config.ini", args.configuration.render()["config.ini"], { mode: "rw" });
     args.filesystem.mount("/User");
     const gamePath = args.filesystem.mount("/Game", args.launchSet[0].package, { mode: "rx" });
