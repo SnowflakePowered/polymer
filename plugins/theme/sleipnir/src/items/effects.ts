@@ -1,0 +1,178 @@
+import { Color } from "../engine/color";
+import { QObject } from "../engine/object";
+import { Cell, Effect } from "../engine/reactive";
+import { Image } from "./image";
+import { Item } from "./item";
+import { Gradient, Rectangle } from "./shapes";
+
+const SIZES = ["100% 100%", "contain", "cover", "auto", "auto", "auto", "auto"];
+
+type Paint = Readonly<Record<string, string>>;
+
+/** A QtGraphicalEffects item. Effects redraw an `Image` or `Rectangle` source with CSS backgrounds, masks and filters. */
+export class GraphicalEffect extends Item {
+  static override readonly properties: typeof QObject.properties = { source: { type: "var", value: null }, cached: { type: "bool" } };
+  private painted: Paint = {};
+  private names = new Set<string>();
+  private effect = new Effect(() => {
+    const paint = this.render();
+    Cell.untracked(() => {
+      this.painted = paint;
+      this.repaint();
+    });
+  }, "graphical effect");
+
+  protected render(): Paint {
+    return {};
+  }
+
+  protected item(name = "source") {
+    const value = this.property(name)!.get();
+    return value instanceof Item ? value : null;
+  }
+
+  protected layers(item: Item | null, prefix: "background" | "mask"): Paint {
+    if (item instanceof Image) {
+      const url = item.property("source")!.get() as string, mode = item.property("fillMode")!.get() as number;
+      return url ? { [`${prefix}-image`]: `url("${url}")`, [`${prefix}-size`]: SIZES[mode] ?? "100% 100%", [`${prefix}-position`]: "center", [`${prefix}-repeat`]: "no-repeat" } : {};
+    }
+    if (item instanceof Rectangle) {
+      const gradient = item.property("gradient")!.get(), radius = `${item.property("radius")!.get()}px`;
+      if (prefix === "mask") return { "border-radius": radius };
+      return gradient instanceof Gradient ? { background: gradient.css(), "border-radius": radius } : { "background-color": Color.css(item.property("color")!.get()), "border-radius": radius };
+    }
+    return {};
+  }
+
+  protected tint(name: string) {
+    return Color.css(this.property(name)!.get());
+  }
+
+  protected override paint() {
+    super.paint();
+    for (const name of this.names) if (!(name in this.painted)) this.css(name, "");
+    for (const [name, value] of Object.entries(this.painted)) this.css(name, value);
+    this.names = new Set(Object.keys(this.painted));
+  }
+
+  override componentComplete() {
+    super.componentComplete();
+    this.effect.evaluate();
+  }
+
+  override destroy() {
+    this.effect.dispose();
+    super.destroy();
+  }
+}
+QObject.install(GraphicalEffect);
+
+export class ColorOverlay extends GraphicalEffect {
+  static override readonly properties: typeof QObject.properties = { color: { type: "color", value: "transparent" } };
+
+  protected override render() {
+    const source = this.item();
+    const mask = source instanceof Image ? this.layers(source, "mask") : {};
+    return { ...mask, "background-color": this.tint("color"), "border-radius": source instanceof Rectangle ? `${source.property("radius")!.get()}px` : "0px" };
+  }
+}
+QObject.install(ColorOverlay);
+
+export class OpacityMask extends GraphicalEffect {
+  static override readonly properties: typeof QObject.properties = { maskSource: { type: "var", value: null }, invert: { type: "bool" } };
+
+  protected override render() {
+    const mask = this.item("maskSource");
+    const frame = mask instanceof BorderImage ? mask.frame() : this.layers(mask, "mask");
+    return { ...this.layers(this.item(), "background"), ...frame };
+  }
+}
+QObject.install(OpacityMask);
+
+export class DropShadow extends GraphicalEffect {
+  static override readonly properties: typeof QObject.properties = {
+    horizontalOffset: { type: "real" }, verticalOffset: { type: "real" }, radius: { type: "real", value: 4 }, samples: { type: "int", value: 9 },
+    color: { type: "color", value: "#000000" }, spread: { type: "real" }, transparentBorder: { type: "bool", value: true },
+  };
+
+  protected override render() {
+    const source = this.item(), x = this.property("horizontalOffset")!.get(), y = this.property("verticalOffset")!.get();
+    const radius = this.property("radius")!.get() as number, color = this.tint("color");
+    if (source instanceof Image) return { ...this.layers(source, "background"), filter: `drop-shadow(${x}px ${y}px ${radius / 2}px ${color})` };
+    return { ...this.layers(source, "background"), "box-shadow": `${x}px ${y}px ${radius}px ${(this.property("spread")!.get() as number) * radius}px ${color}` };
+  }
+}
+QObject.install(DropShadow);
+
+export class Glow extends DropShadow {
+  static override readonly properties: typeof QObject.properties = { radius: { type: "real", value: 4 }, cornerRadius: { type: "real" } };
+}
+QObject.install(Glow);
+
+export class RectangularGlow extends GraphicalEffect {
+  static override readonly properties: typeof QObject.properties = { glowRadius: { type: "real" }, spread: { type: "real" }, color: { type: "color", value: "#ffffff" }, cornerRadius: { type: "real" } };
+
+  protected override render() {
+    const radius = this.property("glowRadius")!.get() as number;
+    return { "box-shadow": `0 0 ${radius}px ${(this.property("spread")!.get() as number) * radius}px ${this.tint("color")}`, "border-radius": `${this.property("cornerRadius")!.get()}px` };
+  }
+}
+QObject.install(RectangularGlow);
+
+export class FastBlur extends GraphicalEffect {
+  static override readonly properties: typeof QObject.properties = { radius: { type: "real" }, transparentBorder: { type: "bool" } };
+
+  protected override render() {
+    return { ...this.layers(this.item(), "background"), filter: `blur(${(this.property("radius")!.get() as number) / 2}px)` };
+  }
+}
+QObject.install(FastBlur);
+
+export class GaussianBlur extends FastBlur {
+  static override readonly properties: typeof QObject.properties = { samples: { type: "int", value: 9 }, deviation: { type: "real" } };
+}
+QObject.install(GaussianBlur);
+
+export class Desaturate extends GraphicalEffect {
+  static override readonly properties: typeof QObject.properties = { desaturation: { type: "real" } };
+
+  protected override render() {
+    return { ...this.layers(this.item(), "background"), filter: `grayscale(${this.property("desaturation")!.get()})` };
+  }
+}
+QObject.install(Desaturate);
+
+export class BrightnessContrast extends GraphicalEffect {
+  static override readonly properties: typeof QObject.properties = { brightness: { type: "real" }, contrast: { type: "real" } };
+
+  protected override render() {
+    const brightness = 1 + (this.property("brightness")!.get() as number), contrast = 1 + (this.property("contrast")!.get() as number);
+    return { ...this.layers(this.item(), "background"), filter: `brightness(${brightness}) contrast(${contrast})` };
+  }
+}
+QObject.install(BrightnessContrast);
+
+/** QtQuick `BorderImage`, painted as a stretched image; as an `OpacityMask` source it masks to its border frame. */
+export class BorderImage extends Image {
+  static override readonly properties: typeof QObject.properties = { horizontalTileMode: { type: "int" }, verticalTileMode: { type: "int" } };
+  static override readonly methods: typeof QObject.methods = ["border"];
+  static override readonly enums: typeof QObject.enums = { Stretch: 0, Repeat: 1, Round: 2 };
+  readonly border = new BorderGroup();
+
+  frame(): Paint {
+    const [left, right, top, bottom] = (["left", "right", "top", "bottom"] as const).map(side => this.border.property(side)!.get() as number);
+    const strip = "linear-gradient(#000, #000)";
+    return {
+      "mask-image": [strip, strip, strip, strip].join(", "),
+      "mask-size": `100% ${top}px, 100% ${bottom}px, ${left}px 100%, ${right}px 100%`,
+      "mask-position": "top, bottom, left, right",
+      "mask-repeat": "no-repeat",
+    };
+  }
+}
+QObject.install(BorderImage);
+
+export class BorderGroup extends QObject {
+  static override readonly properties: typeof QObject.properties = { left: { type: "int" }, right: { type: "int" }, top: { type: "int" }, bottom: { type: "int" } };
+}
+QObject.install(BorderGroup);

@@ -1,0 +1,18 @@
+[plugin]
+id = "sleipnir"
+version = "0.1.0"
+class = "theme"
+api = "^0.1"
+main = "dist/index.html"
+
+[plugin.meta]
+name = "Sleipnir"
+author = "chyyran"
+description = "Renders installed Pegasus Frontend themes."
+
+[theme]
+root = "dist"
+
+[theme.debug]
+serve = "vite --host 127.0.0.1 --port 5180"
+url = "http://127.0.0.1:5180"

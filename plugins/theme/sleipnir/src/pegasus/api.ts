@@ -1,0 +1,93 @@
+import { themeFolders } from "@polymer-fe/theme-shell/systems";
+import type { KeyEvent } from "../input/keys";
+import { KEYS } from "../input/keys";
+import { Collection, Game, METADATA_KEYS, ObjectModel, type Launcher } from "./library";
+
+const GAMEPAD_BUTTONS = ["A", "B", "X", "Y", "L1", "L2", "L3", "R1", "R2", "R3", "Select", "Start", "Guide"];
+const GAMEPAD: Readonly<Record<string, number>> = { accept: 0, cancel: 1, details: 2, filters: 3, nextPage: 7, prevPage: 4, pageUp: 5, pageDown: 8, menu: 11 };
+
+const BINDINGS: Readonly<Record<string, readonly number[]>> = {
+  accept: [KEYS.Return, KEYS.Enter], cancel: [KEYS.Escape, KEYS.Backspace], details: [KEYS.I], filters: [KEYS.F],
+  left: [KEYS.Left], right: [KEYS.Right], up: [KEYS.Up], down: [KEYS.Down], nextPage: [KEYS.E, KEYS.D], prevPage: [KEYS.Q, KEYS.A], pageUp: [KEYS.PageUp], pageDown: [KEYS.PageDown], menu: [KEYS.F1],
+};
+
+/** The theme's persistent `api.memory`, kept per theme in local storage. */
+class Memory {
+  private values: Record<string, unknown> = {};
+
+  constructor(private key: string) {}
+
+  async load() {
+    try {
+      this.values = JSON.parse(await localStorage.getItem(this.key) ?? "{}");
+    } catch {
+      this.values = {};
+    }
+  }
+
+  private save() {
+    void Promise.resolve(localStorage.setItem(this.key, JSON.stringify(this.values))).catch(error => console.warn("sleipnir: memory", error));
+  }
+
+  get(name: string) {
+    return this.values[name];
+  }
+
+  has(name: string) {
+    return name in this.values;
+  }
+
+  set(name: string, value: unknown) {
+    this.values[name] = value;
+    this.save();
+  }
+
+  unset(name: string) {
+    delete this.values[name];
+    this.save();
+  }
+}
+
+/** The Pegasus `api` global, filled from the Polymer library before the theme is created. */
+export class PegasusApi {
+  readonly collections = new ObjectModel();
+  readonly allGames = new ObjectModel();
+  readonly memory: Memory;
+  readonly tr = "";
+  readonly device = { battery: false, batteryStatus: 0, batteryPercent: Number.NaN, batteryCharging: false, batterySeconds: -1, batteryLifeSec: Number.NaN };
+  readonly internal = { meta: { loading: false, loadingProgress: 1, log: [] }, settings: {}, system: {} };
+  readonly keys = {
+    ...Object.fromEntries(Object.entries(BINDINGS).map(([name, keys]) => [name, [
+      ...keys.map(key => ({ key, modifiers: 0, keyCode: key, name: () => Object.keys(KEYS).find(label => KEYS[label] === key) ?? "" })),
+      ...name in GAMEPAD ? [{ key: 0x100000 + GAMEPAD[name], modifiers: 0, keyCode: 0x100000 + GAMEPAD[name], name: () => `Gamepad ${GAMEPAD[name]} (${GAMEPAD_BUTTONS[GAMEPAD[name]]})` }] : [],
+    ]])),
+    ...Object.fromEntries(Object.entries(BINDINGS).map(([name, keys]) => [`is${name[0].toUpperCase()}${name.slice(1)}`, (event: KeyEvent) => keys.includes(event.key)])),
+  };
+  private games = new Map<string, Game>();
+
+  constructor(theme: string, private launcher: Launcher) {
+    this.memory = new Memory(`sleipnir.memory.${theme}`);
+  }
+
+  async load() {
+    await this.memory.load();
+    const platforms = await window.Polymer.library.games.platforms();
+    const collections = await Promise.all(platforms.map(async platform => {
+      const result = await window.Polymer.library.games.list({ platforms: [platform], sort: "title", limit: 10000, metadataKeys: METADATA_KEYS });
+      const games = result.games.map(game => new Game(game, this.launcher));
+      for (const game of games) this.games.set(game.game.id, game);
+      const spec = window.Polymer.machine(platform);
+      return new Collection(spec?.name ?? platform, themeFolders[platform] ?? platform.toLowerCase(), games);
+    }));
+    const filled = collections.filter(collection => (collection.property("games")!.peek() as ObjectModel).count > 0)
+      .sort((a, b) => String(a.property("name")!.peek()).localeCompare(String(b.property("name")!.peek())));
+    this.collections.set(filled);
+    this.allGames.set([...this.games.values()].sort((a, b) => a.game.title.localeCompare(b.game.title)));
+  }
+
+  async refresh(id: string) {
+    const game = this.games.get(id);
+    const updated = game && await window.Polymer.library.games.get(id);
+    if (game && updated) game.update(updated);
+  }
+}
