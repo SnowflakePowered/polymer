@@ -6,6 +6,7 @@ import type { Item } from "../items/item";
 import { KEYS, type KeyEvent } from "../input/keys";
 import { QmlComponent } from "../engine/builder";
 import { ItemModel } from "../models/listmodel";
+import { ViewSection } from "./section";
 import { ItemView, ViewAttached } from "./view";
 
 /** QtQuick `ListView` with uniform delegate sizes taken from the first delegate. */
@@ -18,6 +19,7 @@ export class ListView extends ItemView implements FlickHost {
     verticalLayoutDirection: { type: "int" }, dragging: { type: "bool" }, flickDeceleration: { type: "real", value: 1500 }, maximumFlickVelocity: { type: "real", value: 2500 }, atYBeginning: { type: "bool", value: true }, atYEnd: { type: "bool" }, atXBeginning: { type: "bool", value: true }, atXEnd: { type: "bool" },
   };
   static override readonly signals: typeof QObject.signals = { movementStarted: [], movementEnded: [], flickStarted: [], flickEnded: [], dragStarted: [], dragEnded: [] };
+  static override readonly methods: typeof QObject.methods = [...ItemView.methods, "section"];
   static override readonly enums: typeof QObject.enums = { Horizontal: 1, Vertical: 2, StopAtBounds: 0, DragOverBounds: 1, OvershootBounds: 2, DragAndOvershootBounds: 3 };
   protected readonly attachedName: string = "ListView";
   protected readonly scroll = new Cell(0);
@@ -27,6 +29,7 @@ export class ListView extends ItemView implements FlickHost {
   private sizes = new Map<number, number>();
   private extents: [number, number][] = [];
   private readonly flicker = new Flick(this);
+  private sections: ViewSection | null = null;
 
   constructor() {
     super();
@@ -38,6 +41,11 @@ export class ListView extends ItemView implements FlickHost {
 
   static attach(object: QObject) {
     return ViewAttached.find(object, "ListView");
+  }
+
+  get section() {
+    if (!this.sections) this.own(this.sections = new ViewSection());
+    return this.sections;
   }
 
   flickEnabled() {
@@ -151,15 +159,18 @@ export class ListView extends ItemView implements FlickHost {
 
   private measure(count: number, scroll: number, viewport: number, keep: Set<number>) {
     const spacing = this.property("spacing")!.get() as number, name = this.vertical ? "height" : "width";
-    const all = this.property("model")!.get() instanceof ItemModel, estimate = this.stride()[0], extents: [number, number][] = [];
+    const model = this.property("model")!.get(), all = model instanceof ItemModel, estimate = this.stride()[0], extents: [number, number][] = [];
+    const keys = this.section.keys(model, count);
     let offset = this.decoration("header").size;
     for (let index = 0; index < count; index++) {
+      offset = this.section.head(index, keys, offset, [scroll, scroll + viewport], this.delegateParent, name);
       const known = this.sizes.get(index) ?? estimate, visible = all || offset + known >= scroll && offset <= scroll + viewport;
       const item = visible ? Cell.untracked(() => this.ensure(index)) as Item | null : null;
       const size = item ? item.property(name)!.get() as number : known;
       if (item) {
         keep.add(index);
         this.sizes.set(index, size);
+        if (keys) Cell.untracked(() => Object.assign(item.attachments.get(this.attachedName)!, { section: keys[index], previousSection: keys[index - 1] ?? "", nextSection: keys[index + 1] ?? "" }));
       }
       extents.push([offset, size]);
       offset += size + spacing;
@@ -184,13 +195,17 @@ export class ListView extends ItemView implements FlickHost {
     Cell.untracked(() => {
       for (const index of keep) this.place(this.pool.get(index)!, index, extents[index][0] - scroll);
     });
+    this.section.place(scroll, this.delegateParent, this.vertical ? "height" : "width");
     return { keep, length: last[0] + last[1] };
   }
 
   protected layout() {
     const count = this.property("count")!.get() as number;
     this.property("delegate")!.get();
-    if (!count) return Cell.untracked(() => this.release(new Set()));
+    if (!count) return Cell.untracked(() => {
+      this.release(new Set());
+      this.sections?.clear();
+    });
     const scroll = this.scroll.read(), viewport = this.viewport(), perLine = this.perLine();
     const { keep, length } = perLine > 1 ? this.grid(count, scroll, viewport, perLine) : this.row(count, scroll, viewport);
     const header = this.decoration("header"), footer = this.decoration("footer");
@@ -205,6 +220,7 @@ export class ListView extends ItemView implements FlickHost {
 
   protected override clear() {
     super.clear();
+    this.sections?.clear();
     this.sizes.clear();
     this.extents = [];
   }

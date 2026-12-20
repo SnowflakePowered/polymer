@@ -26,6 +26,7 @@ import { ColumnLayout, GridLayout, LayoutAttached, RowLayout } from "../items/la
 import { ComponentAttached, FontLoader, Timer } from "../items/support";
 import { Font, Text, TextInput } from "../items/text";
 import { ListView } from "../views/listview";
+import { ViewSection } from "../views/section";
 import { Path, PathAttribute, PathLine, PathPercent, PathQuad, PathView } from "../views/pathview";
 import type { PegasusApi } from "./api";
 
@@ -40,7 +41,7 @@ const BUILTINS: Readonly<Record<string, QObjectType>> = {
   LinearGradient, AutoScroll, HorizontalSwipeArea, Flickable, GridView, Repeater, Loader, ListModel, ListElement, ObjectModel: ItemModel,
   SortFilterProxyModel, ValueFilter, RegExpFilter, RangeFilter, IndexFilter, ExpressionFilter, AllOf, AnyOf, RoleSorter, StringSorter,
   ColorOverlay, OpacityMask, DropShadow, Glow, RectangularGlow, FastBlur, GaussianBlur, Desaturate, BrightnessContrast, BorderImage,
-  RowLayout, ColumnLayout, GridLayout, Layout: LayoutAttached,
+  RowLayout, ColumnLayout, GridLayout, Layout: LayoutAttached, ViewSection,
   Video, Audio: MediaPlayer, MediaPlayer, SoundEffect, VideoOutput, TextInput, Playlist, KeyNavigation,
 };
 
