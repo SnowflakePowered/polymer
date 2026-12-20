@@ -32,8 +32,7 @@ impl ShellDocument {
                 * transform)
                 .transform_rect_bbox(rect);
             let Some(parent) = current
-                .layout_parent
-                .get()
+                .containing_block()
                 .and_then(|parent| document.get_node(parent))
             else {
                 break;
