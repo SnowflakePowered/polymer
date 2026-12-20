@@ -20,7 +20,9 @@ import { AllOf, AnyOf, ExpressionFilter, IndexFilter, RangeFilter, RegExpFilter,
 import { GridView } from "../views/gridview";
 import { AutoScroll, HorizontalSwipeArea } from "./qmlutils";
 import { FocusScope, Item } from "../items/item";
-import { Column, Gradient, GradientStop, LinearGradient, Rectangle, Row } from "../items/shapes";
+import { Gradient, GradientStop, LinearGradient, Rectangle } from "../items/shapes";
+import { Column, Flow, Grid, Row } from "../items/positioners";
+import { ColumnLayout, GridLayout, LayoutAttached, RowLayout } from "../items/layouts";
 import { ComponentAttached, FontLoader, Timer } from "../items/support";
 import { Font, Text, TextInput } from "../items/text";
 import { ListView } from "../views/listview";
@@ -30,7 +32,7 @@ import type { PegasusApi } from "./api";
 
 
 const BUILTINS: Readonly<Record<string, QObjectType>> = {
-  QtObject: QObject, Item, FocusScope, Rectangle, Text, Image, AnimatedImage: Image, Column, Row, Gradient, GradientStop,
+  QtObject: QObject, Item, FocusScope, Rectangle, Text, Image, AnimatedImage: Image, Column, Row, Grid, Flow, Gradient, GradientStop,
   PathView, Path, PathLine, PathQuad, PathCubic: PathLine, PathAttribute, PathPercent, ListView, Keys, Component: ComponentAttached,
   Timer, FontLoader, Animation, NumberAnimation, PropertyAnimation, ColorAnimation, PauseAnimation, SequentialAnimation, ParallelAnimation,
   Behavior, State, PropertyChanges, AnchorChanges, Transition, AnchorAnimation, Easing, Font, MouseArea,
@@ -38,6 +40,7 @@ const BUILTINS: Readonly<Record<string, QObjectType>> = {
   LinearGradient, AutoScroll, HorizontalSwipeArea, Flickable, GridView, Repeater, Loader, ListModel, ListElement, ObjectModel: ItemModel,
   SortFilterProxyModel, ValueFilter, RegExpFilter, RangeFilter, IndexFilter, ExpressionFilter, AllOf, AnyOf, RoleSorter, StringSorter,
   ColorOverlay, OpacityMask, DropShadow, Glow, RectangularGlow, FastBlur, GaussianBlur, Desaturate, BrightnessContrast, BorderImage,
+  RowLayout, ColumnLayout, GridLayout, Layout: LayoutAttached,
   Video, Audio: MediaPlayer, MediaPlayer, SoundEffect, VideoOutput, TextInput, Playlist, KeyNavigation,
 };
 
