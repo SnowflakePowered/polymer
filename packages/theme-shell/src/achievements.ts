@@ -1,8 +1,7 @@
 import type { GameAchievements, LibraryAchievements } from "@polymer-fe/frontend/achievements";
 import type { InputAction, NavigationRouter } from "@polymer-fe/frontend/navigation";
-import { Color } from "../theme/color";
-import type { Screen } from "./component";
-import { Overlay, type MenuStyle } from "./menu";
+import { Color } from "./color";
+import { Overlay, type MenuStyle, type ShellScreen } from "./menu";
 
 const STEPS: Readonly<Record<string, number>> = { up: -1, down: 1 };
 
@@ -10,7 +9,7 @@ export class AchievementsOverlay extends Overlay {
   private cursor = 0;
   private unsubscribe: () => void;
 
-  constructor(screen: Screen, style: MenuStyle, router: NavigationRouter, host: HTMLElement, library: LibraryAchievements, path: string, private set: GameAchievements, closed: () => void) {
+  constructor(screen: ShellScreen, style: MenuStyle, router: NavigationRouter, host: HTMLElement, library: LibraryAchievements, path: string, private set: GameAchievements, closed: () => void) {
     super(screen, style, router, host, closed);
     this.unsubscribe = library.onChange(() => void library.load(path).then(set => {
       if (!this.node.isConnected) return;

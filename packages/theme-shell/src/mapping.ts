@@ -1,6 +1,6 @@
 import type { InputLayout, InputMapping, MappingScope, ResolvedInputMapping } from "@polymer-fe/frontend";
 import { InputCapture } from "@polymer-fe/frontend/mapping";
-import type { CaptureOverlay, MenuEntry, MenuPage } from "../render/menu";
+import type { CaptureOverlay, MenuEntry, MenuPage } from "./menu";
 
 const KEYBOARD = "keyboardMouse";
 const ARM_MS = 150;

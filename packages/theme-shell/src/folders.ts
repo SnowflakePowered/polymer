@@ -1,5 +1,5 @@
 import type { LibrarySource, Plugin } from "@polymer-fe/frontend";
-import type { MenuEntry, MenuPage } from "../render/menu";
+import type { MenuEntry, MenuPage } from "./menu";
 
 const STATES: Record<LibrarySource["state"], string> = { watching: "Watching for changes", scanning: "Scanning…", offline: "Not reachable", idle: "Waiting" };
 

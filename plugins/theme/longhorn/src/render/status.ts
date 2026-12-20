@@ -1,5 +1,5 @@
 import { DeviceStatus } from "../data/status";
-import { Color } from "../theme/color";
+import { Color } from "@polymer-fe/theme-shell/color";
 import { ThemeFiles } from "../theme/files";
 import type { ThemeElement } from "../theme/model";
 import { Component } from "./component";

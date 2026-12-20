@@ -1,4 +1,4 @@
-import { Color } from "../theme/color";
+import { Color } from "@polymer-fe/theme-shell/color";
 import { Component, type Rect } from "./component";
 
 export class TextComponent extends Component {

@@ -1,5 +1,5 @@
 import type { ConsoleStorageVolume, DepotType, Job, StorageArtifact, StorageInspection, StorageRemovalPlan } from "@polymer-fe/frontend";
-import type { MenuEntry, MenuPage } from "../render/menu";
+import type { MenuEntry, MenuPage } from "./menu";
 
 const DEPOTS: Record<DepotType, string> = { system: "System title", app: "Application", appcontent: "Downloadable content", appupdate: "Update" };
 
