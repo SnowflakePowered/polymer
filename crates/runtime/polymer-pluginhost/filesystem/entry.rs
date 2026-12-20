@@ -122,19 +122,22 @@ impl FilesystemState {
                 }
                 let authority = source.authority();
                 let origin = source.origin().clone();
-                #[cfg(target_os = "macos")]
-                if directory
-                    && components.last().is_some_and(|name| name.ends_with(".app"))
-                    && let ResourceOrigin::Cache(key) = &origin
-                    && let Some(cache) = self.caches.get(key)
-                {
-                    let bundle = components
-                        .iter()
-                        .fold(cache.path.clone(), |path, name| path.join(name));
+                let cached = match &origin {
+                    ResourceOrigin::Cache(key) => self.caches.get(key),
+                    _ => None,
+                };
+                let bundle = cached
+                    .map(|cache| {
+                        components
+                            .iter()
+                            .fold(cache.path.clone(), |path, name| path.join(name))
+                    })
+                    .and_then(|path| Self::bundle(&path));
+                if let Some(bundle) = bundle {
                     self.plan.mount_tree(
                         target,
                         Arc::new(Resource::new(
-                            Arc::new(polymer_platform_macos::BundleFactory::new(bundle)),
+                            bundle,
                             Permissions::from_str("rx").expect("canonical bundle permissions"),
                             origin,
                         )),

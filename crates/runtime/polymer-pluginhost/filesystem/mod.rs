@@ -26,7 +26,13 @@ use std::{
 };
 
 use crate::{emulator::QuickResumeData, handle::Handle};
+#[cfg(target_os = "macos")]
+use polymer_platform_macos::BundleFactory as PlatformBundle;
 use polymer_pluginmanifest::{PackageArchive, PackageEntry, PackageSource};
+#[cfg(target_os = "linux")]
+use polymer_vfs::AppImageVolumeFactory as PlatformBundle;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use polymer_vfs::ApplicationBundle;
 
 #[derive(Clone, Debug)]
 pub struct NamedCache {
@@ -256,15 +262,14 @@ impl FilesystemState {
 
     fn insert_path_resource(&mut self, path: PathBuf) -> Result<ResourceHandle, VfsError> {
         let permissions = Permissions::from_str("rx").expect("canonical package permissions");
+        if let Some(bundle) = Self::bundle(&path) {
+            return Ok(ResourceHandle::Tree(self.insert_volume(Resource::new(
+                bundle,
+                permissions,
+                ResourceOrigin::Package(path.display().to_string()),
+            ))));
+        }
         if path.is_dir() {
-            #[cfg(target_os = "macos")]
-            if path.extension().is_some_and(|extension| extension == "app") {
-                return Ok(ResourceHandle::Tree(self.insert_volume(Resource::new(
-                    Arc::new(polymer_platform_macos::BundleFactory::new(path.clone())),
-                    permissions,
-                    ResourceOrigin::Package(path.display().to_string()),
-                ))));
-            }
             return Ok(ResourceHandle::Tree(self.insert_volume(Resource::new(
                 Arc::new(PackageDirectoryFactory::new(path.clone())),
                 permissions,
@@ -286,6 +291,14 @@ impl FilesystemState {
             permissions,
             ResourceOrigin::Package(path.display().to_string()),
         ))))
+    }
+
+    /// The platform's application bundle at `path`, mounted as a directory.
+    fn bundle(path: &Path) -> Option<Arc<dyn ResourceFactory<dyn Volume>>> {
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        return PlatformBundle::recognize(path).map(|bundle| Arc::new(bundle) as _);
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        None
     }
 
     /// Mounts the package file or directory at the `/`-separated `relative` path read-only.

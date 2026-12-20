@@ -78,6 +78,13 @@ impl<T: ?Sized> fmt::Debug for Resource<T> {
     }
 }
 
+/// A platform's application package that mounts as a read-only directory,
+/// such as a macOS `.app` directory or a Linux AppImage file.
+pub trait ApplicationBundle: ResourceFactory<dyn crate::Volume> + Sized + 'static {
+    /// The bundle at `path`, when the file or directory there is one.
+    fn recognize(path: &std::path::Path) -> Option<Self>;
+}
+
 pub trait ResourceFactory<T: ?Sized>: Send + Sync {
     fn resource_keys(&self) -> Vec<ExclusiveResourceKey> {
         Vec::new()

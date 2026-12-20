@@ -31,9 +31,9 @@ pub use plan::{
 };
 pub use polymer_consolestorage::Permissions;
 pub use resource::{
-    ExclusiveResourceKey, FinalizationReason, ManagedResourceLease, MaterializationScope,
-    Materialized, PreparedFilesystem, Resource, ResourceFactory, ResourceFinalizer, ResourceLease,
-    ResourceOrigin,
+    ApplicationBundle, ExclusiveResourceKey, FinalizationReason, ManagedResourceLease,
+    MaterializationScope, Materialized, PreparedFilesystem, Resource, ResourceFactory,
+    ResourceFinalizer, ResourceLease, ResourceOrigin,
 };
 pub use traits::{
     AdoptHandle, CreateOptions, DirectoryEntry, DirectoryIterator, DirectoryNode, FileKind,
