@@ -1,0 +1,259 @@
+import { Tween } from "../animation/animation";
+import { QObject } from "../engine/object";
+import { Cell, Effect } from "../engine/reactive";
+import { Flick, type FlickHost } from "../items/flick";
+import type { Item } from "../items/item";
+import { KEYS, type KeyEvent } from "../input/keys";
+import { QmlComponent } from "../engine/builder";
+import { ItemModel } from "../models/listmodel";
+import { ItemView, ViewAttached } from "./view";
+
+/** QtQuick `ListView` with uniform delegate sizes taken from the first delegate. */
+export class ListView extends ItemView implements FlickHost {
+  static override readonly properties: typeof QObject.properties = {
+    orientation: { type: "int", value: 2 }, spacing: { type: "real" }, contentX: { type: "real" }, contentY: { type: "real" },
+    contentWidth: { type: "real" }, contentHeight: { type: "real" }, highlightMoveVelocity: { type: "real", value: 400 },
+    header: { type: "Component", value: null }, footer: { type: "Component", value: null }, headerItem: { type: "var", value: null }, footerItem: { type: "var", value: null }, highlightFollowsCurrentItem: { type: "bool", value: true },
+    displayMarginBeginning: { type: "real" }, displayMarginEnd: { type: "real" }, boundsBehavior: { type: "int" }, layoutDirection: { type: "int" },
+    verticalLayoutDirection: { type: "int" }, dragging: { type: "bool" }, flickDeceleration: { type: "real", value: 1500 }, maximumFlickVelocity: { type: "real", value: 2500 }, atYBeginning: { type: "bool", value: true }, atYEnd: { type: "bool" }, atXBeginning: { type: "bool", value: true }, atXEnd: { type: "bool" },
+  };
+  static override readonly signals: typeof QObject.signals = { movementStarted: [], movementEnded: [], flickStarted: [], flickEnded: [], dragStarted: [], dragEnded: [] };
+  static override readonly enums: typeof QObject.enums = { Horizontal: 1, Vertical: 2, StopAtBounds: 0, DragOverBounds: 1, OvershootBounds: 2, DragAndOvershootBounds: 3 };
+  protected readonly attachedName: string = "ListView";
+  protected readonly scroll = new Cell(0);
+  private readonly tween = new Tween(value => this.scroll.write(value));
+  private readonly follow = new Effect(() => this.track(), "follow");
+  private followed = -1;
+  private sizes = new Map<number, number>();
+  private extents: [number, number][] = [];
+  private readonly flicker = new Flick(this);
+
+  constructor() {
+    super();
+    this.node.style.setProperty("pointer-events", "auto");
+    this.node.addEventListener("wheel", event => {
+      if (this.wheel(event as WheelEvent)) event.stopPropagation();
+    });
+  }
+
+  static attach(object: QObject) {
+    return ViewAttached.find(object, "ListView");
+  }
+
+  flickEnabled() {
+    return this.enabled && !!this.property("interactive")!.peek();
+  }
+
+  flickAxes(): readonly [boolean, boolean] {
+    return this.vertical ? [false, true] : [true, false];
+  }
+
+  flickPosition(): readonly [number, number] {
+    const scroll = this.scroll.peek();
+    return this.vertical ? [0, scroll] : [scroll, 0];
+  }
+
+  flickLimit(): readonly [number, number] {
+    const limit = Math.max(0, (this.property(this.vertical ? "contentHeight" : "contentWidth")!.peek() as number) - this.viewport()) || 0;
+    return this.vertical ? [0, limit] : [limit, 0];
+  }
+
+  flickDecay() {
+    return this.property("flickDeceleration")!.peek() as number;
+  }
+
+  flickMaximum() {
+    return this.property("maximumFlickVelocity")!.peek() as number;
+  }
+
+  flickTo(x: number, y: number) {
+    this.tween.stop();
+    this.scroll.write(this.vertical ? y : x);
+  }
+
+  flickRelease(velocityX: number, velocityY: number) {
+    const snap = this.property("snapMode")!.peek() as number, mode = this.property("highlightRangeMode")!.peek() as number;
+    const count = this.property("count")!.peek() as number;
+    if (!snap && mode !== 2 || !count) return false;
+    const velocity = this.vertical ? velocityY : velocityX, current = this.scroll.peek();
+    const projected = current + Math.sign(velocity) * velocity * velocity / (2 * this.flickDecay());
+    const origin = mode === 2 ? Math.max(0, this.currentIndex) : this.nearest(current), step = this.perLine();
+    const index = Math.max(0, Math.min(count - 1, snap === 2 ? Math.max(origin - step, Math.min(origin + step, this.nearest(projected))) : this.nearest(projected)));
+    if (mode === 2) {
+      this.property("currentIndex")!.set(index);
+      return true;
+    }
+    const limit = this.flickLimit()[this.vertical ? 1 : 0];
+    this.tween.to(current, Math.max(0, Math.min(limit, this.start(index) - this.align())), 250);
+    return true;
+  }
+
+  private align() {
+    return this.property("highlightRangeMode")!.peek() ? this.property("preferredHighlightBegin")!.peek() as number : 0;
+  }
+
+  private start(index: number) {
+    const perLine = this.perLine();
+    return perLine === 1 ? this.extents[index]?.[0] ?? 0 : Math.floor(index / perLine) * this.stride()[1];
+  }
+
+  private nearest(position: number) {
+    const target = position + this.align(), perLine = this.perLine();
+    if (perLine > 1) return Math.round(target / this.stride()[1]) * perLine;
+    let best = 0;
+    this.extents.forEach(([start], index) => {
+      if (Math.abs(start - target) < Math.abs(this.extents[best][0] - target)) best = index;
+    });
+    return best;
+  }
+
+  private wheel(event: WheelEvent) {
+    if (!this.flickEnabled()) return false;
+    const vertical = this.vertical, scale = event.deltaMode === 1 ? 40 : 1, delta = (vertical ? event.deltaY || event.deltaX : event.deltaX || event.deltaY) * scale;
+    const length = this.property(vertical ? "contentHeight" : "contentWidth")!.peek() as number, current = this.scroll.peek();
+    const next = Math.max(0, Math.min(length - this.viewport(), current + delta));
+    if (!Number.isFinite(next) || next === current) return false;
+    this.flicker.cancel();
+    this.tween.stop();
+    this.scroll.write(next);
+    return true;
+  }
+
+  protected get vertical() {
+    return this.property("orientation")!.get() !== 1;
+  }
+
+  protected perLine() {
+    return 1;
+  }
+
+  protected place(item: Item, index: number, offset: number) {
+    const mirrored = !this.vertical && this.property("layoutDirection")!.peek() === 1;
+    item.property(this.vertical ? "y" : "x")!.store(mirrored ? this.width - offset - item.width : offset);
+  }
+
+  protected viewport() {
+    return this.property(this.vertical ? "height" : "width")!.get() as number;
+  }
+
+  protected stride(): [number, number] {
+    const probe = this.pool.values().next().value ?? Cell.untracked(() => this.ensure(Math.max(0, this.currentIndex)));
+    const size = probe ? probe.property(this.vertical ? "height" : "width")!.get() as number : 0;
+    return [size, Math.max(1, size + (this.property("spacing")!.get() as number))];
+  }
+
+  private decoration(name: "header" | "footer") {
+    const component = this.property(name)!.get(), slot = this.property(`${name}Item`)!;
+    if (!slot.peek() && component instanceof QmlComponent) Cell.untracked(() => slot.store(component.create(this.delegateParent)));
+    const item = slot.get() as Item | null;
+    return { item, size: item ? item.property(this.vertical ? "height" : "width")!.get() as number : 0 };
+  }
+
+  private measure(count: number, scroll: number, viewport: number, keep: Set<number>) {
+    const spacing = this.property("spacing")!.get() as number, name = this.vertical ? "height" : "width";
+    const all = this.property("model")!.get() instanceof ItemModel, estimate = this.stride()[0], extents: [number, number][] = [];
+    let offset = this.decoration("header").size;
+    for (let index = 0; index < count; index++) {
+      const known = this.sizes.get(index) ?? estimate, visible = all || offset + known >= scroll && offset <= scroll + viewport;
+      const item = visible ? Cell.untracked(() => this.ensure(index)) as Item | null : null;
+      const size = item ? item.property(name)!.get() as number : known;
+      if (item) {
+        keep.add(index);
+        this.sizes.set(index, size);
+      }
+      extents.push([offset, size]);
+      offset += size + spacing;
+    }
+    return extents;
+  }
+
+  private grid(count: number, scroll: number, viewport: number, perLine: number) {
+    const [, stride] = this.stride(), keep = new Set<number>();
+    const first = Math.max(0, Math.floor(scroll / stride) * perLine), last = Math.min(count - 1, (Math.floor((scroll + viewport) / stride) + 1) * perLine - 1);
+    for (let index = first; index <= last; index++) {
+      keep.add(index);
+      const item = Cell.untracked(() => this.ensure(index)) as Item | null;
+      if (item) Cell.untracked(() => this.place(item, index, Math.floor(index / perLine) * stride - scroll));
+    }
+    return { keep, length: Math.ceil(count / perLine) * stride };
+  }
+
+  private row(count: number, scroll: number, viewport: number) {
+    const keep = new Set<number>(), extents = this.measure(count, scroll, viewport, keep), last = extents[extents.length - 1];
+    this.extents = extents;
+    Cell.untracked(() => {
+      for (const index of keep) this.place(this.pool.get(index)!, index, extents[index][0] - scroll);
+    });
+    return { keep, length: last[0] + last[1] };
+  }
+
+  protected layout() {
+    const count = this.property("count")!.get() as number;
+    this.property("delegate")!.get();
+    if (!count) return Cell.untracked(() => this.release(new Set()));
+    const scroll = this.scroll.read(), viewport = this.viewport(), perLine = this.perLine();
+    const { keep, length } = perLine > 1 ? this.grid(count, scroll, viewport, perLine) : this.row(count, scroll, viewport);
+    const header = this.decoration("header"), footer = this.decoration("footer");
+    Cell.untracked(() => {
+      if (header.item) header.item.property(this.vertical ? "y" : "x")!.store(-scroll);
+      if (footer.item) footer.item.property(this.vertical ? "y" : "x")!.store(length - scroll);
+      this.release(keep);
+      this.property(this.vertical ? "contentHeight" : "contentWidth")!.store(length + footer.size);
+      this.property(this.vertical ? "contentY" : "contentX")!.store(scroll);
+    });
+  }
+
+  protected override clear() {
+    super.clear();
+    this.sizes.clear();
+    this.extents = [];
+  }
+
+  protected target(index: number, from: number) {
+    const current = Number.isFinite(from) ? from : 0, [size, stride] = this.stride(), viewport = this.viewport(), mode = this.property("highlightRangeMode")!.get() as number;
+    const begin = this.property("preferredHighlightBegin")!.get() as number, end = this.property("preferredHighlightEnd")!.get() as number;
+    const perLine = this.perLine(), extent = perLine === 1 ? this.extents[index] : undefined, last = perLine === 1 ? this.extents[this.extents.length - 1] : undefined;
+    const start = extent ? extent[0] : Math.floor(index / perLine) * stride, finish = start + (extent ? extent[1] : size);
+    let target = current;
+    if (mode === 2) target = start - begin;
+    else if (mode === 1 && end > begin) target = start - current < begin ? start - begin : finish - current > end ? finish - end : current;
+    else target = start < current ? start : finish > current + viewport ? finish - viewport : current;
+    if (mode === 2) return Number.isFinite(target) ? target : 0;
+    const total = last ? last[0] + last[1] : Math.ceil(this.property("count")!.get() as number / perLine) * stride - (this.property("spacing")!.get() as number);
+    return Math.max(0, Math.min(target, total - viewport)) || 0;
+  }
+
+  private track() {
+    const index = this.property("currentIndex")!.get() as number;
+    if (index < 0) return;
+    const current = this.scroll.peek(), target = this.target(index, this.tween.destination === current ? current : this.tween.destination);
+    const duration = this.property("highlightMoveDuration")!.get() as number, distance = Math.abs(target - current);
+    const animate = this.completed && this.followed >= 0 && this.followed !== index;
+    this.followed = index;
+    Cell.untracked(() => this.tween.to(current, target, animate ? duration >= 0 ? duration : distance / (this.property("highlightMoveVelocity")!.peek() as number) * 1000 : 0));
+  }
+
+  protected moveTo(index: number, animate: boolean) {
+    if (!animate) this.scroll.write(this.target(index, this.scroll.peek()));
+  }
+
+  override componentComplete() {
+    super.componentComplete();
+    this.follow.evaluate();
+  }
+
+  override keyPressed(event: KeyEvent) {
+    if (!this.property("keyNavigationEnabled")!.peek()) return;
+    const vertical = this.vertical, wraps = !!this.property("keyNavigationWraps")!.peek();
+    const back = vertical ? KEYS.Up : KEYS.Left, forward = vertical ? KEYS.Down : KEYS.Right;
+    if (event.key === back || event.key === forward) event.accepted = this.step(event.key === back ? -1 : 1, wraps);
+  }
+
+  override destroy() {
+    this.flicker.stop();
+    this.follow.dispose();
+    this.tween.stop();
+    super.destroy();
+  }
+}
+QObject.install(ListView);
