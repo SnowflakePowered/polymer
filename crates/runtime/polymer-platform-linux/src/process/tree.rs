@@ -1,31 +1,20 @@
-use super::watchdog::Watchdog;
 use rustix::process::{Pid, Signal};
-use std::{
-    fs, io,
-    path::PathBuf,
-    sync::{Arc, Mutex},
-};
+use std::{fs, io, path::PathBuf};
 
 /// Every process a launch started, which termination must reach.
 #[derive(Clone)]
 pub(crate) enum TreeMembership {
-    /// The cgroup of the systemd scope the tree started in, and of every scope
-    /// its leader moved into later, as `flatpak run` does. Cgroups also hold
+    /// The cgroup of the systemd scope the tree started in, which also holds
     /// descendants that left the process group or daemonized.
-    Scopes(Arc<Mutex<Vec<String>>>),
+    Scope(String),
     Group(u32),
 }
 
 impl TreeMembership {
     pub fn contains(&self, pid: u32) -> bool {
         match self {
-            Self::Scopes(scopes) => Self::cgroup(&pid.to_string()).is_ok_and(|cgroup| {
-                scopes
-                    .lock()
-                    .unwrap()
-                    .iter()
-                    .any(|scope| cgroup.starts_with(scope.as_str()))
-            }),
+            Self::Scope(scope) => Self::cgroup(&pid.to_string())
+                .is_ok_and(|cgroup| cgroup.starts_with(scope.as_str())),
             Self::Group(group) => Self::group_of(&pid.to_string()) == Some(*group),
         }
     }
@@ -51,51 +40,21 @@ impl TreeMembership {
             .join("cgroup.kill")
     }
 
-    /// What the watchdog signals for this tree: cgroup kill files, or a
+    /// What the watchdog signals for this tree: a cgroup kill file, or a
     /// process group ID.
-    pub(super) fn targets(&self) -> Vec<String> {
+    pub(super) fn target(&self) -> String {
         match self {
-            Self::Scopes(scopes) => scopes
-                .lock()
-                .unwrap()
-                .iter()
-                .map(|scope| Self::kill_file(scope).to_string_lossy().into_owned())
-                .collect(),
-            Self::Group(group) => vec![group.to_string()],
+            Self::Scope(scope) => Self::kill_file(scope).to_string_lossy().into_owned(),
+            Self::Group(group) => group.to_string(),
         }
-    }
-
-    /// Adds the scope `leader` now lives in, when it has left the tree's
-    /// known scopes.
-    pub(super) fn follow(&self, leader: u32, watchdog: &Watchdog) {
-        let Self::Scopes(scopes) = self else {
-            return;
-        };
-        let Ok(cgroup) = Self::cgroup(&leader.to_string()) else {
-            return;
-        };
-        let mut scopes = scopes.lock().unwrap();
-        if scopes
-            .iter()
-            .any(|scope| cgroup.starts_with(scope.as_str()))
-        {
-            return;
-        }
-        watchdog.guard(&Self::kill_file(&cgroup).to_string_lossy());
-        scopes.push(cgroup);
     }
 
     pub(super) fn kill(&self) -> io::Result<()> {
         match self {
-            Self::Scopes(scopes) => {
-                for scope in scopes.lock().unwrap().iter() {
-                    match fs::write(Self::kill_file(scope), "1") {
-                        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-                        _ => {}
-                    }
-                }
-                Ok(())
-            }
+            Self::Scope(scope) => match fs::write(Self::kill_file(scope), "1") {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+                _ => Ok(()),
+            },
             Self::Group(group) => {
                 let group = Pid::from_raw(*group as i32).expect("child PIDs are positive");
                 match rustix::process::kill_process_group(group, Signal::KILL) {
@@ -108,14 +67,7 @@ impl TreeMembership {
 
     pub(super) fn alive(&self) -> io::Result<bool> {
         match self {
-            Self::Scopes(scopes) => {
-                for scope in scopes.lock().unwrap().iter() {
-                    if Self::populated(scope)? {
-                        return Ok(true);
-                    }
-                }
-                Ok(false)
-            }
+            Self::Scope(scope) => Self::populated(scope),
             Self::Group(group) => Self::group_members(*group),
         }
     }

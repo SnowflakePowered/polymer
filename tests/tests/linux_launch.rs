@@ -212,23 +212,3 @@ fn volume_and_mute_reach_the_guest_streams() {
     assert_eq!(stream_props(pid), [(0.125, true)]);
     guest.terminate_tree_and_wait().unwrap();
 }
-
-#[test]
-fn termination_follows_the_guest_into_a_scope_it_moves_to() {
-    let _shell = SHELL.lock().unwrap_or_else(|poison| poison.into_inner());
-    let out = tempfile::tempdir().unwrap();
-    let (_filesystem, mut guest) = launch(
-        out.path(),
-        false,
-        r#"exec systemd-run --user --scope --quiet --collect --unit="polymer-moved-$$" -- sh -c 'setsid sleep 300 < /dev/null > /dev/null 2>&1 & echo $! > "$OUT/escaped"; exec sleep 300'"#,
-    );
-    let escaped = out.path().join("escaped");
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !escaped.exists() && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    let escaped = read(out.path(), "escaped");
-    assert!(running(&escaped));
-    guest.terminate_tree_and_wait().unwrap();
-    assert!(!running(&escaped));
-}
