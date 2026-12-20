@@ -244,8 +244,8 @@ The important corrections to the first pass are:
   allocation. Zero-copy forwarding is a goal that depends on buffer import and synchronization.
 * Flatpak strips inherited loader variables, but **does not categorically prohibit preload**.
   Explicit overrides and an in-sandbox wrapper remain possible.
-* Private display routing is not a security sandbox, and `uinput` devices are not private to
-  one guest. Neither should be described as complete isolation.
+* Private display routing is not a security sandbox and should not be described as complete
+  isolation.
 
 Sources for these corrections and the remaining experiments are detailed below. Upstream
 links track moving branches; pin versions/commits before conducting the experiments.
@@ -517,35 +517,13 @@ designing that mapping, rather than treating `flatpak` as just an emulator execu
 Guest message boxes are detected by `polymer-automation` from xa11y window-open events rather than
 by hooking toolkit dialog APIs, so Linux support follows from an AT-SPI xa11y backend.
 
-## Input: compositor routing plus gamepad policy
+## Input: compositor routing
 
 Keyboard, pointer, relative motion and focus belong in the private compositor/XWM. A headless
 gamescope capture stream supplies no input channel by itself. For an X11-only prototype, evaluate
 XTEST plus explicit focus control on the private X server; production still needs relative mouse,
 touch coordinates and grabs validated. A custom compositor can expose Polymer-controlled seat
 input. **[reasoned; gamescope control integration remains open]**
-
-`uinput` creates kernel input devices, usable by applications that can access their event nodes.
-Force feedback is a separate bidirectional protocol; advertising rumble capability is not enough
-to relay effect upload/playback to Polymer's input hub. **[verified]**
-[uinput](https://docs.kernel.org/input/uinput.html),
-[force feedback](https://docs.kernel.org/input/ff.html).
-
-Consequences to investigate **[reasoned]**:
-
-* Virtual devices can be visible to other applications and to Polymer itself. Avoid reading them
-  back into the host input hub, exposing duplicate physical controllers, or routing one guest's
-  pad into another guest. A private X server does not isolate gamepads.
-* Stable identity, hotplug ordering, four-player assignment, rumble and richer controller features
-  need testing. SDL hooks may remain useful for per-process visibility and custom capabilities.
-* Prefer creating virtual pads in the host service and exposing the resulting event devices to
-  the guest. Permission to read `/dev/input` does not imply permission to create `/dev/uinput`
-  devices. Flatpak permissions cannot override host device-node ownership.
-
-Flatpak now documents `--device=input`, with compatibility handling for older versions. Select a
-minimum version rather than assuming it is universally available; avoid assuming the USB portal
-solves arbitrary raw HID, uinput or Bluetooth transport access.
-[Device permissions](https://docs.flatpak.org/en/latest/sandbox-permissions.html).
 
 The first pass proposed Linux HCI user-channel or raw USB transports for Polymer's Bluetooth
 stack. Keep that as a separate investigation: adapter ownership, BlueZ coexistence, privileges
