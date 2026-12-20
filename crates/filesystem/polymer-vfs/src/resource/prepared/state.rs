@@ -2,8 +2,8 @@ use super::super::{
     FinalizationReason, ManagedResourceLease, ResourceLease, namespace_file::NamespaceFile,
 };
 use crate::{
-    DirectoryNode, Node, OpenOptions, Permissions, VfsComponent, VfsError, VfsPathBuf, VfsPathUnit,
-    VfsResult, Volume,
+    DirectoryNode, Metadata, Node, OpenOptions, Permissions, VfsComponent, VfsError, VfsPathBuf,
+    VfsPathUnit, VfsResult, Volume,
 };
 use dashmap::DashMap;
 use parking_lot::Mutex;
@@ -184,6 +184,15 @@ impl ResolvedNode {
             volume: Some(volume),
             relative: Some(relative),
             permissions,
+        }
+    }
+
+    pub(super) fn metadata(&self) -> VfsResult<Metadata> {
+        match (&self.node, &self.volume) {
+            (Node::SyntheticDirectory, Some(_)) => {
+                Ok(Metadata::directory(!self.permissions.can_write()))
+            }
+            (node, _) => node.metadata(),
         }
     }
 

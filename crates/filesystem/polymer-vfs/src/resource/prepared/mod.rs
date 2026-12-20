@@ -131,7 +131,7 @@ impl PreparedFilesystem {
     }
 
     pub fn metadata(&self, path: &VfsPathBuf) -> VfsResult<Metadata> {
-        self.resolve_node(path)?.node.metadata()
+        self.resolve_node(path)?.metadata()
     }
 
     #[cfg(unix)]
@@ -210,16 +210,11 @@ impl PreparedFilesystem {
     ) -> VfsResult<(Metadata, Option<Box<dyn OpenFile>>, Permissions)> {
         let resolved = self.resolve_node(path)?;
         resolved.require_open(path, options)?;
-        let permissions = resolved.permissions;
-        match resolved.node {
-            Node::File(file) => {
-                let handle = file.open(options)?;
-                let metadata = handle.metadata()?;
-                Ok((metadata, Some(handle), permissions))
-            }
-            Node::Directory(directory) => Ok((directory.metadata()?, None, permissions)),
-            Node::SyntheticDirectory => Ok((Metadata::directory(true), None, permissions)),
+        if let Node::File(file) = &resolved.node {
+            let handle = file.open(options)?;
+            return Ok((handle.metadata()?, Some(handle), resolved.permissions));
         }
+        Ok((resolved.metadata()?, None, resolved.permissions))
     }
 
     pub fn read_dir(&self, path: &VfsPathBuf) -> VfsResult<Vec<DirectoryEntry>> {
@@ -240,7 +235,7 @@ impl PreparedFilesystem {
         }
         for (name, _) in self.compiled.mount_children(path) {
             let child_path = path.as_path().join(&name);
-            let metadata = self.resolve_node(&child_path)?.node.metadata()?;
+            let metadata = self.resolve_node(&child_path)?.metadata()?;
             entries.insert(name.normalized(), DirectoryEntry { name, metadata });
         }
         Ok(entries.into_values().collect())
@@ -530,7 +525,6 @@ impl PreparedFilesystem {
                     None,
                     permissions,
                     generation,
-                    true,
                 )
             }
             BindingKind::Storage { .. } => {
@@ -548,7 +542,6 @@ impl PreparedFilesystem {
                     preset_file,
                     permissions,
                     generation,
-                    false,
                 )
             }
         }
@@ -565,14 +558,13 @@ impl PreparedFilesystem {
         preset_file: Option<Arc<NamespaceFile>>,
         permissions: Permissions,
         generation: u64,
-        synthetic_inherits_volume: bool,
     ) -> VfsResult<ResolvedNode> {
         let (node, relative) =
             self.walk_relative(path, root, base_relative, relative_components)?;
         let Some(mut node) = node else {
-            return Ok(match (synthetic_inherits_volume, volume) {
-                (true, Some(volume)) => ResolvedNode::synthetic_in(volume, relative, permissions),
-                _ => ResolvedNode::synthetic(),
+            return Ok(match volume {
+                Some(volume) => ResolvedNode::synthetic_in(volume, relative, permissions),
+                None => ResolvedNode::synthetic(),
             });
         };
         let mut namespace_file = preset_file;
