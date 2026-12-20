@@ -81,6 +81,7 @@ type Options = {
             interface: {
                 confirm_stop: boolean,
                 skip_n_kit_warning: boolean,
+                use_panic_handlers: boolean,
             },
         },
         gfx: {
@@ -481,6 +482,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
     // launches Dolphin unattended, so the warning must never block startup.
     options.interface.confirm_stop = false;
     options.interface.skip_n_kit_warning = true;
+    options.interface.use_panic_handlers = false;
 
     const achievements = args.configuration.options().achievements;
     const account = args.retroAchievements && await credentials.get("retroachievements");
