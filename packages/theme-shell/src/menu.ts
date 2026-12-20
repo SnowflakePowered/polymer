@@ -121,12 +121,24 @@ export abstract class Overlay {
   }
 }
 
+type SliderEntry = Extract<MenuEntry, { kind: "slider" }>;
+
 export class MenuOverlay extends Overlay {
-  private stack: { page: MenuPage; cursor: number }[];
+  private stack: { page: MenuPage; cursor: number; first?: number; pinned?: boolean }[];
+  private drag: { index: number; left: number; width: number } | null = null;
 
   constructor(screen: ShellScreen, style: MenuStyle, router: NavigationRouter, host: HTMLElement, page: MenuPage, closed: () => void = () => {}) {
     super(screen, style, router, host, closed);
     this.stack = [{ page, cursor: 0 }];
+    this.node.addEventListener("click", event => {
+      if (event.target === this.node) this.back(false);
+    });
+    this.node.addEventListener("wheel", event => this.pointed(() => this.step(Math.sign((event as WheelEvent).deltaY))));
+    this.node.addEventListener("pointermove", event => {
+      if (this.drag) this.slide((event as PointerEvent).clientX);
+    });
+    this.node.addEventListener("pointerup", () => this.drag = null);
+    this.node.addEventListener("pointercancel", () => this.drag = null);
     this.render();
   }
 
@@ -149,19 +161,41 @@ export class MenuOverlay extends Overlay {
     this.render();
   }
 
+  private back(close: boolean) {
+    this.stack.pop()?.page.closed?.();
+    if (this.stack.length && !close) this.render();
+    else this.close();
+  }
+
+  private step(delta: number) {
+    const count = this.top.page.entries.length;
+    this.top.pinned = false;
+    if (count && delta) this.top.cursor = (this.top.cursor + delta + count) % count;
+  }
+
+  private pointed(change: () => void) {
+    if (!this.stack.length) return;
+    change();
+    if (this.stack.length) this.render();
+  }
+
+  private slide(x: number) {
+    const drag = this.drag, entry = drag && this.top.page.entries[drag.index] as SliderEntry | undefined;
+    if (!drag || entry?.kind !== "slider") return;
+    const fraction = Math.max(0, Math.min(1, (x - drag.left) / Math.max(1, drag.width)));
+    const value = entry.min + Math.round(fraction * (entry.max - entry.min) / entry.step) * entry.step;
+    if (value !== entry.value) this.pointed(() => entry.change(Math.max(entry.min, Math.min(entry.max, value))));
+  }
+
   protected handle(action: InputAction) {
     const { page } = this.top;
     const entry = page.entries[this.top.cursor];
     if (action.type === "back" || action.type === "pause") {
-      this.stack.pop()?.page.closed?.();
-      if (this.stack.length && action.type === "back") this.render();
-      else this.close();
+      this.back(action.type === "pause");
       return true;
     }
-    if (action.type === "move" && (action.direction === "up" || action.direction === "down")) {
-      const count = page.entries.length;
-      if (count) this.top.cursor = (this.top.cursor + (action.direction === "up" ? -1 : 1) + count) % count;
-    } else if (action.type === "move" && entry?.kind === "choice") this.cycle(entry, action.direction === "left" ? -1 : 1);
+    if (action.type === "move" && (action.direction === "up" || action.direction === "down")) this.step(action.direction === "up" ? -1 : 1);
+    else if (action.type === "move" && entry?.kind === "choice") this.cycle(entry, action.direction === "left" ? -1 : 1);
     else if (action.type === "move" && entry?.kind === "slider") {
       const next = entry.value + (action.direction === "left" ? -entry.step : entry.step);
       entry.change(Math.max(entry.min, Math.min(entry.max, next)));
@@ -184,9 +218,16 @@ export class MenuOverlay extends Overlay {
     else if (entry.kind === "choice") this.cycle(entry, 1);
   }
 
-  private row(entry: MenuEntry, selected: boolean, height: number) {
+  private row(entry: MenuEntry, index: number, selected: boolean, height: number) {
     const { style } = this;
     const row = document.createElement("div");
+    row.addEventListener("pointerenter", () => {
+      if (!this.drag && this.top.cursor !== index) this.pointed(() => Object.assign(this.top, { cursor: index, pinned: true }));
+    });
+    row.addEventListener("click", () => this.pointed(() => {
+      this.top.cursor = index;
+      if (entry.kind !== "slider") this.activate(entry);
+    }));
     const color = selected ? style.selected : style.text.color;
     const background = selected ? `linear-gradient(to right, ${Color.css(style.selector)}, ${Color.css(style.selectorEnd)})` : "transparent";
     row.style.cssText = `display:flex;align-items:center;flex:none;height:${height}px;padding:0 ${height * 0.4}px;border-bottom:1px solid ${Color.css(style.separator)};background:${background};${style.font(style.text)};color:${Color.css(color)}`;
@@ -202,6 +243,13 @@ export class MenuOverlay extends Overlay {
       for (const [arrow, flip] of [[left, true], [right, false]] as const) {
         arrow.style.cssText = `display:inline-block;width:${style.text.size * 0.6}px;height:${style.text.size * 0.6}px;${flip ? "transform:scale(-1,1)" : ""}`;
         style.mask(arrow, style.option, color);
+        arrow.addEventListener("click", event => {
+          event.stopPropagation();
+          this.pointed(() => {
+            this.top.cursor = index;
+            this.cycle(entry, flip ? -1 : 1);
+          });
+        });
       }
       const text = document.createElement("span");
       text.textContent = current.toUpperCase();
@@ -219,6 +267,14 @@ export class MenuOverlay extends Overlay {
       knob.style.cssText = `position:absolute;top:50%;left:${fraction * width}px;width:${size}px;height:${size}px;transform:translate(-50%,-50%)`;
       style.mask(knob, style.knob, color);
       track.appendChild(knob);
+      value.style.cursor = "pointer";
+      value.addEventListener("pointerdown", event => {
+        const pointer = event as PointerEvent, bounds = track.getBoundingClientRect();
+        this.top.cursor = index;
+        this.drag = { index, left: bounds.left, width: bounds.width };
+        this.node.setPointerCapture(pointer.pointerId);
+        this.slide(pointer.clientX);
+      });
       const text = document.createElement("span");
       text.style.cssText = `min-width:${style.text.size * 2.5}px;text-align:right`;
       text.textContent = entry.format(entry.value);
@@ -251,10 +307,11 @@ export class MenuOverlay extends Overlay {
     }
     const rowHeight = style.text.size * 2;
     const visible = Math.max(1, Math.floor((screen.height * 0.9 - style.title.size * 1.6) / rowHeight) - 1);
-    const first = Math.max(0, Math.min(cursor - Math.floor(visible / 2), page.entries.length - visible));
+    const centered = cursor - Math.floor(visible / 2), pinned = this.top.pinned && this.top.first !== undefined ? Math.max(cursor - visible + 1, Math.min(cursor, this.top.first)) : centered;
+    const first = this.top.first = Math.max(0, Math.min(pinned, page.entries.length - visible));
     const list = document.createElement("div");
     list.style.cssText = `display:flex;flex-direction:column;border-top:1px solid ${Color.css(style.separator)}`;
-    page.entries.slice(first, first + visible).forEach((entry, index) => list.appendChild(this.row(entry, first + index === cursor, rowHeight)));
+    page.entries.slice(first, first + visible).forEach((entry, index) => list.appendChild(this.row(entry, first + index, first + index === cursor, rowHeight)));
     panel.appendChild(list);
     this.node.textContent = "";
     this.node.appendChild(panel);
@@ -315,14 +372,21 @@ export class KeyboardOverlay extends Overlay {
       this.row = (this.row + vertical + rows.length) % rows.length;
       const width = rows[this.row].length;
       this.column = vertical ? Math.min(this.column, width - 1) : (this.column + (action.direction === "left" ? -1 : 1) + width) % width;
-    } else if (action.type === "activate") {
-      const result = this.entry.press(rows[this.row][this.column]);
-      if (result) return this.done(result), true;
-    }
+    } else if (action.type === "activate" && this.press()) return true;
+    this.settle();
+    return true;
+  }
+
+  private press() {
+    const result = this.entry.press(this.rows[this.row][this.column]);
+    if (result) this.done(result);
+    return !!result;
+  }
+
+  private settle() {
     this.row = Math.min(this.row, this.rows.length - 1);
     this.column = Math.min(this.column, this.rows[this.row].length - 1);
     this.render();
-    return true;
   }
 
   private render() {
@@ -345,6 +409,10 @@ export class KeyboardOverlay extends Overlay {
         const cell = document.createElement("div");
         cell.style.cssText = `flex:${key.span ?? 1};text-align:center;padding:${style.text.size * 0.25}px 0;border-radius:4px;background:${Color.css(selected ? style.selector : 0x00000018)};${style.font(style.text)};color:${Color.css(selected ? style.selected : style.text.color)}`;
         cell.textContent = this.entry.label(key);
+        cell.addEventListener("click", () => {
+          Object.assign(this, { row, column });
+          if (!this.press()) this.settle();
+        });
         line.appendChild(cell);
       });
       panel.appendChild(line);
