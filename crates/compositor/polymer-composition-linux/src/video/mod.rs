@@ -45,6 +45,7 @@ impl VideoSurface {
                     let publish = Box::new(move |sample| {
                         *published.lock() = Some(sample);
                         wake();
+                        Ok(())
                     });
                     VideoSession::new(reader, sink, publish).run(&receiver)
                 });

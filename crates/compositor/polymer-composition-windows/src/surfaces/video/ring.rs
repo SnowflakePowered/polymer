@@ -1,4 +1,4 @@
-use super::reader::{VideoFormat, VideoFrame};
+use super::reader::{DecodedFrame, VideoFormat};
 use polymer_consumer_d3d12::{FenceWaiter, ImportedD3d12Stream};
 use polymer_protocol::FrameReady;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
@@ -106,7 +106,7 @@ impl FrameRing {
         }
     }
 
-    pub fn publish(&mut self, frame: &VideoFrame) -> windows::core::Result<Option<FrameReady>> {
+    pub fn publish(&mut self, frame: &DecodedFrame) -> windows::core::Result<Option<FrameReady>> {
         let sequence = self.sequence + 1;
         let slot = (sequence % SLOTS as u64) as usize;
         if !self

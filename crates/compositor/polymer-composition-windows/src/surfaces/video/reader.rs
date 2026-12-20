@@ -1,5 +1,5 @@
-use polymer_composition::VideoSource;
-use std::{ffi::c_void, mem::size_of, ptr, time::Duration};
+use polymer_composition::{AudioChunk, AudioFormat, MediaReader, VideoFrame, VideoSource};
+use std::{error::Error, ffi::c_void, mem::size_of, ptr, time::Duration};
 use windows::{
     Win32::{
         Foundation::{E_FAIL, E_POINTER, HGLOBAL, HMODULE},
@@ -18,6 +18,7 @@ use windows::{
 const VIDEO_STREAM: u32 = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
 const AUDIO_STREAM: u32 = MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32;
 
+#[derive(Clone, Copy, PartialEq)]
 pub(super) struct VideoFormat {
     pub width: u32,
     pub height: u32,
@@ -67,38 +68,24 @@ impl VideoFormat {
     }
 }
 
-#[derive(Clone, Copy)]
-pub(super) struct AudioFormat {
-    pub sample_rate: u32,
-    pub channels: u16,
-}
-
-impl AudioFormat {
-    pub fn duration(self, samples: usize) -> Duration {
-        let frames = samples as u64 / u64::from(self.channels.max(1));
-        Duration::from_nanos(frames * 1_000_000_000 / u64::from(self.sample_rate.max(1)))
-    }
-}
-
-pub(super) struct VideoFrame {
+/// A decoded texture and the format it was decoded in.
+pub(super) struct DecodedFrame {
     _sample: IMFSample,
     pub texture: ID3D11Texture2D,
     pub subresource: u32,
-    pub time: Duration,
-    pub end: Duration,
+    pub format: VideoFormat,
 }
 
-pub(super) struct MediaReader {
+pub(super) struct SourceReader {
     reader: IMFSourceReader,
     _manager: IMFDXGIDeviceManager,
     pub device: ID3D11Device,
     pub video: VideoFormat,
-    pub audio: Option<AudioFormat>,
+    audio: Option<AudioFormat>,
     pub duration: Option<Duration>,
-    pub reformatted: bool,
 }
 
-impl MediaReader {
+impl SourceReader {
     unsafe fn byte_stream(source: &VideoSource) -> windows::core::Result<IMFByteStream> {
         let bytes = match source {
             VideoSource::File(path) => {
@@ -165,7 +152,6 @@ impl MediaReader {
                 video,
                 audio,
                 duration,
-                reformatted: false,
             })
         }
     }
@@ -243,15 +229,30 @@ impl MediaReader {
             }
         }
     }
+}
 
-    pub fn read_video(&mut self) -> windows::core::Result<Option<VideoFrame>> {
+impl MediaReader for SourceReader {
+    type Image = DecodedFrame;
+
+    fn duration(&self) -> Option<Duration> {
+        self.duration
+    }
+
+    fn extent(&self) -> (u32, u32) {
+        (self.video.width, self.video.height)
+    }
+
+    fn audio(&self) -> Option<AudioFormat> {
+        self.audio
+    }
+
+    fn read_video(&mut self) -> Result<Option<VideoFrame<DecodedFrame>>, Box<dyn Error>> {
         unsafe {
             let Some((sample, timestamp, flags)) = self.read(VIDEO_STREAM)? else {
                 return Ok(None);
             };
             if flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED.0 as u32 != 0 {
                 self.video = VideoFormat::read(&self.reader)?;
-                self.reformatted = true;
             }
             let buffer: IMFDXGIBuffer = sample.GetBufferByIndex(0)?.cast()?;
             let mut texture: *mut c_void = ptr::null_mut();
@@ -260,16 +261,19 @@ impl MediaReader {
             let subresource = buffer.GetSubresourceIndex()?;
             let duration = sample.GetSampleDuration().unwrap_or_default();
             Ok(Some(VideoFrame {
-                _sample: sample,
-                texture,
-                subresource,
                 time: Self::time(timestamp),
                 end: Self::time(timestamp + duration),
+                image: DecodedFrame {
+                    _sample: sample,
+                    texture,
+                    subresource,
+                    format: self.video,
+                },
             }))
         }
     }
 
-    pub fn read_audio(&self) -> windows::core::Result<Option<(Duration, Vec<f32>)>> {
+    fn read_audio(&mut self) -> Result<Option<AudioChunk>, Box<dyn Error>> {
         unsafe {
             let Some((sample, timestamp, _)) = self.read(AUDIO_STREAM)? else {
                 return Ok(None);
@@ -282,13 +286,17 @@ impl MediaReader {
                 std::slice::from_raw_parts(data.cast::<f32>(), length as usize / size_of::<f32>())
                     .to_vec();
             buffer.Unlock()?;
-            Ok(Some((Self::time(timestamp), samples)))
+            Ok(Some(AudioChunk {
+                time: Self::time(timestamp),
+                samples,
+            }))
         }
     }
 
-    pub fn seek(&self, position: Duration) -> windows::core::Result<()> {
+    fn seek(&mut self, position: Duration) -> Result<(), Box<dyn Error>> {
         let ticks = (position.as_nanos() / 100) as i64;
         let position = windows::Win32::System::Com::StructuredStorage::PROPVARIANT::from(ticks);
-        unsafe { self.reader.SetCurrentPosition(&GUID::zeroed(), &position) }
+        unsafe { self.reader.SetCurrentPosition(&GUID::zeroed(), &position)? };
+        Ok(())
     }
 }

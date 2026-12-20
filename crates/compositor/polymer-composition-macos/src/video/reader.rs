@@ -10,7 +10,7 @@ use objc2_core_media::{
 };
 use objc2_core_video::CVPixelBuffer;
 use objc2_foundation::{NSDictionary, NSNumber, NSString, NSURL};
-use polymer_composition::VideoSource;
+use polymer_composition::{AudioChunk, AudioFormat, MediaReader, VideoFrame, VideoSource};
 use std::{error::Error, io::Write, ptr::NonNull, time::Duration};
 
 const LINEAR_PCM: u32 = u32::from_be_bytes(*b"lpcm");
@@ -22,28 +22,6 @@ pub(super) struct PixelBuffer(pub CFRetained<CVPixelBuffer>);
 // decoded; the presenting thread only reads their IOSurface.
 unsafe impl Send for PixelBuffer {}
 
-pub(super) type AudioChunk = (Duration, Vec<f32>);
-
-pub(super) struct VideoFrame {
-    pub time: Duration,
-    pub end: Duration,
-    pub buffer: PixelBuffer,
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct AudioFormat {
-    pub sample_rate: u32,
-    pub channels: u16,
-}
-
-impl AudioFormat {
-    pub fn duration(&self, samples: usize) -> Duration {
-        Duration::from_secs_f64(
-            samples as f64 / f64::from(self.channels.max(1)) / f64::from(self.sample_rate.max(1)),
-        )
-    }
-}
-
 struct Outputs {
     reader: Retained<AVAssetReader>,
     video: Retained<AVAssetReaderTrackOutput>,
@@ -51,20 +29,20 @@ struct Outputs {
 }
 
 /// Decodes a media file's first video and audio tracks from a position.
-pub(super) struct MediaReader {
+pub(super) struct AssetReader {
     asset: Retained<AVURLAsset>,
     video_track: Retained<AVAssetTrack>,
     audio_track: Option<Retained<AVAssetTrack>>,
     outputs: Outputs,
     first_audio: Option<Retained<CMSampleBuffer>>,
-    pub duration: Option<Duration>,
-    pub width: u32,
-    pub height: u32,
-    pub audio: Option<AudioFormat>,
+    duration: Option<Duration>,
+    width: u32,
+    height: u32,
+    audio: Option<AudioFormat>,
     _file: Option<tempfile::NamedTempFile>,
 }
 
-impl MediaReader {
+impl AssetReader {
     pub fn open(source: &VideoSource) -> Result<Self, Box<dyn Error>> {
         let (path, file) = match source {
             VideoSource::File(path) => (path.clone(), None),
@@ -195,17 +173,6 @@ impl MediaReader {
         })
     }
 
-    pub fn seek(&mut self, position: Duration) -> Result<(), Box<dyn Error>> {
-        self.outputs = Self::start(
-            &self.asset,
-            &self.video_track,
-            self.audio_track.as_deref(),
-            position,
-        )?;
-        self.first_audio = None;
-        Ok(())
-    }
-
     fn failed(&self) -> Result<(), Box<dyn Error>> {
         if unsafe { self.outputs.reader.status() } != AVAssetReaderStatus::Failed {
             return Ok(());
@@ -224,22 +191,6 @@ impl MediaReader {
         (time, time + length)
     }
 
-    pub fn read_video(&mut self) -> Result<Option<VideoFrame>, Box<dyn Error>> {
-        while let Some(sample) = unsafe { self.outputs.video.copyNextSampleBuffer() } {
-            let Some(image) = (unsafe { sample.image_buffer() }) else {
-                continue;
-            };
-            let (time, end) = Self::time(&sample);
-            return Ok(Some(VideoFrame {
-                time,
-                end,
-                buffer: PixelBuffer(image),
-            }));
-        }
-        self.failed()?;
-        Ok(None)
-    }
-
     fn next_audio(&self) -> Option<Retained<CMSampleBuffer>> {
         unsafe { self.outputs.audio.as_ref()?.copyNextSampleBuffer() }
     }
@@ -253,15 +204,50 @@ impl MediaReader {
             channels: basic.mChannelsPerFrame as u16,
         })
     }
+}
 
-    pub fn read_audio(&mut self) -> Result<Option<AudioChunk>, Box<dyn Error>> {
+impl MediaReader for AssetReader {
+    type Image = PixelBuffer;
+
+    fn duration(&self) -> Option<Duration> {
+        self.duration
+    }
+
+    fn extent(&self) -> (u32, u32) {
+        (self.width, self.height)
+    }
+
+    fn audio(&self) -> Option<AudioFormat> {
+        self.audio
+    }
+
+    fn read_video(&mut self) -> Result<Option<VideoFrame<PixelBuffer>>, Box<dyn Error>> {
+        while let Some(sample) = unsafe { self.outputs.video.copyNextSampleBuffer() } {
+            let Some(image) = (unsafe { sample.image_buffer() }) else {
+                continue;
+            };
+            let (time, end) = Self::time(&sample);
+            return Ok(Some(VideoFrame {
+                time,
+                end,
+                image: PixelBuffer(image),
+            }));
+        }
+        self.failed()?;
+        Ok(None)
+    }
+
+    fn read_audio(&mut self) -> Result<Option<AudioChunk>, Box<dyn Error>> {
         let Some(sample) = self.first_audio.take().or_else(|| self.next_audio()) else {
             self.failed()?;
             return Ok(None);
         };
         let (time, _) = Self::time(&sample);
         let Some(data) = (unsafe { sample.data_buffer() }) else {
-            return Ok(Some((time, Vec::new())));
+            return Ok(Some(AudioChunk {
+                time,
+                samples: Vec::new(),
+            }));
         };
         let length = unsafe { data.data_length() };
         let mut samples = vec![0f32; length / size_of::<f32>()];
@@ -275,6 +261,17 @@ impl MediaReader {
         if status != 0 {
             return Err(format!("copying decoded audio failed ({status})").into());
         }
-        Ok(Some((time, samples)))
+        Ok(Some(AudioChunk { time, samples }))
+    }
+
+    fn seek(&mut self, position: Duration) -> Result<(), Box<dyn Error>> {
+        self.outputs = Self::start(
+            &self.asset,
+            &self.video_track,
+            self.audio_track.as_deref(),
+            position,
+        )?;
+        self.first_audio = None;
+        Ok(())
     }
 }

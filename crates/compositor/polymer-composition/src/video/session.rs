@@ -48,10 +48,12 @@ pub trait MediaReader {
 
 /// Paces a reader's frames against a wall clock, feeds its audio ahead of
 /// the clock, and answers playback controls.
+pub type Publish<I> = Box<dyn FnMut(I) -> Result<(), Box<dyn Error>> + Send>;
+
 pub struct VideoSession<R: MediaReader> {
     reader: R,
     sink: VideoSink,
-    publish: Box<dyn FnMut(R::Image) + Send>,
+    publish: Publish<R::Image>,
     clock: PlaybackClock,
     looping: bool,
     ended: bool,
@@ -66,7 +68,7 @@ pub struct VideoSession<R: MediaReader> {
 }
 
 impl<R: MediaReader> VideoSession<R> {
-    pub fn new(reader: R, sink: VideoSink, publish: Box<dyn FnMut(R::Image) + Send>) -> Self {
+    pub fn new(reader: R, sink: VideoSink, publish: Publish<R::Image>) -> Self {
         let (width, height) = reader.extent();
         (sink.events)(VideoEvent::Ready {
             duration: reader.duration(),
@@ -182,7 +184,7 @@ impl<R: MediaReader> VideoSession<R> {
             .pending
             .take_if(|frame| !self.presented || frame.time <= now)
         {
-            (self.publish)(frame.image);
+            (self.publish)(frame.image)?;
             self.presented = true;
         }
         if self.clock.playing() {
