@@ -2,7 +2,7 @@
 
 use ash::vk;
 use std::{
-    ffi::{CStr, c_char, c_void},
+    ffi::{CStr, CString, c_char, c_void},
     mem, ptr,
     sync::Arc,
 };
@@ -365,9 +365,13 @@ impl crate::layer::DeviceBootstrap {
         let ash_device = unsafe {
             ash::Device::load_with(
                 |name| {
-                    (self.next_gdpa)(created, name.as_ptr()).map_or(ptr::null(), |function| {
-                        function as *const () as *const c_void
-                    })
+                    let alias = CString::new([name.to_bytes(), b"KHR"].concat())
+                        .expect("Vulkan command names have no interior NUL");
+                    (self.next_gdpa)(created, name.as_ptr())
+                        .or_else(|| (self.next_gdpa)(created, alias.as_ptr()))
+                        .map_or(ptr::null(), |function| {
+                            function as *const () as *const c_void
+                        })
                 },
                 created,
             )
