@@ -58,7 +58,7 @@ try {
     }
     $signing = if ($Sign) { '--azureTrustedSignFile', (Join-Path $PSScriptRoot 'signing-metadata.json') } else { @() }
     vpk pack --packId $packId --packVersion $Version --packTitle $packId --packAuthors 'SnowflakePowered' `
-        --packDir $stage --mainExe 'polymer-gui.exe' --channel $channel --framework 'vcredist143-x64' -o $output @signing
+        --packDir $stage --mainExe 'polymer-gui.exe' --channel $channel --runtime 'win-x64' --framework 'vcredist143-x64' -o $output @signing
     if ($LASTEXITCODE -ne 0) { throw 'vpk pack failed' }
 
     if ($Publish) {
