@@ -1,4 +1,4 @@
-import { Color } from "../theme/color";
+import { Color } from "@polymer-fe/theme-shell/color";
 import type { Animation, PropertyValue, Storyboard } from "../theme/model";
 
 export interface Animatable {

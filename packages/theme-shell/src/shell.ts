@@ -1,0 +1,403 @@
+import type { ControllerMapping, LaunchInstance, LaunchRequest, LibraryGame, ShaderPresetEntry } from "@polymer-fe/frontend";
+import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
+import { InputActionSource } from "@polymer-fe/frontend/input-actions";
+import { GameLauncher, LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
+import { NavigationRouter, type InputAction } from "@polymer-fe/frontend/navigation";
+import { PauseRegistry } from "@polymer-fe/frontend/pause";
+import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
+import { PlatformShaders, type PlatformShader } from "@polymer-fe/frontend/shaders";
+import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
+import { TextInputQueue } from "@polymer-fe/frontend/text-input";
+import { AchievementsOverlay } from "./achievements";
+import { FolderMenu } from "./folders";
+import { GameView, SCREEN_LAYOUTS, type ScreenLayout } from "./game";
+import { ThemeInstaller } from "./installer";
+import { MappingMenu } from "./mapping";
+import { CaptureOverlay, KeyboardOverlay, MenuOverlay, MenuStyle, type MenuEntry, type MenuPage, type ShellScreen } from "./menu";
+import { OrderMenu } from "./order";
+import { SaveMenu } from "./saves";
+import { StorageMenu } from "./storage";
+import type { InstalledTheme, ThemeStorage } from "./themes";
+
+export interface ShellPreferences {
+  theme: string;
+  volume: number;
+  screens: ScreenLayout;
+  load(): Promise<void>;
+  save(): Promise<void>;
+}
+
+export type ShellView = Readonly<{ dispose(): void }>;
+export type SelectedGame = Readonly<{ path: string; game: LibraryGame }>;
+
+/** The game shell around a theme's own browse views: menus, overlays, theme sets and running games. */
+export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends ShellView = ShellView> {
+  protected router = new NavigationRouter();
+  private startup = new StartupRequests(window.Polymer.scraping);
+  readonly launcher = new GameLauncher(window.Polymer);
+  readonly shaders = new PlatformShaders();
+  private pauses = new PauseRegistry();
+  private textInput = new TextInputQueue();
+  private stopTextInput = () => {};
+  protected themes: InstalledTheme[] = [];
+  protected view: V | null = null;
+  protected game: GameView | null = null;
+  protected overlay: MenuOverlay | KeyboardOverlay | AchievementsOverlay | null = null;
+  private achievements = new LibraryAchievements(window.Polymer);
+  private presets: Promise<ShaderPresetEntry[]> | null = null;
+  style: MenuStyle;
+  protected notice = document.createElement("div");
+
+  constructor(protected host: HTMLElement, protected screen: S, protected storage: ThemeStorage, protected preferences: ShellPreferences) {
+    this.style = new MenuStyle(screen);
+    this.notice.style.cssText = "position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#ccc;font-size:24px";
+    host.appendChild(this.notice);
+    this.router.register({ root: document.body, handle: action => this.handle(action) });
+    new InputActionSource(window.Polymer, this.router).start();
+    window.addEventListener("keydown", event => {
+      if (event.key === "F1" && !event.repeat) this.router.dispatch({ type: "pause", origin: "keyboard", sourceId: null, event });
+    });
+    this.textInput.addEventListener("change", () => this.textRequested());
+  }
+
+  protected abstract browse(): void;
+  protected abstract input(action: InputAction): boolean;
+  protected abstract suspend(suspended: boolean): void;
+  protected abstract loaded(theme: InstalledTheme | undefined): Promise<void>;
+  protected abstract themeChanged(theme: InstalledTheme): void;
+  protected abstract selected(): Promise<SelectedGame | null>;
+  protected abstract consoleName(): string | undefined;
+
+  protected menuEntries(): MenuEntry[] {
+    return [];
+  }
+
+  protected installDefault(_installer: ThemeInstaller): Promise<unknown> {
+    return Promise.resolve();
+  }
+
+  async start() {
+    await this.preferences.load();
+    this.screen.volume = this.preferences.volume;
+    this.themes = await this.storage.installed();
+    if (!this.themes.length) {
+      await this.installDefault(new ThemeInstaller(this.storage, text => { this.notice.textContent = text; })).catch(error => console.warn("shell: bundled theme", error));
+      this.notice.textContent = "";
+      this.themes = await this.storage.installed();
+    }
+    const selected = this.themes.find(item => item.id === this.preferences.theme) ?? this.themes[0];
+    if (selected) await this.storage.load(selected);
+    await this.loaded(selected);
+    const active = window.Polymer.emulator.activeLaunch;
+    if (active) this.resume(active);
+    else this.browse();
+    this.startup.accept(request => this.startupRequest(request));
+  }
+
+  private startupRequest(request: StartupRequest) {
+    if (request.kind === "scrape") void window.Polymer.library.import({ path: request.path }).catch(error => this.message("Import failed", error));
+    else if (request.kind === "package") void this.launchPath(request.path, request.path, request.emulator);
+    else this.play(request.options, "", request.options.machine);
+  }
+
+  protected replace(view: V | null) {
+    this.view?.dispose();
+    this.view = view;
+    if (this.overlay) this.host.appendChild(this.overlay.node);
+    this.syncMedia();
+  }
+
+  protected syncMedia() {
+    this.suspend(!!this.game || !!this.overlay);
+  }
+
+  private handle(action: InputAction) {
+    if (this.game) {
+      if (action.type !== "pause" && !(action.type === "back" && action.origin === "keyboard")) return false;
+      void this.gameMenu();
+      return true;
+    }
+    if (action.type === "pause") {
+      this.mainMenu();
+      return true;
+    }
+    return this.input(action);
+  }
+
+  protected open(page: MenuPage, closed: () => void = () => {}) {
+    const overlay = this.overlay = new MenuOverlay(this.screen, this.style, this.router, this.host, page, () => {
+      this.overlay = null;
+      this.syncMedia();
+      closed();
+    });
+    this.syncMedia();
+    return overlay;
+  }
+
+  protected keyboard(title: string, text: string, maxLength: number | null, finish: (result: "submit" | "cancel", text: string) => void) {
+    this.overlay = new KeyboardOverlay(this.screen, this.style, this.router, this.host, title, text, maxLength, (result, value) => {
+      this.overlay = null;
+      this.syncMedia();
+      finish(result, value);
+    });
+    this.syncMedia();
+  }
+
+  protected refresh() {
+    if (this.overlay instanceof MenuOverlay) this.overlay.refresh();
+  }
+
+  message(title: string, error: unknown) {
+    const text = error instanceof Error ? error.message : String(error);
+    const box = this.open({ title, text, entries: [{ kind: "action", label: "OK", run: () => box.close() }] });
+  }
+
+  private mainMenu() {
+    const shell = this;
+    let game: SelectedGame | null = null;
+    const load = () => void this.selected().then(selected => {
+      game = selected;
+      if (this.overlay === menu) menu.refresh();
+    }).catch(error => console.warn("shell: achievements", error));
+    const menu = this.open({
+      title: "Main menu",
+      get entries(): MenuEntry[] {
+        const failed = (title: string, error: unknown) => shell.message(title, error);
+        const entries: MenuEntry[] = [
+          { kind: "submenu", label: "Themes", open: () => shell.themesPage() },
+          { kind: "slider", label: "Interface volume", value: Math.round(shell.screen.volume * 100), min: 0, max: 100, step: 5, format: value => `${value}%`, change: value => { shell.screen.volume = shell.preferences.volume = value / 100; void shell.preferences.save(); } },
+          ...shell.menuEntries(),
+          { kind: "submenu", label: "Library folders", open: () => new FolderMenu({ refresh: () => shell.refresh(), failed }).page() },
+          { kind: "submenu", label: "Saves", open: () => new SaveMenu({ refresh: () => shell.refresh(), failed }).page() },
+          { kind: "submenu", label: "System storage", open: () => shell.storageMenu().page() },
+          { kind: "submenu", label: "Controller order", open: () => shell.orderMenu([]) },
+          { kind: "submenu", label: "Controller mapping", open: () => shell.mappingMenu() },
+          { kind: "action", label: "Switch Polymer theme", run: () => { shell.overlay?.close(); window.Polymer.plugin.pickTheme().catch(error => shell.message("Switch Polymer theme", error)); } },
+        ];
+        if (game && shell.achievements.signedIn() && game.game.launchables.some(launchable => launchable.retroAchievements?.gameId)) {
+          const path = game.path;
+          entries.push({ kind: "action", label: "Achievements", run: () => shell.showAchievements(menu, path) });
+        }
+        return entries;
+      },
+    }, this.achievements.onChange(load));
+    load();
+  }
+
+  private showAchievements(menu: MenuOverlay, path: string) {
+    menu.close();
+    void this.achievements.load(path).then(set => {
+      if (!set) return this.message("Achievements", new Error("RetroAchievements has no set for this game"));
+      this.overlay = new AchievementsOverlay(this.screen, this.style, this.router, this.host, this.achievements, path, set, () => { this.overlay = null; this.syncMedia(); });
+      this.syncMedia();
+    });
+  }
+
+  private orderMenu(mappings: readonly ControllerMapping[]): MenuPage {
+    return new OrderMenu({
+      refresh: () => this.refresh(),
+      close: () => this.overlay?.close(),
+      failed: (title, error) => this.message(title, error),
+    }, mappings).page();
+  }
+
+  private storageMenu() {
+    return new StorageMenu({ refresh: () => this.refresh(), failed: (title, error) => this.message(title, error) });
+  }
+
+  private mappingMenu(): MenuPage {
+    return new MappingMenu({
+      capture: page => new CaptureOverlay(this.screen, this.style, this.router, this.host, page),
+      refresh: () => this.refresh(),
+      failed: (title, error) => this.message(title, error),
+    }, this.consoleName()).page();
+  }
+
+  protected themesPage(): MenuPage {
+    const shell = this;
+    return {
+      title: "Themes",
+      get entries(): MenuEntry[] {
+        const current = shell.storage.current?.id;
+        const entries: MenuEntry[] = shell.themes.map(theme => ({ kind: "action", label: theme.id === current ? `${theme.name} (current)` : theme.name, run: () => void shell.useTheme(theme) }));
+        entries.push(
+          { kind: "action", label: "Install theme from zip", run: () => void shell.install(false) },
+          { kind: "action", label: "Install theme from folder", run: () => void shell.install(true) },
+        );
+        if (shell.themes.length) entries.push({ kind: "submenu", label: "Remove theme", open: () => shell.removePage() });
+        return entries;
+      },
+    };
+  }
+
+  private removePage(): MenuPage {
+    const shell = this;
+    return {
+      title: "Remove theme",
+      get entries(): MenuEntry[] {
+        return shell.themes.map(theme => ({ kind: "action", label: theme.name, run: () => void shell.remove(theme) }));
+      },
+    };
+  }
+
+  private async install(folder: boolean) {
+    let source: FileSystemFileHandle | FileSystemDirectoryHandle;
+    try {
+      source = folder ? await showDirectoryPicker() : (await showOpenFilePicker({ types: [{ description: "Theme archive", accept: { "application/zip": [".zip"] } }] }))[0];
+    } catch {
+      return;
+    }
+    this.overlay?.close();
+    const progress = this.open({ title: "Installing theme", text: "Reading…", entries: [] });
+    const installer = new ThemeInstaller(this.storage, text => progress.replace({ title: "Installing theme", text, entries: [] }));
+    try {
+      const theme = source.kind === "directory" ? await installer.folder(source as FileSystemDirectoryHandle) : await installer.zip(source as FileSystemFileHandle);
+      this.themes = await this.storage.installed();
+      progress.close();
+      await this.useTheme(theme);
+    } catch (error) {
+      progress.close();
+      this.message("Install failed", error);
+    }
+  }
+
+  private async remove(theme: InstalledTheme) {
+    await new ThemeInstaller(this.storage, () => {}).remove(theme).catch(error => this.message("Remove failed", error));
+    this.themes = await this.storage.installed();
+    if (theme.id === this.storage.current?.id) {
+      const next = this.themes[0];
+      if (next) await this.useTheme(next);
+      else {
+        this.storage.unload();
+        this.overlay?.close();
+        this.browse();
+      }
+    }
+    this.refresh();
+  }
+
+  private async useTheme(theme: InstalledTheme) {
+    await this.storage.load(theme);
+    this.overlay?.close();
+    this.replace(null);
+    this.themeChanged(theme);
+  }
+
+  protected async launchPath(path: string, title: string, emulator?: string) {
+    if (window.Polymer.emulator.activeLaunch) return this.message("Game running", "Close the running game before starting another one.");
+    let platform = "";
+    try {
+      const { launchableId, draft } = await this.launcher.resolve(path, emulator);
+      platform = draft.platform;
+      this.play(await this.launcher.launch(launchableId, draft), title || draft.name, draft.platform);
+    } catch (error) {
+      const code = (error as { code?: string })?.code ?? "";
+      if (!platform || !LAUNCH_BLOCKED_CODES.includes(code)) return this.message(LAUNCH_BLOCKED_CODES.includes(code) ? "Missing system files" : "Launch failed", error);
+      const box = this.open({ title: "Missing system files", text: error instanceof Error ? error.message : String(error), entries: [
+        { kind: "submenu", label: "System storage", open: () => this.storageMenu().page(platform) },
+        { kind: "action", label: "OK", run: () => box.close() },
+      ] });
+    }
+  }
+
+  private play(request: LaunchRequest, title: string, platform: string) {
+    this.game = new GameView(this, this.host, title, platform, this.preferences.screens);
+    this.syncMedia();
+    void this.game.launch(request);
+  }
+
+  private resume(instance: LaunchInstance) {
+    this.game = new GameView(this, this.host, "", instance.request.machine, this.preferences.screens);
+    this.syncMedia();
+    this.game.attach(instance);
+  }
+
+  started(instance: LaunchInstance) {
+    this.stopTextInput = this.textInput.watch(instance);
+  }
+
+  finished(error?: string) {
+    this.stopTextInput();
+    this.game?.dispose();
+    this.game = null;
+    this.overlay?.close();
+    this.syncMedia();
+    if (!this.view) this.browse();
+    if (error) this.message("Game error", error);
+  }
+
+  private async gameMenu() {
+    const game = this.game, launch = game?.instance;
+    if (!game || !launch || this.overlay) return;
+    const release = this.pauses.acquire(launch);
+    const platform = launch.request.machine ?? game.platform;
+    const [presets, initial] = await Promise.all([this.presets ??= window.Polymer.shaders.list(), this.shaders.setting(platform)]);
+    if (this.overlay || this.game !== game) {
+      void release();
+      return;
+    }
+    let shader = initial;
+    const store = launch.saveStates;
+    const close = () => this.overlay?.close();
+    const refresh = (setting: Promise<PlatformShader>) => void setting.then(value => { shader = value; this.refresh(); }, error => this.message("Shader failed", error));
+    const slots = (load: boolean): MenuPage => ({
+      title: load ? "Load state" : "Save state",
+      entries: store ? SaveStateSlots.slots(store).filter(({ entry }) => !load || entry).map(({ slot, entry }) => ({
+        kind: "action", label: `Slot ${slot + 1}${entry ? ` - ${entry.createdAt.toLocaleString()}` : ""}`,
+        run: () => {
+          close();
+          void (load ? store.restore(slot) : SaveStateSlots.save(store, slot)).catch(error => this.message("Save state failed", error));
+        },
+      })) : [],
+    });
+    const categories = [...new Set(presets.map(entry => entry.category))].sort();
+    const shaders = (): MenuPage => ({
+      title: "Shader",
+      get entries(): MenuEntry[] {
+        const name = shader.preset?.split("/").pop()?.replace(/\.slangp$/i, "") ?? "None";
+        return [
+          { kind: "choice", label: `Shader (${name})`, value: shader.enabled && shader.preset ? "on" : "off", choices: [{ value: "on", label: "On" }, { value: "off", label: "Off" }], change: value => shader.preset && refresh(shell.shaders.setEnabled(value === "on")) },
+          { kind: "action", label: "No shader", run: () => refresh(shell.shaders.clear()) },
+          ...categories.map((category): MenuEntry => ({
+            kind: "submenu", label: category || "Presets",
+            open: () => ({ title: category || "Presets", entries: presets.filter(entry => entry.category === category).map((entry): MenuEntry => ({ kind: "action", label: entry.name, run: () => refresh(shell.shaders.apply(entry)) })) }),
+          })),
+        ];
+      },
+    });
+    const shell = this;
+    const page: MenuPage = {
+      title: "Game options",
+      get entries(): MenuEntry[] {
+        const entries: MenuEntry[] = [{ kind: "action", label: "Resume game", run: close }];
+        if (launch.audio.available) entries.push({ kind: "slider", label: "Volume", value: Math.round(launch.audio.volume * 100), min: 0, max: 100, step: 5, format: value => `${value}%`, change: value => { launch.setVolume(value / 100); shell.refresh(); } });
+        if (game.dual) entries.push({ kind: "choice", label: "Screen layout", value: game.screenLayout, choices: Object.entries(SCREEN_LAYOUTS).map(([value, label]) => ({ value, label })), change: value => { game.screenLayout = shell.preferences.screens = value as ScreenLayout; void shell.preferences.save(); } });
+        if (store) entries.push({ kind: "submenu", label: "Save state", open: () => slots(false) }, { kind: "submenu", label: "Load state", open: () => slots(true) });
+        entries.push({ kind: "submenu", label: "Controller order", open: () => shell.orderMenu(launch.request.controllerTopology.mappings) });
+        entries.push({ kind: "submenu", label: "Shader", open: shaders });
+        if (launch.resumable) entries.push({ kind: "action", label: "Suspend game", run: () => { close(); shell.quit(launch, true); } });
+        entries.push({ kind: "action", label: "Quit game", run: () => { close(); shell.quit(launch); } });
+        return entries;
+      },
+    };
+    this.open(page, () => void release());
+  }
+
+  private quit(launch: LaunchInstance, resumable = false) {
+    this.shaders.stop();
+    launch.close({ resumable });
+  }
+
+  private textRequested() {
+    const request = this.textInput.current;
+    if (!request) return;
+    if (request.kind === "keyboard") {
+      this.keyboard(request.title || "Enter text", request.initialText ?? "", request.maxLength ?? null, (result, text) => this.textInput.finish(result, text, true));
+      return;
+    }
+    const box = this.open({
+      title: request.title || "Message", text: request.text,
+      entries: request.buttons.map((button, index) => ({ kind: "action", label: button.label, run: () => { box.close(); this.textInput.answer({ button: index }, true); } })),
+    });
+  }
+}

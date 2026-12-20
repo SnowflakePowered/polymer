@@ -1,31 +1,33 @@
 import { Unzip, UnzipInflate } from "fflate";
-import { ThemeFiles, type InstalledTheme } from "./files";
+import type { InstalledTheme, ThemeStorage } from "./themes";
 
 type Entries = Map<string, Uint8Array<ArrayBuffer>>;
 
 const CHUNK = 1 << 20;
 
-/** Installs EmulationStation theme sets from zips and folders into the theme's storage. */
+/** Installs theme sets from zips and folders into the theme's storage. */
 export class ThemeInstaller {
-  constructor(private progress: (message: string) => void) {}
+  constructor(private storage: ThemeStorage, private progress: (message: string) => void) {}
 
   private static themeName(source: string) {
     const stem = source.replace(/\.zip$/i, "").replace(/-(master|main)$/i, "").replace(/^es-theme-/i, "");
     return stem.toLowerCase().replace(/[^a-z0-9 _.-]+/g, "-").replace(/^[.\s-]+|[.\s-]+$/g, "") || "theme";
   }
 
-  /** The folder holding an ES-DE `capabilities.xml` or a Batocera `theme.xml`, or throws when there is neither. */
-  private static root(paths: readonly string[]) {
-    const shallowest = (file: string) => paths.filter(path => new RegExp(`(^|/)${file}$`, "i").test(path))
+  /** The shallowest folder holding the first marker file found, or throws when there is none. */
+  private root(paths: readonly string[]) {
+    const shallowest = (file: string) => paths.filter(path => path.toLowerCase() === file || path.toLowerCase().endsWith(`/${file}`))
       .map(path => path.slice(0, -file.length)).sort((a, b) => a.split("/").length - b.split("/").length)[0];
-    const root = shallowest("capabilities.xml") ?? shallowest("theme.xml");
-    if (root !== undefined) return root;
-    throw new Error("This is not an EmulationStation theme: it has no theme.xml.");
+    for (const marker of this.storage.format.markers) {
+      const root = shallowest(marker.toLowerCase());
+      if (root !== undefined) return root;
+    }
+    throw new Error(this.storage.format.invalid);
   }
 
   private async write(name: string, entries: Entries): Promise<InstalledTheme> {
-    const root = ThemeInstaller.root([...entries.keys()]);
-    const themes = await ThemeFiles.folder();
+    const root = this.root([...entries.keys()]);
+    const themes = await this.storage.folder();
     await themes.removeEntry(name, { recursive: true }).catch(() => {});
     const directory = await themes.getDirectoryHandle(name, { create: true });
     const folders = new Map<string, FileSystemDirectoryHandle>([["", directory]]);
@@ -46,7 +48,7 @@ export class ThemeInstaller {
       await writable.write(bytes);
       await writable.close();
     }
-    await ThemeFiles.reindex(directory);
+    await this.storage.reindex(directory);
     return { id: name, name };
   }
 
@@ -72,9 +74,9 @@ export class ThemeInstaller {
     return this.write(ThemeInstaller.themeName(file.name), entries);
   }
 
-  /** Installs a theme set shipped with Longhorn under `public/esde`. */
-  async bundled(name: string) {
-    const base = `theme:///esde/${name}`;
+  /** Installs a theme set shipped with the plugin as `<folder>/<name>.json`, listing its files under `<folder>/<name>/`. */
+  async bundled(folder: string, name: string) {
+    const base = `${folder}/${name}`;
     const files = await (await fetch(`${base}.json`)).json() as string[];
     const entries: Entries = new Map();
     for (const [index, file] of files.entries()) {
@@ -99,7 +101,7 @@ export class ThemeInstaller {
   }
 
   async remove(theme: InstalledTheme) {
-    await (await ThemeFiles.folder()).removeEntry(theme.id, { recursive: true });
+    await (await this.storage.folder()).removeEntry(theme.id, { recursive: true });
   }
 
   private static join(chunks: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {

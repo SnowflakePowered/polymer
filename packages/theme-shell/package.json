@@ -1,0 +1,13 @@
+{
+  "name": "@polymer-fe/theme-shell",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@polymer-fe/frontend": "file:../frontend",
+    "fflate": "0.8.2"
+  }
+}

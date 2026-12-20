@@ -1,4 +1,4 @@
-import { Color } from "../theme/color";
+import { Color } from "@polymer-fe/theme-shell/color";
 import { ThemeFiles } from "../theme/files";
 import { ThemeElement } from "../theme/model";
 import type { Binder } from "./binding";

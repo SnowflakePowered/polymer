@@ -1,6 +1,6 @@
 import { Expression } from "../theme/expression";
 import type { PropertyType } from "../theme/properties";
-import { Color } from "../theme/color";
+import { Color } from "@polymer-fe/theme-shell/color";
 import { DeviceStatus } from "../data/status";
 import { ThemeFiles } from "../theme/files";
 import type { PropertyValue } from "../theme/model";

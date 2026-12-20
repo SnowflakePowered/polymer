@@ -1,6 +1,6 @@
 import type { ConsoleStorageVolume, StorageSave, StorageSaveCommit } from "@polymer-fe/frontend";
 import { SaveLibrary, SAVE_OPERATIONS } from "@polymer-fe/frontend/saves";
-import type { MenuEntry, MenuPage } from "../render/menu";
+import type { MenuEntry, MenuPage } from "./menu";
 
 
 export type SaveHost = Readonly<{

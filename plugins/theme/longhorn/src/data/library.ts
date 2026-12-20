@@ -2,7 +2,8 @@ import type { LibraryGame, MachineSpec } from "@polymer-fe/frontend";
 import type { Bindable, Bound } from "../render/binding";
 import { Capabilities, EsdeTheme, type Selection } from "../esde/theme";
 import { Theme, type ThemeContext } from "../theme/theme";
-import { esdeFolders, themeFolders } from "./systems";
+import { themeFolders } from "@polymer-fe/theme-shell/systems";
+import { esdeFolders } from "./systems";
 
 const mediaKeys = ["media.boxart.front", "media.boxart.back", "media.boxart.full", "media.logo", "media.background", "media.label.disc", "media.label.cart", "media.screenshot", "media.titlescreen", "media.video"];
 const sharedKeys = ["user.favorite", "user.hidden", "play.count", "play.last", "play.time", "play.suspended", "play.suspended.version"];

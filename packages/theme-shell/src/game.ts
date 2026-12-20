@@ -1,7 +1,7 @@
 import type { LaunchInstance, LaunchRequest } from "@polymer-fe/frontend";
 import { DUAL_SCREEN_PLATFORMS, type GameLauncher } from "@polymer-fe/frontend/launch";
 import type { PlatformShaders, ShaderTarget } from "@polymer-fe/frontend/shaders";
-import type { MenuStyle } from "../render/menu";
+import type { MenuStyle } from "./menu";
 
 
 export const SCREEN_LAYOUTS = { stacked: "Stacked", "side-by-side": "Side by side", hybrid: "Hybrid" } as const;

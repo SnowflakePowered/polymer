@@ -1,6 +1,6 @@
 import type { ControllerMapping } from "@polymer-fe/frontend";
 import { ControllerOrder } from "@polymer-fe/frontend/controller-order";
-import type { MenuEntry, MenuPage } from "../render/menu";
+import type { MenuEntry, MenuPage } from "./menu";
 
 const NAVIGATION_KEYS = new Set(["Escape", "Enter", "Tab", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Shift", "PageUp", "PageDown", "F1"]);
 

@@ -1,5 +1,5 @@
 import type { Selection } from "../esde/theme";
-import type { ScreenLayout } from "../views/game";
+import type { ScreenLayout } from "@polymer-fe/theme-shell/game";
 
 const KEY = "es.settings";
 

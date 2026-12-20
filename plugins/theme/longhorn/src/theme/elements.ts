@@ -1,4 +1,4 @@
-import { Color } from "./color";
+import { Color } from "@polymer-fe/theme-shell/color";
 import { ThemeFiles } from "./files";
 import { ThemeElement, type Animation, type PropertyValue, type Storyboard, type ThemeView } from "./model";
 import { autoExtraTypes, baseClasses, elementProperties, itemTemplateHosts, type PropertyType } from "./properties";
