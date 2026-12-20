@@ -413,11 +413,10 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
     // visible as files and be passed to Dolphin with -e.
     const launchesNandTitle = isWii && !isDiscImage(gameName);
 
-    let dolphin: DirectoryResource = await runtime.launch();
-    let executable = isMacos ? "/Dolphin.app/Contents/MacOS/Dolphin" : "/Dolphin/Dolphin.exe";
+    let dolphin: DirectoryResource | FileEntry = await runtime.launch();
     for await (const entry of dolphin) {
         if (isMacos && entry.kind === "directory" && entry.name === "Dolphin.app") dolphin = entry;
-        if (isLinux && entry.kind === "file" && entry.name.endsWith(".flatpak")) executable = `/Dolphin/${entry.name}`;
+        if (isLinux && entry.kind === "file" && /\.appimage$/i.test(entry.name)) dolphin = entry;
     }
     args.filesystem.mount(isMacos ? "/Dolphin.app" : "/Dolphin", dolphin, { mode: "rx" });
     args.filesystem.mount("/User/StateSaves", args.saveStates.directory, { mode: "rwx" });
@@ -553,7 +552,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
     args.filesystem.mount("/User", configuration, { mode: "rw" });
 
     return {
-        command: args.filesystem.path(executable),
+        command: args.filesystem.path(isMacos ? "/Dolphin.app/Contents/MacOS/Dolphin" : isLinux ? "/Dolphin/usr/bin/dolphin-emu" : "/Dolphin/Dolphin.exe"),
         workingDirectory: args.filesystem.path(isMacos ? "/Dolphin.app/Contents/MacOS" : "/Dolphin"),
         env: isMacos || isLinux ? [] : [
             ["USERPROFILE", args.filesystem.path("/User")],
