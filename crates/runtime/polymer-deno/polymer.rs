@@ -42,8 +42,11 @@ use consolestorage::{
 pub mod overlay;
 use overlay::{op_chrome_set_style, op_window_control};
 
+#[path = "glsl.rs"]
+mod glsl;
 #[path = "shaders.rs"]
 mod shaders;
+use glsl::op_glsl_compile;
 use shaders::{op_shaders_resolve, op_shaders_search};
 
 #[path = "jobs/mod.rs"]
@@ -473,6 +476,7 @@ deno_core::extension!(
     ops = [
         op_shaders_search,
         op_shaders_resolve,
+        op_glsl_compile,
         op_machine,
         op_scraping_package_from_path,
         op_configuration_describe,
@@ -574,6 +578,7 @@ deno_core::extension!(
         "11_shaders.js",
         "12_credentials.js",
         "13_chrome.js",
+        "14_glsl.js",
         "99_main.js",
     ],
     options = {
