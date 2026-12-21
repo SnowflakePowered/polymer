@@ -27,6 +27,7 @@ import { Binding, ComponentAttached, Connections, FontLoader, Timer } from "../i
 import { Canvas } from "../items/canvas";
 import { ShaderEffectSource } from "../items/mirror";
 import { AnimatedSprite } from "../items/sprite";
+import { AngleDirection, Emitter, ImageParticle, ItemParticle, ParticleSystem, PointDirection, Wander } from "../items/particles";
 import { GraphicsInfo, Screen, Window } from "../items/window";
 import { DelegateChoice, DelegateChooser } from "../views/chooser";
 import { Matrix4x4, Rotation, Scale, Translate } from "../items/transforms";
@@ -52,6 +53,7 @@ const BUILTINS: Readonly<Record<string, QObjectType>> = {
   Video, Audio: MediaPlayer, MediaPlayer, SoundEffect, VideoOutput, TextInput, Playlist, KeyNavigation,
   SmoothedAnimation, SpringAnimation, RotationAnimation, PropertyAction, ScriptAction, Blend, RadialGradient, ConicalGradient, ShaderEffectSource, Canvas,
   AnimatedSprite, TextEdit, Binding, ExpressionRole, DelegateChooser, DelegateChoice, Window, Screen, GraphicsInfo, HoverHandler,
+  ParticleSystem, Emitter, ImageParticle, ItemParticle, AngleDirection, PointDirection, Wander,
 };
 
 /** Loads and runs one Pegasus theme's `theme.qml` inside a host element. */
