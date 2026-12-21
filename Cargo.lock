@@ -8070,6 +8070,7 @@ version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "402489b9ecb175871de64d20e3fba9fbd13eb94cb62c0f8d8b940ac4429c9631"
 dependencies = [
+ "ash",
  "librashader-cache",
  "librashader-common",
  "librashader-pack",
@@ -8079,6 +8080,7 @@ dependencies = [
  "librashader-runtime",
  "librashader-runtime-d3d12",
  "librashader-runtime-mtl",
+ "librashader-runtime-vk",
  "objc2 0.6.5",
  "objc2-metal 0.3.2",
  "windows 0.62.2",
@@ -8110,6 +8112,7 @@ version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7937193027dfed8c5e8278d20212f56332a78a4f5fb47112808fc1c99e50e459"
 dependencies = [
+ "ash",
  "bitflags 2.13.2",
  "halfbrown",
  "num-traits",
@@ -8251,6 +8254,28 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
  "objc2-metal 0.3.2",
+ "rayon",
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "librashader-runtime-vk"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4902ffe51eeefcbb00463558c2f5493be6c334eab60befa4afaad215411c4f76"
+dependencies = [
+ "array-concat",
+ "ash",
+ "bytemuck",
+ "gpu-allocator",
+ "librashader-cache",
+ "librashader-common",
+ "librashader-pack",
+ "librashader-preprocess",
+ "librashader-presets",
+ "librashader-reflect",
+ "librashader-runtime",
+ "parking_lot",
  "rayon",
  "thiserror 2.0.20",
 ]
@@ -10949,6 +10974,7 @@ dependencies = [
  "gstreamer-app",
  "gstreamer-video",
  "kurbo",
+ "librashader",
  "parking_lot",
  "polymer-banner",
  "polymer-composition",

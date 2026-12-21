@@ -6,6 +6,7 @@ mod gpu;
 mod overlay;
 mod raster;
 mod scene;
+mod shader;
 mod surfaces;
 mod video;
 use frame::FrameRenderer;
@@ -17,6 +18,7 @@ use polymer_renderer::ReceivedSurface;
 use polymer_surface::{RgbaScreenshot, SurfaceFrameReceiver, SurfaceOffer};
 use raster::{RasterLayer, Rasterizer};
 use scene::SceneBatches;
+pub use shader::ShaderStage;
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
@@ -187,6 +189,7 @@ impl Compositor for LinuxCompositor {
             return Ok(false);
         }
         self.surfaces.latch(&self.gpu)?;
+        self.surfaces.shade(&self.gpu);
         let size = self.frame.size();
         let scene = self.published.as_ref();
         let mut batches = SceneBatches::collect(scene, &self.rasters, &self.surfaces, size, 0);
@@ -333,13 +336,18 @@ impl Compositor for LinuxCompositor {
         &mut self,
         offer: &SurfaceOffer,
         quarter_turns: u8,
-        _group: Option<u64>,
+        group: Option<u64>,
     ) -> Result<Option<u64>, Box<dyn Error>> {
-        self.surfaces.import(&self.gpu, offer, quarter_turns)?;
+        let group = self
+            .surfaces
+            .import(&self.gpu, offer, quarter_turns, group)?;
         self.invalidate();
-        Ok(None)
+        Ok(group)
     }
-    fn arrange_surface_group(&mut self, _group: u64, _layout: SurfaceGroupLayout) {}
+    fn arrange_surface_group(&mut self, group: u64, layout: SurfaceGroupLayout) {
+        self.surfaces.arrange(group, layout);
+        self.invalidate();
+    }
     fn accepts_detached_frames(&self) -> bool {
         false
     }
@@ -401,10 +409,12 @@ impl Compositor for LinuxCompositor {
         self.surfaces.close_video(id);
         self.invalidate();
     }
-    fn control_shader(&mut self, _target: u64, _control: ShaderControl) -> bool {
-        false
+    fn control_shader(&mut self, target: u64, control: ShaderControl) -> bool {
+        let controlled = self.surfaces.control_shader(target, control);
+        self.invalidate();
+        controlled
     }
     fn try_shader_content(&mut self) -> Option<ShaderContent> {
-        None
+        self.surfaces.try_shader_content()
     }
 }

@@ -2,6 +2,7 @@ mod commands;
 mod memory;
 
 pub(crate) use commands::Commands;
+pub(crate) use memory::Target;
 
 use ash::vk;
 use bytemuck::{Pod, Zeroable};
@@ -166,6 +167,71 @@ impl Gpu {
                     resource: wgpu::BindingResource::Sampler(sampler),
                 },
             ],
+        })
+    }
+
+    /// Hands wgpu a Vulkan image it samples, and renders to when `usage`
+    /// asks; `release` runs once wgpu has finished with it.
+    pub fn wrap(
+        &self,
+        image: vk::Image,
+        format: vk::Format,
+        (width, height): (u32, u32),
+        usage: wgpu::TextureUsages,
+        release: hal::DropCallback,
+    ) -> Result<wgpu::Texture, Box<dyn Error>> {
+        let format = match format {
+            vk::Format::B8G8R8A8_UNORM => wgpu::TextureFormat::Bgra8Unorm,
+            vk::Format::R8G8B8A8_UNORM => wgpu::TextureFormat::Rgba8Unorm,
+            vk::Format::A2B10G10R10_UNORM_PACK32 => wgpu::TextureFormat::Rgb10a2Unorm,
+            vk::Format::R16G16B16A16_SFLOAT => wgpu::TextureFormat::Rgba16Float,
+            _ => return Err(format!("unsupported image format {format:?}").into()),
+        };
+        let size = wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        };
+        let mut uses = wgpu::TextureUses::RESOURCE;
+        if usage.contains(wgpu::TextureUsages::RENDER_ATTACHMENT) {
+            uses |= wgpu::TextureUses::COLOR_TARGET;
+        }
+        let device = unsafe { self.device.as_hal::<hal::api::Vulkan>() }
+            .ok_or("the compositor device is not Vulkan")?;
+        let raw = unsafe {
+            device.texture_from_raw(
+                image,
+                &hal::TextureDescriptor {
+                    label: Some("polymer composition image"),
+                    size,
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format,
+                    usage: uses,
+                    memory_flags: hal::MemoryFlags::empty(),
+                    view_formats: Vec::new(),
+                },
+                Some(release),
+                hal::vulkan::TextureMemory::External,
+            )
+        };
+        drop(device);
+        Ok(unsafe {
+            self.device.create_texture_from_hal::<hal::api::Vulkan>(
+                raw,
+                &wgpu::TextureDescriptor {
+                    label: Some("polymer composition image"),
+                    size,
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format,
+                    usage,
+                    view_formats: &[],
+                },
+                wgpu::TextureUses::RESOURCE,
+            )
         })
     }
 }

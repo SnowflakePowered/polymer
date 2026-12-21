@@ -1,97 +1,22 @@
+mod presenter;
+mod stream;
+
 use crate::gpu::{Commands, Gpu, Vulkan};
 use crate::video::{VideoSurface, Wake};
 use ash::vk;
-use polymer_composition::{SurfaceLayer, VideoControl, VideoSink, VideoSource};
+use polymer_composition::{ShaderContent, SurfaceLayer, VideoControl, VideoSink, VideoSource};
 use polymer_consumer_vulkan::ImportedImageRing;
-use polymer_ipc::StreamReady;
 use polymer_protocol::FrameReady;
 use polymer_renderer::ReceivedSurface;
-use polymer_renderer::renderer::frame_ownership::{Retention, SurfaceFrames};
+use polymer_renderer::renderer::frame_ownership::SurfaceFrames;
 use polymer_surface::{RgbaScreenshot, SurfaceOffer};
-use std::{collections::HashMap, error::Error};
-use vello::wgpu::{self, hal};
-
-struct Stream {
-    binds: Vec<wgpu::BindGroup>,
-    textures: Vec<wgpu::Texture>,
-    ring: ImportedImageRing,
-    stream: StreamReady,
-    quarter_turns: u8,
-    frames: SurfaceFrames,
-    held: Option<u32>,
-}
-
-impl Stream {
-    fn ownership(&self, slot: u32, acquire: bool, family: u32) -> vk::ImageMemoryBarrier<'static> {
-        let (layouts, families) = if acquire {
-            (
-                (
-                    vk::ImageLayout::GENERAL,
-                    vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
-                ),
-                (vk::QUEUE_FAMILY_FOREIGN_EXT, family),
-            )
-        } else {
-            (
-                (
-                    vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
-                    vk::ImageLayout::GENERAL,
-                ),
-                (family, vk::QUEUE_FAMILY_FOREIGN_EXT),
-            )
-        };
-        vk::ImageMemoryBarrier::default()
-            .image(self.ring.image(slot).unwrap_or_default())
-            .old_layout(layouts.0)
-            .new_layout(layouts.1)
-            .src_queue_family_index(families.0)
-            .dst_queue_family_index(families.1)
-            .dst_access_mask(if acquire {
-                vk::AccessFlags::SHADER_READ
-            } else {
-                vk::AccessFlags::empty()
-            })
-            .subresource_range(
-                vk::ImageSubresourceRange::default()
-                    .aspect_mask(vk::ImageAspectFlags::COLOR)
-                    .level_count(1)
-                    .layer_count(1),
-            )
-    }
-
-    /// Holds the newest frame's slot and hands back the one it replaces.
-    fn latch(
-        &mut self,
-        barriers: &mut Vec<vk::ImageMemoryBarrier<'static>>,
-        family: u32,
-    ) -> Option<u64> {
-        let frame = self.frames.pending()?;
-        let release = self.frames.release_value(Retention::Retained);
-        if self.held != Some(frame.slot) {
-            barriers.extend(self.held.map(|slot| self.ownership(slot, false, family)));
-            barriers.push(self.ownership(frame.slot, true, family));
-            self.held = Some(frame.slot);
-        }
-        self.frames.commit(Retention::Retained);
-        release
-    }
-
-    fn received(&self, connection: u64) -> Option<ReceivedSurface> {
-        Some(ReceivedSurface {
-            connection,
-            surface_id: self.stream.surface_id.0,
-            target_window: self.stream.source_window,
-            image_extent: polymer_renderer::renderer::image_extent(
-                self.stream.width,
-                self.stream.height,
-                self.quarter_turns,
-            ),
-            quarter_turns: self.quarter_turns,
-            flip_y: false,
-            frame: self.frames.frame()?,
-        })
-    }
-}
+use presenter::Presenter;
+use std::{
+    collections::{HashMap, VecDeque},
+    error::Error,
+};
+use stream::Stream;
+use vello::wgpu;
 
 /// Captured streams imported into the compositor's device. Each holds the
 /// slot it last drew until a newer frame replaces it.
@@ -100,6 +25,9 @@ pub(crate) struct Surfaces {
     videos: HashMap<u64, VideoSurface>,
     wake: Wake,
     layers: Vec<SurfaceLayer>,
+    presenters: HashMap<u64, Presenter>,
+    groups: HashMap<u64, u64>,
+    contents: VecDeque<ShaderContent>,
     vulkan: Option<Vulkan>,
     commands: Option<Commands>,
 }
@@ -116,6 +44,9 @@ impl Surfaces {
             videos: HashMap::new(),
             wake,
             layers: Vec::new(),
+            presenters: HashMap::new(),
+            groups: HashMap::new(),
+            contents: VecDeque::new(),
             vulkan,
             commands,
         })
@@ -137,7 +68,8 @@ impl Surfaces {
         gpu: &Gpu,
         offer: &SurfaceOffer,
         quarter_turns: u8,
-    ) -> Result<(), Box<dyn Error>> {
+        group: Option<u64>,
+    ) -> Result<Option<u64>, Box<dyn Error>> {
         let vulkan = self
             .vulkan
             .as_ref()
@@ -155,7 +87,15 @@ impl Surfaces {
         let textures = ring
             .images()
             .iter()
-            .map(|&image| Self::wrap(gpu, &ring, image))
+            .map(|&image| {
+                gpu.wrap(
+                    image,
+                    ring.format,
+                    (ring.width, ring.height),
+                    wgpu::TextureUsages::TEXTURE_BINDING,
+                    Box::new(|| {}),
+                )
+            })
             .collect::<Result<Vec<_>, _>>()?;
         self.remove(offer.connection_id());
         self.streams.insert(
@@ -171,68 +111,22 @@ impl Surfaces {
                 quarter_turns,
                 frames: SurfaceFrames::default(),
                 held: None,
+                fresh: false,
             },
         );
-        Ok(())
-    }
-
-    fn wrap(
-        gpu: &Gpu,
-        ring: &ImportedImageRing,
-        image: vk::Image,
-    ) -> Result<wgpu::Texture, Box<dyn Error>> {
-        let format = match ring.format {
-            vk::Format::B8G8R8A8_UNORM => wgpu::TextureFormat::Bgra8Unorm,
-            vk::Format::R8G8B8A8_UNORM => wgpu::TextureFormat::Rgba8Unorm,
-            vk::Format::A2B10G10R10_UNORM_PACK32 => wgpu::TextureFormat::Rgb10a2Unorm,
-            vk::Format::R16G16B16A16_SFLOAT => wgpu::TextureFormat::Rgba16Float,
-            _ => return Err(format!("unsupported captured format {:?}", ring.format).into()),
-        };
-        let size = wgpu::Extent3d {
-            width: ring.width,
-            height: ring.height,
-            depth_or_array_layers: 1,
-        };
-        let device = unsafe { gpu.device.as_hal::<hal::api::Vulkan>() }
-            .ok_or("the compositor device is not Vulkan")?;
-        let raw = unsafe {
-            device.texture_from_raw(
-                image,
-                &hal::TextureDescriptor {
-                    label: Some("polymer captured surface"),
-                    size,
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format,
-                    usage: wgpu::TextureUses::RESOURCE,
-                    memory_flags: hal::MemoryFlags::empty(),
-                    view_formats: Vec::new(),
-                },
-                Some(Box::new(|| {})),
-                hal::vulkan::TextureMemory::External,
-            )
-        };
-        drop(device);
-        Ok(unsafe {
-            gpu.device.create_texture_from_hal::<hal::api::Vulkan>(
-                raw,
-                &wgpu::TextureDescriptor {
-                    label: Some("polymer captured surface"),
-                    size,
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format,
-                    usage: wgpu::TextureUsages::TEXTURE_BINDING,
-                    view_formats: &[],
-                },
-                wgpu::TextureUses::RESOURCE,
-            )
-        })
+        if let Some(group) = group {
+            self.groups.insert(offer.connection_id(), group);
+        }
+        Ok(group)
     }
 
     pub fn remove(&mut self, connection: u64) {
+        self.presenters.remove(&connection);
+        if let Some(group) = self.groups.remove(&connection)
+            && !self.groups.values().any(|&other| other == group)
+        {
+            self.presenters.remove(&group);
+        }
         let (Some(mut stream), Some(family)) = (
             self.streams.remove(&connection),
             self.vulkan.as_ref().map(|vulkan| vulkan.family),
@@ -285,6 +179,7 @@ impl Surfaces {
             .values()
             .any(|stream| stream.frames.has_pending())
             || self.videos.values().any(VideoSurface::pending)
+            || self.presenters.values().any(Presenter::pending)
     }
 
     pub fn open_video(
@@ -425,44 +320,6 @@ impl Surfaces {
             height,
             pixels,
         }))
-    }
-
-    /// The image a composite draws for `connection`, and the texture
-    /// coordinates of the destination's corners, clockwise from top left.
-    pub fn quad(&self, layer: &SurfaceLayer) -> Option<(&wgpu::BindGroup, [[f32; 2]; 4])> {
-        let (bind, turns) = match self.streams.get(&layer.connection) {
-            Some(stream) => (
-                stream.binds.get(stream.held? as usize)?,
-                stream.quarter_turns,
-            ),
-            None => (self.videos.get(&layer.connection)?.bind()?, 0),
-        };
-        let [left, top, right, bottom] = layer.placement.source;
-        let raw = [[0., 0.], [1., 0.], [1., 1.], [0., 1.]];
-        let turns = usize::from(turns % 4);
-        let corner = |[x, y]: [f32; 2]| {
-            let edge = |from: [f32; 2], to: [f32; 2]| {
-                [
-                    from[0] + (to[0] - from[0]) * x,
-                    from[1] + (to[1] - from[1]) * x,
-                ]
-            };
-            let upper = edge(raw[turns], raw[(turns + 1) % 4]);
-            let lower = edge(raw[(turns + 3) % 4], raw[(turns + 2) % 4]);
-            [
-                upper[0] + (lower[0] - upper[0]) * y,
-                upper[1] + (lower[1] - upper[1]) * y,
-            ]
-        };
-        Some((
-            bind,
-            [
-                corner([left, top]),
-                corner([right, top]),
-                corner([right, bottom]),
-                corner([left, bottom]),
-            ],
-        ))
     }
 }
 

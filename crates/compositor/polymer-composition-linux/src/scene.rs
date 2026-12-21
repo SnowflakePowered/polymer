@@ -127,9 +127,6 @@ impl<'a> SceneBatches<'a> {
 
     /// Draws a captured stream opaque, whatever alpha the guest left in it.
     fn push_surface(&mut self, layer: &SurfaceLayer, clip: Rect, opacity: f32) {
-        let Some((bind, uvs)) = self.surfaces.quad(layer) else {
-            return;
-        };
         let [x0, y0, x1, y1] = layer.placement.destination;
         let bounds = Rect::new(f64::from(x0), f64::from(y0), f64::from(x1), f64::from(y1));
         let clip = clip.intersect(bounds);
@@ -137,8 +134,9 @@ impl<'a> SceneBatches<'a> {
         if clip.area() <= 0. || opacity <= 0. {
             return;
         }
-        let corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-        self.push(bind, corners.into_iter().zip(uvs), clip, [opacity, 2.]);
+        for (bind, corners, uvs) in self.surfaces.quads(layer) {
+            self.push(bind, corners.into_iter().zip(uvs), clip, [opacity, 2.]);
+        }
     }
 
     fn push(

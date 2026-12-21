@@ -1,6 +1,7 @@
-use super::{Commands, Vulkan};
+use super::{Commands, Gpu, Vulkan};
 use ash::vk;
 use std::error::Error;
+use vello::wgpu;
 
 /// A mapped buffer the host reads and writes directly.
 pub(crate) struct HostBuffer {
@@ -58,6 +59,93 @@ impl Drop for HostBuffer {
             self.device.destroy_buffer(self.buffer, None);
             self.device.free_memory(self.memory, None);
         }
+    }
+}
+
+/// A device-local RGBA8 image that shader chains read or render into and
+/// wgpu samples, kept in the shader-read layout between uses.
+pub(crate) struct Target {
+    pub image: vk::Image,
+    pub extent: (u32, u32),
+    pub texture: wgpu::Texture,
+    pub bind: wgpu::BindGroup,
+}
+
+impl Target {
+    pub const FORMAT: vk::Format = vk::Format::R8G8B8A8_UNORM;
+
+    pub fn new(
+        gpu: &Gpu,
+        vulkan: &Vulkan,
+        commands: &mut Commands,
+        extent: (u32, u32),
+    ) -> Result<Self, Box<dyn Error>> {
+        let device = vulkan.device.clone();
+        let image = unsafe {
+            device.create_image(
+                &vk::ImageCreateInfo::default()
+                    .image_type(vk::ImageType::TYPE_2D)
+                    .format(Self::FORMAT)
+                    .extent(vk::Extent3D {
+                        width: extent.0,
+                        height: extent.1,
+                        depth: 1,
+                    })
+                    .mip_levels(1)
+                    .array_layers(1)
+                    .samples(vk::SampleCountFlags::TYPE_1)
+                    .tiling(vk::ImageTiling::OPTIMAL)
+                    .usage(
+                        vk::ImageUsageFlags::COLOR_ATTACHMENT
+                            | vk::ImageUsageFlags::SAMPLED
+                            | vk::ImageUsageFlags::TRANSFER_SRC
+                            | vk::ImageUsageFlags::TRANSFER_DST,
+                    ),
+                None,
+            )?
+        };
+        let requirements = unsafe { device.get_image_memory_requirements(image) };
+        let memory = vulkan
+            .allocate(requirements, vk::MemoryPropertyFlags::DEVICE_LOCAL)
+            .and_then(|memory| {
+                unsafe { device.bind_image_memory(image, memory, 0)? };
+                Ok(memory)
+            });
+        let release = {
+            let device = device.clone();
+            let memory = memory.as_ref().ok().copied();
+            move || unsafe {
+                device.destroy_image(image, None);
+                if let Some(memory) = memory {
+                    device.free_memory(memory, None);
+                }
+            }
+        };
+        if let Err(error) = memory {
+            release();
+            return Err(error);
+        }
+        let texture = gpu.wrap(
+            image,
+            Self::FORMAT,
+            extent,
+            wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
+            Box::new(release),
+        )?;
+        let command = commands.begin()?;
+        vulkan.transition(
+            command,
+            image,
+            vk::ImageLayout::UNDEFINED,
+            vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+        );
+        commands.submit(&[])?;
+        Ok(Self {
+            image,
+            extent,
+            bind: gpu.bind(&texture, &gpu.linear),
+            texture,
+        })
     }
 }
 
