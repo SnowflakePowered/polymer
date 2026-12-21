@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Clone)]
 pub struct ManagerConfig {
-    pub bredr_adapter: AdapterSelector,
+    pub bredr_adapter: Option<AdapterSelector>,
     pub ble_adapter_index: usize,
     pub controllers: ControllerRegistry,
     pub firmware: FirmwareRegistry,
@@ -13,7 +13,7 @@ pub struct ManagerConfig {
 impl Default for ManagerConfig {
     fn default() -> Self {
         Self {
-            bredr_adapter: AdapterSelector::default(),
+            bredr_adapter: Some(AdapterSelector::default()),
             ble_adapter_index: 0,
             controllers: ControllerRegistry::standard(),
             firmware: FirmwareRegistry::embedded(),

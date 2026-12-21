@@ -21,6 +21,7 @@ const SYSFS: &str = "/sys/class/bluetooth";
 pub struct AdapterSelector {
     pub vendor_id: Option<u16>,
     pub product_id: Option<u16>,
+    pub address: Option<DeviceAddr>,
 }
 
 impl AdapterSelector {
@@ -28,12 +29,22 @@ impl AdapterSelector {
         Self {
             vendor_id: Some(vendor_id),
             product_id: Some(product_id),
+            address: None,
+        }
+    }
+
+    pub const fn from_address(address: DeviceAddr) -> Self {
+        Self {
+            vendor_id: None,
+            product_id: None,
+            address: Some(address),
         }
     }
 
     fn matches(&self, info: &AdapterInfo) -> bool {
         self.vendor_id.is_none_or(|id| info.vendor_id == id)
             && self.product_id.is_none_or(|id| info.product_id == id)
+            && self.address.is_none_or(|address| info.address == address)
     }
 }
 

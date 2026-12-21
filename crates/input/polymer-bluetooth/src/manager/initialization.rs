@@ -63,9 +63,16 @@ impl BluetoothActor {
         internal: Internal,
     ) -> Self {
         let (bredr, ble_names) = tokio::join!(
-            Self::initialize_adapter("BR/EDR adapter", || {
-                HciHost::open_with_firmware(&config.bredr_adapter, config.firmware.clone())
-            }),
+            async {
+                let selector = config
+                    .bredr_adapter
+                    .as_ref()
+                    .ok_or(Error::AdapterNotFound)?;
+                Self::initialize_adapter("BR/EDR adapter", || {
+                    HciHost::open_with_firmware(selector, config.firmware.clone())
+                })
+                .await
+            },
             Self::initialize_adapter("BLE adapter", BleGatt::adapter_names),
         );
         let mut system = None;
