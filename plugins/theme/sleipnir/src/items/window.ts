@@ -88,11 +88,11 @@ export class Window extends Item {
 }
 QObject.install(Window);
 
-/** QtQuick's `GraphicsInfo` attached object; the shell draws through the browser, which Qt would call software rendering. */
+/** QtQuick's `GraphicsInfo` attached object; ShaderEffect runs GLSL ES 1.00 source, which Qt would call an OpenGL ES 2.0 scene graph. */
 export class GraphicsInfo extends QObject {
   static override readonly properties: typeof QObject.properties = {
-    api: { type: "int", value: 1 }, shaderType: { type: "int" }, shaderCompilationType: { type: "int" }, shaderSourceType: { type: "int" },
-    majorVersion: { type: "int" }, minorVersion: { type: "int" }, profile: { type: "int" }, renderableType: { type: "int" },
+    api: { type: "int", value: 3 }, shaderType: { type: "int", value: 1 }, shaderCompilationType: { type: "int", value: 1 }, shaderSourceType: { type: "int", value: 1 },
+    majorVersion: { type: "int", value: 2 }, minorVersion: { type: "int" }, profile: { type: "int" }, renderableType: { type: "int", value: 2 },
   };
   static override readonly enums: typeof QObject.enums = {
     Unknown: 0, Software: 1, OpenVG: 2, OpenGL: 3, Direct3D12: 4, Null: 5, OpenGLRhi: 6, Direct3D11Rhi: 7, VulkanRhi: 8, MetalRhi: 9, NullRhi: 10,

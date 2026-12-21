@@ -37,7 +37,16 @@ export class Builder {
 
   private fromFile(file: QmlFile, outer: Context, parent: QObject | null) {
     const context = new Context(file, outer);
-    return this.instantiate(file.document.root, context, parent);
+    const object = this.instantiate(file.document.root, context, parent);
+    const fallback = file.document.root.members.find(member => member.kind === "property" && member.default);
+    if (fallback?.kind === "property") object.defaultProperty = fallback.name;
+    return object;
+  }
+
+  /** The object children declared inside `object` belong to: the target of its default property when that aliases another object's children. */
+  private childHost(object: QObject) {
+    const target = object.defaultProperty ? object.aliasTarget(object.defaultProperty) : null;
+    return target?.property && ["data", "children", "resources"].includes(target.property) ? target.object : object;
   }
 
   private component(definition: QmlObject, context: Context, parent: QObject | null) {
@@ -82,7 +91,7 @@ export class Builder {
       object.own(component);
       object.property((object.constructor as Extensions).defaultComponent!)!.set(component);
     }
-    else if (member.kind === "child") this.instantiate(member.object, context, object);
+    else if (member.kind === "child") this.instantiate(member.object, context, this.childHost(object));
   }
 
   private valueSource(definition: QmlObject, context: Context, object: QObject) {

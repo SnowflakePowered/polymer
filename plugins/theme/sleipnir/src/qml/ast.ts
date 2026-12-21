@@ -4,7 +4,7 @@ export type ListValue = Readonly<{ kind: "list"; items: readonly QmlObject[] }>;
 export type Value = ScriptValue | ObjectValue | ListValue;
 
 export type Member =
-  | Readonly<{ kind: "property"; name: string; type: string; readonly: boolean; value?: Value }>
+  | Readonly<{ kind: "property"; name: string; type: string; readonly: boolean; default?: boolean; value?: Value }>
   | Readonly<{ kind: "signal"; name: string; params: readonly string[] }>
   | Readonly<{ kind: "function"; name: string; params: string; body: string; line: number }>
   | Readonly<{ kind: "binding"; path: readonly string[]; value: Value }>

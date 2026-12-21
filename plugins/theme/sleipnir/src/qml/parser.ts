@@ -160,9 +160,10 @@ export class QmlParser {
   }
 
   private property(first: string): Member {
-    let word = first, readonly = false;
+    let word = first, readonly = false, fallback = false;
     while (word !== "property") {
       readonly ||= word === "readonly";
+      fallback ||= word === "default";
       word = this.identifier();
     }
     let type = this.identifier();
@@ -171,9 +172,9 @@ export class QmlParser {
       type = "list";
     }
     const name = this.identifier();
-    if (this.skip() !== ":") return { kind: "property", name, type, readonly };
+    if (this.skip() !== ":") return { kind: "property", name, type, readonly, default: fallback };
     this.pos++;
-    return { kind: "property", name, type, readonly, value: this.value(false) };
+    return { kind: "property", name, type, readonly, default: fallback, value: this.value(false) };
   }
 
   private signal(): Member {
