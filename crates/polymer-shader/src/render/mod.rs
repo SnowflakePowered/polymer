@@ -131,7 +131,24 @@ impl ShaderTextures {
         target.last_used = self.frame;
         let changed = base.is_some() || target.input.is_none();
         if changed {
-            target.input = base.or_else(current);
+            target.input = base.or_else(current).or_else(|| {
+                Some(device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("polymer shader blank input"),
+                    size: wgpu::Extent3d {
+                        width: 1,
+                        height: 1,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: FORMAT,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::COPY_SRC
+                        | wgpu::TextureUsages::COPY_DST,
+                    view_formats: &[],
+                }))
+            });
         }
         if !changed && target.rendered == target.attachment.revision() {
             return None;

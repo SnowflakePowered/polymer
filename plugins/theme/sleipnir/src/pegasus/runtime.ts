@@ -26,6 +26,7 @@ import { ColumnLayout, GridLayout, LayoutAttached, RowLayout } from "../items/la
 import { Binding, ComponentAttached, Connections, FontLoader, Timer } from "../items/support";
 import { Canvas } from "../items/canvas";
 import { ShaderEffectSource } from "../items/mirror";
+import { ShaderEffect } from "../items/shader";
 import { AnimatedSprite } from "../items/sprite";
 import { AngleDirection, Emitter, ImageParticle, ItemParticle, ParticleSystem, PointDirection, Wander } from "../items/particles";
 import { GraphicsInfo, Screen, Window } from "../items/window";
@@ -52,7 +53,7 @@ const BUILTINS: Readonly<Record<string, QObjectType>> = {
   ColorOverlay, OpacityMask, DropShadow, Glow, RectangularGlow, FastBlur, GaussianBlur, Desaturate, BrightnessContrast, BorderImage,
   RowLayout, ColumnLayout, GridLayout, Layout: LayoutAttached, ViewSection, Matrix4x4, Rotation, Scale, Translate, TextMetrics, PlaylistItem, ExpressionSorter, Connections,
   Video, Audio: MediaPlayer, MediaPlayer, SoundEffect, VideoOutput, TextInput, Playlist, KeyNavigation,
-  SmoothedAnimation, SpringAnimation, RotationAnimation, PropertyAction, ScriptAction, Blend, RadialGradient, ConicalGradient, ShaderEffectSource, Canvas,
+  SmoothedAnimation, SpringAnimation, RotationAnimation, PropertyAction, ScriptAction, Blend, RadialGradient, ConicalGradient, ShaderEffectSource, ShaderEffect, Canvas,
   AnimatedSprite, TextEdit, Binding, ExpressionRole, DelegateChooser, DelegateChoice, Window, Screen, GraphicsInfo, HoverHandler,
   ParticleSystem, Emitter, ImageParticle, ItemParticle, AngleDirection, PointDirection, Wander,
   TapHandler, DragHandler, RecursiveBlur, FilterSorter,
