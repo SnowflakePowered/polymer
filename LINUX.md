@@ -535,9 +535,10 @@ input. **[reasoned; gamescope control integration remains open]**
 Polymer's BR/EDR stack drives a controller through an HCI user channel (`AF_BLUETOOTH`,
 `HCI_CHANNEL_USER`), so any adapter works, built-in radios included. The kernel only grants the
 channel for adapters BlueZ has powered off and requires `CAP_NET_ADMIN`
-(`setcap cap_net_admin+ep polymer-gui`). While Polymer holds the adapter, BlueZ loses it; BLE goes
-through BlueZ (btleplug), so BLE controllers need a second adapter that BlueZ keeps.
-**[verified: hci_probe initializes the Apple BCM4387 over the user channel]**
+(`setcap cap_net_admin+ep polymer-gui`). While Polymer holds the adapter, BlueZ loses it, so BLE
+runs on the same controller through trouble-host; btleplug is only used when no HCI controller is
+open. **[verified: hci_probe initializes the Apple BCM4387 over the user channel and LE-scans
+through trouble]**
 
 ## Other subsystems
 

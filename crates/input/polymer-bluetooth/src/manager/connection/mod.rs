@@ -61,6 +61,7 @@ impl BluetoothActor {
         self.next_session_id = self.next_session_id.wrapping_add(1).max(1);
         let context = ConnectContext {
             config: self.config.clone(),
+            ble: self.ble.clone(),
             host: self.bredr.clone(),
             pairing: self.pairing.clone(),
             keys: self.keys.clone(),
@@ -77,7 +78,7 @@ impl BluetoothActor {
             if suspend {
                 match transport {
                     TransportKind::Ble => {
-                        let _ = stop_scan(context.config.ble_adapter_index).await;
+                        let _ = context.ble.stop_scan().await;
                     }
                     TransportKind::BrEdr => {
                         if let Some(host) = &context.host {

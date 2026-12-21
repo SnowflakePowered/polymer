@@ -46,6 +46,7 @@ impl BluetoothActor {
     pub(super) fn spawn_cable_pairing(
         config: &ManagerConfig,
         bredr: Option<&Arc<HciHost>>,
+        ble: Arc<dyn BleCentral>,
         internal: Internal,
     ) -> JoinHandle<()> {
         let bredr_host = bredr.map(|host| CablePairingHost {
@@ -56,7 +57,8 @@ impl BluetoothActor {
         let store = config.store.clone();
         let held = config.held_devices.clone();
         tokio::spawn(async move {
-            let ble_host = default_adapter_address()
+            let ble_host = ble
+                .local_address()
                 .await
                 .ok()
                 .map(|address| CablePairingHost {

@@ -10,6 +10,7 @@ impl BluetoothActor {
     ) -> Result<Session> {
         let ConnectContext {
             config,
+            ble,
             host,
             pairing,
             keys,
@@ -115,13 +116,15 @@ impl BluetoothActor {
                         .ok_or(Error::Unsupported(
                             "controller profile does not provide a BLE GATT configuration",
                         ))?;
-                let mut gatt = BleGatt::new(config.ble_adapter_index, gatt_profile);
+                let mut gatt = ble.gatt(gatt_profile);
                 gatt.connect(address).await?;
                 if matches!(policy.pairing, PairingPolicy::PseudoOob) {
-                    let host_address = default_adapter_address().await?;
-                    controller.bond(&mut gatt, &identity, host_address).await?;
+                    let host_address = ble.local_address().await?;
+                    controller
+                        .bond(gatt.as_mut(), &identity, host_address)
+                        .await?;
                 }
-                Box::new(gatt)
+                gatt
             }
         };
         if let Some(uuid) = transport.input_characteristic_uuid()

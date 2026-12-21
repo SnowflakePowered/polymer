@@ -31,7 +31,7 @@ use crate::{
     firmware::FirmwareRegistry,
     store::{ControllerLinkKeyStore, ControllerRecord, ControllerStore, MemoryControllerStore},
     transport::{
-        ble::{BleDevice, BleGatt, default_adapter_address, scan as scan_ble, stop_scan},
+        ble::{BleCentral, BleDevice, BleGatt, OsBle},
         bredr::{
             BrEdrHid, PairingAgent, PinCode,
             hci::{AdapterSelector, Event as HciEvent, HciHost, InquiryResult},
@@ -71,6 +71,7 @@ struct Session {
 #[derive(Clone)]
 struct ConnectContext {
     config: ManagerConfig,
+    ble: Arc<dyn BleCentral>,
     host: Option<Arc<HciHost>>,
     pairing: Option<Arc<PairingAgent>>,
     keys: Arc<ControllerLinkKeyStore>,
@@ -104,6 +105,7 @@ impl Drop for Session {
 
 pub struct BluetoothActor {
     config: ManagerConfig,
+    ble: Arc<dyn BleCentral>,
     bredr: Option<Arc<HciHost>>,
     system: Option<Arc<SystemBluetooth>>,
     pairing: Option<Arc<PairingAgent>>,

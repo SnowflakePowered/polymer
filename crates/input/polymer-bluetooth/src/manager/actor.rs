@@ -8,6 +8,7 @@ impl BluetoothActor {
     ) -> Self {
         Self {
             keys: Arc::new(ControllerLinkKeyStore::new(config.store.clone())),
+            ble: Arc::new(OsBle(config.ble_adapter_index)),
             config,
             events,
             internal,
@@ -52,7 +53,7 @@ impl BluetoothActor {
             task.abort();
         }
         let events = self.events.clone();
-        let adapter = self.config.ble_adapter_index;
+        let ble = self.ble.clone();
         async move {
             for (_, task) in wake_tasks {
                 let _ = task.await;
@@ -60,7 +61,7 @@ impl BluetoothActor {
             for transport in active_scans {
                 match transport {
                     TransportKind::Ble => {
-                        let _ = stop_scan(adapter).await;
+                        let _ = ble.stop_scan().await;
                     }
                     TransportKind::BrEdr => {
                         if let Some(host) = &host {

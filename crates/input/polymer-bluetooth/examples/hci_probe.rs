@@ -1,5 +1,5 @@
 use polymer_bluetooth::transport::{
-    ble::BleGatt,
+    ble::{BleCentral, BleGatt},
     bredr::hci::{AdapterSelector, HciHost, HciTransport},
 };
 
@@ -62,6 +62,20 @@ async fn run() -> polymer_bluetooth::Result<()> {
         }
         _ => println!("LE ACL: not reported"),
     }
+    println!("Scanning for LE advertisements through the shared controller...");
+    let devices = host
+        .start_le()?
+        .scan(std::time::Duration::from_secs(5))
+        .await?;
+    for device in &devices {
+        println!(
+            "  {} {:>4} dBm {}",
+            device.addr,
+            device.rssi.unwrap_or_default(),
+            device.name.as_deref().unwrap_or("")
+        );
+    }
+    println!("{} LE devices found", devices.len());
     Ok(())
 }
 

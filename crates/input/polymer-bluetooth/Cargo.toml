@@ -10,9 +10,11 @@ async-trait.workspace = true
 btleplug = "0.12.0"
 bt-hci = "0.11"
 bt-hci-transport = "0.1"
+critical-section = { version = "1", features = ["std"] }
 bytes = "1.10"
 crc32fast = "1.5"
 dashmap.workspace = true
+embassy-time = { version = "0.5", features = ["std", "generic-queue-64"] }
 embedded-io = { version = "0.7", features = ["std"] }
 embedded-io-async = "0.7"
 futures = "0.3.32"
@@ -25,6 +27,7 @@ serde.workspace = true
 actix.workspace = true
 tokio = { version = "1.47", features = ["macros", "rt", "sync", "time"] }
 tracing.workspace = true
+trouble-host = { git = "https://github.com/embassy-rs/trouble", default-features = false, features = ["central", "gatt", "scan", "default-packet-pool", "log", "gatt-client-notification-queue-size-16", "connection-event-queue-size-4"] }
 uuid = "1.22"
 zerocopy.workspace = true
 

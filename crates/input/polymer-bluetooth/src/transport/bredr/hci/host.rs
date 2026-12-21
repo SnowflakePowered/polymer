@@ -345,6 +345,10 @@ impl HciHost {
         &self.info
     }
 
+    pub fn start_le(&self) -> Result<crate::transport::ble::HciLe> {
+        crate::transport::ble::HciLe::start(self.controller.clone(), self.info.address)
+    }
+
     /// Applies the short-lived host persona requested by a device profile.
     /// The manager serializes connection attempts and restores Polymer's
     /// neutral identity after the HID link is established.

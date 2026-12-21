@@ -35,6 +35,28 @@ impl BluetoothActor {
 }
 
 impl BluetoothActor {
+    fn report_os_ble(
+        config: &ManagerConfig,
+        events: &broadcast::Sender<ManagerEvent>,
+        names: Result<Vec<String>>,
+    ) {
+        let event = match names {
+            Ok(names) if config.ble_adapter_index < names.len() => ManagerEvent::AdapterReady {
+                transport: TransportKind::Ble,
+                name: names[config.ble_adapter_index].clone(),
+            },
+            Ok(_) => ManagerEvent::AdapterUnavailable {
+                transport: TransportKind::Ble,
+                error: "selected OS BLE adapter does not exist".into(),
+            },
+            Err(error) => ManagerEvent::AdapterUnavailable {
+                transport: TransportKind::Ble,
+                error: error.to_string(),
+            },
+        };
+        let _ = events.send(event);
+    }
+
     pub(super) async fn initialize(
         config: ManagerConfig,
         events: broadcast::Sender<ManagerEvent>,
@@ -88,26 +110,25 @@ impl BluetoothActor {
                 None
             }
         };
-        match ble_names {
-            Ok(names) if config.ble_adapter_index < names.len() => {
+        let le = bredr
+            .as_ref()
+            .map(|host| (host.info().address, host.start_le()));
+        let ble: Arc<dyn BleCentral> = match le {
+            Some((address, Ok(le))) => {
                 let _ = events.send(ManagerEvent::AdapterReady {
                     transport: TransportKind::Ble,
-                    name: names[config.ble_adapter_index].clone(),
+                    name: format!("Polymer LE host ({address})"),
                 });
+                Arc::new(le)
             }
-            Ok(_) => {
-                let _ = events.send(ManagerEvent::AdapterUnavailable {
-                    transport: TransportKind::Ble,
-                    error: "selected OS BLE adapter does not exist".into(),
-                });
+            le => {
+                if let Some((_, Err(error))) = le {
+                    tracing::warn!(%error, "falling back to the OS BLE adapter");
+                }
+                Self::report_os_ble(&config, &events, ble_names);
+                Arc::new(OsBle(config.ble_adapter_index))
             }
-            Err(error) => {
-                let _ = events.send(ManagerEvent::AdapterUnavailable {
-                    transport: TransportKind::Ble,
-                    error: error.to_string(),
-                });
-            }
-        }
+        };
 
         let keys = Arc::new(ControllerLinkKeyStore::new(config.store.clone()));
         let pairing = bredr
@@ -167,10 +188,12 @@ impl BluetoothActor {
         let cable_task = Some(Self::spawn_cable_pairing(
             &config,
             bredr.as_ref(),
+            ble.clone(),
             internal.clone(),
         ));
         let mut actor = Self {
             config,
+            ble,
             bredr,
             system,
             pairing,

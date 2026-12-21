@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use btleplug::{
     api::{
         Central, CentralEvent, Characteristic, ConnectionParameterPreset, Manager as _,
-        Peripheral as _, ScanFilter, WriteType,
+        Peripheral as _, ScanFilter, WriteType, bleuuid::uuid_from_u16,
     },
     platform::{Adapter, Manager, Peripheral},
 };
@@ -57,6 +57,48 @@ pub struct BleDevice {
     pub rssi: Option<i16>,
     pub services: Vec<Uuid>,
     pub manufacturer_data: HashMap<u16, Vec<u8>>,
+}
+
+impl BleDevice {
+    pub(crate) fn merge_advertisement(&mut self, mut data: &[u8]) {
+        while let [length, rest @ ..] = data {
+            let length = usize::from(*length);
+            let Some((structure, remaining)) = rest.split_at_checked(length) else {
+                break;
+            };
+            data = remaining;
+            if let [kind, value @ ..] = structure {
+                self.merge_structure(*kind, value);
+            }
+        }
+    }
+
+    fn merge_structure(&mut self, kind: u8, value: &[u8]) {
+        match kind {
+            0x02 | 0x03 => self.services.extend(
+                value
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|uuid| uuid_from_u16(u16::from_le_bytes(*uuid))),
+            ),
+            0x06 | 0x07 => self.services.extend(
+                value
+                    .as_chunks::<16>()
+                    .0
+                    .iter()
+                    .map(|uuid| Uuid::from_u128(u128::from_le_bytes(*uuid))),
+            ),
+            0x08 | 0x09 => self.name = Some(String::from_utf8_lossy(value).into_owned()),
+            0xff if value.len() >= 2 => {
+                self.manufacturer_data.insert(
+                    u16::from_le_bytes([value[0], value[1]]),
+                    value[2..].to_vec(),
+                );
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Scans all advertisements visible through one OS-owned BLE adapter.

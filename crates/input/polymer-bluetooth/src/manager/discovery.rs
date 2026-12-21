@@ -22,7 +22,7 @@ impl Handler<Scan> for BluetoothActor {
             transport,
             active: true,
         });
-        let config = self.config.clone();
+        let ble = self.ble.clone();
         let host = self.bredr.clone();
         let system = self.system.clone();
         let gate = self.wake_gate.clone();
@@ -41,7 +41,17 @@ impl Handler<Scan> for BluetoothActor {
                 (None, Some(system), ScanRequest::BrEdr { duration_units }) => {
                     Self::scan_system(&system, duration_units, &mut found).await
                 }
-                _ => Self::scan(&config, host.as_ref(), request, wii_liac, &mut found, &gate).await,
+                _ => {
+                    Self::scan(
+                        ble.as_ref(),
+                        host.as_ref(),
+                        request,
+                        wii_liac,
+                        &mut found,
+                        &gate,
+                    )
+                    .await
+                }
             };
             (found, result)
         };
@@ -62,7 +72,7 @@ impl Handler<StopScan> for BluetoothActor {
         let suspended = self.suspended_scans.remove(&transport);
         let active = self.active_scans.remove(&transport);
         self.scan_tasks.remove(&transport);
-        let adapter = self.config.ble_adapter_index;
+        let ble = self.ble.clone();
         let host = self.bredr.clone();
         let system = self.system.clone();
         let events = self.events.clone();
@@ -70,7 +80,7 @@ impl Handler<StopScan> for BluetoothActor {
             async move {
                 let result = if active {
                     match transport {
-                        TransportKind::Ble => stop_scan(adapter).await,
+                        TransportKind::Ble => ble.stop_scan().await,
                         TransportKind::BrEdr => match (host, system) {
                             (Some(host), _) => host.cancel_inquiry().await,
                             (None, Some(system)) => {
@@ -214,14 +224,14 @@ impl BluetoothActor {
         let commands = self.internal.clone();
         let gate = self.wake_gate.clone();
         let address = record.address;
-        let adapter = record.adapter_index.unwrap_or(0);
+        let ble = self.ble.clone();
         let task = tokio::spawn(async move {
             let mut backoff = Duration::from_secs(2);
-            let local_address = default_adapter_address().await.ok();
+            let local_address = ble.local_address().await.ok();
             loop {
                 let found = {
                     let _guard = gate.lock().await;
-                    scan_ble(adapter, Duration::from_secs(4))
+                    ble.scan(Duration::from_secs(4))
                         .await
                         .ok()
                         .and_then(|devices| {
@@ -251,7 +261,7 @@ impl BluetoothActor {
 
 impl BluetoothActor {
     pub(super) async fn scan(
-        config: &ManagerConfig,
+        ble: &dyn BleCentral,
         bredr: Option<&Arc<HciHost>>,
         request: ScanRequest,
         wii_liac: bool,
@@ -262,7 +272,7 @@ impl BluetoothActor {
             ScanRequest::Ble { duration } => {
                 let devices = {
                     let _guard = wake_gate.lock().await;
-                    scan_ble(config.ble_adapter_index, duration).await?
+                    ble.scan(duration).await?
                 };
                 for device in devices {
                     let identity = Self::ble_identity(&device);
