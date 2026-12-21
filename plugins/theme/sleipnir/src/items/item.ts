@@ -4,6 +4,7 @@ import { Anchors, type AnchorLine } from "./anchors";
 import { FocusManager } from "../input/focus";
 import type { KeyEvent } from "../input/keys";
 import { StateGroup } from "../animation/states";
+import { LayerGroup, type Paint } from "./layer";
 
 const REAL = { type: "real" } as const;
 const ORIGINS = ["0% 0%", "50% 0%", "100% 0%", "0% 50%", "50% 50%", "100% 50%", "0% 100%", "50% 100%", "100% 100%"];
@@ -18,7 +19,7 @@ export class Item extends QObject {
     data: { type: "list" }, resources: { type: "list" }, state: { type: "string" }, states: { type: "list" }, transitions: { type: "list" },
     smooth: { type: "bool", value: true }, antialiasing: { type: "bool" }, baselineOffset: REAL,
   };
-  static override readonly methods: typeof QObject.methods = ["left", "right", "top", "bottom", "horizontalCenter", "verticalCenter", "baseline", "anchors", "forceActiveFocus", "mapToItem", "mapFromItem", "childAt", "childrenRect"];
+  static override readonly methods: typeof QObject.methods = ["left", "right", "top", "bottom", "horizontalCenter", "verticalCenter", "baseline", "anchors", "forceActiveFocus", "mapToItem", "mapFromItem", "childAt", "childrenRect", "layer"];
   static override readonly enums: typeof QObject.enums = { TopLeft: 0, Top: 1, TopRight: 2, Left: 3, Center: 4, Right: 5, BottomLeft: 6, Bottom: 7, BottomRight: 8 };
   private static dirty = new Set<Item>();
   private static scheduled = false;
@@ -45,6 +46,8 @@ export class Item extends QObject {
   private defaults = new Map<string, unknown>();
   private stateGroup: StateGroup | null = null;
   private styles = new Map<string, string>();
+  private layerGroup: LayerGroup | null = null;
+  private decorated = new Set<string>();
 
   constructor(tag = "div") {
     super();
@@ -61,6 +64,11 @@ export class Item extends QObject {
 
   get anchors() {
     return this.group ??= new Anchors(this);
+  }
+
+  get layer() {
+    if (!this.layerGroup) this.own(this.layerGroup = new LayerGroup(this));
+    return this.layerGroup;
   }
 
   private line(line: AnchorLine["line"]): AnchorLine {
@@ -122,13 +130,30 @@ export class Item extends QObject {
     Item.scheduled = false;
     const items = [...Item.dirty];
     Item.dirty.clear();
-    Cell.untracked(() => { for (const item of items) if (!item.destroyed) item.paint(); });
+    Cell.untracked(() => {
+      for (const item of items) {
+        if (item.destroyed) continue;
+        item.paint();
+        item.decorate();
+      }
+    });
   }
 
   protected css(name: string, value: string) {
     if (this.styles.get(name) === value) return;
     this.styles.set(name, value);
     this.node.style.setProperty(name, value);
+  }
+
+  protected decorations(): Paint {
+    return this.layerGroup?.paint() ?? {};
+  }
+
+  private decorate() {
+    const paint = this.decorations();
+    for (const name of this.decorated) if (!(name in paint)) this.css(name, "");
+    for (const [name, value] of Object.entries(paint)) this.css(name, value);
+    this.decorated = new Set(Object.keys(paint));
   }
 
   protected value<T>(name: string): T {
