@@ -114,9 +114,14 @@ export class NavigationRouter extends EventTarget {
     return () => { this.delegates.delete(delegate); this.updateRing(); };
   }
 
+  /** Sets the modality prompts are drawn for, until the next action says otherwise. */
+  useModality(modality: InputAction["origin"]) {
+    if (modality !== this.modality) { this.modality = modality; this.change("origin"); }
+  }
+
   dispatch(action: InputAction) {
     if (action.event.defaultPrevented) return false;
-    if (action.origin !== this.modality) { this.modality = action.origin; this.change("origin"); }
+    this.useModality(action.origin);
     this.focusChanged();
     if (action.origin === "controller" && action.type === "activate" && this.active?.matches(typed)) {
       this.fields.open(this.active as HTMLInputElement | HTMLTextAreaElement);
