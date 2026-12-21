@@ -3,24 +3,33 @@ import { QObject } from "../engine/object";
 import { Cell, Effect } from "../engine/reactive";
 import { Image } from "./image";
 import { Item } from "./item";
+import type { Paint } from "./layer";
 import { Gradient, Rectangle } from "./shapes";
 
 const SIZES = ["100% 100%", "contain", "cover", "auto", "auto", "auto", "auto"];
-
-type Paint = Readonly<Record<string, string>>;
 
 /** A QtGraphicalEffects item. Effects redraw an `Image` or `Rectangle` source with CSS backgrounds, masks and filters. */
 export class GraphicalEffect extends Item {
   static override readonly properties: typeof QObject.properties = { source: { type: "var", value: null }, cached: { type: "bool" } };
   private painted: Paint = {};
-  private names = new Set<string>();
+  protected layerHost: Item | null = null;
   private effect = new Effect(() => {
     const paint = this.render();
     Cell.untracked(() => {
       this.painted = paint;
       this.repaint();
+      this.layerHost?.repaint();
     });
   }, "graphical effect");
+
+  attachLayer(host: Item | null) {
+    this.layerHost = host;
+    this.property("source")!.store(host);
+  }
+
+  layerPaint(): Paint {
+    return Object.fromEntries(Object.entries(this.painted).filter(([name]) => !name.startsWith("background")));
+  }
 
   protected render(): Paint {
     return {};
@@ -48,11 +57,8 @@ export class GraphicalEffect extends Item {
     return Color.css(this.property(name)!.get());
   }
 
-  protected override paint() {
-    super.paint();
-    for (const name of this.names) if (!(name in this.painted)) this.css(name, "");
-    for (const [name, value] of Object.entries(this.painted)) this.css(name, value);
-    this.names = new Set(Object.keys(this.painted));
+  protected override decorations(): Paint {
+    return this.layerHost ? super.decorations() : { ...super.decorations(), ...this.painted };
   }
 
   override componentComplete() {
@@ -84,7 +90,8 @@ export class OpacityMask extends GraphicalEffect {
   protected override render() {
     const mask = this.item("maskSource");
     const frame = mask instanceof BorderImage ? mask.frame() : this.layers(mask, "mask");
-    return { ...this.layers(this.item(), "background"), ...frame };
+    const clip: Paint = this.layerHost && mask instanceof Rectangle ? { overflow: "hidden" } : {};
+    return { ...this.layers(this.item(), "background"), ...frame, ...clip };
   }
 }
 QObject.install(OpacityMask);
@@ -98,7 +105,7 @@ export class DropShadow extends GraphicalEffect {
   protected override render() {
     const source = this.item(), x = this.property("horizontalOffset")!.get(), y = this.property("verticalOffset")!.get();
     const radius = this.property("radius")!.get() as number, color = this.tint("color");
-    if (source instanceof Image) return { ...this.layers(source, "background"), filter: `drop-shadow(${x}px ${y}px ${radius / 2}px ${color})` };
+    if (source instanceof Image || this.layerHost) return { ...this.layers(source, "background"), filter: `drop-shadow(${x}px ${y}px ${radius / 2}px ${color})` };
     return { ...this.layers(source, "background"), "box-shadow": `${x}px ${y}px ${radius}px ${(this.property("spread")!.get() as number) * radius}px ${color}` };
   }
 }
