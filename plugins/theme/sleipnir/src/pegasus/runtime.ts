@@ -9,14 +9,14 @@ import { QObject } from "../engine/object";
 import { QtGlobal } from "../engine/qt";
 import { FocusManager } from "../input/focus";
 import { KeyNavigation, Keys } from "../input/keys";
-import { Blend, BorderImage, BrightnessContrast, ColorOverlay, Desaturate, DropShadow, FastBlur, GaussianBlur, Glow, OpacityMask, RectangularGlow } from "../items/effects";
+import { Blend, BorderImage, BrightnessContrast, ColorOverlay, Desaturate, DropShadow, FastBlur, GaussianBlur, Glow, OpacityMask, RecursiveBlur, RectangularGlow } from "../items/effects";
 import { Flickable } from "../items/flickable";
 import { Image } from "../items/image";
 import { Loader, Repeater } from "../items/loader";
 import { MediaPlayer, Playlist, PlaylistItem, SoundEffect, Video, VideoOutput } from "../items/media";
-import { HoverHandler, MouseArea } from "../items/mouse";
+import { DragHandler, HoverHandler, MouseArea, TapHandler } from "../items/mouse";
 import { ItemModel, ListElement, ListModel } from "../models/listmodel";
-import { AllOf, AnyOf, ExpressionFilter, ExpressionRole, IndexFilter, RangeFilter, RegExpFilter, RoleSorter, ExpressionSorter, SortFilterProxyModel, StringSorter, ValueFilter } from "../models/proxy";
+import { AllOf, AnyOf, ExpressionFilter, ExpressionRole, FilterSorter, IndexFilter, RangeFilter, RegExpFilter, RoleSorter, ExpressionSorter, SortFilterProxyModel, StringSorter, ValueFilter } from "../models/proxy";
 import { GridView } from "../views/gridview";
 import { AutoScroll, HorizontalSwipeArea } from "./qmlutils";
 import { FocusScope, Item } from "../items/item";
@@ -36,6 +36,7 @@ import { ListView } from "../views/listview";
 import { ViewSection } from "../views/section";
 import { Path, PathAttribute, PathLine, PathPercent, PathQuad, PathView } from "../views/pathview";
 import type { PegasusApi } from "./api";
+import { PegasusInternal } from "./internal";
 import { XmlHttpRequest } from "./xhr";
 
 
@@ -54,12 +55,14 @@ const BUILTINS: Readonly<Record<string, QObjectType>> = {
   SmoothedAnimation, SpringAnimation, RotationAnimation, PropertyAction, ScriptAction, Blend, RadialGradient, ConicalGradient, ShaderEffectSource, Canvas,
   AnimatedSprite, TextEdit, Binding, ExpressionRole, DelegateChooser, DelegateChoice, Window, Screen, GraphicsInfo, HoverHandler,
   ParticleSystem, Emitter, ImageParticle, ItemParticle, AngleDirection, PointDirection, Wander,
+  TapHandler, DragHandler, RecursiveBlur, FilterSorter,
 };
 
 /** Loads and runs one Pegasus theme's `theme.qml` inside a host element. */
 export class PegasusRuntime {
   readonly root = new Item();
   private theme: Item | null = null;
+  private internal: PegasusInternal | null = null;
 
   constructor(host: HTMLElement, private source: ThemeSource, private api: PegasusApi) {
     QtGlobal.install();
@@ -76,7 +79,7 @@ export class PegasusRuntime {
   start() {
     const root = this.root;
     const engine = new Engine(this.source, new Map(Object.entries(BUILTINS)), {
-      api: this.api, Api: this.api, Qt: QtGlobal.create("windows"), qsTr: (text: string) => text, qsTranslate: (_context: string, text: string) => text,
+      api: this.api, Api: this.api, Internal: this.internal = new PegasusInternal(), Qt: QtGlobal.create("windows"), qsTr: (text: string) => text, qsTranslate: (_context: string, text: string) => text,
       QT_TR_NOOP: (text: string) => text, XMLHttpRequest: XmlHttpRequest.of(path => engine.text(path) ?? null), globalFonts: { sans: "Roboto", condensed: "Roboto Condensed" }, vpx: (value: number) => value * Math.min(root.width / 1280, root.height / 720),
       global: {
         get winScale() { return Math.min(root.width / 1280, root.height / 720); },
@@ -97,6 +100,8 @@ export class PegasusRuntime {
   dispose() {
     this.theme?.destroy();
     this.theme = null;
+    this.internal?.dispose();
+    this.internal = null;
     FocusManager.reset();
   }
 }
