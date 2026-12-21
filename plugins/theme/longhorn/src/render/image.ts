@@ -2,6 +2,7 @@ import { Color } from "@polymer-fe/theme-shell/color";
 import { ThemeFiles } from "../theme/files";
 import type { PropertyValue } from "../theme/model";
 import { Component, type Rect, type Screen } from "./component";
+import { GlslEffect } from "./glsl";
 
 export class ImageInfo {
   private static sizes = new Map<string, Promise<readonly [number, number]>>();
@@ -43,6 +44,7 @@ export class ImageComponent extends Component {
   protected readonly tint: HTMLElement;
   protected readonly texture: HTMLElement;
   private url = "";
+  private glsl: GlslEffect | null = null;
 
   constructor(screen: Screen, type: string, name: string) {
     super(screen, type, name);
@@ -90,6 +92,37 @@ export class ImageComponent extends Component {
     return natural ? [natural[0], natural[1]] : [0, 0];
   }
 
+  protected get glslDrawn() {
+    return this.glsl?.active ?? false;
+  }
+
+  private drawGlsl(color: number, colorEnd: number) {
+    const program = this.url && !this.bool("tile", false) ? this.effects?.program() : null;
+    if (!program) {
+      this.glsl?.dispose();
+      this.glsl = null;
+      return false;
+    }
+    this.glsl ??= new GlslEffect(this.texture, () => this.invalidate());
+    this.glsl.use(ThemeFiles.url(program.values.get("path")!));
+    if (!this.glsl.active) return false;
+    const parameters = new Map(program.values);
+    this.state.forEach((value, key) => key.startsWith("shader.") && parameters.set(key.slice(7), String(value)));
+    const horizontal = this.string("gradientType") === "horizontal";
+    const radius = this.number("roundCorners", 0);
+    this.glsl.image.setAttribute("src", this.url);
+    this.glsl.image.style.objectFit = this.fill() === "cover" ? "cover" : "fill";
+    this.glsl.draw({
+      width: this.box.w, height: this.box.h,
+      texture: this.natural() ?? [this.box.w, this.box.h], screen: [this.screen.width, this.screen.height],
+      colors: [color, horizontal ? color : colorEnd, horizontal ? colorEnd : color, color],
+      saturation: this.number("saturation", 1),
+      cornerRadius: radius < 1 ? Math.max(this.box.w, this.box.h) * radius : radius,
+      parameters,
+    });
+    return true;
+  }
+
   private fill() {
     if (this.pair("minSize")) return "cover";
     if (this.bool("tile", false)) {
@@ -104,11 +137,12 @@ export class ImageComponent extends Component {
     const url = this.url ? `url("${this.url}")` : "none";
     const color = this.number("color", 0xffffffff);
     const colorEnd = this.state.has("colorEnd") ? this.number("colorEnd", color) : color;
-    const plain = Color.rgb(color) === 0xffffff && colorEnd === color;
+    const shaded = this.drawGlsl(color, colorEnd);
+    const plain = shaded || (Color.rgb(color) === 0xffffff && colorEnd === color);
     const fill = this.fill(), repeat = this.bool("tile", false) ? "repeat" : "no-repeat";
     const tint = this.tint.style, texture = this.texture.style;
     const gradient = this.string("gradientType") === "horizontal" ? "to right" : "to bottom";
-    tint.opacity = plain ? String(Color.alpha(color)) : "1";
+    tint.opacity = plain && !shaded ? String(Color.alpha(color)) : "1";
     tint.background = plain ? "" : colorEnd === color ? Color.css(color) : `linear-gradient(${gradient}, ${Color.css(color)}, ${Color.css(colorEnd)})`;
     for (const style of [tint, texture]) {
       style.setProperty("mask-image", style === tint && !plain ? url : "none");
@@ -116,7 +150,7 @@ export class ImageComponent extends Component {
       style.setProperty("mask-repeat", repeat);
       style.setProperty("mask-position", "center");
     }
-    texture.backgroundImage = url;
+    texture.backgroundImage = shaded ? "none" : url;
     texture.backgroundSize = fill;
     texture.backgroundRepeat = repeat;
     texture.backgroundPosition = "center";
