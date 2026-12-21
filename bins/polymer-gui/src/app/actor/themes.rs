@@ -6,6 +6,21 @@ use polymer_runtime::frontend::themes::{ControlWindow, PickTheme, SetOverlayStyl
 
 impl Handler<PickTheme> for GuiActor {
     type Result = ResponseFuture<Result<Option<String>, String>>;
+    /// Android has no overlay prompts; its theme picker is an activity, which
+    /// saves the choice and restarts the shell in it. The shell exits first.
+    #[cfg(target_os = "android")]
+    fn handle(&mut self, _: PickTheme, _: &mut Context<Self>) -> Self::Result {
+        crate::android::Activity::pick_theme_on_exit();
+        let closed = self.state.with(|state| {
+            state
+                .proxy
+                .send_event(super::UserEvent::Window(WindowCommand::Close))
+                .map_err(|error| error.to_string())
+        });
+        Box::pin(async move { closed.map(|()| None) })
+    }
+
+    #[cfg(not(target_os = "android"))]
     fn handle(&mut self, PickTheme { window }: PickTheme, _: &mut Context<Self>) -> Self::Result {
         let state = self.state.clone();
         let (reply, chosen) = tokio::sync::oneshot::channel();

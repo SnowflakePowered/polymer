@@ -5,7 +5,7 @@ pub mod input;
 
 pub mod shared;
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 pub use control::FdResources;
 #[cfg(windows)]
 pub use control::Win32Resources;

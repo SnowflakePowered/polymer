@@ -4,8 +4,10 @@
 
 pub mod configuration;
 pub mod input;
+mod intent;
 
 pub use configuration::{RenderConfiguration, SurfaceRequest};
+pub use intent::{AndroidIntent, IntentExtra};
 
 pub const PROTOCOL_VERSION: u32 = 28;
 pub const MAX_IMAGE_SLOTS: usize = 4;
@@ -80,6 +82,13 @@ impl TryFrom<u32> for ConsumerApi {
 #[repr(transparent)]
 pub struct SurfaceId(pub u64);
 
+impl SurfaceId {
+    /// The identity of a producer's `index`th render target.
+    pub const fn logical(index: u32) -> Self {
+        Self(0x5347_0000_0000_0000 | index as u64)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(C)]
 pub struct AdapterLuid {
@@ -112,6 +121,10 @@ pub enum ExternalImageKind {
     /// color-attachment, sampled, transfer-source and transfer-destination
     /// usage. The ready and release timelines are DRM syncobjs.
     DmaBuf = 4,
+    /// Android: the producer renders into the window of the consumer's
+    /// `AImageReader`, which carries each buffer and its fences. The stream
+    /// announcement carries no descriptors.
+    ImageReader = 5,
 }
 
 impl TryFrom<u32> for ExternalImageKind {
@@ -123,6 +136,7 @@ impl TryFrom<u32> for ExternalImageKind {
             2 => Ok(Self::D3d12Resource),
             3 => Ok(Self::IOSurface),
             4 => Ok(Self::DmaBuf),
+            5 => Ok(Self::ImageReader),
             _ => Err(()),
         }
     }

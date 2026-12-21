@@ -57,6 +57,11 @@ pub struct FilesystemEndpoint {
 }
 
 impl FilesystemEndpoint {
+    /// Where Android endpoints are created: an app directory, because
+    /// `temp_dir` is not writable by apps.
+    #[cfg(target_os = "android")]
+    pub const DIRECTORY_ENV: &str = "POLYMER_VFS_DIRECTORY";
+
     pub fn random() -> Self {
         Self {
             nonce: format!("{:016x}", rand::random::<u64>()),
@@ -91,7 +96,13 @@ impl FilesystemEndpoint {
         {
             std::path::PathBuf::from(format!("/Volumes/Polymer-{}", self.nonce))
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "android")]
+        {
+            std::env::var_os(Self::DIRECTORY_ENV)
+                .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
+                .join(&self.nonce)
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "android")))]
         {
             std::env::temp_dir().join(format!("polymer-vfs-{}", self.nonce))
         }

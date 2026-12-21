@@ -63,7 +63,7 @@ impl<'a> EventLoopApplication<'a> {
         self.inner.into_result().await
     }
 
-    #[cfg_attr(windows, allow(unused_variables))]
+    #[cfg_attr(any(windows, target_os = "android"), allow(unused_variables))]
     fn chrome(attributes: WindowAttributes, titlebar: bool) -> WindowAttributes {
         #[cfg(target_os = "macos")]
         let attributes = {
@@ -121,7 +121,19 @@ impl<'a> EventLoopApplication<'a> {
 }
 
 impl ApplicationHandler<crate::app::UserEvent> for EventLoopApplication<'_> {
+    fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
+        if let Some(compositor) = self.inner.compositor_handle() {
+            compositor.borrow_mut().suspend();
+        }
+    }
+
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if let Some(compositor) = self.inner.compositor_handle() {
+            if let Err(error) = compositor.borrow_mut().resume() {
+                tracing::error!(%error, "polymer: could not restore the window surface");
+            }
+            return;
+        }
         // Keep native-window creation in the resume callback. The coordinator
         // consumes it after this event-pump turn returns and starts the UI.
         if self.creating_window || !self.inner.wants_native_window() {

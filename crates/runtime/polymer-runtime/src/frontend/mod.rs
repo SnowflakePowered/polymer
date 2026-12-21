@@ -208,14 +208,19 @@ impl DenoInputListener {
         }
     }
 
+    /// Rearms a player's notification once script has received it, whether
+    /// or not anything reads the state: a notification that arrives before a
+    /// theme listens, or while a grip/order session has unassigned the
+    /// player, must not suppress every later one. A state change after this
+    /// queues a fresh notification, so no change goes unreported.
+    fn delivered(&self, index: u8) {
+        if let Some(dirty) = self.dirty.get(usize::from(index)) {
+            dirty.store(false, Ordering::Release);
+        }
+    }
+
     fn get(&self, index: u8) -> Option<Value> {
         let index = polymer_input::PlayerIndex::new(index);
-        // Rearm notifications before taking the snapshot. A grip/order session
-        // temporarily unassigns players, so the queued read may have no state;
-        // leaving the bit set in that case suppresses every later input event.
-        // Clearing first also prevents a state update between the snapshot and
-        // acknowledgement from being mistaken for the notification we consumed.
-        self.dirty[usize::from(index.get())].store(false, Ordering::Release);
         let state = self.hub.state(index)?;
         Some(serde_json::json!({
             "buttons": state.gamepad.buttons, "leftStick": state.gamepad.left_stick,

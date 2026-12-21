@@ -64,6 +64,7 @@ fn launch_applies_working_directory_and_environment_on_both_desktops() {
             },
             isolate: private_desktop.is_some(),
             render_configuration: Default::default(),
+            intent: None,
         };
         let mut process = GuestPlatform::launch(
             &request,

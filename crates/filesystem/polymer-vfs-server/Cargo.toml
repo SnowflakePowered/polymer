@@ -1,0 +1,23 @@
+[package]
+name = "polymer-vfs-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["server"]
+server = ["dep:polymer-vfs", "dep:dashmap"]
+
+[target.'cfg(unix)'.dependencies]
+polymer-vfs = { workspace = true, optional = true }
+dashmap = { workspace = true, optional = true }
+serde.workspace = true
+bincode.workspace = true
+serde_bytes = "0.11"
+libc = "0.2"
+
+[target.'cfg(target_os = "android")'.dependencies]
+rustix = { version = "1.1", features = ["net"] }
+
+[lints]
+workspace = true

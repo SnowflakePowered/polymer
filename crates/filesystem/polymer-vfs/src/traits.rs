@@ -288,7 +288,7 @@ pub trait Volume: Send + Sync {
         ))
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     fn symlink_target(&self) -> Option<&std::path::Path> {
         None
     }

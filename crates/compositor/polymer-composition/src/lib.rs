@@ -58,6 +58,13 @@ pub trait Compositor {
     fn handle_window_event(&mut self, event: &WindowEvent) -> bool;
     fn overlay_state(&self) -> Option<&overlay::OverlayState>;
     fn overlay_state_mut(&mut self) -> Option<&mut overlay::OverlayState>;
+    /// The platform took the window's surface away, as Android does when the
+    /// app leaves the foreground.
+    fn suspend(&mut self) {}
+    /// The platform gave the window a new surface.
+    fn resume(&mut self) -> Result<(), Box<dyn Error>> {
+        Ok(())
+    }
     fn note_overlay_interaction(&mut self, now: Instant) {
         if let Some(overlay) = self.overlay_state_mut() {
             overlay.note_interaction(now);

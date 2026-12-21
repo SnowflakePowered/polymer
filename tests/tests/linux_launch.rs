@@ -76,6 +76,7 @@ fn launch(out: &Path, isolate: bool, script: &str) -> (MountedFilesystem, Box<dy
         render_configuration: RenderConfiguration {
             surfaces: vec![SurfaceRequest {
                 index: 0,
+        intent: None,
                 pattern: None,
                 rotation: 0,
             }],

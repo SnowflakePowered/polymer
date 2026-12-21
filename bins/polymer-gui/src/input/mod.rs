@@ -6,11 +6,11 @@ use polymer_ipc::input::host::RawHidChannel;
 use polymer_renderer::egui::InputDiagnostics;
 use polymer_renderer::{input::PointerRoutingState, pointer::PointerProjector};
 use polymer_runtime::ControllerManager;
-use std::{
-    sync::Arc,
-    time::{Duration, Instant},
-};
+#[cfg(not(target_os = "android"))]
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
+#[cfg_attr(target_os = "android", path = "bluetooth/android.rs")]
 mod bluetooth;
 mod controllers;
 mod hooks;
@@ -44,7 +44,9 @@ pub(crate) struct InputRouter {
     pub(crate) controllers: ControllerManager,
     controller_api: polymer_runtime::ControllerApiState,
     listener: Option<InputIpcListener>,
+    #[cfg(not(target_os = "android"))]
     _sdl: Arc<polymer_input_sdl3::Sdl3Backend>,
+    #[cfg(not(target_os = "android"))]
     bluetooth: Arc<polymer_input_bluetooth::BluetoothBackend>,
     bluetooth_ui: BluetoothUi,
     topology: Option<polymer_controllers::topology::InputTopology>,
@@ -77,38 +79,48 @@ impl InputRouter {
     ) -> Result<Self, String> {
         let directories =
             polymer_library::Directories::discover().map_err(|error| error.to_string())?;
-        let held_devices = Arc::<dashmap::DashSet<String>>::default();
-        let sdl = Arc::new(
-            polymer_input_sdl3::Sdl3Backend::new(polymer_input_sdl3::Sdl3Config {
-                held_devices: held_devices.clone(),
-                ..Default::default()
-            })
-            .map_err(|error| error.to_string())?,
-        );
-        hub.register_backend(sdl.clone())
-            .map_err(|error| error.to_string())?;
-        let bluetooth_store = polymer_bluetooth::store::SqliteControllerStore::open(
-            directories.storage().join("input.db"),
-        )
-        .await
-        .map_err(|error| error.to_string())?;
-        let bluetooth_config = polymer_bluetooth::ManagerConfig {
-            #[cfg(target_os = "linux")]
-            bredr_adapter: BluetoothAssignment::open(&directories)
-                .adapter()
-                .map(polymer_bluetooth::transport::bredr::hci::AdapterSelector::from_address),
-            store: Arc::new(bluetooth_store),
-            held_devices,
-            ..Default::default()
-        };
-        let bluetooth = Arc::new(
-            polymer_input_bluetooth::BluetoothBackend::start(bluetooth_config)
-                .await
+        #[cfg(not(target_os = "android"))]
+        let (sdl, bluetooth, mut bluetooth_ui) = {
+            let held_devices = Arc::<dashmap::DashSet<String>>::default();
+            let sdl = Arc::new(
+                polymer_input_sdl3::Sdl3Backend::new(polymer_input_sdl3::Sdl3Config {
+                    held_devices: held_devices.clone(),
+                    ..Default::default()
+                })
                 .map_err(|error| error.to_string())?,
-        );
-        let mut bluetooth_ui = BluetoothUi::new(&bluetooth);
-        hub.register_backend(bluetooth.clone())
+            );
+            hub.register_backend(sdl.clone())
+                .map_err(|error| error.to_string())?;
+            let bluetooth_store = polymer_bluetooth::store::SqliteControllerStore::open(
+                directories.storage().join("input.db"),
+            )
+            .await
             .map_err(|error| error.to_string())?;
+            let bluetooth_config = polymer_bluetooth::ManagerConfig {
+                #[cfg(target_os = "linux")]
+                bredr_adapter: BluetoothAssignment::open(&directories)
+                    .adapter()
+                    .map(polymer_bluetooth::transport::bredr::hci::AdapterSelector::from_address),
+                store: Arc::new(bluetooth_store),
+                held_devices,
+                ..Default::default()
+            };
+            let bluetooth = Arc::new(
+                polymer_input_bluetooth::BluetoothBackend::start(bluetooth_config)
+                    .await
+                    .map_err(|error| error.to_string())?,
+            );
+            let bluetooth_ui = BluetoothUi::new(&bluetooth);
+            hub.register_backend(bluetooth.clone())
+                .map_err(|error| error.to_string())?;
+            (sdl, bluetooth, bluetooth_ui)
+        };
+        #[cfg(target_os = "android")]
+        let mut bluetooth_ui = {
+            hub.register_backend(polymer_input_android::AndroidInputBackend::shared())
+                .map_err(|error| error.to_string())?;
+            BluetoothUi
+        };
         let controller_manager = ControllerManager::open(
             directories.storage().join("input.db"),
             controller_api.controller_profiles(),
@@ -123,7 +135,9 @@ impl InputRouter {
             controllers: controller_manager,
             controller_api,
             listener: None,
+            #[cfg(not(target_os = "android"))]
             _sdl: sdl,
+            #[cfg(not(target_os = "android"))]
             bluetooth,
             bluetooth_ui,
             topology: None,
@@ -152,6 +166,10 @@ impl InputRouter {
         self.controllers.configuration()
     }
 
+    #[cfg(target_os = "android")]
+    pub async fn shutdown(&self) {}
+
+    #[cfg(not(target_os = "android"))]
     pub async fn shutdown(&self) {
         let manager = self.bluetooth.manager();
         // Let hardware cleanup finish even if the GUI stops waiting.

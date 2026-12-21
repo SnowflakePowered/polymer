@@ -1,5 +1,7 @@
 //! Shared typed-hook infrastructure.
 
+#[cfg(target_os = "android")]
+pub mod android;
 mod chain;
 pub mod config;
 #[cfg(unix)]

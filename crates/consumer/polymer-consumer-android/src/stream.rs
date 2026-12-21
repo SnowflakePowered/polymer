@@ -1,0 +1,175 @@
+use crate::java::Java;
+use ndk::{
+    hardware_buffer::HardwareBufferUsage,
+    media::image_reader::{AcquireResult, Image, ImageFormat, ImageReader},
+};
+use parking_lot::{Condvar, Mutex};
+use std::{
+    io,
+    os::fd::{IntoRawFd, OwnedFd},
+    sync::{Arc, Weak},
+};
+
+/// The reader, shared by every frame acquired from it: deleting a reader
+/// returns its images, so it outlives them.
+struct Reader {
+    reader: ImageReader,
+    latest: Mutex<Latest>,
+    published: Condvar,
+}
+
+// SAFETY: `AImageReader` is thread-safe; its listener only runs `Send` code.
+unsafe impl Send for Reader {}
+unsafe impl Sync for Reader {}
+
+#[derive(Default)]
+struct Latest {
+    sequence: u64,
+    frame: Option<Frame>,
+    closed: bool,
+}
+
+/// An image acquired from the reader with the producer's ready fence.
+pub struct Frame {
+    image: Image,
+    fence: Option<OwnedFd>,
+    _reader: Arc<Reader>,
+}
+
+// SAFETY: an `AImage` may be used and deleted on any thread.
+unsafe impl Send for Frame {}
+
+impl Frame {
+    pub fn hardware_buffer(&self) -> io::Result<*mut ndk_sys::AHardwareBuffer> {
+        Ok(self.image.hardware_buffer().map_err(io::Error::other)?.as_ptr())
+    }
+
+    pub fn take_fence(&mut self) -> Option<OwnedFd> {
+        self.fence.take()
+    }
+
+    pub(crate) fn fence_fd(fence: Option<OwnedFd>) -> i32 {
+        fence.map_or(-1, IntoRawFd::into_raw_fd)
+    }
+
+    /// Returns the buffer to the producer once `fence` signals.
+    pub fn release(mut self, fence: Option<OwnedFd>) {
+        match fence.or_else(|| self.fence.take()) {
+            Some(fence) => self.image.delete_async(fence),
+            None => drop(self.image),
+        }
+    }
+}
+
+/// The consumer end of one guest screen. The guest receives the reader's
+/// window as a `Surface` and renders into it; each queued buffer becomes the
+/// latest frame, replacing one nobody took.
+pub struct ImageStream {
+    reader: Arc<Reader>,
+    session: String,
+    index: u32,
+}
+
+impl ImageStream {
+    const MAX_IMAGES: i32 = 6;
+
+    /// Creates the screen at the display's size and publishes its `Surface`
+    /// for the session's guest.
+    pub fn publish(session: &str, index: u32) -> io::Result<Self> {
+        let (width, height) = Java::display_size()?;
+        let usage = HardwareBufferUsage::GPU_SAMPLED_IMAGE
+            | HardwareBufferUsage::GPU_COLOR_OUTPUT
+            | HardwareBufferUsage::COMPOSER_OVERLAY;
+        let mut reader =
+            ImageReader::new_with_usage(width, height, ImageFormat::PRIVATE, usage, Self::MAX_IMAGES)
+                .map_err(io::Error::other)?;
+        let mut listening = Ok(());
+        let reader = Arc::new_cyclic(|weak: &Weak<Reader>| {
+            let weak = weak.clone();
+            listening = reader.set_image_listener(Box::new(move |_| {
+                if let Some(reader) = weak.upgrade() {
+                    Self::acquire(reader);
+                }
+            }));
+            Reader {
+                reader,
+                latest: Mutex::default(),
+                published: Condvar::new(),
+            }
+        });
+        listening.map_err(io::Error::other)?;
+        Java::publish(session, index, &reader.reader.window().map_err(io::Error::other)?)?;
+        Ok(Self {
+            reader,
+            session: session.to_owned(),
+            index,
+        })
+    }
+
+    fn acquire(reader: Arc<Reader>) {
+        // SAFETY: the fence travels with the image; consumers wait on it.
+        let acquired = unsafe { reader.reader.acquire_latest_image_async() };
+        let (image, fence) = match acquired {
+            Ok(AcquireResult::Image(image)) => image,
+            Ok(AcquireResult::NoBufferAvailable | AcquireResult::MaxImagesAcquired) => return,
+            Err(error) => {
+                tracing::warn!("polymer: acquiring a guest frame failed: {error}");
+                return;
+            }
+        };
+        let frame = Frame {
+            image,
+            fence,
+            _reader: reader.clone(),
+        };
+        let mut latest = reader.latest.lock();
+        if latest.closed {
+            return;
+        }
+        if let Some(skipped) = latest.frame.replace(frame) {
+            skipped.release(None);
+        }
+        latest.sequence += 1;
+        reader.published.notify_all();
+    }
+
+    pub fn size(&self) -> io::Result<(u32, u32)> {
+        let reader = &self.reader.reader;
+        Ok((
+            reader.width().map_err(io::Error::other)? as u32,
+            reader.height().map_err(io::Error::other)? as u32,
+        ))
+    }
+
+    /// Blocks until a frame newer than `observed` arrives, returning its
+    /// sequence, or `None` once closed.
+    pub fn wait_beyond(&self, observed: u64) -> Option<u64> {
+        let mut latest = self.reader.latest.lock();
+        while !latest.closed && latest.sequence <= observed {
+            self.reader.published.wait(&mut latest);
+        }
+        (!latest.closed).then_some(latest.sequence)
+    }
+
+    pub fn take(&self) -> Option<Frame> {
+        self.reader.latest.lock().frame.take()
+    }
+
+    pub fn close(&self) {
+        let mut latest = self.reader.latest.lock();
+        latest.closed = true;
+        if let Some(frame) = latest.frame.take() {
+            frame.release(None);
+        }
+        self.reader.published.notify_all();
+    }
+}
+
+impl Drop for ImageStream {
+    fn drop(&mut self) {
+        self.close();
+        if let Err(error) = Java::withdraw(&self.session, self.index) {
+            tracing::warn!("polymer: withdrawing a guest screen failed: {error}");
+        }
+    }
+}

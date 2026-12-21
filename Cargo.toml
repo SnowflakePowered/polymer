@@ -14,6 +14,7 @@ members = [
     "crates/input/*",
     "crates/runtime/*",
     "crates/filesystem/*",
+    "android/harness",
     "bins/*",
 ]
 
@@ -35,6 +36,7 @@ cgfx-renderer = "0.2.0"
 cgfx-wgpu = "0.2.0"
 u8arc = "1"
 polymer-composition = { path = "crates/compositor/polymer-composition" }
+polymer-composition-android = { path = "crates/compositor/polymer-composition-android" }
 polymer-composition-macos = { path = "crates/compositor/polymer-composition-macos" }
 polymer-composition-linux = { path = "crates/compositor/polymer-composition-linux" }
 polymer-composition-windows = { path = "crates/compositor/polymer-composition-windows" }
@@ -135,6 +137,7 @@ polymer-os-linux = { path = "crates/runtime/polymer-os-linux" }
 polymer-platform-windows = { path = "crates/runtime/polymer-platform-windows" }
 polymer-platform-macos = { path = "crates/runtime/polymer-platform-macos" }
 polymer-platform-linux = { path = "crates/runtime/polymer-platform-linux" }
+polymer-platform-android = { path = "crates/runtime/polymer-platform-android" }
 objc2 = "0.6.4"
 objc2-foundation = "0.3.2"
 objc2-app-kit = "0.3.2"
@@ -142,13 +145,14 @@ objc2-core-audio = "0.3.2"
 objc2-fs-kit = "0.3.2"
 block2 = "0.6.2"
 polymer-input = { path = "crates/input/polymer-input" }
+polymer-input-android = { path = "crates/input/polymer-input-android" }
 polymer-config = { version = "0.1.0", path = "crates/polymer-config" }
 polymer-hook-input-dinput = { path = "crates/hooks/polymer-hook-input-dinput" }
 polymer-hook-input-sdl = { path = "crates/hooks/polymer-hook-input-sdl" }
 polymer-hook-input-win32 = { path = "crates/hooks/polymer-hook-input-win32" }
 polymer-hook-input = { path = "crates/hooks/polymer-hook-input" }
 consolespec = { version = "0.0.4" }
-gumshoe = { version = "0.0.7" }
+gumshoe = { version = "0.0.8" }
 gix = { version = "0.86", features = ["tree-editor"] }
 glam = "0.33"
 phf = "0.14"
@@ -163,6 +167,8 @@ polymer-vfs = { path = "crates/filesystem/polymer-vfs" }
 polymer-vfs-winfsp = { path = "crates/filesystem/polymer-vfs-winfsp" }
 polymer-vfs-fskit = { path = "crates/filesystem/polymer-vfs-fskit" }
 polymer-vfs-fuse = { path = "crates/filesystem/polymer-vfs-fuse" }
+polymer-vfs-server = { path = "crates/filesystem/polymer-vfs-server" }
+polymer-vfs-android = { path = "crates/filesystem/polymer-vfs-android" }
 
 polymer-hook = { path = "crates/hooks/polymer-hook" }
 

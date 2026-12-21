@@ -21,6 +21,8 @@ use polymer_consumer_metal::ProducerTimeline;
 
 #[cfg(target_os = "linux")]
 use polymer_consumer_vulkan::ProducerTimeline;
+#[cfg(target_os = "android")]
+use polymer_consumer_android::ImageStream as ProducerTimeline;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ConsumerPreference {
@@ -48,6 +50,11 @@ struct CaptureShared {
     resources: DashMap<u64, Arc<polymer_ipc::Win32Resources>>,
     #[cfg(target_os = "linux")]
     resources: DashMap<u64, Arc<polymer_ipc::FdResources>>,
+    #[cfg(target_os = "android")]
+    resources: DashMap<u64, Arc<ProducerTimeline>>,
+    /// The session's only screen, published before its guest starts.
+    #[cfg(target_os = "android")]
+    screen: Arc<ProducerTimeline>,
     routes: DashMap<u64, Watchable<Option<FrameReady>>>,
     timelines: DashMap<u64, Arc<ProducerTimeline>>,
     revoked: DashSet<u64>,
@@ -82,6 +89,11 @@ impl FrameRouter {
 
     #[cfg(target_os = "linux")]
     pub(crate) fn fd_resources(&self, connection: u64) -> Option<Arc<polymer_ipc::FdResources>> {
+        self.shared.resources.get(&connection).map(|v| v.clone())
+    }
+
+    #[cfg(target_os = "android")]
+    pub(crate) fn image_stream(&self, connection: u64) -> Option<Arc<ProducerTimeline>> {
         self.shared.resources.get(&connection).map(|v| v.clone())
     }
 
@@ -198,6 +210,8 @@ pub fn bind(
         revoked: DashSet::new(),
         wake,
         listener: listener.clone(),
+        #[cfg(target_os = "android")]
+        screen: Arc::new(ProducerTimeline::publish(session, 0)?),
         sockets: DashMap::new(),
         stopping: AtomicBool::new(false),
     });
@@ -330,6 +344,16 @@ fn receive_connection(
                 shared.resources.insert(connection, Arc::new(resources));
                 timeline
             };
+            #[cfg(target_os = "android")]
+            let timeline = {
+                if stream.image_kind != polymer_protocol::ExternalImageKind::ImageReader
+                    || stream.surface_id != polymer_protocol::SurfaceId::logical(0)
+                {
+                    return Err(std::io::Error::other("the guest announced an unknown screen"));
+                }
+                shared.resources.insert(connection, shared.screen.clone());
+                shared.screen.clone()
+            };
             let (accepted, response) = oneshot::oneshot();
             (callbacks.offer)(connection, stream, accepted);
             // Every offer is resolved, and shutdown rejects pending ones
@@ -338,7 +362,7 @@ fn receive_connection(
             if !accepted_stream {
                 return Ok(());
             }
-            let timeline = Arc::new(timeline);
+            let timeline: Arc<ProducerTimeline> = timeline.into();
             shared.timelines.insert(connection, timeline.clone());
             let watcher_shared = shared.clone();
             let mut workers = connections.lock();
