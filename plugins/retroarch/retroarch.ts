@@ -23,11 +23,18 @@ type LaunchArgs = EmulatorLaunchArgs<{
         cheevos_username: string,
         cheevos_token: string,
         cheevos_custom_host: string,
+        input_joypad_driver: string,
         [axis: `input_player${number}_${"l2" | "r2"}_axis`]: string,
     },
     core: { pcsx2_bios: string },
 }>;
 type LaunchOptions = ReturnType<LaunchArgs["configuration"]["options"]>;
+
+const isLinux = osIdentifier.startsWith("linux-");
+const coreBuilds = isLinux
+    ? `linux/${osIdentifier.endsWith("-arm64") ? "aarch64" : "x86_64"}`
+    : "windows/x86_64";
+const coreSuffix = isLinux ? "so" : "dll";
 
 type Core = Readonly<{
     name: string,
@@ -89,7 +96,7 @@ export const onUpdateContents = async () => runtime.update([
     await runtime.release("retroarch"),
     ...Object.keys(CORES).map(core => ({
         version: "latest",
-        url: `https://buildbot.libretro.com/nightly/windows/x86_64/latest/${core}_libretro.dll.zip`,
+        url: `https://buildbot.libretro.com/nightly/${coreBuilds}/latest/${core}_libretro.${coreSuffix}.zip`,
         directory: "cores",
     })),
 ]);
@@ -148,6 +155,7 @@ export const onLaunch = async (args: LaunchArgs) => {
     options.retroarch.libretro_directory = args.filesystem.path("/RetroArch/cores");
     options.retroarch.libretro_info_path = args.filesystem.path("/RetroArch/info");
     options.retroarch.assets_directory = args.filesystem.path("/RetroArch/assets");
+    if (isLinux) options.retroarch.input_joypad_driver = "sdl2";
     const account = args.retroAchievements && await credentials.get("retroachievements");
     options.retroarch.cheevos_enable = Boolean(account);
     if (args.retroAchievements && account) {
@@ -161,9 +169,12 @@ export const onLaunch = async (args: LaunchArgs) => {
     }
 
     return {
-        command: args.filesystem.path("/RetroArch/retroarch.exe"),
+        command: args.filesystem.path(isLinux ? "/RetroArch/retroarch" : "/RetroArch/retroarch.exe"),
         workingDirectory: args.filesystem.path("/RetroArch"),
-        env: [
+        env: isLinux ? [
+            ["HOME", args.filesystem.path("/User")],
+            ["XDG_CONFIG_HOME", args.filesystem.path("/User/.config")],
+        ] : [
             ["USERPROFILE", args.filesystem.path("/User")],
             ["APPDATA", args.filesystem.path("/User/AppData/Roaming")],
             ["LOCALAPPDATA", args.filesystem.path("/User/AppData/Local")],
@@ -172,14 +183,14 @@ export const onLaunch = async (args: LaunchArgs) => {
         ],
         argv: [
             "-c", args.filesystem.path("/User/retroarch.cfg"),
-            "-L", args.filesystem.path(`/RetroArch/cores/${core}_libretro.dll`),
+            "-L", args.filesystem.path(`/RetroArch/cores/${core}_libretro.${coreSuffix}`),
             "--verbose",
             "--log-file", args.filesystem.path(`/User/logs/${core}.log`),
             "-f",
             gamePath,
         ],
         isolate: true,
-        hooks: { graphics: ["vulkan"], input: ["xinput"] },
+        hooks: { graphics: ["vulkan"], input: [isLinux ? "sdl3" : "xinput"] },
         surfaces: [
             { index: 0, pattern: "RetroArch" },
         ],
