@@ -534,7 +534,7 @@ impl LayoutSnapshot {
                 element.attr(local_name!("src")).map_or(0, |source| {
                     let mut hasher = std::hash::DefaultHasher::new();
                     std::hash::Hash::hash(source, &mut hasher);
-                    std::hash::Hasher::finish(&hasher)
+                    std::hash::Hasher::finish(&hasher) & !Self::FAILED_IMAGE
                 })
             }
             NodeData::Element(element) => element.raster_image_data().map_or_else(

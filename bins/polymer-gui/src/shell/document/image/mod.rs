@@ -1,6 +1,6 @@
 mod loader;
 
-use super::placeholder::{BannerBacking, FittedBox, WidgetPlaceholder};
+use super::placeholder::{BannerBacking, FittedBox, PlaceholderBacking, WidgetPlaceholder};
 use anyrender::PaintScene as _;
 use base64::Engine as _;
 use blitz_dom::node::{ComputedStyles, Widget};
@@ -24,6 +24,25 @@ pub(super) struct ImageWidget {
     blurhash: Option<ImageData>,
     content: Content,
     shader: Option<ShaderBinding>,
+    blank: WidgetPlaceholder<BlankBacking>,
+}
+
+struct BlankBacking;
+
+impl PlaceholderBacking for BlankBacking {
+    type Params = ();
+
+    fn create((): (), width: u32, height: u32) -> ImageData {
+        ImageData {
+            data: Blob::new(Arc::new(vec![0; width as usize * height as usize * 4])),
+            format: ImageFormat::Rgba8,
+            alpha_type: ImageAlphaType::Alpha,
+            width,
+            height,
+        }
+    }
+
+    fn release(_image: &ImageData) {}
 }
 
 enum Content {
@@ -90,6 +109,7 @@ impl ImageWidget {
             blurhash: hash.and_then(Self::decode_blurhash),
             content,
             shader: slot.map(ShaderBinding::new),
+            blank: WidgetPlaceholder::default(),
         };
         document.set_custom_widget(node, Box::new(widget));
     }
@@ -228,7 +248,19 @@ impl Widget for ImageWidget {
                 let transform = Self::fit(styles, width, height, (image.width, image.height));
                 Some((image, transform))
             }
-            Content::None => None,
+            Content::None if self.shader.as_ref().is_some_and(ShaderBinding::is_attached) => {
+                let size = WidgetPlaceholder::<BlankBacking>::pixel_size(width, height, scale);
+                let image = self.blank.ensure(size, ()).clone();
+                let transform = kurbo::Affine::scale_non_uniform(
+                    f64::from(width) / f64::from(size.0),
+                    f64::from(height) / f64::from(size.1),
+                );
+                Some((image, transform))
+            }
+            Content::None => {
+                self.blank.release();
+                None
+            }
         };
         if let Some(shader) = &mut self.shader {
             shader.bind(image.as_ref().map(|(image, _)| image));
