@@ -9,6 +9,8 @@ hfsplus = "0.4.0"
 rars = { version = "0.13.4", default-features = false }
 sevenz-rust2 = { version = "0.24.0", default-features = false, features = ["bzip2", "deflate", "ppmd"] }
 tar = "0.4.46"
+flate2 = "1.1"
+lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "xz"] }
 tempfile.workspace = true
 thiserror.workspace = true
 tracing.workspace = true

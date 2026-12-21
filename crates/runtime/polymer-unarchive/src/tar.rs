@@ -1,8 +1,13 @@
-use std::{fs::File, io::Seek, path::Path};
+use std::{
+    fs::File,
+    io::{Read, Seek},
+    path::Path,
+};
 
 use crate::{Entry, Error, Format, Sink, Unarchiver};
 
-/// A tar stream, which is read from the start again for every pass.
+/// A tar stream, plain or compressed with gzip or xz, which is read from the
+/// start again for every pass.
 pub(crate) struct TarUnarchiver(File);
 
 impl TarUnarchiver {
@@ -10,9 +15,19 @@ impl TarUnarchiver {
         Ok(Self(File::open(path)?))
     }
 
-    fn archive(&mut self) -> Result<tar::Archive<&mut File>, Error> {
+    fn archive(&mut self) -> Result<tar::Archive<Box<dyn Read + '_>>, Error> {
+        let mut magic = [0; 6];
         self.0.rewind()?;
-        Ok(tar::Archive::new(&mut self.0))
+        let read = self.0.read(&mut magic)?;
+        self.0.rewind()?;
+        let stream: Box<dyn Read + '_> = match &magic[..read] {
+            [0x1f, 0x8b, ..] => Box::new(flate2::read::MultiGzDecoder::new(&mut self.0)),
+            [0xfd, b'7', b'z', b'X', b'Z', 0] => {
+                Box::new(lzma_rust2::XzReader::new(&mut self.0, true))
+            }
+            _ => Box::new(&mut self.0),
+        };
+        Ok(tar::Archive::new(stream))
     }
 }
 

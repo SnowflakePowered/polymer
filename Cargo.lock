@@ -12326,7 +12326,9 @@ dependencies = [
 name = "polymer-unarchive"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "hfsplus",
+ "lzma-rust2 0.25.0",
  "rars",
  "sevenz-rust2",
  "tar",

@@ -205,7 +205,10 @@ impl Archive {
             Format::SevenZip
         } else if magic.starts_with(b"Rar!\x1a\x07") {
             Format::Rar
-        } else if Self::is_tar(&mut file)? {
+        } else if magic.starts_with(&[0x1f, 0x8b])
+            || magic.starts_with(&[0xfd, b'7', b'z', b'X', b'Z', 0])
+            || Self::is_tar(&mut file)?
+        {
             Format::Tar
         } else {
             let mut trailer = [0; 4];
