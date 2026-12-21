@@ -5,6 +5,7 @@ import { FocusManager } from "../input/focus";
 import type { KeyEvent } from "../input/keys";
 import { StateGroup } from "../animation/states";
 import { LayerGroup, type Paint } from "./layer";
+import { Transform } from "./transforms";
 
 const REAL = { type: "real" } as const;
 const ORIGINS = ["0% 0%", "50% 0%", "100% 0%", "0% 50%", "50% 50%", "100% 50%", "0% 100%", "50% 100%", "100% 100%"];
@@ -17,7 +18,7 @@ export class Item extends QObject {
     clip: { type: "bool" }, scale: { type: "real", value: 1 }, rotation: REAL, transformOrigin: { type: "int", value: 4 },
     focus: { type: "bool" }, activeFocus: { type: "bool" }, parent: { type: "var", value: null }, children: { type: "list" },
     data: { type: "list" }, resources: { type: "list" }, state: { type: "string" }, states: { type: "list" }, transitions: { type: "list" },
-    smooth: { type: "bool", value: true }, antialiasing: { type: "bool" }, baselineOffset: REAL,
+    smooth: { type: "bool", value: true }, antialiasing: { type: "bool" }, baselineOffset: REAL, transform: { type: "list" },
   };
   static override readonly methods: typeof QObject.methods = ["left", "right", "top", "bottom", "horizontalCenter", "verticalCenter", "baseline", "anchors", "forceActiveFocus", "mapToItem", "mapFromItem", "childAt", "childrenRect", "layer"];
   static override readonly enums: typeof QObject.enums = { TopLeft: 0, Top: 1, TopRight: 2, Left: 3, Center: 4, Right: 5, BottomLeft: 6, Bottom: 7, BottomRight: 8 };
@@ -98,11 +99,14 @@ export class Item extends QObject {
   override adopt(child: QObject) {
     if (child instanceof Item) child.parent = this;
     else this.own(child);
+    const handler = child as QObject & { attachHandler?: unknown };
+    if (typeof handler.attachHandler === "function") handler.attachHandler(this);
   }
 
   override changed(name: string) {
     super.changed(name);
     if (name === "parent") this.reparent();
+    if (name === "transform") for (const transform of this.transforms()) transform.owners.add(this);
     if (name === "focus" || name === "parent" && this.property("focus")!.peek()) FocusManager.focusChanged(this);
     this.repaint();
   }
@@ -156,28 +160,42 @@ export class Item extends QObject {
     this.decorated = new Set(Object.keys(paint));
   }
 
-  protected value<T>(name: string): T {
+  protected read<T>(name: string): T {
     return this.property(name)!.peek() as T;
   }
 
   protected paint() {
-    const scale = this.value<number>("scale"), rotation = this.value<number>("rotation");
-    this.css("left", `${this.value<number>("x")}px`);
-    this.css("top", `${this.value<number>("y")}px`);
-    this.css("width", `${Math.max(0, this.value<number>("width"))}px`);
-    this.css("height", `${Math.max(0, this.value<number>("height"))}px`);
-    this.css("opacity", String(this.value<number>("opacity")));
-    this.css("display", this.value<boolean>("visible") ? "block" : "none");
-    this.css("z-index", String(Math.round(this.value<number>("z"))));
-    this.css("overflow", this.value<boolean>("clip") ? "hidden" : "visible");
-    this.css("transform", scale === 1 && rotation === 0 ? "none" : `scale(${scale}) rotate(${rotation}deg)`);
-    this.css("transform-origin", ORIGINS[this.value<number>("transformOrigin")] ?? "50% 50%");
+    const scale = this.read<number>("scale"), rotation = this.read<number>("rotation");
+    this.css("left", `${this.read<number>("x")}px`);
+    this.css("top", `${this.read<number>("y")}px`);
+    this.css("width", `${Math.max(0, this.read<number>("width"))}px`);
+    this.css("height", `${Math.max(0, this.read<number>("height"))}px`);
+    this.css("opacity", String(this.read<number>("opacity")));
+    this.css("display", this.read<boolean>("visible") ? "block" : "none");
+    this.css("z-index", String(Math.round(this.read<number>("z"))));
+    this.css("overflow", this.read<boolean>("clip") ? "hidden" : "visible");
+    const transforms = this.transforms(), origin = ORIGINS[this.read<number>("transformOrigin")] ?? "50% 50%";
+    if (!transforms.length) {
+      this.css("transform", scale === 1 && rotation === 0 ? "none" : `scale(${scale}) rotate(${rotation}deg)`);
+      this.css("transform-origin", origin);
+      return;
+    }
+    const [ox, oy] = origin.split(" ").map((part, index) => parseFloat(part) / 100 * (index ? this.read<number>("height") : this.read<number>("width")));
+    const own = scale === 1 && rotation === 0 ? "" : `translate(${ox}px, ${oy}px) rotate(${rotation}deg) scale(${scale}) translate(${-ox}px, ${-oy}px)`;
+    this.css("transform", [...transforms.map(transform => transform.css()).reverse(), own].join(" ").trim() || "none");
+    this.css("transform-origin", "0 0");
+  }
+
+  private transforms() {
+    const value = this.read<unknown>("transform");
+    return (Array.isArray(value) ? value : value ? [value] : []).filter((item): item is Transform => item instanceof Transform);
   }
 
   override componentComplete() {
     super.componentComplete();
     const states = this.property("states")!.peek() as unknown[];
-    if (states.length || this.value<string>("state")) this.stateGroup = new StateGroup(this);
+    if (states.length || this.read<string>("state")) this.stateGroup = new StateGroup(this);
+    this.layerGroup?.start();
   }
 
   forceActiveFocus() {

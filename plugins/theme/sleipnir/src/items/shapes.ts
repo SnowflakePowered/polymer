@@ -13,9 +13,12 @@ export class Gradient extends QObject {
     else super.adopt(child);
   }
 
+  colors() {
+    return (this.property("stops")!.get() as GradientStop[]).map(stop => `${Color.css(stop.property("color")!.get())} ${(stop.property("position")!.get() as number) * 100}%`).join(", ");
+  }
+
   css() {
-    const stops = (this.property("stops")!.get() as GradientStop[]).map(stop => `${Color.css(stop.property("color")!.get())} ${(stop.property("position")!.get() as number) * 100}%`);
-    return `linear-gradient(${this.property("orientation")!.get() === 1 ? "to right" : "to bottom"}, ${stops.join(", ")})`;
+    return `linear-gradient(${this.property("orientation")!.get() === 1 ? "to right" : "to bottom"}, ${this.colors()})`;
   }
 }
 QObject.install(Gradient);
@@ -27,11 +30,18 @@ export class LinearGradient extends Item {
   private background = "";
   private gradientEffect = new Effect(() => {
     const gradient = this.property("gradient")!.get();
-    const start = this.property("start")!.get() as { x: number; y: number }, end = this.property("end")!.get() as { x: number; y: number } | null ?? { x: 0, y: this.height };
-    const angle = Math.atan2(end.x - start.x, start.y - end.y) * 180 / Math.PI;
-    this.background = gradient instanceof Gradient ? gradient.css().replace(/^linear-gradient\([^,]*,/, `linear-gradient(${angle}deg,`) : "";
+    this.background = gradient instanceof Gradient ? this.shade(gradient) : "";
     this.repaint();
   }, "gradient");
+
+  protected shade(gradient: Gradient) {
+    const start = this.property("start")!.get() as { x: number; y: number }, end = this.property("end")!.get() as { x: number; y: number } | null ?? { x: 0, y: this.height };
+    return `linear-gradient(${Math.atan2(end.x - start.x, start.y - end.y) * 180 / Math.PI}deg, ${gradient.colors()})`;
+  }
+
+  protected centre() {
+    return `${this.width / 2 + (this.property("horizontalOffset")!.get() as number)}px ${this.height / 2 + (this.property("verticalOffset")!.get() as number)}px`;
+  }
 
   protected override paint() {
     super.paint();
@@ -49,6 +59,28 @@ export class LinearGradient extends Item {
   }
 }
 QObject.install(LinearGradient);
+
+/** QtGraphicalEffects `RadialGradient`: an ellipse of `gradient` around the offset centre. */
+export class RadialGradient extends LinearGradient {
+  static override readonly properties: typeof QObject.properties = {
+    horizontalOffset: { type: "real" }, verticalOffset: { type: "real" }, horizontalRadius: { type: "real", value: 50 }, verticalRadius: { type: "real", value: 50 }, angle: { type: "real" },
+  };
+
+  protected override shade(gradient: Gradient) {
+    return `radial-gradient(${this.property("horizontalRadius")!.get()}px ${this.property("verticalRadius")!.get()}px at ${this.centre()}, ${gradient.colors()})`;
+  }
+}
+QObject.install(RadialGradient);
+
+/** QtGraphicalEffects `ConicalGradient`: `gradient` swept around the offset centre from `angle`. */
+export class ConicalGradient extends LinearGradient {
+  static override readonly properties: typeof QObject.properties = { horizontalOffset: { type: "real" }, verticalOffset: { type: "real" }, angle: { type: "real" } };
+
+  protected override shade(gradient: Gradient) {
+    return `conic-gradient(from ${this.property("angle")!.get()}deg at ${this.centre()}, ${gradient.colors()})`;
+  }
+}
+QObject.install(ConicalGradient);
 
 export class GradientStop extends QObject {
   static override readonly properties: typeof QObject.properties = { position: { type: "real" }, color: { type: "color" } };
@@ -93,8 +125,8 @@ export class Rectangle extends Item {
   protected override paint() {
     super.paint();
     const border = this.borderGroup, width = border ? border.property("width")!.peek() as number : 0, color = border ? Color.css(border.property("color")!.peek()) : "";
-    this.css("background", this.background || Color.css(this.value("color")));
-    this.css("border-radius", `${this.value<number>("radius")}px`);
+    this.css("background", this.background || Color.css(this.read("color")));
+    this.css("border-radius", `${this.read<number>("radius")}px`);
     this.css("box-sizing", "border-box");
     this.css("border", border && width > 0 && color !== "transparent" ? `${width}px solid ${color}` : "none");
   }

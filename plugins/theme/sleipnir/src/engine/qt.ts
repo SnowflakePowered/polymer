@@ -1,6 +1,7 @@
 import { KEYS } from "../input/keys";
 import { Color } from "./color";
 import { BINDING } from "./object";
+import { Screen } from "../items/window";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -43,8 +44,10 @@ export class QtGlobal {
       Horizontal: 1, Vertical: 2, AscendingOrder: 0, DescendingOrder: 1, CaseInsensitive: 0, CaseSensitive: 1, LeftToRight: 0, RightToLeft: 1,
       NoModifier: 0, ShiftModifier: 0x02000000, ControlModifier: 0x04000000, AltModifier: 0x08000000, KeypadModifier: 0x20000000,
       LeftButton: 1, RightButton: 2, MiddleButton: 4, AllButtons: 0x07ffffff, ElideLeft: 0, ElideRight: 1, ElideMiddle: 2, ElideNone: 3,
+      ApplicationSuspended: 0, ApplicationHidden: 1, ApplicationInactive: 2, ApplicationActive: 4, ArrowCursor: 0, IBeamCursor: 4, WaitCursor: 3,
+      PointingHandCursor: 13, OpenHandCursor: 17, ClosedHandCursor: 18, BlankCursor: 10, Window: 1, FramelessWindowHint: 0x800, WindowStaysOnTopHint: 0x40000,
       DefaultLocaleShortDate: 6, DefaultLocaleLongDate: 7, ISODate: 1, TextDate: 0, transparent: "transparent",
-      platform: { os: platform }, application: { name: "Pegasus", version: "0.12.0", arguments: [], state: 4 },
+      platform: { os: platform }, application: { name: "Pegasus", version: "0.12.0", arguments: [], state: 4, screens: [Screen.attach()] },
       rgba: (r: number, g: number, b: number, a = 1) => Color.rgba(r, g, b, a),
       rgb: (r: number, g: number, b: number) => Color.rgba(r, g, b, 1),
       hsla: (h: number, s: number, l: number, a = 1) => `hsla(${h * 360},${s * 100}%,${l * 100}%,${a})`,
@@ -63,6 +66,10 @@ export class QtGlobal {
       size: (width: number, height: number) => ({ width, height }),
       rect: (x: number, y: number, width: number, height: number) => ({ x, y, width, height }),
       vector2d: (x: number, y: number) => ({ x, y }),
+      matrix4x4: (...values: unknown[]) => {
+        const cells = (Array.isArray(values[0]) ? values[0] : values).map(Number);
+        return Object.fromEntries(cells.slice(0, 16).map((value, index) => [`m${Math.floor(index / 4) + 1}${index % 4 + 1}`, value]));
+      },
       formatDate: (date: unknown, format?: unknown) => QtGlobal.format(date, format, "date"),
       formatTime: (date: unknown, format?: unknown) => QtGlobal.format(date, format, "time"),
       formatDateTime: (date: unknown, format?: unknown) => QtGlobal.format(date, format, "datetime"),

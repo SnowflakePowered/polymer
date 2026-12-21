@@ -1,9 +1,11 @@
 import type { QmlFile } from "./file";
 import { QObject } from "./object";
+import { Cell } from "./reactive";
 
 type Holder = Record<string, unknown>;
 
 export class Context {
+  static readonly roles = new Cell(0);
   readonly ids: Record<string, QObject> = Object.create(null);
   contextObject: QObject | null = null;
   private scopes = new WeakMap<QObject, object>();
@@ -50,7 +52,9 @@ class Scope implements ProxyHandler<object> {
       }
       if (namespace !== undefined) return { [name]: namespace };
     }
-    return this.context.lookup(name, this.object) ?? this.context.file.engine.global(name);
+    const found = this.context.lookup(name, this.object) ?? this.context.file.engine.global(name);
+    if (!found && !(name in globalThis)) Context.roles.read();
+    return found;
   }
 
   has(_target: object, key: string | symbol) {

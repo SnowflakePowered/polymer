@@ -68,7 +68,7 @@ export class Loader extends Item {
   private component(): QmlComponent | null {
     const component = this.property("sourceComponent")!.get(), source = this.property("source")!.get() as string;
     if (component instanceof QmlComponent) return component;
-    const context = this.context;
+    const context = this.qmlContext;
     if (!source || !context) return null;
     const engine = context.file.engine, file = engine.file(engine.join(context.file.dir, source));
     return file ? new QmlComponent(engine, file.document.root, new Context(file, context)) : null;

@@ -1,9 +1,12 @@
+import { Builder } from "./builder";
+import { Context } from "./context";
 import { QmlFile, type QObjectType } from "./file";
 import { QObject } from "./object";
 
 export type ThemeSource = Readonly<{ text(path: string): string | undefined; url(path: string): string }>;
 export type Attachable = QObjectType & { attach?(object: QObject, create: boolean): QObject | null };
 export type ScriptKind = "expression" | "block" | "function";
+type ModuleEntry = Readonly<{ path: string; singleton: boolean }>;
 
 /** Resolves files, types, globals and compiled scripts for one loaded Pegasus theme. */
 export class Engine {
@@ -11,6 +14,8 @@ export class Engine {
   private compiled = new Map<string, Function>();
   private namespaces = new WeakMap<QObject, Map<QObjectType, unknown>>();
   private globalScope: object;
+  private modules = new Map<string, ReadonlyMap<string, ModuleEntry>>();
+  private singletons = new Map<string, QObject | null>();
 
   constructor(private source: ThemeSource, private builtins: ReadonlyMap<string, QObjectType>, private globals: Record<string, unknown>) {
     this.globalScope = new Proxy(Object.create(null), {
@@ -18,6 +23,7 @@ export class Engine {
       get: (_target, key) => typeof key === "string" ? this.globals[key] : undefined,
     });
     const engine = this;
+    if (globals.Qt) Object.assign(globals.Qt, { createQmlObject: (qml: unknown, parent: QObject | null) => this.inline(new QmlFile(this, "inline.qml", String(qml)), parent) });
     for (const [name, type] of builtins) {
       if (!(type as Attachable).attach || !/^[A-Z]/.test(name)) continue;
       Object.defineProperty(QObject.prototype, name, { configurable: true, get() { return engine.typeNamespace(type, this); } });
@@ -45,6 +51,27 @@ export class Engine {
   file(path: string) {
     if (!this.files.has(path)) this.files.set(path, this.text(path) === undefined ? null : new QmlFile(this, path));
     return this.files.get(path)!;
+  }
+
+  module(directory: string) {
+    let entries = this.modules.get(directory);
+    if (entries) return entries;
+    const text = this.text(this.join(directory, "qmldir")) ?? "";
+    entries = new Map([...text.matchAll(/^\s*(singleton\s+)?([A-Z]\w*)\s+[\d.]+\s+(\S+\.qml)\s*$/gm)].map(([, singleton, name, file]) => [name, { path: this.join(directory, file), singleton: !!singleton }]));
+    this.modules.set(directory, entries);
+    return entries;
+  }
+
+  singleton(path: string) {
+    if (this.singletons.has(path)) return this.singletons.get(path)!;
+    const file = this.file(path);
+    if (!file) return null;
+    const builder = new Builder(this), context = new Context(file, null);
+    this.singletons.set(path, null);
+    const object = builder.instantiate(file.document.root, context, null);
+    this.singletons.set(path, object);
+    builder.finish();
+    return object;
   }
 
   builtin(name: string) {
@@ -83,23 +110,35 @@ export class Engine {
     let compiled = this.compiled.get(key);
     if (compiled) return compiled;
     const body = kind === "expression" ? `with(__scope){return (${source}\n);}`
-      : kind === "block" ? `with(__scope){${source}\n}`
+      : kind === "block" ? `with(__scope){return (function(){${source}\n}).call(this);}`
       : `with(__scope){return function(${params}){${source}\n};}`;
-    try {
-      compiled = new Function("__scope", body);
-    } catch (error) {
-      console.error(`sleipnir: ${label}: ${error}`);
-      compiled = () => undefined;
+    for (const attempt of [body, body.replace(/([(,]\s*\{\s*)([A-Za-z_$][\w$]*)\s*=(?![=>])/g, "$1$2:")]) {
+      try {
+        compiled = new Function("__scope", attempt);
+        break;
+      } catch (error) {
+        if (attempt !== body) console.error(`sleipnir: ${label}: ${error}`);
+      }
     }
+    compiled ??= () => undefined;
     this.compiled.set(key, compiled);
     return compiled;
   }
 
-  library(path: string) {
-    const source = (this.text(path) ?? "").replace(/^\s*\.(pragma|import)\b.*$/gm, "");
+  inline(file: QmlFile, parent: QObject | null) {
+    const builder = new Builder(this);
+    const object = builder.instantiate(file.document.root, new Context(file, null), parent);
+    builder.finish();
+    return object;
+  }
+
+  library(path: string, scope?: object): unknown {
+    const raw = this.text(path) ?? "", shared = !scope || path.endsWith(".mjs") || /^\s*\.pragma\s+library\b/m.test(raw);
+    const text = raw.replace(/^\s*\.(pragma|import)\b.*$/gm, "");
     try {
-      const names = QmlFile.exports(source);
-      return new Function("__scope", `with(__scope){${source}\nreturn {${names.join(",")}};}`)(this.globalScope);
+      const { source, names } = path.endsWith(".mjs") ? QmlFile.module(text) : { source: text, names: QmlFile.exports(text) };
+      const load = (uri: string) => this.library(this.join(path.replace(/[^/]*$/, ""), uri));
+      return new Function("__scope", "__import", `with(__scope){${source}\nreturn {${names.join(",")}};}`)(shared ? this.globalScope : scope, load);
     } catch (error) {
       console.error(`sleipnir: ${path}: ${error}`);
       return {};

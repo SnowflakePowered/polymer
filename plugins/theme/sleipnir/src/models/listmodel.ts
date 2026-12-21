@@ -1,4 +1,5 @@
 import { QObject } from "../engine/object";
+import { Context } from "../engine/context";
 import { Cell } from "../engine/reactive";
 import { ViewAttached } from "../views/view";
 
@@ -8,14 +9,24 @@ export class ListElement extends QObject {
     this.assignRole(name, evaluate());
   }
 
+  #roles: string[] = [];
+
+  roleNames() {
+    return this.#roles;
+  }
+
   assignRole(name: string, value: unknown) {
-    if (!this.hasMember(name)) this.declare(name, { type: "var" });
+    if (!this.hasMember(name)) {
+      this.declare(name, { type: "var" });
+      this.#roles.push(name);
+    }
     this.property(name)!.set(value);
   }
 
   static from(values: Readonly<Record<string, unknown>>) {
     const element = new ListElement();
-    for (const [name, value] of Object.entries(values)) element.assignRole(name, value);
+    const entries = values instanceof QObject ? values.propertyNames().map(name => [name, values.property(name)!.peek()] as const) : Object.entries(values);
+    for (const [name, value] of entries) element.assignRole(name, value);
     return element;
   }
 }
@@ -27,6 +38,7 @@ export class ListModel extends QObject {
   static override readonly methods: typeof QObject.methods = ["get", "append", "insert", "remove", "clear", "set", "setProperty", "move"];
   private rows = new Cell<readonly ListElement[]>([]);
   private declaredRows: ListElement[] = [];
+  private roles = new Set<string>();
 
   override adopt(child: QObject) {
     if (child instanceof ListElement) this.declaredRows.push(child);
@@ -39,8 +51,12 @@ export class ListModel extends QObject {
   }
 
   private update(rows: readonly ListElement[]) {
+    const known = this.roles.size;
+    for (const row of rows) for (const name of row.roleNames()) this.roles.add(name);
+    for (const row of rows) for (const name of this.roles) if (!row.hasMember(name)) row.assignRole(name, undefined);
     this.rows.write(rows);
     this.property("count")!.store(rows.length);
+    if (known && this.roles.size > known) Context.roles.write(Context.roles.peek() + 1);
   }
 
   private elements(values: unknown) {

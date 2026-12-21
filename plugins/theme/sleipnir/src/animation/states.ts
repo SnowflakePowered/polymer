@@ -40,13 +40,20 @@ export class PropertyChanges extends StateChange {
     return this.property("target")!.peek() as QObject | null;
   }
 
+  private resolve(name: string) {
+    const path = name.split("."), last = path.pop()!;
+    let holder: unknown = this.target;
+    for (const segment of path) holder = holder instanceof QObject ? (holder as unknown as Record<string, unknown>)[segment] : null;
+    return holder instanceof QObject ? holder.property(last) : undefined;
+  }
+
   affected() {
-    return this.changes.map(change => this.target?.property(change.name)).filter((property): property is Property => !!property);
+    return this.changes.map(change => this.resolve(change.name)).filter((property): property is Property => !!property);
   }
 
   apply() {
     for (const change of this.changes) {
-      const property = this.target?.property(change.name);
+      const property = this.resolve(change.name);
       if (!property) continue;
       this.save(property);
       if (change.literal || this.property("explicit")!.peek()) property.set(change.evaluate());

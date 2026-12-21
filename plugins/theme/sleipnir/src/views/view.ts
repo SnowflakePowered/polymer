@@ -52,15 +52,16 @@ export abstract class ItemView extends Item {
     preferredHighlightBegin: { type: "real" }, preferredHighlightEnd: { type: "real" }, keyNavigationWraps: { type: "bool" },
     keyNavigationEnabled: { type: "bool", value: true }, interactive: { type: "bool", value: true }, snapMode: { type: "int" },
     cacheBuffer: { type: "int", value: 320 }, moving: { type: "bool" }, flicking: { type: "bool" }, highlight: { type: "Component", value: null },
+    leftMargin: { type: "real" }, rightMargin: { type: "real" }, topMargin: { type: "real" }, bottomMargin: { type: "real" }, boundsMovement: { type: "int" },
   };
-  static override readonly methods: typeof QObject.methods = ["incrementCurrentIndex", "decrementCurrentIndex", "itemAt", "indexAt", "positionViewAtIndex", "positionViewAtBeginning", "positionViewAtEnd", "forceLayout", "itemAtIndex"];
+  static override readonly methods: typeof QObject.methods = ["incrementCurrentIndex", "decrementCurrentIndex", "itemAt", "indexAt", "positionViewAtIndex", "positionViewAtBeginning", "positionViewAtEnd", "forceLayout", "itemAtIndex", "contentItem"];
   static override readonly enums: typeof QObject.enums = { NoHighlightRange: 0, ApplyRange: 1, StrictlyEnforceRange: 2, NoSnap: 0, SnapToItem: 1, SnapOneItem: 2, Beginning: 0, Center: 1, End: 2, Visible: 3, Contain: 4, SnapPosition: 5 };
   protected abstract readonly attachedName: string;
   override readonly isFocusScope = true;
   protected readonly pool = new Map<number, Item>();
   private highlightItem: Item | null = null;
   private highlightEffect = new Effect(() => this.followHighlight(), "highlight");
-  protected readonly layoutEffect = new Effect(() => this.layout(), "view");
+  protected readonly layoutEffect = new Effect(() => this.layout(), "view", true);
   private countEffect = new Effect(() => this.recount(), "count");
 
   declare currentIndex: number;
@@ -151,6 +152,7 @@ export abstract class ItemView extends Item {
     this.configure(attached);
     const item = model instanceof ItemModel ? Cell.untracked(() => this.adopted(model, index, attached)) : this.instance(delegate, model, index, data, attached);
     if (!(item instanceof Item)) return null;
+    if (!item.property("z")!.peek()) Cell.untracked(() => item.property("z")!.set(1));
     this.pool.set(index, item);
     if (index === this.currentIndex) {
       this.property("currentItem")!.store(item);
@@ -162,6 +164,7 @@ export abstract class ItemView extends Item {
   private instance(delegate: unknown, model: unknown, index: number, data: ModelData, attached: ViewAttached) {
     if (!(delegate instanceof QmlComponent)) return null;
     const value = ModelSource.get(model, index);
+    if (value === undefined && model instanceof QObject) return null;
     Object.assign(data, { index, modelData: value, model: value });
     const item = Cell.untracked(() => delegate.create(this.delegateParent, data, object => object.attachments.set(this.attachedName, attached)));
     item.own(data);
@@ -170,6 +173,10 @@ export abstract class ItemView extends Item {
 
   protected get delegateParent(): Item {
     return this;
+  }
+
+  get contentItem(): Item {
+    return this.delegateParent;
   }
 
   protected release(keep: ReadonlySet<number>) {

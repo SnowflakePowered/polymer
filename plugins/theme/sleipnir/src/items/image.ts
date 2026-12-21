@@ -52,7 +52,7 @@ export class Image extends Item {
   }
 
   private load() {
-    const source = this.value<string>("source");
+    const source = this.read<string>("source");
     this.natural = [0, 0];
     this.property("status")!.store(source ? 2 : 0);
     this.property("progress")!.store(0);
@@ -80,8 +80,8 @@ export class Image extends Item {
   }
 
   private painted(width: number, height: number) {
-    const [naturalWidth, naturalHeight] = [this.value<number>("implicitWidth"), this.value<number>("implicitHeight")];
-    const mode = this.value<number>("fillMode");
+    const [naturalWidth, naturalHeight] = [this.read<number>("implicitWidth"), this.read<number>("implicitHeight")];
+    const mode = this.read<number>("fillMode");
     if (!naturalWidth || !naturalHeight || (mode !== 1 && mode !== 2)) return mode === 6 ? [naturalWidth, naturalHeight] : [width, height];
     const ratio = mode === 1 ? Math.min(width / naturalWidth, height / naturalHeight) : Math.max(width / naturalWidth, height / naturalHeight);
     return [naturalWidth * ratio, naturalHeight * ratio];
@@ -89,19 +89,19 @@ export class Image extends Item {
 
   protected override paint() {
     super.paint();
-    const mode = this.value<number>("fillMode"), tiled = mode >= 3 && mode <= 5, source = this.value<string>("source");
-    const horizontal = { 1: "0%", 2: "100%" }[this.value<number>("horizontalAlignment") & 0xf] ?? "50%";
-    const vertical = { 0x20: "0%", 0x40: "100%" }[this.value<number>("verticalAlignment") & 0xf0] ?? "50%";
-    this.image.style.setProperty("visibility", tiled || this.value<number>("status") !== 1 ? "hidden" : "visible");
+    const mode = this.read<number>("fillMode"), tiled = mode >= 3 && mode <= 5, source = this.read<string>("source");
+    const horizontal = { 1: "0%", 2: "100%" }[this.read<number>("horizontalAlignment") & 0xf] ?? "50%";
+    const vertical = { 0x20: "0%", 0x40: "100%" }[this.read<number>("verticalAlignment") & 0xf0] ?? "50%";
+    this.image.style.setProperty("visibility", tiled || this.read<number>("status") !== 1 ? "hidden" : "visible");
     this.image.style.setProperty("object-fit", FIT[mode] || "fill");
     this.image.style.setProperty("object-position", `${horizontal} ${vertical}`);
-    this.image.style.setProperty("transform", this.value<boolean>("mirror") ? "scaleX(-1)" : "none");
-    const tile = [mode === 4 ? "100%" : `${this.value<number>("implicitWidth")}px`, mode === 5 ? "100%" : `${this.value<number>("implicitHeight")}px`];
+    this.image.style.setProperty("transform", this.read<boolean>("mirror") ? "scaleX(-1)" : "none");
+    const tile = [mode === 4 ? "100%" : `${this.read<number>("implicitWidth")}px`, mode === 5 ? "100%" : `${this.read<number>("implicitHeight")}px`];
     this.css("background-image", tiled && source ? `url("${source}")` : "none");
     this.css("background-repeat", ["repeat", "repeat-y", "repeat-x"][mode - 3] ?? "no-repeat");
     this.css("background-size", tile.join(" "));
     this.css("background-position", `${horizontal} ${vertical}`);
-    const [width, height] = this.painted(this.value<number>("width"), this.value<number>("height"));
+    const [width, height] = this.painted(this.read<number>("width"), this.read<number>("height"));
     this.property("paintedWidth")!.store(width);
     this.property("paintedHeight")!.store(height);
   }

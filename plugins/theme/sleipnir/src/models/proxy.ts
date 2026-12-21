@@ -86,9 +86,7 @@ export class ExpressionFilter extends Filter {
   protected override test(row: Row) {
     const expression = this.property("expression")!.get();
     if (typeof expression !== "function") return true;
-    const model = Object.create(row.data as object);
-    model.index = row.index;
-    return !!expression(model, row.index);
+    return !!expression(ExpressionRole.overlay(row.data, { index: row.index }), row.index);
   }
 }
 QObject.install(ExpressionFilter);
@@ -161,10 +159,56 @@ export class StringSorter extends RoleSorter {
 }
 QObject.install(StringSorter);
 
+/** `ExpressionSorter`: orders rows by an expression that is true when `modelLeft` sorts before `modelRight`. */
+export class ExpressionSorter extends Sorter {
+  static override readonly properties: typeof QObject.properties = { expression: { type: "var" } };
+  static readonly rowScripts = ["expression"];
+  static readonly rowParams = "modelLeft,modelRight";
+
+  override compare(a: Row, b: Row) {
+    const expression = this.property("expression")!.get();
+    if (typeof expression !== "function") return 0;
+    const [left, right] = [a, b].map(row => ExpressionRole.overlay(row.data, { index: row.index }));
+    const order = expression(left, right) ? -1 : expression(right, left) ? 1 : 0;
+    return this.property("sortOrder")!.get() ? -order : order;
+  }
+}
+QObject.install(ExpressionSorter);
+
+/** `ExpressionRole`: a proxy role whose value an expression computes from each source row. */
+export class ExpressionRole extends QObject {
+  static override readonly properties: typeof QObject.properties = { name: { type: "string" }, expression: { type: "var" } };
+  static readonly rowScripts = ["expression"];
+
+  static overlay(data: unknown, extra: Record<string, unknown>) {
+    const target = (typeof data === "object" && data !== null ? data : {}) as Record<PropertyKey, unknown>;
+    return new Proxy(target, {
+      get: (object, key) => {
+        if (key in extra) return extra[key as string];
+        const value = Reflect.get(object, key);
+        return typeof value === "function" ? value.bind(object) : value;
+      },
+      has: (object, key) => key in extra || key in object,
+    });
+  }
+
+  static extend(roles: readonly ExpressionRole[], data: unknown, index: number) {
+    if (!roles.length || typeof data !== "object" || data === null) return data;
+    const extra: Record<string, unknown> = {};
+    for (const role of roles) {
+      const expression = role.property("expression")!.get();
+      extra[role.property("name")!.get() as string] = typeof expression === "function" ? expression(data, index) : undefined;
+    }
+    return ExpressionRole.overlay(data, extra);
+  }
+}
+QObject.install(ExpressionRole);
+
 /** `SortFilterProxyModel`: a filtered and sorted view of another model, recomputed when anything it read changes. */
+
 export class SortFilterProxyModel extends QObject {
   static override readonly properties: typeof QObject.properties = {
-    sourceModel: { type: "var", value: null }, filters: { type: "list" }, sorters: { type: "list" }, count: { type: "int" }, delayed: { type: "bool" },
+    sourceModel: { type: "var", value: null }, filters: { type: "list" }, sorters: { type: "list" }, proxyRoles: { type: "list" }, count: { type: "int" }, delayed: { type: "bool" },
   };
   static override readonly methods: typeof QObject.methods = ["get", "mapToSource", "mapFromSource", "toVarArray"];
   private rows = new Cell<readonly Row[]>([]);
@@ -177,7 +221,8 @@ export class SortFilterProxyModel extends QObject {
 
   private recompute() {
     const source = this.property("sourceModel")!.get(), count = ModelSource.count(source);
-    let rows: readonly Row[] = Array.from({ length: count }, (_, index) => ({ data: ModelSource.get(source, index), index }));
+    const roles = this.list("proxyRoles").filter((role): role is ExpressionRole => role instanceof ExpressionRole);
+    let rows: readonly Row[] = Array.from({ length: count }, (_, index) => ({ data: ExpressionRole.extend(roles, ModelSource.get(source, index), index), index }));
     for (const filter of this.list("filters")) if (filter instanceof Filter) rows = filter.apply(rows);
     const sorters = this.list("sorters").filter((sorter): sorter is Sorter => sorter instanceof Sorter && !!sorter.property("enabled")!.get())
       .sort((a, b) => (b.property("priority")!.get() as number) - (a.property("priority")!.get() as number));

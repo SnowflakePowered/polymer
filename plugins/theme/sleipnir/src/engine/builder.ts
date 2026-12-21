@@ -5,11 +5,12 @@ import { QmlFile, type QObjectType } from "./file";
 import { QObject } from "./object";
 
 type Holder = QObject | Record<string, unknown>;
-type Extensions = { defaultComponent?: string; rowScripts?: readonly string[] };
+type Extensions = { defaultComponent?: string; rowScripts?: readonly string[]; rowParams?: string };
 
 /** Instantiates a QML object tree: ids and declarations first, then bindings, then completion. */
 export class Builder {
   private queue: (() => void)[] = [];
+  private latest = new WeakMap<object, Map<string, () => void>>();
   private created: QObject[] = [];
 
   constructor(private engine: Engine) {}
@@ -21,13 +22,14 @@ export class Builder {
     const object = type instanceof QmlFile ? this.fromFile(type, context, parent) : this.construct(type ?? this.engine.builtin("Item")!, context, parent);
     const id = definition.members.find(member => member.kind === "binding" && member.path.length === 1 && member.path[0] === "id") as Extract<Member, { kind: "binding" }> | undefined;
     if (id?.value.kind === "script") context.ids[id.value.source.trim()] = object;
+    context.contextObject ??= object;
     this.apply(definition, context, object);
     return object;
   }
 
   private construct(type: QObjectType, context: Context, parent: QObject | null) {
     const object = new (type as unknown as new () => QObject)();
-    object.context = context;
+    object.qmlContext = context;
     parent?.adopt(object);
     this.created.push(object);
     return object;
@@ -35,9 +37,7 @@ export class Builder {
 
   private fromFile(file: QmlFile, outer: Context, parent: QObject | null) {
     const context = new Context(file, outer);
-    const root = this.instantiate(file.document.root, context, parent);
-    context.contextObject = root;
-    return root;
+    return this.instantiate(file.document.root, context, parent);
   }
 
   private component(definition: QmlObject, context: Context, parent: QObject | null) {
@@ -105,9 +105,23 @@ export class Builder {
     const holder = this.holder(object, path.slice(0, -1));
     const name = path[path.length - 1];
     const label = `${context.file.path}:${value.kind === "script" ? value.line : 0} ${path.join(".")}`;
+    const accepting = object as { accept?(name: string, evaluate: () => unknown, literal: boolean): void };
+    if (!holder && accepting.accept && value.kind === "script") return accepting.accept(path.join("."), this.evaluator(value, context, object, label, undefined), !!value.literal);
     if (!holder) return console.warn(`sleipnir: ${label}: no such property group`);
-    if (/^on[A-Z]/.test(name) && value.kind === "script" && holder instanceof QObject) return this.handler(holder, name, value, context, object, label);
-    if (value.kind === "script") return this.queue.push(() => this.script(holder, name, value, context, object, label));
+    if (/^on[A-Z]/.test(name) && value.kind === "script" && holder instanceof QObject && !holder.property(name)) return this.handler(holder, name, value, context, object, label);
+    const bindings = this.latest.get(holder) ?? new Map<string, () => void>();
+    if (value.kind === "script" && value.literal && holder instanceof QObject && holder.property(name)?.owner === holder) {
+      bindings.delete(name);
+      return this.script(holder, name, value, context, object, label);
+    }
+    if (value.kind === "script") {
+      const run = () => {
+        if (bindings.get(name) === run) this.script(holder, name, value, context, object, label);
+      };
+      this.latest.set(holder, bindings.set(name, run));
+      return this.queue.push(run);
+    }
+    bindings.delete(name);
     const property = holder instanceof QObject ? holder.property(name) : undefined;
     const result = value.kind === "list" ? value.items.map(item => this.instance(item, property?.type, context, object)) : this.instance(value.object, property?.type, context, object);
     if (property) property.set(result);
@@ -133,8 +147,15 @@ export class Builder {
     }
     if (holder instanceof QObject && !property) return console.warn(`sleipnir: ${label}: no property ${name}`);
     if (property && holder instanceof QObject && (holder.constructor as Extensions).rowScripts?.includes(name)) {
-      const body = value.block ? value.source : `return (${value.source}\n);`;
-      return property.set(this.engine.compile("function", body, label, "model,index").call(scope, context.scope(scope)));
+      const params = (holder.constructor as Extensions).rowParams ?? "model,index", body = value.block ? value.source : `return (${value.source}\n);`;
+      const run = this.engine.compile("function", params.startsWith("model,") ? `with(model ?? {}){${body}\n}` : body, label, params).call(scope, context.scope(scope));
+      return property.set((...args: unknown[]) => {
+        try {
+          return run(...args);
+        } catch (error) {
+          console.warn(`sleipnir: ${label}: ${error}`);
+        }
+      });
     }
     if (value.literal) {
       if (property) property.set(value.literal.value);
@@ -164,10 +185,12 @@ export class Builder {
   }
 
   private handler(holder: QObject, name: string, value: ScriptValue, context: Context, scope: QObject, label: string) {
+    const router = holder as QObject & { route?(name: string, compile: (params: readonly string[]) => Function): void };
+    const compile = (params: readonly string[]) => this.engine.compile(value.callable ? "expression" : "function", value.source, label, params.join(",")).call(scope, context.scope(scope)).bind(scope);
+    if (router.route) return router.route(name, compile);
     const signal = holder.signal(name[2].toLowerCase() + name.slice(3));
     if (!signal) return console.warn(`sleipnir: ${label}: no signal for ${name}`);
-    const compiled = this.engine.compile("function", value.source, label, signal.params.join(","));
-    signal.connect(compiled.call(scope, context.scope(scope)));
+    signal.connect(compile(signal.params));
   }
 
   finish() {
@@ -187,14 +210,13 @@ export class QmlComponent extends QObject {
 
   constructor(private engine: Engine, readonly definition: QmlObject, readonly declaredIn: Context) {
     super();
-    this.context = declaredIn;
+    this.qmlContext = declaredIn;
   }
 
   create(parent: QObject | null, model: QObject | null = null, configure?: (object: QObject) => void) {
     const builder = new Builder(this.engine);
     const context = new Context(this.declaredIn.file, this.declaredIn, model);
     const object = builder.instantiate(this.definition, context, parent);
-    context.contextObject ??= object;
     configure?.(object);
     builder.finish();
     return object;
