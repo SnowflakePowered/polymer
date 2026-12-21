@@ -51,9 +51,11 @@ impl GuestPlatform {
             .validate()
             .map_err(io::Error::other)?;
         let architecture = Self::architecture(Path::new(&executable))?;
-        let artifacts = architecture
-            .packaged_artifact_dir(&request.artifact_root)
-            .unwrap_or_else(|| request.artifact_root.clone());
+        let target = match architecture {
+            ProcessArchitecture::X86_64 => "x86_64-unknown-linux-gnu",
+            ProcessArchitecture::Arm64 => "aarch64-unknown-linux-gnu",
+        };
+        let artifacts = architecture.artifact_dir(&request.artifact_root, target);
         let vulkan = request
             .hooks
             .graphics
@@ -79,7 +81,11 @@ impl GuestPlatform {
             .input
             .contains(&InputHook::Sdl3)
             .then(|| artifacts.join("libpolymer_hook_sdl3.so"));
-        if let Some(library) = preload.iter().chain(&sdl3).find(|library| !library.is_file()) {
+        if let Some(library) = preload
+            .iter()
+            .chain(&sdl3)
+            .find(|library| !library.is_file())
+        {
             return Err(io::Error::new(
                 io::ErrorKind::NotFound,
                 format!("hook library is missing at {}", library.display()),
@@ -129,7 +135,10 @@ impl GuestPlatform {
             }
             if !preload.is_empty() {
                 command
-                    .env("LD_PRELOAD", std::env::join_paths(&preload).unwrap_or_default())
+                    .env(
+                        "LD_PRELOAD",
+                        std::env::join_paths(&preload).unwrap_or_default(),
+                    )
                     .env("SHARUN_ALLOW_LD_PRELOAD", "1");
             }
             if request.hooks.graphics.contains(&GraphicsHook::OpenGl) {

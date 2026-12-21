@@ -20,6 +20,18 @@ impl ProcessArchitecture {
     ) -> Option<std::path::PathBuf> {
         Some(artifact_root.join(self.executable_suffix())).filter(|directory| directory.is_dir())
     }
+
+    pub fn artifact_dir(self, artifact_root: &std::path::Path, target: &str) -> std::path::PathBuf {
+        self.packaged_artifact_dir(artifact_root)
+            .or_else(|| {
+                artifact_root
+                    .parent()
+                    .zip(artifact_root.file_name())
+                    .map(|(target_dir, profile)| target_dir.join(target).join(profile))
+                    .filter(|directory| directory.is_dir())
+            })
+            .unwrap_or_else(|| artifact_root.to_path_buf())
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
