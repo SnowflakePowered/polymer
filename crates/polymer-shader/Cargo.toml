@@ -1,0 +1,12 @@
+[package]
+name = "polymer-shader"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+glslang = "0.8.1"
+naga = { version = "30", features = ["spv-in", "wgsl-in", "wgsl-out"] }

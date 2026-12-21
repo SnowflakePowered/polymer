@@ -11409,6 +11409,7 @@ dependencies = [
  "polymer-os-macos",
  "polymer-os-windows",
  "polymer-protocol",
+ "polymer-shader",
  "serde",
  "serde_json",
  "sys_traits",
@@ -12440,6 +12441,14 @@ dependencies = [
  "url",
  "uuid",
  "winapi",
+]
+
+[[package]]
+name = "polymer-shader"
+version = "0.1.0"
+dependencies = [
+ "glslang",
+ "naga",
 ]
 
 [[package]]

@@ -6,6 +6,7 @@ members = [
     "crates/polymer-banner",
     "crates/polymer-glass",
     "crates/polymer-mipmap",
+    "crates/polymer-shader",
     "crates/producers/*",
     "crates/hooks/*",
     "crates/consumer/*",
@@ -27,6 +28,7 @@ rust-version = "1.94"
 polymer-banner = { path = "crates/polymer-banner" }
 polymer-glass = { path = "crates/polymer-glass" }
 polymer-mipmap = { path = "crates/polymer-mipmap" }
+polymer-shader = { path = "crates/polymer-shader" }
 bannerbobomb-parser = "0.1.1"
 cgfx-parser = "0.2.0"
 cgfx-renderer = "0.2.0"

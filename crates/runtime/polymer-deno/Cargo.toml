@@ -27,6 +27,7 @@ consolespec.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 polymer-library.workspace = true
+polymer-shader.workspace = true
 polymer-protocol.workspace = true
 sys_traits = { version = "0.1.28", features = ["real", "winapi", "libc"] }
 thiserror.workspace = true
