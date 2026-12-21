@@ -28,7 +28,7 @@ export class Component implements Animatable {
   protected padding: Rect = [0, 0, 0, 0];
   private storyboards = new Map<string, Storyboard>();
   private animator: StoryboardAnimator | null = null;
-  private effects: ShaderEffects | null = null;
+  protected effects: ShaderEffects | null = null;
   defaultZIndex = 0;
   extra = false;
 
@@ -152,6 +152,11 @@ export class Component implements Animatable {
       }
     }
     this.children.forEach(child => child.bind(binder));
+  }
+
+  /** Whether a GLSL shader draws this component, in place of the CSS approximations of its shaders. */
+  protected get glslDrawn() {
+    return false;
   }
 
   protected get bindingDefaults() {
@@ -282,7 +287,7 @@ export class Component implements Animatable {
     this.flowStyle();
     style.clipPath = this.clipRect();
     if (!this.effects) return;
-    const { filter, boxShadow, borderRadius } = this.effects.css(this.box.h);
+    const { filter, boxShadow, borderRadius } = this.glslDrawn ? { filter: "", boxShadow: "", borderRadius: "" } : this.effects.css(this.box.h);
     style.filter = filter;
     style.boxShadow = boxShadow;
     style.borderRadius = borderRadius;
