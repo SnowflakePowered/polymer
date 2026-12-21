@@ -62,6 +62,8 @@ class StateSlots {
     }
 }
 
+const isLinux = osIdentifier.startsWith("linux-");
+
 const runtime = new EmulatorUpdates({
     name: "melonDS",
     cache: caches.runtime,
@@ -135,8 +137,13 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
     instance: { SaveFilePath: string, SavestatePath: string },
 }, BatteryStorage>) => {
     const fs = args.filesystem;
-    fs.mount("/melonDS", await runtime.launch(), { mode: "rx" });
-    fs.mount("/melonDS/portable");
+    let melonDS: DirectoryResource | FileEntry = await runtime.launch();
+    for await (const entry of melonDS) {
+        if (isLinux && entry.kind === "file" && /\.appimage$/i.test(entry.name)) melonDS = entry;
+    }
+    const appDirectory = isLinux ? "/melonDS/usr/bin" : "/melonDS";
+    fs.mount("/melonDS", melonDS, { mode: "rx" });
+    fs.mount(`${appDirectory}/portable`);
     fs.mount("/User");
     fs.mount("/User/states", args.saveStates.directory, { mode: "rwx" });
     const game = fs.mount("/Game", args.launchSet[0].package, { mode: "rx" });
@@ -152,20 +159,21 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
     options.gl.ScaleFactor = internalResolution(args.userConfiguration);
     options.runtime.TargetFPS = 60 * frameLimit(args.userConfiguration) / 100;
     for (const [name, bytes] of Object.entries(args.configuration.render())) {
-        fs.mount(`/melonDS/portable/${name}`, bytes, { mode: "rw" });
+        fs.mount(`${appDirectory}/portable/${name}`, bytes, { mode: "rw" });
     }
     StateSlots.shift = new Channel();
 
     return {
-        command: fs.path("/melonDS/melonDS.exe"),
-        workingDirectory: fs.path("/melonDS"),
+        command: fs.path(isLinux ? `${appDirectory}/melonDS` : "/melonDS/melonDS.exe"),
+        workingDirectory: fs.path(appDirectory),
         argv: ["--boot", "always", game],
-        env: [["USERPROFILE", fs.path("/User")], ["APPDATA", fs.path("/User/AppData/Roaming")],
-            ["LOCALAPPDATA", fs.path("/User/AppData/Local")], ["TEMP", fs.path("/User/Temp")],
-            ["TMP", fs.path("/User/Temp")]],
+        env: isLinux ? [["HOME", fs.path("/User")], ["XDG_CONFIG_HOME", fs.path("/User/.config")]]
+            : [["USERPROFILE", fs.path("/User")], ["APPDATA", fs.path("/User/AppData/Roaming")],
+                ["LOCALAPPDATA", fs.path("/User/AppData/Local")], ["TEMP", fs.path("/User/Temp")],
+                ["TMP", fs.path("/User/Temp")]],
         isolate: true,
         hooks: { graphics: ["opengl"], input: ["sdl2"], scripts: [{ script: shift, channel: StateSlots.shift }] },
-        surfaces: [{ index: 0, pattern: "melonDS" }],
+        surfaces: [isLinux ? { index: 0 } : { index: 0, pattern: "melonDS" }],
     };
 };
 
