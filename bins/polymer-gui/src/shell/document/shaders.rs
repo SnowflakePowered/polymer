@@ -89,7 +89,13 @@ impl LoadedPreset {
                     })
             }
             #[cfg(target_os = "linux")]
-            PresetViewport::Auto => ShaderViewport::Content,
+            PresetViewport::Auto => {
+                polymer_composition_linux::ShaderStage::probe_viewport(preset.pack.clone())
+                    .unwrap_or_else(|error| {
+                        tracing::warn!(%error, "polymer: probing a shader preset failed");
+                        ShaderViewport::Content
+                    })
+            }
         };
         Ok(Self {
             preset,
@@ -154,8 +160,12 @@ impl ShellDocument {
         self.shaders.presets.remove(&preset);
     }
 
-    /// Moves a loaded preset onto a tracked surface or surface group.
-    pub(crate) fn attach_shader(&mut self, node: NodeId, preset: u32) -> Result<(), String> {
+    pub(crate) fn take_shader_preset(&mut self, preset: u32) -> Option<LoadedPreset> {
+        self.shaders.presets.remove(&preset)
+    }
+
+    /// What a shader attached to `node` would apply to.
+    pub(crate) fn shader_target(&self, node: NodeId) -> Result<ShaderTarget, String> {
         let element = self
             .document
             .as_ref()
@@ -180,12 +190,17 @@ impl ShellDocument {
                 "shaders attach to <tracked-surface>, <tracked-surface-group> or <video>".into(),
             );
         };
-        let id = preset;
-        let preset = self
-            .shaders
-            .presets
-            .remove(&id)
-            .ok_or("this ShaderPreset was already attached")?;
+        Ok(target)
+    }
+
+    /// Moves a loaded preset, which any window may have loaded, onto `node`.
+    pub(crate) fn attach_shader(
+        &mut self,
+        node: NodeId,
+        target: ShaderTarget,
+        id: u32,
+        preset: LoadedPreset,
+    ) {
         self.shaders.attached.insert(node, (target, id));
         let shader = SurfaceShader {
             pack: preset.preset.pack,
@@ -196,7 +211,6 @@ impl ShellDocument {
         };
         self.shaders
             .send(target, ShaderControl::Attach(Box::new(shader)));
-        Ok(())
     }
 
     /// Whether the preset `attachment` is still the one attached to `node`.

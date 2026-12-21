@@ -47,14 +47,22 @@ pub(super) async fn op_shader_preset_load(
 
 #[op2(fast)]
 pub(super) fn op_shader_attach(state: &OpState, node: f64, preset: u32) -> Result<(), JsErrorBox> {
-    state
-        .borrow::<ShellDocuments>()
+    let documents = state.borrow::<ShellDocuments>();
+    let target = documents
+        .with_node_mut(node, |shell, node| shell.shader_target(node))
+        .ok_or_else(|| JsErrorBox::type_error("no such node"))?
+        .map_err(JsErrorBox::type_error)?;
+    let loaded = state
+        .borrow::<SharedShellDocument>()
+        .0
+        .borrow_mut()
+        .take_shader_preset(preset)
+        .ok_or_else(|| JsErrorBox::type_error("this ShaderPreset was already attached"))?;
+    documents
         .with_node_mut(node, |shell, node| {
-            shell
-                .attach_shader(node, preset)
-                .map_err(JsErrorBox::type_error)
+            shell.attach_shader(node, target, preset, loaded)
         })
-        .unwrap_or_else(|| Err(JsErrorBox::type_error("no such node")))
+        .ok_or_else(|| JsErrorBox::type_error("no such node"))
 }
 
 #[op2(fast)]
