@@ -52,6 +52,10 @@ const FILTER_GROUP: u64 = 1 << 61;
 
 const GLASS_GROUP: u64 = BACKDROP_GROUP | 1 << 53;
 
+/// Compositing group ids for images that repaint on their own, so each
+/// rasterizes in a chunk of its own size instead of with the page around it.
+const DYNAMIC_GROUP: u64 = 1 << 60;
+
 /// Computed CSS properties the GPU compositor needs for a game view.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GameViewStyle {
@@ -163,6 +167,7 @@ pub struct BandedScene<'a, S> {
     backdrop_blurs: HashMap<u64, polymer_composition::BackdropBlur>,
     next_filter_group: u64,
     native_filters: HashMap<u64, NativeFilter>,
+    isolating: bool,
 }
 
 impl<'a, S: PaintScene + Default> BandedScene<'a, S> {
@@ -189,6 +194,7 @@ impl<'a, S: PaintScene + Default> BandedScene<'a, S> {
             backdrop_blurs: HashMap::new(),
             next_filter_group: 0,
             native_filters: HashMap::new(),
+            isolating: false,
         }
     }
 
@@ -466,6 +472,28 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
                 }
             }
             self.advance_band();
+            return;
+        }
+        if !self.isolating
+            && let Paint::Image(image) = &brush
+            && self.images.is_dynamic(image.image)
+        {
+            self.promoted_layers.insert(
+                self.next_layer_id,
+                DYNAMIC_GROUP | image.image.data.id() & ((1 << 53) - 1),
+            );
+            self.push_clip_layer(Fill::NonZero, transform, shape);
+            self.isolating = true;
+            self.fill(
+                style,
+                transform,
+                brush,
+                brush_transform,
+                shape,
+                anti_aliasing,
+            );
+            self.isolating = false;
+            self.pop_layer();
             return;
         }
         if let Paint::Image(image) = &brush
