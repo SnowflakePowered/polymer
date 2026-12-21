@@ -2,15 +2,20 @@ use super::image::ImageWidget;
 use super::media::VideoWidget;
 use super::{DomTreeExt, ShellDocument, enclosing_surface_group, is_tracked_surface_element};
 use crate::shell::protocol::{ShaderTarget, ShellEvent, ShellOutbox, SurfaceGroupBounds};
+use anyrender::PaintScene as _;
 use blitz_dom::{NodeId, local_name};
 use blitz_traits::net::Url;
 use polymer_composition::{
-    ParsedShaderPreset, ShaderControl, ShaderPresetParameter, SurfaceShader,
+    ParsedShaderPreset, ShaderControl, ShaderPresetParameter, ShellCapture, SurfaceShader,
 };
 use polymer_renderer::ShaderViewport;
 use polymer_shader::{ShaderAttachment, ShaderInputs, ShaderModule, ShaderProgram, ShaderSlot};
 use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, path::PathBuf, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+    sync::Arc,
+};
 
 #[derive(Clone, Copy, Default, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -328,6 +333,95 @@ impl ShellDocument {
             }
             _ => {}
         }
+    }
+
+    /// Binds the sampler `name` of an element's program to what `target`
+    /// paints, or back to the element's own content.
+    pub(crate) fn bind_sampler(
+        &mut self,
+        node: NodeId,
+        attachment: u32,
+        name: String,
+        target: Option<NodeId>,
+    ) {
+        let key = target.map(|target| self.script_id(target));
+        self.update_shader(node, attachment, |inputs| match key {
+            Some(key) => {
+                inputs.samplers.insert(name, key);
+            }
+            None => {
+                inputs.samplers.remove(&name);
+            }
+        });
+    }
+
+    /// Paints every element a sampler is bound to, apart from the rest of the
+    /// document, by painting again with the viewport scrolled over them.
+    pub(super) fn paint_captures(&mut self) -> Vec<ShellCapture> {
+        let keys = self
+            .shaders
+            .elements
+            .values()
+            .flat_map(|(attachment, _)| attachment.inputs().samplers.into_values())
+            .filter(|key| Self::slot_of(*key) == self.slot)
+            .collect::<HashSet<_>>();
+        let rects = keys
+            .into_iter()
+            .filter_map(|key| {
+                let node = self.document.as_ref().get_node(Self::local_node(key))?;
+                Some((key, self.client_rect(node)))
+            })
+            .filter(|(_, rect)| rect.width() >= 1.0 && rect.height() >= 1.0)
+            .collect::<Vec<_>>();
+        let Some(area) = rects
+            .iter()
+            .map(|(_, rect)| *rect)
+            .reduce(|a, b| a.union(b))
+        else {
+            return Vec::new();
+        };
+        let scroll = self.document.as_ref().viewport_scroll();
+        self.document
+            .as_mut()
+            .set_viewport_scroll(blitz_dom::Point {
+                x: scroll.x + area.x0,
+                y: scroll.y + area.y0,
+            });
+        let mut painted = anyrender::Scene::new();
+        blitz_paint::paint_scene(
+            &mut painted,
+            self.document.as_mut(),
+            1.0,
+            area.width().ceil() as u32,
+            area.height().ceil() as u32,
+            0,
+            0,
+        );
+        self.document.as_mut().set_viewport_scroll(scroll);
+        let scale = f64::from(self.scale_factor);
+        rects
+            .into_iter()
+            .map(|(key, rect)| {
+                let mut scene = anyrender::Scene::with_tolerance(painted.tolerance);
+                scene.append_scene(
+                    painted.clone(),
+                    kurbo::Affine::new([
+                        scale,
+                        0.0,
+                        0.0,
+                        scale,
+                        (area.x0 - rect.x0) * scale,
+                        (area.y0 - rect.y0) * scale,
+                    ]),
+                );
+                ShellCapture {
+                    key,
+                    scene,
+                    width: (rect.width() * scale).ceil().max(1.0) as u32,
+                    height: (rect.height() * scale).ceil().max(1.0) as u32,
+                }
+            })
+            .collect()
     }
 
     pub(crate) fn control_shader(&mut self, node: NodeId, attachment: u32, control: ShaderControl) {

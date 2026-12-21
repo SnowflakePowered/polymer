@@ -1,4 +1,4 @@
-use std::borrow::Cow;
+use std::{borrow::Cow, collections::HashMap};
 
 use crate::attachment::{ShaderInputs, VertexData};
 use crate::reflect::{Attribute, BindingKind, Reflection};
@@ -240,6 +240,7 @@ impl GlslRunner {
         queue: &wgpu::Queue,
         inputs: &ShaderInputs,
         input: &wgpu::Texture,
+        samplers: &HashMap<String, wgpu::Texture>,
         output: &wgpu::Texture,
     ) {
         self.write_uniforms(queue, inputs);
@@ -271,15 +272,26 @@ impl GlslRunner {
             .iter()
             .map(|(_, data)| data.components.clamp(1, 4))
             .collect();
-        let view = input.create_view(&Default::default());
+        let views: Vec<wgpu::TextureView> = self
+            .reflection
+            .bindings
+            .iter()
+            .map(|binding| {
+                samplers
+                    .get(&binding.name)
+                    .unwrap_or(input)
+                    .create_view(&Default::default())
+            })
+            .collect();
         let entries: Vec<wgpu::BindGroupEntry> = self
             .reflection
             .bindings
             .iter()
-            .filter_map(|binding| {
+            .zip(&views)
+            .filter_map(|(binding, view)| {
                 let resource = match binding.kind {
                     BindingKind::Uniform { .. } => self.uniforms.as_ref()?.as_entire_binding(),
-                    BindingKind::Texture => wgpu::BindingResource::TextureView(&view),
+                    BindingKind::Texture => wgpu::BindingResource::TextureView(view),
                     BindingKind::Sampler => wgpu::BindingResource::Sampler(&self.sampler),
                 };
                 Some(wgpu::BindGroupEntry {

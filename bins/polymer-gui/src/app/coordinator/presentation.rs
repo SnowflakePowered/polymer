@@ -284,6 +284,7 @@ impl ShellCoordinator {
             width: frame.width,
             height: frame.height,
             mip_generation: frame.mip_generation,
+            captures: frame.captures,
         });
         if let Some(superseded) = superseded {
             self.pending_layouts.remove(&superseded);

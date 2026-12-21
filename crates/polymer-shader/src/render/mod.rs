@@ -26,6 +26,7 @@ struct Target {
     input: Option<wgpu::Texture>,
     output: wgpu::Texture,
     rendered: u64,
+    drawn: u64,
     last_used: u64,
 }
 
@@ -65,35 +66,111 @@ impl Target {
             input: None,
             output,
             rendered: 0,
+            drawn: 0,
             last_used: 0,
         })
     }
 
-    fn render(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
+    fn render(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        captures: &Captures,
+        frame: u64,
+    ) {
         let Some(input) = &self.input else {
             return;
         };
         let revision = self.attachment.revision();
         let inputs = self.attachment.inputs();
+        let samplers = inputs
+            .samplers
+            .iter()
+            .filter_map(|(name, key)| Some((name.clone(), captures.get(key)?.sampled.clone())))
+            .collect();
         match &mut self.runner {
-            Runner::Glsl(runner) => runner.draw(device, queue, &inputs, input, &self.output),
+            Runner::Glsl(runner) => {
+                runner.draw(device, queue, &inputs, input, &samplers, &self.output)
+            }
             Runner::Preset(runner) => runner.draw(device, queue, &inputs, input, &self.output),
         }
         self.rendered = revision;
+        self.drawn = frame;
+    }
+
+    fn captured(&self, captures: &Captures) -> bool {
+        self.attachment.inputs().samplers.values().any(|key| {
+            captures
+                .get(key)
+                .is_some_and(|capture| capture.updated > self.drawn)
+        })
     }
 }
+
+struct Capture {
+    rendered: wgpu::Texture,
+    sampled: wgpu::Texture,
+    updated: u64,
+}
+
+type Captures = HashMap<u64, Capture>;
 
 /// Rasterizer-side programs that elements attached, each drawing its element's
 /// content into the texture that overrides the element's placeholder.
 #[derive(Default)]
 pub struct ShaderTextures {
     targets: HashMap<u64, Target>,
+    captures: Captures,
+    premultiply: Option<blit::FrameBlit>,
     frame: u64,
 }
 
 impl ShaderTextures {
     pub fn begin_frame(&mut self) {
         self.frame += 1;
+    }
+
+    /// The texture last captured for `key`, to draw its next capture into.
+    pub fn capture_texture(&self, key: u64) -> Option<wgpu::Texture> {
+        self.captures
+            .get(&key)
+            .map(|capture| capture.rendered.clone())
+    }
+
+    /// Records that `texture` now holds the content captured for `key` in
+    /// straight alpha, which programs read premultiplied, as Qt and WebGL
+    /// present it, through the samplers bound to it.
+    pub fn capture(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        key: u64,
+        texture: wgpu::Texture,
+    ) {
+        let size = (texture.width(), texture.height());
+        let sampled = match self.captures.remove(&key) {
+            Some(capture) if (capture.sampled.width(), capture.sampled.height()) == size => {
+                capture.sampled
+            }
+            _ => blit::FrameBlit::output(device, size.0, size.1),
+        };
+        let mut encoder = device.create_command_encoder(&Default::default());
+        self.premultiply
+            .get_or_insert_with(blit::FrameBlit::premultiplying)
+            .record(device, &mut encoder, &texture, &sampled);
+        queue.submit([encoder.finish()]);
+        self.captures.insert(
+            key,
+            Capture {
+                rendered: texture,
+                sampled,
+                updated: self.frame,
+            },
+        );
+    }
+
+    pub fn retain_captures(&mut self, live: impl Fn(u64) -> bool) {
+        self.captures.retain(|key, _| live(*key));
     }
 
     /// Takes the texture `base` that would otherwise override `image` when its
@@ -150,10 +227,13 @@ impl ShaderTextures {
                 }))
             });
         }
-        if !changed && target.rendered == target.attachment.revision() {
+        if !changed
+            && target.rendered == target.attachment.revision()
+            && !target.captured(&self.captures)
+        {
             return None;
         }
-        target.render(device, queue);
+        target.render(device, queue, &self.captures, self.frame);
         Some(target.output.clone())
     }
 
@@ -165,6 +245,7 @@ impl ShaderTextures {
             Some(attachment) => target.is_none_or(|target| {
                 !Arc::ptr_eq(&target.attachment, &attachment)
                     || target.rendered != attachment.revision()
+                    || target.captured(&self.captures)
             }),
             None => target.is_some(),
         }

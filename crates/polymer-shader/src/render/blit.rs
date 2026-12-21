@@ -11,13 +11,21 @@ fn vertex(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
 fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     return vec4<f32>(textureLoad(frame, vec2<i32>(position.xy), 0).rgb, 1.0);
 }
+
+@fragment
+fn premultiply(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+    let color = textureLoad(frame, vec2<i32>(position.xy), 0);
+    return vec4<f32>(color.rgb * color.a, color.a);
+}
 ";
 
 /// Copies opaque video frames of any color format into the RGBA textures that
-/// override shell placeholders.
+/// override shell placeholders, or, made with [`FrameBlit::premultiplying`],
+/// straight-alpha content into premultiplied textures.
 #[derive(Default)]
 pub struct FrameBlit {
     pipeline: Option<wgpu::RenderPipeline>,
+    premultiply: bool,
 }
 
 impl FrameBlit {
@@ -38,6 +46,13 @@ impl FrameBlit {
                 | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         })
+    }
+
+    pub fn premultiplying() -> Self {
+        Self {
+            pipeline: None,
+            premultiply: true,
+        }
     }
 
     /// Records drawing `source` into `output`, a texture of the same size made by
@@ -68,7 +83,10 @@ impl FrameBlit {
                 multisample: wgpu::MultisampleState::default(),
                 fragment: Some(wgpu::FragmentState {
                     module: &module,
-                    entry_point: Some("fragment"),
+                    entry_point: Some(match self.premultiply {
+                        true => "premultiply",
+                        false => "fragment",
+                    }),
                     compilation_options: Default::default(),
                     targets: &[Some(super::FORMAT.into())],
                 }),

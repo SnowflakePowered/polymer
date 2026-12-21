@@ -8,7 +8,8 @@ use anyrender_vello::VelloScenePainter;
 use parking_lot::{Condvar, Mutex};
 use polymer_banner::BannerTextures;
 use polymer_composition::{
-    CompositionScene as ShellFrame, RasterChunkId, RasterChunkLayout, ShellCompositionGroup,
+    CompositionScene as ShellFrame, RasterChunkId, RasterChunkLayout, ShellCapture,
+    ShellCompositionGroup,
 };
 use polymer_consumer_d3d12::D3d12ConsumerDevice;
 use polymer_glass::{GlassBackdrop, GlassImages, GlassTextures};
@@ -46,6 +47,7 @@ pub(crate) struct ShellRasterizer {
     glass: GlassTextures,
     glass_chunks: HashSet<RasterChunkId>,
     atlas_images: HashSet<u64>,
+    captures: HashMap<u64, (anyrender::Scene, Vec<vello::peniko::ImageData>)>,
 }
 
 fn same_scene(left: &vello::Scene, right: &vello::Scene) -> bool {
@@ -257,6 +259,7 @@ impl ShellRasterizer {
             banner_chunks: HashMap::new(),
             glass: GlassTextures::default(),
             glass_chunks: HashSet::new(),
+            captures: HashMap::new(),
             atlas_images: HashSet::new(),
         })
     }
@@ -320,6 +323,135 @@ impl ShellRasterizer {
         }
     }
 
+    fn image_texture(&mut self, image: &vello::peniko::ImageData) -> (Option<wgpu::Texture>, bool) {
+        let base = self
+            .videos
+            .prepare(&self.device, &self.queue, image)
+            .or_else(|| self.banners.prepare(&self.device, &self.queue, image))
+            .or_else(|| self.mips.prepare(&self.device, &self.queue, image));
+        let (mips, videos) = (&self.mips, &self.videos);
+        let texture = self
+            .effects
+            .prepare(&self.device, &self.queue, image, base, || {
+                videos.texture(image).or_else(|| mips.texture(image))
+            });
+        let changed =
+            texture.is_some() && (self.effects.is_rendered(image) || self.videos.contains(image));
+        (texture, changed)
+    }
+
+    /// Points `image` at `texture` when it has one, returning whether it is
+    /// drawn by the rasterizer and so may change without its scene changing.
+    fn override_image(
+        &mut self,
+        image: &vello::peniko::ImageData,
+        texture: Option<wgpu::Texture>,
+        changed: bool,
+    ) -> bool {
+        if let Some(texture) = texture {
+            self.renderer.override_image(
+                image,
+                Some(wgpu::TexelCopyTextureInfoBase {
+                    texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                }),
+            );
+        }
+        if self.atlas_images.insert(image.data.id()) || changed {
+            self.renderer.mark_override_image_dirty(image);
+        }
+        self.banners.is_rendered(image)
+            || self.effects.is_rendered(image)
+            || self.videos.contains(image)
+    }
+
+    fn is_dynamic(&self, images: &[vello::peniko::ImageData]) -> bool {
+        images.iter().any(|image| {
+            self.banners.is_animated(image)
+                || self.effects.is_animated(image)
+                || self.videos.is_animated(image)
+        })
+    }
+
+    /// Paints shell content captured for shader samplers into the textures
+    /// those samplers read, before the chunks that draw the shaded elements.
+    fn render_captures(&mut self, captures: Vec<ShellCapture>) {
+        let live = captures
+            .iter()
+            .map(|capture| capture.key)
+            .collect::<HashSet<_>>();
+        for capture in captures {
+            let current = self.effects.capture_texture(capture.key).filter(|texture| {
+                (texture.width(), texture.height()) == (capture.width, capture.height)
+            });
+            if current.is_some()
+                && self
+                    .captures
+                    .get(&capture.key)
+                    .is_some_and(|(scene, images)| {
+                        scene == &capture.scene && !self.is_dynamic(images)
+                    })
+            {
+                continue;
+            }
+            let mut scene = vello::Scene::new();
+            VelloScenePainter::new(&mut scene)
+                .append_scene(capture.scene.clone(), kurbo::Affine::IDENTITY);
+            let mut images = Vec::new();
+            for image in scene_images(&scene) {
+                let (texture, changed) = self.image_texture(image);
+                if self.override_image(image, texture, changed) {
+                    images.push(image.clone());
+                }
+            }
+            let texture = current.unwrap_or_else(|| {
+                self.device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("polymer shell capture"),
+                    size: wgpu::Extent3d {
+                        width: capture.width,
+                        height: capture.height,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    usage: wgpu::TextureUsages::STORAGE_BINDING
+                        | wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::COPY_SRC,
+                    view_formats: &[],
+                })
+            });
+            let parameters = RenderParams {
+                base_color: vello::peniko::Color::TRANSPARENT,
+                width: capture.width,
+                height: capture.height,
+                antialiasing_method: AaConfig::Area,
+            };
+            let view = texture.create_view(&Default::default());
+            if let Err(error) = self.renderer.render_to_texture(
+                &self.device,
+                &self.queue,
+                &scene,
+                &view,
+                &parameters,
+            ) {
+                tracing::error!(
+                    key = capture.key,
+                    "polymer: rendering shell capture failed: {error}"
+                );
+                continue;
+            }
+            self.effects
+                .capture(&self.device, &self.queue, capture.key, texture);
+            self.captures.insert(capture.key, (capture.scene, images));
+        }
+        self.captures.retain(|key, _| live.contains(key));
+        self.effects.retain_captures(|key| live.contains(&key));
+    }
+
     pub(super) fn device_context(&self) -> Result<ShellDeviceContext, Box<dyn Error>> {
         let (device, queue) = self.retained_device_context()?;
         Ok(ShellDeviceContext {
@@ -348,6 +480,7 @@ impl ShellRasterizer {
             self.renderer.override_image(&image, None);
         }
         self.effects.begin_frame();
+        self.render_captures(std::mem::take(&mut frame.captures));
         let mut timings = Vec::with_capacity(chunk_count);
         let mut below = Vec::with_capacity(chunk_count);
         let mut lenses = Vec::new();
@@ -504,40 +637,12 @@ impl ShellRasterizer {
                         &backdrops,
                     )
                 } else {
-                    let base = self
-                        .videos
-                        .prepare(&self.device, &self.queue, image)
-                        .or_else(|| self.banners.prepare(&self.device, &self.queue, image))
-                        .or_else(|| self.mips.prepare(&self.device, &self.queue, image));
-                    let (mips, videos) = (&self.mips, &self.videos);
-                    let texture =
-                        self.effects
-                            .prepare(&self.device, &self.queue, image, base, || {
-                                videos.texture(image).or_else(|| mips.texture(image))
-                            });
-                    changed |= texture.is_some()
-                        && (self.effects.is_rendered(image) || self.videos.contains(image));
+                    let (texture, effected) = self.image_texture(image);
+                    changed |= effected;
                     texture
                 };
-                if let Some(texture) = texture {
-                    self.renderer.override_image(
-                        image,
-                        Some(wgpu::TexelCopyTextureInfoBase {
-                            texture,
-                            mip_level: 0,
-                            origin: wgpu::Origin3d::ZERO,
-                            aspect: wgpu::TextureAspect::All,
-                        }),
-                    );
-                }
-                if self.banners.is_rendered(image)
-                    || self.effects.is_rendered(image)
-                    || self.videos.contains(image)
-                {
+                if self.override_image(image, texture, changed) {
                     banner_images.push(image.clone());
-                }
-                if self.atlas_images.insert(image.data.id()) || changed {
-                    self.renderer.mark_override_image_dirty(image);
                 }
             }
             if banner_images.is_empty() {

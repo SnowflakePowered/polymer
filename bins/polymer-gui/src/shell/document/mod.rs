@@ -776,6 +776,7 @@ impl ShellDocument {
             (used, output)
         };
         apply_tracked_surface_styles(self.document.as_ref(), &mut self.placements);
+        let captures = self.paint_captures();
         self.publish_native_widgets();
         let encoded = started.elapsed();
         if std::env::var_os(PAINT_TIMING).is_some() {
@@ -918,6 +919,7 @@ impl ShellDocument {
             height: self.height,
             mip_generation: polymer_mipmap::MipImages::generation(),
             structure_revision: self.dom_structure_revision,
+            captures,
         })
     }
 }

@@ -45,6 +45,7 @@ pub struct ShaderInputs {
     pub attributes: HashMap<String, VertexData>,
     pub parameters: HashMap<String, f32>,
     pub passes: Option<usize>,
+    pub samplers: HashMap<String, u64>,
 }
 
 /// A program attached to an element, and the inputs its script last set.
