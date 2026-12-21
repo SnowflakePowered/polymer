@@ -195,6 +195,7 @@ pub struct ShellDocument {
     /// Set whenever layout or content changed, so a paint is only spent when
     /// something can differ. Guest frames arriving do not dirty this layer.
     dirty: bool,
+    video_frame: bool,
     /// Style/tree mutations need Stylo and Taffy.
     needs_resolve: bool,
     /// Geometry snapshots are only needed when layout may have changed.
@@ -424,6 +425,7 @@ impl ShellDocumentFactory {
             height: 0,
             scale_factor: 1.0,
             dirty: true,
+            video_frame: false,
             needs_resolve: true,
             needs_geometry_sync: true,
             scroll_animating: false,
@@ -560,8 +562,13 @@ impl ShellDocument {
         self.dirty = true;
     }
 
+    pub fn take_video_frame(&mut self) -> bool {
+        std::mem::take(&mut self.video_frame)
+    }
+
     pub fn needs_paint(&self) -> bool {
         self.dirty
+            || self.video_frame
             || self.animation_frame_due()
             || self.image_frame_due()
             || self.animated_images.ready()

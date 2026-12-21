@@ -416,7 +416,7 @@ impl ShellDocument {
             }
         };
         match &signal.kind {
-            MediaSignalKind::Video(VideoEvent::Frame) => self.invalidate(),
+            MediaSignalKind::Video(VideoEvent::Frame) => self.video_frame = true,
             MediaSignalKind::Video(VideoEvent::Ready { .. }) => self.mark_changed(),
             _ => {}
         }
