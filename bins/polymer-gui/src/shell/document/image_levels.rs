@@ -146,6 +146,14 @@ impl ImageLevels {
         arrived
     }
 
+    /// Whether `image` repaints without the document changing: a video, an
+    /// animated image's frame or an element a shader draws.
+    pub(super) fn is_dynamic(&self, image: &ImageData) -> bool {
+        self.animated.is_frame(image.data.id())
+            || polymer_composition::VideoImages::video(image).is_some()
+            || polymer_shader::ShaderSlot::attachment(image).is_some()
+    }
+
     pub(super) fn reduce(
         &mut self,
         image: &ImageData,
@@ -153,11 +161,7 @@ impl ImageLevels {
     ) -> Option<(ImageData, Affine)> {
         let [a, b, c, d, _, _] = transform.as_coeffs();
         let scale = a.hypot(b).max(c.hypot(d)) * self.scale_factor;
-        if !(scale > 0.0 && scale <= 0.5)
-            || self.animated.is_frame(image.data.id())
-            || polymer_composition::VideoImages::video(image).is_some()
-            || polymer_shader::ShaderSlot::attachment(image).is_some()
-        {
+        if !(scale > 0.0 && scale <= 0.5) || self.is_dynamic(image) {
             return None;
         }
         let size_limit = image.width.max(image.height).ilog2();
