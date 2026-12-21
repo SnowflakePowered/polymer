@@ -25,6 +25,14 @@ export type RenderSelection<S> = {
 
 export type LaunchOptions = LaunchFields & RenderSelection<TrackedSurface>;
 
+export type AndroidIntent = Readonly<{
+  activity: string;
+  action?: string;
+  /** A path from filesystem.path() or a content URI. */
+  data?: string;
+  extras?: Readonly<Record<string, boolean | number | string | readonly string[]>>;
+}>;
+
 type LaunchFields = {
   command: string;
   /** Native path, obtained with filesystem.path() for a virtual directory. */
@@ -33,6 +41,8 @@ type LaunchFields = {
   env?: readonly (readonly [string, string])[];
   arguments: string[];
   isolated: boolean;
+  /** On Android, the activity in `command`'s APK that starts the emulator. */
+  intent?: AndroidIntent;
   hooks: Readonly<{
     graphics: GraphicsHook[];
     input: InputHook[];

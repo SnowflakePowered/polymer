@@ -1,0 +1,25 @@
+[package]
+name = "polymer-composition-android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+polymer-composition.workspace = true
+polymer-consumer-android = { path = "../../consumer/polymer-consumer-android" }
+polymer-ipc.workspace = true
+polymer-renderer = { path = "../../consumer/polymer-renderer" }
+polymer-surface.workspace = true
+polymer-protocol.workspace = true
+polymer-statistics.workspace = true
+winit.workspace = true
+cursor-icon = "1.2.0"
+anyrender = "0.16.0"
+anyrender_vello = "0.17.0"
+kurbo = "0.13.1"
+peniko = "0.6.1"
+vello = "0.12"
+tracing.workspace = true

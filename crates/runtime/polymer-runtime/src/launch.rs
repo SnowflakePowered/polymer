@@ -12,6 +12,9 @@ pub(crate) use polymer_platform_macos::GuestPlatform;
 #[cfg(target_os = "linux")]
 pub(crate) use polymer_platform_linux::GuestPlatform;
 
+#[cfg(target_os = "android")]
+pub(crate) use polymer_platform_android::GuestPlatform;
+
 impl EmulatorLaunchConfig {
     pub(crate) fn guest_request(
         &self,
@@ -44,6 +47,7 @@ impl EmulatorLaunchConfig {
             hooks: self.hooks.clone(),
             isolate: self.isolate,
             render_configuration: self.render_configuration(),
+            intent: self.intent.clone(),
         })
     }
 }

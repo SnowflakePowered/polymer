@@ -2,6 +2,7 @@ use super::animated_images::AnimatedSources;
 use super::urls::{ResolvedAsset, ShellUrls};
 use blitz_traits::net::{Bytes, NetHandler, NetProvider, NetWaker, Request};
 use blitz_traits::shell::{ClipboardError, ShellProvider};
+#[cfg(not(target_os = "android"))]
 use parking_lot::Mutex;
 use std::sync::Arc;
 
@@ -25,7 +26,7 @@ impl FailedFetches {
 }
 
 pub(super) struct ShellNetProvider {
-    remote: Arc<dyn NetProvider>,
+    remote: super::remote::RemoteFetcher,
     waker: Arc<dyn NetWaker>,
     urls: Arc<ShellUrls>,
     animated: Arc<AnimatedSources>,
@@ -40,7 +41,7 @@ impl ShellNetProvider {
         failed: Arc<FailedFetches>,
     ) -> Self {
         Self {
-            remote: blitz_net::Provider::shared(Some(waker.clone())),
+            remote: super::remote::RemoteFetcher::new(waker.clone()),
             waker,
             urls,
             animated,
@@ -63,7 +64,6 @@ impl NetHandler for CompletedAssetHandler {
         self.animated.observe(&self.requested, &bytes);
         self.failed.settle(&self.requested, true);
         self.handler.bytes(self.requested, bytes);
-        // blitz-net wakes before decoding; wake again once the image is available.
         self.waker.wake(self.doc_id);
     }
 
@@ -144,6 +144,7 @@ impl NetProvider for ShellNetProvider {
 pub(super) struct NativeShellProvider {
     proxy: crate::window_manager::EventLoopProxy<crate::app::UserEvent>,
     shell: crate::shell::protocol::ShellInbox,
+    #[cfg(not(target_os = "android"))]
     clipboard: Mutex<Option<arboard::Clipboard>>,
 }
 
@@ -155,6 +156,7 @@ impl NativeShellProvider {
         Self {
             proxy,
             shell,
+            #[cfg(not(target_os = "android"))]
             clipboard: Mutex::new(arboard::Clipboard::new().ok()),
         }
     }
@@ -194,6 +196,17 @@ impl ShellProvider for NativeShellProvider {
         });
     }
 
+    #[cfg(target_os = "android")]
+    fn request_clipboard_text(&self) -> Result<(), ClipboardError> {
+        Err(ClipboardError)
+    }
+
+    #[cfg(target_os = "android")]
+    fn set_clipboard_text(&self, _text: String) -> Result<(), ClipboardError> {
+        Err(ClipboardError)
+    }
+
+    #[cfg(not(target_os = "android"))]
     fn request_clipboard_text(&self) -> Result<(), ClipboardError> {
         let text = self
             .clipboard
@@ -211,6 +224,7 @@ impl ShellProvider for NativeShellProvider {
         Ok(())
     }
 
+    #[cfg(not(target_os = "android"))]
     fn set_clipboard_text(&self, text: String) -> Result<(), ClipboardError> {
         self.clipboard
             .lock()

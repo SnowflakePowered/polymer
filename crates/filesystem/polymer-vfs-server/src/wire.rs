@@ -1,13 +1,13 @@
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::io;
 
-pub(crate) const MAX_IO: usize = 1024 * 1024;
+pub const MAX_IO: usize = 1024 * 1024;
 const MAX_FRAME: usize = 8 * MAX_IO;
-pub(crate) const REPLY_FRAME: u8 = 0;
-pub(crate) const REPLY_DATA: u8 = 1;
+pub const REPLY_FRAME: u8 = 0;
+pub const REPLY_DATA: u8 = 1;
 
 #[derive(Serialize, Deserialize)]
-pub(crate) enum Request {
+pub enum Request {
     Stat {
         path: Vec<u8>,
     },
@@ -61,20 +61,20 @@ pub(crate) enum Request {
 }
 
 #[derive(Clone, Copy, Eq, PartialEq, Serialize, Deserialize)]
-pub(crate) enum ItemKind {
+pub enum ItemKind {
     File,
     Directory,
     Symlink,
 }
 
 #[derive(Clone, Copy, Default, Serialize, Deserialize)]
-pub(crate) struct WireTime {
+pub struct WireTime {
     pub secs: i64,
     pub nanos: u32,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
-pub(crate) struct Attributes {
+pub struct Attributes {
     pub kind: ItemKind,
     pub size: u64,
     pub mode: u32,
@@ -85,19 +85,19 @@ pub(crate) struct Attributes {
     pub created: WireTime,
 }
 #[derive(Serialize, Deserialize)]
-pub(crate) struct Entry {
+pub struct Entry {
     pub name: Vec<u8>,
     pub attributes: Attributes,
 }
 #[derive(Serialize, Deserialize)]
-pub(crate) struct Change {
+pub struct Change {
     pub item: Attributes,
     pub directory: Attributes,
     pub destination: Option<Attributes>,
     pub replaced: Option<Attributes>,
 }
 #[derive(Serialize, Deserialize)]
-pub(crate) enum Response {
+pub enum Response {
     Done,
     Direct,
     Attributes(Attributes),
@@ -109,13 +109,13 @@ pub(crate) enum Response {
     Error(i32),
 }
 
-pub(crate) struct Frame;
+pub struct Frame;
 impl Frame {
     pub fn decode<T: DeserializeOwned>(bytes: &[u8]) -> io::Result<T> {
         if bytes.len() > MAX_FRAME {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "oversized FSKit packet",
+                "oversized VFS packet",
             ));
         }
         let (value, used) = bincode::serde::decode_from_slice(
@@ -126,7 +126,7 @@ impl Frame {
         if used != bytes.len() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "trailing FSKit frame data",
+                "trailing VFS frame data",
             ));
         }
         Ok(value)
@@ -137,7 +137,7 @@ impl Frame {
         if bytes.len() > MAX_FRAME {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "oversized FSKit frame",
+                "oversized VFS frame",
             ));
         }
         Ok(bytes)
@@ -149,19 +149,19 @@ impl Frame {
         if bytes.len() > MAX_FRAME {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "oversized FSKit frame",
+                "oversized VFS frame",
             ));
         }
         Ok(bytes)
     }
     pub fn decode_reply(bytes: &[u8]) -> io::Result<Response> {
         let (&REPLY_FRAME, payload) = bytes.split_first().ok_or_else(|| {
-            io::Error::new(io::ErrorKind::InvalidData, "unexpected FSKit reply tag")
+            io::Error::new(io::ErrorKind::InvalidData, "unexpected VFS reply tag")
         })?
         else {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "unexpected FSKit reply tag",
+                "unexpected VFS reply tag",
             ));
         };
         Self::decode(payload)
@@ -172,7 +172,7 @@ impl Frame {
                 if payload.len() > MAX_IO {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidData,
-                        "oversized FSKit read payload",
+                        "oversized VFS read payload",
                     ));
                 }
                 Ok(Ok(payload))
@@ -181,12 +181,12 @@ impl Frame {
                 Response::Error(code) => Ok(Err(code)),
                 _ => Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    "unexpected FSKit read response",
+                    "unexpected VFS read response",
                 )),
             },
             _ => Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "unexpected FSKit reply tag",
+                "unexpected VFS reply tag",
             )),
         }
     }

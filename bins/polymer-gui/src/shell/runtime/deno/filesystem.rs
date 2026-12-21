@@ -8,6 +8,7 @@ use crate::shell::document::SharedShellDocument;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[cfg_attr(target_os = "android", allow(dead_code))]
 enum PickKind {
     Open,
     Save,
@@ -15,6 +16,7 @@ enum PickKind {
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(target_os = "android", allow(dead_code))]
 pub(super) struct PickFilter {
     description: String,
     extensions: Vec<String>,
@@ -22,6 +24,7 @@ pub(super) struct PickFilter {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(target_os = "android", allow(dead_code))]
 pub(super) struct PickRequest {
     kind: PickKind,
     multiple: bool,
@@ -30,6 +33,20 @@ pub(super) struct PickRequest {
     filters: Vec<PickFilter>,
 }
 
+#[cfg(target_os = "android")]
+#[op2]
+#[serde]
+pub(super) async fn op_fs_pick(
+    _state: Rc<RefCell<OpState>>,
+    #[serde] _request: PickRequest,
+) -> Result<Vec<String>, JsErrorBox> {
+    Err(JsErrorBox::new(
+        "DOMExceptionNotSupportedError",
+        "file pickers are not available on Android",
+    ))
+}
+
+#[cfg(not(target_os = "android"))]
 #[op2]
 #[serde]
 pub(super) async fn op_fs_pick(

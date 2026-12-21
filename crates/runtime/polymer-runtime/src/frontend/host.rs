@@ -3,6 +3,10 @@ use super::*;
 impl PolymerHost for FrontendServices {
     fn observe_notification(&self, notification: &PolymerNotification) {
         use polymer_pluginhost::runtime::{ServiceEvent, ServiceEventName};
+        if let PolymerNotification::InputChanged { index } = notification {
+            self.deno_input.delivered(*index);
+            return;
+        }
         let PolymerNotification::EmulatorInstance(event) = notification else {
             return;
         };

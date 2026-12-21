@@ -10,7 +10,7 @@ dunce = "1"
 notify-debouncer-full.workspace = true
 walkdir = "2.5.0"
 # pin to force prebuild nasm feature
-aws-lc-rs = { version = "=1.16.3", features = ["prebuilt-nasm"] }
+aws-lc-rs = { version = "1.18", features = ["prebuilt-nasm"] }
 base64.workspace = true
 blake3 = { workspace = true, features = ["traits-preview"] }
 crossfire.workspace = true
@@ -27,7 +27,6 @@ polymer-deno = { path = "../polymer-deno" }
 polymer-input.workspace = true
 
 polymer-controllers.workspace = true
-polymer-input-bluetooth = { path = "../../input/polymer-input-bluetooth" }
 polymer-library.workspace = true
 polymer-scraping.workspace = true
 polymer-retroachievements.workspace = true
@@ -63,3 +62,7 @@ polymer-vfs-fskit.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 polymer-platform-linux.workspace = true
 polymer-vfs-fuse.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+polymer-platform-android.workspace = true
+polymer-vfs-android.workspace = true

@@ -58,7 +58,9 @@ struct OutputThread {
 
 impl OutputThread {
     fn run(mut self) {
+        #[cfg(not(target_os = "android"))]
         let changes = self.errors.clone();
+        #[cfg(not(target_os = "android"))]
         let _watcher = DefaultOutputWatcher::new(move || {
             let _ = changes.send(OutputCommand::DefaultChanged);
         })

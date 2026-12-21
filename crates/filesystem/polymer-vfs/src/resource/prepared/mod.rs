@@ -164,7 +164,7 @@ impl PreparedFilesystem {
         }) && (kind != FileKind::Directory || !self.compiled.has_descendant(path))
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     pub fn mount_symlink_target(&self, path: &VfsPathBuf) -> VfsResult<Option<std::path::PathBuf>> {
         let Some(binding) = self.compiled.exact_binding(path) else {
             return Ok(None);

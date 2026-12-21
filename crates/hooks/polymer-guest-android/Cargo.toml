@@ -1,0 +1,24 @@
+[package]
+name = "polymer-guest-android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "polymer_guest"
+crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21.1"
+jni-sys = "0.3.1"
+libc = "0.2"
+ndk-sys = { version = "0.6.0", features = ["nativewindow"] }
+polymer-hook.workspace = true
+polymer-hook-input.workspace = true
+polymer-ipc.workspace = true
+polymer-protocol.workspace = true
+polymer-vfs-server = { workspace = true, default-features = false }
+rustix = "1.1"
+
+[lints]
+workspace = true

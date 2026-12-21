@@ -33,7 +33,7 @@ pub use instance::{
 };
 pub use jobs::JobService;
 pub use library::LibraryService;
-pub use polymer_platform::{GraphicsHook, GuestWindowId, Hooks, InputHook};
+pub use polymer_platform::{AndroidIntent, GraphicsHook, GuestWindowId, Hooks, InputHook, IntentExtra};
 pub use polymer_surface::{
     ConsumerPreference, RgbaScreenshot, SurfaceError, SurfaceEvent, SurfaceEventReceiver,
     SurfaceFrameReceiver, SurfaceFrameUpdate, SurfaceOffer, SurfacePointerUpdate, SurfaceSource,

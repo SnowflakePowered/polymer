@@ -1,0 +1,30 @@
+[package]
+name = "polymer-android-harness"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21.1"
+ndk-context = "0.1.1"
+polymer-input.workspace = true
+polymer-input-android.workspace = true
+polymer-ipc = { workspace = true, features = ["input-host"] }
+polymer-platform.workspace = true
+polymer-platform-android.workspace = true
+polymer-vfs.workspace = true
+polymer-vfs-android.workspace = true
+polymer-consumer-android = { path = "../../crates/consumer/polymer-consumer-android" }
+polymer-protocol.workspace = true
+polymer-surface.workspace = true
+crossfire.workspace = true
+tracing-subscriber.workspace = true
+ndk = { version = "0.9.0", default-features = false, features = ["nativewindow", "api-level-30"] }
+serde_json.workspace = true
+
+[lints]
+workspace = true

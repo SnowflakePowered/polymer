@@ -195,6 +195,9 @@ impl LocalSocket {
     pub fn send(&mut self, mut message: Message) -> io::Result<()> {
         let attached: Vec<i64> = match &mut message {
             Message::MapOffer(offer) => vec![mem::take(&mut offer.handle)],
+            Message::StreamReady(ready) if ready.image_kind == ExternalImageKind::ImageReader => {
+                Vec::new()
+            }
             Message::StreamReady(ready) => ready
                 .image_handles
                 .get_mut(..ready.slot_count as usize)
@@ -265,6 +268,11 @@ impl LocalSocket {
                 let [file] = <[OwnedFd; 1]>::try_from(descriptors)
                     .map_err(|_| invalid_data("unexpected mapping attachment"))?;
                 offer.handle = i64::from(file.into_raw_fd());
+            }
+            Message::StreamReady(ready) if ready.image_kind == ExternalImageKind::ImageReader => {
+                if !descriptors.is_empty() {
+                    return Err(invalid_data("unexpected descriptors in an image reader stream"));
+                }
             }
             Message::StreamReady(ready) => {
                 self.resources = Some(FdResources::take(ready, descriptors)?);

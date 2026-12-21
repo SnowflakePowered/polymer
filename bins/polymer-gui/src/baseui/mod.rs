@@ -69,6 +69,13 @@ impl<P: BaseUiPage + 'static> BaseUiShell<P> {
                 .with_resizable(false)
                 .with_maximize_button(false)
                 .with_transparent(true),
+            #[cfg(target_os = "android")]
+            event_loop_builder: Some(Box::new(|builder| {
+                winit::platform::android::EventLoopBuilderExtAndroid::with_android_app(
+                    builder,
+                    crate::android::Activity::app(),
+                );
+            })),
             ..Default::default()
         }
     }
@@ -212,6 +219,7 @@ impl BaseUi {
             .inner_margin(margin)
     }
 
+    #[cfg(not(target_os = "android"))]
     fn relaunch_without(flag: &str) -> Result<(), Box<dyn Error>> {
         std::process::Command::new(std::env::current_exe()?)
             .args(
@@ -269,6 +277,9 @@ impl BaseUi {
             return Ok(());
         };
         runtime.block_on(storage.set_item(crate::theme::STORAGE_KEY, &theme))?;
+        #[cfg(target_os = "android")]
+        return crate::android::Activity::start(crate::android::Activity::SHELL);
+        #[cfg(not(target_os = "android"))]
         Self::relaunch_without("--pick-theme")
     }
 }

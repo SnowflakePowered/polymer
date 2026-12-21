@@ -24,6 +24,7 @@ mod native_controls;
 mod native_filter;
 mod placeholder;
 mod providers;
+mod remote;
 mod scrolling;
 mod shaders;
 #[cfg(target_os = "macos")]

@@ -3,8 +3,15 @@
 
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(not(target_os = "android"))]
 mod session;
+#[cfg(target_os = "android")]
+mod unsupported;
+#[cfg(not(target_os = "android"))]
 mod webview;
+#[cfg(target_os = "android")]
+pub(crate) use unsupported::LoginWindowHost;
+#[cfg(not(target_os = "android"))]
 pub(crate) use webview::LoginWindowHost;
 
 use crate::{app::UserEvent, window_manager::EventLoopProxy};
@@ -27,6 +34,7 @@ impl std::fmt::Debug for LoginRequest {
     }
 }
 
+#[cfg_attr(target_os = "android", allow(dead_code))]
 pub(crate) enum LoginCommand {
     Fetch {
         window: WindowId,

@@ -42,7 +42,7 @@ pub fn format_for_stream(stream: &StreamReady) -> Result<vk::Format, ImportError
             87 | 91 => vk::Format::B8G8R8A8_UNORM,
             _ => return Err(ImportError::InvalidStream("unsupported DXGI format")),
         },
-        ExternalImageKind::IOSurface => {
+        ExternalImageKind::IOSurface | ExternalImageKind::ImageReader => {
             return Err(ImportError::InvalidStream(
                 "unsupported external image kind",
             ));
