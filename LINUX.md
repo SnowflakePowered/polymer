@@ -362,7 +362,7 @@ Two real caveats:
   binaries usually work with newer glibc, while newer symbol requirements fail on older glibc.
   Build the hooks with `cargo zigbuild --target aarch64-unknown-linux-gnu.2.17 -p
   polymer-hook-vulkan-layer -p polymer-hook-opengl32 -p polymer-hook-script -p
-  polymer-hook-sdl3` (or `x86_64-unknown-linux-gnu.2.17`). The launcher prefers
+  polymer-hook-sdl3 -p polymer-hook-sdl2` (or `x86_64-unknown-linux-gnu.2.17`). The launcher prefers
   `target/<triple>/<profile>` over `target/<profile>` when it exists. sharun AppImages bundle
   their own glibc, so a hook linked against the host's can fail to load in them.
 * AppImages often set their own `LD_LIBRARY_PATH` and bundle libraries; the hook must tolerate
