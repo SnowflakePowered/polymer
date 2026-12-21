@@ -91,7 +91,15 @@ impl<'a> Upgrade<'a> {
         original: &'a str,
         messages: &mut Vec<CompilationMessage>,
     ) -> Option<Self> {
-        let source = ShaderSource::from(original);
+        let source = ShaderSource::from(
+            original
+                .split_inclusive('\n')
+                .map(|line| match line.trim_start().starts_with("#pragma") {
+                    true => "\n",
+                    false => line,
+                })
+                .collect::<String>(),
+        );
         let options = Self::options(Target::None(None), ShaderMessage::ONLY_PREPROCESSOR);
         let shader = ShaderInput::new(
             &source,
