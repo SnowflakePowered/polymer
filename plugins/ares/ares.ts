@@ -10,7 +10,7 @@ import { AresBattery } from "pkg:battery.ts";
 import aresRtc from "pkg:codecs/ares-rtc.ts";
 import aresGbRtc from "pkg:codecs/ares-gb-rtc.ts";
 import aresGbaRtc from "pkg:codecs/ares-gba-rtc.ts";
-import type { BatteryStorage, ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, Package, Storage, UserConfiguration } from "polymer:api";
+import type { BatteryStorage, ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, Package, Storage, UserConfiguration } from "polymer:api";
 
 type LaunchArgs = EmulatorLaunchArgs<{
     video: { driver: string, quality: string, blocking: boolean },
@@ -21,6 +21,7 @@ type LaunchArgs = EmulatorLaunchArgs<{
 }, BatteryStorage & Readonly<{ card1?: Storage, pak1?: Storage, backup?: Storage }>>;
 
 const isMacos = osIdentifier.startsWith("macos-");
+const isLinux = osIdentifier.startsWith("linux-");
 
 const runtime = new EmulatorUpdates({
     name: "ares",
@@ -80,11 +81,10 @@ export const onLaunch = async (args: LaunchArgs) => {
     const system = systems[args.console];
     if (!system) throw new Error(`ares does not support ${args.console}`);
     const fs = args.filesystem;
-    let ares: DirectoryResource = await runtime.launch();
-    if (isMacos) {
-        for await (const entry of ares) {
-            if (entry.kind === "directory" && entry.name === "ares.app") ares = entry;
-        }
+    let ares: DirectoryResource | FileEntry = await runtime.launch();
+    for await (const entry of ares) {
+        if (isMacos && entry.kind === "directory" && entry.name === "ares.app") ares = entry;
+        if (isLinux && entry.kind === "file" && /\.appimage$/i.test(entry.name)) ares = entry;
     }
     fs.mount(isMacos ? "/ares.app" : "/ares", ares, { mode: "rx" });
     fs.mount("/User");
@@ -127,15 +127,15 @@ export const onLaunch = async (args: LaunchArgs) => {
     await AresFirmware.mount(args);
     fs.mount("/User/settings.bml", args.configuration.render()["settings.bml"], { mode: "rw" });
     return {
-        command: fs.path(isMacos ? "/ares.app/Contents/MacOS/ares" : "/ares/ares.exe"),
+        command: fs.path(isMacos ? "/ares.app/Contents/MacOS/ares" : isLinux ? "/ares/bin/ares" : "/ares/ares.exe"),
         workingDirectory: fs.path(isMacos ? "/ares.app/Contents/MacOS" : "/ares"),
         argv: ["--kiosk", "--settings-file", fs.path("/User/settings.bml"), "--system", system.name, game],
-        env: isMacos ? [] : [["USERPROFILE", fs.path("/User")], ["APPDATA", fs.path("/User/AppData/Roaming")],
+        env: isMacos ? [] : isLinux ? [["HOME", fs.path("/User")], ["XDG_CONFIG_HOME", fs.path("/User/.config")]] : [["USERPROFILE", fs.path("/User")], ["APPDATA", fs.path("/User/AppData/Roaming")],
             ["LOCALAPPDATA", fs.path("/User/AppData/Local")], ["TEMP", fs.path("/User/Temp")],
             ["TMP", fs.path("/User/Temp")]],
         isolate: true,
         hooks: { graphics: [isMacos ? "metal" : "opengl"], input: ["sdl3"] },
-        surfaces: [isMacos ? { index: 0 } : { index: 0, pattern: "ares" }],
+        surfaces: [isMacos || isLinux ? { index: 0 } : { index: 0, pattern: "ares" }],
     };
 };
 
