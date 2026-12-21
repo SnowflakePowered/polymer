@@ -2,7 +2,7 @@ use std::io;
 
 use windows_registry::{CURRENT_USER, Key, Value};
 
-use crate::lifecycle::LifecycleAdjustment;
+use crate::{lifecycle::LifecycleAdjustment, watcher::Arguments};
 
 const GAME_BAR_KEY: &str = "Software\\Microsoft\\GameBar";
 const GAME_BAR_CONTROLLER_VALUE: &str = "UseNexusForGameBarEnabled";
@@ -17,7 +17,7 @@ pub struct GameBarControllerShortcut {
 }
 
 impl LifecycleAdjustment for GameBarControllerShortcut {
-    fn applicable() -> io::Result<bool> {
+    fn applicable(_arguments: &Arguments) -> io::Result<bool> {
         let packages = match CURRENT_USER.open(PACKAGE_REPOSITORY_KEY) {
             Ok(packages) => packages,
             Err(error) if error.code().0 == ERROR_FILE_NOT_FOUND => return Ok(false),
@@ -30,7 +30,7 @@ impl LifecycleAdjustment for GameBarControllerShortcut {
         }))
     }
 
-    fn disable() -> io::Result<Self> {
+    fn disable(_arguments: &Arguments) -> io::Result<Self> {
         let key = CURRENT_USER
             .create(GAME_BAR_KEY)
             .map_err(io::Error::other)?;

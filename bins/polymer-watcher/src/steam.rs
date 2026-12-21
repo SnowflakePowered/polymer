@@ -9,7 +9,7 @@ use libloading::os::windows::{
 };
 use windows_registry::CURRENT_USER;
 
-use crate::lifecycle::LifecycleAdjustment;
+use crate::{lifecycle::LifecycleAdjustment, watcher::Arguments};
 
 const STEAM_KEY: &str = "Software\\Valve\\Steam";
 const STEAM_PATH_VALUE: &str = "SteamPath";
@@ -29,11 +29,11 @@ pub struct SteamGuideButtonFocus {
 }
 
 impl LifecycleAdjustment for SteamGuideButtonFocus {
-    fn applicable() -> io::Result<bool> {
+    fn applicable(_arguments: &Arguments) -> io::Result<bool> {
         Ok(SteamConfigStore::client_path()?.is_some())
     }
 
-    fn disable() -> io::Result<Self> {
+    fn disable(_arguments: &Arguments) -> io::Result<Self> {
         let Some(config_store) = SteamConfigStore::connect()? else {
             return Ok(Self {
                 config_store: None,

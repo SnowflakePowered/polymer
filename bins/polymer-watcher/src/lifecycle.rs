@@ -1,13 +1,17 @@
 use std::io;
 
+#[cfg(target_os = "linux")]
+use crate::bluez::BluezAdapter;
+use crate::watcher::Arguments;
+#[cfg(windows)]
 use crate::{game_bar::GameBarControllerShortcut, steam::SteamGuideButtonFocus};
 
 pub trait LifecycleAdjustment {
-    fn applicable() -> io::Result<bool>
+    fn applicable(arguments: &Arguments) -> io::Result<bool>
     where
         Self: Sized;
 
-    fn disable() -> io::Result<Self>
+    fn disable(arguments: &Arguments) -> io::Result<Self>
     where
         Self: Sized;
 
@@ -20,16 +24,23 @@ pub struct LifecycleAdjustments {
 }
 
 impl LifecycleAdjustments {
-    pub fn new() -> io::Result<Self> {
+    pub fn new(arguments: &Arguments) -> io::Result<Self> {
         let mut adjustments = Self::default();
-        adjustments.disable::<GameBarControllerShortcut>()?;
-        adjustments.disable::<SteamGuideButtonFocus>()?;
+        #[cfg(windows)]
+        adjustments.disable::<GameBarControllerShortcut>(arguments)?;
+        #[cfg(windows)]
+        adjustments.disable::<SteamGuideButtonFocus>(arguments)?;
+        #[cfg(target_os = "linux")]
+        adjustments.disable::<BluezAdapter>(arguments)?;
         Ok(adjustments)
     }
 
-    fn disable<T: LifecycleAdjustment + 'static>(&mut self) -> io::Result<()> {
-        if T::applicable()? {
-            self.applied.push(Box::new(T::disable()?));
+    fn disable<T: LifecycleAdjustment + 'static>(
+        &mut self,
+        arguments: &Arguments,
+    ) -> io::Result<()> {
+        if T::applicable(arguments)? {
+            self.applied.push(Box::new(T::disable(arguments)?));
         }
         Ok(())
     }

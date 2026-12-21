@@ -1,13 +1,15 @@
+#[cfg(target_os = "linux")]
+mod bluez;
 #[cfg(windows)]
 mod game_bar;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod lifecycle;
 #[cfg(windows)]
 mod steam;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod watcher;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn main() {
     if let Err(error) = watcher::run() {
         eprintln!("polymer-watcher: {error}");
@@ -15,8 +17,8 @@ fn main() {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 fn main() {
-    eprintln!("polymer-watcher only runs on Windows");
+    eprintln!("polymer-watcher only runs on Windows and Linux");
     std::process::exit(1);
 }

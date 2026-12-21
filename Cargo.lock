@@ -12578,8 +12578,10 @@ name = "polymer-watcher"
 version = "0.1.0"
 dependencies = [
  "libloading",
+ "rustix 1.1.6",
  "windows 0.62.2",
  "windows-registry",
+ "zbus",
 ]
 
 [[package]]

@@ -13,5 +13,9 @@ windows = { workspace = true, features = [
     "Win32_System_Threading",
 ] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1.1", features = ["event", "process"] }
+zbus = "5"
+
 [lints]
 workspace = true
