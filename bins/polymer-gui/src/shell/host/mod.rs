@@ -347,6 +347,7 @@ impl ShellHost {
         self.last_frame = Instant::now();
         let mut changed = false;
         for document in self.documents.all() {
+            changed |= document.0.borrow_mut().take_video_frame();
             if let Some(frame) = document.produce_frame(&mut self.runtime) {
                 self.frames.insert(document.slot(), frame);
                 changed = true;
