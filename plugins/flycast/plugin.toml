@@ -12,7 +12,7 @@ name = "Flycast"
 uses = ["retroachievements"]
 
 [plugin.permissions.net]
-allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "jsr.io"]
+allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "flycast-builds.s3.fr-par.scw.cloud", "jsr.io"]
 
 [[plugin.caches]]
 key = "runtime"
