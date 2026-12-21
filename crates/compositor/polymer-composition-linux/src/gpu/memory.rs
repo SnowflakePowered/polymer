@@ -129,7 +129,10 @@ impl Target {
             image,
             Self::FORMAT,
             extent,
-            wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
+            (
+                wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
+                wgpu::TextureUses::RESOURCE,
+            ),
             Box::new(release),
         )?;
         let command = commands.begin()?;

@@ -92,7 +92,10 @@ impl Surfaces {
                     image,
                     ring.format,
                     (ring.width, ring.height),
-                    wgpu::TextureUsages::TEXTURE_BINDING,
+                    (
+                        wgpu::TextureUsages::TEXTURE_BINDING,
+                        wgpu::TextureUses::RESOURCE,
+                    ),
                     Box::new(|| {}),
                 )
             })

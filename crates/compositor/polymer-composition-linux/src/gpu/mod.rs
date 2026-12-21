@@ -13,6 +13,7 @@ const CAPTURE_EXTENSIONS: [&CStr; 2] = [
     ash::khr::external_semaphore_fd::NAME,
     ash::ext::queue_family_foreign::NAME,
 ];
+const PACING_EXTENSIONS: [&CStr; 2] = [ash::khr::present_id::NAME, ash::khr::present_wait::NAME];
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -34,6 +35,7 @@ pub(crate) struct Batch<'a> {
 /// wgpu's own Vulkan objects, for work wgpu cannot express.
 #[derive(Clone)]
 pub(crate) struct Vulkan {
+    pub entry: ash::Entry,
     pub instance: ash::Instance,
     pub device: ash::Device,
     pub physical_device: vk::PhysicalDevice,
@@ -44,13 +46,13 @@ pub(crate) struct Vulkan {
 /// The device shared by rasterization, composition and the overlay.
 pub(crate) struct Gpu {
     pub instance: wgpu::Instance,
-    pub adapter: wgpu::Adapter,
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pub textures: wgpu::BindGroupLayout,
     pub nearest: wgpu::Sampler,
     pub linear: wgpu::Sampler,
     pub capture: bool,
+    pub pacing: bool,
 }
 
 impl Gpu {
@@ -61,7 +63,7 @@ impl Gpu {
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions::default())
             .await?;
-        let (device, queue, capture) = Self::open(&adapter)?;
+        let (device, queue, [capture, pacing]) = Self::open(&adapter)?;
         let fragment = |binding, ty| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -97,30 +99,45 @@ impl Gpu {
             nearest: sampler("polymer composition nearest", wgpu::FilterMode::Nearest),
             linear: sampler("polymer composition linear", wgpu::FilterMode::Linear),
             instance,
-            adapter,
             device,
             queue,
             textures,
             capture,
+            pacing,
         })
     }
 
     /// Opens the device with the extensions that importing captured frames
-    /// needs, when the adapter has them.
-    fn open(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue, bool), Box<dyn Error>> {
+    /// and waiting on presents need, when the adapter has them.
+    fn open(
+        adapter: &wgpu::Adapter,
+    ) -> Result<(wgpu::Device, wgpu::Queue, [bool; 2]), Box<dyn Error>> {
         let descriptor = wgpu::DeviceDescriptor::default();
         let raw = unsafe { adapter.as_hal::<hal::api::Vulkan>() }
             .ok_or("the Linux compositor requires a Vulkan adapter")?;
-        let supported = unsafe {
-            raw.shared_instance()
-                .raw_instance()
-                .enumerate_device_extension_properties(raw.raw_physical_device())?
+        let instance = raw.shared_instance().raw_instance();
+        let physical_device = raw.raw_physical_device();
+        let supported = unsafe { instance.enumerate_device_extension_properties(physical_device)? };
+        let supports = |names: &[&CStr]| {
+            names.iter().all(|name| {
+                supported
+                    .iter()
+                    .any(|property| property.extension_name_as_c_str() == Ok(*name))
+            })
         };
-        let capture = CAPTURE_EXTENSIONS.iter().all(|name| {
-            supported
-                .iter()
-                .any(|property| property.extension_name_as_c_str() == Ok(*name))
-        });
+        let capture = supports(&CAPTURE_EXTENSIONS);
+        let mut present_id = vk::PhysicalDevicePresentIdFeaturesKHR::default();
+        let mut present_wait = vk::PhysicalDevicePresentWaitFeaturesKHR::default();
+        if supports(&PACING_EXTENSIONS) {
+            let mut features = vk::PhysicalDeviceFeatures2::default()
+                .push_next(&mut present_id)
+                .push_next(&mut present_wait);
+            unsafe { instance.get_physical_device_features2(physical_device, &mut features) };
+        }
+        let pacing = present_id.present_id == vk::TRUE && present_wait.present_wait == vk::TRUE;
+        let present_id = &mut vk::PhysicalDevicePresentIdFeaturesKHR::default().present_id(true);
+        let present_wait =
+            &mut vk::PhysicalDevicePresentWaitFeaturesKHR::default().present_wait(true);
         let open = unsafe {
             raw.open_with_callback(
                 descriptor.required_features,
@@ -131,18 +148,26 @@ impl Gpu {
                         if capture {
                             arguments.extensions.extend(CAPTURE_EXTENSIONS);
                         }
+                        if pacing {
+                            arguments.extensions.extend(PACING_EXTENSIONS);
+                            *arguments.create_info = arguments
+                                .create_info
+                                .push_next(present_id)
+                                .push_next(present_wait);
+                        }
                     },
                 )),
             )?
         };
         drop(raw);
         let (device, queue) = unsafe { adapter.create_device_from_hal(open, &descriptor)? };
-        Ok((device, queue, capture))
+        Ok((device, queue, [capture, pacing]))
     }
 
     pub fn vulkan(&self) -> Option<Vulkan> {
         let device = unsafe { self.device.as_hal::<hal::api::Vulkan>() }?;
         Some(Vulkan {
+            entry: device.shared_instance().entry().clone(),
             instance: device.shared_instance().raw_instance().clone(),
             device: device.raw_device().clone(),
             physical_device: device.raw_physical_device(),
@@ -170,14 +195,14 @@ impl Gpu {
         })
     }
 
-    /// Hands wgpu a Vulkan image it samples, and renders to when `usage`
-    /// asks; `release` runs once wgpu has finished with it.
+    /// Hands wgpu a Vulkan image in `state` that it samples, and renders to
+    /// when `usage` asks; `release` runs once wgpu has finished with it.
     pub fn wrap(
         &self,
         image: vk::Image,
         format: vk::Format,
         (width, height): (u32, u32),
-        usage: wgpu::TextureUsages,
+        (usage, state): (wgpu::TextureUsages, wgpu::TextureUses),
         release: hal::DropCallback,
     ) -> Result<wgpu::Texture, Box<dyn Error>> {
         let format = match format {
@@ -230,7 +255,7 @@ impl Gpu {
                     usage,
                     view_formats: &[],
                 },
-                wgpu::TextureUses::RESOURCE,
+                state,
             )
         })
     }

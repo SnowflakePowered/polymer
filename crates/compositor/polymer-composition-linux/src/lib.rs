@@ -9,7 +9,7 @@ mod scene;
 mod shader;
 mod surfaces;
 mod video;
-use frame::FrameRenderer;
+use frame::{FrameRenderer, PresentClock};
 use gpu::Gpu;
 use overlay::EguiOverlay;
 use polymer_composition::overlay::{OverlayPrompt, OverlayState, OverlayStyle};
@@ -34,6 +34,7 @@ use winit::{
 };
 
 pub struct LinuxCompositor {
+    clock: Option<PresentClock>,
     frame: FrameRenderer,
     windows: HashMap<u8, FrameRenderer>,
     rasterizer: Rasterizer,
@@ -56,14 +57,31 @@ impl LinuxCompositor {
     pub async fn prepare() -> Result<CompositorFactory, Box<dyn Error>> {
         let gpu = Gpu::new().await?;
         let rasterizer = Rasterizer::new(&gpu)?;
-        Ok(Box::new(move |window, recorder, _wake, debug| {
+        Ok(Box::new(move |window, recorder, wake, debug| {
             let window = Arc::new(window);
             let redraw = window.clone();
             let size = window.inner_size();
             let frame =
                 FrameRenderer::new(&gpu, gpu.instance.create_surface(window.clone())?, size)?;
             let overlay = debug.then(|| EguiOverlay::new(&window, recorder.clone(), true));
+            let period = window
+                .current_monitor()
+                .and_then(|monitor| monitor.refresh_rate_millihertz())
+                .map_or(Duration::from_micros(16_667), |millihertz| {
+                    Duration::from_secs_f64(1000.0 / f64::from(millihertz))
+                });
+            let clock = frame
+                .clock()
+                .zip(gpu.vulkan())
+                .and_then(|(target, vulkan)| {
+                    PresentClock::spawn(&vulkan, target, period, wake)
+                        .inspect_err(|error| {
+                            tracing::warn!(%error, "polymer: starting the compositor clock failed");
+                        })
+                        .ok()
+                });
             Ok(Rc::new(RefCell::new(Self {
+                clock,
                 frame,
                 windows: HashMap::new(),
                 rasterizer,
@@ -174,13 +192,13 @@ impl Compositor for LinuxCompositor {
         self.overlay.as_deref_mut()
     }
     fn resize_overlay(&mut self) -> Result<(), Box<dyn Error>> {
-        self.frame.resize(&self.gpu, self.window.inner_size());
+        self.frame.resize(self.window.inner_size());
         self.invalidate();
         Ok(())
     }
     /// Presents the whole window: the published scene, then the overlay.
     fn draw_overlay(&mut self) -> Result<bool, Box<dyn Error>> {
-        self.frame.resize(&self.gpu, self.window.inner_size());
+        self.frame.resize(self.window.inner_size());
         let overlay_changed = self
             .overlay
             .as_mut()
@@ -199,7 +217,7 @@ impl Compositor for LinuxCompositor {
         let radius = self
             .radius
             .map_or(0.0, |radius| radius * self.window.scale_factor() as f32);
-        self.frame.set_radius(&self.gpu, radius);
+        self.frame.set_radius(radius);
         let mut presented = self.frame.present(&self.gpu, &batches, radius);
         for (slot, frame) in &mut self.windows {
             let batches =
@@ -230,7 +248,7 @@ impl Compositor for LinuxCompositor {
         let frame = root_window(root).and_then(|slot| self.windows.get_mut(&slot));
         match (frame, event) {
             (Some(frame), WindowEvent::Resized(size)) => {
-                frame.resize(&self.gpu, *size);
+                frame.resize(*size);
                 self.invalidate();
             }
             (Some(_), WindowEvent::RedrawRequested) => self.invalidate(),
@@ -273,14 +291,20 @@ impl Compositor for LinuxCompositor {
         self.overlay_style = style;
     }
     fn set_clock_active(&self, active: bool) {
-        if active {
-            self.window.request_redraw();
+        match &self.clock {
+            Some(clock) => clock.set_active(active),
+            None if active => self.window.request_redraw(),
+            None => {}
         }
     }
     fn is_pacing(&self) -> bool {
-        false
+        self.clock.as_ref().is_some_and(PresentClock::is_pacing)
     }
-    fn clear_clock_tick(&self) {}
+    fn clear_clock_tick(&self) {
+        if let Some(clock) = &self.clock {
+            clock.clear_tick();
+        }
+    }
     fn owned_window_attributes(
         &self,
         attributes: winit::window::WindowAttributes,
@@ -379,7 +403,7 @@ impl Compositor for LinuxCompositor {
         _corners: &[(u64, f32)],
         _permit_wait: Duration,
     ) -> Result<Option<bool>, String> {
-        if !self.surfaces.pending() {
+        if !self.surfaces.pending() || self.clock.as_ref().is_some_and(|clock| !clock.landed()) {
             return Ok(None);
         }
         self.dirty.set(true);
