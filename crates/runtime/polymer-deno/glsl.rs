@@ -1,5 +1,5 @@
-use deno_error::JsErrorBox;
 use deno_core::op2;
+use deno_error::JsErrorBox;
 use polymer_shader::{
     CompilationMessage, MessageType, ShaderCode, ShaderModule, ShaderModuleDescriptor, Stage,
 };
@@ -39,12 +39,18 @@ impl From<&CompilationMessage> for GlslCompilationMessage {
     }
 }
 
+#[derive(Serialize)]
+pub(super) struct GlslCompilation {
+    id: Option<u32>,
+    messages: Vec<GlslCompilationMessage>,
+}
+
 #[op2]
 #[serde]
 pub(super) async fn op_glsl_compile(
     #[string] vertex: String,
     #[string] fragment: String,
-) -> Result<Vec<GlslCompilationMessage>, JsErrorBox> {
+) -> Result<GlslCompilation, JsErrorBox> {
     tokio::task::spawn_blocking(move || {
         let module = ShaderModule::new(&ShaderModuleDescriptor {
             label: None,
@@ -53,8 +59,18 @@ pub(super) async fn op_glsl_compile(
                 fragment: &fragment,
             },
         });
-        module.compilation_info().iter().map(Into::into).collect()
+        let messages = module.compilation_info().iter().map(Into::into).collect();
+        let compiled = module.modules().len() == 2;
+        GlslCompilation {
+            id: compiled.then(|| module.register()),
+            messages,
+        }
     })
     .await
     .map_err(JsErrorBox::from_err)
+}
+
+#[op2(fast)]
+pub(super) fn op_glsl_drop(id: u32) {
+    ShaderModule::unregister(id);
 }

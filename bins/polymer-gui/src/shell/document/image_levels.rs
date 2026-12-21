@@ -153,7 +153,11 @@ impl ImageLevels {
     ) -> Option<(ImageData, Affine)> {
         let [a, b, c, d, _, _] = transform.as_coeffs();
         let scale = a.hypot(b).max(c.hypot(d)) * self.scale_factor;
-        if !(scale > 0.0 && scale <= 0.5) || self.animated.is_frame(image.data.id()) {
+        if !(scale > 0.0 && scale <= 0.5)
+            || self.animated.is_frame(image.data.id())
+            || polymer_composition::VideoImages::video(image).is_some()
+            || polymer_shader::ShaderSlot::attachment(image).is_some()
+        {
             return None;
         }
         let size_limit = image.width.max(image.height).ilog2();

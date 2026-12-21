@@ -1,11 +1,16 @@
 mod session;
 
+use dashmap::DashMap;
+use peniko::{Blob, ImageAlphaType, ImageData, ImageFormat};
 pub use session::{AudioChunk, AudioFormat, MediaReader, Publish, VideoFrame, VideoSession};
 use std::{
     path::PathBuf,
-    sync::Arc,
+    sync::{Arc, LazyLock},
     time::{Duration, Instant},
 };
+
+static IMAGES: LazyLock<DashMap<u64, u64>> = LazyLock::new(DashMap::new);
+static SIZES: LazyLock<DashMap<u64, (u32, u32)>> = LazyLock::new(DashMap::new);
 
 #[derive(Clone, Copy, Debug)]
 pub enum VideoControl {
@@ -24,6 +29,7 @@ pub enum VideoEvent {
     },
     Position(Duration),
     Seeked,
+    Frame,
     Ended,
     Failed(String),
 }
@@ -75,5 +81,43 @@ impl PlaybackClock {
     pub fn set(&mut self, position: Duration) {
         self.offset = position;
         self.started = self.started.map(|_| Instant::now());
+    }
+}
+
+/// Placeholder images that the shell rasterizer replaces with the latest
+/// frame of a decoded video, and the sizes of the videos they show.
+pub struct VideoImages;
+
+impl VideoImages {
+    pub fn placeholder(video: u64, width: u32, height: u32) -> ImageData {
+        let image = ImageData {
+            data: Blob::new(Arc::new(vec![0; width as usize * height as usize * 4])),
+            format: ImageFormat::Rgba8,
+            alpha_type: ImageAlphaType::AlphaPremultiplied,
+            width,
+            height,
+        };
+        IMAGES.insert(image.data.id(), video);
+        image
+    }
+
+    pub fn release(image: &ImageData) {
+        IMAGES.remove(&image.data.id());
+    }
+
+    pub fn video(image: &ImageData) -> Option<u64> {
+        IMAGES.get(&image.data.id()).map(|video| *video)
+    }
+
+    /// Records the frame size of `video` while it is open.
+    pub fn resize(video: u64, size: Option<(u32, u32)>) {
+        match size {
+            Some(size) => SIZES.insert(video, size),
+            None => SIZES.remove(&video).map(|(_, size)| size),
+        };
+    }
+
+    pub fn size(video: u64) -> Option<(u32, u32)> {
+        SIZES.get(&video).map(|size| *size)
     }
 }

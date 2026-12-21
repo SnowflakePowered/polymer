@@ -1,7 +1,8 @@
+use super::VideoWidget;
 use super::{
     MediaData, MediaPlayback, MediaSignalKind, NodeSignal, feed::AudioFeed, status::MediaStatus,
 };
-use crate::shell::protocol::{ShellEvent, ShellInbox, ShellOutbox, TrackedSource, VideoRequest};
+use crate::shell::protocol::{ShellEvent, ShellInbox, ShellOutbox, VideoRequest};
 use blitz_dom::NodeId;
 use blitz_traits::net::Url;
 use polymer_composition::{VideoControl, VideoEvent, VideoSink, VideoSource};
@@ -31,7 +32,7 @@ impl VideoPlayback {
     ) -> Self {
         Self {
             node,
-            id: TrackedSource::video(node).id(),
+            id: VideoWidget::id(node),
             shell,
             outbox,
             mixer: mixer.cloned(),
@@ -101,7 +102,6 @@ impl VideoPlayback {
                 height,
             } => {
                 (self.width, self.height) = (width, height);
-                self.send(VideoRequest::Extent { width, height });
                 status.loaded(duration)
             }
             VideoEvent::Position(_) if self.seeks > 0 => Vec::new(),
@@ -109,6 +109,7 @@ impl VideoPlayback {
                 self.position = position;
                 vec!["timeupdate"]
             }
+            VideoEvent::Frame => Vec::new(),
             VideoEvent::Seeked => {
                 self.seeks = self.seeks.saturating_sub(1);
                 Vec::new()

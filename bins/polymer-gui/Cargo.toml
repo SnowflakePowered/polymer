@@ -10,6 +10,7 @@ polymer-composition.workspace = true
 polymer-banner = { workspace = true, features = ["render"] }
 polymer-glass.workspace = true
 polymer-mipmap.workspace = true
+polymer-shader.workspace = true
 actix.workspace = true
 anyrender = "0.16.0"
 blurhash = "0.2.3"

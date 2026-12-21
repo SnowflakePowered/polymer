@@ -46,7 +46,7 @@ use overlay::{op_chrome_set_style, op_window_control};
 mod glsl;
 #[path = "shaders.rs"]
 mod shaders;
-use glsl::op_glsl_compile;
+use glsl::{op_glsl_compile, op_glsl_drop};
 use shaders::{op_shaders_resolve, op_shaders_search};
 
 #[path = "jobs/mod.rs"]
@@ -477,6 +477,7 @@ deno_core::extension!(
         op_shaders_search,
         op_shaders_resolve,
         op_glsl_compile,
+        op_glsl_drop,
         op_machine,
         op_scraping_package_from_path,
         op_configuration_describe,

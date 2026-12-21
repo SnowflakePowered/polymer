@@ -1,6 +1,7 @@
 use super::css::CssParser;
 use super::image::ImageWidget;
 use super::liquid_glass::LiquidGlassWidget;
+use super::media::VideoWidget;
 use super::model_viewer::ModelViewerWidget;
 use super::scrolling::Scroller;
 use super::tracked_surface::TrackedSurfaceWidget;
@@ -38,7 +39,7 @@ impl ShellDocument {
                 continue;
             };
             if element.custom_widget_data().is_none()
-                && let Some(widget) = TrackedSurfaceWidget::for_element(id, element)
+                && let Some(widget) = TrackedSurfaceWidget::for_element(element)
             {
                 widgets.push((id, Box::new(widget)));
             } else if element.custom_widget_data().is_none()
@@ -52,6 +53,11 @@ impl ShellDocument {
                 && &*element.name.local == LiquidGlassWidget::TAG
             {
                 widgets.push((id, Box::new(LiquidGlassWidget::default())));
+            } else if element.custom_widget_data().is_none()
+                && element.name.local == local_name!("video")
+            {
+                let widget = VideoWidget::new(id, element, self.shaders.slot(id));
+                widgets.push((id, Box::new(widget)));
             }
             if element.name.local == local_name!("img") {
                 images.push(id);
@@ -66,7 +72,8 @@ impl ShellDocument {
             self.document.as_mut().set_custom_widget(node, widget);
         }
         for node in images {
-            ImageWidget::attach(self.document.as_mut(), &self.image_loader, node);
+            let slot = self.shaders.slot(node);
+            ImageWidget::attach(self.document.as_mut(), &self.image_loader, node, slot);
         }
         for node in media {
             self.load_media(node);
@@ -323,7 +330,8 @@ impl ShellDocument {
             value,
         );
         if ImageWidget::is_trigger(&name) {
-            ImageWidget::attach(self.document.as_mut(), &self.image_loader, node);
+            let slot = self.shaders.slot(node);
+            ImageWidget::attach(self.document.as_mut(), &self.image_loader, node, slot);
         }
         self.media_attribute_changed(node, &name);
         self.attribute_changed(&name, previous.as_deref(), Some(value));

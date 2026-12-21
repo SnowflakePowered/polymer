@@ -19,8 +19,10 @@ const BGRA: u32 = u32::from_be_bytes(*b"BGRA");
 /// A decoded IOSurface-backed frame, retained until it leaves the screen.
 pub(super) struct PixelBuffer(pub CFRetained<CVPixelBuffer>);
 // SAFETY: CoreVideo pixel buffers are reference counted and immutable once
-// decoded; the presenting thread only reads their IOSurface.
+// decoded; the rasterizing thread only reads their IOSurface.
 unsafe impl Send for PixelBuffer {}
+// SAFETY: as above, no thread mutates a decoded pixel buffer.
+unsafe impl Sync for PixelBuffer {}
 
 struct Outputs {
     reader: Retained<AVAssetReader>,

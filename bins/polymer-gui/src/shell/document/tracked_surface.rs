@@ -5,7 +5,6 @@ use blitz_dom::node::{ElementData, Widget};
 use blitz_dom::{CopyStyleGetters, LocalName, NodeId, local_name};
 use std::collections::HashMap;
 
-const VIDEO_SOURCE_BIT: u64 = 1 << 62;
 const SURFACE_GROUP_BIT: u64 = 1 << 61;
 
 impl SurfaceGroupBounds {
@@ -15,22 +14,9 @@ impl SurfaceGroupBounds {
 }
 
 impl TrackedSource {
-    pub(crate) fn video(node: NodeId) -> Self {
-        Self::Video(VIDEO_SOURCE_BIT | node.as_u64())
-    }
-
-    pub(crate) fn from_id(id: u64) -> Self {
-        if id & VIDEO_SOURCE_BIT == 0 {
-            Self::Target(id)
-        } else {
-            Self::Video(id)
-        }
-    }
-
-    pub(crate) fn id(self) -> u64 {
-        match self {
-            Self::Target(id) | Self::Video(id) => id,
-        }
+    pub(crate) const fn id(self) -> u64 {
+        let Self::Target(id) = self;
+        id
     }
 }
 
@@ -62,12 +48,7 @@ pub(super) struct TrackedSurfaceWidget {
 }
 
 impl TrackedSurfaceWidget {
-    pub(super) fn for_element(node: NodeId, element: &ElementData) -> Option<Self> {
-        if element.name.local == local_name!("video") {
-            return Some(Self {
-                source: Some(TrackedSource::video(node)),
-            });
-        }
+    pub(super) fn for_element(element: &ElementData) -> Option<Self> {
         is_tracked_surface_element(element).then(|| Self {
             source: element
                 .attr(local_name!("src"))
@@ -79,7 +60,7 @@ impl TrackedSurfaceWidget {
 
 impl Widget for TrackedSurfaceWidget {
     fn attribute_changed(&mut self, name: &str, _old_value: Option<&str>, new_value: Option<&str>) {
-        if name == "src" && !matches!(self.source, Some(TrackedSource::Video(_))) {
+        if name == "src" {
             self.source = new_value
                 .and_then(|value| value.parse().ok())
                 .map(TrackedSource::Target);
@@ -123,9 +104,7 @@ pub(super) fn apply_tracked_surface_styles(
         .filter(|(_, node)| node.flags.is_in_document())
         .filter_map(|(node_id, node)| {
             let element = node.element_data()?;
-            let source = TrackedSurfaceWidget::for_element(node_id, element)?
-                .source?
-                .id();
+            let source = TrackedSurfaceWidget::for_element(element)?.source?.id();
             let radius = element
                 .attr(LocalName::from("data-corner-radius"))
                 .and_then(|value| value.parse::<f32>().ok())
@@ -209,7 +188,7 @@ pub(super) fn initialise_tracked_surfaces(document: &mut blitz_html::HtmlDocumen
         .tree()
         .iter()
         .filter_map(|(node, current)| {
-            let widget = TrackedSurfaceWidget::for_element(node, current.element_data()?)?;
+            let widget = TrackedSurfaceWidget::for_element(current.element_data()?)?;
             Some((node, widget))
         })
         .collect::<Vec<_>>();

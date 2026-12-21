@@ -14,10 +14,11 @@ mod group;
 mod video;
 use group::{GroupEvents, SurfaceGroup};
 use polymer_composition::{ShaderContent, ShaderControl, SurfaceGroupLayout, SurfaceGroupMember};
+pub(crate) use video::VideoFrames;
 use video::VideoSurface;
 pub(crate) struct RenderDevice {
     adapter: AdapterLuid,
-    _device: IUnknown,
+    device: IUnknown,
     surface_compositors: HashMap<u64, SurfaceCompositor>,
     videos: HashMap<u64, VideoSurface>,
     groups: HashMap<u64, SurfaceGroup>,
@@ -62,7 +63,7 @@ impl RenderDevice {
         let (shaders, shader_contents) = mpsc::channel();
         Self {
             adapter,
-            _device: device,
+            device,
             events,
             shader_contents,
             group_events: GroupEvents { frames, shaders },
@@ -92,22 +93,18 @@ impl RenderDevice {
         self.surface_compositors
             .get(&connection)
             .map(|output| output.content.clone())
-            .or_else(|| self.videos.get(&connection).map(VideoSurface::content))
             .or_else(|| self.groups.get(&connection).map(SurfaceGroup::content))
     }
     pub(crate) fn open_video(
         &mut self,
-        window: &impl polymer_renderer::RenderWindow,
         id: u64,
         source: polymer_composition::VideoSource,
         sink: polymer_composition::VideoSink,
     ) -> Result<(), Box<dyn Error>> {
         self.videos.remove(&id);
-        let compositor = self.create_surface_compositor(window, id, 1, 1)?;
-        self.videos.insert(
-            id,
-            VideoSurface::spawn(id, compositor, self.group_events.clone(), source, sink)?,
-        );
+        let device = windows::core::Interface::cast(&self.device)?;
+        self.videos
+            .insert(id, VideoSurface::spawn(id, device, source, sink)?);
         Ok(())
     }
     pub(crate) fn control_video(&self, id: u64, control: polymer_composition::VideoControl) {
@@ -193,14 +190,11 @@ impl RenderDevice {
         Ok(surfaces.content())
     }
     fn presenter(&self, target: u64) -> Option<&SurfaceGroup> {
-        self.groups
-            .get(&target)
-            .or_else(|| {
-                self.surface_compositors
-                    .get(&target)
-                    .and_then(|output| output.worker.as_ref())
-            })
-            .or_else(|| self.videos.get(&target).map(VideoSurface::presenter))
+        self.groups.get(&target).or_else(|| {
+            self.surface_compositors
+                .get(&target)
+                .and_then(|output| output.worker.as_ref())
+        })
     }
     pub(crate) fn arrange_group(&self, group: u64, layout: SurfaceGroupLayout) {
         if let Some(presenter) = self.presenter(group) {

@@ -17,19 +17,6 @@ impl D3d12Compositor {
         self.attach_stream(connection, imported, identity, quarter_turns)
     }
 
-    pub fn import_local_stream(
-        &mut self,
-        connection: u64,
-        imported: ImportedD3d12Stream,
-    ) -> Result<(), Box<dyn Error>> {
-        let identity = SurfaceIdentity {
-            surface_id: connection,
-            target_window: 0,
-            flip_y: false,
-        };
-        self.attach_stream(connection, imported, identity, 0)
-    }
-
     fn attach_stream(
         &mut self,
         connection: u64,

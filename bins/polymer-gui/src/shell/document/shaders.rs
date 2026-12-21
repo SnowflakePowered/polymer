@@ -1,3 +1,5 @@
+use super::image::ImageWidget;
+use super::media::VideoWidget;
 use super::{DomTreeExt, ShellDocument, enclosing_surface_group, is_tracked_surface_element};
 use crate::shell::protocol::{ShaderTarget, ShellEvent, ShellOutbox, SurfaceGroupBounds};
 use blitz_dom::{NodeId, local_name};
@@ -6,8 +8,9 @@ use polymer_composition::{
     ParsedShaderPreset, ShaderControl, ShaderPresetParameter, SurfaceShader,
 };
 use polymer_renderer::ShaderViewport;
+use polymer_shader::{ShaderAttachment, ShaderInputs, ShaderModule, ShaderProgram, ShaderSlot};
 use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, path::PathBuf};
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 #[derive(Clone, Copy, Default, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -121,6 +124,8 @@ pub(crate) struct ShaderPresets {
     next: u32,
     presets: HashMap<u32, LoadedPreset>,
     attached: HashMap<NodeId, (ShaderTarget, u32)>,
+    slots: HashMap<NodeId, ShaderSlot>,
+    elements: HashMap<NodeId, (Arc<ShaderAttachment>, u32)>,
 }
 
 impl ShaderPresets {
@@ -130,7 +135,20 @@ impl ShaderPresets {
             next: 0,
             presets: HashMap::new(),
             attached: HashMap::new(),
+            slots: HashMap::new(),
+            elements: HashMap::new(),
         }
+    }
+
+    pub(super) fn slot(&self, node: NodeId) -> Option<ShaderSlot> {
+        self.slots.get(&node).cloned()
+    }
+
+    fn element(&self, node: NodeId, attachment: u32) -> Option<&Arc<ShaderAttachment>> {
+        self.elements
+            .get(&node)
+            .filter(|(_, attached)| *attached == attachment)
+            .map(|(element, _)| element)
     }
 
     fn send(&self, target: ShaderTarget, control: ShaderControl) {
@@ -164,8 +182,73 @@ impl ShellDocument {
         self.shaders.presets.remove(&preset)
     }
 
-    /// What a shader attached to `node` would apply to.
-    pub(crate) fn shader_target(&self, node: NodeId) -> Result<ShaderTarget, String> {
+    fn rasterized(&self, node: NodeId) -> bool {
+        self.document
+            .as_ref()
+            .get_node(node)
+            .and_then(blitz_dom::Node::element_data)
+            .is_some_and(|element| {
+                element.name.local == local_name!("img")
+                    || element.name.local == local_name!("video")
+            })
+    }
+
+    fn attach_element(&mut self, node: NodeId, program: ShaderProgram, id: u32) {
+        let attachment = ShaderAttachment::new(program);
+        let slot = self.shaders.slots.entry(node).or_default().clone();
+        slot.set(Some(attachment.clone()));
+        self.shaders.elements.insert(node, (attachment, id));
+        let video = self
+            .document
+            .as_ref()
+            .get_node(node)
+            .and_then(blitz_dom::Node::element_data)
+            .filter(|element| element.name.local == local_name!("video"))
+            .map(|element| VideoWidget::new(node, element, Some(slot.clone())));
+        if let Some(widget) = video {
+            self.document
+                .as_mut()
+                .set_custom_widget(node, Box::new(widget));
+        } else {
+            ImageWidget::attach(self.document.as_mut(), &self.image_loader, node, Some(slot));
+        }
+        self.mark_changed();
+    }
+
+    /// Attaches the compiled GLSL module `module` to an `<img>`, returning the
+    /// id of the attachment.
+    pub(crate) fn attach_glsl(&mut self, node: NodeId, module: u32) -> Result<u32, String> {
+        if !self.rasterized(node) {
+            return Err("GLSL shaders attach to <img> and <video>".into());
+        }
+        let module =
+            ShaderModule::registered(module).ok_or("this shader module did not compile")?;
+        let shaders = &mut self.shaders;
+        shaders.next = shaders.next.wrapping_add(1);
+        let id = shaders.next;
+        self.attach_element(node, ShaderProgram::Glsl(module), id);
+        Ok(id)
+    }
+
+    /// Changes the inputs of the GLSL module `attachment` on `node`.
+    pub(crate) fn update_shader(
+        &mut self,
+        node: NodeId,
+        attachment: u32,
+        change: impl FnOnce(&mut ShaderInputs),
+    ) {
+        if let Some(element) = self.shaders.element(node, attachment) {
+            element.update(change);
+            self.invalidate();
+        }
+    }
+
+    /// What a shader attached to `node` would apply to, or `None` for an
+    /// `<img>` or `<video>` that the rasterizer shades.
+    pub(crate) fn shader_target(&self, node: NodeId) -> Result<Option<ShaderTarget>, String> {
+        if self.rasterized(node) {
+            return Ok(None);
+        }
         let element = self
             .document
             .as_ref()
@@ -177,9 +260,7 @@ impl ShellDocument {
                 SurfaceGroupBounds::id_for(node),
                 self.slot,
             ))
-        } else if (is_tracked_surface_element(element)
-            || element.name.local == local_name!("video"))
-            && element.attr(local_name!("src")).is_some()
+        } else if is_tracked_surface_element(element) && element.attr(local_name!("src")).is_some()
         {
             if enclosing_surface_group(self.document.as_ref(), node).is_some() {
                 return Err("attach shaders to the enclosing <tracked-surface-group>".into());
@@ -187,20 +268,25 @@ impl ShellDocument {
             ShaderTarget::Surface(self.script_id(node))
         } else {
             return Err(
-                "shaders attach to <tracked-surface>, <tracked-surface-group> or <video>".into(),
+                "shaders attach to <img>, <video>, <tracked-surface> or <tracked-surface-group>"
+                    .into(),
             );
         };
-        Ok(target)
+        Ok(Some(target))
     }
 
     /// Moves a loaded preset, which any window may have loaded, onto `node`.
     pub(crate) fn attach_shader(
         &mut self,
         node: NodeId,
-        target: ShaderTarget,
+        target: Option<ShaderTarget>,
         id: u32,
         preset: LoadedPreset,
     ) {
+        let Some(target) = target else {
+            self.attach_element(node, ShaderProgram::Preset(preset.preset.pack), id);
+            return;
+        };
         self.shaders.attached.insert(node, (target, id));
         let shader = SurfaceShader {
             pack: preset.preset.pack,
@@ -215,13 +301,39 @@ impl ShellDocument {
 
     /// Whether the preset `attachment` is still the one attached to `node`.
     pub(crate) fn shader_attached(&self, node: NodeId, attachment: u32) -> bool {
-        self.shaders
-            .attached
-            .get(&node)
-            .is_some_and(|(_, attached)| *attached == attachment)
+        self.shaders.element(node, attachment).is_some()
+            || self
+                .shaders
+                .attached
+                .get(&node)
+                .is_some_and(|(_, attached)| *attached == attachment)
+    }
+
+    fn control_element(&mut self, node: NodeId, attachment: u32, control: ShaderControl) {
+        match control {
+            ShaderControl::Parameter(name, value) => {
+                self.update_shader(node, attachment, |inputs| {
+                    inputs.parameters.insert(name, value);
+                })
+            }
+            ShaderControl::Passes(passes) => {
+                self.update_shader(node, attachment, |inputs| inputs.passes = Some(passes))
+            }
+            ShaderControl::Detach => {
+                self.shaders.elements.remove(&node);
+                if let Some(slot) = self.shaders.slots.remove(&node) {
+                    slot.set(None);
+                }
+                self.mark_changed();
+            }
+            _ => {}
+        }
     }
 
     pub(crate) fn control_shader(&mut self, node: NodeId, attachment: u32, control: ShaderControl) {
+        if self.shaders.element(node, attachment).is_some() {
+            return self.control_element(node, attachment, control);
+        }
         if !self.shader_attached(node, attachment) {
             return;
         }
@@ -247,8 +359,14 @@ impl ShellDocument {
             .shaders
             .attached
             .iter()
-            .filter(|(node, _)| document.is_descendant(**node, root, inclusive))
             .map(|(&node, &(_, attachment))| (node, attachment))
+            .chain(
+                self.shaders
+                    .elements
+                    .iter()
+                    .map(|(&node, (_, attachment))| (node, *attachment)),
+            )
+            .filter(|(node, _)| document.is_descendant(*node, root, inclusive))
             .collect::<Vec<_>>();
         for (node, attachment) in removed {
             self.control_shader(node, attachment, ShaderControl::Detach);

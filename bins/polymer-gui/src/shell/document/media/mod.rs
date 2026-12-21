@@ -3,6 +3,7 @@ mod feed;
 mod output;
 mod status;
 mod video;
+mod widget;
 
 use super::{DomTreeExt, ResolvedAsset, ShellDocument, urls::ShellUrls};
 use crate::shell::protocol::{ShellCommand, ShellInbox, ShellOutbox};
@@ -16,6 +17,7 @@ use serde::Serialize;
 use status::MediaStatus;
 use std::{collections::HashMap, path::PathBuf, sync::Arc, time::Duration};
 use video::VideoPlayback;
+pub(super) use widget::VideoWidget;
 
 pub(crate) enum MediaSignal {
     Node(NodeSignal),
@@ -413,6 +415,11 @@ impl ShellDocument {
                 return None;
             }
         };
+        match &signal.kind {
+            MediaSignalKind::Video(VideoEvent::Frame) => self.invalidate(),
+            MediaSignalKind::Video(VideoEvent::Ready { .. }) => self.mark_changed(),
+            _ => {}
+        }
         let id = signal.node;
         let node = self.document.as_ref().get_node(id);
         let exists = node.is_some();

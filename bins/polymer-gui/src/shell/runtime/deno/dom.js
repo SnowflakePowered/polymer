@@ -599,6 +599,9 @@
 
   class HTMLElement extends Element {}
   class HTMLImageElement extends HTMLElement {
+    attachShader(shader) {
+      return attachShader(this, shader);
+    }
     get naturalWidth() { return ops.op_dom_image_size(this.__id)[0]; }
     get naturalHeight() { return ops.op_dom_image_size(this.__id)[1]; }
     get complete() { return this.naturalWidth > 0 || !this.getAttribute("src"); }

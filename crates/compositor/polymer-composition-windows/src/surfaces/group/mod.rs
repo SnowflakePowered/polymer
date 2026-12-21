@@ -39,7 +39,6 @@ enum GroupMessage {
         reply: mpsc::SyncSender<Result<(), String>>,
     },
     Frame(u64, SurfaceFrameUpdate),
-    Latest(u64, polymer_protocol::FrameReady),
     Remove(u64),
     Arrange(SurfaceGroupLayout),
     Shader(ShaderControl),
@@ -202,10 +201,6 @@ impl GroupFeed {
             .recv_timeout(REPLY_WAIT)
             .map_err(|_| "surface group import timed out".to_owned())
             .and_then(|imported| imported)?)
-    }
-
-    pub(super) fn latest(&self, connection: u64, frame: polymer_protocol::FrameReady) {
-        let _ = self.0.send(GroupMessage::Latest(connection, frame));
     }
 }
 

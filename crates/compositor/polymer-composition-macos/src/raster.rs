@@ -1,3 +1,4 @@
+use crate::video::VideoTextures;
 use anyrender::PaintScene;
 use anyrender_vello::VelloScenePainter;
 use objc2::{Message, rc::Retained, runtime::ProtocolObject};
@@ -7,6 +8,7 @@ use polymer_composition::{CompositionScene, RasterChunkId};
 use polymer_mipmap::MipTextures;
 use polymer_renderer::{CompositingPlan, Extent};
 use polymer_renderer_metal::{MetalCompositor, MetalVertex};
+use polymer_shader::ShaderTextures;
 use std::{collections::HashMap, error::Error, sync::Arc};
 use vello::{AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, wgpu};
 
@@ -16,6 +18,8 @@ pub(crate) struct Rasterizer {
     renderer: Renderer,
     banners: BannerTextures,
     mips: MipTextures,
+    effects: ShaderTextures,
+    videos: VideoTextures,
     native_queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
     pending: Option<(u64, Vec<(RasterChunkId, RasterLayer)>)>,
     pub retired: Vec<RasterLayer>,
@@ -73,6 +77,8 @@ impl Rasterizer {
             renderer,
             banners: BannerTextures::default(),
             mips: MipTextures::default(),
+            effects: ShaderTextures::default(),
+            videos: VideoTextures::default(),
             native,
         })
     }
@@ -115,6 +121,7 @@ impl Rasterizer {
         for image in self.mips.begin_frame(scene.mip_generation) {
             self.renderer.override_image(&image, None);
         }
+        self.effects.begin_frame();
         for chunk in &scene.raster_chunks {
             let extent = Extent::new(
                 chunk.bounds.width().ceil().max(1.0) as u32,
@@ -122,7 +129,8 @@ impl Rasterizer {
             );
             let unchanged = layers
                 .get(&chunk.id)
-                .is_some_and(|layer| layer.extent == extent && layer.scene == chunk.scene);
+                .is_some_and(|layer| layer.extent == extent && layer.scene == chunk.scene)
+                && !self.animates(&chunk.scene);
             if unchanged {
                 continue;
             }
@@ -181,6 +189,8 @@ impl Rasterizer {
             .release_stale()
             .into_iter()
             .chain(self.mips.release_stale())
+            .chain(self.effects.release_stale())
+            .chain(self.videos.release_stale())
         {
             self.renderer.override_image(&image, None);
         }
@@ -199,15 +209,35 @@ impl Rasterizer {
     }
 }
 impl Rasterizer {
+    /// Whether `scene` draws a video with a new frame or a shaded image whose
+    /// inputs changed.
+    fn animates(&self, scene: &anyrender::Scene) -> bool {
+        scene.commands.iter().any(|command| match command {
+            anyrender::recording::RenderCommand::Fill(fill) => match &fill.brush {
+                anyrender::Paint::Image(brush) => {
+                    self.videos.is_animated(&brush.image) || self.effects.is_animated(&brush.image)
+                }
+                _ => false,
+            },
+            _ => false,
+        })
+    }
     fn override_images(&mut self, scene: &vello::Scene) {
         for patch in &scene.encoding().resources.patches {
             let vello_encoding::Patch::Image { image, .. } = patch else {
                 continue;
             };
-            if let Some(texture) = self
-                .banners
-                .prepare(&self.device, &self.queue, image)
-                .or_else(|| self.mips.prepare(&self.device, &self.queue, image))
+            let base = self
+                .videos
+                .prepare(&self.device, &self.queue, &self.native, image)
+                .or_else(|| self.banners.prepare(&self.device, &self.queue, image))
+                .or_else(|| self.mips.prepare(&self.device, &self.queue, image));
+            let (mips, videos) = (&self.mips, &self.videos);
+            if let Some(texture) =
+                self.effects
+                    .prepare(&self.device, &self.queue, image, base, || {
+                        videos.texture(image).or_else(|| mips.texture(image))
+                    })
             {
                 self.renderer.override_image(
                     image,
