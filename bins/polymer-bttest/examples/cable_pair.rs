@@ -70,7 +70,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let address = if session.identity().wireless_transport() == TransportKind::Ble {
         polymer_bluetooth::transport::ble::default_adapter_address().await?
     } else {
-        adapter = HciHost::open(&AdapterSelector::first_winusb()).await?;
+        adapter = HciHost::open(&AdapterSelector::default()).await?;
         adapter.info().address
     };
     let host = CablePairingHost {

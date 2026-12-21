@@ -530,9 +530,14 @@ XTEST plus explicit focus control on the private X server; production still need
 touch coordinates and grabs validated. A custom compositor can expose Polymer-controlled seat
 input. **[reasoned; gamescope control integration remains open]**
 
-The first pass proposed Linux HCI user-channel or raw USB transports for Polymer's Bluetooth
-stack. Keep that as a separate investigation: adapter ownership, BlueZ coexistence, privileges
-and Flatpak syscall/device restrictions are unresolved. It is not required to prove the frame path.
+## Bluetooth
+
+Polymer's BR/EDR stack drives a controller through an HCI user channel (`AF_BLUETOOTH`,
+`HCI_CHANNEL_USER`), so any adapter works, built-in radios included. The kernel only grants the
+channel for adapters BlueZ has powered off and requires `CAP_NET_ADMIN`
+(`setcap cap_net_admin+ep polymer-gui`). While Polymer holds the adapter, BlueZ loses it; BLE goes
+through BlueZ (btleplug), so BLE controllers need a second adapter that BlueZ keeps.
+**[verified: hci_probe initializes the Apple BCM4387 over the user channel]**
 
 ## Other subsystems
 

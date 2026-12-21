@@ -10916,6 +10916,7 @@ dependencies = [
  "nusb",
  "polymer-dshidmini",
  "polymer-iobluetooth",
+ "polymer-os-linux",
  "rand 0.10.2",
  "serde",
  "tokio",

@@ -1,6 +1,6 @@
 use polymer_bluetooth::transport::{
     ble::BleGatt,
-    bredr::hci::{AdapterSelector, HciHost, UsbHci},
+    bredr::hci::{AdapterSelector, HciHost, HciTransport},
 };
 
 #[tokio::main(flavor = "current_thread")]
@@ -17,8 +17,8 @@ async fn run() -> polymer_bluetooth::Result<()> {
     for adapter in BleGatt::adapter_names().await? {
         println!("  {adapter}");
     }
-    let adapters = UsbHci::adapters().await?;
-    println!("Discovered USB Bluetooth adapters:");
+    let adapters = HciTransport::adapters().await?;
+    println!("Discovered Bluetooth controllers:");
     for adapter in &adapters {
         println!(
             "  {:04x}:{:04x} {}",
@@ -35,7 +35,7 @@ async fn run() -> polymer_bluetooth::Result<()> {
         (Some(vendor), Some(product)) => {
             println!("Opening {vendor:04x}:{product:04x} exclusively...")
         }
-        _ => println!("Opening the first WinUSB Bluetooth adapter exclusively..."),
+        _ => println!("Opening the first available Bluetooth controller exclusively..."),
     }
     let host = HciHost::open(&selector).await?;
     let info = host.info();
@@ -68,7 +68,7 @@ async fn run() -> polymer_bluetooth::Result<()> {
 fn parse_selector() -> polymer_bluetooth::Result<AdapterSelector> {
     let mut args = std::env::args().skip(1);
     let Some(vendor) = args.next() else {
-        return Ok(AdapterSelector::first_winusb());
+        return Ok(AdapterSelector::default());
     };
     let product = args.next().ok_or(polymer_bluetooth::Error::InvalidPacket(
         "provide both VID and PID",

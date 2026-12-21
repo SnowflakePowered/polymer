@@ -16,9 +16,10 @@ use crate::{
 };
 
 use super::{
-    AclPacket, AclReassembler, AdapterSelector, Command, Event, InquiryResult, Opcode, UsbHci,
+    AclPacket, AclReassembler, AdapterSelector, Command, Event, HciTransport, InquiryResult,
+    Opcode,
     dispatch::{AclLinks, AclWorker, AclWorkerMessage, HciDispatcher},
-    usb::CommandSender,
+    transport::CommandSender,
 };
 
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(6);
@@ -122,10 +123,10 @@ impl HciHost {
         selector: &AdapterSelector,
         firmware: FirmwareRegistry,
     ) -> Result<Self> {
-        let usb = UsbHci::open(selector).await?;
-        let usb_vendor_id = usb.info().vendor_id;
-        let usb_product_id = usb.info().product_id;
-        let (command, event_rx, acl_tx, acl_rx) = usb.split()?;
+        let transport = HciTransport::open(selector).await?;
+        let usb_vendor_id = transport.info().vendor_id;
+        let usb_product_id = transport.info().product_id;
+        let (command, receiver, acl_tx) = transport.split()?;
         let (event_sender, _) = broadcast::channel(256);
         let (l2cap_sender, _) = broadcast::channel(1024);
         let (signal_sender, _) = broadcast::channel(1024);
@@ -144,7 +145,7 @@ impl HciHost {
             reassembler: AclReassembler::default(),
             next_link: 0,
         };
-        let dispatch_task = tokio::spawn(dispatcher.run(event_rx, acl_rx));
+        let dispatch_task = tokio::spawn(dispatcher.run(receiver));
 
         let mut host = Self {
             command,

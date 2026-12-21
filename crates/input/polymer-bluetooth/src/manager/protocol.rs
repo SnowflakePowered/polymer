@@ -13,7 +13,7 @@ pub struct ManagerConfig {
 impl Default for ManagerConfig {
     fn default() -> Self {
         Self {
-            bredr_adapter: AdapterSelector::first_winusb(),
+            bredr_adapter: AdapterSelector::default(),
             ble_adapter_index: 0,
             controllers: ControllerRegistry::standard(),
             firmware: FirmwareRegistry::embedded(),

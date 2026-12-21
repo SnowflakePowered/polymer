@@ -7,8 +7,13 @@ use crate::{DeviceAddr, Error, Result};
 
 use super::{
     AclCredits, AclPacket, AclReassembler, Event, L2capFrame,
-    usb::{AclReceiver, AclSender, EventReceiver},
+    transport::{AclSender, HciReceiver},
 };
+
+pub enum Incoming {
+    Event(Event),
+    Acl(AclPacket),
+}
 
 pub(super) type AclLinks = Arc<DashMap<u16, (u64, DeviceAddr)>>;
 
@@ -38,17 +43,19 @@ pub(super) struct HciDispatcher {
 }
 
 impl HciDispatcher {
-    pub async fn run(mut self, mut event_rx: EventReceiver, mut acl_rx: AclReceiver) {
+    pub async fn run(mut self, mut receiver: HciReceiver) {
         loop {
-            tokio::select! {
-                result = event_rx.receive() => match result {
-                    Ok(event) => if !self.dispatch_event(event).await { break; },
-                    Err(error) => { tracing::error!(%error, "Bluetooth HCI event receiver stopped"); break; }
-                },
-                result = acl_rx.receive() => match result {
-                    Ok(packet) => self.dispatch_acl(packet),
-                    Err(error) => { tracing::error!(%error, "Bluetooth ACL receiver stopped"); break; }
-                },
+            match receiver.receive().await {
+                Ok(Incoming::Event(event)) => {
+                    if !self.dispatch_event(event).await {
+                        break;
+                    }
+                }
+                Ok(Incoming::Acl(packet)) => self.dispatch_acl(packet),
+                Err(error) => {
+                    tracing::error!(%error, "Bluetooth HCI receiver stopped");
+                    break;
+                }
             }
         }
     }

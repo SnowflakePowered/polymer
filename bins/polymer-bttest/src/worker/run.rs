@@ -40,7 +40,7 @@ pub(super) async fn run(
         }
     };
 
-    let selector = AdapterSelector::first_winusb();
+    let selector = AdapterSelector::default();
     let host = match HciHost::open(&selector).await {
         Ok(host) => Some(Arc::new(host)),
         Err(error) => {

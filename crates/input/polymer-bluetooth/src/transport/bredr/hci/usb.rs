@@ -14,6 +14,7 @@ use crate::{Error, Result};
 
 use super::{
     AclPacket, Command, Event,
+    dispatch::Incoming,
     trace::{self, Direction as TraceDirection, Recorder},
 };
 
@@ -38,7 +39,12 @@ pub struct AdapterSelector {
 
 impl Default for AdapterSelector {
     fn default() -> Self {
-        Self::first_winusb()
+        Self {
+            vendor_id: None,
+            product_id: None,
+            serial_number: None,
+            require_winusb: true,
+        }
     }
 }
 
@@ -47,15 +53,6 @@ impl AdapterSelector {
         Self {
             vendor_id: Some(vendor_id),
             product_id: Some(product_id),
-            serial_number: None,
-            require_winusb: true,
-        }
-    }
-
-    pub const fn first_winusb() -> Self {
-        Self {
-            vendor_id: None,
-            product_id: None,
             serial_number: None,
             require_winusb: true,
         }
@@ -245,7 +242,7 @@ impl UsbHci {
         self.claimed_sco_interfaces.len()
     }
 
-    pub fn split(self) -> Result<(CommandSender, EventReceiver, AclSender, AclReceiver)> {
+    pub fn split(self) -> Result<(CommandSender, HciReceiver, AclSender)> {
         let event = self
             .interface
             .endpoint::<Interrupt, In>(self.event_endpoint)?;
@@ -259,9 +256,11 @@ impl UsbHci {
         };
         Ok((
             command,
-            EventReceiver::new(event),
+            HciReceiver {
+                events: EventReceiver::new(event),
+                acl: AclReceiver::new(acl_in),
+            },
             AclSender { endpoint: acl_out },
-            AclReceiver::new(acl_in),
         ))
     }
 }
@@ -306,7 +305,21 @@ impl CommandSender {
     }
 }
 
-pub struct EventReceiver {
+pub struct HciReceiver {
+    events: EventReceiver,
+    acl: AclReceiver,
+}
+
+impl HciReceiver {
+    pub async fn receive(&mut self) -> Result<Incoming> {
+        tokio::select! {
+            event = self.events.receive() => event.map(Incoming::Event),
+            packet = self.acl.receive() => packet.map(Incoming::Acl),
+        }
+    }
+}
+
+struct EventReceiver {
     endpoint: nusb::Endpoint<Interrupt, In>,
 }
 
@@ -320,7 +333,7 @@ impl EventReceiver {
         Self { endpoint }
     }
 
-    pub async fn receive(&mut self) -> Result<Event> {
+    async fn receive(&mut self) -> Result<Event> {
         let completion = self.endpoint.next_complete().await;
         completion.status?;
         let bytes = Bytes::copy_from_slice(&completion.buffer);
@@ -332,7 +345,7 @@ impl EventReceiver {
     }
 }
 
-pub struct AclReceiver {
+struct AclReceiver {
     endpoint: nusb::Endpoint<Bulk, In>,
 }
 
@@ -348,7 +361,7 @@ impl AclReceiver {
         Self { endpoint }
     }
 
-    pub async fn receive(&mut self) -> Result<AclPacket> {
+    async fn receive(&mut self) -> Result<AclPacket> {
         let completion = self.endpoint.next_complete().await;
         completion.status?;
         let bytes = Bytes::copy_from_slice(&completion.buffer);

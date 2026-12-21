@@ -119,7 +119,17 @@ pub async fn default_adapter_address() -> Result<DeviceAddr> {
     ]))
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+pub async fn default_adapter_address() -> Result<DeviceAddr> {
+    crate::transport::bredr::hci::HciTransport::adapters()
+        .await?
+        .into_iter()
+        .find(|adapter| adapter.powered)
+        .map(|adapter| adapter.address)
+        .ok_or(Error::AdapterNotFound)
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub async fn default_adapter_address() -> Result<DeviceAddr> {
     Err(Error::Unsupported(
         "automatic BLE adapter address lookup is not implemented on this platform",

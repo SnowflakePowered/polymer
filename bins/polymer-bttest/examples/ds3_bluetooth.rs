@@ -32,7 +32,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 && record.profile_id.as_str() == "sony.dualshock3"
         })
         .ok_or("controller has no persisted DS3 cable pairing")?;
-    let host = Arc::new(HciHost::open(&AdapterSelector::first_winusb()).await?);
+    let host = Arc::new(HciHost::open(&AdapterSelector::default()).await?);
     let mut events = host.events();
     let frames = host.l2cap_frames();
     println!(

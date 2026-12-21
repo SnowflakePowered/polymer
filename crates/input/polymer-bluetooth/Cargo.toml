@@ -24,6 +24,10 @@ tracing.workspace = true
 uuid = "1.22"
 zerocopy.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+polymer-os-linux = { path = "../../runtime/polymer-os-linux" }
+tokio = { version = "1.47", features = ["net"] }
+
 [target.'cfg(windows)'.dependencies]
 polymer-dshidmini = { path = "../polymer-dshidmini" }
 windows = { workspace = true, features = ["Devices_Bluetooth"] }
