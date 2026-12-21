@@ -126,6 +126,8 @@ export class Engine {
   }
 
   inline(file: QmlFile, parent: QObject | null) {
+    const unknown = file.unknownType(file.document.root);
+    if (unknown) throw new Error(`${file.path}:${file.document.root.line}: ${unknown} is not a type`);
     const builder = new Builder(this);
     const object = builder.instantiate(file.document.root, new Context(file, null), parent);
     builder.finish();
