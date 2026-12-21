@@ -379,8 +379,10 @@ impl Compositor for LinuxCompositor {
             .map(|presented| presented.then_some(true))
             .map_err(|error| error.to_string())
     }
-    fn snapshot(&mut self, _connection: u64) -> Result<Option<RgbaScreenshot>, String> {
-        Ok(None)
+    fn snapshot(&mut self, connection: u64) -> Result<Option<RgbaScreenshot>, String> {
+        self.surfaces
+            .snapshot(connection)
+            .map_err(|error| error.to_string())
     }
     fn open_video(
         &mut self,

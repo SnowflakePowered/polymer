@@ -1,4 +1,4 @@
-use crate::gpu::{Gpu, Vulkan};
+use crate::gpu::{Commands, Gpu, Vulkan};
 use crate::video::{VideoSurface, Wake};
 use ash::vk;
 use polymer_composition::{SurfaceLayer, VideoControl, VideoSink, VideoSource};
@@ -7,7 +7,7 @@ use polymer_ipc::StreamReady;
 use polymer_protocol::FrameReady;
 use polymer_renderer::ReceivedSurface;
 use polymer_renderer::renderer::frame_ownership::{Retention, SurfaceFrames};
-use polymer_surface::SurfaceOffer;
+use polymer_surface::{RgbaScreenshot, SurfaceOffer};
 use std::{collections::HashMap, error::Error};
 use vello::wgpu::{self, hal};
 
@@ -101,44 +101,24 @@ pub(crate) struct Surfaces {
     wake: Wake,
     layers: Vec<SurfaceLayer>,
     vulkan: Option<Vulkan>,
-    pool: vk::CommandPool,
-    command: vk::CommandBuffer,
-    fence: vk::Fence,
+    commands: Option<Commands>,
 }
 
 impl Surfaces {
     pub fn new(gpu: &Gpu, wake: Wake) -> Result<Self, vk::Result> {
-        let mut surfaces = Self {
+        let vulkan = gpu.capture.then(|| gpu.vulkan()).flatten();
+        let commands = vulkan
+            .as_ref()
+            .map(|vulkan| Commands::new(vulkan, 1))
+            .transpose()?;
+        Ok(Self {
             streams: HashMap::new(),
             videos: HashMap::new(),
             wake,
             layers: Vec::new(),
-            vulkan: gpu.capture.then(|| gpu.vulkan()).flatten(),
-            pool: vk::CommandPool::null(),
-            command: vk::CommandBuffer::null(),
-            fence: vk::Fence::null(),
-        };
-        let Some(vulkan) = &surfaces.vulkan else {
-            return Ok(surfaces);
-        };
-        unsafe {
-            surfaces.pool = vulkan.device.create_command_pool(
-                &vk::CommandPoolCreateInfo::default()
-                    .flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER)
-                    .queue_family_index(vulkan.family),
-                None,
-            )?;
-            surfaces.command = vulkan.device.allocate_command_buffers(
-                &vk::CommandBufferAllocateInfo::default()
-                    .command_pool(surfaces.pool)
-                    .command_buffer_count(1),
-            )?[0];
-            surfaces.fence = vulkan.device.create_fence(
-                &vk::FenceCreateInfo::default().flags(vk::FenceCreateFlags::SIGNALED),
-                None,
-            )?;
-        }
-        Ok(surfaces)
+            vulkan,
+            commands,
+        })
     }
 
     pub fn matches(&self, offer: &SurfaceOffer) -> bool {
@@ -367,32 +347,20 @@ impl Surfaces {
     }
 
     fn submit(
-        &self,
+        &mut self,
         barriers: &[vk::ImageMemoryBarrier<'_>],
         signals: &[(vk::Semaphore, u64)],
     ) -> Result<(), vk::Result> {
-        let Some(vulkan) = self
-            .vulkan
-            .as_ref()
-            .filter(|_| !barriers.is_empty() || !signals.is_empty())
-        else {
+        let (Some(vulkan), Some(commands)) = (&self.vulkan, &mut self.commands) else {
             return Ok(());
         };
-        let (semaphores, values): (Vec<_>, Vec<_>) = signals.iter().copied().unzip();
-        let commands = [self.command];
-        let mut timeline =
-            vk::TimelineSemaphoreSubmitInfo::default().signal_semaphore_values(&values);
-        let device = &vulkan.device;
+        if barriers.is_empty() && signals.is_empty() {
+            return Ok(());
+        }
+        let command = commands.begin()?;
         unsafe {
-            device.wait_for_fences(&[self.fence], true, u64::MAX)?;
-            device.reset_fences(&[self.fence])?;
-            device.begin_command_buffer(
-                self.command,
-                &vk::CommandBufferBeginInfo::default()
-                    .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
-            )?;
-            device.cmd_pipeline_barrier(
-                self.command,
+            vulkan.device.cmd_pipeline_barrier(
+                command,
                 vk::PipelineStageFlags::ALL_COMMANDS,
                 vk::PipelineStageFlags::ALL_COMMANDS,
                 vk::DependencyFlags::empty(),
@@ -400,16 +368,63 @@ impl Surfaces {
                 &[],
                 barriers,
             );
-            device.end_command_buffer(self.command)?;
-            device.queue_submit(
-                vulkan.queue,
-                &[vk::SubmitInfo::default()
-                    .command_buffers(&commands)
-                    .signal_semaphores(&semaphores)
-                    .push_next(&mut timeline)],
-                self.fence,
-            )
         }
+        commands.submit(signals)
+    }
+
+    /// Reads back the frame a stream currently shows, upright.
+    pub fn snapshot(&mut self, connection: u64) -> Result<Option<RgbaScreenshot>, Box<dyn Error>> {
+        let (Some(stream), Some(vulkan), Some(commands)) = (
+            self.streams.get(&connection),
+            &self.vulkan,
+            &mut self.commands,
+        ) else {
+            return Ok(None);
+        };
+        let Some(image) = stream.held.and_then(|slot| stream.ring.image(slot)) else {
+            return Ok(None);
+        };
+        let format = stream.ring.format;
+        if !matches!(
+            format,
+            vk::Format::B8G8R8A8_UNORM
+                | vk::Format::R8G8B8A8_UNORM
+                | vk::Format::A2B10G10R10_UNORM_PACK32
+        ) {
+            return Err(format!("cannot read back {format:?} frames").into());
+        }
+        let extent = (stream.ring.width, stream.ring.height);
+        let mut pixels = vulkan.copy_image(
+            commands,
+            image,
+            vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+            extent,
+            None,
+        )?;
+        for pixel in pixels.as_chunks_mut::<4>().0 {
+            match format {
+                vk::Format::B8G8R8A8_UNORM => pixel.swap(0, 2),
+                vk::Format::A2B10G10R10_UNORM_PACK32 => {
+                    let packed = u32::from_le_bytes(*pixel);
+                    let channel = |shift: u32| (packed >> (shift + 2) & 0xff) as u8;
+                    *pixel = [channel(0), channel(10), channel(20), 0];
+                }
+                _ => {}
+            }
+            pixel[3] = 255;
+        }
+        let (width, height, pixels) = polymer_renderer::renderer::normalize_rgba(
+            extent.0,
+            extent.1,
+            &pixels,
+            false,
+            stream.quarter_turns,
+        );
+        Ok(Some(RgbaScreenshot {
+            width,
+            height,
+            pixels,
+        }))
     }
 
     /// The image a composite draws for `connection`, and the texture
@@ -454,12 +469,5 @@ impl Surfaces {
 impl Drop for Surfaces {
     fn drop(&mut self) {
         self.clear();
-        if let Some(vulkan) = &self.vulkan {
-            unsafe {
-                let _ = vulkan.device.wait_for_fences(&[self.fence], true, u64::MAX);
-                vulkan.device.destroy_fence(self.fence, None);
-                vulkan.device.destroy_command_pool(self.pool, None);
-            }
-        }
     }
 }
