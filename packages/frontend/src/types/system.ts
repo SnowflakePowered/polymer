@@ -20,4 +20,6 @@ export type SystemApi = Readonly<{
   battery(): Promise<BatteryStatus | null>;
   /** The network connection, or null when this platform cannot report it. */
   network(): Promise<NetworkStatus | null>;
+  /** Exits Polymer, closing any running game first. */
+  quit(): Promise<void>;
 }>;

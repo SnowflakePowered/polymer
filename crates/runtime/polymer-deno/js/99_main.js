@@ -41,7 +41,7 @@ const Polymer = Object.freeze({
   shaders,
   credentials: credentials.Credentials,
   chrome,
-  sys: globalThis.__polymerSys,
+  sys: Object.freeze({ ...globalThis.__polymerSys, quit: () => op_window_control("close") }),
   machine: (id) => op_machine(String(id)),
 });
 
