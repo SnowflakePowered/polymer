@@ -110,8 +110,11 @@ impl BluetoothActor {
                 None
             }
         };
+        let os_ble = cfg!(not(target_os = "linux"))
+            && matches!(&ble_names, Ok(names) if config.ble_adapter_index < names.len());
         let le = bredr
             .as_ref()
+            .filter(|_| !os_ble)
             .map(|host| (host.info().address, host.start_le()));
         let ble: Arc<dyn BleCentral> = match le {
             Some((address, Ok(le))) => {
