@@ -34,6 +34,7 @@ impl GlxSwapchain {
         if context == 0 {
             return;
         }
+        unsafe { Self::follow_resize(drawable, context) };
         let Some(binding) = DRAWABLES
             .entry(drawable)
             .or_insert_with(|| Self::register(drawable))
@@ -45,6 +46,27 @@ impl GlxSwapchain {
         let _presentation = PRESENTATION_LOCK.lock();
         let store = CAPTURES.get_or_init(Default::default);
         unsafe { store.present_fixed(drawable as usize, context, &binding) };
+    }
+
+    /// Drops the capture of a window whose size no longer matches its ring,
+    /// so the next present registers it again at the new size.
+    unsafe fn follow_resize(drawable: u64, context: usize) {
+        let resized = DRAWABLES.get(&drawable).is_some_and(|entry| {
+            entry.as_ref().is_some_and(|captured| {
+                let extent = captured.binding.extent();
+                NativeWindow(captured.binding.window().handle as isize)
+                    .client_size()
+                    .is_some_and(|size| size != (extent.width, extent.height))
+            })
+        });
+        if !resized {
+            return;
+        }
+        let _presentation = PRESENTATION_LOCK.lock();
+        if let Some(store) = CAPTURES.get() {
+            unsafe { store.retire(drawable as usize, context) };
+        }
+        DRAWABLES.remove(&drawable);
     }
 
     fn register(drawable: u64) -> Option<Drawable> {

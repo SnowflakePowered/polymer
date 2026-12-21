@@ -17,6 +17,11 @@ impl CaptureStore {
             .or_insert_with(|| Mutex::new(Capture::new(binding.clone())));
         unsafe { stored.lock().present() };
     }
+    pub(super) unsafe fn retire(&self, hdc: usize, context: usize) {
+        if let Some((_, capture)) = self.entries.remove(&(hdc, context)) {
+            unsafe { capture.into_inner().delete() };
+        }
+    }
     fn take_context(&self, context: usize) -> Vec<Capture> {
         let keys = self
             .entries
