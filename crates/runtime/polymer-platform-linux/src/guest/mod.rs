@@ -81,9 +81,15 @@ impl GuestPlatform {
             .input
             .contains(&InputHook::Sdl3)
             .then(|| artifacts.join("libpolymer_hook_sdl3.so"));
+        let sdl2 = request
+            .hooks
+            .input
+            .contains(&InputHook::Sdl2)
+            .then(|| artifacts.join("libpolymer_hook_sdl2.so"));
         if let Some(library) = preload
             .iter()
             .chain(&sdl3)
+            .chain(&sdl2)
             .find(|library| !library.is_file())
         {
             return Err(io::Error::new(
@@ -103,9 +109,11 @@ impl GuestPlatform {
                 .hooks
                 .input
                 .iter()
-                .any(|hook| !matches!(hook, InputHook::Sdl3))
+                .any(|hook| !matches!(hook, InputHook::Sdl3 | InputHook::Sdl2))
         {
-            tracing::warn!("polymer: Linux guests only load the Vulkan, OpenGL and SDL3 hooks");
+            tracing::warn!(
+                "polymer: Linux guests only load the Vulkan, OpenGL, SDL2 and SDL3 hooks"
+            );
         }
         let watchdog = Watchdog::start()?;
         let display = request
@@ -146,6 +154,9 @@ impl GuestPlatform {
             }
             if let Some(library) = &sdl3 {
                 command.env("SDL3_DYNAMIC_API", library);
+            }
+            if let Some(library) = &sdl2 {
+                command.env("SDL_DYNAMIC_API", library);
             }
             if let Some(directory) = &scripts {
                 command.env(polymer_hook::config::HOOK_SCRIPTS, directory.path());

@@ -1,7 +1,6 @@
 //! SDL2-only ABI and virtual joystick adapter.
 
 use polymer_controllers::layout::OutputLayout;
-pub(crate) use polymer_hook::module::symbol;
 use polymer_hook_input_sdl::{BackendError, FeedbackContext, Runtime, SdlBackend};
 use polymer_hook_input_sdl::{
     ConnectionState, GAMEPAD_AXIS_COUNT, GAMEPAD_BUTTON_COUNT, GamepadFrame,
@@ -10,10 +9,12 @@ use std::{
     ffi::{c_char, c_void},
     sync::Arc,
 };
+#[cfg(windows)]
 use windows_sys::Win32::Foundation::HMODULE;
 
 pub(crate) type DynapiEntryFn = unsafe extern "C" fn(u32, *mut c_void, u32) -> i32;
 type AttachVirtualExFn = unsafe extern "C" fn(*const VirtualJoystickDesc) -> i32;
+type AttachVirtualFn = unsafe extern "C" fn(i32, i32, i32, i32) -> i32;
 type DetachVirtualFn = unsafe extern "C" fn(i32) -> i32;
 type OpenFn = unsafe extern "C" fn(i32) -> *mut c_void;
 type SetAxisFn = unsafe extern "C" fn(*mut c_void, i32, i16) -> i32;
@@ -78,9 +79,36 @@ impl VirtualJoystickDesc {
     }
 }
 
+enum AttachVirtual {
+    Described(AttachVirtualExFn),
+    Legacy(AttachVirtualFn),
+}
+
+impl AttachVirtual {
+    unsafe fn load(module: Module) -> Option<Self> {
+        unsafe { symbol(module, c"SDL_JoystickAttachVirtualEx") }
+            .map(Self::Described)
+            .or_else(|| unsafe { symbol(module, c"SDL_JoystickAttachVirtual") }.map(Self::Legacy))
+    }
+
+    unsafe fn attach(&self, description: &VirtualJoystickDesc) -> i32 {
+        match self {
+            Self::Described(attach) => unsafe { attach(description) },
+            Self::Legacy(attach) => unsafe {
+                attach(
+                    i32::from(description.joystick_type),
+                    i32::from(description.naxes),
+                    i32::from(description.nbuttons),
+                    i32::from(description.nhats),
+                )
+            },
+        }
+    }
+}
+
 pub(crate) struct Api {
     runtime: Arc<Runtime>,
-    attach_virtual: AttachVirtualExFn,
+    attach_virtual: AttachVirtual,
     detach_virtual: DetachVirtualFn,
     open: OpenFn,
     set_axis: SetAxisFn,
@@ -93,12 +121,12 @@ pub(crate) struct Api {
 }
 
 impl Api {
-    pub(crate) unsafe fn load(module: HMODULE, runtime: Arc<Runtime>) -> Option<Self> {
+    pub(crate) unsafe fn load(module: Module, runtime: Arc<Runtime>) -> Option<Self> {
         let feedback = Vec::new();
         let connected = Vec::new();
         Some(Self {
             runtime,
-            attach_virtual: unsafe { symbol(module, c"SDL_JoystickAttachVirtualEx")? },
+            attach_virtual: unsafe { AttachVirtual::load(module)? },
             detach_virtual: unsafe { symbol(module, c"SDL_JoystickDetachVirtual")? },
             open: unsafe { symbol(module, c"SDL_JoystickOpen")? },
             set_axis: unsafe { symbol(module, c"SDL_JoystickSetVirtualAxis")? },
@@ -148,7 +176,7 @@ impl SdlBackend for Api {
             let description = VirtualJoystickDesc::polymer(
                 (&mut self.feedback[slot] as *mut FeedbackContext).cast(),
             );
-            let index = unsafe { (self.attach_virtual)(&raw const description) };
+            let index = unsafe { self.attach_virtual.attach(&description) };
             if index < 0 {
                 return Err(BackendError("SDL2 failed to attach a virtual joystick"));
             }
@@ -192,5 +220,21 @@ impl SdlBackend for Api {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(windows)]
+pub(crate) use polymer_hook::module::symbol;
+#[cfg(windows)]
+pub(crate) type Module = HMODULE;
+#[cfg(target_os = "linux")]
+pub(crate) type Module = &'static libloading::Library;
+#[cfg(target_os = "linux")]
+pub(crate) unsafe fn symbol<T: Copy>(module: Module, name: &std::ffi::CStr) -> Option<T> {
+    unsafe {
+        module
+            .get::<T>(name.to_bytes_with_nul())
+            .ok()
+            .map(|symbol| *symbol)
     }
 }

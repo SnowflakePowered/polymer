@@ -1,21 +1,27 @@
 //! SDL2 module discovery and detour ownership.
+#[cfg(target_os = "linux")]
+mod unix;
+#[cfg(windows)]
+mod windows;
+#[cfg(target_os = "linux")]
+pub use unix::SDL_DYNAPI_entry;
+#[cfg(target_os = "linux")]
+use unix::backend_module;
+#[cfg(windows)]
+pub use windows::PolymerInstallSdl2Hook;
+#[cfg(windows)]
+use windows::backend_module;
 
 use crate::api;
 use parking_lot::Mutex;
-use polymer_hook::{config, module};
+use polymer_hook::config;
 use polymer_hook_input_sdl::Runtime;
 use std::{
     ffi::c_void,
-    os::windows::ffi::OsStrExt,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
-};
-use windows_sys::{
-    Win32::{Foundation::HMODULE, System::LibraryLoader::LoadLibraryW},
-    core::PCWSTR,
-    w,
 };
 
 pub(crate) struct Sdl2TableState {
@@ -28,38 +34,31 @@ pub(crate) struct Sdl2TableState {
 }
 
 pub(crate) struct Sdl2EntryState {
-    module: polymer_hook::__PointerKey,
     target: api::DynapiEntryFn,
 }
 
 impl Default for Sdl2EntryState {
     fn default() -> Self {
         let module =
-            loaded_sdl2_module().expect("SDL2 module was resolved before entry-hook installation");
+            backend_module().expect("SDL2 module was resolved before entry-hook installation");
         let target = unsafe { api::symbol(module, c"SDL_DYNAPI_entry") }
             .expect("SDL2 dynamic API entry target was resolved before installation");
-        Self {
-            module: polymer_hook::__PointerKey::new(module.cast())
-                .expect("SDL2 module was resolved as non-null"),
-            target,
-        }
+        Self { target }
     }
 }
 
-const SDL2_DLL: PCWSTR = w!("SDL2.dll");
-const SDL2_COMPAT_DLL: PCWSTR = w!("SDL2-2.0.dll");
-
 // SDL2's dynamic API table is append-only, but its prefix is platform
-// dependent. These are the Windows-preprocessed slots from
-// SDL_dynapi_procs.h in the runtime staged with this hook.
-const DYNAPI_NUM_JOYSTICKS: usize = 158;
-const DYNAPI_PUMP_EVENTS: usize = 79;
-const DYNAPI_POLL_EVENT: usize = 85;
-const DYNAPI_GAME_CONTROLLER_GET_AXIS: usize = 112;
-const DYNAPI_GAME_CONTROLLER_GET_BUTTON: usize = 116;
-const DYNAPI_GAME_CONTROLLER_GET_ATTACHED: usize = 105;
-const DYNAPI_JOYSTICK_GET_ATTACHED: usize = 166;
-const DYNAPI_JOYSTICK_UPDATE: usize = 172;
+// dependent: Windows builds declare four Direct3D and message-hook entries
+// first. These are the preprocessed slots from SDL_dynapi_procs.h.
+const PLATFORM_SLOTS: usize = if cfg!(windows) { 4 } else { 0 };
+const DYNAPI_NUM_JOYSTICKS: usize = PLATFORM_SLOTS + 154;
+const DYNAPI_PUMP_EVENTS: usize = PLATFORM_SLOTS + 75;
+const DYNAPI_POLL_EVENT: usize = PLATFORM_SLOTS + 81;
+const DYNAPI_GAME_CONTROLLER_GET_AXIS: usize = PLATFORM_SLOTS + 108;
+const DYNAPI_GAME_CONTROLLER_GET_BUTTON: usize = PLATFORM_SLOTS + 112;
+const DYNAPI_GAME_CONTROLLER_GET_ATTACHED: usize = PLATFORM_SLOTS + 101;
+const DYNAPI_JOYSTICK_GET_ATTACHED: usize = PLATFORM_SLOTS + 162;
+const DYNAPI_JOYSTICK_UPDATE: usize = PLATFORM_SLOTS + 168;
 
 fn dynapi_entry_target() -> api::DynapiEntryFn {
     Sdl2EntryInstallation::with_state(|state| state.target)
@@ -67,9 +66,7 @@ fn dynapi_entry_target() -> api::DynapiEntryFn {
 }
 
 fn create_table_state() -> Result<Sdl2TableState, &'static str> {
-    let module = Sdl2EntryInstallation::with_state(|state| state.module)
-        .ok_or("SDL2 entry-hook state is not installed")?
-        .as_ptr();
+    let module = backend_module().ok_or("SDL2 module is not loaded")?;
     let runtime = Arc::new(Runtime::new());
     let backend = unsafe { api::Api::load(module, runtime.clone()) }
         .ok_or("SDL2 virtual joystick exports are unavailable")?;
@@ -85,7 +82,8 @@ fn create_table_state() -> Result<Sdl2TableState, &'static str> {
 
 polymer_hook::chain_hooks! {
     #![order(reverse)]
-    #![detour(polymer_os_windows::InlineDetour<_>)]
+    #![cfg_attr(windows, detour(polymer_os_windows::InlineDetour<_>))]
+    #![cfg_attr(target_os = "linux", detour(polymer_hook::export::ExportDetour<_>))]
     #[installer(state = Sdl2EntryState)]
     pub(crate) struct Sdl2EntryInstallation;
 
@@ -156,57 +154,6 @@ polymer_hook::function_table_hook! {
         ))]
         unsafe extern "C" fn joystick_update_dispatch();
     }
-}
-
-#[unsafe(no_mangle)]
-/// Installs the SDL2 virtual-gamepad hooks into the current process.
-///
-/// # Safety
-///
-/// The caller must invoke this only after the DLL has been loaded into a
-/// Windows process whose module list and dynamic API table are valid.
-pub unsafe extern "system" fn PolymerInstallSdl2Hook() -> i32 {
-    polymer_hook::telemetry::init_file_tracing(config::log_file(config::SDL_LOG_FILE));
-    preload_dynamic_api();
-    discover_loaded_module();
-    0
-}
-
-fn dynamic_api_runtime() -> Option<Vec<u16>> {
-    let path = std::env::var_os("SDL_DYNAMIC_API")?;
-    Some(path.encode_wide().chain(Some(0)).collect())
-}
-
-fn preload_dynamic_api() {
-    let Some(wide) = dynamic_api_runtime() else {
-        return;
-    };
-    if unsafe { LoadLibraryW(wide.as_ptr()) }.is_null() {
-        tracing::debug!("failed to preload SDL_DYNAMIC_API runtime");
-    }
-}
-
-fn discover_loaded_module() {
-    if let Some(module) = loaded_sdl2_module()
-        && (unsafe { api::symbol::<api::DynapiEntryFn>(module, c"SDL_DYNAPI_entry") }).is_some()
-    {
-        install();
-    }
-}
-
-fn loaded_sdl2_module() -> Option<HMODULE> {
-    dynamic_api_runtime()
-        .and_then(|path| unsafe { module::loaded(path.as_ptr()) })
-        .or_else(|| unsafe { module::loaded(SDL2_DLL) })
-        .or_else(|| unsafe { module::loaded(SDL2_COMPAT_DLL) })
-}
-
-fn install() {
-    if Sdl2EntryInstallation::install().is_err() {
-        tracing::debug!("failed to enable SDL2 dynamic API detour");
-        return;
-    }
-    tracing::debug!("installed SDL2 virtual gamepad hooks");
 }
 
 unsafe fn captured_dynapi_table(

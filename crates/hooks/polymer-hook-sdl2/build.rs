@@ -4,6 +4,9 @@ fn main() {
     println!("cargo:rerun-if-changed=dll/arm64/SDL2.dll");
     println!("cargo:rerun-if-changed=dll/x86_64/SDL2.dll");
 
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
+        println!("cargo:rustc-cdylib-link-arg=-Wl,-Bsymbolic");
+    }
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }

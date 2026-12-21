@@ -8,15 +8,20 @@ build = "build.rs"
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-[target.'cfg(windows)'.dependencies]
+[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
 tracing.workspace = true
 parking_lot.workspace = true
 polymer-hook.workspace = true
 polymer-controllers.workspace = true
-polymer-ipc.workspace = true
 polymer-hook-input-sdl.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+polymer-ipc.workspace = true
 polymer-os-windows.workspace = true
 windows-sys.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libloading.workspace = true
 
 [lints]
 workspace = true

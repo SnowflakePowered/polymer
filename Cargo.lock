@@ -11589,6 +11589,7 @@ dependencies = [
 name = "polymer-hook-sdl2"
 version = "0.1.0"
 dependencies = [
+ "libloading",
  "parking_lot",
  "polymer-controllers",
  "polymer-hook",
