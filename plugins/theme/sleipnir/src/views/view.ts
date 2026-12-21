@@ -61,13 +61,25 @@ export abstract class ItemView extends Item {
   protected readonly pool = new Map<number, Item>();
   private highlightItem: Item | null = null;
   private highlightEffect = new Effect(() => this.followHighlight(), "highlight");
-  protected readonly layoutEffect = new Effect(() => this.layout(), "view", true);
+  protected readonly layoutEffect = new Effect(() => this.relayout(), "view", true, true);
+  private stale = false;
   private countEffect = new Effect(() => this.recount(), "count");
 
   declare currentIndex: number;
   declare count: number;
 
   protected abstract layout(): void;
+
+  private relayout() {
+    Cell.untracked(() => {
+      if (this.stale) this.clear();
+      const count = this.count, index = this.currentIndex;
+      if (count && (index < 0 || index >= count)) this.property("currentIndex")!.store(Math.min(count - 1, Math.max(0, index)));
+      if (!count) this.property("currentIndex")!.store(-1);
+    });
+    this.stale = false;
+    this.layout();
+  }
   protected abstract moveTo(index: number, animate: boolean): void;
 
   override componentComplete() {
@@ -81,13 +93,9 @@ export abstract class ItemView extends Item {
     const model = this.property("model")!.get(), count = ModelSource.count(model);
     if (count) ModelSource.get(model, 0);
     Cell.untracked(() => {
-      const stale = this.completed && this.pool.size > 0;
-      if (stale) this.clear();
+      if (this.completed && this.pool.size > 0) this.stale = true;
       this.property("count")!.store(count);
-      if (stale) this.layoutEffect.evaluate();
-      const index = this.currentIndex;
-      if (count && (index < 0 || index >= count)) this.property("currentIndex")!.store(Math.min(count - 1, Math.max(0, index)));
-      if (!count) this.property("currentIndex")!.store(-1);
+      if (this.completed) this.layoutEffect.invalidate();
     });
   }
 

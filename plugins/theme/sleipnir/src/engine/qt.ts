@@ -77,7 +77,7 @@ export class QtGlobal {
       callLater: QtGlobal.callLater,
       binding: (evaluate: Function) => Object.assign(evaluate, { [BINDING]: true }),
       openUrlExternally: () => false,
-      quit: () => {},
+      quit: () => void window.Polymer.sys.quit(),
       locale: () => ({ name: "en_US", uiLanguages: ["en-US"] }),
       fontFamilies: () => [],
       isQtObject: (value: unknown) => typeof value === "object" && value !== null,

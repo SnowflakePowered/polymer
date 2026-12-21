@@ -159,6 +159,21 @@ export class StringSorter extends RoleSorter {
 }
 QObject.install(StringSorter);
 
+export class FilterSorter extends Sorter {
+  static override readonly properties: typeof QObject.properties = { filters: { type: "list" } };
+
+  override adopt(child: QObject) {
+    if (child instanceof Filter) this.property("filters")!.store([...this.property("filters")!.peek() as Filter[], child]);
+    this.own(child);
+  }
+
+  protected override value(row: Row) {
+    const filters = (this.property("filters")!.get() as Filter[]).filter(filter => filter.property("enabled")!.get());
+    return filters.every(filter => filter.apply([row]).length) ? 0 : 1;
+  }
+}
+QObject.install(FilterSorter);
+
 /** `ExpressionSorter`: orders rows by an expression that is true when `modelLeft` sorts before `modelRight`. */
 export class ExpressionSorter extends Sorter {
   static override readonly properties: typeof QObject.properties = { expression: { type: "var" } };

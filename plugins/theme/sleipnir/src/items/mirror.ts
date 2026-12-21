@@ -25,11 +25,16 @@ export class Mirror {
       if (source && live) this.observer.observe(source.node, { attributes: true, childList: true, subtree: true, characterData: true });
       this.copy();
     }
+    Object.assign(this.host.style, { width: `${sourceWidth}px`, height: `${sourceHeight}px` });
     this.host.style.transform = area.width > 0 && area.height > 0 ? `scale(${width / area.width}, ${height / area.height}) translate(${-area.x}px, ${-area.y}px)` : "none";
   }
 
   blend(mode: string) {
     this.host.style.setProperty("mix-blend-mode", mode);
+  }
+
+  filter(value: string) {
+    this.host.style.setProperty("filter", value);
   }
 
   copy() {

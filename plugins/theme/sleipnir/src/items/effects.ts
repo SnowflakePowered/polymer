@@ -16,11 +16,12 @@ export class GraphicalEffect extends Item {
   protected layerHost: Item | null = null;
   private readonly mirror = new Mirror(this.node);
   private effect = new Effect(() => {
-    const source = this.item();
-    this.mirror.follow(this.mirrored(source) ? source : null, true, this.property("width")!.get() as number, this.property("height")!.get() as number);
-    const paint = this.render();
+    const source = this.item(), mirrored = this.mirrored(source);
+    this.mirror.follow(mirrored ? source : null, true, this.property("width")!.get() as number, this.property("height")!.get() as number);
+    const { filter, ...rest } = this.render();
+    this.mirror.filter(mirrored && filter || "none");
     Cell.untracked(() => {
-      this.painted = paint;
+      this.painted = mirrored ? rest : filter ? { ...rest, filter } : rest;
       this.repaint();
       this.layerHost?.repaint();
     });
@@ -40,7 +41,8 @@ export class GraphicalEffect extends Item {
   }
 
   protected mirrored(item: Item | null): item is Item {
-    return !!item && !this.layerHost && !(item instanceof Image) && !(item instanceof Rectangle) && !item.node.contains(this.node);
+    const plain = item instanceof Image || item instanceof Rectangle && !(item.property("children")!.get() as Item[]).length;
+    return !!item && !this.layerHost && !plain && !item.node.contains(this.node);
   }
 
   protected item(name = "source") {
@@ -53,7 +55,7 @@ export class GraphicalEffect extends Item {
       const url = item.property("source")!.get() as string, mode = item.property("fillMode")!.get() as number;
       return url ? { [`${prefix}-image`]: `url("${url}")`, [`${prefix}-size`]: SIZES[mode] ?? "100% 100%", [`${prefix}-position`]: "center", [`${prefix}-repeat`]: "no-repeat" } : {};
     }
-    if (item instanceof Rectangle) {
+    if (item instanceof Rectangle && !(prefix === "background" && this.mirrored(item))) {
       const gradient = item.property("gradient")!.get(), radius = `${item.property("radius")!.get()}px`;
       if (prefix === "mask") return { "border-radius": radius };
       return gradient instanceof Gradient ? { background: gradient.css(), "border-radius": radius } : { "background-color": Color.css(item.property("color")!.get()), "border-radius": radius };
@@ -123,7 +125,7 @@ QObject.install(OpacityMask);
 
 export class DropShadow extends GraphicalEffect {
   static override readonly properties: typeof QObject.properties = {
-    horizontalOffset: { type: "real" }, verticalOffset: { type: "real" }, radius: { type: "real", value: 4 }, samples: { type: "int", value: 9 },
+    horizontalOffset: { type: "real" }, verticalOffset: { type: "real" }, radius: { type: "real", value: 4 }, samples: { type: "int", value: 9 }, fast: { type: "bool" },
     color: { type: "color", value: "#000000" }, spread: { type: "real" }, transparentBorder: { type: "bool", value: true },
   };
 
@@ -164,6 +166,16 @@ export class GaussianBlur extends FastBlur {
   static override readonly properties: typeof QObject.properties = { samples: { type: "int", value: 9 }, deviation: { type: "real" } };
 }
 QObject.install(GaussianBlur);
+
+export class RecursiveBlur extends FastBlur {
+  static override readonly properties: typeof QObject.properties = { loops: { type: "int" }, progress: { type: "real", value: 1 } };
+
+  protected override render() {
+    const radius = (this.property("radius")!.get() as number) / 2 * Math.sqrt(Math.max(1, this.property("loops")!.get() as number));
+    return { ...this.layers(this.item(), "background"), filter: `blur(${radius}px)` };
+  }
+}
+QObject.install(RecursiveBlur);
 
 export class Desaturate extends GraphicalEffect {
   static override readonly properties: typeof QObject.properties = { desaturation: { type: "real" } };

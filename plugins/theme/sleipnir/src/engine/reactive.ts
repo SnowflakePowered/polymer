@@ -54,8 +54,9 @@ export class Effect implements Observer {
   private disposed = false;
 
   private dirty = false;
+  private queued = false;
 
-  constructor(private run: () => void, private label = "", private settles = false) {}
+  constructor(private run: () => void, private label = "", private settles = false, private deferred = false) {}
 
   depend(cell: Cell) {
     if (this.dependencies.has(cell)) return;
@@ -72,7 +73,13 @@ export class Effect implements Observer {
       console.warn(`sleipnir: binding loop ${this.label}`);
       return;
     }
-    this.evaluate();
+    if (!this.deferred) return this.evaluate();
+    if (this.queued) return;
+    this.queued = true;
+    queueMicrotask(() => {
+      this.queued = false;
+      this.evaluate();
+    });
   }
 
   evaluate() {
