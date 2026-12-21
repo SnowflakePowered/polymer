@@ -12,11 +12,9 @@ use nusb::{
 
 use crate::{Error, Result};
 
-use super::{
-    AclPacket, Command, Event,
-    dispatch::Incoming,
-    trace::{self, Direction as TraceDirection, Recorder},
-};
+use bt_hci::PacketKind;
+
+use super::trace::{self, Direction as TraceDirection, Recorder};
 
 const BLUETOOTH_CLASS: u8 = 0xe0;
 const BLUETOOTH_SUBCLASS: u8 = 0x01;
@@ -283,10 +281,9 @@ pub struct CommandSender {
 }
 
 impl CommandSender {
-    pub async fn send(&self, command: &Command) -> Result<()> {
-        let packet = command.encode();
+    pub async fn send(&self, packet: &[u8]) -> Result<()> {
         if let Some(recorder) = Recorder::global() {
-            recorder.record(TraceDirection::HostToController, trace::COMMAND, &packet);
+            recorder.record(TraceDirection::HostToController, trace::COMMAND, packet);
         }
         self.interface
             .control_out(
@@ -296,7 +293,7 @@ impl CommandSender {
                     request: 0,
                     value: 0,
                     index: 0,
-                    data: &packet,
+                    data: packet,
                 },
                 COMMAND_TIMEOUT,
             )
@@ -311,10 +308,10 @@ pub struct HciReceiver {
 }
 
 impl HciReceiver {
-    pub async fn receive(&mut self) -> Result<Incoming> {
+    pub async fn receive(&mut self) -> Result<(PacketKind, Bytes)> {
         tokio::select! {
-            event = self.events.receive() => event.map(Incoming::Event),
-            packet = self.acl.receive() => packet.map(Incoming::Acl),
+            event = self.events.receive() => event.map(|bytes| (PacketKind::Event, bytes)),
+            packet = self.acl.receive() => packet.map(|bytes| (PacketKind::AclData, bytes)),
         }
     }
 }
@@ -333,7 +330,7 @@ impl EventReceiver {
         Self { endpoint }
     }
 
-    async fn receive(&mut self) -> Result<Event> {
+    async fn receive(&mut self) -> Result<Bytes> {
         let completion = self.endpoint.next_complete().await;
         completion.status?;
         let bytes = Bytes::copy_from_slice(&completion.buffer);
@@ -341,7 +338,7 @@ impl EventReceiver {
         if let Some(recorder) = Recorder::global() {
             recorder.record(TraceDirection::ControllerToHost, trace::EVENT, &bytes);
         }
-        Event::parse(&bytes)
+        Ok(bytes)
     }
 }
 
@@ -361,7 +358,7 @@ impl AclReceiver {
         Self { endpoint }
     }
 
-    async fn receive(&mut self) -> Result<AclPacket> {
+    async fn receive(&mut self) -> Result<Bytes> {
         let completion = self.endpoint.next_complete().await;
         completion.status?;
         let bytes = Bytes::copy_from_slice(&completion.buffer);
@@ -369,7 +366,7 @@ impl AclReceiver {
         if let Some(recorder) = Recorder::global() {
             recorder.record(TraceDirection::ControllerToHost, trace::ACL, &bytes);
         }
-        AclPacket::parse(&bytes)
+        Ok(bytes)
     }
 }
 
@@ -378,12 +375,11 @@ pub struct AclSender {
 }
 
 impl AclSender {
-    pub async fn send(&mut self, packet: &AclPacket) -> Result<()> {
-        let encoded = packet.encode();
+    pub async fn send(&mut self, packet: &[u8]) -> Result<()> {
         if let Some(recorder) = Recorder::global() {
-            recorder.record(TraceDirection::HostToController, trace::ACL, &encoded);
+            recorder.record(TraceDirection::HostToController, trace::ACL, packet);
         }
-        self.endpoint.submit(Buffer::from(&encoded[..]));
+        self.endpoint.submit(Buffer::from(packet));
         let completion = self.endpoint.next_complete().await;
         completion.status?;
         Ok(())

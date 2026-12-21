@@ -1,6 +1,7 @@
 //! Host Controller Interface support.
 
-mod command;
+pub mod command;
+mod controller;
 mod credits;
 mod dispatch;
 mod event;
@@ -17,7 +18,7 @@ use usb as transport;
 #[cfg(target_os = "linux")]
 use user_channel as transport;
 
-pub use command::{Command, Opcode};
+pub use controller::{HciController, LeController};
 pub use credits::AclCredits;
 pub use event::{ConnectionLinkType, Event, InquiryResult};
 pub use host::{ControllerInfo, HciHost, L2capFrame, L2capFrames};

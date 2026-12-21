@@ -1,148 +1,11 @@
-use bytes::Bytes;
-use zerocopy::{
-    FromBytes, Immutable, KnownLayout, Unaligned,
-    byteorder::little_endian::{U16, U32},
+use bt_hci::{
+    AsHciBytes,
+    event::Event as RawEvent,
+    param::{BdAddr, ConnHandle, Status},
 };
+use bytes::Bytes;
 
-use crate::{DeviceAddr, Error, Result};
-
-use super::Opcode;
-
-#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
-#[repr(C)]
-struct EventHeader {
-    code: u8,
-    length: u8,
-}
-
-#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
-#[repr(C)]
-struct WireAddress {
-    address: [u8; 6],
-}
-
-#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
-#[repr(C)]
-struct StatusAddress {
-    status: u8,
-    address: [u8; 6],
-}
-
-#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
-#[repr(C)]
-struct StatusHandle {
-    status: u8,
-    handle: U16,
-}
-
-#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
-#[repr(C)]
-struct ConnectionComplete {
-    status: u8,
-    handle: U16,
-    address: [u8; 6],
-    link_type: u8,
-    encryption: u8,
-}
-
-#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
-#[repr(C)]
-struct ConnectionRequest {
-    address: [u8; 6],
-    class_of_device: [u8; 3],
-    link_type: u8,
-}
-
-#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
-#[repr(C)]
-struct DisconnectionComplete {
-    status: u8,
-    handle: U16,
-    reason: u8,
-}
-
-#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
-#[repr(C)]
-struct EncryptionChange {
-    status: u8,
-    handle: U16,
-    enabled: u8,
-}
-
-#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
-#[repr(C)]
-struct SupportedFeatures {
-    status: u8,
-    handle: U16,
-    features: [u8; 8],
-}
-
-#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
-#[repr(C)]
-struct RoleChange {
-    status: u8,
-    address: [u8; 6],
-    role: u8,
-}
-
-#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
-#[repr(C)]
-struct CommandComplete {
-    command_packets: u8,
-    opcode: U16,
-}
-
-#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
-#[repr(C)]
-struct CommandStatus {
-    status: u8,
-    command_packets: u8,
-    opcode: U16,
-}
-
-#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
-#[repr(C)]
-struct LinkKeyNotification {
-    address: [u8; 6],
-    key: [u8; 16],
-    key_type: u8,
-}
-
-#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
-#[repr(C)]
-struct ExtendedFeatures {
-    status: u8,
-    handle: U16,
-    page: u8,
-    max_page: u8,
-    features: [u8; 8],
-}
-
-#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
-#[repr(C)]
-struct ExtendedInquiryResult {
-    count: u8,
-    address: [u8; 6],
-    repetition_mode: u8,
-    reserved: u8,
-    class_of_device: [u8; 3],
-    clock_offset: U16,
-    rssi: i8,
-}
-
-#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
-#[repr(C)]
-struct UserConfirmationRequest {
-    address: [u8; 6],
-    numeric_value: U32,
-}
-
-#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
-#[repr(C)]
-struct CompletedPackets {
-    handle: U16,
-    count: U16,
-}
+use crate::DeviceAddr;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ConnectionLinkType {
@@ -230,16 +93,6 @@ pub enum Event {
         addr: DeviceAddr,
         name: String,
     },
-    CommandComplete {
-        command_packets: u8,
-        opcode: Opcode,
-        return_parameters: Bytes,
-    },
-    CommandStatus {
-        status: u8,
-        command_packets: u8,
-        opcode: Opcode,
-    },
     NumberOfCompletedPackets(Vec<(u16, u16)>),
     PinCodeRequest {
         addr: DeviceAddr,
@@ -270,180 +123,137 @@ pub enum Event {
 }
 
 impl Event {
-    pub fn parse(packet: &[u8]) -> Result<Self> {
-        let (header, remaining) = EventHeader::ref_from_prefix(packet)
-            .map_err(|_| Error::InvalidPacket("short HCI event header"))?;
-        let p = remaining
-            .get(..usize::from(header.length))
-            .ok_or(Error::InvalidPacket("truncated HCI event"))?;
-        match header.code {
-            0x01 => Ok(Self::InquiryComplete {
-                status: *p
-                    .first()
-                    .ok_or(Error::InvalidPacket("short HCI event parameters"))?,
-            }),
-            0x02 => Self::parse_inquiry_results(p, false),
-            0x03 => {
-                let value = Self::wire::<ConnectionComplete>(p)?;
-                Ok(Self::ConnectionComplete {
-                    status: value.status,
-                    handle: value.handle.get() & 0x0fff,
-                    addr: DeviceAddr::from_hci_bytes(value.address),
-                    link_type: value.link_type.into(),
-                    encryption: value.encryption != 0,
-                })
+    pub(super) fn from_raw(event: RawEvent<'_>) -> Option<Self> {
+        let status = Status::into_inner;
+        let handle = |handle: ConnHandle| handle.raw() & 0x0fff;
+        let addr = |addr: BdAddr| DeviceAddr::from(addr);
+        Some(match event {
+            RawEvent::InquiryComplete(event) => Self::InquiryComplete {
+                status: status(event.status),
+            },
+            RawEvent::InquiryResult(event) => {
+                Self::inquiry_results(event.num_responses, &event.bytes, false)?
             }
-            0x04 => {
-                let value = Self::wire::<ConnectionRequest>(p)?;
-                Ok(Self::ConnectionRequest {
-                    addr: DeviceAddr::from_hci_bytes(value.address),
-                    class_of_device: value.class_of_device,
-                    link_type: value.link_type.into(),
-                })
+            RawEvent::InquiryResultWithRssi(event) => {
+                Self::inquiry_results(event.num_responses, &event.bytes, true)?
             }
-            0x05 => {
-                let value = Self::wire::<DisconnectionComplete>(p)?;
-                Ok(Self::DisconnectionComplete {
-                    status: value.status,
-                    handle: value.handle.get() & 0x0fff,
-                    reason: value.reason,
-                })
+            RawEvent::ExtendedInquiryResult(event) => Self::InquiryResults(
+                (event.num_responses != 0)
+                    .then(|| InquiryResult {
+                        addr: addr(event.bd_addr),
+                        class_of_device: event.class_of_device,
+                        clock_offset: u16::from_le_bytes(event.clock_offset.into_inner()),
+                        rssi: Some(event.rssi),
+                    })
+                    .into_iter()
+                    .collect(),
+            ),
+            RawEvent::ConnectionComplete(event) => Self::ConnectionComplete {
+                status: status(event.status),
+                handle: handle(event.handle),
+                addr: addr(event.bd_addr),
+                link_type: (event.link_type as u8).into(),
+                encryption: event.encryption_enabled,
+            },
+            RawEvent::ConnectionRequest(event) => Self::ConnectionRequest {
+                addr: addr(event.bd_addr),
+                class_of_device: event.class_of_device,
+                link_type: (event.link_type as u8).into(),
+            },
+            RawEvent::DisconnectionComplete(event) => Self::DisconnectionComplete {
+                status: status(event.status),
+                handle: handle(event.handle),
+                reason: status(event.reason),
+            },
+            RawEvent::AuthenticationComplete(event) => Self::AuthenticationComplete {
+                status: status(event.status),
+                handle: handle(event.handle),
+            },
+            RawEvent::RemoteNameRequestComplete(event) => {
+                let name = event
+                    .remote_name
+                    .split(|byte| *byte == 0)
+                    .next()
+                    .unwrap_or(&[]);
+                Self::RemoteNameComplete {
+                    status: status(event.status),
+                    addr: addr(event.bd_addr),
+                    name: String::from_utf8_lossy(name).into_owned(),
+                }
             }
-            0x06 => {
-                let value = Self::wire::<StatusHandle>(p)?;
-                Ok(Self::AuthenticationComplete {
-                    status: value.status,
-                    handle: value.handle.get() & 0x0fff,
-                })
+            RawEvent::EncryptionChangeV1(event) => Self::EncryptionChange {
+                status: status(event.status),
+                handle: handle(event.handle),
+                enabled: event.enabled as u8 != 0,
+            },
+            RawEvent::ReadRemoteSupportedFeaturesComplete(event) => {
+                Self::RemoteSupportedFeaturesComplete {
+                    status: status(event.status),
+                    handle: handle(event.handle),
+                    features: event.lmp_features.into_inner(),
+                }
             }
-            0x07 => {
-                let (value, name_bytes) = Self::wire_prefix::<StatusAddress>(p)?;
-                let end = name_bytes
-                    .iter()
-                    .position(|b| *b == 0)
-                    .unwrap_or(name_bytes.len());
-                Ok(Self::RemoteNameComplete {
-                    status: value.status,
-                    addr: DeviceAddr::from_hci_bytes(value.address),
-                    name: String::from_utf8_lossy(&name_bytes[..end]).into_owned(),
-                })
+            RawEvent::ReadRemoteExtendedFeaturesComplete(event) => {
+                let features = event.extended_lmp_features;
+                Self::RemoteExtendedFeaturesComplete {
+                    status: status(event.status),
+                    handle: handle(event.handle),
+                    page: features.page_number(),
+                    max_page: features.max_page_number(),
+                    features: features.as_hci_bytes()[2..].try_into().ok()?,
+                }
             }
-            0x08 => {
-                let value = Self::wire::<EncryptionChange>(p)?;
-                Ok(Self::EncryptionChange {
-                    status: value.status,
-                    handle: value.handle.get() & 0x0fff,
-                    enabled: value.enabled != 0,
-                })
-            }
-            0x0b => {
-                let value = Self::wire::<SupportedFeatures>(p)?;
-                Ok(Self::RemoteSupportedFeaturesComplete {
-                    status: value.status,
-                    handle: value.handle.get() & 0x0fff,
-                    features: value.features,
-                })
-            }
-            0x12 => {
-                let value = Self::wire::<RoleChange>(p)?;
-                Ok(Self::RoleChange {
-                    status: value.status,
-                    addr: DeviceAddr::from_hci_bytes(value.address),
-                    role: value.role,
-                })
-            }
-            0x0e => {
-                let (value, return_parameters) = Self::wire_prefix::<CommandComplete>(p)?;
-                Ok(Self::CommandComplete {
-                    command_packets: value.command_packets,
-                    opcode: Opcode(value.opcode.get()),
-                    return_parameters: Bytes::copy_from_slice(return_parameters),
-                })
-            }
-            0x0f => {
-                let value = Self::wire::<CommandStatus>(p)?;
-                Ok(Self::CommandStatus {
-                    status: value.status,
-                    command_packets: value.command_packets,
-                    opcode: Opcode(value.opcode.get()),
-                })
-            }
-            0x13 => Self::parse_completed_packets(p),
-            0x16 => Ok(Self::PinCodeRequest {
-                addr: DeviceAddr::from_hci_bytes(Self::wire::<WireAddress>(p)?.address),
-            }),
-            0x17 => Ok(Self::LinkKeyRequest {
-                addr: DeviceAddr::from_hci_bytes(Self::wire::<WireAddress>(p)?.address),
-            }),
-            0x18 => {
-                let value = Self::wire::<LinkKeyNotification>(p)?;
-                Ok(Self::LinkKeyNotification {
-                    addr: DeviceAddr::from_hci_bytes(value.address),
-                    key: value.key,
-                    key_type: value.key_type,
-                })
-            }
-            0x22 => Self::parse_inquiry_results(p, true),
-            0x23 => {
-                let value = Self::wire::<ExtendedFeatures>(p)?;
-                Ok(Self::RemoteExtendedFeaturesComplete {
-                    status: value.status,
-                    handle: value.handle.get() & 0x0fff,
-                    page: value.page,
-                    max_page: value.max_page,
-                    features: value.features,
-                })
-            }
-            0x2f => Self::parse_extended_inquiry_result(p),
-            0x30 => {
-                let value = Self::wire::<StatusHandle>(p)?;
-                Ok(Self::EncryptionKeyRefreshComplete {
-                    status: value.status,
-                    handle: value.handle.get() & 0x0fff,
-                })
-            }
-            0x31 => Ok(Self::IoCapabilityRequest {
-                addr: DeviceAddr::from_hci_bytes(Self::wire::<WireAddress>(p)?.address),
-            }),
-            0x33 => {
-                let value = Self::wire::<UserConfirmationRequest>(p)?;
-                Ok(Self::UserConfirmationRequest {
-                    addr: DeviceAddr::from_hci_bytes(value.address),
-                    numeric_value: value.numeric_value.get(),
-                })
-            }
-            0x36 => {
-                let value = Self::wire::<StatusAddress>(p)?;
-                Ok(Self::SimplePairingComplete {
-                    status: value.status,
-                    addr: DeviceAddr::from_hci_bytes(value.address),
-                })
-            }
-            _ => Ok(Self::Unknown {
-                code: header.code,
-                parameters: Bytes::copy_from_slice(p),
-            }),
-        }
+            RawEvent::RoleChange(event) => Self::RoleChange {
+                status: status(event.status),
+                addr: addr(event.bd_addr),
+                role: event.new_role as u8,
+            },
+            RawEvent::PinCodeRequest(event) => Self::PinCodeRequest {
+                addr: addr(event.bd_addr),
+            },
+            RawEvent::LinkKeyRequest(event) => Self::LinkKeyRequest {
+                addr: addr(event.bd_addr),
+            },
+            RawEvent::LinkKeyNotification(event) => Self::LinkKeyNotification {
+                addr: addr(event.bd_addr),
+                key: event.link_key,
+                key_type: event.key_type as u8,
+            },
+            RawEvent::EncryptionKeyRefreshComplete(event) => Self::EncryptionKeyRefreshComplete {
+                status: status(event.status),
+                handle: handle(event.handle),
+            },
+            RawEvent::IoCapabilityRequest(event) => Self::IoCapabilityRequest {
+                addr: addr(event.bd_addr),
+            },
+            RawEvent::UserConfirmationRequest(event) => Self::UserConfirmationRequest {
+                addr: addr(event.bd_addr),
+                numeric_value: event.numeric_value,
+            },
+            RawEvent::SimplePairingComplete(event) => Self::SimplePairingComplete {
+                status: status(event.status),
+                addr: addr(event.bd_addr),
+            },
+            RawEvent::Unknown { code, params } => Self::Unknown {
+                code,
+                parameters: Bytes::copy_from_slice(params),
+            },
+            _ => return None,
+        })
     }
 
-    fn parse_inquiry_results(p: &[u8], with_rssi: bool) -> Result<Self> {
-        let count = usize::from(
-            *p.first()
-                .ok_or(Error::InvalidPacket("short HCI event parameters"))?,
-        );
-        let record_len = if with_rssi { 14 } else { 13 };
-        if p.len() < 1 + count * record_len {
-            return Err(Error::InvalidPacket("short HCI event parameters"));
+    fn inquiry_results(count: u8, p: &[u8], with_rssi: bool) -> Option<Self> {
+        let count = usize::from(count);
+        let reserved = if with_rssi { 1 } else { 2 };
+        if p.len() < count * (12 + reserved + usize::from(with_rssi)) {
+            return None;
         }
-        let addr_at = 1;
-        let repetition_at = addr_at + count * 6;
-        let reserved_at = repetition_at + count;
-        let class_at = reserved_at + count;
+        let class_at = count * (7 + reserved);
         let clock_at = class_at + count * 3;
         let rssi_at = clock_at + count * 2;
         let results = (0..count)
             .map(|index| InquiryResult {
-                addr: DeviceAddr::from_hci_bytes(p[addr_at + index * 6..][..6].try_into().unwrap()),
+                addr: DeviceAddr::from_hci_bytes(p[index * 6..][..6].try_into().unwrap()),
                 class_of_device: p[class_at + index * 3..][..3].try_into().unwrap(),
                 clock_offset: u16::from_le_bytes(
                     p[clock_at + index * 2..][..2].try_into().unwrap(),
@@ -451,54 +261,6 @@ impl Event {
                 rssi: with_rssi.then(|| p[rssi_at + index] as i8),
             })
             .collect();
-        Ok(Self::InquiryResults(results))
-    }
-
-    fn parse_extended_inquiry_result(p: &[u8]) -> Result<Self> {
-        let value = Self::wire::<ExtendedInquiryResult>(p)?;
-        if value.count == 0 {
-            return Ok(Self::InquiryResults(Vec::new()));
-        }
-        Ok(Self::InquiryResults(vec![InquiryResult {
-            addr: DeviceAddr::from_hci_bytes(value.address),
-            class_of_device: value.class_of_device,
-            clock_offset: value.clock_offset.get(),
-            rssi: Some(value.rssi),
-        }]))
-    }
-
-    fn parse_completed_packets(p: &[u8]) -> Result<Self> {
-        let count = usize::from(
-            *p.first()
-                .ok_or(Error::InvalidPacket("short HCI event parameters"))?,
-        );
-        if p.len() < 1 + count * 4 {
-            return Err(Error::InvalidPacket("short HCI event parameters"));
-        }
-        let completed = p[1..]
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .take(count)
-            .map(|v| {
-                let value = CompletedPackets::ref_from_bytes(v).expect("four-byte record");
-                (value.handle.get() & 0x0fff, value.count.get())
-            })
-            .collect();
-        Ok(Self::NumberOfCompletedPackets(completed))
-    }
-
-    fn wire<T>(p: &[u8]) -> Result<&T>
-    where
-        T: FromBytes + KnownLayout + Immutable + Unaligned,
-    {
-        Self::wire_prefix::<T>(p).map(|(value, _)| value)
-    }
-
-    fn wire_prefix<T>(p: &[u8]) -> Result<(&T, &[u8])>
-    where
-        T: FromBytes + KnownLayout + Immutable + Unaligned,
-    {
-        T::ref_from_prefix(p).map_err(|_| Error::InvalidPacket("short HCI event parameters"))
+        Some(Self::InquiryResults(results))
     }
 }

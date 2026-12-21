@@ -4,9 +4,17 @@ use async_trait::async_trait;
 use dashmap::DashMap;
 use tokio::sync::broadcast;
 
+use bt_hci::{
+    cmd::link_control::{
+        IoCapabilityRequestReply, LinkKeyRequestNegativeReply, LinkKeyRequestReply,
+        PinCodeRequestReply, UserConfirmationRequestReply,
+    },
+    param::{AuthenticationRequirements, IoCapability, OobDataPresent},
+};
+
 use crate::{
     DeviceAddr, Error, Result,
-    transport::bredr::hci::{Command, Event, HciHost, Opcode},
+    transport::bredr::hci::{Event, HciHost, command::PinCodeRequestNegativeReply},
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -103,13 +111,22 @@ impl PairingAgent {
     pub async fn handle(&self, event: Event) -> Result<()> {
         match event {
             Event::LinkKeyRequest { addr } => {
-                let command = match self.keys.get(addr).await? {
-                    Some(key) => Command::link_key_reply(addr, key.value),
-                    None => Command::address_only(Opcode::LINK_KEY_REQUEST_NEGATIVE_REPLY, addr),
+                let operation = "Link Key Request Reply";
+                match self.keys.get(addr).await? {
+                    Some(key) => {
+                        self.host
+                            .execute(
+                                &LinkKeyRequestReply::new(addr.bd_addr(), key.value),
+                                operation,
+                            )
+                            .await?
+                    }
+                    None => {
+                        self.host
+                            .execute(&LinkKeyRequestNegativeReply::new(addr.bd_addr()), operation)
+                            .await?
+                    }
                 };
-                self.host
-                    .execute_checked(command, "Link Key Request Reply")
-                    .await?;
             }
             Event::LinkKeyNotification {
                 addr,
@@ -127,29 +144,48 @@ impl PairingAgent {
                     .await?
             }
             Event::PinCodeRequest { addr } => {
-                let pin = self.pins.get(&addr).map(|pin| pin.clone());
-                let command = pin
+                let operation = "PIN Code Request Reply";
+                let pin = self
+                    .pins
+                    .get(&addr)
+                    .map(|pin| pin.clone())
                     .and_then(|pin| pin.resolve(self.host.info().address, addr))
-                    .and_then(|pin| Command::pin_reply(addr, &pin))
-                    .unwrap_or_else(|| {
-                        Command::address_only(Opcode::PIN_CODE_REQUEST_NEGATIVE_REPLY, addr)
-                    });
-                self.host
-                    .execute_checked(command, "PIN Code Request Reply")
-                    .await?;
+                    .filter(|pin| pin.len() <= 16);
+                match pin {
+                    Some(pin) => {
+                        let mut code = [0; 16];
+                        code[..pin.len()].copy_from_slice(&pin);
+                        self.host
+                            .execute(
+                                &PinCodeRequestReply::new(addr.bd_addr(), pin.len() as u8, code),
+                                operation,
+                            )
+                            .await?
+                    }
+                    None => {
+                        self.host
+                            .execute(&PinCodeRequestNegativeReply::new(addr.bd_addr()), operation)
+                            .await?
+                    }
+                };
             }
             Event::IoCapabilityRequest { addr } => {
                 self.host
-                    .execute_checked(
-                        Command::io_capability_reply(addr),
+                    .execute(
+                        &IoCapabilityRequestReply::new(
+                            addr.bd_addr(),
+                            IoCapability::NoInputNoOutput,
+                            OobDataPresent::NotPresent,
+                            AuthenticationRequirements::MitmNotRequiredNoBonding,
+                        ),
                         "IO Capability Request Reply",
                     )
                     .await?;
             }
             Event::UserConfirmationRequest { addr, .. } => {
                 self.host
-                    .execute_checked(
-                        Command::address_only(Opcode::USER_CONFIRMATION_REQUEST_REPLY, addr),
+                    .execute(
+                        &UserConfirmationRequestReply::new(addr.bd_addr()),
                         "User Confirmation Request Reply",
                     )
                     .await?;

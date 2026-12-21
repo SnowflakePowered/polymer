@@ -4,6 +4,8 @@ use async_trait::async_trait;
 use bytes::{Bytes, BytesMut};
 use tokio::{sync::broadcast, task::JoinHandle};
 
+use bt_hci::param::ConnHandle;
+
 use crate::{
     ConnectionState, DeviceAddr, Error, ReportReceiver, Result, Transport, devices::InboundHidMode,
     transport::AtomicConnectionState,
@@ -11,7 +13,9 @@ use crate::{
 
 use super::{
     LinkKey, LinkKeyStore,
-    hci::{Command, Event as HciEvent, HciHost, InquiryResult, L2capFrames},
+    hci::{
+        Event as HciEvent, HciHost, InquiryResult, L2capFrames, command::WriteAutomaticFlushTimeout,
+    },
     l2cap::{Channel, ChannelSender, HID_CONTROL_PSM, HID_INTERRUPT_PSM, Link},
 };
 
@@ -372,8 +376,11 @@ impl BrEdrHid {
         } else {
             Some(
                 self.host
-                    .execute_checked(
-                        Command::write_automatic_flush_timeout(handle, self.automatic_flush_slots),
+                    .execute(
+                        &WriteAutomaticFlushTimeout::new(
+                            ConnHandle::new(handle),
+                            self.automatic_flush_slots,
+                        ),
                         "Write Automatic Flush Timeout",
                     )
                     .await,
@@ -557,8 +564,8 @@ impl Transport for BrEdrHid {
             return Ok(());
         };
         self.host
-            .execute_checked(
-                Command::write_automatic_flush_timeout(handle, slots),
+            .execute(
+                &WriteAutomaticFlushTimeout::new(ConnHandle::new(handle), slots),
                 "Write Automatic Flush Timeout",
             )
             .await

@@ -5,10 +5,7 @@ use tokio::sync::{broadcast, mpsc, oneshot};
 
 use crate::{DeviceAddr, Error, Result};
 
-use super::{
-    AclCredits, AclPacket, AclReassembler, Event, L2capFrame,
-    transport::{AclSender, HciReceiver},
-};
+use super::{AclCredits, AclPacket, AclReassembler, Event, L2capFrame, controller::HciController};
 
 pub enum Incoming {
     Event(Event),
@@ -43,19 +40,15 @@ pub(super) struct HciDispatcher {
 }
 
 impl HciDispatcher {
-    pub async fn run(mut self, mut receiver: HciReceiver) {
-        loop {
-            match receiver.receive().await {
-                Ok(Incoming::Event(event)) => {
+    pub async fn run(mut self, mut packets: mpsc::Receiver<Incoming>) {
+        while let Some(packet) = packets.recv().await {
+            match packet {
+                Incoming::Event(event) => {
                     if !self.dispatch_event(event).await {
                         break;
                     }
                 }
-                Ok(Incoming::Acl(packet)) => self.dispatch_acl(packet),
-                Err(error) => {
-                    tracing::error!(%error, "Bluetooth HCI receiver stopped");
-                    break;
-                }
+                Incoming::Acl(packet) => self.dispatch_acl(packet),
             }
         }
     }
@@ -115,16 +108,16 @@ impl HciDispatcher {
 }
 
 pub(super) struct AclWorker {
-    usb: AclSender,
+    controller: Arc<HciController>,
     credits: AclCredits,
     queue: VecDeque<QueuedAcl>,
     links: AclLinks,
 }
 
 impl AclWorker {
-    pub fn new(usb: AclSender, initial_capacity: u16, links: AclLinks) -> Self {
+    pub fn new(controller: Arc<HciController>, initial_capacity: u16, links: AclLinks) -> Self {
         Self {
-            usb,
+            controller,
             credits: AclCredits::new(initial_capacity),
             queue: VecDeque::new(),
             links,
@@ -168,7 +161,7 @@ impl AclWorker {
                 continue;
             }
             self.credits.try_acquire(queued.packet.handle);
-            let result = self.usb.send(&queued.packet).await;
+            let result = self.controller.write_acl(&queued.packet.encode()).await;
             let failed = result.is_err();
             if failed {
                 self.credits.complete(queued.packet.handle, 1);

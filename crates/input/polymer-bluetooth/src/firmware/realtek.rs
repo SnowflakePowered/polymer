@@ -6,11 +6,13 @@ use zerocopy::{
 };
 
 use async_trait::async_trait;
-use bytes::Bytes;
 
 use crate::{
     Error, Result,
-    transport::bredr::hci::{Command, HciHost, Opcode},
+    transport::bredr::hci::{
+        HciHost,
+        command::{DownloadFirmware, ReadReg16, ReadRomVersion},
+    },
 };
 
 use super::{FirmwareIdentity, FirmwareLoader, PreparedFirmware};
@@ -214,30 +216,27 @@ impl FirmwareLoader for EmbeddedRealtek {
     }
 
     async fn load(&self, host: &HciHost, identity: &FirmwareIdentity) -> Result<String> {
-        const READ_ROM_VERSION: Opcode = Opcode(0xfc6d);
-        const READ_REG16: Opcode = Opcode(0xfc61);
-        const DOWNLOAD_FIRMWARE: Opcode = Opcode(0xfc20);
         const DOWNLOAD_FRAGMENT_LENGTH: usize = 252;
 
         let rom_version = if identity.lmp_subversion == 0x1200 {
             None
         } else {
             let rom = host
-                .execute(Command::new(READ_ROM_VERSION, Bytes::new()))
+                .execute(&ReadRomVersion::new(), "Read ROM Version")
                 .await?;
             Some(
-                *rom.get(1)
+                *rom.first()
                     .ok_or(Error::InvalidPacket("short firmware ROM version response"))?,
             )
         };
         let security_key_id = if self.requires_security_key(identity) {
             let response = host
-                .execute(Command::new(
-                    READ_REG16,
-                    Bytes::from_static(&[0x10, 0xa4, 0xad, 0x00, 0xb0]),
-                ))
+                .execute(
+                    &ReadReg16::new([0x10, 0xa4, 0xad, 0x00, 0xb0]),
+                    "Read Security Project",
+                )
                 .await?;
-            Some(*response.get(1).ok_or(Error::InvalidPacket(
+            Some(*response.first().ok_or(Error::InvalidPacket(
                 "short firmware security project response",
             ))?)
         } else {
@@ -254,13 +253,14 @@ impl FirmwareLoader for EmbeddedRealtek {
             let start = fragment * DOWNLOAD_FRAGMENT_LENGTH;
             let end = (start + DOWNLOAD_FRAGMENT_LENGTH).min(patch.len());
             let last = fragment + 1 == fragment_count;
-            let mut parameters = Vec::with_capacity(1 + end - start);
-            parameters.push(packet_index | if last { 0x80 } else { 0 });
-            parameters.extend_from_slice(&patch[start..end]);
+            let index = packet_index | if last { 0x80 } else { 0 };
             let response = host
-                .execute(Command::new(DOWNLOAD_FIRMWARE, Bytes::from(parameters)))
+                .execute(
+                    &DownloadFirmware::new(index, &patch[start..end]),
+                    "Download Firmware",
+                )
                 .await?;
-            if response.get(1).copied() != Some(packet_index | if last { 0x80 } else { 0 }) {
+            if response.first().copied() != Some(index) {
                 return Err(Error::InvalidPacket(
                     "firmware fragment acknowledgement mismatch",
                 ));

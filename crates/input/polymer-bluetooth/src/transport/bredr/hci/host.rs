@@ -3,7 +3,7 @@ use std::{sync::Arc, time::Duration};
 use bytes::Bytes;
 use dashmap::DashMap;
 use tokio::{
-    sync::{Mutex, RwLock, broadcast, mpsc, oneshot},
+    sync::{RwLock, broadcast, mpsc, oneshot},
     task::JoinHandle,
     time,
 };
@@ -15,14 +15,37 @@ use crate::{
     transport::bredr::LinkKey,
 };
 
-use super::{
-    AclPacket, AclReassembler, AdapterSelector, Command, Event, HciTransport, InquiryResult,
-    Opcode,
-    dispatch::{AclLinks, AclWorker, AclWorkerMessage, HciDispatcher},
-    transport::CommandSender,
+use bt_hci::{
+    FromHciBytes,
+    cmd::{
+        Cmd,
+        controller_baseband::{Reset, SetEventMask, WriteConnectionAceeptTimeout},
+        info::{ReadBdAddr, ReadLocalSupportedFeatures, ReadLocalVersionInformation},
+        le::LeReadBufferSize,
+        link_control::{
+            AcceptConnectionRequest, AuthenticationRequested, CreateConnection,
+            CreateConnectionCancel, Disconnect, Inquiry, InquiryCancel, ReadRemoteExtendedFeatures,
+            ReadRemoteSupportedFeatures, RejectConnectionRequest, RemoteNameRequest,
+            SetConnectionEncryption,
+        },
+    },
+    param::{
+        AllowRoleSwitch, ClockOffset, ConnHandle, DisconnectReason, Duration as HciDuration,
+        PacketType, PageScanRepetitionMode, RejectReason, Role,
+    },
 };
 
-const COMMAND_TIMEOUT: Duration = Duration::from_secs(6);
+use super::{
+    AclPacket, AclReassembler, AdapterSelector, Event, HciTransport, InquiryResult,
+    command::{
+        ReadBufferSize, SetEventFilter, WriteAuthenticationEnable, WriteClassOfDevice,
+        WriteDefaultLinkPolicySettings, WriteInquiryMode, WriteLocalName, WritePageScanActivity,
+        WritePageScanType, WritePageTimeout, WriteScanEnable, WriteSimplePairingMode,
+    },
+    controller::HciController,
+    dispatch::{AclLinks, AclWorker, AclWorkerMessage, HciDispatcher},
+};
+
 const CONNECTION_TIMEOUT: Duration = Duration::from_secs(12);
 const ABANDONED_CONNECTION_TIMEOUT: Duration = Duration::from_secs(40);
 const EVENT_MASK: u64 = 0x3dbf_f807_fffb_ffff;
@@ -61,7 +84,6 @@ pub struct L2capFrames {
 #[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 struct LocalVersionReply {
-    _status: u8,
     hci_version: u8,
     hci_revision: U16,
     lmp_version: u8,
@@ -72,14 +94,12 @@ struct LocalVersionReply {
 #[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 struct LocalFeaturesReply {
-    _status: u8,
     features: [u8; 8],
 }
 
 #[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 struct BufferSizeReply {
-    _status: u8,
     acl_data_packet_length: U16,
     _sco_data_packet_length: u8,
     total_acl_packets: U16,
@@ -89,7 +109,6 @@ struct BufferSizeReply {
 #[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 struct LeBufferSizeReply {
-    _status: u8,
     acl_data_packet_length: U16,
     total_acl_packets: u8,
 }
@@ -97,13 +116,11 @@ struct LeBufferSizeReply {
 #[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 struct BdAddrReply {
-    _status: u8,
     address: [u8; 6],
 }
 
 pub struct HciHost {
-    command: CommandSender,
-    command_lock: Arc<Mutex<()>>,
+    controller: Arc<HciController>,
     acl_worker: mpsc::Sender<AclWorkerMessage>,
     events: broadcast::Sender<Event>,
     l2cap_frames: broadcast::Sender<L2capFrame>,
@@ -126,7 +143,9 @@ impl HciHost {
         let transport = HciTransport::open(selector).await?;
         let usb_vendor_id = transport.info().vendor_id;
         let usb_product_id = transport.info().product_id;
-        let (command, receiver, acl_tx) = transport.split()?;
+        let (command, receiver, acl) = transport.split()?;
+        let (controller, classic_packets, router_task) =
+            HciController::start(command, receiver, acl);
         let (event_sender, _) = broadcast::channel(256);
         let (l2cap_sender, _) = broadcast::channel(1024);
         let (signal_sender, _) = broadcast::channel(1024);
@@ -135,7 +154,8 @@ impl HciHost {
 
         // Temporary credit capacity lets initialization run before the actual
         // Read Buffer Size result is known. No ACL packet is sent during init.
-        let acl_task = tokio::spawn(AclWorker::new(acl_tx, 1, links.clone()).run(acl_worker_rx));
+        let acl_task =
+            tokio::spawn(AclWorker::new(controller.clone(), 1, links.clone()).run(acl_worker_rx));
         let dispatcher = HciDispatcher {
             events: event_sender.clone(),
             l2cap_frames: l2cap_sender.clone(),
@@ -145,11 +165,10 @@ impl HciHost {
             reassembler: AclReassembler::default(),
             next_link: 0,
         };
-        let dispatch_task = tokio::spawn(dispatcher.run(receiver));
+        let dispatch_task = tokio::spawn(dispatcher.run(classic_packets));
 
         let mut host = Self {
-            command,
-            command_lock: Arc::new(Mutex::new(())),
+            controller,
             acl_worker: acl_worker_sender,
             events: event_sender,
             l2cap_frames: l2cap_sender,
@@ -173,7 +192,7 @@ impl HciHost {
                 le_acl_data_packet_length: None,
                 total_le_acl_packets: None,
             },
-            tasks: vec![acl_task, dispatch_task],
+            tasks: vec![router_task, acl_task, dispatch_task],
         };
         host.initialize(&firmware).await?;
         host.acl_worker
@@ -184,9 +203,12 @@ impl HciHost {
     }
 
     async fn initialize(&mut self, firmware: &FirmwareRegistry) -> Result<()> {
-        self.execute_checked(Command::reset(), "Reset").await?;
-        self.execute_checked(Command::set_event_mask(EVENT_MASK), "Set Event Mask")
-            .await?;
+        self.execute(&Reset::new(), "Reset").await?;
+        self.execute(
+            &SetEventMask::new(Self::decode(&EVENT_MASK.to_le_bytes())),
+            "Set Event Mask",
+        )
+        .await?;
 
         self.read_local_version().await?;
         let firmware_identity = self.firmware_identity();
@@ -204,14 +226,14 @@ impl HciHost {
 
         let features: LocalFeaturesReply = self
             .execute_reply(
-                Opcode::READ_LOCAL_SUPPORTED_FEATURES,
+                &ReadLocalSupportedFeatures::new(),
                 "short Read Local Supported Features response",
             )
             .await?;
         self.info.features = features.features;
 
         let buffers: BufferSizeReply = self
-            .execute_reply(Opcode::READ_BUFFER_SIZE, "short Read Buffer Size response")
+            .execute_reply(&ReadBufferSize::new(), "short Read Buffer Size response")
             .await?;
         self.info.acl_data_packet_length = buffers.acl_data_packet_length.get();
         self.info.total_acl_packets = buffers.total_acl_packets.get();
@@ -222,7 +244,7 @@ impl HciHost {
         }
 
         if let Ok(le) = self
-            .execute_reply::<LeBufferSizeReply>(Opcode::LE_READ_BUFFER_SIZE, "")
+            .execute_reply::<LeBufferSizeReply, _>(&LeReadBufferSize::new(), "")
             .await
         {
             self.info.le_acl_data_packet_length = Some(le.acl_data_packet_length.get());
@@ -230,62 +252,54 @@ impl HciHost {
         }
 
         let address: BdAddrReply = self
-            .execute_reply(Opcode::READ_BD_ADDR, "short Read BD_ADDR response")
+            .execute_reply(&ReadBdAddr::new(), "short Read BD_ADDR response")
             .await?;
         self.info.address = DeviceAddr::from_hci_bytes(address.address);
 
-        self.execute_checked(Command::clear_event_filters(), "Clear Event Filters")
+        self.execute(&SetEventFilter::new(0), "Clear Event Filters")
             .await?;
-        self.execute_checked(
-            Command::write_simple_pairing_mode(true),
+        self.execute(
+            &WriteSimplePairingMode::new(true),
             "Write Simple Pairing Mode",
         )
         .await?;
         // Authentication is selected per controller. In particular, DS3 must
         // accept an inbound HID link without standard authentication.
-        self.execute_checked(
-            Command::write_authentication_enable(false),
+        self.execute(
+            &WriteAuthenticationEnable::new(false),
             "Write Authentication Enable (disabled)",
         )
         .await?;
-        self.execute_checked(Command::write_local_name("Polymer"), "Write Local Name")
+        self.set_host_identity("Polymer", [0x0c, 0x01, 0x1c])
             .await?;
-        self.execute_checked(
-            Command::write_class_of_device([0x0c, 0x01, 0x1c]),
-            "Write Class Of Device (Laptop)",
-        )
-        .await?;
-        self.execute_checked(
-            Command::write_default_link_policy(0x000f),
+        self.execute(
+            &WriteDefaultLinkPolicySettings::new(0x000f),
             "Write Default Link Policy",
         )
         .await?;
         // Do not inherit an adapter/driver-selected RSSI or extended inquiry
         // format. Standard results are small, universally supported, and carry
         // everything needed to page a discovered controller.
-        self.execute_checked(
-            Command::write_inquiry_mode(0),
-            "Write Inquiry Mode (standard)",
-        )
-        .await?;
-        self.execute_checked(
-            Command::write_connection_accept_timeout(0x7d00),
+        self.execute(&WriteInquiryMode::new(0), "Write Inquiry Mode (standard)")
+            .await?;
+        self.execute(
+            &WriteConnectionAceeptTimeout::new(HciDuration::from_u16(0x7d00)),
             "Write Connection Accept Timeout",
         )
         .await?;
-        self.execute_checked(Command::write_page_timeout(0x2000), "Write Page Timeout")
+        self.execute(&WritePageTimeout::new(0x2000), "Write Page Timeout")
             .await?;
-        self.execute_checked(
-            Command::write_page_scan_activity(0x0050, 0x0012),
+        self.execute(
+            &WritePageScanActivity::new(0x0050, 0x0012),
             "Write Page Scan Activity",
         )
         .await?;
-        self.execute_checked(
-            Command::write_page_scan_type(true),
+        self.execute(
+            &WritePageScanType::new(1),
             "Write Page Scan Type (interlaced)",
         )
         .await?;
-        self.execute_checked(Command::write_scan_enable(false, true), "Write Scan Enable")
+        self.execute(&WriteScanEnable::new(0b10), "Write Scan Enable")
             .await?;
         Ok(())
     }
@@ -293,7 +307,7 @@ impl HciHost {
     async fn read_local_version(&mut self) -> Result<()> {
         let version: LocalVersionReply = self
             .execute_reply(
-                Opcode::READ_LOCAL_VERSION_INFORMATION,
+                &ReadLocalVersionInformation::new(),
                 "short Read Local Version Information response",
             )
             .await?;
@@ -305,8 +319,12 @@ impl HciHost {
         Ok(())
     }
 
-    async fn execute_reply<R: FromBytes>(&self, opcode: Opcode, short: &'static str) -> Result<R> {
-        let response = self.execute(Command::new(opcode, Bytes::new())).await?;
+    async fn execute_reply<R: FromBytes, C: Cmd>(
+        &self,
+        command: &C,
+        short: &'static str,
+    ) -> Result<R> {
+        let response = self.execute(command, short).await?;
         R::read_from_prefix(&response)
             .map(|(reply, _)| reply)
             .map_err(|_| Error::InvalidPacket(short))
@@ -331,10 +349,13 @@ impl HciHost {
     /// The manager serializes connection attempts and restores Polymer's
     /// neutral identity after the HID link is established.
     pub async fn set_host_identity(&self, name: &str, class_of_device: [u8; 3]) -> Result<()> {
-        self.execute_checked(Command::write_local_name(name), "Write Local Name")
+        let mut local_name = [0; 248];
+        let length = name.len().min(local_name.len() - 1);
+        local_name[..length].copy_from_slice(&name.as_bytes()[..length]);
+        self.execute(&WriteLocalName::new(local_name), "Write Local Name")
             .await?;
-        self.execute_checked(
-            Command::write_class_of_device(class_of_device),
+        self.execute(
+            &WriteClassOfDevice::new(class_of_device),
             "Write Class Of Device",
         )
         .await?;
@@ -375,14 +396,15 @@ impl HciHost {
         limited: bool,
     ) -> Result<Vec<InquiryResult>> {
         let duration_units = duration_units.clamp(1, 0x30);
-        let command = if limited {
-            Command::limited_inquiry(duration_units, max_responses)
+        let lap = if limited {
+            [0x00, 0x8b, 0x9e]
         } else {
-            Command::inquiry(duration_units, max_responses)
+            [0x33, 0x8b, 0x9e]
         };
         let mut results = Vec::new();
         self.execute_and_wait(
-            command,
+            &Inquiry::new(lap, duration_units, max_responses),
+            "Inquiry",
             Duration::from_secs(u64::from(duration_units) * 2 + 3),
             "Bluetooth inquiry",
             |event| match event {
@@ -406,14 +428,20 @@ impl HciHost {
     /// command, so callers stopping a background scanner may safely ignore
     /// that status.
     pub async fn cancel_inquiry(&self) -> Result<()> {
-        self.execute_checked(Command::inquiry_cancel(), "Inquiry Cancel")
+        self.execute(&InquiryCancel::new(), "Inquiry Cancel")
             .await?;
         Ok(())
     }
 
     pub async fn remote_name(&self, result: &InquiryResult) -> Result<String> {
         self.execute_and_wait(
-            Command::remote_name_request(result.addr, result.clock_offset),
+            &RemoteNameRequest::new(
+                result.addr.bd_addr(),
+                PageScanRepetitionMode::R1,
+                0,
+                Self::decode::<ClockOffset>(&result.clock_offset.to_le_bytes()),
+            ),
+            "Remote Name Request",
             Duration::from_secs(8),
             "remote name",
             |event| match event {
@@ -438,7 +466,8 @@ impl HciHost {
 
     pub async fn read_remote_features(&self, handle: u16) -> Result<[u8; 8]> {
         self.execute_and_wait(
-            Command::handle_only(Opcode::READ_REMOTE_SUPPORTED_FEATURES, handle),
+            &ReadRemoteSupportedFeatures::new(ConnHandle::new(handle)),
+            "Read Remote Supported Features",
             Duration::from_secs(5),
             "remote supported features",
             |event| match event {
@@ -459,7 +488,8 @@ impl HciHost {
 
     pub async fn read_remote_extended_features(&self, handle: u16, page: u8) -> Result<[u8; 8]> {
         self.execute_and_wait(
-            Command::read_remote_extended_features(handle, page),
+            &ReadRemoteExtendedFeatures::new(ConnHandle::new(handle), page),
+            "Read Remote Extended Features",
             Duration::from_secs(5),
             "remote extended features",
             |event| match event {
@@ -507,8 +537,15 @@ impl HciHost {
         // DM1/DH1/DM3/DH3/DM5/DH5, with the mandatory reserved bits used by HCI.
         for attempt in 1..=3 {
             match self
-                .execute_checked(
-                    Command::create_connection(addr, 0xcc18, clock_offset),
+                .execute(
+                    &CreateConnection::new(
+                        addr.bd_addr(),
+                        Self::decode::<PacketType>(&0xcc18u16.to_le_bytes()),
+                        PageScanRepetitionMode::R1,
+                        0,
+                        Self::decode::<ClockOffset>(&clock_offset.to_le_bytes()),
+                        AllowRoleSwitch::Allowed,
+                    ),
                     "Create Connection",
                 )
                 .await
@@ -523,8 +560,8 @@ impl HciHost {
         let result = self.wait_connection_complete(&mut events, addr).await;
         if matches!(result, Err(Error::Timeout(_))) {
             let cancel = self
-                .execute_checked(
-                    Command::address_only(Opcode::CREATE_CONNECTION_CANCEL, addr),
+                .execute(
+                    &CreateConnectionCancel::new(addr.bd_addr()),
                     "Create Connection Cancel",
                 )
                 .await;
@@ -554,8 +591,16 @@ impl HciHost {
     ) -> Result<u16> {
         let _gate = self.connection_gate.read().await;
         let mut events = self.events.subscribe();
-        self.execute(Command::accept_connection(addr, become_master))
-            .await?;
+        let role = if become_master {
+            Role::Central
+        } else {
+            Role::Peripheral
+        };
+        self.execute(
+            &AcceptConnectionRequest::new(addr.bd_addr(), role),
+            "Accept Connection Request",
+        )
+        .await?;
         let result = self.wait_connection_complete(&mut events, addr).await;
         if matches!(result, Err(Error::Timeout(_))) {
             self.abandon_connection(&mut events, addr).await;
@@ -627,8 +672,8 @@ impl HciHost {
     }
 
     pub async fn reject_connection(&self, addr: DeviceAddr) -> Result<()> {
-        self.execute_checked(
-            Command::reject_connection(addr, 0x0f),
+        self.execute(
+            &RejectConnectionRequest::new(addr.bd_addr(), RejectReason::UnacceptableBdAddr),
             "Reject Connection Request",
         )
         .await?;
@@ -653,8 +698,14 @@ impl HciHost {
     }
 
     async fn disconnect(&self, handle: u16) -> Result<()> {
-        self.execute_checked(Command::disconnect(handle, 0x13), "Disconnect")
-            .await?; // remote user terminated
+        self.execute(
+            &Disconnect::new(
+                ConnHandle::new(handle),
+                DisconnectReason::RemoteUserTerminatedConn,
+            ),
+            "Disconnect",
+        )
+        .await?;
         Ok(())
     }
 
@@ -671,10 +722,10 @@ impl HciHost {
         encrypt: bool,
         mut events: broadcast::Receiver<Event>,
     ) -> Result<Option<LinkKey>> {
-        self.execute(Command::handle_only(
-            Opcode::AUTHENTICATION_REQUESTED,
-            handle,
-        ))
+        self.execute(
+            &AuthenticationRequested::new(ConnHandle::new(handle)),
+            "Authentication Requested",
+        )
         .await?;
         time::timeout(Duration::from_secs(30), async {
             let mut key = None;
@@ -718,8 +769,11 @@ impl HciHost {
         events: &mut broadcast::Receiver<Event>,
         handle: u16,
     ) -> Result<()> {
-        self.execute(Command::set_connection_encryption(handle, true))
-            .await?;
+        self.execute(
+            &SetConnectionEncryption::new(ConnHandle::new(handle), true),
+            "Set Connection Encryption",
+        )
+        .await?;
         let (operation, status, enabled) = Self::wait_event(events, |event| match event {
             Event::EncryptionChange {
                 status,
@@ -759,15 +813,16 @@ impl HciHost {
         }
     }
 
-    async fn execute_and_wait<T>(
+    async fn execute_and_wait<T, C: Cmd>(
         &self,
-        command: Command,
+        command: &C,
+        operation: &'static str,
         timeout: Duration,
         timeout_label: &'static str,
         matcher: impl FnMut(Event) -> Option<Result<T>>,
     ) -> Result<T> {
         let mut events = self.events.subscribe();
-        self.execute(command).await?;
+        self.execute(command, operation).await?;
         time::timeout(timeout, Self::wait_event(&mut events, matcher))
             .await
             .map_err(|_| Error::Timeout(timeout_label))?
@@ -781,49 +836,16 @@ impl HciHost {
         }
     }
 
-    pub async fn execute(&self, command: Command) -> Result<Bytes> {
-        self.execute_checked(command, "HCI command").await
-    }
-
-    pub async fn execute_checked(
+    pub async fn execute<C: Cmd + ?Sized>(
         &self,
-        command: Command,
+        command: &C,
         operation: &'static str,
     ) -> Result<Bytes> {
-        let _guard = self.command_lock.lock().await;
-        let mut events = self.events.subscribe();
-        tracing::trace!(?command, "HCI command");
-        self.command.send(&command).await?;
-        let opcode = command.opcode();
-        let wait =
-            Self::wait_event(&mut events, |event| match event {
-                Event::CommandComplete {
-                    opcode: received,
-                    return_parameters,
-                    ..
-                } if received == opcode => {
-                    let status = return_parameters
-                        .first()
-                        .copied()
-                        .ok_or(Error::InvalidPacket("HCI command returned no status"));
-                    Some(status.and_then(|status| {
-                        Self::status_result(operation, status, return_parameters)
-                    }))
-                }
-                Event::CommandStatus {
-                    opcode: received,
-                    status,
-                    ..
-                } if received == opcode => Some(Self::status_result(
-                    operation,
-                    status,
-                    Bytes::from_static(&[0]),
-                )),
-                _ => None,
-            });
-        time::timeout(COMMAND_TIMEOUT, wait)
-            .await
-            .map_err(|_| Error::Timeout("HCI command completion"))?
+        self.controller.execute(command, operation).await
+    }
+
+    fn decode<T: for<'a> FromHciBytes<'a>>(bytes: &[u8]) -> T {
+        T::from_hci_bytes_complete(bytes).expect("fixed-size HCI parameter")
     }
 
     pub async fn send_l2cap(&self, handle: u16, pdu: &[u8], flushable: bool) -> Result<()> {

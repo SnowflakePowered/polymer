@@ -10,11 +10,9 @@ use tokio::io::{Interest, unix::AsyncFd};
 
 use crate::{DeviceAddr, Error, Result};
 
-use super::{
-    AclPacket, Command, Event,
-    dispatch::Incoming,
-    trace::{self, Direction as TraceDirection, Recorder},
-};
+use bt_hci::PacketKind;
+
+use super::trace::{self, Direction as TraceDirection, Recorder};
 
 const MAX_PACKET_SIZE: usize = 5 + u16::MAX as usize;
 const SYSFS: &str = "/sys/class/bluetooth";
@@ -175,12 +173,11 @@ pub struct CommandSender {
 }
 
 impl CommandSender {
-    pub async fn send(&self, command: &Command) -> Result<()> {
-        let packet = command.encode();
+    pub async fn send(&self, packet: &[u8]) -> Result<()> {
         if let Some(recorder) = Recorder::global() {
-            recorder.record(TraceDirection::HostToController, trace::COMMAND, &packet);
+            recorder.record(TraceDirection::HostToController, trace::COMMAND, packet);
         }
-        UserChannelHci::write(&self.socket, trace::COMMAND, &packet).await
+        UserChannelHci::write(&self.socket, trace::COMMAND, packet).await
     }
 }
 
@@ -190,7 +187,7 @@ pub struct HciReceiver {
 }
 
 impl HciReceiver {
-    pub async fn receive(&mut self) -> Result<Incoming> {
+    pub async fn receive(&mut self) -> Result<(PacketKind, Bytes)> {
         loop {
             let buffer = &mut self.buffer;
             let length = self
@@ -207,11 +204,12 @@ impl HciReceiver {
             if let Some(recorder) = Recorder::global() {
                 recorder.record(TraceDirection::ControllerToHost, kind, &bytes);
             }
-            return if kind == trace::EVENT {
-                Event::parse(&bytes).map(Incoming::Event)
+            let kind = if kind == trace::EVENT {
+                PacketKind::Event
             } else {
-                AclPacket::parse(&bytes).map(Incoming::Acl)
+                PacketKind::AclData
             };
+            return Ok((kind, bytes));
         }
     }
 }
@@ -221,11 +219,10 @@ pub struct AclSender {
 }
 
 impl AclSender {
-    pub async fn send(&mut self, packet: &AclPacket) -> Result<()> {
-        let encoded = packet.encode();
+    pub async fn send(&mut self, packet: &[u8]) -> Result<()> {
         if let Some(recorder) = Recorder::global() {
-            recorder.record(TraceDirection::HostToController, trace::ACL, &encoded);
+            recorder.record(TraceDirection::HostToController, trace::ACL, packet);
         }
-        UserChannelHci::write(&self.socket, trace::ACL, &encoded).await
+        UserChannelHci::write(&self.socket, trace::ACL, packet).await
     }
 }

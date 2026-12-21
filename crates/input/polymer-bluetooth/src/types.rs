@@ -49,6 +49,16 @@ impl DeviceAddr {
         bytes.reverse();
         Self::public(bytes)
     }
+
+    pub(crate) fn bd_addr(self) -> bt_hci::param::BdAddr {
+        bt_hci::param::BdAddr::new(self.hci_bytes())
+    }
+}
+
+impl From<bt_hci::param::BdAddr> for DeviceAddr {
+    fn from(addr: bt_hci::param::BdAddr) -> Self {
+        Self::from_hci_bytes(addr.into_inner())
+    }
 }
 
 impl fmt::Display for DeviceAddr {
