@@ -121,6 +121,7 @@ export class QObject {
   #owned: QObject[] = [];
   readonly attachments = new Map<string, QObject>();
   qmlContext: Context | null = null;
+  defaultProperty: string | null = null;
   completed = false;
   destroyed = false;
 
@@ -211,6 +212,10 @@ export class QObject {
       set: (value: unknown) => this.property(name)!.set(value),
       configurable: true,
     });
+  }
+
+  aliasTarget(name: string) {
+    return this.#aliases.get(name)?.() ?? null;
   }
 
   declareAlias(name: string, resolve: () => AliasTarget | null) {

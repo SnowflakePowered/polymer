@@ -4,7 +4,7 @@ import { QObject } from "../engine/object";
 import { Cell, Effect } from "../engine/reactive";
 import { Image } from "./image";
 import { Item } from "./item";
-import { ShaderEffectSource } from "./mirror";
+import { Mirror, ShaderEffectSource } from "./mirror";
 
 const VERTEX = `uniform highp mat4 qt_Matrix;
 attribute highp vec4 qt_Vertex;
@@ -19,6 +19,35 @@ void main() { gl_FragColor = texture2D(source, qt_TexCoord0) * qt_Opacity; }`;
 
 const UNIFORM = /\buniform\s+(?:(?:lowp|mediump|highp)\s+)?(\w+)\s+(\w+)\s*;/g;
 
+type Area = Readonly<{ x: number; y: number; width: number; height: number }>;
+
+/** A copy of an item kept off screen, where the shell paints it into the texture a sampler reads. */
+class Capture {
+  private static readonly slots: (Capture | null)[] = [];
+  readonly node = document.createElement("div");
+  private readonly mirror = new Mirror(this.node);
+  private readonly slot: number;
+
+  constructor() {
+    const free = Capture.slots.indexOf(null);
+    this.slot = free < 0 ? Capture.slots.length : free;
+    Capture.slots[this.slot] = this;
+    this.node.style.cssText = `position:absolute;left:${-20000 - this.slot * 8192}px;top:-20000px;overflow:hidden;pointer-events:none`;
+    document.body.appendChild(this.node);
+  }
+
+  follow(item: Item, live: boolean, width: number, height: number, rect: Area | null) {
+    Object.assign(this.node.style, { width: `${width}px`, height: `${height}px` });
+    this.mirror.follow(item, live, width, height, rect);
+  }
+
+  dispose() {
+    this.mirror.dispose();
+    this.node.remove();
+    Capture.slots[this.slot] = null;
+  }
+}
+
 /** QtQuick `ShaderEffect`: runs its GLSL ES program over an `<img>` through `attachShader`, with the effect's properties as uniforms and the image behind its first image-backed sampler as the source. */
 export class ShaderEffect extends Item {
   static override readonly properties: typeof QObject.properties = {
@@ -30,6 +59,7 @@ export class ShaderEffect extends Item {
   private shader: GlslShader | null = null;
   private layerHost: Item | null = null;
   private uniforms: [type: string, name: string][] = [];
+  private readonly captures = new Map<string, Capture>();
   private readonly program = new Effect(() => {
     const vertex = this.property("vertexShader")!.get() as string || VERTEX, fragment = this.property("fragmentShader")!.get() as string || FRAGMENT;
     Cell.untracked(() => this.compile(vertex, fragment));
@@ -77,14 +107,14 @@ export class ShaderEffect extends Item {
     const uniforms = this.uniforms.map(([type, name]) => [type, name, this.property(name)?.get()] as const);
     const shader = this.shader;
     if (!shader) return;
+    const source = this.capture(uniforms.filter(([type]) => type === "sampler2D"), width, height);
     Cell.untracked(() => {
       shader.setAttribute("qt_Vertex", [0, 0, width, 0, 0, height, width, height], 2);
       shader.setAttribute("qt_MultiTexCoord0", [0, 0, 1, 0, 0, 1, 1, 1], 2);
       shader.setUniform("qt_Matrix", [2 / width, 0, 0, 0, 0, -2 / height, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1]);
       shader.setUniform("qt_Opacity", 1);
-      let source = "";
       for (const [type, name, value] of uniforms) {
-        if (type === "sampler2D") source ||= this.sourceOf(value);
+        if (type === "sampler2D") shader.setSampler(name, this.captures.get(name)?.node ?? null);
         else if (!name.startsWith("qt_")) this.send(shader, type, name, value);
       }
       if (this.layerHost) return;
@@ -93,9 +123,30 @@ export class ShaderEffect extends Item {
     });
   }
 
-  private sourceOf(value: unknown): string {
-    const item = value instanceof ShaderEffectSource ? value.property("sourceItem")!.get() : value;
-    return item instanceof Image ? item.property("source")!.get() as string : "";
+  /** Captures the items behind the samplers, returning the image the first image-backed sampler reads through the surface instead. */
+  private capture(samplers: readonly (readonly [string, string, unknown])[], width: number, height: number): string {
+    let source = "";
+    const used = new Set<string>();
+    for (const [, name, value] of samplers) {
+      const effectSource = value instanceof ShaderEffectSource ? value : null;
+      const item = effectSource ? effectSource.property("sourceItem")!.get() : value;
+      const rect = effectSource?.property("sourceRect")!.get() as Area | null ?? null;
+      if (!source && item instanceof Image && !rect) {
+        source = item.property("source")!.get() as string;
+        continue;
+      }
+      if (!(item instanceof Item) || this.layerHost) continue;
+      used.add(name);
+      const capture = this.captures.get(name) ?? new Capture();
+      this.captures.set(name, capture);
+      capture.follow(item, effectSource?.property("live")!.get() as boolean ?? true, width, height, rect);
+    }
+    for (const [name, capture] of this.captures) {
+      if (used.has(name)) continue;
+      capture.dispose();
+      this.captures.delete(name);
+    }
+    return source;
   }
 
   private send(shader: GlslShader, type: string, name: string, value: unknown) {
@@ -119,6 +170,8 @@ export class ShaderEffect extends Item {
     this.program.dispose();
     this.inputs.dispose();
     this.shader?.detach();
+    for (const capture of this.captures.values()) capture.dispose();
+    this.captures.clear();
     super.destroy();
   }
 }
