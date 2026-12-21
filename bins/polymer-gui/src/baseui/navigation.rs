@@ -17,6 +17,16 @@ pub(super) enum NavAction {
 }
 
 impl NavAction {
+    pub(super) fn step(self, index: Option<usize>, len: usize) -> Option<Option<usize>> {
+        match (self, index) {
+            (Self::Up, Some(index)) => Some(Some(index.saturating_sub(1))),
+            (Self::Up, None) => Some(len.checked_sub(1)),
+            (Self::Down, Some(index)) => Some(Some(index + 1).filter(|next| *next < len)),
+            (Self::Down, None) => Some(None),
+            _ => None,
+        }
+    }
+
     pub(super) fn from_keyboard(input: &egui::InputState) -> Vec<Self> {
         let bindings = [
             (egui::Key::ArrowUp, Self::Up),

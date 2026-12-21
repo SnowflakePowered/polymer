@@ -1,9 +1,15 @@
+#[cfg(target_os = "linux")]
+mod bluetooth;
 mod navigation;
 mod plugin_list;
 #[cfg(windows)]
 mod setup;
 mod theme_picker;
+#[cfg(any(windows, target_os = "linux"))]
+mod widgets;
 
+#[cfg(target_os = "linux")]
+use bluetooth::BluetoothPanel;
 #[cfg(windows)]
 use setup::BluetoothPanel;
 #[cfg(windows)]
@@ -105,7 +111,7 @@ impl<P: BaseUiPage> eframe::App for BaseUiShell<P> {
 enum Tab {
     Themes,
     Plugins,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     Bluetooth,
 }
 
@@ -113,7 +119,7 @@ impl Tab {
     const ALL: &[Tab] = &[
         Tab::Themes,
         Tab::Plugins,
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         Tab::Bluetooth,
     ];
 
@@ -121,7 +127,7 @@ impl Tab {
         match self {
             Tab::Themes => "Themes",
             Tab::Plugins => "Plugins",
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             Tab::Bluetooth => "Bluetooth",
         }
     }
@@ -185,6 +191,8 @@ pub(crate) struct BaseUi {
     runtime: tokio::runtime::Handle,
     #[cfg(windows)]
     bluetooth: Option<BluetoothPanel>,
+    #[cfg(target_os = "linux")]
+    bluetooth: BluetoothPanel,
 }
 
 impl BaseUi {
@@ -218,6 +226,11 @@ impl BaseUi {
         let app_chosen = chosen.clone();
         #[cfg(windows)]
         let handle = runtime.handle().clone();
+        #[cfg(target_os = "linux")]
+        let bluetooth = BluetoothPanel::new(
+            runtime.handle().clone(),
+            crate::input::BluetoothAssignment::open(&directories),
+        );
         BaseUiShell::run(move || Self {
             tab: Tab::Themes,
             themes: ThemePicker::new(&registry, current),
@@ -227,6 +240,8 @@ impl BaseUi {
             runtime: handle,
             #[cfg(windows)]
             bluetooth: None,
+            #[cfg(target_os = "linux")]
+            bluetooth,
         })?;
         let Some(theme) = chosen.take() else {
             return Ok(());
@@ -280,6 +295,8 @@ impl BaseUiPage for BaseUi {
                         .get_or_insert_with(|| BluetoothPanel::new(runtime.clone(), false))
                         .show(ui, actions);
                 }
+                #[cfg(target_os = "linux")]
+                Tab::Bluetooth => self.bluetooth.show(ui, actions),
             }
         });
     }

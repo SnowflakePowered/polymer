@@ -4,13 +4,13 @@ mod app;
 mod baseui;
 mod cli;
 mod commands;
-#[cfg(windows)]
-mod game_bar_watcher;
 mod game_host;
 mod input;
 mod inspector;
 mod instance_events;
 mod launch;
+#[cfg(any(windows, target_os = "linux"))]
+mod lifecycle_watcher;
 mod login;
 mod metrics;
 mod shell;
@@ -100,19 +100,26 @@ fn run(
         }
         mutex
     };
-    let _instance_lock = polymer_library::Directories::discover()?.lock().map_err(
-        |error| -> Box<dyn std::error::Error> {
+    let directories = polymer_library::Directories::discover()?;
+    let _instance_lock = directories
+        .lock()
+        .map_err(|error| -> Box<dyn std::error::Error> {
             match error.kind() {
                 std::io::ErrorKind::WouldBlock => "Polymer is already running".into(),
                 _ => error.into(),
             }
-        },
-    )?;
+        })?;
     #[cfg(windows)]
-    let _game_bar_watcher = match game_bar_watcher::GameBarWatcher::launch() {
+    let bluetooth_adapter = None;
+    #[cfg(target_os = "linux")]
+    let bluetooth_adapter = input::BluetoothAssignment::open(&directories)
+        .adapter()
+        .map(|adapter| adapter.to_string());
+    #[cfg(any(windows, target_os = "linux"))]
+    let _lifecycle_watcher = match lifecycle_watcher::LifecycleWatcher::launch(bluetooth_adapter) {
         Ok(watcher) => Some(watcher),
         Err(error) => {
-            tracing::warn!(%error, "polymer: could not disable the Game Bar controller shortcut");
+            tracing::warn!(%error, "polymer: could not start the lifecycle watcher");
             None
         }
     };

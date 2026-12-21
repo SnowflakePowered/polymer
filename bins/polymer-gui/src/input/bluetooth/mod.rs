@@ -1,4 +1,9 @@
+#[cfg(target_os = "linux")]
+mod assignment;
+
 use actix::{Handler, Message};
+#[cfg(target_os = "linux")]
+pub(crate) use assignment::BluetoothAssignment;
 use polymer_bluetooth::manager::{
     BluetoothActor, COMMAND_RESPONSE_TIMEOUT, Connect, Forget, Scan, Sleep, StopScan,
 };

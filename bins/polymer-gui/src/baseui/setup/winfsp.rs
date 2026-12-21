@@ -1,4 +1,4 @@
-use super::{InstallEvent, ProgressPipe, Setup, SetupState};
+use super::{InstallEvent, ProgressPipe, Setup, SetupState, Widgets};
 use eframe::egui;
 use polymer_vfs::FilesystemHost;
 use std::{
@@ -175,15 +175,15 @@ impl WinFspInstaller {
             SetupState::Failed(_) => "Try again",
             SetupState::RestartRequired => {
                 ui.label("Restart Windows to finish installing WinFsp, then open Polymer again.");
-                return (Setup::button(ui, "Close", true, true) || confirm)
+                return (Widgets::button(ui, "Close", true, true) || confirm)
                     .then_some(WinFspAction::Close);
             }
             SetupState::Installing { .. } | SetupState::Installed => return None,
         };
-        if Setup::button(ui, label, true, !installed) || (confirm && !installed) {
+        if Widgets::button(ui, label, true, !installed) || (confirm && !installed) {
             return Some(WinFspAction::Install);
         }
-        (installed && (Setup::button(ui, "Continue", true, true) || confirm))
+        (installed && (Widgets::button(ui, "Continue", true, true) || confirm))
             .then_some(WinFspAction::Continue)
     }
 

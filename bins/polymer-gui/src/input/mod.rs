@@ -16,6 +16,8 @@ mod controllers;
 mod hooks;
 mod keyboard;
 mod pointer;
+#[cfg(target_os = "linux")]
+pub(crate) use bluetooth::BluetoothAssignment;
 use bluetooth::BluetoothUi;
 
 const DOM_MK_SHIFT: u32 = 0x0004;
@@ -91,6 +93,10 @@ impl InputRouter {
         .await
         .map_err(|error| error.to_string())?;
         let bluetooth_config = polymer_bluetooth::ManagerConfig {
+            #[cfg(target_os = "linux")]
+            bredr_adapter: BluetoothAssignment::open(&directories)
+                .adapter()
+                .map(polymer_bluetooth::transport::bredr::hci::AdapterSelector::from_address),
             store: Arc::new(bluetooth_store),
             held_devices,
             ..Default::default()

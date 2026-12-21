@@ -1,12 +1,9 @@
 use super::{
-    ACCENT, BaseUi, ElevatedJob, ElevatedTask, NavAction, Setup, SetupState,
+    ElevatedJob, ElevatedTask, NavAction, Setup, SetupState, Widgets,
     driver::{DeviceNode, DriverPackage},
     winusb::{DeviceList, WinUsbInstaller},
 };
-use eframe::egui::{
-    self, Align, Color32, CursorIcon, FontId, Margin, RichText, Rounding, Sense, Shape, Stroke,
-    Vec2, pos2, text::LayoutJob,
-};
+use eframe::egui::{self, Color32, RichText};
 use libwdi_sys::wdi_device_info;
 use std::{
     ffi::{CStr, c_char},
@@ -19,8 +16,6 @@ const LIBWDI_REPOSITORY: &str = "https://github.com/pbatard/libwdi";
 const BLUETOOTH_CLASS: &str = "CLASS_E0&SUBCLASS_01&PROT_01";
 const ASSIGN_LABEL: &str = "Assign Bluetooth Adapter to Polymer";
 const REFRESH_INTERVAL: Duration = Duration::from_secs(2);
-const TILE_SIZE: Vec2 = Vec2::new(104.0, 116.0);
-const READY: Color32 = Color32::from_rgb(120, 220, 150);
 
 pub(super) struct BluetoothAdapter {
     pub(super) name: String,
@@ -107,57 +102,6 @@ impl BluetoothAdapter {
             None
         }
     }
-
-    fn tile(&self, ui: &mut egui::Ui, selected: bool) -> egui::Response {
-        let (rect, response) = ui.allocate_exact_size(TILE_SIZE, Sense::click());
-        if response.hovered() {
-            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
-        }
-        let stroke = if selected {
-            Stroke::new(2.0_f32, Color32::WHITE)
-        } else {
-            Stroke::new(1.0_f32, Color32::from_white_alpha(24))
-        };
-        let icon = if self.uses_winusb() {
-            ACCENT
-        } else {
-            Color32::WHITE
-        };
-        let (width, height) = (7.0, 14.0);
-        let center = rect.center_top() + Vec2::new(0.0, 36.0);
-        let rune = [
-            (-width, -height / 2.0),
-            (width, height / 2.0),
-            (0.0, height),
-            (0.0, -height),
-            (width, -height / 2.0),
-            (-width, height / 2.0),
-        ]
-        .map(|(x, y)| center + Vec2::new(x, y));
-        let mut job = LayoutJob::simple(
-            self.name.clone(),
-            FontId::proportional(12.0),
-            Color32::from_white_alpha(220),
-            rect.width() - 16.0,
-        );
-        job.halign = Align::Center;
-        job.wrap.max_rows = 3;
-        let galley = ui.fonts(|fonts| fonts.layout_job(job));
-        let painter = ui.painter();
-        painter.rect(
-            rect,
-            Rounding::same(10.0),
-            Color32::from_white_alpha(if selected { 28 } else { 16 }),
-            stroke,
-        );
-        painter.add(Shape::line(rune.to_vec(), Stroke::new(2.5_f32, icon)));
-        painter.galley(
-            pos2(rect.center().x, rect.top() + 64.0),
-            galley,
-            Color32::WHITE,
-        );
-        response
-    }
 }
 
 pub(crate) struct BluetoothPanel {
@@ -229,10 +173,10 @@ impl BluetoothPanel {
         }
         let change = self.target();
         let label = change.as_ref().map_or(ASSIGN_LABEL, |(label, _)| label);
-        if Setup::button(ui, label, change.is_some() && !installing, false) {
+        if Widgets::button(ui, label, change.is_some() && !installing, false) {
             task = change.map(|(_, task)| task);
         }
-        if self.continues && Setup::button(ui, "Continue", !installing, self.selected.is_none()) {
+        if self.continues && Widgets::button(ui, "Continue", !installing, self.selected.is_none()) {
             proceed = true;
         }
         if let Some(task) = task {
@@ -277,38 +221,12 @@ impl BluetoothPanel {
             .find(|adapter| adapter.classic())
             .map(|adapter| adapter.name.as_str())
             .ok_or("Needs an adapter assigned to Polymer");
-        let ready = low_energy.is_ok() && classic.is_ok();
-        BaseUi::card_frame(10.0, Margin::same(12.0)).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            let (title, color) = if ready {
-                ("Ready", READY)
-            } else {
-                ("Not ready", Setup::ERROR)
-            };
-            ui.label(RichText::new(title).size(16.0).color(color));
-            Self::requirement(ui, "Bluetooth LE", low_energy);
-            Self::requirement(ui, "Bluetooth Classic", classic);
-        });
-    }
-
-    fn requirement(ui: &mut egui::Ui, role: &str, status: Result<&str, &str>) {
-        ui.horizontal(|ui| {
-            let (dot, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
-            let color = if status.is_ok() { READY } else { Setup::ERROR };
-            ui.painter().circle_filled(dot.center(), 4.0, color);
-            ui.label(RichText::new(role).color(Color32::WHITE));
-            let (Ok(detail) | Err(detail)) = status;
-            ui.label(
-                RichText::new(detail)
-                    .size(12.0)
-                    .color(Color32::from_white_alpha(160)),
-            );
-        });
+        Widgets::readiness(ui, low_energy, classic);
     }
 
     fn show_adapters(&mut self, ui: &mut egui::Ui) {
         if let Some(error) = &self.error {
-            ui.label(RichText::new(error).color(Setup::ERROR));
+            ui.label(RichText::new(error).color(Widgets::ERROR));
         } else if self.adapters.is_empty() {
             ui.label(
                 RichText::new("No USB Bluetooth adapters were found.")
@@ -319,7 +237,9 @@ impl BluetoothPanel {
         ui.horizontal_wrapped(|ui| {
             for adapter in &self.adapters {
                 let selected = self.selected.as_ref() == Some(&adapter.device_id);
-                if adapter.tile(ui, selected).clicked() {
+                if Widgets::adapter_tile(ui, &adapter.name, selected, adapter.uses_winusb())
+                    .clicked()
+                {
                     clicked = Some(adapter.device_id.clone());
                 }
             }
@@ -343,20 +263,11 @@ impl BluetoothPanel {
     fn navigate(&mut self, actions: &[NavAction]) -> (Option<ElevatedTask>, bool) {
         let mut chosen = (None, false);
         for action in actions {
-            let index = match (action, self.index()) {
-                (NavAction::Up, Some(index)) => Some(index.saturating_sub(1)),
-                (NavAction::Up, None) => self.adapters.len().checked_sub(1),
-                (NavAction::Down, Some(index)) => {
-                    Some(index + 1).filter(|next| *next < self.adapters.len())
-                }
-                (NavAction::Down, None) => None,
-                (NavAction::Confirm, _) => {
-                    chosen = self.confirm();
-                    continue;
-                }
-                _ => continue,
-            };
-            self.selected = index.map(|index| self.adapters[index].device_id.clone());
+            if *action == NavAction::Confirm {
+                chosen = self.confirm();
+            } else if let Some(index) = action.step(self.index(), self.adapters.len()) {
+                self.selected = index.map(|index| self.adapters[index].device_id.clone());
+            }
         }
         chosen
     }

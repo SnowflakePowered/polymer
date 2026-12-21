@@ -6,9 +6,9 @@ mod winusb;
 
 pub(crate) use bluetooth::BluetoothPanel;
 
-use super::{ACCENT, BaseUi, BaseUiPage, BaseUiShell, navigation::NavAction};
+use super::{ACCENT, BaseUi, BaseUiPage, BaseUiShell, navigation::NavAction, widgets::Widgets};
 use crate::cli::ShellArguments;
-use eframe::egui::{self, Color32, FontId, Margin, RichText, Rounding, Stroke, Vec2};
+use eframe::egui::{self, Color32, FontId, Margin, RichText};
 use launcher::ElevatedInstall;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -64,7 +64,7 @@ impl SetupState {
                 ui.label(RichText::new(action).color(Color32::from_white_alpha(170)));
             }
             Self::Failed(message) => {
-                ui.label(RichText::new(message).color(Setup::ERROR));
+                ui.label(RichText::new(message).color(Widgets::ERROR));
             }
             Self::Ready | Self::RestartRequired | Self::Installed => {}
         }
@@ -183,7 +183,6 @@ pub(crate) struct Setup {
 }
 
 impl Setup {
-    const ERROR: Color32 = Color32::from_rgb(255, 140, 130);
     const DEPENDENCIES_FLAG: &str = "--install-dependencies";
 
     pub(crate) fn required() -> bool {
@@ -236,20 +235,6 @@ impl Setup {
             Some(WinFspAction::Close) => ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close),
             None => {}
         }
-    }
-
-    fn button(ui: &mut egui::Ui, label: &str, enabled: bool, focused: bool) -> bool {
-        let stroke = if focused {
-            Stroke::new(2.0_f32, Color32::WHITE)
-        } else {
-            Stroke::new(1.5_f32, ACCENT)
-        };
-        let button = egui::Button::new(RichText::new(label).size(15.0).color(Color32::WHITE))
-            .fill(ACCENT.gamma_multiply(0.6))
-            .stroke(stroke)
-            .rounding(Rounding::same(8.0))
-            .min_size(Vec2::new(ui.available_width(), 40.0));
-        ui.add_enabled(enabled, button).clicked()
     }
 
     fn notice(ui: &mut egui::Ui, notice: &str, link: &str) {
