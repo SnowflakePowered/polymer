@@ -302,46 +302,36 @@ impl GameHost {
 
     pub fn apply_tracked_layout(&mut self, placements: &[TrackedSurfaceLayout]) -> bool {
         let mut placed = HashMap::<u64, Vec<SurfaceGeometry>>::new();
-        let mut videos = HashMap::<u64, Vec<SurfaceGeometry>>::new();
         for placement in placements {
-            let (connection, video) = match placement.source {
-                TrackedSource::Video(id) => (id, true),
-                TrackedSource::Target(index) => {
-                    let Some((&connection, _)) = self
-                        .surfaces
-                        .iter()
-                        .find(|(_, surface)| u64::from(surface.index) == index)
-                    else {
-                        continue;
-                    };
-                    (connection, false)
-                }
+            let TrackedSource::Target(index) = placement.source;
+            let Some((&connection, _)) = self
+                .surfaces
+                .iter()
+                .find(|(_, surface)| u64::from(surface.index) == index)
+            else {
+                continue;
             };
             let rect = Self::rect_from_kurbo(placement.bounds);
-            let geometries = if video { &mut videos } else { &mut placed };
-            geometries
-                .entry(connection)
-                .or_default()
-                .push(SurfaceGeometry {
-                    x: rect.x,
-                    y: rect.y,
-                    width: rect.width,
-                    height: rect.height,
-                    pointer_events: !video,
-                    z_index: placement.z_order,
-                    group: placement.group,
-                    corner_radius: placement.corner_radius,
-                    style: placement.style.clone(),
-                    opacity: placement.opacity,
-                    surface_group: placement.surface_group.map(|surface_group| {
-                        SurfaceGroupGeometry {
-                            id: surface_group.id,
-                            bounds: Self::rect_from_kurbo(surface_group.bounds),
-                            parent: surface_group.parent,
-                        }
+            placed.entry(connection).or_default().push(SurfaceGeometry {
+                x: rect.x,
+                y: rect.y,
+                width: rect.width,
+                height: rect.height,
+                pointer_events: true,
+                z_index: placement.z_order,
+                group: placement.group,
+                corner_radius: placement.corner_radius,
+                style: placement.style.clone(),
+                opacity: placement.opacity,
+                surface_group: placement
+                    .surface_group
+                    .map(|surface_group| SurfaceGroupGeometry {
+                        id: surface_group.id,
+                        bounds: Self::rect_from_kurbo(surface_group.bounds),
+                        parent: surface_group.parent,
                     }),
-                    node: placement.node_id as u64,
-                });
+                node: placement.node_id as u64,
+            });
         }
 
         let requested = self
@@ -357,25 +347,6 @@ impl GameHost {
             })
             .unwrap_or_default();
         let mut changed = false;
-        for (id, video) in &mut self.videos {
-            let next = videos.remove(id).unwrap_or_default();
-            if video.geometries != next {
-                video.geometries = next;
-                changed = true;
-            }
-        }
-        for (id, geometries) in videos {
-            self.videos.insert(
-                id,
-                VideoSurface {
-                    extent: Extent::new(1, 1),
-                    geometries,
-                },
-            );
-            changed = true;
-        }
-        self.videos
-            .retain(|_, video| !video.geometries.is_empty() || video.extent != Extent::new(1, 1));
         for (connection, surface) in &mut self.surfaces {
             let geometries = match placed.remove(connection) {
                 Some(geometries) => geometries,

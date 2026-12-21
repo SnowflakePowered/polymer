@@ -3,6 +3,7 @@ use deno_core::{OpState, op2};
 use deno_error::JsErrorBox;
 use polymer_composition::ShaderControl;
 use polymer_renderer::ShaderViewport;
+use polymer_shader::VertexData;
 use serde::Serialize;
 use std::{cell::RefCell, rc::Rc};
 
@@ -83,4 +84,53 @@ shell_ops! {
         |shell, id| shell.control_shader(id, attachment, ShaderControl::Passes(passes as usize));
     fn op_shader_detach(node: f64, attachment: u32) =>
         |shell, id| shell.control_shader(id, attachment, ShaderControl::Detach);
+}
+
+#[op2(fast)]
+pub(super) fn op_glsl_attach(state: &OpState, node: f64, module: u32) -> Result<u32, JsErrorBox> {
+    state
+        .borrow::<ShellDocuments>()
+        .with_node_mut(node, |shell, node| {
+            shell
+                .attach_glsl(node, module)
+                .map_err(JsErrorBox::type_error)
+        })
+        .unwrap_or_else(|| Err(JsErrorBox::type_error("no such node")))
+}
+
+#[op2]
+pub(super) fn op_glsl_uniform(
+    state: &OpState,
+    node: f64,
+    attachment: u32,
+    #[string] name: String,
+    #[serde] values: Vec<f32>,
+) {
+    state
+        .borrow::<ShellDocuments>()
+        .with_node_mut(node, |shell, node| {
+            shell.update_shader(node, attachment, |inputs| {
+                inputs.uniforms.insert(name, values);
+            })
+        });
+}
+
+#[op2]
+pub(super) fn op_glsl_attribute(
+    state: &OpState,
+    node: f64,
+    attachment: u32,
+    #[string] name: String,
+    #[serde] values: Vec<f32>,
+    components: u32,
+) {
+    state
+        .borrow::<ShellDocuments>()
+        .with_node_mut(node, |shell, node| {
+            shell.update_shader(node, attachment, |inputs| {
+                inputs
+                    .attributes
+                    .insert(name, VertexData { values, components });
+            })
+        });
 }

@@ -70,7 +70,60 @@
     }
   }
 
-  function attachShader(element, preset) {
+  class GlslShader {
+    #element;
+    #attachment = null;
+    #detached = false;
+    #uniforms = new Map();
+    #attributes = new Map();
+
+    constructor(element, compiled) {
+      this.#element = element;
+      this.ready = compiled.then((id) => {
+        if (id == null) throw new TypeError("the shader module failed to compile; see getCompilationInfo()");
+        if (this.#detached) return this;
+        this.#attachment = ops.op_glsl_attach(element.__id, id);
+        for (const [name, values] of this.#uniforms) ops.op_glsl_uniform(element.__id, this.#attachment, name, values);
+        for (const [name, [values, size]] of this.#attributes) {
+          ops.op_glsl_attribute(element.__id, this.#attachment, name, values, size);
+        }
+        return this;
+      });
+      this.ready.catch(() => {});
+    }
+
+    get attached() {
+      return this.#attachment !== null && ops.op_shader_attached(this.#element.__id, this.#attachment);
+    }
+
+    setUniform(name, value) {
+      const values = typeof value === "number" || typeof value === "boolean" ? [Number(value)] : Array.from(value, Number);
+      this.#uniforms.set(String(name), values);
+      if (this.#attachment !== null) ops.op_glsl_uniform(this.#element.__id, this.#attachment, String(name), values);
+    }
+
+    setAttribute(name, values, size) {
+      const data = Array.from(values, Number);
+      size = Math.min(4, Math.max(1, Math.trunc(Number(size))));
+      this.#attributes.set(String(name), [data, size]);
+      if (this.#attachment !== null) ops.op_glsl_attribute(this.#element.__id, this.#attachment, String(name), data, size);
+    }
+
+    detach() {
+      this.#detached = true;
+      if (this.#attachment !== null) ops.op_shader_detach(this.#element.__id, this.#attachment);
+    }
+  }
+
+  function attachShader(element, shader) {
+    const compiled = globalThis.__polymerApi.glslModuleId(shader);
+    if (compiled !== undefined) {
+      if (!(element instanceof HTMLImageElement) && !(element instanceof HTMLVideoElement)) {
+        throw new DOMException("GLSL shaders attach to <img> and <video>", "NotSupportedError");
+      }
+      return new GlslShader(element, compiled);
+    }
+    const preset = shader;
     const loaded = shaderPresets.get(preset);
     if (!loaded) throw new TypeError("ShaderPreset has not finished loading; await preset.ready");
     ops.op_shader_attach(element.__id, loaded.id);

@@ -28,3 +28,14 @@ export interface GlslShaderModule {
 export interface GlslApi {
   createShaderModule(descriptor: GlslShaderModuleDescriptor): GlslShaderModule;
 }
+
+/** A compiled module attached to an `<img>` or `<video>`, drawing the element's content as `sampler2D` inputs. */
+export interface GlslShader {
+  /** Resolves once the module compiled and was attached; rejects when it failed to compile. */
+  readonly ready: Promise<GlslShader>;
+  readonly attached: boolean;
+  setUniform(name: string, value: number | boolean | ArrayLike<number>): void;
+  /** Per-vertex values drawn as a triangle strip, `size` components each. */
+  setAttribute(name: string, values: ArrayLike<number>, size: 1 | 2 | 3 | 4): void;
+  detach(): void;
+}

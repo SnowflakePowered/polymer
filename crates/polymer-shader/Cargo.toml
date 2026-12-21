@@ -10,3 +10,12 @@ workspace = true
 [dependencies]
 glslang = "0.8.1"
 naga = { version = "30", features = ["spv-in", "wgsl-in", "wgsl-out"] }
+dashmap.workspace = true
+parking_lot.workspace = true
+peniko = "0.6.1"
+tracing.workspace = true
+librashader = { workspace = true, features = ["presets"] }
+wgpu = { version = "30", default-features = false, features = ["wgsl", "naga-ir"], optional = true }
+
+[features]
+render = ["dep:wgpu", "librashader/runtime-wgpu"]

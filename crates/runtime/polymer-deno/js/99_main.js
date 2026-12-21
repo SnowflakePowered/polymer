@@ -11,7 +11,7 @@ import { createJobs } from "./10_jobs.js";
 import { createShaders } from "./11_shaders.js";
 import { createCredentials } from "./12_credentials.js";
 import { createChrome } from "./13_chrome.js";
-import { createGlsl } from "./14_glsl.js";
+import { createGlsl, glslModuleId } from "./14_glsl.js";
 import { op_controller_api_snapshot, op_machine, op_polymer_next_notification, op_window_control } from "ext:core/ops";
 
 const scraping = createScraping();
@@ -119,7 +119,7 @@ Object.defineProperties(globalThis, {
 });
 
 Object.defineProperty(globalThis, "__polymerApi", {
-  value: Object.freeze({ registerFileSystemHandle, registerSurface }),
+  value: Object.freeze({ registerFileSystemHandle, registerSurface, glslModuleId }),
   enumerable: false,
   configurable: false,
   writable: false,

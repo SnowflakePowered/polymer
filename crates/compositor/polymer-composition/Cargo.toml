@@ -20,3 +20,5 @@ polymer-protocol.workspace = true
 polymer-surface.workspace = true
 polymer-statistics.workspace = true
 winit.workspace = true
+dashmap.workspace = true
+peniko = "0.6.1"

@@ -2,7 +2,7 @@ import type { MachineSpec } from "@polymer-fe/types";
 import type { HTMLTrackedSurfaceElement, HTMLTrackedSurfaceGroupElement } from "./surfaces";
 import type { FilterChain, ShaderPreset, ShaderPresetConstructor, ShadersApi } from "./shaders";
 import type { SystemApi } from "./system";
-import type { GlslApi } from "./glsl";
+import type { GlslApi, GlslShader, GlslShaderModule } from "./glsl";
 import type { ControllersApi, InputApi } from "./controllers";
 import type { EmulatorApi } from "./emulator";
 import type { PluginApi } from "./plugins";
@@ -41,6 +41,13 @@ declare global {
   interface HTMLVideoElement {
     /** Moves a loaded preset onto this video. A preset attaches once. */
     attachShader(preset: ShaderPreset): FilterChain;
+    attachShader(module: GlslShaderModule): GlslShader;
+  }
+
+  interface HTMLImageElement {
+    /** Moves a loaded preset onto this image. A preset attaches once. */
+    attachShader(preset: ShaderPreset): FilterChain;
+    attachShader(module: GlslShaderModule): GlslShader;
   }
 
   interface Window {

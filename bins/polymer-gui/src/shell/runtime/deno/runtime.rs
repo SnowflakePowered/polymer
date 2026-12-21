@@ -25,8 +25,9 @@ use super::media::{
 use super::modules::{BrowserModuleLoader, document_scripts, execute_document_script};
 use super::scroll::op_dom_scroll;
 use super::shaders::{
-    op_shader_attach, op_shader_attached, op_shader_detach, op_shader_parameter, op_shader_passes,
-    op_shader_preset_drop, op_shader_preset_load,
+    op_glsl_attach, op_glsl_attribute, op_glsl_uniform, op_shader_attach, op_shader_attached,
+    op_shader_detach, op_shader_parameter, op_shader_passes, op_shader_preset_drop,
+    op_shader_preset_load,
 };
 use super::state::{BridgeState, op_post_message, op_shell_reload};
 use super::windows::{
@@ -103,6 +104,9 @@ deno_core::extension!(
         op_shader_parameter,
         op_shader_passes,
         op_shader_detach,
+        op_glsl_attach,
+        op_glsl_uniform,
+        op_glsl_attribute,
         op_post_message,
         op_shell_reload,
         op_shell_resolve_asset,

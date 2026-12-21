@@ -1,9 +1,9 @@
+mod frames;
 mod reader;
 mod ring;
 
-use super::group::{GroupEvents, GroupFeed, SurfaceGroup};
+pub(crate) use frames::VideoFrames;
 use polymer_composition::{VideoControl, VideoEvent, VideoSession, VideoSink, VideoSource};
-use polymer_renderer_d3d12::D3d12Compositor;
 use reader::{DecodedFrame, SourceReader, VideoFormat};
 use ring::FrameRing;
 use std::{
@@ -21,27 +21,22 @@ use windows::{
         Media::MediaFoundation::{MF_VERSION, MFSTARTUP_NOSOCKET, MFShutdown, MFStartup},
         System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize},
     },
-    core::IUnknown,
+    core::{IUnknown, Interface},
 };
 
-/// A video decoded on its own thread and presented alone by a surface group,
-/// which places, rounds and shades it like a captured stream.
+/// A video decoded on its own thread into frames the shell rasterizer draws
+/// like an image.
 pub(crate) struct VideoSurface {
     controls: Sender<VideoControl>,
-    group: SurfaceGroup,
 }
 
 impl VideoSurface {
     pub fn spawn(
         id: u64,
-        compositor: D3d12Compositor,
-        events: GroupEvents,
+        device: ID3D12Device,
         source: VideoSource,
         sink: VideoSink,
     ) -> Result<Self, Box<dyn Error>> {
-        let device = compositor.d3d12_device().clone();
-        let group = SurfaceGroup::spawn(id, compositor, events, &[])?;
-        let feed = group.feed();
         let (controls, receiver) = mpsc::channel();
         thread::Builder::new()
             .name(format!("polymer-video-{id}"))
@@ -51,7 +46,7 @@ impl VideoSurface {
                     let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
                     let _ = MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET);
                 }
-                let result = Presenter::play(id, device, feed, source, sink, &receiver);
+                let result = Presenter::play(id, device, source, sink, &receiver);
                 if let Err(error) = result {
                     tracing::warn!(%error, "polymer: playing shell video {id} failed");
                     events(VideoEvent::Failed(error.to_string()));
@@ -61,15 +56,7 @@ impl VideoSurface {
                     CoUninitialize();
                 }
             })?;
-        Ok(Self { controls, group })
-    }
-
-    pub fn content(&self) -> IUnknown {
-        self.group.content()
-    }
-
-    pub(super) const fn presenter(&self) -> &SurfaceGroup {
-        &self.group
+        Ok(Self { controls })
     }
 
     pub fn control(&self, control: VideoControl) {
@@ -77,13 +64,13 @@ impl VideoSurface {
     }
 }
 
-/// Publishes decoded frames into the video's surface group, rebuilding the
-/// frame ring whenever the decoder changes format.
+/// Publishes decoded frames to the shell rasterizer, rebuilding the frame
+/// ring whenever the decoder changes format.
 struct Presenter {
     id: u64,
     device: ID3D12Device,
     decoder: ID3D11Device,
-    feed: GroupFeed,
+    frames: Arc<VideoFrames>,
     ring: FrameRing,
     format: VideoFormat,
     duration: Option<Duration>,
@@ -94,19 +81,18 @@ impl Presenter {
     fn play(
         id: u64,
         device: ID3D12Device,
-        feed: GroupFeed,
         source: VideoSource,
         sink: VideoSink,
         controls: &Receiver<VideoControl>,
     ) -> Result<(), Box<dyn Error>> {
         let reader = SourceReader::open(&device, &source)?;
         drop(source);
-        let ring = Self::attach(id, &device, &reader.device, &feed, &reader.video)?;
+        let (ring, frames) = Self::attach(id, &device, &reader.device, &reader.video)?;
         let mut presenter = Self {
             id,
             device,
             decoder: reader.device.clone(),
-            feed,
+            frames,
             ring,
             format: reader.video,
             duration: reader.duration,
@@ -120,27 +106,19 @@ impl Presenter {
         id: u64,
         device: &ID3D12Device,
         decoder: &ID3D11Device,
-        feed: &GroupFeed,
         format: &VideoFormat,
-    ) -> Result<FrameRing, Box<dyn Error>> {
+    ) -> Result<(FrameRing, Arc<VideoFrames>), Box<dyn Error>> {
         let (ring, stream) = FrameRing::new(device, decoder, format)?;
-        feed.import(
-            id,
-            id,
-            Box::new(move |compositor| compositor.import_local_stream(id, stream)),
-        )?;
-        Ok(ring)
+        let identity = device.cast::<IUnknown>()?.as_raw() as usize;
+        let frames = VideoFrames::open(id, identity, stream, format.width, format.height);
+        Ok((ring, frames))
     }
 
     fn present(&mut self, frame: &DecodedFrame) -> Result<(), Box<dyn Error>> {
         if frame.format != self.format {
-            self.ring = Self::attach(
-                self.id,
-                &self.device,
-                &self.decoder,
-                &self.feed,
-                &frame.format,
-            )?;
+            VideoFrames::close(self.id, &self.frames);
+            (self.ring, self.frames) =
+                Self::attach(self.id, &self.device, &self.decoder, &frame.format)?;
             self.format = frame.format;
             (self.events)(VideoEvent::Ready {
                 duration: self.duration,
@@ -149,8 +127,15 @@ impl Presenter {
             });
         }
         if let Some(ready) = self.ring.publish(frame)? {
-            self.feed.latest(self.id, ready);
+            self.frames.present(ready);
+            (self.events)(VideoEvent::Frame);
         }
         Ok(())
+    }
+}
+
+impl Drop for Presenter {
+    fn drop(&mut self) {
+        VideoFrames::close(self.id, &self.frames);
     }
 }

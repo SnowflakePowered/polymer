@@ -17,14 +17,9 @@ impl GameHost {
                 self.compositor.borrow_mut().control_video(id, control);
                 return;
             }
-            VideoRequest::Extent { width, height } => {
-                self.videos.entry(id).or_default().extent =
-                    Extent::new(width.max(1), height.max(1));
-            }
             VideoRequest::Close => {
                 self.forget_shader_presenter(id);
                 self.compositor.borrow_mut().close_video(id);
-                self.videos.remove(&id);
             }
         }
         self.sync_surface_shaders();

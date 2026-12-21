@@ -848,7 +848,7 @@ impl ShellDocument {
                 let node_id = self.script_id(node_id) as usize;
                 surface_layout.push(TrackedSurfaceLayout {
                     node_id,
-                    source: TrackedSource::from_id(placement.source_id),
+                    source: TrackedSource::Target(placement.source_id),
                     bounds: scaled_rect(placement.rect, f64::from(self.scale_factor)),
                     z_order,
                     group: placement.group,

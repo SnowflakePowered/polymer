@@ -5,6 +5,7 @@ mod chrome;
 mod chunk;
 mod layer_filter;
 mod raster;
+mod video;
 
 pub(crate) use raster::ShellRasterizer;
 

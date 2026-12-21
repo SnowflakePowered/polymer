@@ -1,3 +1,4 @@
+use super::video::VideoTextures;
 use super::{
     ShellDeviceContext,
     chrome::{ChromeResource, ChromeTexture},
@@ -14,6 +15,7 @@ use polymer_glass::{GlassBackdrop, GlassImages, GlassTextures};
 use polymer_mipmap::MipTextures;
 use polymer_protocol::AdapterLuid;
 use polymer_renderer::renderer::GlassLens;
+use polymer_shader::ShaderTextures;
 use std::{
     collections::{HashMap, HashSet},
     error::Error,
@@ -38,6 +40,8 @@ pub(crate) struct ShellRasterizer {
     recorded_scenes: HashMap<RasterChunkId, anyrender::Scene>,
     banners: BannerTextures,
     mips: MipTextures,
+    effects: ShaderTextures,
+    videos: VideoTextures,
     banner_chunks: HashMap<RasterChunkId, Vec<vello::peniko::ImageData>>,
     glass: GlassTextures,
     glass_chunks: HashSet<RasterChunkId>,
@@ -248,6 +252,8 @@ impl ShellRasterizer {
             recorded_scenes: HashMap::new(),
             banners: BannerTextures::default(),
             mips: MipTextures::default(),
+            effects: ShaderTextures::default(),
+            videos: VideoTextures::default(),
             banner_chunks: HashMap::new(),
             glass: GlassTextures::default(),
             glass_chunks: HashSet::new(),
@@ -341,6 +347,7 @@ impl ShellRasterizer {
         for image in self.mips.begin_frame(frame.mip_generation) {
             self.renderer.override_image(&image, None);
         }
+        self.effects.begin_frame();
         let mut timings = Vec::with_capacity(chunk_count);
         let mut below = Vec::with_capacity(chunk_count);
         let mut lenses = Vec::new();
@@ -362,7 +369,11 @@ impl ShellRasterizer {
             });
             let animated = self.glass_chunks.contains(&id)
                 || self.banner_chunks.get(&id).is_some_and(|images| {
-                    images.iter().any(|image| self.banners.is_animated(image))
+                    images.iter().any(|image| {
+                        self.banners.is_animated(image)
+                            || self.effects.is_animated(image)
+                            || self.videos.is_animated(image)
+                    })
                 });
             if target_is_current_size
                 && !animated
@@ -411,7 +422,7 @@ impl ShellRasterizer {
             for image in scene_images(&scene) {
                 let is_glass = GlassImages::params(image).is_some();
                 glass |= is_glass;
-                let changed = is_glass || self.banners.is_animated(image);
+                let mut changed = is_glass || self.banners.is_animated(image);
                 let texture = if is_glass {
                     let Some(transform) =
                         recorded_scene
@@ -493,9 +504,20 @@ impl ShellRasterizer {
                         &backdrops,
                     )
                 } else {
-                    self.banners
+                    let base = self
+                        .videos
                         .prepare(&self.device, &self.queue, image)
-                        .or_else(|| self.mips.prepare(&self.device, &self.queue, image))
+                        .or_else(|| self.banners.prepare(&self.device, &self.queue, image))
+                        .or_else(|| self.mips.prepare(&self.device, &self.queue, image));
+                    let (mips, videos) = (&self.mips, &self.videos);
+                    let texture =
+                        self.effects
+                            .prepare(&self.device, &self.queue, image, base, || {
+                                videos.texture(image).or_else(|| mips.texture(image))
+                            });
+                    changed |= texture.is_some()
+                        && (self.effects.is_rendered(image) || self.videos.contains(image));
+                    texture
                 };
                 if let Some(texture) = texture {
                     self.renderer.override_image(
@@ -508,7 +530,10 @@ impl ShellRasterizer {
                         }),
                     );
                 }
-                if self.banners.is_rendered(image) {
+                if self.banners.is_rendered(image)
+                    || self.effects.is_rendered(image)
+                    || self.videos.contains(image)
+                {
                     banner_images.push(image.clone());
                 }
                 if self.atlas_images.insert(image.data.id()) || changed {
@@ -561,6 +586,8 @@ impl ShellRasterizer {
             .into_iter()
             .chain(self.mips.release_stale())
             .chain(self.glass.release_stale())
+            .chain(self.effects.release_stale())
+            .chain(self.videos.release_stale())
         {
             self.renderer.override_image(&image, None);
         }

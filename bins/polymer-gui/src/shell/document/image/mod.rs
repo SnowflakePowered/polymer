@@ -10,6 +10,7 @@ pub(super) use loader::ImageLoader;
 use peniko::{Blob, ImageAlphaType, ImageData, ImageFormat, ImageQuality};
 use polymer_banner::Banner;
 use polymer_mipmap::MipPlaceholder;
+use polymer_shader::{ShaderBinding, ShaderSlot};
 use std::sync::Arc;
 use style::values::specified::image::ImageRendering;
 
@@ -22,6 +23,7 @@ pub(super) struct ImageWidget {
     loader: Arc<ImageLoader>,
     blurhash: Option<ImageData>,
     content: Content,
+    shader: Option<ShaderBinding>,
 }
 
 enum Content {
@@ -60,17 +62,26 @@ impl ImageWidget {
         name == "src" || name == Self::BLURHASH
     }
 
-    pub(super) fn attach(document: &mut BaseDocument, loader: &Arc<ImageLoader>, node: NodeId) {
+    /// Gives an `<img>` its widget when it needs one, or a new widget painting
+    /// through `slot` when a shader was attached to it.
+    pub(super) fn attach(
+        document: &mut BaseDocument,
+        loader: &Arc<ImageLoader>,
+        node: NodeId,
+        slot: Option<ShaderSlot>,
+    ) {
         let Some(element) = document.get_node(node).and_then(|node| node.element_data()) else {
             return;
         };
-        if element.name.local != local_name!("img") || element.custom_widget_data().is_some() {
+        if element.name.local != local_name!("img")
+            || (element.custom_widget_data().is_some() && slot.is_none())
+        {
             return;
         }
         let hash = element.attr(LocalName::from(Self::BLURHASH));
         let source = element.attr(local_name!("src"));
         let Some(content) = Content::banner(source)
-            .or_else(|| hash.is_some().then(|| Content::new(loader, source)))
+            .or_else(|| (hash.is_some() || slot.is_some()).then(|| Content::new(loader, source)))
         else {
             return;
         };
@@ -78,6 +89,7 @@ impl ImageWidget {
             loader: loader.clone(),
             blurhash: hash.and_then(Self::decode_blurhash),
             content,
+            shader: slot.map(ShaderBinding::new),
         };
         document.set_custom_widget(node, Box::new(widget));
     }
@@ -218,6 +230,9 @@ impl Widget for ImageWidget {
             }
             Content::None => None,
         };
+        if let Some(shader) = &mut self.shader {
+            shader.bind(image.as_ref().map(|(image, _)| image));
+        }
         if let Some((image, transform)) = image {
             let brush = peniko::ImageBrush::new(image).with_quality(quality);
             scene.draw_image(brush.as_ref(), transform);

@@ -74,12 +74,9 @@ impl Surfaces {
         self.presenters.clear();
     }
     pub fn layers(&self) -> impl Iterator<Item = (u64, &CALayer)> {
-        let presenters = self
-            .presenters
+        self.presenters
             .iter()
-            .map(|(&id, presenter)| (id, &**presenter.renderer.layer()));
-        let videos = self.videos.iter().map(|(&id, video)| (id, &*video.layer));
-        presenters.chain(videos)
+            .map(|(&id, presenter)| (id, &**presenter.renderer.layer()))
     }
     pub fn open_video(
         &mut self,
@@ -88,7 +85,7 @@ impl Surfaces {
         sink: VideoSink,
     ) -> Result<(), Box<dyn Error>> {
         self.videos.remove(&id);
-        let video = VideoSurface::spawn(id, source, sink, self.wake.clone())?;
+        let video = VideoSurface::spawn(id, source, sink)?;
         self.videos.insert(id, video);
         Ok(())
     }
@@ -144,7 +141,6 @@ impl Surfaces {
     }
     pub fn pending(&self) -> bool {
         self.presenters.values().any(Presenter::pending)
-            || self.videos.values().any(VideoSurface::pending)
     }
     pub fn arrange(&mut self, id: u64, layout: SurfaceGroupLayout) {
         if let Some(presenter) = self.presenters.get_mut(&id) {
@@ -170,9 +166,6 @@ impl Surfaces {
             presented |= presenter
                 .present(radius, scale)
                 .map_err(|error| error.to_string())?;
-        }
-        for video in self.videos.values_mut() {
-            presented |= video.present();
         }
         Ok(presented.then_some(true))
     }

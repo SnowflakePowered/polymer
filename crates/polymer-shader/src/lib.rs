@@ -1,11 +1,19 @@
+mod attachment;
 mod glsl;
 mod message;
 mod reflect;
+#[cfg(feature = "render")]
+mod render;
 
 use naga::valid::{Capabilities, ModuleInfo, ValidationFlags, Validator};
 
+pub use attachment::{
+    ShaderAttachment, ShaderBinding, ShaderInputs, ShaderProgram, ShaderSlot, VertexData,
+};
 pub use message::{CompilationMessage, MessageType};
 pub use reflect::{Attribute, Binding, BindingKind, Member, Reflection};
+#[cfg(feature = "render")]
+pub use render::{FrameBlit, ShaderTextures};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Stage {
@@ -67,6 +75,20 @@ impl ShaderModule {
 
     pub fn modules(&self) -> &[CompiledModule] {
         &self.modules
+    }
+
+    pub fn stage(&self, stage: Stage) -> Option<&CompiledModule> {
+        let stage = match stage {
+            Stage::Vertex => naga::ShaderStage::Vertex,
+            Stage::Fragment => naga::ShaderStage::Fragment,
+        };
+        self.modules.iter().find(|compiled| {
+            compiled
+                .module
+                .entry_points
+                .iter()
+                .any(|entry| entry.stage == stage)
+        })
     }
 
     pub fn reflect(&self) -> Reflection {

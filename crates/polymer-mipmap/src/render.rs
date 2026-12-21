@@ -373,6 +373,12 @@ impl MipTextures {
         Some(resolved.texture.clone())
     }
 
+    pub fn texture(&self, image: &ImageData) -> Option<wgpu::Texture> {
+        self.resolved
+            .get(&image.data.id())
+            .map(|resolved| resolved.texture.clone())
+    }
+
     /// Forgets released placeholders and chains, returning the images whose
     /// texture overrides must be removed.
     pub fn release_stale(&mut self) -> Vec<ImageData> {

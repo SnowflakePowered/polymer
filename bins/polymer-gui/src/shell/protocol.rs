@@ -116,7 +116,6 @@ pub(crate) struct SurfaceGroupBounds {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum TrackedSource {
     Target(u64),
-    Video(u64),
 }
 
 /// Index of each launch surface that composes into a surface group.
@@ -288,10 +287,6 @@ pub(crate) enum VideoRequest {
         sink: VideoSink,
     },
     Control(VideoControl),
-    Extent {
-        width: u32,
-        height: u32,
-    },
     Close,
 }
 
