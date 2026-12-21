@@ -32,7 +32,7 @@ const HINTS: readonly ActionHint[] = [
 export function TouchKeyboard(props: { request: TextInputRequest; onFinish(result: EntryResult, text: string): void }) {
   const navigation = useNavigation();
   const hints = () => navigation.origin() === "controller" ? HINTS : HINTS.filter(hint => hint.keyboard);
-  const { entry, state, finish, press } = useTextEntry(() => props.request, (result, text) => props.onFinish(result, text));
+  const { entry, state, finish, press, systemKeyboard, field } = useTextEntry(() => props.request, (result, text) => props.onFinish(result, text));
   let root!: HTMLDivElement;
   useInputScope(() => ({ root, overlay: true, navigation: true, hints,
     initialFocus: () => root.querySelector<HTMLElement>(".mc-osk-key:not([data-command])"),
@@ -53,12 +53,14 @@ export function TouchKeyboard(props: { request: TextInputRequest; onFinish(resul
     </div>
     <div class="mc-osk-board">
       <div class="mc-osk-field" data-error={props.request.error ? "" : undefined}>
-        <Show when={state().text} fallback={<><span class="mc-osk-caret" /><span class="mc-osk-placeholder">{props.request.title ? props.request.text : ""}</span></>}>
-          <span>{state().text.slice(0, state().caret)}</span><span class="mc-osk-caret" /><span>{state().text.slice(state().caret)}</span>
+        <Show when={!systemKeyboard} fallback={<input ref={field} class="mc-osk-input" aria-label={props.request.title || "Text"} placeholder={props.request.title ? props.request.text : ""} />}>
+          <Show when={state().text} fallback={<><span class="mc-osk-caret" /><span class="mc-osk-placeholder">{props.request.title ? props.request.text : ""}</span></>}>
+            <span>{state().text.slice(0, state().caret)}</span><span class="mc-osk-caret" /><span>{state().text.slice(state().caret)}</span>
+          </Show>
         </Show>
       </div>
       <Show when={props.request.error}>{error => <p class="mc-osk-error">{error()}</p>}</Show>
-      <Index each={state().symbols ? LAYOUT.symbols : LAYOUT.letters}>{row => <div class="mc-osk-row">
+      <Index each={systemKeyboard ? [] : state().symbols ? LAYOUT.symbols : LAYOUT.letters}>{row => <div class="mc-osk-row">
         <Index each={row()}>{key => {
           const command = () => { const current = key(); return "command" in current ? current.command : undefined; };
           const symbol = () => command() && !(key() as { label?: string }).label ? KEY_SYMBOLS[command()!] : undefined;

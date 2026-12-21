@@ -170,6 +170,7 @@ h1, h2, h3, p { margin: 0; font-weight: normal; }
 .sk-osk-top { display: flex; align-items: center; gap: 24px; min-height: 80px; }
 .sk-osk-preview { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .sk-osk-preview p { margin: 0; font-size: 4.6vh; white-space: nowrap; overflow: hidden; }
+.sk-osk-input { width: 100%; padding: 0; border: 0; outline: none; background: transparent; color: inherit; font: inherit; }
 .sk-osk-preview small { color: var(--sk-muted); font-family: "Space Grotesk", sans-serif; font-size: 0.75rem; }
 .sk-osk-preview p[data-error] { color: var(--sk-red); }
 .sk-osk-preview .sk-osk-error { color: var(--sk-red); }

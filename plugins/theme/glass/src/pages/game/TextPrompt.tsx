@@ -26,7 +26,7 @@ const LAYOUT: KeyboardLayout = {
 const CONTROLS: Partial<Record<ActionName, KeyCommand>> = { back: "cancel", details: "backspace", option: "space", previous: "left", next: "right", confirm: "submit" };
 
 function Keyboard(props: { request: TextInputRequest; onFinish(result: EntryResult, text: string): void }) {
-  const { entry, state, finish, press } = useTextEntry(() => props.request, (result, text) => props.onFinish(result, text));
+  const { entry, state, finish, press, systemKeyboard, field } = useTextEntry(() => props.request, (result, text) => props.onFinish(result, text));
   let root!: HTMLDivElement;
   useInputScope(() => ({ root, overlay: true, navigation: true,
     initialFocus: () => root.querySelector<HTMLElement>(".gl-key:not([data-command])"),
@@ -41,11 +41,13 @@ function Keyboard(props: { request: TextInputRequest; onFinish(result: EntryResu
     <Glass />
     <span class="gl-osk-title">{props.request.title || props.request.text || "Enter Text"}</span>
     <div class="gl-osk-field" data-error={props.request.error ? "" : undefined}>
-      <span>{state().text.slice(0, state().caret)}</span><span class="gl-osk-caret" /><span>{state().text.slice(state().caret)}</span>
+      <Show when={!systemKeyboard} fallback={<input ref={field} class="gl-osk-input" aria-label={props.request.title || "Text"} />}>
+        <span>{state().text.slice(0, state().caret)}</span><span class="gl-osk-caret" /><span>{state().text.slice(state().caret)}</span>
+      </Show>
       <Show when={props.request.maxLength}>{max => <small>{state().text.length}/{max()}</small>}</Show>
     </div>
     <Show when={props.request.error}>{error => <p class="gl-osk-error">{error()}</p>}</Show>
-    <Index each={state().symbols ? LAYOUT.symbols : LAYOUT.letters}>{row => <div class="gl-osk-row">
+    <Index each={systemKeyboard ? [] : state().symbols ? LAYOUT.symbols : LAYOUT.letters}>{row => <div class="gl-osk-row">
       <Index each={row()}>{key => {
         const command = () => { const current = key(); return "command" in current ? current.command : undefined; };
         const symbol = () => command() && !(key() as { label?: string }).label ? KEY_SYMBOLS[command()!] : undefined;

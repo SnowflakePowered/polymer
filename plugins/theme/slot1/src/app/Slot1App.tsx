@@ -1,6 +1,7 @@
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack, type ParentProps } from "solid-js";
 import { MemoryRouter, Route, createMemoryHistory, useLocation } from "@solidjs/router";
 import { InputActionSource } from "@polymer-fe/frontend/input-actions";
+import { windowCaption } from "@polymer-fe/frontend/platform";
 import { NavigationProvider, useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
 import { Slot1Navigation, useSounds } from "../ui/sounds";
 import { TextInputPrompt } from "../pages/game/Keyboard";
@@ -18,7 +19,7 @@ const CHROME = {
   light: { surface: "#f3f3f3", divider: "#dcdcdc", title: "#1d1d1f", body: "#6f6f73", accent: "#12c6ef" },
   dark: { surface: "#202227", divider: "#2b2c33", title: "#e4e7ed", body: "#cccfd6", accent: "#40d1fa" },
 };
-const CAPTION = 32, EDGE = 4, REACH = 48, REVEAL_MS = 150;
+const CAPTION = 32, EDGE = windowCaption ? 4 : 0, REACH = 48, REVEAL_MS = 150;
 const CAPTION_GLYPHS = ["M5 12h14", "M6 6h12v12H6z", "M6 6l12 12M18 6L6 18"];
 
 function CaptionButtons(props: { reveal: number }) {
@@ -106,7 +107,7 @@ function Frame(props: ParentProps) {
       if (t < 1) frame = requestAnimationFrame(slide);
     });
   };
-  const hover = (event: MouseEvent) => reveal(event.clientY < (revealed ? CAPTION : 0) + REACH);
+  const hover = (event: MouseEvent) => reveal(windowCaption && event.clientY < (revealed ? CAPTION : 0) + REACH);
   createEffect(() => {
     document.getElementById("root")!.style.paddingTop = `${inset().toFixed(1)}px`;
     shell.update("unit", (height() - inset()) / 100);
@@ -116,7 +117,7 @@ function Frame(props: ParentProps) {
     window.addEventListener("mousemove", hover);
     onCleanup(() => { window.removeEventListener("resize", measure); window.removeEventListener("mousemove", hover); cancelAnimationFrame(frame); });
   });
-  return <><CaptionButtons reveal={(inset() - EDGE) / (CAPTION - EDGE)} /><div class="sk-screen" data-playing={playing() || undefined} data-inserting={shell.state.inserting ? "" : undefined}>
+  return <><Show when={windowCaption}><CaptionButtons reveal={(inset() - EDGE) / (CAPTION - EDGE)} /></Show><div class="sk-screen" data-playing={playing() || undefined} data-inserting={shell.state.inserting ? "" : undefined}>
     {props.children}
     <Iris />
     <TextInputPrompt source={useNavigation().fields} />
