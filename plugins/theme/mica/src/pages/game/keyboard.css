@@ -8,6 +8,7 @@
 .mc-osk-board { display: flex; flex-direction: column; gap: 6px; width: min(calc(100% - 32px), 1120px); margin: 0 auto; padding: 2px 0 10px; }
 .mc-osk-field { display: flex; align-items: center; min-height: 34px; margin-bottom: 6px; padding: 0 11px; overflow: hidden; border: 1px solid rgba(255, 255, 255, .08); border-bottom: 2px solid var(--mc-accent); border-radius: 4px; background: #2b2b2b; font-size: 15px; white-space: pre; }
 .mc-osk-field[data-error] { border-bottom-color: var(--mc-danger); }
+.mc-osk-input { flex: 1; min-width: 0; height: 32px; padding: 0; border: 0; outline: none; background: transparent; color: inherit; font: inherit; }
 .mc-osk-placeholder { color: var(--mc-tertiary); }
 .mc-osk-caret { flex: none; width: 1px; height: 19px; margin: 0 -.5px; background: var(--mc-text); animation: mc-osk-blink 1.06s steps(1) infinite; }
 .mc-osk-error { margin: -4px 0 4px; color: #ff99a4; font-size: 12px; }

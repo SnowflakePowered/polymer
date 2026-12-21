@@ -1,5 +1,6 @@
 import { For, Show, createContext, createEffect, createMemo, createSignal, onCleanup, useContext, type JSX, type ParentProps } from "solid-js";
 import { Portal } from "solid-js/web";
+import { windowCaption } from "@polymer-fe/frontend/platform";
 import { useInputScope, useNavigation, type ActionName, type InputAction } from "./input";
 import button_a from "@polymer-fe/controller-assets/prompts/pads/xbox_button_a.svg";
 import button_b from "@polymer-fe/controller-assets/prompts/pads/xbox_button_b.svg";
@@ -296,7 +297,7 @@ export function ContextMenu(props: { x: number; y: number; label: string; items:
 }
 
 export function TrafficLights(props: { window: Window }) {
-  if (MACOS) return null;
+  if (MACOS || !windowCaption) return null;
   return <div class="gl-traffic">
     <button type="button" class="gl-light" data-light="close" aria-label="Close" onClick={() => props.window.close()} />
     <button type="button" class="gl-light" data-light="minimize" aria-label="Minimize" onClick={() => void props.window.minimize()} />

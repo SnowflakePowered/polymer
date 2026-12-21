@@ -4,6 +4,7 @@
 .hz-osk-line { display: flex; align-items: flex-end; gap: 1.5rem; padding-bottom: .6rem; border-bottom: 2px solid var(--hz-text); }
 .hz-osk-line[data-error] { border-bottom-color: var(--hz-danger); }
 .hz-osk-field { display: flex; flex: 1; align-items: center; min-height: 3rem; overflow: hidden; font-size: clamp(1.8rem, 3.4vw, 2.6rem); white-space: pre; }
+.hz-osk-input { flex: 1; min-width: 0; padding: 0; border: 0; outline: none; background: transparent; color: inherit; font: inherit; }
 .hz-osk-guide { color: var(--hz-muted); }
 .hz-osk-caret { flex: none; width: 3px; height: 1.15em; margin: 0 .05em; border-radius: 2px; background: var(--hz-focus); animation: hz-osk-blink 1s steps(1) infinite; }
 .hz-osk-count { flex: none; color: var(--hz-muted); font-size: 1.15rem; font-variant-numeric: tabular-nums; }

@@ -35,14 +35,20 @@ function Frame(props: ParentProps) {
   const location = useLocation();
   const playing = () => location.pathname === "/game";
   const jobs = useJobs();
+  const navigation = useNavigation();
+  let root!: HTMLDivElement;
   const toggleMenu = () => shell.update("menu", (menu: string | null) => menu === "order" ? menu : menu ? null : playing() ? "quick" : "main");
   useInputScope(() => ({ root: document.body, handle: action => {
-    if (action.type !== "pause" || playing()) return false;
+    if (playing()) return false;
+    const active = document.activeElement;
+    if (action.type === "move") return !(action.origin === "keyboard" && active?.matches("input, textarea")) && navigation.move(root, action.direction!);
+    if (action.type === "activate" && active?.tagName === "BUTTON" && root.contains(active)) { (active as HTMLElement).click(); return true; }
+    if (action.type !== "pause") return false;
     toggleMenu();
     return true;
   } }));
   const at = (path: string) => location.pathname === path;
-  return <div class="mc-root" data-playing={playing() || undefined}>
+  return <div ref={root} class="mc-root" data-playing={playing() || undefined}>
     <Show when={!playing()}><NavRail items={[
       { icon: "home", label: "Home", active: at("/"), run: () => shell.navigate("/") },
       { icon: "library", label: "Library", active: at("/library"), run: () => shell.navigate("/library") },

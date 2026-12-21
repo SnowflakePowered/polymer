@@ -21,7 +21,7 @@ const HINTS: readonly ActionHint[] = [{ action: "confirm", label: "Enter", keybo
 
 /** The Steam Deck keyboard in its default theme, spanning the bottom of the screen for a game's text request. */
 export function DeckKeyboard(props: { request: TextInputRequest; onFinish(result: EntryResult, text: string): void }) {
-  const { entry, state, finish, press } = useTextEntry(() => props.request, (result, text) => props.onFinish(result, text));
+  const { entry, state, finish, press, systemKeyboard, field } = useTextEntry(() => props.request, (result, text) => props.onFinish(result, text));
   let root!: HTMLDivElement;
   useInputScope(() => ({ root, overlay: true, navigation: true, hints: () => HINTS,
     initialFocus: () => root.querySelector<HTMLElement>(".vp-osk-key:not([data-command])"),
@@ -39,12 +39,14 @@ export function DeckKeyboard(props: { request: TextInputRequest; onFinish(result
         <Show when={props.request.maxLength}>{max => <span class="vp-osk-count">{state().text.length} / {max()}</span>}</Show>
       </div>
       <div class="vp-osk-field" data-error={props.request.error ? "" : undefined}>
-        <span>{state().text.slice(0, state().caret)}</span><span class="vp-osk-caret" /><span>{state().text.slice(state().caret)}</span>
+        <Show when={!systemKeyboard} fallback={<input ref={field} class="vp-osk-input" aria-label={props.request.title || "Text"} />}>
+          <span>{state().text.slice(0, state().caret)}</span><span class="vp-osk-caret" /><span>{state().text.slice(state().caret)}</span>
+        </Show>
       </div>
       <Show when={props.request.error}>{error => <p class="vp-osk-error">{error()}</p>}</Show>
     </div>
     <div class="vp-osk-board">
-      <Index each={state().symbols ? LAYOUT.symbols : LAYOUT.letters}>{row => <div class="vp-osk-row">
+      <Index each={systemKeyboard ? [] : state().symbols ? LAYOUT.symbols : LAYOUT.letters}>{row => <div class="vp-osk-row">
         <Index each={row()}>{key => {
           const command = () => { const current = key(); return "command" in current ? current.command : undefined; };
           const symbol = () => command() && (key() as { label?: string }).label === undefined ? KEY_SYMBOLS[command()!] : undefined;
