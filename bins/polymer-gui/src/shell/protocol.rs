@@ -32,6 +32,7 @@ pub(crate) struct ShellFrame {
     pub height: u32,
     pub mip_generation: u64,
     pub structure_revision: u64,
+    pub captures: Vec<polymer_composition::ShellCapture>,
 }
 
 impl ShellFrame {

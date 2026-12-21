@@ -37,5 +37,7 @@ export interface GlslShader {
   setUniform(name: string, value: number | boolean | ArrayLike<number>): void;
   /** Per-vertex values drawn as a triangle strip, `size` components each. */
   setAttribute(name: string, values: ArrayLike<number>, size: 1 | 2 | 3 | 4): void;
+  /** Reads the sampler `name` from what `element` paints, or from this element's own content when `null`. */
+  setSampler(name: string, element: Element | null): void;
   detach(): void;
 }

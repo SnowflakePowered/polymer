@@ -20,6 +20,7 @@ pub(crate) struct Rasterizer {
     mips: MipTextures,
     effects: ShaderTextures,
     videos: VideoTextures,
+    captures: HashMap<u64, anyrender::Scene>,
     native_queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
     pending: Option<(u64, Vec<(RasterChunkId, RasterLayer)>)>,
     pub retired: Vec<RasterLayer>,
@@ -78,6 +79,7 @@ impl Rasterizer {
             banners: BannerTextures::default(),
             mips: MipTextures::default(),
             effects: ShaderTextures::default(),
+            captures: HashMap::new(),
             videos: VideoTextures::default(),
             native,
         })
@@ -122,6 +124,7 @@ impl Rasterizer {
             self.renderer.override_image(&image, None);
         }
         self.effects.begin_frame();
+        self.render_captures(scene)?;
         for chunk in &scene.raster_chunks {
             let extent = Extent::new(
                 chunk.bounds.width().ceil().max(1.0) as u32,
@@ -209,6 +212,63 @@ impl Rasterizer {
     }
 }
 impl Rasterizer {
+    /// Paints shell content captured for shader samplers into the textures
+    /// those samplers read, before the chunks that draw the shaded elements.
+    fn render_captures(&mut self, scene: &CompositionScene) -> Result<(), Box<dyn Error>> {
+        for capture in &scene.captures {
+            let current = self.effects.capture_texture(capture.key).filter(|texture| {
+                (texture.width(), texture.height()) == (capture.width, capture.height)
+            });
+            if current.is_some()
+                && self.captures.get(&capture.key) == Some(&capture.scene)
+                && !self.animates(&capture.scene)
+            {
+                continue;
+            }
+            let texture = current.unwrap_or_else(|| {
+                self.device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("Polymer shell capture"),
+                    size: wgpu::Extent3d {
+                        width: capture.width,
+                        height: capture.height,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    usage: wgpu::TextureUsages::STORAGE_BINDING
+                        | wgpu::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                })
+            });
+            let mut encoded = vello::Scene::new();
+            VelloScenePainter::new(&mut encoded)
+                .append_scene(capture.scene.clone(), kurbo::Affine::IDENTITY);
+            self.override_images(&encoded);
+            self.renderer.render_to_texture(
+                &self.device,
+                &self.queue,
+                &encoded,
+                &texture.create_view(&Default::default()),
+                &RenderParams {
+                    base_color: vello::peniko::Color::TRANSPARENT,
+                    width: capture.width,
+                    height: capture.height,
+                    antialiasing_method: AaConfig::Area,
+                },
+            )?;
+            self.effects
+                .capture(&self.device, &self.queue, capture.key, texture);
+            self.captures.insert(capture.key, capture.scene.clone());
+        }
+        self.captures
+            .retain(|key, _| scene.captures.iter().any(|capture| capture.key == *key));
+        self.effects
+            .retain_captures(|key| scene.captures.iter().any(|capture| capture.key == key));
+        Ok(())
+    }
+
     /// Whether `scene` draws a video with a new frame or a shaded image whose
     /// inputs changed.
     fn animates(&self, scene: &anyrender::Scene) -> bool {

@@ -76,6 +76,7 @@
     #detached = false;
     #uniforms = new Map();
     #attributes = new Map();
+    #samplers = new Map();
 
     constructor(element, compiled) {
       this.#element = element;
@@ -87,6 +88,7 @@
         for (const [name, [values, size]] of this.#attributes) {
           ops.op_glsl_attribute(element.__id, this.#attachment, name, values, size);
         }
+        for (const [name, target] of this.#samplers) ops.op_glsl_sampler(element.__id, this.#attachment, name, target);
         return this;
       });
       this.ready.catch(() => {});
@@ -107,6 +109,13 @@
       size = Math.min(4, Math.max(1, Math.trunc(Number(size))));
       this.#attributes.set(String(name), [data, size]);
       if (this.#attachment !== null) ops.op_glsl_attribute(this.#element.__id, this.#attachment, String(name), data, size);
+    }
+
+    setSampler(name, element) {
+      if (element != null && !(element instanceof Element)) throw new TypeError("setSampler takes an element or null");
+      const target = element?.__id ?? null;
+      this.#samplers.set(String(name), target);
+      if (this.#attachment !== null) ops.op_glsl_sampler(this.#element.__id, this.#attachment, String(name), target);
     }
 
     detach() {

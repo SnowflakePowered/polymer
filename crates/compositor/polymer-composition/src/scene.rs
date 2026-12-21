@@ -10,6 +10,17 @@ pub struct CompositionScene {
     pub height: u32,
     /// Image mip chains from earlier generations are evicted.
     pub mip_generation: u64,
+    pub captures: Vec<ShellCapture>,
+}
+
+/// Shell content painted off screen for shader samplers to read, keyed by the
+/// element it was painted from.
+#[derive(Clone)]
+pub struct ShellCapture {
+    pub key: u64,
+    pub scene: anyrender::Scene,
+    pub width: u32,
+    pub height: u32,
 }
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CompositionShadowStyle {

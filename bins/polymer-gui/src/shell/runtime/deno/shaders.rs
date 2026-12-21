@@ -116,6 +116,22 @@ pub(super) fn op_glsl_uniform(
 }
 
 #[op2]
+pub(super) fn op_glsl_sampler(
+    state: &OpState,
+    node: f64,
+    attachment: u32,
+    #[string] name: String,
+    target: Option<f64>,
+) {
+    state
+        .borrow::<ShellDocuments>()
+        .with_node_mut(node, |shell, node| {
+            let target = target.and_then(|target| shell.own_node(target));
+            shell.bind_sampler(node, attachment, name, target);
+        });
+}
+
+#[op2]
 pub(super) fn op_glsl_attribute(
     state: &OpState,
     node: f64,

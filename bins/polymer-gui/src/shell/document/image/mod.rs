@@ -36,7 +36,7 @@ impl PlaceholderBacking for BlankBacking {
         ImageData {
             data: Blob::new(Arc::new(vec![0; width as usize * height as usize * 4])),
             format: ImageFormat::Rgba8,
-            alpha_type: ImageAlphaType::Alpha,
+            alpha_type: ImageAlphaType::AlphaPremultiplied,
             width,
             height,
         }
