@@ -1,4 +1,6 @@
-import { QObject } from "../engine/object";
+import { QObject, type Property, type Signal } from "../engine/object";
+import { Cell, Effect } from "../engine/reactive";
+import { Text } from "./text";
 
 /** The `Component` attached object, which carries `onCompleted` and `onDestruction`. */
 export class ComponentAttached extends QObject {
@@ -84,6 +86,7 @@ export class FontLoader extends QObject {
     FontLoader.faces.textContent += `@font-face { font-family: "${family}"; src: url("${source}"); font-weight: ${face?.weight ?? 400}; font-style: ${face?.italic ? "italic" : "normal"}; }\n`;
     this.property("name")!.store(family);
     this.property("status")!.store(1);
+    for (const delay of [100, 500]) setTimeout(() => Text.refresh(), delay);
   }
 
   private static table(view: DataView, tag: string) {
@@ -117,3 +120,92 @@ export class FontLoader extends QObject {
   }
 }
 QObject.install(FontLoader);
+
+/** QtQml `Connections`: runs its `onSignal` handlers, and `function onSignal()` declarations, when `target` emits those signals. */
+export class Connections extends QObject {
+  static override readonly properties: typeof QObject.properties = { target: { type: "var", value: null }, enabled: { type: "bool", value: true }, ignoreUnknownSignals: { type: "bool" } };
+  private routes = new Map<string, (params: readonly string[]) => Function>();
+  private links: [Signal, Function][] = [];
+  private watcher = new Effect(() => this.link(), "connections");
+
+  route(name: string, compile: (params: readonly string[]) => Function) {
+    this.routes.set(name, compile);
+  }
+
+  override componentComplete() {
+    super.componentComplete();
+    this.watcher.evaluate();
+  }
+
+  private link() {
+    const target = this.property("target")!.get(), enabled = this.property("enabled")!.get();
+    Cell.untracked(() => {
+      this.unlink();
+      if (!enabled || !(target instanceof QObject)) return;
+      const declared = Object.getOwnPropertyNames(this).filter(name => /^on[A-Z]/.test(name) && typeof (this as Record<string, unknown>)[name] === "function");
+      for (const name of new Set([...this.routes.keys(), ...declared])) {
+        const signal = target.signal(name[2].toLowerCase() + name.slice(3));
+        if (!signal) continue;
+        const handler = this.routes.get(name)?.(signal.params) ?? (this as Record<string, unknown>)[name] as Function;
+        signal.connect(handler);
+        this.links.push([signal, handler]);
+      }
+    });
+  }
+
+  private unlink() {
+    for (const [signal, handler] of this.links) signal.disconnect(handler);
+    this.links = [];
+  }
+
+  override destroy() {
+    this.watcher.dispose();
+    this.unlink();
+    super.destroy();
+  }
+}
+QObject.install(Connections);
+
+/** QtQml `Binding`: drives `target.property` from `value` while `when` holds, then restores what was there before. */
+export class Binding extends QObject {
+  static override readonly properties: typeof QObject.properties = {
+    target: { type: "var", value: null }, property: { type: "string" }, value: { type: "var" }, when: { type: "bool", value: true }, delayed: { type: "bool" }, restoreMode: { type: "int", value: 3 },
+  };
+  static override readonly enums: typeof QObject.enums = { RestoreNone: 0, RestoreBinding: 1, RestoreValue: 2, RestoreBindingOrValue: 3 };
+  private saved: { destination: Property; value: unknown; source: (() => unknown) | null } | null = null;
+  private readonly effect = new Effect(() => {
+    const target = this.property("target")!.get(), name = this.property("property")!.get() as string, value = this.property("value")!.get();
+    const destination = this.property("when")!.get() && target instanceof QObject ? target.property(name) ?? null : null;
+    Cell.untracked(() => this.apply(destination, value));
+  }, "binding element");
+
+  attachTo(target: QObject, name: string) {
+    this.property("target")!.set(target);
+    this.property("property")!.set(name);
+  }
+
+  private apply(destination: Property | null, value: unknown) {
+    if (this.saved && this.saved.destination !== destination) this.restore();
+    if (!destination) return;
+    this.saved ??= { destination, value: destination.peek(), source: destination.source };
+    destination.set(value);
+  }
+
+  private restore() {
+    const { destination, value, source } = this.saved!, mode = this.property("restoreMode")!.peek() as number;
+    this.saved = null;
+    if (source && mode & 1) destination.bind(source, "restored binding");
+    else if (mode & 2) destination.set(value);
+  }
+
+  override componentComplete() {
+    super.componentComplete();
+    this.effect.evaluate();
+  }
+
+  override destroy() {
+    this.effect.dispose();
+    super.destroy();
+  }
+}
+QObject.install(Binding);

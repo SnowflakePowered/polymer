@@ -18,6 +18,10 @@ export class LayerGroup extends QObject {
 
   constructor(private readonly host: Item) {
     super();
+    if (host.completed) this.watcher.evaluate();
+  }
+
+  start() {
     this.watcher.evaluate();
   }
 

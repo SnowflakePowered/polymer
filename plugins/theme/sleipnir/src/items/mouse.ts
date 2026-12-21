@@ -35,13 +35,13 @@ export class MouseArea extends Item {
   }
 
   private button(event: MouseEvent) {
-    return ((BUTTONS[event.button] ?? 0) & this.value<number>("acceptedButtons")) !== 0;
+    return ((BUTTONS[event.button] ?? 0) & this.read<number>("acceptedButtons")) !== 0;
   }
 
   private emit(signal: string, event: MouseEvent) {
     const mouse = this.mouse(event);
     this.signal(signal)!.emit(mouse);
-    return mouse.accepted && !this.value<boolean>("propagateComposedEvents");
+    return mouse.accepted && !this.read<boolean>("propagateComposedEvents");
   }
 
   private track(event: MouseEvent) {
@@ -59,7 +59,7 @@ export class MouseArea extends Item {
     this.holdTimer = setTimeout(() => {
       this.held = true;
       this.emit("pressAndHold", event);
-    }, this.value<number>("pressAndHoldInterval"));
+    }, this.read<number>("pressAndHoldInterval"));
     const mouse = this.mouse(event);
     this.signal("pressed")!.emit(mouse);
     if (mouse.accepted) this.node.setPointerCapture?.(event.pointerId);
@@ -67,7 +67,7 @@ export class MouseArea extends Item {
   }
 
   private release(event: PointerEvent) {
-    if (!this.value<boolean>("pressed")) return false;
+    if (!this.read<boolean>("pressed")) return false;
     clearTimeout(this.holdTimer);
     this.track(event);
     Object.assign(this, { pressed: false, containsPress: false, pressedButtons: 0 });
@@ -76,13 +76,13 @@ export class MouseArea extends Item {
   }
 
   private move(event: PointerEvent) {
-    if (!this.value<boolean>("pressed") && !this.value<boolean>("hoverEnabled")) return false;
+    if (!this.read<boolean>("pressed") && !this.read<boolean>("hoverEnabled")) return false;
     this.track(event);
     return this.emit("positionChanged", event);
   }
 
   private hover(inside: boolean) {
-    if (!this.value<boolean>("hoverEnabled")) return false;
+    if (!this.read<boolean>("hoverEnabled")) return false;
     this.property("containsMouse")!.store(inside);
     this.signal(inside ? "entered" : "exited")!.emit();
     return false;
@@ -113,3 +113,27 @@ export class MouseArea extends Item {
   }
 }
 QObject.install(MouseArea);
+
+/** QtQuick `HoverHandler`: reports whether the pointer is over its parent item. */
+export class HoverHandler extends QObject {
+  static override readonly properties: typeof QObject.properties = {
+    enabled: { type: "bool", value: true }, hovered: { type: "bool" }, point: { type: "var" }, cursorShape: { type: "int" }, acceptedDevices: { type: "int", value: 0xff },
+    acceptedModifiers: { type: "int", value: -1 }, acceptedPointerTypes: { type: "int", value: 0xff }, margin: { type: "real" }, target: { type: "var", value: null },
+    parent: { type: "var", value: null }, blocking: { type: "bool" },
+  };
+
+  attachHandler(item: Item) {
+    this.property("parent")!.store(item);
+    this.property("target")!.store(item);
+    item.node.style.setProperty("pointer-events", "auto");
+    const track = (hovered: boolean) => (event: PointerEvent) => {
+      if (!this.property("enabled")!.peek()) return;
+      this.property("point")!.store({ position: { x: event.offsetX, y: event.offsetY }, scenePosition: { x: event.clientX, y: event.clientY } });
+      this.property("hovered")!.set(hovered);
+    };
+    item.node.addEventListener("pointerenter", track(true) as EventListener);
+    item.node.addEventListener("pointermove", track(true) as EventListener);
+    item.node.addEventListener("pointerleave", track(false) as EventListener);
+  }
+}
+QObject.install(HoverHandler);

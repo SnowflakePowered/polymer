@@ -27,7 +27,7 @@ export class Signal {
   emit(...args: unknown[]) {
     for (const handler of [...this.handlers]) {
       try {
-        handler(...args);
+        Cell.untracked(() => handler(...args));
       } catch (error) {
         console.error(`sleipnir: ${this.name} handler failed`, error);
       }
@@ -98,7 +98,7 @@ export class Property extends Cell {
       case "real": case "double": return value === undefined ? 0 : Number(value);
       case "bool": return !!value;
       case "string": return value == null ? "" : String(value);
-      case "url": return this.owner.context?.url(value == null ? "" : String(value)) ?? String(value ?? "");
+      case "url": return this.owner.qmlContext?.url(value == null ? "" : String(value)) ?? String(value ?? "");
       case "color": return String(value ?? "").trim() || "#000000";
       default: return value;
     }
@@ -112,15 +112,15 @@ export class QObject {
   static readonly enums: Readonly<Record<string, number>> = {};
   private static schemas = new Map<QObjectClass, Schema>();
 
-  private props = new Map<string, Property>();
-  private signalMap = new Map<string, Signal>();
-  private declared = new Map<string, PropertySpec>();
-  private declaredSignals = new Map<string, readonly string[]>();
-  private functions = new Set<string>();
-  private aliases = new Map<string, () => AliasTarget | null>();
-  private owned: QObject[] = [];
+  #props = new Map<string, Property>();
+  #signalMap = new Map<string, Signal>();
+  #declared = new Map<string, PropertySpec>();
+  #declaredSignals = new Map<string, readonly string[]>();
+  #functions = new Set<string>();
+  #aliases = new Map<string, () => AliasTarget | null>();
+  #owned: QObject[] = [];
   readonly attachments = new Map<string, QObject>();
-  context: Context | null = null;
+  qmlContext: Context | null = null;
   completed = false;
   destroyed = false;
 
@@ -134,6 +134,7 @@ export class QObject {
       });
     }
     for (const name of Object.keys(type.signals)) {
+      if (name in type.prototype) continue;
       Object.defineProperty(type.prototype, name, { get(this: QObject) { return this.signal(name)!.callable; }, configurable: true });
     }
   }
@@ -161,46 +162,50 @@ export class QObject {
   }
 
   spec(name: string) {
-    return this.declared.get(name) ?? this.schema.properties.get(name);
+    return this.#declared.get(name) ?? this.schema.properties.get(name);
   }
 
   property(name: string): Property | undefined {
-    const alias = this.aliases.get(name);
+    const alias = this.#aliases.get(name);
     if (alias) {
       const target = alias();
       return target?.property ? target.object.property(target.property) : undefined;
     }
-    let property = this.props.get(name);
+    let property = this.#props.get(name);
     if (property) return property;
     const spec = this.spec(name);
     if (!spec) return undefined;
     const initial = spec.value ?? DEFAULTS[spec.type] ?? (spec.type === "var" || spec.type === "variant" ? undefined : null);
     property = new Property(this, name, spec.type, Array.isArray(initial) ? [...initial] : initial);
-    this.props.set(name, property);
+    this.#props.set(name, property);
     return property;
   }
 
   signal(name: string): Signal | undefined {
-    const alias = name.endsWith("Changed") ? this.aliases.get(name.slice(0, -7)) : undefined;
+    const alias = name.endsWith("Changed") ? this.#aliases.get(name.slice(0, -7)) : undefined;
     if (alias) {
       const target = alias();
       return target?.property ? target.object.signal(`${target.property}Changed`) : undefined;
     }
-    let signal = this.signalMap.get(name);
+    let signal = this.#signalMap.get(name);
     if (signal) return signal;
-    const params = this.declaredSignals.get(name) ?? this.schema.signals.get(name) ?? (name.endsWith("Changed") && this.spec(name.slice(0, -7)) ? [] : null);
+    const params = this.#declaredSignals.get(name) ?? this.schema.signals.get(name) ?? (name.endsWith("Changed") && this.spec(name.slice(0, -7)) ? [] : null);
     if (!params) return undefined;
     signal = new Signal(name, params);
-    this.signalMap.set(name, signal);
+    this.#signalMap.set(name, signal);
     return signal;
   }
 
+  propertyNames() {
+    return [...this.schema.properties.keys(), ...this.#declared.keys()];
+  }
+
   hasMember(name: string) {
-    return this.declared.has(name) || this.aliases.has(name) || this.declaredSignals.has(name) || this.functions.has(name) || this.schema.properties.has(name) || this.schema.signals.has(name) || this.schema.methods.has(name);
+    return this.#declared.has(name) || this.#aliases.has(name) || this.#declaredSignals.has(name) || this.#functions.has(name) || this.schema.properties.has(name) || this.schema.signals.has(name) || this.schema.methods.has(name);
   }
 
   declare(name: string, spec: PropertySpec) {
-    this.declared.set(name, spec);
+    this.#declared.set(name, spec);
     Object.defineProperty(this, name, {
       get: () => this.property(name)!.get(),
       set: (value: unknown) => this.property(name)!.set(value),
@@ -209,7 +214,7 @@ export class QObject {
   }
 
   declareAlias(name: string, resolve: () => AliasTarget | null) {
-    this.aliases.set(name, resolve);
+    this.#aliases.set(name, resolve);
     Object.defineProperty(this, name, {
       get: () => {
         const target = resolve();
@@ -221,17 +226,17 @@ export class QObject {
   }
 
   declareSignal(name: string, params: readonly string[]) {
-    this.declaredSignals.set(name, params);
+    this.#declaredSignals.set(name, params);
     Object.defineProperty(this, name, { get: () => this.signal(name)!.callable, configurable: true });
   }
 
   declareFunction(name: string, implementation: Function) {
-    this.functions.add(name);
+    this.#functions.add(name);
     Object.defineProperty(this, name, { value: implementation, configurable: true, writable: true });
   }
 
   changed(name: string) {
-    this.signalMap.get(`${name}Changed`)?.emit();
+    this.#signalMap.get(`${name}Changed`)?.emit();
   }
 
   adopt(child: QObject) {
@@ -239,7 +244,7 @@ export class QObject {
   }
 
   own(object: QObject) {
-    this.owned.push(object);
+    this.#owned.push(object);
   }
 
   attached<T extends QObject>(name: string, create: () => T): T {
@@ -259,8 +264,8 @@ export class QObject {
     if (this.destroyed) return;
     this.destroyed = true;
     this.attachments.get("Component")?.signal("destruction")?.emit();
-    for (const property of this.props.values()) property.unbind();
-    for (const object of this.owned) object.destroy();
+    for (const property of this.#props.values()) property.unbind();
+    for (const object of this.#owned) object.destroy();
     for (const attachment of this.attachments.values()) attachment.destroy();
   }
 }

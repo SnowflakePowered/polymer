@@ -1,4 +1,4 @@
-export type ScriptValue = Readonly<{ kind: "script"; source: string; block: boolean; literal?: { value: unknown }; line: number }>;
+export type ScriptValue = Readonly<{ kind: "script"; source: string; block: boolean; callable?: boolean; literal?: { value: unknown }; line: number }>;
 export type ObjectValue = Readonly<{ kind: "object"; object: QmlObject }>;
 export type ListValue = Readonly<{ kind: "list"; items: readonly QmlObject[] }>;
 export type Value = ScriptValue | ObjectValue | ListValue;

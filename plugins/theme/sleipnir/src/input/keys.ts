@@ -5,7 +5,10 @@ import { FocusManager } from "./focus";
 export const KEYS: Readonly<Record<string, number>> = {
   Escape: 0x01000000, Tab: 0x01000001, Backtab: 0x01000002, Backspace: 0x01000003, Return: 0x01000004, Enter: 0x01000005,
   Delete: 0x01000007, Home: 0x01000010, End: 0x01000011, Left: 0x01000012, Up: 0x01000013, Right: 0x01000014, Down: 0x01000015,
-  PageUp: 0x01000016, PageDown: 0x01000017, F1: 0x01000030, Menu: 0x01000055, Back: 0x01000061, Space: 0x20, Asterisk: 0x2a,
+  PageUp: 0x01000016, PageDown: 0x01000017, F1: 0x01000030, F2: 0x01000031, F3: 0x01000032, Menu: 0x01000055, Back: 0x01000061, Space: 0x20, Asterisk: 0x2a,
+  Shift: 0x01000020, Control: 0x01000021, Alt: 0x01000023, Select: 0x01010000, Yes: 0x01010001, No: 0x01010002, MediaPlay: 0x01000080, MediaStop: 0x01000081,
+  MediaPrevious: 0x01000082, MediaNext: 0x01000083, Start: 0x01000300, Plus: 0x2b, Minus: 0x2d, Equal: 0x3d, Underscore: 0x5f, BracketLeft: 0x5b,
+  BracketRight: 0x5d, AsciiTilde: 0x7e, Comma: 0x2c, Period: 0x2e, Slash: 0x2f, Backslash: 0x5c, Semicolon: 0x3b, Apostrophe: 0x27,
   ...Object.fromEntries([..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map(letter => [letter, letter.charCodeAt(0)])),
   ...Object.fromEntries([..."0123456789"].map(digit => [digit, digit.charCodeAt(0)])),
 };

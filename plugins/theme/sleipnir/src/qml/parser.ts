@@ -8,6 +8,8 @@ const OPTIONS: Options = { ecmaVersion: "latest", sourceType: "script", allowRet
 const IDENTIFIER = /[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*/y;
 const SPACE = /(?:\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*/y;
 const VERSION = /\d+(?:\.\d+)?/y;
+const TOKENS = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|(?<=(?:^|[=(,:!&|?;{}[]|\breturn)\s*)\/(?:[^/\\\n[]|\\.|\[(?:[^\]\\\n]|\\.)*\])+\/[a-z]*|"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'|`(?:[^`\\]|\\[\s\S])*`|[{}]/g;
+const CALLABLE = /(?:function\b|(?:\([^()]*\)|[A-Za-z_$][\w$]*)\s*=>)/y;
 
 export class QmlParser {
   private pos = 0;
@@ -15,6 +17,11 @@ export class QmlParser {
 
   private constructor(private source: string, private path: string) {
     for (let index = source.indexOf("\n"); index >= 0; index = source.indexOf("\n", index + 1)) this.lines.push(index);
+    this.source = source.replace(TOKENS, token => /^["']/.test(token) ? token.replace(/\n/g, "\u2028").replace(/\r/g, "\u2029") : token);
+  }
+
+  private text(start: number, end?: number, source = this.source) {
+    return source.slice(start, end).replace(/\u2028/g, "\\n").replace(/\u2029/g, "");
   }
 
   static parse(source: string, path: string): QmlDocument {
@@ -70,6 +77,7 @@ export class QmlParser {
   private document(): QmlDocument {
     const imports: Import[] = [];
     for (;;) {
+      if (this.skip() === ";") this.pos++;
       const start = this.pos;
       const word = this.match(IDENTIFIER);
       if (word === "import") imports.push(this.import());
@@ -188,7 +196,7 @@ export class QmlParser {
     const node = this.parseStatement(this.pos) as FunctionNode & { id: Node & { name: string } };
     this.pos = node.end;
     const params = node.params.map(param => this.source.slice(param.start, param.end)).join(",");
-    return { kind: "function", name: node.id.name, params, body: this.source.slice(node.body.start + 1, node.body.end - 1), line: this.line(node.start) };
+    return { kind: "function", name: node.id.name, params, body: this.text(node.body.start + 1, node.body.end - 1), line: this.line(node.start) };
   }
 
   private objectAhead() {
@@ -208,7 +216,37 @@ export class QmlParser {
       this.pos = start;
     }
     if (this.objectAhead()) return { kind: "object", object: this.object(this.identifier()) };
-    return next === "{" || handler ? this.statement() : this.expression();
+    CALLABLE.lastIndex = this.pos;
+    if (handler && CALLABLE.test(this.source)) return this.callable();
+    const start = this.pos, attempts = handler ? [this.statement] : next === "{" ? [this.statement, this.expression] : [this.expression, this.statement];
+    for (const attempt of attempts) {
+      try {
+        return attempt.call(this);
+      } catch (error) {
+        this.pos = start;
+        if (next !== "{" && attempt === attempts[attempts.length - 1]) throw error;
+      }
+    }
+    return this.braces();
+  }
+
+  private callable(): ScriptValue {
+    const node = parseExpressionAt(this.source, this.pos, OPTIONS);
+    this.pos = node.end;
+    return { kind: "script", source: this.text(node.start, node.end), block: false, callable: true, line: this.line(node.start) };
+  }
+
+  private braces(): ScriptValue {
+    const start = this.pos;
+    let depth = 0;
+    TOKENS.lastIndex = start;
+    for (let token = TOKENS.exec(this.source); token; token = TOKENS.exec(this.source)) {
+      depth += token[0] === "{" ? 1 : token[0] === "}" ? -1 : 0;
+      if (depth) continue;
+      this.pos = TOKENS.lastIndex;
+      return { kind: "script", source: this.text(start + 1, this.pos - 1), block: true, line: this.line(start) };
+    }
+    return this.fail("unterminated script");
   }
 
   private list(): Value {
@@ -225,19 +263,30 @@ export class QmlParser {
     const node = this.parseStatement(this.pos);
     this.pos = node.end;
     const line = this.line(node.start);
-    if (node.type === "BlockStatement") return { kind: "script", source: this.source.slice(node.start + 1, node.end - 1), block: true, line };
-    return { kind: "script", source: this.source.slice(node.start, node.end), block: true, line };
+    const tails: number[] = [];
+    QmlParser.tails(node, tails);
+    let source = this.source.slice(0, node.end);
+    for (const tail of tails.sort((a, b) => b - a)) source = `${source.slice(0, tail)}return ${source.slice(tail)}`;
+    const block = node.type === "BlockStatement";
+    return { kind: "script", source: this.text(node.start + (block ? 1 : 0), block ? -1 : undefined, source), block: true, line };
+  }
+
+  private static tails(node: Node, tails: number[]) {
+    const statement = node as Node & { body?: Node[]; consequent?: Node; alternate?: Node | null };
+    if (node.type === "ExpressionStatement") tails.push(node.start);
+    else if (node.type === "BlockStatement" && statement.body!.length) QmlParser.tails(statement.body![statement.body!.length - 1], tails);
+    else if (node.type === "IfStatement") [statement.consequent!, statement.alternate].forEach(branch => branch && QmlParser.tails(branch, tails));
   }
 
   private expression(): ScriptValue {
     const node = parseExpressionAt(this.source, this.pos, OPTIONS);
     this.pos = node.end;
     if (this.skip() === ";") this.pos++;
-    return { kind: "script", source: this.source.slice(node.start, node.end), block: false, literal: QmlParser.literal(node), line: this.line(node.start) };
+    return { kind: "script", source: this.text(node.start, node.end), block: false, literal: QmlParser.literal(node), line: this.line(node.start) };
   }
 
   private static literal(node: Expression): { value: unknown } | undefined {
-    if (node.type === "Literal" && !("regex" in node)) return { value: node.value };
+    if (node.type === "Literal" && !("regex" in node)) return { value: typeof node.value === "string" ? node.value.replace(/\u2028/g, "\n").replace(/\u2029/g, "") : node.value };
     if (node.type === "UnaryExpression" && node.operator === "-" && node.argument.type === "Literal" && typeof node.argument.value === "number") return { value: -node.argument.value };
     return undefined;
   }

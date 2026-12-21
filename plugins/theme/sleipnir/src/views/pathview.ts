@@ -75,12 +75,11 @@ export class Path extends QObject {
 
   private static interpolate(pairs: readonly (readonly [number, number])[], at: number) {
     if (!pairs.length) return at;
-    if (at <= pairs[0][0]) return pairs[0][1];
-    for (let index = 1; index < pairs.length; index++) {
-      const [x0, y0] = pairs[index - 1], [x1, y1] = pairs[index];
-      if (at <= x1) return x1 === x0 ? y1 : y0 + (y1 - y0) * (at - x0) / (x1 - x0);
-    }
-    return pairs[pairs.length - 1][1];
+    let index = 0;
+    while (index + 1 < pairs.length && pairs[index + 1][0] <= at) index++;
+    const [x0, y0] = pairs[index], next = pairs[index + 1];
+    if (!next || at <= x0) return y0;
+    return y0 + (next[1] - y0) * (at - x0) / (next[0] - x0);
   }
 
   sample(fraction: number): Sample {
@@ -112,7 +111,7 @@ QObject.install(Path);
 /** QtQuick `PathView`: delegates spread along a path, with the current item held at the preferred highlight position. */
 export class PathView extends ItemView {
   static override readonly properties: typeof QObject.properties = {
-    path: { type: "var", value: null }, pathItemCount: { type: "int", value: -1 }, offset: { type: "real" },
+    path: { type: "var", value: null }, pathItemCount: { type: "int", value: -1 }, cacheItemCount: { type: "int" }, offset: { type: "real" },
     movementDirection: { type: "int" }, dragMargin: { type: "real" }, flickDeceleration: { type: "real", value: 100 },
     maximumFlickVelocity: { type: "real", value: 2500 }, highlightRangeMode: { type: "int", value: 2 }, highlightMoveDuration: { type: "int", value: 300 },
   };
@@ -132,12 +131,18 @@ export class PathView extends ItemView {
     this.tween.to(from, from + delta, animate ? this.property("highlightMoveDuration")!.peek() as number : 0);
   }
 
+  private attributes = "";
+  private sampled: Sample["attributes"] = new Map();
+
   protected layout() {
     const count = this.property("count")!.get() as number, path = this.property("path")!.get() as Path | null;
     this.property("delegate")!.get();
     if (!count || !(path instanceof Path)) return this.release(new Set());
+    const attributes = path.attributeNames().join();
+    if (attributes !== this.attributes) Cell.untracked(() => this.clear());
+    this.attributes = attributes;
     const requested = this.property("pathItemCount")!.get() as number, slots = requested > 0 ? Math.min(requested, count) : count;
-    const begin = this.property("preferredHighlightBegin")!.get() as number, position = ((this.position.read() % count) + count) % count;
+    const preferred = this.property("preferredHighlightBegin")!.get() as number, begin = preferred >= 0 && preferred <= 1 ? preferred : 0, position = ((this.position.read() % count) + count) % count;
     const keep = new Set<number>();
     for (let index = 0; index < count; index++) {
       const slot = ((begin * slots + index - position) % count + count) % count;
@@ -149,6 +154,7 @@ export class PathView extends ItemView {
   }
 
   private place(index: number, { point: [x, y], attributes }: Sample) {
+    this.sampled = attributes;
     const item = Cell.untracked(() => this.ensure(index)) as Item | null;
     if (!item) return;
     const attached = item.attachments.get("PathView") as ViewAttached;
@@ -156,16 +162,18 @@ export class PathView extends ItemView {
       attached.property("onPath")!.store(true);
       for (const [name, value] of attributes) attached.property(name)?.store(value);
     });
-    const width = item.width, height = item.height;
+    const width = item.width, height = item.height, anchors = item.anchored ? item.anchors : null;
     Cell.untracked(() => {
-      item.property("x")!.store(x - width / 2);
-      item.property("y")!.store(y - height / 2);
+      if (!anchors?.governs("x")) item.property("x")!.store(x - width / 2);
+      if (!anchors?.governs("y")) item.property("y")!.store(y - height / 2);
     });
   }
 
   protected override configure(attached: ViewAttached) {
     const path = this.property("path")!.peek();
-    if (path instanceof Path) for (const name of path.attributeNames()) attached.declare(name, { type: "real" });
+    if (!(path instanceof Path)) return;
+    for (const name of path.attributeNames()) attached.declare(name, { type: "real" });
+    for (const [name, value] of this.sampled) attached.property(name)?.store(value);
   }
 
   override incrementCurrentIndex() {

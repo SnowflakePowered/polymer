@@ -73,6 +73,11 @@ export class Anchors extends QObject {
     Cell.untracked(() => position.store(result));
   }
 
+  governs(position: "x" | "y") {
+    const axis = position === "x" ? HORIZONTAL : VERTICAL;
+    return Cell.untracked(() => !!(this.line(axis, "start") || this.line(axis, "end") || this.line(axis, "center")));
+  }
+
   get active() {
     return this.effects.length > 0;
   }

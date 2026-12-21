@@ -19,7 +19,7 @@ export class Shell extends ThemeShell<SleipnirScreen, PegasusRuntime> {
   constructor(host: HTMLElement) {
     super(host, new SleipnirScreen(), new ThemeStorage({
       index: ".sleipnir-index.json", markers: ["theme.qml"], invalid: "This is not a Pegasus theme: it has no theme.qml.",
-      preload: [".qml", ".js", "qmldir", "theme.cfg"],
+      preload: [".qml", ".js", ".mjs", "qmldir", "theme.cfg", ".json", ".txt"],
     }), new Preferences());
     window.addEventListener("resize", () => this.view?.resize(window.innerWidth, window.innerHeight));
     window.Polymer.library.addEventListener("metadatachange", event => void this.api?.refresh((event as CustomEvent<{ rootBinaryId: string }>).detail.rootBinaryId));

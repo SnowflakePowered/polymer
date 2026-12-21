@@ -5,6 +5,7 @@ import { Item } from "./item";
 
 const WEIGHTS: readonly [number, number][] = [[0, 100], [12, 200], [25, 300], [50, 400], [57, 500], [63, 600], [75, 700], [81, 800], [87, 900]];
 const CAPITALIZATION = ["none", "uppercase", "lowercase", "none", "capitalize"];
+const MARKUP: Readonly<Record<string, readonly [string, string]>> = { b: ["font-weight", "bold"], strong: ["font-weight", "bold"], i: ["font-style", "italic"], em: ["font-style", "italic"], u: ["text-decoration", "underline"], s: ["text-decoration", "line-through"] };
 
 /** The `font` group of a text item. */
 export class Font extends QObject {
@@ -53,11 +54,13 @@ export class Text extends Item {
   static override readonly properties: typeof QObject.properties = {
     text: { type: "string" }, color: { type: "color" }, horizontalAlignment: { type: "int", value: 1 }, verticalAlignment: { type: "int", value: 0x20 },
     wrapMode: { type: "int" }, elide: { type: "int", value: 3 }, lineHeight: { type: "real", value: 1 }, lineHeightMode: { type: "int" },
-    maximumLineCount: { type: "int", value: 0 }, textFormat: { type: "int" }, style: { type: "int" }, styleColor: { type: "color" },
+    maximumLineCount: { type: "int", value: 0 }, textFormat: { type: "int", value: 2 }, style: { type: "int" }, styleColor: { type: "color" },
     padding: { type: "real" }, leftPadding: { type: "real" }, rightPadding: { type: "real" }, topPadding: { type: "real" }, bottomPadding: { type: "real" },
     contentWidth: { type: "real" }, contentHeight: { type: "real" }, paintedWidth: { type: "real" }, paintedHeight: { type: "real" },
     lineCount: { type: "int", value: 1 }, truncated: { type: "bool" }, fontSizeMode: { type: "int" }, minimumPixelSize: { type: "real" }, renderType: { type: "int" },
+    linkColor: { type: "color", value: "#0000ff" }, hoveredLink: { type: "string" },
   };
+  static override readonly signals: typeof QObject.signals = { linkActivated: ["link"], linkHovered: ["link"] };
   static override readonly methods: typeof QObject.methods = ["font"];
   static override readonly enums: typeof QObject.enums = {
     AlignLeft: 1, AlignRight: 2, AlignHCenter: 4, AlignJustify: 8, AlignTop: 0x20, AlignBottom: 0x40, AlignVCenter: 0x80,
@@ -67,13 +70,16 @@ export class Text extends Item {
   };
   private static host: HTMLElement | null = null;
   private static pending = new Set<Text>();
+  private static live = new Set<Text>();
   private static frame = 0;
   private fontGroup: Font | null = null;
   private readonly inner = document.createElement("div");
   private measurer: HTMLElement | null = null;
+  private shown = "";
 
   constructor() {
     super();
+    Text.live.add(this);
     this.inner.style.cssText = "position:absolute;left:0;top:0;right:0;bottom:0;display:flex;flex-direction:column;box-sizing:border-box";
     this.node.appendChild(this.inner);
     for (const side of ["left", "right", "top", "bottom"]) this.property(`${side}Padding`)!.bind(() => this.property("padding")!.get(), "padding");
@@ -92,19 +98,59 @@ export class Text extends Item {
 
   textChanged() {
     this.repaint();
-    if (!this.value<number>("implicitHeight")) this.property("implicitHeight")!.store(this.font.size * 1.36 * this.value<number>("lineHeight"));
-    if (!this.value<number>("implicitWidth") && !this.wraps) this.property("implicitWidth")!.store(this.plain.length * this.font.size * 0.55);
+    if (!this.read<number>("implicitHeight")) this.property("implicitHeight")!.store(this.font.size * 1.36 * this.read<number>("lineHeight"));
+    if (!this.read<number>("implicitWidth") && !this.wraps) this.property("implicitWidth")!.store(this.plain.length * this.font.size * 0.55);
     Text.pending.add(this);
     if (!Text.frame) Text.frame = requestAnimationFrame(() => Text.measureAll());
   }
 
+  private get rich() {
+    return this.read<number>("textFormat") !== 0 && /<[a-z/][^>]*>/i.test(this.read<string>("text"));
+  }
+
+  private static decode(text: string) {
+    return text.replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&amp;/g, "&");
+  }
+
   private get plain() {
-    const text = this.value<string>("text");
-    return this.value<number>("textFormat") === 0 || !/<[a-z/][^>]*>/i.test(text) ? text : text.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+    const text = this.read<string>("text");
+    return this.rich ? Text.decode(text.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "")) : text;
+  }
+
+  private markup(target: HTMLElement) {
+    const stack = [target];
+    for (const part of this.read<string>("text").split(/(<[^>]+>)/)) {
+      const tag = /^<(\/)?([a-z][a-z0-9]*)([^>]*)>$/i.exec(part), top = stack[stack.length - 1];
+      if (!tag) {
+        if (part) top.appendChild(document.createTextNode(Text.decode(part)));
+        continue;
+      }
+      const [, closing, name, attributes] = tag, lower = name.toLowerCase();
+      if (lower === "br") top.appendChild(document.createTextNode("\n"));
+      else if (closing) stack.length = Math.max(1, stack.length - 1);
+      else if (!attributes.trim().endsWith("/")) {
+        const span = top.appendChild(document.createElement("span")), color = /color\s*=\s*["']?([^"' >]+)/i.exec(attributes);
+        if (MARKUP[lower]) span.style.setProperty(...MARKUP[lower]);
+        if (lower === "font" && color) span.style.setProperty("color", color[1]);
+        if (lower === "a") this.link(span, /href\s*=\s*["']?([^"' >]+)/i.exec(attributes)?.[1] ?? "");
+        stack.push(span);
+      }
+    }
+  }
+
+  private link(span: HTMLElement, href: string) {
+    span.style.setProperty("color", Color.css(this.read("linkColor")));
+    span.style.setProperty("text-decoration", "underline");
+    span.style.setProperty("pointer-events", "auto");
+    span.addEventListener("click", () => this.signal("linkActivated")!.emit(href));
+    for (const [type, value] of [["pointerenter", href], ["pointerleave", ""]]) span.addEventListener(type, () => {
+      this.property("hoveredLink")!.set(value);
+      this.signal("linkHovered")!.emit(value);
+    });
   }
 
   private get wraps() {
-    return this.value<number>("wrapMode") !== 0;
+    return this.read<number>("wrapMode") !== 0;
   }
 
   private get explicitWidth() {
@@ -112,24 +158,28 @@ export class Text extends Item {
   }
 
   private paddings() {
-    return ["left", "right", "top", "bottom"].map(side => this.value<number>(`${side}Padding`));
+    return ["left", "right", "top", "bottom"].map(side => this.read<number>(`${side}Padding`));
   }
 
   protected override paint() {
     super.paint();
-    const style = this.inner.style, [left, right, top, bottom] = this.paddings(), elide = this.value<number>("elide") !== 3;
+    const style = this.inner.style, [left, right, top, bottom] = this.paddings(), elide = this.read<number>("elide") !== 3;
     this.font.apply(style);
-    style.setProperty("color", Color.css(this.value("color")));
-    const outline = Color.css(this.value("styleColor")), shadows = { 1: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 2: [[0, 1]], 3: [[0, -1]] }[this.value<number>("style")];
+    style.setProperty("color", Color.css(this.read("color")));
+    const outline = Color.css(this.read("styleColor")), shadows = { 1: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 2: [[0, 1]], 3: [[0, -1]] }[this.read<number>("style")];
     style.setProperty("text-shadow", shadows ? shadows.map(([x, y]) => `${x}px ${y}px 0 ${outline}`).join(", ") : "none");
     style.setProperty("padding", `${top}px ${right}px ${bottom}px ${left}px`);
-    style.setProperty("line-height", String(1.36 * this.value<number>("lineHeight")));
-    style.setProperty("text-align", { 2: "right", 4: "center", 8: "justify" }[this.value<number>("horizontalAlignment") & 0xf] ?? "left");
-    style.setProperty("justify-content", { 0x40: "flex-end", 0x80: "center" }[this.value<number>("verticalAlignment") & 0xf0] ?? "flex-start");
-    style.setProperty("white-space", this.wraps ? "pre-wrap" : "pre");
+    style.setProperty("line-height", String(1.36 * this.read<number>("lineHeight")));
+    style.setProperty("text-align", { 2: "right", 4: "center", 8: "justify" }[this.read<number>("horizontalAlignment") & 0xf] ?? "left");
+    style.setProperty("justify-content", { 0x40: "flex-end", 0x80: "center" }[this.read<number>("verticalAlignment") & 0xf0] ?? "flex-start");
+    style.setProperty("white-space", this.wraps && this.explicitWidth ? "pre-wrap" : "pre");
     style.setProperty("overflow", elide || this.wraps ? "hidden" : "visible");
     style.setProperty("text-overflow", elide && !this.wraps ? "ellipsis" : "clip");
-    if (this.inner.textContent !== this.plain) this.inner.textContent = this.plain;
+    const shown = `${this.rich}:${this.read<string>("text")}`;
+    if (this.shown === shown) return;
+    this.shown = shown;
+    this.inner.textContent = this.rich ? "" : this.plain;
+    if (this.rich) this.markup(this.inner.appendChild(document.createElement("span")));
   }
 
   private measure() {
@@ -139,16 +189,16 @@ export class Text extends Item {
     this.font.apply(node.style);
     node.style.setProperty("position", "absolute");
     const constrained = this.wraps && this.explicitWidth;
-    node.style.setProperty("line-height", String(1.36 * this.value<number>("lineHeight")));
+    node.style.setProperty("line-height", String(1.36 * this.read<number>("lineHeight")));
     node.style.setProperty("white-space", constrained ? "pre-wrap" : "pre");
-    node.style.setProperty("width", constrained ? `${Math.max(0, this.value<number>("width") - this.paddings()[0] - this.paddings()[1])}px` : "auto");
+    node.style.setProperty("width", constrained ? `${Math.max(0, this.read<number>("width") - this.paddings()[0] - this.paddings()[1])}px` : "auto");
     node.textContent = this.plain || " ";
   }
 
-  private read() {
+  private collect() {
     if (this.destroyed || !this.measurer) return;
     const [left, right, top, bottom] = this.paddings(), empty = !this.plain;
-    const width = empty ? 0 : this.measurer.offsetWidth, height = this.measurer.offsetHeight;
+    const bounds = this.measurer.getBoundingClientRect(), width = empty ? 0 : Math.ceil(bounds.width), height = Math.ceil(bounds.height);
     for (const name of ["contentWidth", "paintedWidth"]) this.property(name)!.store(width);
     for (const name of ["contentHeight", "paintedHeight"]) this.property(name)!.store(height);
     if (!(this.wraps && this.explicitWidth)) this.property("implicitWidth")!.store(width + left + right);
@@ -169,35 +219,54 @@ export class Text extends Item {
     for (const text of texts) text.measure();
     requestAnimationFrame(() => {
       Text.frame = 0;
-      for (const text of texts) text.read();
+      for (const text of texts) text.collect();
       if (Text.pending.size) Text.frame = requestAnimationFrame(() => Text.measureAll());
     });
+  }
+
+  static refresh() {
+    for (const text of Text.live) text.textChanged();
   }
 
   override destroy() {
     this.measurer?.remove();
     Text.pending.delete(this);
+    Text.live.delete(this);
     super.destroy();
   }
 }
 QObject.install(Text);
+
+/** QtQuick `TextMetrics`: an invisible `Text` whose measured size gives `width`, `height` and `advanceWidth`. */
+export class TextMetrics extends Text {
+  static override readonly properties: typeof QObject.properties = { elideWidth: { type: "real" }, advanceWidth: { type: "real" }, boundingRect: { type: "var" }, tightBoundingRect: { type: "var" }, elidedText: { type: "string" } };
+
+  constructor() {
+    super();
+    this.property("visible")!.store(false);
+    this.property("advanceWidth")!.bind(() => this.property("contentWidth")!.get(), "advanceWidth");
+    this.property("elidedText")!.bind(() => this.property("text")!.get(), "elidedText");
+    for (const name of ["boundingRect", "tightBoundingRect"]) this.property(name)!.bind(() => ({ x: 0, y: 0, width: this.property("width")!.get(), height: this.property("height")!.get() }), name);
+  }
+}
+QObject.install(TextMetrics);
 
 /** QtQuick `TextInput`: a single line of text edited by typed keys while it has focus. */
 export class TextInput extends Text {
   static override readonly properties: typeof QObject.properties = {
     cursorPosition: { type: "int" }, cursorVisible: { type: "bool" }, readOnly: { type: "bool" }, maximumLength: { type: "int", value: 32767 },
     echoMode: { type: "int" }, selectByMouse: { type: "bool" }, selectionColor: { type: "color" }, selectedTextColor: { type: "color" },
-    inputMethodHints: { type: "int" }, displayText: { type: "string" }, acceptableInput: { type: "bool", value: true }, validator: { type: "var", value: null },
+    inputMethodHints: { type: "int" }, displayText: { type: "string" }, acceptableInput: { type: "bool", value: true }, validator: { type: "var", value: null }, textFormat: { type: "int" },
   };
   static override readonly signals: typeof QObject.signals = { accepted: [], editingFinished: [], textEdited: [] };
   static override readonly methods: typeof QObject.methods = ["selectAll", "clear", "insert", "remove"];
 
   override keyPressed(event: KeyEvent) {
-    if (this.value<boolean>("readOnly")) return;
-    const text = this.value<string>("text");
+    if (this.read<boolean>("readOnly")) return;
+    const text = this.read<string>("text");
     if (event.key === KEYS.Backspace) this.edit(text.slice(0, -1));
     else if (event.key === KEYS.Return || event.key === KEYS.Enter) this.signal("accepted")!.emit();
-    else if (event.text && event.text >= " " && text.length < this.value<number>("maximumLength")) this.edit(text + event.text);
+    else if (event.text && event.text >= " " && text.length < this.read<number>("maximumLength")) this.edit(text + event.text);
     else return;
     event.accepted = true;
   }
@@ -215,13 +284,22 @@ export class TextInput extends Text {
   }
 
   insert(position: number, text: string) {
-    const current = this.value<string>("text");
+    const current = this.read<string>("text");
     this.edit(current.slice(0, position) + text + current.slice(position));
   }
 
   remove(start: number, end: number) {
-    const current = this.value<string>("text");
+    const current = this.read<string>("text");
     this.edit(current.slice(0, start) + current.slice(end));
   }
 }
 QObject.install(TextInput);
+
+/** QtQuick `TextEdit`: an editable, multi-line `TextInput` that renders markup by default. */
+export class TextEdit extends TextInput {
+  static override readonly properties: typeof QObject.properties = {
+    textFormat: { type: "int", value: 2 }, textMargin: { type: "real" }, tabStopDistance: { type: "real", value: 80 }, selectByKeyboard: { type: "bool" },
+    persistentSelection: { type: "bool" }, textDocument: { type: "var", value: null },
+  };
+}
+QObject.install(TextEdit);

@@ -11,6 +11,7 @@ export class Flickable extends Item implements FlickHost {
     boundsBehavior: { type: "int" }, moving: { type: "bool" }, flicking: { type: "bool" }, dragging: { type: "bool" }, originX: { type: "real" }, originY: { type: "real" },
     atXBeginning: { type: "bool", value: true }, atXEnd: { type: "bool" }, atYBeginning: { type: "bool", value: true }, atYEnd: { type: "bool" },
     maximumFlickVelocity: { type: "real", value: 2500 }, flickDeceleration: { type: "real", value: 1500 },
+    leftMargin: { type: "real" }, rightMargin: { type: "real" }, topMargin: { type: "real" }, bottomMargin: { type: "real" }, boundsMovement: { type: "int" },
   };
   static override readonly signals: typeof QObject.signals = { movementStarted: [], movementEnded: [], flickStarted: [], flickEnded: [], dragStarted: [], dragEnded: [] };
   static override readonly methods: typeof QObject.methods = ["returnToBounds", "cancelFlick", "flick", "resizeContent"];
@@ -43,7 +44,8 @@ export class Flickable extends Item implements FlickHost {
   }
 
   flickLimit(): readonly [number, number] {
-    return [Math.max(0, this.content.width - this.width), Math.max(0, this.content.height - this.height)];
+    const right = this.property("rightMargin")!.peek() as number, bottom = this.property("bottomMargin")!.peek() as number;
+    return [Math.max(0, this.content.width + right - this.width), Math.max(0, this.content.height + bottom - this.height)];
   }
 
   flickDecay() {

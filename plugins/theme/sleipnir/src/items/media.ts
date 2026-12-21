@@ -6,6 +6,7 @@ const MEDIA = {
   source: { type: "url" }, autoPlay: { type: "bool" }, loops: { type: "int", value: 1 }, muted: { type: "bool" }, volume: { type: "real", value: 1 },
   playbackState: { type: "int" }, position: { type: "int" }, duration: { type: "int" }, status: { type: "int" }, seekable: { type: "bool" },
   playbackRate: { type: "real", value: 1 }, playlist: { type: "var", value: null }, hasAudio: { type: "bool" }, hasVideo: { type: "bool" }, autoLoad: { type: "bool", value: true },
+  audioRole: { type: "int" }, notifyInterval: { type: "int", value: 1000 },
 } as const;
 const STATES = { StoppedState: 0, PlayingState: 1, PausedState: 2, Infinite: -1, NoMedia: 0, Loading: 1, Loaded: 2, Buffering: 4, Stalled: 3, Buffered: 5, EndOfMedia: 6, InvalidMedia: 7, UnknownStatus: 8 };
 
@@ -94,6 +95,18 @@ export class Playlist extends QObject {
   static override readonly methods: typeof QObject.methods = ["addItem", "clear", "next", "previous", "itemSource", "shuffle", "removeItem", "insertItem"];
   static override readonly enums: typeof QObject.enums = { CurrentItemOnce: 0, CurrentItemInLoop: 1, Sequential: 2, Loop: 3, Random: 4 };
   private sources: string[] = [];
+  private items: PlaylistItem[] = [];
+
+  override adopt(child: QObject) {
+    if (child instanceof PlaylistItem) this.items.push(child);
+    this.own(child);
+  }
+
+  override componentComplete() {
+    super.componentComplete();
+    for (const item of this.items) this.sources.push(String(item.property("source")!.peek()));
+    if (this.items.length) this.update(Math.max(0, this.property("currentIndex")!.peek() as number));
+  }
 
   private update(index: number) {
     this.property("itemCount")!.store(this.sources.length);
@@ -147,6 +160,12 @@ export class Playlist extends QObject {
 }
 QObject.install(Playlist);
 
+/** A `PlaylistItem` declared inside a `Playlist`. */
+export class PlaylistItem extends QObject {
+  static override readonly properties: typeof QObject.properties = { source: { type: "url" } };
+}
+QObject.install(PlaylistItem);
+
 /** QtMultimedia `Video`: a `<video>` element filling the item. */
 export class Video extends Item {
   static override readonly properties: typeof QObject.properties = { ...MEDIA, fillMode: { type: "int", value: 1 } };
@@ -170,7 +189,7 @@ export class Video extends Item {
 
   protected override paint() {
     super.paint();
-    this.media.element.style.setProperty("object-fit", FITS[this.value<number>("fillMode")] ?? "contain");
+    this.media.element.style.setProperty("object-fit", FITS[this.read<number>("fillMode")] ?? "contain");
   }
 
   play() { this.media.play(); }
