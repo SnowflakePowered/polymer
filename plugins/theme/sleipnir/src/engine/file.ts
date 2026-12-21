@@ -1,5 +1,5 @@
 import { parse, type ImportDeclaration, type ModuleDeclaration, type Statement } from "acorn";
-import type { Import, QmlDocument } from "../qml/ast";
+import type { Import, QmlDocument, QmlObject } from "../qml/ast";
 import { QmlParser } from "../qml/parser";
 import type { Engine } from "./engine";
 import { QObject } from "./object";
@@ -77,6 +77,19 @@ export class QmlFile {
     const value = /\.m?js$/.test(source.uri) ? this.engine.library(this.engine.join(this.dir, source.uri), scope) : {};
     this.scripts.set(source.uri, value);
     return value;
+  }
+
+  unknownType(object: QmlObject): string | null {
+    if (object.type !== "Component" && !this.type(object.type)) return object.type;
+    for (const member of object.members) {
+      const value = member.kind === "child" ? { kind: "object" as const, object: member.object } : member.kind === "binding" || member.kind === "property" ? member.value : undefined;
+      const objects = value?.kind === "object" ? [value.object] : value?.kind === "list" ? value.items : [];
+      for (const child of objects) {
+        const unknown = this.unknownType(child);
+        if (unknown) return unknown;
+      }
+    }
+    return null;
   }
 
   static module(source: string) {
