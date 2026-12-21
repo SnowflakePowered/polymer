@@ -128,7 +128,9 @@ impl GuestPlatform {
                 command.envs(layer.environment());
             }
             if !preload.is_empty() {
-                command.env("LD_PRELOAD", std::env::join_paths(&preload).unwrap_or_default());
+                command
+                    .env("LD_PRELOAD", std::env::join_paths(&preload).unwrap_or_default())
+                    .env("SHARUN_ALLOW_LD_PRELOAD", "1");
             }
             if request.hooks.graphics.contains(&GraphicsHook::OpenGl) {
                 command.env("GALLIUM_DRIVER", "zink");

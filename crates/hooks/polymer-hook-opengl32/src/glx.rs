@@ -96,16 +96,59 @@ impl Next {
     }
 }
 
-/// # Safety
-/// Called by the guest with dlsym's contract.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn dlsym(handle: *mut c_void, name: *const c_char) -> *mut c_void {
-    if !name.is_null()
-        && let Some(entry) = Next::replacement(unsafe { CStr::from_ptr(name) })
-    {
-        return entry;
+impl Next {
+    extern "C" fn next() -> Dlsym {
+        Self::dlsym()
     }
-    unsafe { Next::dlsym()(handle, name) }
+
+    unsafe extern "C" fn lookup(handle: *mut c_void, name: *const c_char) -> *mut c_void {
+        if !name.is_null()
+            && let Some(entry) = Self::replacement(unsafe { CStr::from_ptr(name) })
+        {
+            return entry;
+        }
+        unsafe { Self::dlsym()(handle, name) }
+    }
+}
+
+/// # Safety
+/// Called by the guest with dlsym's contract. glibc resolves `RTLD_NEXT`
+/// from its caller's return address, so those lookups jump to it with the
+/// guest's return address intact rather than calling it from here.
+#[unsafe(no_mangle)]
+#[unsafe(naked)]
+pub unsafe extern "C" fn dlsym(handle: *mut c_void, name: *const c_char) -> *mut c_void {
+    #[cfg(target_arch = "aarch64")]
+    core::arch::naked_asm!(
+        "cmn x0, #1",
+        "b.eq 1f",
+        "b {lookup}",
+        "1:",
+        "stp x0, x1, [sp, #-32]!",
+        "str x30, [sp, #16]",
+        "bl {next}",
+        "mov x16, x0",
+        "ldr x30, [sp, #16]",
+        "ldp x0, x1, [sp], #32",
+        "br x16",
+        lookup = sym Next::lookup,
+        next = sym Next::next,
+    );
+    #[cfg(target_arch = "x86_64")]
+    core::arch::naked_asm!(
+        "cmp rdi, -1",
+        "jne {lookup}",
+        "push rdi",
+        "push rsi",
+        "sub rsp, 8",
+        "call {next}",
+        "add rsp, 8",
+        "pop rsi",
+        "pop rdi",
+        "jmp rax",
+        lookup = sym Next::lookup,
+        next = sym Next::next,
+    );
 }
 
 /// # Safety
