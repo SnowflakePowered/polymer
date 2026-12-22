@@ -3,9 +3,11 @@ import type { HookApi, HookChannel } from "polymer:hook";
 /**
  * Runs the plugin's actions through the actions of Azahar's main window, found by their names in its UI file,
  * without passing through its hotkeys. Its Advance Frame action is enabled exactly while emulation runs paused,
- * so the script toggles Pause only when that state differs from the one asked for. A request is
- * `{ action, paused? }`, naming one of the plugin's actions; `paused` gives the state `pause` sets. The reply is
- * `[1]` once Azahar took the action, or `[0]` to leave it to its hotkey.
+ * so the script toggles Pause only when that state differs from the one asked for. Save-state slots are the
+ * actions of its Save State and Load State menus that carry the slot as their data. A request is
+ * `{ action, paused? }`, naming one of the plugin's actions; `paused` gives the state `pause` sets. `{ resume }`
+ * loads the quick-save slot through Quick Load. The reply is `[1]` once Azahar took the request, or `[0]` to leave
+ * it to its hotkey, or for `resume`, while Azahar is not emulating yet.
  */
 export function actions(hook: HookApi, channel?: HookChannel) {
     const HANDLED = new Uint8Array([1]);
@@ -19,6 +21,11 @@ export function actions(hook: HookApi, channel?: HookChannel) {
     const symbols: Record<string, readonly [bigint, string]> = {
         topLevelWidgets: [widgets, "?topLevelWidgets@QApplication@@SA?AV?$QList@PEAVQWidget@@@@XZ"],
         isEnabled: [gui, "?isEnabled@QAction@@QEBA_NXZ"],
+        setEnabled: [gui, "?setEnabled@QAction@@QEAAX_N@Z"],
+        data: [gui, "?data@QAction@@QEBA?AVQVariant@@XZ"],
+        actions: [widgets, "?actions@QWidget@@QEBA?AV?$QList@PEAVQAction@@@@XZ"],
+        toUInt: [core, "?toUInt@QVariant@@QEBAIPEA_N@Z"],
+        destroyVariant: [core, "??1QVariant@@QEAA@XZ"],
         activate: [gui, "?activate@QAction@@QEAAXW4ActionEvent@1@@Z"],
         objectName: [core, "?objectName@QObject@@QEBA?AVQString@@XZ"],
         deallocate: [core, "?deallocate@QArrayData@@SAXPEAU1@_J1@Z"],
@@ -94,6 +101,32 @@ export function actions(hook: HookApi, channel?: HookChannel) {
         }
     });
 
+    /** The action of `menu` whose data is `slot`. */
+    const slotAction = (menu: string, slot: number) => {
+        const value = hook.alloc(24);
+        hook.call(qt.actions, "pointer", find(menu), value);
+        const actions = list(value);
+        release(value, 8);
+        hook.free(value);
+        const variant = hook.alloc(32);
+        const ok = hook.alloc(8);
+        try {
+            const found = actions.find((action) => {
+                hook.call(qt.data, "pointer", action, variant);
+                hook.write(ok, "u32", 0);
+                const data = hook.call(qt.toUInt, "u32", variant, ok);
+                hook.call(qt.destroyVariant, "void", variant);
+                return hook.read(ok, "bool") && data === slot;
+            });
+            if (!found) throw new Error(`Azahar's ${menu} has no slot ${slot}`);
+            return found;
+        } finally {
+            hook.free(ok);
+            hook.free(variant);
+        }
+    };
+    const emulating = () => hook.call(qt.isEnabled, "bool", find("action_Pause"));
+
     const named = new Map<string, bigint>();
     const find = (name: string) => {
         if (!named.has(name)) {
@@ -104,10 +137,24 @@ export function actions(hook: HookApi, channel?: HookChannel) {
         return named.get(name)!;
     };
 
-    const apply = ({ action, paused }: { action: string, paused?: boolean }) => {
+    const apply = ({ action, paused, resume }: { action: string, paused?: boolean, resume?: number }) => {
+        if (resume !== undefined) {
+            if (!emulating()) return UNHANDLED;
+            hook.call(qt.activate, "void", find("action_Quick_Load"), TRIGGER);
+            return HANDLED;
+        }
+        const slot = /^(save|load)_state_(\d+)$/.exec(action);
+        if (slot) {
+            if (!emulating()) throw new Error("Azahar is not emulating");
+            const target = slotAction(slot[1] === "save" ? "menu_Save_State" : "menu_Load_State", Number(slot[2]));
+            hook.call(qt.setEnabled, "void", target, true);
+            hook.call(qt.activate, "void", target, TRIGGER);
+            hook.log(`ran ${action}`);
+            return HANDLED;
+        }
         if (action !== "pause") return UNHANDLED;
         const pause = find("action_Pause");
-        if (!hook.call(qt.isEnabled, "bool", pause)) throw new Error("Azahar is not emulating");
+        if (!emulating()) throw new Error("Azahar is not emulating");
         if (hook.call(qt.isEnabled, "bool", find("action_Advance_Frame")) !== (paused !== false)) {
             hook.call(qt.activate, "void", pause, TRIGGER);
         }
