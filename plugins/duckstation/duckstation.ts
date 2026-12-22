@@ -90,11 +90,11 @@ class StateSlots {
         await StateSlots.remove(directory, slot);
         if (script && !isAndroid) return await StateSlots.await(actions, directory, slot);
         const resume = paused;
-        if (resume) await activate(actions, "pause");
+        if (resume) await activate(actions, "pause", false);
         try {
             return await StateSlots.await(actions, directory, slot);
         } finally {
-            if (resume) await activate(actions, "pause");
+            if (resume) await activate(actions, "pause", true);
         }
     }
 
