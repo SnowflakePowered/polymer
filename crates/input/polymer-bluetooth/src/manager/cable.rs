@@ -161,9 +161,6 @@ impl Handler<CablePaired> for BluetoothActor {
         if record.transport != TransportKind::Ble {
             return;
         }
-        if let Some(task) = self.wake_tasks.remove(&record.address) {
-            task.abort();
-        }
         self.arm_ble_wake(record);
     }
 }

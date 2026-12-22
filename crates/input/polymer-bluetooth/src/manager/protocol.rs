@@ -128,7 +128,7 @@ pub(super) struct HciLifecycle(pub std::result::Result<HciEvent, broadcast::erro
 
 #[derive(actix::Message)]
 #[rtype(result = "()")]
-pub(super) struct WakeDiscovered(pub ControllerRecord, pub BleDevice, pub tokio::task::Id);
+pub(super) struct WakeDiscovered(pub ControllerRecord, pub BleDevice);
 
 #[derive(actix::Message)]
 #[rtype(result = "()")]

@@ -25,7 +25,7 @@ impl BluetoothActor {
             sessions: HashMap::new(),
             next_session_id: 1,
             wake_gate: Arc::new(tokio::sync::Mutex::new(())),
-            wake_tasks: HashMap::new(),
+            wake: wake::BleWake::default(),
             pairing_task: None,
             event_task: None,
             cable_task: None,
@@ -39,10 +39,7 @@ impl BluetoothActor {
         self.connect_tasks.clear();
         self.connecting_transports.clear();
         self.suspended_scans.clear();
-        let wake_tasks = std::mem::take(&mut self.wake_tasks);
-        for task in wake_tasks.values() {
-            task.abort();
-        }
+        let wake_task = self.wake.stop();
         let active_scans = std::mem::take(&mut self.active_scans);
         let sessions = std::mem::take(&mut self.sessions);
         let host = self.bredr.take();
@@ -55,7 +52,7 @@ impl BluetoothActor {
         let events = self.events.clone();
         let ble = self.ble.clone();
         async move {
-            for (_, task) in wake_tasks {
+            if let Some(task) = wake_task {
                 let _ = task.await;
             }
             for transport in active_scans {

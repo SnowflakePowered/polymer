@@ -173,19 +173,10 @@ impl BluetoothActor {
 impl Handler<WakeDiscovered> for BluetoothActor {
     type Result = ();
 
-    fn handle(
-        &mut self,
-        WakeDiscovered(record, device, operation_id): WakeDiscovered,
-        ctx: &mut Context<Self>,
-    ) {
-        if !self
-            .wake_tasks
-            .get(&record.address)
-            .is_some_and(|task| task.id() == operation_id)
-        {
+    fn handle(&mut self, WakeDiscovered(record, device): WakeDiscovered, ctx: &mut Context<Self>) {
+        if !self.wake.disarm(&record.address) {
             return;
         }
-        self.wake_tasks.remove(&record.address);
         let identity = Self::ble_identity(&device);
         match Self::publish_discovery(
             &self.config,
@@ -212,50 +203,6 @@ impl Handler<WakeDiscovered> for BluetoothActor {
                 self.arm_ble_wake(record);
             }
         }
-    }
-}
-
-impl BluetoothActor {
-    pub(super) fn arm_ble_wake(&mut self, record: ControllerRecord) {
-        if self.wake_tasks.contains_key(&record.address) {
-            return;
-        }
-        let controllers = self.config.controllers.clone();
-        let commands = self.internal.clone();
-        let gate = self.wake_gate.clone();
-        let address = record.address;
-        let ble = self.ble.clone();
-        let task = tokio::spawn(async move {
-            let mut backoff = Duration::from_secs(2);
-            let local_address = ble.local_address().await.ok();
-            loop {
-                let found = {
-                    let _guard = gate.lock().await;
-                    ble.scan(Duration::from_secs(4))
-                        .await
-                        .ok()
-                        .and_then(|devices| {
-                            let controller = controllers.get(&record.profile_id)?;
-                            devices.into_iter().find(|device| {
-                                device.addr == address
-                                    && controller.accepts_reconnect_advertisement(
-                                        &Self::ble_identity(device),
-                                        local_address,
-                                    )
-                            })
-                        })
-                };
-                if let Some(device) = found {
-                    if let Some(actor) = commands.upgrade() {
-                        actor.do_send(WakeDiscovered(record, device, tokio::task::id()));
-                    }
-                    break;
-                }
-                tokio::time::sleep(backoff).await;
-                backoff = (backoff * 2).min(Duration::from_secs(30));
-            }
-        });
-        self.wake_tasks.insert(address, task);
     }
 }
 

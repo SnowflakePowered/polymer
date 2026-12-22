@@ -193,9 +193,7 @@ impl Handler<Forget> for BluetoothActor {
                 });
             }
         }
-        if let Some(task) = self.wake_tasks.remove(&controller_id.address) {
-            task.abort();
-        }
+        self.wake.disarm(&controller_id.address);
         let session = if self
             .sessions
             .get(&controller_id.address)
