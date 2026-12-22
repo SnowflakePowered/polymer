@@ -553,6 +553,16 @@ IPC directory, adding the `0xA1` input header and stripping Dolphin's `0xA2` out
 **[verified: a client that repeats Dolphin's IOLinux calls discovers, names and exchanges reports
 with a Polymer raw HID channel; not yet run against Dolphin itself]**
 
+## Packaging
+
+`scripts/package-linux.sh` builds `.deb` and `.rpm` packages for the host architecture with nfpm
+(`packaging/linux/nfpm.yaml`). It installs polymer-gui and polymer-watcher to `/usr/lib/polymer`,
+the zigbuilt (glibc 2.17) hooks to `/usr/lib/polymer/<x86_64|arm64>`, and links
+`/usr/bin/polymer`. SDL3 is built from source and linked statically (`static-sdl3` feature) so the
+packages do not depend on a distribution's SDL3. The post-install script grants
+`cap_net_admin` to polymer-gui. CI builds both architectures on Ubuntu 24.04, which sets the
+glibc floor for polymer-gui.
+
 ## Other subsystems
 
 | Windows | Linux | Notes |

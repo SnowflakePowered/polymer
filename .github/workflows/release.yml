@@ -44,3 +44,34 @@ jobs:
       - run: ./scripts/package-windows.ps1 -Version ($env:GITHUB_REF_NAME -replace '^v') -Sign -Publish
         env:
           GITHUB_TOKEN: ${{ github.token }}
+
+  linux:
+    name: Linux packages (${{ matrix.arch }})
+    needs: windows
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            os: ubuntu-24.04
+          - arch: arm64
+            os: ubuntu-24.04-arm
+    runs-on: ${{ matrix.os }}
+    environment: release
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: ./.github/actions/linux-deps
+      - uses: ./.github/actions/linux-packaging-tools
+        with:
+          arch: ${{ matrix.arch }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: packages
+          save-if: false
+      - run: ./scripts/package-linux.sh "${GITHUB_REF_NAME#v}"
+      - run: gh release upload "$GITHUB_REF_NAME" target/linux-package/*.deb target/linux-package/*.rpm --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}

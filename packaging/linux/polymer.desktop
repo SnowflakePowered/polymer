@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Polymer
+Comment=Emulator frontend
+Exec=polymer
+Terminal=false
+Categories=Game;Emulator;

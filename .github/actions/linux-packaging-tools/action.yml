@@ -1,0 +1,22 @@
+name: Linux packaging tools
+description: Installs Zig, cargo-zigbuild and nfpm for building the hooks and the deb/rpm packages.
+
+inputs:
+  arch:
+    description: nfpm release architecture (x86_64 or arm64).
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: mlugg/setup-zig@v2
+      with:
+        version: 0.16.0
+    - uses: taiki-e/install-action@v2
+      with:
+        tool: cargo-zigbuild
+    - name: Install nfpm
+      shell: bash
+      run: |
+        curl -fsSL "https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_${{ inputs.arch }}.tar.gz" \
+          | sudo tar -xz -C /usr/local/bin nfpm
