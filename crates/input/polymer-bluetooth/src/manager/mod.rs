@@ -49,6 +49,7 @@ mod initialization;
 mod messages;
 mod protocol;
 mod sessions;
+mod wake;
 
 pub use messages::*;
 pub use protocol::*;
@@ -122,7 +123,7 @@ pub struct BluetoothActor {
     sessions: HashMap<DeviceAddr, Session>,
     next_session_id: u64,
     wake_gate: Arc<tokio::sync::Mutex<()>>,
-    wake_tasks: HashMap<DeviceAddr, JoinHandle<()>>,
+    wake: wake::BleWake,
     pairing_task: Option<JoinHandle<Result<()>>>,
     event_task: Option<JoinHandle<()>>,
     cable_task: Option<JoinHandle<()>>,
@@ -131,9 +132,7 @@ pub struct BluetoothActor {
 
 impl Drop for BluetoothActor {
     fn drop(&mut self) {
-        for task in self.wake_tasks.values() {
-            task.abort();
-        }
+        self.wake.stop();
         if let Some(task) = &self.pairing_task {
             task.abort();
         }

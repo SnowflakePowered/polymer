@@ -220,7 +220,7 @@ impl BluetoothActor {
             sessions,
             next_session_id,
             wake_gate,
-            wake_tasks: HashMap::new(),
+            wake: wake::BleWake::default(),
             pairing_task,
             event_task,
             cable_task,
