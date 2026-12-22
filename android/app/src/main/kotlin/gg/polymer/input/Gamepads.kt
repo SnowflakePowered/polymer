@@ -2,6 +2,7 @@ package gg.polymer.input
 
 import android.content.Context
 import android.hardware.input.InputManager
+import android.os.Build
 import android.os.CombinedVibration
 import android.os.Handler
 import android.os.Looper
@@ -56,14 +57,24 @@ object Gamepads {
     }
 
     @JvmStatic
-    fun vibrate(context: Context, id: Int, low: Int, high: Int, durationMs: Int) {
-        val vibrators = InputDevice.getDevice(id)?.vibratorManager ?: return
+    @Suppress("DEPRECATION")
+    fun vibrate(id: Int, low: Int, high: Int, durationMs: Int) {
+        val device = InputDevice.getDevice(id) ?: return
         val amplitude = maxOf(low, high) * 255 / 65535
-        if (amplitude == 0 || durationMs == 0) {
-            vibrators.cancel()
-        } else {
-            vibrators.vibrate(CombinedVibration.createParallel(VibrationEffect.createOneShot(durationMs.toLong(), amplitude)))
+        val effect = VibrationEffect.createOneShot(durationMs.toLong(), amplitude).takeIf { amplitude != 0 && durationMs != 0 }
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && effect == null -> device.vibratorManager.cancel()
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> device.vibratorManager.vibrate(CombinedVibration.createParallel(effect!!))
+            effect == null -> device.vibrator.cancel()
+            else -> device.vibrator.vibrate(effect)
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun vibrates(device: InputDevice) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        device.vibratorManager.vibratorIds.isNotEmpty()
+    } else {
+        device.vibrator.hasVibrator()
     }
 
     private fun Int.has(source: Int) = this and source == source
@@ -76,7 +87,7 @@ object Gamepads {
         }
         connected(
             device.id, device.descriptor, device.name, device.vendorId, device.productId,
-            device.vibratorManager.vibratorIds.isNotEmpty(),
+            vibrates(device),
         )
     }
 

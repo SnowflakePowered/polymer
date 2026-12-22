@@ -6,10 +6,10 @@ license.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
 dashmap.workspace = true
-jni = "0.21.1"
-ndk-context = "0.1.1"
+jni.workspace = true
 parking_lot.workspace = true
 polymer-input.workspace = true
+polymer-jni.workspace = true
 tracing.workspace = true
 
 [lints]
