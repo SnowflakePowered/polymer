@@ -80,7 +80,7 @@ fun Exec.useNdk(tools: File) {
     environment("AR_aarch64_linux_android", tool("llvm-ar", ".exe"))
     environment("CFLAGS_aarch64_linux_android", "--target=aarch64-linux-android30")
     environment("CXXFLAGS_aarch64_linux_android", "--target=aarch64-linux-android30")
-    environment("LIBCLANG_PATH", tools.invariantSeparatorsPath)
+    environment("LIBCLANG_PATH", (if (windows) tools else tools.resolve("../lib").normalize()).invariantSeparatorsPath)
     environment("BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android", "--target=aarch64-linux-android30 --sysroot=" + tools.resolve("../sysroot").normalize().invariantSeparatorsPath)
     environment("CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER", tool("aarch64-linux-android30-clang", ".cmd"))
 }
