@@ -1,9 +1,13 @@
 package gg.polymer.guest
 
+import android.os.Process
+
 internal object GuestFilesystem {
-    private val INTERNAL = arrayOf("/data/user/0/${GuestSlot.HOST_PACKAGE}", "/data/data/${GuestSlot.HOST_PACKAGE}")
+    /** The user this process runs as: Android gives each user a range of this many UIDs. */
+    private val USER = Process.myUid() / 100_000
+    private val INTERNAL = arrayOf("/data/user/$USER/${GuestSlot.HOST_PACKAGE}", "/data/data/${GuestSlot.HOST_PACKAGE}")
     private val EXTERNAL = arrayOf(
-        "/storage/emulated/0/Android/data/${GuestSlot.HOST_PACKAGE}",
+        "/storage/emulated/$USER/Android/data/${GuestSlot.HOST_PACKAGE}",
         "/sdcard/Android/data/${GuestSlot.HOST_PACKAGE}",
         "/storage/self/primary/Android/data/${GuestSlot.HOST_PACKAGE}",
     )
