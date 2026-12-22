@@ -48,7 +48,9 @@ impl Sources {
 fn main() {
     let manifest = env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");
     let output = Command::new(env::var_os("CARGO").expect("cargo sets CARGO"))
-        .args(["metadata", "--format-version", "1", "--offline", "--manifest-path"])
+        .args(["metadata", "--format-version", "1", "--offline", "--filter-platform"])
+        .arg(env::var("TARGET").expect("cargo sets TARGET"))
+        .arg("--manifest-path")
         .arg(Path::new(&manifest).join("Cargo.toml"))
         .output()
         .expect("cargo metadata runs");
