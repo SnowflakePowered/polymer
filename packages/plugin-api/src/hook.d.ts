@@ -45,11 +45,12 @@ export type JavaObject = { readonly handle: number };
 /** A class name, such as `org.example.NativeLibrary`, for a static member; or an object for an instance member. */
 export type JavaTarget = string | JavaObject;
 
-export type JavaValue = boolean | number | string | number[] | JavaObject | null | undefined;
+export type JavaValue = boolean | number | bigint | string | number[] | JavaObject | null | undefined;
 
 /**
  * Calls into the emulator's Java code, loading classes through the emulator's own class loader. Arguments
- * and results convert by the JNI signature: primitives as numbers and booleans, `String` as a string,
+ * and results convert by the JNI signature: primitives as numbers and booleans, a `long` result as a BigInt
+ * (a `long` argument takes a BigInt or a number), `String` as a string,
  * `int[]` and `float[]` from arrays, and any other object as a `JavaObject`. A Java exception throws.
  */
 export type HookJava = {
