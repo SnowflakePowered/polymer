@@ -31,28 +31,17 @@ local function changeDisc()
     flycast.emulator.openGdrom()
 end
 
-local ACK_WRITES = 30
-local acked
-local ackWrites = 0
-
-local function acknowledge()
-    ackWrites = ackWrites - 1
-    local ack = io.open(os.getenv("POLYMER_STATE_ACK"), "w")
-    if not ack then return end
-    ack:write(acked)
-    ack:close()
-end
-
 local function runState()
     local request = read("POLYMER_STATE_REQUEST")
-    if request and request ~= handled then
-        handled = request
-        local operation, index = request:match("^%d+ (%a+) (%d+)$")
-        if operation == "save" then flycast.emulator.saveState(tonumber(index)) end
-        if operation == "load" then flycast.emulator.loadState(tonumber(index)) end
-        acked, ackWrites = request, ACK_WRITES
-    end
-    if ackWrites > 0 then acknowledge() end
+    if not request or request == handled then return end
+    handled = request
+    local operation, index = request:match("^%d+ (%a+) (%d+)$")
+    if operation == "save" then flycast.emulator.saveState(tonumber(index)) end
+    if operation == "load" then flycast.emulator.loadState(tonumber(index)) end
+    local ack = io.open(os.getenv("POLYMER_STATE_ACK"), "w")
+    if not ack then return end
+    ack:write(request)
+    ack:close()
 end
 
 flycast_callbacks = {
