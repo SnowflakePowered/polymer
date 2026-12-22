@@ -8,6 +8,8 @@ pub(crate) enum UserEvent {
     InspectorWindowRequested {
         address: std::net::SocketAddr,
     },
+    /// A login page wants a window; Android opens an activity instead.
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     LoginWindowRequested(crate::login::LoginRequest),
     /// Script opened a window for the shell document in `slot`.
     ShellWindowRequested {

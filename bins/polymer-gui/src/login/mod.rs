@@ -1,24 +1,31 @@
 //! Native login windows for credentials: the service's real login page in an ephemeral
 //! webview, with the host's capture script.
 
+#[cfg(target_os = "android")]
+mod android;
 #[cfg(target_os = "macos")]
 mod macos;
-#[cfg(not(target_os = "android"))]
 mod session;
-#[cfg(target_os = "android")]
-mod unsupported;
-#[cfg(not(target_os = "android"))]
 mod webview;
 #[cfg(target_os = "android")]
-pub(crate) use unsupported::LoginWindowHost;
-#[cfg(not(target_os = "android"))]
+pub(crate) use android::LoginActivity;
 pub(crate) use webview::LoginWindowHost;
+
+/// What a login page shows in: a window of its own, or on Android an activity of its own.
+#[cfg(not(target_os = "android"))]
+pub(crate) type LoginSurface = winit::window::Window;
+#[cfg(target_os = "android")]
+pub(crate) type LoginSurface = LoginActivity;
+
+/// Names an open login page. On Android, where winit's windows share one id, it is the
+/// activity's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LoginId(u64);
 
 use crate::{app::UserEvent, window_manager::EventLoopProxy};
 use polymer_pluginhost::credentials::{CredentialFuture, GrantPrompt, SessionRequest};
 use polymer_runtime::frontend::credentials::{LoginPage, LoginWindow};
 use tokio::sync::oneshot;
-use winit::window::WindowId;
 
 pub(crate) struct LoginRequest {
     pub(crate) page: LoginPage,
@@ -34,25 +41,33 @@ impl std::fmt::Debug for LoginRequest {
     }
 }
 
-#[cfg_attr(target_os = "android", allow(dead_code))]
 pub(crate) enum LoginCommand {
     Fetch {
-        window: WindowId,
+        login: LoginId,
         id: u64,
         request: SessionRequest,
     },
-    Close(WindowId),
+    Close(LoginId),
+    /// The activity for a login page exists, so the page can open in it.
+    #[cfg(target_os = "android")]
+    Opened(LoginActivity, LoginRequest),
 }
 
 impl std::fmt::Debug for LoginCommand {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Fetch { window, id, .. } => formatter
+            Self::Fetch { login, id, .. } => formatter
                 .debug_struct("Fetch")
-                .field("window", window)
+                .field("login", login)
                 .field("id", id)
                 .finish_non_exhaustive(),
-            Self::Close(window) => formatter.debug_tuple("Close").field(window).finish(),
+            Self::Close(login) => formatter.debug_tuple("Close").field(login).finish(),
+            #[cfg(target_os = "android")]
+            Self::Opened(activity, request) => formatter
+                .debug_tuple("Opened")
+                .field(activity)
+                .field(request)
+                .finish(),
         }
     }
 }

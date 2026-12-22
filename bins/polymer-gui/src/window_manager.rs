@@ -178,6 +178,7 @@ impl ApplicationHandler<crate::app::UserEvent> for EventLoopApplication<'_> {
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: crate::app::UserEvent) {
+        #[cfg(not(target_os = "android"))]
         if let crate::app::UserEvent::LoginWindowRequested(request) = event {
             match self.create_owned_window(event_loop, "Sign in", LogicalSize::new(520.0, 760.0)) {
                 Ok(window) => self.inner.accept_login_window(window, request),

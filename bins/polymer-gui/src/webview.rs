@@ -1,5 +1,9 @@
 use std::{error::Error, ops::Deref};
-use winit::{dpi::PhysicalSize, window::Window};
+use winit::dpi::PhysicalSize;
+#[cfg(target_os = "linux")]
+use winit::window::Window;
+#[cfg(not(target_os = "linux"))]
+use wry::raw_window_handle::HasWindowHandle;
 use wry::{WebView, WebViewBuilder};
 
 #[cfg(target_os = "linux")]
@@ -14,7 +18,10 @@ impl HostedWebView {
     pub(crate) const PUMP_INTERVAL: std::time::Duration = std::time::Duration::from_millis(8);
 
     #[cfg(not(target_os = "linux"))]
-    pub(crate) fn open(builder: WebViewBuilder, window: &Window) -> Result<Self, Box<dyn Error>> {
+    pub(crate) fn open(
+        builder: WebViewBuilder,
+        window: &impl HasWindowHandle,
+    ) -> Result<Self, Box<dyn Error>> {
         Ok(Self(builder.build(window)?))
     }
 

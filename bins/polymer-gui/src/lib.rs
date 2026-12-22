@@ -17,7 +17,6 @@ mod shell;
 mod theme;
 #[cfg(windows)]
 mod updater;
-#[cfg(not(target_os = "android"))]
 mod webview;
 mod window_manager;
 
