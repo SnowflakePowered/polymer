@@ -193,6 +193,13 @@ export class NavigationRouter extends EventTarget {
     const next = candidates[0]?.item;
     next?.focus();
     (next?.closest<HTMLElement>("[data-nav-group]") ?? next)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    if (next && vy) {
+      const at = next.getBoundingClientRect();
+      const last = !items.some(item => { const other = item.getBoundingClientRect(); return (other.top + other.bottom - at.top - at.bottom) * vy > 4; });
+      let scroller = next.parentElement;
+      while (last && scroller && scroller !== root && scroller.scrollHeight <= scroller.clientHeight) scroller = scroller.parentElement;
+      if (last && scroller) scroller.scrollTo({ top: vy < 0 ? 0 : scroller.scrollHeight });
+    }
     return !!next;
   }
 }
