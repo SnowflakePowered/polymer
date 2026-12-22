@@ -11973,6 +11973,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "parking_lot",
+ "pipewire",
  "rustix 1.1.6",
  "x11rb",
 ]
