@@ -1,5 +1,5 @@
 import { credentials } from "polymer:credentials";
-import { caches, config } from "polymer:plugin";
+import { caches, config, installed } from "polymer:plugin";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
@@ -11,8 +11,10 @@ import type {
     QuitContext, StateContext, Storage, UserConfiguration,
 } from "polymer:api";
 import { HotkeyParser } from "pkg:hotkeys.ts";
+import { android } from "pkg:hooks/android.ts";
 
 const isLinux = osIdentifier.startsWith("linux-");
+const isAndroid = osIdentifier.startsWith("android-");
 
 const SLOT_COUNT = 11;
 const QUICK_RESUME_SLOT = 10;
@@ -164,16 +166,21 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
         throw new Error("Select a PSP memory stick and save repository before launching PPSSPP.");
     }
     const fs = args.filesystem;
-    let ppsspp: DirectoryResource | FileEntry = await runtime.launch();
-    if (isLinux) {
+    let ppsspp: DirectoryResource | FileEntry = installed?.apk ?? await runtime.launch();
+    if (ppsspp.kind === "directory" && (isLinux || isAndroid)) {
         for await (const entry of ppsspp) {
-            if (entry.kind === "file" && /\.appimage$/i.test(entry.name)) ppsspp = entry;
+            if (entry.kind === "file" && /\.(appimage|apk)$/i.test(entry.name)) ppsspp = entry;
         }
     }
-    fs.mount("/PPSSPP", ppsspp, { mode: "rx" });
-    fs.mount("/PPSSPP/memstick", args.storage.ms0, { mode: "rwx" });
-    fs.mount("/PPSSPP/memstick/PSP/PPSSPP_STATE", args.saveStates.directory, { mode: "rwx" });
-    fs.mount("/User");
+    const memstick = isAndroid ? "/Memstick" : "/PPSSPP/memstick";
+    fs.mount(isAndroid ? "/PPSSPP.apk" : "/PPSSPP", ppsspp, { mode: "rx" });
+    fs.mount(memstick, args.storage.ms0, { mode: "rwx" });
+    fs.mount(`${memstick}/PSP/PPSSPP_STATE`, args.saveStates.directory, { mode: "rwx" });
+    fs.mount(isAndroid ? "/android" : "/User");
+    if (isAndroid) {
+        const files = `/android/data/guests/${installed?.name ?? "org.ppsspp.ppsspp"}/files`;
+        fs.mount(`${files}/memstick_dir.txt`, new TextEncoder().encode(fs.path(memstick)), { mode: "rw" });
+    }
     const game = fs.mount("/Game", args.launchSet[0].package, { mode: "rx" });
     const options = args.configuration.options().general;
     options.FullscreenOnDoubleclick = false;
@@ -192,17 +199,32 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
         achievements.AchievementsChallengeMode = account.options.hardcore === true;
         achievements.AchievementsUserName = account.username;
         achievements.AchievementsHost = args.retroAchievements.host;
-        fs.mount("/PPSSPP/memstick/PSP/SYSTEM/ppsspp_retroachievements.dat", new TextEncoder().encode(account.secrets.token), { mode: "rw" });
+        fs.mount(`${memstick}/PSP/SYSTEM/ppsspp_retroachievements.dat`, new TextEncoder().encode(account.secrets.token), { mode: "rw" });
     }
     StateSlots.current = 0;
     StateSlots.paused = false;
     for (const [name, bytes] of Object.entries(args.configuration.render())) {
-        fs.mount(`/PPSSPP/memstick/PSP/SYSTEM/${name}`, bytes, { mode: "rw" });
+        fs.mount(`${memstick}/PSP/SYSTEM/${name}`, bytes, { mode: "rw" });
     }
     const quickResume = args.saveStates.quickResume;
-    const argv = isLinux ? [`--memstick=${fs.path("/PPSSPP/memstick")}`, game] : [game];
-    if (quickResume) {
-        argv.push(`--state=${fs.mount("/QuickResume/state.ppst", quickResume.state, { mode: "r" })}`);
+    const state = quickResume ? fs.mount("/QuickResume/state.ppst", quickResume.state, { mode: "r" }) : null;
+    if (isAndroid) {
+        return {
+            command: fs.path("/PPSSPP.apk"),
+            intent: {
+                activity: "org.ppsspp.ppsspp.PpssppActivity",
+                action: "android.intent.action.VIEW",
+                data: game,
+                extras: state ? { "org.ppsspp.ppsspp.Args": `--state=${state}` } : {},
+            },
+            hooks: { graphics: [api.hook], input: [], scripts: [android] },
+            surfaces: [{ index: 0, pattern: "^PPSSPP" }],
+            quickResume,
+        };
+    }
+    const argv = isLinux ? [`--memstick=${fs.path(memstick)}`, game] : [game];
+    if (state) {
+        argv.push(`--state=${state}`);
     }
 
     return {

@@ -30,6 +30,9 @@ choices = ["stable", "preview", "nightly"]
 [emulator]
 platforms = ["SONY_PSP"]
 
+[emulator.android]
+packages = ["org.ppsspp.ppssppgold", "org.ppsspp.ppsspp"]
+
 [emulator.configuration]
 definitions = ["config/runtime.toml", "config/actions.toml", "config/input.toml"]
 
