@@ -79,6 +79,8 @@ impl Vfs {
         CString::new(vfs.endpoint.as_str()).expect("paths hold no NUL")
     }
 
+    /// Routes `path` by its normal form, so `.` and `..` cannot step past a mapping or an exclusion
+    /// and the server is sent normal paths.
     fn route(path: *const c_char) -> Route {
         let unchanged = Route::Local(Path {
             original: path,
@@ -89,6 +91,14 @@ impl Vfs {
         }
         let (Some(vfs), Ok(text)) = (VFS.get(), unsafe { CStr::from_ptr(path) }.to_str()) else {
             return unchanged;
+        };
+        let normal;
+        let text = match text.starts_with('/') && text.split('/').skip(1).any(|part| matches!(part, "" | "." | "..")) {
+            true => {
+                normal = Self::normal(text.as_bytes()).into_string().expect("normalized from UTF-8");
+                normal.as_str()
+            }
+            false => text,
         };
         if let Some(rest) = vfs.remote(text) {
             return Route::Remote(rest);

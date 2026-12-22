@@ -197,6 +197,21 @@ polymer_hook::chain_hooks! {
     pub(crate) unsafe extern "C" fn close(descriptor: c_int) -> c_int;
 
     #[trampoline]
+    #[terminal(installed(target = unsafe { ImportDetour::<DupTerminalFn>::symbol(c"dup") }), fallback = -1)]
+    #[infix(Vfs::dup)]
+    pub(crate) unsafe extern "C" fn dup(descriptor: c_int) -> c_int;
+
+    #[trampoline]
+    #[terminal(installed(target = unsafe { ImportDetour::<Dup2TerminalFn>::symbol(c"dup2") }), fallback = -1)]
+    #[infix(Vfs::dup2)]
+    pub(crate) unsafe extern "C" fn dup2(descriptor: c_int, copy: c_int) -> c_int;
+
+    #[trampoline]
+    #[terminal(installed(target = unsafe { ImportDetour::<Dup3TerminalFn>::symbol(c"dup3") }), fallback = -1)]
+    #[infix(Vfs::dup3)]
+    pub(crate) unsafe extern "C" fn dup3(descriptor: c_int, copy: c_int, flags: c_int) -> c_int;
+
+    #[trampoline]
     #[terminal(installed(target = unsafe { ImportDetour::<FdopendirTerminalFn>::symbol(c"fdopendir") }), fallback = std::ptr::null_mut())]
     #[infix(Vfs::fdopendir)]
     pub(crate) unsafe extern "C" fn fdopendir(descriptor: c_int) -> *mut DIR;
@@ -291,35 +306,35 @@ impl Vfs {
     unsafe fn open(path: *const c_char, flags: c_int, mode: mode_t, mut next: OpenContext<'_>) -> c_int {
         match Self::route(path) {
             Route::Remote(rest) => Self::descriptor(Remote::open(&rest, flags)),
-            Route::Local(path) => polymer_hook::next!(next, path.as_ptr(), flags, mode),
+            Route::Local(path) => Self::opened(polymer_hook::next!(next, path.as_ptr(), flags, mode)),
         }
     }
 
     unsafe fn open_2(path: *const c_char, flags: c_int, mut next: Open2Context<'_>) -> c_int {
         match Self::route(path) {
             Route::Remote(rest) => Self::descriptor(Remote::open(&rest, flags)),
-            Route::Local(path) => polymer_hook::next!(next, path.as_ptr(), flags),
+            Route::Local(path) => Self::opened(polymer_hook::next!(next, path.as_ptr(), flags)),
         }
     }
 
     unsafe fn openat(directory: c_int, path: *const c_char, flags: c_int, mode: mode_t, mut next: OpenatContext<'_>) -> c_int {
         match Self::route_at(directory, path) {
             Route::Remote(rest) => Self::descriptor(Remote::open(&rest, flags)),
-            Route::Local(path) => polymer_hook::next!(next, directory, path.as_ptr(), flags, mode),
+            Route::Local(path) => Self::opened(polymer_hook::next!(next, directory, path.as_ptr(), flags, mode)),
         }
     }
 
     unsafe fn openat_2(directory: c_int, path: *const c_char, flags: c_int, mut next: Openat2Context<'_>) -> c_int {
         match Self::route_at(directory, path) {
             Route::Remote(rest) => Self::descriptor(Remote::open(&rest, flags)),
-            Route::Local(path) => polymer_hook::next!(next, directory, path.as_ptr(), flags),
+            Route::Local(path) => Self::opened(polymer_hook::next!(next, directory, path.as_ptr(), flags)),
         }
     }
 
     unsafe fn creat(path: *const c_char, mode: mode_t, mut next: CreatContext<'_>) -> c_int {
         match Self::route(path) {
             Route::Remote(rest) => Self::descriptor(Remote::open(&rest, libc::O_WRONLY | libc::O_CREAT | libc::O_TRUNC)),
-            Route::Local(path) => polymer_hook::next!(next, path.as_ptr(), mode),
+            Route::Local(path) => Self::opened(polymer_hook::next!(next, path.as_ptr(), mode)),
         }
     }
 
@@ -590,6 +605,37 @@ impl Vfs {
             Some(entry) => entry,
             None => polymer_hook::next!(next, directory),
         }
+    }
+
+    /// Forgets any VFS directory `descriptor` stood for, when a local open has reused its number.
+    fn opened(descriptor: c_int) -> c_int {
+        if descriptor >= 0 {
+            DIRECTORIES.remove(&descriptor);
+        }
+        descriptor
+    }
+
+    /// Makes `copy`, a duplicate of `descriptor`, stand for what `descriptor` does.
+    fn copied(descriptor: c_int, copy: c_int) -> c_int {
+        if copy >= 0 && copy != descriptor {
+            match DIRECTORIES.get(&descriptor).map(|path| path.clone()) {
+                Some(path) => DIRECTORIES.insert(copy, path),
+                None => DIRECTORIES.remove(&copy).map(|(_, path)| path),
+            };
+        }
+        copy
+    }
+
+    unsafe fn dup(descriptor: c_int, mut next: DupContext<'_>) -> c_int {
+        Self::copied(descriptor, polymer_hook::next!(next, descriptor))
+    }
+
+    unsafe fn dup2(descriptor: c_int, copy: c_int, mut next: Dup2Context<'_>) -> c_int {
+        Self::copied(descriptor, polymer_hook::next!(next, descriptor, copy))
+    }
+
+    unsafe fn dup3(descriptor: c_int, copy: c_int, flags: c_int, mut next: Dup3Context<'_>) -> c_int {
+        Self::copied(descriptor, polymer_hook::next!(next, descriptor, copy, flags))
     }
 
     unsafe fn close(descriptor: c_int, mut next: CloseContext<'_>) -> c_int {
