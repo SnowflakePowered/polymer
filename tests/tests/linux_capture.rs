@@ -529,11 +529,11 @@ fn launch(session: &str, program: Program) -> (MountedFilesystem, Box<dyn Guest>
         render_configuration: RenderConfiguration {
             surfaces: vec![SurfaceRequest {
                 index: 0,
-                intent: None,
                 pattern: None,
                 rotation: 0,
             }],
         },
+        intent: None,
     };
     let guest = GuestPlatform::launch(
         &request,
