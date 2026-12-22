@@ -41,23 +41,23 @@ impl AndroidInputBackend {
             .clone()
     }
 
-    fn button(keycode: i32) -> Option<GamepadButton> {
+    fn button(keycode: u32) -> Option<GamepadButton> {
         Some(match keycode {
-            96 => GamepadButton::A,
-            97 => GamepadButton::B,
-            99 => GamepadButton::X,
-            100 => GamepadButton::Y,
-            102 => GamepadButton::L,
-            103 => GamepadButton::R,
-            106 => GamepadButton::LeftStick,
-            107 => GamepadButton::RightStick,
-            108 => GamepadButton::Start,
-            109 => GamepadButton::Select,
-            110 | 4 => GamepadButton::Guide,
-            19 => GamepadButton::DpadUp,
-            20 => GamepadButton::DpadDown,
-            21 => GamepadButton::DpadLeft,
-            22 => GamepadButton::DpadRight,
+            ndk_sys::AKEYCODE_BUTTON_A => GamepadButton::A,
+            ndk_sys::AKEYCODE_BUTTON_B => GamepadButton::B,
+            ndk_sys::AKEYCODE_BUTTON_X => GamepadButton::X,
+            ndk_sys::AKEYCODE_BUTTON_Y => GamepadButton::Y,
+            ndk_sys::AKEYCODE_BUTTON_L1 => GamepadButton::L,
+            ndk_sys::AKEYCODE_BUTTON_R1 => GamepadButton::R,
+            ndk_sys::AKEYCODE_BUTTON_THUMBL => GamepadButton::LeftStick,
+            ndk_sys::AKEYCODE_BUTTON_THUMBR => GamepadButton::RightStick,
+            ndk_sys::AKEYCODE_BUTTON_START => GamepadButton::Start,
+            ndk_sys::AKEYCODE_BUTTON_SELECT => GamepadButton::Select,
+            ndk_sys::AKEYCODE_BUTTON_MODE | ndk_sys::AKEYCODE_BACK => GamepadButton::Guide,
+            ndk_sys::AKEYCODE_DPAD_UP => GamepadButton::DpadUp,
+            ndk_sys::AKEYCODE_DPAD_DOWN => GamepadButton::DpadDown,
+            ndk_sys::AKEYCODE_DPAD_LEFT => GamepadButton::DpadLeft,
+            ndk_sys::AKEYCODE_DPAD_RIGHT => GamepadButton::DpadRight,
             _ => return None,
         })
     }
@@ -98,13 +98,13 @@ impl AndroidInputBackend {
 
     /// Returns whether the key belongs to a gamepad Polymer reads.
     pub(crate) fn key(&self, device: i32, keycode: i32, down: bool) -> bool {
-        let Some(mut entry) = self.devices.get_mut(&device) else {
+        let (Some(mut entry), Ok(keycode)) = (self.devices.get_mut(&device), u32::try_from(keycode)) else {
             return false;
         };
         let gamepad = &mut entry.state.gamepad;
         match keycode {
-            104 => gamepad.left_trigger = if down { u16::MAX } else { 0 },
-            105 => gamepad.right_trigger = if down { u16::MAX } else { 0 },
+            ndk_sys::AKEYCODE_BUTTON_L2 => gamepad.left_trigger = if down { u16::MAX } else { 0 },
+            ndk_sys::AKEYCODE_BUTTON_R2 => gamepad.right_trigger = if down { u16::MAX } else { 0 },
             _ => {
                 let Some(button) = Self::button(keycode) else {
                     return false;
