@@ -20,7 +20,8 @@ export type Section = "all" | "favorites" | "recent" | `platform:${string}`;
 export type Phase =
   | { kind: "idle" }
   | { kind: "preparing"; name: string; path: string }
-  | { kind: "launching"; name: string };
+  | { kind: "launching"; name: string }
+  | { kind: "closing"; name: string; resumable: boolean };
 export type Menu = "hud" | "states" | "shader" | "order" | "exit" | null;
 export type ShellState = {
   phase: Phase;
@@ -42,7 +43,6 @@ export type ShellState = {
   title: string | null;
   request: LaunchRequest | null;
   launch: LaunchInstance | null;
-  closing: string | null;
   cover: boolean;
   paused: boolean;
   audio: { available: boolean; volume: number; muted: boolean };
@@ -60,7 +60,6 @@ export const platformName = (platform: string) => window.Polymer.machine(platfor
 export class Shell extends ShellCore<ShellState> {
   readonly shaders = new PlatformShaders();
   private preparation: AbortController | null = null;
-  private closed: Promise<void> = Promise.resolve();
   private readonly window = createSignal<Window | null>(null);
   readonly gameWindow = this.window[0];
   private readonly settings = createSignal<Window | null>(null);
@@ -69,7 +68,7 @@ export class Shell extends ShellCore<ShellState> {
   constructor(readonly navigate: (path: string, replace?: boolean) => void) {
     super({
       phase: { kind: "idle" }, games: [], total: 0, activities: [], platforms: [], section: "all", search: "", mode: "grid", scale: 1, recent: [],
-      details: null, settings: false, storage: null, activity: false, launchableId: null, draft: null, title: null, request: null, launch: window.Polymer.emulator.activeLaunch, closing: null, cover: false, paused: false,
+      details: null, settings: false, storage: null, activity: false, launchableId: null, draft: null, title: null, request: null, launch: window.Polymer.emulator.activeLaunch, cover: false, paused: false,
       audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null, shader: { preset: null, enabled: true },
     }, { key: RECENT_KEY, limit: RECENT_LIMIT });
   }
@@ -115,7 +114,6 @@ export class Shell extends ShellCore<ShellState> {
   }
 
   async open(game: Pick<LibraryEntry, "path" | "name" | "emulator">, then: "details" | "launch") {
-    await this.closed;
     if (window.Polymer.emulator.activeLaunch) return this.fail(new Error("Close the running game before opening another one"));
     this.preparation?.abort();
     const preparation = this.preparation = new AbortController();
@@ -214,12 +212,8 @@ export class Shell extends ShellCore<ShellState> {
   exitGame(resumable = false) {
     const launch = this.state.launch;
     if (!launch) return;
-    const path = this.state.draft?.path ?? null;
     this.shaders.stop();
-    this.set(produce((state: ShellState) => { state.closing = path; this.reset(state); }));
-    this.hideGame();
-    const closed = () => { if (this.state.closing === path) this.set("closing", null); };
-    this.closed = launch.closed.then(closed, closed);
+    this.set(produce((state: ShellState) => { state.menu = null; state.cover = true; state.phase = { kind: "closing", name: state.draft?.name ?? "", resumable }; }));
     launch.close({ resumable });
   }
 

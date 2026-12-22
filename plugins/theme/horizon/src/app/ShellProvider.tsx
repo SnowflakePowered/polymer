@@ -3,7 +3,7 @@ import { LibraryState } from "@polymer-fe/frontend/library-state";
 import { useLocation, useNavigate } from "@solidjs/router";
 import { batch, createEffect, onCleanup, onMount, type ParentProps } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
-import type { LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
+import type { LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
 import type { ControllerDevice } from "@polymer-fe/frontend";
 import { NotificationProvider } from "../components/notifications/NotificationProvider";
 import { ToastRegion } from "../components/notifications/ToastRegion";
@@ -66,7 +66,6 @@ export function ShellProvider(props: ParentProps) {
     libraryFiltered: false,
     libraryQuery: { text: "", platforms: [], sort: "title" },
     librarySearchOpen: false,
-    closingGame: null,
     libraryActivities: [],
     selectedGame: null,
     gamepadOpen: false,
@@ -105,7 +104,6 @@ export function ShellProvider(props: ParentProps) {
   const games = new GameLauncher(window.Polymer);
   const shaders = new PlatformShaders();
   let detection: AbortController | null = null;
-  let closingLaunch: LaunchInstance | null = null;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
   const go = (path: string, replace = false) => navigate(path, { replace });
@@ -137,12 +135,10 @@ export function ShellProvider(props: ParentProps) {
   window.Polymer.controllers.addEventListener("playerchange", playersChanged);
 
   const prepare = async (path: string, emulator: string | undefined, destination: "details" | "launch") => {
-    const active = window.Polymer.emulator.activeLaunch;
-    if (active && active !== closingLaunch) {
+    if (window.Polymer.emulator.activeLaunch) {
       setModel("error", "Close the active game before opening another one");
       return;
     }
-    if (active) await active.closed.catch(() => {});
     detection?.abort();
     const preparation = new AbortController();
     detection = preparation;
@@ -187,7 +183,6 @@ export function ShellProvider(props: ParentProps) {
     if (model.launchableId && draft) void beginLaunch(model.launchableId, draft);
   };
   const launchRecent = (game: RecentGame) => {
-    if (model.closingGame === game.path) return;
     navigation.sounds.play("launch");
     void prepare(game.path, game.emulator || undefined, "launch");
   };
@@ -203,21 +198,12 @@ export function ShellProvider(props: ParentProps) {
   const closeGame = (resumable = false) => {
     const launch = model.launch;
     if (!launch) return;
-    closingLaunch = launch;
-    const path = model.draft?.path ?? null;
     shaders.stop();
     batch(() => {
-      setModel("closingGame", path);
-      setModel("request", null);
-      setModel("launch", null);
-      setModel("surfaces", []);
       setModel("pauseOpen", false);
       setModel("gamepadOpen", false);
-      setModel("launcher", { kind: "idle" });
+      setModel("launcher", { kind: "closing", name: model.draft?.name ?? "", resumable });
     });
-    go("/", true);
-    const closed = () => { if (model.closingGame === path) setModel("closingGame", null); };
-    launch.closed.then(closed, closed);
     launch.close({ resumable });
   };
   const rememberGame = () => {

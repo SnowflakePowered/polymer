@@ -15,6 +15,7 @@ export type LauncherState =
   | { kind: "detecting"; name: string; path: string }
   | { kind: "details"; path: string }
   | { kind: "launching"; name: string }
+  | { kind: "closing"; name: string; resumable: boolean }
   | { kind: "error"; message: string };
 
 export type ShellModel = {
@@ -24,7 +25,6 @@ export type ShellModel = {
   request: LaunchRequest | null;
   surfaces: LaunchRequest["surfaces"];
   launch: LaunchInstance | null;
-  closingGame: string | null;
   audio: AudioState;
   error: string;
   recent: RecentGame[];

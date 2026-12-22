@@ -60,14 +60,18 @@ function SettingsHost(props: { window: Window }) {
 function Frame(props: ParentProps) {
   const shell = useShell();
   const location = useLocation();
-  const loading = () => shell.state.phase.kind === "launching" ? shell.state.phase.name : undefined;
+  const loading = () => {
+    const phase = shell.state.phase;
+    if (phase.kind === "launching") return `Starting ${phase.name}`;
+    if (phase.kind === "closing") return `${phase.resumable ? "Suspending" : "Closing"} ${phase.name}`;
+  };
   const drag = dragArea(() => window, HEADER);
   return <div class="gl-window" onMouseDown={drag.onMouseDown} onDblClick={drag.onDblClick} data-playing={location.pathname === "/game" || undefined} data-vibrant={MACOS || undefined}>
     {props.children}
     <Show when={shell.gameWindow()} keyed>{opened => <GameWindow window={opened} />}</Show>
     <Show when={shell.settingsWindow()} keyed>{opened => <SettingsHost window={opened} />}</Show>
     <div class="gl-fade" data-on={shell.state.cover || undefined}>
-      <Show when={shell.state.cover && loading()}>{name => <p>Starting {name()}…</p>}</Show>
+      <Show when={shell.state.cover && loading()}>{label => <p>{label()}…</p>}</Show>
     </div>
     <TextPrompt source={useNavigation().fields} />
     <Toasts />

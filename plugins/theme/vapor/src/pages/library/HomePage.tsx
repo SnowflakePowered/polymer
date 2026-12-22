@@ -33,7 +33,7 @@ export function HomePage() {
         <div class="vp-recent-backdrop"><Show when={background(current()) ?? current()?.artwork}>{art => <img src={art()} classList={{ "vp-recent-cover": !background(current()) }} alt="" />}</Show><span /></div>
         <Shelf title="Recent games">
           <For each={recent()}>{(game, index) =>
-            <Capsule busy={shell.state.closing === game.path} wide={index() === 0 && !!background(game)} title={game.name} subtitle={platformName(game.platform)} data-autofocus={index() === 0}
+            <Capsule wide={index() === 0 && !!background(game)} title={game.name} subtitle={platformName(game.platform)} data-autofocus={index() === 0}
               art={index() === 0 && background(game) || game.artwork} logo={index() === 0 && background(game) ? showcases[game.path]?.logo : undefined} ratio={game.artworkRatio}
               onFocus={() => setFocused(game.path)} onClick={() => open(game)} />
           }</For>
@@ -41,7 +41,7 @@ export function HomePage() {
         <Show when={current()}>{game => <div class="vp-recent-label"><strong>{game().name}</strong><span><Icon name="play" size={12} color="#59bf40" />{played(game())}</span></div>}</Show>
       </section>
       <Show when={rest().length}><h2 class="vp-shelf-title">Library</h2><CapsuleGrid><For each={rest()}>{game =>
-        <Capsule busy={shell.state.closing === game.path} title={game.name} subtitle={platformName(game.platform)} art={game.artwork} ratio={game.artworkRatio} badge={game.missingKey ? "Missing key" : undefined} suspended={game.suspended && `Suspended in ${game.suspended.emulator} ${game.suspended.version}`}
+        <Capsule title={game.name} subtitle={platformName(game.platform)} art={game.artwork} ratio={game.artworkRatio} badge={game.missingKey ? "Missing key" : undefined} suspended={game.suspended && `Suspended in ${game.suspended.emulator} ${game.suspended.version}`}
           progress={game.scraping ? game.scraping.completed / Math.max(1, game.scraping.total) : undefined} onFocus={() => setFocused(game.path)} onClick={() => open(game)} />
       }</For></CapsuleGrid></Show>
     </Show>
