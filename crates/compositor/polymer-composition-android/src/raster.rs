@@ -1,6 +1,7 @@
 use anyrender::{AntiAliasing, PaintScene};
 use anyrender_vello::VelloScenePainter;
 use kurbo::Affine;
+use polymer_banner::BannerTextures;
 use polymer_composition::{CompositionScene, ShellCompositionGroup, ShellRasterChunk, SurfaceLayer, window_of};
 use std::error::Error;
 use ndk::native_window::NativeWindow;
@@ -13,6 +14,7 @@ pub(crate) struct Device {
     device: wgpu::Device,
     queue: wgpu::Queue,
     renderer: Renderer,
+    banners: BannerTextures,
 }
 
 impl Device {
@@ -41,7 +43,28 @@ impl Device {
             device,
             queue,
             renderer,
+            banners: BannerTextures::default(),
         })
+    }
+
+    /// Draws the banners and models `scene` places, and points each one's placeholder at its texture.
+    fn draw_banners(&mut self, scene: &vello::Scene) {
+        for patch in &scene.encoding().resources.patches {
+            let vello_encoding::Patch::Image { image, .. } = patch else {
+                continue;
+            };
+            if let Some(texture) = self.banners.prepare(&self.device, &self.queue, image) {
+                self.renderer.override_image(
+                    image,
+                    Some(wgpu::TexelCopyTextureInfoBase {
+                        texture,
+                        mip_level: 0,
+                        origin: wgpu::Origin3d::ZERO,
+                        aspect: wgpu::TextureAspect::All,
+                    }),
+                );
+            }
+        }
     }
 }
 
@@ -180,6 +203,7 @@ impl Presenter {
             Self::clear(&mut painter, surface);
         }
         drop(painter);
+        self.gpu.draw_banners(&encoded);
         self.gpu.renderer.render_to_texture(
             &self.gpu.device,
             &self.gpu.queue,
@@ -192,6 +216,9 @@ impl Presenter {
                 antialiasing_method: AaConfig::Area,
             },
         )?;
+        for image in self.gpu.banners.release_stale() {
+            self.gpu.renderer.override_image(&image, None);
+        }
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
         let view = frame.texture.create_view(&Default::default());
         self.blitter
