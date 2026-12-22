@@ -25,7 +25,12 @@ impl Java {
         SCREENS.with(|env, _, class| {
             let session = env.new_string(session)?;
             // SAFETY: `env` is attached to this thread.
-            let surface = unsafe { JObject::from_raw(window.to_surface(env.get_raw()).cast()) };
+            let surface = unsafe { window.to_surface(env.get_raw()) };
+            if surface.is_null() {
+                return Err(jni::errors::Error::NullPtr("the window has no Surface"));
+            }
+            // SAFETY: `surface` is a local reference `to_surface` returned.
+            let surface = unsafe { JObject::from_raw(surface.cast()) };
             env.call_static_method(
                 class,
                 "publish",
@@ -41,7 +46,12 @@ impl Java {
     pub(crate) fn snapshot(buffer: *mut ndk_sys::AHardwareBuffer) -> io::Result<Option<Vec<u8>>> {
         SCREENS.with(|env, _, class| {
             // SAFETY: `env` is attached to this thread and the caller holds the buffer.
-            let buffer = unsafe { JObject::from_raw(ndk_sys::AHardwareBuffer_toHardwareBuffer(env.get_raw().cast(), buffer).cast()) };
+            let buffer = unsafe { ndk_sys::AHardwareBuffer_toHardwareBuffer(env.get_raw().cast(), buffer) };
+            if buffer.is_null() {
+                return Err(jni::errors::Error::NullPtr("the buffer has no HardwareBuffer"));
+            }
+            // SAFETY: `buffer` is a local reference `AHardwareBuffer_toHardwareBuffer` returned.
+            let buffer = unsafe { JObject::from_raw(buffer.cast()) };
             let pixels = env
                 .call_static_method(class, "snapshot", "(Landroid/hardware/HardwareBuffer;)[B", &[JValue::Object(&buffer)])?
                 .l()?;
