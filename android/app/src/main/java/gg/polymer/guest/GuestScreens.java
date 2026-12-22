@@ -1,10 +1,14 @@
 package gg.polymer.guest;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.ColorSpace;
 import android.graphics.Rect;
+import android.hardware.HardwareBuffer;
 import android.view.Surface;
 import android.view.WindowManager;
 
+import java.nio.ByteBuffer;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -37,5 +41,20 @@ public final class GuestScreens {
 
     public static Surface screen(String session, int index) {
         return SCREENS.get(key(session, index));
+    }
+
+    /** The buffer's pixels as RGBA rows, read back through the GPU, or null when its format is no bitmap's. */
+    public static byte[] snapshot(HardwareBuffer buffer) {
+        Bitmap shown = Bitmap.wrapHardwareBuffer(buffer, ColorSpace.get(ColorSpace.Named.SRGB));
+        buffer.close();
+        if (shown == null) {
+            return null;
+        }
+        Bitmap copy = shown.copy(Bitmap.Config.ARGB_8888, false);
+        shown.recycle();
+        ByteBuffer pixels = ByteBuffer.allocate(copy.getByteCount());
+        copy.copyPixelsToBuffer(pixels);
+        copy.recycle();
+        return pixels.array();
     }
 }
