@@ -75,6 +75,7 @@ export class NotificationCenter {
 
   private readonly receive = (job: Job) => {
     if (job.kind === "scrape" || job.kind === "import" || job.kind === "check") return;
+    if (job.kind === "refresh" && job.state !== "failed") return;
     const id = `job:${job.id}`;
     if (job.kind === "plugin" && job.state === "completed") return this.remove(id);
     const active = job.state === "queued" || job.state === "running" || job.state === "paused";

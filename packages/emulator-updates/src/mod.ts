@@ -109,25 +109,25 @@ export class EmulatorUpdates<File, Directory extends CacheDirectory, Entry exten
   }
 
   /** Installs the sources as the pending generation, unless they already are installed. */
-  update(sources: readonly RuntimeSource[]): Promise<void> {
+  async update(sources: readonly RuntimeSource[]): Promise<void> {
+    const version = sources.map(source => source.version).join("+");
+    const found = await this.#query(database => database
+      .prepare(`SELECT id FROM ${this.#table} WHERE version = ? AND state IN ('pending', 'active')`)
+      .get<Generation>([version]));
+    const current = found && await this.#generation(found.id) ? found : undefined;
+    if (found && !current) {
+      await this.#query(database => database
+        .prepare(`UPDATE ${this.#table} SET state = 'retired' WHERE id = ?`)
+        .run([found.id]));
+    }
+    if (current) {
+      await this.#query(database => database
+        .prepare(`UPDATE ${this.#table} SET state = 'retired' WHERE state = 'pending' AND id != ?`)
+        .run([current.id]));
+    }
+    await this.#discardStale();
+    if (current) return;
     return new this.#host.Job(`Updating ${this.#host.name}`).run(async () => {
-      const version = sources.map(source => source.version).join("+");
-      const found = await this.#query(database => database
-        .prepare(`SELECT id FROM ${this.#table} WHERE version = ? AND state IN ('pending', 'active')`)
-        .get<Generation>([version]));
-      const current = found && await this.#generation(found.id) ? found : undefined;
-      if (found && !current) {
-        await this.#query(database => database
-          .prepare(`UPDATE ${this.#table} SET state = 'retired' WHERE id = ?`)
-          .run([found.id]));
-      }
-      if (current) {
-        await this.#query(database => database
-          .prepare(`UPDATE ${this.#table} SET state = 'retired' WHERE state = 'pending' AND id != ?`)
-          .run([current.id]));
-      }
-      await this.#discardStale();
-      if (current) return;
       const { lastInsertRowid } = await this.#query(database => database
         .prepare(`INSERT INTO ${this.#table} (version, state) VALUES (?, 'staging')`)
         .run([version]));

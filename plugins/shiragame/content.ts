@@ -17,6 +17,7 @@ export class ShiragameContent {
           id INTEGER PRIMARY KEY CHECK (id = 1), path TEXT NOT NULL,
           release TEXT NOT NULL, index_version INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS shiragame_tag (id INTEGER PRIMARY KEY CHECK (id = 1), tag TEXT NOT NULL);
       `);
     } finally { await state.close(); }
     const current = await this.current();
@@ -32,10 +33,17 @@ export class ShiragameContent {
     return false;
   }
 
-  async update(job: Job): Promise<void> {
+  async update(job: Job, archive: ShiragameArchive): Promise<void> {
     const staged = await this.ready() ? undefined : await this.staged();
     if (staged) await this.publish(staged, job);
-    else await this.refresh(job);
+    else await this.refresh(job, archive);
+  }
+
+  async tag(): Promise<string | undefined> {
+    const state = await connect();
+    try {
+      return (await state.prepare("SELECT tag FROM shiragame_tag WHERE id = 1").get<{ tag: string }>())?.tag;
+    } finally { await state.close(); }
   }
 
   private async staged(): Promise<string | undefined> {
@@ -62,7 +70,7 @@ export class ShiragameContent {
     } finally { await state.close(); }
   }
 
-  async refresh(job: Job): Promise<void> {
+  async refresh(job: Job, archive: ShiragameArchive): Promise<void> {
     const state = await connect();
     let generation: number;
     try {
@@ -70,10 +78,13 @@ export class ShiragameContent {
       generation = Number(lastInsertRowid);
     } finally { await state.close(); }
     const archivePath = `generation-${generation}.zip`;
-    const archive = new ShiragameArchive();
     await archive.download(archivePath);
     const path = await archive.extract(archivePath, `generation-${generation}`);
     await this.publish(path, job);
+    const tagged = await connect();
+    try {
+      await tagged.prepare("INSERT OR REPLACE INTO shiragame_tag (id, tag) VALUES (1, ?)").run([archive.tag]);
+    } finally { await tagged.close(); }
   }
 
   private async publish(path: string, job: Job): Promise<void> {

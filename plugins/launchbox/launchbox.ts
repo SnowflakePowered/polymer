@@ -210,18 +210,34 @@ function imageKey(type: string): string | undefined {
   return undefined;
 }
 
-async function downloadAndBuildIndex(job: Job): Promise<void> {
-  await download(METADATA_URL, caches.download.open(DOWNLOAD_FILE));
-  await buildIndex(job);
+async function downloadedSource(source?: string): Promise<string | undefined> {
+  const db = await connect();
+  try {
+    await db.exec("CREATE TABLE IF NOT EXISTS content_state (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+    if (source !== undefined) await db.prepare("INSERT OR REPLACE INTO content_state VALUES ('source', ?)").run([source]);
+    return (await db.prepare("SELECT value FROM content_state WHERE key = 'source'").get<{ value: string }>())?.value;
+  } finally {
+    await db.close();
+  }
 }
 
 /** Downloads new metadata, or first builds the index from an archive a previous run downloaded. */
 export const onUpdateContents: OnUpdateContents = async () => {
+  const ready = await onPluginLoad();
+  const response = await fetch(METADATA_URL, { method: "HEAD" });
+  if (!response.ok) throw new Error(`LaunchBox metadata request failed with ${response.status}`);
+  const source = response.headers.get("etag") ?? response.headers.get("last-modified") ?? undefined;
+  const current = source !== undefined && source === await downloadedSource();
+  if (ready && current) return;
   let cached = false;
-  if (!await onPluginLoad()) {
-    try { cached = caches.download.open(DOWNLOAD_FILE).size > 0; } catch { /* no cached archive */ }
-  }
-  await new Job("Updating LaunchBox metadata").run(cached ? buildIndex : downloadAndBuildIndex);
+  try { cached = current && caches.download.open(DOWNLOAD_FILE).size > 0; } catch { /* no cached archive */ }
+  await new Job("Updating LaunchBox metadata").run(async job => {
+    if (!cached) {
+      await download(METADATA_URL, caches.download.open(DOWNLOAD_FILE));
+      if (source !== undefined) await downloadedSource(source);
+    }
+    await buildIndex(job);
+  });
 };
 
 /** Whether the metadata index is built for this version. */
