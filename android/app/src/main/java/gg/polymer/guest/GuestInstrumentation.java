@@ -5,6 +5,7 @@ import android.app.Application;
 import android.app.Instrumentation;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.os.Bundle;
 import android.os.IBinder;
 
@@ -43,6 +44,19 @@ final class GuestInstrumentation extends Instrumentation {
     public void callApplicationOnCreate(Application app) {
         runtime.adoptIdentity(app);
         base.callApplicationOnCreate(app);
+    }
+
+    /** Polymer's UI shares the session window, so the window keeps Polymer's orientation whatever the emulator asks for. */
+    @Override
+    public void callActivityOnPostCreate(Activity activity, Bundle state) {
+        super.callActivityOnPostCreate(activity, state);
+        activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+    }
+
+    @Override
+    public void callActivityOnResume(Activity activity) {
+        super.callActivityOnResume(activity);
+        activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
     }
 
     @Override
