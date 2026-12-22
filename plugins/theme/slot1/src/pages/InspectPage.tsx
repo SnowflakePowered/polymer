@@ -40,7 +40,8 @@ export function InspectPage() {
   }));
   const pose = createMemo(() => CartStage.pose(0, time(), turn()));
   const look = () => CartStage.look(draft()?.path) ?? {};
-  const finishes = [{ value: "", label: "Original" }, ...CartStage.finishes.map(finish => ({ value: finish.id, label: finish.id[0].toUpperCase() + finish.id.slice(1) }))];
+  const title = (id: string) => id.split("_").map(word => word[0].toUpperCase() + word.slice(1)).join(" ");
+  const finishes = () => [{ value: "", label: "Original" }, ...(model().disc ? CartStage.discFinishes : CartStage.finishes.map(finish => finish.id)).map(id => ({ value: id, label: title(id) }))];
   const colors = [{ value: "", label: "Default" }, ...Object.keys(CartStage.colors).map(color => ({ value: color, label: color[0].toUpperCase() + color.slice(1) }))];
   const restyle = (change: { finish?: string; color?: string }) => { const path = draft()?.path; if (path) CartStage.setLook(path, { ...look(), ...change }); };
   const lastPlayed = () => { const at = draft() && shell.lastPlayed(draft()!.path); return at ? new Date(at).toLocaleString() : "Never"; };
@@ -62,10 +63,8 @@ export function InspectPage() {
           <h1 class="sk-inspect-name">{game()?.name ?? draft().name}</h1>
           <Row icon="gamepad" caption="Platform" label={platformName(draft().platform)} />
           <OptionStrip label="Emulator" value={draft().selectedEmulator} options={emulators()} onChange={value => shell.selectEmulator(value)} />
-          <Show when={!model().disc}>
-            <OptionStrip label="Finish" value={look().finish ?? ""} options={finishes} onChange={finish => restyle({ finish: finish || undefined })} />
-            <Show when={look().finish}><OptionStrip label="Color" value={look().color ?? ""} options={colors} onChange={color => restyle({ color: color || undefined })} /></Show>
-          </Show>
+          <OptionStrip label="Finish" value={finishes().some(option => option.value === look().finish) ? look().finish! : ""} options={finishes()} onChange={finish => restyle({ finish: finish || undefined })} />
+          <Show when={!model().disc && look().finish}><OptionStrip label="Color" value={look().color ?? ""} options={colors} onChange={color => restyle({ color: color || undefined })} /></Show>
           <Row icon="refresh" caption="Last played" label={lastPlayed()} />
           <Row icon="folder" caption="File" label={decodeURI(draft().path)} />
           <Achievements path={draft().path} />

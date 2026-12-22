@@ -61,6 +61,8 @@ export class CartStage {
     "opaque", "translucent", "clear", "glitter", "metallic", "flame", "lava", "aurora", "galaxy", "pearl", "ocean", "electric", "neon",
   ].map(id => ({ id, color: id === "flame" ? "#1f1a1a" : id === "neon" ? "#ff33d9" : "#ffffff" }));
 
+  static readonly discFinishes: readonly string[] = ["silver", "gold", "black", "azo_blue", "cyanine", "violet", "holographic", "mirror", "frosted", "copper"];
+
   static readonly colors: Readonly<Record<string, string>> = {
     gray: "#a9aaa4", black: "#232323", white: "#f2efe6", beige: "#d8cbb0", brown: "#7a5230", red: "#ff1a00", orange: "#e04a2a", yellow: "#fffb00",
     green: "#24d85a", emerald: "#10f8ab", teal: "#3fa4a0", blue: "#2f6fb0", purple: "#6a4c9c", lavender: "#7c6a8a", pink: "#e0799f", gold: "#cda434", silver: "#c9c9cf",
@@ -69,10 +71,13 @@ export class CartStage {
   /** The `<model-viewer>` material bindings that put `label` and `look` on `model`. */
   static bindings(model: CartModel, label: CartLabel, look?: CartLook): Bindings {
     const finishes = `${import.meta.env.BASE_URL}finishes/`;
-    if (model.disc) return {
-      "data-disc-shader": `${finishes}disc.wgsl`, "data-disc-params": "1",
-      "data-disc_label-shader": `${finishes}disc.wgsl`, "data-disc_label-params": `2 ${label.scan ? 1 : 0}`, "data-disc_label-src": label.src,
-    };
+    if (model.disc) {
+      const shader = `${finishes}${CartStage.discFinishes.includes(look?.finish ?? "") ? `disc_${look!.finish}` : "disc"}.wgsl`;
+      return {
+        "data-disc-shader": shader, "data-disc-params": "1",
+        "data-disc_label-shader": shader, "data-disc_label-params": `2 ${label.scan ? 1 : 0}`, "data-disc_label-src": label.src,
+      };
+    }
     const finish = CartStage.finishes.find(entry => entry.id === look?.finish);
     return {
       "data-label-src": label.src,
