@@ -6,7 +6,7 @@
 .vp-achievements .vp-section-title { display: flex; align-items: baseline; gap: 12px; margin: 0 0 8px; }
 .vp-achievements .vp-section-title span { font-size: 13px; color: var(--vp-tertiary); }
 .vp-achievement { display: flex; align-items: center; gap: 16px; padding: 10px 20px 10px 10px; margin-bottom: 2px; border-radius: 2px; background: var(--vp-field); outline: none; scroll-margin: 24px 0 calc(var(--vp-footer) + 24px); }
-.vp-achievement:focus { background: var(--vp-field-focus); animation: vp-focus-field .5s var(--vp-ease-focus) forwards; }
+.vp-achievement:focus { background: var(--vp-field-focus); color: var(--vp-white); animation: vp-focus-field .5s var(--vp-ease-focus); }
 .vp-achievement img { width: 64px; height: 64px; border-radius: 2px; flex: none; }
 .vp-achievement-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .vp-achievement-text strong { font-weight: 500; color: var(--vp-white); }
