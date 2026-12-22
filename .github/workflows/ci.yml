@@ -84,6 +84,12 @@ jobs:
         uses: ./.github/actions/windows-deps
       - if: runner.os == 'Linux'
         uses: ./.github/actions/linux-deps
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y --no-install-recommends pipewire
+          mkdir -m 700 "$RUNNER_TEMP/runtime"
+          echo "XDG_RUNTIME_DIR=$RUNNER_TEMP/runtime" >> "$GITHUB_ENV"
+          XDG_RUNTIME_DIR="$RUNNER_TEMP/runtime" nohup pipewire > "$RUNNER_TEMP/pipewire.log" 2>&1 &
       - if: runner.os == 'macOS'
         run: |
           brew install sdl3
