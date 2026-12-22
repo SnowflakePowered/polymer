@@ -1,6 +1,6 @@
 use jni::{
     JNIEnv, JavaVM,
-    objects::{JClass, JIntArray, JObject, JValue},
+    objects::{JByteArray, JClass, JIntArray, JObject, JValue},
 };
 use ndk::native_window::NativeWindow;
 use std::io;
@@ -53,6 +53,22 @@ impl Java {
                 &[JValue::Object(&session), JValue::Int(index as i32), JValue::Object(&surface)],
             )?;
             Ok(())
+        })
+    }
+
+    /// The buffer's pixels as RGBA rows, or `None` when Android cannot wrap
+    /// its format in a bitmap.
+    pub(crate) fn snapshot(buffer: *mut ndk_sys::AHardwareBuffer) -> io::Result<Option<Vec<u8>>> {
+        Self::with(|env, _, class| {
+            // SAFETY: `env` is attached to this thread and the caller holds the buffer.
+            let buffer = unsafe { JObject::from_raw(ndk_sys::AHardwareBuffer_toHardwareBuffer(env.get_raw().cast(), buffer).cast()) };
+            let pixels = env
+                .call_static_method(class, "snapshot", "(Landroid/hardware/HardwareBuffer;)[B", &[JValue::Object(&buffer)])?
+                .l()?;
+            if pixels.is_null() {
+                return Ok(None);
+            }
+            Ok(Some(env.convert_byte_array(JByteArray::from(pixels))?))
         })
     }
 
