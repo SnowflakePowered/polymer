@@ -16,7 +16,11 @@ use winit::platform::android::activity::AndroidApp;
 
 static APP: OnceLock<AndroidApp> = OnceLock::new();
 static PICK_THEME: AtomicBool = AtomicBool::new(false);
-static KEYBOARD_WAKE: OnceLock<winit::event_loop::EventLoopProxy<crate::app::UserEvent>> =
+static PICKS: parking_lot::Mutex<Vec<(i64, tokio::sync::oneshot::Sender<Vec<String>>)>> =
+    parking_lot::Mutex::new(Vec::new());
+static NEXT_PICK: AtomicI64 = AtomicI64::new(0);
+static SESSION_EVENTS: parking_lot::Mutex<Vec<polymer_composition::ShellWindowEvent>> = parking_lot::Mutex::new(Vec::new());
+static WAKE: OnceLock<winit::event_loop::EventLoopProxy<crate::app::UserEvent>> =
     OnceLock::new();
 
 pub(crate) struct Activity;
@@ -84,6 +88,45 @@ impl Activity {
             Ok(())
         })?;
         Ok(())
+    }
+
+    /// Shows the system picker and returns the paths the user picked, none when
+    /// they cancel. `kind` is `open`, `save` or `directory`.
+    pub(crate) async fn pick(
+        kind: &str,
+        multiple: bool,
+        suggested_name: Option<&str>,
+    ) -> jni::errors::Result<Vec<String>> {
+        let request = NEXT_PICK.fetch_add(1, Ordering::Relaxed);
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        PICKS.lock().push((request, sender));
+        let app = Self::app();
+        let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast()) };
+        let shown = vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+            let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
+            let kind = env.new_string(kind)?;
+            let name = match suggested_name {
+                Some(name) => JObject::from(env.new_string(name)?),
+                None => JObject::null(),
+            };
+            env.call_method(
+                &activity,
+                jni_str!("pick"),
+                jni_sig!("(JLjava/lang/String;ZLjava/lang/String;)V"),
+                &[
+                    JValue::Long(request),
+                    JValue::Object(&kind),
+                    JValue::Bool(multiple as _),
+                    JValue::Object(&name),
+                ],
+            )?;
+            Ok(())
+        });
+        if let Err(error) = shown {
+            PICKS.lock().retain(|(id, _)| *id != request);
+            return Err(error);
+        }
+        Ok(receiver.await.unwrap_or_default())
     }
 
     fn trust_platform_certificates(app: &AndroidApp) -> jni::errors::Result<()> {

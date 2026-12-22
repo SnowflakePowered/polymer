@@ -114,6 +114,9 @@ final class GuestRuntime implements Application.ActivityLifecycleCallbacks {
     public void onActivityPreCreated(Activity activity, Bundle savedInstanceState) {
         GuestStorageContext.install(activity, dataDir, cacheDir);
         activity.getResources().addLoaders(resources);
+        if (savedInstanceState == null) {
+            GuestDocuments.grant(activity, activity.getIntent());
+        }
         int theme = activity.getIntent().getIntExtra(GuestSlot.EXTRA_THEME, 0);
         if (theme != 0) {
             activity.setTheme(theme);
