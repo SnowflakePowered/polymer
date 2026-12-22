@@ -414,6 +414,8 @@ export const onPauseResume = (context: PauseResumeContext) => {
 export const onDiscChange = async (context: DiscChangeContext) => {
     const steps = context.index - currentDisc;
     currentDisc = context.index;
+    const request = new TextEncoder().encode(JSON.stringify({ action: `disc_${context.index}`, discs: context.launchSet.length }));
+    if (script && !isAndroid && (await script.request(request))[0] !== 0) return;
     for (let press = 0; press < Math.abs(steps); press++) await activate(context.actions, steps > 0 ? "next_disc" : "previous_disc");
 };
 
