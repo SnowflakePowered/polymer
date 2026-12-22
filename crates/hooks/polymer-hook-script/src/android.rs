@@ -14,14 +14,17 @@ use jni::{
     signature::{JavaType, Primitive, ReturnType},
 };
 use polymer_hook_input::HookInput;
+use polymer_jni::Jvm;
 use polymer_ipc::input::InputMessage;
 use polymer_protocol::input::{GamepadButton, GamepadReport, KeyCode, PointerKind, PointerReport};
 use rquickjs::{Ctx, Exception, FromJs, Function, Object, Value, function::Rest};
 use std::{
     path::Path,
-    sync::{Mutex, OnceLock},
+    sync::{
+        Mutex, OnceLock,
+        atomic::{AtomicU64, Ordering},
+    },
     thread,
-    time::Duration,
 };
 
 static JAVA: OnceLock<Java> = OnceLock::new();
@@ -30,8 +33,8 @@ static INPUT: OnceLock<Mutex<Vec<Held>>> = OnceLock::new();
 impl Scripts {
     /// Starts the scripts in `directory` inside an Android guest, whose Java classes `loader` loads.
     pub fn start_android(vm: JavaVM, loader: GlobalRef, session: &str, directory: &Path) {
-        unsafe { std::env::set_var(polymer_hook::config::SESSION, session) };
-        let _ = JAVA.set(Java { vm, loader, classes: DashMap::new(), objects: DashMap::new() });
+        polymer_hook::config::set_session(session);
+        let _ = JAVA.set(Java { vm, loader, classes: DashMap::new(), objects: DashMap::new(), next: AtomicU64::new(1) });
         Self::run(directory);
     }
 }
@@ -40,7 +43,9 @@ struct Java {
     vm: JavaVM,
     loader: GlobalRef,
     classes: DashMap<String, GlobalRef>,
-    objects: DashMap<usize, GlobalRef>,
+    /// The objects scripts hold, by the handle each was given.
+    objects: DashMap<u64, GlobalRef>,
+    next: AtomicU64,
 }
 
 pub(crate) struct Android;
@@ -63,14 +68,19 @@ impl Android {
         java.set(
             "native",
             Function::new(ctx.clone(), |ctx: Ctx<'js>, address: f64, signature: String, Rest(args): Rest<Value<'js>>| {
-                Java::with(&ctx, |java, env| java.native(&ctx, env, address as usize, &signature, &args))
+                Java::with(&ctx, |java, env| {
+                    if address.fract() != 0.0 || !(1.0..Java::EXACT).contains(&address) {
+                        return Err(format!("{address} is no function's address"));
+                    }
+                    java.native(&ctx, env, address as usize, &signature, &args)
+                })
             })?,
         )?;
         java.set(
             "release",
             Function::new(ctx.clone(), |object: Object<'js>| {
                 if let (Some(java), Ok(handle)) = (JAVA.get(), object.get::<_, f64>("handle")) {
-                    java.objects.remove(&(handle as usize));
+                    java.objects.remove(&(handle as u64));
                 }
             })?,
         )?;
@@ -86,6 +96,9 @@ impl Android {
 }
 
 impl Java {
+    /// Numbers below this are integers a JavaScript number holds exactly.
+    const EXACT: f64 = 9_007_199_254_740_992.0;
+
     /// Runs `f` with this thread attached to the VM, in a local reference frame of its own.
     fn with<'js>(
         ctx: &Ctx<'js>,
@@ -97,7 +110,7 @@ impl Java {
         let mut result = None;
         let framed = java.vm.attach_current_thread_permanently().map_err(|error| error.to_string()).and_then(|mut env| {
             env.with_local_frame(32, |env| -> jni::errors::Result<()> {
-                result = Some(f(java, env).map_err(|error| Self::exception(env).unwrap_or(error)));
+                result = Some(f(java, env).map_err(|error| Jvm::exception(env).unwrap_or(error)));
                 Ok(())
             })
             .map_err(|error| error.to_string())
@@ -107,14 +120,6 @@ impl Java {
             (Ok(()), Some(Err(error))) | (Err(error), _) => Err(Exception::throw_internal(ctx, &error)),
             (Ok(()), None) => Err(Exception::throw_internal(ctx, "the Java call did not run")),
         }
-    }
-
-    /// Describes and clears a pending Java exception.
-    fn exception(env: &mut JNIEnv<'_>) -> Option<String> {
-        let throwable = env.exception_occurred().ok().filter(|throwable| !throwable.is_null())?;
-        env.exception_clear().ok()?;
-        let text = env.call_method(&throwable, "toString", "()Ljava/lang/String;", &[]).ok()?.l().ok()?;
-        env.get_string(&JString::from(text)).ok().map(String::from)
     }
 
     fn class<'local>(&self, env: &mut JNIEnv<'local>, name: &str) -> Result<JClass<'local>, String> {
@@ -130,10 +135,13 @@ impl Java {
         Ok(JClass::from(class))
     }
 
-    /// The object `value` holds, or `None` when it names a class for a static member.
-    fn target<'local>(value: &Value<'_>) -> Option<JObject<'local>> {
-        let handle = value.as_object()?.get::<_, f64>("handle").ok()?;
-        Some(unsafe { JObject::from_raw(handle as usize as jni::sys::jobject) })
+    /// The object `value` holds, as a local reference, or `None` when it holds none, such as a class name for a static member.
+    fn target<'local>(&self, env: &mut JNIEnv<'local>, value: &Value<'_>) -> Result<Option<JObject<'local>>, String> {
+        let Some(handle) = value.as_object().and_then(|object| object.get::<_, f64>("handle").ok()) else {
+            return Ok(None);
+        };
+        let object = self.objects.get(&(handle as u64)).ok_or("the Java object was released")?;
+        env.new_local_ref(object.as_obj()).map(Some).map_err(|error| error.to_string())
     }
 
     fn call<'js>(
@@ -153,10 +161,10 @@ impl Java {
             .args
             .iter()
             .zip(args)
-            .map(|(kind, value)| Self::argument(ctx, env, kind, value))
+            .map(|(kind, value)| self.argument(ctx, env, kind, value))
             .collect::<Result<Vec<_>, _>>()?;
         let borrowed = owned.iter().map(JValueOwned::borrow).collect::<Vec<_>>();
-        let result = match Self::target(target) {
+        let result = match self.target(env, target)? {
             Some(object) => env.call_method(&object, method, signature, &borrowed),
             None => {
                 let name = target.as_string().and_then(|name| name.to_string().ok()).ok_or("a Java target is a class name or an object")?;
@@ -187,7 +195,7 @@ impl Java {
             .args
             .iter()
             .zip(args)
-            .map(|(kind, value)| Self::argument(ctx, env, kind, value))
+            .map(|(kind, value)| self.argument(ctx, env, kind, value))
             .collect::<Result<Vec<_>, _>>()?;
         let mut words = Words::default();
         words.0[0] = env.get_raw() as usize;
@@ -225,7 +233,7 @@ impl Java {
     }
 
     fn field<'js>(&self, ctx: &Ctx<'js>, env: &mut JNIEnv<'_>, target: &Value<'js>, name: &str, signature: &str) -> Result<Value<'js>, String> {
-        let result = match Self::target(target) {
+        let result = match self.target(env, target)? {
             Some(object) => env.get_field(&object, name, signature),
             None => {
                 let class_name = target.as_string().and_then(|name| name.to_string().ok()).ok_or("a Java target is a class name or an object")?;
@@ -237,7 +245,7 @@ impl Java {
         self.result(ctx, env, result, signature == "Ljava/lang/String;")
     }
 
-    fn argument<'js, 'local>(ctx: &Ctx<'js>, env: &mut JNIEnv<'local>, kind: &JavaType, value: &Value<'js>) -> Result<JValueOwned<'local>, String> {
+    fn argument<'js, 'local>(&self, ctx: &Ctx<'js>, env: &mut JNIEnv<'local>, kind: &JavaType, value: &Value<'js>) -> Result<JValueOwned<'local>, String> {
         let number = || value.as_number().or_else(|| value.as_bool().map(f64::from)).unwrap_or_default();
         Ok(match kind {
             JavaType::Primitive(Primitive::Boolean) => JValueOwned::Bool(u8::from(value.as_bool().unwrap_or(number() != 0.0))),
@@ -275,7 +283,7 @@ impl Java {
                 JValueOwned::Object(array)
             }
             JavaType::Object(_) | JavaType::Array(_) => {
-                JValueOwned::Object(Self::target(value).ok_or("a Java object argument takes an object from Hook.java")?)
+                JValueOwned::Object(self.target(env, value)?.ok_or("a Java object argument takes an object from Hook.java")?)
             }
         })
     }
@@ -304,7 +312,7 @@ impl Java {
     /// Keeps `object` alive for the script, as `{ handle }` holding its global reference.
     fn object<'js>(&self, ctx: &Ctx<'js>, env: &mut JNIEnv<'_>, object: JObject<'_>) -> Result<Value<'js>, String> {
         let global = env.new_global_ref(object).map_err(|error| error.to_string())?;
-        let handle = global.as_obj().as_raw() as usize;
+        let handle = self.next.fetch_add(1, Ordering::Relaxed);
         self.objects.insert(handle, global);
         let value = Object::new(ctx.clone()).map_err(|error| error.to_string())?;
         value.set("handle", handle as f64).map_err(|error| error.to_string())?;
@@ -328,13 +336,6 @@ enum Event {
 
 impl Input {
     const PLAYERS: usize = 8;
-    const POLL: Duration = Duration::from_millis(1);
-    const AXIS_X: i32 = 0;
-    const AXIS_Y: i32 = 1;
-    const AXIS_Z: i32 = 11;
-    const AXIS_RZ: i32 = 14;
-    const AXIS_LTRIGGER: i32 = 17;
-    const AXIS_RTRIGGER: i32 = 18;
 
     fn subscribe(handler: Held) {
         let mut started = false;
@@ -359,64 +360,73 @@ impl Input {
     }
 
     fn keycode(button: GamepadButton) -> Option<i32> {
-        Some(match button {
-            GamepadButton::A => 96,
-            GamepadButton::B => 97,
-            GamepadButton::X => 99,
-            GamepadButton::Y => 100,
-            GamepadButton::L => 102,
-            GamepadButton::R => 103,
-            GamepadButton::LeftStick => 106,
-            GamepadButton::RightStick => 107,
-            GamepadButton::Start => 108,
-            GamepadButton::Select => 109,
-            GamepadButton::Guide => 110,
-            GamepadButton::DpadUp => 19,
-            GamepadButton::DpadDown => 20,
-            GamepadButton::DpadLeft => 21,
-            GamepadButton::DpadRight => 22,
+        let code = match button {
+            GamepadButton::A => ndk_sys::AKEYCODE_BUTTON_A,
+            GamepadButton::B => ndk_sys::AKEYCODE_BUTTON_B,
+            GamepadButton::X => ndk_sys::AKEYCODE_BUTTON_X,
+            GamepadButton::Y => ndk_sys::AKEYCODE_BUTTON_Y,
+            GamepadButton::L => ndk_sys::AKEYCODE_BUTTON_L1,
+            GamepadButton::R => ndk_sys::AKEYCODE_BUTTON_R1,
+            GamepadButton::LeftStick => ndk_sys::AKEYCODE_BUTTON_THUMBL,
+            GamepadButton::RightStick => ndk_sys::AKEYCODE_BUTTON_THUMBR,
+            GamepadButton::Start => ndk_sys::AKEYCODE_BUTTON_START,
+            GamepadButton::Select => ndk_sys::AKEYCODE_BUTTON_SELECT,
+            GamepadButton::Guide => ndk_sys::AKEYCODE_BUTTON_MODE,
+            GamepadButton::DpadUp => ndk_sys::AKEYCODE_DPAD_UP,
+            GamepadButton::DpadDown => ndk_sys::AKEYCODE_DPAD_DOWN,
+            GamepadButton::DpadLeft => ndk_sys::AKEYCODE_DPAD_LEFT,
+            GamepadButton::DpadRight => ndk_sys::AKEYCODE_DPAD_RIGHT,
             _ => return None,
-        })
+        };
+        Some(code as i32)
     }
 
+    /// The Android keycode of `code`, or `AKEYCODE_UNKNOWN` when Android has none.
     fn key(code: KeyCode) -> i32 {
         let name = code.as_str();
-        let suffix = |prefix: &str| name.strip_prefix(prefix).filter(|rest| rest.len() == 1).map(|rest| rest.as_bytes()[0]);
-        if let Some(letter) = suffix("Key") {
-            return 29 + i32::from(letter - b'A');
+        let suffix = |prefix: &str, valid: fn(&u8) -> bool| {
+            name.strip_prefix(prefix).and_then(|rest| match rest.as_bytes() {
+                [character] if valid(character) => Some(*character),
+                _ => None,
+            })
+        };
+        if let Some(letter) = suffix("Key", u8::is_ascii_uppercase) {
+            return ndk_sys::AKEYCODE_A as i32 + i32::from(letter - b'A');
         }
-        if let Some(digit) = suffix("Digit") {
-            return 7 + i32::from(digit - b'0');
+        if let Some(digit) = suffix("Digit", u8::is_ascii_digit) {
+            return ndk_sys::AKEYCODE_0 as i32 + i32::from(digit - b'0');
         }
-        if let Some(digit) = suffix("Numpad") {
-            return 144 + i32::from(digit - b'0');
+        if let Some(digit) = suffix("Numpad", u8::is_ascii_digit) {
+            return ndk_sys::AKEYCODE_NUMPAD_0 as i32 + i32::from(digit - b'0');
         }
         if let Some(number) = name.strip_prefix('F').and_then(|rest| rest.parse::<i32>().ok()).filter(|number| (1..=12).contains(number)) {
-            return 130 + number;
+            return ndk_sys::AKEYCODE_F1 as i32 + number - 1;
         }
-        match name {
-            "Escape" => 111,
-            "Enter" => 66,
-            "Space" => 62,
-            "Tab" => 61,
-            "Backspace" => 67,
-            "Period" => 56,
-            "ArrowUp" => 19,
-            "ArrowDown" => 20,
-            "ArrowLeft" => 21,
-            "ArrowRight" => 22,
-            "ShiftLeft" => 59,
-            "ShiftRight" => 60,
-            "ControlLeft" => 113,
-            "ControlRight" => 114,
-            "AltLeft" => 57,
-            "AltRight" => 58,
-            _ => 0,
-        }
+        (match name {
+            "Escape" => ndk_sys::AKEYCODE_ESCAPE,
+            "Enter" => ndk_sys::AKEYCODE_ENTER,
+            "Space" => ndk_sys::AKEYCODE_SPACE,
+            "Tab" => ndk_sys::AKEYCODE_TAB,
+            "Backspace" => ndk_sys::AKEYCODE_DEL,
+            "Period" => ndk_sys::AKEYCODE_PERIOD,
+            "ArrowUp" => ndk_sys::AKEYCODE_DPAD_UP,
+            "ArrowDown" => ndk_sys::AKEYCODE_DPAD_DOWN,
+            "ArrowLeft" => ndk_sys::AKEYCODE_DPAD_LEFT,
+            "ArrowRight" => ndk_sys::AKEYCODE_DPAD_RIGHT,
+            "ShiftLeft" => ndk_sys::AKEYCODE_SHIFT_LEFT,
+            "ShiftRight" => ndk_sys::AKEYCODE_SHIFT_RIGHT,
+            "ControlLeft" => ndk_sys::AKEYCODE_CTRL_LEFT,
+            "ControlRight" => ndk_sys::AKEYCODE_CTRL_RIGHT,
+            "AltLeft" => ndk_sys::AKEYCODE_ALT_LEFT,
+            "AltRight" => ndk_sys::AKEYCODE_ALT_RIGHT,
+            _ => ndk_sys::AKEYCODE_UNKNOWN,
+        }) as i32
     }
 
     fn run(mut self) {
+        let mut seen = 0;
         loop {
+            seen = self.hub.wait_change(seen);
             let mut events = Vec::new();
             for message in self.hub.host().drain() {
                 if let InputMessage::HostKey(key) = message {
@@ -442,7 +452,6 @@ impl Input {
             if !events.is_empty() {
                 Self::deliver(&events);
             }
-            thread::sleep(Self::POLL);
         }
     }
 
@@ -458,16 +467,16 @@ impl Input {
         let stick = |value: i16| f32::from(value) / f32::from(i16::MAX);
         let trigger = |value: u16| f32::from(value) / f32::from(u16::MAX);
         let axes = [
-            (Self::AXIS_X, previous.left_stick[0] != report.left_stick[0], stick(report.left_stick[0])),
-            (Self::AXIS_Y, previous.left_stick[1] != report.left_stick[1], stick(report.left_stick[1])),
-            (Self::AXIS_Z, previous.right_stick[0] != report.right_stick[0], stick(report.right_stick[0])),
-            (Self::AXIS_RZ, previous.right_stick[1] != report.right_stick[1], stick(report.right_stick[1])),
-            (Self::AXIS_LTRIGGER, previous.left_trigger != report.left_trigger, trigger(report.left_trigger)),
-            (Self::AXIS_RTRIGGER, previous.right_trigger != report.right_trigger, trigger(report.right_trigger)),
+            (ndk_sys::AMOTION_EVENT_AXIS_X, previous.left_stick[0] != report.left_stick[0], stick(report.left_stick[0])),
+            (ndk_sys::AMOTION_EVENT_AXIS_Y, previous.left_stick[1] != report.left_stick[1], stick(report.left_stick[1])),
+            (ndk_sys::AMOTION_EVENT_AXIS_Z, previous.right_stick[0] != report.right_stick[0], stick(report.right_stick[0])),
+            (ndk_sys::AMOTION_EVENT_AXIS_RZ, previous.right_stick[1] != report.right_stick[1], stick(report.right_stick[1])),
+            (ndk_sys::AMOTION_EVENT_AXIS_LTRIGGER, previous.left_trigger != report.left_trigger, trigger(report.left_trigger)),
+            (ndk_sys::AMOTION_EVENT_AXIS_RTRIGGER, previous.right_trigger != report.right_trigger, trigger(report.right_trigger)),
         ];
         for (axis, changed, value) in axes {
             if changed {
-                events.push(Event::Axis { player, axis, value });
+                events.push(Event::Axis { player, axis: axis as i32, value });
             }
         }
     }
