@@ -117,7 +117,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
       void this.gameMenu();
       return true;
     }
-    if (action.type === "pause") {
+    if (action.type === "pause" || action.type === "confirm") {
       this.mainMenu();
       return true;
     }
