@@ -170,7 +170,7 @@ polymer-vfs = { path = "crates/filesystem/polymer-vfs" }
 polymer-vfs-winfsp = { path = "crates/filesystem/polymer-vfs-winfsp" }
 polymer-vfs-fskit = { path = "crates/filesystem/polymer-vfs-fskit" }
 polymer-vfs-fuse = { path = "crates/filesystem/polymer-vfs-fuse" }
-polymer-vfs-server = { path = "crates/filesystem/polymer-vfs-server" }
+polymer-vfs-server = { path = "crates/filesystem/polymer-vfs-server", default-features = false }
 polymer-vfs-android = { path = "crates/filesystem/polymer-vfs-android" }
 
 polymer-hook = { path = "crates/hooks/polymer-hook" }
