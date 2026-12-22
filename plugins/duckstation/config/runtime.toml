@@ -1,5 +1,6 @@
 [targets.settings.Folders]
 [targets.settings.InputSources]
+[targets.settings.TouchscreenController]
 
 [sections.folders]
 title = "Folders"
@@ -69,3 +70,13 @@ title = "SDL"
 type = "bool"
 default = true
 emit = { key = "SDL", bool_style = "lower" }
+
+[sections.touchscreen_controller]
+title = "Touchscreen Controller"
+target = "settings.TouchscreenController"
+
+[[sections.touchscreen_controller.options]]
+key = "view"
+title = "View"
+type = "string"
+emit = { key = "View" }
