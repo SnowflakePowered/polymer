@@ -154,7 +154,7 @@ impl Interceptor {
     fn call<'js>(&'static self, ctx: &Ctx<'js>, words: &Words) -> rquickjs::Result<Value<'js>> {
         let args = Array::new(ctx.clone())?;
         for (index, kind) in self.params.iter().enumerate() {
-            args.set(index, kind.to_js(ctx, words.0[index]))?;
+            args.set(index, kind.to_js(ctx, words.0[index])?)?;
         }
         let original = Function::new(
             ctx.clone(),

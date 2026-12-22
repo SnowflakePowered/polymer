@@ -6,6 +6,16 @@
 
 export type NativeType = "void" | "bool" | "i32" | "u32" | "pointer";
 
+/**
+ * A native address. Addresses are BigInts: an arm64 pointer can carry a tag in its top byte, past what a
+ * number holds exactly. Offset one with BigInt arithmetic, such as `address + 8n`. Where an address is
+ * taken, a whole number that a number holds exactly works too.
+ */
+export type Address = bigint;
+
+/** A value passed in a native argument or register: a boolean, a number, or an address. */
+export type NativeValue = number | bigint | boolean;
+
 export type PromptButton = { label: string, role: string | null };
 
 export type PromptRequest = {
@@ -20,10 +30,14 @@ export type PromptRequest = {
 
 export type PromptReply = { button: number | null, text?: string | null };
 
-/** Receives the hooked call's arguments; return a value, a promise of one, or `Hook.next` to run the original. */
-export type Interceptor = (args: any[], original: (...args: (number | boolean)[]) => number) => unknown;
+/**
+ * Receives the hooked call's arguments, `pointer` ones as addresses; return a value, a promise of one, or
+ * `Hook.next` to run the original.
+ */
+export type Interceptor = (args: any[], original: (...args: NativeValue[]) => any) => unknown;
 
-export type InterceptOptions = { pump?: number };
+/** `pump`: a native function the hooked thread calls while it waits on a promise, such as Qt's `processEvents`. */
+export type InterceptOptions = { pump?: Address };
 
 /** A Java object a `Hook.java` call returned, kept alive until it is released. */
 export type JavaObject = { readonly handle: number };
@@ -46,7 +60,7 @@ export type HookJava = {
      * method of `signature`: with the calling thread's `JNIEnv` and no class. At most six arguments, none a
      * float or double. This reaches native methods whose Java declarations a release build stripped.
      */
-    native(address: number, signature: string, ...args: JavaValue[]): any,
+    native(address: Address, signature: string, ...args: JavaValue[]): any,
     release(object: JavaObject): void,
 };
 
@@ -62,31 +76,36 @@ export type HookInputEvent =
     | { kind: "key", code: string, keyCode: number, down: boolean };
 
 export type HookApi = {
-    module(name?: string): number,
-    symbol(module: number, name: string): number,
-    vtables(module: number, typeName: string): { offset: number, address: number }[],
-    read(address: number, type: NativeType): number,
-    write(address: number, type: NativeType, value: number | boolean): void,
-    readUtf8(address: number, length?: number): string,
-    readUtf16(address: number, length?: number): string,
-    alloc(size: number): number,
-    free(address: number): void,
-    utf8(text: string): number,
-    utf16(text: string): number,
-    call(address: number, returns: "void", ...args: (number | boolean)[]): undefined,
-    call(address: number, returns: "bool", ...args: (number | boolean)[]): boolean,
-    call(address: number, returns: "i32" | "u32" | "pointer", ...args: (number | boolean)[]): number,
+    /** The module named `name`, or the main executable without one; `0n` when it is not loaded. */
+    module(name?: string): Address,
+    /** The exported symbol `name` of `module`, or `0n`. */
+    symbol(module: Address, name: string): Address,
+    vtables(module: Address, typeName: string): { offset: number, address: Address }[],
+    read(address: Address, type: "pointer"): Address,
+    read(address: Address, type: "bool"): boolean,
+    read(address: Address, type: "i32" | "u32"): number,
+    write(address: Address, type: NativeType, value: NativeValue): void,
+    readUtf8(address: Address, length?: number): string,
+    readUtf16(address: Address, length?: number): string,
+    alloc(size: number): Address,
+    free(address: Address): void,
+    utf8(text: string): Address,
+    utf16(text: string): Address,
+    call(address: Address, returns: "void", ...args: NativeValue[]): undefined,
+    call(address: Address, returns: "bool", ...args: NativeValue[]): boolean,
+    call(address: Address, returns: "i32" | "u32", ...args: NativeValue[]): number,
+    call(address: Address, returns: "pointer", ...args: NativeValue[]): Address,
     /**
      * Calls a function that returns an object by value into `result`: through x8 on arm64, as the first
      * argument elsewhere. MSVC member functions take it after `this`; pass it explicitly with `call`.
      */
-    callStruct(address: number, result: number, ...args: (number | boolean)[]): void,
+    callStruct(address: Address, result: Address, ...args: NativeValue[]): void,
     /** Atomically adds `delta` to the 32-bit integer at `address` and returns its previous value. */
-    atomicAdd(address: number, delta: number): number,
-    intercept(address: number, params: NativeType[], returns: NativeType, callback: Interceptor, options?: InterceptOptions): boolean,
-    /** Returns a native function pointer that runs `callback`, for APIs that take one such as `SetTimer`. */
-    callback(params: NativeType[], returns: NativeType, callback: Interceptor): number,
-    patch(slot: number, params: NativeType[], returns: NativeType, callback: Interceptor, options?: InterceptOptions): boolean,
+    atomicAdd(address: Address, delta: number): number,
+    intercept(address: Address, params: NativeType[], returns: NativeType, callback: Interceptor, options?: InterceptOptions): boolean,
+    /** Returns a native function pointer that runs `callback`, for APIs that take one such as `SetTimer`; `0n` when it cannot. */
+    callback(params: NativeType[], returns: NativeType, callback: Interceptor): Address,
+    patch(slot: Address, params: NativeType[], returns: NativeType, callback: Interceptor, options?: InterceptOptions): boolean,
     thread(task: () => unknown): void,
     /** Runs `task` on the main thread through the main dispatch queue. macOS only. */
     main?(task: () => void): void,

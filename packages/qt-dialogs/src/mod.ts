@@ -25,25 +25,26 @@ export type PromptReply = { button: number | null, text?: string | null };
 
 /** The part of the `polymer:hook` API this script uses. */
 export type QtDialogsHook = {
-    module(name?: string): number,
-    symbol(module: number, name: string): number,
-    read(address: number, type: NativeType): number,
-    readUtf8(address: number, length?: number): string,
-    readUtf16(address: number, length?: number): string,
-    alloc(size: number): number,
-    free(address: number): void,
-    utf16(text: string): number,
-    call(address: number, returns: "void", ...args: (number | boolean)[]): undefined,
-    call(address: number, returns: "bool", ...args: (number | boolean)[]): boolean,
-    call(address: number, returns: "i32" | "u32" | "pointer", ...args: (number | boolean)[]): number,
-    callStruct(address: number, result: number, ...args: (number | boolean)[]): void,
-    atomicAdd(address: number, delta: number): number,
+    module(name?: string): bigint,
+    symbol(module: bigint, name: string): bigint,
+    read(address: bigint, type: "pointer"): bigint,
+    readUtf8(address: bigint, length?: number): string,
+    readUtf16(address: bigint, length?: number): string,
+    alloc(size: number): bigint,
+    free(address: bigint): void,
+    utf16(text: string): bigint,
+    call(address: bigint, returns: "void", ...args: (number | bigint | boolean)[]): undefined,
+    call(address: bigint, returns: "bool", ...args: (number | bigint | boolean)[]): boolean,
+    call(address: bigint, returns: "i32" | "u32", ...args: (number | bigint | boolean)[]): number,
+    call(address: bigint, returns: "pointer", ...args: (number | bigint | boolean)[]): bigint,
+    callStruct(address: bigint, result: bigint, ...args: (number | bigint | boolean)[]): void,
+    atomicAdd(address: bigint, delta: number): number,
     intercept(
-        address: number,
+        address: bigint,
         params: NativeType[],
         returns: NativeType,
-        callback: (args: any[], original: (...args: (number | boolean)[]) => number) => unknown,
-        options?: { pump?: number },
+        callback: (args: any[], original: (...args: (number | bigint | boolean)[]) => unknown) => unknown,
+        options?: { pump?: bigint },
     ): boolean,
     prompt(request: PromptRequest): Promise<PromptReply>,
     log(message: string): void,
@@ -60,7 +61,7 @@ export function qtDialogs(hook: QtDialogsHook): void {
     if (!widgets || !core) {
         return hook.log("Qt widgets are not loaded; dialog hooks are disabled");
     }
-    const symbols: Record<string, readonly [number, string]> = itanium ? {
+    const symbols: Record<string, readonly [bigint, string]> = itanium ? {
         exec: [widgets, "_ZN7QDialog4execEv"],
         setVisible: [widgets, "_ZN7QDialog10setVisibleEb"],
         reject: [widgets, "_ZN7QDialog6rejectEv"],
@@ -127,15 +128,15 @@ export function qtDialogs(hook: QtDialogsHook): void {
         buttonBox: [widgets, "?staticMetaObject@QDialogButtonBox@@2UQMetaObject@@B"],
         messageBox: [widgets, "?staticMetaObject@QMessageBox@@2UQMetaObject@@B"],
     };
-    const qt: Record<string, number> = {};
+    const qt: Record<string, bigint> = {};
     for (const [name, [module, symbol]] of Object.entries(symbols)) {
         qt[name] = hook.symbol(module, symbol);
         if (!qt[name]) return hook.log(`Qt is missing ${symbol}`);
     }
 
-    type Button = { button: number, label: string, role: number };
-    type Edit = { object: number, line: boolean };
-    type Prompt = { dialog: number, request: PromptRequest, edit?: Edit, buttons: Button[], messageBox: boolean };
+    type Button = { button: bigint, label: string, role: number };
+    type Edit = { object: bigint, line: boolean };
+    type Prompt = { dialog: bigint, request: PromptRequest, edit?: Edit, buttons: Button[], messageBox: boolean };
     type Found = { labels: string[], edit?: Edit, buttons: Button[] };
 
     const ROLES = ["accept", "reject", "destructive", "action", "help", "yes", "no", "reset", "apply"];
@@ -144,36 +145,36 @@ export function qtDialogs(hook: QtDialogsHook): void {
     let applying = false;
     let rejection: string | null = null;
 
-    const release = (array: number, unit: number) => {
+    const release = (array: bigint, unit: number) => {
         const header = hook.read(array, "pointer");
         if (header && hook.atomicAdd(header, -1) === 1) hook.call(qt.deallocate, "void", header, unit, 8);
     };
-    const list = (array: number) => {
-        const data = hook.read(array + 8, "pointer");
-        return Array.from({ length: hook.read(array + 16, "pointer") }, (_, index) => hook.read(data + index * 8, "pointer"));
+    const list = (array: bigint) => {
+        const data = hook.read(array + 8n, "pointer");
+        return Array.from({ length: Number(hook.read(array + 16n, "pointer")) }, (_, index) => hook.read(data + BigInt(index * 8), "pointer"));
     };
-    const getValue = (getter: number, object: number, value: number) => {
+    const getValue = (getter: bigint, object: bigint, value: bigint) => {
         if (itanium) hook.callStruct(getter, value, object);
         else hook.call(getter, "pointer", object, value);
     };
-    const string = (getter: number, object: number) => {
+    const string = (getter: bigint, object: bigint) => {
         const value = hook.alloc(24);
         getValue(getter, object, value);
-        const text = hook.readUtf16(hook.read(value + 8, "pointer"), hook.read(value + 16, "pointer"));
+        const text = hook.readUtf16(hook.read(value + 8n, "pointer"), Number(hook.read(value + 16n, "pointer")));
         release(value, 2);
         hook.free(value);
         return text;
     };
-    const meta = (object: number) => hook.call(hook.read(hook.read(object, "pointer"), "pointer"), "pointer", object);
-    const inherits = (object: number, type: number) => hook.call(qt.inherits, "bool", meta(object), type);
-    const className = (object: number) => hook.readUtf8(hook.call(qt.className, "pointer", meta(object)));
-    const children = (object: number) => list(hook.read(object + 8, "pointer") + 24);
-    const messageText = (box: number) => {
+    const meta = (object: bigint) => hook.call(hook.read(hook.read(object, "pointer"), "pointer"), "pointer", object);
+    const inherits = (object: bigint, type: bigint) => hook.call(qt.inherits, "bool", meta(object), type);
+    const className = (object: bigint) => hook.readUtf8(hook.call(qt.className, "pointer", meta(object)));
+    const children = (object: bigint) => list(hook.read(object + 8n, "pointer") + 24n);
+    const messageText = (box: bigint) => {
         const text = string(qt.messageText, box);
         const detail = string(qt.messageDetail, box);
         return detail ? `${text}\n\n${detail}` : text;
     };
-    const buttons = (owner: number, getter: number, role: number): Button[] => {
+    const buttons = (owner: bigint, getter: bigint, role: bigint): Button[] => {
         const value = hook.alloc(24);
         getValue(getter, owner, value);
         const found = list(value).map((button) => ({
@@ -196,7 +197,7 @@ export function qtDialogs(hook: QtDialogsHook): void {
         hook.free(units);
     };
 
-    const collect = (parent: number, found: Found): Found => {
+    const collect = (parent: bigint, found: Found): Found => {
         for (const child of children(parent)) {
             if (inherits(child, qt.label)) found.labels.push(string(qt.labelText, child));
             else if (inherits(child, qt.lineEdit)) found.edit ??= { object: child, line: true };
@@ -208,7 +209,7 @@ export function qtDialogs(hook: QtDialogsHook): void {
         return found;
     };
 
-    const describe = (dialog: number, request: Pick<PromptRequest, "kind" | "text" | "initialText" | "maxLength">, found: Found, messageBox: boolean): Prompt => ({
+    const describe = (dialog: bigint, request: Pick<PromptRequest, "kind" | "text" | "initialText" | "maxLength">, found: Found, messageBox: boolean): Prompt => ({
         dialog,
         request: {
             ...request,
@@ -221,7 +222,7 @@ export function qtDialogs(hook: QtDialogsHook): void {
         messageBox,
     });
 
-    const capture = (dialog: number): Prompt | undefined => {
+    const capture = (dialog: bigint): Prompt | undefined => {
         if (inherits(dialog, qt.messageBox)) {
             const found = { labels: [], buttons: buttons(dialog, qt.messageButtons, qt.messageRole) };
             return describe(dialog, { kind: "message", text: messageText(dialog) }, found, true);
@@ -272,7 +273,7 @@ export function qtDialogs(hook: QtDialogsHook): void {
         }
     };
 
-    const captureError = (dialog: number) => {
+    const captureError = (dialog: bigint) => {
         if (!applying || !inherits(dialog, qt.messageBox)) return false;
         rejection = messageText(dialog);
         return true;
