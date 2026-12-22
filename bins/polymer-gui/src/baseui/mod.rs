@@ -278,7 +278,10 @@ impl BaseUi {
         };
         runtime.block_on(storage.set_item(crate::theme::STORAGE_KEY, &theme))?;
         #[cfg(target_os = "android")]
-        return crate::android::Activity::start(crate::android::Activity::SHELL);
+        {
+            crate::android::Activity::start_shell_on_exit();
+            Ok(())
+        }
         #[cfg(not(target_os = "android"))]
         Self::relaunch_without("--pick-theme")
     }
