@@ -8,6 +8,8 @@ mod disc_change;
 mod grant;
 #[path = "pluginhost/package_mount.rs"]
 mod package_mount;
+#[path = "pluginhost/packages.rs"]
+mod packages;
 #[path = "pluginhost/platform_storage.rs"]
 mod platform_storage;
 #[path = "pluginhost/service_events.rs"]

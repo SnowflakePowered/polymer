@@ -7,6 +7,15 @@ pub struct PickTheme {
     pub window: u8,
 }
 
+/// Opens the plugin manager over the shell window of `window`, slot 0 being the main window.
+/// Resolves once it is dismissed.
+#[derive(actix::Message)]
+#[rtype(result = "Result<(), String>")]
+pub struct ManagePlugins {
+    pub window: u8,
+    pub packages: polymer_pluginhost::packages::PackageManager,
+}
+
 /// Restyles the host-drawn prompts and loading card until the shell reloads.
 #[derive(actix::Message)]
 #[rtype(result = "Result<(), String>")]

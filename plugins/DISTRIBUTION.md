@@ -119,15 +119,20 @@ official = true
 ```
 
 If a repository is removed from the index, its plugins keep loading with the keys Polymer last
-fetched but are no longer updated.
+fetched but are no longer updated, unless a listed repository now claims their scope.
 
 ## Where Polymer loads plugins from
 
 Polymer loads every plugin it finds in its search paths: `plugins/` in the working directory, then
 `packages/` in its storage directory. Each plugin is either an unpacked directory holding a
 `plugin.toml`, or a signed `.asar` archive, and may be nested in a scope directory such as
-`@someone/`. Archives load straight from the file. There is no install step: an update downloads
-the new archive and moves it into `packages/`, and deleting the file removes the plugin.
+`@someone/`. Archives load straight from the file: installing downloads the newest compatible
+release, verifies it, and moves it into `packages/`, and removing a plugin deletes the file.
+
+Themes open the plugin manager with `Polymer.plugin.manage()`, or build their own on
+`Polymer.plugin.packages`. A plugin that was not running starts as soon as it is installed; updates
+and removals apply when Polymer restarts. When no theme is installed, Polymer starts in a
+standalone window that offers the same plugins.
 
 Unpacked directories load without a signature and are never updated; this is how plugins are
 developed. If an unpacked plugin and an archive have the same ID, the unpacked plugin loads. If

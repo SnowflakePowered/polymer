@@ -55,7 +55,13 @@ function Appearance() {
 }
 
 function Plugins() {
-  return <For each={window.Polymer.plugin.list()}>{plugin => <Row icon="extension" caption={`${plugin.class} plugin`} label={plugin.id}><span class="gl-value">{plugin.version}</span></Row>}</For>;
+  const shell = useShell();
+  return <>
+    <Row icon="extension" label="Manage plugins" caption="Install, update or remove plugins.">
+      <Button label="Manage…" onClick={() => void window.Polymer.plugin.manage(shell.settingsWindow()).catch(shell.fail)} />
+    </Row>
+    <For each={window.Polymer.plugin.list()}>{plugin => <Row icon="extension" caption={`${plugin.class} plugin`} label={plugin.id}><span class="gl-value">{plugin.version}</span></Row>}</For>
+  </>;
 }
 
 const TABS: { id: string; title: string; icon: IconName; content: () => JSX.Element }[] = [

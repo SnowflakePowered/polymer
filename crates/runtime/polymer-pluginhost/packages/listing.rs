@@ -1,0 +1,172 @@
+use crate::plugin::{HostApi, PluginInstance};
+use polymer_distribution::{IndexEntry, PluginHeader, PluginListing, Release};
+use polymer_pluginmanifest::PackageSource;
+use semver::Version;
+use std::path::Path;
+
+/// What a user can do with a plugin.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PackageAction {
+    Install,
+    Update,
+    Remove,
+}
+
+impl PackageAction {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Install => "Install",
+            Self::Update => "Update",
+            Self::Remove => "Remove",
+        }
+    }
+
+    pub fn progress(self) -> &'static str {
+        match self {
+            Self::Install => "Installing",
+            Self::Update => "Updating",
+            Self::Remove => "Removing",
+        }
+    }
+}
+
+/// A plugin that is installed, loaded, or published by a repository in the plugin index.
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageListing {
+    pub id: String,
+    pub name: String,
+    pub class: String,
+    pub description: Option<String>,
+    pub authors: Vec<String>,
+    pub homepage: Option<String>,
+    /// The `owner/name` repository publishing the plugin, once the index has been fetched.
+    pub repository: Option<String>,
+    pub official: bool,
+    /// The newest release this version of Polymer can load.
+    pub latest: Option<Version>,
+    pub installed: Option<Version>,
+    /// The version running now, which differs from `installed` until Polymer restarts.
+    pub loaded: Option<Version>,
+    /// Loaded from outside the package directory, so never installed, updated or removed.
+    pub external: bool,
+}
+
+impl PackageListing {
+    fn new(id: &str, class: &str) -> Self {
+        Self {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            class: class.to_owned(),
+            description: None,
+            authors: Vec::new(),
+            homepage: None,
+            repository: None,
+            official: false,
+            latest: None,
+            installed: None,
+            loaded: None,
+            external: false,
+        }
+    }
+
+    pub(super) fn from_loaded(plugin: &dyn PluginInstance, packages: &Path) -> Self {
+        let meta = plugin.meta();
+        let managed = matches!(
+            plugin.module_loader().source(),
+            PackageSource::Archive(archive) if archive.path().starts_with(packages)
+        );
+        Self {
+            name: meta.name.clone().unwrap_or_else(|| plugin.id().to_owned()),
+            description: meta.description.clone(),
+            authors: meta.author.iter().cloned().collect(),
+            loaded: Version::parse(plugin.version()).ok(),
+            external: !managed,
+            ..Self::new(plugin.id(), plugin.class())
+        }
+    }
+
+    pub(super) fn from_installed(header: &PluginHeader) -> Self {
+        Self::new(&header.id, &header.class)
+    }
+
+    pub(super) fn from_published(entry: &IndexEntry, listing: &PluginListing) -> Self {
+        let mut package = Self::new(&listing.id, &listing.class);
+        package.publish(entry, listing);
+        package
+    }
+
+    pub(super) fn publish(&mut self, entry: &IndexEntry, listing: &PluginListing) {
+        self.name.clone_from(&listing.name);
+        self.description = Some(listing.description.clone());
+        self.authors.clone_from(&listing.authors);
+        self.homepage.clone_from(&listing.homepage);
+        self.repository = Some(entry.repo.clone());
+        self.official = entry.official;
+        self.latest = Self::newest(listing).map(|release| release.version.clone());
+    }
+
+    pub(super) fn newest(listing: &PluginListing) -> Option<&Release> {
+        let host = HostApi::for_class(&listing.class);
+        listing
+            .release
+            .iter()
+            .filter(|release| !release.yanked && release.api.matches(host))
+            .max_by(|left, right| left.version.cmp(&right.version))
+    }
+
+    pub fn updatable(&self) -> bool {
+        !self.external && self.installed.is_some() && self.latest > self.installed
+    }
+
+    /// Whether the running version is not the installed one.
+    pub fn restart_required(&self) -> bool {
+        !self.external && self.loaded.is_some() && self.loaded != self.installed
+    }
+
+    /// The actions that apply to the plugin, most likely first.
+    pub fn actions(&self) -> Vec<PackageAction> {
+        if self.external {
+            return Vec::new();
+        }
+        match (&self.installed, self.updatable(), &self.latest) {
+            (Some(_), true, _) => vec![PackageAction::Update, PackageAction::Remove],
+            (Some(_), false, _) => vec![PackageAction::Remove],
+            (None, _, Some(_)) => vec![PackageAction::Install],
+            (None, _, None) => Vec::new(),
+        }
+    }
+
+    pub fn status(&self) -> String {
+        let status = match (&self.installed, &self.latest) {
+            _ if self.external => return "Loaded from a plugin folder".to_owned(),
+            (Some(installed), Some(latest)) if self.updatable() => {
+                format!("v{installed}, v{latest} available")
+            }
+            (Some(installed), _) if self.loaded.is_none() => {
+                format!("v{installed} installed but could not be loaded")
+            }
+            (Some(installed), _) => format!("v{installed} installed"),
+            (None, _) if self.loaded.is_some() => {
+                return "Unloads when Polymer restarts".to_owned();
+            }
+            (None, Some(latest)) => format!("v{latest}"),
+            (None, None) => "No compatible release".to_owned(),
+        };
+        if self.restart_required() {
+            format!("{status} \u{b7} restart to apply")
+        } else {
+            status
+        }
+    }
+
+    /// Where the plugin sorts: updates, then installed, then available, then external.
+    pub(super) fn rank(&self) -> u8 {
+        match () {
+            () if self.external => 3,
+            () if self.updatable() => 0,
+            () if self.installed.is_some() || self.loaded.is_some() => 1,
+            () => 2,
+        }
+    }
+}

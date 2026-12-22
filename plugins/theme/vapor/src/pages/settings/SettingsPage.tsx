@@ -84,9 +84,14 @@ function About() {
 
 function Themes() {
   const shell = useShell();
-  return <Field label="Polymer theme" description="Reload Polymer in another theme.">
-    <Button onClick={() => void window.Polymer.plugin.pickTheme().catch(shell.fail)}>Switch theme</Button>
-  </Field>;
+  return <>
+    <Field label="Polymer theme" description="Reload Polymer in another theme.">
+      <Button onClick={() => void window.Polymer.plugin.pickTheme().catch(shell.fail)}>Switch theme</Button>
+    </Field>
+    <Field label="Plugins" description="Install, update or remove plugins.">
+      <Button onClick={() => void window.Polymer.plugin.manage().catch(shell.fail)}>Manage plugins</Button>
+    </Field>
+  </>;
 }
 
 export function SettingsPage() {

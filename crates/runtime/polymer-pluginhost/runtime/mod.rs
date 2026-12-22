@@ -327,6 +327,11 @@ impl PluginRuntimeHandle {
         self.state.jobs.as_ref()
     }
 
+    /// Installs, updates and removes the plugins in this runtime's registry.
+    pub fn packages(&self) -> crate::packages::PackageManager {
+        crate::packages::PackageManager::new(self.directories(), self.registry().clone())
+    }
+
     pub fn cancellation_token(&self) -> PluginCancellationToken {
         PluginCancellationToken {
             control: Arc::new(InvocationControl::new()),

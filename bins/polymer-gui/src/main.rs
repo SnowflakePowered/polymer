@@ -43,14 +43,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if baseui::Setup::required() {
         return baseui::Setup::run(&runtime);
     }
-    if cli::ShellArguments::pick_theme_requested() {
-        return baseui::BaseUi::run(&runtime);
+    let directories = polymer_library::Directories::discover()?;
+    let plugins = cli::ShellArguments::discover_plugins(&directories)?;
+    if cli::ShellArguments::pick_theme_requested() || !baseui::BaseUi::has_themes(&plugins) {
+        return baseui::BaseUi::run(&runtime, directories, plugins);
     }
     let runtime = std::sync::Arc::new(runtime);
     let system = actix::System::with_tokio_rt(|| runtime.clone());
     #[cfg(windows)]
     let updater = updater::Updater::start();
-    run(&runtime, &system)?;
+    run(&runtime, &system, directories, plugins)?;
     #[cfg(windows)]
     if let Some(updater) = updater {
         updater.apply_on_exit();
@@ -61,6 +63,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 fn run(
     runtime: &tokio::runtime::Runtime,
     system: &actix::SystemRunner,
+    directories: polymer_library::Directories,
+    plugins: polymer_pluginhost::loading::PluginRegistry,
 ) -> Result<(), Box<dyn std::error::Error>> {
     // Native event callbacks and application teardown also spawn async work.
     // Keep their runtime context alive beyond the individual block_on turns.
@@ -100,7 +104,6 @@ fn run(
         }
         mutex
     };
-    let directories = polymer_library::Directories::discover()?;
     let _instance_lock = directories
         .lock()
         .map_err(|error| -> Box<dyn std::error::Error> {
@@ -124,7 +127,7 @@ fn run(
         }
     };
     let statistics_recorder = polymer_statistics::install()?;
-    let options = runtime.block_on(cli::parse())?;
+    let options = runtime.block_on(cli::parse(directories, plugins))?;
     // Prepare native renderers before the shell document starts.
     #[cfg(windows)]
     let compositor_factory =

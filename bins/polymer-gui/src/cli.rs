@@ -125,7 +125,10 @@ pub struct ShellOptions {
     pub credentials: std::sync::Arc<polymer_pluginhost::credentials::CredentialState>,
 }
 
-pub async fn parse() -> Result<ShellOptions, Box<dyn Error>> {
+pub async fn parse(
+    directories: polymer_library::Directories,
+    plugins: PluginRegistry,
+) -> Result<ShellOptions, Box<dyn Error>> {
     let arguments = ShellArguments::parse();
     if arguments.debug {
         dotenvy::dotenv().ok();
@@ -133,8 +136,6 @@ pub async fn parse() -> Result<ShellOptions, Box<dyn Error>> {
     if let Some(path) = &arguments.debug_priv_key {
         polymer_pluginhost::secrets::SecretState::global().set_debug_key(fs::read_to_string(path)?);
     }
-    let directories = polymer_library::Directories::discover()?;
-    let plugins = ShellArguments::discover_plugins(&directories)?;
     let workspace = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .and_then(std::path::Path::parent);
@@ -220,13 +221,6 @@ fn select_theme(
     saved: Option<&str>,
 ) -> Result<std::sync::Arc<dyn ThemePluginInstance>, Box<dyn Error>> {
     if let Some(requested) = requested {
-        if requested.is_empty()
-            || !requested
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-        {
-            return Err(format!("invalid theme plugin ID '{requested}'").into());
-        }
         return plugins
             .plugin::<dyn ThemePluginInstance>(requested)
             .ok_or_else(|| format!("plugin '{requested}' is not a loaded theme plugin").into());

@@ -26,6 +26,7 @@ mod keys;
 mod library;
 pub mod loading;
 mod machine_spec;
+pub mod packages;
 pub mod platform;
 pub mod plugin;
 mod plugin_context;

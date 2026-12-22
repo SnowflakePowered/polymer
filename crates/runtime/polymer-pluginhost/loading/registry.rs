@@ -120,7 +120,7 @@ impl PluginRegistry {
     }
 
     /// Collects the plugin directories and archives under `root`, in path order.
-    fn search(root: &Path, unpacked: &mut Vec<PathBuf>, archives: &mut Vec<PathBuf>) {
+    pub(crate) fn search(root: &Path, unpacked: &mut Vec<PathBuf>, archives: &mut Vec<PathBuf>) {
         let mut pending = vec![root.to_owned()];
         while let Some(directory) = pending.pop() {
             if directory != root && directory.join("plugin.toml").is_file() {

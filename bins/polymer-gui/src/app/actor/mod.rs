@@ -3,6 +3,7 @@
 mod credentials;
 mod emulator;
 mod input;
+mod plugins;
 mod state;
 mod themes;
 
@@ -164,6 +165,7 @@ impl GuiActors {
                 },
                 themes: frontend::ThemeRecipients {
                     pick: self.control.clone().recipient(),
+                    manage: self.control.clone().recipient(),
                     style: self.control.clone().recipient(),
                     window: self.control.clone().recipient(),
                 },

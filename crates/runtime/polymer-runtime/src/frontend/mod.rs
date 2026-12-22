@@ -169,6 +169,7 @@ impl FrontendCommands {
 /// Runtime-owned implementation of all non-DOM `Polymer.*` services.
 pub struct FrontendServices {
     plugins: Arc<polymer_pluginhost::runtime::PluginRuntime>,
+    packages: polymer_pluginhost::packages::PackageManager,
     configuration: Option<ConfigurationDefaults>,
     library: Option<LibraryService>,
     launchable_configurations:
@@ -348,6 +349,7 @@ impl FrontendServices {
         )
         .map_err(|error| format!("could not start jobs actor: {error}"));
         Self {
+            packages: plugins.handle().packages(),
             plugins,
             configuration,
             library,

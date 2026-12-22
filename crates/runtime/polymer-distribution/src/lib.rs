@@ -15,6 +15,8 @@ pub enum Error {
     Io(#[from] std::io::Error),
     #[error(transparent)]
     Toml(#[from] toml::de::Error),
+    #[error(transparent)]
+    TomlWrite(#[from] toml::ser::Error),
     #[error("invalid plugin archive: {0}")]
     Archive(String),
     #[error("invalid signature for {id} {version}: {message}")]

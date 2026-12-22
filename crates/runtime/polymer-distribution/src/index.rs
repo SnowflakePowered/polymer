@@ -1,12 +1,12 @@
 use std::path::{Path, PathBuf};
 
 use polymer_pluginmanifest::PluginId;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::Error;
 
 /// A repository's file in the polymer-index repository.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct IndexEntry {
     /// `owner/name` of the GitHub repository holding `Polymer.toml`.
@@ -35,9 +35,34 @@ impl IndexEntry {
         Ok(entry)
     }
 
+    fn is_repository_part(part: &str) -> bool {
+        !matches!(part, "" | "." | "..")
+            && part
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+    }
+
+    fn write(&self, directory: &Path) -> Result<(), Error> {
+        let path = directory.join(format!("{}.toml", self.repo));
+        if let Some(owner) = path.parent() {
+            std::fs::create_dir_all(owner)?;
+        }
+        let partial = path.with_extension("toml.part");
+        std::fs::write(&partial, toml::to_string(self)?)?;
+        std::fs::rename(partial, path)?;
+        Ok(())
+    }
+
+    fn remove(&self, directory: &Path) -> Result<(), Error> {
+        match std::fs::remove_file(directory.join(format!("{}.toml", self.repo))) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
+            _ => Ok(()),
+        }
+    }
+
     fn validate(&self) -> Result<(), Error> {
         let parts = self.repo.split('/').collect::<Vec<_>>();
-        if parts.len() != 2 || parts.iter().any(|part| part.is_empty()) {
+        if parts.len() != 2 || !parts.iter().all(|part| Self::is_repository_part(part)) {
             return Err(Error::Invalid(format!(
                 "repo '{}' is not 'owner/name'",
                 self.repo
@@ -96,19 +121,52 @@ impl IndexEntry {
 #[derive(Clone, Debug, Default)]
 pub struct Index {
     pub entries: Vec<IndexEntry>,
+    /// Entries polymer-index no longer lists, from `retired/<owner>/<repo>.toml`. Their keys
+    /// still verify plugins that no listed repository publishes.
+    pub retired: Vec<IndexEntry>,
     /// Entry files that could not be read, and why. They are left out of the index.
     pub rejected: Vec<(PathBuf, String)>,
 }
 
 impl Index {
-    /// Reads every entry under `root/repos`. A missing directory is an empty index.
+    /// Reads every entry under `root/repos` and `root/retired`. A missing directory holds no
+    /// entries.
     pub fn read(root: &Path) -> Result<Self, Error> {
-        let repos = root.join("repos");
-        if !repos.is_dir() {
-            return Ok(Self::default());
-        }
         let mut index = Self::default();
-        for owner in std::fs::read_dir(repos)? {
+        index.entries = index.read_entries(&root.join("repos"))?;
+        index.retired = index.read_entries(&root.join("retired"))?;
+        Ok(index)
+    }
+
+    /// Updates the index stored at `root` to the polymer-index checkout at `checkout`, retiring
+    /// the entries the checkout no longer lists.
+    pub fn adopt(root: &Path, checkout: &Path) -> Result<Self, Error> {
+        let incoming = Self::read(checkout)?;
+        if incoming.entries.is_empty() {
+            return Err(Error::Invalid(
+                "the plugin index lists no repositories".to_owned(),
+            ));
+        }
+        let previous = Self::read(root)?;
+        let (repos, retired) = (root.join("repos"), root.join("retired"));
+        let listed = |entry: &IndexEntry| incoming.entries.iter().any(|new| new.repo == entry.repo);
+        for entry in previous.entries.iter().filter(|entry| !listed(entry)) {
+            entry.write(&retired)?;
+            entry.remove(&repos)?;
+        }
+        for entry in &incoming.entries {
+            entry.write(&repos)?;
+            entry.remove(&retired)?;
+        }
+        Self::read(root)
+    }
+
+    fn read_entries(&mut self, directory: &Path) -> Result<Vec<IndexEntry>, Error> {
+        let mut entries = Vec::new();
+        if !directory.is_dir() {
+            return Ok(entries);
+        }
+        for owner in std::fs::read_dir(directory)? {
             let owner = owner?;
             if !owner.file_type()?.is_dir() {
                 continue;
@@ -122,22 +180,27 @@ impl Index {
                     continue;
                 }
                 match IndexEntry::read(&path) {
-                    Ok(entry) => index.entries.push(entry),
-                    Err(error) => index.rejected.push((path, error.to_string())),
+                    Ok(entry) => entries.push(entry),
+                    Err(error) => self.rejected.push((path, error.to_string())),
                 }
             }
         }
-        Ok(index)
+        Ok(entries)
     }
 
-    /// The keys that may sign plugin `id`. A scope claimed by more than one repository
-    /// trusts no one.
+    /// The keys that may sign plugin `id`: those of the repositories listed for it, or of the
+    /// retired ones when none is. A scope claimed by more than one repository trusts no one.
     pub fn keys(&self, id: &str) -> Vec<minisign_verify::PublicKey> {
-        let publishers = self
-            .entries
-            .iter()
-            .filter(|entry| entry.publishes(id))
-            .collect::<Vec<_>>();
+        let publishers = [&self.entries, &self.retired]
+            .into_iter()
+            .map(|entries| {
+                entries
+                    .iter()
+                    .filter(|entry| entry.publishes(id))
+                    .collect::<Vec<_>>()
+            })
+            .find(|publishers| !publishers.is_empty())
+            .unwrap_or_default();
         match PluginId::parse(id) {
             Ok(PluginId { scope: Some(_), .. }) if publishers.len() > 1 => Vec::new(),
             _ => publishers

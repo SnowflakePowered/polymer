@@ -18,6 +18,9 @@ pub(crate) use setup::{ElevatedTask, Setup};
 use eframe::egui::{self, Align2, Color32, FontId, Frame, Margin, Rounding, Sense, Stroke, Vec2};
 use navigation::{GamepadNavigation, NavAction};
 use plugin_list::PluginList;
+use polymer_pluginhost::{
+    loading::PluginRegistry, packages::PackageManager, theme::ThemePluginInstance,
+};
 use std::{cell::RefCell, error::Error, rc::Rc};
 use theme_picker::ThemePicker;
 
@@ -184,6 +187,8 @@ impl Tab {
 
 pub(crate) struct BaseUi {
     tab: Tab,
+    registry: PluginRegistry,
+    current: String,
     themes: ThemePicker,
     plugins: PluginList,
     chosen: Rc<RefCell<Option<String>>>,
@@ -214,9 +219,15 @@ impl BaseUi {
         Ok(())
     }
 
-    pub(crate) fn run(runtime: &tokio::runtime::Runtime) -> Result<(), Box<dyn Error>> {
-        let directories = polymer_library::Directories::discover()?;
-        let registry = crate::cli::ShellArguments::discover_plugins(&directories)?;
+    pub(crate) fn has_themes(registry: &PluginRegistry) -> bool {
+        !registry.plugins::<dyn ThemePluginInstance>().is_empty()
+    }
+
+    pub(crate) fn run(
+        runtime: &tokio::runtime::Runtime,
+        directories: polymer_library::Directories,
+        registry: PluginRegistry,
+    ) -> Result<(), Box<dyn Error>> {
         let storage =
             runtime.block_on(polymer_deno::webstorage::LocalStorage::open(&directories))?;
         let current = runtime
@@ -224,17 +235,23 @@ impl BaseUi {
             .unwrap_or_default();
         let chosen = Rc::new(RefCell::new(None));
         let app_chosen = chosen.clone();
-        #[cfg(windows)]
         let handle = runtime.handle().clone();
+        let packages = PackageManager::new(&directories, registry.clone());
         #[cfg(target_os = "linux")]
         let bluetooth = BluetoothPanel::new(
             runtime.handle().clone(),
             crate::input::BluetoothAssignment::open(&directories),
         );
         BaseUiShell::run(move || Self {
-            tab: Tab::Themes,
-            themes: ThemePicker::new(&registry, current),
-            plugins: PluginList::new(&registry),
+            tab: if Self::has_themes(&registry) {
+                Tab::Themes
+            } else {
+                Tab::Plugins
+            },
+            themes: ThemePicker::new(&registry, current.clone()),
+            plugins: PluginList::new(packages, handle.clone()),
+            registry,
+            current,
             chosen: app_chosen,
             #[cfg(windows)]
             runtime: handle,
@@ -254,9 +271,10 @@ impl BaseUi {
 impl BaseUiPage for BaseUi {
     fn busy(&self) -> bool {
         #[cfg(windows)]
-        return self.bluetooth.as_ref().is_some_and(BluetoothPanel::busy);
-        #[cfg(not(windows))]
-        false
+        if self.bluetooth.as_ref().is_some_and(BluetoothPanel::busy) {
+            return true;
+        }
+        self.plugins.busy()
     }
 
     fn show(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, actions: &[NavAction]) {
@@ -269,6 +287,9 @@ impl BaseUiPage for BaseUi {
         }
         self.tab.bar(ui);
         ui.add_space(8.0);
+        if self.plugins.take_changed() {
+            self.themes = ThemePicker::new(&self.registry, self.current.clone());
+        }
         egui::ScrollArea::vertical().show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
             match self.tab {
@@ -279,14 +300,10 @@ impl BaseUiPage for BaseUi {
                     }
                 }
                 Tab::Plugins => {
-                    self.plugins.show(ui);
-                    for action in actions {
-                        match action {
-                            NavAction::Up => ui.scroll_with_delta(Vec2::new(0.0, 80.0)),
-                            NavAction::Down => ui.scroll_with_delta(Vec2::new(0.0, -80.0)),
-                            _ => {}
-                        }
+                    if !Self::has_themes(&self.registry) {
+                        ui.label("Install a theme, then choose it under Themes to start Polymer.");
                     }
+                    self.plugins.show(ui, actions);
                 }
                 #[cfg(windows)]
                 Tab::Bluetooth => {

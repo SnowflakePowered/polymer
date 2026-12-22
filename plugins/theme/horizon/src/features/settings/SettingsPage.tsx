@@ -34,7 +34,10 @@ export function SettingsPage() {
           <Match when={category() === "platforms"}><PlatformSettings /></Match>
           <Match when={category() === "sources"}><SourceSettings /></Match>
           <Match when={category() === "keys"}><KeySettings /></Match>
-          <Match when={category() === "plugins"}><PluginSettings /></Match>
+          <Match when={category() === "plugins"}>
+            <Section title="Plugins"><ActionRow description="Install, update or remove plugins." onClick={() => void window.Polymer.plugin.manage().catch(error => console.warn("horizon: manage plugins", error))}>Manage plugins</ActionRow></Section>
+            <PluginSettings />
+          </Match>
         </Switch>
       </section>
     </MasterDetail>

@@ -1,16 +1,17 @@
 import { fileSystemPath } from "./00_infra.js";
 import { Package } from "./00_package.js";
 import {
-  op_contents_refresh, op_plugin_cache_clear, op_plugin_cache_size, op_plugin_invoke, op_plugin_list,
-  op_plugin_options, op_plugin_pick_theme, op_plugin_set_option,
+  op_contents_refresh, op_plugin_cache_clear, op_plugin_cache_size, op_plugin_install, op_plugin_invoke,
+  op_plugin_list, op_plugin_manage, op_plugin_options, op_plugin_packages, op_plugin_pick_theme, op_plugin_remove,
+  op_plugin_set_option,
 } from "ext:core/ops";
 
 // Same-realm plugin facade. Calls cross only the Deno op boundary; pluginhost
 // keeps each package invocation in its own fresh worker isolate.
 export function createPlugin() {
   const pluginId = (id) => {
-    if (typeof id !== "string" || !/^[A-Za-z0-9_-]+$/.test(id)) {
-      throw new TypeError("plugin ID must contain only letters, digits, '-' or '_'");
+    if (typeof id !== "string" || !/^(@[a-z0-9_-]+\/)?[a-z0-9_-]+$/.test(id)) {
+      throw new TypeError("plugin ID must be 'name' or '@scope/name' in lowercase letters, digits, '-' or '_'");
     }
     return id;
   };
@@ -115,11 +116,22 @@ export function createPlugin() {
 
   const list = () => Object.freeze(op_plugin_list().map(plugin));
 
+  const packages = Object.freeze({
+    list: () => op_plugin_packages(false),
+    refresh: () => op_plugin_packages(true),
+    install: async (id) => await op_plugin_install(pluginId(id)),
+    remove: async (id) => await op_plugin_remove(pluginId(id)),
+  });
+
   const target = new EventTarget();
   const latest = new Map();
   const api = Object.assign(target, {
     events: () => Object.freeze([...latest.values()]),
     list,
+    packages,
+    async manage(window) {
+      await op_plugin_manage(window?.__slot ?? 0);
+    },
     async pickTheme(window) {
       return await op_plugin_pick_theme(window?.__slot ?? 0);
     },

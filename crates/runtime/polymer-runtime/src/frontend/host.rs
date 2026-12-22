@@ -280,6 +280,51 @@ impl PolymerHost for FrontendServices {
         )
     }
 
+    fn plugin_packages(&self, refresh: bool) -> ApiFuture<Result<Value, String>> {
+        let packages = self.packages.clone();
+        Box::pin(async move {
+            if refresh {
+                packages
+                    .refresh()
+                    .await
+                    .map_err(|error| error.to_string())?;
+            }
+            let packages = packages.list().await.map_err(|error| error.to_string())?;
+            serde_json::to_value(packages).map_err(|error| error.to_string())
+        })
+    }
+
+    fn install_plugin(&self, plugin: String) -> ApiFuture<Result<(), String>> {
+        let packages = self.packages.clone();
+        Box::pin(async move {
+            packages
+                .install(&plugin)
+                .await
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    fn remove_plugin(&self, plugin: String) -> ApiFuture<Result<(), String>> {
+        let packages = self.packages.clone();
+        Box::pin(async move {
+            packages
+                .remove(&plugin)
+                .await
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    fn manage_plugins(&self, window: u8) -> ApiFuture<Result<(), String>> {
+        self.commands.request(
+            |recipients| &recipients.themes.manage,
+            themes::ManagePlugins {
+                window,
+                packages: self.packages.clone(),
+            },
+            "the plugin manager is unavailable",
+        )
+    }
+
     fn set_overlay_style(
         &self,
         style: polymer_deno::polymer::overlay::OverlayStyle,

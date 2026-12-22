@@ -147,6 +147,10 @@ pub trait PolymerHost: Send + Sync {
     fn credentials_logout(&self, id: String) -> ApiFuture<Result<(), String>>;
     fn credentials_user_info(&self, id: String) -> ApiFuture<Result<Value, String>>;
     fn pick_theme(&self, window: u8) -> ApiFuture<Result<Option<String>, String>>;
+    fn plugin_packages(&self, refresh: bool) -> ApiFuture<Result<Value, String>>;
+    fn install_plugin(&self, plugin: String) -> ApiFuture<Result<(), String>>;
+    fn remove_plugin(&self, plugin: String) -> ApiFuture<Result<(), String>>;
+    fn manage_plugins(&self, window: u8) -> ApiFuture<Result<(), String>>;
     fn set_overlay_style(&self, style: overlay::OverlayStyle) -> ApiFuture<Result<(), String>>;
     fn control_window(&self, control: overlay::WindowControl) -> ApiFuture<Result<(), String>>;
     fn plugin_options(&self, plugin: String) -> ApiFuture<Result<Value, String>>;
@@ -332,6 +336,15 @@ host_ops! {
     #[string]
     async fn op_plugin_pick_theme(window: u8) -> [Option<String>] = pick_theme(window);
     #[op2]
+    #[serde]
+    async fn op_plugin_packages(refresh: bool) -> [serde_json::Value] = plugin_packages(refresh);
+    #[op2]
+    async fn op_plugin_install(#[string] plugin: String) -> [()] = install_plugin(plugin);
+    #[op2]
+    async fn op_plugin_remove(#[string] plugin: String) -> [()] = remove_plugin(plugin);
+    #[op2]
+    async fn op_plugin_manage(window: u8) -> [()] = manage_plugins(window);
+    #[op2]
     async fn op_credentials_logout(#[string] id: String) -> [()] = credentials_logout(id);
     #[op2]
     #[serde]
@@ -470,6 +483,10 @@ deno_core::extension!(
         op_configuration_update_platform,
         op_plugin_list,
         op_plugin_pick_theme,
+        op_plugin_packages,
+        op_plugin_install,
+        op_plugin_remove,
+        op_plugin_manage,
         op_chrome_set_style,
         op_window_control,
         op_credentials_list,
