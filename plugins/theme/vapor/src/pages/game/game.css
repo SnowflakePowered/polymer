@@ -42,3 +42,8 @@
 .vp-shader-result .vp-shader-name { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
 .vp-shader-result small { color: var(--vp-tertiary); font-size: 12px; }
 .vp-shader-result[data-active] { box-shadow: inset 3px 0 0 var(--vp-blue); }
+
+@media (max-height: 540px) {
+  .vp-save-state { gap: 12px; padding: 6px; }
+  .vp-save-state-thumb { width: 112px; height: 63px; }
+}
