@@ -1,7 +1,7 @@
 (() => {
   const config = __POLYMER_LOGIN__;
   if (window.top !== window || !config.origins.includes(location.origin)) return;
-  const post = message => chrome.webview.postMessage(JSON.stringify(message));
+  const post = message => window.ipc.postMessage(JSON.stringify(message));
   if (config.stylesheet !== null) {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(config.stylesheet);
@@ -18,13 +18,12 @@
     }
     post({ kind: "captured", fields });
   }, true);
-  chrome.webview.addEventListener("message", async event => {
-    const { id, url, method, headers, body } = event.data;
+  window.__polymerLoginFetch = async ({ id, url, method, headers, body }) => {
     try {
       const response = await fetch(url, { method, headers, body: body ?? undefined, credentials: "include" });
       post({ kind: "fetched", id, status: response.status, url: response.url, text: await response.text() });
     } catch (error) {
       post({ kind: "fetched", id, error: String(error) });
     }
-  });
+  };
 })();

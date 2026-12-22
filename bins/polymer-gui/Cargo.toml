@@ -81,6 +81,7 @@ workspace = true
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 window-vibrancy = "0.6"
+wry = { version = "0.58.2", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 polymer-composition-linux.workspace = true
@@ -109,7 +110,6 @@ windows = { workspace = true, features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
-webview2-com = "0.39.1"
 velopack = "1.2.161"
 
 [target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]

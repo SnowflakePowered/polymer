@@ -1,0 +1,170 @@
+use super::{
+    LoginRequest,
+    session::{PendingFetches, WindowSession},
+};
+use crate::{app::UserEvent, window_manager::EventLoopProxy};
+use polymer_pluginhost::credentials::{SessionRequest, SessionResponse};
+use polymer_runtime::frontend::credentials::{LoginEvent, LoginPage};
+use serde::Deserialize;
+use std::{collections::BTreeMap, error::Error, rc::Rc};
+use tokio::sync::mpsc::UnboundedSender;
+use winit::{
+    event::WindowEvent,
+    window::{Window, WindowId},
+};
+use wry::{NewWindowResponse, PageLoadEvent, WebView, WebViewBuilder};
+
+const SCRIPT: &str = include_str!("login.js");
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum PageMessage {
+    Captured {
+        fields: BTreeMap<String, String>,
+    },
+    Fetched {
+        id: u64,
+        status: Option<u16>,
+        url: Option<String>,
+        text: Option<String>,
+        error: Option<String>,
+    },
+}
+
+#[derive(Clone)]
+struct PageHost {
+    page: Rc<LoginPage>,
+    events: UnboundedSender<LoginEvent>,
+    pending: PendingFetches,
+}
+
+pub(crate) struct LoginWindowHost {
+    webview: WebView,
+    window: Window,
+    host: PageHost,
+}
+
+impl LoginWindowHost {
+    pub(crate) fn open(
+        window: Window,
+        request: LoginRequest,
+        proxy: EventLoopProxy<UserEvent>,
+    ) -> Result<Self, Box<dyn Error>> {
+        let (events, receiver) = tokio::sync::mpsc::unbounded_channel();
+        let host = PageHost {
+            page: Rc::new(request.page),
+            events,
+            pending: PendingFetches::default(),
+        };
+        let config = serde_json::json!({
+            "origins": host.page.origins,
+            "fields": host.page.fields,
+            "stylesheet": host.page.stylesheet,
+        });
+        let navigating = host.clone();
+        let loaded = host.clone();
+        let received = host.clone();
+        let webview = WebViewBuilder::new()
+            .with_incognito(true)
+            .with_focused(true)
+            .with_initialization_script(SCRIPT.replace("__POLYMER_LOGIN__", &config.to_string()))
+            .with_navigation_handler(move |uri| {
+                let allowed = navigating.allows(&uri);
+                if allowed {
+                    navigating.pending.fail_all("the login page navigated away");
+                }
+                allowed
+            })
+            .with_on_page_load_handler(move |event, uri| {
+                if matches!(event, PageLoadEvent::Finished) && loaded.allows(&uri) {
+                    let _ = loaded.events.send(LoginEvent::Loaded);
+                }
+            })
+            .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
+            .with_ipc_handler(move |request| {
+                if !received.allows(&request.uri().to_string()) {
+                    return;
+                }
+                if let Ok(message) = serde_json::from_str(request.body()) {
+                    received.receive(message);
+                }
+            })
+            .with_url(host.page.login.clone())
+            .build(&window)?;
+        window.set_visible(true);
+        window.focus_window();
+        let login = WindowSession::connect(window.id(), proxy, host.pending.clone(), receiver);
+        let _ = request.reply.send(Ok(login));
+        Ok(Self {
+            webview,
+            window,
+            host,
+        })
+    }
+
+    pub(crate) fn id(&self) -> WindowId {
+        self.window.id()
+    }
+
+    pub(crate) fn handle_window_event(&self, event: &WindowEvent) -> bool {
+        match event {
+            WindowEvent::CloseRequested => return true,
+            WindowEvent::Focused(true) => {
+                let _ = self.webview.focus();
+            }
+            _ => {}
+        }
+        false
+    }
+
+    pub(crate) fn fetch(&self, id: u64, request: SessionRequest) {
+        let message = serde_json::json!({
+            "id": id,
+            "url": request.url,
+            "method": request.method,
+            "headers": request.headers,
+            "body": request.body,
+        });
+        let script = format!("window.__polymerLoginFetch?.({message});");
+        if let Err(error) = self.webview.evaluate_script(&script) {
+            self.host.pending.resolve(id, Err(error.to_string()));
+        }
+    }
+}
+
+impl Drop for LoginWindowHost {
+    fn drop(&mut self) {
+        self.host.pending.fail_all("the login window closed");
+        let _ = self.host.events.send(LoginEvent::Closed);
+    }
+}
+
+impl PageHost {
+    fn allows(&self, uri: &str) -> bool {
+        url::Url::parse(uri).is_ok_and(|url| {
+            let origin = url.origin().ascii_serialization();
+            self.page.origins.contains(&origin)
+        })
+    }
+
+    fn receive(&self, message: PageMessage) {
+        match message {
+            PageMessage::Captured { fields } => {
+                let _ = self.events.send(LoginEvent::Captured(fields));
+            }
+            PageMessage::Fetched {
+                id,
+                status: Some(status),
+                url: Some(url),
+                text: Some(text),
+                error: None,
+            } => self
+                .pending
+                .resolve(id, Ok(SessionResponse { status, url, text })),
+            PageMessage::Fetched { id, error, .. } => self.pending.resolve(
+                id,
+                Err(error.unwrap_or_else(|| "the in-page fetch failed".to_owned())),
+            ),
+        }
+    }
+}

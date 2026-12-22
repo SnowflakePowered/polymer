@@ -1,15 +1,15 @@
 //! Native login windows for credentials: the service's real login page in an ephemeral
 //! webview, with the host's capture script.
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod session;
-#[cfg(windows)]
-mod windows;
-#[cfg(windows)]
-pub(crate) use windows::LoginWindowHost;
-#[cfg(not(windows))]
+#[cfg(any(windows, target_os = "macos"))]
+mod webview;
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) use webview::LoginWindowHost;
+#[cfg(not(any(windows, target_os = "macos")))]
 mod unsupported;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub(crate) use unsupported::LoginWindowHost;
 
 use crate::{app::UserEvent, window_manager::EventLoopProxy};
@@ -32,7 +32,7 @@ impl std::fmt::Debug for LoginRequest {
     }
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 pub(crate) enum LoginCommand {
     Fetch {
         window: WindowId,

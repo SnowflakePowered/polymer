@@ -17,8 +17,6 @@ mod shell;
 mod theme;
 #[cfg(windows)]
 mod updater;
-#[cfg(windows)]
-mod webview2;
 mod window_manager;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

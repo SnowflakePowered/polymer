@@ -1,17 +1,13 @@
 pub(crate) mod elements;
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg(target_os = "macos")]
-mod macos;
-#[cfg(windows)]
-mod windows;
+#[cfg(any(windows, target_os = "macos"))]
+mod webview;
 
 #[cfg(target_os = "linux")]
 use linux::InspectorWebView;
-#[cfg(target_os = "macos")]
-use macos::InspectorWebView;
-#[cfg(windows)]
-use windows::InspectorWebView;
+#[cfg(any(windows, target_os = "macos"))]
+use webview::InspectorWebView;
 
 use serde::Deserialize;
 use std::{
@@ -79,11 +75,8 @@ impl InspectorWindow {
     }
 
     pub(crate) fn handle_window_event(&self, event: &WindowEvent) {
-        match event {
-            WindowEvent::CloseRequested => self.window.set_visible(false),
-            WindowEvent::Resized(size) => self.webview.resize(*size),
-            WindowEvent::ScaleFactorChanged { .. } => self.webview.resize(self.window.inner_size()),
-            _ => {}
+        if let WindowEvent::CloseRequested = event {
+            self.window.set_visible(false);
         }
     }
 
