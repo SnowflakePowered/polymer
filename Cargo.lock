@@ -11695,9 +11695,9 @@ version = "0.1.0"
 dependencies = [
  "jni 0.21.1",
  "ndk",
- "ndk-context",
  "ndk-sys",
  "parking_lot 0.13.0",
+ "polymer-jni",
  "tracing",
 ]
 
@@ -12367,6 +12367,14 @@ dependencies = [
  "tracing",
  "windows-sys 0.61.2",
  "zerocopy",
+]
+
+[[package]]
+name = "polymer-jni"
+version = "0.1.0"
+dependencies = [
+ "jni 0.21.1",
+ "ndk-context",
 ]
 
 [[package]]
