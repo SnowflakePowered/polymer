@@ -14,7 +14,7 @@ import { ShellProvider, WIPE_MS, useShell } from "./shell";
 
 const history = createMemoryHistory();
 const TOAST_MS = 4000;
-const font = (file: string) => new URL(`/fonts/${file}`, location.href).href;
+const font = (file: string) => new URL(`${import.meta.env.BASE_URL}fonts/${file}`, location.href).href;
 const CHROME = {
   light: { surface: "#f3f3f3", divider: "#dcdcdc", title: "#1d1d1f", body: "#6f6f73", accent: "#12c6ef" },
   dark: { surface: "#202227", divider: "#2b2c33", title: "#e4e7ed", body: "#cccfd6", accent: "#40d1fa" },
