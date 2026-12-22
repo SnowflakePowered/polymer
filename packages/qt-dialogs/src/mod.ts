@@ -53,13 +53,14 @@ export type QtDialogsHook = {
 
 /** Installs the dialog hooks in the emulator process. */
 export function qtDialogs(hook: QtDialogsHook): void {
-    const macos = hook.platform.os === "macos";
-    const widgets = hook.module(macos ? "QtWidgets" : "Qt6Widgets.dll");
-    const core = hook.module(macos ? "QtCore" : "Qt6Core.dll");
+    const { os } = hook.platform;
+    const itanium = os !== "windows";
+    const widgets = hook.module({ windows: "Qt6Widgets.dll", macos: "QtWidgets", linux: "libQt6Widgets.so.6" }[os]);
+    const core = hook.module({ windows: "Qt6Core.dll", macos: "QtCore", linux: "libQt6Core.so.6" }[os]);
     if (!widgets || !core) {
         return hook.log("Qt widgets are not loaded; dialog hooks are disabled");
     }
-    const symbols: Record<string, readonly [number, string]> = macos ? {
+    const symbols: Record<string, readonly [number, string]> = itanium ? {
         exec: [widgets, "_ZN7QDialog4execEv"],
         setVisible: [widgets, "_ZN7QDialog10setVisibleEb"],
         reject: [widgets, "_ZN7QDialog6rejectEv"],
@@ -152,7 +153,7 @@ export function qtDialogs(hook: QtDialogsHook): void {
         return Array.from({ length: hook.read(array + 16, "pointer") }, (_, index) => hook.read(data + index * 8, "pointer"));
     };
     const getValue = (getter: number, object: number, value: number) => {
-        if (macos) hook.callStruct(getter, value, object);
+        if (itanium) hook.callStruct(getter, value, object);
         else hook.call(getter, "pointer", object, value);
     };
     const string = (getter: number, object: number) => {
