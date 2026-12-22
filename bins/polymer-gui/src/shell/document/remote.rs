@@ -51,7 +51,9 @@ impl RemoteFetcher {
         }
         builder = match request.body {
             Body::Bytes(bytes) => builder.body(bytes),
-            Body::Form(form) if request.content_type.as_deref() == Some("application/x-www-form-urlencoded") => {
+            Body::Form(form)
+                if request.content_type.as_deref() == Some("application/x-www-form-urlencoded") =>
+            {
                 builder.form(&form)
             }
             Body::Form(_) | Body::Empty => builder,
@@ -76,15 +78,16 @@ impl NetProvider for RemoteFetcher {
             let requested = request.url.to_string();
             let signal = request.signal.take();
             let aborted = move || signal.as_ref().is_some_and(|signal| signal.aborted());
-            let result = match aborted() {
-                true => Err("request aborted".to_owned()),
-                false => Self::get(client, hosts, request)
-                    .await
-                    .and_then(|fetched| match aborted() {
-                        true => Err("request aborted".to_owned()),
-                        false => Ok(fetched),
+            let result =
+                match aborted() {
+                    true => Err("request aborted".to_owned()),
+                    false => Self::get(client, hosts, request).await.and_then(|fetched| {
+                        match aborted() {
+                            true => Err("request aborted".to_owned()),
+                            false => Ok(fetched),
+                        }
                     }),
-            };
+                };
             match result {
                 Ok((url, bytes)) => handler.bytes(url, bytes),
                 Err(error) => {

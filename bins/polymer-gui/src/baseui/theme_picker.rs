@@ -36,7 +36,11 @@ impl ThemeCard {
             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
         }
         let palette = Palette::CURRENT;
-        let fill = if focused { palette.surface_focused } else { palette.surface };
+        let fill = if focused {
+            palette.surface_focused
+        } else {
+            palette.surface
+        };
         let stroke = if focused {
             Stroke::new(2.0_f32, palette.focus)
         } else if current {
@@ -65,11 +69,7 @@ impl ThemeCard {
         let text_x = badge.right() + 12.0;
         let mut y = rect.top() + 14.0;
         let lines = [
-            (
-                self.name.clone(),
-                FontId::proportional(16.0),
-                palette.text,
-            ),
+            (self.name.clone(), FontId::proportional(16.0), palette.text),
             (
                 format!("{} · v{}", self.id, self.version),
                 FontId::proportional(12.0),

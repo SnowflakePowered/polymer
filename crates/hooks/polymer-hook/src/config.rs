@@ -61,7 +61,10 @@ pub fn set_session(session: &str) {
 }
 
 pub fn session() -> Result<String, std::env::VarError> {
-    SESSION_SET.get().cloned().map_or_else(|| std::env::var(SESSION), Ok)
+    SESSION_SET
+        .get()
+        .cloned()
+        .map_or_else(|| std::env::var(SESSION), Ok)
 }
 
 pub fn log_file(variable: &str) -> Option<PathBuf> {

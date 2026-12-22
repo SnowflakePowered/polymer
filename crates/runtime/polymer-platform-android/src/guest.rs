@@ -44,9 +44,15 @@ impl Hello {
         let deadline = Instant::now() + timeout;
         let mut descriptors = [PollFd::new(&self.listener, PollFlags::IN)];
         loop {
-            let left = Timespec::try_from(deadline.saturating_duration_since(Instant::now())).map_err(io::Error::other)?;
+            let left = Timespec::try_from(deadline.saturating_duration_since(Instant::now()))
+                .map_err(io::Error::other)?;
             match poll(&mut descriptors, Some(&left)) {
-                Ok(0) => return Err(io::Error::new(io::ErrorKind::TimedOut, "the guest process did not start")),
+                Ok(0) => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        "the guest process did not start",
+                    ));
+                }
                 Ok(_) => break,
                 Err(Errno::INTR) => continue,
                 Err(error) => return Err(error.into()),
@@ -72,16 +78,26 @@ impl GuestPlatform {
         filesystem: &polymer_vfs::MountedFilesystem,
         input: InputIpcListener,
     ) -> io::Result<Box<dyn Guest>> {
-        let intent = request
-            .intent
-            .as_ref()
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Android guests start from an intent"))?;
+        let intent = request.intent.as_ref().ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Android guests start from an intent",
+            )
+        })?;
         request.resolve_executable(filesystem)?;
         let apk = Self::host_file(request, filesystem)?;
         let endpoint = filesystem.endpoint();
         let scripts = request.write_hook_scripts()?;
         let hello = Hello::bind(&request.session)?;
-        Java::launch(Self::SLOT, request, intent, &apk, endpoint, &hello.path, scripts.as_ref().map(tempfile::TempDir::path))?;
+        Java::launch(
+            Self::SLOT,
+            request,
+            intent,
+            &apk,
+            endpoint,
+            &hello.path,
+            scripts.as_ref().map(tempfile::TempDir::path),
+        )?;
         Ok(Box::new(AndroidGuest {
             process: Process::watch(hello.wait(Self::START_TIMEOUT)?)?,
             input,
@@ -91,14 +107,26 @@ impl GuestPlatform {
 
     /// The class loader opens the APK itself, so it needs the host file the
     /// mounted executable is bound to.
-    fn host_file(request: &GuestLaunchRequest, filesystem: &polymer_vfs::MountedFilesystem) -> io::Result<PathBuf> {
+    fn host_file(
+        request: &GuestLaunchRequest,
+        filesystem: &polymer_vfs::MountedFilesystem,
+    ) -> io::Result<PathBuf> {
         let file = filesystem
             .filesystem()
-            .open(&request.executable, OpenOptions { read: true, ..Default::default() })
+            .open(
+                &request.executable,
+                OpenOptions {
+                    read: true,
+                    ..Default::default()
+                },
+            )
             .map_err(io::Error::other)?;
-        let host = file
-            .host_file(false)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::Unsupported, "the guest APK is not bound to a host file"))?;
+        let host = file.host_file(false).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::Unsupported,
+                "the guest APK is not bound to a host file",
+            )
+        })?;
         std::fs::read_link(format!("/proc/self/fd/{}", host.as_raw_fd()))
     }
 }
@@ -122,10 +150,13 @@ impl Guest for AndroidGuest {
             GuestInput::Hotkey { window, chord } => (window, chord),
         };
         chord.dispatch(
-            |code| match KeyCode::new(match code {
-                "Control" | "Shift" | "Alt" | "Meta" => format!("{code}Left"),
-                code => code.to_owned(),
-            }.as_str()) {
+            |code| match KeyCode::new(
+                match code {
+                    "Control" | "Shift" | "Alt" | "Meta" => format!("{code}Left"),
+                    code => code.to_owned(),
+                }
+                .as_str(),
+            ) {
                 key if key.as_str() == "Unidentified" => Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     format!("unknown KeyboardEvent code '{code}'"),

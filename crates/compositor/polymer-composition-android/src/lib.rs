@@ -6,15 +6,16 @@ mod overlay;
 mod raster;
 mod shading;
 mod surfaces;
-use overlay::Overlay;
-use polymer_composition::overlay::{OverlayPrompt, OverlayState, OverlayStyle};
-use polymer_statistics::RecorderHandle;
-use polymer_composition::*;
-use polymer_renderer::ReceivedSurface;
-use polymer_surface::{RgbaScreenshot, SurfaceFrameReceiver, SurfaceOffer};
-use raster::{Device, Presenter};
 use jni::{JNIEnv, objects::JObject};
 use ndk::native_window::NativeWindow;
+use overlay::Overlay;
+use polymer_composition::overlay::{OverlayPrompt, OverlayState, OverlayStyle};
+use polymer_composition::*;
+use polymer_renderer::ReceivedSurface;
+use polymer_statistics::RecorderHandle;
+use polymer_surface::{RgbaScreenshot, SurfaceFrameReceiver, SurfaceOffer};
+use raster::{Device, Presenter};
+pub use shading::ShaderStage;
 use std::{
     cell::RefCell,
     error::Error,
@@ -23,7 +24,6 @@ use std::{
     time::Duration,
 };
 use surfaces::Surfaces;
-pub use shading::ShaderStage;
 use winit::{
     event::WindowEvent,
     raw_window_handle::{HasWindowHandle, RawWindowHandle},
@@ -31,7 +31,10 @@ use winit::{
 };
 
 static SESSION: SessionWindow = SessionWindow {
-    state: Mutex::new(SessionState { window: None, shown: None }),
+    state: Mutex::new(SessionState {
+        window: None,
+        shown: None,
+    }),
     released: Condvar::new(),
 };
 
@@ -49,7 +52,9 @@ struct SessionState {
 
 impl SessionWindow {
     fn lock(&self) -> MutexGuard<'_, SessionState> {
-        self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn show(&self, output: Option<&NativeWindow>) {
@@ -94,7 +99,8 @@ impl AndroidCompositor {
     pub async fn prepare() -> Result<CompositorFactory, Box<dyn Error>> {
         let gpu = Device::new().await?;
         Ok(Box::new(move |window, recorder, wake, _debug| {
-            let output = Self::shell_window(&window).ok_or("the shell window has no native window")?;
+            let output =
+                Self::shell_window(&window).ok_or("the shell window has no native window")?;
             // SAFETY: the compositor drops its presenter before its output.
             let presenter = unsafe { Presenter::new(gpu, &output)? };
             let redraw = std::sync::Arc::new(move || {
@@ -148,7 +154,11 @@ impl AndroidCompositor {
     /// own window while that is shown.
     fn show_in_output(&mut self) -> Result<(), Box<dyn Error>> {
         let session = SESSION.lock().window.clone();
-        let output = session.or_else(|| self.shell_shown.then(|| Self::shell_window(&self.window)).flatten());
+        let output = session.or_else(|| {
+            self.shell_shown
+                .then(|| Self::shell_window(&self.window))
+                .flatten()
+        });
         if output.as_ref().map(NativeWindow::ptr) == self.output.as_ref().map(NativeWindow::ptr) {
             return Ok(());
         }
@@ -163,7 +173,8 @@ impl AndroidCompositor {
         unsafe { self.presenter.resume(output)? };
         self.surfaces.resume(output)?;
         if let Some(scene) = &self.shown {
-            self.presenter.present(scene, self.surfaces.layers(), self.overlay.as_ref())?;
+            self.presenter
+                .present(scene, self.surfaces.layers(), self.overlay.as_ref())?;
         }
         self.window.request_redraw();
         Ok(())
@@ -256,7 +267,8 @@ impl Compositor for AndroidCompositor {
             self.overlay = None;
         }
         if let Some(scene) = &self.shown {
-            self.presenter.present(scene, self.surfaces.layers(), self.overlay.as_ref())?;
+            self.presenter
+                .present(scene, self.surfaces.layers(), self.overlay.as_ref())?;
         }
         Ok(true)
     }
@@ -323,7 +335,8 @@ impl Compositor for AndroidCompositor {
         }
         self.surfaces.place(surfaces);
         if let Some(scene) = &self.shown {
-            self.presenter.present(scene, self.surfaces.layers(), self.overlay.as_ref())?;
+            self.presenter
+                .present(scene, self.surfaces.layers(), self.overlay.as_ref())?;
         }
         Ok(true)
     }
@@ -391,7 +404,9 @@ impl Compositor for AndroidCompositor {
             .map_err(|error| error.to_string())
     }
     fn snapshot(&mut self, connection: u64) -> Result<Option<RgbaScreenshot>, String> {
-        self.surfaces.snapshot(connection).map_err(|error| error.to_string())
+        self.surfaces
+            .snapshot(connection)
+            .map_err(|error| error.to_string())
     }
     fn open_video(
         &mut self,

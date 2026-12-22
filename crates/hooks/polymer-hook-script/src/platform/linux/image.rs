@@ -29,9 +29,9 @@ impl Object {
         let info = unsafe { &*info };
         let objects = unsafe { &mut *objects.cast::<Vec<Self>>() };
         let headers = unsafe { std::slice::from_raw_parts(info.dlpi_phdr, info.dlpi_phnum.into()) };
-        let loads = headers
-            .iter()
-            .filter(|header| header.p_type == libc::PT_LOAD && header.p_flags & Self::READABLE != 0);
+        let loads = headers.iter().filter(|header| {
+            header.p_type == libc::PT_LOAD && header.p_flags & Self::READABLE != 0
+        });
         let segments = loads
             .clone()
             .map(|header| {

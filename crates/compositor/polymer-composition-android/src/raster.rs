@@ -1,11 +1,13 @@
+use crate::overlay::{Overlay, OverlayPainter};
 use anyrender::{AntiAliasing, PaintScene};
 use anyrender_vello::VelloScenePainter;
 use kurbo::Affine;
-use crate::overlay::{Overlay, OverlayPainter};
-use polymer_banner::BannerTextures;
-use polymer_composition::{CompositionScene, ShellCompositionGroup, ShellRasterChunk, SurfaceLayer, window_of};
-use std::error::Error;
 use ndk::native_window::NativeWindow;
+use polymer_banner::BannerTextures;
+use polymer_composition::{
+    CompositionScene, ShellCompositionGroup, ShellRasterChunk, SurfaceLayer, window_of,
+};
+use std::error::Error;
 use vello::{AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, wgpu};
 use winit::raw_window_handle::{AndroidDisplayHandle, HasWindowHandle, RawDisplayHandle};
 
@@ -91,14 +93,21 @@ impl Presenter {
     pub(crate) unsafe fn new(gpu: Device, window: &NativeWindow) -> Result<Self, Box<dyn Error>> {
         let surface = unsafe { Self::create_surface(&gpu, window)? };
         let mut config = surface
-            .get_default_config(&gpu.adapter, window.width().max(1) as u32, window.height().max(1) as u32)
+            .get_default_config(
+                &gpu.adapter,
+                window.width().max(1) as u32,
+                window.height().max(1) as u32,
+            )
             .ok_or("the window surface is not supported by the adapter")?;
         config.format = config.format.remove_srgb_suffix();
         config.usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
         let alpha_modes = surface.get_capabilities(&gpu.adapter).alpha_modes;
-        if let Some(mode) = [wgpu::CompositeAlphaMode::PreMultiplied, wgpu::CompositeAlphaMode::Inherit]
-            .into_iter()
-            .find(|mode| alpha_modes.contains(mode))
+        if let Some(mode) = [
+            wgpu::CompositeAlphaMode::PreMultiplied,
+            wgpu::CompositeAlphaMode::Inherit,
+        ]
+        .into_iter()
+        .find(|mode| alpha_modes.contains(mode))
         {
             config.alpha_mode = mode;
         }
@@ -127,12 +136,18 @@ impl Presenter {
 
     /// # Safety
     /// `window` must outlive the surface.
-    unsafe fn create_surface(gpu: &Device, window: &NativeWindow) -> Result<wgpu::Surface<'static>, Box<dyn Error>> {
+    unsafe fn create_surface(
+        gpu: &Device,
+        window: &NativeWindow,
+    ) -> Result<wgpu::Surface<'static>, Box<dyn Error>> {
         Ok(unsafe {
-            gpu.instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
-                raw_display_handle: Some(RawDisplayHandle::Android(AndroidDisplayHandle::new())),
-                raw_window_handle: window.window_handle()?.as_raw(),
-            })?
+            gpu.instance
+                .create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
+                    raw_display_handle: Some(
+                        RawDisplayHandle::Android(AndroidDisplayHandle::new()),
+                    ),
+                    raw_window_handle: window.window_handle()?.as_raw(),
+                })?
         })
     }
 
@@ -151,7 +166,11 @@ impl Presenter {
     }
 
     /// Runs `overlay`'s egui and uploads its textures. Returns whether its appearance changed.
-    pub(crate) fn update_overlay(&self, overlay: &mut Overlay, window: &winit::window::Window) -> bool {
+    pub(crate) fn update_overlay(
+        &self,
+        overlay: &mut Overlay,
+        window: &winit::window::Window,
+    ) -> bool {
         overlay.update(&self.overlay, &self.gpu.device, &self.gpu.queue, window)
     }
 
@@ -238,8 +257,14 @@ impl Presenter {
         self.blitter
             .copy(&self.gpu.device, &mut encoder, target, &view);
         if let Some(overlay) = overlay {
-            self.overlay
-                .draw(&self.gpu.device, &self.gpu.queue, &mut encoder, &view, (width, height), overlay);
+            self.overlay.draw(
+                &self.gpu.device,
+                &self.gpu.queue,
+                &mut encoder,
+                &view,
+                (width, height),
+                overlay,
+            );
         }
         self.gpu.queue.submit([encoder.finish()]);
         self.gpu.queue.present(frame);
@@ -301,8 +326,23 @@ impl Presenter {
     fn clear(painter: &mut VelloScenePainter, surface: &SurfaceLayer) {
         let [left, top, right, bottom] = surface.placement.destination.map(f64::from);
         let hole = kurbo::Rect::new(left, top, right, bottom);
-        painter.push_layer(peniko::Fill::NonZero, peniko::Compose::Clear, 1., Affine::IDENTITY, &hole, None, None);
-        painter.fill(peniko::Fill::NonZero, Affine::IDENTITY, peniko::Color::BLACK, None, &hole, AntiAliasing::Enabled);
+        painter.push_layer(
+            peniko::Fill::NonZero,
+            peniko::Compose::Clear,
+            1.,
+            Affine::IDENTITY,
+            &hole,
+            None,
+            None,
+        );
+        painter.fill(
+            peniko::Fill::NonZero,
+            Affine::IDENTITY,
+            peniko::Color::BLACK,
+            None,
+            &hole,
+            AntiAliasing::Enabled,
+        );
         painter.pop_layer();
     }
 }

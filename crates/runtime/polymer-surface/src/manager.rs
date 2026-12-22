@@ -105,7 +105,11 @@ impl SurfaceManager {
         };
         #[cfg(target_os = "android")]
         let screens = {
-            let mut screens = self.tracked_surfaces.iter().map(|surface| surface.render_target_index).collect::<Vec<_>>();
+            let mut screens = self
+                .tracked_surfaces
+                .iter()
+                .map(|surface| surface.render_target_index)
+                .collect::<Vec<_>>();
             screens.sort_unstable();
             screens.dedup();
             screens

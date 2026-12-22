@@ -109,9 +109,8 @@ impl Api {
                       params: Vec<String>,
                       returns: String,
                       callback: Function<'js>| {
-                    Self::interceptor(&ctx, engine, params, returns, callback, Opt(None)).map(
-                        |interceptor| Address(interceptor.callback().unwrap_or(0)),
-                    )
+                    Self::interceptor(&ctx, engine, params, returns, callback, Opt(None))
+                        .map(|interceptor| Address(interceptor.callback().unwrap_or(0)))
                 },
             )?,
         )?;
@@ -185,9 +184,7 @@ impl Api {
         if module.0 == 0 {
             return Ok(found);
         }
-        for (index, (offset, address)) in Platform::vtables(module.0, &name)
-            .into_iter()
-            .enumerate()
+        for (index, (offset, address)) in Platform::vtables(module.0, &name).into_iter().enumerate()
         {
             let entry = Object::new(ctx.clone())?;
             entry.set("offset", offset)?;
@@ -202,7 +199,12 @@ impl Api {
         kind.to_js(&ctx, unsafe { kind.read(address.0) })
     }
 
-    fn write(ctx: Ctx<'_>, address: Address, kind: String, value: Value<'_>) -> rquickjs::Result<()> {
+    fn write(
+        ctx: Ctx<'_>,
+        address: Address,
+        kind: String,
+        value: Value<'_>,
+    ) -> rquickjs::Result<()> {
         let kind = Kind::parse(&ctx, &kind)?;
         unsafe { kind.write(address.0, Kind::word(&value)) };
         Ok(())

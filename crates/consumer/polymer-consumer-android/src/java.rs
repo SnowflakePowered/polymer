@@ -13,7 +13,12 @@ impl Java {
     pub(crate) fn display_size() -> io::Result<(i32, i32)> {
         SCREENS.with(|env, context, class| {
             let size = env
-                .call_static_method(class, "size", "(Landroid/content/Context;)[I", &[JValue::Object(context)])?
+                .call_static_method(
+                    class,
+                    "size",
+                    "(Landroid/content/Context;)[I",
+                    &[JValue::Object(context)],
+                )?
                 .l()?;
             let mut values = [0; 2];
             env.get_int_array_region(JIntArray::from(size), 0, &mut values)?;
@@ -35,7 +40,11 @@ impl Java {
                 class,
                 "publish",
                 "(Ljava/lang/String;ILandroid/view/Surface;)V",
-                &[JValue::Object(&session), JValue::Int(index as i32), JValue::Object(&surface)],
+                &[
+                    JValue::Object(&session),
+                    JValue::Int(index as i32),
+                    JValue::Object(&surface),
+                ],
             )?;
             Ok(())
         })
@@ -46,14 +55,22 @@ impl Java {
     pub(crate) fn snapshot(buffer: *mut ndk_sys::AHardwareBuffer) -> io::Result<Option<Vec<u8>>> {
         SCREENS.with(|env, _, class| {
             // SAFETY: `env` is attached to this thread and the caller holds the buffer.
-            let buffer = unsafe { ndk_sys::AHardwareBuffer_toHardwareBuffer(env.get_raw().cast(), buffer) };
+            let buffer =
+                unsafe { ndk_sys::AHardwareBuffer_toHardwareBuffer(env.get_raw().cast(), buffer) };
             if buffer.is_null() {
-                return Err(jni::errors::Error::NullPtr("the buffer has no HardwareBuffer"));
+                return Err(jni::errors::Error::NullPtr(
+                    "the buffer has no HardwareBuffer",
+                ));
             }
             // SAFETY: `buffer` is a local reference `AHardwareBuffer_toHardwareBuffer` returned.
             let buffer = unsafe { JObject::from_raw(buffer.cast()) };
             let pixels = env
-                .call_static_method(class, "snapshot", "(Landroid/hardware/HardwareBuffer;)[B", &[JValue::Object(&buffer)])?
+                .call_static_method(
+                    class,
+                    "snapshot",
+                    "(Landroid/hardware/HardwareBuffer;)[B",
+                    &[JValue::Object(&buffer)],
+                )?
                 .l()?;
             if pixels.is_null() {
                 return Ok(None);

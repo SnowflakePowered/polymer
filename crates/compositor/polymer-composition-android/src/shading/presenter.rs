@@ -2,7 +2,9 @@ use super::gpu::{Canvas, Gpu, GpuResult, Imported, Quad};
 use super::stage::ShaderStage;
 use crate::surfaces::Area;
 use ash::vk;
-use ndk::hardware_buffer::{HardwareBuffer, HardwareBufferDesc, HardwareBufferRef, HardwareBufferUsage};
+use ndk::hardware_buffer::{
+    HardwareBuffer, HardwareBufferDesc, HardwareBufferRef, HardwareBufferUsage,
+};
 use ndk::hardware_buffer_format::HardwareBufferFormat;
 use polymer_composition::{ShaderContent, ShaderControl, SurfaceGroupLayout, SurfaceShader};
 use polymer_consumer_android::{Frame, Layer, LayerBuffer, Placement};
@@ -54,7 +56,12 @@ impl LayerBuffer for Shown {
     }
 
     fn release(self: Box<Self>, fence: Option<OwnedFd>) {
-        let Self { fence: ready, slot, returns, .. } = *self;
+        let Self {
+            fence: ready,
+            slot,
+            returns,
+            ..
+        } = *self;
         let _ = returns.send((slot, fence.or(ready)));
     }
 }
@@ -83,7 +90,8 @@ impl Outputs {
                     | HardwareBufferUsage::COMPOSER_OVERLAY,
                 stride: 0,
             })?;
-            let pointer = NonNull::new(buffer.as_ptr().cast()).ok_or("the output buffer is null")?;
+            let pointer =
+                NonNull::new(buffer.as_ptr().cast()).ok_or("the output buffer is null")?;
             let imported = unsafe { gpu.import(pointer, vk::ImageUsageFlags::COLOR_ATTACHMENT)? };
             slots.push((buffer, imported));
         }
@@ -129,7 +137,10 @@ impl Flight {
                     .level(vk::CommandBufferLevel::PRIMARY)
                     .command_buffer_count(1),
             )?[0];
-            let fence = device.create_fence(&vk::FenceCreateInfo::default().flags(vk::FenceCreateFlags::SIGNALED), None)?;
+            let fence = device.create_fence(
+                &vk::FenceCreateInfo::default().flags(vk::FenceCreateFlags::SIGNALED),
+                None,
+            )?;
             Ok(Self {
                 pool,
                 command,
@@ -248,7 +259,8 @@ impl Shaded {
         let spawned = std::thread::Builder::new()
             .name("polymer-shader-build".to_owned())
             .spawn(move || {
-                let built = ShaderStage::build(&gpu, shader.pack, shader.viewport, shader.aspect_ratio);
+                let built =
+                    ShaderStage::build(&gpu, shader.pack, shader.viewport, shader.aspect_ratio);
                 let _ = sender.send(built);
                 wake();
             });
@@ -295,7 +307,10 @@ impl Shaded {
     pub fn pending(&self) -> bool {
         self.built.is_some()
             || self.measure_due.is_some()
-            || self.stage.as_ref().is_some_and(|stage| self.stale || stage.settling())
+            || self
+                .stage
+                .as_ref()
+                .is_some_and(|stage| self.stale || stage.settling())
     }
 
     fn last_fence(&self) -> Option<OwnedFd> {
@@ -359,7 +374,9 @@ impl Shaded {
         if self.measure_due.is_none_or(|due| Instant::now() < due) || self.built.is_some() {
             return;
         }
-        let (Some(stage), Some(canvas), Some(outputs)) = (self.stage.as_mut(), &self.canvas, &self.outputs) else {
+        let (Some(stage), Some(canvas), Some(outputs)) =
+            (self.stage.as_mut(), &self.canvas, &self.outputs)
+        else {
             return;
         };
         self.measure_due = None;
@@ -379,7 +396,11 @@ impl Shaded {
 
     /// Composes the screens of `layout` and shows them through the preset;
     /// true when a frame was submitted.
-    pub fn present(&mut self, layout: Option<&SurfaceGroupLayout>, members: &HashMap<u64, Member>) -> GpuResult<bool> {
+    pub fn present(
+        &mut self,
+        layout: Option<&SurfaceGroupLayout>,
+        members: &HashMap<u64, Member>,
+    ) -> GpuResult<bool> {
         self.measure();
         let settling = self.stage.as_ref().is_some_and(ShaderStage::settling);
         if !self.stale && !settling {
@@ -397,8 +418,12 @@ impl Shaded {
             .iter()
             .filter_map(|member| {
                 let surface = members.get(&member.connection)?;
-                let mut placement =
-                    SurfacePlacement::new(member.connection, surface.surface_id, member.rectangle, member.corner_radius);
+                let mut placement = SurfacePlacement::new(
+                    member.connection,
+                    surface.surface_id,
+                    member.rectangle,
+                    member.corner_radius,
+                );
                 placement.content = member.placement;
                 Some(placement)
             })
@@ -432,9 +457,19 @@ impl Shaded {
             3 => [v, 1.0 - u],
             _ => [u, v],
         };
-        let ([a, b], [c, d], [e, f], [g, h]) = (corner(u0, v0), corner(u1, v0), corner(u0, v1), corner(u1, v1));
+        let ([a, b], [c, d], [e, f], [g, h]) = (
+            corner(u0, v0),
+            corner(u1, v0),
+            corner(u0, v1),
+            corner(u1, v1),
+        );
         Quad {
-            destination: [clip(left, width), -clip(top, height), clip(right, width), -clip(bottom, height)],
+            destination: [
+                clip(left, width),
+                -clip(top, height),
+                clip(right, width),
+                -clip(bottom, height),
+            ],
             top: [a, b, c, d],
             bottom: [e, f, g, h],
             size: [right - left, bottom - top],
@@ -443,7 +478,11 @@ impl Shaded {
         }
     }
 
-    unsafe fn render(&mut self, layout: &SurfaceGroupLayout, members: &HashMap<u64, Member>) -> GpuResult<bool> {
+    unsafe fn render(
+        &mut self,
+        layout: &SurfaceGroupLayout,
+        members: &HashMap<u64, Member>,
+    ) -> GpuResult<bool> {
         let gpu = self.gpu.clone();
         let Some(stage) = self.stage.as_mut() else {
             return Ok(false);
@@ -455,10 +494,18 @@ impl Shaded {
             return Ok(false);
         };
         unsafe { self.flight.settle(&gpu)? };
-        if self.outputs.as_ref().is_none_or(|outputs| outputs.size != canvas.output) {
+        if self
+            .outputs
+            .as_ref()
+            .is_none_or(|outputs| outputs.size != canvas.output)
+        {
             self.outputs = Some(unsafe { Outputs::new(&gpu, canvas.output)? });
         }
-        if self.canvas.as_ref().is_none_or(|existing| existing.image.size != canvas.canvas) {
+        if self
+            .canvas
+            .as_ref()
+            .is_none_or(|existing| existing.image.size != canvas.canvas)
+        {
             self.canvas = Some(unsafe { Canvas::new(&gpu, canvas.canvas)? });
         }
         let (Some(outputs), Some(target)) = (self.outputs.as_mut(), self.canvas.as_ref()) else {
@@ -472,13 +519,23 @@ impl Shaded {
         let mut sources = Vec::<(u64, vk::Image)>::new();
         for placement in canvas.plan.placements() {
             let connection = placement.connection;
-            let (Some(frame), Some(member)) = (self.inputs.get_mut(&connection), members.get(&connection)) else {
+            let (Some(frame), Some(member)) =
+                (self.inputs.get_mut(&connection), members.get(&connection))
+            else {
                 continue;
             };
-            let buffer = NonNull::new(frame.hardware_buffer()?.cast()).ok_or("the guest frame has no buffer")?;
-            let imported = match self.imports.entry(connection).or_default().entry(buffer.as_ptr() as usize) {
+            let buffer = NonNull::new(frame.hardware_buffer()?.cast())
+                .ok_or("the guest frame has no buffer")?;
+            let imported = match self
+                .imports
+                .entry(connection)
+                .or_default()
+                .entry(buffer.as_ptr() as usize)
+            {
                 Entry::Occupied(entry) => entry.into_mut(),
-                Entry::Vacant(entry) => entry.insert(unsafe { gpu.import(buffer, vk::ImageUsageFlags::SAMPLED)? }),
+                Entry::Vacant(entry) => {
+                    entry.insert(unsafe { gpu.import(buffer, vk::ImageUsageFlags::SAMPLED)? })
+                }
             };
             if !sources.iter().any(|(source, _)| *source == connection) {
                 sources.push((connection, imported.image));
@@ -487,7 +544,10 @@ impl Shaded {
                     self.flight.waits.push(semaphore);
                 }
             }
-            quads.push((imported.set, Self::quad(placement, member.quarter_turns, canvas.canvas)));
+            quads.push((
+                imported.set,
+                Self::quad(placement, member.quarter_turns, canvas.canvas),
+            ));
         }
         if quads.is_empty() {
             outputs.free.push((slot, released));
@@ -510,16 +570,21 @@ impl Shaded {
         let output = &outputs.slots[slot].1;
         let timing = stage.clock.advance(std::mem::take(&mut self.fresh));
         unsafe {
-            gpu.device.reset_command_buffer(command, vk::CommandBufferResetFlags::empty())?;
+            gpu.device
+                .reset_command_buffer(command, vk::CommandBufferResetFlags::empty())?;
             gpu.device.begin_command_buffer(
                 command,
-                &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+                &vk::CommandBufferBeginInfo::default()
+                    .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
             )?;
             for &(_, image) in &sources {
                 gpu.acquire(
                     command,
                     image,
-                    (vk::ImageLayout::GENERAL, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+                    (
+                        vk::ImageLayout::GENERAL,
+                        vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+                    ),
                     vk::AccessFlags::SHADER_READ,
                     vk::PipelineStageFlags::FRAGMENT_SHADER,
                 );
@@ -528,7 +593,10 @@ impl Shaded {
             gpu.acquire(
                 command,
                 output.image,
-                (vk::ImageLayout::UNDEFINED, vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL),
+                (
+                    vk::ImageLayout::UNDEFINED,
+                    vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+                ),
                 vk::AccessFlags::COLOR_ATTACHMENT_WRITE,
                 vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
             );

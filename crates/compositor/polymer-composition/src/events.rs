@@ -174,7 +174,9 @@ pub fn translate_window_event(event: WindowEvent) -> ShellWindowEvent {
             pressed: match touch.phase {
                 winit::event::TouchPhase::Started => Some(true),
                 winit::event::TouchPhase::Moved => None,
-                winit::event::TouchPhase::Ended | winit::event::TouchPhase::Cancelled => Some(false),
+                winit::event::TouchPhase::Ended | winit::event::TouchPhase::Cancelled => {
+                    Some(false)
+                }
             },
         },
         WindowEvent::RedrawRequested => ShellWindowEvent::RedrawRequested,

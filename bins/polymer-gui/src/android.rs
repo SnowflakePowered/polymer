@@ -23,7 +23,8 @@ static RUNTIME: OnceLock<Option<PathBuf>> = OnceLock::new();
 /// The activity to start once this process has returned from `main` and released its storage.
 static NEXT: OnceLock<&'static str> = OnceLock::new();
 /// The picker the shell shows, which replacing cancels.
-static PICK: parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<Vec<String>>>> = parking_lot::Mutex::new(None);
+static PICK: parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<Vec<String>>>> =
+    parking_lot::Mutex::new(None);
 static WAKE: OnceLock<EventLoopProxy<UserEvent>> = OnceLock::new();
 
 pub(crate) struct Activity;
@@ -60,9 +61,7 @@ impl Activity {
         APP.get().expect("android_main stores the activity").clone()
     }
 
-    pub(crate) fn route(
-        runtime: &tokio::runtime::Runtime,
-    ) -> Option<Result<(), Box<dyn Error>>> {
+    pub(crate) fn route(runtime: &tokio::runtime::Runtime) -> Option<Result<(), Box<dyn Error>>> {
         let process = std::fs::read_to_string("/proc/self/cmdline").unwrap_or_default();
         if process.trim_end_matches('\0').ends_with(":picker") {
             return Some((|| {
@@ -93,7 +92,9 @@ impl Activity {
     }
 
     /// Runs `body` with this thread's JNI environment and the shell's activity, as [`Jvm::with`] does.
-    pub(crate) fn with_env<T>(body: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<T>) -> io::Result<T> {
+    pub(crate) fn with_env<T>(
+        body: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<T>,
+    ) -> io::Result<T> {
         Jvm::with(|env, _| {
             // SAFETY: the activity outlives the process's native code.
             let activity = unsafe { JObject::from_raw(Self::app().activity_as_ptr().cast()) };
@@ -103,7 +104,8 @@ impl Activity {
 
     /// Hands the event loop `event`, from a thread of Android's.
     fn wake(event: UserEvent) -> bool {
-        WAKE.get().is_some_and(|wake| wake.send_event(event).is_ok())
+        WAKE.get()
+            .is_some_and(|wake| wake.send_event(event).is_ok())
     }
 
     /// An intent for the app's activity `class`.
@@ -140,7 +142,11 @@ impl Activity {
 
     /// Shows the system picker and returns the paths the user picked, none when
     /// they cancel or another pick replaces this one. `kind` is `open`, `save` or `directory`.
-    pub(crate) async fn pick(kind: &str, multiple: bool, suggested_name: Option<&str>) -> io::Result<Vec<String>> {
+    pub(crate) async fn pick(
+        kind: &str,
+        multiple: bool,
+        suggested_name: Option<&str>,
+    ) -> io::Result<Vec<String>> {
         let (sender, receiver) = tokio::sync::oneshot::channel();
         *PICK.lock() = Some(sender);
         let shown = Self::with_env(|env, activity| {
@@ -153,7 +159,11 @@ impl Activity {
                 activity,
                 "pick",
                 "(Ljava/lang/String;ZLjava/lang/String;)V",
-                &[JValue::Object(&kind), JValue::Bool(multiple.into()), JValue::Object(&name)],
+                &[
+                    JValue::Object(&kind),
+                    JValue::Bool(multiple.into()),
+                    JValue::Object(&name),
+                ],
             )?;
             Ok(())
         });
@@ -173,7 +183,10 @@ impl Activity {
             let vm = unsafe { platform_verifier_jni::JavaVM::from_raw(vm.cast()) };
             Ok(vm.attach_current_thread(|verifier| {
                 let context = unsafe {
-                    platform_verifier_jni::objects::JObject::from_raw(verifier, context.as_raw().cast())
+                    platform_verifier_jni::objects::JObject::from_raw(
+                        verifier,
+                        context.as_raw().cast(),
+                    )
                 };
                 rustls_platform_verifier::android::init_with_env(verifier, context)
             }))
@@ -207,7 +220,9 @@ impl Activity {
     /// input deletes its JNI references with the main thread's environment.
     fn exit(output: Option<JoinHandle<()>>) -> ! {
         if let (Some(output), Ok(null)) = (output, std::fs::File::create("/dev/null"))
-            && rustix::stdio::dup2_stdout(&null).and(rustix::stdio::dup2_stderr(&null)).is_ok()
+            && rustix::stdio::dup2_stdout(&null)
+                .and(rustix::stdio::dup2_stderr(&null))
+                .is_ok()
         {
             let deadline = Instant::now() + Duration::from_secs(1);
             while !output.is_finished() && Instant::now() < deadline {
@@ -255,9 +270,15 @@ impl SystemKeyboard {
                 .find(|(start, _)| *start >= unit)
                 .map_or(state.text.len(), |(_, index)| index)
         };
-        let (start, end) = state.compose_region.map_or((state.text.len(), state.text.len()), |region| {
-            (byte(region.start.min(region.end)), byte(region.start.max(region.end)))
-        });
+        let (start, end) =
+            state
+                .compose_region
+                .map_or((state.text.len(), state.text.len()), |region| {
+                    (
+                        byte(region.start.min(region.end)),
+                        byte(region.start.max(region.end)),
+                    )
+                });
         let composing = state.text[start..end].to_owned();
         let committed = [&state.text[..start], &state.text[end..]].concat();
         if committed == self.committed && composing == self.composing {
@@ -277,7 +298,10 @@ impl SystemKeyboard {
             pressed,
             repeat: false,
         };
-        let mut events = vec![ShellWindowEvent::Ime(ShellImeEvent::Preedit(String::new(), None))];
+        let mut events = vec![ShellWindowEvent::Ime(ShellImeEvent::Preedit(
+            String::new(),
+            None,
+        ))];
         events.extend((0..removed).flat_map(|_| [backspace(true), backspace(false)]));
         if !added.is_empty() {
             events.push(ShellWindowEvent::Ime(ShellImeEvent::Commit(added)));
@@ -302,7 +326,13 @@ extern "system" fn Java_gg_polymer_shell_ShellActivity_textChanged(_env: JNIEnv,
 /// A touch on the session window, which the shell takes as it takes touches
 /// on its own window.
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_OverlayProvider_touched(_env: JNIEnv, _class: JClass, x: f32, y: f32, pressed: jint) {
+extern "system" fn Java_gg_polymer_OverlayProvider_touched(
+    _env: JNIEnv,
+    _class: JClass,
+    x: f32,
+    y: f32,
+    pressed: jint,
+) {
     Activity::wake(UserEvent::SessionWindow(ShellWindowEvent::Touch {
         x: f64::from(x),
         y: f64::from(y),
@@ -317,7 +347,12 @@ extern "system" fn Java_gg_polymer_OverlayProvider_touched(_env: JNIEnv, _class:
 /// The session window's new size, which the shell takes as its own while it
 /// shows there.
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_OverlayProvider_resized(_env: JNIEnv, _class: JClass, width: jint, height: jint) {
+extern "system" fn Java_gg_polymer_OverlayProvider_resized(
+    _env: JNIEnv,
+    _class: JClass,
+    width: jint,
+    height: jint,
+) {
     Activity::wake(UserEvent::SessionWindow(ShellWindowEvent::Resized {
         width: width.max(0) as u32,
         height: height.max(0) as u32,
@@ -360,7 +395,9 @@ extern "system" fn Java_gg_polymer_OverlayProvider_outputChanged<'local>(
     surface: JObject<'local>,
 ) {
     // SAFETY: `outputChanged` takes a Surface or null.
-    let release = unsafe { polymer_composition_android::AndroidCompositor::set_session_surface(&env, &surface) };
+    let release = unsafe {
+        polymer_composition_android::AndroidCompositor::set_session_surface(&env, &surface)
+    };
     if Activity::wake(UserEvent::SessionWindowChanged) && !release.wait(Duration::from_secs(2)) {
         tracing::error!("polymer: the shell kept showing in the session window after it went away");
     }
@@ -370,7 +407,10 @@ extern "system" fn Java_gg_polymer_OverlayProvider_outputChanged<'local>(
 fn android_main(app: AndroidApp) {
     if let Some(data) = app.internal_data_path() {
         unsafe { std::env::set_var("HOME", &data) };
-        if let Some(runtime) = data.parent().and_then(|app| Activity::runtime_directory(&app.join("cache"))) {
+        if let Some(runtime) = data
+            .parent()
+            .and_then(|app| Activity::runtime_directory(&app.join("cache")))
+        {
             polymer_ipc::LocalSocketListener::set_directory(runtime.to_owned());
             unsafe {
                 std::env::set_var("TMPDIR", &runtime);

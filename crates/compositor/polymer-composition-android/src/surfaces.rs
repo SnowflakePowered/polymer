@@ -1,11 +1,11 @@
 use crate::shading::{Gpu, Member, Shaded};
+use ndk::native_window::NativeWindow;
 use polymer_composition::{ShaderContent, ShaderControl, SurfaceGroupLayout, SurfaceLayer};
 use polymer_consumer_android::{ImageStream, Layer, Placement};
 use polymer_ipc::StreamReady;
 use polymer_protocol::FrameReady;
 use polymer_renderer::{Extent, ReceivedSurface, SurfaceContent};
 use polymer_surface::{RgbaScreenshot, SurfaceOffer};
-use ndk::native_window::NativeWindow;
 use std::{
     collections::{HashMap, hash_map::Entry},
     error::Error,
@@ -144,12 +144,21 @@ impl Surfaces {
         offer.image_stream().is_some()
     }
 
-    pub fn import(&mut self, offer: &SurfaceOffer, quarter_turns: u8, group: Option<u64>) -> Result<(), Box<dyn Error>> {
+    pub fn import(
+        &mut self,
+        offer: &SurfaceOffer,
+        quarter_turns: u8,
+        group: Option<u64>,
+    ) -> Result<(), Box<dyn Error>> {
         let images = offer
             .image_stream()
             .ok_or("the stream has no image reader")?;
         let connection = offer.connection_id();
-        let layer = self.window.as_ref().map(|window| Self::layer(window, connection)).transpose()?;
+        let layer = self
+            .window
+            .as_ref()
+            .map(|window| Self::layer(window, connection))
+            .transpose()?;
         self.streams.insert(
             connection,
             Stream {
@@ -237,14 +246,21 @@ impl Surfaces {
 
     fn area(&self, presenter: u64) -> Option<Area> {
         let layout = self.layouts.get(&presenter)?;
-        let layer = self.layers.iter().find(|layer| layer.connection == presenter)?;
+        let layer = self
+            .layers
+            .iter()
+            .find(|layer| layer.connection == presenter)?;
         Some(Area::new(layer, layout.extent))
     }
 
     pub fn control_shader(&mut self, id: u64, control: ShaderControl) -> bool {
         if let ShaderControl::Detach = control {
             self.shaded.remove(&id);
-            if self.streams.get(&id).is_some_and(|stream| stream.group.is_none()) {
+            if self
+                .streams
+                .get(&id)
+                .is_some_and(|stream| stream.group.is_none())
+            {
                 self.layouts.remove(&id);
             }
             let _ = self.contents.0.send(ShaderContent {
@@ -254,16 +270,17 @@ impl Surfaces {
             self.place_all();
             return true;
         }
-        let known = self.streams.contains_key(&id) || self.streams.values().any(|stream| stream.group == Some(id));
+        let known = self.streams.contains_key(&id)
+            || self.streams.values().any(|stream| stream.group == Some(id));
         if !known {
             return false;
         }
         let shaded = match self.shaded.entry(id) {
             Entry::Occupied(entry) => entry.into_mut(),
             Entry::Vacant(entry) => {
-                let created = Gpu::shared()
-                    .map_err(Into::into)
-                    .and_then(|gpu| Shaded::new(gpu, id, self.wake.clone(), self.contents.0.clone()));
+                let created = Gpu::shared().map_err(Into::into).and_then(|gpu| {
+                    Shaded::new(gpu, id, self.wake.clone(), self.contents.0.clone())
+                });
                 let mut shaded = match created {
                     Ok(shaded) => shaded,
                     Err(error) => {
@@ -271,9 +288,16 @@ impl Surfaces {
                         return false;
                     }
                 };
-                match self.window.as_ref().map(|window| Self::layer(window, id)).transpose() {
+                match self
+                    .window
+                    .as_ref()
+                    .map(|window| Self::layer(window, id))
+                    .transpose()
+                {
                     Ok(layer) => shaded.layer = layer,
-                    Err(error) => tracing::error!("polymer: creating a shaded layer failed: {error}"),
+                    Err(error) => {
+                        tracing::error!("polymer: creating a shaded layer failed: {error}")
+                    }
                 }
                 entry.insert(shaded)
             }
@@ -293,7 +317,8 @@ impl Surfaces {
     }
 
     pub fn pending(&self) -> bool {
-        self.streams.values().any(|stream| stream.pending.is_some()) || self.shaded.values().any(Shaded::pending)
+        self.streams.values().any(|stream| stream.pending.is_some())
+            || self.shaded.values().any(Shaded::pending)
     }
 
     pub fn received(&self, connection: u64) -> Vec<ReceivedSurface> {
@@ -337,20 +362,27 @@ impl Surfaces {
             let area = self.area(id);
             let backdrop = match (self.backdrops.entry(id), &self.window) {
                 (Entry::Occupied(entry), _) => entry.into_mut(),
-                (Entry::Vacant(entry), Some(window)) => match Self::named(window, &format!("polymer-backdrop-{id}")) {
-                    Ok(layer) => entry.insert(layer),
-                    Err(error) => {
-                        tracing::error!("polymer: creating a surface backdrop failed: {error}");
-                        continue;
+                (Entry::Vacant(entry), Some(window)) => {
+                    match Self::named(window, &format!("polymer-backdrop-{id}")) {
+                        Ok(layer) => entry.insert(layer),
+                        Err(error) => {
+                            tracing::error!("polymer: creating a surface backdrop failed: {error}");
+                            continue;
+                        }
                     }
-                },
+                }
                 (Entry::Vacant(_), None) => continue,
             };
             backdrop.fill(area.map(|area| {
                 let extent = self.layouts[&id].extent;
                 let destination = area.map([0.0, 0.0, extent.width as f32, extent.height as f32]);
                 Placement {
-                    source: [0, 0, destination[2] - destination[0], destination[3] - destination[1]],
+                    source: [
+                        0,
+                        0,
+                        destination[2] - destination[0],
+                        destination[3] - destination[1],
+                    ],
                     destination,
                     transform: 0,
                     alpha: area.opacity,
@@ -379,7 +411,11 @@ impl Surfaces {
             };
             layer.place(placement);
         }
-        let areas = self.shaded.keys().map(|&id| (id, self.area(id))).collect::<Vec<_>>();
+        let areas = self
+            .shaded
+            .keys()
+            .map(|&id| (id, self.area(id)))
+            .collect::<Vec<_>>();
         for (id, area) in areas {
             if let Some(shaded) = self.shaded.get_mut(&id) {
                 shaded.place(area);
@@ -398,18 +434,29 @@ impl Surfaces {
             .and_then(|shaded| shaded.input(connection));
         let read = match held {
             Some(frame) => Layer::read(frame.hardware_buffer()?)?,
-            None => stream.layer.as_ref().map(Layer::snapshot).transpose()?.flatten(),
+            None => stream
+                .layer
+                .as_ref()
+                .map(Layer::snapshot)
+                .transpose()?
+                .flatten(),
         };
         let Some((width, height, pixels)) = read else {
             return Ok(None);
         };
         let (w, h) = (width as usize, height as usize);
         if pixels.len() != w * h * 4 {
-            return Err(format!("a {width}x{height} frame read back {} bytes", pixels.len()).into());
+            return Err(
+                format!("a {width}x{height} frame read back {} bytes", pixels.len()).into(),
+            );
         }
         let clockwise = (4 - stream.quarter_turns % 4) % 4;
         if clockwise == 0 {
-            return Ok(Some(RgbaScreenshot { width, height, pixels }));
+            return Ok(Some(RgbaScreenshot {
+                width,
+                height,
+                pixels,
+            }));
         }
         let turned_width = if clockwise == 2 { w } else { h };
         let mut turned = vec![0; pixels.len()];
@@ -424,8 +471,16 @@ impl Surfaces {
                 turned[to..to + 4].copy_from_slice(&pixels[(y * w + x) * 4..][..4]);
             }
         }
-        let (width, height) = if clockwise == 2 { (width, height) } else { (height, width) };
-        Ok(Some(RgbaScreenshot { width, height, pixels: turned }))
+        let (width, height) = if clockwise == 2 {
+            (width, height)
+        } else {
+            (height, width)
+        };
+        Ok(Some(RgbaScreenshot {
+            width,
+            height,
+            pixels: turned,
+        }))
     }
 
     /// Shows every stream's newest image, directly or through its presenter's

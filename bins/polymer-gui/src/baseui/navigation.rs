@@ -201,8 +201,18 @@ impl GamepadNavigation {
             .filter(|(button, _)| pressed & button.mask() != 0)
             .map(|(_, action)| action)
             .collect::<Vec<_>>();
-        actions.extend(NavAction::from_stick(&mut self.stick[0], stick[0], NavAction::PrevTab, NavAction::NextTab));
-        actions.extend(NavAction::from_stick(&mut self.stick[1], stick[1], NavAction::Up, NavAction::Down));
+        actions.extend(NavAction::from_stick(
+            &mut self.stick[0],
+            stick[0],
+            NavAction::PrevTab,
+            NavAction::NextTab,
+        ));
+        actions.extend(NavAction::from_stick(
+            &mut self.stick[1],
+            stick[1],
+            NavAction::Up,
+            NavAction::Down,
+        ));
         actions
     }
 }

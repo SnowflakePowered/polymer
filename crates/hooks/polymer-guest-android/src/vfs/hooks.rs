@@ -1,5 +1,8 @@
 use super::{DIRECTORIES, Route, Vfs, listing::LISTINGS, remote::Remote};
-use libc::{DIR, FILE, c_char, c_int, c_long, c_uint, dirent, gid_t, mode_t, off_t, timespec, timeval, uid_t};
+use libc::{
+    DIR, FILE, c_char, c_int, c_long, c_uint, dirent, gid_t, mode_t, off_t, timespec, timeval,
+    uid_t,
+};
 use polymer_hook::android::ImportDetour;
 use polymer_vfs_server::wire::{ItemKind, Request};
 use rustix::io::Errno;
@@ -303,10 +306,17 @@ polymer_hook::chain_hooks! {
 }
 
 impl Vfs {
-    unsafe fn open(path: *const c_char, flags: c_int, mode: mode_t, mut next: OpenContext<'_>) -> c_int {
+    unsafe fn open(
+        path: *const c_char,
+        flags: c_int,
+        mode: mode_t,
+        mut next: OpenContext<'_>,
+    ) -> c_int {
         match Self::route(path) {
             Route::Remote(rest) => Self::descriptor(Remote::open(&rest, flags)),
-            Route::Local(path) => Self::opened(polymer_hook::next!(next, path.as_ptr(), flags, mode)),
+            Route::Local(path) => {
+                Self::opened(polymer_hook::next!(next, path.as_ptr(), flags, mode))
+            }
         }
     }
 
@@ -317,38 +327,71 @@ impl Vfs {
         }
     }
 
-    unsafe fn openat(directory: c_int, path: *const c_char, flags: c_int, mode: mode_t, mut next: OpenatContext<'_>) -> c_int {
+    unsafe fn openat(
+        directory: c_int,
+        path: *const c_char,
+        flags: c_int,
+        mode: mode_t,
+        mut next: OpenatContext<'_>,
+    ) -> c_int {
         match Self::route_at(directory, path) {
             Route::Remote(rest) => Self::descriptor(Remote::open(&rest, flags)),
-            Route::Local(path) => Self::opened(polymer_hook::next!(next, directory, path.as_ptr(), flags, mode)),
+            Route::Local(path) => Self::opened(polymer_hook::next!(
+                next,
+                directory,
+                path.as_ptr(),
+                flags,
+                mode
+            )),
         }
     }
 
-    unsafe fn openat_2(directory: c_int, path: *const c_char, flags: c_int, mut next: Openat2Context<'_>) -> c_int {
+    unsafe fn openat_2(
+        directory: c_int,
+        path: *const c_char,
+        flags: c_int,
+        mut next: Openat2Context<'_>,
+    ) -> c_int {
         match Self::route_at(directory, path) {
             Route::Remote(rest) => Self::descriptor(Remote::open(&rest, flags)),
-            Route::Local(path) => Self::opened(polymer_hook::next!(next, directory, path.as_ptr(), flags)),
+            Route::Local(path) => {
+                Self::opened(polymer_hook::next!(next, directory, path.as_ptr(), flags))
+            }
         }
     }
 
     unsafe fn creat(path: *const c_char, mode: mode_t, mut next: CreatContext<'_>) -> c_int {
         match Self::route(path) {
-            Route::Remote(rest) => Self::descriptor(Remote::open(&rest, libc::O_WRONLY | libc::O_CREAT | libc::O_TRUNC)),
+            Route::Remote(rest) => Self::descriptor(Remote::open(
+                &rest,
+                libc::O_WRONLY | libc::O_CREAT | libc::O_TRUNC,
+            )),
             Route::Local(path) => Self::opened(polymer_hook::next!(next, path.as_ptr(), mode)),
         }
     }
 
-    unsafe fn fopen(path: *const c_char, mode: *const c_char, mut next: FopenContext<'_>) -> *mut FILE {
+    unsafe fn fopen(
+        path: *const c_char,
+        mode: *const c_char,
+        mut next: FopenContext<'_>,
+    ) -> *mut FILE {
         match Self::route(path) {
-            Route::Remote(rest) => match Remote::open(&rest, Self::stream_flags(unsafe { CStr::from_ptr(mode) })) {
-                Ok(descriptor) => unsafe { libc::fdopen(descriptor, mode) },
-                Err(error) => Self::fail(error, std::ptr::null_mut()),
-            },
+            Route::Remote(rest) => {
+                match Remote::open(&rest, Self::stream_flags(unsafe { CStr::from_ptr(mode) })) {
+                    Ok(descriptor) => unsafe { libc::fdopen(descriptor, mode) },
+                    Err(error) => Self::fail(error, std::ptr::null_mut()),
+                }
+            }
             Route::Local(path) => polymer_hook::next!(next, path.as_ptr(), mode),
         }
     }
 
-    unsafe fn freopen(path: *const c_char, mode: *const c_char, stream: *mut FILE, mut next: FreopenContext<'_>) -> *mut FILE {
+    unsafe fn freopen(
+        path: *const c_char,
+        mode: *const c_char,
+        stream: *mut FILE,
+        mut next: FreopenContext<'_>,
+    ) -> *mut FILE {
         match Self::route(path) {
             Route::Remote(_) => Self::fail(Errno::NOTSUP, std::ptr::null_mut()),
             Route::Local(path) => polymer_hook::next!(next, path.as_ptr(), mode, stream),
@@ -362,35 +405,60 @@ impl Vfs {
         }
     }
 
-    unsafe fn lstat(path: *const c_char, out: *mut libc::stat, mut next: LstatContext<'_>) -> c_int {
+    unsafe fn lstat(
+        path: *const c_char,
+        out: *mut libc::stat,
+        mut next: LstatContext<'_>,
+    ) -> c_int {
         match Self::route(path) {
             Route::Remote(rest) => Self::stat_remote(&rest, out),
             Route::Local(path) => polymer_hook::next!(next, path.as_ptr(), out),
         }
     }
 
-    unsafe fn stat64(path: *const c_char, out: *mut libc::stat, mut next: Stat64Context<'_>) -> c_int {
+    unsafe fn stat64(
+        path: *const c_char,
+        out: *mut libc::stat,
+        mut next: Stat64Context<'_>,
+    ) -> c_int {
         match Self::route(path) {
             Route::Remote(rest) => Self::stat_remote(&rest, out),
             Route::Local(path) => polymer_hook::next!(next, path.as_ptr(), out),
         }
     }
 
-    unsafe fn lstat64(path: *const c_char, out: *mut libc::stat, mut next: Lstat64Context<'_>) -> c_int {
+    unsafe fn lstat64(
+        path: *const c_char,
+        out: *mut libc::stat,
+        mut next: Lstat64Context<'_>,
+    ) -> c_int {
         match Self::route(path) {
             Route::Remote(rest) => Self::stat_remote(&rest, out),
             Route::Local(path) => polymer_hook::next!(next, path.as_ptr(), out),
         }
     }
 
-    unsafe fn fstatat(directory: c_int, path: *const c_char, out: *mut libc::stat, flags: c_int, mut next: FstatatContext<'_>) -> c_int {
+    unsafe fn fstatat(
+        directory: c_int,
+        path: *const c_char,
+        out: *mut libc::stat,
+        flags: c_int,
+        mut next: FstatatContext<'_>,
+    ) -> c_int {
         match Self::route_at(directory, path) {
             Route::Remote(rest) => Self::stat_remote(&rest, out),
             Route::Local(path) => polymer_hook::next!(next, directory, path.as_ptr(), out, flags),
         }
     }
 
-    unsafe fn statx(directory: c_int, path: *const c_char, flags: c_int, mask: c_uint, out: *mut c_void, mut next: StatxContext<'_>) -> c_int {
+    unsafe fn statx(
+        directory: c_int,
+        path: *const c_char,
+        flags: c_int,
+        mask: c_uint,
+        out: *mut c_void,
+        mut next: StatxContext<'_>,
+    ) -> c_int {
         match Self::route_at(directory, path) {
             Route::Remote(rest) => match Remote::stat(&rest) {
                 Ok(attributes) => {
@@ -399,7 +467,9 @@ impl Vfs {
                 }
                 Err(error) => Self::fail(error, -1),
             },
-            Route::Local(path) => polymer_hook::next!(next, directory, path.as_ptr(), flags, mask, out),
+            Route::Local(path) => {
+                polymer_hook::next!(next, directory, path.as_ptr(), flags, mask, out)
+            }
         }
     }
 
@@ -410,7 +480,13 @@ impl Vfs {
         }
     }
 
-    unsafe fn faccessat(directory: c_int, path: *const c_char, mode: c_int, flags: c_int, mut next: FaccessatContext<'_>) -> c_int {
+    unsafe fn faccessat(
+        directory: c_int,
+        path: *const c_char,
+        mode: c_int,
+        flags: c_int,
+        mut next: FaccessatContext<'_>,
+    ) -> c_int {
         match Self::route_at(directory, path) {
             Route::Remote(rest) => Self::existing(&rest),
             Route::Local(path) => polymer_hook::next!(next, directory, path.as_ptr(), mode, flags),
@@ -429,11 +505,20 @@ impl Vfs {
         let suffix_at = unsafe { libc::strlen(template) } - 6;
         loop {
             let suffix = format!("{:06x}", unsafe { libc::arc4random() } & 0xff_ffff);
-            match Remote::open(&format!("{stem}{suffix}"), libc::O_RDWR | libc::O_CREAT | libc::O_EXCL | libc::O_CLOEXEC) {
+            match Remote::open(
+                &format!("{stem}{suffix}"),
+                libc::O_RDWR | libc::O_CREAT | libc::O_EXCL | libc::O_CLOEXEC,
+            ) {
                 Err(Errno::EXIST) => continue,
                 Err(error) => return Self::fail(error, -1),
                 Ok(descriptor) => {
-                    unsafe { std::ptr::copy_nonoverlapping(suffix.as_ptr().cast(), template.add(suffix_at), 6) };
+                    unsafe {
+                        std::ptr::copy_nonoverlapping(
+                            suffix.as_ptr().cast(),
+                            template.add(suffix_at),
+                            6,
+                        )
+                    };
                     return descriptor;
                 }
             }
@@ -447,7 +532,12 @@ impl Vfs {
         }
     }
 
-    unsafe fn mkdirat(directory: c_int, path: *const c_char, mode: mode_t, mut next: MkdiratContext<'_>) -> c_int {
+    unsafe fn mkdirat(
+        directory: c_int,
+        path: *const c_char,
+        mode: mode_t,
+        mut next: MkdiratContext<'_>,
+    ) -> c_int {
         match Self::route_at(directory, path) {
             Route::Remote(rest) => Self::create_directory(&rest),
             Route::Local(path) => polymer_hook::next!(next, directory, path.as_ptr(), mode),
@@ -461,9 +551,16 @@ impl Vfs {
         }
     }
 
-    unsafe fn unlinkat(directory: c_int, path: *const c_char, flags: c_int, mut next: UnlinkatContext<'_>) -> c_int {
+    unsafe fn unlinkat(
+        directory: c_int,
+        path: *const c_char,
+        flags: c_int,
+        mut next: UnlinkatContext<'_>,
+    ) -> c_int {
         match Self::route_at(directory, path) {
-            Route::Remote(rest) => Self::status(Remote::remove(&rest, flags & libc::AT_REMOVEDIR != 0)),
+            Route::Remote(rest) => {
+                Self::status(Remote::remove(&rest, flags & libc::AT_REMOVEDIR != 0))
+            }
             Route::Local(path) => polymer_hook::next!(next, directory, path.as_ptr(), flags),
         }
     }
@@ -477,9 +574,9 @@ impl Vfs {
 
     unsafe fn remove(path: *const c_char, mut next: RemoveContext<'_>) -> c_int {
         match Self::route(path) {
-            Route::Remote(rest) => Self::status(
-                Remote::stat(&rest).and_then(|attributes| Remote::remove(&rest, attributes.kind == ItemKind::Directory)),
-            ),
+            Route::Remote(rest) => Self::status(Remote::stat(&rest).and_then(|attributes| {
+                Remote::remove(&rest, attributes.kind == ItemKind::Directory)
+            })),
             Route::Local(path) => polymer_hook::next!(next, path.as_ptr()),
         }
     }
@@ -495,28 +592,49 @@ impl Vfs {
         }
     }
 
-    unsafe fn readlink(path: *const c_char, out: *mut c_char, size: usize, mut next: ReadlinkContext<'_>) -> isize {
+    unsafe fn readlink(
+        path: *const c_char,
+        out: *mut c_char,
+        size: usize,
+        mut next: ReadlinkContext<'_>,
+    ) -> isize {
         match Self::route(path) {
             Route::Remote(rest) => Self::read_link(&rest, out, size),
             Route::Local(path) => polymer_hook::next!(next, path.as_ptr(), out, size),
         }
     }
 
-    unsafe fn readlinkat(directory: c_int, path: *const c_char, out: *mut c_char, size: usize, mut next: ReadlinkatContext<'_>) -> isize {
+    unsafe fn readlinkat(
+        directory: c_int,
+        path: *const c_char,
+        out: *mut c_char,
+        size: usize,
+        mut next: ReadlinkatContext<'_>,
+    ) -> isize {
         match Self::route_at(directory, path) {
             Route::Remote(rest) => Self::read_link(&rest, out, size),
             Route::Local(path) => polymer_hook::next!(next, directory, path.as_ptr(), out, size),
         }
     }
 
-    unsafe fn utimensat(directory: c_int, path: *const c_char, times: *const timespec, flags: c_int, mut next: UtimensatContext<'_>) -> c_int {
+    unsafe fn utimensat(
+        directory: c_int,
+        path: *const c_char,
+        times: *const timespec,
+        flags: c_int,
+        mut next: UtimensatContext<'_>,
+    ) -> c_int {
         match Self::route_at(directory, path) {
             Route::Remote(rest) => Self::existing(&rest),
             Route::Local(path) => polymer_hook::next!(next, directory, path.as_ptr(), times, flags),
         }
     }
 
-    unsafe fn utimes(path: *const c_char, times: *const timeval, mut next: UtimesContext<'_>) -> c_int {
+    unsafe fn utimes(
+        path: *const c_char,
+        times: *const timeval,
+        mut next: UtimesContext<'_>,
+    ) -> c_int {
         match Self::route(path) {
             Route::Remote(rest) => Self::existing(&rest),
             Route::Local(path) => polymer_hook::next!(next, path.as_ptr(), times),
@@ -530,21 +648,33 @@ impl Vfs {
         }
     }
 
-    unsafe fn statfs(path: *const c_char, out: *mut libc::statfs, mut next: StatfsContext<'_>) -> c_int {
+    unsafe fn statfs(
+        path: *const c_char,
+        out: *mut libc::statfs,
+        mut next: StatfsContext<'_>,
+    ) -> c_int {
         match Self::route(path) {
             Route::Remote(_) => polymer_hook::next!(next, Self::endpoint_root().as_ptr(), out),
             Route::Local(path) => polymer_hook::next!(next, path.as_ptr(), out),
         }
     }
 
-    unsafe fn statvfs(path: *const c_char, out: *mut libc::statvfs, mut next: StatvfsContext<'_>) -> c_int {
+    unsafe fn statvfs(
+        path: *const c_char,
+        out: *mut libc::statvfs,
+        mut next: StatvfsContext<'_>,
+    ) -> c_int {
         match Self::route(path) {
             Route::Remote(_) => polymer_hook::next!(next, Self::endpoint_root().as_ptr(), out),
             Route::Local(path) => polymer_hook::next!(next, path.as_ptr(), out),
         }
     }
 
-    unsafe fn statvfs64(path: *const c_char, out: *mut libc::statvfs, mut next: Statvfs64Context<'_>) -> c_int {
+    unsafe fn statvfs64(
+        path: *const c_char,
+        out: *mut libc::statvfs,
+        mut next: Statvfs64Context<'_>,
+    ) -> c_int {
         match Self::route(path) {
             Route::Remote(_) => polymer_hook::next!(next, Self::endpoint_root().as_ptr(), out),
             Route::Local(path) => polymer_hook::next!(next, path.as_ptr(), out),
@@ -558,31 +688,56 @@ impl Vfs {
         }
     }
 
-    unsafe fn fchmodat(directory: c_int, path: *const c_char, mode: mode_t, flags: c_int, mut next: FchmodatContext<'_>) -> c_int {
+    unsafe fn fchmodat(
+        directory: c_int,
+        path: *const c_char,
+        mode: mode_t,
+        flags: c_int,
+        mut next: FchmodatContext<'_>,
+    ) -> c_int {
         match Self::route_at(directory, path) {
             Route::Remote(rest) => Self::set_readonly(&rest, mode),
             Route::Local(path) => polymer_hook::next!(next, directory, path.as_ptr(), mode, flags),
         }
     }
 
-    unsafe fn chown(path: *const c_char, owner: uid_t, group: gid_t, mut next: ChownContext<'_>) -> c_int {
+    unsafe fn chown(
+        path: *const c_char,
+        owner: uid_t,
+        group: gid_t,
+        mut next: ChownContext<'_>,
+    ) -> c_int {
         match Self::route(path) {
             Route::Remote(rest) => Self::existing(&rest),
             Route::Local(path) => polymer_hook::next!(next, path.as_ptr(), owner, group),
         }
     }
 
-    unsafe fn lchown(path: *const c_char, owner: uid_t, group: gid_t, mut next: LchownContext<'_>) -> c_int {
+    unsafe fn lchown(
+        path: *const c_char,
+        owner: uid_t,
+        group: gid_t,
+        mut next: LchownContext<'_>,
+    ) -> c_int {
         match Self::route(path) {
             Route::Remote(rest) => Self::existing(&rest),
             Route::Local(path) => polymer_hook::next!(next, path.as_ptr(), owner, group),
         }
     }
 
-    unsafe fn fchownat(directory: c_int, path: *const c_char, owner: uid_t, group: gid_t, flags: c_int, mut next: FchownatContext<'_>) -> c_int {
+    unsafe fn fchownat(
+        directory: c_int,
+        path: *const c_char,
+        owner: uid_t,
+        group: gid_t,
+        flags: c_int,
+        mut next: FchownatContext<'_>,
+    ) -> c_int {
         match Self::route_at(directory, path) {
             Route::Remote(rest) => Self::existing(&rest),
-            Route::Local(path) => polymer_hook::next!(next, directory, path.as_ptr(), owner, group, flags),
+            Route::Local(path) => {
+                polymer_hook::next!(next, directory, path.as_ptr(), owner, group, flags)
+            }
         }
     }
 
@@ -634,8 +789,16 @@ impl Vfs {
         Self::copied(descriptor, polymer_hook::next!(next, descriptor, copy))
     }
 
-    unsafe fn dup3(descriptor: c_int, copy: c_int, flags: c_int, mut next: Dup3Context<'_>) -> c_int {
-        Self::copied(descriptor, polymer_hook::next!(next, descriptor, copy, flags))
+    unsafe fn dup3(
+        descriptor: c_int,
+        copy: c_int,
+        flags: c_int,
+        mut next: Dup3Context<'_>,
+    ) -> c_int {
+        Self::copied(
+            descriptor,
+            polymer_hook::next!(next, descriptor, copy, flags),
+        )
     }
 
     unsafe fn close(descriptor: c_int, mut next: CloseContext<'_>) -> c_int {
@@ -675,7 +838,9 @@ impl Vfs {
     }
 
     unsafe fn seekdir(directory: *mut DIR, position: c_long, mut next: SeekdirContext<'_>) {
-        let sought = Self::listing(directory, |listing| listing.position = (position.max(0) as usize).min(listing.entries.len()));
+        let sought = Self::listing(directory, |listing| {
+            listing.position = (position.max(0) as usize).min(listing.entries.len())
+        });
         if sought.is_none() {
             polymer_hook::next!(next, directory, position);
         }
@@ -697,14 +862,19 @@ impl Vfs {
     ) -> c_int {
         match Self::route(path) {
             Route::Remote(rest) => {
-                let (filter, compare) = unsafe { (std::mem::transmute(filter), std::mem::transmute(compare)) };
+                let (filter, compare) =
+                    unsafe { (std::mem::transmute(filter), std::mem::transmute(compare)) };
                 Self::scan(&rest, list, filter, compare)
             }
             Route::Local(path) => polymer_hook::next!(next, path.as_ptr(), list, filter, compare),
         }
     }
 
-    unsafe fn realpath(path: *const c_char, resolved: *mut c_char, mut next: RealpathContext<'_>) -> *mut c_char {
+    unsafe fn realpath(
+        path: *const c_char,
+        resolved: *mut c_char,
+        mut next: RealpathContext<'_>,
+    ) -> *mut c_char {
         if let Route::Local(path) = Self::route(path) {
             return polymer_hook::next!(next, path.as_ptr(), resolved);
         }
@@ -733,9 +903,24 @@ impl Vfs {
         }
     }
 
-    unsafe fn renameat(from_directory: c_int, from: *const c_char, to_directory: c_int, to: *const c_char, mut next: RenameatContext<'_>) -> c_int {
-        match Self::rename_routes(Self::route_at(from_directory, from), Self::route_at(to_directory, to)) {
-            Ok((from, to)) => polymer_hook::next!(next, from_directory, from.as_ptr(), to_directory, to.as_ptr()),
+    unsafe fn renameat(
+        from_directory: c_int,
+        from: *const c_char,
+        to_directory: c_int,
+        to: *const c_char,
+        mut next: RenameatContext<'_>,
+    ) -> c_int {
+        match Self::rename_routes(
+            Self::route_at(from_directory, from),
+            Self::route_at(to_directory, to),
+        ) {
+            Ok((from, to)) => polymer_hook::next!(
+                next,
+                from_directory,
+                from.as_ptr(),
+                to_directory,
+                to.as_ptr()
+            ),
             Err(result) => result,
         }
     }
@@ -748,8 +933,18 @@ impl Vfs {
         flags: c_uint,
         mut next: Renameat2Context<'_>,
     ) -> c_int {
-        match Self::rename_routes(Self::route_at(from_directory, from), Self::route_at(to_directory, to)) {
-            Ok((from, to)) => polymer_hook::next!(next, from_directory, from.as_ptr(), to_directory, to.as_ptr(), flags),
+        match Self::rename_routes(
+            Self::route_at(from_directory, from),
+            Self::route_at(to_directory, to),
+        ) {
+            Ok((from, to)) => polymer_hook::next!(
+                next,
+                from_directory,
+                from.as_ptr(),
+                to_directory,
+                to.as_ptr(),
+                flags
+            ),
             Err(result) => result,
         }
     }
@@ -769,20 +964,39 @@ impl Vfs {
         flags: c_int,
         mut next: LinkatContext<'_>,
     ) -> c_int {
-        match (Self::local(Self::route_at(from_directory, from)), Self::local(Self::route_at(to_directory, to))) {
-            (Ok(from), Ok(to)) => polymer_hook::next!(next, from_directory, from.as_ptr(), to_directory, to.as_ptr(), flags),
+        match (
+            Self::local(Self::route_at(from_directory, from)),
+            Self::local(Self::route_at(to_directory, to)),
+        ) {
+            (Ok(from), Ok(to)) => polymer_hook::next!(
+                next,
+                from_directory,
+                from.as_ptr(),
+                to_directory,
+                to.as_ptr(),
+                flags
+            ),
             (Err(error), _) | (_, Err(error)) => Self::fail(error, -1),
         }
     }
 
-    unsafe fn symlink(target: *const c_char, path: *const c_char, mut next: SymlinkContext<'_>) -> c_int {
+    unsafe fn symlink(
+        target: *const c_char,
+        path: *const c_char,
+        mut next: SymlinkContext<'_>,
+    ) -> c_int {
         match Self::local(Self::route(path)) {
             Ok(path) => polymer_hook::next!(next, target, path.as_ptr()),
             Err(error) => Self::fail(error, -1),
         }
     }
 
-    unsafe fn symlinkat(target: *const c_char, directory: c_int, path: *const c_char, mut next: SymlinkatContext<'_>) -> c_int {
+    unsafe fn symlinkat(
+        target: *const c_char,
+        directory: c_int,
+        path: *const c_char,
+        mut next: SymlinkatContext<'_>,
+    ) -> c_int {
         match Self::local(Self::route_at(directory, path)) {
             Ok(path) => polymer_hook::next!(next, target, directory, path.as_ptr()),
             Err(error) => Self::fail(error, -1),

@@ -32,26 +32,33 @@ impl Process {
     pub(crate) fn watch(pid: i32) -> io::Result<Self> {
         let pid = Pid::from_raw(pid).ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
         // SAFETY: `pidfd_open` takes a PID and flags, and returns a new descriptor or -1.
-        let descriptor = match unsafe { libc::syscall(libc::SYS_pidfd_open, pid.as_raw_nonzero().get(), 0) } {
-            -1 => return Err(io::Error::last_os_error()),
-            descriptor => Arc::new(unsafe { OwnedFd::from_raw_fd(descriptor as i32) }),
-        };
+        let descriptor =
+            match unsafe { libc::syscall(libc::SYS_pidfd_open, pid.as_raw_nonzero().get(), 0) } {
+                -1 => return Err(io::Error::last_os_error()),
+                descriptor => Arc::new(unsafe { OwnedFd::from_raw_fd(descriptor as i32) }),
+            };
         let exit = Arc::new((Mutex::new(Exit::default()), Condvar::new()));
         let observed = exit.clone();
         let watched = descriptor.clone();
-        thread::Builder::new().name("polymer-guest-exit".into()).spawn(move || {
-            let mut descriptors = [PollFd::new(&*watched, PollFlags::IN)];
-            while let Err(rustix::io::Errno::INTR) = poll(&mut descriptors, None) {}
-            let status = Self::reason(pid.as_raw_nonzero().get());
-            let (lock, ready) = &*observed;
-            let mut exit = lock.lock().expect("exit state is never poisoned");
-            for subscriber in exit.subscribers.drain(..) {
-                let _ = subscriber.send(status.clone().map_err(io::Error::other));
-            }
-            exit.status = Some(status);
-            ready.notify_all();
-        })?;
-        Ok(Self { pid, descriptor, exit })
+        thread::Builder::new()
+            .name("polymer-guest-exit".into())
+            .spawn(move || {
+                let mut descriptors = [PollFd::new(&*watched, PollFlags::IN)];
+                while let Err(rustix::io::Errno::INTR) = poll(&mut descriptors, None) {}
+                let status = Self::reason(pid.as_raw_nonzero().get());
+                let (lock, ready) = &*observed;
+                let mut exit = lock.lock().expect("exit state is never poisoned");
+                for subscriber in exit.subscribers.drain(..) {
+                    let _ = subscriber.send(status.clone().map_err(io::Error::other));
+                }
+                exit.status = Some(status);
+                ready.notify_all();
+            })?;
+        Ok(Self {
+            pid,
+            descriptor,
+            exit,
+        })
     }
 
     fn reason(pid: i32) -> Result<ProcessExit, String> {
@@ -89,7 +96,15 @@ impl Process {
             return Ok(());
         }
         // SAFETY: `pidfd_send_signal` takes the process's descriptor, a signal, no info and no flags.
-        let sent = unsafe { libc::syscall(libc::SYS_pidfd_send_signal, self.descriptor.as_raw_fd(), libc::SIGKILL, std::ptr::null::<libc::siginfo_t>(), 0) };
+        let sent = unsafe {
+            libc::syscall(
+                libc::SYS_pidfd_send_signal,
+                self.descriptor.as_raw_fd(),
+                libc::SIGKILL,
+                std::ptr::null::<libc::siginfo_t>(),
+                0,
+            )
+        };
         if sent == -1 {
             let error = io::Error::last_os_error();
             if error.raw_os_error() != Some(libc::ESRCH) {
@@ -101,7 +116,10 @@ impl Process {
             .expect("exit state is never poisoned");
         match exit.status {
             Some(_) => Ok(()),
-            None => Err(io::Error::new(io::ErrorKind::TimedOut, "guest did not exit")),
+            None => Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "guest did not exit",
+            )),
         }
     }
 }

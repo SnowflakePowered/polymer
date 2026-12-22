@@ -45,7 +45,10 @@ impl Session {
                 length,
             } => match self.read_raw(handle, offset, length) {
                 Ok(reply) => Ok((reply, None)),
-                Err(error) => Ok((Frame::encode_reply(&Response::Error(Self::errno(error)))?, None)),
+                Err(error) => Ok((
+                    Frame::encode_reply(&Response::Error(Self::errno(error)))?,
+                    None,
+                )),
             },
             request => {
                 let (response, file) = match self.dispatch(request) {

@@ -39,7 +39,9 @@ struct Path {
 
 impl Path {
     fn as_ptr(&self) -> *const c_char {
-        self.mapped.as_ref().map_or(self.original, |mapped| mapped.as_ptr())
+        self.mapped
+            .as_ref()
+            .map_or(self.original, |mapped| mapped.as_ptr())
     }
 }
 
@@ -47,7 +49,12 @@ impl Path {
 static DIRECTORIES: LazyLock<DashMap<c_int, String>> = LazyLock::new(DashMap::new);
 
 impl Vfs {
-    pub(crate) fn configure(identities: Vec<(String, String)>, excluded: Vec<String>, endpoint: String, socket: String) {
+    pub(crate) fn configure(
+        identities: Vec<(String, String)>,
+        excluded: Vec<String>,
+        endpoint: String,
+        socket: String,
+    ) {
         let vfs = Self {
             identities,
             excluded,
@@ -64,7 +71,8 @@ impl Vfs {
     }
 
     fn under<'a>(path: &'a str, prefix: &str) -> Option<&'a str> {
-        path.strip_prefix(prefix).filter(|tail| tail.is_empty() || tail.starts_with('/'))
+        path.strip_prefix(prefix)
+            .filter(|tail| tail.is_empty() || tail.starts_with('/'))
     }
 
     fn remote(&self, path: &str) -> Option<String> {
@@ -75,7 +83,9 @@ impl Vfs {
     }
 
     fn endpoint_root() -> CString {
-        let vfs = VFS.get().expect("remote paths need a configured filesystem");
+        let vfs = VFS
+            .get()
+            .expect("remote paths need a configured filesystem");
         CString::new(vfs.endpoint.as_str()).expect("paths hold no NUL")
     }
 
@@ -93,9 +103,16 @@ impl Vfs {
             return unchanged;
         };
         let normal;
-        let text = match text.starts_with('/') && text.split('/').skip(1).any(|part| matches!(part, "" | "." | "..")) {
+        let text = match text.starts_with('/')
+            && text
+                .split('/')
+                .skip(1)
+                .any(|part| matches!(part, "" | "." | ".."))
+        {
             true => {
-                normal = Self::normal(text.as_bytes()).into_string().expect("normalized from UTF-8");
+                normal = Self::normal(text.as_bytes())
+                    .into_string()
+                    .expect("normalized from UTF-8");
                 normal.as_str()
             }
             false => text,
@@ -103,7 +120,11 @@ impl Vfs {
         if let Some(rest) = vfs.remote(text) {
             return Route::Remote(rest);
         }
-        if vfs.excluded.iter().any(|excluded| Self::under(text, excluded).is_some()) {
+        if vfs
+            .excluded
+            .iter()
+            .any(|excluded| Self::under(text, excluded).is_some())
+        {
             return unchanged;
         }
         for (from, to) in &vfs.identities {
@@ -209,7 +230,9 @@ impl Vfs {
     }
 
     fn read_link(rest: &str, out: *mut c_char, size: usize) -> isize {
-        match Remote::call(&Request::ReadLink { path: Remote::units(rest) }) {
+        match Remote::call(&Request::ReadLink {
+            path: Remote::units(rest),
+        }) {
             Ok((Response::Link(target), _)) => {
                 let length = target.len().min(size);
                 unsafe { std::ptr::copy_nonoverlapping(target.as_ptr().cast(), out, length) };
@@ -232,14 +255,23 @@ impl Vfs {
                 part => parts.push(part),
             }
         }
-        let text = if parts.is_empty() { b"/".to_vec() } else { parts.iter().flat_map(|part| [&b"/"[..], part].concat()).collect() };
+        let text = if parts.is_empty() {
+            b"/".to_vec()
+        } else {
+            parts
+                .iter()
+                .flat_map(|part| [&b"/"[..], part].concat())
+                .collect()
+        };
         CString::new(text).expect("paths hold no NUL")
     }
 
     fn rename_routes(from: Route, to: Route) -> Result<(Path, Path), c_int> {
         match (from, to) {
             (Route::Local(from), Route::Local(to)) => Ok((from, to)),
-            (Route::Remote(from), Route::Remote(to)) => Err(Self::status(Remote::rename(&from, &to))),
+            (Route::Remote(from), Route::Remote(to)) => {
+                Err(Self::status(Remote::rename(&from, &to)))
+            }
             _ => Err(Self::fail(Errno::XDEV, -1)),
         }
     }

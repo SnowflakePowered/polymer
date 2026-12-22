@@ -63,7 +63,10 @@ impl ChannelRequests {
         if let Some((_, sender)) = OUTBOX.waiting.remove(&frame.id) {
             let _ = sender.send(frame.data);
         }
-        OUTBOX.frames.lock().retain(|(pending, _)| pending.id != frame.id);
+        OUTBOX
+            .frames
+            .lock()
+            .retain(|(pending, _)| pending.id != frame.id);
     }
 }
 

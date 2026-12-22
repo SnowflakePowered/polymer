@@ -1,7 +1,8 @@
 //! The Android transport: one Unix stream per guest thread, length-prefixed
 //! frames, and the opened file's descriptor attached to an `Open` reply.
 use rustix::net::{
-    RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, SendAncillaryBuffer, SendAncillaryMessage, SendFlags,
+    RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, SendAncillaryBuffer,
+    SendAncillaryMessage, SendFlags,
 };
 use std::{
     io::{self, IoSlice, IoSliceMut, Read, Write},
@@ -50,41 +51,50 @@ pub struct UnixServer {
 
 #[cfg(feature = "server")]
 impl UnixServer {
-    pub fn start(path: PathBuf, filesystem: Arc<PreparedFilesystem>, proxy: Arc<dyn FileProxy>) -> io::Result<Self> {
+    pub fn start(
+        path: PathBuf,
+        filesystem: Arc<PreparedFilesystem>,
+        proxy: Arc<dyn FileProxy>,
+    ) -> io::Result<Self> {
         let _ = std::fs::remove_file(&path);
         let listener = Arc::new(UnixListener::bind(&path)?);
         let stopping = Arc::new(AtomicBool::new(false));
         let clients = Arc::new(DashMap::new());
         let session = Arc::new(Session::new(filesystem));
         let (acceptor, stop, peers) = (listener.clone(), stopping.clone(), clients.clone());
-        let worker = thread::Builder::new().name("polymer-vfs".into()).spawn(move || {
-            let next = AtomicU64::new(0);
-            let mut serving: Vec<JoinHandle<()>> = Vec::new();
-            while let Ok((stream, _)) = acceptor.accept() {
-                if stop.load(Ordering::Acquire) {
-                    break;
-                }
-                serving.retain(|thread| !thread.is_finished());
-                let client = next.fetch_add(1, Ordering::Relaxed);
-                if let Ok(peer) = stream.try_clone() {
-                    peers.insert(client, peer);
-                }
-                let (session, proxy, connected) = (session.clone(), proxy.clone(), peers.clone());
-                let spawned = thread::Builder::new().name("polymer-vfs-client".into()).spawn(move || {
-                    let _ = Self::serve(stream, &session, proxy.as_ref());
-                    connected.remove(&client);
-                });
-                match spawned {
-                    Ok(thread) => serving.push(thread),
-                    Err(_) => {
-                        peers.remove(&client);
+        let worker = thread::Builder::new()
+            .name("polymer-vfs".into())
+            .spawn(move || {
+                let next = AtomicU64::new(0);
+                let mut serving: Vec<JoinHandle<()>> = Vec::new();
+                while let Ok((stream, _)) = acceptor.accept() {
+                    if stop.load(Ordering::Acquire) {
+                        break;
+                    }
+                    serving.retain(|thread| !thread.is_finished());
+                    let client = next.fetch_add(1, Ordering::Relaxed);
+                    if let Ok(peer) = stream.try_clone() {
+                        peers.insert(client, peer);
+                    }
+                    let (session, proxy, connected) =
+                        (session.clone(), proxy.clone(), peers.clone());
+                    let spawned = thread::Builder::new()
+                        .name("polymer-vfs-client".into())
+                        .spawn(move || {
+                            let _ = Self::serve(stream, &session, proxy.as_ref());
+                            connected.remove(&client);
+                        });
+                    match spawned {
+                        Ok(thread) => serving.push(thread),
+                        Err(_) => {
+                            peers.remove(&client);
+                        }
                     }
                 }
-            }
-            for thread in serving {
-                let _ = thread.join();
-            }
-        })?;
+                for thread in serving {
+                    let _ = thread.join();
+                }
+            })?;
         Ok(Self {
             path,
             listener,
@@ -102,7 +112,11 @@ impl UnixServer {
         }
     }
 
-    fn answer(request: &[u8], session: &Session, proxy: &dyn FileProxy) -> io::Result<(Vec<u8>, Option<OwnedFd>)> {
+    fn answer(
+        request: &[u8],
+        session: &Session,
+        proxy: &dyn FileProxy,
+    ) -> io::Result<(Vec<u8>, Option<OwnedFd>)> {
         let request = Frame::decode::<Request>(request)?;
         let opened = match request {
             Request::Open { write, .. } => Some(write),
@@ -199,7 +213,12 @@ impl Frames {
         if let Some(descriptors) = &descriptors {
             control.push(SendAncillaryMessage::ScmRights(descriptors));
         }
-        let sent = rustix::net::sendmsg(&*stream, &[IoSlice::new(&prefix), IoSlice::new(data)], &mut control, SendFlags::NOSIGNAL)?;
+        let sent = rustix::net::sendmsg(
+            &*stream,
+            &[IoSlice::new(&prefix), IoSlice::new(data)],
+            &mut control,
+            SendFlags::NOSIGNAL,
+        )?;
         if sent < prefix.len() {
             stream.write_all(&prefix[sent..])?;
         }
@@ -219,7 +238,12 @@ impl Frames {
         let mut length = [0; 4];
         let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
         let mut control = RecvAncillaryBuffer::new(&mut space);
-        let received = rustix::net::recvmsg(&*stream, &mut [IoSliceMut::new(&mut length)], &mut control, RecvFlags::CMSG_CLOEXEC)?;
+        let received = rustix::net::recvmsg(
+            &*stream,
+            &mut [IoSliceMut::new(&mut length)],
+            &mut control,
+            RecvFlags::CMSG_CLOEXEC,
+        )?;
         let descriptor = control.drain().find_map(|message| match message {
             RecvAncillaryMessage::ScmRights(mut descriptors) => descriptors.next(),
             _ => None,

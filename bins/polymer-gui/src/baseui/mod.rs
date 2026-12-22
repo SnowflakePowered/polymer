@@ -176,8 +176,11 @@ impl Tab {
                 (false, false) => Palette::CURRENT.text_muted,
             };
             if active {
-                ui.painter()
-                    .rect_filled(rect, Palette::CURRENT.tab_rounding, Palette::CURRENT.tab_active);
+                ui.painter().rect_filled(
+                    rect,
+                    Palette::CURRENT.tab_rounding,
+                    Palette::CURRENT.tab_active,
+                );
                 ui.painter().hline(
                     rect.x_range(),
                     rect.bottom() - 1.0,

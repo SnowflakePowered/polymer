@@ -176,32 +176,56 @@ extern "system" fn Java_gg_polymer_login_Rust_onDestroy<'local>(
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onFirstActivityCreate(_env: JNIEnv, _class: JClass) {
+extern "system" fn Java_gg_polymer_login_Rust_onFirstActivityCreate(_env: JNIEnv, _class: JClass) {}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_gg_polymer_login_Rust_onStart(
+    _env: JNIEnv,
+    _class: JClass,
+    _activity: JObject,
+) {
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onStart(_env: JNIEnv, _class: JClass, _activity: JObject) {
+extern "system" fn Java_gg_polymer_login_Rust_onResume(
+    _env: JNIEnv,
+    _class: JClass,
+    _activity: JObject,
+) {
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onResume(_env: JNIEnv, _class: JClass, _activity: JObject) {
+extern "system" fn Java_gg_polymer_login_Rust_onPause(
+    _env: JNIEnv,
+    _class: JClass,
+    _activity: JObject,
+) {
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onPause(_env: JNIEnv, _class: JClass, _activity: JObject) {
+extern "system" fn Java_gg_polymer_login_Rust_onStop(
+    _env: JNIEnv,
+    _class: JClass,
+    _activity: JObject,
+) {
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onStop(_env: JNIEnv, _class: JClass, _activity: JObject) {
-}
-
-#[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onWindowFocusChanged(_env: JNIEnv, _class: JClass, _activity: JObject, _focus: jboolean) {
+extern "system" fn Java_gg_polymer_login_Rust_onWindowFocusChanged(
+    _env: JNIEnv,
+    _class: JClass,
+    _activity: JObject,
+    _focus: jboolean,
+) {
 }
 
 #[unsafe(no_mangle)]
 extern "system" fn Java_gg_polymer_login_Rust_onLowMemory(_env: JNIEnv, _class: JClass) {}
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onNewIntent(_env: JNIEnv, _class: JClass, _intent: JObject) {
+extern "system" fn Java_gg_polymer_login_Rust_onNewIntent(
+    _env: JNIEnv,
+    _class: JClass,
+    _intent: JObject,
+) {
 }

@@ -40,7 +40,9 @@ impl Arguments<'_, '_> {
 
     /// Throws an `IllegalStateException` carrying `message` back to the caller.
     fn throw(self, message: impl Display) {
-        let _ = self.0.throw_new("java/lang/IllegalStateException", message.to_string());
+        let _ = self
+            .0
+            .throw_new("java/lang/IllegalStateException", message.to_string());
     }
 }
 
@@ -59,7 +61,13 @@ extern "system" fn Java_gg_polymer_guest_GuestSurface_substitute<'local>(
         let env = &mut *arguments.0;
         let screen = env.get_static_method_id(&class, "screen", "(Landroid/view/Surface;)I")?;
         let window = env.get_static_method_id(&class, "window", "(I)Landroid/view/Surface;")?;
-        Surface::substitute(env.new_global_ref(&class)?, screen, window, session, graphics);
+        Surface::substitute(
+            env.new_global_ref(&class)?,
+            screen,
+            window,
+            session,
+            graphics,
+        );
         Ok(())
     })();
     arguments.raise(result);
@@ -75,7 +83,9 @@ extern "system" fn Java_gg_polymer_guest_GuestRuntime_join<'local>(
     hello: JString<'local>,
 ) {
     let mut arguments = Arguments(&mut env);
-    let strings = arguments.string(&ipc).and_then(|ipc| Ok((ipc, arguments.string(&hello)?)));
+    let strings = arguments
+        .string(&ipc)
+        .and_then(|ipc| Ok((ipc, arguments.string(&hello)?)));
     match strings {
         Err(error) => arguments.raise(Err(error)),
         Ok((ipc, socket)) => {
@@ -100,11 +110,20 @@ extern "system" fn Java_gg_polymer_guest_GuestFilesystem_configure<'local>(
 ) {
     let mut arguments = Arguments(&mut env);
     let result = (|| {
-        let identities = arguments.strings(&from)?.into_iter().zip(arguments.strings(&to)?).collect();
+        let identities = arguments
+            .strings(&from)?
+            .into_iter()
+            .zip(arguments.strings(&to)?)
+            .collect();
         for library in arguments.strings(&libraries)? {
             ImportTable::target(&library);
         }
-        Vfs::configure(identities, arguments.strings(&excluded)?, arguments.string(&endpoint)?, arguments.string(&socket)?);
+        Vfs::configure(
+            identities,
+            arguments.strings(&excluded)?,
+            arguments.string(&endpoint)?,
+            arguments.string(&socket)?,
+        );
         Ok(())
     })();
     arguments.raise(result);
@@ -124,7 +143,12 @@ extern "system" fn Java_gg_polymer_guest_GuestScripts_start<'local>(
         let session = arguments.string(&session)?;
         let directory = arguments.string(&directory)?;
         let loader = arguments.0.new_global_ref(loader)?;
-        polymer_hook_script::Scripts::start_android(arguments.0.get_java_vm()?, loader, &session, Path::new(&directory));
+        polymer_hook_script::Scripts::start_android(
+            arguments.0.get_java_vm()?,
+            loader,
+            &session,
+            Path::new(&directory),
+        );
         Ok(())
     })();
     arguments.raise(result);
