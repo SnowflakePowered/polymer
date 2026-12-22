@@ -18,12 +18,15 @@ use std::{
     },
     path::PathBuf,
     sync::{
-        Arc,
+        Arc, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
     thread,
     time::Instant,
 };
+
+/// The directory [`LocalSocketListener::set_directory`] gave.
+static DIRECTORY: OnceLock<PathBuf> = OnceLock::new();
 
 const MAX_RECEIVED_DESCRIPTORS: usize = 8;
 
@@ -42,9 +45,18 @@ impl LocalSocketListener {
     pub const DIRECTORY_ENV: &str = "POLYMER_IPC_DIRECTORY";
 
     pub fn directory() -> PathBuf {
+        if let Some(directory) = DIRECTORY.get() {
+            return directory.clone();
+        }
         std::env::var_os(Self::DIRECTORY_ENV)
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir)
+    }
+
+    /// Sets this process's socket directory in place of `POLYMER_IPC_DIRECTORY`, which a process
+    /// cannot safely set once threads it does not control are running. Returns false once set.
+    pub fn set_directory(directory: PathBuf) -> bool {
+        DIRECTORY.set(directory).is_ok()
     }
 
     pub fn path(name: &str) -> io::Result<PathBuf> {
