@@ -10,6 +10,7 @@ use std::{
     error::Error,
     ffi::CString,
     io::{self, BufRead, BufReader},
+    path::{Path, PathBuf},
     sync::{
         OnceLock,
         atomic::{AtomicBool, Ordering},
@@ -20,6 +21,8 @@ use std::{
 use winit::{event_loop::EventLoopProxy, platform::android::activity::AndroidApp};
 
 static APP: OnceLock<AndroidApp> = OnceLock::new();
+/// This process's runtime directory, emptied when the process first sets it up.
+static RUNTIME: OnceLock<Option<PathBuf>> = OnceLock::new();
 static PICK_THEME: AtomicBool = AtomicBool::new(false);
 /// The picker the shell shows, which replacing cancels.
 static PICK: parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<Vec<String>>>> = parking_lot::Mutex::new(None);
@@ -30,6 +33,20 @@ pub(crate) struct Activity;
 impl Activity {
     pub(crate) const SHELL: &str = "gg.polymer.shell.ShellActivity";
     const PICKER: &str = "gg.polymer.shell.ThemePickerActivity";
+
+    /// The directory under `cache` for this process's sockets, shared memory, VFS endpoints and
+    /// temporary files. Android kills the process without running destructors, so setting it up
+    /// empties what an earlier process left there.
+    fn runtime_directory(cache: &Path) -> Option<&'static Path> {
+        RUNTIME
+            .get_or_init(|| {
+                let runtime = std::fs::canonicalize(cache).ok()?.join("runtime");
+                let _ = std::fs::remove_dir_all(&runtime);
+                std::fs::create_dir_all(&runtime).ok()?;
+                Some(runtime)
+            })
+            .as_deref()
+    }
 
     pub(crate) fn app() -> AndroidApp {
         APP.get().expect("android_main stores the activity").clone()
@@ -338,12 +355,12 @@ extern "system" fn Java_gg_polymer_OverlayProvider_outputChanged<'local>(
 fn android_main(app: AndroidApp) {
     let output = Activity::forward_output().ok();
     if let Some(data) = app.internal_data_path() {
-        unsafe {
-            std::env::set_var("HOME", &data);
-            std::env::set_var(polymer_ipc::LocalSocketListener::DIRECTORY_ENV, &data);
-            if let Some(cache) = data.parent().and_then(|app| std::fs::canonicalize(app.join("cache")).ok()) {
-                std::env::set_var("TMPDIR", &cache);
-                std::env::set_var(polymer_vfs::FilesystemEndpoint::DIRECTORY_ENV, cache);
+        unsafe { std::env::set_var("HOME", &data) };
+        if let Some(runtime) = data.parent().and_then(|app| Activity::runtime_directory(&app.join("cache"))) {
+            unsafe {
+                std::env::set_var(polymer_ipc::LocalSocketListener::DIRECTORY_ENV, &runtime);
+                std::env::set_var("TMPDIR", &runtime);
+                std::env::set_var(polymer_vfs::FilesystemEndpoint::DIRECTORY_ENV, runtime);
             }
         }
         let _ = std::env::set_current_dir(&data);
