@@ -1,5 +1,6 @@
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.android")
 }
 
 android {
@@ -35,12 +36,17 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
 val rustlsPlatformVerifier = providers.fileContents(rootProject.layout.projectDirectory.file("../Cargo.lock")).asText.map { lock ->
     Regex("name = \"rustls-platform-verifier-android\"\\r?\\nversion = \"([^\"]+)\"").find(lock)!!.groupValues[1]
 }
 
 dependencies {
-    implementation(platform("org.jetbrains.kotlin:kotlin-bom:1.8.22"))
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("androidx.games:games-activity:4.4.0")
     implementation(rustlsPlatformVerifier.map { "org.rustls:rustls-platform-verifier:$it" })
