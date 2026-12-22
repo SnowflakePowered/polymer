@@ -242,9 +242,9 @@ impl LaunchWrapper<'_> {
         let Some(save_states) = save_states else {
             return Ok(());
         };
-        if !self.state_save || !self.state_resume {
+        if save_states.max.is_some() && (!self.state_save || !self.state_resume) {
             return Err(DenoPluginError::Contract(
-                "emulator.savestates requires onStateSave and onStateResume",
+                "emulator.savestates.max requires onStateSave and onStateResume",
             ));
         }
         if save_states.revision.is_some() && !self.quit {

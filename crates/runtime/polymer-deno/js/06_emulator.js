@@ -213,7 +213,7 @@ export function createEmulator() {
       this.requested = Object.freeze([...options.surfaces]);
       this.surfaces = Object.freeze([]);
       this.audio = Object.freeze({ available: false, volume: 1, muted: false });
-      this.saveStates = options.saveStates
+      this.saveStates = options.saveStates?.max
         ? new SaveStateStore(options.saveStates.max, async (slot, save, timeoutMs) => {
           if (!this.#canControl()) throw new DOMException("The launch is closing", "InvalidStateError");
           await op_emulator_state_action(this.id, slot, save, timeoutMs);

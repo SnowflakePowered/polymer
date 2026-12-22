@@ -56,7 +56,7 @@ type LaunchFields = {
   launchSet?: readonly LibraryLaunchable[];
   initialDiscIndex?: number;
   canChangeDisc?: boolean;
-  saveStates?: Readonly<{ max: number; revision?: string }> | null;
+  saveStates?: Readonly<{ max?: number | null; revision?: string }> | null;
   quickResume?: Readonly<{ screenshot: Blob | null }> | null;
   quickResumeCache?: Readonly<{ key: string; emulator: string; revision: string }> | null;
   /** Handle from onLaunch when RetroAchievements is active for the launch. */
