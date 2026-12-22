@@ -33,7 +33,12 @@ impl Session {
 
     /// Answers one request frame, with the host file a `Direct` open hands over.
     pub fn handle(&self, data: &[u8]) -> io::Result<(Vec<u8>, Option<File>)> {
-        match Frame::decode(data)? {
+        self.respond(Frame::decode(data)?)
+    }
+
+    /// Answers one decoded request, with the host file a `Direct` open hands over.
+    pub fn respond(&self, request: Request) -> io::Result<(Vec<u8>, Option<File>)> {
+        match request {
             Request::Read {
                 handle,
                 offset,

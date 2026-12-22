@@ -59,10 +59,12 @@ impl UnixServer {
         let (acceptor, stop, peers) = (listener.clone(), stopping.clone(), clients.clone());
         let worker = thread::Builder::new().name("polymer-vfs".into()).spawn(move || {
             let next = AtomicU64::new(0);
+            let mut serving: Vec<JoinHandle<()>> = Vec::new();
             while let Ok((stream, _)) = acceptor.accept() {
                 if stop.load(Ordering::Acquire) {
                     break;
                 }
+                serving.retain(|thread| !thread.is_finished());
                 let client = next.fetch_add(1, Ordering::Relaxed);
                 if let Ok(peer) = stream.try_clone() {
                     peers.insert(client, peer);
@@ -72,9 +74,15 @@ impl UnixServer {
                     let _ = Self::serve(stream, &session, proxy.as_ref());
                     connected.remove(&client);
                 });
-                if spawned.is_err() {
-                    peers.remove(&client);
+                match spawned {
+                    Ok(thread) => serving.push(thread),
+                    Err(_) => {
+                        peers.remove(&client);
+                    }
                 }
+            }
+            for thread in serving {
+                let _ = thread.join();
             }
         })?;
         Ok(Self {
@@ -95,8 +103,13 @@ impl UnixServer {
     }
 
     fn answer(request: &[u8], session: &Session, proxy: &dyn FileProxy) -> io::Result<(Vec<u8>, Option<OwnedFd>)> {
-        let (reply, file) = session.handle(request)?;
-        let Ok(Request::Open { write, .. }) = Frame::decode::<Request>(request) else {
+        let request = Frame::decode::<Request>(request)?;
+        let opened = match request {
+            Request::Open { write, .. } => Some(write),
+            _ => None,
+        };
+        let (reply, file) = session.respond(request)?;
+        let Some(write) = opened else {
             return Ok((reply, file.map(OwnedFd::from)));
         };
         if let Some(file) = file {
@@ -176,16 +189,21 @@ impl Frames {
     }
 
     fn send(stream: &mut UnixStream, data: &[u8], descriptor: Option<&OwnedFd>) -> io::Result<()> {
-        let length = u32::try_from(data.len()).map_err(|_| io::Error::from_raw_os_error(libc::EMSGSIZE))?;
-        let frame = [&length.to_le_bytes()[..], data].concat();
+        if data.len() > crate::wire::MAX_FRAME {
+            return Err(io::Error::from_raw_os_error(libc::EMSGSIZE));
+        }
+        let prefix = (data.len() as u32).to_le_bytes();
         let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
         let mut control = SendAncillaryBuffer::new(&mut space);
         let descriptors = descriptor.map(|descriptor| [descriptor.as_fd()]);
         if let Some(descriptors) = &descriptors {
             control.push(SendAncillaryMessage::ScmRights(descriptors));
         }
-        let sent = rustix::net::sendmsg(&*stream, &[IoSlice::new(&frame)], &mut control, SendFlags::NOSIGNAL)?;
-        stream.write_all(&frame[sent..])
+        let sent = rustix::net::sendmsg(&*stream, &[IoSlice::new(&prefix), IoSlice::new(data)], &mut control, SendFlags::NOSIGNAL)?;
+        if sent < prefix.len() {
+            stream.write_all(&prefix[sent..])?;
+        }
+        stream.write_all(&data[sent.saturating_sub(prefix.len())..])
     }
 
     #[cfg(feature = "server")]
