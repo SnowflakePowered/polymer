@@ -43,6 +43,7 @@ pub use bands::{GamePlacement, GameViewStyle};
 use blitz_dom::NodeId;
 use blitz_dom::local_name;
 use blitz_traits::net::{NetProvider, NetWaker};
+use blitz_traits::time::Timestamp;
 pub use events::{DomKeyboardEvent, DomMouseEvent, DomWheelEvent};
 use hit_test::{node_is_within_tracked_surface, pointer_hit};
 use image_levels::ImageLevels;
@@ -606,8 +607,9 @@ impl ShellDocument {
             && self.last_animation_frame.elapsed() >= ANIMATION_FRAME_INTERVAL
     }
 
-    fn animation_time(&self) -> blitz_traits::time::Timestamp {
-        blitz_traits::time::Timestamp::from_duration(self.animation_epoch.elapsed())
+    /// The current time on the clock this document's frames and events are stamped with.
+    fn now(&self) -> Timestamp {
+        Timestamp::from_duration(self.animation_epoch.elapsed())
     }
 
     pub(super) fn script_target(&self, start: NodeId) -> Option<NodeId> {
@@ -685,9 +687,9 @@ impl ShellDocument {
                     .clear_layout_cache();
             }
         }
-        let animation_time = self.animation_time();
+        let now = self.now();
         let cursor = self.document.as_ref().get_cursor();
-        self.document.as_mut().resolve_frame(animation_time);
+        self.document.as_mut().resolve_frame(now);
         let resolved = self.document.as_ref().get_cursor();
         if resolved != cursor {
             self.document.as_ref().shell_provider.set_cursor(resolved);

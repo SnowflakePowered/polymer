@@ -72,8 +72,8 @@ pub(super) fn event_init(event: &DomEventData) -> (&'static str, serde_json::Val
         | DomEventData::MouseLeave(value)
         | DomEventData::MouseOver(value)
         | DomEventData::MouseOut(value)
-        | DomEventData::AuxClick(value)
         | DomEventData::Click(value)
+        | DomEventData::AuxClick(value)
         | DomEventData::ContextMenu(value)
         | DomEventData::DoubleClick(value) => ("mouse", pointer_init(value)),
         DomEventData::Wheel(value) => {
@@ -112,13 +112,7 @@ pub(super) fn event_init(event: &DomEventData) -> (&'static str, serde_json::Val
                 "isComposing": value.is_composing,
             }),
         ),
-        DomEventData::CompositionStart(value)
-        | DomEventData::CompositionUpdate(value)
-        | DomEventData::CompositionEnd(value) => (
-            "composition",
-            serde_json::json!({ "data": value.data.as_str() }),
-        ),
-        DomEventData::Input(value) => (
+        DomEventData::Input(value) | DomEventData::Change(value) => (
             "input",
             serde_json::json!({ "data": value.value, "inputType": "insertText" }),
         ),
@@ -130,6 +124,34 @@ pub(super) fn event_init(event: &DomEventData) -> (&'static str, serde_json::Val
             };
             ("composition", serde_json::json!({ "data": data }))
         }
+        DomEventData::CompositionStart(value)
+        | DomEventData::CompositionUpdate(value)
+        | DomEventData::CompositionEnd(value) => (
+            "composition",
+            serde_json::json!({ "data": value.data.as_str() }),
+        ),
+        DomEventData::AnimationStart(value)
+        | DomEventData::AnimationIteration(value)
+        | DomEventData::AnimationEnd(value)
+        | DomEventData::AnimationCancel(value) => (
+            "event",
+            serde_json::json!({
+                "animationName": value.animation_name,
+                "elapsedTime": value.elapsed_time,
+                "pseudoElement": value.pseudo_element,
+            }),
+        ),
+        DomEventData::TransitionRun(value)
+        | DomEventData::TransitionStart(value)
+        | DomEventData::TransitionEnd(value)
+        | DomEventData::TransitionCancel(value) => (
+            "event",
+            serde_json::json!({
+                "propertyName": value.property_name,
+                "elapsedTime": value.elapsed_time,
+                "pseudoElement": value.pseudo_element,
+            }),
+        ),
         DomEventData::Focus(_)
         | DomEventData::Blur(_)
         | DomEventData::FocusIn(_)

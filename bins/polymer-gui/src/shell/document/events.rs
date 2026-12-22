@@ -290,11 +290,12 @@ impl SharedShellDocument {
             element: Point::default(),
             active_pointers: Default::default(),
         };
-        let event = match kind {
+        let data = match kind {
             PointerKind::Down => UiEventData::PointerDown(data),
             PointerKind::Up => UiEventData::PointerUp(data),
             PointerKind::Move => UiEventData::PointerMove(data),
         };
+        let event = UiEvent::new(data, self.0.borrow().now());
         let claimed = Rc::new(Cell::new(false));
         let target_override = self.0.borrow().pointer_target_override(hit, x, y);
         let handler = DenoEventHandler {
@@ -302,7 +303,6 @@ impl SharedShellDocument {
             samples,
             ..self.handler(runtime, claimed.clone(), !hit.over_tracked_surface)
         };
-        let event = UiEvent::new(event, self.0.borrow().animation_time());
         EventDriver::new(self, handler).handle_ui_event(event);
         let mut shell = self.0.borrow_mut();
         if target_override.is_some() {
@@ -339,7 +339,7 @@ impl SharedShellDocument {
             default_prevented: Some(default_prevented.clone()),
             ..self.handler(runtime, claimed.clone(), !hit.over_tracked_surface)
         };
-        let timestamp = self.0.borrow().animation_time();
+        let now = self.0.borrow().now();
         EventDriver::new(self, handler).handle_dom_event(DomEvent::new(
             hit.node_id,
             DomEventData::Wheel(BlitzWheelEvent {
@@ -359,7 +359,7 @@ impl SharedShellDocument {
                 element: Point::default(),
             }),
             EventDispatchSource::Input,
-            timestamp,
+            now,
         ));
         let mut shell = self.0.borrow_mut();
         if !default_prevented.get() {
@@ -375,9 +375,9 @@ impl SharedShellDocument {
         claimed.get()
     }
 
-    pub fn ui_event(&mut self, runtime: &mut ShellRuntime, event: UiEventData) {
+    pub fn ui_event(&mut self, runtime: &mut ShellRuntime, data: UiEventData) {
         let handler = self.handler(runtime, Rc::new(Cell::new(false)), false);
-        let event = UiEvent::new(event, self.0.borrow().animation_time());
+        let event = UiEvent::new(data, self.0.borrow().now());
         EventDriver::new(self, handler).handle_ui_event(event);
         self.0.borrow_mut().invalidate_text_input();
     }
@@ -421,13 +421,13 @@ impl SharedShellDocument {
             default_prevented: Some(prevented.clone()),
             ..self.handler(runtime, claimed.clone(), false)
         };
-        let timestamp = self.0.borrow().animation_time();
-        let key_event = if event.pressed {
+        let now = self.0.borrow().now();
+        let data = if event.pressed {
             UiEventData::KeyDown(data)
         } else {
             UiEventData::KeyUp(data)
         };
-        EventDriver::new(self, handler).handle_ui_event(UiEvent::new(key_event, timestamp));
+        EventDriver::new(self, handler).handle_ui_event(UiEvent::new(data, now));
         if backspace && !prevented.get() {
             let command = if event.alt_key {
                 "deleteWordBackward:"
@@ -435,10 +435,8 @@ impl SharedShellDocument {
                 "deleteBackward:"
             };
             let handler = self.handler(runtime, claimed.clone(), false);
-            EventDriver::new(self, handler).handle_ui_event(UiEvent::new(
-                UiEventData::AppleStandardKeybinding(command.into()),
-                timestamp,
-            ));
+            let binding = UiEventData::AppleStandardKeybinding(command.into());
+            EventDriver::new(self, handler).handle_ui_event(UiEvent::new(binding, now));
         }
         let mut shell = self.0.borrow_mut();
         let next_focus = shell.document.as_ref().get_focussed_node_id();
