@@ -1,0 +1,22 @@
+[targets.keyboard]
+output = { format = "ini", path = "mappings/SDL_Keyboard.cfg" }
+
+[targets.keyboard.emulator]
+[targets.keyboard.digital]
+
+[sections.keyboard]
+title = "Keyboard"
+target = "keyboard.emulator"
+
+[[sections.keyboard.options]]
+key = "version"
+title = "Mapping version"
+type = "int"
+default = 4
+emit = { key = "version" }
+
+[actions]
+target = "keyboard.digital"
+
+[actions.map]
+pause = { expression = "67:btn_pause", name = "bind0" }

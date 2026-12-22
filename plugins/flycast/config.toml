@@ -50,6 +50,13 @@ type = "int"
 emit = { key = "Sh4Clock" }
 
 [[sections.runtime.options]]
+key = "savestate_path"
+title = "Save State Path"
+type = "string"
+default = ""
+emit = { key = "Dreamcast.SavestatePath" }
+
+[[sections.runtime.options]]
 key = "per_game_vmu"
 title = "Per-game VMU"
 type = "bool"
