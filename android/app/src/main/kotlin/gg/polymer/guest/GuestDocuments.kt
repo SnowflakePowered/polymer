@@ -66,8 +66,11 @@ class GuestDocuments : DocumentsProvider() {
         return file.move(File(existing(targetParentDocumentId), file.name))
     }
 
-    override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean =
+    override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean = try {
         document(documentId).startsWith(document(parentDocumentId))
+    } catch (_: FileNotFoundException) {
+        false
+    }
 
     /** The file [documentId] names, which must lie under [root]. */
     private fun document(documentId: String): File = confined(File(documentId))
