@@ -478,10 +478,8 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
             && let Paint::Image(image) = &brush
             && self.images.is_dynamic(image.image)
         {
-            self.promoted_layers.insert(
-                self.next_layer_id,
-                DYNAMIC_GROUP | image.image.data.id() & ((1 << 53) - 1),
-            );
+            self.promoted_layers
+                .insert(self.next_layer_id, DYNAMIC_GROUP | self.next_layer_id);
             self.push_clip_layer(Fill::NonZero, transform, shape);
             self.isolating = true;
             self.fill(
