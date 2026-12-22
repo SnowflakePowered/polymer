@@ -1,86 +1,103 @@
 use crate::{surface::Surface, vfs::Vfs};
-use jni_sys::{JNIEnv, jclass, jint, jlongArray, jobjectArray, jstring};
+use ::jni::{
+    JNIEnv,
+    errors::Result,
+    objects::{JClass, JObject, JObjectArray, JString},
+    sys::jint,
+};
 use polymer_hook::android::ImportTable;
-use std::ffi::CStr;
+use std::path::Path;
 
-struct Env(*mut JNIEnv);
+/// The arguments of a call from Kotlin, read through its `JNIEnv`.
+struct Arguments<'a, 'local>(&'a mut JNIEnv<'local>);
 
-impl Env {
-    fn string(&self, value: jstring) -> String {
-        let functions = unsafe { &**self.0 };
-        let chars = unsafe { (functions.GetStringUTFChars.unwrap())(self.0, value, std::ptr::null_mut()) };
-        let text = unsafe { CStr::from_ptr(chars) }.to_string_lossy().into_owned();
-        unsafe { (functions.ReleaseStringUTFChars.unwrap())(self.0, value, chars) };
-        text
+impl Arguments<'_, '_> {
+    fn string(&mut self, value: &JString) -> Result<String> {
+        Ok(self.0.get_string(value)?.into())
     }
 
-    fn strings(&self, array: jobjectArray) -> Vec<String> {
-        let functions = unsafe { &**self.0 };
-        let length = unsafe { (functions.GetArrayLength.unwrap())(self.0, array) };
+    fn strings(&mut self, array: &JObjectArray) -> Result<Vec<String>> {
+        let length = self.0.get_array_length(array)?;
         (0..length)
-            .map(|index| self.string(unsafe { (functions.GetObjectArrayElement.unwrap())(self.0, array, index) }))
+            .map(|index| {
+                let element = JString::from(self.0.get_object_array_element(array, index)?);
+                let text = self.string(&element);
+                self.0.delete_local_ref(element)?;
+                text
+            })
             .collect()
     }
+
+    /// Throws `result`'s error back to the caller, unless the call left an exception pending already.
+    fn raise(self, result: Result<()>) {
+        if let Err(error) = result
+            && !self.0.exception_check().unwrap_or(true)
+        {
+            let _ = self.0.throw_new("java/lang/IllegalStateException", error.to_string());
+        }
+    }
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_guest_GuestSurface_substitute(
-    env: *mut JNIEnv,
-    class: jclass,
-    libraries: jstring,
-    session: jstring,
+extern "system" fn Java_gg_polymer_guest_GuestSurface_substitute<'local>(
+    mut env: JNIEnv<'local>,
+    class: JClass<'local>,
+    libraries: JString<'local>,
+    session: JString<'local>,
     graphics: jint,
 ) {
-    let env = Env(env);
-    let functions = unsafe { &**env.0 };
-    let class = unsafe { (functions.NewGlobalRef.unwrap())(env.0, class) };
-    let screen = unsafe { (functions.GetStaticMethodID.unwrap())(env.0, class, c"screen".as_ptr(), c"(Landroid/view/Surface;)I".as_ptr()) };
-    let window = unsafe { (functions.GetStaticMethodID.unwrap())(env.0, class, c"window".as_ptr(), c"(I)Landroid/view/Surface;".as_ptr()) };
-    ImportTable::target(&env.string(libraries));
-    Surface::substitute(class, screen, window, env.string(session), graphics);
+    let mut arguments = Arguments(&mut env);
+    let result = (|| {
+        ImportTable::target(&arguments.string(&libraries)?);
+        let session = arguments.string(&session)?;
+        let env = &mut *arguments.0;
+        let screen = env.get_static_method_id(&class, "screen", "(Landroid/view/Surface;)I")?;
+        let window = env.get_static_method_id(&class, "window", "(I)Landroid/view/Surface;")?;
+        Surface::substitute(env.new_global_ref(&class)?, screen, window, session, graphics);
+        Ok(())
+    })();
+    arguments.raise(result);
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_guest_GuestFilesystem_configure(
-    env: *mut JNIEnv,
-    _class: jclass,
-    from: jobjectArray,
-    to: jobjectArray,
-    excluded: jobjectArray,
-    endpoint: jstring,
-    socket: jstring,
-    libraries: jobjectArray,
+extern "system" fn Java_gg_polymer_guest_GuestFilesystem_configure<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    from: JObjectArray<'local>,
+    to: JObjectArray<'local>,
+    excluded: JObjectArray<'local>,
+    endpoint: JString<'local>,
+    socket: JString<'local>,
+    libraries: JObjectArray<'local>,
 ) {
-    let env = Env(env);
-    let identities = env.strings(from).into_iter().zip(env.strings(to)).collect();
-    for library in env.strings(libraries) {
-        ImportTable::target(&library);
-    }
-    Vfs::configure(identities, env.strings(excluded), env.string(endpoint), env.string(socket));
-}
-
-#[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_guest_GuestFilesystem_counters(env: *mut JNIEnv, _class: jclass) -> jlongArray {
-    let functions = unsafe { &**env };
-    let counters = Vfs::counters();
-    let array = unsafe { (functions.NewLongArray.unwrap())(env, counters.len() as i32) };
-    unsafe { (functions.SetLongArrayRegion.unwrap())(env, array, 0, counters.len() as i32, counters.as_ptr()) };
-    array
+    let mut arguments = Arguments(&mut env);
+    let result = (|| {
+        let identities = arguments.strings(&from)?.into_iter().zip(arguments.strings(&to)?).collect();
+        for library in arguments.strings(&libraries)? {
+            ImportTable::target(&library);
+        }
+        Vfs::configure(identities, arguments.strings(&excluded)?, arguments.string(&endpoint)?, arguments.string(&socket)?);
+        Ok(())
+    })();
+    arguments.raise(result);
 }
 
 /// Starts the plugin's hook scripts, with `loader` as the class loader their `Hook.java` calls use.
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_guest_GuestScripts_start(
-    mut env: ::jni::JNIEnv,
-    _class: jclass,
-    session: ::jni::objects::JString,
-    directory: ::jni::objects::JString,
-    loader: ::jni::objects::JObject,
+extern "system" fn Java_gg_polymer_guest_GuestScripts_start<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    session: JString<'local>,
+    directory: JString<'local>,
+    loader: JObject<'local>,
 ) {
-    let (Ok(session), Ok(directory), Ok(loader), Ok(vm)) =
-        (env.get_string(&session), env.get_string(&directory), env.new_global_ref(loader), env.get_java_vm())
-    else {
-        return;
-    };
-    polymer_hook_script::Scripts::start_android(vm, loader, &String::from(session), std::path::Path::new(&String::from(directory)));
+    let mut arguments = Arguments(&mut env);
+    let result = (|| {
+        let session = arguments.string(&session)?;
+        let directory = arguments.string(&directory)?;
+        let loader = arguments.0.new_global_ref(loader)?;
+        polymer_hook_script::Scripts::start_android(arguments.0.get_java_vm()?, loader, &session, Path::new(&directory));
+        Ok(())
+    })();
+    arguments.raise(result);
 }
