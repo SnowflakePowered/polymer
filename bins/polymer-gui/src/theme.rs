@@ -101,8 +101,8 @@ impl SelectedTheme {
             .source()
             .require_file(self.plugin.main())
             .map_err(|error| unavailable(&error))?;
-        let url = match self.plugin.source() {
-            PackageSource::Directory(_) => {
+        let url = match (self.plugin.source(), self.plugin.theme_root()) {
+            (PackageSource::Directory(_), None) => {
                 let main = self
                     .plugin
                     .source()
@@ -111,7 +111,7 @@ impl SelectedTheme {
                 ModuleSpecifier::from_file_path(&main)
                     .map_err(|_| format!("could not convert {} to a file URL", main.display()))?
             }
-            PackageSource::Archive(_) => {
+            _ => {
                 let main = self.plugin.main();
                 let page = match self.archived_root().as_str() {
                     "" => Some(main),
@@ -129,8 +129,8 @@ impl SelectedTheme {
             .map(|source| self.with_assets(source))
     }
 
-    /// The directory an archived theme serves: its `theme.root`, or the directory of its main
-    /// document.
+    /// The directory a theme serves under `theme:`: its `theme.root`, or for an archived theme
+    /// without one, the directory of its main document.
     fn archived_root(&self) -> String {
         match self.plugin.theme_root() {
             Some(root) => PackageSource::relative(root).unwrap_or_default(),
