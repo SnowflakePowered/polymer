@@ -11,14 +11,17 @@ import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.1";
 import { Channel } from "polymer:channel";
 import { shift } from "pkg:hooks/shift.ts";
+import { actions as actionHooks } from "pkg:hooks/actions.ts";
 
 class StateSlots {
     static shift: Channel | null = null;
+    static script: Channel | null = null;
 
     static async save(actions: Actions, directory: DirectoryResource, slot: number): Promise<FileEntry> {
         const shift = StateSlots.shift;
         if (!shift) throw new Error("melonDS's Shift hook script is not attached");
         await StateSlots.remove(directory, slot);
+        if (await StateSlots.run("save", slot)) return await StateSlots.await(directory, slot);
         await shift.request(new Uint8Array([1]));
         try {
             StateSlots.activate(actions, "save", slot);
@@ -33,6 +36,12 @@ class StateSlots {
             throw new RangeError(`melonDS save-state slot ${slot} is outside the supported range`);
         }
         return slot + 1;
+    }
+
+    /** Runs a slot's menu action through the hook script; false when the script left it to the hotkey. */
+    static async run(operation: "load" | "save", slot: number): Promise<boolean> {
+        const request = new TextEncoder().encode(JSON.stringify({ action: `${operation}_state_${slot}` }));
+        return !!StateSlots.script && (await StateSlots.script.request(request))[0] !== 0;
     }
 
     static activate(actions: Actions, operation: "load" | "save", slot: number): void {
@@ -162,6 +171,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
         fs.mount(`${appDirectory}/portable/${name}`, bytes, { mode: "rw" });
     }
     StateSlots.shift = new Channel();
+    StateSlots.script = isLinux ? null : new Channel();
 
     return {
         command: fs.path(isLinux ? `${appDirectory}/melonDS` : "/melonDS/melonDS.exe"),
@@ -172,7 +182,14 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
                 ["LOCALAPPDATA", fs.path("/User/AppData/Local")], ["TEMP", fs.path("/User/Temp")],
                 ["TMP", fs.path("/User/Temp")]],
         isolate: true,
-        hooks: { graphics: ["opengl"], input: ["sdl2"], scripts: [{ script: shift, channel: StateSlots.shift }] },
+        hooks: {
+            graphics: ["opengl"],
+            input: ["sdl2"],
+            scripts: [
+                { script: shift, channel: StateSlots.shift },
+                ...StateSlots.script ? [{ script: actionHooks, channel: StateSlots.script }] : [],
+            ],
+        },
         surfaces: [isLinux ? { index: 0 } : { index: 0, pattern: "melonDS" }],
     };
 };
@@ -186,8 +203,9 @@ export const onStateSave = async (context: StateContext) => {
     await StateSlots.save(context.actions, context.directory, StateSlots.native(context.slot));
 };
 
-export const onStateResume = (context: StateContext) => {
-    StateSlots.activate(context.actions, "load", StateSlots.native(context.slot));
+export const onStateResume = async (context: StateContext) => {
+    const slot = StateSlots.native(context.slot);
+    if (!await StateSlots.run("load", slot)) StateSlots.activate(context.actions, "load", slot);
 };
 
 export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch, onParseHotkey, onStateSave, onStateResume };
