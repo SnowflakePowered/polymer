@@ -4,10 +4,13 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+output-watcher = ["dep:pipewire"]
+
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
 parking_lot.workspace = true
-pipewire = "0.10.1"
+pipewire = { version = "0.10.1", optional = true }
 rustix = { version = "1.1", features = ["time"] }
 x11rb = "0.13.2"
 
