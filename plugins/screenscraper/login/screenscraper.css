@@ -7,3 +7,7 @@ table:has(> tbody > tr > td > #loginpassword) * { visibility: visible !important
 table:has(> tbody > tr > td > a > img[src="images/logohg.png"]) { position: fixed !important; top: 48px; left: 50%; transform: translateX(-50%); }
 a[href="membreinscription.php"] { display: none !important; }
 table:has(> tbody > tr > td > #loginpassword) { position: fixed !important; top: 200px; left: 50%; transform: translateX(-50%); }
+@media (max-height: 360px) {
+  table:has(> tbody > tr > td > a > img[src="images/logohg.png"]) { display: none !important; }
+  table:has(> tbody > tr > td > #loginpassword) { top: 16px; }
+}
