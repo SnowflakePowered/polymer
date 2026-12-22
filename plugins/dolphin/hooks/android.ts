@@ -19,6 +19,12 @@ export function android(hook: HookApi, channel?: HookChannel) {
     let overrider: JavaObject | null = null;
 
     const running = () => java.call(NATIVE, "IsRunning", "()Z") as boolean;
+    // The release build strips the Java declarations of the state functions, but their JNI functions remain.
+    const native = (name: string, signature: string, ...args: (number | boolean | string)[]) => {
+        const symbol = hook.symbol(hook.module("libmain.so"), `Java_org_dolphinemu_dolphinemu_NativeLibrary_${name}`);
+        if (!symbol) throw new Error(`Dolphin's ${name} is not loaded`);
+        java.native(symbol, signature, ...args);
+    };
     const control = (port: number, id: number, value: number) => java.call(overrider!, "setControlState", "(IID)V", port, id, value);
     const ready = () => {
         if (overrider) return true;
@@ -56,15 +62,13 @@ export function android(hook: HookApi, channel?: HookChannel) {
         const message = JSON.parse(decodeURIComponent(escape(String.fromCharCode(...request))));
         if (message.resume) {
             if (!java.call(NATIVE, "IsRunningAndUnpaused", "()Z")) return new Uint8Array([0]);
-            // The release build strips LoadStateAs's Java declaration, but its JNI function remains.
-            const load = hook.symbol(hook.module("libmain.so"), "Java_org_dolphinemu_dolphinemu_NativeLibrary_LoadStateAs");
-            if (!load) throw new Error("Dolphin's LoadStateAs is not loaded");
-            java.native(load, "(Ljava/lang/String;)V", message.resume);
+            native("LoadStateAs", "(Ljava/lang/String;)V", message.resume);
             return new Uint8Array([1]);
         }
         const slot = /^(save|load)_state_(\d+)$/.exec(message.action);
         if (slot) {
-            java.call(NATIVE, slot[1] === "save" ? "SaveState" : "LoadState", "(I)V", Number(slot[2]));
+            if (slot[1] === "save") native("SaveState", "(IZ)V", Number(slot[2]), false);
+            else native("LoadState", "(I)V", Number(slot[2]));
         } else if (message.action === "pause") {
             if (java.call(NATIVE, "IsRunningAndUnpaused", "()Z")) java.call(NATIVE, "PauseEmulation", "(Z)V", false);
             else java.call(NATIVE, "UnPauseEmulation", "()V");
