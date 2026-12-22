@@ -3,8 +3,8 @@ import type { HookApi, HookChannel, JavaObject } from "polymer:hook";
 /**
  * Drives Dolphin's Android build: Polymer's pads reach its `InputOverrider`, and the plugin's requests on
  * `channel` run its `NativeLibrary`. A request is `{ action, paused? }`, naming one of the plugin's actions with
- * the state `pause` sets, or `{ resume }`, a save state to load; its reply is `[1]` once done, or `[0]` while
- * Dolphin is not running yet.
+ * the state `pause` sets, `{ save }` or `{ load }`, the path of a save state, or `{ resume }`, a save state to load
+ * once the game runs; its reply is `[1]` once done, or `[0]` while Dolphin is not running yet.
  */
 export function android(hook: HookApi, channel?: HookChannel) {
     const java = hook.java!;
@@ -66,10 +66,10 @@ export function android(hook: HookApi, channel?: HookChannel) {
             native("LoadStateAs", "(Ljava/lang/String;)V", message.resume);
             return new Uint8Array([1]);
         }
-        const slot = /^(save|load)_state_(\d+)$/.exec(message.action);
-        if (slot) {
-            if (slot[1] === "save") native("SaveState", "(IZ)V", Number(slot[2]), false);
-            else native("LoadState", "(I)V", Number(slot[2]));
+        if (message.save) {
+            native("SaveStateAs", "(Ljava/lang/String;)V", message.save);
+        } else if (message.load) {
+            native("LoadStateAs", "(Ljava/lang/String;)V", message.load);
         } else if (message.action === "pause") {
             const running = java.call(NATIVE, "IsRunningAndUnpaused", "()Z") as boolean;
             const pause = message.paused ?? running;

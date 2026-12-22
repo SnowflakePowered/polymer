@@ -264,6 +264,8 @@ const CONTROLLER_SCRIPT_TIMEOUT_MS = 10_000;
 // Windows and Android run Dolphin's actions through a hook script; Android also runs quick resume through it.
 let script: Channel | null = null;
 const RESUME_TIMEOUT_MS = 120_000;
+/** The save-state directory as Dolphin's Android build sees it, which its hook script saves to by path. */
+let stateSaves: string | null = null;
 
 /** Runs one of the plugin's actions: through the hook script where there is one, otherwise through its hotkey. */
 async function activate(actions: Actions, name: string, paused?: boolean): Promise<void> {
@@ -457,6 +459,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
         args.filesystem.mount("/android/external", caches["android-external"], { mode: "rwx" });
     }
     args.filesystem.mount(`${user}/StateSaves`, args.saveStates.directory, { mode: "rwx" });
+    stateSaves = isAndroid ? args.filesystem.path(`${user}/StateSaves`) : null;
     args.filesystem.mount(`${user}/Logs/dolphin.log`, new Uint8Array(), { mode: "rw" });
     if (args.storage.slotA) {
         args.filesystem.mount("/MemoryCard/USA", args.storage.slotA, {
@@ -678,17 +681,20 @@ function nativeSlot(slot: number): number {
     return slot + 1;
 }
 
+function stateSuffix(slot: number): string {
+    return `.s${slot.toString().padStart(2, "0")}`;
+}
+
 async function removeNativeState(directory: DirectoryResource, slot: number): Promise<void> {
-    const suffix = `.s${slot.toString().padStart(2, "0")}`;
     for await (const entry of directory) {
-        if (entry.kind === "file" && entry.name.toLowerCase().endsWith(suffix)) {
+        if (entry.kind === "file" && entry.name.toLowerCase().endsWith(stateSuffix(slot))) {
             await directory.remove(entry.name);
         }
     }
 }
 
 async function awaitNativeState(directory: DirectoryResource, slot: number): Promise<FileEntry> {
-    const suffix = `.s${slot.toString().padStart(2, "0")}`;
+    const suffix = stateSuffix(slot);
     const deadline = Date.now() + 25_000;
     do {
         for await (const entry of directory) {
@@ -703,23 +709,37 @@ async function awaitNativeState(directory: DirectoryResource, slot: number): Pro
     throw new Error(`Dolphin did not create save-state slot ${slot}`);
 }
 
-function activateStateAction(actions: Actions, operation: "load" | "save", slot: number): Promise<void> {
-    return activate(actions, `${operation}_state_${slot}`);
+/**
+ * Saves or loads the state of `slot`: on Android by its path in the save-state directory, under Dolphin's slot
+ * suffix so states Dolphin saved to its slots still load; elsewhere through Dolphin's slot action.
+ */
+async function stateAction(actions: Actions, directory: DirectoryResource, operation: "load" | "save", slot: number): Promise<void> {
+    if (!stateSaves || !script) return activate(actions, `${operation}_state_${slot}`);
+    let name = `polymer${stateSuffix(slot)}`;
+    if (operation === "load") {
+        let found: string | null = null;
+        for await (const entry of directory) {
+            if (entry.kind === "file" && entry.name.toLowerCase().endsWith(stateSuffix(slot))) found = entry.name;
+        }
+        if (!found) throw new Error(`Dolphin has no state in slot ${slot}`);
+        name = found;
+    }
+    await script.request(new TextEncoder().encode(JSON.stringify({ [operation]: `${stateSaves}/${name}` })));
 }
 
 export const onStateSave = async (context: StateContext) => {
     const slot = nativeSlot(context.slot);
     await removeNativeState(context.directory, slot);
-    await activateStateAction(context.actions, "save", slot);
+    await stateAction(context.actions, context.directory, "save", slot);
     await awaitNativeState(context.directory, slot);
 }
 
-export const onStateResume = (context: StateContext) => activateStateAction(context.actions, "load", nativeSlot(context.slot));
+export const onStateResume = (context: StateContext) => stateAction(context.actions, context.directory, "load", nativeSlot(context.slot));
 
 export const onQuit = async (context: QuitContext): Promise<FileEntry | null> => {
     if (isNKit(context.package.filename)) return null;
     await removeNativeState(context.directory, QUICK_RESUME_SLOT);
-    await activateStateAction(context.actions, "save", QUICK_RESUME_SLOT);
+    await stateAction(context.actions, context.directory, "save", QUICK_RESUME_SLOT);
     return await awaitNativeState(context.directory, QUICK_RESUME_SLOT);
 }
 
