@@ -11481,8 +11481,13 @@ version = "0.1.0"
 dependencies = [
  "anyrender",
  "anyrender_vello",
+ "ash",
  "cursor-icon",
  "kurbo",
+ "librashader",
+ "naga",
+ "ndk",
+ "ndk-sys",
  "peniko",
  "polymer-composition",
  "polymer-consumer-android",

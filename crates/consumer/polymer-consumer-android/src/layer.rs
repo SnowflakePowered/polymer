@@ -1,9 +1,9 @@
-use crate::Frame;
 use ndk_sys::{AHardwareBuffer, ANativeWindow, ARect};
 use parking_lot::Mutex;
 use std::{
     ffi::{CStr, c_int, c_void},
     io,
+    os::fd::{IntoRawFd, OwnedFd},
     ptr::NonNull,
     sync::Arc,
 };
@@ -46,6 +46,15 @@ unsafe extern "C" {
         destination: *const ARect,
         transform: i32,
     );
+    fn ASurfaceTransaction_setColor(
+        transaction: *mut ASurfaceTransaction,
+        control: *mut ASurfaceControl,
+        r: f32,
+        g: f32,
+        b: f32,
+        alpha: f32,
+        dataspace: c_int,
+    );
     fn ASurfaceTransaction_setVisibility(transaction: *mut ASurfaceTransaction, control: *mut ASurfaceControl, visibility: i8);
     fn ASurfaceTransaction_setZOrder(transaction: *mut ASurfaceTransaction, control: *mut ASurfaceControl, z_order: i32);
     fn ASurfaceTransaction_setBufferAlpha(transaction: *mut ASurfaceTransaction, control: *mut ASurfaceControl, alpha: f32);
@@ -72,6 +81,15 @@ pub struct Placement {
     pub z_order: i32,
 }
 
+/// A buffer a layer shows, handed back with the fence the display signals
+/// once it stops reading it.
+pub trait LayerBuffer: Send {
+    fn hardware_buffer(&self) -> io::Result<*mut AHardwareBuffer>;
+    /// The fence that signals once the buffer's contents are ready.
+    fn take_fence(&mut self) -> Option<OwnedFd>;
+    fn release(self: Box<Self>, fence: Option<OwnedFd>);
+}
+
 struct Control(NonNull<ASurfaceControl>);
 
 // SAFETY: surface controls are reference counted and thread-safe.
@@ -88,7 +106,7 @@ impl Drop for Control {
 /// reports once it stops reading it.
 struct Completion {
     control: Arc<Control>,
-    replaced: Option<Frame>,
+    replaced: Option<Box<dyn LayerBuffer>>,
 }
 
 impl Completion {
@@ -129,7 +147,7 @@ impl Drop for Transaction {
 /// hardware composer can scan them out without a copy.
 pub struct Layer {
     control: Arc<Control>,
-    shown: Mutex<Option<Frame>>,
+    shown: Mutex<Option<Box<dyn LayerBuffer>>>,
     placement: Mutex<Option<Placement>>,
 }
 
@@ -164,6 +182,22 @@ impl Layer {
         });
     }
 
+    /// Shows the layer as opaque black over `destination`, or hides it with
+    /// `None`.
+    pub fn fill(&self, placement: Option<Placement>) {
+        let transaction = Transaction::new();
+        if let Some(placement) = placement {
+            unsafe {
+                ASurfaceTransaction_setColor(transaction.0.as_ptr(), self.control.0.as_ptr(), 0.0, 0.0, 0.0, placement.alpha, 0)
+            };
+        }
+        self.configure(&transaction, placement);
+        transaction.apply(Completion {
+            control: self.control.clone(),
+            replaced: None,
+        });
+    }
+
     fn configure(&self, transaction: &Transaction, placement: Option<Placement>) {
         let control = self.control.0.as_ptr();
         let Some(placement) = placement else {
@@ -182,9 +216,27 @@ impl Layer {
         }
     }
 
+    /// The shown frame as its width, height and RGBA rows, read back through
+    /// the GPU.
+    pub fn snapshot(&self) -> io::Result<Option<(u32, u32, Vec<u8>)>> {
+        let shown = self.shown.lock();
+        let Some(frame) = shown.as_ref() else {
+            return Ok(None);
+        };
+        Self::read(frame.hardware_buffer()?)
+    }
+
+    /// `buffer` as its width, height and RGBA rows, read back through the GPU.
+    pub fn read(buffer: *mut AHardwareBuffer) -> io::Result<Option<(u32, u32, Vec<u8>)>> {
+        let mut description = unsafe { std::mem::zeroed::<ndk_sys::AHardwareBuffer_Desc>() };
+        unsafe { ndk_sys::AHardwareBuffer_describe(buffer, &mut description) };
+        Ok(crate::java::Java::snapshot(buffer)?.map(|pixels| (description.width, description.height, pixels)))
+    }
+
     /// Shows `frame` once its ready fence signals, releasing the frame it
     /// replaces once the display stops reading it.
-    pub fn present(&self, mut frame: Frame) -> io::Result<()> {
+    pub fn present(&self, frame: impl LayerBuffer + 'static) -> io::Result<()> {
+        let mut frame: Box<dyn LayerBuffer> = Box::new(frame);
         let buffer = frame.hardware_buffer()?;
         let placement = *self.placement.lock();
         if placement.is_none() {
@@ -197,7 +249,7 @@ impl Layer {
                 transaction.0.as_ptr(),
                 self.control.0.as_ptr(),
                 buffer,
-                Frame::fence_fd(frame.take_fence()),
+                frame.take_fence().map_or(-1, IntoRawFd::into_raw_fd),
             )
         };
         self.configure(&transaction, placement);
