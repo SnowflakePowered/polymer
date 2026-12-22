@@ -1,7 +1,9 @@
 use std::{
+    fs::File,
     io,
     os::fd::{AsRawFd, FromRawFd, OwnedFd},
 };
+use tokio::io::unix::AsyncFd;
 
 const BTPROTO_HCI: i32 = 1;
 const HCI_CHANNEL_USER: u16 = 1;
@@ -64,7 +66,7 @@ impl HciController {
         })
     }
 
-    pub fn open_user_channel(&self) -> io::Result<OwnedFd> {
+    pub fn open_user_channel(&self) -> io::Result<AsyncFd<File>> {
         let socket = Self::socket()?;
         let address = SockaddrHci {
             family: libc::AF_BLUETOOTH as libc::sa_family_t,
@@ -81,6 +83,6 @@ impl HciController {
         if result < 0 {
             return Err(io::Error::last_os_error());
         }
-        Ok(socket)
+        Ok(unsafe { AsyncFd::register(File::from(socket)) }?)
     }
 }

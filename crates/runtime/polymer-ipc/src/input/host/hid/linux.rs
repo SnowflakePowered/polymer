@@ -26,7 +26,7 @@ impl Server {
         bind(&listener, &SocketAddrUnix::new(&path)?)?;
         listen(&listener, 1)?;
         Ok(Self {
-            listener: AsyncFd::new(listener)?,
+            listener: unsafe { AsyncFd::register(listener) }?,
             path,
         })
     }
@@ -38,7 +38,7 @@ impl Server {
                 Ok(accept_with(listener, Self::FLAGS)?)
             })
             .await?;
-        let socket = Arc::new(AsyncFd::new(socket)?);
+        let socket = Arc::new(unsafe { AsyncFd::register(socket) }?);
         Ok((Packets(socket.clone()), Packets(socket)))
     }
 }

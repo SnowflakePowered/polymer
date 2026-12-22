@@ -126,7 +126,7 @@ impl UserChannelHci {
                 Ok(socket) => {
                     return Ok(Self {
                         info,
-                        socket: Arc::new(AsyncFd::new(File::from(socket))?),
+                        socket: Arc::new(socket),
                     });
                 }
                 Err(bind) => error = Self::bind_error(&info, bind),

@@ -45,7 +45,7 @@ dependencies = [
  "futures-util",
  "log",
  "once_cell",
- "parking_lot",
+ "parking_lot 0.12.5",
  "pin-project-lite",
  "smallvec 1.16.6",
  "tokio",
@@ -459,7 +459,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
- "parking_lot",
+ "parking_lot 0.12.5",
  "percent-encoding",
  "windows-sys 0.60.2",
  "x11rb",
@@ -2895,7 +2895,7 @@ checksum = "111ce8f7abfbac38b4bc4f32a3a2dda1a8034b873c90c7899f302cc9dbbc05ec"
 dependencies = [
  "crossbeam-utils",
  "futures-core",
- "parking_lot",
+ "parking_lot 0.12.5",
  "pointers",
  "smallvec 1.16.6",
 ]
@@ -3222,9 +3222,9 @@ dependencies = [
  "cfg-if",
  "crossbeam-utils",
  "hashbrown 0.14.5",
- "lock_api",
+ "lock_api 0.4.14",
  "once_cell",
- "parking_lot_core",
+ "parking_lot_core 0.9.12",
  "rayon",
 ]
 
@@ -3427,7 +3427,7 @@ dependencies = [
  "inventory",
  "libc",
  "num-bigint",
- "parking_lot",
+ "parking_lot 0.12.5",
  "percent-encoding",
  "pin-project",
  "serde",
@@ -3580,7 +3580,7 @@ dependencies = [
  "log",
  "nix 0.30.1",
  "os_pipe",
- "parking_lot",
+ "parking_lot 0.12.5",
  "pin-project",
  "rand 0.8.5",
  "tokio",
@@ -3701,7 +3701,7 @@ dependencies = [
  "log",
  "nix 0.30.1",
  "once_cell",
- "parking_lot",
+ "parking_lot 0.12.5",
  "serde",
  "serde_json",
  "sys_traits",
@@ -3826,7 +3826,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6742a724e8becb372a74c650a1aefb8924a5b8107f7d75b3848763ea24b27a87"
 dependencies = [
  "futures-util",
- "parking_lot",
+ "parking_lot 0.12.5",
  "tokio",
 ]
 
@@ -4350,7 +4350,7 @@ dependencies = [
  "objc2 0.5.2",
  "objc2-app-kit 0.2.2",
  "objc2-foundation 0.2.2",
- "parking_lot",
+ "parking_lot 0.12.5",
  "percent-encoding",
  "raw-window-handle",
  "static_assertions",
@@ -4671,7 +4671,7 @@ dependencies = [
  "epaint_default_fonts",
  "log",
  "nohash-hasher",
- "parking_lot",
+ "parking_lot 0.12.5",
 ]
 
 [[package]]
@@ -5114,7 +5114,7 @@ dependencies = [
  "nix 0.32.0",
  "num_enum 0.7.6",
  "page_size",
- "parking_lot",
+ "parking_lot 0.12.5",
  "pkg-config",
  "ref-cast",
  "smallvec 1.16.6",
@@ -5170,8 +5170,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1d930c203dd0b6ff06e0201a4a2fe9149b43c684fd4420555b26d21b1a02956f"
 dependencies = [
  "futures-core",
- "lock_api",
- "parking_lot",
+ "lock_api 0.4.14",
+ "parking_lot 0.12.5",
 ]
 
 [[package]]
@@ -5538,7 +5538,7 @@ dependencies = [
  "gix-worktree-stream",
  "gix-zlib",
  "nonempty",
- "parking_lot",
+ "parking_lot 0.12.5",
  "regex",
  "signal-hook 0.4.4",
  "smallvec 1.16.6",
@@ -5797,7 +5797,7 @@ dependencies = [
  "gix-utils",
  "libc",
  "once_cell",
- "parking_lot",
+ "parking_lot 0.12.5",
  "prodash",
  "walkdir",
 ]
@@ -5868,7 +5868,7 @@ checksum = "78fccd6fea3bcf0b39c076bae60ae49b08daaf538b950202101a981f9d3c01d3"
 dependencies = [
  "gix-hash",
  "hashbrown 0.17.1",
- "parking_lot",
+ "parking_lot 0.12.5",
 ]
 
 [[package]]
@@ -5995,7 +5995,7 @@ dependencies = [
  "gix-quote",
  "gix-zlib",
  "memmap2",
- "parking_lot",
+ "parking_lot 0.12.5",
  "tempfile",
  "thiserror 2.0.20",
 ]
@@ -6068,7 +6068,7 @@ checksum = "5cb1f1eb92d6f4c9d4c105a6ca912cff637fbd5cacbcbafa5deccd88bfaa3565"
 dependencies = [
  "gix-command",
  "gix-config-value",
- "parking_lot",
+ "parking_lot 0.12.5",
  "rustix 1.1.6",
  "thiserror 2.0.20",
 ]
@@ -6248,7 +6248,7 @@ dependencies = [
  "dashmap",
  "gix-fs",
  "libc",
- "parking_lot",
+ "parking_lot 0.12.5",
  "signal-hook 0.4.4",
  "signal-hook-registry",
  "tempfile",
@@ -6380,7 +6380,7 @@ dependencies = [
  "gix-object",
  "gix-path",
  "gix-traverse",
- "parking_lot",
+ "parking_lot 0.12.5",
 ]
 
 [[package]]
@@ -7236,7 +7236,7 @@ dependencies = [
  "ipconfig",
  "moka",
  "once_cell",
- "parking_lot",
+ "parking_lot 0.12.5",
  "rand 0.9.5",
  "resolv-conf",
  "serde",
@@ -8524,7 +8524,7 @@ dependencies = [
  "librashader-preprocess",
  "librashader-reflect",
  "mach-dxcompiler-rs",
- "parking_lot",
+ "parking_lot 0.12.5",
  "persy",
  "platform-dirs",
  "serde",
@@ -8657,7 +8657,7 @@ dependencies = [
  "librashader-runtime",
  "mach-dxcompiler-rs",
  "mach-siegbert-vogt-dxcsa",
- "parking_lot",
+ "parking_lot 0.12.5",
  "rayon",
  "thiserror 2.0.20",
  "widestring",
@@ -8702,7 +8702,7 @@ dependencies = [
  "librashader-presets",
  "librashader-reflect",
  "librashader-runtime",
- "parking_lot",
+ "parking_lot 0.12.5",
  "rayon",
  "thiserror 2.0.20",
 ]
@@ -8852,6 +8852,15 @@ name = "lock_api"
 version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "224399e74b87b5f3557511d98dff8b14089b3dadafcab6bb93eab67d3aace965"
+dependencies = [
+ "scopeguard",
+]
+
+[[package]]
+name = "lock_api"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "65d91b22da179613dcf4d6ec8349563f52a363f6849e03b00dd0a185ec4a59af"
 dependencies = [
  "scopeguard",
 ]
@@ -9253,9 +9262,9 @@ dependencies = [
 
 [[package]]
 name = "mio"
-version = "1.2.2"
+version = "1.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "30d65c71f1ce40ab09135ce117d742b9f8a19ff91a41a8b57ed50bc2de59c427"
+checksum = "2cdc282e00476816b4c0672d24e3cbf09caf9fef4916d8910fd9ffcefaebdc0b"
 dependencies = [
  "libc",
  "log",
@@ -9294,7 +9303,7 @@ dependencies = [
  "crossbeam-epoch",
  "crossbeam-utils",
  "equivalent",
- "parking_lot",
+ "parking_lot 0.12.5",
  "portable-atomic",
  "smallvec 1.16.6",
  "tagptr",
@@ -10475,7 +10484,7 @@ dependencies = [
  "humantime",
  "itertools 0.15.0",
  "nix 0.31.3",
- "parking_lot",
+ "parking_lot 0.12.5",
  "percent-encoding",
  "thiserror 2.0.20",
  "tokio",
@@ -10823,8 +10832,18 @@ version = "0.12.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a"
 dependencies = [
- "lock_api",
- "parking_lot_core",
+ "lock_api 0.4.14",
+ "parking_lot_core 0.9.12",
+]
+
+[[package]]
+name = "parking_lot"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a9cf937ca4e1d0b7578784559063422fc39ae7c5a00f02471f2614d5486fd226"
+dependencies = [
+ "lock_api 0.5.0",
+ "parking_lot_core 0.10.0",
 ]
 
 [[package]]
@@ -10836,6 +10855,18 @@ dependencies = [
  "cfg-if",
  "libc",
  "redox_syscall 0.5.18",
+ "smallvec 1.16.6",
+ "windows-link 0.2.1",
+]
+
+[[package]]
+name = "parking_lot_core"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9cfff060068cc18aa7815010fcaf80c68c7fb9e85fc7f5c0f9bf142c21d19826"
+dependencies = [
+ "libc",
+ "redox_syscall 0.9.2",
  "smallvec 1.16.6",
  "windows-link 0.2.1",
 ]
@@ -11499,7 +11530,7 @@ dependencies = [
  "gstreamer-video",
  "kurbo",
  "librashader",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-banner",
  "polymer-composition",
  "polymer-consumer-vulkan",
@@ -11542,7 +11573,7 @@ dependencies = [
  "objc2-io-surface",
  "objc2-metal 0.3.2",
  "objc2-quartz-core 0.3.2",
- "parking_lot",
+ "parking_lot 0.12.5",
  "pollster 0.4.0",
  "polymer-banner",
  "polymer-composition",
@@ -11574,7 +11605,7 @@ dependencies = [
  "egui",
  "egui-winit",
  "kurbo",
- "parking_lot",
+ "parking_lot 0.12.5",
  "pollster 0.4.0",
  "polymer-banner",
  "polymer-composition",
@@ -11647,7 +11678,7 @@ dependencies = [
  "image 0.25.10",
  "jiff",
  "orbis-unpkg",
- "parking_lot",
+ "parking_lot 0.12.5",
  "pkgrip",
  "polymer-banner",
  "quick-xml 0.39.4",
@@ -11705,7 +11736,7 @@ name = "polymer-controllers"
 version = "0.1.0"
 dependencies = [
  "consolespec",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-config",
  "polymer-protocol",
  "serde",
@@ -11723,7 +11754,7 @@ dependencies = [
  "cssparser-color",
  "egui",
  "egui-winit",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-config",
  "polymer-controllers",
  "polymer-hook-input-dinput",
@@ -11859,7 +11890,7 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "objc2-web-kit",
- "parking_lot",
+ "parking_lot 0.12.5",
  "peniko",
  "percent-encoding",
  "polymer-banner",
@@ -11922,7 +11953,7 @@ version = "0.1.0"
 dependencies = [
  "dashmap",
  "objc2 0.6.5",
- "parking_lot",
+ "parking_lot 0.12.5",
  "paste",
  "polymer-protocol",
  "regex",
@@ -11955,7 +11986,7 @@ name = "polymer-hook-bluetoothapi-win32"
 version = "0.1.0"
 dependencies = [
  "dashmap",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-controllers",
  "polymer-hook",
  "polymer-hook-input",
@@ -11984,7 +12015,7 @@ name = "polymer-hook-d3d11"
 version = "0.1.0"
 dependencies = [
  "dashmap",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-hook",
  "polymer-hook-dxgi",
  "polymer-os-windows",
@@ -12024,7 +12055,7 @@ name = "polymer-hook-dxgi"
 version = "0.1.0"
 dependencies = [
  "dashmap",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-hook",
  "polymer-os-windows",
  "polymer-presentation",
@@ -12039,7 +12070,7 @@ version = "0.1.0"
 dependencies = [
  "bincode 2.0.1",
  "consolespec",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-config",
  "polymer-controllers",
  "polymer-ipc",
@@ -12051,7 +12082,7 @@ name = "polymer-hook-input-dinput"
 version = "0.1.0"
 dependencies = [
  "dashmap",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-hook-input",
  "polymer-ipc",
  "polymer-protocol",
@@ -12063,7 +12094,7 @@ dependencies = [
 name = "polymer-hook-input-sdl"
 version = "0.1.0"
 dependencies = [
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-controllers",
  "polymer-hook-input",
  "polymer-protocol",
@@ -12074,7 +12105,7 @@ name = "polymer-hook-input-win32"
 version = "0.1.0"
 dependencies = [
  "dashmap",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-hook-input",
  "polymer-ipc",
  "polymer-os-windows",
@@ -12139,7 +12170,7 @@ name = "polymer-hook-sdl2"
 version = "0.1.0"
 dependencies = [
  "libloading",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-controllers",
  "polymer-hook",
  "polymer-hook-input-sdl",
@@ -12156,7 +12187,7 @@ dependencies = [
  "bincode 2.0.1",
  "consolespec",
  "libloading",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-controllers",
  "polymer-hook",
  "polymer-hook-input-sdl",
@@ -12173,7 +12204,7 @@ version = "0.1.0"
 dependencies = [
  "ash",
  "dashmap",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-hook",
  "polymer-ipc",
  "polymer-os-linux",
@@ -12200,7 +12231,7 @@ dependencies = [
 name = "polymer-hook-xinput"
 version = "0.1.0"
 dependencies = [
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-hook",
  "polymer-hook-input",
  "polymer-os-windows",
@@ -12224,7 +12255,7 @@ name = "polymer-input"
 version = "0.1.0"
 dependencies = [
  "dashmap",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-protocol",
  "tracing",
 ]
@@ -12234,7 +12265,7 @@ name = "polymer-input-bluetooth"
 version = "0.1.0"
 dependencies = [
  "dashmap",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-bluetooth",
  "polymer-input",
  "tokio",
@@ -12248,7 +12279,7 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "dashmap",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-controllers",
  "polymer-input",
  "sdl3",
@@ -12283,7 +12314,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-io-surface",
  "objc2-metal 0.3.2",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-controllers",
  "polymer-protocol",
  "rustix 1.1.6",
@@ -12348,7 +12379,7 @@ name = "polymer-mipmap"
 version = "0.1.0"
 dependencies = [
  "dashmap",
- "parking_lot",
+ "parking_lot 0.12.5",
  "peniko",
  "wgpu",
 ]
@@ -12358,9 +12389,10 @@ name = "polymer-os-linux"
 version = "0.1.0"
 dependencies = [
  "libc",
- "parking_lot",
+ "parking_lot 0.12.5",
  "pipewire",
  "rustix 1.1.6",
+ "tokio",
  "x11rb",
 ]
 
@@ -12385,7 +12417,7 @@ version = "0.1.0"
 dependencies = [
  "ash",
  "ib-hook",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-hook",
  "polymer-protocol",
  "tracing",
@@ -12463,7 +12495,7 @@ name = "polymer-platform-windows"
 version = "0.1.0"
 dependencies = [
  "exe",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-hook",
  "polymer-ipc",
  "polymer-os-windows",
@@ -12497,7 +12529,7 @@ dependencies = [
  "http",
  "md-5 0.11.0",
  "minisign",
- "parking_lot",
+ "parking_lot 0.12.5",
  "percent-encoding",
  "polymer-config",
  "polymer-consolestorage",
@@ -12553,7 +12585,7 @@ dependencies = [
 name = "polymer-presentation"
 version = "0.1.0"
 dependencies = [
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-hook",
  "polymer-ipc",
  "polymer-os-linux",
@@ -12604,7 +12636,7 @@ dependencies = [
  "ash",
  "dashmap",
  "libc",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-hook",
  "polymer-os-linux",
  "polymer-os-windows",
@@ -12620,7 +12652,7 @@ name = "polymer-producer-vulkan"
 version = "0.1.0"
 dependencies = [
  "ash",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-os-linux",
  "polymer-presentation",
  "polymer-protocol",
@@ -12644,7 +12676,7 @@ dependencies = [
  "crossfire",
  "dashmap",
  "egui",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-ipc",
  "polymer-protocol",
  "polymer-statistics",
@@ -12663,7 +12695,7 @@ version = "0.1.0"
 dependencies = [
  "egui",
  "librashader",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-consumer-d3d12",
  "polymer-ipc",
  "polymer-protocol",
@@ -12688,7 +12720,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-metal 0.3.2",
  "objc2-quartz-core 0.3.2",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-consumer-metal",
  "polymer-ipc",
  "polymer-protocol",
@@ -12706,7 +12738,7 @@ dependencies = [
  "ash-window",
  "egui",
  "egui-ash-renderer",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-consumer-vulkan",
  "polymer-ipc",
  "polymer-protocol",
@@ -12727,7 +12759,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "jiff",
- "parking_lot",
+ "parking_lot 0.12.5",
  "reqwest",
  "serde",
  "serde_json",
@@ -12752,7 +12784,7 @@ dependencies = [
  "image 0.25.10",
  "notify-debouncer-full",
  "object_store",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-config",
  "polymer-consolestorage",
  "polymer-controllers",
@@ -12821,7 +12853,7 @@ dependencies = [
  "glslang",
  "librashader",
  "naga",
- "parking_lot",
+ "parking_lot 0.12.5",
  "peniko",
  "tracing",
  "wgpu",
@@ -12842,7 +12874,7 @@ dependencies = [
  "crossfire",
  "dashmap",
  "image 0.25.10",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-consumer-d3d12",
  "polymer-consumer-metal",
  "polymer-consumer-vulkan",
@@ -12916,7 +12948,7 @@ dependencies = [
  "dashmap",
  "dwarfs",
  "memmap2",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-consolestorage",
  "rand 0.10.2",
  "tempfile",
@@ -12941,7 +12973,7 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
  "objc2-fs-kit",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-ipc",
  "polymer-vfs",
  "rand 0.10.2",
@@ -12957,7 +12989,7 @@ dependencies = [
  "dashmap",
  "fuser",
  "libc",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-vfs",
  "tempfile",
  "tracing",
@@ -12968,7 +13000,7 @@ name = "polymer-vfs-winfsp"
 version = "0.1.0"
 dependencies = [
  "dashmap",
- "parking_lot",
+ "parking_lot 0.12.5",
  "polymer-vfs",
  "windows 0.62.2",
  "winfsp",
@@ -13141,7 +13173,7 @@ checksum = "962200e2d7d551451297d9fdce85138374019ada198e30ea9ede38034e27604c"
 dependencies = [
  "bytesize",
  "human_format",
- "parking_lot",
+ "parking_lot 0.12.5",
 ]
 
 [[package]]
@@ -15271,7 +15303,7 @@ version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0134f9043ed38b087ac4f7d4af44c79e2c9e5094421fe3164f435ce585953b10"
 dependencies = [
- "lock_api",
+ "lock_api 0.4.14",
 ]
 
 [[package]]
@@ -15444,7 +15476,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ffa8a5dbe8b3f0bbe29d4c3225daafaeead63afdc1b65fc4c01a1384166038e6"
 dependencies = [
  "new_debug_unreachable",
- "parking_lot",
+ "parking_lot 0.12.5",
  "phf_shared 0.14.0",
  "precomputed-hash",
  "serde",
@@ -15582,7 +15614,7 @@ dependencies = [
  "num-integer",
  "num-traits",
  "num_cpus",
- "parking_lot",
+ "parking_lot 0.12.5",
  "precomputed-hash",
  "rand 0.8.5",
  "rayon",
@@ -15653,7 +15685,7 @@ dependencies = [
  "cssparser 0.38.0",
  "euclid",
  "hashbrown 0.17.1",
- "parking_lot",
+ "parking_lot 0.12.5",
  "selectors 0.43.0",
  "servo_arc 0.6.0",
  "smallbitvec",
@@ -16782,19 +16814,19 @@ dependencies = [
 
 [[package]]
 name = "tokio"
-version = "1.53.1"
+version = "1.55.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "202caea871b69668250d242070849eb495be178ed697a3e98aebce5bc81a0bed"
+checksum = "ecb21a858e7bdbe77dd1bc4a733743458aa1264d26f127ee7de297c57de2af1e"
 dependencies = [
  "bytes",
  "libc",
  "mio",
- "parking_lot",
+ "parking_lot 0.13.0",
  "pin-project-lite",
  "signal-hook-registry",
  "socket2 0.6.5",
  "tokio-macros",
- "windows-sys 0.61.2",
+ "windows-link 0.101.0",
 ]
 
 [[package]]
@@ -17247,7 +17279,7 @@ dependencies = [
  "num-bigint",
  "num-traits",
  "pack1",
- "parking_lot",
+ "parking_lot 0.12.5",
  "pastey",
  "polling",
  "rand 0.9.5",
@@ -17323,7 +17355,7 @@ checksum = "c2f96fb1bf669ebd868caf17d865cfa7dc94ad5b2e840402bb28525be09767fc"
 dependencies = [
  "bindgen 0.69.5",
  "env_logger 0.11.11",
- "parking_lot",
+ "parking_lot 0.12.5",
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
@@ -17375,7 +17407,7 @@ dependencies = [
  "bindgen 0.69.5",
  "env_logger 0.11.11",
  "genawaiter",
- "parking_lot",
+ "parking_lot 0.12.5",
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
@@ -18050,7 +18082,7 @@ checksum = "45b42a2f611916b5965120a9cde2b60f2db4454826dd9ad5e6f47c24a5b3b259"
 dependencies = [
  "event-listener 4.0.3",
  "futures-util",
- "parking_lot",
+ "parking_lot 0.12.5",
  "thiserror 1.0.69",
 ]
 
@@ -18391,7 +18423,7 @@ dependencies = [
  "js-sys",
  "log",
  "naga",
- "parking_lot",
+ "parking_lot 0.12.5",
  "portable-atomic",
  "profiling",
  "raw-window-handle",
@@ -18424,7 +18456,7 @@ dependencies = [
  "naga",
  "naga-types",
  "once_cell",
- "parking_lot",
+ "parking_lot 0.12.5",
  "portable-atomic",
  "profiling",
  "raw-window-handle",
@@ -18502,7 +18534,7 @@ dependencies = [
  "objc2-quartz-core 0.3.2",
  "once_cell",
  "ordered-float",
- "parking_lot",
+ "parking_lot 0.12.5",
  "portable-atomic",
  "portable-atomic-util",
  "profiling",
@@ -18789,6 +18821,12 @@ name = "windows-link"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
+
+[[package]]
+name = "windows-link"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4"
 
 [[package]]
 name = "windows-native-keyring-store"
@@ -19135,7 +19173,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5132f201f1a350673ec9eb7d13be9162e16ea057a44043ef64635aa749b16c53"
 dependencies = [
  "bytemuck",
- "parking_lot",
+ "parking_lot 0.12.5",
  "paste",
  "static_assertions",
  "thiserror 2.0.20",
