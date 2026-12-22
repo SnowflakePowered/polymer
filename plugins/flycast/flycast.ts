@@ -226,10 +226,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ vmu?
         args.filesystem.mount("/Flycast", await runtime.launch(), { mode: "rx" });
         args.filesystem.mount("/Flycast/data");
     }
-    for (const name of ["dc_boot.bin", "dc_flash.bin"]) {
-        const file = await args.firmwareStore.open(name);
-        args.filesystem.mount(`/Flycast/data/${name}`, file, { mode: "r" });
-    }
+    args.filesystem.mount("/Flycast/data/dc_boot.bin", await args.firmwareStore.open("dc_boot.bin"), { mode: "r" });
     if (args.storage.vmu) {
         args.filesystem.mount("/Flycast/data/vmu_save_A1.bin", args.storage.vmu, {
             mode: "rw",
