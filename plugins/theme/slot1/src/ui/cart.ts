@@ -1,4 +1,4 @@
-import { createResource, createSignal, onCleanup, type Accessor } from "solid-js";
+import { createEffect, createResource, createSignal, on, onCleanup, type Accessor } from "solid-js";
 import type { LibraryShowcase, LibraryState } from "@polymer-fe/frontend/library-state";
 
 type Vector = [number, number, number];
@@ -135,6 +135,30 @@ export class CartStage {
   }
 
   static readonly ease = sineInOut;
+
+  /**
+   * The pitch and yaw, in degrees, that any player's right stick has turned the cart, advanced on
+   * each tick of `time`. With `settle`, the cart eases back to rest once the stick is released.
+   */
+  static turning(time: Accessor<number>, settle = false): Accessor<[number, number]> {
+    const [turn, setTurn] = createSignal<[number, number]>([0, 0]);
+    createEffect(on(time, (now, before = now) => {
+      const elapsed = now - before;
+      const stick = window.Polymer.controllers.players.map(player => window.Polymer.input.get(player.index)?.rightStick).find(value => value && Math.hypot(...value) > 8000);
+      if (stick) {
+        const step = (value: number) => value / 32767 * 180 * elapsed;
+        setTurn(([tilt, swivel]) => [Math.max(-80, Math.min(80, tilt + step(stick[1]))), (swivel + step(stick[0])) % 360]);
+      } else if (settle) {
+        const keep = Math.exp(-elapsed * 6);
+        setTurn(([tilt, swivel]) => {
+          const rest = swivel > 180 ? swivel - 360 : swivel < -180 ? swivel + 360 : swivel;
+          return Math.abs(tilt) + Math.abs(rest) < 0.05 ? [0, 0] : [tilt * keep, rest * keep];
+        });
+      }
+      return now;
+    }));
+    return turn;
+  }
 
   /** The pose of the cart `offset` slots from the selection; negative offsets sit to the left. */
   /** `turn` adds a pitch and yaw, in degrees, about the camera's own axes. */

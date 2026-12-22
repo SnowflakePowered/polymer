@@ -39,7 +39,7 @@ function PlatformSelect() {
   </div>;
 }
 
-function Cart(props: { slot: number; game: LibraryEntry; position: () => number; time: () => number; selected: boolean; onClick(): void }) {
+function Cart(props: { slot: number; game: LibraryEntry; position: () => number; time: () => number; turn: () => [number, number]; selected: boolean; onClick(): void }) {
   const shell = useShell();
   const model = createMemo(() => CartStage.model(props.game.platform));
   const label = CartStage.label(shell.library, () => props.game);
@@ -48,7 +48,7 @@ function Cart(props: { slot: number; game: LibraryEntry; position: () => number;
   const pose = createMemo(() => {
     const start = inserted();
     if (start !== undefined) return CartStage.inserting(props.game.platform, start, props.time() - start);
-    return CartStage.pose(props.slot - props.position(), props.selected ? props.time() : 0);
+    return props.selected ? CartStage.pose(props.slot - props.position(), props.time(), props.turn()) : CartStage.pose(props.slot - props.position(), 0);
   });
   const orbit = createMemo(() => pose().orbit);
   const orientation = createMemo(() => pose().orientation);
@@ -81,6 +81,7 @@ export function CarouselPage() {
   const [target, setTarget] = createSignal(0);
   const [position, setPosition] = createSignal(0);
   const time = CartStage.clock();
+  const turn = CartStage.turning(time, true);
   const count = () => games().length;
   const selected = () => count() ? games()[wrap(target(), count())] : undefined;
   createEffect(on(() => shell.state.platform, platform => {
@@ -127,7 +128,7 @@ export function CarouselPage() {
   const inspect = () => { const game = selected(); if (game) void shell.open(game, "inspect"); };
   const lastPlayed = () => { const at = selected() && shell.lastPlayed(selected()!.path); return at ? `Last played ${new Date(at).toLocaleDateString()}` : undefined; };
   return <Page onAction={action => {
-    if (shell.state.inserting) return true;
+    if (shell.state.inserting || action.stick === "right") return true;
     if (action.type === "move") { if (action.direction === "left" || action.direction === "right") move(action.direction === "left" ? -1 : 1); return true; }
     if (action.type === "previous" || action.type === "next") { shell.stepPlatform(action.type === "previous" ? -1 : 1); return true; }
     if (action.type === "activate") { play(); return true; }
@@ -138,7 +139,7 @@ export function CarouselPage() {
   }}>
     <div class="sk-stage">
       <For each={carts()}>{index => <Show when={games()[index]}>{game =>
-        <Cart slot={slotOf().get(index)!} game={game()} position={position} time={time} selected={slotOf().get(index) === target()} onClick={() => { const slot = slotOf().get(index)!; if (slot === target()) play(); else move(slot - target()); }} />
+        <Cart slot={slotOf().get(index)!} game={game()} position={position} time={time} turn={turn} selected={slotOf().get(index) === target()} onClick={() => { const slot = slotOf().get(index)!; if (slot === target()) play(); else move(slot - target()); }} />
       }</Show>}</For>
     </div>
     <Show when={selected()} fallback={<p class="sk-empty">{shell.state.search ? "No games match your search." : "Add a library folder in Settings to begin!"}</p>}>{game =>
