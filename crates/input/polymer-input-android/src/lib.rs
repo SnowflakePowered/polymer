@@ -53,7 +53,7 @@ impl AndroidInputBackend {
             107 => GamepadButton::RightStick,
             108 => GamepadButton::Start,
             109 => GamepadButton::Select,
-            110 => GamepadButton::Guide,
+            110 | 4 => GamepadButton::Guide,
             19 => GamepadButton::DpadUp,
             20 => GamepadButton::DpadDown,
             21 => GamepadButton::DpadLeft,
