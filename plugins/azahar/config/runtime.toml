@@ -64,6 +64,12 @@ type = "int"
 default = 4
 emit = { key = "layout_option" }
 
+[[sections.layout.options]]
+key = "secondary_display_layout"
+title = "secondary_display_layout"
+type = "int"
+emit = { key = "secondary_display_layout" }
+
 [targets.settings."UI"]
 
 [sections.ui]
@@ -145,3 +151,16 @@ title = "sdmc_directory"
 type = "string"
 default = ""
 emit = { key = "sdmc_directory" }
+
+[targets.preferences]
+output = { format = "preferences", path = "preferences.xml" }
+
+[sections.preferences]
+title = "preferences"
+target = "preferences"
+
+[[sections.preferences.options]]
+key = "user_directory"
+title = "user_directory"
+type = "string"
+emit = { key = "CITRA_DIRECTORY" }
