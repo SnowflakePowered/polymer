@@ -17,6 +17,7 @@ pub(super) enum NavAction {
 }
 
 impl NavAction {
+    #[cfg(any(windows, target_os = "linux"))]
     pub(super) fn step(self, index: Option<usize>, len: usize) -> Option<Option<usize>> {
         match (self, index) {
             (Self::Up, Some(index)) => Some(Some(index.saturating_sub(1))),

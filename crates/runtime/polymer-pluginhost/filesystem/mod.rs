@@ -294,10 +294,13 @@ impl FilesystemState {
     }
 
     /// The platform's application bundle at `path`, mounted as a directory.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     fn bundle(path: &Path) -> Option<Arc<dyn ResourceFactory<dyn Volume>>> {
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
-        return PlatformBundle::recognize(path).map(|bundle| Arc::new(bundle) as _);
-        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        PlatformBundle::recognize(path).map(|bundle| Arc::new(bundle) as _)
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    fn bundle(_path: &Path) -> Option<Arc<dyn ResourceFactory<dyn Volume>>> {
         None
     }
 

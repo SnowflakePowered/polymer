@@ -17,6 +17,7 @@ impl CaptureStore {
             .or_insert_with(|| Mutex::new(Capture::new(binding.clone())));
         unsafe { stored.lock().present() };
     }
+    #[cfg(target_os = "linux")]
     pub(super) unsafe fn retire(&self, hdc: usize, context: usize) {
         if let Some((_, capture)) = self.entries.remove(&(hdc, context)) {
             unsafe { capture.into_inner().delete() };

@@ -155,8 +155,7 @@ pub unsafe extern "C" fn connect(
         .and_then(|bytes| L2capAddress::ref_from_prefix(bytes).ok())
         .map(|(target, _)| target)
         .filter(|target| c_int::from(target.family.get()) == libc::AF_BLUETOOTH);
-    let Some((target, (_, peer))) =
-        target.and_then(|target| PENDING.remove(&fd).map(|peer| (target, peer)))
+    let Some((target, (_, peer))) = target.and_then(|target| Some(target).zip(PENDING.remove(&fd)))
     else {
         return NEXT
             .get(c"connect")
