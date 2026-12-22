@@ -29,6 +29,9 @@ pub(crate) enum UserEvent {
     /// The window a running session embeds the shell in appeared or went away.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     SessionWindowChanged,
+    /// Input on, or a new size of, the window a running session embeds the shell in.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    SessionWindow(polymer_composition::ShellWindowEvent),
 }
 
 #[derive(Debug)]

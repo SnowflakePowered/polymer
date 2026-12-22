@@ -14,6 +14,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -29,9 +30,28 @@ import com.google.androidgamesdk.gametextinput.Settings as TextInputSettings
  * stays docked below the shell, so the theme's text field remains in view.
  */
 open class ShellActivity : GameActivity() {
-    private var pickRequest = 0L
     private var pickIntent: Intent? = null
     private var keyboard: InputConnection? = null
+
+    private val documents = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data
+        val clip = data?.clipData
+        val uris = when {
+            result.resultCode != RESULT_OK || data == null -> emptyList()
+            clip != null -> List(clip.itemCount) { clip.getItemAt(it).uri }
+            else -> listOfNotNull(data.data)
+        }
+        picked(uris.mapNotNull(::path).toTypedArray())
+    }
+
+    private val access = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val intent = pickIntent
+        if (intent != null && Environment.isExternalStorageManager()) {
+            documents.launch(intent)
+        } else {
+            picked(emptyArray())
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,6 +93,13 @@ open class ShellActivity : GameActivity() {
         }
     }
 
+    override fun onDestroy() {
+        if (created === this) {
+            created = null
+        }
+        super.onDestroy()
+    }
+
     /** Wakes the shell's event loop, which would otherwise not look at the keyboard's text until other input arrives. */
     override fun stateChanged(newState: State, dismissed: Boolean) {
         super.stateChanged(newState, dismissed)
@@ -96,10 +123,8 @@ open class ShellActivity : GameActivity() {
      * Shows the system picker for files to open, a folder, or a file to save. The shell opens what it picks by
      * path, so the user grants access to all files first.
      */
-    @Suppress("DEPRECATION")
-    fun pick(request: Long, kind: String, multiple: Boolean, suggestedName: String?) {
+    fun pick(kind: String, multiple: Boolean, suggestedName: String?) {
         runOnUiThread {
-            pickRequest = request
             val intent = when (kind) {
                 "directory" -> Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
                 "save" -> Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -109,34 +134,11 @@ open class ShellActivity : GameActivity() {
             }
             pickIntent = intent
             if (Environment.isExternalStorageManager()) {
-                startActivityForResult(intent, REQUEST_DOCUMENT)
+                documents.launch(intent)
             } else {
-                startActivityForResult(
-                    Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.fromParts("package", packageName, null)),
-                    REQUEST_ACCESS,
-                )
+                access.launch(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.fromParts("package", packageName, null)))
             }
         }
-    }
-
-    @Deprecated("Deprecated in Java")
-    @Suppress("DEPRECATION")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        val intent = pickIntent
-        if (requestCode == REQUEST_ACCESS && intent != null && Environment.isExternalStorageManager()) {
-            startActivityForResult(intent, REQUEST_DOCUMENT)
-            return
-        }
-        if (requestCode != REQUEST_ACCESS && requestCode != REQUEST_DOCUMENT) {
-            return
-        }
-        val uris = when {
-            requestCode != REQUEST_DOCUMENT || resultCode != RESULT_OK || data == null -> emptyList()
-            data.clipData != null -> data.clipData!!.let { clip -> List(clip.itemCount) { clip.getItemAt(it).uri } }
-            else -> listOfNotNull(data.data)
-        }
-        picked(pickRequest, uris.mapNotNull(::path).joinToString("\u0000"))
     }
 
     /** The filesystem path of a document from local storage or Downloads, or null for one only its provider serves. */
@@ -177,9 +179,7 @@ open class ShellActivity : GameActivity() {
         Gamepads.dispatch(event) || super.dispatchGenericMotionEvent(event)
 
     companion object {
-        private const val REQUEST_ACCESS = 1
-        private const val REQUEST_DOCUMENT = 2
-
+        @Volatile
         private var created: ShellActivity? = null
 
         /**
@@ -207,6 +207,6 @@ open class ShellActivity : GameActivity() {
         private external fun textChanged()
 
         @JvmStatic
-        private external fun picked(request: Long, paths: String)
+        private external fun picked(paths: Array<String>)
     }
 }
