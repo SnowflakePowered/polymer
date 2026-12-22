@@ -6,7 +6,7 @@ import { Job } from "polymer:jobs";
 import { graphicsApis, osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
-import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.1.0";
+import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.1.1";
 import pcsx2Codec from "pkg:codecs/pcsx2.ts";
 import type {
     Actions, ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, Package, PauseResumeContext, QuitContext, StateContext, Storage,
