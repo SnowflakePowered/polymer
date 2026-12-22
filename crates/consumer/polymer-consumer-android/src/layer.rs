@@ -128,12 +128,13 @@ impl Transaction {
         Self(NonNull::new(unsafe { ASurfaceTransaction_create() }).expect("transactions are always created"))
     }
 
+    /// Applies the transaction, releasing the frame `completion` replaced, if any, once the display stops reading it.
     fn apply(self, completion: Completion) {
-        let context = Box::into_raw(Box::new(completion)).cast();
-        unsafe {
-            ASurfaceTransaction_setOnComplete(self.0.as_ptr(), context, Completion::complete);
-            ASurfaceTransaction_apply(self.0.as_ptr());
+        if completion.replaced.is_some() {
+            let context = Box::into_raw(Box::new(completion)).cast();
+            unsafe { ASurfaceTransaction_setOnComplete(self.0.as_ptr(), context, Completion::complete) };
         }
+        unsafe { ASurfaceTransaction_apply(self.0.as_ptr()) };
     }
 }
 

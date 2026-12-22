@@ -38,11 +38,17 @@ object GuestScreens {
     @JvmStatic
     fun snapshot(buffer: HardwareBuffer): ByteArray? {
         val shown = buffer.use { Bitmap.wrapHardwareBuffer(it, ColorSpace.get(ColorSpace.Named.SRGB)) } ?: return null
-        val copy = shown.copy(Bitmap.Config.ARGB_8888, false)
-        shown.recycle()
-        val pixels = ByteBuffer.allocate(copy.byteCount)
-        copy.copyPixelsToBuffer(pixels)
-        copy.recycle()
-        return pixels.array()
+        val copy = try {
+            shown.copy(Bitmap.Config.ARGB_8888, false)
+        } finally {
+            shown.recycle()
+        }
+        try {
+            val pixels = ByteBuffer.allocate(copy.byteCount)
+            copy.copyPixelsToBuffer(pixels)
+            return pixels.array()
+        } finally {
+            copy.recycle()
+        }
     }
 }
