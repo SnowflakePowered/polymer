@@ -2,10 +2,13 @@
 //! surface, and guest screens are surface-control children of its window.
 //! While a session runs, that window is the one embedded in the guest's.
 #![cfg(target_os = "android")]
+mod overlay;
 mod raster;
 mod shading;
 mod surfaces;
-use polymer_composition::overlay::{OverlayPrompt, OverlayStyle};
+use overlay::Overlay;
+use polymer_composition::overlay::{OverlayPrompt, OverlayState, OverlayStyle};
+use polymer_statistics::RecorderHandle;
 use polymer_composition::*;
 use polymer_renderer::ReceivedSurface;
 use polymer_surface::{RgbaScreenshot, SurfaceFrameReceiver, SurfaceOffer};
@@ -82,12 +85,15 @@ pub struct AndroidCompositor {
     window: Window,
     pending: Option<CompositionScene>,
     shown: Option<CompositionScene>,
+    overlay: Option<Overlay>,
+    overlay_style: OverlayStyle,
+    recorder: RecorderHandle,
 }
 
 impl AndroidCompositor {
     pub async fn prepare() -> Result<CompositorFactory, Box<dyn Error>> {
         let gpu = Device::new().await?;
-        Ok(Box::new(move |window, _recorder, wake, _debug| {
+        Ok(Box::new(move |window, recorder, wake, _debug| {
             let output = Self::shell_window(&window).ok_or("the shell window has no native window")?;
             // SAFETY: the compositor drops its presenter before its output.
             let presenter = unsafe { Presenter::new(gpu, &output)? };
@@ -102,6 +108,9 @@ impl AndroidCompositor {
                 window,
                 pending: None,
                 shown: None,
+                overlay: None,
+                overlay_style: OverlayStyle::default(),
+                recorder,
             })))
         }))
     }
@@ -127,6 +136,14 @@ impl AndroidCompositor {
         Some(unsafe { NativeWindow::clone_from_ptr(handle.a_native_window.cast()) })
     }
 
+    fn ensure_overlay(&mut self) -> &mut Overlay {
+        self.overlay.get_or_insert_with(|| {
+            let mut overlay = Overlay::new(&self.window, self.recorder.clone());
+            overlay.set_style(self.overlay_style.clone());
+            overlay
+        })
+    }
+
     /// Moves the shell to the session's window while one exists, else to its
     /// own window while that is shown.
     fn show_in_output(&mut self) -> Result<(), Box<dyn Error>> {
@@ -146,7 +163,7 @@ impl AndroidCompositor {
         unsafe { self.presenter.resume(output)? };
         self.surfaces.resume(output)?;
         if let Some(scene) = &self.shown {
-            self.presenter.present(scene, self.surfaces.layers())?;
+            self.presenter.present(scene, self.surfaces.layers(), self.overlay.as_ref())?;
         }
         self.window.request_redraw();
         Ok(())
@@ -195,8 +212,15 @@ impl Compositor for AndroidCompositor {
         );
     }
     fn focus_host(&self) {}
-    fn handle_window_event(&mut self, _event: &WindowEvent) -> bool {
-        false
+    fn handle_window_event(&mut self, event: &WindowEvent) -> bool {
+        let Some(overlay) = self.overlay.as_mut() else {
+            return false;
+        };
+        let response = overlay.on_window_event(&self.window, event);
+        if response.repaint && !matches!(event, WindowEvent::RedrawRequested) {
+            self.window.request_redraw();
+        }
+        response.consumed || overlay.prompt_open()
     }
     fn suspend(&mut self) {
         self.shell_shown = false;
@@ -211,25 +235,51 @@ impl Compositor for AndroidCompositor {
     fn retarget(&mut self) -> Result<(), Box<dyn Error>> {
         self.show_in_output()
     }
-    fn overlay_state(&self) -> Option<&overlay::OverlayState> {
-        None
+    fn overlay_state(&self) -> Option<&OverlayState> {
+        self.overlay.as_deref()
     }
-    fn overlay_state_mut(&mut self) -> Option<&mut overlay::OverlayState> {
-        None
+    fn overlay_state_mut(&mut self) -> Option<&mut OverlayState> {
+        self.overlay.as_deref_mut()
     }
     fn resize_overlay(&mut self) -> Result<(), Box<dyn Error>> {
         Ok(())
     }
+    /// Presents the shown scene again when the overlay's appearance changed.
     fn draw_overlay(&mut self) -> Result<bool, Box<dyn Error>> {
-        Ok(false)
+        let Some(overlay) = self.overlay.as_mut() else {
+            return Ok(false);
+        };
+        if !self.presenter.update_overlay(overlay, &self.window) {
+            return Ok(false);
+        }
+        if overlay.idle() {
+            self.overlay = None;
+        }
+        if let Some(scene) = &self.shown {
+            self.presenter.present(scene, self.surfaces.layers(), self.overlay.as_ref())?;
+        }
+        Ok(true)
     }
-    fn show_prompt(&mut self, _prompt: OverlayPrompt) -> Result<(), Box<dyn Error>> {
-        Err("prompts are not available on Android".into())
-    }
-    fn set_loading(&mut self, _message: Option<String>) -> Result<(), Box<dyn Error>> {
+    fn show_prompt(&mut self, prompt: OverlayPrompt) -> Result<(), Box<dyn Error>> {
+        self.ensure_overlay().push_prompt(prompt);
+        self.window.request_redraw();
         Ok(())
     }
-    fn set_overlay_style(&mut self, _style: OverlayStyle) {}
+    fn set_loading(&mut self, message: Option<String>) -> Result<(), Box<dyn Error>> {
+        if message.is_none() && self.overlay.is_none() {
+            return Ok(());
+        }
+        self.ensure_overlay().set_loading(message);
+        self.window.request_redraw();
+        Ok(())
+    }
+    fn set_overlay_style(&mut self, style: OverlayStyle) {
+        if let Some(overlay) = self.overlay.as_mut() {
+            overlay.set_style(style.clone());
+        }
+        self.window.request_redraw();
+        self.overlay_style = style;
+    }
     fn set_clock_active(&self, active: bool) {
         if active {
             self.window.request_redraw();
@@ -254,7 +304,7 @@ impl Compositor for AndroidCompositor {
             return Ok(None);
         };
         self.presenter
-            .present(&scene, self.surfaces.layers())
+            .present(&scene, self.surfaces.layers(), self.overlay.as_ref())
             .map_err(|error| error.to_string())?;
         let revision = scene.revision;
         self.shown = Some(scene);
@@ -273,7 +323,7 @@ impl Compositor for AndroidCompositor {
         }
         self.surfaces.place(surfaces);
         if let Some(scene) = &self.shown {
-            self.presenter.present(scene, self.surfaces.layers())?;
+            self.presenter.present(scene, self.surfaces.layers(), self.overlay.as_ref())?;
         }
         Ok(true)
     }
