@@ -1,5 +1,5 @@
 import { graphicsApis, osIdentifier } from "polymer:sys";
-import { caches, config } from "polymer:plugin";
+import { caches, config, installed } from "polymer:plugin";
 import { credentials } from "polymer:credentials";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
@@ -8,10 +8,12 @@ import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.1";
 import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.1.1";
 import { controllers } from "pkg:hooks/controllers.ts";
+import { android } from "pkg:hooks/android.ts";
 import dolphinCodec from "pkg:codecs/dolphin.ts";
 import { Channel } from "polymer:channel";
 const isMacos = osIdentifier.startsWith("macos-");
 const isLinux = osIdentifier.startsWith("linux-");
+const isAndroid = osIdentifier.startsWith("android-");
 const runtime = new EmulatorUpdates({
     name: "Dolphin",
     cache: caches.runtime,
@@ -258,6 +260,31 @@ let loadedWiimoteMappings: Array<ControllerMapping | undefined> | null = null;
 // Windows applies controller changes inside Dolphin through the controllers hook script.
 let controllerChannel: Channel | null = null;
 const CONTROLLER_SCRIPT_TIMEOUT_MS = 10_000;
+// Android runs Dolphin's actions and quick resume through the android hook script.
+let script: Channel | null = null;
+const RESUME_TIMEOUT_MS = 120_000;
+
+/** Runs one of the plugin's actions: through its hotkey, or on Android through the hook script. */
+function activate(actions: Actions, name: string): void {
+    if (script) {
+        void script.request(new TextEncoder().encode(JSON.stringify({ action: name })));
+        return;
+    }
+    const action = actions[name];
+    if (!action) throw new Error(`Dolphin action '${name}' is unavailable`);
+    action.activate();
+}
+
+/** Loads `state` once Dolphin is running, since its Android activity takes only the games to boot. */
+async function resume(channel: Channel, state: string): Promise<void> {
+    const request = new TextEncoder().encode(JSON.stringify({ resume: state }));
+    const deadline = Date.now() + RESUME_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+        if ((await channel.request(request))[0] === 1) return;
+        await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    throw new Error("Dolphin did not start emulating");
+}
 
 function usesRealWiimote(mapping: ControllerMapping): boolean {
     if (!mapping.connected || mapping.target.group !== "wii") return false;
@@ -345,9 +372,10 @@ function pointerTopology(topology: ControllerTopology): ControllerTopology {
             ...mapping,
             pointer: {
                 ...mapping.pointer,
+                source: isAndroid ? "hostMouse" : mapping.pointer.source,
                 mode: mapping.target.group !== "wii"
                     ? "none"
-                    : mapping.source?.kind === "keyboardMouse" || mapping.pointer.source === "hostMouse"
+                    : isAndroid || mapping.source?.kind === "keyboardMouse" || mapping.pointer.source === "hostMouse"
                         ? "absoluteScreen"
                         : mapping.device?.capabilities.includes("pointerAngular")
                             ? "absoluteDevice"
@@ -414,14 +442,23 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
     // visible as files and be passed to Dolphin with -e.
     const launchesNandTitle = isWii && !isDiscImage(gameName);
 
-    let dolphin: DirectoryResource | FileEntry = await runtime.launch();
-    for await (const entry of dolphin) {
-        if (isMacos && entry.kind === "directory" && entry.name === "Dolphin.app") dolphin = entry;
-        if (isLinux && entry.kind === "file" && /\.appimage$/i.test(entry.name)) dolphin = entry;
+    let dolphin: DirectoryResource | FileEntry = installed?.apk ?? await runtime.launch();
+    if (dolphin.kind === "directory") {
+        for await (const entry of dolphin) {
+            if (isMacos && entry.kind === "directory" && entry.name === "Dolphin.app") dolphin = entry;
+            if (isLinux && entry.kind === "file" && /\.appimage$/i.test(entry.name)) dolphin = entry;
+            if (isAndroid && entry.kind === "file" && /\.apk$/i.test(entry.name)) dolphin = entry;
+        }
     }
-    args.filesystem.mount(isMacos ? "/Dolphin.app" : "/Dolphin", dolphin, { mode: "rx" });
-    args.filesystem.mount("/User/StateSaves", args.saveStates.directory, { mode: "rwx" });
-    args.filesystem.mount("/User/Logs/dolphin.log", new Uint8Array(), { mode: "rw" });
+    const guest = installed?.name ?? "org.dolphinemu.dolphinemu";
+    const user = isAndroid ? `/android/external/files/guests/${guest}` : "/User";
+    args.filesystem.mount(isMacos ? "/Dolphin.app" : isAndroid ? "/Dolphin.apk" : "/Dolphin", dolphin, { mode: "rx" });
+    if (isAndroid) {
+        args.filesystem.mount("/android");
+        args.filesystem.mount("/android/data", caches.android, { mode: "rwx" });
+    }
+    args.filesystem.mount(`${user}/StateSaves`, args.saveStates.directory, { mode: "rwx" });
+    args.filesystem.mount(`${user}/Logs/dolphin.log`, new Uint8Array(), { mode: "rw" });
     if (args.storage.slotA) {
         args.filesystem.mount("/MemoryCard/USA", args.storage.slotA, {
             mode: "rwx",
@@ -432,7 +469,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
         if (!args.storage.nand) {
             throw new TypeError("a Wii launch requires installed NAND storage");
         }
-        args.filesystem.mount("/User/Wii", args.storage.nand, { mode: "rwx" });
+        args.filesystem.mount(`${user}/Wii`, args.storage.nand, { mode: "rwx" });
     }
     const discPaths = launchesNandTitle ? [] : args.launchSet.length > 1
         ? args.launchSet.map((disc, index) => args.filesystem.mount(`/Game/Disc${index}`, disc.package, { mode: "rx" }))
@@ -472,7 +509,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
     // otherwise replace the client dimensions after Polymer sets them.
     options.display.render_window_auto_size = false;
     if (isWii) {
-        options.general.nand_root_path = args.filesystem.path("/User/Wii");
+        options.general.nand_root_path = args.filesystem.path(`${user}/Wii`);
     }
     // Polymer owns the focused host window while Dolphin renders through an
     // isolated capture surface. Dolphin must continue polling the injected
@@ -516,7 +553,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
     const quickResume = !isNKit(args.launchSet[0].package.filename)
         ? args.saveStates.quickResume
         : null;
-    const argv = ["-u", args.filesystem.path("/User")];
+    const argv = ["-u", args.filesystem.path(user)];
     if (launchesNandTitle) {
         const titleId = args.launchSet[0].package.titleId?.replace(/^0x/i, "").toLowerCase();
         if (!titleId || !/^[0-9a-f]{16}$/.test(titleId)) {
@@ -530,7 +567,8 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
         args.filesystem.mount("/QuickResume/state.sav", quickResume.state, { mode: "r" });
         argv.push("--save_state", args.filesystem.path("/QuickResume/state.sav"));
     }
-    controllerChannel = new Channel();
+    controllerChannel = isAndroid ? null : new Channel();
+    script = null;
     const configuration = isMacos ? {
         ...args.configuration,
         render() {
@@ -551,7 +589,27 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
             return files;
         },
     } : args.configuration;
-    args.filesystem.mount("/User", configuration, { mode: "rw" });
+    args.filesystem.mount(user, configuration, { mode: "rw" });
+
+    if (isAndroid) {
+        if (launchesNandTitle) throw new TypeError("Dolphin on Android boots discs and executables, not installed NAND titles");
+        const channel = script = new Channel();
+        if (quickResume) {
+            resume(channel, args.filesystem.path("/QuickResume/state.sav"))
+                .catch(error => console.error(`polymer dolphin: quick resume failed: ${error}`));
+        }
+        return {
+            command: args.filesystem.path("/Dolphin.apk"),
+            intent: {
+                activity: "org.dolphinemu.dolphinemu.activities.EmulationActivity",
+                extras: { SelectedGames: [gamePath!] },
+            },
+            hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: [], scripts: [{ script: android, channel }] },
+            controllerTopology,
+            surfaces: [{ index: 0, pattern: "Dolphin" }],
+            quickResume,
+        };
+    }
 
     return {
         command: args.filesystem.path(isMacos ? "/Dolphin.app/Contents/MacOS/Dolphin" : isLinux ? "/Dolphin/usr/bin/dolphin-emu" : "/Dolphin/Dolphin.exe"),
@@ -607,7 +665,7 @@ export const onControllerChanged = async (context: ControllerChangeContext) => {
 export const onParseHotkey = (expression: string) => HotkeyParser.parse(expression);
 
 export const onPauseResume = (context: PauseResumeContext) => {
-    context.actions.pause?.activate();
+    activate(context.actions, "pause");
 };
 
 const QUICK_RESUME_SLOT = 10;
@@ -645,10 +703,7 @@ async function awaitNativeState(directory: DirectoryResource, slot: number): Pro
 }
 
 function activateStateAction(actions: Actions, operation: "load" | "save", slot: number): void {
-    const name = `${operation}_state_${slot}`;
-    const action = actions[name];
-    if (!action) throw new Error(`Dolphin action '${name}' is unavailable`);
-    action.activate();
+    activate(actions, `${operation}_state_${slot}`);
 }
 
 export const onStateSave = async (context: StateContext) => {
