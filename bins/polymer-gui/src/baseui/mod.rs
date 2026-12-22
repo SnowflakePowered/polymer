@@ -16,7 +16,7 @@ use setup::BluetoothPanel;
 #[cfg(windows)]
 pub(crate) use setup::{ElevatedTask, Setup};
 
-use eframe::egui::{self, Align2, Color32, FontId, Frame, Margin, Rounding, Sense, Stroke, Vec2};
+use eframe::egui::{self, Align2, Color32, FontId, Frame, Margin, Sense, Stroke, Vec2};
 use navigation::{GamepadNavigation, NavAction};
 use palette::Palette;
 pub(crate) use plugin_list::PluginList;
@@ -217,10 +217,11 @@ pub(crate) struct BaseUi {
 }
 
 impl BaseUi {
+    #[cfg(any(windows, target_os = "linux"))]
     fn card_frame(rounding: f32, margin: Margin) -> Frame {
         Frame::none()
             .fill(Palette::CURRENT.surface)
-            .rounding(Rounding::same(rounding))
+            .rounding(egui::Rounding::same(rounding))
             .inner_margin(margin)
     }
 
