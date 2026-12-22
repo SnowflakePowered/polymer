@@ -72,6 +72,8 @@ type Options = {
 };
 
 let currentDisc = 0;
+/** Where each disc of the launch set is mounted, as DuckStation opens it. */
+let discPaths: string[] = [];
 let paused = false;
 let script: Channel | null = null;
 
@@ -306,7 +308,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
         const file = await args.firmwareStore.open(bios.label);
         args.filesystem.mount(`/User/bios/bios-${index}.bin`, file, { mode: "r" });
     }
-    const discPaths = args.launchSet.length > 1
+    discPaths = args.launchSet.length > 1
         ? args.launchSet.map((disc, index) => args.filesystem.mount(`/Game/Disc${index}`, disc.package, { mode: "rx" }))
         : [args.filesystem.mount("/Game", args.launchSet[0].package, { mode: "rx" })];
     currentDisc = args.initialDiscIndex;
@@ -414,8 +416,8 @@ export const onPauseResume = (context: PauseResumeContext) => {
 export const onDiscChange = async (context: DiscChangeContext) => {
     const steps = context.index - currentDisc;
     currentDisc = context.index;
-    const request = new TextEncoder().encode(JSON.stringify({ action: `disc_${context.index}`, discs: context.launchSet.length }));
-    if (script && !isAndroid && (await script.request(request))[0] !== 0) return;
+    const request = new TextEncoder().encode(JSON.stringify({ action: `disc_${context.index}`, discs: context.launchSet.length, path: discPaths[context.index] }));
+    if (script && (await script.request(request))[0] !== 0) return;
     for (let press = 0; press < Math.abs(steps); press++) await activate(context.actions, steps > 0 ? "next_disc" : "previous_disc");
 };
 
