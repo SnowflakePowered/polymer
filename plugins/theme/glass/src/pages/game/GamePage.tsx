@@ -3,7 +3,7 @@ import type { HTMLTrackedSurfaceGroupElement, SaveState, SaveStateStore, ShaderP
 import type { PlatformShader } from "@polymer-fe/frontend/shaders";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
 import { DUAL_SCREEN_PLATFORMS } from "@polymer-fe/frontend/launch";
-import { useGameSession, usePauseLease, useSaveStateSlots } from "@polymer-fe/solid/game";
+import { useCurrentDisc, useGameSession, usePauseLease, useSaveStateSlots } from "@polymer-fe/solid/game";
 import { useShell } from "../../app/shell";
 import { useInputScope } from "../../ui/input";
 import { Alert, Button, ControlGlass, Glass, MACOS, OverlayMount, Row, Sheet, Slider, TrafficLights, controlGlass, dragArea } from "../../ui/controls";
@@ -71,7 +71,8 @@ function Hud(props: { modal: boolean }) {
   } }));
   const volume = (step: number) => shell.setVolume(Math.max(0, Math.min(1, Math.round((shell.state.audio.volume + step) * 10) / 10)));
   const discs = () => shell.state.launch?.getLaunchSet() ?? [];
-  const nextDisc = () => { const launch = shell.state.launch!; void launch.changeDisc((launch.currentDiscIndex + 1) % discs().length).catch(shell.fail); };
+  const disc = useCurrentDisc(() => shell.state.launch);
+  const nextDisc = () => { const launch = shell.state.launch!; void launch.changeDisc((disc() + 1) % discs().length).catch(shell.fail); };
   return <div ref={root} class="gl-hud gl-surface" role="toolbar" aria-label="Game controls">
     <Glass variant="clear" />
     <Button tone="bare" icon="power" iconColor="#ff453a" title="Stop Emulation" onClick={() => shell.update("menu", "exit")} />
@@ -80,7 +81,7 @@ function Hud(props: { modal: boolean }) {
     <Button tone="bare" icon="display" title="Shader" onClick={() => shell.update("menu", "shader")} />
     <Button tone="bare" icon="gamepad" title="Controllers" onClick={() => shell.update("menu", "order")} />
     <Show when={discs().length > 1 && shell.state.launch?.canChangeDisc}>
-      <Button tone="bare" icon="disc" title={`Disc ${(shell.state.launch?.currentDiscIndex ?? 0) + 1} of ${discs().length}`} onClick={nextDisc} />
+      <Button tone="bare" icon="disc" title={`Disc ${disc() + 1} of ${discs().length}`} onClick={nextDisc} />
     </Show>
     <div class="gl-divider" />
     <Button tone="bare" icon="quieter" title="Volume Down" onClick={() => volume(-0.1)} />
