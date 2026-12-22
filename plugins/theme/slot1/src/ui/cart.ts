@@ -26,7 +26,7 @@ const SIZE = 0.7 * Math.hypot(SELECTED_POSITION[1] - CAMERA[1], CAMERA[2]) / SEL
 export type CartModel = { src: string; disc: boolean };
 export type CartLabel = { src?: string; scan?: boolean };
 export type CartLook = { finish?: string; color?: string };
-type Bindings = Record<`data-${string}`, string | undefined>;
+type Bindings = Record<`attr:data-${string}`, string | undefined>;
 export type CartPose = { x: number; y: number; depth: number; orbit: string; orientation: string };
 type Ease = (t: number) => number;
 type Segment<T> = [start: number, duration: number, target: T, ease: Ease];
@@ -74,15 +74,15 @@ export class CartStage {
     if (model.disc) {
       const shader = `${finishes}${CartStage.discFinishes.includes(look?.finish ?? "") ? `disc_${look!.finish}` : "disc"}.wgsl`;
       return {
-        "data-disc-shader": shader, "data-disc-params": "1",
-        "data-disc_label-shader": shader, "data-disc_label-params": `2 ${label.scan ? 1 : 0}`, "data-disc_label-src": label.src,
+        "attr:data-disc-shader": shader, "attr:data-disc-params": "1",
+        "attr:data-disc_label-shader": shader, "attr:data-disc_label-params": `2 ${label.scan ? 1 : 0}`, "attr:data-disc_label-src": label.src,
       };
     }
     const finish = CartStage.finishes.find(entry => entry.id === look?.finish);
     return {
-      "data-label-src": label.src,
-      "data-casing-shader": finish && `${finishes}${finish.id}.wgsl`,
-      "data-casing-color": finish && (CartStage.colors[look?.color ?? ""] ?? finish.color),
+      "attr:data-label-src": label.src,
+      "attr:data-casing-shader": finish && `${finishes}${finish.id}.wgsl`,
+      "attr:data-casing-color": finish && (CartStage.colors[look?.color ?? ""] ?? finish.color),
     };
   }
 
