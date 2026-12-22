@@ -19,19 +19,20 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.ViewGroup
 import android.view.WindowInsets
+import androidx.core.os.BundleCompat
 import dalvik.system.PathClassLoader
 import gg.polymer.OverlayProvider
 import gg.polymer.plugin.PluginManifest
 import java.io.File
 
 internal class GuestRuntime(private val slot: GuestSlot) : Application.ActivityLifecycleCallbacks {
-    private val plugin = slot.plugin
-    val applicationClass = slot.applicationClass
+    private val assignment = slot.assignment
+    private val plugin = assignment.plugin
+    val applicationClass = assignment.applicationClass
     private val resources = ResourcesLoader()
     private var manifest: PluginManifest? = null
     private lateinit var dataDir: File
     private lateinit var cacheDir: File
-    private lateinit var library: String
     private var substituted = false
 
     init {
@@ -83,17 +84,16 @@ internal class GuestRuntime(private val slot: GuestSlot) : Application.ActivityL
     fun adoptIdentity(application: Application) {
         val packageName = manifest(application).packageName
         check(packageName != null && packageName.matches(PACKAGE_NAME)) { "invalid guest package name: $packageName" }
-        try {
-            Os.setenv("POLYMER_IPC_DIRECTORY", slot.ipc, true)
-            library = application.packageManager.getApplicationInfo(GuestSlot.HOST_PACKAGE, 0).nativeLibraryDir +
-                "/libpolymer_guest.so"
+        val library = try {
+            Os.setenv("POLYMER_IPC_DIRECTORY", assignment.ipc, true)
+            application.packageManager.getApplicationInfo(GuestSlot.HOST_PACKAGE, 0).nativeLibraryDir + "/libpolymer_guest.so"
         } catch (e: PackageManager.NameNotFoundException) {
             throw IllegalStateException(e)
         } catch (e: ErrnoException) {
             throw IllegalStateException(e)
         }
-        GuestFilesystem.install(library, slot.endpoint, slot.socket, plugin.directory)
-        slot.scripts?.let { GuestScripts.start(slot.session, it, application.classLoader) }
+        GuestFilesystem.install(library, assignment.endpoint, assignment.socket, plugin.directory)
+        assignment.scripts?.let { GuestScripts.start(assignment.session, it, application.classLoader) }
         dataDir = File(application.dataDir, "guests/$packageName")
         cacheDir = File(application.cacheDir, "guests/$packageName")
         GuestStorageContext.install(application, dataDir, cacheDir)
@@ -114,12 +114,29 @@ internal class GuestRuntime(private val slot: GuestSlot) : Application.ActivityL
         GuestSurface.attach(activity)
         if (!substituted) {
             substituted = true
-            GuestSurface.install(library, activity.applicationContext, plugin.directory, slot.session!!, slot.graphics)
+            GuestSurface.install(activity.applicationContext, plugin.directory, assignment.session, assignment.graphics)
         }
         val view = SurfaceView(activity)
         val session = Binder()
         view.setZOrderOnTop(true)
         view.holder.setFormat(PixelFormat.TRANSLUCENT)
+        view.isFocusable = true
+        view.isFocusableInTouchMode = true
+        view.setOnApplyWindowInsetsListener { v, insets ->
+            resize(activity, session, v.width, v.height - insets.getInsets(WindowInsets.Type.ime()).bottom)
+            insets
+        }
+        view.viewTreeObserver.addOnWindowFocusChangeListener { focused ->
+            if (focused) {
+                view.clearFocus()
+                view.requestFocus()
+            }
+        }
+        view.viewTreeObserver.addOnGlobalFocusChangeListener { _, current ->
+            if (current !== view && view.hasWindowFocus()) {
+                view.post { view.requestFocus() }
+            }
+        }
         view.holder.addCallback(object : SurfaceHolder.Callback {
             @Suppress("DEPRECATION")
             override fun surfaceCreated(holder: SurfaceHolder) {
@@ -130,24 +147,8 @@ internal class GuestRuntime(private val slot: GuestSlot) : Application.ActivityL
                     putInt(OverlayProvider.KEY_HEIGHT, view.height)
                 }
                 val reply = activity.contentResolver.call(OverlayProvider.AUTHORITY, OverlayProvider.METHOD_ATTACH, null, request)
-                view.setChildSurfacePackage(reply!!.getParcelable<SurfaceControlViewHost.SurfacePackage>(OverlayProvider.KEY_PACKAGE)!!)
-                view.isFocusable = true
-                view.setOnApplyWindowInsetsListener { v, insets ->
-                    resize(activity, session, v.width, v.height - insets.getInsets(WindowInsets.Type.ime()).bottom)
-                    insets
-                }
-                view.isFocusableInTouchMode = true
-                view.viewTreeObserver.addOnWindowFocusChangeListener { focused ->
-                    if (focused) {
-                        view.clearFocus()
-                        view.requestFocus()
-                    }
-                }
-                view.viewTreeObserver.addOnGlobalFocusChangeListener { _, current ->
-                    if (current !== view && view.hasWindowFocus()) {
-                        view.post { view.requestFocus() }
-                    }
-                }
+                val overlay = reply?.let { BundleCompat.getParcelable(it, OverlayProvider.KEY_PACKAGE, SurfaceControlViewHost.SurfacePackage::class.java) }
+                view.setChildSurfacePackage(checkNotNull(overlay) { "the shell gave the session window no overlay" })
                 view.viewTreeObserver.registerFrameCommitCallback {
                     if (view.hasWindowFocus()) {
                         view.clearFocus()
@@ -158,7 +159,7 @@ internal class GuestRuntime(private val slot: GuestSlot) : Application.ActivityL
             }
 
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                resize(activity, session, width, height - view.rootWindowInsets.getInsets(WindowInsets.Type.ime()).bottom)
+                resize(activity, session, width, height - (view.rootWindowInsets?.getInsets(WindowInsets.Type.ime())?.bottom ?: 0))
             }
 
             override fun surfaceDestroyed(holder: SurfaceHolder) {
