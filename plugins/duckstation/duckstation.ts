@@ -15,6 +15,7 @@ import type {
 } from "polymer:api";
 import { HotkeyParser } from "pkg:hotkeys.ts";
 import { android } from "pkg:hooks/android.ts";
+import { actions as actionHooks } from "pkg:hooks/actions.ts";
 import { Channel } from "polymer:channel";
 
 const isLinux = osIdentifier.startsWith("linux-");
@@ -74,12 +75,9 @@ let currentDisc = 0;
 let paused = false;
 let script: Channel | null = null;
 
-/** Runs one of the plugin's actions: through its hotkey, or on Android through the hook script. */
-function activate(actions: Actions, name: string): void {
-    if (script) {
-        void script.request(new TextEncoder().encode(JSON.stringify({ action: name })));
-        return;
-    }
+/** Runs one of the plugin's actions: through the hook script where there is one, otherwise through its hotkey. */
+async function activate(actions: Actions, name: string, pause?: boolean): Promise<void> {
+    if (script && (await script.request(new TextEncoder().encode(JSON.stringify({ action: name, paused: pause }))))[0] !== 0) return;
     const action = actions[name];
     if (!action) throw new Error(`DuckStation action '${name}' is unavailable`);
     action.activate();
@@ -90,12 +88,13 @@ const QUICK_RESUME_SLOT = 10;
 class StateSlots {
     static async save(actions: Actions, directory: DirectoryResource, slot: number): Promise<FileEntry> {
         await StateSlots.remove(directory, slot);
+        if (script && !isAndroid) return await StateSlots.await(actions, directory, slot);
         const resume = paused;
-        if (resume) activate(actions, "pause");
+        if (resume) await activate(actions, "pause");
         try {
             return await StateSlots.await(actions, directory, slot);
         } finally {
-            if (resume) activate(actions, "pause");
+            if (resume) await activate(actions, "pause");
         }
     }
 
@@ -106,8 +105,8 @@ class StateSlots {
         return slot + 1;
     }
 
-    static activate(actions: Actions, operation: "load" | "save", slot: number): void {
-        activate(actions, `${operation}_state_${slot}`);
+    static activate(actions: Actions, operation: "load" | "save", slot: number): Promise<void> {
+        return activate(actions, `${operation}_state_${slot}`);
     }
 
     static async remove(directory: DirectoryResource, slot: number): Promise<void> {
@@ -123,7 +122,7 @@ class StateSlots {
         let retry = 0;
         do {
             if (Date.now() >= retry) {
-                StateSlots.activate(actions, "save", slot);
+                await StateSlots.activate(actions, "save", slot);
                 retry = Date.now() + 1_000;
             }
             for await (const entry of directory) {
@@ -383,6 +382,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
             quickResume,
         };
     }
+    script = isLinux ? null : new Channel();
     const argv = ["-fastboot"];
     if (state) argv.push("-statefile", state);
     argv.push("--", discPaths[args.initialDiscIndex]);
@@ -398,7 +398,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
         ],
         argv,
         isolate: true,
-        hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: ["sdl3"], scripts: [qtDialogs] },
+        hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: ["sdl3"], scripts: script ? [qtDialogs, { script: actionHooks, channel: script }] : [qtDialogs] },
         surfaces: [{ index: 0 }],
         quickResume,
     };
@@ -408,22 +408,20 @@ export const onParseHotkey = (expression: string) => HotkeyParser.parse(expressi
 
 export const onPauseResume = (context: PauseResumeContext) => {
     paused = context.pauseState === "pause";
-    activate(context.actions, "pause");
+    return activate(context.actions, "pause", paused);
 };
 
-export const onDiscChange = (context: DiscChangeContext) => {
+export const onDiscChange = async (context: DiscChangeContext) => {
     const steps = context.index - currentDisc;
-    for (let press = 0; press < Math.abs(steps); press++) activate(context.actions, steps > 0 ? "next_disc" : "previous_disc");
     currentDisc = context.index;
+    for (let press = 0; press < Math.abs(steps); press++) await activate(context.actions, steps > 0 ? "next_disc" : "previous_disc");
 };
 
 export const onStateSave = async (context: StateContext) => {
     await StateSlots.save(context.actions, context.directory, StateSlots.native(context.slot));
 };
 
-export const onStateResume = (context: StateContext) => {
-    StateSlots.activate(context.actions, "load", StateSlots.native(context.slot));
-};
+export const onStateResume = (context: StateContext) => StateSlots.activate(context.actions, "load", StateSlots.native(context.slot));
 
 export const onQuit = (context: QuitContext) => StateSlots.save(context.actions, context.directory, QUICK_RESUME_SLOT);
 
