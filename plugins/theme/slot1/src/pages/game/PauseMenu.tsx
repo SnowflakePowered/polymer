@@ -1,5 +1,5 @@
 import { Index, Show } from "solid-js";
-import { usePauseLease, useSaveStateSlots } from "@polymer-fe/solid/game";
+import { useCurrentDisc, usePauseLease, useSaveStateSlots } from "@polymer-fe/solid/game";
 import type { SaveState, SaveStateStore } from "@polymer-fe/frontend";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
 import { useShell } from "../../app/shell";
@@ -30,7 +30,8 @@ export function PauseMenu() {
   const title = () => shell.state.games.find(entry => entry.path === shell.state.draft?.path)?.name ?? shell.state.draft?.name ?? "Paused";
   const volume = (step: number) => shell.setVolume(Math.max(0, Math.min(1, Math.round((shell.state.audio.volume + step) * 10) / 10)));
   const discs = () => shell.state.launch?.getLaunchSet() ?? [];
-  const nextDisc = () => { const launch = shell.state.launch!; void launch.changeDisc((launch.currentDiscIndex + 1) % discs().length).catch(shell.fail); };
+  const disc = useCurrentDisc(() => shell.state.launch);
+  const nextDisc = () => { const launch = shell.state.launch!; void launch.changeDisc((disc() + 1) % discs().length).catch(shell.fail); };
   return <>
     <Dialog open={menu() === "pause"} title={title()} onClose={close} onAction={action => {
       if (action.type !== "move" || (action.direction !== "left" && action.direction !== "right")) return false;
@@ -39,7 +40,7 @@ export function PauseMenu() {
     }}>
       <ActionButton icon="play" tone="green" label="Resume" focusable data-autofocus onClick={close} />
       <Show when={shell.state.launch?.saveStates}><ActionButton icon="save" tone="cyan" label="Save states" focusable onClick={() => shell.update("menu", "states")} /></Show>
-      <Show when={discs().length > 1 && shell.state.launch?.canChangeDisc}><ActionButton tone="yellow" label={`Disc ${(shell.state.launch?.currentDiscIndex ?? 0) + 1} of ${discs().length}`} focusable onClick={nextDisc} /></Show>
+      <Show when={discs().length > 1 && shell.state.launch?.canChangeDisc}><ActionButton tone="yellow" label={`Disc ${disc() + 1} of ${discs().length}`} focusable onClick={nextDisc} /></Show>
       <ActionButton icon="gamepad" tone="white" label="Controller order" focusable onClick={() => shell.update("menu", "order")} />
       <ActionButton icon="volume" tone="white" label={`Volume ${Math.round(shell.state.audio.volume * 100)}%`} focusable onClick={() => volume(shell.state.audio.volume >= 1 ? -1 : 0.1)} />
       <Show when={shell.state.launch?.resumable}><ActionButton icon="pause" tone="yellow" label="Suspend game" focusable onClick={() => shell.exitGame(true)} /></Show>

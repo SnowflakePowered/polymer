@@ -54,6 +54,20 @@ export function usePauseLease(pauses: PauseRegistry, launch: () => LaunchInstanc
   });
 }
 
+/** The index of the disc `launch` plays, following its disc changes. */
+export function useCurrentDisc(launch: () => LaunchInstance | null) {
+  const [current, setCurrent] = createSignal(0);
+  createEffect(() => {
+    const instance = launch();
+    if (!instance) return;
+    setCurrent(instance.currentDiscIndex);
+    const changed = (event: Event) => setCurrent((event as CustomEvent<{ index: number }>).detail.index);
+    instance.addEventListener("discchange", changed);
+    onCleanup(() => instance.removeEventListener("discchange", changed));
+  });
+  return current;
+}
+
 export function useSaveStateSlots(store: SaveStateStore, failed: (error: unknown) => void) {
   const [entries, setEntries] = createSignal(store.entries);
   const [pending, setPending] = createSignal<number | null>(null);

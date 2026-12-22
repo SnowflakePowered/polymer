@@ -1,5 +1,5 @@
 import { Show, createMemo, createSignal } from "solid-js";
-import { usePauseLease } from "@polymer-fe/solid/game";
+import { useCurrentDisc, usePauseLease } from "@polymer-fe/solid/game";
 import { DUAL_SCREEN_PLATFORMS } from "@polymer-fe/frontend/launch";
 import { SCREEN_LAYOUTS, type ScreenLayout, useShell } from "../../app/shell";
 import { Button, ConfirmModal, DropdownField, PanelSection, SidePanel, SliderField } from "../../ui";
@@ -11,6 +11,7 @@ export function QuickAccess() {
   usePauseLease(shell.pauses, () => shell.state.launch, open);
   const game = createMemo(() => shell.state.games.find(entry => entry.path === shell.state.draft?.path));
   const discs = () => shell.state.launch?.getLaunchSet() ?? [];
+  const disc = useCurrentDisc(() => shell.state.launch);
   const close = () => shell.update("menu", null);
   return <>
     <SidePanel side="center" open={open()} onClose={close} class="mc-quick-access" onAction={action => { if (action.type !== "pause") return false; close(); return true; }}>
@@ -35,7 +36,7 @@ export function QuickAccess() {
       </PanelSection>
       <Show when={discs().length > 1 && shell.state.launch?.canChangeDisc}>
         <PanelSection title="Disc">
-          <DropdownField label="Current disc" bottomSeparator="none" value={String(shell.state.launch!.currentDiscIndex)} options={discs().map((_, index) => ({ value: String(index), label: `Disc ${index + 1}` }))}
+          <DropdownField label="Current disc" bottomSeparator="none" value={String(disc())} options={discs().map((_, index) => ({ value: String(index), label: `Disc ${index + 1}` }))}
             onChange={value => void shell.state.launch?.changeDisc(Number(value)).catch(shell.fail)} />
         </PanelSection>
       </Show>
