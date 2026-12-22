@@ -52,7 +52,7 @@ impl DefaultOutputWatcher {
         let context = pw::context::ContextRc::new(&main_loop, None)?;
         let core = context.connect_rc(None)?;
         let registry = core.get_registry_rc()?;
-        let metadata = Rc::new(RefCell::new(None::<(Metadata, MetadataListener)>));
+        let metadata = Rc::new(RefCell::new(None::<(MetadataListener, Metadata)>));
         let _registry = registry
             .add_listener_local()
             .global({
@@ -83,7 +83,7 @@ impl DefaultOutputWatcher {
                             0
                         })
                         .register();
-                    *metadata.borrow_mut() = Some((proxy, listener));
+                    *metadata.borrow_mut() = Some((listener, proxy));
                 }
             })
             .register();
