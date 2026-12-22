@@ -201,19 +201,14 @@ impl Surfaces {
             .get(&layer.connection)
             .and_then(Presenter::layout)
         else {
-            let quad = match self.streams.get(&layer.connection) {
-                Some(stream) => stream.bind().map(|bind| {
+            let quad = self.streams.get(&layer.connection).and_then(|stream| {
+                stream.bind().map(|bind| {
                     (
                         bind,
                         Stream::corners(placement.source, stream.quarter_turns),
                     )
-                }),
-                None => self
-                    .videos
-                    .get(&layer.connection)
-                    .and_then(|video| video.bind())
-                    .map(|bind| (bind, Stream::corners(placement.source, 0))),
-            };
+                })
+            });
             return quad
                 .map(|(bind, uvs)| (bind, rectangle(placement.destination), uvs))
                 .into_iter()

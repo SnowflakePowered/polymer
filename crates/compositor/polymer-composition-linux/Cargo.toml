@@ -23,6 +23,7 @@ anyrender = "0.16.0"
 anyrender_vello = "0.17.0"
 bytemuck = { version = "1", features = ["derive"] }
 cursor-icon = "1.2.0"
+dashmap.workspace = true
 egui = "0.29.1"
 gstreamer = "0.25"
 gstreamer-app = "0.25"

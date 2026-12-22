@@ -1,8 +1,8 @@
-use crate::gpu::Gpu;
+use crate::{gpu::Gpu, video::VideoTextures};
 use anyrender::PaintScene;
 use anyrender_vello::VelloScenePainter;
 use polymer_banner::BannerTextures;
-use polymer_composition::{CompositionScene, RasterChunkId};
+use polymer_composition::{CompositionScene, RasterChunkId, VideoImages};
 use polymer_mipmap::MipTextures;
 use polymer_renderer::Extent;
 use std::{collections::HashMap, error::Error};
@@ -12,6 +12,7 @@ pub(crate) struct Rasterizer {
     renderer: Renderer,
     banners: BannerTextures,
     mips: MipTextures,
+    videos: VideoTextures,
 }
 
 /// One rasterized chunk, stored with straight alpha.
@@ -20,6 +21,7 @@ pub(crate) struct RasterLayer {
     pub extent: Extent,
     _texture: wgpu::Texture,
     scene: anyrender::Scene,
+    videos: Vec<u64>,
 }
 
 impl Rasterizer {
@@ -37,6 +39,7 @@ impl Rasterizer {
             renderer,
             banners: BannerTextures::default(),
             mips: MipTextures::default(),
+            videos: VideoTextures::default(),
         })
     }
 
@@ -51,14 +54,17 @@ impl Rasterizer {
         for image in self.mips.begin_frame(scene.mip_generation) {
             self.renderer.override_image(&image, None);
         }
+        let played = self.videos.update(gpu);
         for chunk in &scene.raster_chunks {
             let extent = Extent::new(
                 chunk.bounds.width().ceil().max(1.0) as u32,
                 chunk.bounds.height().ceil().max(1.0) as u32,
             );
-            let unchanged = layers
-                .get(&chunk.id)
-                .is_some_and(|layer| layer.extent == extent && layer.scene == chunk.scene);
+            let unchanged = layers.get(&chunk.id).is_some_and(|layer| {
+                layer.extent == extent
+                    && layer.scene == chunk.scene
+                    && !layer.videos.iter().any(|video| played.contains(video))
+            });
             if !unchanged {
                 let layer = self.rasterize(gpu, &chunk.scene, extent)?;
                 layers.insert(chunk.id, layer);
@@ -98,7 +104,7 @@ impl Rasterizer {
         });
         let mut encoded = vello::Scene::new();
         VelloScenePainter::new(&mut encoded).append_scene(scene.clone(), kurbo::Affine::IDENTITY);
-        self.override_images(gpu, &encoded);
+        let videos = self.override_images(gpu, &encoded);
         self.renderer.render_to_texture(
             &gpu.device,
             &gpu.queue,
@@ -116,17 +122,23 @@ impl Rasterizer {
             extent,
             _texture: texture,
             scene: scene.clone(),
+            videos,
         })
     }
 
-    fn override_images(&mut self, gpu: &Gpu, scene: &vello::Scene) {
+    /// Points each image the scene draws at its texture, returning the
+    /// videos among them.
+    fn override_images(&mut self, gpu: &Gpu, scene: &vello::Scene) -> Vec<u64> {
+        let mut videos = Vec::new();
         for patch in &scene.encoding().resources.patches {
             let vello_encoding::Patch::Image { image, .. } = patch else {
                 continue;
             };
+            videos.extend(VideoImages::video(image));
             if let Some(texture) = self
-                .banners
-                .prepare(&gpu.device, &gpu.queue, image)
+                .videos
+                .texture(image)
+                .or_else(|| self.banners.prepare(&gpu.device, &gpu.queue, image))
                 .or_else(|| self.mips.prepare(&gpu.device, &gpu.queue, image))
             {
                 self.renderer.override_image(
@@ -141,5 +153,6 @@ impl Rasterizer {
             }
             self.renderer.mark_override_image_dirty(image);
         }
+        videos
     }
 }

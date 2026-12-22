@@ -11158,6 +11158,7 @@ dependencies = [
  "ash",
  "bytemuck",
  "cursor-icon",
+ "dashmap",
  "egui",
  "gstreamer",
  "gstreamer-app",
