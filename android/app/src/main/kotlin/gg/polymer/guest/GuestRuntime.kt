@@ -12,8 +12,6 @@ import android.os.Binder
 import android.os.Bundle
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
-import android.system.ErrnoException
-import android.system.Os
 import android.view.SurfaceControlViewHost
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -65,7 +63,7 @@ internal class GuestRuntime(private val slot: GuestSlot) : Application.ActivityL
             return intent
         }
         val target = declared.activity(component.className) ?: return intent
-        return slot.route(context, Intent(intent), target)
+        return slot.route(Intent(intent), target)
     }
 
     @Synchronized
@@ -85,15 +83,12 @@ internal class GuestRuntime(private val slot: GuestSlot) : Application.ActivityL
         val packageName = manifest(application).packageName
         check(packageName != null && packageName.matches(PACKAGE_NAME)) { "invalid guest package name: $packageName" }
         val library = try {
-            Os.setenv("POLYMER_IPC_DIRECTORY", assignment.ipc, true)
             application.packageManager.getApplicationInfo(GuestSlot.HOST_PACKAGE, 0).nativeLibraryDir + "/libpolymer_guest.so"
         } catch (e: PackageManager.NameNotFoundException) {
             throw IllegalStateException(e)
-        } catch (e: ErrnoException) {
-            throw IllegalStateException(e)
         }
         GuestFilesystem.install(library, assignment.endpoint, assignment.socket, plugin.directory)
-        hello(assignment.hello)
+        join(assignment.ipc, assignment.hello)
         assignment.scripts?.let { GuestScripts.start(assignment.session, it, application.classLoader) }
         dataDir = File(application.dataDir, "guests/$packageName")
         cacheDir = File(application.cacheDir, "guests/$packageName")
@@ -191,9 +186,9 @@ internal class GuestRuntime(private val slot: GuestSlot) : Application.ActivityL
     companion object {
         private val PACKAGE_NAME = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)*")
 
-        /** Connects to the launcher's [socket], which tells it this process's PID. */
+        /** Opens this process's sockets in the host's [ipc] directory, and connects to the launcher's [hello] socket, which tells it this process's PID. */
         @JvmStatic
-        private external fun hello(socket: String)
+        private external fun join(ipc: String, hello: String)
 
         /** Sizes the overlay of [session] to the part of its window the system keyboard leaves free. */
         private fun resize(activity: Activity, session: IBinder, width: Int, height: Int) {

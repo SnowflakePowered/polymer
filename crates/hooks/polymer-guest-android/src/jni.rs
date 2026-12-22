@@ -6,6 +6,7 @@ use ::jni::{
     sys::jint,
 };
 use polymer_hook::android::ImportTable;
+use polymer_ipc::LocalSocketListener;
 use std::{fmt::Display, os::unix::net::UnixStream, path::Path};
 
 /// The arguments of a call from Kotlin, read through its `JNIEnv`.
@@ -64,17 +65,21 @@ extern "system" fn Java_gg_polymer_guest_GuestSurface_substitute<'local>(
     arguments.raise(result);
 }
 
-/// Connects to the launcher's `socket`, which reads this process's PID from the connection.
+/// Opens this process's sockets in the host's `ipc` directory, and connects to the launcher's `hello`
+/// socket, which reads this process's PID from the connection.
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_guest_GuestRuntime_hello<'local>(
+extern "system" fn Java_gg_polymer_guest_GuestRuntime_join<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
-    socket: JString<'local>,
+    ipc: JString<'local>,
+    hello: JString<'local>,
 ) {
     let mut arguments = Arguments(&mut env);
-    match arguments.string(&socket) {
+    let strings = arguments.string(&ipc).and_then(|ipc| Ok((ipc, arguments.string(&hello)?)));
+    match strings {
         Err(error) => arguments.raise(Err(error)),
-        Ok(socket) => {
+        Ok((ipc, socket)) => {
+            LocalSocketListener::set_directory(ipc.into());
             if let Err(error) = UnixStream::connect(&socket) {
                 arguments.throw(format_args!("{socket}: {error}"));
             }
