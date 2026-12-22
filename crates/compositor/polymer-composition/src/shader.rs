@@ -24,9 +24,9 @@ impl ParsedShaderPreset {
             ShaderFeatures::ORIGINAL_ASPECT_UNIFORMS | ShaderFeatures::FRAMETIME_UNIFORMS;
         #[cfg(target_os = "macos")]
         let driver = VideoDriver::Metal;
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "android"))]
         let driver = VideoDriver::Vulkan;
-        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "android")))]
         let driver = VideoDriver::Direct3D12;
         let preset = ShaderPreset::try_parse_with_driver_context(path, features, driver)
             .map_err(|error| error.to_string())?;

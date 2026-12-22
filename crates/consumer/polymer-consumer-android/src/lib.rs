@@ -5,5 +5,5 @@ mod java;
 mod layer;
 mod stream;
 
-pub use layer::{Layer, Placement};
+pub use layer::{Layer, LayerBuffer, Placement};
 pub use stream::{Frame, ImageStream};

@@ -293,12 +293,14 @@ impl Compositor for AndroidCompositor {
         &mut self,
         offer: &SurfaceOffer,
         quarter_turns: u8,
-        _group: Option<u64>,
+        group: Option<u64>,
     ) -> Result<Option<u64>, Box<dyn Error>> {
-        self.surfaces.import(&self.window, offer, quarter_turns)?;
-        Ok(None)
+        self.surfaces.import(offer, quarter_turns, group)?;
+        Ok(group)
     }
-    fn arrange_surface_group(&mut self, _group: u64, _layout: SurfaceGroupLayout) {}
+    fn arrange_surface_group(&mut self, group: u64, layout: SurfaceGroupLayout) {
+        self.surfaces.arrange(group, layout);
+    }
     fn accepts_detached_frames(&self) -> bool {
         false
     }
@@ -350,10 +352,10 @@ impl Compositor for AndroidCompositor {
     }
     fn control_video(&mut self, _id: u64, _control: VideoControl) {}
     fn close_video(&mut self, _id: u64) {}
-    fn control_shader(&mut self, _target: u64, _control: ShaderControl) -> bool {
-        false
+    fn control_shader(&mut self, target: u64, control: ShaderControl) -> bool {
+        self.surfaces.control_shader(target, control)
     }
     fn try_shader_content(&mut self) -> Option<ShaderContent> {
-        None
+        self.surfaces.try_shader_content()
     }
 }

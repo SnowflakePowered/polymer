@@ -1,4 +1,4 @@
-use crate::java::Java;
+use crate::{LayerBuffer, java::Java};
 use ndk::{
     hardware_buffer::HardwareBufferUsage,
     media::image_reader::{AcquireResult, Image, ImageFormat, ImageReader},
@@ -6,7 +6,7 @@ use ndk::{
 use parking_lot::{Condvar, Mutex};
 use std::{
     io,
-    os::fd::{IntoRawFd, OwnedFd},
+    os::fd::OwnedFd,
     sync::{Arc, Weak},
 };
 
@@ -48,16 +48,26 @@ impl Frame {
         self.fence.take()
     }
 
-    pub(crate) fn fence_fd(fence: Option<OwnedFd>) -> i32 {
-        fence.map_or(-1, IntoRawFd::into_raw_fd)
-    }
-
     /// Returns the buffer to the producer once `fence` signals.
     pub fn release(mut self, fence: Option<OwnedFd>) {
         match fence.or_else(|| self.fence.take()) {
             Some(fence) => self.image.delete_async(fence),
             None => drop(self.image),
         }
+    }
+}
+
+impl LayerBuffer for Frame {
+    fn hardware_buffer(&self) -> io::Result<*mut ndk_sys::AHardwareBuffer> {
+        Frame::hardware_buffer(self)
+    }
+
+    fn take_fence(&mut self) -> Option<OwnedFd> {
+        Frame::take_fence(self)
+    }
+
+    fn release(self: Box<Self>, fence: Option<OwnedFd>) {
+        Frame::release(*self, fence);
     }
 }
 
@@ -106,31 +116,36 @@ impl ImageStream {
         })
     }
 
+    /// Takes every queued image, keeping the newest. Acquiring the latest
+    /// image directly hands back a fence the platform already gave away
+    /// when it skips older images.
     fn acquire(reader: Arc<Reader>) {
-        // SAFETY: the fence travels with the image; consumers wait on it.
-        let acquired = unsafe { reader.reader.acquire_latest_image_async() };
-        let (image, fence) = match acquired {
-            Ok(AcquireResult::Image(image)) => image,
-            Ok(AcquireResult::NoBufferAvailable | AcquireResult::MaxImagesAcquired) => return,
-            Err(error) => {
-                tracing::warn!("polymer: acquiring a guest frame failed: {error}");
+        loop {
+            // SAFETY: the fence travels with the image; consumers wait on it.
+            let acquired = unsafe { reader.reader.acquire_next_image_async() };
+            let (image, fence) = match acquired {
+                Ok(AcquireResult::Image(image)) => image,
+                Ok(AcquireResult::NoBufferAvailable | AcquireResult::MaxImagesAcquired) => return,
+                Err(error) => {
+                    tracing::warn!("polymer: acquiring a guest frame failed: {error}");
+                    return;
+                }
+            };
+            let frame = Frame {
+                image,
+                fence,
+                _reader: reader.clone(),
+            };
+            let mut latest = reader.latest.lock();
+            if latest.closed {
                 return;
             }
-        };
-        let frame = Frame {
-            image,
-            fence,
-            _reader: reader.clone(),
-        };
-        let mut latest = reader.latest.lock();
-        if latest.closed {
-            return;
+            if let Some(skipped) = latest.frame.replace(frame) {
+                skipped.release(None);
+            }
+            latest.sequence += 1;
+            reader.published.notify_all();
         }
-        if let Some(skipped) = latest.frame.replace(frame) {
-            skipped.release(None);
-        }
-        latest.sequence += 1;
-        reader.published.notify_all();
     }
 
     pub fn size(&self) -> io::Result<(u32, u32)> {
