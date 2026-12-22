@@ -1,3 +1,4 @@
+import { Channel } from "polymer:channel";
 import { caches, config } from "polymer:plugin";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
@@ -6,11 +7,14 @@ import { graphicsApis, osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.1";
 import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.2.0";
+import { actions as actionHooks } from "pkg:hooks/actions.ts";
 import { osk } from "pkg:hooks/osk.ts";
-import type { ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, GraphicsHook, Package, SaveCheckpointContext, Storage, UserConfiguration } from "polymer:api";
+import type { ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, GraphicsHook, Package, PauseResumeContext, SaveCheckpointContext, Storage, UserConfiguration } from "polymer:api";
 
 const isMacos = osIdentifier.startsWith("macos-");
 const isLinux = osIdentifier.startsWith("linux-");
+
+let script: Channel | null = null;
 
 const runtime = new EmulatorUpdates({
     name: "RPCS3",
@@ -133,6 +137,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
     for (const [name, bytes] of Object.entries(args.configuration.render())) {
         fs.mount(`${root}/${isMacos || isLinux ? name.replace(/^config\//, "") : name}`, bytes, { mode: "rw" });
     }
+    script = isMacos || isLinux ? null : new Channel();
     return {
         command: fs.path(isMacos ? "/RPCS3.app/Contents/MacOS/rpcs3" : isLinux ? "/RPCS3/usr/bin/rpcs3" : "/RPCS3/rpcs3.exe"),
         workingDirectory: fs.path(isMacos ? "/RPCS3.app/Contents/MacOS" : isLinux ? "/RPCS3/usr/bin" : "/RPCS3"),
@@ -142,7 +147,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
             ["LOCALAPPDATA", fs.path("/User/AppData/Local")], ["TEMP", fs.path("/User/Temp")],
             ["TMP", fs.path("/User/Temp")]],
         isolate: false,
-        hooks: { graphics: [api.hook], input: ["sdl3"], scripts: [qtDialogs, osk] },
+        hooks: { graphics: [api.hook], input: ["sdl3"], scripts: [qtDialogs, osk, ...script ? [{ script: actionHooks, channel: script }] : []] },
         surfaces: [{ index: 0, pattern: `RPCS3|FPS.*${api.value}` }],
     };
 };
@@ -151,4 +156,9 @@ export const onSaveCheckpoint = ({ storage, changed }: SaveCheckpointContext) =>
     storage !== "hdd" || !changed.some(({ path }) =>
         path.split("/").some((part) => part.startsWith(".working_") || part.startsWith(".backup_")));
 
-export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch, onSaveCheckpoint };
+export const onPauseResume = async ({ pauseState }: PauseResumeContext) => {
+    const request = new TextEncoder().encode(JSON.stringify({ action: "pause", paused: pauseState === "pause" }));
+    if (!script || (await script.request(request))[0] === 0) throw new Error(`RPCS3 could not ${pauseState} the game`);
+};
+
+export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch, onPauseResume, onSaveCheckpoint };
