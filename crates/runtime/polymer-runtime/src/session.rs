@@ -11,7 +11,12 @@ pub fn filesystem_host() -> impl polymer_vfs::FilesystemHost {
     let host = polymer_vfs_fuse::FuseFilesystemHost;
     #[cfg(target_os = "android")]
     let host = polymer_vfs_android::AndroidFilesystemHost;
-    #[cfg(not(any(windows, target_os = "macos", target_os = "linux", target_os = "android")))]
+    #[cfg(not(any(
+        windows,
+        target_os = "macos",
+        target_os = "linux",
+        target_os = "android"
+    )))]
     let host = polymer_vfs::UnsupportedFilesystemHost;
     host
 }

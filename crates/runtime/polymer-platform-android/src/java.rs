@@ -57,7 +57,11 @@ impl Java {
             socket: AndroidFilesystemHost::socket(endpoint),
             ipc: LocalSocketListener::directory(),
             hello,
-            graphics: request.hooks.graphics.first().map_or(-1, |hook| i32::from(hook.class())),
+            graphics: request
+                .hooks
+                .graphics
+                .first()
+                .map_or(-1, |hook| i32::from(hook.class())),
             scripts,
         })?;
         LAUNCHER.with(|env, context, class| {
@@ -66,7 +70,11 @@ impl Java {
                 class,
                 "launch",
                 "(Landroid/content/Context;ILjava/lang/String;)V",
-                &[JValue::Object(context), JValue::Int(slot), JValue::Object(&launch)],
+                &[
+                    JValue::Object(context),
+                    JValue::Int(slot),
+                    JValue::Object(&launch),
+                ],
             )?
             .v()
         })
@@ -125,10 +133,17 @@ impl Java {
             let mut values = [0; 2];
             env.get_int_array_region(JIntArray::from(record), 0, &mut values)?;
             Ok(match values {
-                [Self::REASON_EXIT_SELF, status] => Some(ProcessExit::Exited { code: status as u32 }),
-                [Self::REASON_UNKNOWN, _] | [Self::REASON_SIGNALED | Self::REASON_CRASH_NATIVE, 0] => None,
-                [Self::REASON_SIGNALED | Self::REASON_CRASH_NATIVE, signal] => Some(ProcessExit::Signaled { signal }),
-                _ => Some(ProcessExit::Signaled { signal: Self::SIGKILL }),
+                [Self::REASON_EXIT_SELF, status] => Some(ProcessExit::Exited {
+                    code: status as u32,
+                }),
+                [Self::REASON_UNKNOWN, _]
+                | [Self::REASON_SIGNALED | Self::REASON_CRASH_NATIVE, 0] => None,
+                [Self::REASON_SIGNALED | Self::REASON_CRASH_NATIVE, signal] => {
+                    Some(ProcessExit::Signaled { signal })
+                }
+                _ => Some(ProcessExit::Signaled {
+                    signal: Self::SIGKILL,
+                }),
             })
         })
     }

@@ -1,4 +1,6 @@
-use polymer_pluginmanifest::{PackageError, PluginCache, PluginClass, PluginConfig, PluginManifest};
+use polymer_pluginmanifest::{
+    PackageError, PluginCache, PluginClass, PluginConfig, PluginManifest,
+};
 use std::ops::Deref;
 
 /// A validated plugin manifest with what executing the plugin needs: its module loader and

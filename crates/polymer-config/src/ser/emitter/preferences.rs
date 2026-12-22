@@ -73,14 +73,19 @@ impl Emitter for PreferencesEmitter {
 
     fn finish(&mut self, writer: &mut dyn Write) -> EmitResult<()> {
         let mut document = Writer::new_with_indent(Vec::new(), b' ', 4);
-        document.write_event(Event::Decl(BytesDecl::new("1.0", Some("utf-8"), Some("yes"))))?;
+        document.write_event(Event::Decl(BytesDecl::new(
+            "1.0",
+            Some("utf-8"),
+            Some("yes"),
+        )))?;
         document.write_event(Event::Start(BytesStart::new("map")))?;
         for (name, preference) in &self.values {
             match preference {
                 Preference::Boolean(value) => {
                     let value = value.to_string();
                     document.write_event(Event::Empty(
-                        BytesStart::new("boolean").with_attributes([("name", name.as_str()), ("value", value.as_str())]),
+                        BytesStart::new("boolean")
+                            .with_attributes([("name", name.as_str()), ("value", value.as_str())]),
                     ))?;
                 }
                 Preference::String(value) => {

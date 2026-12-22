@@ -42,7 +42,8 @@ impl EmbeddedSources {
                 if let ExtensionFileSourceCode::LoadedFromFsDuringSnapshot(path) = file.code
                     && let Ok(index) = EXTENSION_SOURCES.binary_search_by_key(&path, |(key, _)| key)
                 {
-                    file.code = ExtensionFileSourceCode::Computed(Arc::from(EXTENSION_SOURCES[index].1));
+                    file.code =
+                        ExtensionFileSourceCode::Computed(Arc::from(EXTENSION_SOURCES[index].1));
                 }
             }
         }

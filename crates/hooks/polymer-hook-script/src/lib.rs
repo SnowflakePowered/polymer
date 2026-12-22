@@ -1,6 +1,11 @@
 //! Runs plugin-provided JavaScript hooks inside the guest process.
 #![allow(unsafe_code)]
-#![cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "android"))]
+#![cfg(any(
+    windows,
+    target_os = "macos",
+    target_os = "linux",
+    target_os = "android"
+))]
 
 #[cfg(target_os = "android")]
 pub mod android;

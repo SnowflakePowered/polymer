@@ -142,7 +142,8 @@ pub async fn parse(
         .and_then(std::path::Path::parent)
         .map(|workspace| workspace.join("packages"));
     #[cfg(target_os = "android")]
-    let packages = std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join("packages"));
+    let packages =
+        std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join("packages"));
     for directory in packages
         .and_then(|packages| fs::read_dir(packages).ok())
         .into_iter()

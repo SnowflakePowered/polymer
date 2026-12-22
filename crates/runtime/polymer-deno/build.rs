@@ -15,7 +15,14 @@ struct Sources {
 
 impl Sources {
     const EXTENSIONS: [&str; 4] = ["js", "mjs", "ts", "mts"];
-    const SKIPPED: [&str; 6] = ["target", "tests", "testdata", "benches", "examples", "node_modules"];
+    const SKIPPED: [&str; 6] = [
+        "target",
+        "tests",
+        "testdata",
+        "benches",
+        "examples",
+        "node_modules",
+    ];
 
     fn collect(&mut self, root: &str, directory: &Path) {
         let Ok(entries) = fs::read_dir(directory) else {
@@ -48,7 +55,13 @@ impl Sources {
 fn main() {
     let manifest = env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");
     let output = Command::new(env::var_os("CARGO").expect("cargo sets CARGO"))
-        .args(["metadata", "--format-version", "1", "--offline", "--filter-platform"])
+        .args([
+            "metadata",
+            "--format-version",
+            "1",
+            "--offline",
+            "--filter-platform",
+        ])
         .arg(env::var("TARGET").expect("cargo sets TARGET"))
         .arg("--manifest-path")
         .arg(Path::new(&manifest).join("Cargo.toml"))
@@ -61,7 +74,9 @@ fn main() {
     );
     let metadata: serde_json::Value =
         serde_json::from_slice(&output.stdout).expect("cargo metadata prints JSON");
-    let mut sources = Sources { entries: Vec::new() };
+    let mut sources = Sources {
+        entries: Vec::new(),
+    };
     for package in metadata["packages"].as_array().into_iter().flatten() {
         let declares_extensions = package["dependencies"]
             .as_array()
@@ -87,7 +102,11 @@ fn main() {
     let mut generated = String::from("static EXTENSION_SOURCES: &[(&str, &str)] = &[\n");
     for (key, path) in &sources.entries {
         println!("cargo:rerun-if-changed={}", path.display());
-        let _ = writeln!(generated, "    ({key:?}, include_str!({:?})),", path.display().to_string());
+        let _ = writeln!(
+            generated,
+            "    ({key:?}, include_str!({:?})),",
+            path.display().to_string()
+        );
     }
     generated.push_str("];\n");
     let workspace = metadata["workspace_root"].as_str().unwrap_or(&manifest);

@@ -14,11 +14,15 @@ pub(super) struct Listing {
 /// The open listings, by the address each was handed out as a `DIR`.
 pub(super) static LISTINGS: LazyLock<DashMap<usize, Box<Listing>>> = LazyLock::new(DashMap::new);
 
-
 impl Vfs {
     /// Runs `body` on `directory` when it is a VFS listing.
-    pub(super) fn listing<T>(directory: *mut DIR, body: impl FnOnce(&mut Listing) -> T) -> Option<T> {
-        LISTINGS.get_mut(&(directory as usize)).map(|mut listing| body(&mut listing))
+    pub(super) fn listing<T>(
+        directory: *mut DIR,
+        body: impl FnOnce(&mut Listing) -> T,
+    ) -> Option<T> {
+        LISTINGS
+            .get_mut(&(directory as usize))
+            .map(|mut listing| body(&mut listing))
     }
 
     /// Lists the VFS directory at `rest` as a `DIR`, whose descriptor is `descriptor` or a new one.
@@ -27,13 +31,16 @@ impl Vfs {
             Ok(Listing {
                 entries,
                 position: 0,
-                descriptor: descriptor.map_or_else(|| Remote::directory_descriptor(rest, libc::O_CLOEXEC), Ok)?,
+                descriptor: descriptor
+                    .map_or_else(|| Remote::directory_descriptor(rest, libc::O_CLOEXEC), Ok)?,
             })
         });
         match listing {
             Ok(listing) => {
                 let listing = Box::new(listing);
-                let directory = std::ptr::from_ref::<Listing>(&listing).cast_mut().cast::<DIR>();
+                let directory = std::ptr::from_ref::<Listing>(&listing)
+                    .cast_mut()
+                    .cast::<DIR>();
                 LISTINGS.insert(directory as usize, listing);
                 directory
             }
@@ -52,7 +59,11 @@ impl Vfs {
             Err(error) => return Self::fail(error, -1),
         };
         let mut selected = Vec::new();
-        let release = |selected: &[*mut dirent]| selected.iter().for_each(|entry| unsafe { libc::free(entry.cast()) });
+        let release = |selected: &[*mut dirent]| {
+            selected
+                .iter()
+                .for_each(|entry| unsafe { libc::free(entry.cast()) })
+        };
         for entry in entries {
             if filter.is_some_and(|filter| unsafe { filter(&entry) } == 0) {
                 continue;
@@ -81,12 +92,14 @@ impl Vfs {
 
     /// The next entry of `directory` when it is a VFS listing, null at its end; `None` for any other stream.
     pub(super) fn advance(directory: *mut DIR) -> Option<*mut dirent> {
-        Self::listing(directory, |listing| match listing.entries.get_mut(listing.position) {
-            Some(entry) => {
-                listing.position += 1;
-                std::ptr::from_mut(entry)
+        Self::listing(directory, |listing| {
+            match listing.entries.get_mut(listing.position) {
+                Some(entry) => {
+                    listing.position += 1;
+                    std::ptr::from_mut(entry)
+                }
+                None => std::ptr::null_mut(),
             }
-            None => std::ptr::null_mut(),
         })
     }
 }

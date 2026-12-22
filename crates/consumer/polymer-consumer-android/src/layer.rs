@@ -27,12 +27,19 @@ type OnComplete = unsafe extern "C" fn(context: *mut c_void, stats: *mut ASurfac
 
 #[link(name = "android")]
 unsafe extern "C" {
-    fn ASurfaceControl_createFromWindow(parent: *mut ANativeWindow, name: *const std::ffi::c_char) -> *mut ASurfaceControl;
+    fn ASurfaceControl_createFromWindow(
+        parent: *mut ANativeWindow,
+        name: *const std::ffi::c_char,
+    ) -> *mut ASurfaceControl;
     fn ASurfaceControl_release(control: *mut ASurfaceControl);
     fn ASurfaceTransaction_create() -> *mut ASurfaceTransaction;
     fn ASurfaceTransaction_delete(transaction: *mut ASurfaceTransaction);
     fn ASurfaceTransaction_apply(transaction: *mut ASurfaceTransaction);
-    fn ASurfaceTransaction_setOnComplete(transaction: *mut ASurfaceTransaction, context: *mut c_void, callback: OnComplete);
+    fn ASurfaceTransaction_setOnComplete(
+        transaction: *mut ASurfaceTransaction,
+        context: *mut c_void,
+        callback: OnComplete,
+    );
     fn ASurfaceTransaction_setBuffer(
         transaction: *mut ASurfaceTransaction,
         control: *mut ASurfaceControl,
@@ -55,9 +62,21 @@ unsafe extern "C" {
         alpha: f32,
         dataspace: c_int,
     );
-    fn ASurfaceTransaction_setVisibility(transaction: *mut ASurfaceTransaction, control: *mut ASurfaceControl, visibility: i8);
-    fn ASurfaceTransaction_setZOrder(transaction: *mut ASurfaceTransaction, control: *mut ASurfaceControl, z_order: i32);
-    fn ASurfaceTransaction_setBufferAlpha(transaction: *mut ASurfaceTransaction, control: *mut ASurfaceControl, alpha: f32);
+    fn ASurfaceTransaction_setVisibility(
+        transaction: *mut ASurfaceTransaction,
+        control: *mut ASurfaceControl,
+        visibility: i8,
+    );
+    fn ASurfaceTransaction_setZOrder(
+        transaction: *mut ASurfaceTransaction,
+        control: *mut ASurfaceControl,
+        z_order: i32,
+    );
+    fn ASurfaceTransaction_setBufferAlpha(
+        transaction: *mut ASurfaceTransaction,
+        control: *mut ASurfaceControl,
+        alpha: f32,
+    );
     fn ASurfaceTransaction_reparent(
         transaction: *mut ASurfaceTransaction,
         control: *mut ASurfaceControl,
@@ -115,9 +134,12 @@ impl Completion {
         let Some(replaced) = completion.replaced else {
             return;
         };
-        let fence = unsafe { ASurfaceTransactionStats_getPreviousReleaseFenceFd(stats, completion.control.0.as_ptr()) };
+        let fence = unsafe {
+            ASurfaceTransactionStats_getPreviousReleaseFenceFd(stats, completion.control.0.as_ptr())
+        };
         // SAFETY: the system hands over ownership of the reported fence.
-        replaced.release((fence >= 0).then(|| unsafe { std::os::fd::FromRawFd::from_raw_fd(fence) }));
+        replaced
+            .release((fence >= 0).then(|| unsafe { std::os::fd::FromRawFd::from_raw_fd(fence) }));
     }
 }
 
@@ -125,14 +147,19 @@ struct Transaction(NonNull<ASurfaceTransaction>);
 
 impl Transaction {
     fn new() -> Self {
-        Self(NonNull::new(unsafe { ASurfaceTransaction_create() }).expect("transactions are always created"))
+        Self(
+            NonNull::new(unsafe { ASurfaceTransaction_create() })
+                .expect("transactions are always created"),
+        )
     }
 
     /// Applies the transaction, releasing the frame `completion` replaced, if any, once the display stops reading it.
     fn apply(self, completion: Completion) {
         if completion.replaced.is_some() {
             let context = Box::into_raw(Box::new(completion)).cast();
-            unsafe { ASurfaceTransaction_setOnComplete(self.0.as_ptr(), context, Completion::complete) };
+            unsafe {
+                ASurfaceTransaction_setOnComplete(self.0.as_ptr(), context, Completion::complete)
+            };
         }
         unsafe { ASurfaceTransaction_apply(self.0.as_ptr()) };
     }
@@ -157,7 +184,8 @@ impl Layer {
     /// `parent` must be a valid window.
     pub unsafe fn new(parent: NonNull<ANativeWindow>, name: &CStr) -> io::Result<Self> {
         let control = unsafe { ASurfaceControl_createFromWindow(parent.as_ptr(), name.as_ptr()) };
-        let control = NonNull::new(control).ok_or_else(|| io::Error::other("the window has no surface control"))?;
+        let control = NonNull::new(control)
+            .ok_or_else(|| io::Error::other("the window has no surface control"))?;
         Ok(Self {
             control: Arc::new(Control(control)),
             shown: Mutex::new(None),
@@ -189,7 +217,15 @@ impl Layer {
         let transaction = Transaction::new();
         if let Some(placement) = placement {
             unsafe {
-                ASurfaceTransaction_setColor(transaction.0.as_ptr(), self.control.0.as_ptr(), 0.0, 0.0, 0.0, placement.alpha, 0)
+                ASurfaceTransaction_setColor(
+                    transaction.0.as_ptr(),
+                    self.control.0.as_ptr(),
+                    0.0,
+                    0.0,
+                    0.0,
+                    placement.alpha,
+                    0,
+                )
             };
         }
         self.configure(&transaction, placement);
@@ -206,11 +242,27 @@ impl Layer {
             return;
         };
         let [left, top, right, bottom] = placement.source;
-        let source = ARect { left, top, right, bottom };
+        let source = ARect {
+            left,
+            top,
+            right,
+            bottom,
+        };
         let [left, top, right, bottom] = placement.destination;
-        let destination = ARect { left, top, right, bottom };
+        let destination = ARect {
+            left,
+            top,
+            right,
+            bottom,
+        };
         unsafe {
-            ASurfaceTransaction_setGeometry(transaction.0.as_ptr(), control, &source, &destination, placement.transform);
+            ASurfaceTransaction_setGeometry(
+                transaction.0.as_ptr(),
+                control,
+                &source,
+                &destination,
+                placement.transform,
+            );
             ASurfaceTransaction_setBufferAlpha(transaction.0.as_ptr(), control, placement.alpha);
             ASurfaceTransaction_setZOrder(transaction.0.as_ptr(), control, placement.z_order);
             ASurfaceTransaction_setVisibility(transaction.0.as_ptr(), control, 1);
@@ -231,7 +283,8 @@ impl Layer {
     pub fn read(buffer: *mut AHardwareBuffer) -> io::Result<Option<(u32, u32, Vec<u8>)>> {
         let mut description = unsafe { std::mem::zeroed::<ndk_sys::AHardwareBuffer_Desc>() };
         unsafe { ndk_sys::AHardwareBuffer_describe(buffer, &mut description) };
-        Ok(crate::java::Java::snapshot(buffer)?.map(|pixels| (description.width, description.height, pixels)))
+        Ok(crate::java::Java::snapshot(buffer)?
+            .map(|pixels| (description.width, description.height, pixels)))
     }
 
     /// Shows `frame` once its ready fence signals, releasing the frame it
@@ -266,7 +319,13 @@ impl Layer {
 impl Drop for Layer {
     fn drop(&mut self) {
         let transaction = Transaction::new();
-        unsafe { ASurfaceTransaction_reparent(transaction.0.as_ptr(), self.control.0.as_ptr(), std::ptr::null_mut()) };
+        unsafe {
+            ASurfaceTransaction_reparent(
+                transaction.0.as_ptr(),
+                self.control.0.as_ptr(),
+                std::ptr::null_mut(),
+            )
+        };
         transaction.apply(Completion {
             control: self.control.clone(),
             replaced: self.shown.lock().take(),

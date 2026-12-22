@@ -7,8 +7,8 @@ mod java;
 use dashmap::DashMap;
 use parking_lot::Mutex;
 use polymer_input::{
-    BackendError, BackendHandle, BackendId, Capabilities, DeviceDescriptor, DeviceId, DeviceRole, DeviceState, Feedback,
-    GamepadButton, InputBackend,
+    BackendError, BackendHandle, BackendId, Capabilities, DeviceDescriptor, DeviceId, DeviceRole,
+    DeviceState, Feedback, GamepadButton, InputBackend,
 };
 use std::sync::{Arc, OnceLock};
 
@@ -62,9 +62,21 @@ impl AndroidInputBackend {
         })
     }
 
-    pub(crate) fn connected(&self, device: i32, descriptor: &str, name: &str, vendor: i32, product: i32, vibrator: bool) {
+    pub(crate) fn connected(
+        &self,
+        device: i32,
+        descriptor: &str,
+        name: &str,
+        vendor: i32,
+        product: i32,
+        vibrator: bool,
+    ) {
         let id = DeviceId::new(Self::ID, descriptor);
-        let capabilities = if vibrator { Capabilities::RUMBLE } else { Capabilities::default() };
+        let capabilities = if vibrator {
+            Capabilities::RUMBLE
+        } else {
+            Capabilities::default()
+        };
         let description = DeviceDescriptor {
             id: id.clone(),
             name: Arc::from(name),
@@ -98,7 +110,9 @@ impl AndroidInputBackend {
 
     /// Returns whether the key belongs to a gamepad Polymer reads.
     pub(crate) fn key(&self, device: i32, keycode: i32, down: bool) -> bool {
-        let (Some(mut entry), Ok(keycode)) = (self.devices.get_mut(&device), u32::try_from(keycode)) else {
+        let (Some(mut entry), Ok(keycode)) =
+            (self.devices.get_mut(&device), u32::try_from(keycode))
+        else {
             return false;
         };
         let gamepad = &mut entry.state.gamepad;
@@ -127,7 +141,9 @@ impl AndroidInputBackend {
             return false;
         };
         let stick = |value: f32| (value.clamp(-1.0, 1.0) * f32::from(i16::MAX)) as i16;
-        let trigger = |value: f32, alternate: f32| (value.max(alternate).clamp(0.0, 1.0) * f32::from(u16::MAX)) as u16;
+        let trigger = |value: f32, alternate: f32| {
+            (value.max(alternate).clamp(0.0, 1.0) * f32::from(u16::MAX)) as u16
+        };
         let hat = [values[8].round() as i8, values[9].round() as i8];
         let previous = std::mem::replace(&mut entry.hat, hat);
         let gamepad = &mut entry.state.gamepad;
@@ -186,8 +202,15 @@ impl InputBackend for AndroidInputBackend {
         else {
             return Err(BackendError::Unsupported);
         };
-        let Some(android) = self.devices.iter().find(|entry| entry.id == *device).map(|entry| *entry.key()) else {
-            return Err(BackendError::Unavailable(format!("{device} is not connected")));
+        let Some(android) = self
+            .devices
+            .iter()
+            .find(|entry| entry.id == *device)
+            .map(|entry| *entry.key())
+        else {
+            return Err(BackendError::Unavailable(format!(
+                "{device} is not connected"
+            )));
         };
         java::Gamepads::vibrate(android, low_frequency, high_frequency, duration_ms)
             .map_err(|error| BackendError::Failed(error.to_string()))

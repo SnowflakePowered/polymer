@@ -50,14 +50,14 @@ impl WorkerOptions {
         filesystem.caches = cache.filesystem_caches();
         #[cfg(target_os = "android")]
         {
-            filesystem.installed =
-                polymer_platform_android::InstalledPackage::find(plugin.android_packages())?.map(
-                    |package| crate::filesystem::InstalledApp {
-                        name: package.name,
-                        version: package.version,
-                        apk: package.apk,
-                    },
-                );
+            filesystem.installed = polymer_platform_android::InstalledPackage::find(
+                plugin.android_packages(),
+            )?
+            .map(|package| crate::filesystem::InstalledApp {
+                name: package.name,
+                version: package.version,
+                apk: package.apk,
+            });
         }
         Ok(Self {
             credentials,

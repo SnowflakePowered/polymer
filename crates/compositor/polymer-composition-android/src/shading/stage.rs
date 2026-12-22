@@ -3,7 +3,9 @@ use ash::vk;
 use librashader::presets::ShaderPresetPack;
 use librashader::runtime::vk::{FilterChain, FilterChainOptions, FrameOptions};
 use librashader::runtime::{FilterChainParameters, Viewport};
-use ndk::hardware_buffer::{HardwareBuffer, HardwareBufferDesc, HardwareBufferRef, HardwareBufferUsage};
+use ndk::hardware_buffer::{
+    HardwareBuffer, HardwareBufferDesc, HardwareBufferRef, HardwareBufferUsage,
+};
 use ndk::hardware_buffer_format::HardwareBufferFormat;
 use polymer_renderer::renderer::{
     ShaderViewport,
@@ -32,7 +34,12 @@ impl ShaderStage {
         viewport: ShaderViewport,
         aspect_ratio: f32,
     ) -> Result<Self, String> {
-        let objects = (gpu.physical, gpu.instance.clone(), gpu.device.clone(), gpu.queue());
+        let objects = (
+            gpu.physical,
+            gpu.instance.clone(),
+            gpu.device.clone(),
+            gpu.queue(),
+        );
         let chain = unsafe {
             gpu.run(|command| {
                 Ok(FilterChain::load_from_pack_deferred(
@@ -100,15 +107,25 @@ impl ShaderStage {
             ..Default::default()
         };
         unsafe {
-            self.chain
-                .frame(&input.input(), &viewport, command, frame.count, Some(&options))?
+            self.chain.frame(
+                &input.input(),
+                &viewport,
+                command,
+                frame.count,
+                Some(&options),
+            )?
         };
         Ok(())
     }
 
     /// Where an `element` preset draws a `canvas`-sized input into `output`,
     /// in output pixels.
-    pub(crate) fn measure(&mut self, gpu: &Arc<Gpu>, canvas: (u32, u32), output: (u32, u32)) -> GpuResult<Option<[f32; 4]>> {
+    pub(crate) fn measure(
+        &mut self,
+        gpu: &Arc<Gpu>,
+        canvas: (u32, u32),
+        output: (u32, u32),
+    ) -> GpuResult<Option<[f32; 4]>> {
         if self.viewport != ShaderViewport::Element {
             return Ok(None);
         }
@@ -126,7 +143,10 @@ struct Probe {
 
 impl Probe {
     fn new(gpu: &Arc<Gpu>, input: (u32, u32), output: (u32, u32)) -> GpuResult<Self> {
-        let buffer = |(width, height): (u32, u32), usage, image| -> GpuResult<(HardwareBufferRef, Imported)> {
+        let buffer = |(width, height): (u32, u32),
+                      usage,
+                      image|
+         -> GpuResult<(HardwareBufferRef, Imported)> {
             let buffer = HardwareBuffer::allocate(HardwareBufferDesc {
                 width,
                 height,
@@ -135,7 +155,12 @@ impl Probe {
                 usage,
                 stride: 0,
             })?;
-            let imported = unsafe { gpu.import(NonNull::new(buffer.as_ptr().cast()).ok_or("no buffer")?, image)? };
+            let imported = unsafe {
+                gpu.import(
+                    NonNull::new(buffer.as_ptr().cast()).ok_or("no buffer")?,
+                    image,
+                )?
+            };
             Ok((buffer, imported))
         };
         Ok(Self {
@@ -163,7 +188,9 @@ impl Probe {
         let (width, height) = input.size;
         let stride = buffer.describe().stride as usize;
         let [left, top, right, bottom] = ShaderProbe::inset(input.size);
-        let pixels = buffer.lock(HardwareBufferUsage::CPU_WRITE_OFTEN, None, None)?.cast::<[u8; 4]>();
+        let pixels = buffer
+            .lock(HardwareBufferUsage::CPU_WRITE_OFTEN, None, None)?
+            .cast::<[u8; 4]>();
         for y in 0..height {
             for x in 0..width {
                 let inside = lit && (left..right).contains(&x) && (top..bottom).contains(&y);
@@ -185,14 +212,20 @@ impl Probe {
                     gpu.acquire(
                         command,
                         input.image,
-                        (vk::ImageLayout::GENERAL, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+                        (
+                            vk::ImageLayout::GENERAL,
+                            vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+                        ),
                         vk::AccessFlags::SHADER_READ,
                         vk::PipelineStageFlags::FRAGMENT_SHADER,
                     );
                     gpu.acquire(
                         command,
                         output.image,
-                        (vk::ImageLayout::UNDEFINED, vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL),
+                        (
+                            vk::ImageLayout::UNDEFINED,
+                            vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+                        ),
                         vk::AccessFlags::COLOR_ATTACHMENT_WRITE,
                         vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
                     );
@@ -218,10 +251,13 @@ impl Probe {
         let buffer = &self.output.0;
         let (width, height) = output.size;
         let stride = buffer.describe().stride as usize;
-        let rows = buffer.lock(HardwareBufferUsage::CPU_READ_OFTEN, None, None)?.cast::<u8>();
+        let rows = buffer
+            .lock(HardwareBufferUsage::CPU_READ_OFTEN, None, None)?
+            .cast::<u8>();
         let mut pixels = Vec::with_capacity(width as usize * height as usize * 4);
         for y in 0..height as usize {
-            let row = unsafe { std::slice::from_raw_parts(rows.add(y * stride * 4), width as usize * 4) };
+            let row =
+                unsafe { std::slice::from_raw_parts(rows.add(y * stride * 4), width as usize * 4) };
             pixels.extend_from_slice(row);
         }
         buffer.unlock()?;

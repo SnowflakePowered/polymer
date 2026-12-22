@@ -21,11 +21,14 @@ impl Remote {
     const DEVICE: u64 = 0x706f_6c79;
 
     pub(super) fn call(request: &Request) -> Result<(Response, Option<OwnedFd>), Errno> {
-        let vfs = VFS.get().expect("remote paths need a configured filesystem");
+        let vfs = VFS
+            .get()
+            .expect("remote paths need a configured filesystem");
         let frame = Frame::encode(request).map_err(|_| Errno::INVAL)?;
         let (reply, descriptor) = CLIENT.with_borrow_mut(|client| {
             if client.is_none() {
-                *client = Some(UnixClient::connect(&vfs.socket).map_err(|error| Self::errno(&error))?);
+                *client =
+                    Some(UnixClient::connect(&vfs.socket).map_err(|error| Self::errno(&error))?);
             }
             let result = client.as_mut().expect("connected above").call(&frame);
             if result.is_err() {
@@ -48,7 +51,9 @@ impl Remote {
     }
 
     pub(super) fn stat(path: &str) -> Result<Attributes, Errno> {
-        match Self::call(&Request::Stat { path: Self::units(path) })? {
+        match Self::call(&Request::Stat {
+            path: Self::units(path),
+        })? {
             (Response::Attributes(attributes), _) => Ok(attributes),
             _ => Err(Errno::IO),
         }
@@ -65,7 +70,12 @@ impl Remote {
     /// root is a real, empty directory, and `*at` calls resolve against `path`.
     pub(super) fn directory_descriptor(path: &str, flags: c_int) -> Result<c_int, Errno> {
         let root = Vfs::endpoint_root();
-        match unsafe { libc::open(root.as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | (flags & libc::O_CLOEXEC)) } {
+        match unsafe {
+            libc::open(
+                root.as_ptr(),
+                libc::O_RDONLY | libc::O_DIRECTORY | (flags & libc::O_CLOEXEC),
+            )
+        } {
             -1 => Err(Errno::from_raw_os_error(unsafe { *libc::__errno() })),
             descriptor => {
                 DIRECTORIES.insert(descriptor, path.to_owned());
@@ -78,7 +88,9 @@ impl Remote {
         let access = flags & libc::O_ACCMODE;
         let (read, write) = (access != libc::O_WRONLY, access != libc::O_RDONLY);
         match Self::stat(path) {
-            Ok(_) if flags & libc::O_CREAT != 0 && flags & libc::O_EXCL != 0 => return Err(Errno::EXIST),
+            Ok(_) if flags & libc::O_CREAT != 0 && flags & libc::O_EXCL != 0 => {
+                return Err(Errno::EXIST);
+            }
             Ok(attributes) if attributes.kind == ItemKind::Directory => {
                 return match write {
                     true => Err(Errno::ISDIR),
@@ -123,8 +135,9 @@ impl Remote {
     }
 
     fn inode(path: &str) -> u64 {
-        path.bytes()
-            .fold(0xcbf2_9ce4_8422_2325, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3))
+        path.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        })
     }
 
     fn mode(attributes: &Attributes) -> u32 {
@@ -200,7 +213,10 @@ impl Remote {
     }
 
     pub(super) fn list(path: &str) -> Result<Vec<dirent>, Errno> {
-        let (Response::Entries(entries), _) = Self::call(&Request::List { path: Self::units(path) })? else {
+        let (Response::Entries(entries), _) = Self::call(&Request::List {
+            path: Self::units(path),
+        })?
+        else {
             return Err(Errno::IO);
         };
         let parent = path.trim_end_matches('/');
@@ -211,7 +227,12 @@ impl Remote {
         ];
         for entry in entries {
             let child = format!("{parent}/{}", String::from_utf8_lossy(&entry.name));
-            listing.push(Self::entry(&entry.name, entry.attributes.kind, Self::inode(&child), listing.len() + 1));
+            listing.push(Self::entry(
+                &entry.name,
+                entry.attributes.kind,
+                Self::inode(&child),
+                listing.len() + 1,
+            ));
         }
         Ok(listing)
     }
@@ -231,4 +252,3 @@ impl Remote {
         })
     }
 }
-

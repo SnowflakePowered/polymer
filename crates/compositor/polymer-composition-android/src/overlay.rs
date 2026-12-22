@@ -68,7 +68,13 @@ impl Overlay {
 
     /// Runs egui when a repaint is due and keeps its meshes for later frames.
     /// Returns whether the overlay's appearance changed.
-    pub fn update(&mut self, painter: &OverlayPainter, device: &wgpu::Device, queue: &wgpu::Queue, window: &Window) -> bool {
+    pub fn update(
+        &mut self,
+        painter: &OverlayPainter,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        window: &Window,
+    ) -> bool {
         if self.state.idle() {
             let shown = !self.primitives.is_empty();
             self.primitives.clear();
@@ -78,7 +84,8 @@ impl Overlay {
             return false;
         };
         for (id, delta) in &frame.output.textures_delta.set {
-            let image = EguiImage::apply(self.textures.get(id).map(|texture| &texture.image), delta);
+            let image =
+                EguiImage::apply(self.textures.get(id).map(|texture| &texture.image), delta);
             let bind = painter.upload(device, queue, &image);
             self.textures.insert(*id, Texture { bind, image });
         }
@@ -203,7 +210,12 @@ impl OverlayPainter {
         }
     }
 
-    fn upload(&self, device: &wgpu::Device, queue: &wgpu::Queue, image: &EguiImage) -> wgpu::BindGroup {
+    fn upload(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        image: &EguiImage,
+    ) -> wgpu::BindGroup {
         let [width, height] = image.size.map(|size| size.max(1) as u32);
         let size = wgpu::Extent3d {
             width,
@@ -236,7 +248,9 @@ impl OverlayPainter {
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&texture.create_view(&Default::default())),
+                    resource: wgpu::BindingResource::TextureView(
+                        &texture.create_view(&Default::default()),
+                    ),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
@@ -261,7 +275,11 @@ impl OverlayPainter {
             .primitives
             .iter()
             .filter_map(|primitive| match &primitive.primitive {
-                egui::epaint::Primitive::Mesh(mesh) => Some((primitive.clip_rect, mesh, overlay.textures.get(&mesh.texture_id)?)),
+                egui::epaint::Primitive::Mesh(mesh) => Some((
+                    primitive.clip_rect,
+                    mesh,
+                    overlay.textures.get(&mesh.texture_id)?,
+                )),
                 egui::epaint::Primitive::Callback(_) => None,
             })
             .collect::<Vec<_>>();
@@ -271,10 +289,15 @@ impl OverlayPainter {
         let mut vertices = Vec::new();
         let mut indices = Vec::new();
         for (_, mesh, _) in &meshes {
-            vertices.extend(mesh.vertices.iter().map(|vertex| Vertex {
-                position: [vertex.pos.x * scale, vertex.pos.y * scale],
-                uv: [vertex.uv.x, vertex.uv.y],
-                color: vertex.color.to_array().map(|channel| f32::from(channel) / 255.),
+            vertices.extend(mesh.vertices.iter().map(|vertex| {
+                Vertex {
+                    position: [vertex.pos.x * scale, vertex.pos.y * scale],
+                    uv: [vertex.uv.x, vertex.uv.y],
+                    color: vertex
+                        .color
+                        .to_array()
+                        .map(|channel| f32::from(channel) / 255.),
+                }
             }));
             indices.extend_from_slice(&mesh.indices);
         }
@@ -288,7 +311,11 @@ impl OverlayPainter {
             contents: bytemuck::cast_slice(&indices),
             usage: wgpu::BufferUsages::INDEX,
         });
-        queue.write_buffer(&self.viewport, 0, bytemuck::cast_slice(&[width as f32, height as f32, 0., 0.]));
+        queue.write_buffer(
+            &self.viewport,
+            0,
+            bytemuck::cast_slice(&[width as f32, height as f32, 0., 0.]),
+        );
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("polymer overlay"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -312,8 +339,10 @@ impl OverlayPainter {
         let (mut base_vertex, mut first_index) = (0, 0);
         for (clip, mesh, texture) in meshes {
             let count = mesh.indices.len() as u32;
-            let [left, right] = [clip.min.x, clip.max.x].map(|x| (x * scale).round().clamp(0., width as f32) as u32);
-            let [top, bottom] = [clip.min.y, clip.max.y].map(|y| (y * scale).round().clamp(0., height as f32) as u32);
+            let [left, right] = [clip.min.x, clip.max.x]
+                .map(|x| (x * scale).round().clamp(0., width as f32) as u32);
+            let [top, bottom] = [clip.min.y, clip.max.y]
+                .map(|y| (y * scale).round().clamp(0., height as f32) as u32);
             if right > left && bottom > top {
                 pass.set_scissor_rect(left, top, right - left, bottom - top);
                 pass.set_bind_group(1, &texture.bind, &[]);

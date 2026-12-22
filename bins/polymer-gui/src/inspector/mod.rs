@@ -1,6 +1,6 @@
-pub(crate) mod elements;
 #[cfg(target_os = "android")]
 mod android;
+pub(crate) mod elements;
 #[cfg(not(target_os = "android"))]
 mod webview;
 

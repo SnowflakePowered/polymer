@@ -1,5 +1,6 @@
 use ash::{
-    android::external_memory_android_hardware_buffer as hardware_buffers, khr::external_semaphore_fd, vk,
+    android::external_memory_android_hardware_buffer as hardware_buffers,
+    khr::external_semaphore_fd, vk,
 };
 use ndk::hardware_buffer::HardwareBuffer;
 use std::{
@@ -49,8 +50,12 @@ impl Compose {
             naga::valid::Capabilities::IMMEDIATES,
         )
         .validate(&module)?;
-        let words = naga::back::spv::write_vec(&module, &info, &naga::back::spv::Options::default(), None)?;
-        let shader = unsafe { device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&words), None)? };
+        let words =
+            naga::back::spv::write_vec(&module, &info, &naga::back::spv::Options::default(), None)?;
+        let shader = unsafe {
+            device
+                .create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&words), None)?
+        };
 
         let attachments = [vk::AttachmentDescription::default()
             .format(FORMAT)
@@ -117,7 +122,10 @@ impl Compose {
                 .immutable_samplers(&samplers),
         ];
         let set_layout = unsafe {
-            device.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings), None)?
+            device.create_descriptor_set_layout(
+                &vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings),
+                None,
+            )?
         };
         let set_layouts = [set_layout];
         let ranges = [vk::PushConstantRange::default()
@@ -143,8 +151,8 @@ impl Compose {
                 .name(c"compose_fragment"),
         ];
         let vertex_input = vk::PipelineVertexInputStateCreateInfo::default();
-        let assembly =
-            vk::PipelineInputAssemblyStateCreateInfo::default().topology(vk::PrimitiveTopology::TRIANGLE_STRIP);
+        let assembly = vk::PipelineInputAssemblyStateCreateInfo::default()
+            .topology(vk::PrimitiveTopology::TRIANGLE_STRIP);
         let viewport = vk::PipelineViewportStateCreateInfo::default()
             .viewport_count(1)
             .scissor_count(1);
@@ -152,8 +160,8 @@ impl Compose {
             .polygon_mode(vk::PolygonMode::FILL)
             .cull_mode(vk::CullModeFlags::NONE)
             .line_width(1.0);
-        let multisample =
-            vk::PipelineMultisampleStateCreateInfo::default().rasterization_samples(vk::SampleCountFlags::TYPE_1);
+        let multisample = vk::PipelineMultisampleStateCreateInfo::default()
+            .rasterization_samples(vk::SampleCountFlags::TYPE_1);
         let blend = [vk::PipelineColorBlendAttachmentState::default()
             .blend_enable(true)
             .src_color_blend_factor(vk::BlendFactor::SRC_ALPHA)
@@ -237,8 +245,12 @@ impl Gpu {
     /// The process's shading device, created on first use.
     pub fn shared() -> Result<Arc<Self>, String> {
         static GPU: OnceLock<Result<Arc<Gpu>, String>> = OnceLock::new();
-        GPU.get_or_init(|| unsafe { Self::new() }.map(Arc::new).map_err(|error| error.to_string()))
-            .clone()
+        GPU.get_or_init(|| {
+            unsafe { Self::new() }
+                .map(Arc::new)
+                .map_err(|error| error.to_string())
+        })
+        .clone()
     }
 
     unsafe fn new() -> GpuResult<Self> {
@@ -246,8 +258,12 @@ impl Gpu {
         let application = vk::ApplicationInfo::default()
             .application_name(c"Polymer")
             .api_version(vk::API_VERSION_1_1);
-        let instance =
-            unsafe { entry.create_instance(&vk::InstanceCreateInfo::default().application_info(&application), None)? };
+        let instance = unsafe {
+            entry.create_instance(
+                &vk::InstanceCreateInfo::default().application_info(&application),
+                None,
+            )?
+        };
         let physical = unsafe { instance.enumerate_physical_devices()? }
             .into_iter()
             .next()
@@ -292,14 +308,19 @@ impl Gpu {
     }
 
     pub(crate) fn queue(&self) -> vk::Queue {
-        *self.queue.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        *self
+            .queue
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn memory_type(&self, bits: u32, flags: vk::MemoryPropertyFlags) -> GpuResult<u32> {
         (0..self.memory.memory_type_count)
             .find(|&index| {
                 bits & (1 << index) != 0
-                    && self.memory.memory_types[index as usize].property_flags.contains(flags)
+                    && self.memory.memory_types[index as usize]
+                        .property_flags
+                        .contains(flags)
             })
             .ok_or_else(|| "no Vulkan memory type fits the image".into())
     }
@@ -309,17 +330,27 @@ impl Gpu {
     ///
     /// # Safety
     /// `buffer` must be a live hardware buffer.
-    pub(crate) unsafe fn import(self: &Arc<Self>, buffer: NonNull<c_void>, usage: vk::ImageUsageFlags) -> GpuResult<Imported> {
+    pub(crate) unsafe fn import(
+        self: &Arc<Self>,
+        buffer: NonNull<c_void>,
+        usage: vk::ImageUsageFlags,
+    ) -> GpuResult<Imported> {
         let description = unsafe { HardwareBuffer::from_ptr(buffer.cast()) }.describe();
         let mut format = vk::AndroidHardwareBufferFormatPropertiesANDROID::default();
-        let mut properties = vk::AndroidHardwareBufferPropertiesANDROID::default().push_next(&mut format);
+        let mut properties =
+            vk::AndroidHardwareBufferPropertiesANDROID::default().push_next(&mut format);
         unsafe {
             self.hardware_buffers
                 .get_android_hardware_buffer_properties(buffer.as_ptr().cast(), &mut properties)?
         };
-        let (allocation_size, memory_type_bits) = (properties.allocation_size, properties.memory_type_bits);
+        let (allocation_size, memory_type_bits) =
+            (properties.allocation_size, properties.memory_type_bits);
         if format.format == vk::Format::UNDEFINED {
-            return Err(format!("the hardware buffer has an external format {:#x}", format.external_format).into());
+            return Err(format!(
+                "the hardware buffer has an external format {:#x}",
+                format.external_format
+            )
+            .into());
         }
         let mut imported = Imported {
             gpu: self.clone(),
@@ -353,7 +384,8 @@ impl Gpu {
             )?
         };
         let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().image(imported.image);
-        let mut source = vk::ImportAndroidHardwareBufferInfoANDROID::default().buffer(buffer.as_ptr().cast());
+        let mut source =
+            vk::ImportAndroidHardwareBufferInfoANDROID::default().buffer(buffer.as_ptr().cast());
         let index = self.memory_type(memory_type_bits, vk::MemoryPropertyFlags::empty())?;
         imported.memory = unsafe {
             self.device.allocate_memory(
@@ -365,7 +397,10 @@ impl Gpu {
                 None,
             )?
         };
-        unsafe { self.device.bind_image_memory(imported.image, imported.memory, 0)? };
+        unsafe {
+            self.device
+                .bind_image_memory(imported.image, imported.memory, 0)?
+        };
         if usage.contains(vk::ImageUsageFlags::SAMPLED) {
             imported.view = unsafe { self.view(imported.image, format.format)? };
             imported.set = unsafe { self.descriptor(imported.view)? };
@@ -408,7 +443,10 @@ impl Gpu {
             )?
         };
         let requirements = unsafe { self.device.get_image_memory_requirements(allocated.image) };
-        let index = self.memory_type(requirements.memory_type_bits, vk::MemoryPropertyFlags::DEVICE_LOCAL)?;
+        let index = self.memory_type(
+            requirements.memory_type_bits,
+            vk::MemoryPropertyFlags::DEVICE_LOCAL,
+        )?;
         allocated.memory = unsafe {
             self.device.allocate_memory(
                 &vk::MemoryAllocateInfo::default()
@@ -417,7 +455,10 @@ impl Gpu {
                 None,
             )?
         };
-        unsafe { self.device.bind_image_memory(allocated.image, allocated.memory, 0)? };
+        unsafe {
+            self.device
+                .bind_image_memory(allocated.image, allocated.memory, 0)?
+        };
         allocated.view = unsafe { self.view(allocated.image, FORMAT)? };
         Ok(allocated)
     }
@@ -437,7 +478,11 @@ impl Gpu {
 
     unsafe fn descriptor(&self, view: vk::ImageView) -> GpuResult<vk::DescriptorSet> {
         let layouts = [self.compose.set_layout];
-        let pool = self.compose.descriptors.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let pool = self
+            .compose
+            .descriptors
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let set = unsafe {
             self.device.allocate_descriptor_sets(
                 &vk::DescriptorSetAllocateInfo::default()
@@ -532,7 +577,12 @@ impl Gpu {
 
     /// Draws `quads`, each sampling its descriptor set, into `canvas`, which
     /// ends ready for sampling.
-    pub(crate) unsafe fn compose(&self, command: vk::CommandBuffer, canvas: &Canvas, quads: &[(vk::DescriptorSet, Quad)]) {
+    pub(crate) unsafe fn compose(
+        &self,
+        command: vk::CommandBuffer,
+        canvas: &Canvas,
+        quads: &[(vk::DescriptorSet, Quad)],
+    ) {
         let (width, height) = canvas.image.size;
         let area = vk::Rect2D::default().extent(vk::Extent2D { width, height });
         let clear = [vk::ClearValue {
@@ -551,7 +601,11 @@ impl Gpu {
                     .clear_values(&clear),
                 vk::SubpassContents::INLINE,
             );
-            self.device.cmd_bind_pipeline(command, vk::PipelineBindPoint::GRAPHICS, compose.pipeline);
+            self.device.cmd_bind_pipeline(
+                command,
+                vk::PipelineBindPoint::GRAPHICS,
+                compose.pipeline,
+            );
             self.device.cmd_set_viewport(
                 command,
                 0,
@@ -574,7 +628,10 @@ impl Gpu {
                     &[*set],
                     &[],
                 );
-                let bytes = std::slice::from_raw_parts((quad as *const Quad).cast::<u8>(), size_of::<Quad>());
+                let bytes = std::slice::from_raw_parts(
+                    (quad as *const Quad).cast::<u8>(),
+                    size_of::<Quad>(),
+                );
                 self.device.cmd_push_constants(
                     command,
                     compose.layout,
@@ -590,7 +647,10 @@ impl Gpu {
 
     /// A semaphore the next submission waits on until `fence` signals.
     pub(crate) unsafe fn waiting(&self, fence: OwnedFd) -> GpuResult<vk::Semaphore> {
-        let semaphore = unsafe { self.device.create_semaphore(&vk::SemaphoreCreateInfo::default(), None)? };
+        let semaphore = unsafe {
+            self.device
+                .create_semaphore(&vk::SemaphoreCreateInfo::default(), None)?
+        };
         let imported = unsafe {
             self.fences.import_semaphore_fd(
                 &vk::ImportSemaphoreFdInfoKHR::default()
@@ -617,8 +677,10 @@ impl Gpu {
         let mut export = vk::ExportSemaphoreCreateInfo::default()
             .handle_types(vk::ExternalSemaphoreHandleTypeFlags::SYNC_FD);
         Ok(unsafe {
-            self.device
-                .create_semaphore(&vk::SemaphoreCreateInfo::default().push_next(&mut export), None)?
+            self.device.create_semaphore(
+                &vk::SemaphoreCreateInfo::default().push_next(&mut export),
+                None,
+            )?
         })
     }
 
@@ -649,14 +711,20 @@ impl Gpu {
             .wait_dst_stage_mask(&stages)
             .command_buffers(&commands)
             .signal_semaphores(signal);
-        let queue = self.queue.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let queue = self
+            .queue
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         unsafe { self.device.queue_submit(*queue, &[submit], fence)? };
         Ok(())
     }
 
     /// Records commands into a command buffer of their own and blocks until
     /// the GPU has run them.
-    pub(crate) unsafe fn run<T>(&self, record: impl FnOnce(vk::CommandBuffer) -> GpuResult<T>) -> GpuResult<T> {
+    pub(crate) unsafe fn run<T>(
+        &self,
+        record: impl FnOnce(vk::CommandBuffer) -> GpuResult<T>,
+    ) -> GpuResult<T> {
         let pool = unsafe {
             self.device.create_command_pool(
                 &vk::CommandPoolCreateInfo::default()
@@ -674,11 +742,14 @@ impl Gpu {
             )?[0];
             self.device.begin_command_buffer(
                 command,
-                &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+                &vk::CommandBufferBeginInfo::default()
+                    .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
             )?;
             let value = record(command)?;
             self.device.end_command_buffer(command)?;
-            let fence = self.device.create_fence(&vk::FenceCreateInfo::default(), None)?;
+            let fence = self
+                .device
+                .create_fence(&vk::FenceCreateInfo::default(), None)?;
             let submitted = self
                 .submit(command, &[], &[], fence)
                 .and_then(|()| Ok(self.device.wait_for_fences(&[fence], true, u64::MAX)?));
@@ -717,7 +788,12 @@ impl Drop for Imported {
         let device = &self.gpu.device;
         unsafe {
             if self.set != vk::DescriptorSet::null() {
-                let pool = self.gpu.compose.descriptors.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                let pool = self
+                    .gpu
+                    .compose
+                    .descriptors
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 let _ = device.free_descriptor_sets(*pool, &[self.set]);
             }
             device.destroy_image_view(self.view, None);
@@ -739,7 +815,9 @@ impl Canvas {
         let image = unsafe {
             gpu.allocate(
                 size,
-                vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_SRC,
+                vk::ImageUsageFlags::COLOR_ATTACHMENT
+                    | vk::ImageUsageFlags::SAMPLED
+                    | vk::ImageUsageFlags::TRANSFER_SRC,
             )?
         };
         let views = [image.view];
@@ -760,6 +838,11 @@ impl Canvas {
 
 impl Drop for Canvas {
     fn drop(&mut self) {
-        unsafe { self.image.gpu.device.destroy_framebuffer(self.framebuffer, None) };
+        unsafe {
+            self.image
+                .gpu
+                .device
+                .destroy_framebuffer(self.framebuffer, None)
+        };
     }
 }

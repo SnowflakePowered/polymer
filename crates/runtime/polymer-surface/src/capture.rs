@@ -19,10 +19,10 @@ use polymer_consumer_d3d12::ProducerTimeline;
 #[cfg(target_os = "macos")]
 use polymer_consumer_metal::ProducerTimeline;
 
-#[cfg(target_os = "linux")]
-use polymer_consumer_vulkan::ProducerTimeline;
 #[cfg(target_os = "android")]
 use polymer_consumer_android::ImageStream as ProducerTimeline;
+#[cfg(target_os = "linux")]
+use polymer_consumer_vulkan::ProducerTimeline;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ConsumerPreference {
@@ -353,10 +353,16 @@ fn receive_connection(
                 let screen = shared
                     .screens
                     .iter()
-                    .find(|(index, _)| stream.surface_id == polymer_protocol::SurfaceId::logical(**index))
+                    .find(|(index, _)| {
+                        stream.surface_id == polymer_protocol::SurfaceId::logical(**index)
+                    })
                     .map(|(_, screen)| screen.clone())
-                    .filter(|_| stream.image_kind == polymer_protocol::ExternalImageKind::ImageReader)
-                    .ok_or_else(|| std::io::Error::other("the guest announced an unknown screen"))?;
+                    .filter(|_| {
+                        stream.image_kind == polymer_protocol::ExternalImageKind::ImageReader
+                    })
+                    .ok_or_else(|| {
+                        std::io::Error::other("the guest announced an unknown screen")
+                    })?;
                 shared.resources.insert(connection, screen.clone());
                 screen
             };

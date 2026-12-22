@@ -41,7 +41,11 @@ unsafe impl Send for Frame {}
 
 impl Frame {
     pub fn hardware_buffer(&self) -> io::Result<*mut ndk_sys::AHardwareBuffer> {
-        Ok(self.image.hardware_buffer().map_err(io::Error::other)?.as_ptr())
+        Ok(self
+            .image
+            .hardware_buffer()
+            .map_err(io::Error::other)?
+            .as_ptr())
     }
 
     pub fn take_fence(&mut self) -> Option<OwnedFd> {
@@ -90,9 +94,14 @@ impl ImageStream {
         let usage = HardwareBufferUsage::GPU_SAMPLED_IMAGE
             | HardwareBufferUsage::GPU_COLOR_OUTPUT
             | HardwareBufferUsage::COMPOSER_OVERLAY;
-        let mut reader =
-            ImageReader::new_with_usage(width, height, ImageFormat::PRIVATE, usage, Self::MAX_IMAGES)
-                .map_err(io::Error::other)?;
+        let mut reader = ImageReader::new_with_usage(
+            width,
+            height,
+            ImageFormat::PRIVATE,
+            usage,
+            Self::MAX_IMAGES,
+        )
+        .map_err(io::Error::other)?;
         let mut listening = Ok(());
         let reader = Arc::new_cyclic(|weak: &Weak<Reader>| {
             let weak = weak.clone();
@@ -108,7 +117,11 @@ impl ImageStream {
             }
         });
         listening.map_err(io::Error::other)?;
-        Java::publish(session, index, &reader.reader.window().map_err(io::Error::other)?)?;
+        Java::publish(
+            session,
+            index,
+            &reader.reader.window().map_err(io::Error::other)?,
+        )?;
         Ok(Self {
             reader,
             session: session.to_owned(),

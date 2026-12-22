@@ -283,7 +283,9 @@ impl LocalSocket {
             }
             Message::StreamReady(ready) if ready.image_kind == ExternalImageKind::ImageReader => {
                 if !descriptors.is_empty() {
-                    return Err(invalid_data("unexpected descriptors in an image reader stream"));
+                    return Err(invalid_data(
+                        "unexpected descriptors in an image reader stream",
+                    ));
                 }
             }
             Message::StreamReady(ready) => {

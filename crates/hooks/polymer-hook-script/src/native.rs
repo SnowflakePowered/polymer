@@ -19,8 +19,13 @@ impl<'js> FromJs<'js> for Address {
             return Ok(Self(big.clone().to_i64()? as usize));
         }
         match value.as_number() {
-            Some(number) if number.fract() == 0.0 && (0.0..Self::EXACT).contains(&number) => Ok(Self(number as usize)),
-            _ => Err(Exception::throw_type(ctx, "an address is a BigInt or a whole, non-negative number")),
+            Some(number) if number.fract() == 0.0 && (0.0..Self::EXACT).contains(&number) => {
+                Ok(Self(number as usize))
+            }
+            _ => Err(Exception::throw_type(
+                ctx,
+                "an address is a BigInt or a whole, non-negative number",
+            )),
         }
     }
 }

@@ -37,11 +37,17 @@ impl<F: Copy> ImportDetour<F> {
 
 impl<F: Copy + Send + Sync + 'static> TerminalLifecycle for ImportDetour<F> {
     fn enable(&self) -> Result<(), i32> {
-        ImportTable::redirect(Self::address(&self.original), Self::address(&self.replacement));
+        ImportTable::redirect(
+            Self::address(&self.original),
+            Self::address(&self.replacement),
+        );
         Ok(())
     }
     fn disable(&self) -> Result<(), i32> {
-        ImportTable::restore(Self::address(&self.original), Self::address(&self.replacement));
+        ImportTable::restore(
+            Self::address(&self.original),
+            Self::address(&self.replacement),
+        );
         Ok(())
     }
 }
@@ -99,13 +105,18 @@ impl ImportTable {
     }
 
     fn redirected(slot: usize, redirects: &[(usize, usize)]) -> Option<usize> {
-        redirects.iter().find(|(original, _)| *original == slot).map(|(_, replacement)| *replacement)
+        redirects
+            .iter()
+            .find(|(original, _)| *original == slot)
+            .map(|(_, replacement)| *replacement)
     }
 
     fn redirect(original: usize, replacement: usize) {
         let table = {
             let mut table = TABLE.lock();
-            table.redirects.retain(|(existing, _)| *existing != original);
+            table
+                .redirects
+                .retain(|(existing, _)| *existing != original);
             table.redirects.push((original, replacement));
             table.follow_loads();
             table.clone()
@@ -116,7 +127,9 @@ impl ImportTable {
     fn restore(original: usize, replacement: usize) {
         let table = {
             let mut table = TABLE.lock();
-            table.redirects.retain(|(existing, _)| *existing != original);
+            table
+                .redirects
+                .retain(|(existing, _)| *existing != original);
             table.clone()
         };
         table.apply(|slot, _| (slot == replacement).then_some(original));
@@ -128,18 +141,31 @@ impl ImportTable {
         }
         let loader: DlopenExt = unsafe { ImportDetour::symbol(c"android_dlopen_ext") };
         self.loader = Some(loader);
-        self.redirects.push((loader as usize, Self::load as DlopenExt as usize));
+        self.redirects
+            .push((loader as usize, Self::load as DlopenExt as usize));
         self.objects.push("/libnativeloader.so".to_owned());
     }
 
-    unsafe extern "C" fn load(path: *const c_char, flags: c_int, info: *const c_void) -> *mut c_void {
-        let loader = TABLE.lock().loader.expect("loads are followed once redirected");
+    unsafe extern "C" fn load(
+        path: *const c_char,
+        flags: c_int,
+        info: *const c_void,
+    ) -> *mut c_void {
+        let loader = TABLE
+            .lock()
+            .loader
+            .expect("loads are followed once redirected");
         let handle = unsafe { loader(path, flags, info) };
         if !handle.is_null() {
             let table = {
                 let mut table = TABLE.lock();
                 if !path.is_null() {
-                    table.loaded.push((unsafe { CStr::from_ptr(path) }.to_string_lossy().into_owned(), handle as usize));
+                    table.loaded.push((
+                        unsafe { CStr::from_ptr(path) }
+                            .to_string_lossy()
+                            .into_owned(),
+                        handle as usize,
+                    ));
                 }
                 table.clone()
             };
@@ -153,7 +179,11 @@ impl ImportTable {
     /// linker namespace it was loaded into.
     pub fn exported(fragment: &str, name: &CStr) -> Option<NonNull<c_void>> {
         let table = TABLE.lock();
-        let (_, handle) = table.loaded.iter().rev().find(|(path, _)| path.contains(fragment))?;
+        let (_, handle) = table
+            .loaded
+            .iter()
+            .rev()
+            .find(|(path, _)| path.contains(fragment))?;
         NonNull::new(unsafe { libc::dlsym(*handle as *mut c_void, name.as_ptr()) })
     }
 
@@ -183,14 +213,23 @@ struct Pass<'a> {
 }
 
 impl Pass<'_> {
-    unsafe extern "C" fn visit(info: *mut libc::dl_phdr_info, _size: usize, pass: *mut c_void) -> c_int {
+    unsafe extern "C" fn visit(
+        info: *mut libc::dl_phdr_info,
+        _size: usize,
+        pass: *mut c_void,
+    ) -> c_int {
         let info = unsafe { &*info };
         let pass = unsafe { &*pass.cast::<Pass<'_>>() };
         if info.dlpi_name.is_null() {
             return 0;
         }
         let name = unsafe { CStr::from_ptr(info.dlpi_name) }.to_string_lossy();
-        if !pass.table.objects.iter().any(|fragment| name.contains(fragment.as_str())) {
+        if !pass
+            .table
+            .objects
+            .iter()
+            .any(|fragment| name.contains(fragment.as_str()))
+        {
             return 0;
         }
         let headers = unsafe { std::slice::from_raw_parts(info.dlpi_phdr, info.dlpi_phnum.into()) };
@@ -206,8 +245,13 @@ impl Pass<'_> {
         let relro = headers
             .iter()
             .find(|header| header.p_type == libc::PT_GNU_RELRO)
-            .map(|header| bias + header.p_vaddr as usize..bias + (header.p_vaddr + header.p_memsz) as usize);
-        let Some(dynamic) = headers.iter().find(|header| header.p_type == libc::PT_DYNAMIC) else {
+            .map(|header| {
+                bias + header.p_vaddr as usize..bias + (header.p_vaddr + header.p_memsz) as usize
+            });
+        let Some(dynamic) = headers
+            .iter()
+            .find(|header| header.p_type == libc::PT_DYNAMIC)
+        else {
             return 0;
         };
         let mut entry = (bias + dynamic.p_vaddr as usize) as *const Dynamic;
@@ -229,15 +273,22 @@ impl Pass<'_> {
                 continue;
             }
             let relocations = unsafe {
-                std::slice::from_raw_parts(table as *const Relocation, size / mem::size_of::<Relocation>())
+                std::slice::from_raw_parts(
+                    table as *const Relocation,
+                    size / mem::size_of::<Relocation>(),
+                )
             };
             for relocation in relocations {
                 let kind = (relocation.info & 0xffff_ffff) as u32;
-                if !matches!(kind, R_AARCH64_ABS64 | R_AARCH64_GLOB_DAT | R_AARCH64_JUMP_SLOT) {
+                if !matches!(
+                    kind,
+                    R_AARCH64_ABS64 | R_AARCH64_GLOB_DAT | R_AARCH64_JUMP_SLOT
+                ) {
                     continue;
                 }
                 let slot = (bias + relocation.offset as usize) as *mut usize;
-                let Some(value) = (pass.rebind)(unsafe { slot.read() }, &pass.table.redirects) else {
+                let Some(value) = (pass.rebind)(unsafe { slot.read() }, &pass.table.redirects)
+                else {
                     continue;
                 };
                 unsafe { Self::write(slot, value, pass.page, relro.as_ref()) };

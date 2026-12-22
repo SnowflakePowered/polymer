@@ -7,7 +7,6 @@ use jni::{
 use polymer_jni::JavaClass;
 use polymer_vfs::OpenFile;
 use polymer_vfs_server::{FileProxy, Session};
-use zerocopy::FromBytes;
 use std::{
     cell::RefCell,
     io,
@@ -17,6 +16,7 @@ use std::{
         atomic::{AtomicI64, Ordering},
     },
 };
+use zerocopy::FromBytes;
 
 static PROXY_FILE: JavaClass = JavaClass::new("gg.polymer.vfs.ProxyFile");
 static FILES: LazyLock<DashMap<jlong, Arc<dyn OpenFile>>> = LazyLock::new(DashMap::new);
@@ -34,11 +34,18 @@ pub(crate) struct ProxyFiles;
 impl ProxyFiles {
     /// The file `handle` names, while `ProxyFile` has not released it.
     fn file(handle: jlong) -> Result<Arc<dyn OpenFile>, jint> {
-        FILES.get(&handle).map(|file| Arc::clone(&file)).ok_or(-libc::EBADF)
+        FILES
+            .get(&handle)
+            .map(|file| Arc::clone(&file))
+            .ok_or(-libc::EBADF)
     }
 
     /// The file `handle` names, with a callback's `offset` and `size`, which must not be negative.
-    fn at(handle: jlong, offset: jlong, size: jint) -> Result<(Arc<dyn OpenFile>, u64, usize), jint> {
+    fn at(
+        handle: jlong,
+        offset: jlong,
+        size: jint,
+    ) -> Result<(Arc<dyn OpenFile>, u64, usize), jint> {
         let offset = u64::try_from(offset).map_err(|_| -libc::EINVAL)?;
         let size = usize::try_from(size).map_err(|_| -libc::EINVAL)?;
         Ok((Self::file(handle)?, offset, size))
@@ -58,7 +65,11 @@ impl FileProxy for ProxyFiles {
                 class,
                 "open",
                 "(Landroid/content/Context;JZ)I",
-                &[JValue::Object(context), JValue::Long(handle), JValue::Bool(write.into())],
+                &[
+                    JValue::Object(context),
+                    JValue::Long(handle),
+                    JValue::Bool(write.into()),
+                ],
             )?
             .i()
         });
@@ -74,7 +85,11 @@ impl FileProxy for ProxyFiles {
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_vfs_ProxyFile_size(_env: JNIEnv, _class: JClass, handle: jlong) -> jlong {
+extern "system" fn Java_gg_polymer_vfs_ProxyFile_size(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) -> jlong {
     match ProxyFiles::file(handle).map(|file| file.metadata()) {
         Ok(Ok(metadata)) => metadata.len as jlong,
         Ok(Err(error)) => ProxyFiles::errno(error).into(),
@@ -129,7 +144,14 @@ extern "system" fn Java_gg_polymer_vfs_ProxyFile_write(
     BUFFER.with_borrow_mut(|buffer| {
         buffer.resize(size, 0);
         let bytes = &mut buffer[..size];
-        if env.get_byte_array_region(&data, 0, <[i8]>::mut_from_bytes(bytes).expect("i8 takes any byte")).is_err() {
+        if env
+            .get_byte_array_region(
+                &data,
+                0,
+                <[i8]>::mut_from_bytes(bytes).expect("i8 takes any byte"),
+            )
+            .is_err()
+        {
             return -libc::EIO;
         }
         let mut written = 0;
@@ -145,7 +167,11 @@ extern "system" fn Java_gg_polymer_vfs_ProxyFile_write(
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_vfs_ProxyFile_fsync(_env: JNIEnv, _class: JClass, handle: jlong) -> jint {
+extern "system" fn Java_gg_polymer_vfs_ProxyFile_fsync(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) -> jint {
     match ProxyFiles::file(handle) {
         Ok(file) => file.sync().map_or_else(ProxyFiles::errno, |()| 0),
         Err(errno) => errno,
@@ -153,7 +179,11 @@ extern "system" fn Java_gg_polymer_vfs_ProxyFile_fsync(_env: JNIEnv, _class: JCl
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_vfs_ProxyFile_release(_env: JNIEnv, _class: JClass, handle: jlong) {
+extern "system" fn Java_gg_polymer_vfs_ProxyFile_release(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) {
     let Some((_, file)) = FILES.remove(&handle) else {
         return;
     };
