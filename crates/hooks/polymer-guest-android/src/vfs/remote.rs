@@ -111,6 +111,7 @@ impl Remote {
             return Err(Errno::IO);
         };
         let descriptor = descriptor.into_raw_fd();
+        DIRECTORIES.remove(&descriptor);
         let status = flags & (libc::O_APPEND | libc::O_NONBLOCK);
         if status != 0 {
             unsafe { libc::fcntl(descriptor, libc::F_SETFL, status) };
