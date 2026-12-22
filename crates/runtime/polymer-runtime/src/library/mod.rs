@@ -188,6 +188,8 @@ impl LibraryService {
             keys_platforms: self.actor.clone().recipient(),
             keys_licensed: self.licenses.clone().recipient(),
             keys_remove: self.actor.clone().recipient(),
+            firmware_list: self.actor.clone().recipient(),
+            firmware_platforms: self.actor.clone().recipient(),
             games_list: self.reader.clone().recipient(),
             games_platforms: self.reader.clone().recipient(),
             games_get: self.reader.clone().recipient(),

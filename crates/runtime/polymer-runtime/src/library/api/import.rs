@@ -8,8 +8,8 @@ use polymer_consolestorage::impls::wiiu::{depots::WiiUMetaXmlDepot, nand::WiiUNa
 use polymer_consolestorage::installable::{Depot, DepotType};
 use polymer_consolestorage::keys::{KeyIdentity, KeyQuery, KeyReader, KeyRecord, KeyWriter};
 use polymer_deno::polymer::library::{
-    ImportedKey, KeysLicensed, KeysList, KeysPlatforms, KeysRemove, LibraryError, LibraryImport,
-    LibraryImportKey,
+    FirmwareList, FirmwarePlatforms, ImportedKey, KeysLicensed, KeysList, KeysPlatforms,
+    KeysRemove, LibraryError, LibraryImport, LibraryImportKey,
 };
 use polymer_scraping::Ingestor;
 use serde_json::{Value, json};
@@ -211,6 +211,43 @@ impl Handler<KeysPlatforms> for LibraryBackend {
         let root = self.key_root.clone();
         self.mutate(async move {
             polymer_library::keys::KeyStore::open(root)
+                .await
+                .map_err(|error| error.to_string())?
+                .platforms()
+                .await
+                .map_err(|error| error.to_string())
+        })
+    }
+}
+
+impl Handler<FirmwareList> for LibraryBackend {
+    type Result = AtomicResponse<Self, Result<Value, LibraryError>>;
+
+    fn handle(
+        &mut self,
+        FirmwareList { platform }: FirmwareList,
+        _: &mut Context<Self>,
+    ) -> Self::Result {
+        let root = self.firmware_root.clone();
+        self.mutate(async move {
+            let firmware = polymer_library::firmware::FirmwareStore::open(root)
+                .await
+                .map_err(|error| error.to_string())?
+                .list(&platform)
+                .await
+                .map_err(|error| error.to_string())?;
+            serde_json::to_value(firmware).map_err(|error| error.to_string())
+        })
+    }
+}
+
+impl Handler<FirmwarePlatforms> for LibraryBackend {
+    type Result = AtomicResponse<Self, Result<Vec<String>, LibraryError>>;
+
+    fn handle(&mut self, _: FirmwarePlatforms, _: &mut Context<Self>) -> Self::Result {
+        let root = self.firmware_root.clone();
+        self.mutate(async move {
+            polymer_library::firmware::FirmwareStore::open(root)
                 .await
                 .map_err(|error| error.to_string())?
                 .platforms()
