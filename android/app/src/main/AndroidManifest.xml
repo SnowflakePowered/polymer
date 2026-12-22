@@ -46,11 +46,8 @@
         </activity>
 
         <activity
-            android:name=".PolymerActivity"
-            android:exported="true" />
-
-        <activity
             android:name=".guest.Stub0Standard"
+            android:screenOrientation="sensorLandscape"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|density|screenSize|smallestScreenSize|layoutDirection|colorMode|fontWeightAdjustment|grammaticalGender"
             android:exported="false"
             android:launchMode="standard"

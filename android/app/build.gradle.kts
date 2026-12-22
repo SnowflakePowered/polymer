@@ -57,7 +57,7 @@ val cargoBuild by tasks.registering(Exec::class) {
     }
     workingDir = rootDir.parentFile
     commandLine(
-        "cargo", "+stable", "build", "-p", "polymer-guest-android", "-p", "polymer-android-harness", "--release",
+        "cargo", "+stable", "build", "-p", "polymer-guest-android", "--release",
         "--target", "aarch64-linux-android",
     )
     doFirst {
@@ -120,7 +120,6 @@ val rustLibraries by tasks.registering(RustLibraries::class) {
     val release = cargoTarget.map { it.dir("aarch64-linux-android/release") }
     libraries.from(
         release.map { it.file("libpolymer_guest.so") },
-        release.map { it.file("libpolymer_android_harness.so") },
         release.map { it.file("libpolymer_gui.so") },
     )
     output.set(layout.buildDirectory.dir("rust/jniLibs"))
