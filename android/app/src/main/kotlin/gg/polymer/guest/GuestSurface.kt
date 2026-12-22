@@ -10,7 +10,7 @@ import android.view.ViewGroup
 import androidx.core.os.BundleCompat
 import gg.polymer.OverlayProvider
 import java.util.WeakHashMap
-import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Stands the session's screens in for the surfaces the guest renders to. A surface of a [SurfaceView] in one
@@ -18,7 +18,8 @@ import java.util.concurrent.CopyOnWriteArraySet
  * it made, takes the next screen, while the launch has one.
  */
 internal object GuestSurface {
-    private val ACTIVITIES = CopyOnWriteArraySet<Activity>()
+    /** The surfaces of the [SurfaceView]s in each of the guest's activities, as their last layout left them. */
+    private val ACTIVITIES = ConcurrentHashMap<Activity, List<Surface>>()
     private val ASSIGNED = WeakHashMap<Surface, Int>()
     private val SCREENS = HashMap<Int, Surface>()
     private lateinit var context: Context
@@ -32,8 +33,15 @@ internal object GuestSurface {
         substitute(libraries, session, graphics)
     }
 
+    /** Follows [activity]'s views on its UI thread, where they may be read, for the surfaces [screen] is asked about. */
     fun attach(activity: Activity) {
-        ACTIVITIES += activity
+        val root = activity.window.decorView
+        ACTIVITIES[activity] = emptyList()
+        root.viewTreeObserver.addOnGlobalLayoutListener {
+            if (ACTIVITIES.containsKey(activity)) {
+                ACTIVITIES[activity] = root.surfaces()
+            }
+        }
     }
 
     fun detach(activity: Activity) {
@@ -44,7 +52,7 @@ internal object GuestSurface {
     @JvmStatic
     @Synchronized
     fun screen(surface: Surface): Int {
-        if (ACTIVITIES.any { it.window.decorView.shows(surface) }) {
+        if (ACTIVITIES.values.any { surfaces -> surfaces.any { it === surface } }) {
             return if (window(0) == null) -1 else 0
         }
         ASSIGNED[surface]?.let { return it }
@@ -68,10 +76,10 @@ internal object GuestSurface {
             ?.also { SCREENS[index] = it }
     }
 
-    private fun View.shows(surface: Surface): Boolean = when (this) {
-        is SurfaceView -> holder.surface === surface
-        is ViewGroup -> (0 until childCount).any { getChildAt(it).shows(surface) }
-        else -> false
+    private fun View.surfaces(): List<Surface> = when (this) {
+        is SurfaceView -> listOf(holder.surface)
+        is ViewGroup -> (0 until childCount).flatMap { getChildAt(it).surfaces() }
+        else -> emptyList()
     }
 
     @JvmStatic
