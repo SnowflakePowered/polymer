@@ -50,7 +50,18 @@ impl FilesystemHost for FuseFilesystemHost {
             ];
             config.n_threads = std::thread::available_parallelism().ok().map(usize::from);
             config.clone_fd = true;
-            match fuser::spawn_mount(PolymerFuse::new(filesystem.clone()), &root, &config) {
+            let mut session =
+                fuser::spawn_mount(PolymerFuse::new(filesystem.clone()), &root, &config);
+            if let Err(error) = session.as_ref()
+                && error.kind() == std::io::ErrorKind::InvalidInput
+            {
+                tracing::warn!(%error, "mounting without auto unmount");
+                config
+                    .mount_options
+                    .retain(|option| *option != MountOption::AutoUnmount);
+                session = fuser::spawn_mount(PolymerFuse::new(filesystem.clone()), &root, &config);
+            }
+            match session {
                 Ok(session) => Ok(FuseMount {
                     session: Some(session),
                     root,
