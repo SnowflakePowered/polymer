@@ -45,10 +45,11 @@ impl ShellDocument {
             } else if element.custom_widget_data().is_none()
                 && &*element.name.local == ModelViewerWidget::TAG
             {
-                widgets.push((
-                    id,
-                    Box::new(ModelViewerWidget::new(self.model_loader.clone())),
-                ));
+                let mut widget = ModelViewerWidget::new(self.model_loader.clone());
+                for attribute in element.attrs() {
+                    widget.attribute_changed(&attribute.name.local, None, Some(&attribute.value));
+                }
+                widgets.push((id, Box::new(widget)));
             } else if element.custom_widget_data().is_none()
                 && &*element.name.local == LiquidGlassWidget::TAG
             {
