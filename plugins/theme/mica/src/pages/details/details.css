@@ -16,3 +16,11 @@
 .mc-achievement-text .mc-achievement-earned { display: flex; align-items: center; gap: 8px; color: var(--mc-accent-text); }
 .mc-achievement-hardcore { padding: 0 6px; border-radius: var(--mc-radius); background: var(--mc-accent); color: var(--mc-white); font-size: 11px; line-height: 16px; font-weight: 600; }
 .mc-achievement-points { flex: none; color: var(--mc-secondary); font-variant-numeric: tabular-nums; }
+
+@media (max-height: 540px) {
+  .mc-details-body { gap: 8px; }
+  .mc-achievements { padding-top: 16px; }
+  .mc-achievements-title { font-size: 17px; line-height: 24px; }
+  .mc-achievement { gap: 12px; min-height: 56px; padding: 8px 12px; }
+  .mc-achievement img { width: 40px; height: 40px; }
+}

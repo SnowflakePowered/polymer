@@ -46,3 +46,8 @@
 .mc-shader-result .mc-shader-name { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
 .mc-shader-result small { color: var(--mc-tertiary); font-size: 12px; }
 .mc-shader-result[data-active] { box-shadow: inset 3px 0 0 var(--mc-accent); }
+
+@media (max-height: 540px) {
+  .mc-save-state { gap: 12px; padding: 6px; }
+  .mc-save-state-thumb { width: 112px; height: 63px; }
+}
