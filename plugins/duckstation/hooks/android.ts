@@ -2,8 +2,8 @@ import type { HookApi, HookChannel } from "polymer:hook";
 
 /**
  * Drives DuckStation's Android build through its `NativeLibrary`: Polymer's pads become its pad binds, and
- * the plugin's requests on `channel`, each `{ action }` naming one of the plugin's actions, run its pause,
- * reset and save-state calls.
+ * the plugin's requests on `channel`, each `{ action, paused? }` naming one of the plugin's actions with the
+ * state `pause` sets, run its pause, reset and save-state calls.
  */
 export function android(hook: HookApi, channel?: HookChannel) {
     const java = hook.java!;
@@ -32,12 +32,12 @@ export function android(hook: HookApi, channel?: HookChannel) {
     });
 
     channel?.handle((request) => {
-        const { action } = JSON.parse(String.fromCharCode(...request));
+        const { action, paused } = JSON.parse(String.fromCharCode(...request));
         const slot = /^(save|load)_state_(\d+)$/.exec(action);
         if (slot) {
             java.call(NATIVE, slot[1] === "save" ? "saveStateSlot" : "loadStateSlot", "(ZI)V", false, Number(slot[2]));
         } else if (action === "pause") {
-            java.call(NATIVE, "pauseSystem", "(Z)V", !java.call(NATIVE, "isSystemPaused", "()Z"));
+            java.call(NATIVE, "pauseSystem", "(Z)V", paused ?? !java.call(NATIVE, "isSystemPaused", "()Z"));
         } else if (action === "reset") {
             java.call(NATIVE, "resetSystem", "()V");
         } else {

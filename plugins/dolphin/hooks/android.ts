@@ -2,8 +2,9 @@ import type { HookApi, HookChannel, JavaObject } from "polymer:hook";
 
 /**
  * Drives Dolphin's Android build: Polymer's pads reach its `InputOverrider`, and the plugin's requests on
- * `channel` run its `NativeLibrary`. A request is `{ action }`, naming one of the plugin's actions, or
- * `{ resume }`, a save state to load; its reply is `[1]` once done, or `[0]` while Dolphin is not running yet.
+ * `channel` run its `NativeLibrary`. A request is `{ action, paused? }`, naming one of the plugin's actions with
+ * the state `pause` sets, or `{ resume }`, a save state to load; its reply is `[1]` once done, or `[0]` while
+ * Dolphin is not running yet.
  */
 export function android(hook: HookApi, channel?: HookChannel) {
     const java = hook.java!;
@@ -70,8 +71,10 @@ export function android(hook: HookApi, channel?: HookChannel) {
             if (slot[1] === "save") native("SaveState", "(IZ)V", Number(slot[2]), false);
             else native("LoadState", "(I)V", Number(slot[2]));
         } else if (message.action === "pause") {
-            if (java.call(NATIVE, "IsRunningAndUnpaused", "()Z")) java.call(NATIVE, "PauseEmulation", "(Z)V", false);
-            else java.call(NATIVE, "UnPauseEmulation", "()V");
+            const running = java.call(NATIVE, "IsRunningAndUnpaused", "()Z") as boolean;
+            const pause = message.paused ?? running;
+            if (pause && running) java.call(NATIVE, "PauseEmulation", "(Z)V", false);
+            else if (!pause && !running) java.call(NATIVE, "UnPauseEmulation", "()V");
         } else if (message.action === "screenshot") {
             java.call(NATIVE, "SaveScreenShot", "()V");
         } else {
