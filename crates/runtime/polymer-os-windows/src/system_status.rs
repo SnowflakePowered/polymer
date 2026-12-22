@@ -1,7 +1,13 @@
+use parking_lot::Mutex;
 use polymer_protocol::{BatteryStatus, NetworkKind, NetworkStatus};
-use std::sync::OnceLock;
+use std::{
+    sync::OnceLock,
+    time::{Duration, Instant},
+};
 use windows::{
-    Networking::Connectivity::{NetworkConnectivityLevel, NetworkInformation},
+    Networking::Connectivity::{
+        NetworkConnectivityLevel, NetworkInformation, NetworkStatusChangedEventHandler,
+    },
     Win32::System::{
         Com::CoIncrementMTAUsage,
         Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS},
@@ -12,6 +18,31 @@ const BATTERY_CHARGING: u8 = 8;
 const BATTERY_ABSENT: u8 = 128;
 const BATTERY_UNKNOWN: u8 = 255;
 const SIGNAL_BARS: f32 = 5.0;
+const SIGNAL_REFRESH: Duration = Duration::from_secs(30);
+
+static NETWORK: OnceLock<Option<NetworkCache>> = OnceLock::new();
+
+/// The last network status read, dropped whenever Windows reports a change.
+struct NetworkCache {
+    latest: Mutex<Option<(NetworkStatus, Instant)>>,
+    watched: bool,
+}
+
+impl NetworkCache {
+    fn watch() -> Option<Self> {
+        unsafe { CoIncrementMTAUsage() }.ok()?;
+        let changed = NetworkStatusChangedEventHandler::new(|_| {
+            if let Some(cache) = NETWORK.get().and_then(Option::as_ref) {
+                *cache.latest.lock() = None;
+            }
+            Ok(())
+        });
+        Some(Self {
+            latest: Mutex::new(None),
+            watched: NetworkInformation::NetworkStatusChanged(&changed).is_ok(),
+        })
+    }
+}
 
 /// Battery and network state of this machine.
 pub struct SystemStatus;
@@ -32,10 +63,20 @@ impl SystemStatus {
     }
 
     pub fn network() -> Option<NetworkStatus> {
-        static APARTMENT: OnceLock<bool> = OnceLock::new();
-        if !*APARTMENT.get_or_init(|| unsafe { CoIncrementMTAUsage() }.is_ok()) {
-            return None;
+        let cache = NETWORK.get_or_init(NetworkCache::watch).as_ref()?;
+        let mut latest = cache.latest.lock();
+        if cache.watched
+            && let Some((status, read)) = *latest
+            && (status.strength.is_none() || read.elapsed() < SIGNAL_REFRESH)
+        {
+            return Some(status);
         }
+        let status = Self::query()?;
+        *latest = Some((status, Instant::now()));
+        Some(status)
+    }
+
+    fn query() -> Option<NetworkStatus> {
         let Ok(profile) = NetworkInformation::GetInternetConnectionProfile() else {
             return Some(NetworkStatus {
                 connected: false,
