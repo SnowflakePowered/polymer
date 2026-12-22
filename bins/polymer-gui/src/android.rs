@@ -1,6 +1,6 @@
 use jni::{
-    jni_sig, jni_str,
-    objects::{JObject, JValue},
+    JNIEnv, JavaVM,
+    objects::{JClass, JObject, JString, JValue},
 };
 use std::{
     error::Error,
@@ -65,26 +65,45 @@ impl Activity {
         PICK_THEME.store(true, Ordering::Release);
     }
 
-    pub(crate) fn start(class: &str) -> Result<(), Box<dyn Error>> {
+    /// Runs `body` with this thread's JNI environment and the shell's activity.
+    pub(crate) fn with_env<T>(
+        body: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<T>,
+    ) -> jni::errors::Result<T> {
         let app = Self::app();
-        let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast()) };
-        vm.attach_current_thread(|env| -> jni::errors::Result<()> {
-            let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
-            let intent = env.new_object(jni_str!("android/content/Intent"), jni_sig!("()V"), &[])?;
-            let class = env.new_string(class)?;
+        // SAFETY: the activity's VM and activity outlive the process's native code.
+        let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) }?;
+        let mut env = vm.attach_current_thread()?;
+        let activity = unsafe { JObject::from_raw(app.activity_as_ptr().cast()) };
+        body(&mut env, &activity)
+    }
+
+    /// An intent for the app's activity `class`.
+    pub(crate) fn intent<'local>(
+        env: &mut JNIEnv<'local>,
+        activity: &JObject,
+        class: &str,
+    ) -> jni::errors::Result<JObject<'local>> {
+        let intent = env.new_object("android/content/Intent", "()V", &[])?;
+        let class = env.new_string(class)?;
+        env.call_method(
+            &intent,
+            "setClassName",
+            "(Landroid/content/Context;Ljava/lang/String;)Landroid/content/Intent;",
+            &[JValue::Object(activity), JValue::Object(&class)],
+        )?;
+        Ok(intent)
+    }
+
+    pub(crate) fn start(class: &str) -> Result<(), Box<dyn Error>> {
+        Self::with_env(|env, activity| {
+            let intent = Self::intent(env, activity, class)?;
             env.call_method(
-                &intent,
-                jni_str!("setClassName"),
-                jni_sig!("(Landroid/content/Context;Ljava/lang/String;)Landroid/content/Intent;"),
-                &[JValue::Object(&activity), JValue::Object(&class)],
-            )?;
-            env.call_method(
-                &activity,
-                jni_str!("startActivity"),
-                jni_sig!("(Landroid/content/Intent;)V"),
+                activity,
+                "startActivity",
+                "(Landroid/content/Intent;)V",
                 &[JValue::Object(&intent)],
             )?;
-            env.call_method(&activity, jni_str!("finish"), jni_sig!("()V"), &[])?;
+            env.call_method(activity, "finish", "()V", &[])?;
             Ok(())
         })?;
         Ok(())
@@ -100,23 +119,20 @@ impl Activity {
         let request = NEXT_PICK.fetch_add(1, Ordering::Relaxed);
         let (sender, receiver) = tokio::sync::oneshot::channel();
         PICKS.lock().push((request, sender));
-        let app = Self::app();
-        let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast()) };
-        let shown = vm.attach_current_thread(|env| -> jni::errors::Result<()> {
-            let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
+        let shown = Self::with_env(|env, activity| {
             let kind = env.new_string(kind)?;
             let name = match suggested_name {
                 Some(name) => JObject::from(env.new_string(name)?),
                 None => JObject::null(),
             };
             env.call_method(
-                &activity,
-                jni_str!("pick"),
-                jni_sig!("(JLjava/lang/String;ZLjava/lang/String;)V"),
+                activity,
+                "pick",
+                "(JLjava/lang/String;ZLjava/lang/String;)V",
                 &[
                     JValue::Long(request),
                     JValue::Object(&kind),
-                    JValue::Bool(multiple as _),
+                    JValue::Bool(multiple.into()),
                     JValue::Object(&name),
                 ],
             )?;
@@ -129,20 +145,24 @@ impl Activity {
         Ok(receiver.await.unwrap_or_default())
     }
 
-    fn trust_platform_certificates(app: &AndroidApp) -> jni::errors::Result<()> {
-        let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast()) };
-        vm.attach_current_thread(|env| -> jni::errors::Result<()> {
-            let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
+    /// Gives the TLS verifier the application context. The verifier is built on jni 0.22, so
+    /// it takes the context through that version's environment.
+    fn trust_platform_certificates() -> Result<(), Box<dyn Error>> {
+        Self::with_env(|env, activity| {
             let context = env
-                .call_method(
-                    &activity,
-                    jni_str!("getApplicationContext"),
-                    jni_sig!("()Landroid/content/Context;"),
-                    &[],
-                )?
+                .call_method(activity, "getApplicationContext", "()Landroid/content/Context;", &[])?
                 .l()?;
-            rustls_platform_verifier::android::init_with_env(env, context)
-        })
+            let vm = Self::app().vm_as_ptr();
+            // SAFETY: the VM is the activity's, and the context a live local reference on this thread.
+            let vm = unsafe { platform_verifier_jni::JavaVM::from_raw(vm.cast()) };
+            Ok(vm.attach_current_thread(|verifier| {
+                let context = unsafe {
+                    platform_verifier_jni::objects::JObject::from_raw(verifier, context.as_raw().cast())
+                };
+                rustls_platform_verifier::android::init_with_env(verifier, context)
+            }))
+        })??;
+        Ok(())
     }
 
     fn forward_output() -> std::io::Result<JoinHandle<()>> {
@@ -311,15 +331,13 @@ extern "system" fn Java_gg_polymer_OverlayProvider_resized(
 
 /// The paths the system picker returned for a request, separated by NUL.
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_shell_ShellActivity_picked<'caller>(
-    mut env: jni::EnvUnowned<'caller>,
-    _class: jni::objects::JClass<'caller>,
+extern "system" fn Java_gg_polymer_shell_ShellActivity_picked<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
     request: i64,
-    paths: jni::objects::JString<'caller>,
+    paths: JString<'local>,
 ) {
-    let paths = env
-        .with_env(|env| paths.try_to_string(env))
-        .resolve::<jni::errors::ThrowRuntimeExAndDefault>();
+    let paths: String = env.get_string(&paths).map(Into::into).unwrap_or_default();
     let sender = {
         let mut picks = PICKS.lock();
         let index = picks.iter().position(|(id, _)| *id == request);
@@ -359,10 +377,10 @@ fn android_main(app: AndroidApp) {
         }
         let _ = std::env::set_current_dir(&data);
     }
-    if let Err(error) = Activity::trust_platform_certificates(&app) {
+    let _ = APP.set(app);
+    if let Err(error) = Activity::trust_platform_certificates() {
         eprintln!("polymer: platform certificates are unavailable: {error}");
     }
-    let _ = APP.set(app);
     if let Err(error) = crate::main() {
         eprintln!("polymer: {error}");
     }
