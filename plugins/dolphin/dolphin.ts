@@ -265,9 +265,9 @@ let script: Channel | null = null;
 const RESUME_TIMEOUT_MS = 120_000;
 
 /** Runs one of the plugin's actions: through its hotkey, or on Android through the hook script. */
-function activate(actions: Actions, name: string): void {
+async function activate(actions: Actions, name: string): Promise<void> {
     if (script) {
-        void script.request(new TextEncoder().encode(JSON.stringify({ action: name })));
+        await script.request(new TextEncoder().encode(JSON.stringify({ action: name })));
         return;
     }
     const action = actions[name];
@@ -456,6 +456,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
     if (isAndroid) {
         args.filesystem.mount("/android");
         args.filesystem.mount("/android/data", caches.android, { mode: "rwx" });
+        args.filesystem.mount("/android/external", caches["android-external"], { mode: "rwx" });
     }
     args.filesystem.mount(`${user}/StateSaves`, args.saveStates.directory, { mode: "rwx" });
     args.filesystem.mount(`${user}/Logs/dolphin.log`, new Uint8Array(), { mode: "rw" });
@@ -664,9 +665,7 @@ export const onControllerChanged = async (context: ControllerChangeContext) => {
 
 export const onParseHotkey = (expression: string) => HotkeyParser.parse(expression);
 
-export const onPauseResume = (context: PauseResumeContext) => {
-    activate(context.actions, "pause");
-};
+export const onPauseResume = (context: PauseResumeContext) => activate(context.actions, "pause");
 
 const QUICK_RESUME_SLOT = 10;
 
@@ -702,26 +701,23 @@ async function awaitNativeState(directory: DirectoryResource, slot: number): Pro
     throw new Error(`Dolphin did not create save-state slot ${slot}`);
 }
 
-function activateStateAction(actions: Actions, operation: "load" | "save", slot: number): void {
-    activate(actions, `${operation}_state_${slot}`);
+function activateStateAction(actions: Actions, operation: "load" | "save", slot: number): Promise<void> {
+    return activate(actions, `${operation}_state_${slot}`);
 }
 
 export const onStateSave = async (context: StateContext) => {
     const slot = nativeSlot(context.slot);
     await removeNativeState(context.directory, slot);
-    activateStateAction(context.actions, "save", slot);
+    await activateStateAction(context.actions, "save", slot);
     await awaitNativeState(context.directory, slot);
 }
 
-export const onStateResume = (context: StateContext) => {
-    const slot = nativeSlot(context.slot);
-    activateStateAction(context.actions, "load", slot);
-}
+export const onStateResume = (context: StateContext) => activateStateAction(context.actions, "load", nativeSlot(context.slot));
 
 export const onQuit = async (context: QuitContext): Promise<FileEntry | null> => {
     if (isNKit(context.package.filename)) return null;
     await removeNativeState(context.directory, QUICK_RESUME_SLOT);
-    activateStateAction(context.actions, "save", QUICK_RESUME_SLOT);
+    await activateStateAction(context.actions, "save", QUICK_RESUME_SLOT);
     return await awaitNativeState(context.directory, QUICK_RESUME_SLOT);
 }
 

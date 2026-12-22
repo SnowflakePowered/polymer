@@ -26,6 +26,10 @@ label = "Dolphin Runtime"
 key = "android"
 label = "Dolphin Android Data"
 
+[[plugin.caches]]
+key = "android-external"
+label = "Dolphin Android User Directory"
+
 [plugin.config.channel]
 display = "Update channel"
 default = "stable"
