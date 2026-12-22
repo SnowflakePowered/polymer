@@ -9,6 +9,8 @@ import {
   op_library_keys_platforms,
   op_library_keys_licensed,
   op_library_keys_remove,
+  op_library_firmware_list,
+  op_library_firmware_platforms,
   op_library_games_list, op_library_games_platforms, op_library_games_get, op_library_games_delete,
   op_library_launchables_add, op_library_launchables_find, op_library_launchables_delete,
   op_library_metadata_add, op_library_metadata_update, op_library_metadata_delete,
@@ -214,6 +216,14 @@ export function createLibrary(pluginApi) {
       Library.dispatchEvent(new CustomEvent("contentchange", { detail: Object.freeze({ platform }) }));
       return imported;
     } },
+    firmware: { value: Object.freeze({
+      list(platform) {
+        platform = optionalString(platform, "platform");
+        if (platform === null) throw new TypeError("platform is required");
+        return op_library_firmware_list(platform);
+      },
+      platforms() { return op_library_firmware_platforms(); },
+    }) },
     keys: { value: Object.freeze({
       list(platform, options) {
         platform = optionalString(platform, "platform");

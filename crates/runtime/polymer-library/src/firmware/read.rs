@@ -2,6 +2,22 @@ use super::{FirmwareDescription, FirmwareError, FirmwareLookup, FirmwareStore};
 use std::path::PathBuf;
 
 impl FirmwareStore {
+    /// Every platform with installed firmware.
+    pub async fn platforms(&self) -> Result<Vec<String>, FirmwareError> {
+        let connection = self.database.connect()?;
+        let mut rows = connection
+            .query(
+                "SELECT DISTINCT platform FROM firmware ORDER BY platform",
+                (),
+            )
+            .await?;
+        let mut platforms = Vec::new();
+        while let Some(row) = rows.next().await? {
+            platforms.push(row.get(0)?);
+        }
+        Ok(platforms)
+    }
+
     pub async fn list(&self, platform: &str) -> Result<Vec<FirmwareDescription>, FirmwareError> {
         let mut connection = self.database.connect()?;
         let transaction = connection.transaction().await?;

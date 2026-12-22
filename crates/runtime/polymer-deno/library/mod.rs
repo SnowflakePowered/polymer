@@ -48,6 +48,11 @@ service_ops! {
         #[string] id: String,
     ) -> [bool] = keys_remove(KeysRemove { platform, namespace, id });
     #[serde]
+    fn op_library_firmware_list(#[string] platform: String) -> [serde_json::Value] =
+        firmware_list(FirmwareList { platform });
+    #[serde]
+    fn op_library_firmware_platforms() -> [Vec<String>] = firmware_platforms(FirmwarePlatforms);
+    #[serde]
     fn op_library_games_list(#[serde] query: polymer_library::GameQuery)
         -> [serde_json::Value] = games_list(GamesList { query });
     #[serde]

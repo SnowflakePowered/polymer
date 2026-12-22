@@ -35,6 +35,8 @@ service_messages! {
         keys_platforms: KeysPlatforms -> Vec<String>,
         keys_licensed: KeysLicensed { platform: String, title_id: String } -> bool,
         keys_remove: KeysRemove { platform: String, namespace: String, id: String } -> bool,
+        firmware_list: FirmwareList { platform: String } -> Value,
+        firmware_platforms: FirmwarePlatforms -> Vec<String>,
         games_list: GamesList { query: polymer_library::GameQuery } -> Value,
         games_platforms: GamesPlatforms -> Vec<String>,
         games_get: GamesGet { id: String } -> Value,

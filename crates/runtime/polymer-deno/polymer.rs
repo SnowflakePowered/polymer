@@ -62,7 +62,8 @@ pub mod library;
 
 pub use library::Library;
 use library::{
-    op_contents_refresh, op_library_games_delete, op_library_games_get, op_library_games_list,
+    op_contents_refresh, op_library_firmware_list, op_library_firmware_platforms,
+    op_library_games_delete, op_library_games_get, op_library_games_list,
     op_library_games_platforms, op_library_import_key, op_library_keys_licensed,
     op_library_keys_list, op_library_keys_platforms, op_library_keys_remove,
     op_library_launchables_add, op_library_launchables_delete, op_library_launchables_find,
@@ -567,6 +568,8 @@ deno_core::extension!(
         op_library_keys_platforms,
         op_library_keys_licensed,
         op_library_keys_remove,
+        op_library_firmware_list,
+        op_library_firmware_platforms,
         op_library_launchables_add,
         op_library_launchables_find,
         op_library_launchables_delete,
