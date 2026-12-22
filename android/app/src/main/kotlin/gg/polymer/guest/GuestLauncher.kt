@@ -13,9 +13,9 @@ import java.io.File
 
 /** Entry points for `polymer-platform-android`. */
 internal object GuestLauncher {
-    /** Starts the activity [launch] names in [slot], returning whether the slot's process was restarted for it. */
+    /** Starts the activity [launch] names in [slot]. */
     @JvmStatic
-    fun launch(context: Context, slot: Int, launch: String): Boolean {
+    fun launch(context: Context, slot: Int, launch: String) {
         val launched = JSONObject(launch)
         val apk = launched.getString("apk")
         val activity = launched.getString("activity")
@@ -40,10 +40,11 @@ internal object GuestLauncher {
             launched.getString("endpoint"),
             launched.getString("socket"),
             launched.getString("ipc"),
+            launched.getString("hello"),
             launched.getInt("graphics"),
             launched.text("scripts"),
         )
-        return GuestSlot.of(context, slot).launch(context, assignment, target, request)
+        GuestSlot.of(context, slot).launch(context, assignment, target, request)
     }
 
     /** The name, version name and base APK of the first of [packages] that is installed, or null. */

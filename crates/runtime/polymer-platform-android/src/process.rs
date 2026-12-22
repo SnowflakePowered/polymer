@@ -29,28 +29,6 @@ struct Exit {
 impl Process {
     const RECORD_WAIT: Duration = Duration::from_secs(2);
 
-    /// The running process named `name`, other than `excluded`.
-    pub(crate) fn find(name: &str, excluded: Option<i32>, timeout: Duration) -> io::Result<i32> {
-        let deadline = Instant::now() + timeout;
-        loop {
-            for entry in std::fs::read_dir("/proc")?.flatten() {
-                let Some(pid) = entry.file_name().to_str().and_then(|name| name.parse::<i32>().ok()) else {
-                    continue;
-                };
-                let Ok(command) = std::fs::read(entry.path().join("cmdline")) else {
-                    continue;
-                };
-                if command.split(|byte| *byte == 0).next() == Some(name.as_bytes()) && Some(pid) != excluded {
-                    return Ok(pid);
-                }
-            }
-            if Instant::now() >= deadline {
-                return Err(io::Error::new(io::ErrorKind::TimedOut, format!("{name} did not start")));
-            }
-            thread::sleep(Duration::from_millis(20));
-        }
-    }
-
     pub(crate) fn watch(pid: i32) -> io::Result<Self> {
         let pid = Pid::from_raw(pid).ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
         // SAFETY: `pidfd_open` takes a PID and flags, and returns a new descriptor or -1.

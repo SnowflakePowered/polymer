@@ -93,6 +93,7 @@ internal class GuestRuntime(private val slot: GuestSlot) : Application.ActivityL
             throw IllegalStateException(e)
         }
         GuestFilesystem.install(library, assignment.endpoint, assignment.socket, plugin.directory)
+        hello(assignment.hello)
         assignment.scripts?.let { GuestScripts.start(assignment.session, it, application.classLoader) }
         dataDir = File(application.dataDir, "guests/$packageName")
         cacheDir = File(application.cacheDir, "guests/$packageName")
@@ -189,6 +190,10 @@ internal class GuestRuntime(private val slot: GuestSlot) : Application.ActivityL
 
     companion object {
         private val PACKAGE_NAME = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)*")
+
+        /** Connects to the launcher's [socket], which tells it this process's PID. */
+        @JvmStatic
+        private external fun hello(socket: String)
 
         /** Sizes the overlay of [session] to the part of its window the system keyboard leaves free. */
         private fun resize(activity: Activity, session: IBinder, width: Int, height: Int) {

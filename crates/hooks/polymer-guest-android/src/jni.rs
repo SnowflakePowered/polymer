@@ -6,7 +6,7 @@ use ::jni::{
     sys::jint,
 };
 use polymer_hook::android::ImportTable;
-use std::path::Path;
+use std::{fmt::Display, os::unix::net::UnixStream, path::Path};
 
 /// The arguments of a call from Kotlin, read through its `JNIEnv`.
 struct Arguments<'a, 'local>(&'a mut JNIEnv<'local>);
@@ -33,8 +33,13 @@ impl Arguments<'_, '_> {
         if let Err(error) = result
             && !self.0.exception_check().unwrap_or(true)
         {
-            let _ = self.0.throw_new("java/lang/IllegalStateException", error.to_string());
+            self.throw(error);
         }
+    }
+
+    /// Throws an `IllegalStateException` carrying `message` back to the caller.
+    fn throw(self, message: impl Display) {
+        let _ = self.0.throw_new("java/lang/IllegalStateException", message.to_string());
     }
 }
 
@@ -57,6 +62,24 @@ extern "system" fn Java_gg_polymer_guest_GuestSurface_substitute<'local>(
         Ok(())
     })();
     arguments.raise(result);
+}
+
+/// Connects to the launcher's `socket`, which reads this process's PID from the connection.
+#[unsafe(no_mangle)]
+extern "system" fn Java_gg_polymer_guest_GuestRuntime_hello<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    socket: JString<'local>,
+) {
+    let mut arguments = Arguments(&mut env);
+    match arguments.string(&socket) {
+        Err(error) => arguments.raise(Err(error)),
+        Ok(socket) => {
+            if let Err(error) = UnixStream::connect(&socket) {
+                arguments.throw(format_args!("{socket}: {error}"));
+            }
+        }
+    }
 }
 
 #[unsafe(no_mangle)]
