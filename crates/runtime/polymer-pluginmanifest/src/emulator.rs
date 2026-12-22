@@ -21,7 +21,8 @@ pub struct EmulatorBlock {
 #[derive(Clone, Debug, Deserialize, serde::Serialize, Eq, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SaveStateConfig {
-    pub max: std::num::NonZeroU32,
+    #[serde(default)]
+    pub max: Option<std::num::NonZeroU32>,
     #[serde(default)]
     pub revision: Option<String>,
 }
