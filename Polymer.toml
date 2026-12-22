@@ -188,6 +188,51 @@ url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-202
 yanked = false
 
 [[plugin]]
+id = "altirra"
+class = "emulator"
+path = "plugins/altirra"
+name = "Altirra"
+description = "Atari 5200 emulation."
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
+id = "atari800"
+class = "emulator"
+path = "plugins/atari800"
+name = "Atari800"
+description = "Atari 5200 emulation."
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
+id = "bigpemu"
+class = "emulator"
+path = "plugins/bigpemu"
+name = "BigPEmu"
+description = "Atari Jaguar emulation."
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
+id = "felix"
+class = "emulator"
+path = "plugins/felix"
+name = "Felix"
+description = "Atari Lynx emulation."
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
+id = "stella"
+class = "emulator"
+path = "plugins/stella"
+name = "Stella"
+description = "Atari 2600 emulation."
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
 id = "ps3"
 class = "platform"
 path = "plugins/ps3"
@@ -285,3 +330,30 @@ version = "0.1.0"
 api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261116-5/mica-0.1.0.asar"
 yanked = false
+
+[[plugin]]
+id = "glass"
+class = "theme"
+path = "plugins/theme/glass"
+name = "Glass"
+description = "The Glass theme."
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
+id = "longhorn"
+class = "theme"
+path = "plugins/theme/longhorn"
+name = "Longhorn"
+description = "Renders installed Batocera EmulationStation themes."
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
+id = "sleipnir"
+class = "theme"
+path = "plugins/theme/sleipnir"
+name = "Sleipnir"
+description = "Renders installed Pegasus Frontend themes."
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
