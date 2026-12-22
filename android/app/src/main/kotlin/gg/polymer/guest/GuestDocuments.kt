@@ -17,10 +17,13 @@ import java.io.IOException
 
 /**
  * Serves a guest's VFS paths as documents, for emulators that keep their data in a document tree. A
- * document's ID is its path. The provider runs in each guest's own process, where its file access goes
- * through that guest's VFS.
+ * document's ID is its path, which must lie under the session's VFS endpoint. The provider runs in each
+ * guest's own process, where its file access goes through that guest's VFS.
  */
 class GuestDocuments : DocumentsProvider() {
+    /** The session's VFS endpoint, or null outside a guest's process. */
+    private val root: File? by lazy { GuestSlot.current?.let { File(it.assignment.endpoint).normalize() } }
+
     override fun onCreate() = true
 
     override fun queryRoots(projection: Array<String>?): Cursor = MatrixCursor(projection ?: ROOT_COLUMNS)
@@ -34,10 +37,10 @@ class GuestDocuments : DocumentsProvider() {
         }
 
     override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor =
-        ParcelFileDescriptor.open(File(documentId), ParcelFileDescriptor.parseMode(mode))
+        ParcelFileDescriptor.open(document(documentId), ParcelFileDescriptor.parseMode(mode))
 
     override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String): String {
-        val file = File(existing(parentDocumentId), displayName)
+        val file = confined(File(existing(parentDocumentId), displayName))
         val created = try {
             if (mimeType == Document.MIME_TYPE_DIR) file.mkdir() else file.createNewFile()
         } catch (e: IOException) {
@@ -55,7 +58,7 @@ class GuestDocuments : DocumentsProvider() {
 
     override fun renameDocument(documentId: String, displayName: String): String {
         val file = existing(documentId)
-        return file.move(File(file.parentFile, displayName))
+        return file.move(confined(File(file.parentFile, displayName)))
     }
 
     override fun moveDocument(sourceDocumentId: String, sourceParentDocumentId: String, targetParentDocumentId: String): String {
@@ -64,7 +67,23 @@ class GuestDocuments : DocumentsProvider() {
     }
 
     override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean =
-        documentId.startsWith(if (parentDocumentId.endsWith("/")) parentDocumentId else "$parentDocumentId/")
+        document(documentId).startsWith(document(parentDocumentId))
+
+    /** The file [documentId] names, which must lie under [root]. */
+    private fun document(documentId: String): File = confined(File(documentId))
+
+    /** [file] with `.` and `..` resolved, when it lies under [root]. */
+    private fun confined(file: File): File {
+        val root = root ?: throw FileNotFoundException("$file is no guest's")
+        val normal = file.normalize()
+        if (!normal.isAbsolute || !normal.startsWith(root)) {
+            throw FileNotFoundException("$file is outside $root")
+        }
+        return normal
+    }
+
+    private fun existing(documentId: String): File =
+        document(documentId).takeIf { it.exists() } ?: throw FileNotFoundException(documentId)
 
     companion object {
         const val AUTHORITY = "gg.polymer.documents"
@@ -88,9 +107,6 @@ class GuestDocuments : DocumentsProvider() {
                 context.grantUriPermission(GuestSlot.HOST_PACKAGE, uri, flags)
             }
         }
-
-        private fun existing(documentId: String): File =
-            File(documentId).takeIf { it.exists() } ?: throw FileNotFoundException(documentId)
 
         private fun File.move(to: File): String {
             if (!renameTo(to)) {
