@@ -36,7 +36,7 @@ internal object GuestSurface {
     /** Follows [activity]'s views on its UI thread, where they may be read, for the surfaces [screen] is asked about. */
     fun attach(activity: Activity) {
         val root = activity.window.decorView
-        ACTIVITIES[activity] = emptyList()
+        ACTIVITIES[activity] = root.surfaces()
         root.viewTreeObserver.addOnGlobalLayoutListener {
             if (ACTIVITIES.containsKey(activity)) {
                 ACTIVITIES[activity] = root.surfaces()
