@@ -1,8 +1,8 @@
 mod image;
 mod pages;
 
-use dispatch2::DispatchQueue;
 use super::itanium::Image;
+use dispatch2::DispatchQueue;
 pub(super) use pages::Pages;
 use std::{
     ffi::{CStr, OsStr},

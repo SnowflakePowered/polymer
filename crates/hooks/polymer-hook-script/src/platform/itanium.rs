@@ -30,7 +30,9 @@ impl Image {
         self.words()
             .flat_map(|words| words.windows(3))
             .filter(|words| {
-                infos.contains(&words[1]) && (words[0] as isize) <= 0 && self.code.contains(&words[2])
+                infos.contains(&words[1])
+                    && (words[0] as isize) <= 0
+                    && self.code.contains(&words[2])
             })
             .map(|words| {
                 (

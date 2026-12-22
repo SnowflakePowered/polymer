@@ -4,9 +4,9 @@ mod unix;
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(unix)]
-use unix::backend_module;
-#[cfg(unix)]
 pub use unix::SDL_DYNAPI_entry;
+#[cfg(unix)]
+use unix::backend_module;
 #[cfg(target_os = "windows")]
 pub use windows::PolymerInstallSdl3Hook;
 #[cfg(target_os = "windows")]

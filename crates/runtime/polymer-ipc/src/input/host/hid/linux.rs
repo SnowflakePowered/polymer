@@ -17,7 +17,12 @@ impl Server {
     pub fn bind(name: &str) -> io::Result<Self> {
         let path = LocalSocketListener::path(name)?;
         let _ = std::fs::remove_file(&path);
-        let listener = socket_with(AddressFamily::UNIX, SocketType::SEQPACKET, Self::FLAGS, None)?;
+        let listener = socket_with(
+            AddressFamily::UNIX,
+            SocketType::SEQPACKET,
+            Self::FLAGS,
+            None,
+        )?;
         bind(&listener, &SocketAddrUnix::new(&path)?)?;
         listen(&listener, 1)?;
         Ok(Self {
