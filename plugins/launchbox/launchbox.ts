@@ -49,7 +49,7 @@ type GameRecord = {
 
 function normalize(value: string): string {
   return value.normalize("NFKD").toLocaleLowerCase("en-US")
-    .replace(/&/g, " and ").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
+    .replace(/&/g, " and ").replace(/\+/g, " plus ").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
 }
 
 function titleWithoutTags(value: string): string {
@@ -184,7 +184,7 @@ async function buildIndex(job: Job): Promise<void> {
       CREATE INDEX images_game ON images(game_id, key, ordinal);
       CREATE INDEX aliases_match ON aliases(normalized, region, game_id);
       CREATE TABLE IF NOT EXISTS content_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-      INSERT OR REPLACE INTO content_state VALUES ('ready', '4');
+      INSERT OR REPLACE INTO content_state VALUES ('ready', '5');
       COMMIT;
     `);
     console.info("LaunchBox: metadata index ready");
@@ -249,7 +249,7 @@ export async function onFetchUpdate(candidate: ContentUpdate<{ source?: string; 
 export const onPluginLoad: OnPluginLoad = async () => {
   const db = await connect();
   try {
-    return (await db.prepare("SELECT value FROM content_state WHERE key = 'ready'").get<{ value: string }>())?.value === "4";
+    return (await db.prepare("SELECT value FROM content_state WHERE key = 'ready'").get<{ value: string }>())?.value === "5";
   } catch {
     return false;
   } finally {
