@@ -229,6 +229,10 @@ fn android_main(app: AndroidApp) {
         unsafe {
             std::env::set_var("HOME", &data);
             std::env::set_var(polymer_ipc::LocalSocketListener::DIRECTORY_ENV, &data);
+            if let Some(cache) = data.parent().and_then(|app| std::fs::canonicalize(app.join("cache")).ok()) {
+                std::env::set_var("TMPDIR", &cache);
+                std::env::set_var(polymer_vfs::FilesystemEndpoint::DIRECTORY_ENV, cache);
+            }
         }
         let _ = std::env::set_current_dir(&data);
     }
