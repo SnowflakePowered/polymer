@@ -1,5 +1,6 @@
 import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup } from "solid-js";
-import { Section, DetailList, Icon, IconButton, ListRow, Select, TextField, ConfirmDialog } from "../../ui";
+import { Button, Section, DetailList, Icon, IconButton, ListRow, Select, TextField, ConfirmDialog } from "../../ui";
+import { importSystemFiles } from "@polymer-fe/solid/settings";
 import type { ImportedKey } from "@polymer-fe/frontend";
 import { useShell } from "../../app/shell-context";
 import "./KeySettings.css";
@@ -54,10 +55,11 @@ export function KeySettings() {
   };
 
   return <>
-    <Section title="Import keys" description="Drop key files onto Polymer to import them. PlayStation 3 licenses (.rap) and Nintendo 3DS seed databases are supported.">
+    <Section title="Import keys and firmware" description="Drop key or BIOS files onto Polymer, or browse for them. PlayStation 3 licenses (.rap), Nintendo 3DS seed databases and console BIOS files are supported.">
       <div class="horizon-key-drop" data-active={dropActive()}>
         <Icon name="key" class="horizon-key-drop-icon" strokeWidth={1.4} />
-        <p>{dropActive() ? "Drop to import keys." : "Drag and drop key files here."}</p>
+        <p>{dropActive() ? "Drop to import keys and firmware." : "Drag and drop key or BIOS files here."}</p>
+        <Button onClick={() => void importSystemFiles({ import: shell.importFile }, error => shell.setModel("error", error instanceof Error ? error.message : String(error)))}>Browse…</Button>
       </div>
     </Section>
     <Show when={platforms().length} fallback={<p class="hz-description">No keys have been imported.</p>}>

@@ -309,6 +309,7 @@ export function ShellProvider(props: ParentProps) {
       queryLibrary,
       loadMoreGames,
       showcase: path => libraryState.showcase(path),
+      importFile: handle => libraryState.import(handle),
     }}>
       <ColorModeProvider mode={model.colorMode}><NotificationProvider><div class="horizon-shell-root">
         <div class="horizon-shell-content">{props.children}</div>

@@ -1,5 +1,5 @@
 import { For, Index, Show, createEffect, createSignal, type JSX } from "solid-js";
-import { useControllerDevices, useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
+import { importSystemFiles, useControllerDevices, useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
 import type { LibrarySource } from "@polymer-fe/frontend";
 import { platformName, useShell } from "../app/shell";
 import { ACCENT, Button, Dropdown, Glass, Icon, Row, TrafficLights, dragArea, type IconName } from "../ui/controls";
@@ -16,6 +16,9 @@ function Library() {
   return <>
     <Row icon="folder" label="Add a folder of games" caption="Polymer watches library folders for new games.">
       <Button tone="prominent" icon="plus" iconColor="#ffffff" label="Add Folder" onClick={add} />
+    </Row>
+    <Row icon="storage" label="Import firmware and keys" caption="BIOS, firmware and key files are recognized and kept for the emulators that need them.">
+      <Button label="Choose Files…" onClick={() => void importSystemFiles(shell.library, shell.fail)} />
     </Row>
     <For each={migrators}>{plugin => <Row icon="folder" label={`Import from ${plugin.name}`} caption={`Choose your ${plugin.name} folder. Favourites, ratings, categories and play history carry over.`}>
       <Button label={migrating() === plugin.id ? "Importing…" : "Choose Folder…"} onClick={() => migrate(plugin)} />
