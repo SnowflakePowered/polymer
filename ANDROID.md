@@ -3,11 +3,15 @@
 An architecture design for Android SBC handhelds, companion to [ARCHITECTURE.md](ARCHITECTURE.md) and
 [LINUX.md](LINUX.md). It maps each part of ARCHITECTURE.md onto Android.
 
-> **Status: design, with hosting validated on a device.** The host prototype lives in
-> [`android/`](android) (see [Experiment results](#experiment-results)). It does not use the Rust tree
-> and has **no VFS**: hosted emulators currently write into Polymer's own directories. **[verified]**
-> means checked against the tree or upstream sources; **[device]** means observed on hardware;
-> **[reasoned]** is a hypothesis that still needs an experiment.
+> **Status: implemented for PPSSPP, Dolphin, DuckStation and Azahar, with parts still designs.** The app
+> in [`android/`](android) runs `polymer-gui` on the Rust tree: the shell, the plugin host, the VFS
+> server and the compositor run in the main process, and each hosted emulator runs in a guest slot
+> process with `libpolymer_guest.so`, whose hooks route its files through the VFS (see
+> [Experiment results](#experiment-results)). Setup objects reach the guest through its boot record and
+> content-provider calls; there is no `GuestService` binder, and input reaches emulators through plugin
+> hook scripts rather than an `IInputManager` proxy. **[verified]** means checked against the tree or
+> upstream sources; **[device]** means observed on hardware; **[reasoned]** is a design or hypothesis
+> that still needs an experiment.
 
 ## Scope and decisions
 
@@ -85,30 +89,28 @@ process therefore writes a **boot record** for the slot before starting it. The 
 
 * the plugin package source: the staged APK and its native-library path, or an installed package;
 * the emulator `Application` class;
-* the session id, the VFS endpoint, the control socket name and a one-time token;
-* the surface count and sizes the plugin declared.
+* the session id, the VFS endpoint and its socket, the host's IPC directory and the hello socket;
+* the graphics hook class and the hook scripts directory.
 
 The sequence for `GuestPlatform::launch`:
 
-1. Pick a free slot. Kill any process still holding it.
-2. Write the boot record.
-3. Create one `AImageReader` per guest screen ([Graphics IPC](#graphics-ipc)).
-4. Bind the slot's `GuestService` with `BIND_AUTO_CREATE`. Binding starts the process, which runs:
-   * `instantiateClassLoader`: load `libpolymer_guest.so`, connect the control socket, install the
-     native hooks, then return the emulator's class loader **[device: class loader]**.
+1. Bind the session's hello socket and write the hook scripts.
+2. Kill any process still holding the slot, and write the boot record.
+3. Start the stub activity in its own task with the plugin's intent
+   ([Launch contract](#launch-contract)). Starting it starts the process, which runs:
+   * `instantiateClassLoader`: return the emulator's class loader **[device: class loader]**.
    * `instantiateApplication`: return the emulator's `Application` **[device]**.
-   * `GuestInstrumentation.callApplicationOnCreate`: adopt identity and resources before the
-     emulator's `onCreate` **[device]**.
-5. Over the `GuestService` binder, hand the guest the `Surface`s of its readers, the input ring
-   (an `ASharedMemory` fd) and the hook scripts.
-6. Start the stub activity in its own task with the plugin's intent
-   ([Launch contract](#launch-contract)). Once created, it embeds Polymer's session UI
-   ([Activity placement](#activity-placement)).
+   * `GuestInstrumentation.callApplicationOnCreate`: load `libpolymer_guest.so`, install the VFS
+     hooks, join the host (its IPC directory and hello socket), start the hook scripts, and adopt
+     identity and resources before the emulator's `onCreate` **[device]**.
+4. Accept the guest's hello. Once created, the activity embeds Polymer's session UI
+   ([Activity placement](#activity-placement)), and the guest asks `OverlayProvider` for the windows of
+   its screens as it renders to them.
 
 `Guest` maps onto the process: `id` is the guest pid, which the host reads with `SO_PEERCRED` when
-`libpolymer_guest.so` connects to the session's hello socket, `subscribe_exit` is a `linkToDeath` on the
-`GuestService` binder, and `terminate_tree_and_wait` is `Process.killProcess` (allowed for the same
-uid) followed by the death notification. Guest exit ends the session as process exit does on desktop.
+`libpolymer_guest.so` connects to the session's hello socket; `subscribe_exit` polls a pidfd of the
+process and reads its `ApplicationExitInfo`; and `terminate_tree_and_wait` sends `SIGKILL` through the
+pidfd and waits for the exit. Guest exit ends the session as process exit does on desktop.
 
 ### Components
 
@@ -117,7 +119,6 @@ Polymer's manifest declares a fixed number of slots. Each slot declares:
 * stub activities for the four launch modes (more variants only if an emulator needs a fixed
   orientation), each with `process=":guestN"`, `taskAffinity=":guestN"`, every `configChanges` flag
   and a fullscreen stub theme **[device]**;
-* `GuestService`, Polymer's own class: the control endpoint;
 * `gg.polymer.vfs.guestN`, Polymer's VFS content provider for the slot ([Content URIs](#content-uris)).
 
 The `AppComponentFactory` maps stub names to the emulator's classes. `instantiateActivity` uses an
@@ -489,7 +490,7 @@ V8 and the Rust and Java NDK code share one C++ runtime. Two link details:
 
 | Desktop | Android |
 | --- | --- |
-| Transport handshake (Unix socket on Windows, NSXPC on macOS) | `GuestService` binder for setup objects (`Surface`, fds); the Linux `polymer-ipc` Unix socket transport for messages and VFS |
+| Transport handshake (Unix socket on Windows, NSXPC on macOS) | The boot record and `OverlayProvider` calls for setup objects (`Surface`s); the Linux `polymer-ipc` Unix socket transport for messages and VFS |
 | Input ring in a mapped file | `ASharedMemory` fd |
 | Shared textures + ready/release timelines | `BufferQueue` via `AImageReader`; per-buffer sync fences |
 | FSKit requests over the transport | VFS requests over the session socket, fds by `SCM_RIGHTS` |
@@ -554,8 +555,8 @@ confirmation and developer verification.
 
 | Crate or module | Role |
 | --- | --- |
-| `android/` (Gradle) | The one app, `gg.polymer`: `GameActivity` running `libpolymer_gui.so`, the theme picker in `:picker`, slot stubs, Java guest runtime (`gg.polymer.guest`), `GuestService`, VFS proxy files. Guest class loaders see only `gg.polymer.*` from the host, so the shell's AndroidX never shadows an emulator's |
-| `polymer-platform-android` | `GuestPlatform`/`Guest`: slots, boot records, session embedding, binder handshake, supervision |
+| `android/` (Gradle) | The one app, `gg.polymer`: `GameActivity` running `libpolymer_gui.so`, the theme picker in `:picker`, slot stubs, Java guest runtime (`gg.polymer.guest`), `OverlayProvider`, VFS proxy files. Guest class loaders see only `gg.polymer.*` from the host, so the shell's AndroidX never shadows an emulator's |
+| `polymer-platform-android` | `GuestPlatform`/`Guest`: slots, boot records, session embedding, the hello handshake, supervision |
 | `polymer-guest-android` | `libpolymer_guest.so`: ELF import hooks, VFS client, window substitution, input listener, audio |
 | VFS server crate (from `polymer-vfs-fskit`) | Shared server and wire; XPC and Unix transports |
 | `polymer-composition-android` | `Compositor` over `ASurfaceControl` with wgpu/vello theme layers |
