@@ -1,9 +1,19 @@
 use crate::{java::Java, process::Process};
-use polymer_ipc::input::host::InputIpcListener;
+use polymer_ipc::{LocalSocketListener, input::host::InputIpcListener};
 use polymer_platform::*;
 use polymer_protocol::input::{HostInputEvent, KeyCode};
 use polymer_vfs::OpenOptions;
-use std::{io, os::fd::AsRawFd, path::PathBuf, time::Duration};
+use rustix::{
+    event::{PollFd, PollFlags, Timespec, poll},
+    io::Errno,
+    net::sockopt::socket_peercred,
+};
+use std::{
+    io,
+    os::{fd::AsRawFd, unix::net::UnixListener},
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 pub struct GuestPlatform;
 
@@ -11,6 +21,46 @@ struct AndroidGuest {
     process: Process,
     input: InputIpcListener,
     _scripts: Option<tempfile::TempDir>,
+}
+
+/// The socket a session's guest process connects to once `libpolymer_guest.so` loads, which tells
+/// the launcher its PID: the kernel reports the peer's, so the guest's word is not needed.
+struct Hello {
+    listener: UnixListener,
+    path: PathBuf,
+}
+
+impl Hello {
+    fn bind(session: &str) -> io::Result<Self> {
+        let path = LocalSocketListener::path(&format!("{session}-hello"))?;
+        Ok(Self {
+            listener: UnixListener::bind(&path)?,
+            path,
+        })
+    }
+
+    /// The PID of the first process to connect within `timeout`.
+    fn wait(&self, timeout: Duration) -> io::Result<i32> {
+        let deadline = Instant::now() + timeout;
+        let mut descriptors = [PollFd::new(&self.listener, PollFlags::IN)];
+        loop {
+            let left = Timespec::try_from(deadline.saturating_duration_since(Instant::now())).map_err(io::Error::other)?;
+            match poll(&mut descriptors, Some(&left)) {
+                Ok(0) => return Err(io::Error::new(io::ErrorKind::TimedOut, "the guest process did not start")),
+                Ok(_) => break,
+                Err(Errno::INTR) => continue,
+                Err(error) => return Err(error.into()),
+            }
+        }
+        let (stream, _) = self.listener.accept()?;
+        Ok(socket_peercred(&stream)?.pid.as_raw_nonzero().get())
+    }
+}
+
+impl Drop for Hello {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
 }
 
 impl GuestPlatform {
@@ -28,14 +78,12 @@ impl GuestPlatform {
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Android guests start from an intent"))?;
         request.resolve_executable(filesystem)?;
         let apk = Self::host_file(request, filesystem)?;
-        let process = Self::process_name()?;
-        let previous = Process::find(&process, None, Duration::ZERO).ok();
         let endpoint = filesystem.endpoint();
         let scripts = request.write_hook_scripts()?;
-        let restarted = Java::launch(Self::SLOT, request, intent, &apk, endpoint, scripts.as_ref().map(tempfile::TempDir::path))?;
-        let pid = Process::find(&process, previous.filter(|_| restarted), Self::START_TIMEOUT)?;
+        let hello = Hello::bind(&request.session)?;
+        Java::launch(Self::SLOT, request, intent, &apk, endpoint, &hello.path, scripts.as_ref().map(tempfile::TempDir::path))?;
         Ok(Box::new(AndroidGuest {
-            process: Process::watch(pid)?,
+            process: Process::watch(hello.wait(Self::START_TIMEOUT)?)?,
             input,
             _scripts: scripts,
         }))
@@ -52,12 +100,6 @@ impl GuestPlatform {
             .host_file(false)
             .ok_or_else(|| io::Error::new(io::ErrorKind::Unsupported, "the guest APK is not bound to a host file"))?;
         std::fs::read_link(format!("/proc/self/fd/{}", host.as_raw_fd()))
-    }
-
-    fn process_name() -> io::Result<String> {
-        let command = std::fs::read("/proc/self/cmdline")?;
-        let own = command.split(|byte| *byte == 0).next().unwrap_or_default();
-        Ok(format!("{}:guest{}", String::from_utf8_lossy(own), Self::SLOT))
     }
 }
 

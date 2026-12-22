@@ -26,10 +26,9 @@ class GuestSlot private constructor(private val index: Int, filesDir: File) {
     }
 
     /** Starts [target] in this slot, restarting its process unless it already hosts [assignment]. */
-    internal fun launch(from: Context, assignment: GuestAssignment, target: ActivityInfo, request: Intent): Boolean {
+    internal fun launch(from: Context, assignment: GuestAssignment, target: ActivityInfo, request: Intent) {
         val json = assignment.json()
-        val restart = !record.isFile || record.readText() != json
-        if (restart) {
+        if (!record.isFile || record.readText() != json) {
             stop(from)
             write(json)
         }
@@ -38,7 +37,6 @@ class GuestSlot private constructor(private val index: Int, filesDir: File) {
             routed.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         from.startActivity(routed)
-        return restart
     }
 
     fun route(context: Context, intent: Intent, target: ActivityInfo): Intent =

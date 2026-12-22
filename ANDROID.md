@@ -105,7 +105,8 @@ The sequence for `GuestPlatform::launch`:
    ([Launch contract](#launch-contract)). Once created, it embeds Polymer's session UI
    ([Activity placement](#activity-placement)).
 
-`Guest` maps onto the process: `id` is the guest pid, `subscribe_exit` is a `linkToDeath` on the
+`Guest` maps onto the process: `id` is the guest pid, which the host reads with `SO_PEERCRED` when
+`libpolymer_guest.so` connects to the session's hello socket, `subscribe_exit` is a `linkToDeath` on the
 `GuestService` binder, and `terminate_tree_and_wait` is `Process.killProcess` (allowed for the same
 uid) followed by the death notification. Guest exit ends the session as process exit does on desktop.
 

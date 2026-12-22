@@ -11,6 +11,8 @@ internal class GuestAssignment(
     val endpoint: String,
     val socket: String,
     val ipc: String,
+    /** The socket the launcher learns the guest process's PID from. */
+    val hello: String,
     /** The class of the graphics hook the guest's screens are announced with. */
     val graphics: Int,
     /** The directory of the plugin's hook scripts, or null when it runs none. */
@@ -23,6 +25,7 @@ internal class GuestAssignment(
         .put("endpoint", endpoint)
         .put("socket", socket)
         .put("ipc", ipc)
+        .put("hello", hello)
         .put("graphics", graphics)
         .put("scripts", scripts)
         .toString()
@@ -36,6 +39,7 @@ internal class GuestAssignment(
                 getString("endpoint"),
                 getString("socket"),
                 getString("ipc"),
+                getString("hello"),
                 getInt("graphics"),
                 text("scripts"),
             )

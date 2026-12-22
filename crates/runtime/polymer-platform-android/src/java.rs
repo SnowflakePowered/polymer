@@ -21,6 +21,7 @@ struct Launch<'a> {
     endpoint: PathBuf,
     socket: PathBuf,
     ipc: PathBuf,
+    hello: &'a Path,
     graphics: i32,
     scripts: Option<&'a Path>,
 }
@@ -36,8 +37,7 @@ impl Java {
     const REASON_CRASH_NATIVE: i32 = 5;
     const SIGKILL: i32 = 9;
 
-    /// Starts the intent's activity in `slot`, returning whether the slot's
-    /// process was restarted for it.
+    /// Starts the intent's activity in a new process for `slot`, which connects to `hello` once it runs.
     /// The guest announces its screens with the request's preferred graphics
     /// hook, on sockets in this process's IPC directory.
     pub(crate) fn launch(
@@ -46,8 +46,9 @@ impl Java {
         intent: &AndroidIntent,
         apk: &Path,
         endpoint: &polymer_vfs::FilesystemEndpoint,
+        hello: &Path,
         scripts: Option<&Path>,
-    ) -> io::Result<bool> {
+    ) -> io::Result<()> {
         let launch = serde_json::to_string(&Launch {
             session: &request.session,
             apk,
@@ -55,6 +56,7 @@ impl Java {
             endpoint: AndroidFilesystemHost::root(endpoint),
             socket: AndroidFilesystemHost::socket(endpoint),
             ipc: LocalSocketListener::directory(),
+            hello,
             graphics: request.hooks.graphics.first().map_or(-1, |hook| i32::from(hook.class())),
             scripts,
         })?;
@@ -63,10 +65,10 @@ impl Java {
             env.call_static_method(
                 class,
                 "launch",
-                "(Landroid/content/Context;ILjava/lang/String;)Z",
+                "(Landroid/content/Context;ILjava/lang/String;)V",
                 &[JValue::Object(context), JValue::Int(slot), JValue::Object(&launch)],
             )?
-            .z()
+            .v()
         })
     }
 
