@@ -31,6 +31,22 @@ Each plugin directory has a `tsconfig.json` that extends `packages/plugin-api/ts
 
 Type-check every plugin with `npm install` and `npm run check` in `packages/plugin-api`.
 
+Outside this repository, install `@polymer-fe/plugin-api` and `@polymer-fe/types` from npm:
+
+```json
+{
+  "extends": "@polymer-fe/plugin-api/tsconfig.plugin.json",
+  "compilerOptions": {
+    "paths": {
+      "polymer:*": ["./node_modules/@polymer-fe/plugin-api/src/*"],
+      "pkg:*.ts": ["./*.ts"]
+    }
+  },
+  "include": ["**/*.ts", "node_modules/@polymer-fe/plugin-api/src/ambient.d.ts"],
+  "exclude": ["bin"]
+}
+```
+
 ## Themes
 
 Themes depend on both frontend packages and set `"preserveSymlinks": true` in their tsconfig, because npm does not install the dependencies of linked packages:
@@ -43,3 +59,9 @@ Themes depend on both frontend packages and set `"preserveSymlinks": true` in th
 Import the API from `@polymer-fe/frontend` and helpers from `@polymer-fe/frontend/<module>`, for example `@polymer-fe/frontend/library-state`.
 
 `HTMLElementTagNameMap` already types `tracked-surface` for DOM APIs. To use it as a JSX tag, add the package for your framework and list it in the tsconfig `types`, for example `"@polymer-fe/solid": "file:../../../packages/solid"` and `"types": ["vite/client", "@polymer-fe/solid"]`.
+
+## Publishing
+
+Code that plugins import at runtime goes to JSR, because the plugin host does not load npm packages. Run `npx jsr publish` in `emulator-updates` or `qt-dialogs`.
+
+Every other package is used only to type-check or build, and goes to npm. `node publish-npm.mjs` publishes each version that npm does not have yet, replacing `file:` dependencies with versions.
