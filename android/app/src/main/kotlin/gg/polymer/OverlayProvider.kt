@@ -66,6 +66,8 @@ class OverlayProvider : ContentProvider() {
                     requireNotNull(session).linkToDeath({ main.post { forget(created) } }, 0)
                 } catch (_: RemoteException) {
                     forget(created)
+                    result.complete(null)
+                    return@post
                 }
                 root.viewTreeObserver.registerFrameCommitCallback { result.complete(created.surfacePackage) }
             } catch (e: RuntimeException) {
