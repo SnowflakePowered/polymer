@@ -11,7 +11,10 @@ internal object GuestFilesystem {
         "/sdcard/Android/data/${GuestSlot.HOST_PACKAGE}",
         "/storage/self/primary/Android/data/${GuestSlot.HOST_PACKAGE}",
     )
-    private val EXCLUDED = arrayOf("/vfs", "/files/plugins", "/files/guests", "/code_cache", "/lib")
+    /** Polymer's own files in its data directory, which the guest reads as they are. */
+    private val EXCLUDED = INTERNAL.flatMap { root ->
+        listOf("/vfs", "/files/plugins", "/files/guests", "/code_cache", "/lib").map { root + it }
+    }.toTypedArray()
     private val LIBRARIES = arrayOf("/libjavacore.so", "/libopenjdk.so", "/libsqlite.so")
 
     /** Routes the guest's identity directories into the VFS at [endpoint], as `/android/data` and `/android/external`. */
