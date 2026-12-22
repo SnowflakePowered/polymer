@@ -101,3 +101,23 @@ title = "/dev_flash3/"
 type = "string"
 default = ""
 emit = { key = "/dev_flash3/" }
+
+[targets.config."Savestate"]
+
+[sections.savestate]
+title = "savestate"
+target = "config.Savestate"
+
+[[sections.savestate.options]]
+key = "Suspend Emulation Savestate Mode"
+title = "Suspend Emulation Savestate Mode"
+type = "bool"
+default = true
+emit = { key = "Suspend Emulation Savestate Mode" }
+
+[[sections.savestate.options]]
+key = "Compatible Savestate Mode"
+title = "Compatible Savestate Mode"
+type = "bool"
+default = true
+emit = { key = "Compatible Savestate Mode" }

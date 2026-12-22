@@ -9,12 +9,35 @@ import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.1";
 import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.2.0";
 import { actions as actionHooks } from "pkg:hooks/actions.ts";
 import { osk } from "pkg:hooks/osk.ts";
-import type { ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, GraphicsHook, Package, PauseResumeContext, SaveCheckpointContext, Storage, UserConfiguration } from "polymer:api";
+import type { ConfigurationResult, DirEntry, DirectoryResource, EmulatorLaunchArgs, FileEntry, GraphicsHook, Package, PauseResumeContext, QuitContext, SaveCheckpointContext, Storage, UserConfiguration } from "polymer:api";
 
 const isMacos = osIdentifier.startsWith("macos-");
 const isLinux = osIdentifier.startsWith("linux-");
 
 let script: Channel | null = null;
+
+const SAVESTATE_DEADLINE_MS = 25_000;
+
+class Savestates {
+    static matches(entry: DirEntry): entry is FileEntry {
+        return entry.kind === "file" && /\.SAVESTAT(\.zst)?$/i.test(entry.name);
+    }
+
+    static async find(directory: DirectoryResource): Promise<FileEntry | null> {
+        for await (const entry of directory) {
+            const found = entry.kind === "directory" ? await Savestates.find(entry) : Savestates.matches(entry) ? entry : null;
+            if (found) return found;
+        }
+        return null;
+    }
+
+    static async clear(directory: DirectoryResource): Promise<void> {
+        for await (const entry of directory) {
+            if (entry.kind === "directory") await Savestates.clear(entry);
+            else if (Savestates.matches(entry)) await directory.remove(entry.name);
+        }
+    }
+}
 
 const runtime = new EmulatorUpdates({
     name: "RPCS3",
@@ -113,11 +136,13 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
         if (isMacos) args.configuration.options().core["SPU Decoder"] = "Interpreter (static)";
     } else {
         fs.mount("/RPCS3/cache", caches.cache, { mode: "rwx" });
-        for (const dir of ["config", "GuiConfigs", "captures", "savestates", "dev_hdd1", "log"]) fs.mount(`/RPCS3/${dir}`);
+        for (const dir of ["config", "GuiConfigs", "captures", "dev_hdd1", "log"]) fs.mount(`/RPCS3/${dir}`);
         for (const file of ["RPCS3.buf", "RPCS3.log", "RPCS3.log.gz", "TTY.log"]) fs.mount(`/RPCS3/${file}`, new Uint8Array(), { mode: "rw" });
         fs.mount("/User/Temp");
         fs.mount("/User/AppData/Local", caches.driver, { mode: "rwx" });
     }
+    fs.mount(`${root}/savestates`, args.saveStates.directory, { mode: "rwx" });
+    const quickResume = args.saveStates.quickResume;
     const installed = args.launchSet[0].package.installed;
     if (!installed && args.launchSet[0].package.uri.startsWith("artifact://")) {
         throw new Error("The installed PS3 title has no bootable location.");
@@ -138,10 +163,11 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
         fs.mount(`${root}/${isMacos || isLinux ? name.replace(/^config\//, "") : name}`, bytes, { mode: "rw" });
     }
     script = isMacos || isLinux ? null : new Channel();
+    const boot = quickResume ? fs.mount("/QuickResume/state.SAVESTAT.zst", quickResume.state, { mode: "r" }) : game;
     return {
         command: fs.path(isMacos ? "/RPCS3.app/Contents/MacOS/rpcs3" : isLinux ? "/RPCS3/usr/bin/rpcs3" : "/RPCS3/rpcs3.exe"),
         workingDirectory: fs.path(isMacos ? "/RPCS3.app/Contents/MacOS" : isLinux ? "/RPCS3/usr/bin" : "/RPCS3"),
-        argv: ["--no-gui", "--user-id", "00000001", "--config", fs.path(`${root}/config.yml`), game],
+        argv: ["--no-gui", "--user-id", "00000001", "--config", fs.path(`${root}/config.yml`), boot],
         env: isMacos ? [["HOME", fs.path("/User")], ["VK_DRIVER_FILES", fs.path("/RPCS3.app/Contents/Resources/vulkan/icd.d/MoltenVK_icd.json")]]
             : isLinux ? [["HOME", fs.path("/User")], ["XDG_CONFIG_HOME", fs.path("/User/.config")], ["XDG_CACHE_HOME", fs.path("/User/.cache")]] : [["USERPROFILE", fs.path("/User")], ["APPDATA", fs.path("/User/AppData/Roaming")],
             ["LOCALAPPDATA", fs.path("/User/AppData/Local")], ["TEMP", fs.path("/User/Temp")],
@@ -149,6 +175,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
         isolate: false,
         hooks: { graphics: [api.hook], input: ["sdl3"], scripts: [qtDialogs, osk, ...script ? [{ script: actionHooks, channel: script }] : []] },
         surfaces: [{ index: 0, pattern: `RPCS3|FPS.*${api.value}` }],
+        quickResume,
     };
 };
 
@@ -161,4 +188,18 @@ export const onPauseResume = async ({ pauseState }: PauseResumeContext) => {
     if (!script || (await script.request(request))[0] === 0) throw new Error(`RPCS3 could not ${pauseState} the game`);
 };
 
-export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch, onPauseResume, onSaveCheckpoint };
+export const onQuit = async ({ directory }: QuitContext) => {
+    if (!script) throw new Error("RPCS3 saves a quick resume state only on Windows");
+    await Savestates.clear(directory);
+    const request = new TextEncoder().encode(JSON.stringify({ action: "savestate" }));
+    if ((await script.request(request))[0] === 0) throw new Error("RPCS3 could not start a savestate");
+    const deadline = Date.now() + SAVESTATE_DEADLINE_MS;
+    do {
+        const saved = await Savestates.find(directory);
+        if (saved) return saved;
+        await new Promise(resolve => setTimeout(resolve, 100));
+    } while (Date.now() < deadline);
+    throw new Error("RPCS3 did not write a savestate");
+};
+
+export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch, onPauseResume, onQuit, onSaveCheckpoint };
