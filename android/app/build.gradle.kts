@@ -61,35 +61,38 @@ dependencies {
 val cargoTarget = rootProject.layout.buildDirectory.dir("cargo")
 val v8Mirror = "https://github.com/SnowflakePowered/rusty_v8/releases/download"
 
-val cargoBuild by tasks.registering(Exec::class) {
-    val windows = System.getProperty("os.name").startsWith("Windows")
+val windows = System.getProperty("os.name").startsWith("Windows")
+val ndkTools = androidComponents.sdkComponents.ndkDirectory.map {
     val host = when {
         windows -> "windows-x86_64"
         System.getProperty("os.name").startsWith("Mac") -> "darwin-x86_64"
         else -> "linux-x86_64"
     }
-    val bin = androidComponents.sdkComponents.ndkDirectory.map {
-        it.dir("toolchains/llvm/prebuilt/$host/bin").asFile
-    }
+    it.dir("toolchains/llvm/prebuilt/$host/bin").asFile
+}
+
+/** Points cargo at the NDK's toolchain in [tools], for `aarch64-linux-android` at the minimum SDK. */
+fun Exec.useNdk(tools: File) {
+    val tool = { name: String, suffix: String -> tools.resolve(if (windows) "$name$suffix" else name).invariantSeparatorsPath }
+    environment("CARGO_TARGET_DIR", cargoTarget.get().asFile)
+    environment("CC_aarch64_linux_android", tool("clang", ".exe"))
+    environment("CXX_aarch64_linux_android", tool("clang++", ".exe"))
+    environment("AR_aarch64_linux_android", tool("llvm-ar", ".exe"))
+    environment("CFLAGS_aarch64_linux_android", "--target=aarch64-linux-android30")
+    environment("CXXFLAGS_aarch64_linux_android", "--target=aarch64-linux-android30")
+    environment("LIBCLANG_PATH", tools.invariantSeparatorsPath)
+    environment("BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android", "--target=aarch64-linux-android30 --sysroot=" + tools.resolve("../sysroot").normalize().invariantSeparatorsPath)
+    environment("CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER", tool("aarch64-linux-android30-clang", ".cmd"))
+}
+
+val cargoBuild by tasks.registering(Exec::class) {
     workingDir = rootDir.parentFile
     commandLine(
         "cargo", "+stable", "build", "-p", "polymer-guest-android", "--release",
         "--target", "aarch64-linux-android",
     )
     doFirst {
-        environment("CARGO_TARGET_DIR", cargoTarget.get().asFile)
-        val tools = bin.get()
-        environment("CC_aarch64_linux_android", tools.resolve(if (windows) "clang.exe" else "clang").invariantSeparatorsPath)
-        environment("CXX_aarch64_linux_android", tools.resolve(if (windows) "clang++.exe" else "clang++").invariantSeparatorsPath)
-        environment("AR_aarch64_linux_android", tools.resolve(if (windows) "llvm-ar.exe" else "llvm-ar").invariantSeparatorsPath)
-        environment("CFLAGS_aarch64_linux_android", "--target=aarch64-linux-android30")
-        environment("CXXFLAGS_aarch64_linux_android", "--target=aarch64-linux-android30")
-        environment("LIBCLANG_PATH", tools.invariantSeparatorsPath)
-        environment("BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android", "--target=aarch64-linux-android30 --sysroot=" + tools.resolve("../sysroot").normalize().invariantSeparatorsPath)
-        environment(
-            "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER",
-            bin.get().resolve(if (windows) "aarch64-linux-android30-clang.cmd" else "aarch64-linux-android30-clang"),
-        )
+        useNdk(ndkTools.get())
     }
 }
 
@@ -110,8 +113,8 @@ val guiBuild by tasks.registering(GuiBuild::class) {
         "--", "-C", "link-arg=-Wl,--no-undefined",
     )
     doFirst {
-        environment(cargoBuild.get().environment)
-        val tools = File(cargoBuild.get().environment.getValue("CC_aarch64_linux_android").toString()).parentFile
+        val tools = ndkTools.get()
+        useNdk(tools)
         val runtime = tools.resolve("../lib/clang").listFiles().orEmpty()
             .map { it.resolve("lib/linux/libclang_rt.builtins-aarch64-android.a") }
             .single { it.isFile }
