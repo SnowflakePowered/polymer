@@ -11,7 +11,7 @@ export function HomePage() {
   const [focused, setFocused] = createSignal<string | null>(null);
   const recent = createMemo(() => {
     const known = new Map(shell.state.games.map(game => [game.path, game]));
-    const played = shell.state.recent.map(entry => ({ ...entry, ...known.get(entry.path), playedAt: entry.playedAt }));
+    const played = shell.state.recent.filter(entry => !shell.state.filtered || known.has(entry.path)).map(entry => ({ ...entry, ...known.get(entry.path), playedAt: entry.playedAt }));
     return (played.length ? played : shell.state.games).slice(0, 12);
   });
   const rest = createMemo(() => shell.state.games.filter(game => !recent().some(entry => entry.path === game.path)));

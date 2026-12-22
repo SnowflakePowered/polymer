@@ -65,7 +65,9 @@ export abstract class ShellCore<S extends ShellCoreState> {
 
   protected remember() {
     const draft = this.state.draft;
-    if (draft) this.set("recent", (recent: LibraryEntry[]) => this.recents.add(recent, draft));
+    if (!draft) return;
+    const known = this.state.games.find(game => game.path === draft.path) ?? this.state.recent.find(game => game.path === draft.path);
+    this.set("recent", (recent: LibraryEntry[]) => this.recents.add(recent, draft, known?.name));
   }
 
   setVolume(volume: number) {
