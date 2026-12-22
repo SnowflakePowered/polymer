@@ -2,10 +2,10 @@ import type { HookApi, HookChannel } from "polymer:hook";
 
 /**
  * Runs the plugin's actions through the actions of DuckStation's main window, found by their names in its
- * UI file, without passing through its hotkeys. Its save-state menus fill as they are about to show, so a
- * state action shows its menu to Qt first. A request is `{ action, paused? }`, naming one of the plugin's
- * actions; `paused` gives the state `pause` sets. The reply is `[1]` once DuckStation took the action, or `[0]` to
- * leave it to its hotkey.
+ * UI file, without passing through its hotkeys. Its save-state and disc menus fill as they are about to show,
+ * so a state or disc action shows its menu to Qt first. A request is `{ action, paused?, discs? }`, naming one
+ * of the plugin's actions or `disc_N`; `paused` gives the state `pause` sets, and `discs` how many discs the
+ * disc menu must list. The reply is `[1]` once DuckStation took the action, or `[0]` to leave it to its hotkey.
  */
 export function actions(hook: HookApi, channel?: HookChannel) {
     const HANDLED = new Uint8Array([1]);
@@ -14,8 +14,8 @@ export function actions(hook: HookApi, channel?: HookChannel) {
         channel?.handle(() => UNHANDLED);
         hook.log(`${reason}; DuckStation's action hooks are disabled`);
     };
-    const [widgets, gui, core] = ["Qt6Widgets.dll", "Qt6Gui.dll", "Qt6Core.dll"].map((name) => hook.module(name));
-    if (!channel || hook.platform.os !== "windows" || !widgets || !gui || !core) return disable("Qt is missing");
+    const [widgets, gui, core, kernel32] = ["Qt6Widgets.dll", "Qt6Gui.dll", "Qt6Core.dll", "kernel32.dll"].map((name) => hook.module(name));
+    if (!channel || hook.platform.os !== "windows" || !widgets || !gui || !core || !kernel32) return disable("Qt is missing");
     const symbols: Record<string, readonly [bigint, string]> = {
         topLevelWidgets: [widgets, "?topLevelWidgets@QApplication@@SA?AV?$QList@PEAVQWidget@@@@XZ"],
         widgetActions: [widgets, "?actions@QWidget@@QEBA?AV?$QList@PEAVQAction@@@@XZ"],
@@ -27,6 +27,7 @@ export function actions(hook: HookApi, channel?: HookChannel) {
         instance: [core, "?instance@QCoreApplication@@SAPEAV1@XZ"],
         invokeSlot: [core, "?invokeMethodImpl@QMetaObject@@CA_NPEAVQObject@@PEAVQSlotObjectBase@QtPrivate@@W4ConnectionType@Qt@@PEAX@Z"],
         invokeNamed: [core, "?invokeMethodImpl@QMetaObject@@CA_NPEAVQObject@@PEBDW4ConnectionType@Qt@@_JPEBQEBXPEBQEBDPEBQEBVQMetaTypeInterface@QtPrivate@@@Z"],
+        sleep: [kernel32, "Sleep"],
     };
     const qt: Record<string, bigint> = {};
     for (const [name, [module, symbol]] of Object.entries(symbols)) {
@@ -41,6 +42,10 @@ export function actions(hook: HookApi, channel?: HookChannel) {
     const TRIGGER = 0;
     /** Where each menu's first game slot sits: after "Save To File..." and a separator, or after "Load From File...", "Undo Load State" and a separator. */
     const MENUS = { save: { name: "menuSaveState", separator: 1 }, load: { name: "menuLoadState", separator: 2 } };
+    /** The disc menu's separator follows "From File...", "From Device...", "From Game List..." and "Remove Disc". */
+    const DISC_SEPARATOR = 4;
+    const DISC_POLLS = 200;
+    const DISC_POLL_MS = 10;
 
     const release = (array: bigint, unit: number) => {
         const header = hook.read(array, "pointer");
@@ -118,7 +123,7 @@ export function actions(hook: HookApi, channel?: HookChannel) {
         const shown = hook.call(qt.invokeNamed, "bool", menu, signal, DIRECT, 1, table, table + 8n, table + 16n);
         hook.free(table);
         hook.free(signal);
-        if (!shown) throw new Error("DuckStation's save-state menu did not fill");
+        if (!shown) throw new Error("DuckStation's menu did not fill");
     };
     const slotAction = (operation: keyof typeof MENUS, slot: number) => {
         const { name, separator } = MENUS[operation];
@@ -130,6 +135,32 @@ export function actions(hook: HookApi, channel?: HookChannel) {
             throw new Error(`DuckStation's ${name} has no game slot ${slot}`);
         }
         return action;
+    };
+
+    /** The disc menu lists the discs only after a round trip through DuckStation's core thread. */
+    const discAction = async (disc: number, discs: number) => {
+        const menu = await onGui(() => {
+            const found = find("menuChangeDisc");
+            showMenu(found);
+            return found;
+        });
+        for (let poll = 0; poll < DISC_POLLS; poll++) {
+            const entries = await onGui(() => pointers(qt.widgetActions, menu));
+            if (entries.length === DISC_SEPARATOR + 1 + discs && await onGui(() => hook.call(qt.isSeparator, "bool", entries[DISC_SEPARATOR]))) {
+                return entries[DISC_SEPARATOR + 1 + disc];
+            }
+            hook.call(qt.sleep, "void", DISC_POLL_MS);
+        }
+        throw new Error(`DuckStation's disc menu did not list ${discs} discs`);
+    };
+    const changeDisc = async (disc: number, discs?: number) => {
+        if (!discs || disc >= discs) return UNHANDLED;
+        const entry = await discAction(disc, discs);
+        await onGui(() => {
+            if (!hook.call(qt.isChecked, "bool", entry)) hook.call(qt.activate, "void", entry, TRIGGER);
+        });
+        hook.log(`ran disc_${disc}`);
+        return HANDLED;
     };
 
     const apply = ({ action, paused }: { action: string, paused?: boolean }) => {
@@ -148,7 +179,10 @@ export function actions(hook: HookApi, channel?: HookChannel) {
 
     channel.handle(async (request) => {
         try {
-            return await onGui(() => apply(JSON.parse(String.fromCharCode(...request))));
+            const parsed = JSON.parse(String.fromCharCode(...request));
+            const disc = /^disc_(\d+)$/.exec(parsed.action);
+            if (disc) return await changeDisc(Number(disc[1]), parsed.discs);
+            return await onGui(() => apply(parsed));
         } catch (error) {
             hook.log(`leaving the action to its hotkey: ${error}`);
             return UNHANDLED;
