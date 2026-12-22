@@ -5,9 +5,54 @@
  *
  * @module
  */
-import type { HookApi, PromptReply, PromptRequest } from "polymer:hook";
 
-export function qtDialogs(hook: HookApi) {
+/** A native argument or return type. */
+export type NativeType = "void" | "bool" | "i32" | "u32" | "pointer";
+
+/** A dialog shown by the theme. */
+export type PromptRequest = {
+    kind: "keyboard" | "message",
+    title: string,
+    text: string,
+    initialText?: string,
+    maxLength?: number | null,
+    error: string | null,
+    buttons: { label: string, role: string | null }[],
+};
+
+/** The theme's answer to a prompt. */
+export type PromptReply = { button: number | null, text?: string | null };
+
+/** The part of the `polymer:hook` API this script uses. */
+export type QtDialogsHook = {
+    module(name?: string): number,
+    symbol(module: number, name: string): number,
+    read(address: number, type: NativeType): number,
+    readUtf8(address: number, length?: number): string,
+    readUtf16(address: number, length?: number): string,
+    alloc(size: number): number,
+    free(address: number): void,
+    utf16(text: string): number,
+    call(address: number, returns: "void", ...args: (number | boolean)[]): undefined,
+    call(address: number, returns: "bool", ...args: (number | boolean)[]): boolean,
+    call(address: number, returns: "i32" | "u32" | "pointer", ...args: (number | boolean)[]): number,
+    callStruct(address: number, result: number, ...args: (number | boolean)[]): void,
+    atomicAdd(address: number, delta: number): number,
+    intercept(
+        address: number,
+        params: NativeType[],
+        returns: NativeType,
+        callback: (args: any[], original: (...args: (number | boolean)[]) => number) => unknown,
+        options?: { pump?: number },
+    ): boolean,
+    prompt(request: PromptRequest): Promise<PromptReply>,
+    log(message: string): void,
+    readonly next: symbol,
+    readonly platform: { os: "windows" | "macos" | "linux", arch: "x86_64" | "aarch64" },
+};
+
+/** Installs the dialog hooks in the emulator process. */
+export function qtDialogs(hook: QtDialogsHook): void {
     const macos = hook.platform.os === "macos";
     const widgets = hook.module(macos ? "QtWidgets" : "Qt6Widgets.dll");
     const core = hook.module(macos ? "QtCore" : "Qt6Core.dll");
