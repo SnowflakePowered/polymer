@@ -1,7 +1,7 @@
 use dashmap::DashMap;
 use gstreamer as gst;
 use parking_lot::Mutex;
-use polymer_composition::VideoImages;
+use polymer_composition::{VideoClaim, VideoImages};
 use std::sync::{Arc, LazyLock};
 
 static FRAMES: LazyLock<DashMap<u64, Arc<VideoFrames>>> = LazyLock::new(DashMap::new);
@@ -13,13 +13,16 @@ pub(crate) struct VideoFrames {
 }
 
 impl VideoFrames {
-    pub(super) fn open(id: u64, width: u32, height: u32) -> Arc<Self> {
+    pub(super) fn open(claim: &VideoClaim, id: u64, width: u32, height: u32) -> Option<Arc<Self>> {
         let frames = Arc::new(Self {
             latest: Mutex::new(None),
         });
-        FRAMES.insert(id, frames.clone());
-        VideoImages::resize(id, Some((width, height)));
-        frames
+        claim
+            .register(|| {
+                FRAMES.insert(id, frames.clone());
+                VideoImages::resize(id, Some((width, height)));
+            })
+            .then_some(frames)
     }
 
     pub(super) fn close(id: u64, frames: &Arc<Self>) {

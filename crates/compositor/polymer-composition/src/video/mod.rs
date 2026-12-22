@@ -1,5 +1,7 @@
+mod claim;
 mod session;
 
+pub use claim::VideoClaim;
 use dashmap::DashMap;
 use peniko::{Blob, ImageAlphaType, ImageData, ImageFormat};
 pub use session::{AudioChunk, AudioFormat, MediaReader, Publish, VideoFrame, VideoSession};

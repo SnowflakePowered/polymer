@@ -4,7 +4,7 @@ mod textures;
 
 use frames::VideoFrames;
 use polymer_composition::{
-    MediaReader, VideoControl, VideoEvent, VideoSession, VideoSink, VideoSource,
+    MediaReader, VideoClaim, VideoControl, VideoEvent, VideoSession, VideoSink, VideoSource,
 };
 use reader::AssetReader;
 use std::{
@@ -23,6 +23,7 @@ pub(crate) struct VideoSurface {
 impl VideoSurface {
     pub fn spawn(id: u64, source: VideoSource, sink: VideoSink) -> Result<Self, Box<dyn Error>> {
         let (controls, receiver) = mpsc::channel();
+        let claim = VideoClaim::new(id);
         thread::Builder::new()
             .name(format!("polymer-video-{id}"))
             .spawn(move || {
@@ -30,7 +31,9 @@ impl VideoSurface {
                 let result = AssetReader::open(&source).and_then(|reader| {
                     drop(source);
                     let (width, height) = reader.extent();
-                    let frames = VideoFrames::open(id, width, height);
+                    let Some(frames) = VideoFrames::open(&claim, id, width, height) else {
+                        return Ok(());
+                    };
                     let published = frames.clone();
                     let presented = sink.events.clone();
                     let publish = Box::new(move |frame| {
@@ -44,7 +47,7 @@ impl VideoSurface {
                 });
                 if let Err(error) = result {
                     tracing::warn!(%error, "polymer: playing shell video {id} failed");
-                    events(VideoEvent::Failed(error.to_string()));
+                    claim.register(|| events(VideoEvent::Failed(error.to_string())));
                 }
             })?;
         Ok(Self { controls })

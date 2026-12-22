@@ -1,6 +1,6 @@
 use dashmap::DashMap;
 use parking_lot::Mutex;
-use polymer_composition::VideoImages;
+use polymer_composition::{VideoClaim, VideoImages};
 use polymer_consumer_d3d12::ImportedD3d12Stream;
 use polymer_protocol::FrameReady;
 use std::sync::{Arc, LazyLock};
@@ -19,12 +19,13 @@ pub(crate) struct VideoFrames {
 
 impl VideoFrames {
     pub(super) fn open(
+        claim: &VideoClaim,
         id: u64,
         device: usize,
         stream: ImportedD3d12Stream,
         width: u32,
         height: u32,
-    ) -> Arc<Self> {
+    ) -> Option<Arc<Self>> {
         let frames = Arc::new(Self {
             device,
             stream,
@@ -32,9 +33,12 @@ impl VideoFrames {
             height,
             latest: Mutex::new(None),
         });
-        FRAMES.insert(id, frames.clone());
-        VideoImages::resize(id, Some((width, height)));
-        frames
+        claim
+            .register(|| {
+                FRAMES.insert(id, frames.clone());
+                VideoImages::resize(id, Some((width, height)));
+            })
+            .then_some(frames)
     }
 
     pub(super) fn close(id: u64, frames: &Arc<Self>) {

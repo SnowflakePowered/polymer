@@ -3,7 +3,9 @@ mod reader;
 mod ring;
 
 pub(crate) use frames::VideoFrames;
-use polymer_composition::{VideoControl, VideoEvent, VideoSession, VideoSink, VideoSource};
+use polymer_composition::{
+    VideoClaim, VideoControl, VideoEvent, VideoSession, VideoSink, VideoSource,
+};
 use reader::{DecodedFrame, SourceReader, VideoFormat};
 use ring::FrameRing;
 use std::{
@@ -38,6 +40,7 @@ impl VideoSurface {
         sink: VideoSink,
     ) -> Result<Self, Box<dyn Error>> {
         let (controls, receiver) = mpsc::channel();
+        let claim = Arc::new(VideoClaim::new(id));
         thread::Builder::new()
             .name(format!("polymer-video-{id}"))
             .spawn(move || {
@@ -46,10 +49,10 @@ impl VideoSurface {
                     let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
                     let _ = MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET);
                 }
-                let result = Presenter::play(id, device, source, sink, &receiver);
+                let result = Presenter::play(&claim, id, device, source, sink, &receiver);
                 if let Err(error) = result {
                     tracing::warn!(%error, "polymer: playing shell video {id} failed");
-                    events(VideoEvent::Failed(error.to_string()));
+                    claim.register(|| events(VideoEvent::Failed(error.to_string())));
                 }
                 unsafe {
                     let _ = MFShutdown();
@@ -67,6 +70,7 @@ impl VideoSurface {
 /// Publishes decoded frames to the shell rasterizer, rebuilding the frame
 /// ring whenever the decoder changes format.
 struct Presenter {
+    claim: Arc<VideoClaim>,
     id: u64,
     device: ID3D12Device,
     decoder: ID3D11Device,
@@ -79,6 +83,7 @@ struct Presenter {
 
 impl Presenter {
     fn play(
+        claim: &Arc<VideoClaim>,
         id: u64,
         device: ID3D12Device,
         source: VideoSource,
@@ -87,8 +92,9 @@ impl Presenter {
     ) -> Result<(), Box<dyn Error>> {
         let reader = SourceReader::open(&device, &source)?;
         drop(source);
-        let (ring, frames) = Self::attach(id, &device, &reader.device, &reader.video)?;
+        let (ring, frames) = Self::attach(claim, id, &device, &reader.device, &reader.video)?;
         let mut presenter = Self {
+            claim: claim.clone(),
             id,
             device,
             decoder: reader.device.clone(),
@@ -103,6 +109,7 @@ impl Presenter {
     }
 
     fn attach(
+        claim: &VideoClaim,
         id: u64,
         device: &ID3D12Device,
         decoder: &ID3D11Device,
@@ -110,15 +117,21 @@ impl Presenter {
     ) -> Result<(FrameRing, Arc<VideoFrames>), Box<dyn Error>> {
         let (ring, stream) = FrameRing::new(device, decoder, format)?;
         let identity = device.cast::<IUnknown>()?.as_raw() as usize;
-        let frames = VideoFrames::open(id, identity, stream, format.width, format.height);
+        let frames = VideoFrames::open(claim, id, identity, stream, format.width, format.height)
+            .ok_or("the video was opened again")?;
         Ok((ring, frames))
     }
 
     fn present(&mut self, frame: &DecodedFrame) -> Result<(), Box<dyn Error>> {
         if frame.format != self.format {
             VideoFrames::close(self.id, &self.frames);
-            (self.ring, self.frames) =
-                Self::attach(self.id, &self.device, &self.decoder, &frame.format)?;
+            (self.ring, self.frames) = Self::attach(
+                &self.claim,
+                self.id,
+                &self.device,
+                &self.decoder,
+                &frame.format,
+            )?;
             self.format = frame.format;
             (self.events)(VideoEvent::Ready {
                 duration: self.duration,
