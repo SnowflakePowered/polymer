@@ -11,10 +11,7 @@ use std::{
     ffi::CString,
     io::{self, BufRead, BufReader},
     path::{Path, PathBuf},
-    sync::{
-        OnceLock,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::OnceLock,
     thread::JoinHandle,
     time::{Duration, Instant},
 };
@@ -23,7 +20,8 @@ use winit::{event_loop::EventLoopProxy, platform::android::activity::AndroidApp}
 static APP: OnceLock<AndroidApp> = OnceLock::new();
 /// This process's runtime directory, made when the process first sets it up.
 static RUNTIME: OnceLock<Option<PathBuf>> = OnceLock::new();
-static PICK_THEME: AtomicBool = AtomicBool::new(false);
+/// The activity to start once this process has returned from `main` and released its storage.
+static NEXT: OnceLock<&'static str> = OnceLock::new();
 /// The picker the shell shows, which replacing cancels.
 static PICK: parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<Vec<String>>>> = parking_lot::Mutex::new(None);
 static WAKE: OnceLock<EventLoopProxy<UserEvent>> = OnceLock::new();
@@ -91,7 +89,13 @@ impl Activity {
     /// Opens the theme picker once the shell has exited and released the
     /// storage the picker writes the choice to.
     pub(crate) fn pick_theme_on_exit() {
-        PICK_THEME.store(true, Ordering::Release);
+        let _ = NEXT.set(Self::PICKER);
+    }
+
+    /// Opens the shell once the picker has exited and released the storage and plugins
+    /// the shell opens.
+    pub(crate) fn start_shell_on_exit() {
+        let _ = NEXT.set(Self::SHELL);
     }
 
     /// Runs `body` with this thread's JNI environment and the shell's activity, as [`Jvm::with`] does.
@@ -389,10 +393,10 @@ fn android_main(app: AndroidApp) {
     if let Err(error) = crate::main() {
         eprintln!("polymer: {error}");
     }
-    if PICK_THEME.load(Ordering::Acquire)
-        && let Err(error) = Activity::start(Activity::PICKER)
+    if let Some(next) = NEXT.get()
+        && let Err(error) = Activity::start(next)
     {
-        eprintln!("polymer: opening the theme picker failed: {error}");
+        eprintln!("polymer: opening {next} failed: {error}");
     }
     Activity::exit(output);
 }
