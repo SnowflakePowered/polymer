@@ -18,7 +18,7 @@ export function Capsule(props: CapsuleProps) {
   const [measured, setMeasured] = createSignal<number>();
   const ratio = () => local.wide ? undefined : local.ratio ?? measured();
   return <button type="button" {...rest} class={`vp-capsule ${local.class ?? ""}`} data-wide={local.wide || undefined} aria-busy={local.busy || undefined} aria-label={local.subtitle ? `${local.title}, ${local.subtitle}` : local.title}
-    style={ratio() ? { width: `${Math.round(258 * Math.min(2.4, Math.max(.5, ratio()!)))}px` } : undefined}>
+    style={ratio() ? { width: `calc(var(--vp-capsule) * ${Math.min(2.4, Math.max(.5, ratio()!))})` } : undefined}>
     <span class="vp-capsule-art">
       <Artwork src={local.art} onRatio={setMeasured} fallback={<span class="vp-capsule-fallback"><span>{local.title}</span></span>} />
       <Show when={local.logo}>{logo => <span class="vp-capsule-logo"><img src={logo()} alt="" /></span>}</Show>
