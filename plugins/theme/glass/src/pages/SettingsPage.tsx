@@ -1,5 +1,5 @@
 import { For, Index, Show, createEffect, createSignal, type JSX } from "solid-js";
-import { importSystemFiles, useControllerDevices, useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
+import { importSystemFiles, useControllerDevices, useLibrarySources, usePlatformConfigurations, useSystemFiles } from "@polymer-fe/solid/settings";
 import type { LibrarySource } from "@polymer-fe/frontend";
 import { platformName, useShell } from "../app/shell";
 import { ACCENT, Button, Dropdown, Glass, Icon, Row, TrafficLights, dragArea, type IconName } from "../ui/controls";
@@ -17,9 +17,6 @@ function Library() {
     <Row icon="folder" label="Add a folder of games" caption="Polymer watches library folders for new games.">
       <Button tone="prominent" icon="plus" iconColor="#ffffff" label="Add Folder" onClick={add} />
     </Row>
-    <Row icon="storage" label="Import firmware and keys" caption="BIOS, firmware and key files are recognized and kept for the emulators that need them.">
-      <Button label="Choose Files…" onClick={() => void importSystemFiles(shell.library, shell.fail)} />
-    </Row>
     <For each={migrators}>{plugin => <Row icon="folder" label={`Import from ${plugin.name}`} caption={`Choose your ${plugin.name} folder. Favourites, ratings, categories and play history carry over.`}>
       <Button label={migrating() === plugin.id ? "Importing…" : "Choose Folder…"} onClick={() => migrate(plugin)} />
     </Row>}</For>
@@ -27,6 +24,25 @@ function Library() {
       <Button icon="refresh" title="Scan" onClick={() => scan(source)} />
       <Button icon="delete" title="Remove" onClick={() => remove(source)} />
     </Row>}</For>
+  </>;
+}
+
+const VISIBLE_KEYS = 50;
+
+function SystemFiles() {
+  const shell = useShell();
+  const { files, remove } = useSystemFiles(shell.fail);
+  return <>
+    <Row icon="key" label="Import firmware and keys" caption="BIOS, firmware and key files are recognized and kept for the emulators that need them.">
+      <Button tone="prominent" icon="plus" iconColor="#ffffff" label="Choose Files…" onClick={() => void importSystemFiles(shell.library, shell.fail)} />
+    </Row>
+    <For each={files()}>{entry => <>
+      <For each={entry.firmware}>{file => <Row icon="storage" label={file.names[0] ?? file.label} caption={`${platformName(entry.platform)} firmware · ${file.byteLength.toLocaleString()} bytes`} />}</For>
+      <For each={entry.keys.slice(0, VISIBLE_KEYS)}>{key => <Row icon="key" label={key.id} caption={[platformName(entry.platform), key.namespace === "content" ? "content key" : "system key", key.titleId].filter(Boolean).join(" · ")}>
+        <Button icon="delete" title="Remove" onClick={() => remove(entry.platform, key)} />
+      </Row>}</For>
+      <Show when={entry.keys.length > VISIBLE_KEYS}><Row label={`${entry.keys.length - VISIBLE_KEYS} more ${platformName(entry.platform)} keys`} /></Show>
+    </>}</For>
   </>;
 }
 
@@ -70,6 +86,7 @@ function Plugins() {
 const TABS: { id: string; title: string; icon: IconName; content: () => JSX.Element }[] = [
   { id: "library", title: "Library", icon: "folder", content: () => <Library /> },
   { id: "cores", title: "Cores", icon: "extension", content: () => <Cores /> },
+  { id: "firmware", title: "Firmware", icon: "key", content: () => <SystemFiles /> },
   { id: "storage", title: "Storage", icon: "storage", content: () => <StoragePage /> },
   { id: "controls", title: "Controls", icon: "gamepad", content: () => <Controls /> },
   { id: "appearance", title: "Appearance", icon: "palette", content: () => <Appearance /> },

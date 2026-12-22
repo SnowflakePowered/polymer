@@ -50,6 +50,7 @@ const ICONS = {
   left: "M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z",
   right: "M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z",
   storage: "M2 20h20v-4H2v4zm2-3h2v2H4v-2zM2 4v4h20V4H2zm4 3H4V5h2v2zm-4 7h20v-4H2v4zm2-3h2v2H4v-2z",
+  key: "M12.65 10C11.83 7.67 9.61 6 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6c2.61 0 4.83-1.67 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z",
   display: "M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z",
   updown: "M12 4l5 5H7zm0 16l-5-5h10z",
   check: "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z",
@@ -62,7 +63,7 @@ export const SYMBOLS: Partial<Record<IconName, string>> = {
   grid: "square.grid.2x2", list: "list.bullet", search: "magnifyingglass", settings: "gearshape", star: "star", starred: "star.fill",
   clock: "clock", games: "rectangle.stack", play: "play.fill", pause: "pause.fill", power: "power",
   quieter: "speaker.wave.1.fill", louder: "speaker.wave.3.fill", disc: "opticaldisc", close: "xmark", minus: "minus", plus: "plus",
-  folder: "folder", gamepad: "gamecontroller", palette: "paintpalette", refresh: "arrow.clockwise", delete: "trash",
+  folder: "folder", gamepad: "gamecontroller", palette: "paintpalette", refresh: "arrow.clockwise", delete: "trash", key: "key.fill",
   extension: "puzzlepiece.extension", left: "chevron.left", right: "chevron.right", display: "display",
   updown: "chevron.up.chevron.down", check: "checkmark", keyboard: "keyboard", tile: "square.fill", sync: "arrow.triangle.2.circlepath",
 };
