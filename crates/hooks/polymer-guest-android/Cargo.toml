@@ -17,7 +17,7 @@ polymer-hook.workspace = true
 polymer-hook-script.workspace = true
 polymer-ipc.workspace = true
 polymer-protocol.workspace = true
-polymer-vfs-server = { workspace = true, default-features = false }
+polymer-vfs-server.workspace = true
 rustix = "1.1"
 
 [lints]

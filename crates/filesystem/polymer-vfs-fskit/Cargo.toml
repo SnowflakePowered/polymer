@@ -9,7 +9,7 @@ crate-type = ["rlib", "staticlib"]
 
 [target.'cfg(target_os = "macos")'.dependencies]
 polymer-vfs.workspace = true
-polymer-vfs-server.workspace = true
+polymer-vfs-server = { workspace = true, features = ["server"] }
 polymer-ipc.workspace = true
 objc2.workspace = true
 objc2-foundation.workspace = true

@@ -10,7 +10,7 @@ jni.workspace = true
 libc = "0.2"
 polymer-jni.workspace = true
 polymer-vfs.workspace = true
-polymer-vfs-server.workspace = true
+polymer-vfs-server = { workspace = true, features = ["server"] }
 tracing.workspace = true
 zerocopy.workspace = true
 
