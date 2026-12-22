@@ -11,7 +11,7 @@ export function controllers(hook: HookApi, channel?: HookChannel) {
     if (!channel || !widgets || !gui || !core) {
         return hook.log("Qt or the plugin channel is missing; controller hooks are disabled");
     }
-    const symbols: Record<string, readonly [number, string]> = macos ? {
+    const symbols: Record<string, readonly [bigint, string]> = macos ? {
         topLevelWidgets: [widgets, "_ZN12QApplication15topLevelWidgetsEv"],
         setCurrentIndex: [widgets, "_ZN9QComboBox15setCurrentIndexEi"],
         currentIndex: [widgets, "_ZNK9QComboBox12currentIndexEv"],
@@ -58,7 +58,7 @@ export function controllers(hook: HookApi, channel?: HookChannel) {
         action: [gui, "?staticMetaObject@QAction@@2UQMetaObject@@B"],
         setTimer: [hook.module("user32.dll"), "SetTimer"],
     };
-    const qt: Record<string, number> = {};
+    const qt: Record<string, bigint> = {};
     for (const [name, [module, symbol]] of Object.entries(symbols)) {
         qt[name] = hook.symbol(module, symbol);
         if (!qt[name]) return hook.log(`missing ${symbol}`);
@@ -68,29 +68,29 @@ export function controllers(hook: HookApi, channel?: HookChannel) {
     const REAL = 2;
     const NO_RELOAD = 255;
 
-    const release = (array: number, unit: number) => {
+    const release = (array: bigint, unit: number) => {
         const header = hook.read(array, "pointer");
         if (header && hook.atomicAdd(header, -1) === 1) hook.call(qt.deallocate, "void", header, unit, 8);
     };
-    const list = (array: number) => {
-        const data = hook.read(array + 8, "pointer");
-        return Array.from({ length: hook.read(array + 16, "pointer") }, (_, index) => hook.read(data + index * 8, "pointer"));
+    const list = (array: bigint) => {
+        const data = hook.read(array + 8n, "pointer");
+        return Array.from({ length: Number(hook.read(array + 16n, "pointer")) }, (_, index) => hook.read(data + BigInt(index * 8), "pointer"));
     };
-    const string = (getter: number, object: number, ...args: number[]) => {
+    const string = (getter: bigint, object: bigint, ...args: number[]) => {
         const value = hook.alloc(24);
         if (macos) hook.callStruct(getter, value, object, ...args);
         else hook.call(getter, "pointer", object, value, ...args);
-        const text = hook.readUtf16(hook.read(value + 8, "pointer"), hook.read(value + 16, "pointer"));
+        const text = hook.readUtf16(hook.read(value + 8n, "pointer"), Number(hook.read(value + 16n, "pointer")));
         release(value, 2);
         hook.free(value);
         return text;
     };
-    const meta = (object: number) => hook.call(hook.read(hook.read(object, "pointer"), "pointer"), "pointer", object);
-    const inherits = (object: number, type: number) => hook.call(qt.inherits, "bool", meta(object), type);
-    const className = (object: number) => hook.readUtf8(hook.call(qt.className, "pointer", meta(object)));
-    const children = (object: number) => list(hook.read(object + 8, "pointer") + 24);
-    const descendants = (object: number) => {
-        const found: number[] = [];
+    const meta = (object: bigint) => hook.call(hook.read(hook.read(object, "pointer"), "pointer"), "pointer", object);
+    const inherits = (object: bigint, type: bigint) => hook.call(qt.inherits, "bool", meta(object), type);
+    const className = (object: bigint) => hook.readUtf8(hook.call(qt.className, "pointer", meta(object)));
+    const children = (object: bigint) => list(hook.read(object + 8n, "pointer") + 24n);
+    const descendants = (object: bigint) => {
+        const found: bigint[] = [];
         for (let pending = children(object); pending.length;) {
             const next = pending.shift()!;
             found.push(next);
@@ -179,5 +179,5 @@ export function controllers(hook: HookApi, channel?: HookChannel) {
         hook.call(qt.setTimer, "pointer", 0, 0, 50, timer);
         return hook.next;
     });
-    hook.log(`serving Wii Remote sources: ${exec && timer !== 0}`);
+    hook.log(`serving Wii Remote sources: ${exec && timer !== 0n}`);
 }

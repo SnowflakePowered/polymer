@@ -5,7 +5,7 @@
 use crate::{
     Scripts,
     engine::{Engine, Held},
-    native::Words,
+    native::{Address, Kind, Words},
 };
 use dashmap::DashMap;
 use jni::{
@@ -67,12 +67,12 @@ impl Android {
         )?;
         java.set(
             "native",
-            Function::new(ctx.clone(), |ctx: Ctx<'js>, address: f64, signature: String, Rest(args): Rest<Value<'js>>| {
+            Function::new(ctx.clone(), |ctx: Ctx<'js>, address: Address, signature: String, Rest(args): Rest<Value<'js>>| {
                 Java::with(&ctx, |java, env| {
-                    if address.fract() != 0.0 || !(1.0..Java::EXACT).contains(&address) {
-                        return Err(format!("{address} is no function's address"));
+                    if address.0 == 0 {
+                        return Err("null is no function's address".into());
                     }
-                    java.native(&ctx, env, address as usize, &signature, &args)
+                    java.native(&ctx, env, address.0, &signature, &args)
                 })
             })?,
         )?;
@@ -96,9 +96,6 @@ impl Android {
 }
 
 impl Java {
-    /// Numbers below this are integers a JavaScript number holds exactly.
-    const EXACT: f64 = 9_007_199_254_740_992.0;
-
     /// Runs `f` with this thread attached to the VM, in a local reference frame of its own.
     fn with<'js>(
         ctx: &Ctx<'js>,
@@ -253,7 +250,7 @@ impl Java {
             JavaType::Primitive(Primitive::Char) => JValueOwned::Char(number() as u16),
             JavaType::Primitive(Primitive::Short) => JValueOwned::Short(number() as i16),
             JavaType::Primitive(Primitive::Int) => JValueOwned::Int(number() as i32),
-            JavaType::Primitive(Primitive::Long) => JValueOwned::Long(number() as i64),
+            JavaType::Primitive(Primitive::Long) => JValueOwned::Long(Kind::word(value) as i64),
             JavaType::Primitive(Primitive::Float) => JValueOwned::Float(number() as f32),
             JavaType::Primitive(Primitive::Double) => JValueOwned::Double(number()),
             JavaType::Primitive(Primitive::Void) | JavaType::Method(_) => return Err("a Java argument cannot be void".into()),

@@ -10,7 +10,7 @@ export function shift(hook: HookApi, channel?: HookChannel) {
     const query = ([key]: number[]) => held && (key === 0x10 || key === 0xa0) ? -128 : hook.next;
     const hooked = ["GetKeyState", "GetAsyncKeyState"].map((name) => {
         const address = hook.symbol(user32, name);
-        return address !== 0 && hook.intercept(address, ["i32"], "i32", query);
+        return address !== 0n && hook.intercept(address, ["i32"], "i32", query);
     });
     hook.log(`Shift hook installed: ${hooked.join(", ")}`);
 }
