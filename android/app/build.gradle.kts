@@ -72,6 +72,8 @@ val cargoBuild by tasks.registering(Exec::class) {
         environment("AR_aarch64_linux_android", tools.resolve(if (windows) "llvm-ar.exe" else "llvm-ar").invariantSeparatorsPath)
         environment("CFLAGS_aarch64_linux_android", "--target=aarch64-linux-android30")
         environment("CXXFLAGS_aarch64_linux_android", "--target=aarch64-linux-android30")
+        environment("LIBCLANG_PATH", tools.invariantSeparatorsPath)
+        environment("BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android", "--target=aarch64-linux-android30 --sysroot=" + tools.resolve("../sysroot").normalize().invariantSeparatorsPath)
         environment(
             "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER",
             bin.get().resolve(if (windows) "aarch64-linux-android30-clang.cmd" else "aarch64-linux-android30-clang"),

@@ -12,6 +12,9 @@ pub(crate) struct Object {
 }
 
 impl Object {
+    const EXECUTABLE: u32 = 1;
+    const READABLE: u32 = 4;
+
     pub(crate) fn loaded() -> Vec<Self> {
         let mut objects = Vec::<Self>::new();
         unsafe { libc::dl_iterate_phdr(Some(Self::visit), (&raw mut objects).cast()) };
@@ -28,7 +31,7 @@ impl Object {
         let headers = unsafe { std::slice::from_raw_parts(info.dlpi_phdr, info.dlpi_phnum.into()) };
         let loads = headers
             .iter()
-            .filter(|header| header.p_type == libc::PT_LOAD && header.p_flags & libc::PF_R != 0);
+            .filter(|header| header.p_type == libc::PT_LOAD && header.p_flags & Self::READABLE != 0);
         let segments = loads
             .clone()
             .map(|header| {
@@ -36,7 +39,7 @@ impl Object {
                 let bytes = unsafe {
                     std::slice::from_raw_parts(start as *const u8, header.p_memsz as usize)
                 };
-                (bytes, header.p_flags & libc::PF_X != 0)
+                (bytes, header.p_flags & Self::EXECUTABLE != 0)
             })
             .collect();
         let base = loads

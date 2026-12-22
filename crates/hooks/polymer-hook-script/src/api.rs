@@ -153,6 +153,8 @@ impl Api {
             "log",
             Function::new(ctx.clone(), move |message: String| engine.log(&message))?,
         )?;
+        #[cfg(target_os = "android")]
+        crate::android::Android::install(ctx, &hook, engine)?;
         let platform = Object::new(ctx.clone())?;
         platform.set("os", std::env::consts::OS)?;
         platform.set("arch", std::env::consts::ARCH)?;

@@ -3,9 +3,12 @@ use deno_core::{JsBuffer, ToJsBuffer, op2};
 use deno_error::JsErrorBox;
 use parking_lot::Mutex;
 use polymer_ipc::ChannelFrame;
-use std::sync::{
-    LazyLock,
-    atomic::{AtomicU64, Ordering},
+use std::{
+    sync::{
+        LazyLock,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::{Duration, Instant},
 };
 use tokio::sync::oneshot;
 
@@ -16,25 +19,40 @@ static OUTBOX: LazyLock<Outbox> = LazyLock::new(|| Outbox {
 });
 
 struct Outbox {
-    frames: Mutex<Vec<ChannelFrame>>,
+    frames: Mutex<Vec<(ChannelFrame, Option<(Instant, Instant)>)>>,
     waiting: DashMap<u64, oneshot::Sender<Vec<u8>>>,
     next: AtomicU64,
 }
 
-/// Requests that plugins send to the hook scripts attached to their channels.
+/// Requests that plugins send to the hook scripts attached to their channels. A request is sent
+/// again until it is answered, for as long as a starting script may still be connecting, because
+/// one that has not connected misses it; scripts ignore a request id they have already received.
 pub struct ChannelRequests;
 
 impl ChannelRequests {
+    const RESEND: Duration = Duration::from_millis(500);
+    const CONNECTING: Duration = Duration::from_secs(30);
+
     pub fn take() -> Vec<Vec<u8>> {
-        std::mem::take(&mut *OUTBOX.frames.lock())
-            .into_iter()
-            .filter(|frame| {
-                OUTBOX
-                    .waiting
-                    .get(&frame.id)
-                    .is_some_and(|sender| !sender.is_closed())
+        let now = Instant::now();
+        let mut frames = OUTBOX.frames.lock();
+        frames.retain(|(frame, _)| {
+            OUTBOX
+                .waiting
+                .get(&frame.id)
+                .is_some_and(|sender| !sender.is_closed())
+        });
+        frames
+            .iter_mut()
+            .filter(|(_, sent)| {
+                sent.is_none_or(|(first, last)| {
+                    now - last >= Self::RESEND && now - first < Self::CONNECTING
+                })
             })
-            .map(|frame| frame.encode())
+            .map(|(frame, sent)| {
+                *sent = Some((sent.map_or(now, |(first, _)| first), now));
+                frame.encode()
+            })
             .collect()
     }
 
@@ -45,6 +63,7 @@ impl ChannelRequests {
         if let Some((_, sender)) = OUTBOX.waiting.remove(&frame.id) {
             let _ = sender.send(frame.data);
         }
+        OUTBOX.frames.lock().retain(|(pending, _)| pending.id != frame.id);
     }
 }
 
@@ -57,11 +76,14 @@ pub(super) async fn op_channel_request(
     let id = OUTBOX.next.fetch_add(1, Ordering::Relaxed);
     let (sender, receiver) = oneshot::channel();
     OUTBOX.waiting.insert(id, sender);
-    OUTBOX.frames.lock().push(ChannelFrame {
-        channel,
-        id,
-        data: bytes.to_vec(),
-    });
+    OUTBOX.frames.lock().push((
+        ChannelFrame {
+            channel,
+            id,
+            data: bytes.to_vec(),
+        },
+        None,
+    ));
     receiver
         .await
         .map(ToJsBuffer::from)

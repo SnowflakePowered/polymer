@@ -14,7 +14,7 @@ jni-sys = "0.3.1"
 libc = "0.2"
 ndk-sys = { version = "0.6.0", features = ["nativewindow"] }
 polymer-hook.workspace = true
-polymer-hook-input.workspace = true
+polymer-hook-script.workspace = true
 polymer-ipc.workspace = true
 polymer-protocol.workspace = true
 polymer-vfs-server = { workspace = true, default-features = false }

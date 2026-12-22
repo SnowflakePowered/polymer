@@ -1,7 +1,6 @@
-use std::ffi::c_char;
-
+#[cfg(not(target_os = "android"))]
 unsafe extern "C" {
-    fn __clear_cache(start: *mut c_char, end: *mut c_char);
+    fn __clear_cache(start: *mut std::ffi::c_char, end: *mut std::ffi::c_char);
 }
 
 pub(crate) struct Pages;
@@ -32,10 +31,11 @@ impl Pages {
             .iter()
             .flat_map(|word| word.to_ne_bytes())
             .collect::<Vec<_>>();
-        let memory = Self::allocate(None, bytes.len())?;
+        let memory = Self::map(0, bytes.len(), 0)?;
         unsafe { Self::seal(memory, &bytes) }.then_some(memory)
     }
 
+    #[cfg(not(target_arch = "aarch64"))]
     pub(crate) fn allocate(near: Option<usize>, length: usize) -> Option<usize> {
         let Some(near) = near else {
             return Self::map(0, length, 0);
@@ -85,8 +85,28 @@ impl Pages {
         true
     }
 
+    #[cfg(not(target_os = "android"))]
     unsafe fn flush(address: usize, length: usize) {
-        unsafe { __clear_cache(address as *mut c_char, (address + length) as *mut c_char) };
+        unsafe { __clear_cache(address as *mut _, (address + length) as *mut _) };
+    }
+
+    /// Bionic exports no `__clear_cache`, so this cleans the data cache to the point of
+    /// unification and invalidates the instruction cache line by line, as compiler-rt does.
+    #[cfg(target_os = "android")]
+    unsafe fn flush(address: usize, length: usize) {
+        let cache_type: u64;
+        unsafe { std::arch::asm!("mrs {}, ctr_el0", out(reg) cache_type) };
+        let data_line = 4usize << ((cache_type >> 16) & 0xF);
+        let instruction_line = 4usize << (cache_type & 0xF);
+        let end = address + length;
+        for line in (address & !(data_line - 1)..end).step_by(data_line) {
+            unsafe { std::arch::asm!("dc cvau, {}", in(reg) line) };
+        }
+        unsafe { std::arch::asm!("dsb ish") };
+        for line in (address & !(instruction_line - 1)..end).step_by(instruction_line) {
+            unsafe { std::arch::asm!("ic ivau, {}", in(reg) line) };
+        }
+        unsafe { std::arch::asm!("dsb ish", "isb") };
     }
 
     fn protection(address: usize) -> Option<i32> {

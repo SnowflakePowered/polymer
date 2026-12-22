@@ -1,11 +1,14 @@
 use jni::{
     AttachGuard, JNIEnv, JavaVM,
-    objects::{JClass, JIntArray, JObject, JValue},
+    objects::{JClass, JIntArray, JObject, JObjectArray, JString, JValue},
 };
 use polymer_ipc::LocalSocketListener;
 use polymer_platform::{AndroidIntent, GuestLaunchRequest, ProcessExit};
 use polymer_vfs_android::AndroidFilesystemHost;
-use std::{io, path::Path};
+use std::{
+    io,
+    path::{Path, PathBuf},
+};
 
 /// Calls into `gg.polymer.guest.GuestLauncher`, which owns the slot's boot
 /// record and the activity start.
@@ -48,7 +51,14 @@ impl Java {
     /// process was restarted for it.
     /// The guest announces its screens with the request's preferred graphics
     /// hook, on sockets in this process's IPC directory.
-    pub(crate) fn launch(slot: i32, request: &GuestLaunchRequest, intent: &AndroidIntent, apk: &Path, endpoint: &polymer_vfs::FilesystemEndpoint) -> io::Result<bool> {
+    pub(crate) fn launch(
+        slot: i32,
+        request: &GuestLaunchRequest,
+        intent: &AndroidIntent,
+        apk: &Path,
+        endpoint: &polymer_vfs::FilesystemEndpoint,
+        scripts: Option<&Path>,
+    ) -> io::Result<bool> {
         let extras = serde_json::to_string(&intent.extras)?;
         let graphics = request.hooks.graphics.first().map_or(-1, |hook| i32::from(hook.class()));
         Self::with(|env, application, class| {
@@ -67,10 +77,14 @@ impl Java {
             let socket = env.new_string(AndroidFilesystemHost::socket(endpoint).to_string_lossy())?;
             let endpoint = env.new_string(AndroidFilesystemHost::root(endpoint).to_string_lossy())?;
             let ipc = env.new_string(LocalSocketListener::directory().to_string_lossy())?;
+            let scripts = match scripts {
+                Some(scripts) => JObject::from(env.new_string(scripts.to_string_lossy())?),
+                None => JObject::null(),
+            };
             env.call_static_method(
                 class,
                 "launch",
-                "(Landroid/content/Context;ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)Z",
+                "(Landroid/content/Context;ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;)Z",
                 &[
                     JValue::Object(application),
                     JValue::Int(slot),
@@ -84,9 +98,43 @@ impl Java {
                     JValue::Object(&socket),
                     JValue::Object(&ipc),
                     JValue::Int(graphics),
+                    JValue::Object(&scripts),
                 ],
             )?
             .z()
+        })
+    }
+
+    /// The first of `packages` that is installed.
+    pub(crate) fn installed(packages: &[String]) -> io::Result<Option<crate::InstalledPackage>> {
+        Self::with(|env, application, class| {
+            let length = i32::try_from(packages.len()).expect("a plugin declares few packages");
+            let names = env.new_object_array(length, "java/lang/String", JObject::null())?;
+            for (index, name) in (0..).zip(packages) {
+                let name = env.new_string(name)?;
+                env.set_object_array_element(&names, index, name)?;
+            }
+            let found = env
+                .call_static_method(
+                    class,
+                    "installed",
+                    "(Landroid/content/Context;[Ljava/lang/String;)[Ljava/lang/String;",
+                    &[JValue::Object(application), JValue::Object(&names)],
+                )?
+                .l()?;
+            if found.is_null() {
+                return Ok(None);
+            }
+            let found = JObjectArray::from(found);
+            let mut text = |index| -> jni::errors::Result<String> {
+                let value = JString::from(env.get_object_array_element(&found, index)?);
+                Ok(env.get_string(&value)?.into())
+            };
+            Ok(Some(crate::InstalledPackage {
+                name: text(0)?,
+                version: text(1)?,
+                apk: PathBuf::from(text(2)?),
+            }))
         })
     }
 
