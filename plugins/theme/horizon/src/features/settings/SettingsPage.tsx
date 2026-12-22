@@ -18,7 +18,7 @@ export function SettingsPage() {
   let panel!: HTMLElement;
   return <div class={shellLayout}><Screen class={screen} hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]} onAction={action => { if (action.type !== "back") return false; shell.leavePage(); return true; }}>
     <ScreenHeader title="Settings" icon={<Icon name="settings" class={headerIcon} strokeWidth={1.4} />} />
-    <MasterDetail navigation={<CategoryNavigation label="Settings categories" value={category()} items={[{ value: "themes", label: "Appearance" }, { value: "platforms", label: "Platforms" }, { value: "sources", label: "Library folders" }, { value: "keys", label: "Key settings" }, { value: "plugins", label: "Plugins" }]} onValueChange={setCategory} onEnter={() => navigation.items(panel)[0]?.focus()} />}>
+    <MasterDetail navigation={<CategoryNavigation label="Settings categories" value={category()} items={[{ value: "themes", label: "Appearance" }, { value: "platforms", label: "Platforms" }, { value: "sources", label: "Library folders" }, { value: "keys", label: "Firmware and keys" }, { value: "plugins", label: "Plugins" }]} onValueChange={setCategory} onEnter={() => navigation.items(panel)[0]?.focus()} />}>
       <section ref={panel}>
         <Switch>
           <Match when={category() === "themes"}>

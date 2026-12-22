@@ -1,6 +1,6 @@
 import { For, Index, Show, createSignal, type JSX } from "solid-js";
-import { importSystemFiles, useControllerDevices, useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
-import type { LibrarySource } from "@polymer-fe/frontend";
+import { importSystemFiles, useControllerDevices, useLibrarySources, usePlatformConfigurations, useSystemFiles } from "@polymer-fe/solid/settings";
+import type { ImportedKey, LibrarySource } from "@polymer-fe/frontend";
 import { platformName, useShell } from "../app/shell";
 import { ActionButton, Dialog, Icon, OptionStrip, Page, Row, type IconName } from "../ui/controls";
 import { useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
@@ -22,9 +22,6 @@ function Library() {
     <Row icon="folder" caption="Library folder" label="Add a folder of games">
       <ActionButton tone="cyan" label="Browse" focusable onClick={add} />
     </Row>
-    <Row icon="storage" caption="Firmware and keys" label="Import BIOS, firmware and key files">
-      <ActionButton tone="cyan" label="Browse" focusable onClick={() => void importSystemFiles(shell.library, shell.fail)} />
-    </Row>
     <For each={migrators}>{plugin => <Row icon="folder" caption="Import from another frontend" label={`Bring over your ${plugin.name} library`}>
       <ActionButton tone="cyan" label={migrating() === plugin.id ? "Importing…" : "Choose folder"} focusable onClick={() => migrate(plugin)} />
     </Row>}</For>
@@ -36,6 +33,32 @@ function Library() {
       <ActionButton tone="red" label="Cancel" focusable onClick={() => setRemoving(null)} />
       <ActionButton tone="green" label="Remove" focusable data-autofocus onClick={() => { const source = removing(); setRemoving(null); if (source) remove(source); }} />
     </>}><p>Games from {removing()?.root} leave the library. No files are deleted.</p></Dialog>
+  </>;
+}
+
+const VISIBLE_KEYS = 50;
+
+function SystemFiles() {
+  const shell = useShell();
+  const { files, remove } = useSystemFiles(shell.fail);
+  const [removing, setRemoving] = createSignal<{ platform: string; key: ImportedKey } | null>(null);
+  return <>
+    <Row icon="key" caption="Firmware and keys" label="Import BIOS, firmware and key files">
+      <ActionButton tone="cyan" label="Browse" focusable onClick={() => void importSystemFiles(shell.library, shell.fail)} />
+    </Row>
+    <For each={files()}>{entry => <>
+      <h2 class="sk-heading">{platformName(entry.platform)}</h2>
+      <For each={entry.firmware}>{file => <Row icon="storage" caption={`Firmware · ${file.byteLength.toLocaleString()} bytes`} label={file.names[0] ?? file.label} />}</For>
+      <For each={entry.keys.slice(0, VISIBLE_KEYS)}>{key => <Row icon="key" caption={[key.namespace === "content" ? "Content key" : "System key", key.titleId].filter(Boolean).join(" · ")} label={key.id}>
+        <ActionButton tone="red" icon="delete" label="Remove" focusable onClick={() => setRemoving({ platform: entry.platform, key })} />
+      </Row>}</For>
+      <Show when={entry.keys.length > VISIBLE_KEYS}><Row icon="key" label={`${entry.keys.length - VISIBLE_KEYS} more keys`} /></Show>
+    </>}</For>
+    <Show when={files() && !files()!.length}><Row icon="key" caption="Nothing imported" label="Imported BIOS, firmware and keys appear here" /></Show>
+    <Dialog open={!!removing()} title="Remove key?" onClose={() => setRemoving(null)} buttons={<>
+      <ActionButton tone="red" label="Cancel" focusable onClick={() => setRemoving(null)} />
+      <ActionButton tone="green" label="Remove" focusable data-autofocus onClick={() => { const item = removing(); setRemoving(null); if (item) remove(item.platform, item.key); }} />
+    </>}><p>{removing()?.key.id} will be removed. Games that need it will not start until it is imported again.</p></Dialog>
   </>;
 }
 
@@ -86,6 +109,7 @@ function Plugins() {
 const SECTIONS: { id: string; title: string; icon: IconName; content: () => JSX.Element }[] = [
   { id: "library", title: "Library", icon: "folder", content: () => <Library /> },
   { id: "platforms", title: "Platforms", icon: "library", content: () => <Platforms /> },
+  { id: "firmware", title: "Firmware", icon: "key", content: () => <SystemFiles /> },
   { id: "controllers", title: "Controllers", icon: "gamepad", content: () => <Controllers /> },
   { id: "saves", title: "Saves", icon: "save", content: () => <SavesSection /> },
   { id: "storage", title: "Storage", icon: "storage", content: () => <StorageSection /> },
