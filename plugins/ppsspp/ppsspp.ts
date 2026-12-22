@@ -12,6 +12,8 @@ import type {
 } from "polymer:api";
 import { HotkeyParser } from "pkg:hotkeys.ts";
 import { android } from "pkg:hooks/android.ts";
+import { actions as actionHooks } from "pkg:hooks/actions.ts";
+import { Channel } from "polymer:channel";
 
 const isLinux = osIdentifier.startsWith("linux-");
 const isAndroid = osIdentifier.startsWith("android-");
@@ -22,17 +24,27 @@ const QUICK_RESUME_SLOT = 10;
 class StateSlots {
     static current = 0;
     static paused = false;
+    static script: Channel | null = null;
 
     static async save(actions: Actions, directory: DirectoryResource, slot: number): Promise<FileEntry> {
-        await StateSlots.select(actions, slot);
         await StateSlots.remove(directory, slot);
-        StateSlots.activate(actions, "save_state");
+        await StateSlots.run(actions, "save", slot);
         return await StateSlots.await(directory, slot);
     }
 
-    static async load(actions: Actions, slot: number): Promise<void> {
+    static load(actions: Actions, slot: number): Promise<void> {
+        return StateSlots.run(actions, "load", slot);
+    }
+
+    /** Picks `slot` and saves or loads it: through the hook script's menu commands where there is one, otherwise through hotkeys. */
+    static async run(actions: Actions, operation: "save" | "load", slot: number): Promise<void> {
+        const request = new TextEncoder().encode(JSON.stringify({ action: `${operation}_state_${slot}` }));
+        if (StateSlots.script && (await StateSlots.script.request(request))[0] !== 0) {
+            StateSlots.current = slot;
+            return;
+        }
         await StateSlots.select(actions, slot);
-        StateSlots.activate(actions, "load_state");
+        StateSlots.activate(actions, `${operation}_state`);
     }
 
     static async select(actions: Actions, slot: number): Promise<void> {
@@ -227,6 +239,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
         argv.push(`--state=${state}`);
     }
 
+    StateSlots.script = isLinux ? null : new Channel();
     return {
         command: fs.path(isLinux ? "/PPSSPP/bin/PPSSPPSDL" : "/PPSSPP/PPSSPPWindows64.exe"),
         workingDirectory: fs.path("/PPSSPP"),
@@ -235,7 +248,11 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
             ["LOCALAPPDATA", fs.path("/User/AppData/Local")], ["TEMP", fs.path("/User/Temp")],
             ["TMP", fs.path("/User/Temp")]],
         isolate: true,
-        hooks: { graphics: [api.hook], input: [isLinux ? "sdl3" : "xinput"] },
+        hooks: {
+            graphics: [api.hook],
+            input: [isLinux ? "sdl3" : "xinput"],
+            scripts: StateSlots.script ? [{ script: actionHooks, channel: StateSlots.script }] : [],
+        },
         surfaces: [{ index: 0, pattern: "^PPSSPP" }],
         quickResume,
     };
