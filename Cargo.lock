@@ -11530,7 +11530,7 @@ dependencies = [
  "gstreamer-video",
  "kurbo",
  "librashader",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-banner",
  "polymer-composition",
  "polymer-consumer-vulkan",
@@ -11573,7 +11573,7 @@ dependencies = [
  "objc2-io-surface",
  "objc2-metal 0.3.2",
  "objc2-quartz-core 0.3.2",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "pollster 0.4.0",
  "polymer-banner",
  "polymer-composition",
@@ -11605,7 +11605,7 @@ dependencies = [
  "egui",
  "egui-winit",
  "kurbo",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "pollster 0.4.0",
  "polymer-banner",
  "polymer-composition",
@@ -11678,7 +11678,7 @@ dependencies = [
  "image 0.25.10",
  "jiff",
  "orbis-unpkg",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "pkgrip",
  "polymer-banner",
  "quick-xml 0.39.4",
@@ -11736,7 +11736,7 @@ name = "polymer-controllers"
 version = "0.1.0"
 dependencies = [
  "consolespec",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-config",
  "polymer-protocol",
  "serde",
@@ -11754,7 +11754,7 @@ dependencies = [
  "cssparser-color",
  "egui",
  "egui-winit",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-config",
  "polymer-controllers",
  "polymer-hook-input-dinput",
@@ -11890,7 +11890,7 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "objc2-web-kit",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "peniko",
  "percent-encoding",
  "polymer-banner",
@@ -11953,7 +11953,7 @@ version = "0.1.0"
 dependencies = [
  "dashmap",
  "objc2 0.6.5",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "paste",
  "polymer-protocol",
  "regex",
@@ -11986,7 +11986,7 @@ name = "polymer-hook-bluetoothapi-win32"
 version = "0.1.0"
 dependencies = [
  "dashmap",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-controllers",
  "polymer-hook",
  "polymer-hook-input",
@@ -12015,7 +12015,7 @@ name = "polymer-hook-d3d11"
 version = "0.1.0"
 dependencies = [
  "dashmap",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-hook",
  "polymer-hook-dxgi",
  "polymer-os-windows",
@@ -12055,7 +12055,7 @@ name = "polymer-hook-dxgi"
 version = "0.1.0"
 dependencies = [
  "dashmap",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-hook",
  "polymer-os-windows",
  "polymer-presentation",
@@ -12070,7 +12070,7 @@ version = "0.1.0"
 dependencies = [
  "bincode 2.0.1",
  "consolespec",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-config",
  "polymer-controllers",
  "polymer-ipc",
@@ -12082,7 +12082,7 @@ name = "polymer-hook-input-dinput"
 version = "0.1.0"
 dependencies = [
  "dashmap",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-hook-input",
  "polymer-ipc",
  "polymer-protocol",
@@ -12094,7 +12094,7 @@ dependencies = [
 name = "polymer-hook-input-sdl"
 version = "0.1.0"
 dependencies = [
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-controllers",
  "polymer-hook-input",
  "polymer-protocol",
@@ -12105,7 +12105,7 @@ name = "polymer-hook-input-win32"
 version = "0.1.0"
 dependencies = [
  "dashmap",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-hook-input",
  "polymer-ipc",
  "polymer-os-windows",
@@ -12170,7 +12170,7 @@ name = "polymer-hook-sdl2"
 version = "0.1.0"
 dependencies = [
  "libloading",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-controllers",
  "polymer-hook",
  "polymer-hook-input-sdl",
@@ -12187,7 +12187,7 @@ dependencies = [
  "bincode 2.0.1",
  "consolespec",
  "libloading",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-controllers",
  "polymer-hook",
  "polymer-hook-input-sdl",
@@ -12204,7 +12204,7 @@ version = "0.1.0"
 dependencies = [
  "ash",
  "dashmap",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-hook",
  "polymer-ipc",
  "polymer-os-linux",
@@ -12231,7 +12231,7 @@ dependencies = [
 name = "polymer-hook-xinput"
 version = "0.1.0"
 dependencies = [
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-hook",
  "polymer-hook-input",
  "polymer-os-windows",
@@ -12255,7 +12255,7 @@ name = "polymer-input"
 version = "0.1.0"
 dependencies = [
  "dashmap",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-protocol",
  "tracing",
 ]
@@ -12265,7 +12265,7 @@ name = "polymer-input-bluetooth"
 version = "0.1.0"
 dependencies = [
  "dashmap",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-bluetooth",
  "polymer-input",
  "tokio",
@@ -12279,7 +12279,7 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "dashmap",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-controllers",
  "polymer-input",
  "sdl3",
@@ -12314,7 +12314,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-io-surface",
  "objc2-metal 0.3.2",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-controllers",
  "polymer-protocol",
  "rustix 1.1.6",
@@ -12379,7 +12379,7 @@ name = "polymer-mipmap"
 version = "0.1.0"
 dependencies = [
  "dashmap",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "peniko",
  "wgpu",
 ]
@@ -12389,7 +12389,7 @@ name = "polymer-os-linux"
 version = "0.1.0"
 dependencies = [
  "libc",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "pipewire",
  "rustix 1.1.6",
  "tokio",
@@ -12417,7 +12417,7 @@ version = "0.1.0"
 dependencies = [
  "ash",
  "ib-hook",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-hook",
  "polymer-protocol",
  "tracing",
@@ -12495,7 +12495,7 @@ name = "polymer-platform-windows"
 version = "0.1.0"
 dependencies = [
  "exe",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-hook",
  "polymer-ipc",
  "polymer-os-windows",
@@ -12529,7 +12529,7 @@ dependencies = [
  "http",
  "md-5 0.11.0",
  "minisign",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "percent-encoding",
  "polymer-config",
  "polymer-consolestorage",
@@ -12585,7 +12585,7 @@ dependencies = [
 name = "polymer-presentation"
 version = "0.1.0"
 dependencies = [
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-hook",
  "polymer-ipc",
  "polymer-os-linux",
@@ -12636,7 +12636,7 @@ dependencies = [
  "ash",
  "dashmap",
  "libc",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-hook",
  "polymer-os-linux",
  "polymer-os-windows",
@@ -12652,7 +12652,7 @@ name = "polymer-producer-vulkan"
 version = "0.1.0"
 dependencies = [
  "ash",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-os-linux",
  "polymer-presentation",
  "polymer-protocol",
@@ -12676,7 +12676,7 @@ dependencies = [
  "crossfire",
  "dashmap",
  "egui",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-ipc",
  "polymer-protocol",
  "polymer-statistics",
@@ -12695,7 +12695,7 @@ version = "0.1.0"
 dependencies = [
  "egui",
  "librashader",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-consumer-d3d12",
  "polymer-ipc",
  "polymer-protocol",
@@ -12720,7 +12720,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-metal 0.3.2",
  "objc2-quartz-core 0.3.2",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-consumer-metal",
  "polymer-ipc",
  "polymer-protocol",
@@ -12738,7 +12738,7 @@ dependencies = [
  "ash-window",
  "egui",
  "egui-ash-renderer",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-consumer-vulkan",
  "polymer-ipc",
  "polymer-protocol",
@@ -12759,7 +12759,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "jiff",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "reqwest",
  "serde",
  "serde_json",
@@ -12784,7 +12784,7 @@ dependencies = [
  "image 0.25.10",
  "notify-debouncer-full",
  "object_store",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-config",
  "polymer-consolestorage",
  "polymer-controllers",
@@ -12853,7 +12853,7 @@ dependencies = [
  "glslang",
  "librashader",
  "naga",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "peniko",
  "tracing",
  "wgpu",
@@ -12874,7 +12874,7 @@ dependencies = [
  "crossfire",
  "dashmap",
  "image 0.25.10",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-consumer-d3d12",
  "polymer-consumer-metal",
  "polymer-consumer-vulkan",
@@ -12948,7 +12948,7 @@ dependencies = [
  "dashmap",
  "dwarfs",
  "memmap2",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-consolestorage",
  "rand 0.10.2",
  "tempfile",
@@ -12973,7 +12973,7 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
  "objc2-fs-kit",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-ipc",
  "polymer-vfs",
  "rand 0.10.2",
@@ -12989,7 +12989,7 @@ dependencies = [
  "dashmap",
  "fuser",
  "libc",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-vfs",
  "tempfile",
  "tracing",
@@ -13000,7 +13000,7 @@ name = "polymer-vfs-winfsp"
 version = "0.1.0"
 dependencies = [
  "dashmap",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "polymer-vfs",
  "windows 0.62.2",
  "winfsp",
