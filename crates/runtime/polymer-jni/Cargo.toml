@@ -1,0 +1,12 @@
+[package]
+name = "polymer-jni"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni.workspace = true
+ndk-context.workspace = true
+
+[lints]
+workspace = true
