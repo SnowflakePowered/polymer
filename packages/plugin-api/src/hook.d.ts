@@ -25,6 +25,42 @@ export type Interceptor = (args: any[], original: (...args: (number | boolean)[]
 
 export type InterceptOptions = { pump?: number };
 
+/** A Java object a `Hook.java` call returned, kept alive until it is released. */
+export type JavaObject = { readonly handle: number };
+
+/** A class name, such as `org.example.NativeLibrary`, for a static member; or an object for an instance member. */
+export type JavaTarget = string | JavaObject;
+
+export type JavaValue = boolean | number | string | number[] | JavaObject | null | undefined;
+
+/**
+ * Calls into the emulator's Java code, loading classes through the emulator's own class loader. Arguments
+ * and results convert by the JNI signature: primitives as numbers and booleans, `String` as a string,
+ * `int[]` and `float[]` from arrays, and any other object as a `JavaObject`. A Java exception throws.
+ */
+export type HookJava = {
+    call(target: JavaTarget, method: string, signature: string, ...args: JavaValue[]): any,
+    field(target: JavaTarget, name: string, signature: string): any,
+    /**
+     * Calls the JNI function at `address`, such as a `Java_…` export found with `symbol`, as a static native
+     * method of `signature`: with the calling thread's `JNIEnv` and no class. At most six arguments, none a
+     * float or double. This reaches native methods whose Java declarations a release build stripped.
+     */
+    native(address: number, signature: string, ...args: JavaValue[]): any,
+    release(object: JavaObject): void,
+};
+
+/**
+ * The session's virtual pads and Polymer's hotkey keys, in Android's vocabulary: `KeyEvent` keycodes and
+ * `MotionEvent` axes. Sticks run from -1 to 1 with down positive, triggers from 0 to 1. A pointer runs
+ * from -1 to 1 on each axis with up positive.
+ */
+export type HookInputEvent =
+    | { kind: "button", player: number, keyCode: number, down: boolean }
+    | { kind: "axis", player: number, axis: number, value: number }
+    | { kind: "pointer", player: number, x: number, y: number }
+    | { kind: "key", code: string, keyCode: number, down: boolean };
+
 export type HookApi = {
     module(name?: string): number,
     symbol(module: number, name: string): number,
@@ -56,8 +92,12 @@ export type HookApi = {
     main?(task: () => void): void,
     prompt(request: PromptRequest): Promise<PromptReply>,
     log(message: string): void,
+    /** Android only. */
+    java?: HookJava,
+    /** Delivers each input event to `handler`, on the input thread. Android only. */
+    input?(handler: (event: HookInputEvent) => void): void,
     readonly next: symbol,
-    readonly platform: { os: "windows" | "macos" | "linux", arch: "x86_64" | "aarch64" },
+    readonly platform: { os: "windows" | "macos" | "linux" | "android", arch: "x86_64" | "aarch64" },
 };
 
 /** The script's end of a plugin `Channel`, passed when the plugin lists `{ script, channel }`. */

@@ -65,3 +65,20 @@ extern "system" fn Java_gg_polymer_guest_GuestFilesystem_counters(env: *mut JNIE
     unsafe { (functions.SetLongArrayRegion.unwrap())(env, array, 0, counters.len() as i32, counters.as_ptr()) };
     array
 }
+
+/// Starts the plugin's hook scripts, with `loader` as the class loader their `Hook.java` calls use.
+#[unsafe(no_mangle)]
+extern "system" fn Java_gg_polymer_guest_GuestScripts_start(
+    mut env: ::jni::JNIEnv,
+    _class: jclass,
+    session: ::jni::objects::JString,
+    directory: ::jni::objects::JString,
+    loader: ::jni::objects::JObject,
+) {
+    let (Ok(session), Ok(directory), Ok(loader), Ok(vm)) =
+        (env.get_string(&session), env.get_string(&directory), env.new_global_ref(loader), env.get_java_vm())
+    else {
+        return;
+    };
+    polymer_hook_script::Scripts::start_android(vm, loader, &String::from(session), std::path::Path::new(&String::from(directory)));
+}

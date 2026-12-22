@@ -43,6 +43,11 @@ impl Held {
     pub(crate) fn get<'js>(&self, ctx: &Ctx<'js>) -> rquickjs::Result<Value<'js>> {
         (*self.value).clone().restore(ctx)
     }
+
+    #[cfg(target_os = "android")]
+    pub(crate) fn engine(&self) -> &'static Engine {
+        self.engine
+    }
 }
 
 impl Drop for Held {

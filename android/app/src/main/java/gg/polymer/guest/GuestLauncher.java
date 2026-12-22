@@ -5,6 +5,8 @@ import android.app.ApplicationExitInfo;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 
 import org.json.JSONArray;
@@ -24,8 +26,8 @@ final class GuestLauncher {
     }
 
     static boolean launch(Context context, int slot, String session, String apk, String activity, String action, String data,
-                          String extras, String endpoint, String socket, String ipc, int graphics) throws Exception {
-        PluginPackage plugin = PluginPackage.stage(context, "guest" + slot, new File(apk));
+                          String extras, String endpoint, String socket, String ipc, int graphics, String scripts) throws Exception {
+        PluginPackage plugin = PluginPackage.of(context, "guest" + slot, new File(apk));
         PluginManifest manifest = plugin.manifest(context.getPackageManager());
         ActivityInfo target = manifest.activity(activity);
         if (target == null) {
@@ -53,7 +55,20 @@ final class GuestLauncher {
                 request.putExtra(key, value.toString());
             }
         }
-        return GuestSlot.of(context, slot).launch(context, plugin, manifest, target, request, session, endpoint, socket, ipc, graphics);
+        return GuestSlot.of(context, slot).launch(context, plugin, manifest, target, request, session, endpoint, socket, ipc, graphics, scripts);
+    }
+
+    /** The name, version name and base APK of the first of {@code packages} that is installed, or null. */
+    static String[] installed(Context context, String[] packages) {
+        PackageManager pm = context.getPackageManager();
+        for (String name : packages) {
+            try {
+                PackageInfo info = pm.getPackageInfo(name, 0);
+                return new String[] {name, Objects.toString(info.versionName, ""), info.applicationInfo.sourceDir};
+            } catch (PackageManager.NameNotFoundException ignored) {
+            }
+        }
+        return null;
     }
 
     /** The recorded reason and status of {@code pid}'s exit, or null before the system records it. */

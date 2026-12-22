@@ -33,6 +33,7 @@ public final class GuestSlot {
     private static final String KEY_SESSION = "session";
     private static final String KEY_IPC = "ipc.directory";
     private static final String KEY_GRAPHICS = "graphics";
+    private static final String KEY_SCRIPTS = "scripts";
     private static final String[] STUBS = {"Standard", "SingleTop", "SingleTask", "SingleInstance"};
 
     private final int index;
@@ -58,7 +59,7 @@ public final class GuestSlot {
 
     /** Starts {@code target} in this slot, restarting its process unless it already hosts this assignment. */
     boolean launch(Context from, PluginPackage plugin, PluginManifest manifest, ActivityInfo target, Intent request, String session, String endpoint, String socket,
-                   String ipc, int graphics) throws IOException {
+                   String ipc, int graphics, String scripts) throws IOException {
         Properties assignment = new Properties();
         plugin.store(assignment);
         String application = manifest.applicationClass();
@@ -70,6 +71,9 @@ public final class GuestSlot {
         assignment.setProperty(KEY_SESSION, session);
         assignment.setProperty(KEY_IPC, ipc);
         assignment.setProperty(KEY_GRAPHICS, Integer.toString(graphics));
+        if (scripts != null) {
+            assignment.setProperty(KEY_SCRIPTS, scripts);
+        }
         boolean restart = !assignment.equals(read());
         if (restart) {
             stop(from);
@@ -121,6 +125,11 @@ public final class GuestSlot {
 
     String ipc() {
         return read().getProperty(KEY_IPC);
+    }
+
+    /** The directory of the plugin's hook scripts, or null when it runs none. */
+    String scripts() {
+        return read().getProperty(KEY_SCRIPTS);
     }
 
     /** The class of the graphics hook the guest's screens are announced with. */

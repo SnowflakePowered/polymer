@@ -1,7 +1,7 @@
 //! Carries a guest hook's traffic with the host over the session's input socket: text and choice
 //! prompts for the theme, and requests on plugin channels.
 
-use dashmap::DashMap;
+use dashmap::{DashMap, DashSet};
 use polymer_hook::config;
 use polymer_ipc::{BlobKind, ChannelFrame, LocalSocket, Message, input::InputSubscriber};
 use serde_json::{Value, json};
@@ -29,6 +29,7 @@ pub struct Relay {
 struct Inbox {
     replies: DashMap<u64, Value>,
     channels: DashMap<u32, VecDeque<ChannelFrame>>,
+    received: DashSet<u64>,
 }
 
 impl Relay {
@@ -118,7 +119,9 @@ impl Relay {
                 kind: BlobKind::ChannelRequest,
                 data,
             }) => {
-                if let Some(frame) = ChannelFrame::decode(&data) {
+                if let Some(frame) = ChannelFrame::decode(&data)
+                    && inbox.received.insert(frame.id)
+                {
                     inbox
                         .channels
                         .entry(frame.channel)

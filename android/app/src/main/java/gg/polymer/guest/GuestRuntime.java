@@ -120,13 +120,15 @@ final class GuestRuntime implements Application.ActivityLifecycleCallbacks {
         try {
             Os.setenv("POLYMER_IPC_DIRECTORY", slot.ipc(), true);
             library = application.getPackageManager().getApplicationInfo(GuestSlot.HOST_PACKAGE, 0).nativeLibraryDir + "/libpolymer_guest.so";
-            GuestFilesystem.install(library, slot.endpoint(), slot.socket(), new File(plugin.libraryPath().split(":")[0]).getCanonicalPath());
+            GuestFilesystem.install(library, slot.endpoint(), slot.socket(), plugin.directory());
         } catch (PackageManager.NameNotFoundException | ErrnoException e) {
             throw new IllegalStateException(e);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        GuestInput.start(slot.session(), packageName, application.getClassLoader());
+        if (slot.scripts() != null) {
+            GuestScripts.start(slot.session(), slot.scripts(), application.getClassLoader());
+        }
         dataDir = new File(application.getDataDir(), "guests/" + packageName);
         cacheDir = new File(application.getCacheDir(), "guests/" + packageName);
         GuestStorageContext.install(application, dataDir, cacheDir);

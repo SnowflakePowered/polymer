@@ -5,6 +5,7 @@ use std::{
     ffi::{CStr, c_char, c_int, c_void},
     mem,
     ops::Range,
+    ptr::NonNull,
 };
 
 /// Rebinds every import slot of a targeted object that resolves to `original`.
@@ -69,12 +70,14 @@ pub struct ImportTable {
     redirects: Vec<(usize, usize)>,
     objects: Vec<String>,
     loader: Option<DlopenExt>,
+    loaded: Vec<(String, usize)>,
 }
 
 static TABLE: Mutex<ImportTable> = Mutex::new(ImportTable {
     redirects: Vec::new(),
     objects: Vec::new(),
     loader: None,
+    loaded: Vec::new(),
 });
 
 impl ImportTable {
@@ -121,9 +124,22 @@ impl ImportTable {
         let loader = TABLE.lock().loader.expect("loads are followed once redirected");
         let handle = unsafe { loader(path, flags, info) };
         if !handle.is_null() {
-            TABLE.lock().apply(Self::redirected);
+            let mut table = TABLE.lock();
+            if !path.is_null() {
+                table.loaded.push((unsafe { CStr::from_ptr(path) }.to_string_lossy().into_owned(), handle as usize));
+            }
+            table.apply(Self::redirected);
         }
         handle
+    }
+
+    /// The address of `name` in a library loaded since loads were followed,
+    /// whose path contains `fragment`. A handle reaches the library whatever
+    /// linker namespace it was loaded into.
+    pub fn exported(fragment: &str, name: &CStr) -> Option<NonNull<c_void>> {
+        let table = TABLE.lock();
+        let (_, handle) = table.loaded.iter().rev().find(|(path, _)| path.contains(fragment))?;
+        NonNull::new(unsafe { libc::dlsym(*handle as *mut c_void, name.as_ptr()) })
     }
 
     fn apply(&self, rebind: impl Fn(usize, &[(usize, usize)]) -> Option<usize>) {

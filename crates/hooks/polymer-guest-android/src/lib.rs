@@ -2,7 +2,6 @@
 #![cfg(target_os = "android")]
 #![recursion_limit = "512"]
 
-mod input;
 mod jni;
 mod surface;
 mod vfs;
