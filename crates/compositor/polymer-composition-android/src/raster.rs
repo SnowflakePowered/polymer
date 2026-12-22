@@ -67,6 +67,9 @@ impl Device {
                     }),
                 );
             }
+            if self.banners.is_rendered(image) {
+                self.renderer.mark_override_image_dirty(image);
+            }
         }
     }
 }
