@@ -102,7 +102,7 @@ h1, h2, h3, p { margin: 0; font-weight: inherit; }
 .vp-field { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; padding: 12px 20px; margin-bottom: 2px; border-radius: 2px; background: var(--vp-field); color: var(--vp-text); }
 .vp-field[data-separator="thick"] { margin-bottom: 24px; }
 .vp-field[data-below] { grid-template-columns: minmax(0, 1fr); }
-.vp-field[data-focus-ring] { z-index: 1; background: var(--vp-field-focus); color: var(--vp-white); animation: vp-focus-field .5s var(--vp-ease-focus) forwards; }
+.vp-field[data-focus-ring] { z-index: 1; background: var(--vp-field-focus); color: var(--vp-white); animation: vp-focus-field .5s var(--vp-ease-focus); }
 .vp-field[data-disabled] { opacity: .5; }
 .vp-field-label { min-width: 0; color: inherit; overflow-wrap: anywhere; }
 .vp-field-children { display: flex; align-items: center; justify-content: flex-end; min-width: 0; max-width: 50vw; }
@@ -110,7 +110,7 @@ h1, h2, h3, p { margin: 0; font-weight: inherit; }
 .vp-field-description { grid-column: 1 / -1; margin-top: 4px; font-size: 12px; line-height: 16px; color: var(--vp-secondary); overflow-wrap: anywhere; }
 .vp-panel-section .vp-field { padding: 10px 16px; margin: 0 -16px; border-radius: 0; background: transparent; }
 .vp-panel-section .vp-field::after { content: ""; position: absolute; left: 16px; right: 16px; bottom: -.5px; height: 1px; background: var(--vp-separator); }
-.vp-panel-section .vp-field[data-focus-ring] { background: rgba(255, 255, 255, .15); animation: vp-focus-classic .5s var(--vp-ease-focus) forwards; }
+.vp-panel-section .vp-field[data-focus-ring] { background: rgba(255, 255, 255, .15); animation: vp-focus-classic .5s var(--vp-ease-focus); }
 .vp-panel-section .vp-field[data-focus-ring]::after { display: none; }
 .vp-panel-section .vp-field-children { max-width: none; }
 .vp-panel-section .vp-dropdown, .vp-panel-section .vp-dropdown-button { width: 100%; min-width: 0; max-width: none; }
@@ -183,11 +183,11 @@ h1, h2, h3, p { margin: 0; font-weight: inherit; }
 .vp-backdrop[data-kind="modal"] { background: rgba(0, 0, 0, .88); }
 .vp-backdrop[data-state="closed"] { display: none; }
 .vp-overlay-position { position: fixed; top: var(--vp-header); bottom: var(--vp-footer); left: 0; right: 0; z-index: 201; display: flex; pointer-events: none; }
-.vp-overlay-position[data-kind="modal"] { align-items: center; justify-content: center; }
+.vp-overlay-position[data-kind="modal"] { flex-direction: column; align-items: center; justify-content: center; }
 .vp-overlay-position[data-kind="right"] { top: 0; justify-content: flex-end; }
 .vp-overlay { pointer-events: auto; }
 .vp-overlay[data-state="closed"] { display: none; }
-.vp-modal { display: flex; flex-direction: column; width: min(660px, 92vw); max-height: 100%; overflow-y: auto; padding: calc(12px + 2.25vh) var(--vp-gutter); border: 2px solid var(--vp-field); background: var(--vp-surface); animation: vp-fade .5s var(--vp-ease-snap) both; }
+.vp-modal { display: flex; flex-direction: column; width: min(660px, 92vw); min-height: 0; overflow-y: auto; padding: calc(12px + 2.25vh) var(--vp-gutter); border: 2px solid var(--vp-field); background: var(--vp-surface); animation: vp-fade .5s var(--vp-ease-snap) both; }
 .vp-modal-title { margin-bottom: 10px; font-size: 22px; line-height: 28px; font-weight: 700; color: var(--vp-white); }
 .vp-modal-body { margin-bottom: 10px; color: var(--vp-text); }
 .vp-modal-buttons { display: flex; justify-content: space-between; gap: 16px; padding-top: 16px; }
@@ -204,7 +204,7 @@ h1, h2, h3, p { margin: 0; font-weight: inherit; }
 .vp-menu-entry[data-active], .vp-menu-entry:focus { color: var(--vp-white); }
 .vp-menu-entry[data-active] path, .vp-menu-entry:focus path { fill: var(--vp-white); }
 .vp-menu-entry[data-active] > *, .vp-menu-entry:focus > * { transform: scale(1.1); }
-.vp-menu-entry:focus { background: rgba(255, 255, 255, .1); animation: vp-focus-menu .5s var(--vp-ease-focus) forwards; }
+.vp-menu-entry:focus { background: rgba(255, 255, 255, .1); animation: vp-focus-menu .5s var(--vp-ease-focus); }
 .vp-menu-entry[data-active]:focus { background: rgba(255, 255, 255, .2); animation-name: vp-focus-menu-active; }
 .vp-menu-entry:hover { background: rgba(255, 255, 255, .2); }
 .vp-menu-entry[data-active]::before { content: ""; position: absolute; left: -3px; top: 12px; width: 10px; height: 24px; border-radius: 6px; background: var(--vp-blue); }
