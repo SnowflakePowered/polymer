@@ -41,6 +41,8 @@ struct PageHost {
 
 pub(crate) struct LoginWindowHost {
     webview: WebView,
+    #[cfg(target_os = "macos")]
+    _navigation: objc2::rc::Retained<super::macos::MainFrameNavigation>,
     window: Window,
     host: PageHost,
 }
@@ -87,12 +89,16 @@ impl LoginWindowHost {
             })
             .with_url(host.page.login.clone())
             .build(&window)?;
+        #[cfg(target_os = "macos")]
+        let navigation = super::macos::MainFrameNavigation::install(&webview)?;
         window.set_visible(true);
         window.focus_window();
         let login = WindowSession::connect(window.id(), proxy, host.pending.clone(), receiver);
         let _ = request.reply.send(Ok(login));
         Ok(Self {
             webview,
+            #[cfg(target_os = "macos")]
+            _navigation: navigation,
             window,
             host,
         })

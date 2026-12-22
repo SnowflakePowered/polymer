@@ -1,6 +1,8 @@
 //! Native login windows for credentials: the service's real login page in an ephemeral
 //! webview, with the host's capture script.
 
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(any(windows, target_os = "macos"))]
 mod session;
 #[cfg(any(windows, target_os = "macos"))]
