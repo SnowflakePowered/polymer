@@ -11437,6 +11437,7 @@ dependencies = [
  "glam",
  "gltf",
  "image 0.25.10",
+ "naga",
  "peniko",
  "u8arc",
  "wgpu",

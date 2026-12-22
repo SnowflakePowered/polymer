@@ -56,7 +56,7 @@ function Cart(props: { slot: number; game: LibraryEntry; position: () => number;
   const size = createMemo(() => `${(CartStage.box * shell.state.unit).toFixed(1)}px`);
   const margin = createMemo(() => `${(-CartStage.box / 2 * shell.state.unit).toFixed(1)}px`);
   const layer = createMemo(() => String(200 - Math.round(pose().depth * 8)));
-  return <model-viewer class="sk-cart" attr:src={model().src} attr:label-material={model().label} attr:label-src={label().src} attr:label-fit={label().fit} attr:field-of-view="20deg"
+  return <model-viewer class="sk-cart" attr:src={model().src} {...CartStage.bindings(model(), label(), CartStage.look(props.game.path))} attr:field-of-view="20deg"
     attr:camera-orbit={orbit()} attr:orientation={orientation()} style={{ transform: transform(), "z-index": layer(), width: size(), height: size(), "margin-left": margin(), "margin-top": margin() }} onClick={() => props.onClick()} />;
 }
 
