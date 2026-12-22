@@ -369,7 +369,7 @@ impl PluginRuntimeHandle {
         });
         arguments.insert(0, Value::String(plugin.entrypoint().to_string()));
         self.run_plugin_worker(
-            plugin.as_ref(),
+            plugin.clone(),
             worker,
             cancellation,
             async move |runtime, _| {

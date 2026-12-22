@@ -1,23 +1,24 @@
 //! Installing, updating and removing the signed plugin archives Polymer loads.
 
 mod listing;
+mod release;
+mod repositories;
+mod updates;
 
 pub use listing::{PackageAction, PackageListing};
+pub use polymer_pluginmanifest::PluginPermission;
+pub use release::PreparedRelease;
 
 use crate::{
     loading::{PluginRegistry, PluginRegistryError},
     plugin::PluginInstance,
 };
-use futures_util::future::join_all;
-use polymer_distribution::{
-    Index, IndexEntry, PluginHeader, PluginListing, Release, RepositoryManifest, SignedArchive,
+use polymer_distribution::{Index, IndexEntry, PluginHeader, PluginListing, SignedArchive};
+use std::{collections::BTreeMap, path::PathBuf, sync::Arc, time::Duration};
+use tokio::{
+    sync::{Mutex, broadcast},
+    time::Instant,
 };
-use std::{
-    collections::BTreeMap,
-    path::{Path, PathBuf},
-    sync::Arc,
-};
-use tokio::sync::Mutex;
 
 /// Manages the plugin archives in Polymer's package directory against the plugin index.
 #[derive(Clone)]
@@ -31,7 +32,12 @@ struct ManagerState {
     scratch: PathBuf,
     registry: PluginRegistry,
     client: reqwest::Client,
-    published: Mutex<Vec<(IndexEntry, PluginListing)>>,
+    pinned: PathBuf,
+    published: parking_lot::Mutex<Vec<(IndexEntry, PluginListing)>>,
+    held: dashmap::DashMap<String, (semver::Version, Vec<PluginPermission>)>,
+    checked: parking_lot::Mutex<Option<Instant>>,
+    changes: broadcast::Sender<()>,
+    work: Arc<Mutex<()>>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -57,8 +63,7 @@ pub enum PackageManagerError {
 }
 
 impl PackageManager {
-    const INDEX_ARCHIVE: &str =
-        "https://codeload.github.com/SnowflakePowered/polymer-index/zip/refs/heads/master";
+    const NETWORK_TIMEOUT: Duration = Duration::from_secs(30);
 
     pub fn new(directories: &polymer_library::Directories, registry: PluginRegistry) -> Self {
         Self {
@@ -69,112 +74,101 @@ impl PackageManager {
                 registry,
                 client: reqwest::Client::builder()
                     .https_only(true)
+                    .connect_timeout(Self::NETWORK_TIMEOUT)
+                    .read_timeout(Self::NETWORK_TIMEOUT)
                     .build()
                     .expect("the HTTP client configuration is valid"),
-                published: Mutex::default(),
+                pinned: directories.pinned_plugins(),
+                published: parking_lot::Mutex::default(),
+                held: dashmap::DashMap::new(),
+                checked: parking_lot::Mutex::default(),
+                changes: broadcast::Sender::new(16),
+                work: Arc::default(),
             }),
         }
     }
 
+    /// Fires when a plugin is installed, updated or removed, when its automatic updates are turned
+    /// on or off, and when an update is held back for the permissions it adds.
+    pub fn subscribe(&self) -> broadcast::Receiver<()> {
+        self.state.changes.subscribe()
+    }
+
     /// Fetches the plugin index and the releases of every repository it lists.
     pub async fn refresh(&self) -> Result<(), PackageManagerError> {
-        let mut published = self.state.published.lock().await;
-        *published = self.fetch().await?;
+        let _work = self.state.work.lock().await;
+        *self.state.published.lock() = self.fetch().await?;
         Ok(())
     }
 
     /// The loaded and installed plugins, and those published as of the last refresh.
     pub async fn list(&self) -> Result<Vec<PackageListing>, PackageManagerError> {
-        let published = self.state.published.lock().await.clone();
+        let published = self.state.published.lock().clone();
         let manager = self.clone();
         tokio::task::spawn_blocking(move || manager.collect(&published)).await?
     }
 
-    /// Installs the newest compatible release of a plugin, replacing any installed version.
-    pub async fn install(&self, id: &str) -> Result<(), PackageManagerError> {
-        let mut published = self.state.published.lock().await;
-        if published.is_empty() {
-            *published = self.fetch().await?;
-        }
-        let (listing, release) = published
-            .iter()
-            .find(|(_, listing)| listing.id == id)
-            .and_then(|(_, listing)| {
-                Some((listing.clone(), PackageListing::newest(listing)?.clone()))
-            })
-            .ok_or_else(|| PackageManagerError::Unavailable(id.to_owned()))?;
-        let file = self.get(&release.url).await?;
-        let manager = self.clone();
-        tokio::task::spawn_blocking(move || manager.install_release(&listing, &release, &file))
-            .await?
+    /// Installs a release in place of any installed version. Calls already running keep the
+    /// version they started with.
+    pub async fn install(&self, release: PreparedRelease) -> Result<(), PackageManagerError> {
+        self.exclusively(move |manager| manager.place(&release))
+            .await
     }
 
-    /// Deletes every installed version of a plugin. It keeps running until Polymer restarts.
+    /// Deletes every installed version of a plugin and unloads it.
     pub async fn remove(&self, id: &str) -> Result<(), PackageManagerError> {
-        let _published = self.state.published.lock().await;
-        let manager = self.clone();
         let id = id.to_owned();
-        tokio::task::spawn_blocking(move || {
+        self.exclusively(move |manager| {
             manager.require_managed(&id)?;
             let archives = manager.archives(&id);
             if archives.is_empty() {
                 return Err(PackageManagerError::NotInstalled(id));
             }
-            archives
-                .into_iter()
-                .try_for_each(|(path, _)| Ok(std::fs::remove_file(path)?))
+            for (path, _) in archives {
+                std::fs::remove_file(path)?;
+            }
+            manager.state.registry.unregister(&id);
+            Ok(())
+        })
+        .await
+    }
+
+    /// Runs a change to the installed plugins to completion, one at a time.
+    async fn exclusively(
+        &self,
+        change: impl FnOnce(&Self) -> Result<(), PackageManagerError> + Send + 'static,
+    ) -> Result<(), PackageManagerError> {
+        let work = self.state.work.clone().lock_owned().await;
+        let manager = self.clone();
+        tokio::task::spawn_blocking(move || {
+            let _work = work;
+            change(&manager)?;
+            let _ = manager.state.changes.send(());
+            Ok(())
         })
         .await?
     }
 
-    pub async fn apply(&self, id: &str, action: PackageAction) -> Result<(), PackageManagerError> {
-        match action {
-            PackageAction::Install | PackageAction::Update => self.install(id).await,
-            PackageAction::Remove => self.remove(id).await,
-        }
-    }
-
-    /// Installs a downloaded release once its signature and contents check out. A plugin that is
-    /// not running yet starts with it; otherwise the release loads when Polymer restarts.
-    pub fn install_release(
+    /// Does what the user chose, except that a release asking for new permissions is returned
+    /// instead of installed, to be passed to [`Self::install`] once the user allows them.
+    pub async fn apply(
         &self,
-        listing: &PluginListing,
-        release: &Release,
-        file: &[u8],
-    ) -> Result<(), PackageManagerError> {
-        self.require_managed(&listing.id)?;
-        let index = Index::read(&self.state.index)?;
-        let header = SignedArchive::split(file)?.verify(&index.keys(&listing.id))?;
-        listing.matches(release, &header)?;
-        let path = self
-            .state
-            .packages
-            .join(format!("{}-{}.asar", header.id, header.version));
-        let partial = path.with_extension("asar.part");
-        if let Some(directory) = path.parent() {
-            std::fs::create_dir_all(directory)?;
-        }
-        std::fs::write(&partial, file)?;
-        let placed = PluginRegistry::new()
-            .load_archive(&partial, &index)
-            .map_err(PackageManagerError::from)
-            .and_then(|_| Ok(std::fs::rename(&partial, &path)?));
-        if placed.is_err() {
-            let _ = std::fs::remove_file(&partial);
-        }
-        placed?;
-        if self.loaded(&listing.id).is_none()
-            && let Err(error) = self.state.registry.load_archive(&path, &index)
-        {
-            std::fs::remove_file(&path)?;
-            return Err(error.into());
-        }
-        for (replaced, _) in self.archives(&listing.id) {
-            if replaced != path {
-                std::fs::remove_file(replaced)?;
+        id: &str,
+        action: PackageAction,
+    ) -> Result<Option<PreparedRelease>, PackageManagerError> {
+        match action {
+            PackageAction::Install | PackageAction::Update => {
+                let release = self.prepare(id).await?;
+                if !release.new_permissions.is_empty() {
+                    return Ok(Some(release));
+                }
+                self.install(release).await?;
             }
+            PackageAction::EnableAutoUpdate => self.set_auto_update(id, true).await?,
+            PackageAction::DisableAutoUpdate => self.set_auto_update(id, false).await?,
+            PackageAction::Remove => self.remove(id).await?,
         }
-        Ok(())
+        Ok(None)
     }
 
     fn loaded(&self, id: &str) -> Option<Arc<dyn PluginInstance>> {
@@ -244,6 +238,18 @@ impl PackageManager {
                 .and_modify(|package| package.publish(entry, listing))
                 .or_insert_with(|| PackageListing::from_published(entry, listing));
         }
+        for id in self.pinned()? {
+            if let Some(package) = packages.get_mut(&id) {
+                package.auto_update = false;
+            }
+        }
+        for package in packages.values_mut().filter(|package| package.updatable()) {
+            if let Some(held) = self.state.held.get(&package.id)
+                && package.latest.as_ref() == Some(&held.0)
+            {
+                package.new_permissions.clone_from(&held.1);
+            }
+        }
         let mut packages = packages
             .into_values()
             .filter(|package| {
@@ -252,71 +258,5 @@ impl PackageManager {
             .collect::<Vec<_>>();
         packages.sort_by_cached_key(|package| (package.rank(), package.name.to_lowercase()));
         Ok(packages)
-    }
-
-    async fn get(&self, url: &str) -> Result<Vec<u8>, reqwest::Error> {
-        let response = self.state.client.get(url).send().await?;
-        Ok(response.error_for_status()?.bytes().await?.into())
-    }
-
-    async fn fetch(&self) -> Result<Vec<(IndexEntry, PluginListing)>, PackageManagerError> {
-        let archive = self.get(Self::INDEX_ARCHIVE).await?;
-        let manager = self.clone();
-        let index = tokio::task::spawn_blocking(move || manager.adopt(&archive)).await??;
-        let manifests = join_all(index.entries.iter().map(|entry| self.manifest(entry))).await;
-        let mut published = Vec::new();
-        let mut failure = None;
-        for (entry, manifest) in index.entries.iter().zip(manifests) {
-            match manifest {
-                Ok(manifest) => published.extend(
-                    manifest
-                        .plugin
-                        .into_iter()
-                        .filter(|listing| {
-                            entry.publishes(&listing.id) && !index.keys(&listing.id).is_empty()
-                        })
-                        .map(|listing| (entry.clone(), listing)),
-                ),
-                Err(error) => {
-                    tracing::warn!(repository = entry.repo, %error, "could not read a plugin repository");
-                    failure = Some(error);
-                }
-            }
-        }
-        match failure {
-            Some(error) if published.is_empty() => Err(error),
-            _ => Ok(published),
-        }
-    }
-
-    fn adopt(&self, archive: &[u8]) -> Result<Index, PackageManagerError> {
-        let scratch: &Path = &self.state.scratch;
-        if scratch.exists() {
-            std::fs::remove_dir_all(scratch)?;
-        }
-        std::fs::create_dir_all(scratch)?;
-        let path = scratch.join("index.zip");
-        std::fs::write(&path, archive)?;
-        let checkout = scratch.join("checkout");
-        polymer_unarchive::Archive::open(path)?.extract(
-            &checkout,
-            polymer_unarchive::ExtractOptions { strip_root: true },
-            |_| {},
-        )?;
-        Ok(Index::adopt(&self.state.index, &checkout)?)
-    }
-
-    async fn manifest(
-        &self,
-        entry: &IndexEntry,
-    ) -> Result<RepositoryManifest, PackageManagerError> {
-        let url = format!(
-            "https://raw.githubusercontent.com/{}/{}/Polymer.toml",
-            entry.repo, entry.reference
-        );
-        let manifest = self.get(&url).await?;
-        Ok(RepositoryManifest::parse(&String::from_utf8_lossy(
-            &manifest,
-        ))?)
     }
 }

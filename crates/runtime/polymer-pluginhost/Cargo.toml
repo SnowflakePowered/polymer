@@ -46,7 +46,7 @@ polymer-vfs.workspace = true
 toml.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
-tokio = { version = "1.53.0", features = ["rt", "rt-multi-thread", "sync", "net", "io-util"] }
+tokio = { version = "1.53.0", features = ["rt", "rt-multi-thread", "sync", "net", "io-util", "time"] }
 url = "2"
 base64 = "0.22"
 blake2 = "0.10"

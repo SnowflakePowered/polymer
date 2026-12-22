@@ -153,6 +153,13 @@ pub trait PolymerHost: Send + Sync {
     fn plugin_packages(&self, refresh: bool) -> ApiFuture<Result<Value, String>>;
     fn install_plugin(&self, plugin: String) -> ApiFuture<Result<(), String>>;
     fn remove_plugin(&self, plugin: String) -> ApiFuture<Result<(), String>>;
+    fn plugin_permissions(&self, plugin: String) -> ApiFuture<Result<Value, String>>;
+    fn update_plugins(&self) -> ApiFuture<Result<Value, String>>;
+    fn set_plugin_auto_update(
+        &self,
+        plugin: String,
+        enabled: bool,
+    ) -> ApiFuture<Result<(), String>>;
     fn manage_plugins(&self, window: u8) -> ApiFuture<Result<(), String>>;
     fn set_overlay_style(&self, style: overlay::OverlayStyle) -> ApiFuture<Result<(), String>>;
     fn control_window(&self, control: overlay::WindowControl) -> ApiFuture<Result<(), String>>;
@@ -251,6 +258,7 @@ pub enum PolymerNotification {
         id: String,
     },
     PluginEvent(Value),
+    PluginPackagesChanged,
     JobChanged(Value),
     LibraryContentChanged {
         root_binary_id: String,
@@ -345,6 +353,16 @@ host_ops! {
     async fn op_plugin_install(#[string] plugin: String) -> [()] = install_plugin(plugin);
     #[op2]
     async fn op_plugin_remove(#[string] plugin: String) -> [()] = remove_plugin(plugin);
+    #[op2]
+    #[serde]
+    async fn op_plugin_permissions(#[string] plugin: String) -> [serde_json::Value] =
+        plugin_permissions(plugin);
+    #[op2]
+    #[serde]
+    async fn op_plugin_update() -> [serde_json::Value] = update_plugins();
+    #[op2]
+    async fn op_plugin_set_auto_update(#[string] plugin: String, enabled: bool) -> [()] =
+        set_plugin_auto_update(plugin, enabled);
     #[op2]
     async fn op_plugin_manage(window: u8) -> [()] = manage_plugins(window);
     #[op2]
@@ -491,6 +509,9 @@ deno_core::extension!(
         op_plugin_packages,
         op_plugin_install,
         op_plugin_remove,
+        op_plugin_permissions,
+        op_plugin_update,
+        op_plugin_set_auto_update,
         op_plugin_manage,
         op_chrome_set_style,
         op_window_control,

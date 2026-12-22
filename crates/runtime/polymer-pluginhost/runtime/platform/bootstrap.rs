@@ -27,7 +27,7 @@ impl PluginRuntimeHandle {
         worker.keys.root = manager.root().join("keys");
         worker.keys.platform = Some(platform.to_owned());
         worker.keys.allow_write = true;
-        let bootstrap = self.lifecycle(provider.id()).bootstrap.clone();
+        let bootstrap = self.lifecycle(provider.clone()).bootstrap.clone();
         let _bootstrap = tokio::select! {
             guard = bootstrap.lock() => guard,
             () = cancellation.control.cancelled_notification() => return Err(PluginInvocationError::cancelled()),
@@ -37,7 +37,7 @@ impl PluginRuntimeHandle {
             .await
             .map_err(PluginInvocationError::worker)?;
         self.run_plugin_worker(
-            provider.as_ref(),
+            provider.clone(),
             worker,
             cancellation,
             async move |runtime, entrypoint| {

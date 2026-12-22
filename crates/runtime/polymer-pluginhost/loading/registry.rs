@@ -55,6 +55,7 @@ impl RegisteredPlugin {
 pub struct PluginRegistry {
     plugins: Arc<RwLock<HashMap<String, RegisteredPlugin>>>,
     jsr_overrides: Arc<dashmap::DashMap<String, PathBuf>>,
+    changes: tokio::sync::watch::Sender<()>,
 }
 
 impl PluginRegistry {
@@ -168,7 +169,7 @@ impl PluginRegistry {
         let root = manifest
             .parent()
             .ok_or_else(|| PluginRegistryError::InvalidManifestPath(manifest.clone()))?;
-        self.load_source(PackageSource::directory(root)?)
+        self.load_source(PackageSource::directory(root)?, false)
     }
 
     /// Loads a signed plugin archive once one of the keys `index` registers for the plugin it
@@ -179,18 +180,46 @@ impl PluginRegistry {
         index: &Index,
     ) -> Result<Arc<dyn PluginInstance>, PluginRegistryError> {
         let path = path.as_ref();
-        let bytes: Arc<[u8]> = fs::read(path)?.into();
+        self.load_signed(path, fs::read(path)?.into(), index, false)
+    }
+
+    /// Loads the contents of a signed plugin archive stored at `path`. With `replace`, it takes
+    /// the place of the registered plugin with its ID; calls already running keep the old one.
+    pub(crate) fn load_signed(
+        &self,
+        path: &Path,
+        bytes: Arc<[u8]>,
+        index: &Index,
+        replace: bool,
+    ) -> Result<Arc<dyn PluginInstance>, PluginRegistryError> {
         let signed = SignedArchive::split(&bytes)?;
         signed.verify(&index.keys(&signed.trusted_comment()?.id))?;
         let archive = PackageArchive::new(path.to_owned(), bytes.clone())?;
-        self.load_source(PackageSource::Archive(archive))
+        self.load_source(PackageSource::Archive(archive), replace)
+    }
+
+    pub(crate) fn unregister(&self, id: &str) {
+        self.plugins.write().unwrap().remove(id);
+        self.changes.send_replace(());
+    }
+
+    /// Resolves once `plugin` has been removed or replaced.
+    pub(crate) async fn retired(&self, plugin: Arc<dyn PluginInstance>) {
+        let mut changes = self.changes.subscribe();
+        let _ = changes
+            .wait_for(|()| {
+                self.plugin::<dyn PluginInstance>(plugin.id())
+                    .is_none_or(|current| !Arc::ptr_eq(&current, &plugin))
+            })
+            .await;
     }
 
     /// Registers every interface implemented by a package. A plugin ID can be registered
-    /// only once.
+    /// only once, unless it replaces the registered plugin.
     fn load_source(
         &self,
         source: PackageSource,
+        replace: bool,
     ) -> Result<Arc<dyn PluginInstance>, PluginRegistryError> {
         let manifest = AnyPluginManifest::load(source)?;
         let host = crate::plugin::HostApi::for_class(manifest.class());
@@ -239,7 +268,7 @@ impl PluginRegistry {
                 concrete
             }
         };
-        self.register(instance.id(), registered)?;
+        self.register(instance.id(), registered, replace)?;
         Ok(instance)
     }
 
@@ -296,9 +325,14 @@ impl PluginRegistry {
             })
     }
 
-    fn register(&self, id: &str, registered: RegisteredPlugin) -> Result<(), PluginRegistryError> {
+    fn register(
+        &self,
+        id: &str,
+        registered: RegisteredPlugin,
+        replace: bool,
+    ) -> Result<(), PluginRegistryError> {
         let mut plugins = self.plugins.write().unwrap();
-        if plugins.contains_key(id) {
+        if !replace && plugins.contains_key(id) {
             return Err(PluginRegistryError::DuplicatePlugin(id.to_owned()));
         }
         if let Some(incoming) = registered.get::<dyn PluginInstance>() {
@@ -306,6 +340,7 @@ impl PluginRegistry {
                 if let Some(existing) = plugins
                     .values()
                     .filter_map(RegisteredPlugin::get::<dyn PluginInstance>)
+                    .filter(|plugin| plugin.id() != id)
                     .find(|plugin| {
                         plugin
                             .credentials()
@@ -325,6 +360,7 @@ impl PluginRegistry {
             for existing in plugins
                 .values()
                 .filter_map(|item| item.get::<dyn PlatformPluginInstance>())
+                .filter(|plugin| plugin.id() != id)
             {
                 for platform in provider.platforms() {
                     if existing.platforms().contains(platform) {
@@ -338,6 +374,8 @@ impl PluginRegistry {
             }
         }
         plugins.insert(id.to_owned(), registered);
+        drop(plugins);
+        self.changes.send_replace(());
         Ok(())
     }
 }

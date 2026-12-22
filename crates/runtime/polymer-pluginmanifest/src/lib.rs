@@ -7,6 +7,7 @@ mod emulator;
 mod id;
 mod manifest;
 mod migration;
+mod permission;
 mod platform;
 mod scraper;
 mod secrets;
@@ -22,6 +23,7 @@ pub use manifest::{
     AnyPluginManifest, PackageError, PluginCache, PluginClass, PluginManifest, PluginMeta,
 };
 pub use migration::MigrationBlock;
+pub use permission::PluginPermission;
 pub use platform::PlatformBlock;
 pub use scraper::{ScrapeRequirement, ScraperBlock};
 pub use secrets::SecretDeclaration;

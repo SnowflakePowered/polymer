@@ -45,6 +45,7 @@ use worker::{
 };
 
 struct RuntimeState {
+    packages: crate::packages::PackageManager,
     registry: PluginRegistry,
     directories: polymer_library::Directories,
     permits: Arc<Semaphore>,
@@ -59,6 +60,7 @@ struct RuntimeState {
 }
 
 struct PluginLifecycle {
+    plugin: Arc<dyn PluginInstance>,
     events: Arc<events::EventEmitter>,
     jobs: jobs::PluginJobs,
     storage: Arc<crate::plugin_storage::PluginStorage>,
@@ -72,13 +74,17 @@ struct PluginLifecycle {
 }
 
 impl PluginLifecycle {
-    fn new(plugin: &str, store: Option<Arc<polymer_library::jobs::JobStore>>) -> Self {
+    fn new(
+        plugin: Arc<dyn PluginInstance>,
+        store: Option<Arc<polymer_library::jobs::JobStore>>,
+    ) -> Self {
         Self {
-            events: Arc::new(events::EventEmitter::new(plugin)),
+            events: Arc::new(events::EventEmitter::new(plugin.id())),
             jobs: jobs::PluginJobs {
                 store,
-                plugin: plugin.to_owned(),
+                plugin: plugin.id().to_owned(),
             },
+            plugin,
             storage: Arc::new(crate::plugin_storage::PluginStorage::default()),
             loaded: OnceCell::new(),
             ready: AtomicBool::new(true),
@@ -249,6 +255,7 @@ impl PluginRuntime {
         Self {
             handle: PluginRuntimeHandle {
                 state: Arc::new(RuntimeState {
+                    packages: crate::packages::PackageManager::new(&directories, registry.clone()),
                     registry,
                     directories,
                     permits: Arc::new(Semaphore::new(options.max_concurrent_calls)),
@@ -329,7 +336,7 @@ impl PluginRuntimeHandle {
 
     /// Installs, updates and removes the plugins in this runtime's registry.
     pub fn packages(&self) -> crate::packages::PackageManager {
-        crate::packages::PackageManager::new(self.directories(), self.registry().clone())
+        self.state.packages.clone()
     }
 
     pub fn cancellation_token(&self) -> PluginCancellationToken {
@@ -362,16 +369,16 @@ impl PluginRuntimeHandle {
         &self,
         plugin_id: &str,
     ) -> Result<BTreeSet<String>, PluginInvocationError> {
-        let lifecycle = self.lifecycle(plugin_id);
+        let plugin = self.instance(plugin_id)?;
+        let lifecycle = self.lifecycle(plugin.clone());
         if let Some(exports) = lifecycle.loaded.get() {
             return Ok(exports.clone());
         }
-        let plugin = self.instance(plugin_id)?;
         let worker = self
             .worker_options(plugin.as_ref(), BTreeMap::new(), None)
             .await?;
         self.run_plugin_worker(
-            plugin.as_ref(),
+            plugin.clone(),
             worker,
             self.cancellation_token(),
             async |_, _| Ok(()),
@@ -380,12 +387,32 @@ impl PluginRuntimeHandle {
         Ok(lifecycle.loaded.get().cloned().unwrap_or_default())
     }
 
-    fn lifecycle(&self, plugin_id: &str) -> Arc<PluginLifecycle> {
-        self.state
+    /// The state shared by the calls to one loaded version of a plugin. A plugin that replaced
+    /// another starts over.
+    fn lifecycle(&self, plugin: Arc<dyn PluginInstance>) -> Arc<PluginLifecycle> {
+        let create = || {
+            Arc::new(PluginLifecycle::new(
+                plugin.clone(),
+                self.state.jobs.clone(),
+            ))
+        };
+        let mut lifecycle = self
+            .state
             .plugins
-            .entry(plugin_id.into())
-            .or_insert_with(|| Arc::new(PluginLifecycle::new(plugin_id, self.state.jobs.clone())))
-            .clone()
+            .entry(plugin.id().into())
+            .or_insert_with(create);
+        if Arc::ptr_eq(&lifecycle.plugin, &plugin) {
+            return lifecycle.clone();
+        }
+        let fresh = create();
+        if self
+            .registry()
+            .plugin::<dyn PluginInstance>(plugin.id())
+            .is_some_and(|current| Arc::ptr_eq(&current, &plugin))
+        {
+            *lifecycle = fresh.clone();
+        }
+        fresh
     }
 
     fn directories(&self) -> &polymer_library::Directories {
@@ -419,7 +446,7 @@ impl PluginRuntimeHandle {
             .await?;
         let result = self
             .run_plugin_worker(
-                plugin.as_ref(),
+                plugin.clone(),
                 worker,
                 cancellation,
                 async move |runtime, entrypoint| {
@@ -477,7 +504,7 @@ impl PluginRuntimeHandle {
             .cloned()
             .collect::<std::collections::BTreeSet<_>>();
         self.run_plugin_worker(
-            plugin.as_ref(),
+            plugin.clone(),
             worker,
             cancellation,
             async move |runtime, entrypoint| {
@@ -496,20 +523,18 @@ impl PluginRuntimeHandle {
     ) -> Result<(), PluginInvocationError> {
         let plugin = self.instance(plugin_id)?;
         let path = ["onUpdateContents".to_owned()];
-        self.invoke_generic(plugin, &path, Vec::new(), cancellation, job)
+        self.invoke_generic(plugin.clone(), &path, Vec::new(), cancellation, job)
             .await?;
-        self.lifecycle(plugin_id)
-            .ready
-            .store(true, Ordering::Release);
+        self.lifecycle(plugin).ready.store(true, Ordering::Release);
         Ok(())
     }
 
     /// Whether a scraper's contents are ready, loading the plugin first when nothing has
     /// run it yet in this process. Contents that are not ready need `onUpdateContents`.
     pub async fn contents_ready(&self, plugin_id: &str) -> Result<bool, PluginInvocationError> {
-        self.scraper(plugin_id)?;
+        let plugin = self.scraper(plugin_id)?;
         self.exports(plugin_id).await?;
-        Ok(self.lifecycle(plugin_id).ready.load(Ordering::Acquire))
+        Ok(self.lifecycle(plugin).ready.load(Ordering::Acquire))
     }
 
     fn scraper(
@@ -619,7 +644,7 @@ impl PluginRuntimeHandle {
         let path = export_path.to_vec();
         let value = self
             .run_plugin_worker(
-                plugin.as_ref(),
+                plugin.clone(),
                 worker,
                 cancellation,
                 async move |runtime, entrypoint| {
@@ -648,7 +673,7 @@ impl PluginRuntimeHandle {
             .await?;
         worker.firmware.platform = invocation.arguments["console"].as_str().map(str::to_owned);
         worker.keys.platform = worker.firmware.platform.clone();
-        let lifecycle = self.lifecycle(invocation.plugin.id());
+        let lifecycle = self.lifecycle(invocation.plugin.clone());
         self.run_with_control(cancellation.control, move |control| {
             ControllerActor::spawn(invocation, worker, lifecycle, control)
         })
@@ -671,7 +696,7 @@ impl PluginRuntimeHandle {
 
     async fn run_plugin_worker<T, F>(
         &self,
-        plugin: &dyn PluginInstance,
+        plugin: Arc<dyn PluginInstance>,
         worker: WorkerOptions,
         cancellation: PluginCancellationToken,
         operation: F,
@@ -683,7 +708,7 @@ impl PluginRuntimeHandle {
             + 'static,
     {
         let entrypoint = plugin.entrypoint().to_string();
-        let lifecycle = self.lifecycle(plugin.id());
+        let lifecycle = self.lifecycle(plugin);
         self.run_with_control(cancellation.control, move |control| {
             run_worker(
                 entrypoint.clone(),

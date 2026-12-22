@@ -4,18 +4,29 @@ use polymer_distribution::{
 use polymer_library::Directories;
 use polymer_pluginhost::{
     loading::PluginRegistry,
-    packages::{PackageListing, PackageManager},
+    packages::{PackageListing, PackageManager, PackageManagerError, PluginPermission},
     plugin::PluginInstance,
+    runtime::{PluginRuntime, PluginRuntimeOptions, ServiceEvent, ServiceEventName},
 };
 use std::path::Path;
 
 fn signed(pair: &minisign::KeyPair, id: &str, version: &str) -> Vec<u8> {
+    signed_with(pair, id, version, "", "export {};")
+}
+
+fn signed_with(
+    pair: &minisign::KeyPair,
+    id: &str,
+    version: &str,
+    extra: &str,
+    main: &str,
+) -> Vec<u8> {
     let mut writer = asar::AsarWriter::new();
     let manifest = format!(
-        "[plugin]\nid = \"{id}\"\nversion = \"{version}\"\nclass = \"service\"\napi = \"^0.1\"\nmain = \"main.js\"\n"
+        "[plugin]\nid = \"{id}\"\nversion = \"{version}\"\nclass = \"service\"\napi = \"^0.1\"\nmain = \"main.js\"\n{extra}"
     );
     writer.write_file("plugin.toml", manifest, false).unwrap();
-    writer.write_file("main.js", b"export {};", false).unwrap();
+    writer.write_file("main.js", main, false).unwrap();
     let mut archive = Vec::new();
     writer.finalize(&mut archive).unwrap();
     let comment = TrustedComment {
@@ -88,12 +99,22 @@ async fn package(manager: &PackageManager, id: &str) -> Option<PackageListing> {
     packages.into_iter().find(|package| package.id == id)
 }
 
+async fn install(
+    manager: &PackageManager,
+    listing: &PluginListing,
+    release: usize,
+    file: Vec<u8>,
+) -> Result<(), PackageManagerError> {
+    let release = manager.inspect(listing.clone(), listing.release[release].clone(), file)?;
+    manager.install(release).await
+}
+
 fn adopt(directories: &Directories, checkout: &Path) -> Index {
     Index::adopt(&directories.plugin_index(), checkout).unwrap()
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn an_installed_plugin_runs_at_once_and_its_update_replaces_it_after_a_restart() {
+async fn a_plugin_installs_updates_and_unloads_without_a_restart() {
     let author = keypair();
     let storage = tempfile::tempdir().unwrap();
     let directories = Directories::rooted(storage.path(), storage.path());
@@ -106,18 +127,19 @@ async fn an_installed_plugin_runs_at_once_and_its_update_replaces_it_after_a_res
     let id = "@author/fixture";
     let listing = listing(id, &["1.0.0", "2.0.0"]);
 
-    manager
-        .install_release(&listing, &listing.release[0], &signed(&author, id, "1.0.0"))
+    install(&manager, &listing, 0, signed(&author, id, "1.0.0"))
+        .await
         .unwrap();
-    let running = registry.plugin::<dyn PluginInstance>(id).unwrap();
-    assert_eq!(running.version(), "1.0.0");
-    assert!(!package(&manager, id).await.unwrap().restart_required());
+    let first = registry.plugin::<dyn PluginInstance>(id).unwrap();
+    assert_eq!(first.version(), "1.0.0");
 
-    manager
-        .install_release(&listing, &listing.release[1], &signed(&author, id, "2.0.0"))
+    install(&manager, &listing, 1, signed(&author, id, "2.0.0"))
+        .await
         .unwrap();
     assert_eq!(archives(&directories), ["fixture-2.0.0.asar"]);
-    assert!(package(&manager, id).await.unwrap().restart_required());
+    let running = registry.plugin::<dyn PluginInstance>(id).unwrap();
+    assert_eq!(running.version(), "2.0.0");
+    assert_eq!(first.version(), "1.0.0");
 
     let restarted = PluginRegistry::new();
     let index = Index::read(&directories.plugin_index()).unwrap();
@@ -129,14 +151,196 @@ async fn an_installed_plugin_runs_at_once_and_its_update_replaces_it_after_a_res
     let running = restarted.plugin::<dyn PluginInstance>(id).unwrap();
     assert_eq!(running.version(), "2.0.0");
 
-    let manager = PackageManager::new(&directories, restarted);
     manager.remove(id).await.unwrap();
     assert!(archives(&directories).is_empty());
+    assert!(registry.plugin::<dyn PluginInstance>(id).is_none());
     assert!(manager.remove(id).await.is_err());
 }
 
-#[test]
-fn a_rejected_release_leaves_the_installed_version_in_place() {
+#[tokio::test(flavor = "current_thread")]
+async fn an_update_that_adds_permissions_is_not_installed_unattended() {
+    let author = keypair();
+    let storage = tempfile::tempdir().unwrap();
+    let directories = Directories::rooted(storage.path(), storage.path());
+    adopt(
+        &directories,
+        checkout(&[("author/plugins", &author, "scopes = [\"author\"]")]).path(),
+    );
+    let manager = PackageManager::new(&directories, PluginRegistry::new());
+    let id = "@author/fixture";
+    let listing = listing(id, &["1.0.0", "2.0.0"]);
+    let prepare = |release: usize, version: &str, permissions: &str| {
+        let file = signed_with(&author, id, version, permissions, "export {};");
+        manager
+            .inspect(listing.clone(), listing.release[release].clone(), file)
+            .unwrap()
+    };
+    let network = |host: &str| PluginPermission::Network(host.to_owned());
+
+    let first = "[plugin.permissions.net]\nallowed-hosts = [\"a.example\"]\n";
+    let release = prepare(0, "1.0.0", first);
+    assert_eq!(release.new_permissions, [network("a.example")]);
+    manager.install(release).await.unwrap();
+
+    assert!(prepare(1, "2.0.0", first).new_permissions.is_empty());
+    let wider = "[plugin.permissions.net]\nallowed-hosts = [\"a.example\", \"b.example\"]\ninsecure-hosts = [\"a.example\"]\n[plugin.permissions.ipc]\npipes = [\"pipe-*\"]\n[plugin.credentials]\nuses = [\"account\"]\n[plugin.secrets.key]\nkeyserver = \"https://keys.example/\"\nfields = [\"id\"]\nhosts = [\"b.example\"]\n[[credentials]]\nid = \"own\"\ndisplay = \"Own\"\nlogin = \"https://login.example/\"\norigins = [\"https://login.example\"]\nfields = { username = \"u\" }\n";
+    assert_eq!(
+        prepare(1, "2.0.0", wider).new_permissions,
+        [
+            network("b.example"),
+            PluginPermission::InsecureNetwork("a.example".to_owned()),
+            PluginPermission::Pipe("pipe-*".to_owned()),
+            PluginPermission::Credential("account".to_owned()),
+            PluginPermission::Credential("own".to_owned()),
+            PluginPermission::Login("https://login.example".to_owned()),
+            PluginPermission::KeyServer("https://keys.example/".to_owned()),
+        ]
+    );
+
+    let mut changes = manager.subscribe();
+    let held = prepare(1, "2.0.0", wider);
+    assert!(!manager.install_unattended(held).await.unwrap());
+    assert!(changes.try_recv().is_ok());
+    assert_eq!(archives(&directories), ["fixture-1.0.0.asar"]);
+    assert_eq!(
+        package(&manager, id).await.unwrap().loaded,
+        Some("1.0.0".parse().unwrap())
+    );
+
+    let unchanged = prepare(1, "2.0.0", first);
+    assert!(manager.install_unattended(unchanged).await.unwrap());
+    assert_eq!(archives(&directories), ["fixture-2.0.0.asar"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_next_call_to_an_updated_plugin_runs_the_new_version() {
+    let author = keypair();
+    let storage = tempfile::tempdir().unwrap();
+    let directories = Directories::rooted(storage.path(), storage.path());
+    adopt(
+        &directories,
+        checkout(&[("author/plugins", &author, "scopes = [\"author\"]")]).path(),
+    );
+    let runtime = PluginRuntime::new(
+        PluginRegistry::new(),
+        directories,
+        PluginRuntimeOptions::default(),
+    );
+    let handle = runtime.handle();
+    let manager = handle.packages();
+    let id = "@author/fixture";
+    let listing = listing(id, &["1.0.0", "2.0.0"]);
+
+    for (release, version, name) in [(0, "1.0.0", "first"), (1, "2.0.0", "second")] {
+        let main = format!("export function {name}() {{ return \"{version}\"; }}");
+        let file = signed_with(&author, id, version, "", &main);
+        install(&manager, &listing, release, file).await.unwrap();
+        assert_eq!(
+            handle
+                .exports(id)
+                .await
+                .unwrap()
+                .into_iter()
+                .collect::<Vec<_>>(),
+            [name]
+        );
+        assert_eq!(
+            handle
+                .invoke(id, &[name.to_owned()], Vec::new())
+                .await
+                .unwrap(),
+            version
+        );
+    }
+
+    manager.remove(id).await.unwrap();
+    assert!(handle.exports(id).await.is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_running_service_is_replaced_by_its_update_without_losing_events() {
+    let author = keypair();
+    let storage = tempfile::tempdir().unwrap();
+    let directories = Directories::rooted(storage.path(), storage.path());
+    adopt(
+        &directories,
+        checkout(&[("author/plugins", &author, "scopes = [\"author\"]")]).path(),
+    );
+    let runtime = PluginRuntime::new(
+        PluginRegistry::new(),
+        directories,
+        PluginRuntimeOptions::default(),
+    );
+    let handle = runtime.handle();
+    let manager = handle.packages();
+    let id = "@author/service";
+    let listing = listing(id, &["1.0.0", "2.0.0"]);
+    let service = "[service]\nevents = [\"launch.ready\"]\n";
+
+    for (release, version) in ["1.0.0", "2.0.0"].into_iter().enumerate() {
+        let main = format!(
+            r#"
+            import {{ pluginStorage }} from "polymer:plugin";
+            export const received = () => JSON.parse(pluginStorage.getItem("received") ?? "[]");
+            export function onEvent(event) {{
+                pluginStorage.setItem("received", JSON.stringify([...received(), `{version}:${{event.launch}}`]));
+            }}
+            "#
+        );
+        let file = signed_with(&author, id, version, service, &main);
+        install(&manager, &listing, release, file).await.unwrap();
+        for launch in 0..3 {
+            handle.publish_service_event(ServiceEvent {
+                name: ServiceEventName::from_launch("ready").unwrap(),
+                launch,
+                launchable: None,
+                at: 0,
+                detail: serde_json::Value::Null,
+            });
+        }
+        let expected = serde_json::json!([0, 1, 2].map(|launch| format!("{version}:{launch}")));
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            while handle
+                .invoke(id, &["received".to_owned()], Vec::new())
+                .await
+                .unwrap()
+                != expected
+            {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .unwrap();
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn turning_off_automatic_updates_lasts_across_restarts() {
+    let author = keypair();
+    let storage = tempfile::tempdir().unwrap();
+    let directories = Directories::rooted(storage.path(), storage.path());
+    adopt(
+        &directories,
+        checkout(&[("author/plugins", &author, "scopes = [\"author\"]")]).path(),
+    );
+    let registry = PluginRegistry::new();
+    let manager = PackageManager::new(&directories, registry.clone());
+    let id = "@author/fixture";
+    let listing = listing(id, &["1.0.0"]);
+    install(&manager, &listing, 0, signed(&author, id, "1.0.0"))
+        .await
+        .unwrap();
+    assert!(package(&manager, id).await.unwrap().auto_update);
+
+    manager.set_auto_update(id, false).await.unwrap();
+    let restarted = PackageManager::new(&directories, registry);
+    assert!(!package(&restarted, id).await.unwrap().auto_update);
+    restarted.set_auto_update(id, true).await.unwrap();
+    assert!(package(&manager, id).await.unwrap().auto_update);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_rejected_release_leaves_the_installed_version_in_place() {
     let (official, stranger) = (keypair(), keypair());
     let storage = tempfile::tempdir().unwrap();
     let directories = Directories::rooted(storage.path(), storage.path());
@@ -146,12 +350,8 @@ fn a_rejected_release_leaves_the_installed_version_in_place() {
     );
     let manager = PackageManager::new(&directories, PluginRegistry::new());
     let listing = listing("fixture", &["1.0.0", "2.0.0"]);
-    manager
-        .install_release(
-            &listing,
-            &listing.release[0],
-            &signed(&official, "fixture", "1.0.0"),
-        )
+    install(&manager, &listing, 0, signed(&official, "fixture", "1.0.0"))
+        .await
         .unwrap();
 
     for file in [
@@ -160,11 +360,7 @@ fn a_rejected_release_leaves_the_installed_version_in_place() {
         signed(&official, "other", "2.0.0"),
         b"<html>not found</html>".to_vec(),
     ] {
-        assert!(
-            manager
-                .install_release(&listing, &listing.release[1], &file)
-                .is_err()
-        );
+        assert!(install(&manager, &listing, 1, file).await.is_err());
         assert_eq!(archives(&directories), ["fixture-1.0.0.asar"]);
     }
 }
@@ -180,13 +376,14 @@ async fn an_archive_signed_by_a_revoked_key_can_be_installed_again() {
         checkout(&[("polymer/plugins", &revoked, claim)]).path(),
     );
     let listing = listing("fixture", &["1.0.0"]);
-    PackageManager::new(&directories, PluginRegistry::new())
-        .install_release(
-            &listing,
-            &listing.release[0],
-            &signed(&revoked, "fixture", "1.0.0"),
-        )
-        .unwrap();
+    install(
+        &PackageManager::new(&directories, PluginRegistry::new()),
+        &listing,
+        0,
+        signed(&revoked, "fixture", "1.0.0"),
+    )
+    .await
+    .unwrap();
 
     adopt(
         &directories,
@@ -194,12 +391,8 @@ async fn an_archive_signed_by_a_revoked_key_can_be_installed_again() {
     );
     let manager = PackageManager::new(&directories, PluginRegistry::new());
     assert!(package(&manager, "fixture").await.is_none());
-    manager
-        .install_release(
-            &listing,
-            &listing.release[0],
-            &signed(&current, "fixture", "1.0.0"),
-        )
+    install(&manager, &listing, 0, signed(&current, "fixture", "1.0.0"))
+        .await
         .unwrap();
     assert!(
         package(&manager, "fixture")

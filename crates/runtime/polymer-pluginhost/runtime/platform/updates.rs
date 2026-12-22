@@ -117,7 +117,7 @@ impl PluginRuntimeHandle {
         worker.keys.platform = Some(platform.to_owned());
         worker.keys.allow_write = export == "onFetchUpdate";
         self.run_plugin_worker(
-            provider.as_ref(),
+            provider.clone(),
             worker,
             cancellation,
             async move |runtime, entrypoint| {

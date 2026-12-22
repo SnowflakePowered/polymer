@@ -1,6 +1,6 @@
 use crate::plugin::{HostApi, PluginInstance};
 use polymer_distribution::{IndexEntry, PluginHeader, PluginListing, Release};
-use polymer_pluginmanifest::PackageSource;
+use polymer_pluginmanifest::{PackageSource, PluginPermission};
 use semver::Version;
 use std::path::Path;
 
@@ -9,6 +9,8 @@ use std::path::Path;
 pub enum PackageAction {
     Install,
     Update,
+    EnableAutoUpdate,
+    DisableAutoUpdate,
     Remove,
 }
 
@@ -17,6 +19,8 @@ impl PackageAction {
         match self {
             Self::Install => "Install",
             Self::Update => "Update",
+            Self::EnableAutoUpdate => "Turn on automatic updates",
+            Self::DisableAutoUpdate => "Turn off automatic updates",
             Self::Remove => "Remove",
         }
     }
@@ -25,6 +29,8 @@ impl PackageAction {
         match self {
             Self::Install => "Installing",
             Self::Update => "Updating",
+            Self::EnableAutoUpdate => "Turning on automatic updates for",
+            Self::DisableAutoUpdate => "Turning off automatic updates for",
             Self::Remove => "Removing",
         }
     }
@@ -46,10 +52,15 @@ pub struct PackageListing {
     /// The newest release this version of Polymer can load.
     pub latest: Option<Version>,
     pub installed: Option<Version>,
-    /// The version running now, which differs from `installed` until Polymer restarts.
+    /// The version running now, or `None` when the installed one could not be loaded.
     pub loaded: Option<Version>,
     /// Loaded from outside the package directory, so never installed, updated or removed.
     pub external: bool,
+    /// Whether new releases install by themselves.
+    pub auto_update: bool,
+    /// What the newest release asks for that the installed one does not. Such a release is not
+    /// installed automatically.
+    pub new_permissions: Vec<PluginPermission>,
 }
 
 impl PackageListing {
@@ -67,6 +78,8 @@ impl PackageListing {
             installed: None,
             loaded: None,
             external: false,
+            auto_update: true,
+            new_permissions: Vec::new(),
         }
     }
 
@@ -119,9 +132,9 @@ impl PackageListing {
         !self.external && self.installed.is_some() && self.latest > self.installed
     }
 
-    /// Whether the running version is not the installed one.
-    pub fn restart_required(&self) -> bool {
-        !self.external && self.loaded.is_some() && self.loaded != self.installed
+    /// Whether an update is available that is not known to ask for new permissions.
+    pub fn updates_unattended(&self) -> bool {
+        self.updatable() && self.new_permissions.is_empty()
     }
 
     /// The actions that apply to the plugin, most likely first.
@@ -129,17 +142,27 @@ impl PackageListing {
         if self.external {
             return Vec::new();
         }
+        let toggle = if self.auto_update {
+            PackageAction::DisableAutoUpdate
+        } else {
+            PackageAction::EnableAutoUpdate
+        };
         match (&self.installed, self.updatable(), &self.latest) {
-            (Some(_), true, _) => vec![PackageAction::Update, PackageAction::Remove],
-            (Some(_), false, _) => vec![PackageAction::Remove],
+            (Some(_), true, _) => vec![PackageAction::Update, toggle, PackageAction::Remove],
+            (Some(_), false, _) => vec![toggle, PackageAction::Remove],
             (None, _, Some(_)) => vec![PackageAction::Install],
             (None, _, None) => Vec::new(),
         }
     }
 
     pub fn status(&self) -> String {
-        let status = match (&self.installed, &self.latest) {
-            _ if self.external => return "Loaded from a plugin folder".to_owned(),
+        match (&self.installed, &self.latest) {
+            _ if self.external => "Loaded from a plugin folder".to_owned(),
+            (Some(installed), Some(latest))
+                if self.updatable() && !self.new_permissions.is_empty() =>
+            {
+                format!("\u{26a0} v{installed}, v{latest} asks for new permissions")
+            }
             (Some(installed), Some(latest)) if self.updatable() => {
                 format!("v{installed}, v{latest} available")
             }
@@ -147,16 +170,8 @@ impl PackageListing {
                 format!("v{installed} installed but could not be loaded")
             }
             (Some(installed), _) => format!("v{installed} installed"),
-            (None, _) if self.loaded.is_some() => {
-                return "Unloads when Polymer restarts".to_owned();
-            }
             (None, Some(latest)) => format!("v{latest}"),
             (None, None) => "No compatible release".to_owned(),
-        };
-        if self.restart_required() {
-            format!("{status} \u{b7} restart to apply")
-        } else {
-            status
         }
     }
 

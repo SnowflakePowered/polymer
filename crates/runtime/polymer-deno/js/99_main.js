@@ -75,6 +75,9 @@ function dispatch(event) {
     case "pluginEvent":
       plugin.dispatch(event.detail);
       break;
+    case "pluginPackagesChanged":
+      plugin.packagesChanged();
+      break;
     case "jobChanged":
       jobs.changed(event.detail);
       break;
