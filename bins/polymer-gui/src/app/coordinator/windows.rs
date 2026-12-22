@@ -207,6 +207,9 @@ impl ShellCoordinator {
                 if let Some(pressed) = pressed {
                     self.handle_mouse_button(Some(1), pressed, consumed);
                 }
+                if pressed == Some(false) {
+                    self.shell.input(None, slot, ShellInput::PointerLeft);
+                }
             }
             ShellWindowEvent::MouseWheel {
                 horizontal,
