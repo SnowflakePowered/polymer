@@ -65,7 +65,10 @@ impl<F: Copy + Send + Sync + 'static> TerminalDetour<F> for ImportDetour<F> {
 type DlopenExt = unsafe extern "C" fn(*const c_char, c_int, *const c_void) -> *mut c_void;
 
 /// Process-wide set of redirected functions and of the objects whose imports
-/// are rewritten.
+/// are rewritten. Passes over the loaded objects run on a copy, outside the
+/// lock: the linker holds its own lock while it runs a library's constructors,
+/// which may load more.
+#[derive(Clone)]
 pub struct ImportTable {
     redirects: Vec<(usize, usize)>,
     objects: Vec<String>,
@@ -84,11 +87,14 @@ impl ImportTable {
     /// Rewrites the imports of every loaded or later loaded object whose path
     /// contains `fragment`.
     pub fn target(fragment: &str) {
-        let mut table = TABLE.lock();
-        if !table.objects.iter().any(|object| object == fragment) {
-            table.objects.push(fragment.to_owned());
-        }
-        table.follow_loads();
+        let table = {
+            let mut table = TABLE.lock();
+            if !table.objects.iter().any(|object| object == fragment) {
+                table.objects.push(fragment.to_owned());
+            }
+            table.follow_loads();
+            table.clone()
+        };
         table.apply(Self::redirected);
     }
 
@@ -97,16 +103,22 @@ impl ImportTable {
     }
 
     fn redirect(original: usize, replacement: usize) {
-        let mut table = TABLE.lock();
-        table.redirects.retain(|(existing, _)| *existing != original);
-        table.redirects.push((original, replacement));
-        table.follow_loads();
+        let table = {
+            let mut table = TABLE.lock();
+            table.redirects.retain(|(existing, _)| *existing != original);
+            table.redirects.push((original, replacement));
+            table.follow_loads();
+            table.clone()
+        };
         table.apply(|slot, _| (slot == original).then_some(replacement));
     }
 
     fn restore(original: usize, replacement: usize) {
-        let mut table = TABLE.lock();
-        table.redirects.retain(|(existing, _)| *existing != original);
+        let table = {
+            let mut table = TABLE.lock();
+            table.redirects.retain(|(existing, _)| *existing != original);
+            table.clone()
+        };
         table.apply(|slot, _| (slot == replacement).then_some(original));
     }
 
@@ -124,10 +136,13 @@ impl ImportTable {
         let loader = TABLE.lock().loader.expect("loads are followed once redirected");
         let handle = unsafe { loader(path, flags, info) };
         if !handle.is_null() {
-            let mut table = TABLE.lock();
-            if !path.is_null() {
-                table.loaded.push((unsafe { CStr::from_ptr(path) }.to_string_lossy().into_owned(), handle as usize));
-            }
+            let table = {
+                let mut table = TABLE.lock();
+                if !path.is_null() {
+                    table.loaded.push((unsafe { CStr::from_ptr(path) }.to_string_lossy().into_owned(), handle as usize));
+                }
+                table.clone()
+            };
             table.apply(Self::redirected);
         }
         handle
@@ -147,6 +162,7 @@ impl ImportTable {
         let mut pass = Pass {
             table: self,
             own,
+            page: unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as usize,
             rebind: &rebind,
         };
         unsafe { libc::dl_iterate_phdr(Some(Pass::visit), (&raw mut pass).cast()) };
@@ -162,6 +178,7 @@ impl ImportTable {
 struct Pass<'a> {
     table: &'a ImportTable,
     own: usize,
+    page: usize,
     rebind: &'a dyn Fn(usize, &[(usize, usize)]) -> Option<usize>,
 }
 
@@ -181,7 +198,7 @@ impl Pass<'_> {
         let first = headers
             .iter()
             .filter(|header| header.p_type == libc::PT_LOAD)
-            .map(|header| header.p_vaddr as usize & !0xFFF)
+            .map(|header| header.p_vaddr as usize & !(pass.page - 1))
             .min();
         if first.map(|offset| bias + offset) == Some(pass.own) {
             return 0;
@@ -223,14 +240,13 @@ impl Pass<'_> {
                 let Some(value) = (pass.rebind)(unsafe { slot.read() }, &pass.table.redirects) else {
                     continue;
                 };
-                unsafe { Self::write(slot, value, relro.as_ref()) };
+                unsafe { Self::write(slot, value, pass.page, relro.as_ref()) };
             }
         }
         0
     }
 
-    unsafe fn write(slot: *mut usize, value: usize, relro: Option<&Range<usize>>) {
-        let size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as usize;
+    unsafe fn write(slot: *mut usize, value: usize, size: usize, relro: Option<&Range<usize>>) {
         let page = (slot as usize & !(size - 1)) as *mut c_void;
         unsafe { libc::mprotect(page, size, libc::PROT_READ | libc::PROT_WRITE) };
         unsafe { slot.write(value) };
