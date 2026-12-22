@@ -8,6 +8,8 @@ import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.1";
 import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.2.0";
 import pcsx2Codec from "pkg:codecs/pcsx2.ts";
+import { actions as actionHooks } from "pkg:hooks/actions.ts";
+import { Channel } from "polymer:channel";
 import type {
     Actions, ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, Package, PauseResumeContext, QuitContext, StateContext, Storage,
     GraphicsHook, UserConfiguration,
@@ -57,12 +59,22 @@ type Options = {
 };
 
 let paused = false;
+let script: Channel | null = null;
+
+/** Runs one of the plugin's actions: through the hook script where there is one, otherwise through its hotkey. */
+async function activate(actions: Actions, name: string, pause?: boolean): Promise<void> {
+    if (script && (await script.request(new TextEncoder().encode(JSON.stringify({ action: name, paused: pause }))))[0] !== 0) return;
+    const action = actions[name];
+    if (!action) throw new Error(`PCSX2 action '${name}' is unavailable`);
+    action.activate();
+}
 
 const QUICK_RESUME_SLOT = 10;
 
 class StateSlots {
     static async save(actions: Actions, directory: DirectoryResource, slot: number): Promise<FileEntry> {
         await StateSlots.remove(directory, slot);
+        if (script) return await StateSlots.await(actions, directory, slot);
         const resume = paused;
         if (resume) actions.pause?.activate();
         try {
@@ -79,11 +91,8 @@ class StateSlots {
         return slot + 1;
     }
 
-    static activate(actions: Actions, operation: "load" | "save", slot: number): void {
-        const name = `${operation}_state_${slot}`;
-        const action = actions[name];
-        if (!action) throw new Error(`PCSX2 action '${name}' is unavailable`);
-        action.activate();
+    static activate(actions: Actions, operation: "load" | "save", slot: number): Promise<void> {
+        return activate(actions, `${operation}_state_${slot}`);
     }
 
     static suffix(slot: number): string {
@@ -115,7 +124,7 @@ class StateSlots {
                 if (line) throw new Error(`PCSX2 ${line.slice(line.indexOf(failure)).trim()}`);
             }
             if (Date.now() >= retry) {
-                StateSlots.activate(actions, "save", slot);
+                await StateSlots.activate(actions, "save", slot);
                 retry = Date.now() + 1_000;
             }
             for await (const entry of directory) {
@@ -333,6 +342,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ mem1
         argv.push("-statefile", args.filesystem.mount("/QuickResume/state.p2s", quickResume.state, { mode: "r" }));
     }
     argv.push("--", gamePath);
+    script = new Channel();
 
     return {
         command: args.filesystem.path("/PCSX2/pcsx2-qt.exe"),
@@ -346,7 +356,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ mem1
         ],
         argv,
         isolate: false,
-        hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: ["sdl3"], scripts: [qtDialogs] },
+        hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: ["sdl3"], scripts: [qtDialogs, { script: actionHooks, channel: script }] },
         
         surfaces: [
             { index: 0 },
@@ -359,16 +369,14 @@ export const onParseHotkey = (expression: string) => HotkeyParser.parse(expressi
 
 export const onPauseResume = (context: PauseResumeContext) => {
     paused = context.pauseState === "pause";
-    context.actions.pause?.activate();
+    return activate(context.actions, "pause", paused);
 };
 
 export const onStateSave = async (context: StateContext) => {
     await StateSlots.save(context.actions, context.directory, StateSlots.native(context.slot));
 };
 
-export const onStateResume = (context: StateContext) => {
-    StateSlots.activate(context.actions, "load", StateSlots.native(context.slot));
-};
+export const onStateResume = (context: StateContext) => StateSlots.activate(context.actions, "load", StateSlots.native(context.slot));
 
 export const onQuit = (context: QuitContext) => StateSlots.save(context.actions, context.directory, QUICK_RESUME_SLOT);
 
