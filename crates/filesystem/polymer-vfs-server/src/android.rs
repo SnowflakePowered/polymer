@@ -18,13 +18,14 @@ use {
         Session,
         wire::{Frame, Request, Response},
     },
+    dashmap::DashMap,
     polymer_vfs::{OpenFile, PreparedFilesystem},
     std::{
         os::{fd::AsRawFd, unix::net::UnixListener},
         path::PathBuf,
         sync::{
-            Arc, Mutex,
-            atomic::{AtomicBool, Ordering},
+            Arc,
+            atomic::{AtomicBool, AtomicU64, Ordering},
         },
         thread::{self, JoinHandle},
     },
@@ -42,7 +43,8 @@ pub struct UnixServer {
     path: PathBuf,
     listener: Arc<UnixListener>,
     stopping: Arc<AtomicBool>,
-    clients: Arc<Mutex<Vec<UnixStream>>>,
+    /// The connected clients, which stopping disconnects.
+    clients: Arc<DashMap<u64, UnixStream>>,
     worker: Option<JoinHandle<()>>,
 }
 
@@ -52,21 +54,27 @@ impl UnixServer {
         let _ = std::fs::remove_file(&path);
         let listener = Arc::new(UnixListener::bind(&path)?);
         let stopping = Arc::new(AtomicBool::new(false));
-        let clients = Arc::new(Mutex::new(Vec::new()));
+        let clients = Arc::new(DashMap::new());
         let session = Arc::new(Session::new(filesystem));
         let (acceptor, stop, peers) = (listener.clone(), stopping.clone(), clients.clone());
         let worker = thread::Builder::new().name("polymer-vfs".into()).spawn(move || {
+            let next = AtomicU64::new(0);
             while let Ok((stream, _)) = acceptor.accept() {
                 if stop.load(Ordering::Acquire) {
                     break;
                 }
+                let client = next.fetch_add(1, Ordering::Relaxed);
                 if let Ok(peer) = stream.try_clone() {
-                    peers.lock().expect("client list is never poisoned").push(peer);
+                    peers.insert(client, peer);
                 }
-                let (session, proxy) = (session.clone(), proxy.clone());
-                let _ = thread::Builder::new()
-                    .name("polymer-vfs-client".into())
-                    .spawn(move || Self::serve(stream, &session, proxy.as_ref()));
+                let (session, proxy, connected) = (session.clone(), proxy.clone(), peers.clone());
+                let spawned = thread::Builder::new().name("polymer-vfs-client".into()).spawn(move || {
+                    let _ = Self::serve(stream, &session, proxy.as_ref());
+                    connected.remove(&client);
+                });
+                if spawned.is_err() {
+                    peers.remove(&client);
+                }
             }
         })?;
         Ok(Self {
@@ -131,7 +139,7 @@ impl Drop for UnixServer {
         self.stopping.store(true, Ordering::Release);
         let _ = rustix::net::shutdown(&*self.listener, rustix::net::Shutdown::Both);
         let _ = UnixStream::connect(&self.path);
-        for client in self.clients.lock().expect("client list is never poisoned").drain(..) {
+        for client in self.clients.iter() {
             let _ = client.shutdown(std::net::Shutdown::Both);
         }
         if let Some(worker) = self.worker.take() {
@@ -158,6 +166,15 @@ impl UnixClient {
 struct Frames;
 
 impl Frames {
+    /// The length a frame's prefix gives, refused past what any request or reply takes.
+    fn length(prefix: [u8; 4]) -> io::Result<usize> {
+        let length = u32::from_le_bytes(prefix) as usize;
+        if length > crate::wire::MAX_FRAME {
+            return Err(io::Error::from_raw_os_error(libc::EMSGSIZE));
+        }
+        Ok(length)
+    }
+
     fn send(stream: &mut UnixStream, data: &[u8], descriptor: Option<&OwnedFd>) -> io::Result<()> {
         let length = u32::try_from(data.len()).map_err(|_| io::Error::from_raw_os_error(libc::EMSGSIZE))?;
         let frame = [&length.to_le_bytes()[..], data].concat();
@@ -175,7 +192,7 @@ impl Frames {
     fn receive(stream: &mut UnixStream) -> io::Result<Vec<u8>> {
         let mut length = [0; 4];
         stream.read_exact(&mut length)?;
-        let mut data = vec![0; u32::from_le_bytes(length) as usize];
+        let mut data = vec![0; Self::length(length)?];
         stream.read_exact(&mut data)?;
         Ok(data)
     }
@@ -193,7 +210,7 @@ impl Frames {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
         stream.read_exact(&mut length[received.bytes..])?;
-        let mut data = vec![0; u32::from_le_bytes(length) as usize];
+        let mut data = vec![0; Self::length(length)?];
         stream.read_exact(&mut data)?;
         Ok((data, descriptor))
     }
