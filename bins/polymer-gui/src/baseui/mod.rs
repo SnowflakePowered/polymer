@@ -17,7 +17,8 @@ pub(crate) use setup::{ElevatedTask, Setup};
 
 use eframe::egui::{self, Align2, Color32, FontId, Frame, Margin, Rounding, Sense, Stroke, Vec2};
 use navigation::{GamepadNavigation, NavAction};
-use plugin_list::PluginList;
+pub(crate) use plugin_list::PluginList;
+use polymer_composition::overlay::OverlayStyle;
 use polymer_pluginhost::{
     loading::PluginRegistry, packages::PackageManager, theme::ThemePluginInstance,
 };
@@ -30,6 +31,8 @@ const TAB_HEIGHT: f32 = 32.0;
 const ACCENT: Color32 = Color32::from_rgb(120, 170, 255);
 
 trait BaseUiPage {
+    const SIZE: [f32; 2] = WINDOW_SIZE;
+
     fn busy(&self) -> bool {
         false
     }
@@ -62,7 +65,7 @@ impl<P: BaseUiPage + 'static> BaseUiShell<P> {
         eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default()
                 .with_title("Polymer")
-                .with_inner_size(WINDOW_SIZE)
+                .with_inner_size(P::SIZE)
                 .with_resizable(false)
                 .with_maximize_button(false)
                 .with_transparent(true),
@@ -85,6 +88,7 @@ impl<P: BaseUiPage + 'static> BaseUiShell<P> {
             tracing::warn!(%error, "polymer: could not apply the window vibrancy");
         }
         creation.egui_ctx.set_visuals(egui::Visuals::dark());
+        OverlayStyle::default().install_fonts(&creation.egui_ctx);
     }
 }
 
@@ -269,26 +273,41 @@ impl BaseUi {
 }
 
 impl BaseUiPage for BaseUi {
+    const SIZE: [f32; 2] = [760.0, 560.0];
+
     fn busy(&self) -> bool {
         #[cfg(windows)]
         if self.bluetooth.as_ref().is_some_and(BluetoothPanel::busy) {
             return true;
         }
-        self.plugins.busy()
+        self.plugins.busy() || (self.tab == Tab::Plugins && !self.plugins.at_start())
     }
 
     fn show(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, actions: &[NavAction]) {
+        let tab = self.tab;
         for action in actions {
+            let plugins = self.tab == Tab::Plugins;
             match action {
-                NavAction::PrevTab => self.tab = self.tab.shifted(-1),
-                NavAction::NextTab => self.tab = self.tab.shifted(1),
+                NavAction::Left if plugins && !self.plugins.at_start() => {}
+                NavAction::Right if plugins => {}
+                NavAction::PrevTab | NavAction::Left => self.tab = self.tab.shifted(-1),
+                NavAction::NextTab | NavAction::Right => self.tab = self.tab.shifted(1),
                 _ => {}
             }
         }
+        let actions = if self.tab == tab { actions } else { &[] };
         self.tab.bar(ui);
         ui.add_space(8.0);
         if self.plugins.take_changed() {
             self.themes = ThemePicker::new(&self.registry, self.current.clone());
+        }
+        if self.tab == Tab::Plugins {
+            if !Self::has_themes(&self.registry) {
+                ui.label("Install a theme, then choose it under Themes to start Polymer.");
+                ui.add_space(8.0);
+            }
+            self.plugins.show(ui, actions);
+            return;
         }
         egui::ScrollArea::vertical().show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
@@ -299,12 +318,7 @@ impl BaseUiPage for BaseUi {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
                 }
-                Tab::Plugins => {
-                    if !Self::has_themes(&self.registry) {
-                        ui.label("Install a theme, then choose it under Themes to start Polymer.");
-                    }
-                    self.plugins.show(ui, actions);
-                }
+                Tab::Plugins => {}
                 #[cfg(windows)]
                 Tab::Bluetooth => {
                     let runtime = &self.runtime;

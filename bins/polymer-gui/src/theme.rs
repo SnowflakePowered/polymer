@@ -329,6 +329,7 @@ impl ThemeCatalog {
             selected: ids.iter().position(|id| *id == current).unwrap_or_default(),
             confirm: "Switch".to_owned(),
             cancel: "Cancel".to_owned(),
+            panel: None,
             reply: Box::new(move |chosen| {
                 let chosen = chosen
                     .and_then(|index| ids.into_iter().nth(index))

@@ -10,6 +10,8 @@ const STICK_THRESHOLD: i16 = 16000;
 pub(super) enum NavAction {
     Up,
     Down,
+    Left,
+    Right,
     PrevTab,
     NextTab,
     Confirm,
@@ -32,8 +34,8 @@ impl NavAction {
         let bindings = [
             (egui::Key::ArrowUp, Self::Up),
             (egui::Key::ArrowDown, Self::Down),
-            (egui::Key::ArrowLeft, Self::PrevTab),
-            (egui::Key::ArrowRight, Self::NextTab),
+            (egui::Key::ArrowLeft, Self::Left),
+            (egui::Key::ArrowRight, Self::Right),
             (egui::Key::Enter, Self::Confirm),
             (egui::Key::Escape, Self::Cancel),
         ];
@@ -56,8 +58,10 @@ impl NavAction {
         match button {
             Button::DPadUp => Some(Self::Up),
             Button::DPadDown => Some(Self::Down),
-            Button::DPadLeft | Button::LeftShoulder => Some(Self::PrevTab),
-            Button::DPadRight | Button::RightShoulder => Some(Self::NextTab),
+            Button::DPadLeft => Some(Self::Left),
+            Button::DPadRight => Some(Self::Right),
+            Button::LeftShoulder => Some(Self::PrevTab),
+            Button::RightShoulder => Some(Self::NextTab),
             Button::South => Some(Self::Confirm),
             Button::East => Some(Self::Cancel),
             _ => None,
@@ -100,7 +104,7 @@ impl GamepadNavigation {
 
     fn stick_action(&mut self, axis: Axis, value: i16) -> Option<NavAction> {
         let (slot, negative, positive) = match axis {
-            Axis::LeftX => (0, NavAction::PrevTab, NavAction::NextTab),
+            Axis::LeftX => (0, NavAction::Left, NavAction::Right),
             Axis::LeftY => (1, NavAction::Up, NavAction::Down),
             _ => return None,
         };
