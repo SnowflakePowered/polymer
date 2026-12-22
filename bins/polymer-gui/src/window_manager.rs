@@ -4,7 +4,7 @@ pub(crate) use polymer_composition::{
     translate_device_event, translate_window_event,
 };
 use std::error::Error;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 use std::time::Instant;
 pub(crate) use winit::event_loop::{EventLoop, EventLoopProxy};
 #[cfg(windows)]
@@ -270,9 +270,18 @@ impl ApplicationHandler<crate::app::UserEvent> for EventLoopApplication<'_> {
         if let Some(turn) = &mut self.native_turn {
             turn(&mut self.inner);
         }
+        #[cfg(target_os = "linux")]
+        let webviews = crate::webview::HostedWebView::pump();
         match self.inner.about_to_wait() {
             LoopDirective::Exit => event_loop.exit(),
             LoopDirective::WaitUntil(deadline) => {
+                #[cfg(target_os = "linux")]
+                let deadline = match webviews {
+                    true => {
+                        deadline.min(Instant::now() + crate::webview::HostedWebView::PUMP_INTERVAL)
+                    }
+                    false => deadline,
+                };
                 #[cfg(windows)]
                 {
                     self.next_wake = deadline;

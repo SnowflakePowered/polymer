@@ -2,7 +2,7 @@ use super::{
     LoginRequest,
     session::{PendingFetches, WindowSession},
 };
-use crate::{app::UserEvent, window_manager::EventLoopProxy};
+use crate::{app::UserEvent, webview::HostedWebView, window_manager::EventLoopProxy};
 use polymer_pluginhost::credentials::{SessionRequest, SessionResponse};
 use polymer_runtime::frontend::credentials::{LoginEvent, LoginPage};
 use serde::Deserialize;
@@ -12,7 +12,7 @@ use winit::{
     event::WindowEvent,
     window::{Window, WindowId},
 };
-use wry::{NewWindowResponse, PermissionResponse, WebView, WebViewBuilder};
+use wry::{NewWindowResponse, PermissionResponse, WebViewBuilder};
 
 const SCRIPT: &str = include_str!("login.js");
 
@@ -40,7 +40,7 @@ struct PageHost {
 }
 
 pub(crate) struct LoginWindowHost {
-    webview: WebView,
+    webview: HostedWebView,
     #[cfg(target_os = "macos")]
     _navigation: objc2::rc::Retained<super::macos::MainFrameNavigation>,
     window: Window,
@@ -66,7 +66,7 @@ impl LoginWindowHost {
         });
         let navigating = host.clone();
         let received = host.clone();
-        let webview = WebViewBuilder::new()
+        let builder = WebViewBuilder::new()
             .with_incognito(true)
             .with_download_started_handler(|_, _| false)
             .with_permission_handler(|_| PermissionResponse::Deny)
@@ -87,8 +87,8 @@ impl LoginWindowHost {
                     received.receive(message);
                 }
             })
-            .with_url(host.page.login.clone())
-            .build(&window)?;
+            .with_url(host.page.login.clone());
+        let webview = HostedWebView::open(builder, &window)?;
         #[cfg(target_os = "macos")]
         let navigation = super::macos::MainFrameNavigation::install(&webview)?;
         window.set_visible(true);
@@ -111,6 +111,7 @@ impl LoginWindowHost {
     pub(crate) fn handle_window_event(&self, event: &WindowEvent) -> bool {
         match event {
             WindowEvent::CloseRequested => return true,
+            WindowEvent::Resized(size) => self.webview.resize(*size),
             WindowEvent::Focused(true) => {
                 let _ = self.webview.focus();
             }

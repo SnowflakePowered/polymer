@@ -3,16 +3,9 @@
 
 #[cfg(target_os = "macos")]
 mod macos;
-#[cfg(any(windows, target_os = "macos"))]
 mod session;
-#[cfg(any(windows, target_os = "macos"))]
 mod webview;
-#[cfg(any(windows, target_os = "macos"))]
 pub(crate) use webview::LoginWindowHost;
-#[cfg(not(any(windows, target_os = "macos")))]
-mod unsupported;
-#[cfg(not(any(windows, target_os = "macos")))]
-pub(crate) use unsupported::LoginWindowHost;
 
 use crate::{app::UserEvent, window_manager::EventLoopProxy};
 use polymer_pluginhost::credentials::{CredentialFuture, GrantPrompt, SessionRequest};
@@ -34,7 +27,6 @@ impl std::fmt::Debug for LoginRequest {
     }
 }
 
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 pub(crate) enum LoginCommand {
     Fetch {
         window: WindowId,

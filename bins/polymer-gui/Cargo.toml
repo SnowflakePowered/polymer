@@ -87,6 +87,8 @@ window-vibrancy = "0.6"
 wry = { version = "0.58.2", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+wry = "0.58.2"
 polymer-composition-linux.workspace = true
 polymer-os-linux = { workspace = true, features = ["output-watcher"] }
 

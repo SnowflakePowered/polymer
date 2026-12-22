@@ -1,12 +1,6 @@
 pub(crate) mod elements;
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(any(windows, target_os = "macos"))]
 mod webview;
 
-#[cfg(target_os = "linux")]
-use linux::InspectorWebView;
-#[cfg(any(windows, target_os = "macos"))]
 use webview::InspectorWebView;
 
 use serde::Deserialize;
@@ -35,7 +29,7 @@ const DEVTOOLS_FRONTEND_BASE: &str = concat!(
 );
 
 pub(crate) struct InspectorWindow {
-    _webview: InspectorWebView,
+    webview: InspectorWebView,
     window: Window,
     bridge: elements::Bridge,
     revision: Cell<Option<u64>>,
@@ -57,7 +51,7 @@ impl InspectorWindow {
         window.set_visible(true);
         window.focus_window();
         Ok(Self {
-            _webview: webview,
+            webview,
             window,
             bridge,
             revision: Cell::new(None),
@@ -75,8 +69,10 @@ impl InspectorWindow {
     }
 
     pub(crate) fn handle_window_event(&self, event: &WindowEvent) {
-        if let WindowEvent::CloseRequested = event {
-            self.window.set_visible(false);
+        match event {
+            WindowEvent::CloseRequested => self.window.set_visible(false),
+            WindowEvent::Resized(size) => self.webview.resize(*size),
+            _ => {}
         }
     }
 

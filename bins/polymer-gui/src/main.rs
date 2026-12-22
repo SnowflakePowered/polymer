@@ -17,6 +17,7 @@ mod shell;
 mod theme;
 #[cfg(windows)]
 mod updater;
+mod webview;
 mod window_manager;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -138,6 +139,8 @@ fn run(
         runtime.block_on(polymer_composition_linux::LinuxCompositor::prepare())?;
     #[cfg(windows)]
     let _timer_resolution = TimerResolution::raise();
+    #[cfg(target_os = "linux")]
+    webview::HostedWebView::init();
     let event_loop = EventLoop::<app::UserEvent>::with_user_event().build()?;
     #[cfg(windows)]
     let mut event_loop = event_loop;

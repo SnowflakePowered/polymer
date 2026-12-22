@@ -1,14 +1,17 @@
+use crate::webview::HostedWebView;
 use std::error::Error;
-use winit::window::Window;
-use wry::{WebView, WebViewBuilder};
+use winit::{dpi::PhysicalSize, window::Window};
+use wry::WebViewBuilder;
 
-pub(super) struct InspectorWebView {
-    _webview: WebView,
-}
+pub(super) struct InspectorWebView(HostedWebView);
 
 impl InspectorWebView {
     pub(super) fn open(window: &Window, frontend: String) -> Result<Self, Box<dyn Error>> {
-        let webview = WebViewBuilder::new().with_url(frontend).build(window)?;
-        Ok(Self { _webview: webview })
+        let builder = WebViewBuilder::new().with_url(frontend);
+        Ok(Self(HostedWebView::open(builder, window)?))
+    }
+
+    pub(super) fn resize(&self, size: PhysicalSize<u32>) {
+        self.0.resize(size);
     }
 }
