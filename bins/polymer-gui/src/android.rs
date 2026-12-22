@@ -1,27 +1,29 @@
+use crate::app::UserEvent;
 use jni::{
-    JNIEnv, JavaVM,
-    objects::{JClass, JObject, JString, JValue},
+    JNIEnv,
+    objects::{JClass, JObject, JObjectArray, JString, JValue},
+    sys::jint,
 };
+use polymer_composition::ShellWindowEvent;
+use polymer_jni::Jvm;
 use std::{
     error::Error,
     ffi::CString,
-    io::{BufRead, BufReader},
+    io::{self, BufRead, BufReader},
     sync::{
         OnceLock,
-        atomic::{AtomicBool, AtomicI64, Ordering},
+        atomic::{AtomicBool, Ordering},
     },
     thread::JoinHandle,
+    time::Duration,
 };
-use winit::platform::android::activity::AndroidApp;
+use winit::{event_loop::EventLoopProxy, platform::android::activity::AndroidApp};
 
 static APP: OnceLock<AndroidApp> = OnceLock::new();
 static PICK_THEME: AtomicBool = AtomicBool::new(false);
-static PICKS: parking_lot::Mutex<Vec<(i64, tokio::sync::oneshot::Sender<Vec<String>>)>> =
-    parking_lot::Mutex::new(Vec::new());
-static NEXT_PICK: AtomicI64 = AtomicI64::new(0);
-static SESSION_EVENTS: parking_lot::Mutex<Vec<polymer_composition::ShellWindowEvent>> = parking_lot::Mutex::new(Vec::new());
-static WAKE: OnceLock<winit::event_loop::EventLoopProxy<crate::app::UserEvent>> =
-    OnceLock::new();
+/// The picker the shell shows, which replacing cancels.
+static PICK: parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<Vec<String>>>> = parking_lot::Mutex::new(None);
+static WAKE: OnceLock<EventLoopProxy<UserEvent>> = OnceLock::new();
 
 pub(crate) struct Activity;
 
@@ -65,16 +67,18 @@ impl Activity {
         PICK_THEME.store(true, Ordering::Release);
     }
 
-    /// Runs `body` with this thread's JNI environment and the shell's activity.
-    pub(crate) fn with_env<T>(
-        body: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<T>,
-    ) -> jni::errors::Result<T> {
-        let app = Self::app();
-        // SAFETY: the activity's VM and activity outlive the process's native code.
-        let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) }?;
-        let mut env = vm.attach_current_thread()?;
-        let activity = unsafe { JObject::from_raw(app.activity_as_ptr().cast()) };
-        body(&mut env, &activity)
+    /// Runs `body` with this thread's JNI environment and the shell's activity, as [`Jvm::with`] does.
+    pub(crate) fn with_env<T>(body: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<T>) -> io::Result<T> {
+        Jvm::with(|env, _| {
+            // SAFETY: the activity outlives the process's native code.
+            let activity = unsafe { JObject::from_raw(Self::app().activity_as_ptr().cast()) };
+            body(env, &activity)
+        })
+    }
+
+    /// Hands the event loop `event`, from a thread of Android's.
+    fn wake(event: UserEvent) -> bool {
+        WAKE.get().is_some_and(|wake| wake.send_event(event).is_ok())
     }
 
     /// An intent for the app's activity `class`.
@@ -110,16 +114,11 @@ impl Activity {
     }
 
     /// Shows the system picker and returns the paths the user picked, none when
-    /// they cancel. `kind` is `open`, `save` or `directory`.
-    pub(crate) async fn pick(
-        kind: &str,
-        multiple: bool,
-        suggested_name: Option<&str>,
-    ) -> jni::errors::Result<Vec<String>> {
-        let request = NEXT_PICK.fetch_add(1, Ordering::Relaxed);
+    /// they cancel or another pick replaces this one. `kind` is `open`, `save` or `directory`.
+    pub(crate) async fn pick(kind: &str, multiple: bool, suggested_name: Option<&str>) -> io::Result<Vec<String>> {
         let (sender, receiver) = tokio::sync::oneshot::channel();
-        PICKS.lock().push((request, sender));
-        let shown = Self::with_env(|env, activity| {
+        *PICK.lock() = Some(sender);
+        Self::with_env(|env, activity| {
             let kind = env.new_string(kind)?;
             let name = match suggested_name {
                 Some(name) => JObject::from(env.new_string(name)?),
@@ -128,32 +127,20 @@ impl Activity {
             env.call_method(
                 activity,
                 "pick",
-                "(JLjava/lang/String;ZLjava/lang/String;)V",
-                &[
-                    JValue::Long(request),
-                    JValue::Object(&kind),
-                    JValue::Bool(multiple.into()),
-                    JValue::Object(&name),
-                ],
+                "(Ljava/lang/String;ZLjava/lang/String;)V",
+                &[JValue::Object(&kind), JValue::Bool(multiple.into()), JValue::Object(&name)],
             )?;
             Ok(())
-        });
-        if let Err(error) = shown {
-            PICKS.lock().retain(|(id, _)| *id != request);
-            return Err(error);
-        }
+        })?;
         Ok(receiver.await.unwrap_or_default())
     }
 
     /// Gives the TLS verifier the application context. The verifier is built on jni 0.22, so
     /// it takes the context through that version's environment.
     fn trust_platform_certificates() -> Result<(), Box<dyn Error>> {
-        Self::with_env(|env, activity| {
-            let context = env
-                .call_method(activity, "getApplicationContext", "()Landroid/content/Context;", &[])?
-                .l()?;
+        Jvm::with(|_, context| {
             let vm = Self::app().vm_as_ptr();
-            // SAFETY: the VM is the activity's, and the context a live local reference on this thread.
+            // SAFETY: the VM is the process's, and the context the application's global reference.
             let vm = unsafe { platform_verifier_jni::JavaVM::from_raw(vm.cast()) };
             Ok(vm.attach_current_thread(|verifier| {
                 let context = unsafe {
@@ -213,7 +200,7 @@ pub(crate) struct SystemKeyboard {
 }
 
 impl SystemKeyboard {
-    pub(crate) fn new(wake: winit::event_loop::EventLoopProxy<crate::app::UserEvent>) -> Self {
+    pub(crate) fn new(wake: EventLoopProxy<UserEvent>) -> Self {
         let _ = WAKE.set(wake);
         Self {
             committed: String::new(),
@@ -221,8 +208,8 @@ impl SystemKeyboard {
         }
     }
 
-    pub(crate) fn turn(&mut self) -> Vec<polymer_composition::ShellWindowEvent> {
-        use polymer_composition::{ShellImeEvent, ShellWindowEvent};
+    pub(crate) fn turn(&mut self) -> Vec<ShellWindowEvent> {
+        use polymer_composition::ShellImeEvent;
         let state = Activity::app().text_input_state();
         let byte = |unit: usize| {
             state
@@ -241,9 +228,8 @@ impl SystemKeyboard {
         });
         let composing = state.text[start..end].to_owned();
         let committed = [&state.text[..start], &state.text[end..]].concat();
-        let session = std::mem::take(&mut *SESSION_EVENTS.lock());
         if committed == self.committed && composing == self.composing {
-            return session;
+            return Vec::new();
         }
         let kept = self
             .committed
@@ -272,32 +258,20 @@ impl SystemKeyboard {
         }
         self.committed = committed;
         self.composing = composing;
-        events.extend(session);
         events
     }
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_shell_ShellActivity_textChanged(
-    _env: *mut std::ffi::c_void,
-    _class: *mut std::ffi::c_void,
-) {
-    if let Some(wake) = WAKE.get() {
-        let _ = wake.send_event(crate::app::UserEvent::WakeActors);
-    }
+extern "system" fn Java_gg_polymer_shell_ShellActivity_textChanged(_env: JNIEnv, _class: JClass) {
+    Activity::wake(UserEvent::WakeActors);
 }
 
 /// A touch on the session window, which the shell takes as it takes touches
 /// on its own window.
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_OverlayProvider_touched(
-    _env: *mut std::ffi::c_void,
-    _class: *mut std::ffi::c_void,
-    x: f32,
-    y: f32,
-    pressed: i32,
-) {
-    SESSION_EVENTS.lock().push(polymer_composition::ShellWindowEvent::Touch {
+extern "system" fn Java_gg_polymer_OverlayProvider_touched(_env: JNIEnv, _class: JClass, x: f32, y: f32, pressed: jint) {
+    Activity::wake(UserEvent::SessionWindow(ShellWindowEvent::Touch {
         x: f64::from(x),
         y: f64::from(y),
         pressed: match pressed {
@@ -305,61 +279,58 @@ extern "system" fn Java_gg_polymer_OverlayProvider_touched(
             0 => Some(false),
             _ => None,
         },
-    });
-    if let Some(wake) = WAKE.get() {
-        let _ = wake.send_event(crate::app::UserEvent::WakeActors);
-    }
+    }));
 }
 
 /// The session window's new size, which the shell takes as its own while it
 /// shows there.
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_OverlayProvider_resized(
-    _env: *mut std::ffi::c_void,
-    _class: *mut std::ffi::c_void,
-    width: i32,
-    height: i32,
-) {
-    SESSION_EVENTS.lock().push(polymer_composition::ShellWindowEvent::Resized {
-        width: width as u32,
-        height: height as u32,
-    });
-    if let Some(wake) = WAKE.get() {
-        let _ = wake.send_event(crate::app::UserEvent::WakeActors);
-    }
+extern "system" fn Java_gg_polymer_OverlayProvider_resized(_env: JNIEnv, _class: JClass, width: jint, height: jint) {
+    Activity::wake(UserEvent::SessionWindow(ShellWindowEvent::Resized {
+        width: width.max(0) as u32,
+        height: height.max(0) as u32,
+    }));
 }
 
-/// The paths the system picker returned for a request, separated by NUL.
+/// The paths the system picker returned, none when the user cancelled.
 #[unsafe(no_mangle)]
 extern "system" fn Java_gg_polymer_shell_ShellActivity_picked<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
-    request: i64,
-    paths: JString<'local>,
+    paths: JObjectArray<'local>,
 ) {
-    let paths: String = env.get_string(&paths).map(Into::into).unwrap_or_default();
-    let sender = {
-        let mut picks = PICKS.lock();
-        let index = picks.iter().position(|(id, _)| *id == request);
-        index.map(|index| picks.swap_remove(index).1)
-    };
-    if let Some(sender) = sender {
-        let _ = sender.send(paths.split('\0').filter(|path| !path.is_empty()).map(String::from).collect());
+    let picked = (|| {
+        let length = env.get_array_length(&paths)?;
+        (0..length)
+            .map(|index| {
+                let path = JString::from(env.get_object_array_element(&paths, index)?);
+                let text = env.get_string(&path).map(String::from);
+                env.delete_local_ref(path)?;
+                text
+            })
+            .collect::<jni::errors::Result<Vec<_>>>()
+    })();
+    let picked = picked.unwrap_or_else(|error| {
+        tracing::error!(%error, "polymer: the picked paths could not be read");
+        Vec::new()
+    });
+    if let Some(sender) = PICK.lock().take() {
+        let _ = sender.send(picked);
     }
 }
 
+/// The session window's surface, or null once it is gone. Android destroys the
+/// old one when this returns, so it waits a while for the shell to stop showing there.
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_OverlayProvider_outputChanged(
-    env: *mut std::ffi::c_void,
-    _class: *mut std::ffi::c_void,
-    surface: *mut std::ffi::c_void,
+extern "system" fn Java_gg_polymer_OverlayProvider_outputChanged<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    surface: JObject<'local>,
 ) {
-    // SAFETY: the JVM passes this thread's environment and a Surface or null.
-    let release = unsafe { polymer_composition_android::AndroidCompositor::set_session_surface(env, surface) };
-    if let Some(wake) = WAKE.get()
-        && wake.send_event(crate::app::UserEvent::SessionWindowChanged).is_ok()
-    {
-        release.wait();
+    // SAFETY: `outputChanged` takes a Surface or null.
+    let release = unsafe { polymer_composition_android::AndroidCompositor::set_session_surface(&env, &surface) };
+    if Activity::wake(UserEvent::SessionWindowChanged) && !release.wait(Duration::from_secs(2)) {
+        tracing::error!("polymer: the shell kept showing in the session window after it went away");
     }
 }
 

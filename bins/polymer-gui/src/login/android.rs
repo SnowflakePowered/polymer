@@ -2,16 +2,17 @@
 
 use super::{LoginCommand, LoginId, LoginRequest};
 use crate::{android::Activity, app::UserEvent, window_manager::EventLoopProxy};
+use dashmap::DashMap;
 use jni::{
     JNIEnv,
     objects::{GlobalRef, JClass, JObject, JValue},
+    sys::jboolean,
 };
+use polymer_jni::Jvm;
 use raw_window_handle::{
     AndroidNdkWindowHandle, HandleError, HasWindowHandle, RawWindowHandle, WindowHandle,
 };
 use std::{
-    collections::HashMap,
-    ffi::c_void,
     ptr::NonNull,
     sync::{
         LazyLock, OnceLock,
@@ -26,8 +27,7 @@ const PACKAGE: &str = "gg/polymer/login";
 const ACTIVITY_ID: &str = "__wryActivityId";
 
 static NEXT: AtomicI32 = AtomicI32::new(1);
-static PENDING: LazyLock<parking_lot::Mutex<HashMap<i32, LoginRequest>>> =
-    LazyLock::new(Default::default);
+static PENDING: LazyLock<DashMap<i32, LoginRequest>> = LazyLock::new(DashMap::new);
 static PROXY: OnceLock<EventLoopProxy<UserEvent>> = OnceLock::new();
 
 const _: () = wry::android_binding!(gg_polymer, login);
@@ -44,7 +44,7 @@ impl LoginActivity {
     pub(crate) fn start(request: LoginRequest, proxy: EventLoopProxy<UserEvent>) {
         let _ = PROXY.set(proxy);
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
-        PENDING.lock().insert(id, request);
+        PENDING.insert(id, request);
         let started = Activity::with_env(|env, activity| {
             let intent = Activity::intent(env, activity, CLASS)?;
             let key = env.new_string(ACTIVITY_ID)?;
@@ -63,7 +63,7 @@ impl LoginActivity {
             Ok(())
         });
         if let Err(error) = started
-            && let Some(request) = PENDING.lock().remove(&id)
+            && let Some((_, request)) = PENDING.remove(&id)
         {
             let _ = request.reply.send(Err(error.to_string()));
         }
@@ -75,7 +75,7 @@ impl LoginActivity {
 
     /// Closes the activity; closing one that is already finishing does nothing.
     pub(crate) fn finish(&self) {
-        let _ = Activity::with_env(|env, _| {
+        let _ = Jvm::with(|env, _| {
             env.call_method(self.activity.as_obj(), "finish", "()V", &[])
                 .map(drop)
         });
@@ -98,7 +98,7 @@ impl LoginActivity {
         let looper = ThreadLooper::for_thread().expect("activities are created on a looper thread");
         // SAFETY: onCreate runs on the activity's thread, whose looper this is.
         unsafe { wry::android_setup(PACKAGE, env.unsafe_clone(), &looper, global.clone()) };
-        let request = PENDING.lock().remove(&id);
+        let request = PENDING.remove(&id).map(|(_, request)| request);
         match (request, PROXY.get()) {
             (Some(request), Some(proxy)) => {
                 let login = Self {
@@ -176,60 +176,32 @@ extern "system" fn Java_gg_polymer_login_Rust_onDestroy<'local>(
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onFirstActivityCreate(
-    _env: *mut c_void,
-    _class: *mut c_void,
-) {
+extern "system" fn Java_gg_polymer_login_Rust_onFirstActivityCreate(_env: JNIEnv, _class: JClass) {
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onStart(
-    _env: *mut c_void,
-    _class: *mut c_void,
-    _activity: *mut c_void,
-) {
+extern "system" fn Java_gg_polymer_login_Rust_onStart(_env: JNIEnv, _class: JClass, _activity: JObject) {
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onResume(
-    _env: *mut c_void,
-    _class: *mut c_void,
-    _activity: *mut c_void,
-) {
+extern "system" fn Java_gg_polymer_login_Rust_onResume(_env: JNIEnv, _class: JClass, _activity: JObject) {
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onPause(
-    _env: *mut c_void,
-    _class: *mut c_void,
-    _activity: *mut c_void,
-) {
+extern "system" fn Java_gg_polymer_login_Rust_onPause(_env: JNIEnv, _class: JClass, _activity: JObject) {
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onStop(
-    _env: *mut c_void,
-    _class: *mut c_void,
-    _activity: *mut c_void,
-) {
+extern "system" fn Java_gg_polymer_login_Rust_onStop(_env: JNIEnv, _class: JClass, _activity: JObject) {
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onWindowFocusChanged(
-    _env: *mut c_void,
-    _class: *mut c_void,
-    _activity: *mut c_void,
-    _focus: u8,
-) {
+extern "system" fn Java_gg_polymer_login_Rust_onWindowFocusChanged(_env: JNIEnv, _class: JClass, _activity: JObject, _focus: jboolean) {
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onLowMemory(_env: *mut c_void, _class: *mut c_void) {}
+extern "system" fn Java_gg_polymer_login_Rust_onLowMemory(_env: JNIEnv, _class: JClass) {}
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onNewIntent(
-    _env: *mut c_void,
-    _class: *mut c_void,
-    _intent: *mut c_void,
-) {
+extern "system" fn Java_gg_polymer_login_Rust_onNewIntent(_env: JNIEnv, _class: JClass, _intent: JObject) {
 }

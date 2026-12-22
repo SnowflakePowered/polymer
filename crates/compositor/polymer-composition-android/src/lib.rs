@@ -10,11 +10,11 @@ use polymer_composition::*;
 use polymer_renderer::ReceivedSurface;
 use polymer_surface::{RgbaScreenshot, SurfaceFrameReceiver, SurfaceOffer};
 use raster::{Device, Presenter};
+use jni::{JNIEnv, objects::JObject};
 use ndk::native_window::NativeWindow;
 use std::{
     cell::RefCell,
     error::Error,
-    ffi::c_void,
     rc::Rc,
     sync::{Condvar, Mutex, MutexGuard},
     time::Duration,
@@ -60,15 +60,17 @@ impl SessionWindow {
 pub struct SessionRelease(Option<usize>);
 
 impl SessionRelease {
-    /// Blocks until no compositor shows into the replaced window.
-    pub fn wait(self) {
+    /// Blocks until no compositor shows into the replaced window, or `timeout` passes. Returns whether none does.
+    pub fn wait(self, timeout: Duration) -> bool {
         let Some(window) = self.0 else {
-            return;
+            return true;
         };
-        let mut state = SESSION.lock();
-        while state.shown == Some(window) {
-            state = SESSION.released.wait(state).unwrap_or_else(|poisoned| poisoned.into_inner());
-        }
+        let state = SESSION.lock();
+        let (state, _) = SESSION
+            .released
+            .wait_timeout_while(state, timeout, |state| state.shown == Some(window))
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        state.shown != Some(window)
     }
 }
 
@@ -108,11 +110,10 @@ impl AndroidCompositor {
     /// loss when `surface` is null; the shell moves there on its next retarget.
     ///
     /// # Safety
-    /// `env` must be the calling thread's JNI environment and `surface` null
-    /// or an `android.view.Surface`.
-    pub unsafe fn set_session_surface(env: *mut c_void, surface: *mut c_void) -> SessionRelease {
+    /// `surface` must be null or an `android.view.Surface`.
+    pub unsafe fn set_session_surface(env: &JNIEnv, surface: &JObject) -> SessionRelease {
         let window = (!surface.is_null())
-            .then(|| unsafe { NativeWindow::from_surface(env.cast(), surface.cast()) })
+            .then(|| unsafe { NativeWindow::from_surface(env.get_raw(), surface.as_raw()) })
             .flatten();
         let replaced = std::mem::replace(&mut SESSION.lock().window, window);
         SessionRelease(replaced.map(|window| window.ptr().as_ptr() as usize))

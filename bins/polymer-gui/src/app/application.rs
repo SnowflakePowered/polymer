@@ -262,6 +262,10 @@ impl ShellApplication {
             self.handle_window_event(ShellWindowEvent::CloseRequested, false);
             return;
         }
+        if let UserEvent::SessionWindow(event) = event {
+            self.handle_window_event(event, false);
+            return;
+        }
         let mut state_slot = self.state.borrow_mut();
         let Some(state) = state_slot.as_mut() else {
             return;
@@ -307,7 +311,7 @@ impl ShellApplication {
             UserEvent::InspectorWindowRequested { .. }
             | UserEvent::LoginWindowRequested(_)
             | UserEvent::ShellWindowRequested { .. } => {}
-            UserEvent::WakeActors => {}
+            UserEvent::WakeActors | UserEvent::SessionWindow(_) => {}
             UserEvent::SessionWindowChanged => {
                 if let Err(error) = state.compositor.borrow_mut().retarget() {
                     tracing::error!(%error, "polymer: could not move the shell to the session window");

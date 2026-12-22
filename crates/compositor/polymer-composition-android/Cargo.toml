@@ -8,6 +8,7 @@ license.workspace = true
 workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
+jni.workspace = true
 polymer-composition.workspace = true
 polymer-consumer-android = { path = "../../consumer/polymer-consumer-android" }
 polymer-ipc.workspace = true

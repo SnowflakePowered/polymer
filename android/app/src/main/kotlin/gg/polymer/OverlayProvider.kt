@@ -25,6 +25,9 @@ import gg.polymer.guest.GuestScreens
 import gg.polymer.input.Gamepads
 import gg.polymer.shell.ShellActivity
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 class OverlayProvider : ContentProvider() {
     private var host: SurfaceControlViewHost? = null
@@ -50,22 +53,33 @@ class OverlayProvider : ContentProvider() {
         val token = request.getBinder(KEY_HOST_TOKEN)
         val result = CompletableFuture<SurfaceControlViewHost.SurfacePackage?>()
         main.post {
-            host?.release()
-            val context = requireNotNull(context)
-            val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
-            val created = SurfaceControlViewHost(context, display, token)
-            host = created
-            guest = session
-            val root = overlay()
-            created.setView(root, width, height)
             try {
-                requireNotNull(session).linkToDeath({ main.post { forget(created) } }, 0)
-            } catch (_: RemoteException) {
-                forget(created)
+                val activity = checkNotNull(ShellActivity.current()) { "the shell has no activity to show the overlay from" }
+                host?.release()
+                val display = activity.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+                val created = SurfaceControlViewHost(activity, display, token)
+                host = created
+                guest = session
+                val root = overlay(activity)
+                created.setView(root, width, height)
+                try {
+                    requireNotNull(session).linkToDeath({ main.post { forget(created) } }, 0)
+                } catch (_: RemoteException) {
+                    forget(created)
+                }
+                root.viewTreeObserver.registerFrameCommitCallback { result.complete(created.surfacePackage) }
+            } catch (e: RuntimeException) {
+                result.completeExceptionally(e)
             }
-            root.viewTreeObserver.registerFrameCommitCallback { result.complete(created.surfacePackage) }
         }
-        return Bundle().apply { putParcelable(KEY_PACKAGE, result.join()) }
+        val overlay = try {
+            result.get(ATTACH_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        } catch (e: ExecutionException) {
+            throw IllegalStateException("the overlay failed to attach", e.cause)
+        } catch (e: TimeoutException) {
+            throw IllegalStateException("the overlay took too long to attach", e)
+        }
+        return Bundle().apply { putParcelable(KEY_PACKAGE, overlay) }
     }
 
     /** Releases [created], and stops showing the overlay when it is the current one. */
@@ -77,8 +91,8 @@ class OverlayProvider : ContentProvider() {
         }
     }
 
-    private fun overlay(): FrameLayout {
-        val root = object : FrameLayout(requireNotNull(ShellActivity.current())) {
+    private fun overlay(activity: ShellActivity): FrameLayout {
+        val root = object : FrameLayout(activity) {
             override fun dispatchKeyEvent(event: KeyEvent) = Gamepads.dispatch(event) || super.dispatchKeyEvent(event)
 
             override fun onCheckIsTextEditor() = true
@@ -102,7 +116,7 @@ class OverlayProvider : ContentProvider() {
         }
         root.isFocusable = true
         root.isFocusableInTouchMode = true
-        val screen = SurfaceView(context)
+        val screen = SurfaceView(activity)
         screen.holder.setFormat(PixelFormat.TRANSLUCENT)
         screen.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
@@ -145,6 +159,7 @@ class OverlayProvider : ContentProvider() {
         const val KEY_WIDTH = "width"
         const val KEY_HEIGHT = "height"
         const val KEY_INDEX = "index"
+        private const val ATTACH_TIMEOUT_SECONDS = 5L
 
         /** Hands the shell the embedded session window's surface, or null once it is gone. */
         @JvmStatic
