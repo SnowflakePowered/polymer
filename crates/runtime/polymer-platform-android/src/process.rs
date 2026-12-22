@@ -2,11 +2,11 @@ use crate::java::Java;
 use polymer_platform::{ProcessExit, ProcessExitReceiver};
 use rustix::{
     event::{PollFd, PollFlags, poll},
-    process::{Pid, Signal, kill_process},
+    process::Pid,
 };
 use std::{
     io,
-    os::fd::{FromRawFd, OwnedFd},
+    os::fd::{AsRawFd, FromRawFd, OwnedFd},
     sync::{Arc, Condvar, Mutex, mpsc},
     thread,
     time::{Duration, Instant},
@@ -16,6 +16,7 @@ use std::{
 /// through a pidfd and its reason read from `ApplicationExitInfo`.
 pub(crate) struct Process {
     pid: Pid,
+    descriptor: Arc<OwnedFd>,
     exit: Arc<(Mutex<Exit>, Condvar)>,
 }
 
@@ -52,14 +53,16 @@ impl Process {
 
     pub(crate) fn watch(pid: i32) -> io::Result<Self> {
         let pid = Pid::from_raw(pid).ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+        // SAFETY: `pidfd_open` takes a PID and flags, and returns a new descriptor or -1.
         let descriptor = match unsafe { libc::syscall(libc::SYS_pidfd_open, pid.as_raw_nonzero().get(), 0) } {
             -1 => return Err(io::Error::last_os_error()),
-            descriptor => unsafe { OwnedFd::from_raw_fd(descriptor as i32) },
+            descriptor => Arc::new(unsafe { OwnedFd::from_raw_fd(descriptor as i32) }),
         };
         let exit = Arc::new((Mutex::new(Exit::default()), Condvar::new()));
         let observed = exit.clone();
+        let watched = descriptor.clone();
         thread::Builder::new().name("polymer-guest-exit".into()).spawn(move || {
-            let mut descriptors = [PollFd::new(&descriptor, PollFlags::IN)];
+            let mut descriptors = [PollFd::new(&*watched, PollFlags::IN)];
             while let Err(rustix::io::Errno::INTR) = poll(&mut descriptors, None) {}
             let status = Self::reason(pid.as_raw_nonzero().get());
             let (lock, ready) = &*observed;
@@ -70,7 +73,7 @@ impl Process {
             exit.status = Some(status);
             ready.notify_all();
         })?;
-        Ok(Self { pid, exit })
+        Ok(Self { pid, descriptor, exit })
     }
 
     fn reason(pid: i32) -> Result<ProcessExit, String> {
@@ -107,9 +110,13 @@ impl Process {
         if exit.status.is_some() {
             return Ok(());
         }
-        match kill_process(self.pid, Signal::KILL) {
-            Ok(()) | Err(rustix::io::Errno::SRCH) => {}
-            Err(error) => return Err(error.into()),
+        // SAFETY: `pidfd_send_signal` takes the process's descriptor, a signal, no info and no flags.
+        let sent = unsafe { libc::syscall(libc::SYS_pidfd_send_signal, self.descriptor.as_raw_fd(), libc::SIGKILL, std::ptr::null::<libc::siginfo_t>(), 0) };
+        if sent == -1 {
+            let error = io::Error::last_os_error();
+            if error.raw_os_error() != Some(libc::ESRCH) {
+                return Err(error);
+            }
         }
         let (exit, _) = ready
             .wait_timeout_while(exit, Self::RECORD_WAIT * 2, |exit| exit.status.is_none())
