@@ -5,8 +5,8 @@ use polymer_ipc::LocalSocketListener;
 use rustix::{
     event::{PollFd, PollFlags, poll},
     net::{
-        AddressFamily, RecvFlags, SendFlags, SocketAddrUnix, SocketFlags, SocketType, recv, send,
-        socket_with, socketpair,
+        AddressFamily, RecvFlags, SendFlags, Shutdown, SocketAddrUnix, SocketFlags, SocketType,
+        recv, send, shutdown, socket_with, socketpair,
     },
 };
 use std::{
@@ -72,7 +72,7 @@ impl Bridge {
             });
     }
 
-    fn run(&self) -> rustix::io::Result<()> {
+    fn run(mut self) -> rustix::io::Result<()> {
         let mut output = [0u8; 128];
         let mut input = [0u8; 128];
         input[0] = Self::INPUT;
@@ -98,18 +98,26 @@ impl Bridge {
                 let report = output[..length]
                     .strip_prefix(&[Self::OUTPUT])
                     .unwrap_or(&output[..length]);
-                if let Some(host) = &self.host {
-                    send(host, report, SendFlags::empty())?;
+                if let Some(host) = &self.host
+                    && send(host, report, SendFlags::NOSIGNAL).is_err()
+                {
+                    self.release()?;
                 }
             }
             if let Some(host) = self.host.as_ref().filter(|_| ready.get(1) == Some(&true)) {
-                let (length, _) = recv(host, &mut input[1..], RecvFlags::empty())?;
-                if length == 0 {
-                    return Ok(());
+                match recv(host, &mut input[1..], RecvFlags::empty()) {
+                    Ok((0, _)) | Err(_) => self.release()?,
+                    Ok((length, _)) => {
+                        send(&self.guest, &input[..=length], SendFlags::NOSIGNAL)?;
+                    }
                 }
-                send(&self.guest, &input[..=length], SendFlags::empty())?;
             }
         }
+    }
+
+    fn release(&mut self) -> rustix::io::Result<()> {
+        self.host = None;
+        shutdown(&self.guest, Shutdown::Write)
     }
 }
 
