@@ -26,14 +26,40 @@ impl Pages {
         true
     }
 
+    #[cfg(target_arch = "aarch64")]
     pub(crate) fn executable(code: &[u32]) -> Option<usize> {
-        let length = size_of_val(code);
+        let bytes = code
+            .iter()
+            .flat_map(|word| word.to_ne_bytes())
+            .collect::<Vec<_>>();
+        let memory = Self::allocate(None, bytes.len())?;
+        unsafe { Self::seal(memory, &bytes) }.then_some(memory)
+    }
+
+    pub(crate) fn allocate(near: Option<usize>, length: usize) -> Option<usize> {
+        let Some(near) = near else {
+            return Self::map(0, length, 0);
+        };
+        let step = 1 << 20;
+        let base = near & !(step - 1);
+        (1..2048)
+            .flat_map(|index| {
+                [
+                    base.checked_sub(index * step),
+                    base.checked_add(index * step),
+                ]
+            })
+            .flatten()
+            .find_map(|hint| Self::map(hint, length, libc::MAP_FIXED_NOREPLACE))
+    }
+
+    fn map(hint: usize, length: usize, flags: i32) -> Option<usize> {
         let memory = unsafe {
             libc::mmap(
-                std::ptr::null_mut(),
+                hint as *mut _,
                 length,
                 libc::PROT_READ | libc::PROT_WRITE,
-                libc::MAP_PRIVATE | libc::MAP_ANONYMOUS,
+                libc::MAP_PRIVATE | libc::MAP_ANONYMOUS | flags,
                 -1,
                 0,
             )
@@ -41,14 +67,22 @@ impl Pages {
         if memory == libc::MAP_FAILED {
             return None;
         }
-        unsafe { std::ptr::copy_nonoverlapping(code.as_ptr(), memory.cast(), code.len()) };
-        let executable = libc::PROT_READ | libc::PROT_EXEC;
-        if unsafe { libc::mprotect(memory, length, executable) } != 0 {
+        if hint != 0 && memory as usize != hint {
             unsafe { libc::munmap(memory, length) };
             return None;
         }
-        unsafe { Self::flush(memory as usize, length) };
         Some(memory as usize)
+    }
+
+    pub(crate) unsafe fn seal(memory: usize, code: &[u8]) -> bool {
+        unsafe { std::ptr::copy_nonoverlapping(code.as_ptr(), memory as *mut u8, code.len()) };
+        let executable = libc::PROT_READ | libc::PROT_EXEC;
+        if unsafe { libc::mprotect(memory as *mut _, code.len(), executable) } != 0 {
+            unsafe { libc::munmap(memory as *mut _, code.len()) };
+            return false;
+        }
+        unsafe { Self::flush(memory, code.len()) };
+        true
     }
 
     unsafe fn flush(address: usize, length: usize) {
