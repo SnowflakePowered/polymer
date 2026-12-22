@@ -52,9 +52,9 @@ struct CaptureShared {
     resources: DashMap<u64, Arc<polymer_ipc::FdResources>>,
     #[cfg(target_os = "android")]
     resources: DashMap<u64, Arc<ProducerTimeline>>,
-    /// The session's only screen, published before its guest starts.
+    /// The session's screens by surface index, published before its guest starts.
     #[cfg(target_os = "android")]
-    screen: Arc<ProducerTimeline>,
+    screens: std::collections::HashMap<u32, Arc<ProducerTimeline>>,
     routes: DashMap<u64, Watchable<Option<FrameReady>>>,
     timelines: DashMap<u64, Arc<ProducerTimeline>>,
     revoked: DashSet<u64>,
@@ -198,6 +198,7 @@ impl Drop for CaptureWorkers {
 
 pub fn bind(
     session: &str,
+    #[cfg(target_os = "android")] screens: &[u32],
     preference: ConsumerPreference,
     callbacks: CaptureCallbacks,
     wake: Option<Arc<dyn Fn() + Send + Sync>>,
@@ -211,7 +212,10 @@ pub fn bind(
         wake,
         listener: listener.clone(),
         #[cfg(target_os = "android")]
-        screen: Arc::new(ProducerTimeline::publish(session, 0)?),
+        screens: screens
+            .iter()
+            .map(|&index| Ok((index, Arc::new(ProducerTimeline::publish(session, index)?))))
+            .collect::<std::io::Result<_>>()?,
         sockets: DashMap::new(),
         stopping: AtomicBool::new(false),
     });
@@ -346,13 +350,15 @@ fn receive_connection(
             };
             #[cfg(target_os = "android")]
             let timeline = {
-                if stream.image_kind != polymer_protocol::ExternalImageKind::ImageReader
-                    || stream.surface_id != polymer_protocol::SurfaceId::logical(0)
-                {
-                    return Err(std::io::Error::other("the guest announced an unknown screen"));
-                }
-                shared.resources.insert(connection, shared.screen.clone());
-                shared.screen.clone()
+                let screen = shared
+                    .screens
+                    .iter()
+                    .find(|(index, _)| stream.surface_id == polymer_protocol::SurfaceId::logical(**index))
+                    .map(|(_, screen)| screen.clone())
+                    .filter(|_| stream.image_kind == polymer_protocol::ExternalImageKind::ImageReader)
+                    .ok_or_else(|| std::io::Error::other("the guest announced an unknown screen"))?;
+                shared.resources.insert(connection, screen.clone());
+                screen
             };
             let (accepted, response) = oneshot::oneshot();
             (callbacks.offer)(connection, stream, accepted);

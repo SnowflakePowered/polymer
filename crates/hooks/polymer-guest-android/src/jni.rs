@@ -1,5 +1,5 @@
 use crate::{surface::Surface, vfs::Vfs};
-use jni_sys::{JNIEnv, jclass, jint, jlongArray, jobject, jobjectArray, jstring};
+use jni_sys::{JNIEnv, jclass, jint, jlongArray, jobjectArray, jstring};
 use polymer_hook::android::ImportTable;
 use std::ffi::CStr;
 
@@ -26,16 +26,18 @@ impl Env {
 #[unsafe(no_mangle)]
 extern "system" fn Java_gg_polymer_guest_GuestSurface_substitute(
     env: *mut JNIEnv,
-    _class: jclass,
-    surface: jobject,
+    class: jclass,
     libraries: jstring,
     session: jstring,
     graphics: jint,
 ) {
     let env = Env(env);
-    let global = unsafe { ((**env.0).NewGlobalRef.unwrap())(env.0, surface) };
+    let functions = unsafe { &**env.0 };
+    let class = unsafe { (functions.NewGlobalRef.unwrap())(env.0, class) };
+    let screen = unsafe { (functions.GetStaticMethodID.unwrap())(env.0, class, c"screen".as_ptr(), c"(Landroid/view/Surface;)I".as_ptr()) };
+    let window = unsafe { (functions.GetStaticMethodID.unwrap())(env.0, class, c"window".as_ptr(), c"(I)Landroid/view/Surface;".as_ptr()) };
     ImportTable::target(&env.string(libraries));
-    Surface::substitute(global, env.string(session), graphics);
+    Surface::substitute(class, screen, window, env.string(session), graphics);
 }
 
 #[unsafe(no_mangle)]

@@ -164,17 +164,17 @@ final class GuestRuntime implements Application.ActivityLifecycleCallbacks {
 
     @Override
     public void onActivityPostCreated(Activity activity, Bundle savedInstanceState) {
+        GuestSurface.attach(activity);
         if (!substituted) {
             substituted = true;
-            Bundle surface = activity.getContentResolver().call(OverlayProvider.AUTHORITY, OverlayProvider.METHOD_SURFACE, slot.session(), null);
             try {
-                GuestSurface.install(library, surface.getParcelable(OverlayProvider.KEY_SURFACE),
-                        new File(plugin.libraryPath().split(":")[0]).getCanonicalPath(), slot.session(), slot.graphics());
+                GuestSurface.install(library, activity.getApplicationContext(), plugin.directory(), slot.session(), slot.graphics());
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
         }
         SurfaceView view = new SurfaceView(activity);
+        Binder session = new Binder();
         view.setZOrderOnTop(true);
         view.getHolder().setFormat(PixelFormat.TRANSLUCENT);
         view.getHolder().addCallback(new SurfaceHolder.Callback() {
@@ -256,5 +256,6 @@ final class GuestRuntime implements Application.ActivityLifecycleCallbacks {
 
     @Override
     public void onActivityDestroyed(Activity activity) {
+        GuestSurface.detach(activity);
     }
 }
