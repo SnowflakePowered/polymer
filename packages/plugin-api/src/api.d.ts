@@ -184,6 +184,8 @@ export type RenderOptions = Readonly<{
         /** Writes `key = value` instead of `key=value`. */
         spaces?: boolean,
     }>,
+    /** Writes every output in this format instead of its own, such as "preferences" for an Android SharedPreferences file. */
+    format?: "bml" | "ini" | "preferences" | "sqlite" | "toml" | "xml" | "yaml",
 }>;
 
 export type Configuration<Options = unknown> = {

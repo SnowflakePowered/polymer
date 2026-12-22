@@ -9,6 +9,7 @@ use crate::{
 
 mod bml;
 mod ini;
+mod preferences;
 mod sqlite;
 mod toml;
 mod xml;
@@ -16,16 +17,19 @@ mod yaml;
 
 pub use bml::BmlEmitter;
 pub use ini::{IniEmitter, IniOptions, IniQuote};
+pub use preferences::PreferencesEmitter;
 pub use sqlite::SqliteEmitter;
 pub use toml::TomlEmitter;
 pub use xml::XmlEmitter;
 pub use yaml::YamlEmitter;
 
 /// Per-format options for one render, keyed by output format.
-#[derive(Clone, Copy, Debug, Default, serde::Deserialize)]
+#[derive(Clone, Debug, Default, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct RenderOptions {
     pub ini: IniOptions,
+    /// Writes every output in this format instead of its own.
+    pub format: Option<Box<str>>,
 }
 
 /// A format-specific, in-memory document builder driven by
