@@ -11,6 +11,7 @@ workspace = true
 polymer-composition.workspace = true
 polymer-banner = { workspace = true, features = ["render"] }
 polymer-mipmap = { workspace = true, features = ["render"] }
+polymer-shader = { workspace = true, features = ["render"] }
 polymer-renderer = { path = "../../consumer/polymer-renderer" }
 polymer-consumer-vulkan = { path = "../../consumer/polymer-consumer-vulkan" }
 polymer-ipc.workspace = true

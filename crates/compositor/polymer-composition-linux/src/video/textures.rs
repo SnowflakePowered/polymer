@@ -21,8 +21,8 @@ pub(crate) struct VideoTextures {
 }
 
 impl VideoTextures {
-    /// Uploads the newest frame of the video `image` shows if it was not yet,
-    /// returning the texture to draw when it matches the placeholder's size.
+    /// Uploads the newest frame of the video `image` shows, returning the
+    /// texture holding it when it changed.
     pub fn prepare(&mut self, gpu: &Gpu, image: &ImageData) -> Option<wgpu::Texture> {
         let frames = VideoFrames::get(VideoImages::video(image)?)?;
         let id = image.data.id();
@@ -42,18 +42,23 @@ impl VideoTextures {
             );
         }
         let target = self.targets.get_mut(&id)?;
-        if let Some((number, sample)) = target.frames.latest()
-            && target.copied != Some(number)
-        {
-            if let Err(error) = target.upload(gpu, &sample) {
-                tracing::warn!(%error, "polymer: could not upload a shell video frame");
-            }
-            target.copied = Some(number);
+        let (number, sample) = target.frames.latest()?;
+        if target.copied == Some(number) {
+            return None;
         }
-        target
-            .texture
-            .clone()
-            .filter(|texture| texture.width() == image.width && texture.height() == image.height)
+        target.copied = Some(number);
+        if let Err(error) = target.upload(gpu, &sample) {
+            tracing::warn!(%error, "polymer: could not upload a shell video frame");
+            return None;
+        }
+        target.texture.clone()
+    }
+
+    /// The texture holding the frame last uploaded for `image`.
+    pub fn texture(&self, image: &ImageData) -> Option<wgpu::Texture> {
+        self.targets
+            .get(&image.data.id())
+            .and_then(|target| target.texture.clone())
     }
 
     /// Whether the video `image` shows has a frame that was not uploaded yet.

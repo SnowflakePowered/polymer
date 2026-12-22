@@ -11174,6 +11174,7 @@ dependencies = [
  "polymer-os-linux",
  "polymer-protocol",
  "polymer-renderer",
+ "polymer-shader",
  "polymer-statistics",
  "polymer-surface",
  "rustix 1.1.6",

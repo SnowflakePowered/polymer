@@ -5,16 +5,17 @@ use polymer_banner::BannerTextures;
 use polymer_composition::{CompositionScene, RasterChunkId, VideoImages};
 use polymer_mipmap::MipTextures;
 use polymer_renderer::Extent;
+use polymer_shader::ShaderTextures;
 use std::{collections::HashMap, error::Error};
-use vello::{
-    AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, peniko::ImageData, wgpu,
-};
+use vello::{AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, wgpu};
 
 pub(crate) struct Rasterizer {
     renderer: Renderer,
     banners: BannerTextures,
     mips: MipTextures,
+    effects: ShaderTextures,
     videos: VideoTextures,
+    captures: HashMap<u64, anyrender::Scene>,
 }
 
 /// One rasterized chunk, stored with straight alpha.
@@ -23,7 +24,6 @@ pub(crate) struct RasterLayer {
     pub extent: Extent,
     _texture: wgpu::Texture,
     scene: anyrender::Scene,
-    videos: Vec<ImageData>,
 }
 
 impl Rasterizer {
@@ -41,7 +41,9 @@ impl Rasterizer {
             renderer,
             banners: BannerTextures::default(),
             mips: MipTextures::default(),
+            effects: ShaderTextures::default(),
             videos: VideoTextures::default(),
+            captures: HashMap::new(),
         })
     }
 
@@ -56,19 +58,17 @@ impl Rasterizer {
         for image in self.mips.begin_frame(scene.mip_generation) {
             self.renderer.override_image(&image, None);
         }
+        self.effects.begin_frame();
+        self.render_captures(gpu, scene)?;
         for chunk in &scene.raster_chunks {
             let extent = Extent::new(
                 chunk.bounds.width().ceil().max(1.0) as u32,
                 chunk.bounds.height().ceil().max(1.0) as u32,
             );
-            let unchanged = layers.get(&chunk.id).is_some_and(|layer| {
-                layer.extent == extent
-                    && layer.scene == chunk.scene
-                    && !layer
-                        .videos
-                        .iter()
-                        .any(|image| self.videos.is_animated(image))
-            });
+            let unchanged = layers
+                .get(&chunk.id)
+                .is_some_and(|layer| layer.extent == extent && layer.scene == chunk.scene)
+                && !self.animates(&chunk.scene);
             if !unchanged {
                 let layer = self.rasterize(gpu, &chunk.scene, extent)?;
                 layers.insert(chunk.id, layer);
@@ -79,6 +79,7 @@ impl Rasterizer {
             .release_stale()
             .into_iter()
             .chain(self.mips.release_stale())
+            .chain(self.effects.release_stale())
             .chain(self.videos.release_stale())
         {
             self.renderer.override_image(&image, None);
@@ -93,11 +94,54 @@ impl Rasterizer {
         scene: &anyrender::Scene,
         extent: Extent,
     ) -> Result<RasterLayer, Box<dyn Error>> {
-        let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("Polymer shell fragment"),
+        let texture = Self::target(gpu, extent.width, extent.height, "Polymer shell fragment");
+        self.paint(gpu, scene, &texture)?;
+        Ok(RasterLayer {
+            bind: gpu.bind(&texture, &gpu.nearest),
+            extent,
+            _texture: texture,
+            scene: scene.clone(),
+        })
+    }
+
+    /// Paints shell content captured for shader samplers into the textures
+    /// those samplers read, before the chunks that draw the shaded elements.
+    fn render_captures(
+        &mut self,
+        gpu: &Gpu,
+        scene: &CompositionScene,
+    ) -> Result<(), Box<dyn Error>> {
+        for capture in &scene.captures {
+            let current = self.effects.capture_texture(capture.key).filter(|texture| {
+                (texture.width(), texture.height()) == (capture.width, capture.height)
+            });
+            if current.is_some()
+                && self.captures.get(&capture.key) == Some(&capture.scene)
+                && !self.animates(&capture.scene)
+            {
+                continue;
+            }
+            let texture = current.unwrap_or_else(|| {
+                Self::target(gpu, capture.width, capture.height, "Polymer shell capture")
+            });
+            self.paint(gpu, &capture.scene, &texture)?;
+            self.effects
+                .capture(&gpu.device, &gpu.queue, capture.key, texture);
+            self.captures.insert(capture.key, capture.scene.clone());
+        }
+        self.captures
+            .retain(|key, _| scene.captures.iter().any(|capture| capture.key == *key));
+        self.effects
+            .retain_captures(|key| scene.captures.iter().any(|capture| capture.key == key));
+        Ok(())
+    }
+
+    fn target(gpu: &Gpu, width: u32, height: u32, label: &str) -> wgpu::Texture {
+        gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(label),
             size: wgpu::Extent3d {
-                width: extent.width,
-                height: extent.height,
+                width,
+                height,
                 depth_or_array_layers: 1,
             },
             mip_level_count: 1,
@@ -106,10 +150,18 @@ impl Rasterizer {
             format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
-        });
+        })
+    }
+
+    fn paint(
+        &mut self,
+        gpu: &Gpu,
+        scene: &anyrender::Scene,
+        texture: &wgpu::Texture,
+    ) -> Result<(), Box<dyn Error>> {
         let mut encoded = vello::Scene::new();
         VelloScenePainter::new(&mut encoded).append_scene(scene.clone(), kurbo::Affine::IDENTITY);
-        let videos = self.override_images(gpu, &encoded);
+        self.override_images(gpu, &encoded);
         self.renderer.render_to_texture(
             &gpu.device,
             &gpu.queue,
@@ -117,36 +169,50 @@ impl Rasterizer {
             &texture.create_view(&Default::default()),
             &RenderParams {
                 base_color: vello::peniko::Color::TRANSPARENT,
-                width: extent.width,
-                height: extent.height,
+                width: texture.width(),
+                height: texture.height(),
                 antialiasing_method: AaConfig::Area,
             },
         )?;
-        Ok(RasterLayer {
-            bind: gpu.bind(&texture, &gpu.nearest),
-            extent,
-            _texture: texture,
-            scene: scene.clone(),
-            videos,
+        Ok(())
+    }
+
+    /// Whether `scene` draws a video with a new frame or a shaded image whose
+    /// inputs changed.
+    fn animates(&self, scene: &anyrender::Scene) -> bool {
+        scene.commands.iter().any(|command| match command {
+            anyrender::recording::RenderCommand::Fill(fill) => match &fill.brush {
+                anyrender::Paint::Image(brush) => {
+                    self.videos.is_animated(&brush.image) || self.effects.is_animated(&brush.image)
+                }
+                _ => false,
+            },
+            _ => false,
         })
     }
 
-    /// Points each image the scene draws at its texture, returning the
-    /// videos among them.
-    fn override_images(&mut self, gpu: &Gpu, scene: &vello::Scene) -> Vec<ImageData> {
-        let mut videos = Vec::new();
+    /// Points each image the scene draws at its texture, skipping video
+    /// frames whose size no longer matches their placeholder.
+    fn override_images(&mut self, gpu: &Gpu, scene: &vello::Scene) {
         for patch in &scene.encoding().resources.patches {
             let vello_encoding::Patch::Image { image, .. } = patch else {
                 continue;
             };
-            if VideoImages::video(image).is_some() {
-                videos.push(image.clone());
-            }
-            if let Some(texture) = self
+            let base = self
                 .videos
                 .prepare(gpu, image)
                 .or_else(|| self.banners.prepare(&gpu.device, &gpu.queue, image))
-                .or_else(|| self.mips.prepare(&gpu.device, &gpu.queue, image))
+                .or_else(|| self.mips.prepare(&gpu.device, &gpu.queue, image));
+            let (mips, videos) = (&self.mips, &self.videos);
+            if let Some(texture) = self
+                .effects
+                .prepare(&gpu.device, &gpu.queue, image, base, || {
+                    videos.texture(image).or_else(|| mips.texture(image))
+                })
+                .filter(|texture| {
+                    VideoImages::video(image).is_none()
+                        || (texture.width(), texture.height()) == (image.width, image.height)
+                })
             {
                 self.renderer.override_image(
                     image,
@@ -160,6 +226,5 @@ impl Rasterizer {
             }
             self.renderer.mark_override_image_dirty(image);
         }
-        videos
     }
 }
