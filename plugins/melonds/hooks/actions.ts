@@ -21,7 +21,9 @@ export function actions(hook: HookApi, channel?: HookChannel) {
     if (!vtable) return disable("melonDS's MainWindow vtable was not found");
 
     const EVENT_SLOT = 5n;
-    const STATIC_METACALL = 24n;
+    const STRINGDATA = 16n;
+    const DATA = 24n;
+    const STATIC_METACALL = 32n;
     const INVOKE_METHOD = 0;
     const READ_PROPERTY = 1;
     const METHOD_SIZE = 6;
@@ -34,8 +36,8 @@ export function actions(hook: HookApi, channel?: HookChannel) {
         hook.readUtf8(stringdata + BigInt(word(stringdata, index * 2)), word(stringdata, index * 2 + 1));
     const tables = (object: bigint) => {
         const metaObject = meta(object);
-        const stringdata = hook.read(metaObject + 8n, "pointer");
-        const data = hook.read(metaObject + 16n, "pointer");
+        const stringdata = hook.read(metaObject + STRINGDATA, "pointer");
+        const data = hook.read(metaObject + DATA, "pointer");
         return { metaObject, stringdata, data, className: string(stringdata, word(data, 1)) };
     };
     const localIndex = (object: bigint, kind: "method" | "property", name: string) => {
