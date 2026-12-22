@@ -11483,6 +11483,7 @@ dependencies = [
  "anyrender_vello",
  "ash",
  "cursor-icon",
+ "jni 0.21.1",
  "kurbo",
  "librashader",
  "naga",
@@ -11862,8 +11863,8 @@ dependencies = [
 name = "polymer-guest-android"
 version = "0.1.0"
 dependencies = [
+ "dashmap",
  "jni 0.21.1",
- "jni-sys 0.3.1",
  "libc",
  "ndk-sys",
  "polymer-hook",
@@ -11932,6 +11933,7 @@ dependencies = [
  "polymer-input-bluetooth",
  "polymer-input-sdl3",
  "polymer-ipc",
+ "polymer-jni",
  "polymer-library",
  "polymer-mipmap",
  "polymer-os-linux",
@@ -12182,9 +12184,11 @@ dependencies = [
  "jni 0.21.1",
  "libc",
  "mach2",
+ "ndk-sys",
  "polymer-hook",
  "polymer-hook-input",
  "polymer-ipc",
+ "polymer-jni",
  "polymer-os-windows",
  "polymer-protocol",
  "rquickjs",
@@ -12296,9 +12300,10 @@ version = "0.1.0"
 dependencies = [
  "dashmap",
  "jni 0.21.1",
- "ndk-context",
+ "ndk-sys",
  "parking_lot 0.13.0",
  "polymer-input",
+ "polymer-jni",
  "tracing",
 ]
 
@@ -12506,13 +12511,14 @@ version = "0.1.0"
 dependencies = [
  "jni 0.21.1",
  "libc",
- "ndk-context",
  "polymer-ipc",
+ "polymer-jni",
  "polymer-platform",
  "polymer-protocol",
  "polymer-vfs",
  "polymer-vfs-android",
  "rustix 1.1.6",
+ "serde",
  "serde_json",
  "tempfile",
  "tracing",
@@ -13037,12 +13043,14 @@ dependencies = [
 name = "polymer-vfs-android"
 version = "0.1.0"
 dependencies = [
+ "dashmap",
  "jni 0.21.1",
  "libc",
- "ndk-context",
+ "polymer-jni",
  "polymer-vfs",
  "polymer-vfs-server",
  "tracing",
+ "zerocopy",
 ]
 
 [[package]]
