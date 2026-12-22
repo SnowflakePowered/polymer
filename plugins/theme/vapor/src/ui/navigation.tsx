@@ -77,7 +77,7 @@ export function PanelSection(props: ParentProps<{ title?: string }>) {
 
 export function MenuItem(props: { icon?: IconName; label: string; active?: boolean; onClick(): void; "data-autofocus"?: boolean }) {
   const [focused, focus] = useFocused();
-  return <button type="button" class="vp-menu-entry" {...focus} data-active={props.active || undefined} data-autofocus={props["data-autofocus"]} onClick={props.onClick}>
+  return <button type="button" class="vp-menu-entry" {...focus} data-active={props.active || undefined} data-autofocus={props["data-autofocus"] || undefined} onClick={props.onClick}>
     <Show when={props.icon}>{icon => <Icon name={icon()} size={20} color={focused() || props.active ? "#ffffff" : "#b8bcbf"} />}</Show><span>{props.label}</span>
   </button>;
 }
