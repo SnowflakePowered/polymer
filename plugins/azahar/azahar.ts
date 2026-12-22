@@ -10,6 +10,7 @@ import type { Actions, ConfigurationResult, EmulatorLaunchArgs, Package, PauseRe
 import { Channel } from "polymer:channel";
 import { HotkeyParser } from "pkg:hotkeys.ts";
 import { android } from "pkg:hooks/android.ts";
+import { actions as actionHooks } from "pkg:hooks/actions.ts";
 
 const isAndroid = osIdentifier.startsWith("android-");
 /** The document provider through which Polymer serves a guest's VFS paths on Android. */
@@ -19,12 +20,9 @@ const USER_FOLDERS = ["cache", "cheats", "config", "dump", "gpu_drivers", "load"
 
 let script: Channel | null = null;
 
-/** Runs one of the plugin's actions: through its hotkey, or on Android through the hook script. */
-function activate(actions: Actions, name: string): void {
-    if (script) {
-        void script.request(new TextEncoder().encode(JSON.stringify({ action: name })));
-        return;
-    }
+/** Runs one of the plugin's actions: through the hook script where there is one, otherwise through its hotkey. */
+async function activate(actions: Actions, name: string, paused?: boolean): Promise<void> {
+    if (script && (await script.request(new TextEncoder().encode(JSON.stringify({ action: name, paused }))))[0] !== 0) return;
     actions[name]?.activate();
 }
 
@@ -199,6 +197,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<
     for (const [name, bytes] of Object.entries(args.configuration.render({ ini: { quote: "strings", escape: true } }))) {
         fs.mount(`/Azahar/user/config/${name}`, bytes, { mode: "rw" });
     }
+    script = new Channel();
     return {
         command: fs.path("/Azahar/azahar.exe"),
         workingDirectory: fs.path("/Azahar"),
@@ -207,15 +206,13 @@ export const onLaunch = async (args: EmulatorLaunchArgs<
             ["LOCALAPPDATA", fs.path("/User/AppData/Local")], ["TEMP", fs.path("/User/Temp")],
             ["TMP", fs.path("/User/Temp")]],
         isolate: true,
-        hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: ["sdl2"], scripts: [qtDialogs] },
+        hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: ["sdl2"], scripts: [qtDialogs, { script: actionHooks, channel: script }] },
         surfaces: [{ index: 0, pattern: "^Azahar [^|]*\\| [^|]*$" }, { index: 1, pattern: "\\| Secondary Window$" }],
     };
 };
 
 export const onParseHotkey = (expression: string) => HotkeyParser.parse(expression);
 
-export const onPauseResume = (context: PauseResumeContext) => {
-    activate(context.actions, "pause");
-};
+export const onPauseResume = (context: PauseResumeContext) => activate(context.actions, "pause", context.pauseState === "pause");
 
 export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch, onParseHotkey, onPauseResume };
