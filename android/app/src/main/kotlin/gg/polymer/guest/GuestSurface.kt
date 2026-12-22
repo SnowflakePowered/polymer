@@ -7,6 +7,7 @@ import android.view.Surface
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.os.BundleCompat
 import gg.polymer.OverlayProvider
 import java.util.WeakHashMap
 import java.util.concurrent.CopyOnWriteArraySet
@@ -19,14 +20,15 @@ import java.util.concurrent.CopyOnWriteArraySet
 internal object GuestSurface {
     private val ACTIVITIES = CopyOnWriteArraySet<Activity>()
     private val ASSIGNED = WeakHashMap<Surface, Int>()
-    private val SCREENS = HashMap<Int, Surface?>()
+    private val SCREENS = HashMap<Int, Surface>()
     private lateinit var context: Context
     private lateinit var session: String
 
-    fun install(library: String, context: Context, libraries: String, session: String, graphics: Int) {
+    /** Stands the session's screens in for the guest's surfaces. `libpolymer_guest.so` is loaded by [GuestFilesystem.install] already. */
+    @Synchronized
+    fun install(context: Context, libraries: String, session: String, graphics: Int) {
         this.context = context
         this.session = session
-        System.load(library)
         substitute(libraries, session, graphics)
     }
 
@@ -55,18 +57,15 @@ internal object GuestSurface {
         return index
     }
 
-    /** The window of the session's screen [index], or null when the launch has no such screen. */
+    /** The window of the session's screen [index], or null when the launch has no such screen yet. */
     @JvmStatic
     @Synchronized
-    @Suppress("DEPRECATION")
-    fun window(index: Int): Surface? {
-        if (index !in SCREENS) {
-            val request = Bundle().apply { putInt(OverlayProvider.KEY_INDEX, index) }
-            SCREENS[index] = context.contentResolver
-                .call(OverlayProvider.AUTHORITY, OverlayProvider.METHOD_SURFACE, session, request)
-                ?.getParcelable(OverlayProvider.KEY_SURFACE)
-        }
-        return SCREENS[index]
+    fun window(index: Int): Surface? = SCREENS[index] ?: run {
+        val request = Bundle().apply { putInt(OverlayProvider.KEY_INDEX, index) }
+        context.contentResolver
+            .call(OverlayProvider.AUTHORITY, OverlayProvider.METHOD_SURFACE, session, request)
+            ?.let { BundleCompat.getParcelable(it, OverlayProvider.KEY_SURFACE, Surface::class.java) }
+            ?.also { SCREENS[index] = it }
     }
 
     private fun View.shows(surface: Surface): Boolean = when (this) {

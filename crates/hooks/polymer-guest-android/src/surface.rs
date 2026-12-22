@@ -1,5 +1,10 @@
 use crate::Logcat;
-use jni_sys::{JNIEnv, jclass, jmethodID, jobject};
+use jni::{
+    JNIEnv,
+    objects::{GlobalRef, JClass, JObject, JStaticMethodID},
+    signature::{Primitive, ReturnType},
+    sys::{jobject, jvalue},
+};
 use ndk_sys::ANativeWindow;
 use polymer_hook::android::ImportDetour;
 use polymer_ipc::{LocalSocket, Message, StreamReady};
@@ -22,9 +27,9 @@ struct Screens {
     hook: Option<GraphicsHook>,
     announced: Mutex<HashSet<u32>>,
     /// `GuestSurface`, its `screen(Surface)` and its `window(int)`.
-    class: usize,
-    screen: usize,
-    window: usize,
+    class: GlobalRef,
+    screen: JStaticMethodID,
+    window: JStaticMethodID,
 }
 
 impl Screens {
@@ -47,29 +52,27 @@ impl Screens {
     }
 
     /// The window standing in for `surface`, with its screen's index, or `None` when no screen does.
-    unsafe fn substitute(&self, env: *mut JNIEnv, surface: jobject) -> Option<(u32, jobject)> {
-        let functions = unsafe { &**env };
-        let arguments = [jni_sys::jvalue { l: surface }];
-        let index = unsafe { (functions.CallStaticIntMethodA.unwrap())(env, self.class as jclass, self.screen as jmethodID, arguments.as_ptr()) };
-        if unsafe { Self::threw(env) } || index < 0 {
-            return None;
-        }
-        let arguments = [jni_sys::jvalue { i: index }];
-        let window = unsafe { (functions.CallStaticObjectMethodA.unwrap())(env, self.class as jclass, self.window as jmethodID, arguments.as_ptr()) };
-        if unsafe { Self::threw(env) } || window.is_null() {
-            return None;
-        }
-        Some((index as u32, window))
-    }
-
-    unsafe fn threw(env: *mut JNIEnv) -> bool {
-        let functions = unsafe { &**env };
-        let threw = unsafe { (functions.ExceptionCheck.unwrap())(env) } != 0;
-        if threw {
-            unsafe { (functions.ExceptionDescribe.unwrap())(env) };
-            unsafe { (functions.ExceptionClear.unwrap())(env) };
-        }
-        threw
+    fn substitute<'local>(&self, env: &mut JNIEnv<'local>, surface: &JObject) -> Option<(u32, JObject<'local>)> {
+        let class = <&JClass>::from(self.class.as_obj());
+        let found = (|| {
+            // SAFETY: `screen` is `GuestSurface.screen(Surface): int`.
+            let index = unsafe {
+                env.call_static_method_unchecked(class, self.screen, ReturnType::Primitive(Primitive::Int), &[jvalue { l: surface.as_raw() }])
+            }?
+            .i()?;
+            if index < 0 {
+                return Ok(None);
+            }
+            // SAFETY: `window` is `GuestSurface.window(int): Surface`.
+            let window = unsafe { env.call_static_method_unchecked(class, self.window, ReturnType::Object, &[jvalue { i: index }]) }?.l()?;
+            Ok::<_, jni::errors::Error>((!window.is_null()).then_some((index as u32, window)))
+        })();
+        found.unwrap_or_else(|error| {
+            let _ = env.exception_describe();
+            let _ = env.exception_clear();
+            Logcat::info(&format!("no screen for the surface: {error}"));
+            None
+        })
     }
 
     fn connect(&self, hook: GraphicsHook, index: u32, width: u32, height: u32) -> io::Result<()> {
@@ -110,7 +113,7 @@ polymer_hook::chain_hooks! {
     #[trampoline]
     #[terminal(installed(target = unsafe { ImportDetour::<NativeWindowFromSurfaceTerminalFn>::symbol(c"ANativeWindow_fromSurface") }), fallback = std::ptr::null_mut())]
     #[infix(Surface::from_surface)]
-    pub(crate) unsafe extern "C" fn native_window_from_surface(env: *mut JNIEnv, surface: jobject) -> *mut ANativeWindow;
+    pub(crate) unsafe extern "C" fn native_window_from_surface(env: *mut jni::sys::JNIEnv, surface: jobject) -> *mut ANativeWindow;
 
     #[trampoline]
     #[terminal(installed(target = unsafe { ImportDetour::<NativeWindowSetBuffersGeometryTerminalFn>::symbol(c"ANativeWindow_setBuffersGeometry") }), fallback = 0)]
@@ -119,28 +122,31 @@ polymer_hook::chain_hooks! {
 }
 
 impl Surface {
-    pub(crate) fn substitute(class: jclass, screen: jmethodID, window: jmethodID, session: String, graphics: i32) {
+    pub(crate) fn substitute(class: GlobalRef, screen: JStaticMethodID, window: JStaticMethodID, session: String, graphics: i32) {
         let hook = GraphicsHook::ALL.into_iter().find(|hook| i32::from(hook.class()) == graphics);
         let _ = SCREENS.set(Screens {
             session,
             hook,
             announced: Mutex::default(),
-            class: class as usize,
-            screen: screen as usize,
-            window: window as usize,
+            class,
+            screen,
+            window,
         });
         if let Err(error) = SurfaceInstallation::install() {
             Logcat::info(&format!("surface hooks failed to install: {error:?}"));
         }
     }
 
-    unsafe fn from_surface(env: *mut JNIEnv, surface: jobject, mut next: NativeWindowFromSurfaceContext<'_>) -> *mut ANativeWindow {
-        let substitute = SCREENS.get().and_then(|screens| unsafe { screens.substitute(env, surface) }.map(|found| (screens, found)));
-        let window = polymer_hook::next!(next, env, substitute.map_or(surface, |(_, (_, window))| window));
+    unsafe fn from_surface(raw: *mut jni::sys::JNIEnv, surface: jobject, mut next: NativeWindowFromSurfaceContext<'_>) -> *mut ANativeWindow {
+        // SAFETY: `ANativeWindow_fromSurface` is called with its thread's `JNIEnv` and a local reference to a surface.
+        let (mut env, surface) = unsafe { (JNIEnv::from_raw(raw).expect("the caller passes its JNIEnv"), JObject::from_raw(surface)) };
+        let substitute = SCREENS.get().and_then(|screens| screens.substitute(&mut env, &surface).map(|found| (screens, found)));
+        let target = substitute.as_ref().map_or(surface.as_raw(), |(_, (_, window))| window.as_raw());
+        let window = polymer_hook::next!(next, raw, target);
         let (width, height) = unsafe { (ndk_sys::ANativeWindow_getWidth(window), ndk_sys::ANativeWindow_getHeight(window)) };
         Logcat::info(&format!("ANativeWindow_fromSurface -> {window:?} {width}x{height}"));
         if let Some((screens, (index, substitute))) = substitute {
-            unsafe { ((**env).DeleteLocalRef.unwrap())(env, substitute) };
+            let _ = env.delete_local_ref(substitute);
             screens.announce(index, width, height);
         }
         window
