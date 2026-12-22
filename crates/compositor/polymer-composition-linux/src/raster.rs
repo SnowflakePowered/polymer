@@ -6,7 +6,9 @@ use polymer_composition::{CompositionScene, RasterChunkId, VideoImages};
 use polymer_mipmap::MipTextures;
 use polymer_renderer::Extent;
 use std::{collections::HashMap, error::Error};
-use vello::{AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, wgpu};
+use vello::{
+    AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, peniko::ImageData, wgpu,
+};
 
 pub(crate) struct Rasterizer {
     renderer: Renderer,
@@ -21,7 +23,7 @@ pub(crate) struct RasterLayer {
     pub extent: Extent,
     _texture: wgpu::Texture,
     scene: anyrender::Scene,
-    videos: Vec<u64>,
+    videos: Vec<ImageData>,
 }
 
 impl Rasterizer {
@@ -54,7 +56,6 @@ impl Rasterizer {
         for image in self.mips.begin_frame(scene.mip_generation) {
             self.renderer.override_image(&image, None);
         }
-        let played = self.videos.update(gpu);
         for chunk in &scene.raster_chunks {
             let extent = Extent::new(
                 chunk.bounds.width().ceil().max(1.0) as u32,
@@ -63,7 +64,10 @@ impl Rasterizer {
             let unchanged = layers.get(&chunk.id).is_some_and(|layer| {
                 layer.extent == extent
                     && layer.scene == chunk.scene
-                    && !layer.videos.iter().any(|video| played.contains(video))
+                    && !layer
+                        .videos
+                        .iter()
+                        .any(|image| self.videos.is_animated(image))
             });
             if !unchanged {
                 let layer = self.rasterize(gpu, &chunk.scene, extent)?;
@@ -75,6 +79,7 @@ impl Rasterizer {
             .release_stale()
             .into_iter()
             .chain(self.mips.release_stale())
+            .chain(self.videos.release_stale())
         {
             self.renderer.override_image(&image, None);
         }
@@ -128,16 +133,18 @@ impl Rasterizer {
 
     /// Points each image the scene draws at its texture, returning the
     /// videos among them.
-    fn override_images(&mut self, gpu: &Gpu, scene: &vello::Scene) -> Vec<u64> {
+    fn override_images(&mut self, gpu: &Gpu, scene: &vello::Scene) -> Vec<ImageData> {
         let mut videos = Vec::new();
         for patch in &scene.encoding().resources.patches {
             let vello_encoding::Patch::Image { image, .. } = patch else {
                 continue;
             };
-            videos.extend(VideoImages::video(image));
+            if VideoImages::video(image).is_some() {
+                videos.push(image.clone());
+            }
             if let Some(texture) = self
                 .videos
-                .texture(image)
+                .prepare(gpu, image)
                 .or_else(|| self.banners.prepare(&gpu.device, &gpu.queue, image))
                 .or_else(|| self.mips.prepare(&gpu.device, &gpu.queue, image))
             {

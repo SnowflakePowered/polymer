@@ -6,10 +6,10 @@ use std::sync::{Arc, LazyLock};
 
 static FRAMES: LazyLock<DashMap<u64, Arc<VideoFrames>>> = LazyLock::new(DashMap::new);
 
-/// The newest decoded frame of a playing video, waiting for the shell
-/// rasterizer to upload it.
+/// The newest decoded frame of a playing video, numbered so each shell
+/// placeholder uploads it once.
 pub(crate) struct VideoFrames {
-    latest: Mutex<Option<gst::Sample>>,
+    latest: Mutex<Option<(u64, gst::Sample)>>,
 }
 
 impl VideoFrames {
@@ -32,19 +32,16 @@ impl VideoFrames {
     }
 
     pub(super) fn present(&self, sample: gst::Sample) {
-        *self.latest.lock() = Some(sample);
+        let mut latest = self.latest.lock();
+        let number = latest.as_ref().map_or(0, |(number, _)| number + 1);
+        *latest = Some((number, sample));
     }
 
-    /// Takes the newest frame of every open video that drew one since the
-    /// last call.
-    pub(super) fn take_all() -> Vec<(u64, gst::Sample)> {
-        FRAMES
-            .iter()
-            .filter_map(|entry| Some((*entry.key(), entry.value().latest.lock().take()?)))
-            .collect()
+    pub(super) fn get(id: u64) -> Option<Arc<Self>> {
+        FRAMES.get(&id).map(|frames| frames.clone())
     }
 
-    pub(super) fn is_open(id: u64) -> bool {
-        FRAMES.contains_key(&id)
+    pub(super) fn latest(&self) -> Option<(u64, gst::Sample)> {
+        self.latest.lock().clone()
     }
 }

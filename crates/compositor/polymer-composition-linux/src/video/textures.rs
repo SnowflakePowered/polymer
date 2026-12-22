@@ -3,41 +3,89 @@ use crate::gpu::Gpu;
 use gstreamer as gst;
 use gstreamer_video::prelude::*;
 use polymer_composition::VideoImages;
-use std::{
-    collections::{HashMap, HashSet},
-    error::Error,
-};
+use std::{collections::HashMap, error::Error, sync::Arc};
 use vello::{peniko::ImageData, wgpu};
 
-/// The newest frame of each open video, uploaded for the shell rasterizer to
-/// draw in place of the video's placeholder image.
+struct VideoTarget {
+    image: ImageData,
+    frames: Arc<VideoFrames>,
+    texture: Option<wgpu::Texture>,
+    copied: Option<u64>,
+}
+
+/// The latest frames of the videos that shell placeholders show, uploaded for
+/// the rasterizer to draw in place of each placeholder.
 #[derive(Default)]
 pub(crate) struct VideoTextures {
-    textures: HashMap<u64, wgpu::Texture>,
+    targets: HashMap<u64, VideoTarget>,
 }
 
 impl VideoTextures {
-    /// Uploads every frame decoded since the last call, returning the videos
-    /// whose picture changed.
-    pub fn update(&mut self, gpu: &Gpu) -> HashSet<u64> {
-        self.textures.retain(|id, _| VideoFrames::is_open(*id));
-        VideoFrames::take_all()
-            .into_iter()
-            .filter_map(|(id, sample)| match self.upload(gpu, id, &sample) {
-                Ok(()) => Some(id),
-                Err(error) => {
-                    tracing::warn!(%error, "polymer: could not upload a shell video frame");
-                    None
-                }
+    /// Uploads the newest frame of the video `image` shows if it was not yet,
+    /// returning the texture to draw when it matches the placeholder's size.
+    pub fn prepare(&mut self, gpu: &Gpu, image: &ImageData) -> Option<wgpu::Texture> {
+        let frames = VideoFrames::get(VideoImages::video(image)?)?;
+        let id = image.data.id();
+        if !self
+            .targets
+            .get(&id)
+            .is_some_and(|target| Arc::ptr_eq(&target.frames, &frames))
+        {
+            self.targets.insert(
+                id,
+                VideoTarget {
+                    image: image.clone(),
+                    frames,
+                    texture: None,
+                    copied: None,
+                },
+            );
+        }
+        let target = self.targets.get_mut(&id)?;
+        if let Some((number, sample)) = target.frames.latest()
+            && target.copied != Some(number)
+        {
+            if let Err(error) = target.upload(gpu, &sample) {
+                tracing::warn!(%error, "polymer: could not upload a shell video frame");
+            }
+            target.copied = Some(number);
+        }
+        target
+            .texture
+            .clone()
+            .filter(|texture| texture.width() == image.width && texture.height() == image.height)
+    }
+
+    /// Whether the video `image` shows has a frame that was not uploaded yet.
+    pub fn is_animated(&self, image: &ImageData) -> bool {
+        let frames = VideoImages::video(image).and_then(VideoFrames::get);
+        frames.is_some_and(|frames| {
+            self.targets.get(&image.data.id()).is_none_or(|target| {
+                !Arc::ptr_eq(&frames, &target.frames)
+                    || frames.latest().map(|(number, _)| number) != target.copied
             })
+        })
+    }
+
+    /// Forgets the videos whose placeholders were released, returning the
+    /// images whose texture overrides must be removed.
+    pub fn release_stale(&mut self) -> Vec<ImageData> {
+        let stale: Vec<u64> = self
+            .targets
+            .iter()
+            .filter(|(_, target)| VideoImages::video(&target.image).is_none())
+            .map(|(id, _)| *id)
+            .collect();
+        stale
+            .into_iter()
+            .filter_map(|id| self.targets.remove(&id))
+            .map(|target| target.image)
             .collect()
     }
+}
 
-    pub fn texture(&self, image: &ImageData) -> Option<wgpu::Texture> {
-        VideoImages::video(image).and_then(|id| self.textures.get(&id).cloned())
-    }
-
-    fn upload(&mut self, gpu: &Gpu, id: u64, sample: &gst::Sample) -> Result<(), Box<dyn Error>> {
+impl VideoTarget {
+    fn upload(&mut self, gpu: &Gpu, sample: &gst::Sample) -> Result<(), Box<dyn Error>> {
         let caps = sample.caps().ok_or("the frame carried no format")?;
         let info = gstreamer_video::VideoInfo::from_caps(caps)?;
         let buffer = sample.buffer_owned().ok_or("the frame carried no image")?;
@@ -48,15 +96,25 @@ impl VideoTextures {
             height: info.height(),
             depth_or_array_layers: 1,
         };
-        let texture = self
-            .textures
-            .entry(id)
-            .and_modify(|texture| {
-                if texture.size() != size {
-                    *texture = Self::create(gpu, size);
-                }
-            })
-            .or_insert_with(|| Self::create(gpu, size));
+        let texture = match &self.texture {
+            Some(texture) if texture.size() == size => texture.clone(),
+            _ => {
+                let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("polymer shell video"),
+                    size,
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::COPY_DST
+                        | wgpu::TextureUsages::COPY_SRC,
+                    view_formats: &[],
+                });
+                self.texture = Some(texture.clone());
+                texture
+            }
+        };
         gpu.queue.write_texture(
             texture.as_image_copy(),
             frame.plane_data(0)?,
@@ -68,20 +126,5 @@ impl VideoTextures {
             size,
         );
         Ok(())
-    }
-
-    fn create(gpu: &Gpu, size: wgpu::Extent3d) -> wgpu::Texture {
-        gpu.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("polymer shell video"),
-            size,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING
-                | wgpu::TextureUsages::COPY_DST
-                | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        })
     }
 }
