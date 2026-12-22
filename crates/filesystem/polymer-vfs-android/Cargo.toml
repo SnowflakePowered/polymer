@@ -12,6 +12,7 @@ polymer-jni.workspace = true
 polymer-vfs.workspace = true
 polymer-vfs-server.workspace = true
 tracing.workspace = true
+zerocopy.workspace = true
 
 [lints]
 workspace = true
