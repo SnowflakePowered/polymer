@@ -98,6 +98,13 @@ default = false
 emit = { key = "confirmClose", bool_style = "lower" }
 
 [[sections.ui.options]]
+key = "save_state_warning"
+title = "save_state_warning"
+type = "bool"
+default = false
+emit = { key = "saveStateWarning", bool_style = "lower" }
+
+[[sections.ui.options]]
 key = "pause_when_in_background"
 title = "pause_when_in_background"
 type = "bool"

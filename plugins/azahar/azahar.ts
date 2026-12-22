@@ -28,8 +28,11 @@ async function activate(actions: Actions, name: string, paused?: boolean): Promi
 }
 
 const QUICK_RESUME_SLOT = 10;
-/** The slot a quick-resume state is mounted at for loading, past those Azahar saves to. */
-const RESUME_SLOT = 11;
+/**
+ * The slot a quick-resume state is mounted at for loading: on Android past those Azahar saves to, elsewhere its
+ * quick-save slot, which the hook script loads through Quick Load.
+ */
+const RESUME_SLOT = isAndroid ? 11 : 0;
 const RESUME_TIMEOUT_MS = 120_000;
 
 /** Azahar's numbered save states, which it names after the running title and the slot. */
@@ -50,23 +53,26 @@ class StateSlots {
         return `${titleId.replace(/^0x/i, "").toUpperCase().padStart(16, "0")}${StateSlots.suffix(slot)}`;
     }
 
+    /** Saves `slot` and returns its file once Azahar, which writes it in place, has stopped writing it. */
     static async save(actions: Actions, directory: DirectoryResource, slot: number): Promise<FileEntry> {
-        if (!isAndroid) throw new Error("Azahar save states are only available on Android");
         const suffix = StateSlots.suffix(slot);
         for await (const entry of directory) {
             if (entry.kind === "file" && entry.name.toUpperCase().endsWith(suffix.toUpperCase())) await directory.remove(entry.name);
         }
-        // Azahar takes a save only while its emulation loop runs.
         const resume = paused;
         if (resume) await activate(actions, "pause", false);
         try {
             await activate(actions, `save_state_${slot}`);
             const deadline = Date.now() + 25_000;
+            let length = -1;
             do {
                 for await (const entry of directory) {
-                    if (entry.kind === "file" && entry.name.toUpperCase().endsWith(suffix.toUpperCase())) return entry;
+                    if (entry.kind !== "file" || !entry.name.toUpperCase().endsWith(suffix.toUpperCase())) continue;
+                    const written = (await entry.bytes()).length;
+                    if (written > 0 && written === length) return entry;
+                    length = written;
                 }
-                await new Promise(resolve => setTimeout(resolve, 50));
+                await new Promise(resolve => setTimeout(resolve, 100));
             } while (Date.now() < deadline);
             throw new Error(`Azahar did not create save-state slot ${slot}`);
         } finally {
@@ -75,11 +81,10 @@ class StateSlots {
     }
 
     static load(actions: Actions, slot: number): Promise<void> {
-        if (!isAndroid) throw new Error("Azahar save states are only available on Android");
         return activate(actions, `load_state_${slot}`);
     }
 
-    /** Loads `slot` once Azahar is running, since its Android activity takes only the game to boot. */
+    /** Loads `slot` once Azahar is running, since it takes only the game to boot. */
     static async resume(channel: Channel, slot: number): Promise<void> {
         const request = new TextEncoder().encode(JSON.stringify({ resume: slot }));
         const deadline = Date.now() + RESUME_TIMEOUT_MS;
@@ -268,13 +273,21 @@ export const onLaunch = async (args: EmulatorLaunchArgs<
     fs.mount("/Storage", args.storage.ctrnand, { mode: "rwx" });
     fs.mount("/Storage/nand/dbs/certs.db");
     fs.mount("/User");
+    fs.mount("/Azahar/user/states", args.saveStates.directory, { mode: "rwx" });
+    const titleId = args.launchSet[0].package.titleId;
+    const quickResume = titleId ? args.saveStates.quickResume : null;
+    if (quickResume) fs.mount(`/Azahar/user/states/${StateSlots.file(titleId!, RESUME_SLOT)}`, quickResume.state, { mode: "r" });
     const game = fs.mount("/Game", args.launchSet[0].package, { mode: "rx" });
     options.storage.nand_directory = fs.path("/Storage/nand");
     options.storage.sdmc_directory = fs.path("/Storage/sdmc");
     for (const [name, bytes] of Object.entries(args.configuration.render({ ini: { quote: "strings", escape: true } }))) {
         fs.mount(`/Azahar/user/config/${name}`, bytes, { mode: "rw" });
     }
-    script = new Channel();
+    const channel = script = new Channel();
+    if (quickResume) {
+        StateSlots.resume(channel, RESUME_SLOT)
+            .catch(error => console.error(`polymer azahar: quick resume failed: ${error}`));
+    }
     return {
         command: fs.path("/Azahar/azahar.exe"),
         workingDirectory: fs.path("/Azahar"),
@@ -283,8 +296,9 @@ export const onLaunch = async (args: EmulatorLaunchArgs<
             ["LOCALAPPDATA", fs.path("/User/AppData/Local")], ["TEMP", fs.path("/User/Temp")],
             ["TMP", fs.path("/User/Temp")]],
         isolate: true,
-        hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: ["sdl2"], scripts: [qtDialogs, { script: actionHooks, channel: script }] },
+        hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: ["sdl2"], scripts: [qtDialogs, { script: actionHooks, channel }] },
         surfaces: [{ index: 0, pattern: "^Azahar [^|]*\\| [^|]*$" }, { index: 1, pattern: "\\| Secondary Window$" }],
+        quickResume,
     };
 };
 
