@@ -37,7 +37,6 @@ impl ProxyFiles {
         FILES.get(&handle).map(|file| Arc::clone(&file)).ok_or(-libc::EBADF)
     }
 
-    /// The file `handle` names and `offset` as a position in it.
     /// The file `handle` names, with a callback's `offset` and `size`, which must not be negative.
     fn at(handle: jlong, offset: jlong, size: jint) -> Result<(Arc<dyn OpenFile>, u64, usize), jint> {
         let offset = u64::try_from(offset).map_err(|_| -libc::EINVAL)?;
