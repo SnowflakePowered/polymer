@@ -11490,6 +11490,7 @@ dependencies = [
  "ndk",
  "ndk-sys",
  "peniko",
+ "polymer-banner",
  "polymer-composition",
  "polymer-consumer-android",
  "polymer-ipc",
@@ -11499,6 +11500,7 @@ dependencies = [
  "polymer-surface",
  "tracing",
  "vello",
+ "vello_encoding",
  "winit",
 ]
 

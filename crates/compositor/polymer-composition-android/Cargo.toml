@@ -9,6 +9,7 @@ workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni.workspace = true
+polymer-banner = { workspace = true, features = ["render"] }
 polymer-composition.workspace = true
 polymer-consumer-android = { path = "../../consumer/polymer-consumer-android" }
 polymer-ipc.workspace = true
@@ -26,6 +27,7 @@ anyrender_vello = "0.17.0"
 kurbo = "0.13.1"
 peniko = "0.6.1"
 vello = "0.12"
+vello_encoding = "0.12"
 tracing.workspace = true
 ash.workspace = true
 librashader = { workspace = true, features = ["runtime-vk", "presets", "preprocess"] }
