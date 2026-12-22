@@ -20,6 +20,7 @@ export type ShellContextValue = {
   queryLibrary(query: Partial<LibraryQueryState>): void;
   loadMoreGames(): void;
   showcase(path: string): Promise<LibraryShowcase>;
+  importFile(handle: FileSystemHandle): Promise<void>;
 };
 
 export const ShellContext: Context<ShellContextValue | undefined> = import.meta.hot?.data.shellContext ?? createContext<ShellContextValue>();

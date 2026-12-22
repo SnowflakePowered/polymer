@@ -1,5 +1,5 @@
 import { For, Match, Show, Switch, createResource, createSignal } from "solid-js";
-import { useControllerDevices, useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
+import { importSystemFiles, useControllerDevices, useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
 import type { LibrarySource, Plugin, PluginOption } from "@polymer-fe/frontend";
 import { useShell } from "../../app/shell";
 import { Button, ConfirmModal, DropdownField, Field, Page, PagedSettings, ProgressBar, Throbber, ToggleField } from "../../ui";
@@ -42,6 +42,9 @@ function Sources() {
   return <>
     <Field label="Add folder" description="Games in library folders are added automatically and kept up to date as files are added or removed. Installed PC games and installable packages are skipped.">
       <Button primary onClick={add}>Browse…</Button>
+    </Field>
+    <Field label="Import firmware and keys" description="BIOS, firmware and key files are recognized and kept for the emulators that need them.">
+      <Button onClick={() => void importSystemFiles(shell.library, shell.fail)}>Browse…</Button>
     </Field>
     <Show when={migrators.length}>
       <h3 class="vp-section-title">Import from another frontend</h3>

@@ -35,6 +35,13 @@ export function useLibrarySources(failed: (error: unknown) => void) {
   };
 }
 
+/** Imports the BIOS, firmware and key files the user picks through `library`, which tells each kind apart. */
+export function importSystemFiles(library: { import(path: FileSystemHandle): Promise<void> }, failed: (error: unknown) => void): Promise<void> {
+  return showOpenFilePicker({ multiple: true })
+    .then(handles => Promise.all(handles.map(handle => library.import(handle))))
+    .then(() => undefined, error => { if (!(error instanceof DOMException && error.name === "AbortError")) failed(error); });
+}
+
 export function usePlatformConfigurations(failed: (error: unknown) => void) {
   const platforms = window.Polymer.configuration.platforms;
   const [list, { mutate }] = createResource(() => platforms.list());
