@@ -314,6 +314,9 @@ impl PreparedFilesystem {
         if replace_if_exists && !source_is_mount && target_is_mount {
             return self.adopt_source_node(source, target);
         }
+        if source_is_mount && !target_is_mount && !self.compiled.has_descendant(target) {
+            return self.vacate_mounted_file(source, target, replace_if_exists);
+        }
         if source_is_mount
             || self.compiled.has_descendant(source)
             || target_is_mount
@@ -340,6 +343,62 @@ impl PreparedFilesystem {
                 target_parent.child_relative.as_path(),
             )
         }
+    }
+
+    /**
+     * Renames a mounted file the way a program that backs it up before rewriting it expects: its contents move
+     * to `target` as a new file, and the mount, which cannot move, is left empty for the rewrite.
+     */
+    fn vacate_mounted_file(
+        &self,
+        source: &VfsPathBuf,
+        target: &VfsPathBuf,
+        replace_if_exists: bool,
+    ) -> VfsResult<()> {
+        let mounted = self.open(
+            source,
+            OpenOptions {
+                read: true,
+                write: true,
+                truncate: false,
+            },
+        )?;
+        if !matches!(mounted.metadata()?.kind, FileKind::File) {
+            return Err(VfsError::IsDirectory(source.clone()));
+        }
+        match self.create_file(
+            target,
+            CreateOptions {
+                exclusive: !replace_if_exists,
+            },
+        ) {
+            Err(VfsError::AlreadyExists(_)) if replace_if_exists => {}
+            result => result?,
+        }
+        let copy = self.open(
+            target,
+            OpenOptions {
+                read: false,
+                write: true,
+                truncate: true,
+            },
+        )?;
+        let mut buffer = vec![0; 64 * 1024];
+        let mut offset = 0;
+        loop {
+            let read = mounted.read(offset, &mut buffer)?;
+            if read == 0 {
+                break;
+            }
+            let mut written = 0;
+            while written < read {
+                written += copy.write(offset + written as u64, &buffer[written..read])?;
+            }
+            offset += read as u64;
+        }
+        copy.sync()?;
+        mounted.truncate(0)?;
+        mounted.flush()
     }
 
     fn adopt_source_node(&self, source: &VfsPathBuf, target: &VfsPathBuf) -> VfsResult<()> {
