@@ -24,13 +24,13 @@ export function android(hook: HookApi, channel?: HookChannel) {
     let paused = false;
     const pads = new Set<number>();
 
-    /** Flycast's functions, once its library has loaded and created its emulator. */
+    /** Flycast's functions, once its library has loaded and `flycast_init` has created its GUI's ImGui context. */
     const resolve = () => {
         if (flycast) return flycast;
         const library = hook.module("libflycast.so");
         if (!library) return null;
-        const emu = hook.symbol(library, "emu");
-        if (!emu || hook.read(emu, "i32") === 0) return null;
+        const context = hook.symbol(library, "GImGui");
+        if (!context || !hook.read(context, "pointer")) return null;
         const found = {} as Record<keyof typeof symbols, bigint>;
         for (const [name, symbol] of Object.entries(symbols) as [keyof typeof symbols, string][]) {
             found[name] = hook.symbol(library, symbol);
