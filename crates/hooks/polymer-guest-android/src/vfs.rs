@@ -113,6 +113,16 @@ polymer_hook::chain_hooks! {
     pub(crate) unsafe extern "C" fn lstat(path: *const c_char, out: *mut libc::stat) -> c_int;
 
     #[trampoline]
+    #[terminal(installed(target = unsafe { ImportDetour::<Stat64TerminalFn>::symbol(c"stat64") }), fallback = -1)]
+    #[infix(Vfs::stat64)]
+    pub(crate) unsafe extern "C" fn stat64(path: *const c_char, out: *mut libc::stat) -> c_int;
+
+    #[trampoline]
+    #[terminal(installed(target = unsafe { ImportDetour::<Lstat64TerminalFn>::symbol(c"lstat64") }), fallback = -1)]
+    #[infix(Vfs::lstat64)]
+    pub(crate) unsafe extern "C" fn lstat64(path: *const c_char, out: *mut libc::stat) -> c_int;
+
+    #[trampoline]
     #[terminal(installed(target = unsafe { ImportDetour::<FstatatTerminalFn>::symbol(c"fstatat") }), fallback = -1)]
     #[infix(Vfs::fstatat)]
     pub(crate) unsafe extern "C" fn fstatat(directory: c_int, path: *const c_char, out: *mut libc::stat, flags: c_int) -> c_int;
@@ -131,6 +141,11 @@ polymer_hook::chain_hooks! {
     #[terminal(installed(target = unsafe { ImportDetour::<FaccessatTerminalFn>::symbol(c"faccessat") }), fallback = -1)]
     #[infix(Vfs::faccessat)]
     pub(crate) unsafe extern "C" fn faccessat(directory: c_int, path: *const c_char, mode: c_int, flags: c_int) -> c_int;
+
+    #[trampoline]
+    #[terminal(installed(target = unsafe { ImportDetour::<MkstempTerminalFn>::symbol(c"mkstemp") }), fallback = -1)]
+    #[infix(Vfs::mkstemp)]
+    pub(crate) unsafe extern "C" fn mkstemp(template: *mut c_char) -> c_int;
 
     #[trampoline]
     #[terminal(installed(target = unsafe { ImportDetour::<MkdirTerminalFn>::symbol(c"mkdir") }), fallback = -1)]
@@ -201,6 +216,11 @@ polymer_hook::chain_hooks! {
     #[terminal(installed(target = unsafe { ImportDetour::<StatvfsTerminalFn>::symbol(c"statvfs") }), fallback = -1)]
     #[infix(Vfs::statvfs)]
     pub(crate) unsafe extern "C" fn statvfs(path: *const c_char, out: *mut libc::statvfs) -> c_int;
+
+    #[trampoline]
+    #[terminal(installed(target = unsafe { ImportDetour::<Statvfs64TerminalFn>::symbol(c"statvfs64") }), fallback = -1)]
+    #[infix(Vfs::statvfs64)]
+    pub(crate) unsafe extern "C" fn statvfs64(path: *const c_char, out: *mut libc::statvfs) -> c_int;
 
     #[trampoline]
     #[terminal(installed(target = unsafe { ImportDetour::<ChmodTerminalFn>::symbol(c"chmod") }), fallback = -1)]
@@ -281,6 +301,11 @@ polymer_hook::chain_hooks! {
     #[terminal(installed(target = unsafe { ImportDetour::<ReaddirTerminalFn>::symbol(c"readdir") }), fallback = std::ptr::null_mut())]
     #[infix(Vfs::readdir)]
     pub(crate) unsafe extern "C" fn readdir(directory: *mut DIR) -> *mut dirent;
+
+    #[trampoline]
+    #[terminal(installed(target = unsafe { ImportDetour::<Readdir64TerminalFn>::symbol(c"readdir64") }), fallback = std::ptr::null_mut())]
+    #[infix(Vfs::readdir64)]
+    pub(crate) unsafe extern "C" fn readdir64(directory: *mut DIR) -> *mut dirent;
 
     #[trampoline]
     #[terminal(installed(target = unsafe { ImportDetour::<ClosedirTerminalFn>::symbol(c"closedir") }), fallback = -1)]
@@ -806,6 +831,20 @@ impl Vfs {
         }
     }
 
+    unsafe fn stat64(path: *const c_char, out: *mut libc::stat, mut next: Stat64Context<'_>) -> c_int {
+        match Self::route(path) {
+            Route::Remote(rest) => Self::stat_remote(&rest, out),
+            Route::Local(path) => polymer_hook::next!(next, path.as_ptr(), out),
+        }
+    }
+
+    unsafe fn lstat64(path: *const c_char, out: *mut libc::stat, mut next: Lstat64Context<'_>) -> c_int {
+        match Self::route(path) {
+            Route::Remote(rest) => Self::stat_remote(&rest, out),
+            Route::Local(path) => polymer_hook::next!(next, path.as_ptr(), out),
+        }
+    }
+
     unsafe fn fstatat(directory: c_int, path: *const c_char, out: *mut libc::stat, flags: c_int, mut next: FstatatContext<'_>) -> c_int {
         match Self::route(path) {
             Route::Remote(rest) => Self::stat_remote(&rest, out),
@@ -837,6 +876,29 @@ impl Vfs {
         match Self::route(path) {
             Route::Remote(rest) => Self::existing(&rest),
             Route::Local(path) => polymer_hook::next!(next, directory, path.as_ptr(), mode, flags),
+        }
+    }
+
+    /// Creates a uniquely named file from `template`, whose last six characters are `XXXXXX`, and writes the
+    /// chosen name back into it.
+    unsafe fn mkstemp(template: *mut c_char, mut next: MkstempContext<'_>) -> c_int {
+        let Route::Remote(rest) = Self::route(template) else {
+            return polymer_hook::next!(next, template);
+        };
+        let Some(stem) = rest.strip_suffix("XXXXXX") else {
+            return Self::fail(Errno::INVAL, -1);
+        };
+        let suffix_at = unsafe { libc::strlen(template) } - 6;
+        loop {
+            let suffix = format!("{:06x}", unsafe { libc::arc4random() } & 0xff_ffff);
+            match Remote::open(&format!("{stem}{suffix}"), libc::O_RDWR | libc::O_CREAT | libc::O_EXCL | libc::O_CLOEXEC) {
+                Err(Errno::EXIST) => continue,
+                Err(error) => return Self::fail(error, -1),
+                Ok(descriptor) => {
+                    unsafe { std::ptr::copy_nonoverlapping(suffix.as_ptr().cast(), template.add(suffix_at), 6) };
+                    return descriptor;
+                }
+            }
         }
     }
 
@@ -944,6 +1006,13 @@ impl Vfs {
         }
     }
 
+    unsafe fn statvfs64(path: *const c_char, out: *mut libc::statvfs, mut next: Statvfs64Context<'_>) -> c_int {
+        match Self::route(path) {
+            Route::Remote(_) => polymer_hook::next!(next, Self::endpoint_root().as_ptr(), out),
+            Route::Local(path) => polymer_hook::next!(next, path.as_ptr(), out),
+        }
+    }
+
     unsafe fn chmod(path: *const c_char, mode: mode_t, mut next: ChmodContext<'_>) -> c_int {
         match Self::route(path) {
             Route::Remote(rest) => Self::set_readonly(&rest, mode),
@@ -987,16 +1056,29 @@ impl Vfs {
     }
 
     unsafe fn readdir(directory: *mut DIR, mut next: ReaddirContext<'_>) -> *mut dirent {
-        match Self::listing(directory) {
-            Some(listing) => match listing.entries.get_mut(listing.position) {
-                Some(entry) => {
-                    listing.position += 1;
-                    entry
-                }
-                None => std::ptr::null_mut(),
-            },
+        match Self::advance(directory) {
+            Some(entry) => entry,
             None => polymer_hook::next!(next, directory),
         }
+    }
+
+    unsafe fn readdir64(directory: *mut DIR, mut next: Readdir64Context<'_>) -> *mut dirent {
+        match Self::advance(directory) {
+            Some(entry) => entry,
+            None => polymer_hook::next!(next, directory),
+        }
+    }
+
+    /// The next entry of `directory` when it is a VFS listing, null at its end; `None` for any other stream.
+    fn advance(directory: *mut DIR) -> Option<*mut dirent> {
+        let listing = Self::listing(directory)?;
+        Some(match listing.entries.get_mut(listing.position) {
+            Some(entry) => {
+                listing.position += 1;
+                entry
+            }
+            None => std::ptr::null_mut(),
+        })
     }
 
     unsafe fn closedir(directory: *mut DIR, mut next: ClosedirContext<'_>) -> c_int {
