@@ -11595,6 +11595,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "polymer-hook-bluez"
+version = "0.1.0"
+dependencies = [
+ "dashmap",
+ "libc",
+ "polymer-controllers",
+ "polymer-hook",
+ "polymer-hook-input",
+ "polymer-ipc",
+ "rustix 1.1.6",
+ "tracing",
+ "zerocopy",
+]
+
+[[package]]
 name = "polymer-hook-d3d11"
 version = "0.1.0"
 dependencies = [

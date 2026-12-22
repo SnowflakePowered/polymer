@@ -362,7 +362,7 @@ Two real caveats:
   binaries usually work with newer glibc, while newer symbol requirements fail on older glibc.
   Build the hooks with `cargo zigbuild --target aarch64-unknown-linux-gnu.2.17 -p
   polymer-hook-vulkan-layer -p polymer-hook-opengl32 -p polymer-hook-script -p
-  polymer-hook-sdl3 -p polymer-hook-sdl2` (or `x86_64-unknown-linux-gnu.2.17`). The launcher prefers
+  polymer-hook-sdl3 -p polymer-hook-sdl2 -p polymer-hook-bluez` (or `x86_64-unknown-linux-gnu.2.17`). The launcher prefers
   `target/<triple>/<profile>` over `target/<profile>` when it exists. sharun AppImages bundle
   their own glibc, so a hook linked against the host's can fail to load in them.
 * AppImages often set their own `LD_LIBRARY_PATH` and bundle libraries; the hook must tolerate
@@ -543,6 +543,15 @@ polymer-gui exits, even after a crash. While Polymer holds the adapter, BlueZ lo
 runs on the same controller through trouble-host; btleplug is only used when no HCI controller is
 open. **[verified: hci_probe initializes the Apple BCM4387 over the user channel and LE-scans
 through trouble]**
+
+Dolphin's real Wii Remote mode talks to BlueZ through libbluetooth's HCI inquiry and L2CAP
+sockets. The `bluez` input hook (`polymer-hook-bluez`, preloaded) answers `hci_get_route`,
+`hci_open_dev`, the `HCIINQUIRY` ioctl and remote-name lookups with one synthetic
+`00:17:AB:50:4C:<port>` remote per raw HID binding. It hands Dolphin a Unix socket pair for each
+L2CAP channel; the interrupt channel is bridged to the binding's `SOCK_SEQPACKET` socket in the
+IPC directory, adding the `0xA1` input header and stripping Dolphin's `0xA2` output header.
+**[verified: a client that repeats Dolphin's IOLinux calls discovers, names and exchanges reports
+with a Polymer raw HID channel; not yet run against Dolphin itself]**
 
 ## Other subsystems
 

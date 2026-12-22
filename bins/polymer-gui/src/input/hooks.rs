@@ -32,9 +32,12 @@ impl InputRouter {
         &mut self,
         controller_topology: &ControllerTopology,
     ) -> Result<(), String> {
-        let enabled = self
-            .input_hooks
-            .contains(&polymer_runtime::InputHook::BluetoothApiWin32);
+        let enabled = self.input_hooks.iter().any(|hook| {
+            matches!(
+                hook,
+                polymer_runtime::InputHook::BluetoothApiWin32 | polymer_runtime::InputHook::Bluez
+            )
+        });
         let devices = self.hub.devices();
         let mut bindings = if enabled {
             controller_topology
@@ -70,8 +73,14 @@ impl InputRouter {
                         product_id: source_device.product_id.ok_or_else(|| {
                             format!("raw HID source '{source_id}' does not report a product ID")
                         })?,
+                        #[cfg(not(target_os = "linux"))]
                         pipe: format!(
                             r"\\.\pipe\polymer-{}-hid-{}",
+                            self.input_namespace, mapping.target.port
+                        ),
+                        #[cfg(target_os = "linux")]
+                        pipe: format!(
+                            "polymer-{}-hid-{}",
                             self.input_namespace, mapping.target.port
                         ),
                     })

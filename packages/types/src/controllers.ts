@@ -1,4 +1,4 @@
-export type InputHook = "sdl2" | "sdl3" | "bluetooth-api-win32" | "xinput";
+export type InputHook = "sdl2" | "sdl3" | "bluetooth-api-win32" | "bluez" | "xinput";
 export type ProjectionMode = "name" | "position" | "custom";
 export type Orientation = "vertical" | "horizontal";
 export type PointerMode = "none" | "relative" | "absoluteDevice" | "absoluteScreen";

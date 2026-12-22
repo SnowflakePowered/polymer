@@ -1,0 +1,22 @@
+[package]
+name = "polymer-hook-bluez"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+dashmap.workspace = true
+libc = "0.2"
+polymer-controllers.workspace = true
+polymer-hook.workspace = true
+polymer-hook-input.workspace = true
+polymer-ipc.workspace = true
+rustix = { version = "1.1", features = ["event", "net"] }
+tracing.workspace = true
+zerocopy.workspace = true
+
+[lints]
+workspace = true

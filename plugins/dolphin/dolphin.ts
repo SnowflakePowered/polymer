@@ -567,7 +567,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
         isolate: true,
         hooks: {
             graphics: [graphicsApi(args.userConfiguration).hook],
-            input: isMacos || isLinux ? ["sdl3"] : ["sdl3", "bluetooth-api-win32"],
+            input: isMacos ? ["sdl3"] : isLinux ? ["sdl3", "bluez"] : ["sdl3", "bluetooth-api-win32"],
             scripts: controllerChannel ? [qtDialogs, { script: controllers, channel: controllerChannel }] : [],
         },
         controllerTopology,

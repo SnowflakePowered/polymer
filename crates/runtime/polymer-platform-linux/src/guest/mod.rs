@@ -72,6 +72,11 @@ impl GuestPlatform {
             scripts
                 .is_some()
                 .then(|| artifacts.join("libpolymer_hook_script.so")),
+            request
+                .hooks
+                .input
+                .contains(&InputHook::Bluez)
+                .then(|| artifacts.join("libpolymer_hook_bluez.so")),
         ]
         .into_iter()
         .flatten()
@@ -109,10 +114,10 @@ impl GuestPlatform {
                 .hooks
                 .input
                 .iter()
-                .any(|hook| !matches!(hook, InputHook::Sdl3 | InputHook::Sdl2))
+                .any(|hook| !matches!(hook, InputHook::Sdl3 | InputHook::Sdl2 | InputHook::Bluez))
         {
             tracing::warn!(
-                "polymer: Linux guests only load the Vulkan, OpenGL, SDL2 and SDL3 hooks"
+                "polymer: Linux guests only load the Vulkan, OpenGL, SDL2, SDL3 and BlueZ hooks"
             );
         }
         let watchdog = Watchdog::start()?;
