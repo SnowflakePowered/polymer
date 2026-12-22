@@ -38,6 +38,24 @@ public final class PluginPackage {
         this.libraryPath = libraryPath;
     }
 
+    /**
+     * The installed package whose base APK is {@code apk}, loaded in place with its splits, or else
+     * {@code apk} staged as {@code id}.
+     */
+    public static PluginPackage of(Context context, String id, File apk) throws IOException {
+        PackageManager pm = context.getPackageManager();
+        PackageInfo archive = pm.getPackageArchiveInfo(apk.getPath(), 0);
+        if (archive != null) {
+            try {
+                if (pm.getApplicationInfo(archive.packageName, 0).sourceDir.equals(apk.getPath())) {
+                    return installed(pm, archive.packageName);
+                }
+            } catch (PackageManager.NameNotFoundException ignored) {
+            }
+        }
+        return stage(context, id, apk);
+    }
+
     public static PluginPackage stage(Context context, String id, File source) throws IOException {
         File dir = new File(context.getFilesDir(), "plugins/" + id);
         File apk = new File(dir, APK);
@@ -88,6 +106,11 @@ public final class PluginPackage {
 
     public File apk() {
         return new File(apk);
+    }
+
+    /** The directory holding the APKs and extracted libraries, which every library the package loads lies under. */
+    public String directory() throws IOException {
+        return apk().getCanonicalFile().getParent();
     }
 
     public String[] splits() {

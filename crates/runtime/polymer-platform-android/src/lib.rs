@@ -3,7 +3,9 @@
 #![cfg(target_os = "android")]
 
 mod guest;
+mod installed;
 mod java;
 mod process;
 
 pub use guest::GuestPlatform;
+pub use installed::InstalledPackage;

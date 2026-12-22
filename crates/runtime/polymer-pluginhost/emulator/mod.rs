@@ -21,6 +21,9 @@ pub struct EmulatorLaunchArguments {
     pub argv: Vec<String>,
     #[serde(default)]
     pub isolate: bool,
+    /// On Android, the activity in `command`'s APK that starts the emulator.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intent: Option<polymer_protocol::AndroidIntent>,
     pub hooks: Hooks,
     #[serde(default)]
     pub surfaces: Vec<TrackedSurface>,

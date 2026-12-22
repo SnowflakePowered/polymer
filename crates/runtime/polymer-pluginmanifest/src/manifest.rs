@@ -163,6 +163,11 @@ pub trait PluginClass: DeserializeOwned + Send + Sync + Sized + 'static {
     const BLOCK_REQUIRED: bool = true;
 
     fn prepare(manifest: &mut PluginManifest<Self>) -> Result<(), PackageError>;
+
+    /// The Android packages, in order of preference, whose installed copy the plugin may run.
+    fn android_packages(&self) -> &[String] {
+        &[]
+    }
 }
 
 impl<B: PluginClass> PluginManifest<B> {

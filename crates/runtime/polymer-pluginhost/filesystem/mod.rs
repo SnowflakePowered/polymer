@@ -53,6 +53,15 @@ pub struct FilesystemOptions {
     pub caches: Vec<NamedCache>,
     pub storage: StorageFactories,
     pub quick_resume: Option<QuickResumeData>,
+    pub installed: Option<InstalledApp>,
+}
+
+/// The plugin's emulator as installed on the device, offered to the plugin in place of a download.
+#[derive(Clone)]
+pub struct InstalledApp {
+    pub name: String,
+    pub version: String,
+    pub apk: PathBuf,
 }
 
 impl std::fmt::Debug for FilesystemOptions {
@@ -75,6 +84,7 @@ impl FilesystemOptions {
             caches: Vec::new(),
             storage: BTreeMap::new(),
             quick_resume: None,
+            installed: None,
         }
     }
 }
@@ -166,6 +176,7 @@ pub(crate) struct FilesystemState {
     prepared: Option<Arc<polymer_vfs::PreparedFilesystem>>,
     staged_files: Vec<(VfsPathBuf, Vec<u8>)>,
     quick_resume: Option<(ResourceHandle, Option<ResourceHandle>)>,
+    installed: Option<(String, String, ResourceHandle)>,
 }
 
 impl FilesystemState {
@@ -186,6 +197,7 @@ impl FilesystemState {
             prepared: None,
             staged_files: Vec::new(),
             quick_resume: None,
+            installed: None,
         };
         for cache in options.caches {
             if !cache.path.is_absolute() {
@@ -234,6 +246,14 @@ impl FilesystemState {
                 )))
             });
             state.quick_resume = Some((state_file, screenshot));
+        }
+        if let Some(installed) = options.installed {
+            let apk = ResourceHandle::File(state.insert_file(Resource::new(
+                Arc::new(HostFileFactory::new(installed.apk, false)),
+                Permissions::READ | Permissions::EXECUTE,
+                ResourceOrigin::HostFile,
+            )));
+            state.installed = Some((installed.name, installed.version, apk));
         }
         Ok(state)
     }

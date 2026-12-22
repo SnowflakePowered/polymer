@@ -43,10 +43,18 @@ final class GuestRuntime implements Application.ActivityLifecycleCallbacks {
         this.slot = slot;
         this.plugin = plugin;
         this.applicationClass = applicationClass;
-        try (ParcelFileDescriptor apk = ParcelFileDescriptor.open(plugin.apk(), ParcelFileDescriptor.MODE_READ_ONLY)) {
-            resources.addProvider(ResourcesProvider.loadFromApk(apk));
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+        List<File> apks = new ArrayList<>(List.of(plugin.apk()));
+        if (plugin.splits() != null) {
+            for (String split : plugin.splits()) {
+                apks.add(new File(split));
+            }
+        }
+        for (File file : apks) {
+            try (ParcelFileDescriptor apk = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)) {
+                resources.addProvider(ResourcesProvider.loadFromApk(apk));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
         }
     }
 

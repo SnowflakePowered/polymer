@@ -158,7 +158,7 @@ export class EmulatorUpdates<File, Directory extends CacheDirectory, Entry exten
       for (const source of sources) {
         const target = source.directory ? `${root}/${source.directory}` : root;
         const file = decodeURIComponent(new URL(source.url).pathname.split("/").pop() ?? "");
-        if (/\.(exe|appimage)$/i.test(file)) {
+        if (/\.(exe|appimage|apk)$/i.test(file)) {
           await this.#host.download(source.url, this.#host.cache.open(`${target}/${file}`),
             { sha256: source.sha256, byteLength: source.size });
           continue;

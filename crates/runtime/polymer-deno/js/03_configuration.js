@@ -130,6 +130,7 @@ export function createConfiguration(pluginApi) {
         env: (plugin.env || []).map(entry => [...entry]),
         arguments: [...(plugin.argv || [])],
         isolated: Boolean(plugin.isolate),
+        intent: plugin.intent,
         hooks: {
           graphics: [...plugin.hooks.graphics],
           input: [...plugin.hooks.input],

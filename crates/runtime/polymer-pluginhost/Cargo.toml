@@ -60,5 +60,8 @@ zeroize = { version = "1", features = ["serde"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 polymer-platform-macos.workspace = true
 
+[target.'cfg(target_os = "android")'.dependencies]
+polymer-platform-android.workspace = true
+
 [lints]
 workspace = true
