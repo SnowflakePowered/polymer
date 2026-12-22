@@ -25,12 +25,12 @@ internal class GuestInstrumentation private constructor(
 
     /** Polymer's UI shares the session window, so the window keeps Polymer's orientation whatever the emulator asks for. */
     override fun callActivityOnPostCreate(activity: Activity, savedInstanceState: Bundle?) {
-        super.callActivityOnPostCreate(activity, savedInstanceState)
+        base.callActivityOnPostCreate(activity, savedInstanceState)
         activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
 
     override fun callActivityOnResume(activity: Activity) {
-        super.callActivityOnResume(activity)
+        base.callActivityOnResume(activity)
         activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
 
