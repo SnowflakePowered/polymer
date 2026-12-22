@@ -181,7 +181,6 @@ impl Surfaces {
         self.streams
             .values()
             .any(|stream| stream.frames.has_pending())
-            || self.videos.values().any(VideoSurface::pending)
             || self.presenters.values().any(Presenter::pending)
     }
 
@@ -192,7 +191,7 @@ impl Surfaces {
         sink: VideoSink,
     ) -> Result<(), Box<dyn Error>> {
         self.videos.remove(&id);
-        let video = VideoSurface::spawn(id, source, sink, self.wake.clone())?;
+        let video = VideoSurface::spawn(id, source, sink)?;
         self.videos.insert(id, video);
         Ok(())
     }
@@ -217,12 +216,7 @@ impl Surfaces {
 
     /// Before a composite: takes ownership of each newest frame and hands the
     /// producer back every older one.
-    pub fn latch(&mut self, gpu: &Gpu) -> Result<(), vk::Result> {
-        for video in self.videos.values_mut() {
-            if let Err(error) = video.upload(gpu) {
-                tracing::warn!(%error, "polymer: could not upload a shell video frame");
-            }
-        }
+    pub fn latch(&mut self) -> Result<(), vk::Result> {
         let Some(family) = self.vulkan.as_ref().map(|vulkan| vulkan.family) else {
             return Ok(());
         };

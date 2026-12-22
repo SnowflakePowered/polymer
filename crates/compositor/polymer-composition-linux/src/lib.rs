@@ -206,7 +206,7 @@ impl Compositor for LinuxCompositor {
         if !self.dirty.get() && !overlay_changed && !self.surfaces.pending() {
             return Ok(false);
         }
-        self.surfaces.latch(&self.gpu)?;
+        self.surfaces.latch()?;
         self.surfaces.shade(&self.gpu);
         let size = self.frame.size();
         let scene = self.published.as_ref();
