@@ -86,12 +86,6 @@ impl Activity {
         Ok(theme.is_some_and(|theme| !theme.is_empty()))
     }
 
-    /// Opens the theme picker once the shell has exited and released the
-    /// storage the picker writes the choice to.
-    pub(crate) fn pick_theme_on_exit() {
-        let _ = NEXT.set(Self::PICKER);
-    }
-
     /// Opens the shell once the picker has exited and released the storage and plugins
     /// the shell opens.
     pub(crate) fn start_shell_on_exit() {
