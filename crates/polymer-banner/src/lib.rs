@@ -3,6 +3,7 @@
 pub mod ctr;
 #[cfg(feature = "render")]
 pub mod model;
+#[cfg_attr(not(feature = "render"), expect(dead_code))]
 pub mod ps2;
 #[cfg(feature = "render")]
 mod render;
