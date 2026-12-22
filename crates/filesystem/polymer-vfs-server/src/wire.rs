@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::io;
 
 pub const MAX_IO: usize = 1024 * 1024;
-const MAX_FRAME: usize = 8 * MAX_IO;
+pub(crate) const MAX_FRAME: usize = 8 * MAX_IO;
 pub const REPLY_FRAME: u8 = 0;
 pub const REPLY_DATA: u8 = 1;
 
