@@ -59,11 +59,12 @@ export function android(hook: HookApi, channel?: HookChannel) {
         return true;
     };
 
-    /** Runs `operation` on the running game's slot `index`, with the game prefix PPSSPP names its states by. */
+    /**
+     * Runs `operation` on the running game's slot `index`, with the game prefix PPSSPP names its states by, which
+     * `GetGamePrefix` returns as a libc++ std::string; the callback passed by reference is an empty std::function.
+     */
     const slot = (operation: bigint, index: number) => {
-        // A libc++ std::string: a short one flags bit 0 of its first byte clear and holds its length in the rest.
         const prefix = hook.alloc(24);
-        // An empty std::function: 32 bytes of storage and the callable's pointer, passed by reference.
         const callback = hook.alloc(40);
         try {
             for (let offset = 0n; offset < 40n; offset += 8n) hook.write(callback + offset, "pointer", 0n);
