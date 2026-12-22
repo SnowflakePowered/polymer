@@ -356,6 +356,24 @@ url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-202
 yanked = false
 
 [[plugin]]
+id = "discord"
+class = "service"
+path = "plugins/discord"
+name = "Discord"
+description = "Shows the game you are playing on your Discord profile."
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
+id = "retroachievements"
+class = "service"
+path = "plugins/retroachievements"
+name = "RetroAchievements"
+description = "RetroAchievements sign-in and achievement tracking."
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
 id = "launchbox"
 class = "scraper"
 path = "plugins/launchbox"
@@ -375,6 +393,15 @@ version = "0.1.1"
 api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261222-7/launchbox-0.1.1.asar"
 yanked = false
+
+[[plugin]]
+id = "retroachievements-scraper"
+class = "scraper"
+path = "plugins/retroachievements-scraper"
+name = "RetroAchievements Hashes"
+description = "Game identification for RetroAchievements by content hash."
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
 
 [[plugin]]
 id = "screenscraper"
