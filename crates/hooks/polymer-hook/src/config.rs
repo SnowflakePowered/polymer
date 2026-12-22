@@ -1,7 +1,10 @@
 //! Environment-backed configuration shared by hook and producer crates.
 
 pub use polymer_protocol::RenderConfiguration;
-use std::{path::PathBuf, sync::LazyLock};
+use std::{
+    path::PathBuf,
+    sync::{LazyLock, OnceLock},
+};
 
 pub const SESSION: &str = "POLYMER_SESSION";
 pub const LAYER_LOG_FILE: &str = "POLYMER_LOG_FILE";
@@ -32,6 +35,8 @@ pub const LOG_FILES: [(&str, &str); 11] = [
     (SCRIPT_LOG_FILE, "polymer-script.log"),
 ];
 
+static SESSION_SET: OnceLock<String> = OnceLock::new();
+
 static RENDER: LazyLock<Result<RenderConfiguration, String>> = LazyLock::new(|| {
     let payload = std::env::var(RENDER_CONFIGURATION)
         .map_err(|error| format!("{RENDER_CONFIGURATION} is required: {error}"))?;
@@ -50,8 +55,13 @@ pub fn require_swapchain() -> Result<(), &'static str> {
     render_configuration().map(|_| ())
 }
 
+/// The session of a process that learns it other than from [`SESSION`], such as an Android guest from its launch.
+pub fn set_session(session: &str) {
+    let _ = SESSION_SET.set(session.to_owned());
+}
+
 pub fn session() -> Result<String, std::env::VarError> {
-    std::env::var(SESSION)
+    SESSION_SET.get().cloned().map_or_else(|| std::env::var(SESSION), Ok)
 }
 
 pub fn log_file(variable: &str) -> Option<PathBuf> {
