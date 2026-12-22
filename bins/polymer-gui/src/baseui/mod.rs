@@ -1,6 +1,7 @@
 #[cfg(target_os = "linux")]
 mod bluetooth;
 mod navigation;
+mod palette;
 mod plugin_list;
 #[cfg(windows)]
 mod setup;
@@ -17,6 +18,7 @@ pub(crate) use setup::{ElevatedTask, Setup};
 
 use eframe::egui::{self, Align2, Color32, FontId, Frame, Margin, Rounding, Sense, Stroke, Vec2};
 use navigation::{GamepadNavigation, NavAction};
+use palette::Palette;
 pub(crate) use plugin_list::PluginList;
 use polymer_composition::overlay::OverlayStyle;
 use polymer_pluginhost::{
@@ -28,7 +30,7 @@ use theme_picker::ThemePicker;
 const WINDOW_SIZE: [f32; 2] = [380.0, 520.0];
 const WINDOW_PADDING: f32 = 16.0;
 const TAB_HEIGHT: f32 = 32.0;
-const ACCENT: Color32 = Color32::from_rgb(120, 170, 255);
+const ACCENT: Color32 = Palette::CURRENT.accent;
 
 trait BaseUiPage {
     const SIZE: [f32; 2] = WINDOW_SIZE;
@@ -101,7 +103,7 @@ impl<P: BaseUiPage + 'static> BaseUiShell<P> {
 
 impl<P: BaseUiPage> eframe::App for BaseUiShell<P> {
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        [0.0; 4]
+        Palette::CURRENT.background.to_normalized_gamma_f32()
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
@@ -159,7 +161,7 @@ impl Tab {
         painter.hline(
             strip.x_range(),
             strip.bottom(),
-            Stroke::new(1.0_f32, Color32::from_white_alpha(30)),
+            Stroke::new(1.0_f32, Palette::CURRENT.divider),
         );
         for (index, &tab) in Self::ALL.iter().enumerate() {
             let rect = egui::Rect::from_min_size(
@@ -169,17 +171,17 @@ impl Tab {
             let response = ui.interact(rect, ui.id().with(tab.title()), Sense::click());
             let active = *self == tab;
             let color = match (active, response.hovered()) {
-                (true, _) => Color32::WHITE,
-                (false, true) => Color32::from_white_alpha(200),
-                (false, false) => Color32::from_white_alpha(130),
+                (true, _) => Palette::CURRENT.text,
+                (false, true) => Palette::CURRENT.tab_hover,
+                (false, false) => Palette::CURRENT.text_muted,
             };
             if active {
                 ui.painter()
-                    .rect_filled(rect, 0.0, Color32::from_white_alpha(10));
+                    .rect_filled(rect, Palette::CURRENT.tab_rounding, Palette::CURRENT.tab_active);
                 ui.painter().hline(
                     rect.x_range(),
                     rect.bottom() - 1.0,
-                    Stroke::new(2.5_f32, ACCENT),
+                    Stroke::new(Palette::CURRENT.tab_underline, ACCENT),
                 );
             }
             ui.painter().text(
@@ -214,7 +216,7 @@ pub(crate) struct BaseUi {
 impl BaseUi {
     fn card_frame(rounding: f32, margin: Margin) -> Frame {
         Frame::none()
-            .fill(Color32::from_white_alpha(16))
+            .fill(Palette::CURRENT.surface)
             .rounding(Rounding::same(rounding))
             .inner_margin(margin)
     }
