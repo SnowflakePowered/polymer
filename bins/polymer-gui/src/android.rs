@@ -16,12 +16,12 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
     thread::JoinHandle,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use winit::{event_loop::EventLoopProxy, platform::android::activity::AndroidApp};
 
 static APP: OnceLock<AndroidApp> = OnceLock::new();
-/// This process's runtime directory, emptied when the process first sets it up.
+/// This process's runtime directory, made when the process first sets it up.
 static RUNTIME: OnceLock<Option<PathBuf>> = OnceLock::new();
 static PICK_THEME: AtomicBool = AtomicBool::new(false);
 /// The picker the shell shows, which replacing cancels.
@@ -34,14 +34,24 @@ impl Activity {
     pub(crate) const SHELL: &str = "gg.polymer.shell.ShellActivity";
     const PICKER: &str = "gg.polymer.shell.ThemePickerActivity";
 
-    /// The directory under `cache` for this process's sockets, shared memory, VFS endpoints and
-    /// temporary files. Android kills the process without running destructors, so setting it up
-    /// empties what an earlier process left there.
+    /// This process's directory under `cache/runtime`, named by its PID, for its sockets, shared memory,
+    /// VFS endpoints and temporary files. Android kills processes without running destructors, so setting
+    /// it up removes the directories of processes that are gone; the shell and the picker each have one.
     fn runtime_directory(cache: &Path) -> Option<&'static Path> {
         RUNTIME
             .get_or_init(|| {
-                let runtime = std::fs::canonicalize(cache).ok()?.join("runtime");
-                let _ = std::fs::remove_dir_all(&runtime);
+                let parent = std::fs::canonicalize(cache).ok()?.join("runtime");
+                for entry in std::fs::read_dir(&parent).into_iter().flatten().flatten() {
+                    let running = entry.file_name().to_str().is_some_and(|name| {
+                        name.parse::<u32>().is_ok() && Path::new("/proc").join(name).exists()
+                    });
+                    if !running && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                        let _ = std::fs::remove_dir_all(entry.path());
+                    } else if !running {
+                        let _ = std::fs::remove_file(entry.path());
+                    }
+                }
+                let runtime = parent.join(std::process::id().to_string());
                 std::fs::create_dir_all(&runtime).ok()?;
                 Some(runtime)
             })
@@ -135,7 +145,7 @@ impl Activity {
     pub(crate) async fn pick(kind: &str, multiple: bool, suggested_name: Option<&str>) -> io::Result<Vec<String>> {
         let (sender, receiver) = tokio::sync::oneshot::channel();
         *PICK.lock() = Some(sender);
-        Self::with_env(|env, activity| {
+        let shown = Self::with_env(|env, activity| {
             let kind = env.new_string(kind)?;
             let name = match suggested_name {
                 Some(name) => JObject::from(env.new_string(name)?),
@@ -148,7 +158,11 @@ impl Activity {
                 &[JValue::Object(&kind), JValue::Bool(multiple.into()), JValue::Object(&name)],
             )?;
             Ok(())
-        })?;
+        });
+        if let Err(error) = shown {
+            PICK.lock().take();
+            return Err(error);
+        }
         Ok(receiver.await.unwrap_or_default())
     }
 
@@ -190,13 +204,16 @@ impl Activity {
         }))
     }
 
-    /// Ends the process once forwarded output has reached the log. Static
-    /// destructors are skipped: GameActivity's text input deletes its JNI
-    /// references with the main thread's environment.
+    /// Ends the process once forwarded output has reached the log, or after a second when a
+    /// thread still holds the pipe open. Static destructors are skipped: GameActivity's text
+    /// input deletes its JNI references with the main thread's environment.
     fn exit(output: Option<JoinHandle<()>>) -> ! {
-        if let (Some(output), Ok(null)) = (output, std::fs::File::create("/dev/null")) {
-            if rustix::stdio::dup2_stdout(&null).and(rustix::stdio::dup2_stderr(&null)).is_ok() {
-                let _ = output.join();
+        if let (Some(output), Ok(null)) = (output, std::fs::File::create("/dev/null"))
+            && rustix::stdio::dup2_stdout(&null).and(rustix::stdio::dup2_stderr(&null)).is_ok()
+        {
+            let deadline = Instant::now() + Duration::from_secs(1);
+            while !output.is_finished() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(10));
             }
         }
         unsafe { libc::_exit(0) }
@@ -353,18 +370,18 @@ extern "system" fn Java_gg_polymer_OverlayProvider_outputChanged<'local>(
 
 #[unsafe(no_mangle)]
 fn android_main(app: AndroidApp) {
-    let output = Activity::forward_output().ok();
     if let Some(data) = app.internal_data_path() {
         unsafe { std::env::set_var("HOME", &data) };
         if let Some(runtime) = data.parent().and_then(|app| Activity::runtime_directory(&app.join("cache"))) {
+            polymer_ipc::LocalSocketListener::set_directory(runtime.to_owned());
             unsafe {
-                std::env::set_var(polymer_ipc::LocalSocketListener::DIRECTORY_ENV, &runtime);
                 std::env::set_var("TMPDIR", &runtime);
                 std::env::set_var(polymer_vfs::FilesystemEndpoint::DIRECTORY_ENV, runtime);
             }
         }
         let _ = std::env::set_current_dir(&data);
     }
+    let output = Activity::forward_output().ok();
     let _ = APP.set(app);
     if let Err(error) = Activity::trust_platform_certificates() {
         eprintln!("polymer: platform certificates are unavailable: {error}");
