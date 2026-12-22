@@ -2,8 +2,9 @@ import type { HookApi, HookChannel } from "polymer:hook";
 
 /**
  * Drives Azahar's Android build through its `NativeLibrary`: Polymer's pads become its 3DS buttons, circle pad
- * and C-stick, and the plugin's requests on `channel`, each `{ action }` naming one of the plugin's actions, run
- * its pause and save-state calls.
+ * and C-stick, and the plugin's requests on `channel` run its pause and save-state calls. A request is
+ * `{ action, paused? }`, naming one of the plugin's actions with the state `pause` sets, or `{ resume }`, a
+ * save-state slot to load; its reply is `[1]` once done, or `[0]` while Azahar is not running yet.
  */
 export function android(hook: HookApi, channel?: HookChannel) {
     const java = hook.java!;
@@ -40,13 +41,20 @@ export function android(hook: HookApi, channel?: HookChannel) {
     });
 
     channel?.handle((request) => {
-        const { action } = JSON.parse(String.fromCharCode(...request));
+        const message = JSON.parse(String.fromCharCode(...request));
+        if (message.resume !== undefined) {
+            if (!java.call(native(), "isRunning", "()Z")) return new Uint8Array([0]);
+            java.call(native(), "loadState", "(I)V", message.resume);
+            return new Uint8Array([1]);
+        }
+        const { action } = message;
         const slot = /^(save|load)_state_(\d+)$/.exec(action);
         if (slot) {
             java.call(native(), slot[1] === "save" ? "saveState" : "loadState", "(I)V", Number(slot[2]));
         } else if (action === "pause") {
-            java.call(native(), paused ? "unPauseEmulation" : "pauseEmulation", "()V");
-            paused = !paused;
+            const pause = message.paused ?? !paused;
+            if (pause !== paused) java.call(native(), pause ? "pauseEmulation" : "unPauseEmulation", "()V");
+            paused = pause;
         } else {
             throw new Error(`Azahar on Android has no '${action}' action`);
         }
