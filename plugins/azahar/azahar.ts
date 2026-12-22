@@ -6,8 +6,27 @@ import { graphicsApis, osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.1";
 import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.1.1";
-import type { ConfigurationResult, EmulatorLaunchArgs, Package, PauseResumeContext, Storage, GraphicsHook, UserConfiguration } from "polymer:api";
+import type { Actions, ConfigurationResult, EmulatorLaunchArgs, Package, PauseResumeContext, Storage, GraphicsHook, UserConfiguration } from "polymer:api";
+import { Channel } from "polymer:channel";
 import { HotkeyParser } from "pkg:hotkeys.ts";
+import { android } from "pkg:hooks/android.ts";
+
+const isAndroid = osIdentifier.startsWith("android-");
+/** The document provider through which Polymer serves a guest's VFS paths on Android. */
+const DOCUMENTS = "content://gg.polymer.documents";
+/** Folders Azahar keeps in its user directory beside the console's nand/ and sdmc/, which stay out of the NAND storage. */
+const USER_FOLDERS = ["cache", "cheats", "config", "dump", "gpu_drivers", "load", "log", "screenshots", "shaders", "states", "sysdata", "tmp"];
+
+let script: Channel | null = null;
+
+/** Runs one of the plugin's actions: through its hotkey, or on Android through the hook script. */
+function activate(actions: Actions, name: string): void {
+    if (script) {
+        void script.request(new TextEncoder().encode(JSON.stringify({ action: name })));
+        return;
+    }
+    actions[name]?.activate();
+}
 
 const runtime = new EmulatorUpdates({
     name: "Azahar",
@@ -120,27 +139,63 @@ function internalResolution(configuration?: UserConfiguration): number {
 }
 
 export const onLaunch = async (args: EmulatorLaunchArgs<
-    { storage: { nand_directory: string, sdmc_directory: string }, renderer: { resolution_factor: number, graphics_api: number, use_vsync: boolean, frame_limit: number }, core: { cpu_clock_percentage: number } },
+    { storage: { use_custom_storage: boolean, nand_directory: string, sdmc_directory: string }, layout: { layout_option: number, secondary_display_layout: number }, preferences: { user_directory: string }, renderer: { resolution_factor: number, graphics_api: number, use_vsync: boolean, frame_limit: number }, core: { cpu_clock_percentage: number } },
     Readonly<{ ctrnand?: Storage }>
 >) => {
     if (!args.storage.ctrnand) {
         throw new Error("Select a Nintendo 3DS NAND and save repository before launching Azahar.");
     }
     const fs = args.filesystem;
+    script = null;
+    const options = args.configuration.options();
+    options.renderer.resolution_factor = internalResolution(args.userConfiguration);
+    options.renderer.graphics_api = graphicsApi(args.userConfiguration).value;
+    options.renderer.use_vsync = args.userConfiguration?.graphics?.vsync !== false;
+    options.renderer.frame_limit = frameLimit(args.userConfiguration);
+    options.core.cpu_clock_percentage = cpuClock(args.userConfiguration);
+    if (isAndroid) {
+        options.storage.use_custom_storage = false;
+        options.layout.layout_option = 1;
+        options.layout.secondary_display_layout = 2;
+        if (!installed) throw new Error("Install Azahar from Google Play, then launch again.");
+        fs.mount("/Azahar.apk", installed.apk, { mode: "rx" });
+        fs.mount("/android");
+        fs.mount("/android/data", caches.android, { mode: "rwx" });
+        fs.mount("/Storage", args.storage.ctrnand, { mode: "rwx" });
+        fs.mount("/Storage/nand/dbs/certs.db");
+        for (const folder of USER_FOLDERS) fs.mount(`/Storage/${folder}`);
+        fs.mount("/Storage/.nomedia", new Uint8Array(), { mode: "rw" });
+        const tree = `${DOCUMENTS}/tree/${encodeURIComponent(fs.path("/Storage"))}`;
+        options.preferences.user_directory = tree;
+        const rendered = args.configuration.render({ ini: { quote: "strings", escape: true } });
+        fs.mount("/Storage/config/config.ini", rendered["qt-config.ini"], { mode: "rw" });
+        fs.mount(`/android/data/shared_prefs`);
+        fs.mount(`/android/data/shared_prefs/${installed.name}_preferences.xml`, rendered["preferences.xml"], { mode: "rw" });
+        const game = fs.mount("/Game", args.launchSet[0].package, { mode: "rx" });
+        const channel = script = new Channel();
+        return {
+            command: fs.path("/Azahar.apk"),
+            intent: {
+                activity: "org.citra.citra_emu.activities.EmulationActivity",
+                action: "android.intent.action.VIEW",
+                data: `${DOCUMENTS}/document/${encodeURIComponent(game)}`,
+                extras: {
+                    "gg.polymer.guest.GRANTS": [tree],
+                },
+            },
+            hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: [], scripts: [{ script: android, channel }] },
+            surfaces: [{ index: 0 }, { index: 1 }],
+        };
+    }
     fs.mount("/Azahar", await runtime.launch(), { mode: "rx" });
     fs.mount("/Azahar/user");
     // Polymer's 3DS volume contains both nand/ and sdmc/, including title tickets.
     fs.mount("/Storage", args.storage.ctrnand, { mode: "rwx" });
+    fs.mount("/Storage/nand/dbs/certs.db");
     fs.mount("/User");
     const game = fs.mount("/Game", args.launchSet[0].package, { mode: "rx" });
-    const options = args.configuration.options().storage;
-    options.nand_directory = fs.path("/Storage/nand");
-    options.sdmc_directory = fs.path("/Storage/sdmc");
-    args.configuration.options().renderer.resolution_factor = internalResolution(args.userConfiguration);
-    args.configuration.options().renderer.graphics_api = graphicsApi(args.userConfiguration).value;
-    args.configuration.options().renderer.use_vsync = args.userConfiguration?.graphics?.vsync !== false;
-    args.configuration.options().renderer.frame_limit = frameLimit(args.userConfiguration);
-    args.configuration.options().core.cpu_clock_percentage = cpuClock(args.userConfiguration);
+    options.storage.nand_directory = fs.path("/Storage/nand");
+    options.storage.sdmc_directory = fs.path("/Storage/sdmc");
     for (const [name, bytes] of Object.entries(args.configuration.render({ ini: { quote: "strings", escape: true } }))) {
         fs.mount(`/Azahar/user/config/${name}`, bytes, { mode: "rw" });
     }
@@ -160,7 +215,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<
 export const onParseHotkey = (expression: string) => HotkeyParser.parse(expression);
 
 export const onPauseResume = (context: PauseResumeContext) => {
-    context.actions.pause?.activate();
+    activate(context.actions, "pause");
 };
 
 export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch, onParseHotkey, onPauseResume };
