@@ -12,6 +12,8 @@ pub struct EmulatorBlock {
     configuration: ConfigurationBlock,
     #[serde(default)]
     savestates: Option<SaveStateConfig>,
+    #[serde(default)]
+    android: AndroidBlock,
     #[serde(skip)]
     definition: Option<Arc<ConfigurationDefinition>>,
 }
@@ -22,6 +24,15 @@ pub struct SaveStateConfig {
     pub max: std::num::NonZeroU32,
     #[serde(default)]
     pub revision: Option<String>,
+}
+
+/// Keys owned by the `[emulator.android]` block.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AndroidBlock {
+    /// Package names of the emulator's Android builds, such as the store and preview builds.
+    #[serde(default)]
+    packages: Vec<String>,
 }
 
 /// Keys owned by the `[emulator.configuration]` block.
@@ -85,6 +96,10 @@ impl ConfigurationBlock {
 
 impl PluginClass for EmulatorBlock {
     const CLASS: &'static str = "emulator";
+
+    fn android_packages(&self) -> &[String] {
+        &self.android.packages
+    }
 
     fn prepare(manifest: &mut PluginManifest<Self>) -> Result<(), PackageError> {
         manifest.source().require_file(manifest.main())?;

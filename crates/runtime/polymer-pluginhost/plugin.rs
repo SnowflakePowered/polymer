@@ -36,6 +36,11 @@ pub trait PluginInstance: Send + Sync + 'static {
         &[]
     }
 
+    /// The Android packages, in order of preference, whose installed copy the plugin may run.
+    fn android_packages(&self) -> &[String] {
+        &[]
+    }
+
     /// Glob patterns of the local pipes the plugin may connect to through `polymer:ipc`.
     fn ipc_pipes(&self) -> &[String] {
         &[]

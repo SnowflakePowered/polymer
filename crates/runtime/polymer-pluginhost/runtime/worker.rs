@@ -48,6 +48,17 @@ impl WorkerOptions {
         filesystem.quick_resume = quick_resume;
         let cache = crate::cache::CacheOptions::for_plugin(directories, plugin);
         filesystem.caches = cache.filesystem_caches();
+        #[cfg(target_os = "android")]
+        {
+            filesystem.installed =
+                polymer_platform_android::InstalledPackage::find(plugin.android_packages())?.map(
+                    |package| crate::filesystem::InstalledApp {
+                        name: package.name,
+                        version: package.version,
+                        apk: package.apk,
+                    },
+                );
+        }
         Ok(Self {
             credentials,
             firmware: crate::firmware::FirmwareBinding::new(directories.firmware()),

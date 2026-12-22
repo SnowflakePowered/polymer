@@ -12592,6 +12592,7 @@ dependencies = [
  "polymer-distribution",
  "polymer-ipc",
  "polymer-library",
+ "polymer-platform-android",
  "polymer-platform-macos",
  "polymer-pluginmanifest",
  "polymer-protocol",

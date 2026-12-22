@@ -54,6 +54,7 @@ export function createEmulator() {
       env: (options.env || []).map(entry => [...entry]),
       arguments: [...(options.arguments || [])],
       isolated: Boolean(options.isolated),
+      intent: options.intent,
       hooks: {
         graphics: [...options.hooks.graphics],
         input: [...options.hooks.input],
