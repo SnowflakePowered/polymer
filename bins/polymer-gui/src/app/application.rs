@@ -172,6 +172,7 @@ impl ShellApplication {
         }
     }
 
+    #[cfg(not(target_os = "android"))]
     pub(crate) fn accept_login_window(
         &mut self,
         window: Window,

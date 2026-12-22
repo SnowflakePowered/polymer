@@ -19,6 +19,10 @@ android {
         }
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     androidResources {
         additionalParameters += listOf("--package-id", "0x7e", "--allow-reserved-package-id")
     }
@@ -49,6 +53,8 @@ val rustlsPlatformVerifier = providers.fileContents(rootProject.layout.projectDi
 dependencies {
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("androidx.games:games-activity:4.4.0")
+    implementation("androidx.lifecycle:lifecycle-process:2.9.4")
+    implementation("androidx.webkit:webkit:1.14.0")
     implementation(rustlsPlatformVerifier.map { "org.rustls:rustls-platform-verifier:$it" })
 }
 
@@ -87,8 +93,16 @@ val cargoBuild by tasks.registering(Exec::class) {
     }
 }
 
-val guiBuild by tasks.registering(Exec::class) {
+/** Builds the shell's library, and with it the Kotlin half of wry, which login pages run in. */
+abstract class GuiBuild : Exec() {
+    @get:OutputDirectory
+    abstract val wryKotlin: DirectoryProperty
+}
+
+val guiBuild by tasks.registering(GuiBuild::class) {
     dependsOn(cargoBuild)
+    outputs.upToDateWhen { false }
+    wryKotlin.set(layout.buildDirectory.dir("generated/wry/kotlin"))
     workingDir = rootDir.parentFile
     commandLine(
         "cargo", "+stable", "rustc", "-p", "polymer-gui", "--lib", "--release",
@@ -102,6 +116,10 @@ val guiBuild by tasks.registering(Exec::class) {
             .map { it.resolve("lib/linux/libclang_rt.builtins-aarch64-android.a") }
             .single { it.isFile }
         args("-C", "link-arg=${runtime.invariantSeparatorsPath}")
+        val wry = wryKotlin.get().dir("gg/polymer/login").asFile.apply { mkdirs() }
+        environment("WRY_ANDROID_PACKAGE", "gg.polymer.login")
+        environment("WRY_ANDROID_LIBRARY", "polymer_gui")
+        environment("WRY_ANDROID_KOTLIN_FILES_OUT_DIR", wry.absolutePath)
         environment("GN_ARGS", "use_custom_libcxx=false")
         environment("CXXSTDLIB", "c++_static")
         if (System.getenv("RUSTY_V8_ARCHIVE") == null) {
@@ -140,5 +158,6 @@ val rustLibraries by tasks.registering(RustLibraries::class) {
 androidComponents {
     onVariants { variant ->
         variant.sources.jniLibs?.addGeneratedSourceDirectory(rustLibraries, RustLibraries::output)
+        variant.sources.java?.addGeneratedSourceDirectory(guiBuild, GuiBuild::wryKotlin)
     }
 }

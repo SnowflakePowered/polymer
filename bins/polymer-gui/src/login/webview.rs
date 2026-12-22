@@ -1,17 +1,14 @@
 use super::{
-    LoginRequest,
+    LoginId, LoginRequest, LoginSurface,
     session::{PendingFetches, WindowSession},
 };
 use crate::{app::UserEvent, webview::HostedWebView, window_manager::EventLoopProxy};
 use polymer_pluginhost::credentials::{SessionRequest, SessionResponse};
 use polymer_runtime::frontend::credentials::{LoginEvent, LoginPage};
 use serde::Deserialize;
-use std::{collections::BTreeMap, error::Error, rc::Rc};
+use std::{collections::BTreeMap, error::Error, sync::Arc};
 use tokio::sync::mpsc::UnboundedSender;
-use winit::{
-    event::WindowEvent,
-    window::{Window, WindowId},
-};
+use winit::{event::WindowEvent, window::WindowId};
 use wry::{NewWindowResponse, PermissionResponse, WebViewBuilder};
 
 const SCRIPT: &str = include_str!("login.js");
@@ -32,9 +29,10 @@ enum PageMessage {
     },
 }
 
+/// What the page's handlers share; on Android they run on the activity's thread.
 #[derive(Clone)]
 struct PageHost {
-    page: Rc<LoginPage>,
+    page: Arc<LoginPage>,
     events: UnboundedSender<LoginEvent>,
     pending: PendingFetches,
 }
@@ -43,19 +41,19 @@ pub(crate) struct LoginWindowHost {
     webview: HostedWebView,
     #[cfg(target_os = "macos")]
     _navigation: objc2::rc::Retained<super::macos::MainFrameNavigation>,
-    window: Window,
+    window: LoginSurface,
     host: PageHost,
 }
 
 impl LoginWindowHost {
     pub(crate) fn open(
-        window: Window,
+        window: LoginSurface,
         request: LoginRequest,
         proxy: EventLoopProxy<UserEvent>,
     ) -> Result<Self, Box<dyn Error>> {
         let (events, receiver) = tokio::sync::mpsc::unbounded_channel();
         let host = PageHost {
-            page: Rc::new(request.page),
+            page: Arc::new(request.page),
             events,
             pending: PendingFetches::default(),
         };
@@ -91,21 +89,38 @@ impl LoginWindowHost {
         let webview = HostedWebView::open(builder, &window)?;
         #[cfg(target_os = "macos")]
         let navigation = super::macos::MainFrameNavigation::install(&webview)?;
-        window.set_visible(true);
-        window.focus_window();
-        let login = WindowSession::connect(window.id(), proxy, host.pending.clone(), receiver);
-        let _ = request.reply.send(Ok(login));
-        Ok(Self {
+        #[cfg(not(target_os = "android"))]
+        {
+            window.set_visible(true);
+            window.focus_window();
+        }
+        let login = Self {
             webview,
             #[cfg(target_os = "macos")]
             _navigation: navigation,
             window,
             host,
-        })
+        };
+        let session =
+            WindowSession::connect(login.id(), proxy, login.host.pending.clone(), receiver);
+        let _ = request.reply.send(Ok(session));
+        Ok(login)
     }
 
-    pub(crate) fn id(&self) -> WindowId {
-        self.window.id()
+    pub(crate) fn id(&self) -> LoginId {
+        #[cfg(not(target_os = "android"))]
+        return LoginId(self.window.id().into());
+        #[cfg(target_os = "android")]
+        return self.window.id();
+    }
+
+    /// Whether winit's `window` is this login's; never on Android, whose logins are activities.
+    #[cfg_attr(target_os = "android", allow(unused_variables))]
+    pub(crate) fn owns(&self, window: WindowId) -> bool {
+        #[cfg(not(target_os = "android"))]
+        return self.window.id() == window;
+        #[cfg(target_os = "android")]
+        return false;
     }
 
     pub(crate) fn handle_window_event(&self, event: &WindowEvent) -> bool {
@@ -137,6 +152,8 @@ impl LoginWindowHost {
 
 impl Drop for LoginWindowHost {
     fn drop(&mut self) {
+        #[cfg(target_os = "android")]
+        self.window.finish();
         self.host.pending.fail_all("the login window closed");
         let _ = self.host.events.send(LoginEvent::Closed);
     }
