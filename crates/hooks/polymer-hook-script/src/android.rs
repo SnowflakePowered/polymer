@@ -17,7 +17,7 @@ use polymer_hook_input::HookInput;
 use polymer_jni::Jvm;
 use polymer_ipc::input::InputMessage;
 use polymer_protocol::input::{GamepadButton, GamepadReport, KeyCode, PointerKind, PointerReport};
-use rquickjs::{Ctx, Exception, FromJs, Function, Object, Value, function::Rest};
+use rquickjs::{BigInt, Ctx, Exception, FromJs, Function, Object, Value, function::Rest};
 use std::{
     path::Path,
     sync::{
@@ -294,7 +294,7 @@ impl Java {
             JValueOwned::Char(number) => Value::new_int(ctx, number.into()),
             JValueOwned::Short(number) => Value::new_int(ctx, number.into()),
             JValueOwned::Int(number) => Value::new_int(ctx, number),
-            JValueOwned::Long(number) => Value::new_number(ctx, number as f64),
+            JValueOwned::Long(number) => BigInt::from_i64(ctx, number).map_err(|error| error.to_string())?.into_value(),
             JValueOwned::Float(number) => Value::new_number(ctx, number.into()),
             JValueOwned::Double(number) => Value::new_number(ctx, number),
             JValueOwned::Object(object) if object.is_null() => Value::new_null(ctx),
