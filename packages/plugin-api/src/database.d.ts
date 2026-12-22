@@ -4,6 +4,6 @@
  * A FileSystemFileHandle the plugin was handed is opened in place and is always read-only.
  */
 export const connect: (
-    file?: import("polymer:api").PluginCacheFile | FileSystemFileHandle,
+    file?: import("./api.d.ts").PluginCacheFile | FileSystemFileHandle,
     options?: { readOnly?: boolean },
-) => Promise<import("polymer:api").PluginDatabase>;
+) => Promise<import("./api.d.ts").PluginDatabase>;

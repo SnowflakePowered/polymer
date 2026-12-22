@@ -1,0 +1,19 @@
+{
+  "name": "@polymer-fe/solid",
+  "version": "0.1.0",
+  "license": "MIT",
+  "exports": {
+    ".": "./index.d.ts",
+    "./navigation": "./src/navigation.tsx",
+    "./jobs": "./src/jobs.ts",
+    "./mapping": "./src/mapping.ts",
+    "./shell": "./src/shell.ts",
+    "./game": "./src/game.ts",
+    "./text-input": "./src/text-input.ts",
+    "./settings": "./src/settings.ts"
+  },
+  "imports": {
+    "@polymer-fe/frontend": "jsr:@polymer-fe/frontend@^0.1.0",
+    "solid-js": "npm:solid-js@^1.8.0"
+  }
+}

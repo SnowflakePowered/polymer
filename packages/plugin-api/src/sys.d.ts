@@ -2,7 +2,7 @@
 export const osIdentifier: string;
 
 /** Graphics APIs this machine runs and Polymer captures, in preference order. */
-export const graphicsApis: readonly import("polymer:api").GraphicsHook[];
+export const graphicsApis: readonly import("./api.d.ts").GraphicsHook[];
 
 /** The Polymer process ID. */
 export const pid: number;

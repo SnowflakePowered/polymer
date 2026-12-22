@@ -1,0 +1,24 @@
+{
+  "name": "@polymer-fe/theme-shell",
+  "version": "0.1.0",
+  "license": "MIT",
+  "exports": {
+    "./achievements": "./src/achievements.ts",
+    "./color": "./src/color.ts",
+    "./folders": "./src/folders.ts",
+    "./game": "./src/game.ts",
+    "./installer": "./src/installer.ts",
+    "./mapping": "./src/mapping.ts",
+    "./menu": "./src/menu.ts",
+    "./order": "./src/order.ts",
+    "./saves": "./src/saves.ts",
+    "./shell": "./src/shell.ts",
+    "./storage": "./src/storage.ts",
+    "./systems": "./src/systems.ts",
+    "./themes": "./src/themes.ts"
+  },
+  "imports": {
+    "@polymer-fe/frontend": "jsr:@polymer-fe/frontend@^0.1.0",
+    "fflate": "npm:fflate@0.8.2"
+  }
+}

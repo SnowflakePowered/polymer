@@ -6,7 +6,7 @@
  */
 export class Job implements PromiseLike<void> {
     constructor(title: string);
-    progress(update: import("polymer:api").JobProgress): void;
+    progress(update: import("./api.d.ts").JobProgress): void;
     /**
      * Runs `work` with this job as the parent of every job, download and install started
      * in it, across awaits. The job completes or fails with `work`.

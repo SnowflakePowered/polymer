@@ -1,0 +1,15 @@
+{
+  "name": "@polymer-fe/controller-assets",
+  "version": "0.1.0",
+  "license": "MIT",
+  "exports": {
+    "./outlines": "./src/outlines.ts",
+    "./keys": "./src/keys.ts",
+    "./pads": "./src/pads.ts",
+    "./targets": "./src/targets.ts",
+    "./icons": "./src/icons.ts"
+  },
+  "imports": {
+    "@polymer-fe/frontend": "jsr:@polymer-fe/frontend@^0.1.0"
+  }
+}

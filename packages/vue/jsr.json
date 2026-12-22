@@ -1,0 +1,9 @@
+{
+  "name": "@polymer-fe/vue",
+  "version": "0.1.0",
+  "license": "MIT",
+  "exports": "./index.d.ts",
+  "imports": {
+    "vue": "npm:vue@^3.3.0"
+  }
+}

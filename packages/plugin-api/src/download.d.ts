@@ -5,6 +5,6 @@
  */
 export const download: (
     url: string,
-    file: import("polymer:api").PluginCacheFile,
-    options?: import("polymer:api").DownloadOptions,
+    file: import("./api.d.ts").PluginCacheFile,
+    options?: import("./api.d.ts").DownloadOptions,
 ) => Promise<void>;

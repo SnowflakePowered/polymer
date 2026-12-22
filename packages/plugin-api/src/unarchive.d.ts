@@ -4,7 +4,7 @@
  * are extracted instead of the directory itself.
  */
 export const unarchive: (
-    file: import("polymer:api").PluginCacheFile,
-    directory: import("polymer:api").PluginCacheDirectory,
+    file: import("./api.d.ts").PluginCacheFile,
+    directory: import("./api.d.ts").PluginCacheDirectory,
     options?: { stripRoot?: boolean },
 ) => Promise<void>;

@@ -123,7 +123,7 @@ export type ScrapeInlineMedia = Readonly<{
 export type ScrapeResult = Readonly<{ key: string, value: ScrapeScalar | ScrapeInlineMedia, source: string }>;
 export type OnScrape = (input: ScrapeInput) => AsyncGenerator<ScrapeResult, void, void>;
 
-export type Mountable = DirEntry | Uint8Array | Configuration | Storage | Package | import("polymer:channel").Channel;
+export type Mountable = DirEntry | Uint8Array | Configuration | Storage | Package | import("./channel.d.ts").Channel;
 
 export type Filesystem = {
     /** Mounts a temporary scratch directory; mode defaults to rwx. */
@@ -134,7 +134,7 @@ export type Filesystem = {
      * Storage mounts as its raw bytes. `format` is a `FolderCodec` from `polymer:savegame` that builds and splits
      * the emulator's layout instead; it must be imported as the default export of a codec module in this plugin.
      */
-    mount(target: string, source: Storage, options: { mode: string, format?: import("polymer:savegame").FolderCodec<any>, flush?: boolean }): string,
+    mount(target: string, source: Storage, options: { mode: string, format?: import("./savegame.d.ts").FolderCodec<any>, flush?: boolean }): string,
     /** Publishes staged mounted-file and configuration changes to the running emulator. */
     flush(): void,
     path(path: string): string,

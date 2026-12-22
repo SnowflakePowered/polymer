@@ -4,7 +4,7 @@ declare module "pkg:*.toml" {
 }
 
 declare module "pkg:*" {
-    const resource: import("polymer:api").DirEntry;
+    const resource: import("./api.d.ts").DirEntry;
     export default resource;
 }
 

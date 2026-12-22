@@ -1,0 +1,15 @@
+{
+  "workspace": [
+    "./types",
+    "./plugin-api",
+    "./emulator-updates",
+    "./qt-dialogs",
+    "./frontend",
+    "./theme-shell",
+    "./controller-assets",
+    "./solid",
+    "./react",
+    "./vue"
+  ],
+  "unstable": ["sloppy-imports"]
+}

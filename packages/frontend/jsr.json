@@ -1,0 +1,28 @@
+{
+  "name": "@polymer-fe/frontend",
+  "version": "0.1.0",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/polymer.ts",
+    "./achievements": "./src/achievements.ts",
+    "./controller-order": "./src/controller-order.ts",
+    "./input-actions": "./src/input-actions.ts",
+    "./launch": "./src/launch.ts",
+    "./library-state": "./src/library-state.ts",
+    "./mapping": "./src/mapping.ts",
+    "./navigation": "./src/navigation.ts",
+    "./notifications": "./src/notifications.ts",
+    "./pause": "./src/pause.ts",
+    "./players": "./src/players.ts",
+    "./recent": "./src/recent.ts",
+    "./save-states": "./src/save-states.ts",
+    "./saves": "./src/saves.ts",
+    "./shaders": "./src/shaders.ts",
+    "./startup": "./src/startup.ts",
+    "./text-input": "./src/text-input.ts",
+    "./user-info": "./src/user-info.ts"
+  },
+  "imports": {
+    "@polymer-fe/types": "jsr:@polymer-fe/types@^0.1.0"
+  }
+}

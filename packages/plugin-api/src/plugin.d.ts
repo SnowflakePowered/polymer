@@ -1,5 +1,5 @@
 /** The caches declared in `[[plugin.caches]]`, by key. */
-export const caches: Readonly<Record<string, import("polymer:api").PluginCache>>;
+export const caches: Readonly<Record<string, import("./api.d.ts").PluginCache>>;
 
 /**
  * The plugin's `[plugin.config]` values. Options with a `display` name hold the user's
@@ -15,4 +15,4 @@ export const manifest: Readonly<Record<string, any>>;
  * In-memory store shared by every isolate of the plugin in this process, holding
  * JSON-compatible values. It is not persisted.
  */
-export const pluginStorage: import("polymer:api").PluginStorage;
+export const pluginStorage: import("./api.d.ts").PluginStorage;
