@@ -18,8 +18,11 @@ static OUTBOX: LazyLock<Outbox> = LazyLock::new(|| Outbox {
     next: AtomicU64::new(1),
 });
 
+/// When a frame was first and last sent.
+type Sent = (Instant, Instant);
+
 struct Outbox {
-    frames: Mutex<Vec<(ChannelFrame, Option<(Instant, Instant)>)>>,
+    frames: Mutex<Vec<(ChannelFrame, Option<Sent>)>>,
     waiting: DashMap<u64, oneshot::Sender<Vec<u8>>>,
     next: AtomicU64,
 }
