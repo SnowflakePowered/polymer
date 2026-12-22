@@ -12,13 +12,14 @@ use winit::{
     event::WindowEvent,
     window::{Window, WindowId},
 };
-use wry::{NewWindowResponse, PageLoadEvent, WebView, WebViewBuilder};
+use wry::{NewWindowResponse, PermissionResponse, WebView, WebViewBuilder};
 
 const SCRIPT: &str = include_str!("login.js");
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 enum PageMessage {
+    Loaded,
     Captured {
         fields: BTreeMap<String, String>,
     },
@@ -62,11 +63,11 @@ impl LoginWindowHost {
             "stylesheet": host.page.stylesheet,
         });
         let navigating = host.clone();
-        let loaded = host.clone();
         let received = host.clone();
         let webview = WebViewBuilder::new()
             .with_incognito(true)
-            .with_focused(true)
+            .with_download_started_handler(|_, _| false)
+            .with_permission_handler(|_| PermissionResponse::Deny)
             .with_initialization_script(SCRIPT.replace("__POLYMER_LOGIN__", &config.to_string()))
             .with_navigation_handler(move |uri| {
                 let allowed = navigating.allows(&uri);
@@ -74,11 +75,6 @@ impl LoginWindowHost {
                     navigating.pending.fail_all("the login page navigated away");
                 }
                 allowed
-            })
-            .with_on_page_load_handler(move |event, uri| {
-                if matches!(event, PageLoadEvent::Finished) && loaded.allows(&uri) {
-                    let _ = loaded.events.send(LoginEvent::Loaded);
-                }
             })
             .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
             .with_ipc_handler(move |request| {
@@ -149,6 +145,9 @@ impl PageHost {
 
     fn receive(&self, message: PageMessage) {
         match message {
+            PageMessage::Loaded => {
+                let _ = self.events.send(LoginEvent::Loaded);
+            }
             PageMessage::Captured { fields } => {
                 let _ = self.events.send(LoginEvent::Captured(fields));
             }

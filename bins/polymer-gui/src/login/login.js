@@ -7,6 +7,7 @@
     sheet.replaceSync(config.stylesheet);
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
   }
+  window.addEventListener("load", () => post({ kind: "loaded" }));
   document.addEventListener("submit", event => {
     const form = event.target;
     if (!(form instanceof HTMLFormElement)) return;

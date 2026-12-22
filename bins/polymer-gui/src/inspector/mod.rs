@@ -35,7 +35,7 @@ const DEVTOOLS_FRONTEND_BASE: &str = concat!(
 );
 
 pub(crate) struct InspectorWindow {
-    webview: InspectorWebView,
+    _webview: InspectorWebView,
     window: Window,
     bridge: elements::Bridge,
     revision: Cell<Option<u64>>,
@@ -57,7 +57,7 @@ impl InspectorWindow {
         window.set_visible(true);
         window.focus_window();
         Ok(Self {
-            webview,
+            _webview: webview,
             window,
             bridge,
             revision: Cell::new(None),
