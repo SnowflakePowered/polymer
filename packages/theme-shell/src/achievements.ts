@@ -34,7 +34,7 @@ export class AchievementsOverlay extends Overlay {
   }
 
   protected handle(action: InputAction) {
-    if (action.type === "back" || action.type === "pause") return this.close(), true;
+    if (action.type === "back" || action.type === "pause" || action.type === "confirm") return this.close(), true;
     const delta = action.type === "move" ? STEPS[action.direction ?? ""] ?? 0 : action.type === "previous" ? -this.visible : action.type === "next" ? this.visible : 0;
     this.cursor = Math.max(0, Math.min(this.set.achievements.length - 1, this.cursor + delta));
     this.render();

@@ -8,7 +8,7 @@ import { Preferences } from "./preferences";
 import { SleipnirScreen } from "./screen";
 
 const ACTIONS: Readonly<Record<string, number>> = {
-  activate: KEYS.Return, back: KEYS.Escape, details: KEYS.I, option: KEYS.F, previous: KEYS.Q, next: KEYS.E, confirm: KEYS.Return,
+  activate: KEYS.Return, back: KEYS.Escape, details: KEYS.I, option: KEYS.F, previous: KEYS.Q, next: KEYS.E,
   left: KEYS.Left, right: KEYS.Right, up: KEYS.Up, down: KEYS.Down,
 };
 

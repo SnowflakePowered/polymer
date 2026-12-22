@@ -190,8 +190,8 @@ export class MenuOverlay extends Overlay {
   protected handle(action: InputAction) {
     const { page } = this.top;
     const entry = page.entries[this.top.cursor];
-    if (action.type === "back" || action.type === "pause") {
-      this.back(action.type === "pause");
+    if (action.type === "back" || action.type === "pause" || action.type === "confirm") {
+      this.back(action.type !== "back");
       return true;
     }
     if (action.type === "move" && (action.direction === "up" || action.direction === "down")) this.step(action.direction === "up" ? -1 : 1);
@@ -366,7 +366,7 @@ export class KeyboardOverlay extends Overlay {
   protected handle(action: InputAction) {
     const rows = this.rows;
     if (action.type === "back") this.entry.press({ command: "backspace" });
-    else if (action.type === "pause") return this.done("submit"), true;
+    else if (action.type === "pause" || action.type === "confirm") return this.done("submit"), true;
     else if (action.type === "move") {
       const vertical = action.direction === "up" ? -1 : action.direction === "down" ? 1 : 0;
       this.row = (this.row + vertical + rows.length) % rows.length;
