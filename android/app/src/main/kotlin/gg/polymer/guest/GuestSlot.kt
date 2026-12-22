@@ -25,21 +25,18 @@ class GuestSlot private constructor(private val index: Int, filesDir: File) {
         }
     }
 
-    /** Starts [target] in this slot, restarting its process unless it already hosts [assignment]. */
+    /** Starts [target] in a new process for this slot, which then hosts [assignment]. */
     internal fun launch(from: Context, assignment: GuestAssignment, target: ActivityInfo, request: Intent) {
-        val json = assignment.json()
-        if (!record.isFile || record.readText() != json) {
-            stop(from)
-            write(json)
-        }
-        val routed = route(from, request, target)
+        stop(from)
+        write(assignment.json())
+        val routed = route(request, target)
         if (from !is Activity) {
             routed.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         from.startActivity(routed)
     }
 
-    fun route(context: Context, intent: Intent, target: ActivityInfo): Intent =
+    fun route(intent: Intent, target: ActivityInfo): Intent =
         intent.setClassName(HOST_PACKAGE, "gg.polymer.guest.Stub$index${STUBS[target.launchMode]}")
             .putExtra(EXTRA_ACTIVITY, target.name)
             .putExtra(EXTRA_THEME, target.themeResource)
