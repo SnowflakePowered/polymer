@@ -16,7 +16,8 @@ const RECENT_LIMIT = 30;
 export type Phase =
   | { kind: "idle" }
   | { kind: "preparing"; name: string; path: string }
-  | { kind: "launching"; name: string };
+  | { kind: "launching"; name: string }
+  | { kind: "closing"; name: string; resumable: boolean };
 export type LibrarySort = "title" | "platform" | "added";
 export const SCREEN_LAYOUTS = { stacked: "Top and bottom", "side-by-side": "Side by side", hybrid: "Hybrid" } as const;
 export type ScreenLayout = keyof typeof SCREEN_LAYOUTS;
@@ -33,7 +34,6 @@ export type ShellState = {
   draft: PackageConfiguration | null;
   request: LaunchRequest | null;
   launch: LaunchInstance | null;
-  closing: string | null;
   audio: { available: boolean; volume: number; muted: boolean };
   notifications: Record<string, Notification>;
   menu: "main" | "quick" | "order" | "shader" | "states" | null;
@@ -53,7 +53,7 @@ export class Shell extends ShellCore<ShellState> {
     super({
       phase: { kind: "idle" }, games: [], total: 0, filtered: false, activities: [], platforms: [],
       query: { text: "", platform: null, sort: "title" }, recent: [],
-      launchableId: null, draft: null, request: null, launch: window.Polymer.emulator.activeLaunch, closing: null,
+      launchableId: null, draft: null, request: null, launch: window.Polymer.emulator.activeLaunch,
       audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null, screenLayout: "stacked",
       shader: { preset: null, enabled: true },
     }, { key: RECENT_KEY, limit: RECENT_LIMIT });
@@ -69,7 +69,6 @@ export class Shell extends ShellCore<ShellState> {
   }
 
   async open(game: Pick<LibraryEntry, "path" | "name" | "emulator">, then: "details" | "launch") {
-    if (this.state.closing) return;
     if (window.Polymer.emulator.activeLaunch) return this.fail(new Error("Close the running game before opening another one"));
     this.preparation?.abort();
     const preparation = this.preparation = new AbortController();
@@ -126,12 +125,8 @@ export class Shell extends ShellCore<ShellState> {
   exitGame(resumable = false) {
     const launch = this.state.launch;
     if (!launch) return;
-    const path = this.state.draft?.path ?? null;
     this.shaders.stop();
-    this.set(produce((state: ShellState) => { state.closing = path; state.request = null; state.launch = null; state.menu = null; state.phase = { kind: "idle" }; }));
-    this.navigate("/", true);
-    const closed = () => { if (this.state.closing === path) this.set("closing", null); };
-    launch.closed.then(closed, closed);
+    this.set(produce((state: ShellState) => { state.menu = null; state.phase = { kind: "closing", name: state.draft?.name ?? "", resumable }; }));
     launch.close({ resumable });
   }
 

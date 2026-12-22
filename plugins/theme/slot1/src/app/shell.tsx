@@ -17,7 +17,8 @@ const RECENT_LIMIT = 60;
 export type Phase =
   | { kind: "idle" }
   | { kind: "preparing"; name: string; path: string; platform: string }
-  | { kind: "launching"; name: string };
+  | { kind: "launching"; name: string }
+  | { kind: "closing"; name: string; resumable: boolean };
 export type ShellState = {
   phase: Phase;
   games: LibraryEntry[];
@@ -33,7 +34,6 @@ export type ShellState = {
   draft: PackageConfiguration | null;
   request: LaunchRequest | null;
   launch: LaunchInstance | null;
-  closing: string | null;
   inserting: string | null;
   cover: boolean;
   unit: number;
@@ -51,12 +51,11 @@ export const platformName = (platform: string) => window.Polymer.machine(platfor
 
 export class Shell extends ShellCore<ShellState> {
   private preparation: AbortController | null = null;
-  private closed: Promise<void> = Promise.resolve();
 
   constructor(readonly navigate: (path: string, replace?: boolean) => void) {
     super({
       phase: { kind: "idle" }, games: [], total: 0, activities: [], platforms: [], platform: null, search: "", mode: "light", selected: {}, recent: [],
-      launchableId: null, draft: null, request: null, launch: window.Polymer.emulator.activeLaunch, closing: null, inserting: null, cover: false, unit: window.innerHeight / 100,
+      launchableId: null, draft: null, request: null, launch: window.Polymer.emulator.activeLaunch, inserting: null, cover: false, unit: window.innerHeight / 100,
       audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null,
     }, { key: RECENT_KEY, limit: RECENT_LIMIT });
     void Promise.resolve(localStorage.getItem(MODE_KEY)).then(mode => { if (mode === "dark") this.set("mode", "dark"); }, () => {});
@@ -99,7 +98,6 @@ export class Shell extends ShellCore<ShellState> {
   }
 
   async open(game: Pick<LibraryEntry, "path" | "name" | "emulator" | "platform">, then: "inspect" | "launch") {
-    await this.closed;
     if (window.Polymer.emulator.activeLaunch) return this.fail(new Error("Close the running game before opening another one"));
     this.preparation?.abort();
     const preparation = this.preparation = new AbortController();
@@ -164,11 +162,7 @@ export class Shell extends ShellCore<ShellState> {
   exitGame(resumable = false) {
     const launch = this.state.launch;
     if (!launch) return;
-    const path = this.state.draft?.path ?? null;
-    this.set(produce((state: ShellState) => { state.closing = path; state.request = null; state.launch = null; state.menu = null; state.phase = { kind: "idle" }; }));
-    this.navigate("/", true);
-    const closed = () => { if (this.state.closing === path) this.set("closing", null); };
-    this.closed = launch.closed.then(closed, closed);
+    this.set(produce((state: ShellState) => { state.menu = null; state.cover = true; state.phase = { kind: "closing", name: state.draft?.name ?? "", resumable }; }));
     launch.close({ resumable });
   }
 

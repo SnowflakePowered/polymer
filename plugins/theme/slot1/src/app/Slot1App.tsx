@@ -57,13 +57,14 @@ function Iris() {
   });
   const loading = () => {
     const phase = shell.state.phase;
-    if (phase.kind !== "launching" || progress() !== 1) return undefined;
-    return shell.state.games.find(game => game.path === shell.state.draft?.path)?.name ?? phase.name;
+    if (phase.kind !== "launching" && phase.kind !== "closing" || progress() !== 1) return undefined;
+    const name = shell.state.games.find(game => game.path === shell.state.draft?.path)?.name ?? phase.name;
+    return `${phase.kind === "launching" ? "Loading" : phase.resumable ? "Suspending" : "Closing"} ${name}`;
   };
   const radius = () => 150 * (1 - progress());
   return <Show when={progress() > 0}>
     <div class="sk-iris" style={{ "background-image": `radial-gradient(circle at 50% 100%, rgba(0, 0, 0, 0) ${radius().toFixed(2)}vh, #000000 ${(radius() + 0.5).toFixed(2)}vh)` }}>
-      <Show when={loading()}>{name => <p class="sk-iris-label">Loading {name()}</p>}</Show>
+      <Show when={loading()}>{label => <p class="sk-iris-label">{label()}</p>}</Show>
     </div>
   </Show>;
 }

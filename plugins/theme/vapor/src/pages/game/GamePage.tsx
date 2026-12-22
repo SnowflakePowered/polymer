@@ -30,14 +30,17 @@ export function GamePage() {
   });
 
   useInputScope(() => ({ root: document.body, handle: action => {
-    if (!shell.state.launch || action.type !== "pause" && !(action.type === "back" && action.origin === "keyboard")) return false;
+    if (!shell.state.launch || shell.state.phase.kind === "closing" || action.type !== "pause" && !(action.type === "back" && action.origin === "keyboard")) return false;
     shell.update("menu", (menu: string | null) => menu === "quick" ? null : "quick");
     return true;
   } }));
 
   const loading = () => shell.state.phase.kind !== "idle";
   const path = createMemo<string | undefined>(previous => shell.state.phase.kind === "preparing" ? shell.state.phase.path : shell.state.draft?.path ?? previous);
-  const status = createMemo<string>(previous => { const phase = shell.state.phase; return phase.kind === "idle" ? previous ?? "" : `${phase.kind === "preparing" ? "Preparing" : "Launching"} ${phase.name}`; });
+  const status = createMemo<string>(previous => { const phase = shell.state.phase; if (phase.kind === "idle") return previous ?? "";
+    const verb = phase.kind === "preparing" ? "Preparing" : phase.kind === "launching" ? "Launching" : phase.resumable ? "Suspending" : "Closing";
+    return `${verb} ${phase.name}`;
+  });
   const [art] = createResource(path, path => shell.library.showcase(path).catch(() => ({} as LibraryShowcase)));
   const [shown, setShown] = createSignal(loading());
   createEffect(() => {
