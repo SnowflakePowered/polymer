@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import gg.polymer.guest.GuestAssignment.Companion.text
 import gg.polymer.plugin.PluginPackage
 import org.json.JSONArray
 import org.json.JSONObject
@@ -12,27 +13,17 @@ import java.io.File
 
 /** Entry points for `polymer-platform-android`. */
 internal object GuestLauncher {
+    /** Starts the activity [launch] names in [slot], returning whether the slot's process was restarted for it. */
     @JvmStatic
-    fun launch(
-        context: Context,
-        slot: Int,
-        session: String,
-        apk: String,
-        activity: String,
-        action: String?,
-        data: String?,
-        extras: String,
-        endpoint: String,
-        socket: String,
-        ipc: String,
-        graphics: Int,
-        scripts: String?,
-    ): Boolean {
+    fun launch(context: Context, slot: Int, launch: String): Boolean {
+        val launched = JSONObject(launch)
+        val apk = launched.getString("apk")
+        val activity = launched.getString("activity")
         val plugin = PluginPackage.of(context, "guest$slot", File(apk))
         val manifest = plugin.manifest(context.packageManager)
         val target = requireNotNull(manifest.activity(activity)) { "$activity is not declared by $apk" }
-        val request = Intent(action ?: Intent.ACTION_MAIN, data?.let(Uri::parse))
-        val values = JSONObject(extras)
+        val request = Intent(launched.text("action") ?: Intent.ACTION_MAIN, launched.text("data")?.let(Uri::parse))
+        val values = launched.getJSONObject("extras")
         for (key in values.keys()) {
             when (val value = values.get(key)) {
                 is Boolean -> request.putExtra(key, value)
@@ -42,8 +33,17 @@ internal object GuestLauncher {
                 else -> request.putExtra(key, value.toString())
             }
         }
-        return GuestSlot.of(context, slot)
-            .launch(context, plugin, manifest, target, request, session, endpoint, socket, ipc, graphics, scripts)
+        val assignment = GuestAssignment(
+            plugin,
+            manifest.applicationClass,
+            launched.getString("session"),
+            launched.getString("endpoint"),
+            launched.getString("socket"),
+            launched.getString("ipc"),
+            launched.getInt("graphics"),
+            launched.text("scripts"),
+        )
+        return GuestSlot.of(context, slot).launch(context, assignment, target, request)
     }
 
     /** The name, version name and base APK of the first of [packages] that is installed, or null. */

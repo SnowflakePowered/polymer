@@ -3,12 +3,13 @@ package gg.polymer.plugin
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.util.Properties
 import java.util.zip.ZipFile
 
 class PluginPackage private constructor(
@@ -26,22 +27,17 @@ class PluginPackage private constructor(
 
     val classPath: String get() = (listOf(apkPath) + splitPaths).joinToString(File.pathSeparator)
 
-    fun store(properties: Properties) {
-        properties.setProperty(KEY_APK, apkPath)
-        properties.setProperty(KEY_SPLITS, splitPaths.joinToString(File.pathSeparator))
-        properties.setProperty(KEY_NATIVE_LIBRARY_DIR, nativeLibraryDir)
-        properties.setProperty(KEY_LIBRARY_PATH, libraryPath)
-    }
+    fun json(): JSONObject = JSONObject()
+        .put("apk", apkPath)
+        .put("splits", JSONArray(splitPaths))
+        .put("nativeLibraryDir", nativeLibraryDir)
+        .put("libraryPath", libraryPath)
 
     fun manifest(pm: PackageManager): PluginManifest =
         PluginManifest(pm.getPackageArchiveInfo(apkPath, PackageManager.GET_ACTIVITIES) ?: throw IOException("cannot parse $apkPath"))
 
     companion object {
         private const val APK = "base.apk"
-        private const val KEY_APK = "plugin.apk"
-        private const val KEY_SPLITS = "plugin.splits"
-        private const val KEY_NATIVE_LIBRARY_DIR = "plugin.nativeLibraryDir"
-        private const val KEY_LIBRARY_PATH = "plugin.libraryPath"
 
         private val ABI get() = Build.SUPPORTED_64_BIT_ABIS[0]
 
@@ -89,12 +85,15 @@ class PluginPackage private constructor(
             return PluginPackage(info.sourceDir, splits, info.nativeLibraryDir, libraryPath.joinToString(File.pathSeparator))
         }
 
-        fun load(properties: Properties): PluginPackage = PluginPackage(
-            properties.getProperty(KEY_APK),
-            properties.getProperty(KEY_SPLITS, "").split(File.pathSeparator).filter { it.isNotEmpty() },
-            properties.getProperty(KEY_NATIVE_LIBRARY_DIR),
-            properties.getProperty(KEY_LIBRARY_PATH),
-        )
+        fun parse(json: JSONObject): PluginPackage {
+            val splits = json.getJSONArray("splits")
+            return PluginPackage(
+                json.getString("apk"),
+                List(splits.length(), splits::getString),
+                json.getString("nativeLibraryDir"),
+                json.getString("libraryPath"),
+            )
+        }
 
         private fun copy(source: File, dir: File, apk: File) {
             val staging = File(dir, "$APK.tmp")
@@ -108,8 +107,14 @@ class PluginPackage private constructor(
             Files.move(staging.toPath(), apk.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         }
 
+        /** Replaces the libraries in [libraries] with [apk]'s, so none of a package staged here before stays on its path. */
         private fun extractLibraries(apk: File, libraries: File) {
             val prefix = "lib/$ABI/"
+            libraries.listFiles()?.forEach {
+                if (!it.delete()) {
+                    throw IOException("cannot delete $it")
+                }
+            }
             if (!libraries.isDirectory && !libraries.mkdirs()) {
                 throw IOException("cannot create $libraries")
             }

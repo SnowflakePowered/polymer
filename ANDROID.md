@@ -81,7 +81,7 @@ The `GuestPlatform` / `Guest` contract in `polymer-platform` stays. Android adds
 A guest process must know its emulator before any of its code runs:
 `AppComponentFactory.instantiateClassLoader` is the first hook and receives no intent. The main
 process therefore writes a **boot record** for the slot before starting it. The prototype's
-`files/guests/guestN.properties` is the seed of it. The record holds:
+`files/guests/guestN.json`, written atomically, is the seed of it. The record holds:
 
 * the plugin package source: the staged APK and its native-library path, or an installed package;
 * the emulator `Application` class;
@@ -609,7 +609,8 @@ How the prototype in [`android/`](android) does it:
 * `PluginPackage` copies the APK into `files/plugins/<id>/base.apk`, marks it read-only and extracts
   `lib/arm64-v8a/*.so` (PPSSPP ships compressed libraries). Component metadata comes from
   `PackageManager.getPackageArchiveInfo`; no hand-written manifest parser is needed.
-* `GuestSlot` writes `files/guests/guestN.properties` naming the plugin, kills a guest process
+* `GuestLauncher.launch` takes the launch as one JSON document. `GuestSlot` writes it, resolved, to
+  `files/guests/guestN.json` as the slot's `GuestAssignment`, kills a guest process
   holding a different plugin, and starts the stub matching the target's launch mode with the real
   class and theme as extras. A content URI becomes `ACTION_VIEW` data, which is how PPSSPP takes a
   game path.
@@ -804,8 +805,8 @@ read-only, `/android/data` and `/android/external` on host directories), mounts 
   `Gamepads` in the session's embedded window. From there it went through `polymer-input-android`,
   the input hub, the session's `InputIpcListener` ring and `polymer-hook-input` in the guest, to the
   Java adapter. A started Flapwii Bird in Dolphin (`InputOverrider.setControlState`), and the hat
-  moved PPSSPP's menu focus (`NativeApp.keyDown`). The guest polls the ring every 1 ms, as desktop
-  hooks do. The adapter binds the entry points at the first input: Dolphin's `registerWii` fails
+  moved PPSSPP's menu focus (`NativeApp.keyDown`). The guest reads the ring with a 1 ms timeout, as
+  desktop hooks do, and wakes the scripts' input thread on each change. The adapter binds the entry points at the first input: Dolphin's `registerWii` fails
   before its core is loaded.
 * **Frames through the capture socket.** The main process's `polymer-consumer-android` `ImageStream`
   owns the `AImageReader` and publishes its `Surface` for the session; the guest fetches it with
