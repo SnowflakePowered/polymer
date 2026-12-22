@@ -1,6 +1,7 @@
 use anyrender::{AntiAliasing, PaintScene};
 use anyrender_vello::VelloScenePainter;
 use kurbo::Affine;
+use crate::overlay::{Overlay, OverlayPainter};
 use polymer_banner::BannerTextures;
 use polymer_composition::{CompositionScene, ShellCompositionGroup, ShellRasterChunk, SurfaceLayer, window_of};
 use std::error::Error;
@@ -80,6 +81,7 @@ pub(crate) struct Presenter {
     config: wgpu::SurfaceConfiguration,
     gpu: Device,
     blitter: wgpu::util::TextureBlitter,
+    overlay: OverlayPainter,
     target: Option<(wgpu::Texture, wgpu::TextureView)>,
 }
 
@@ -112,11 +114,13 @@ impl Presenter {
                 alpha: wgpu::BlendComponent::REPLACE,
             })
             .build();
+        let overlay = OverlayPainter::new(&gpu.device, config.format);
         Ok(Self {
             surface: Some(surface),
             config,
             gpu,
             blitter,
+            overlay,
             target: None,
         })
     }
@@ -146,9 +150,19 @@ impl Presenter {
         Ok(())
     }
 
-    /// Paints `scene`, leaving each of `surfaces` transparent where it shows
-    /// through from beneath the window, except for content above it.
-    pub(crate) fn present(&mut self, scene: &CompositionScene, surfaces: &[SurfaceLayer]) -> Result<(), Box<dyn Error>> {
+    /// Runs `overlay`'s egui and uploads its textures. Returns whether its appearance changed.
+    pub(crate) fn update_overlay(&self, overlay: &mut Overlay, window: &winit::window::Window) -> bool {
+        overlay.update(&self.overlay, &self.gpu.device, &self.gpu.queue, window)
+    }
+
+    /// Paints `scene` and then `overlay`, leaving each of `surfaces` transparent where
+    /// it shows through from beneath the window, except for content above it.
+    pub(crate) fn present(
+        &mut self,
+        scene: &CompositionScene,
+        surfaces: &[SurfaceLayer],
+        overlay: Option<&Overlay>,
+    ) -> Result<(), Box<dyn Error>> {
         let Some(surface) = &self.surface else {
             return Ok(());
         };
@@ -223,6 +237,10 @@ impl Presenter {
         let view = frame.texture.create_view(&Default::default());
         self.blitter
             .copy(&self.gpu.device, &mut encoder, target, &view);
+        if let Some(overlay) = overlay {
+            self.overlay
+                .draw(&self.gpu.device, &self.gpu.queue, &mut encoder, &view, (width, height), overlay);
+        }
         self.gpu.queue.submit([encoder.finish()]);
         self.gpu.queue.present(frame);
         Ok(())

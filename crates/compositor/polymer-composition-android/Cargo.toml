@@ -8,6 +8,8 @@ license.workspace = true
 workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
+bytemuck = { version = "1", features = ["derive"] }
+egui = "0.29.1"
 jni.workspace = true
 polymer-banner = { workspace = true, features = ["render"] }
 polymer-composition.workspace = true
