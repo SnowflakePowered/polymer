@@ -132,6 +132,8 @@
     deviceScaleFactor = Number.isFinite(value) && value > 0 ? value : 1;
   }
 
+  const resized = new Set();
+
   function setView(slot, width, height, scaleFactor) {
     const proxy = windowProxies.get(slot);
     if (proxy) {
@@ -395,11 +397,21 @@
     },
     syncLayout() {
       for (const snapshot of ops.op_dom_take_layout()) syncLayout(snapshot);
+      for (const view of resized) {
+        const focused = view.document?.activeElement;
+        if (focused && (focused.tagName === "INPUT" || focused.tagName === "TEXTAREA" || focused.isContentEditable)) {
+          focused.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
+      }
+      resized.clear();
       runMicrotasks();
     },
+    /** Like a browser, keeps the focused text field in view once the resized window is laid out again. */
     resize(slot, width, height, scaleFactor) {
       const view = setView(slot, width, height, scaleFactor);
-      if (view) dispatch(view, new Event("resize"));
+      if (!view) return;
+      resized.add(view);
+      dispatch(view, new Event("resize"));
     },
     closed(slot) {
       closeWindow(slot);

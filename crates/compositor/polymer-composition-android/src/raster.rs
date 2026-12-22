@@ -1,10 +1,11 @@
-use anyrender::PaintScene;
+use anyrender::{AntiAliasing, PaintScene};
 use anyrender_vello::VelloScenePainter;
 use kurbo::Affine;
-use polymer_composition::{CompositionScene, window_of};
+use polymer_composition::{CompositionScene, ShellCompositionGroup, ShellRasterChunk, SurfaceLayer, window_of};
 use std::error::Error;
+use ndk::native_window::NativeWindow;
 use vello::{AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, wgpu};
-use winit::window::Window;
+use winit::raw_window_handle::{AndroidDisplayHandle, HasWindowHandle, RawDisplayHandle};
 
 pub(crate) struct Device {
     instance: wgpu::Instance,
@@ -44,6 +45,13 @@ impl Device {
     }
 }
 
+/// One entry of a group's paint order.
+enum Item<'a> {
+    Chunk(&'a ShellRasterChunk),
+    Group(&'a ShellCompositionGroup),
+    Surface(&'a SurfaceLayer),
+}
+
 pub(crate) struct Presenter {
     surface: Option<wgpu::Surface<'static>>,
     config: wgpu::SurfaceConfiguration,
@@ -55,16 +63,32 @@ pub(crate) struct Presenter {
 impl Presenter {
     /// # Safety
     /// `window` must outlive the presenter.
-    pub(crate) unsafe fn new(gpu: Device, window: &Window) -> Result<Self, Box<dyn Error>> {
+    pub(crate) unsafe fn new(gpu: Device, window: &NativeWindow) -> Result<Self, Box<dyn Error>> {
         let surface = unsafe { Self::create_surface(&gpu, window)? };
-        let size = window.inner_size();
         let mut config = surface
-            .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
+            .get_default_config(&gpu.adapter, window.width().max(1) as u32, window.height().max(1) as u32)
             .ok_or("the window surface is not supported by the adapter")?;
         config.format = config.format.remove_srgb_suffix();
         config.usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
+        let alpha_modes = surface.get_capabilities(&gpu.adapter).alpha_modes;
+        if let Some(mode) = [wgpu::CompositeAlphaMode::PreMultiplied, wgpu::CompositeAlphaMode::Inherit]
+            .into_iter()
+            .find(|mode| alpha_modes.contains(mode))
+        {
+            config.alpha_mode = mode;
+        }
         surface.configure(&gpu.device, &config);
-        let blitter = wgpu::util::TextureBlitter::new(&gpu.device, config.format);
+        // Vello writes straight alpha; the window composes premultiplied.
+        let blitter = wgpu::util::TextureBlitterBuilder::new(&gpu.device, config.format)
+            .blend_state(wgpu::BlendState {
+                color: wgpu::BlendComponent {
+                    src_factor: wgpu::BlendFactor::SrcAlpha,
+                    dst_factor: wgpu::BlendFactor::Zero,
+                    operation: wgpu::BlendOperation::Add,
+                },
+                alpha: wgpu::BlendComponent::REPLACE,
+            })
+            .build();
         Ok(Self {
             surface: Some(surface),
             config,
@@ -76,10 +100,12 @@ impl Presenter {
 
     /// # Safety
     /// `window` must outlive the surface.
-    unsafe fn create_surface(gpu: &Device, window: &Window) -> Result<wgpu::Surface<'static>, Box<dyn Error>> {
+    unsafe fn create_surface(gpu: &Device, window: &NativeWindow) -> Result<wgpu::Surface<'static>, Box<dyn Error>> {
         Ok(unsafe {
-            gpu.instance
-                .create_surface_unsafe(wgpu::SurfaceTargetUnsafe::from_display_and_window(window, window)?)?
+            gpu.instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
+                raw_display_handle: Some(RawDisplayHandle::Android(AndroidDisplayHandle::new())),
+                raw_window_handle: window.window_handle()?.as_raw(),
+            })?
         })
     }
 
@@ -90,14 +116,16 @@ impl Presenter {
 
     /// # Safety
     /// `window` must outlive the presenter.
-    pub(crate) unsafe fn resume(&mut self, window: &Window) -> Result<(), Box<dyn Error>> {
+    pub(crate) unsafe fn resume(&mut self, window: &NativeWindow) -> Result<(), Box<dyn Error>> {
         let surface = unsafe { Self::create_surface(&self.gpu, window)? };
         surface.configure(&self.gpu.device, &self.config);
         self.surface = Some(surface);
         Ok(())
     }
 
-    pub(crate) fn present(&mut self, scene: &CompositionScene) -> Result<(), Box<dyn Error>> {
+    /// Paints `scene`, leaving each of `surfaces` transparent where it shows
+    /// through from beneath the window, except for content above it.
+    pub(crate) fn present(&mut self, scene: &CompositionScene, surfaces: &[SurfaceLayer]) -> Result<(), Box<dyn Error>> {
         let Some(surface) = &self.surface else {
             return Ok(());
         };
@@ -142,14 +170,23 @@ impl Presenter {
             return Ok(());
         };
         let mut encoded = vello::Scene::new();
-        Self::paint(&mut VelloScenePainter::new(&mut encoded), scene, None);
+        let mut painter = VelloScenePainter::new(&mut encoded);
+        for segment in 0.. {
+            let mut seen = Vec::new();
+            Self::paint(&mut painter, scene, surfaces, None, segment, &mut seen);
+            let Some(surface) = seen.get(segment) else {
+                break;
+            };
+            Self::clear(&mut painter, surface);
+        }
+        drop(painter);
         self.gpu.renderer.render_to_texture(
             &self.gpu.device,
             &self.gpu.queue,
             &encoded,
             target,
             &RenderParams {
-                base_color: vello::peniko::Color::BLACK,
+                base_color: vello::peniko::Color::TRANSPARENT,
                 width,
                 height,
                 antialiasing_method: AaConfig::Area,
@@ -164,39 +201,63 @@ impl Presenter {
         Ok(())
     }
 
-    fn paint(painter: &mut VelloScenePainter, scene: &CompositionScene, parent: Option<u64>) {
+    /// Paints the content between the `segment`th surface in paint order and
+    /// the next, recording the surfaces it passes in `seen`.
+    fn paint<'a>(
+        painter: &mut VelloScenePainter,
+        scene: &'a CompositionScene,
+        surfaces: &'a [SurfaceLayer],
+        parent: Option<u64>,
+        segment: usize,
+        seen: &mut Vec<&'a SurfaceLayer>,
+    ) {
         let chunks = scene
             .raster_chunks
             .iter()
             .filter(|chunk| chunk.group == parent && chunk.id.window() == 0)
-            .map(|chunk| (chunk.z_order, Some(chunk), None));
+            .map(|chunk| (chunk.z_order, Item::Chunk(chunk)));
         let groups = scene
             .composition_groups
             .iter()
             .filter(|group| group.parent == parent && window_of(group.id) == 0)
-            .map(|group| (group.z_order, None, Some(group)));
-        let mut items = chunks.chain(groups).collect::<Vec<_>>();
-        items.sort_by_key(|(z_order, ..)| *z_order);
-        for (_, chunk, group) in items {
-            if let Some(chunk) = chunk {
-                painter.append_scene(
+            .map(|group| (group.z_order, Item::Group(group)));
+        let holes = surfaces
+            .iter()
+            .filter(|surface| surface.parent == parent)
+            .map(|surface| (surface.z_order, Item::Surface(surface)));
+        let mut items = chunks.chain(groups).chain(holes).collect::<Vec<_>>();
+        items.sort_by_key(|(z_order, _)| *z_order);
+        for (_, item) in items {
+            match item {
+                Item::Chunk(chunk) if seen.len() == segment => painter.append_scene(
                     chunk.scene.clone(),
                     Affine::translate((chunk.bounds.x0, chunk.bounds.y0)),
-                );
-            }
-            if let Some(group) = group {
-                painter.push_layer(
-                    peniko::Fill::NonZero,
-                    peniko::Mix::Normal,
-                    group.opacity.clamp(0., 1.),
-                    Affine::IDENTITY,
-                    &group.bounds,
-                    None,
-                    None,
-                );
-                Self::paint(painter, scene, Some(group.id));
-                painter.pop_layer();
+                ),
+                Item::Chunk(_) => {}
+                Item::Group(group) => {
+                    painter.push_layer(
+                        peniko::Fill::NonZero,
+                        peniko::Mix::Normal,
+                        group.opacity.clamp(0., 1.),
+                        Affine::IDENTITY,
+                        &group.bounds,
+                        None,
+                        None,
+                    );
+                    Self::paint(painter, scene, surfaces, Some(group.id), segment, seen);
+                    painter.pop_layer();
+                }
+                Item::Surface(surface) => seen.push(surface),
             }
         }
+    }
+
+    /// Clears everything painted so far where `surface` shows through.
+    fn clear(painter: &mut VelloScenePainter, surface: &SurfaceLayer) {
+        let [left, top, right, bottom] = surface.placement.destination.map(f64::from);
+        let hole = kurbo::Rect::new(left, top, right, bottom);
+        painter.push_layer(peniko::Fill::NonZero, peniko::Compose::Clear, 1., Affine::IDENTITY, &hole, None, None);
+        painter.fill(peniko::Fill::NonZero, Affine::IDENTITY, peniko::Color::BLACK, None, &hole, AntiAliasing::Enabled);
+        painter.pop_layer();
     }
 }

@@ -65,6 +65,11 @@ pub trait Compositor {
     fn resume(&mut self) -> Result<(), Box<dyn Error>> {
         Ok(())
     }
+    /// The platform gave or took a window outside the shell's own that the
+    /// shell shows in, as Android does for a running session.
+    fn retarget(&mut self) -> Result<(), Box<dyn Error>> {
+        Ok(())
+    }
     fn note_overlay_interaction(&mut self, now: Instant) {
         if let Some(overlay) = self.overlay_state_mut() {
             overlay.note_interaction(now);
