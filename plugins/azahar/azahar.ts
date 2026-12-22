@@ -5,7 +5,7 @@ import { Job } from "polymer:jobs";
 import { graphicsApis, osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.1";
-import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.1.1";
+import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.2.0";
 import type { Actions, ConfigurationResult, EmulatorLaunchArgs, Package, PauseResumeContext, Storage, GraphicsHook, UserConfiguration } from "polymer:api";
 import { Channel } from "polymer:channel";
 import { HotkeyParser } from "pkg:hotkeys.ts";

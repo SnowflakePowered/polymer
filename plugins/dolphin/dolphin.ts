@@ -6,7 +6,7 @@ import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.1";
-import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.1.1";
+import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.2.0";
 import { controllers } from "pkg:hooks/controllers.ts";
 import { android } from "pkg:hooks/android.ts";
 import dolphinCodec from "pkg:codecs/dolphin.ts";
