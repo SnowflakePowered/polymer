@@ -220,6 +220,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
     }
     const quickResume = args.saveStates.quickResume;
     const state = quickResume ? fs.mount("/QuickResume/state.ppst", quickResume.state, { mode: "r" }) : null;
+    StateSlots.script = isLinux ? null : new Channel();
     if (isAndroid) {
         return {
             command: fs.path("/PPSSPP.apk"),
@@ -229,7 +230,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
                 data: game,
                 extras: state ? { "org.ppsspp.ppsspp.Args": `--state=${state}` } : {},
             },
-            hooks: { graphics: [api.hook], input: [], scripts: [android] },
+            hooks: { graphics: [api.hook], input: [], scripts: [{ script: android, channel: StateSlots.script! }] },
             surfaces: [{ index: 0, pattern: "^PPSSPP" }],
             quickResume,
         };
@@ -239,7 +240,6 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
         argv.push(`--state=${state}`);
     }
 
-    StateSlots.script = isLinux ? null : new Channel();
     return {
         command: fs.path(isLinux ? "/PPSSPP/bin/PPSSPPSDL" : "/PPSSPP/PPSSPPWindows64.exe"),
         workingDirectory: fs.path("/PPSSPP"),
@@ -260,11 +260,13 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
 
 export const onParseHotkey = (expression: string) => HotkeyParser.parse(expression);
 
-export const onPauseResume = (context: PauseResumeContext) => {
+export const onPauseResume = async (context: PauseResumeContext) => {
     const paused = context.pauseState === "pause";
     if (paused === StateSlots.paused) return;
-    StateSlots.activate(context.actions, "pause");
     StateSlots.paused = paused;
+    const request = new TextEncoder().encode(JSON.stringify({ action: "pause", paused }));
+    if (StateSlots.script && (await StateSlots.script.request(request))[0] !== 0) return;
+    StateSlots.activate(context.actions, "pause");
 };
 
 export const onStateSave = async (context: StateContext) => {
