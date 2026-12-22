@@ -59,7 +59,7 @@ h1, h2, h3, p { margin: 0; font-weight: inherit; }
 .vp-root { position: relative; display: flex; flex-direction: column; height: 100%; background: var(--vp-page); }
 .vp-root[data-playing] { background: var(--vp-root); }
 .vp-content { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.vp-page { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; padding-bottom: var(--vp-footer); }
+.vp-page { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; margin-bottom: var(--vp-footer); }
 
 /* Header */
 .vp-topbar { position: absolute; top: 0; left: 0; right: 0; z-index: 60; height: var(--vp-header); display: flex; align-items: center; justify-content: flex-end; color: var(--vp-white); pointer-events: none; }
