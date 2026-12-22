@@ -1,4 +1,4 @@
-import { Show, createEffect, createMemo, onMount, type JSX, type ParentProps } from "solid-js";
+import { For, Show, createEffect, createMemo, onMount, type JSX, type ParentProps } from "solid-js";
 import { useSounds } from "./sounds";
 import { Portal } from "solid-js/web";
 import { useInputScope, useNavigation, type ActionName, type InputAction } from "@polymer-fe/solid/navigation";
@@ -109,6 +109,14 @@ export function Row(props: ParentProps<{ label: string; caption?: string; icon?:
 }
 
 /** Cycles through options with the d-pad or a click, like the option strips in the Socket app it's modelled on. */
+/** A grid of color swatches, outlining the chosen one. */
+export function Swatches(props: { label: string; value: string | undefined; colors: Readonly<Record<string, string>>; onChange(color: string): void }) {
+  return <div class="sk-swatches" role="radiogroup" aria-label={props.label}>
+    <For each={Object.entries(props.colors)}>{([name, color]) => <button type="button" class="sk-swatch" role="radio" aria-label={name} aria-checked={props.value === name}
+      style={{ background: color }} onClick={() => props.onChange(name)} />}</For>
+  </div>;
+}
+
 export function OptionStrip<T extends string>(props: { label: string; value: T; options: readonly { value: T; label: string }[]; onChange(value: T): void }) {
   const index = () => Math.max(0, props.options.findIndex(option => option.value === props.value));
   const sounds = useSounds();

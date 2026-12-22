@@ -1,7 +1,7 @@
-import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup } from "solid-js";
+import { For, Show, createMemo, createResource, createSignal, onCleanup } from "solid-js";
 import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
 import { platformName, useShell } from "../app/shell";
-import { ActionButton, OptionStrip, Page, Row } from "../ui/controls";
+import { ActionButton, OptionStrip, Page, Row, Swatches } from "../ui/controls";
 import { CartStage } from "../ui/cart";
 
 function Achievements(props: { path: string }) {
@@ -30,19 +30,11 @@ export function InspectPage() {
   const model = () => CartStage.model(draft()?.platform ?? "");
   const time = CartStage.clock();
   const label = CartStage.label(shell.library, () => game() ?? (draft() ? { path: draft()!.path } : undefined));
-  const [turn, setTurn] = createSignal<[number, number]>([0, 0]);
-  createEffect(on(time, (now, before = now) => {
-    const stick = window.Polymer.controllers.players.map(player => window.Polymer.input.get(player.index)?.rightStick).find(value => value && Math.hypot(...value) > 8000);
-    if (!stick) return now;
-    const step = (value: number) => value / 32767 * 180 * (now - before);
-    setTurn(([tilt, swivel]) => [Math.max(-80, Math.min(80, tilt + step(stick[1]))), (swivel + step(stick[0])) % 360]);
-    return now;
-  }));
+  const turn = CartStage.turning(time);
   const pose = createMemo(() => CartStage.pose(0, time(), turn()));
   const look = () => CartStage.look(draft()?.path) ?? {};
   const title = (id: string) => id.split("_").map(word => word[0].toUpperCase() + word.slice(1)).join(" ");
   const finishes = () => [{ value: "", label: "Original" }, ...(model().disc ? CartStage.discFinishes : CartStage.finishes.map(finish => finish.id)).map(id => ({ value: id, label: title(id) }))];
-  const colors = [{ value: "", label: "Default" }, ...Object.keys(CartStage.colors).map(color => ({ value: color, label: color[0].toUpperCase() + color.slice(1) }))];
   const restyle = (change: { finish?: string; color?: string }) => { const path = draft()?.path; if (path) CartStage.setLook(path, { ...look(), ...change }); };
   const lastPlayed = () => { const at = draft() && shell.lastPlayed(draft()!.path); return at ? new Date(at).toLocaleString() : "Never"; };
   const emulators = () => (draft()?.candidates ?? []).map(candidate => ({ value: candidate.id, label: candidate.id }));
@@ -63,8 +55,12 @@ export function InspectPage() {
           <h1 class="sk-inspect-name">{game()?.name ?? draft().name}</h1>
           <Row icon="gamepad" caption="Platform" label={platformName(draft().platform)} />
           <OptionStrip label="Emulator" value={draft().selectedEmulator} options={emulators()} onChange={value => shell.selectEmulator(value)} />
-          <OptionStrip label="Finish" value={finishes().some(option => option.value === look().finish) ? look().finish! : ""} options={finishes()} onChange={finish => restyle({ finish: finish || undefined })} />
-          <Show when={!model().disc && look().finish}><OptionStrip label="Color" value={look().color ?? ""} options={colors} onChange={color => restyle({ color: color || undefined })} /></Show>
+          <h2 class="sk-heading">Material</h2>
+          <OptionStrip label="Type" value={finishes().some(option => option.value === look().finish) ? look().finish! : ""} options={finishes()} onChange={finish => restyle({ finish: finish || undefined })} />
+          <Show when={!model().disc}>
+            <h2 class="sk-heading">Color</h2>
+            <Swatches label="Color" value={look().finish ? look().color : undefined} colors={CartStage.colors} onChange={color => restyle({ finish: look().finish ?? "opaque", color })} />
+          </Show>
           <Row icon="refresh" caption="Last played" label={lastPlayed()} />
           <Row icon="folder" caption="File" label={decodeURI(draft().path)} />
           <Achievements path={draft().path} />

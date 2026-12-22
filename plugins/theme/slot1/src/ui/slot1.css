@@ -116,6 +116,9 @@ h1, h2, h3, p { margin: 0; font-weight: normal; }
 .sk-row-actions { display: flex; gap: 0.4rem; }
 .sk-row-actions .sk-button { height: 1.9rem; font-size: 0.85rem; }
 .sk-strip { display: flex; flex-direction: column; align-items: stretch; gap: 0.1rem; padding: 0.35rem 0.7rem; border-radius: var(--sk-radius); background: var(--sk-chip); text-align: left; }
+.sk-swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.4rem; }
+.sk-swatch { height: 1.9rem; border: 0.15rem solid rgba(0, 0, 0, .25); border-radius: var(--sk-radius); }
+.sk-swatch[aria-checked="true"] { border-color: var(--sk-ink); box-shadow: 0 0 0 0.12rem var(--sk-chip) inset; }
 .sk-strip-value { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .sk-heading { padding: 0.3rem 0.2rem 0; color: var(--sk-muted); font-size: 0.8rem; }
 
