@@ -246,9 +246,12 @@ impl Pass<'_> {
         0
     }
 
+    /// Writes `value` to `slot`, leaving the slot as it is when its page cannot be made writable.
     unsafe fn write(slot: *mut usize, value: usize, size: usize, relro: Option<&Range<usize>>) {
         let page = (slot as usize & !(size - 1)) as *mut c_void;
-        unsafe { libc::mprotect(page, size, libc::PROT_READ | libc::PROT_WRITE) };
+        if unsafe { libc::mprotect(page, size, libc::PROT_READ | libc::PROT_WRITE) } != 0 {
+            return;
+        }
         unsafe { slot.write(value) };
         if relro.is_some_and(|range| range.contains(&(slot as usize))) {
             unsafe { libc::mprotect(page, size, libc::PROT_READ) };
