@@ -2,7 +2,8 @@ import { fileSystemPath } from "./00_infra.js";
 import { Package } from "./00_package.js";
 import {
   op_contents_refresh, op_plugin_cache_clear, op_plugin_cache_size, op_plugin_install, op_plugin_invoke,
-  op_plugin_list, op_plugin_manage, op_plugin_options, op_plugin_packages, op_plugin_pick_theme, op_plugin_remove,
+  op_plugin_list, op_plugin_manage, op_plugin_options, op_plugin_packages, op_plugin_permissions,
+  op_plugin_pick_theme, op_plugin_remove, op_plugin_set_auto_update, op_plugin_update,
   op_plugin_set_option,
 } from "ext:core/ops";
 
@@ -116,11 +117,14 @@ export function createPlugin() {
 
   const list = () => Object.freeze(op_plugin_list().map(plugin));
 
-  const packages = Object.freeze({
+  const packages = Object.assign(new EventTarget(), {
     list: () => op_plugin_packages(false),
     refresh: () => op_plugin_packages(true),
     install: async (id) => await op_plugin_install(pluginId(id)),
     remove: async (id) => await op_plugin_remove(pluginId(id)),
+    permissions: async (id) => await op_plugin_permissions(pluginId(id)),
+    update: () => op_plugin_update(),
+    setAutoUpdate: async (id, enabled) => await op_plugin_set_auto_update(pluginId(id), Boolean(enabled)),
   });
 
   const target = new EventTarget();
@@ -142,6 +146,7 @@ export function createPlugin() {
   });
   return Object.freeze({
     Plugin: api,
+    packagesChanged: () => packages.dispatchEvent(new Event("change")),
     dispatch(event) {
       const value = Object.freeze({ ...event });
       const key = `${value.sourceId}:${value.name}`;

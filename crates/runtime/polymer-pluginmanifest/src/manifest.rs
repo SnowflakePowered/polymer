@@ -46,19 +46,19 @@ pub struct PluginMeta {
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct PluginPermissions {
+pub(crate) struct PluginPermissions {
     #[serde(default)]
-    net: NetworkPermissions,
+    pub(crate) net: NetworkPermissions,
     #[serde(default)]
-    ipc: IpcPermissions,
+    pub(crate) ipc: IpcPermissions,
 }
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct IpcPermissions {
+pub(crate) struct IpcPermissions {
     /// Glob patterns of the local pipe names the plugin may connect to through `polymer:ipc`.
     #[serde(default)]
-    pipes: Vec<String>,
+    pub(crate) pipes: Vec<String>,
 }
 
 impl IpcPermissions {
@@ -80,14 +80,14 @@ impl IpcPermissions {
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
-struct NetworkPermissions {
+pub(crate) struct NetworkPermissions {
     #[serde(default)]
-    allowed_hosts: Vec<String>,
+    pub(crate) allowed_hosts: Vec<String>,
     /// Allowed hosts whose certificates are not verified, for hosts whose certificates
     /// cannot be, such as chains signed with SHA-1 or certificates without a
     /// subjectAltName. Requests to them can be intercepted.
     #[serde(default)]
-    insecure_hosts: Vec<String>,
+    pub(crate) insecure_hosts: Vec<String>,
 }
 
 impl NetworkPermissions {

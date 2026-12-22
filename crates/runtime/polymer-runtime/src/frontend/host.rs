@@ -297,8 +297,45 @@ impl PolymerHost for FrontendServices {
     fn install_plugin(&self, plugin: String) -> ApiFuture<Result<(), String>> {
         let packages = self.packages.clone();
         Box::pin(async move {
+            let release = packages
+                .prepare(&plugin)
+                .await
+                .map_err(|error| error.to_string())?;
             packages
-                .install(&plugin)
+                .install(release)
+                .await
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    fn plugin_permissions(&self, plugin: String) -> ApiFuture<Result<Value, String>> {
+        let packages = self.packages.clone();
+        Box::pin(async move {
+            let release = packages
+                .prepare(&plugin)
+                .await
+                .map_err(|error| error.to_string())?;
+            serde_json::to_value(release.new_permissions).map_err(|error| error.to_string())
+        })
+    }
+
+    fn update_plugins(&self) -> ApiFuture<Result<Value, String>> {
+        let packages = self.packages.clone();
+        Box::pin(async move {
+            let updated = packages.update().await.map_err(|error| error.to_string())?;
+            serde_json::to_value(updated).map_err(|error| error.to_string())
+        })
+    }
+
+    fn set_plugin_auto_update(
+        &self,
+        plugin: String,
+        enabled: bool,
+    ) -> ApiFuture<Result<(), String>> {
+        let packages = self.packages.clone();
+        Box::pin(async move {
+            packages
+                .set_auto_update(&plugin, enabled)
                 .await
                 .map_err(|error| error.to_string())
         })

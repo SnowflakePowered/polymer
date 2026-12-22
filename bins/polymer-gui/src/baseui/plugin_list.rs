@@ -1,22 +1,50 @@
 use super::{ACCENT, BaseUi, navigation::NavAction};
 use eframe::egui::{self, Color32, CursorIcon, Margin, RichText, Rounding, Sense, Stroke, Vec2};
 use parking_lot::Mutex;
-use polymer_pluginhost::packages::{PackageAction, PackageListing, PackageManager};
+use polymer_pluginhost::packages::{
+    PackageAction, PackageListing, PackageManager, PreparedRelease,
+};
 use std::sync::Arc;
+
+const WARNING: Color32 = Color32::from_rgb(255, 196, 77);
 
 #[derive(Default)]
 struct PluginListState {
     packages: Arc<Vec<PackageListing>>,
     working: Option<String>,
     message: Option<String>,
+    /// A release waiting for the user to allow the permissions it adds.
+    pending: Option<PreparedRelease>,
     changed: bool,
     scroll: bool,
 }
 
 #[derive(Clone, PartialEq)]
 enum Item {
+    UpdateAll,
     Package(String),
     Action(String, PackageAction),
+    Allow(String),
+    Deny(String),
+}
+
+impl Item {
+    fn label(&self) -> &'static str {
+        match self {
+            Self::UpdateAll => "Update all",
+            Self::Package(_) => "",
+            Self::Action(_, action) => action.label(),
+            Self::Allow(_) => "Allow and install",
+            Self::Deny(_) => "Cancel",
+        }
+    }
+}
+
+enum Change {
+    Refresh,
+    UpdateAll,
+    Apply(String, PackageAction),
+    Install(Box<PreparedRelease>),
 }
 
 pub(super) struct PluginList {
@@ -51,48 +79,65 @@ impl PluginList {
         std::mem::take(&mut self.state.lock().changed)
     }
 
-    fn start(&self, ctx: &egui::Context, working: String, change: Option<(String, PackageAction)>) {
+    fn start(&self, ctx: &egui::Context, working: String, change: Change) {
         {
             let mut state = self.state.lock();
             state.working = Some(working);
             state.message = None;
+            state.pending = None;
         }
+        let changed = !matches!(change, Change::Refresh);
         let (manager, state, ctx) = (self.manager.clone(), self.state.clone(), ctx.clone());
         self.runtime.spawn(async move {
-            let result = match &change {
-                Some((id, action)) => manager.apply(id, *action).await,
-                None => manager.refresh().await,
+            let result = match change {
+                Change::Refresh => manager.refresh().await.map(|()| None),
+                Change::UpdateAll => manager.update().await.map(|_| None),
+                Change::Apply(id, action) => manager.apply(&id, action).await,
+                Change::Install(release) => manager.install(*release).await.map(|()| None),
             };
             let packages = manager.list().await;
             let mut state = state.lock();
-            state.message = result.err().map(|error| error.to_string());
+            match result {
+                Ok(pending) => state.pending = pending,
+                Err(error) => state.message = Some(error.to_string()),
+            }
             match packages {
                 Ok(packages) => state.packages = Arc::new(packages),
                 Err(error) => state.message = Some(error.to_string()),
             }
-            state.changed |= change.is_some();
-            state.scroll = change.is_some();
+            state.changed |= changed;
+            state.scroll = changed;
             state.working = None;
             drop(state);
             ctx.request_repaint();
         });
     }
 
-    fn items(&self, packages: &[PackageListing]) -> Vec<Item> {
-        packages
-            .iter()
-            .flat_map(|package| {
-                let actions = if self.expanded.as_ref() == Some(&package.id) {
-                    package.actions()
-                } else {
-                    Vec::new()
-                };
-                std::iter::once(Item::Package(package.id.clone())).chain(
-                    actions
-                        .into_iter()
-                        .map(|action| Item::Action(package.id.clone(), action)),
-                )
-            })
+    fn items(&self, packages: &[PackageListing], pending: Option<&str>) -> Vec<Item> {
+        let updates = packages.iter().any(PackageListing::updates_unattended);
+        updates
+            .then_some(Item::UpdateAll)
+            .into_iter()
+            .chain(packages.iter().flat_map(|package| {
+                std::iter::once(Item::Package(package.id.clone()))
+                    .chain(self.buttons(package, pending))
+            }))
+            .collect()
+    }
+
+    /// The buttons shown under a plugin's row.
+    fn buttons(&self, package: &PackageListing, pending: Option<&str>) -> Vec<Item> {
+        let id = &package.id;
+        if pending == Some(id) {
+            return vec![Item::Allow(id.clone()), Item::Deny(id.clone())];
+        }
+        if self.expanded.as_ref() != Some(id) {
+            return Vec::new();
+        }
+        package
+            .actions()
+            .into_iter()
+            .map(|action| Item::Action(id.clone(), action))
             .collect()
     }
 
@@ -115,16 +160,35 @@ impl PluginList {
     }
 
     fn activate(&mut self, ctx: &egui::Context, packages: &[PackageListing], item: Item) {
+        if self.busy() && !matches!(item, Item::Package(_)) {
+            return;
+        }
         match item {
+            Item::UpdateAll => {
+                self.start(
+                    ctx,
+                    "Updating plugins\u{2026}".to_owned(),
+                    Change::UpdateAll,
+                );
+            }
+            Item::Allow(id) => {
+                let Some(release) = self.state.lock().pending.take() else {
+                    return;
+                };
+                self.focus = Some(Item::Package(id));
+                let working = format!("Installing {}\u{2026}", release.listing.name);
+                self.start(ctx, working, Change::Install(Box::new(release)));
+            }
+            Item::Deny(id) => {
+                self.focus = Some(Item::Package(id));
+                self.state.lock().pending = None;
+            }
             Item::Package(id) => {
                 self.focus = Some(Item::Package(id.clone()));
                 self.expanded = (self.expanded.as_ref() != Some(&id)).then_some(id);
                 self.reveal = true;
             }
             Item::Action(id, action) => {
-                if self.busy() {
-                    return;
-                }
                 let name = packages
                     .iter()
                     .find(|package| package.id == id)
@@ -132,67 +196,82 @@ impl PluginList {
                 let working = format!("{} {name}\u{2026}", action.progress());
                 self.focus = Some(Item::Package(id.clone()));
                 self.expanded = None;
-                self.start(ctx, working, Some((id, action)));
+                self.start(ctx, working, Change::Apply(id, action));
             }
         }
     }
 
     pub(super) fn show(&mut self, ui: &mut egui::Ui, actions: &[NavAction]) {
         if !std::mem::replace(&mut self.refreshed, true) {
-            self.start(ui.ctx(), "Looking for plugins\u{2026}".to_owned(), None);
+            self.start(
+                ui.ctx(),
+                "Looking for plugins\u{2026}".to_owned(),
+                Change::Refresh,
+            );
         }
-        let (packages, status) = {
+        self.show_status(ui);
+        let (packages, pending) = {
             let state = self.state.lock();
-            let status = state.working.clone().or_else(|| state.message.clone());
-            (state.packages.clone(), status)
+            let pending = state
+                .pending
+                .as_ref()
+                .map(|release| (release.listing.id.clone(), release.permission_request()));
+            (state.packages.clone(), pending)
         };
-        if let Some(status) = status {
-            ui.horizontal(|ui| {
-                if self.busy() {
-                    ui.add(egui::Spinner::new().size(14.0).color(ACCENT));
-                }
-                ui.label(
-                    RichText::new(status)
-                        .size(12.0)
-                        .color(Color32::from_white_alpha(190)),
-                );
-            });
-        }
-        let items = self.items(&packages);
+        let pending_id = pending.as_ref().map(|(id, _)| id.as_str());
+        let items = self.items(&packages, pending_id);
         let previous = self.focus.clone();
         let mut activated = self.navigate(&items, actions);
         let focused = self.focus.clone();
         let changed = std::mem::take(&mut self.state.lock().scroll);
         let navigated = changed || focused != previous;
         let reveal = std::mem::take(&mut self.reveal);
-        for package in packages.iter() {
-            let row = Item::Package(package.id.clone());
-            let focus = focused.as_ref() == Some(&row);
-            let response = Self::row(ui, package, focus);
-            if navigated && focus {
+        for item in &items {
+            let focus = focused.as_ref() == Some(item);
+            let mut visible = navigated && focus;
+            let response = if let Item::Package(id) = item {
+                let Some(package) = packages.iter().find(|package| package.id == *id) else {
+                    continue;
+                };
+                let response = Self::row(ui, package, focus);
+                if let Some((_, request)) = pending.as_ref().filter(|(asking, _)| asking == id) {
+                    ui.label(RichText::new(request).size(13.0).color(WARNING));
+                }
+                response
+            } else {
+                visible |= reveal && *item != Item::UpdateAll
+                    || changed && matches!(item, Item::Allow(_) | Item::Deny(_));
+                Self::button(ui, item.label(), focus)
+            };
+            if visible {
                 response.scroll_to_me(None);
             }
             if response.clicked() {
-                activated = Some(row);
-            }
-            if self.expanded.as_ref() != Some(&package.id) {
-                continue;
-            }
-            for action in package.actions() {
-                let item = Item::Action(package.id.clone(), action);
-                let focus = focused.as_ref() == Some(&item);
-                let response = Self::button(ui, action.label(), focus);
-                if reveal || navigated && focus {
-                    response.scroll_to_me(None);
-                }
-                if response.clicked() {
-                    activated = Some(item);
-                }
+                activated = Some(item.clone());
             }
         }
         if let Some(item) = activated {
             self.activate(ui.ctx(), &packages, item);
         }
+    }
+
+    fn show_status(&self, ui: &mut egui::Ui) {
+        let (busy, status) = {
+            let state = self.state.lock();
+            let status = state.working.clone().or_else(|| state.message.clone());
+            (state.working.is_some(), status)
+        };
+        let Some(status) = status else { return };
+        ui.horizontal(|ui| {
+            if busy {
+                ui.add(egui::Spinner::new().size(14.0).color(ACCENT));
+            }
+            ui.label(
+                RichText::new(status)
+                    .size(12.0)
+                    .color(Color32::from_white_alpha(190)),
+            );
+        });
     }
 
     fn row(ui: &mut egui::Ui, package: &PackageListing, focused: bool) -> egui::Response {
@@ -213,7 +292,11 @@ impl PluginList {
                     .color(Color32::WHITE),
             );
             let status = format!("{} \u{b7} {}", package.class, package.status());
-            let color = if package.updatable() { ACCENT } else { muted };
+            let color = match (package.updatable(), package.new_permissions.is_empty()) {
+                (true, true) => ACCENT,
+                (true, false) => WARNING,
+                (false, _) => muted,
+            };
             ui.label(RichText::new(status).size(11.0).color(color));
             if let Some(description) = &package.description {
                 ui.label(RichText::new(description).size(11.0).color(muted));

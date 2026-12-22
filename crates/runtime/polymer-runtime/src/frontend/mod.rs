@@ -306,6 +306,17 @@ impl FrontendServices {
             }
         });
         Self::watch_credentials(plugins.handle(), notifications.clone());
+        let packages = plugins.handle().packages();
+        Self::forward_broadcast(packages.subscribe(), notifications.clone(), |()| {
+            PolymerNotification::PluginPackagesChanged
+        });
+        let (updating, shell) = (packages.clone(), notifications.clone());
+        tokio::spawn(async move {
+            tokio::select! {
+                () = shell.closed() => {}
+                () = updating.keep_updated() => {}
+            }
+        });
         plugins
             .handle()
             .load::<dyn polymer_pluginhost::emulator::EmulatorPluginInstance>();
@@ -349,7 +360,7 @@ impl FrontendServices {
         )
         .map_err(|error| format!("could not start jobs actor: {error}"));
         Self {
-            packages: plugins.handle().packages(),
+            packages,
             plugins,
             configuration,
             library,

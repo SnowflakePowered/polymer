@@ -86,6 +86,11 @@ impl Directories {
         self.storage.join("index")
     }
 
+    /// The IDs of the plugins the user keeps from updating automatically, one per line.
+    pub fn pinned_plugins(&self) -> PathBuf {
+        self.storage.join("pinned-plugins")
+    }
+
     pub fn plugin_database(&self, plugin: &str) -> PathBuf {
         self.storage.join("plugins").join(plugin).join("plugin.db")
     }

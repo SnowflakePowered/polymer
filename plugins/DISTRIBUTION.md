@@ -130,8 +130,15 @@ Polymer loads every plugin it finds in its search paths: `plugins/` in the worki
 release, verifies it, and moves it into `packages/`, and removing a plugin deletes the file.
 
 Themes open the plugin manager with `Polymer.plugin.manage()`, or build their own on
-`Polymer.plugin.packages`. A plugin that was not running starts as soon as it is installed; updates
-and removals apply when Polymer restarts. When no theme is installed, Polymer starts in a
+`Polymer.plugin.packages`. Installs, updates and removals apply without a restart: calls already
+running, such as a game in progress, keep the version they started with, and a theme changes the
+next time it loads.
+
+Polymer checks the index when it starts and every 24 hours, and installs newer compatible releases
+by itself unless the user turns that off for a plugin. A release that asks for permissions the
+installed version does not have (in `[plugin.permissions]`, `[plugin.credentials]`,
+`[plugin.secrets]` or `[[credentials]]`) waits until the user allows them. Yanking a release does not downgrade anyone who has it; publish a higher
+version instead. When no theme is installed, Polymer starts in a
 standalone window that offers the same plugins.
 
 Unpacked directories load without a signature and are never updated; this is how plugins are

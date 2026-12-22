@@ -30,7 +30,10 @@ pub struct ServiceEvent {
 }
 
 /// The ordered queue of events waiting for one service plugin's worker.
-pub(super) type ServiceQueue = mpsc::UnboundedSender<ServiceEvent>;
+pub(super) struct ServiceQueue {
+    plugin: Arc<dyn ServicePluginInstance>,
+    sender: mpsc::UnboundedSender<ServiceEvent>,
+}
 
 impl PluginRuntimeHandle {
     /// Queue `event` for every service plugin that lists it, starting their workers as
@@ -44,16 +47,16 @@ impl PluginRuntimeHandle {
                 .state
                 .services
                 .entry(plugin.id().into())
-                .or_insert_with(|| {
-                    let (queue, _) = mpsc::unbounded_channel();
-                    queue
+                .or_insert_with(|| ServiceQueue {
+                    plugin: plugin.clone(),
+                    sender: mpsc::unbounded_channel().0,
                 });
-            if queue.is_closed() {
+            if queue.sender.is_closed() || !Arc::ptr_eq(&queue.plugin, &plugin) {
                 let (sender, events) = mpsc::unbounded_channel();
                 tokio::spawn(self.clone().deliver_service_events(plugin.clone(), events));
-                *queue = sender;
+                *queue = ServiceQueue { plugin, sender };
             }
-            let _ = queue.send(event.clone());
+            let _ = queue.sender.send(event.clone());
         }
     }
 
@@ -68,7 +71,12 @@ impl PluginRuntimeHandle {
         mut events: mpsc::UnboundedReceiver<ServiceEvent>,
     ) {
         let mut session: Option<ServiceSession> = None;
-        while let Some(event) = events.recv().await {
+        let retired = self.registry().retired(plugin.clone());
+        tokio::pin!(retired);
+        while let Some(event) = tokio::select! {
+            event = events.recv() => event,
+            () = &mut retired => None,
+        } {
             if !session
                 .as_ref()
                 .is_some_and(|session| session.client.connected())
@@ -103,7 +111,7 @@ impl PluginRuntimeHandle {
         let worker = self
             .worker_options(plugin.as_ref(), BTreeMap::new(), None)
             .await?;
-        let lifecycle = self.lifecycle(plugin.id());
+        let lifecycle = self.lifecycle(plugin.clone());
         let control = Arc::new(InvocationControl::new());
         self.run_with_control(control, move |control| {
             ServiceActor::spawn(plugin, worker, lifecycle, control)

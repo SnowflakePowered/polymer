@@ -41,6 +41,13 @@ export interface Plugin {
   configure(key: string, value: unknown): Promise<void>;
 }
 
+/** Something a plugin asks for in its `plugin.toml`. */
+export type PluginPermission = Readonly<{
+  /** `network` and `insecureNetwork` name a host, `insecureNetwork` skipping certificate checks. `pipe` is a glob of local pipe names, `credential` a login the plugin reads, `login` a web origin it asks the user to log in on, and `keyServer` the URL it receives secrets from. */
+  kind: "network" | "insecureNetwork" | "pipe" | "credential" | "login" | "keyServer";
+  value: string;
+}>;
+
 /** A plugin that is installed, running, or published by a repository in the plugin index. */
 export type PluginPackage = Readonly<{
   id: string;
@@ -55,21 +62,32 @@ export type PluginPackage = Readonly<{
   /** The newest release this version of Polymer can load. */
   latest: string | null;
   installed: string | null;
-  /** The running version, which differs from `installed` until Polymer restarts. */
+  /** The running version, or `null` when the installed one could not be loaded. */
   loaded: string | null;
   /** Loaded from a plugin folder, so Polymer never installs, updates or removes it. */
   external: boolean;
+  /** Whether new releases install by themselves. */
+  autoUpdate: boolean;
+  /** What an update held back from installing by itself asks for that the installed version does not. */
+  newPermissions: readonly PluginPermission[];
 }>;
 
-export interface PluginPackages {
+/** Fires `change` when a plugin is installed, updated or removed, including in the background, when its automatic updates are turned on or off, and when an update is held back for the permissions it adds. */
+export interface PluginPackages extends EventTarget {
   /** Running and installed plugins, and those published as of the last refresh. */
   list(): Promise<readonly PluginPackage[]>;
   /** Fetches the plugin index and every repository in it, then lists. */
   refresh(): Promise<readonly PluginPackage[]>;
-  /** Installs the newest compatible release, or updates to it. New plugins run right away; updates apply when Polymer restarts. */
+  /** Installs the newest compatible release, or updates to it, allowing everything it asks for: show the user `permissions` first. It is used from the plugin's next call, and by themes the next time they load. */
   install(id: string): Promise<void>;
-  /** Deletes an installed plugin, which keeps running until Polymer restarts. */
+  /** Deletes and unloads an installed plugin. Its settings and saved data are kept. */
   remove(id: string): Promise<void>;
+  /** Downloads the newest compatible release and resolves with what it asks for that the installed version does not, or with everything it asks for when none is installed. */
+  permissions(id: string): Promise<readonly PluginPermission[]>;
+  /** Installs every available update now, except those that ask for new permissions, and resolves with the updated plugins' IDs. */
+  update(): Promise<readonly string[]>;
+  /** Chooses whether new releases of a plugin install by themselves, which they do by default. */
+  setAutoUpdate(id: string, enabled: boolean): Promise<void>;
 }
 
 export interface PluginApi extends EventTarget {
