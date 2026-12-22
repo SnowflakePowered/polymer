@@ -500,7 +500,7 @@ impl FileSystemContext for PolymerFileSystem {
         constrained_io: bool,
         file_info: &mut FileInfo,
     ) -> winfsp::Result<u32> {
-        if !context.can_write {
+        if !context.can_write && !constrained_io {
             return Err(STATUS_ACCESS_DENIED.into());
         }
         let metadata = self.context_metadata(context)?;
@@ -514,7 +514,21 @@ impl FileSystemContext for PolymerFileSystem {
         } else {
             buffer
         };
-        let written = self.with_file(context, |file| file.write(offset, buffer))?;
+        let written = if context.can_write {
+            self.with_file(context, |file| file.write(offset, buffer))?
+        } else {
+            self.filesystem
+                .open(
+                    &context.path.read(),
+                    OpenOptions {
+                        read: true,
+                        write: true,
+                        truncate: false,
+                    },
+                )
+                .and_then(|file| file.write(offset, buffer))
+                .map_err(map_vfs_error)?
+        };
         *file_info = self.context_file_info(context)?;
         u32::try_from(written).map_err(|_| STATUS_INVALID_DEVICE_REQUEST.into())
     }
