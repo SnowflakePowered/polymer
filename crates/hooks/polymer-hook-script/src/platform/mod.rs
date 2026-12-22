@@ -6,7 +6,7 @@
     )
 ))]
 mod aarch64;
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 mod itanium;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 mod linux;
