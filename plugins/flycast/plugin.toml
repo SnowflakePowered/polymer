@@ -22,6 +22,10 @@ allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.gith
 key = "runtime"
 label = "Flycast Runtime"
 
+[[plugin.caches]]
+key = "android"
+label = "Flycast Android Data"
+
 [plugin.config.channel]
 display = "Update channel"
 default = "stable"
@@ -29,6 +33,9 @@ choices = ["stable", "preview", "nightly"]
 
 [emulator]
 platforms = ["SEGA_DC"]
+
+[emulator.android]
+packages = ["com.flycast.emulator"]
 
 [emulator.configuration]
 definitions = ["config.toml", "config/actions.toml", "config/input.toml"]
