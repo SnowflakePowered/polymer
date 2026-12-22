@@ -307,6 +307,15 @@ impl ShellApplication {
             | UserEvent::LoginWindowRequested(_)
             | UserEvent::ShellWindowRequested { .. } => {}
             UserEvent::WakeActors => {}
+            UserEvent::SessionWindowChanged => {
+                if let Err(error) = state.compositor.borrow_mut().retarget() {
+                    tracing::error!(%error, "polymer: could not move the shell to the session window");
+                }
+                let size = state.compositor.borrow_mut().size();
+                if size.width != 0 && size.height != 0 {
+                    state.resize(size.width, size.height);
+                }
+            }
         }
     }
 

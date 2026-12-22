@@ -1,23 +1,82 @@
 //! Presents the shell on Android: Vello rasterizes the scene into one wgpu
 //! surface, and guest screens are surface-control children of its window.
+//! While a session runs, that window is the one embedded in the guest's.
 #![cfg(target_os = "android")]
 mod raster;
+mod shading;
 mod surfaces;
 use polymer_composition::overlay::{OverlayPrompt, OverlayStyle};
 use polymer_composition::*;
 use polymer_renderer::ReceivedSurface;
 use polymer_surface::{RgbaScreenshot, SurfaceFrameReceiver, SurfaceOffer};
 use raster::{Device, Presenter};
-use std::{cell::RefCell, error::Error, rc::Rc, time::Duration};
+use ndk::native_window::NativeWindow;
+use std::{
+    cell::RefCell,
+    error::Error,
+    ffi::c_void,
+    rc::Rc,
+    sync::{Condvar, Mutex, MutexGuard},
+    time::Duration,
+};
 use surfaces::Surfaces;
+pub use shading::ShaderStage;
 use winit::{
     event::WindowEvent,
+    raw_window_handle::{HasWindowHandle, RawWindowHandle},
     window::{Window, WindowId},
 };
+
+static SESSION: SessionWindow = SessionWindow {
+    state: Mutex::new(SessionState { window: None, shown: None }),
+    released: Condvar::new(),
+};
+
+/// The window embedded in the running session's activity, and the one the
+/// compositor shows into, by address.
+struct SessionWindow {
+    state: Mutex<SessionState>,
+    released: Condvar,
+}
+
+struct SessionState {
+    window: Option<NativeWindow>,
+    shown: Option<usize>,
+}
+
+impl SessionWindow {
+    fn lock(&self) -> MutexGuard<'_, SessionState> {
+        self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn show(&self, output: Option<&NativeWindow>) {
+        self.lock().shown = output.map(|window| window.ptr().as_ptr() as usize);
+        self.released.notify_all();
+    }
+}
+
+/// A session window that was replaced, which Android destroys once its
+/// callback returns.
+pub struct SessionRelease(Option<usize>);
+
+impl SessionRelease {
+    /// Blocks until no compositor shows into the replaced window.
+    pub fn wait(self) {
+        let Some(window) = self.0 else {
+            return;
+        };
+        let mut state = SESSION.lock();
+        while state.shown == Some(window) {
+            state = SESSION.released.wait(state).unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+    }
+}
 
 pub struct AndroidCompositor {
     presenter: Presenter,
     surfaces: Surfaces,
+    output: Option<NativeWindow>,
+    shell_shown: bool,
     window: Window,
     pending: Option<CompositionScene>,
     shown: Option<CompositionScene>,
@@ -26,17 +85,78 @@ pub struct AndroidCompositor {
 impl AndroidCompositor {
     pub async fn prepare() -> Result<CompositorFactory, Box<dyn Error>> {
         let gpu = Device::new().await?;
-        Ok(Box::new(move |window, _recorder, _wake, _debug| {
-            // SAFETY: the compositor drops its presenter before its window.
-            let presenter = unsafe { Presenter::new(gpu, &window)? };
+        Ok(Box::new(move |window, _recorder, wake, _debug| {
+            let output = Self::shell_window(&window).ok_or("the shell window has no native window")?;
+            // SAFETY: the compositor drops its presenter before its output.
+            let presenter = unsafe { Presenter::new(gpu, &output)? };
+            let redraw = std::sync::Arc::new(move || {
+                wake(WindowCommand::ShellRasterReady);
+            });
             Ok(Rc::new(RefCell::new(Self {
                 presenter,
-                surfaces: Surfaces::new(),
+                surfaces: Surfaces::new(output.clone(), redraw),
+                output: Some(output),
+                shell_shown: true,
                 window,
                 pending: None,
                 shown: None,
             })))
         }))
+    }
+
+    /// Records the window embedded in the running session's activity, or its
+    /// loss when `surface` is null; the shell moves there on its next retarget.
+    ///
+    /// # Safety
+    /// `env` must be the calling thread's JNI environment and `surface` null
+    /// or an `android.view.Surface`.
+    pub unsafe fn set_session_surface(env: *mut c_void, surface: *mut c_void) -> SessionRelease {
+        let window = (!surface.is_null())
+            .then(|| unsafe { NativeWindow::from_surface(env.cast(), surface.cast()) })
+            .flatten();
+        let replaced = std::mem::replace(&mut SESSION.lock().window, window);
+        SessionRelease(replaced.map(|window| window.ptr().as_ptr() as usize))
+    }
+
+    fn shell_window(window: &Window) -> Option<NativeWindow> {
+        let RawWindowHandle::AndroidNdk(handle) = window.window_handle().ok()?.as_raw() else {
+            return None;
+        };
+        // SAFETY: winit's handle is a live window until it suspends.
+        Some(unsafe { NativeWindow::clone_from_ptr(handle.a_native_window.cast()) })
+    }
+
+    /// Moves the shell to the session's window while one exists, else to its
+    /// own window while that is shown.
+    fn show_in_output(&mut self) -> Result<(), Box<dyn Error>> {
+        let session = SESSION.lock().window.clone();
+        let output = session.or_else(|| self.shell_shown.then(|| Self::shell_window(&self.window)).flatten());
+        if output.as_ref().map(NativeWindow::ptr) == self.output.as_ref().map(NativeWindow::ptr) {
+            return Ok(());
+        }
+        self.surfaces.suspend();
+        self.presenter.suspend();
+        self.output = output;
+        SESSION.show(self.output.as_ref());
+        let Some(output) = &self.output else {
+            return Ok(());
+        };
+        // SAFETY: the presenter is suspended before its output is replaced.
+        unsafe { self.presenter.resume(output)? };
+        self.surfaces.resume(output)?;
+        if let Some(scene) = &self.shown {
+            self.presenter.present(scene, self.surfaces.layers())?;
+        }
+        self.window.request_redraw();
+        Ok(())
+    }
+}
+
+impl Drop for AndroidCompositor {
+    fn drop(&mut self) {
+        self.surfaces.suspend();
+        self.presenter.suspend();
+        SESSION.show(None);
     }
 }
 
@@ -78,18 +198,17 @@ impl Compositor for AndroidCompositor {
         false
     }
     fn suspend(&mut self) {
-        self.surfaces.suspend();
-        self.presenter.suspend();
+        self.shell_shown = false;
+        if let Err(error) = self.show_in_output() {
+            tracing::error!(%error, "polymer: could not move the shell to the session window");
+        }
     }
     fn resume(&mut self) -> Result<(), Box<dyn Error>> {
-        // SAFETY: the compositor drops its presenter before its window.
-        unsafe { self.presenter.resume(&self.window)? };
-        self.surfaces.resume(&self.window)?;
-        if let Some(scene) = &self.shown {
-            self.presenter.present(scene)?;
-        }
-        self.window.request_redraw();
-        Ok(())
+        self.shell_shown = true;
+        self.show_in_output()
+    }
+    fn retarget(&mut self) -> Result<(), Box<dyn Error>> {
+        self.show_in_output()
     }
     fn overlay_state(&self) -> Option<&overlay::OverlayState> {
         None
@@ -134,7 +253,7 @@ impl Compositor for AndroidCompositor {
             return Ok(None);
         };
         self.presenter
-            .present(&scene)
+            .present(&scene, self.surfaces.layers())
             .map_err(|error| error.to_string())?;
         let revision = scene.revision;
         self.shown = Some(scene);
@@ -152,6 +271,9 @@ impl Compositor for AndroidCompositor {
             return Ok(false);
         }
         self.surfaces.place(surfaces);
+        if let Some(scene) = &self.shown {
+            self.presenter.present(scene, self.surfaces.layers())?;
+        }
         Ok(true)
     }
     fn commit(&self) -> Result<(), Box<dyn Error>> {
@@ -215,8 +337,8 @@ impl Compositor for AndroidCompositor {
             .map(|presented| presented.then_some(true))
             .map_err(|error| error.to_string())
     }
-    fn snapshot(&mut self, _connection: u64) -> Result<Option<RgbaScreenshot>, String> {
-        Ok(None)
+    fn snapshot(&mut self, connection: u64) -> Result<Option<RgbaScreenshot>, String> {
+        self.surfaces.snapshot(connection).map_err(|error| error.to_string())
     }
     fn open_video(
         &mut self,

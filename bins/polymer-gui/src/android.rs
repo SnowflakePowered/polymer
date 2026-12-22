@@ -8,7 +8,7 @@ use std::{
     io::{BufRead, BufReader},
     sync::{
         OnceLock,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicI64, Ordering},
     },
     thread::JoinHandle,
 };
@@ -194,7 +194,7 @@ pub(crate) struct SystemKeyboard {
 
 impl SystemKeyboard {
     pub(crate) fn new(wake: winit::event_loop::EventLoopProxy<crate::app::UserEvent>) -> Self {
-        let _ = KEYBOARD_WAKE.set(wake);
+        let _ = WAKE.set(wake);
         Self {
             committed: String::new(),
             composing: String::new(),
@@ -221,8 +221,9 @@ impl SystemKeyboard {
         });
         let composing = state.text[start..end].to_owned();
         let committed = [&state.text[..start], &state.text[end..]].concat();
+        let session = std::mem::take(&mut *SESSION_EVENTS.lock());
         if committed == self.committed && composing == self.composing {
-            return Vec::new();
+            return session;
         }
         let kept = self
             .committed
@@ -251,6 +252,7 @@ impl SystemKeyboard {
         }
         self.committed = committed;
         self.composing = composing;
+        events.extend(session);
         events
     }
 }
@@ -260,8 +262,86 @@ extern "system" fn Java_gg_polymer_shell_ShellActivity_textChanged(
     _env: *mut std::ffi::c_void,
     _class: *mut std::ffi::c_void,
 ) {
-    if let Some(wake) = KEYBOARD_WAKE.get() {
+    if let Some(wake) = WAKE.get() {
         let _ = wake.send_event(crate::app::UserEvent::WakeActors);
+    }
+}
+
+/// A touch on the session window, which the shell takes as it takes touches
+/// on its own window.
+#[unsafe(no_mangle)]
+extern "system" fn Java_gg_polymer_OverlayProvider_touched(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    x: f32,
+    y: f32,
+    pressed: i32,
+) {
+    SESSION_EVENTS.lock().push(polymer_composition::ShellWindowEvent::Touch {
+        x: f64::from(x),
+        y: f64::from(y),
+        pressed: match pressed {
+            1 => Some(true),
+            0 => Some(false),
+            _ => None,
+        },
+    });
+    if let Some(wake) = WAKE.get() {
+        let _ = wake.send_event(crate::app::UserEvent::WakeActors);
+    }
+}
+
+/// The session window's new size, which the shell takes as its own while it
+/// shows there.
+#[unsafe(no_mangle)]
+extern "system" fn Java_gg_polymer_OverlayProvider_resized(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    width: i32,
+    height: i32,
+) {
+    SESSION_EVENTS.lock().push(polymer_composition::ShellWindowEvent::Resized {
+        width: width as u32,
+        height: height as u32,
+    });
+    if let Some(wake) = WAKE.get() {
+        let _ = wake.send_event(crate::app::UserEvent::WakeActors);
+    }
+}
+
+/// The paths the system picker returned for a request, separated by NUL.
+#[unsafe(no_mangle)]
+extern "system" fn Java_gg_polymer_shell_ShellActivity_picked<'caller>(
+    mut env: jni::EnvUnowned<'caller>,
+    _class: jni::objects::JClass<'caller>,
+    request: i64,
+    paths: jni::objects::JString<'caller>,
+) {
+    let paths = env
+        .with_env(|env| paths.try_to_string(env))
+        .resolve::<jni::errors::ThrowRuntimeExAndDefault>();
+    let sender = {
+        let mut picks = PICKS.lock();
+        let index = picks.iter().position(|(id, _)| *id == request);
+        index.map(|index| picks.swap_remove(index).1)
+    };
+    if let Some(sender) = sender {
+        let _ = sender.send(paths.split('\0').filter(|path| !path.is_empty()).map(String::from).collect());
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_gg_polymer_OverlayProvider_outputChanged(
+    env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    surface: *mut std::ffi::c_void,
+) {
+    // SAFETY: the JVM passes this thread's environment and a Surface or null.
+    let release = unsafe { polymer_composition_android::AndroidCompositor::set_session_surface(env, surface) };
+    if let Some(wake) = WAKE.get()
+        && wake.send_event(crate::app::UserEvent::SessionWindowChanged).is_ok()
+    {
+        release.wait();
     }
 }
 

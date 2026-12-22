@@ -11,15 +11,20 @@ import android.content.pm.PackageManager;
 import android.content.res.loader.ResourcesLoader;
 import android.content.res.loader.ResourcesProvider;
 import android.graphics.PixelFormat;
+import android.os.Binder;
 import android.os.Bundle;
+import android.os.IBinder;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.os.ParcelFileDescriptor;
 import android.system.ErrnoException;
 import android.system.Os;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 
@@ -177,11 +182,16 @@ final class GuestRuntime implements Application.ActivityLifecycleCallbacks {
             public void surfaceCreated(SurfaceHolder holder) {
                 Bundle request = new Bundle();
                 request.putBinder(OverlayProvider.KEY_HOST_TOKEN, view.getHostToken());
+                request.putBinder(OverlayProvider.KEY_GUEST, session);
                 request.putInt(OverlayProvider.KEY_WIDTH, view.getWidth());
                 request.putInt(OverlayProvider.KEY_HEIGHT, view.getHeight());
                 Bundle reply = activity.getContentResolver().call(OverlayProvider.AUTHORITY, OverlayProvider.METHOD_ATTACH, null, request);
                 view.setChildSurfacePackage(reply.getParcelable(OverlayProvider.KEY_PACKAGE));
                 view.setFocusable(true);
+                view.setOnApplyWindowInsetsListener((v, insets) -> {
+                    resize(activity, session, v.getWidth(), v.getHeight() - insets.getInsets(WindowInsets.Type.ime()).bottom);
+                    return insets;
+                });
                 view.setFocusableInTouchMode(true);
                 view.getViewTreeObserver().addOnWindowFocusChangeListener(focused -> {
                     if (focused) {
@@ -189,13 +199,23 @@ final class GuestRuntime implements Application.ActivityLifecycleCallbacks {
                         view.requestFocus();
                     }
                 });
-                if (view.hasWindowFocus()) {
-                    view.requestFocus();
-                }
+                view.getViewTreeObserver().addOnGlobalFocusChangeListener((previous, current) -> {
+                    if (current != view && view.hasWindowFocus()) {
+                        view.post(view::requestFocus);
+                    }
+                });
+                view.getViewTreeObserver().registerFrameCommitCallback(() -> {
+                    if (view.hasWindowFocus()) {
+                        view.clearFocus();
+                        view.requestFocus();
+                    }
+                });
+                view.invalidate();
             }
 
             @Override
             public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+                resize(activity, session, width, height - view.getRootWindowInsets().getInsets(WindowInsets.Type.ime()).bottom);
             }
 
             @Override
@@ -203,6 +223,15 @@ final class GuestRuntime implements Application.ActivityLifecycleCallbacks {
             }
         });
         activity.addContentView(view, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    /** Sizes the overlay of {@code session} to the part of its window the system keyboard leaves free. */
+    private static void resize(Activity activity, IBinder session, int width, int height) {
+        Bundle request = new Bundle();
+        request.putBinder(OverlayProvider.KEY_GUEST, session);
+        request.putInt(OverlayProvider.KEY_WIDTH, width);
+        request.putInt(OverlayProvider.KEY_HEIGHT, height);
+        activity.getContentResolver().call(OverlayProvider.AUTHORITY, OverlayProvider.METHOD_RESIZE, null, request);
     }
 
     @Override
