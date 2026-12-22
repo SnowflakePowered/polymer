@@ -284,6 +284,7 @@ button.mc-field:hover { background: var(--mc-surface-hover); }
 .mc-capsule-caption strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--mc-white); }
 .mc-capsule-caption span { font-size: 13px; line-height: 18px; color: var(--mc-secondary); }
 .mc-capsule[data-compact]:focus .mc-capsule-caption, .mc-capsule[data-compact]:hover .mc-capsule-caption { opacity: 1; }
+.mc-capsule[data-compact]:is(:focus, :hover) .mc-capsule-fallback > span { visibility: hidden; }
 .mc-capsule[data-compact] .mc-capsule-art { padding: 22px; }
 .mc-capsule[data-wide] { width: 380px; }
 .mc-capsule[data-wide] .mc-capsule-art { padding: 0; }
