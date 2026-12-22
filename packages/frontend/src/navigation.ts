@@ -192,7 +192,7 @@ export class NavigationRouter extends EventTarget {
     }).filter(item => item.distance > 2).sort((a, b) => a.distance + a.offset * 2.25 - b.distance - b.offset * 2.25);
     const next = candidates[0]?.item;
     next?.focus();
-    next?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    (next?.closest<HTMLElement>("[data-nav-group]") ?? next)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     return !!next;
   }
 }
