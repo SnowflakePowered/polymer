@@ -360,3 +360,72 @@ button.mc-field:hover { background: var(--mc-surface-hover); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 }
+
+@media (max-height: 540px) {
+  :root { --mc-rail: 56px; --mc-header: calc(var(--mc-caption) + 40px); }
+  html, body { font-size: 13px; line-height: 18px; }
+  .mc-rail { gap: 4px; padding: 10px 0 8px; }
+  .mc-rail-mark { width: 28px; height: 28px; margin-bottom: 8px; font-size: 14px; }
+  .mc-rail-item { width: 40px; height: 40px; }
+  .mc-rail-badge { top: 6px; right: 6px; }
+  .mc-topbar { gap: 12px; }
+  .mc-topbar-search { height: 28px; }
+  .mc-topbar-icon { width: 34px; height: 30px; }
+  .mc-footer-hint { height: 30px; font-size: 12px; }
+  .mc-glyph { width: 22px; height: 22px; }
+  .mc-glyph[data-glyph="polymer"] { height: 18px; padding: 0 8px; }
+  .mc-button { min-width: 100px; height: 34px; padding: 0 14px; }
+  .mc-icon-button { width: 40px; height: 40px; }
+  .mc-play-button { min-width: 140px; height: 40px; padding: 0 18px; font-size: 14px; }
+  .mc-field { min-height: 48px; padding: 8px 12px; }
+  .mc-field-icon { width: 40px; height: 40px; }
+  .mc-dropdown-button { min-width: 180px; height: 32px; }
+  .mc-menu { min-width: 240px; }
+  .mc-menu-item { min-height: 34px; }
+  .mc-text-input { min-width: 180px; height: 32px; font-size: 13px; }
+  .mc-number-step { width: 32px; height: 32px; }
+  .mc-modal { padding: 16px; }
+  .mc-modal-buttons { margin: 8px -16px -16px; padding: 16px; }
+  .mc-modal-title, .mc-main-menu::before, .mc-quick-access-title, .mc-shelf-title, .mc-empty h2 { font-size: 17px; line-height: 24px; }
+  .mc-left { width: 260px; padding: 12px 8px; }
+  .mc-right { width: 300px; padding: 16px 14px 12px; }
+  .mc-menu-entry { gap: 12px; height: 36px; font-size: 14px; }
+  .mc-menu-entry[data-active]::before { top: 10px; bottom: 10px; }
+  .mc-panel-section { margin-bottom: 16px; }
+  .mc-quick-access-title { padding-bottom: 12px; }
+  .mc-quick-access-title img { width: 36px; height: 36px; }
+  .mc-tabs { min-height: 44px; }
+  .mc-tabs > .mc-glyph { width: 22px; height: 22px; }
+  .mc-tab { height: 34px; padding: 0 10px; font-size: 13px; }
+  .mc-paged-item { height: 34px; }
+  .mc-paged-item[aria-current="page"]::before { top: 9px; bottom: 9px; }
+  .mc-shelf-row { gap: 10px; padding: 10px var(--mc-gutter) 14px; }
+  .mc-capsule { width: 132px; }
+  .mc-capsule-art { height: 132px; padding: 14px; }
+  .mc-capsule[data-compact] .mc-capsule-art { padding: 16px; }
+  .mc-capsule[data-wide] { width: 272px; }
+  .mc-capsule-info { min-height: 64px; padding: 2px 8px 8px; }
+  .mc-capsule-info strong { max-height: 36px; font-size: 13px; line-height: 18px; }
+  .mc-capsule-info > span { font-size: 12px; line-height: 16px; }
+  .mc-capsule[data-wide] .mc-capsule-caption { padding: 28px 12px 10px; }
+  .mc-capsule[data-wide] .mc-capsule-caption strong { font-size: 15px; line-height: 20px; }
+  .mc-grid { gap: 12px; }
+  .mc-hero { padding: 8px var(--mc-gutter) 4px; }
+  .mc-hero-backdrop { height: 320px; }
+  .mc-hero-heading { gap: 18px; min-height: 80px; }
+  .mc-hero-cover { max-width: 134px; height: 80px; }
+  .mc-hero-cover[data-banner] { width: 134px; height: 80px; }
+  .mc-hero-cover[src^="data:application/x-wii-banner"] { width: 142px; height: 80px; }
+  .mc-hero-text h1 { font-size: 28px; line-height: 36px; }
+  .mc-hero-text > span { font-size: 13px; }
+  .mc-hero-logo { max-width: 300px; max-height: 72px; }
+  .mc-playbar { padding: 16px 0 4px; }
+  .mc-playbar-stat { margin-left: 12px; }
+  .mc-playbar-stat small { font-size: 11px; line-height: 14px; }
+  .mc-toasts { width: 300px; }
+  .mc-toast { min-height: 52px; padding: 8px; }
+  .mc-toast-icon { width: 34px; height: 34px; }
+  .mc-section-title { margin-top: 16px; }
+  .mc-checkpoint { width: 120px; }
+  .mc-checkpoint img, .mc-checkpoint .mc-checkpoint-art { height: 68px; }
+}

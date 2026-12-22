@@ -24,3 +24,11 @@
 .mc-drop-area > span { font-size: 13px; line-height: 18px; color: var(--mc-secondary); }
 .mc-drop-actions { display: flex; gap: 8px; margin-top: 16px; }
 .mc-drop-actions .mc-button > span { display: inline-flex; align-items: center; gap: 8px; }
+
+@media (max-height: 540px) {
+  .mc-recent-backdrop { height: 340px; }
+  .mc-home > .mc-shelf-title { margin-top: 8px; }
+  .mc-library-sort, .mc-library-add { height: 32px; }
+  .mc-library-add { width: 32px; }
+  .mc-library-scroll { padding-top: 8px; }
+}
