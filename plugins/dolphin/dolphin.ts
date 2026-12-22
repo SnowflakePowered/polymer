@@ -9,6 +9,7 @@ import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.1";
 import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.2.0";
 import { controllers } from "pkg:hooks/controllers.ts";
 import { android } from "pkg:hooks/android.ts";
+import { actions as actionHooks } from "pkg:hooks/actions.ts";
 import dolphinCodec from "pkg:codecs/dolphin.ts";
 import { Channel } from "polymer:channel";
 const isMacos = osIdentifier.startsWith("macos-");
@@ -260,16 +261,13 @@ let loadedWiimoteMappings: Array<ControllerMapping | undefined> | null = null;
 // Windows applies controller changes inside Dolphin through the controllers hook script.
 let controllerChannel: Channel | null = null;
 const CONTROLLER_SCRIPT_TIMEOUT_MS = 10_000;
-// Android runs Dolphin's actions and quick resume through the android hook script.
+// Windows and Android run Dolphin's actions through a hook script; Android also runs quick resume through it.
 let script: Channel | null = null;
 const RESUME_TIMEOUT_MS = 120_000;
 
-/** Runs one of the plugin's actions: through its hotkey, or on Android through the hook script. */
-async function activate(actions: Actions, name: string): Promise<void> {
-    if (script) {
-        await script.request(new TextEncoder().encode(JSON.stringify({ action: name })));
-        return;
-    }
+/** Runs one of the plugin's actions: through the hook script where there is one, otherwise through its hotkey. */
+async function activate(actions: Actions, name: string, paused?: boolean): Promise<void> {
+    if (script && (await script.request(new TextEncoder().encode(JSON.stringify({ action: name, paused }))))[0] !== 0) return;
     const action = actions[name];
     if (!action) throw new Error(`Dolphin action '${name}' is unavailable`);
     action.activate();
@@ -569,7 +567,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
         argv.push("--save_state", args.filesystem.path("/QuickResume/state.sav"));
     }
     controllerChannel = isAndroid ? null : new Channel();
-    script = null;
+    script = isMacos || isLinux ? null : new Channel();
     const configuration = isMacos ? {
         ...args.configuration,
         render() {
@@ -627,7 +625,11 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
         hooks: {
             graphics: [graphicsApi(args.userConfiguration).hook],
             input: isMacos ? ["sdl3"] : isLinux ? ["sdl3", "bluez"] : ["sdl3", "bluetooth-api-win32"],
-            scripts: controllerChannel ? [qtDialogs, { script: controllers, channel: controllerChannel }] : [],
+            scripts: [
+                qtDialogs,
+                { script: controllers, channel: controllerChannel! },
+                ...script ? [{ script: actionHooks, channel: script }] : [],
+            ],
         },
         controllerTopology,
         surfaces: [
@@ -665,7 +667,7 @@ export const onControllerChanged = async (context: ControllerChangeContext) => {
 
 export const onParseHotkey = (expression: string) => HotkeyParser.parse(expression);
 
-export const onPauseResume = (context: PauseResumeContext) => activate(context.actions, "pause");
+export const onPauseResume = (context: PauseResumeContext) => activate(context.actions, "pause", context.pauseState === "pause");
 
 const QUICK_RESUME_SLOT = 10;
 
