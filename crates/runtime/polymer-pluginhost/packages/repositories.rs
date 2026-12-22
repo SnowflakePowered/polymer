@@ -12,6 +12,11 @@ impl PackageManager {
         Ok(response.error_for_status()?.bytes().await?.into())
     }
 
+    /// Downloads the image at [`super::PackageListing::icon`].
+    pub async fn icon(&self, url: &str) -> Result<Vec<u8>, PackageManagerError> {
+        Ok(self.get(url).await?)
+    }
+
     pub(super) async fn fetch(
         &self,
     ) -> Result<Vec<(IndexEntry, PluginListing)>, PackageManagerError> {
@@ -65,11 +70,7 @@ impl PackageManager {
         &self,
         entry: &IndexEntry,
     ) -> Result<RepositoryManifest, PackageManagerError> {
-        let url = format!(
-            "https://raw.githubusercontent.com/{}/{}/Polymer.toml",
-            entry.repo, entry.reference
-        );
-        let manifest = self.get(&url).await?;
+        let manifest = self.get(&entry.file("Polymer.toml")).await?;
         Ok(RepositoryManifest::parse(&String::from_utf8_lossy(
             &manifest,
         ))?)

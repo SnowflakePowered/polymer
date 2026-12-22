@@ -1,8 +1,9 @@
+use super::OverlayPanel;
 use crate::NativeGlass;
 use egui::{Color32, FontFamily, FontId, Stroke};
 
-const PROMPT_FONT: &str = "polymer-prompt";
-const PROMPT_TITLE_FONT: &str = "polymer-prompt-title";
+pub(super) const PROMPT_FONT: &str = "polymer-prompt";
+pub(super) const PROMPT_TITLE_FONT: &str = "polymer-prompt-title";
 
 /// A modal question drawn over the whole window, answered once. With choices,
 /// confirming replies with the selected index; cancelling always replies `None`.
@@ -13,6 +14,8 @@ pub struct OverlayPrompt {
     pub selected: usize,
     pub confirm: String,
     pub cancel: String,
+    /// Drawn in place of the message, choices and confirm button.
+    pub panel: Option<Box<dyn OverlayPanel>>,
     pub reply: Box<dyn FnOnce(Option<usize>) + Send>,
 }
 
@@ -30,25 +33,27 @@ pub enum PromptAction {
     Toggle,
     Previous,
     Next,
+    Left,
+    Right,
     Select(usize),
 }
 
 impl PromptAction {
-    fn from_keys(input: &egui::InputState) -> Option<Self> {
-        if input.key_pressed(egui::Key::Escape) {
-            Some(Self::Cancel)
-        } else if input.key_pressed(egui::Key::Enter) || input.key_pressed(egui::Key::Space) {
-            Some(Self::Activate)
-        } else if input.key_pressed(egui::Key::ArrowUp) {
-            Some(Self::Previous)
-        } else if input.key_pressed(egui::Key::ArrowDown) {
-            Some(Self::Next)
-        } else {
-            [egui::Key::ArrowLeft, egui::Key::ArrowRight, egui::Key::Tab]
-                .into_iter()
-                .any(|key| input.key_pressed(key))
-                .then_some(Self::Toggle)
-        }
+    /// The action of the key pressed this frame, leaving Space alone while `typing`.
+    pub(super) fn from_keys(input: &egui::InputState, typing: bool) -> Option<Self> {
+        [
+            (egui::Key::Escape, Self::Cancel),
+            (egui::Key::Enter, Self::Activate),
+            (egui::Key::Space, Self::Activate),
+            (egui::Key::ArrowUp, Self::Previous),
+            (egui::Key::ArrowDown, Self::Next),
+            (egui::Key::ArrowLeft, Self::Left),
+            (egui::Key::ArrowRight, Self::Right),
+            (egui::Key::Tab, Self::Toggle),
+        ]
+        .into_iter()
+        .find(|(key, _)| input.key_pressed(*key) && !(typing && *key == egui::Key::Space))
+        .map(|(_, action)| action)
     }
 }
 
@@ -69,7 +74,7 @@ impl OverlayText {
         Ok(())
     }
 
-    fn text(&self, text: &str) -> String {
+    pub(super) fn text(&self, text: &str) -> String {
         if self.uppercase {
             text.to_uppercase()
         } else {
@@ -77,7 +82,7 @@ impl OverlayText {
         }
     }
 
-    fn rich(&self, text: &str, family: &str) -> egui::RichText {
+    pub(super) fn rich(&self, text: &str, family: &str) -> egui::RichText {
         egui::RichText::new(self.text(text))
             .family(FontFamily::Name(family.into()))
             .size(self.size)
@@ -126,7 +131,7 @@ impl OverlayBackdrop {
     /// Queues a pane under `rect` when the backend draws glass and the element
     /// asks for it, `behind` the panes queued so far for a container placed
     /// after its contents. Returns whether the element should leave its fill out.
-    fn place(
+    pub(super) fn place(
         backdrop: &mut Option<Self>,
         glass: Option<NativeGlass>,
         ui: &egui::Ui,
@@ -249,8 +254,15 @@ impl Default for OverlayStyle {
 }
 
 impl OverlayStyle {
+    /// Clicks without taking egui's own keyboard focus, which the overlay tracks itself.
+    pub(super) const PRESS: egui::Sense = egui::Sense {
+        click: true,
+        drag: false,
+        focusable: false,
+    };
+
     /// Installs the theme's fonts, or the system UI font where the theme gave none.
-    pub(super) fn install_fonts(&self, context: &egui::Context) {
+    pub fn install_fonts(&self, context: &egui::Context) {
         let mut fonts = egui::FontDefinitions::default();
         let fallback = fonts.families[&FontFamily::Proportional].clone();
         let macos = cfg!(target_os = "macos");
@@ -302,7 +314,7 @@ impl OverlayStyle {
         self.glass.is_some() || self.button.glass.is_some() || self.primary.glass.is_some()
     }
 
-    fn draw_scrim(
+    pub(super) fn draw_scrim(
         &self,
         context: &egui::Context,
         id: &str,
@@ -325,7 +337,7 @@ impl OverlayStyle {
             });
     }
 
-    fn dialog(&self, glass: bool) -> egui::Frame {
+    pub(super) fn dialog(&self, glass: bool) -> egui::Frame {
         let (fill, shadow) = match glass {
             true => (Color32::TRANSPARENT, Color32::TRANSPARENT),
             false => (self.surface, self.shadow),
@@ -342,22 +354,28 @@ impl OverlayStyle {
             })
     }
 
-    fn glass_dialog(&self, backdrop: &Option<OverlayBackdrop>) -> bool {
+    pub(super) fn glass_dialog(&self, backdrop: &Option<OverlayBackdrop>) -> bool {
         backdrop.is_some() && self.glass.is_some()
     }
 
     pub(super) fn draw_prompt(
         &self,
         context: &egui::Context,
-        prompt: &OverlayPrompt,
+        prompt: &mut OverlayPrompt,
         confirm_focused: bool,
         keys: bool,
         backdrop: &mut Option<OverlayBackdrop>,
     ) -> Option<PromptAction> {
+        if let Some(panel) = &mut prompt.panel {
+            let labels = (prompt.title.as_str(), prompt.cancel.as_str());
+            return self.draw_panel(context, labels, panel.as_mut(), keys, backdrop);
+        }
         self.draw_scrim(context, "polymer-prompt-scrim", backdrop);
         let glass = self.glass_dialog(backdrop);
-        let mut action =
-            context.input(|input| keys.then(|| PromptAction::from_keys(input)).flatten());
+        let mut action = context.input(|input| {
+            keys.then(|| PromptAction::from_keys(input, false))
+                .flatten()
+        });
         let screen = context.screen_rect();
         let width = self.width.min(screen.width() - 48.0).max(280.0);
         let inner = width - 2.0 * self.padding;
@@ -486,7 +504,7 @@ impl OverlayStyle {
         action
     }
 
-    fn draw_button(
+    pub fn draw_button(
         &self,
         ui: &mut egui::Ui,
         button: &OverlayButton,
@@ -495,7 +513,7 @@ impl OverlayStyle {
         focused: bool,
         backdrop: &mut Option<OverlayBackdrop>,
     ) -> egui::Response {
-        let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+        let (rect, response) = ui.allocate_exact_size(size, Self::PRESS);
         let pressed = response.is_pointer_button_down_on();
         let rounding = if self.button_bar {
             0.0
@@ -561,8 +579,7 @@ impl OverlayStyle {
         width: f32,
     ) -> egui::Response {
         let height = self.body.size * self.choice.lines;
-        let (rect, response) =
-            ui.allocate_exact_size(egui::vec2(width - 8.0, height), egui::Sense::click());
+        let (rect, response) = ui.allocate_exact_size(egui::vec2(width - 8.0, height), Self::PRESS);
         if selected {
             response.scroll_to_me(None);
         }
@@ -590,17 +607,7 @@ impl OverlayStyle {
         } else {
             (self.title.color, self.body.color)
         };
-        painter.rect_filled(badge, badge_size * 0.2, self.choice.badge);
-        painter.text(
-            badge.center(),
-            egui::Align2::CENTER_CENTER,
-            choice.label.chars().next().unwrap_or('?').to_uppercase(),
-            FontId::new(
-                badge_size * 0.46,
-                FontFamily::Name(PROMPT_TITLE_FONT.into()),
-            ),
-            label,
-        );
+        self.draw_badge(painter, badge, &choice.label, label);
         let left = badge.right() + 12.0;
         let lines = [
             (
@@ -642,6 +649,27 @@ impl OverlayStyle {
             top += line + 2.0;
         }
         response
+    }
+
+    /// A tile holding the initial of `label`.
+    pub fn draw_badge(
+        &self,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        label: &str,
+        color: Color32,
+    ) {
+        painter.rect_filled(rect, rect.height() * 0.2, self.choice.badge);
+        painter.text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            label.chars().next().unwrap_or('?').to_uppercase(),
+            FontId::new(
+                rect.height() * 0.46,
+                FontFamily::Name(PROMPT_TITLE_FONT.into()),
+            ),
+            color,
+        );
     }
 
     pub(super) fn draw_loading(

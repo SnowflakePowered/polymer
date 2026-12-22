@@ -2,7 +2,7 @@ use crate::plugin::{HostApi, PluginInstance};
 use polymer_distribution::{IndexEntry, PluginHeader, PluginListing, Release};
 use polymer_pluginmanifest::{PackageSource, PluginPermission};
 use semver::Version;
-use std::path::Path;
+use std::path::{Component, Path};
 
 /// What a user can do with a plugin.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -46,6 +46,9 @@ pub struct PackageListing {
     pub description: Option<String>,
     pub authors: Vec<String>,
     pub homepage: Option<String>,
+    /// Where the icon is downloaded from, once the index has been fetched.
+    #[serde(skip)]
+    pub icon: Option<String>,
     /// The `owner/name` repository publishing the plugin, once the index has been fetched.
     pub repository: Option<String>,
     pub official: bool,
@@ -72,6 +75,7 @@ impl PackageListing {
             description: None,
             authors: Vec::new(),
             homepage: None,
+            icon: None,
             repository: None,
             official: false,
             latest: None,
@@ -114,6 +118,14 @@ impl PackageListing {
         self.description = Some(listing.description.clone());
         self.authors.clone_from(&listing.authors);
         self.homepage.clone_from(&listing.homepage);
+        self.icon = listing
+            .icon
+            .as_ref()
+            .filter(|icon| {
+                icon.components()
+                    .all(|component| matches!(component, Component::Normal(_)))
+            })
+            .map(|icon| entry.file(&icon.to_string_lossy().replace('\\', "/")));
         self.repository = Some(entry.repo.clone());
         self.official = entry.official;
         self.latest = Self::newest(listing).map(|release| release.version.clone());

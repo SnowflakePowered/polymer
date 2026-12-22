@@ -10,7 +10,9 @@ use std::{
 };
 use winit::{event::WindowEvent, window::Window};
 
+mod panel;
 mod prompt;
+pub use panel::OverlayPanel;
 pub use prompt::{
     GlassPane, OverlayBackdrop, OverlayButton, OverlayChoice, OverlayPrompt, OverlayStyle,
     OverlayText, PromptAction, PromptChoice,
@@ -258,23 +260,28 @@ impl OverlayState {
         self.request_immediate_repaint();
     }
     pub fn prompt_action(&mut self, action: PromptAction) {
-        if self.prompts.is_empty() {
+        let Some(prompt) = self.prompts.front_mut() else {
+            return;
+        };
+        self.next_repaint = Instant::now();
+        if let Some(panel) = &mut prompt.panel {
+            if action == PromptAction::Confirm || panel.act(&self.context, action) {
+                self.answer(false);
+            }
             return;
         }
-        let choosing = self
-            .prompts
-            .front()
-            .is_some_and(|prompt| !prompt.choices.is_empty());
+        let choosing = !prompt.choices.is_empty();
         match action {
             PromptAction::Activate => self.answer(self.confirm_focused || choosing),
             PromptAction::Confirm => self.answer(true),
             PromptAction::Cancel => self.answer(false),
-            PromptAction::Toggle => self.confirm_focused = !self.confirm_focused,
+            PromptAction::Toggle | PromptAction::Left | PromptAction::Right => {
+                self.confirm_focused = !self.confirm_focused;
+            }
             PromptAction::Previous | PromptAction::Next | PromptAction::Select(_) => {
                 self.select(action)
             }
         }
-        self.request_immediate_repaint();
     }
     fn select(&mut self, action: PromptAction) {
         let Some(prompt) = self.prompts.front_mut() else {
@@ -317,7 +324,7 @@ impl OverlayState {
         let input = self.state.take_egui_input(window);
         let diagnostics = &self.diagnostics;
         let debug = self.debug;
-        let prompt = self.prompts.front();
+        let mut prompt = self.prompts.front_mut();
         let confirm_focused = self.confirm_focused;
         let keys = prompt.is_some() && !std::mem::take(&mut self.fresh_prompt);
         let loading = self.loading.as_deref();
@@ -330,7 +337,7 @@ impl OverlayState {
             if debug {
                 draw_debug_overlay(context, diagnostics);
             }
-            if let Some(prompt) = prompt {
+            if let Some(prompt) = prompt.as_deref_mut() {
                 action = style.draw_prompt(context, prompt, confirm_focused, keys, &mut backdrop);
             } else if let Some(message) = loading {
                 style.draw_loading(context, message, &mut backdrop);

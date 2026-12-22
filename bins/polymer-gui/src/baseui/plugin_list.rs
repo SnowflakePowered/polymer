@@ -1,12 +1,12 @@
-use super::{ACCENT, BaseUi, navigation::NavAction};
-use eframe::egui::{self, Color32, CursorIcon, Margin, RichText, Rounding, Sense, Stroke, Vec2};
+use super::navigation::NavAction;
+use dashmap::DashMap;
+use eframe::egui::{self, Align, Layout, RichText, ScrollArea, Sense, UiBuilder, Vec2};
 use parking_lot::Mutex;
+use polymer_composition::overlay::{OverlayBackdrop, OverlayPanel, OverlayStyle, PromptAction};
 use polymer_pluginhost::packages::{
     PackageAction, PackageListing, PackageManager, PreparedRelease,
 };
 use std::sync::Arc;
-
-const WARNING: Color32 = Color32::from_rgb(255, 196, 77);
 
 #[derive(Default)]
 struct PluginListState {
@@ -15,56 +15,120 @@ struct PluginListState {
     message: Option<String>,
     /// A release waiting for the user to allow the permissions it adds.
     pending: Option<PreparedRelease>,
+    /// Whether `pending` has yet to be brought to the user's attention.
+    asking: bool,
     changed: bool,
-    scroll: bool,
 }
 
-#[derive(Clone, PartialEq)]
-enum Item {
+#[derive(Clone, Copy, PartialEq)]
+enum Focus {
+    Search,
     UpdateAll,
-    Package(String),
-    Action(String, PackageAction),
-    Allow(String),
-    Deny(String),
+    List,
+    Buttons(usize),
 }
 
-impl Item {
-    fn label(&self) -> &'static str {
+#[derive(Clone, Copy, PartialEq)]
+enum Button {
+    Allow,
+    Deny,
+    Apply(PackageAction),
+}
+
+impl Button {
+    fn label(self) -> &'static str {
         match self {
-            Self::UpdateAll => "Update all",
-            Self::Package(_) => "",
-            Self::Action(_, action) => action.label(),
-            Self::Allow(_) => "Allow and install",
-            Self::Deny(_) => "Cancel",
+            Self::Allow => "Allow and install",
+            Self::Deny => "Cancel",
+            Self::Apply(action) => action.label(),
         }
+    }
+
+    fn primary(self) -> bool {
+        matches!(
+            self,
+            Self::Allow | Self::Apply(PackageAction::Install | PackageAction::Update)
+        )
     }
 }
 
 enum Change {
     Refresh,
     UpdateAll,
-    Apply(String, PackageAction),
+    Apply(Box<PackageListing>, PackageAction),
     Install(Box<PreparedRelease>),
 }
 
-pub(super) struct PluginList {
+impl Change {
+    fn progress(&self) -> String {
+        match self {
+            Self::Refresh => "Looking for plugins\u{2026}".to_owned(),
+            Self::UpdateAll => "Updating plugins\u{2026}".to_owned(),
+            Self::Apply(package, action) => {
+                format!("{} {}\u{2026}", action.progress(), package.name)
+            }
+            Self::Install(release) => format!("Installing {}\u{2026}", release.listing.name),
+        }
+    }
+
+    fn outcome(&self) -> Option<String> {
+        let (name, class, action) = match self {
+            Self::Refresh => return None,
+            Self::UpdateAll => {
+                return Some("Updates that ask for no new permissions are installed.".to_owned());
+            }
+            Self::Apply(package, action) => (&package.name, &package.class, *action),
+            Self::Install(release) if release.update => (
+                &release.listing.name,
+                &release.listing.class,
+                PackageAction::Update,
+            ),
+            Self::Install(release) => (
+                &release.listing.name,
+                &release.listing.class,
+                PackageAction::Install,
+            ),
+        };
+        Some(match action {
+            PackageAction::Install => format!("{name} is installed."),
+            PackageAction::Update if class == "theme" => {
+                format!("{name} is updated. A theme in use changes the next time it loads.")
+            }
+            PackageAction::Update => format!("{name} is updated."),
+            PackageAction::EnableAutoUpdate => format!("{name} updates automatically."),
+            PackageAction::DisableAutoUpdate => format!("{name} no longer updates automatically."),
+            PackageAction::Remove => format!("{name} is removed."),
+        })
+    }
+}
+
+/// The plugin manager: a searchable list beside the selected plugin's details.
+pub(crate) struct PluginList {
     manager: PackageManager,
     runtime: tokio::runtime::Handle,
     state: Arc<Mutex<PluginListState>>,
-    focus: Option<Item>,
-    expanded: Option<String>,
+    /// Icons by address, without a texture while they load or when they cannot be.
+    icons: Arc<DashMap<String, Option<egui::TextureHandle>>>,
+    search: String,
+    selected: String,
+    focus: Focus,
     reveal: bool,
     refreshed: bool,
 }
 
 impl PluginList {
-    pub(super) fn new(manager: PackageManager, runtime: tokio::runtime::Handle) -> Self {
+    const ICON_SIZE: u32 = 256;
+    const ICON_LIMIT: u32 = 4096;
+
+    pub(crate) fn new(manager: PackageManager, runtime: tokio::runtime::Handle) -> Self {
         Self {
             manager,
             runtime,
             state: Arc::default(),
-            focus: None,
-            expanded: None,
+            icons: Arc::default(),
+            search: String::new(),
+            selected: String::new(),
+            focus: Focus::List,
             reveal: false,
             refreshed: false,
         }
@@ -74,31 +138,57 @@ impl PluginList {
         self.state.lock().working.is_some()
     }
 
+    /// Whether the list has the focus, with nothing to step back from.
+    pub(super) fn at_start(&self) -> bool {
+        matches!(self.focus, Focus::List | Focus::UpdateAll)
+    }
+
     /// Whether plugins were installed or removed since the last call.
     pub(super) fn take_changed(&self) -> bool {
         std::mem::take(&mut self.state.lock().changed)
     }
 
-    fn start(&self, ctx: &egui::Context, working: String, change: Change) {
+    pub(super) fn show(&mut self, ui: &mut egui::Ui, actions: &[NavAction]) {
+        for action in actions {
+            let action = match action {
+                NavAction::Up => PromptAction::Previous,
+                NavAction::Down => PromptAction::Next,
+                NavAction::Left => PromptAction::Left,
+                NavAction::Right => PromptAction::Right,
+                NavAction::Confirm => PromptAction::Activate,
+                NavAction::Cancel => PromptAction::Cancel,
+                NavAction::PrevTab | NavAction::NextTab => continue,
+            };
+            self.act(ui.ctx(), action);
+        }
+        self.draw(ui, &OverlayStyle::default(), &mut None);
+    }
+
+    fn start(&self, ctx: &egui::Context, change: Change) {
         {
             let mut state = self.state.lock();
-            state.working = Some(working);
+            state.working = Some(change.progress());
             state.message = None;
             state.pending = None;
         }
         let changed = !matches!(change, Change::Refresh);
+        let outcome = change.outcome();
         let (manager, state, ctx) = (self.manager.clone(), self.state.clone(), ctx.clone());
         self.runtime.spawn(async move {
             let result = match change {
                 Change::Refresh => manager.refresh().await.map(|()| None),
                 Change::UpdateAll => manager.update().await.map(|_| None),
-                Change::Apply(id, action) => manager.apply(&id, action).await,
+                Change::Apply(package, action) => manager.apply(&package.id, action).await,
                 Change::Install(release) => manager.install(*release).await.map(|()| None),
             };
             let packages = manager.list().await;
             let mut state = state.lock();
             match result {
-                Ok(pending) => state.pending = pending,
+                Ok(None) => state.message = outcome,
+                Ok(pending) => {
+                    state.pending = pending;
+                    state.asking = true;
+                }
                 Err(error) => state.message = Some(error.to_string()),
             }
             match packages {
@@ -106,222 +196,468 @@ impl PluginList {
                 Err(error) => state.message = Some(error.to_string()),
             }
             state.changed |= changed;
-            state.scroll = changed;
             state.working = None;
             drop(state);
             ctx.request_repaint();
         });
     }
 
-    fn items(&self, packages: &[PackageListing], pending: Option<&str>) -> Vec<Item> {
-        let updates = packages.iter().any(PackageListing::updates_unattended);
-        updates
-            .then_some(Item::UpdateAll)
-            .into_iter()
-            .chain(packages.iter().flat_map(|package| {
-                std::iter::once(Item::Package(package.id.clone()))
-                    .chain(self.buttons(package, pending))
-            }))
-            .collect()
-    }
-
-    /// The buttons shown under a plugin's row.
-    fn buttons(&self, package: &PackageListing, pending: Option<&str>) -> Vec<Item> {
-        let id = &package.id;
-        if pending == Some(id) {
-            return vec![Item::Allow(id.clone()), Item::Deny(id.clone())];
-        }
-        if self.expanded.as_ref() != Some(id) {
-            return Vec::new();
-        }
-        package
-            .actions()
-            .into_iter()
-            .map(|action| Item::Action(id.clone(), action))
-            .collect()
-    }
-
-    fn navigate(&mut self, items: &[Item], actions: &[NavAction]) -> Option<Item> {
-        let mut focus = items
+    fn matching<'a>(&self, packages: &'a [PackageListing]) -> Vec<&'a PackageListing> {
+        let search = self.search.to_lowercase();
+        packages
             .iter()
-            .position(|item| self.focus.as_ref() == Some(item))
-            .unwrap_or(0);
-        let mut confirmed = None;
-        for action in actions {
-            match action {
-                NavAction::Up => focus = focus.saturating_sub(1),
-                NavAction::Down => focus = (focus + 1).min(items.len().saturating_sub(1)),
-                NavAction::Confirm => confirmed = items.get(focus).cloned(),
-                _ => {}
+            .filter(|package| {
+                let text = format!(
+                    "{} {} {} {} {}",
+                    package.name,
+                    package.id,
+                    package.class,
+                    package.description.as_deref().unwrap_or_default(),
+                    package.authors.join(" "),
+                )
+                .to_lowercase();
+                search.split_whitespace().all(|word| text.contains(word))
+            })
+            .collect()
+    }
+
+    fn buttons(&self, package: &PackageListing) -> Vec<Button> {
+        let pending = self.state.lock();
+        if pending
+            .pending
+            .as_ref()
+            .is_some_and(|release| release.listing.id == package.id)
+        {
+            return vec![Button::Allow, Button::Deny];
+        }
+        package.actions().into_iter().map(Button::Apply).collect()
+    }
+
+    fn selection(&self) -> Option<PackageListing> {
+        let packages = self.state.lock().packages.clone();
+        packages
+            .iter()
+            .find(|package| package.id == self.selected)
+            .cloned()
+    }
+
+    fn step(&mut self, down: bool) {
+        let packages = self.state.lock().packages.clone();
+        let updates = packages.iter().any(PackageListing::updates_unattended);
+        self.focus = match (self.focus, down) {
+            (Focus::Search, true) if updates => Focus::UpdateAll,
+            (Focus::Search, true) | (Focus::UpdateAll, true) => Focus::List,
+            (Focus::Search, false) | (Focus::UpdateAll, false) => Focus::Search,
+            (Focus::List, _) => {
+                let matching = self.matching(&packages);
+                let position = matching
+                    .iter()
+                    .position(|package| package.id == self.selected);
+                let next = match (position, down) {
+                    (Some(position), true) => Some((position + 1).min(matching.len() - 1)),
+                    (Some(position), false) => position.checked_sub(1),
+                    (None, _) => (!matching.is_empty()).then_some(0),
+                };
+                match next {
+                    Some(next) => {
+                        self.selected.clone_from(&matching[next].id);
+                        self.reveal = true;
+                        Focus::List
+                    }
+                    None if updates => Focus::UpdateAll,
+                    None => Focus::Search,
+                }
+            }
+            (Focus::Buttons(index), _) => {
+                let last = self
+                    .selection()
+                    .map_or(0, |package| self.buttons(&package).len().saturating_sub(1));
+                let index = if down {
+                    index + 1
+                } else {
+                    index.saturating_sub(1)
+                };
+                Focus::Buttons(index.min(last))
+            }
+        };
+    }
+
+    fn enter(&mut self) {
+        if self
+            .selection()
+            .is_some_and(|package| !self.buttons(&package).is_empty())
+        {
+            self.focus = Focus::Buttons(0);
+        }
+    }
+
+    fn activate(&mut self, ctx: &egui::Context) {
+        match self.focus {
+            Focus::Search => self.focus = Focus::List,
+            Focus::UpdateAll => self.update_all(ctx),
+            Focus::List => self.enter(),
+            Focus::Buttons(index) => {
+                if let Some(package) = self.selection()
+                    && let Some(button) = self.buttons(&package).get(index)
+                {
+                    self.press(ctx, package, *button);
+                }
             }
         }
-        self.focus = items.get(focus).cloned();
-        confirmed
     }
 
-    fn activate(&mut self, ctx: &egui::Context, packages: &[PackageListing], item: Item) {
-        if self.busy() && !matches!(item, Item::Package(_)) {
+    fn update_all(&mut self, ctx: &egui::Context) {
+        if !self.busy() {
+            self.focus = Focus::List;
+            self.start(ctx, Change::UpdateAll);
+        }
+    }
+
+    fn press(&mut self, ctx: &egui::Context, package: PackageListing, button: Button) {
+        if self.busy() {
             return;
         }
-        match item {
-            Item::UpdateAll => {
-                self.start(
-                    ctx,
-                    "Updating plugins\u{2026}".to_owned(),
-                    Change::UpdateAll,
-                );
-            }
-            Item::Allow(id) => {
-                let Some(release) = self.state.lock().pending.take() else {
-                    return;
-                };
-                self.focus = Some(Item::Package(id));
-                let working = format!("Installing {}\u{2026}", release.listing.name);
-                self.start(ctx, working, Change::Install(Box::new(release)));
-            }
-            Item::Deny(id) => {
-                self.focus = Some(Item::Package(id));
-                self.state.lock().pending = None;
-            }
-            Item::Package(id) => {
-                self.focus = Some(Item::Package(id.clone()));
-                self.expanded = (self.expanded.as_ref() != Some(&id)).then_some(id);
-                self.reveal = true;
-            }
-            Item::Action(id, action) => {
-                let name = packages
-                    .iter()
-                    .find(|package| package.id == id)
-                    .map_or(id.as_str(), |package| package.name.as_str());
-                let working = format!("{} {name}\u{2026}", action.progress());
-                self.focus = Some(Item::Package(id.clone()));
-                self.expanded = None;
-                self.start(ctx, working, Change::Apply(id, action));
-            }
+        self.focus = Focus::List;
+        let pending = self.state.lock().pending.take();
+        match (button, pending) {
+            (Button::Allow, Some(release)) => self.start(ctx, Change::Install(Box::new(release))),
+            (Button::Apply(action), _) => self.start(ctx, Change::Apply(Box::new(package), action)),
+            _ => {}
         }
     }
 
-    pub(super) fn show(&mut self, ui: &mut egui::Ui, actions: &[NavAction]) {
-        if !std::mem::replace(&mut self.refreshed, true) {
-            self.start(
-                ui.ctx(),
-                "Looking for plugins\u{2026}".to_owned(),
-                Change::Refresh,
-            );
-        }
-        self.show_status(ui);
-        let (packages, pending) = {
-            let state = self.state.lock();
-            let pending = state
-                .pending
-                .as_ref()
-                .map(|release| (release.listing.id.clone(), release.permission_request()));
-            (state.packages.clone(), pending)
+    /// Keeps the selection on a listed plugin, and brings up a release that needs permissions.
+    fn settle(&mut self, packages: &[PackageListing], searched: bool) {
+        let asking = {
+            let mut state = self.state.lock();
+            std::mem::take(&mut state.asking)
+                .then(|| {
+                    state
+                        .pending
+                        .as_ref()
+                        .map(|release| release.listing.id.clone())
+                })
+                .flatten()
         };
-        let pending_id = pending.as_ref().map(|(id, _)| id.as_str());
-        let items = self.items(&packages, pending_id);
-        let previous = self.focus.clone();
-        let mut activated = self.navigate(&items, actions);
-        let focused = self.focus.clone();
-        let changed = std::mem::take(&mut self.state.lock().scroll);
-        let navigated = changed || focused != previous;
-        let reveal = std::mem::take(&mut self.reveal);
-        for item in &items {
-            let focus = focused.as_ref() == Some(item);
-            let mut visible = navigated && focus;
-            let response = if let Item::Package(id) = item {
-                let Some(package) = packages.iter().find(|package| package.id == *id) else {
-                    continue;
-                };
-                let response = Self::row(ui, package, focus);
-                if let Some((_, request)) = pending.as_ref().filter(|(asking, _)| asking == id) {
-                    ui.label(RichText::new(request).size(13.0).color(WARNING));
-                }
-                response
-            } else {
-                visible |= reveal && *item != Item::UpdateAll
-                    || changed && matches!(item, Item::Allow(_) | Item::Deny(_));
-                Self::button(ui, item.label(), focus)
-            };
-            if visible {
-                response.scroll_to_me(None);
-            }
-            if response.clicked() {
-                activated = Some(item.clone());
-            }
+        if let Some(id) = asking {
+            self.selected = id;
+            self.focus = Focus::Buttons(1);
+            self.reveal = true;
+            return;
         }
-        if let Some(item) = activated {
-            self.activate(ui.ctx(), &packages, item);
+        let candidates = if searched {
+            self.matching(packages)
+        } else {
+            packages.iter().collect()
+        };
+        if !candidates.iter().any(|package| package.id == self.selected) {
+            self.selected = self
+                .matching(packages)
+                .first()
+                .map_or_else(String::new, |package| package.id.clone());
+            self.reveal = true;
         }
     }
 
-    fn show_status(&self, ui: &mut egui::Ui) {
+    fn draw_list(
+        &mut self,
+        ui: &mut egui::Ui,
+        style: &OverlayStyle,
+        backdrop: &mut Option<OverlayBackdrop>,
+    ) {
+        let gap = style.body.size * 0.6;
+        let packages = self.state.lock().packages.clone();
+        let searched = self.draw_search(ui, style);
+        self.settle(&packages, searched);
+        ui.add_space(gap);
+        if packages.iter().any(PackageListing::updates_unattended) {
+            let size = Vec2::new(ui.available_width(), style.button_height());
+            let focused = self.focus == Focus::UpdateAll;
+            if style
+                .draw_button(ui, &style.button, "Update all", size, focused, backdrop)
+                .clicked()
+            {
+                self.update_all(ui.ctx());
+            }
+            ui.add_space(gap);
+        }
+        ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
+            self.draw_status(ui, style);
+            ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                self.draw_rows(ui, style, &packages);
+            });
+        });
+    }
+
+    /// Draws the search field, and returns whether its text changed.
+    fn draw_search(&mut self, ui: &mut egui::Ui, style: &OverlayStyle) -> bool {
+        let response = style.draw_search(ui, &mut self.search, "Search plugins");
+        if response.gained_focus() {
+            self.focus = Focus::Search;
+        } else if self.focus != Focus::Search {
+            response.surrender_focus();
+        } else if response.lost_focus() {
+            self.focus = Focus::List;
+        } else if !response.has_focus() {
+            response.request_focus();
+        }
+        response.changed()
+    }
+
+    fn draw_status(&self, ui: &mut egui::Ui, style: &OverlayStyle) {
         let (busy, status) = {
             let state = self.state.lock();
             let status = state.working.clone().or_else(|| state.message.clone());
             (state.working.is_some(), status)
         };
         let Some(status) = status else { return };
+        let text = style.paragraph(&status).size(style.body.size - 1.0);
         ui.horizontal(|ui| {
             if busy {
-                ui.add(egui::Spinner::new().size(14.0).color(ACCENT));
+                ui.add(
+                    egui::Spinner::new()
+                        .size(style.body.size)
+                        .color(style.accent),
+                );
+                ui.add_space(style.body.size * 0.5);
             }
-            ui.label(
-                RichText::new(status)
-                    .size(12.0)
-                    .color(Color32::from_white_alpha(190)),
-            );
+            ui.add(egui::Label::new(text).wrap());
         });
+        ui.add_space(style.body.size * 0.6);
     }
 
-    fn row(ui: &mut egui::Ui, package: &PackageListing, focused: bool) -> egui::Response {
-        let muted = Color32::from_white_alpha(130);
-        let mut frame = BaseUi::card_frame(8.0, Margin::symmetric(10.0, 6.0));
-        if focused {
-            frame = frame
-                .fill(Color32::from_white_alpha(28))
-                .stroke(Stroke::new(2.0_f32, Color32::WHITE));
+    fn draw_rows(&mut self, ui: &mut egui::Ui, style: &OverlayStyle, packages: &[PackageListing]) {
+        let matching = self.matching(packages);
+        if matching.is_empty() && !packages.is_empty() {
+            ui.label(style.paragraph("No plugins match your search."));
         }
-        let shown = frame.show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.style_mut().interaction.selectable_labels = false;
-            ui.spacing_mut().item_spacing.y = 2.0;
-            ui.label(
-                RichText::new(&package.name)
-                    .size(14.0)
-                    .color(Color32::WHITE),
-            );
-            let status = format!("{} \u{b7} {}", package.class, package.status());
-            let color = match (package.updatable(), package.new_permissions.is_empty()) {
-                (true, true) => ACCENT,
-                (true, false) => WARNING,
-                (false, _) => muted,
-            };
-            ui.label(RichText::new(status).size(11.0).color(color));
-            if let Some(description) = &package.description {
-                ui.label(RichText::new(description).size(11.0).color(muted));
-            }
-        });
-        let response = ui.interact(
-            shown.response.rect,
-            ui.id().with(&package.id),
-            Sense::click(),
-        );
-        response.on_hover_cursor(CursorIcon::PointingHand)
+        let reveal = std::mem::take(&mut self.reveal);
+        ScrollArea::vertical()
+            .id_salt("plugin-rows")
+            .auto_shrink(false)
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                for package in matching {
+                    let selected = package.id == self.selected;
+                    let color = match (package.updatable(), package.new_permissions.is_empty()) {
+                        (true, true) => style.accent,
+                        (true, false) => style.caution(),
+                        (false, _) => style.body.color,
+                    };
+                    let response = style.draw_row(
+                        ui,
+                        &package.name,
+                        (&package.status(), color),
+                        selected,
+                        self.focus == Focus::List,
+                    );
+                    if reveal && selected {
+                        response.scroll_to_me(None);
+                    }
+                    if response.clicked() {
+                        self.selected.clone_from(&package.id);
+                        self.focus = Focus::List;
+                    }
+                }
+            });
     }
 
-    fn button(ui: &mut egui::Ui, label: &str, focused: bool) -> egui::Response {
-        let stroke = if focused {
-            Stroke::new(2.0_f32, Color32::WHITE)
-        } else {
-            Stroke::new(1.0_f32, ACCENT)
+    fn draw_details(
+        &mut self,
+        ui: &mut egui::Ui,
+        style: &OverlayStyle,
+        backdrop: &mut Option<OverlayBackdrop>,
+    ) {
+        let Some(package) = self.selection() else {
+            return;
         };
-        ui.add(
-            egui::Button::new(RichText::new(label).size(13.0).color(Color32::WHITE))
-                .fill(ACCENT.gamma_multiply(0.5))
-                .stroke(stroke)
-                .rounding(Rounding::same(8.0))
-                .min_size(Vec2::new(ui.available_width(), 30.0)),
-        )
+        let body = style.body.size;
+        self.draw_heading(ui, style, &package);
+        ui.add_space(body);
+        let buttons = self.buttons(&package);
+        let gap = body * 0.6;
+        let height = buttons.len() as f32 * (style.button_height() + gap);
+        let text = (ui.available_height() - height).max(0.0);
+        ui.allocate_ui(Vec2::new(ui.available_width(), text), |ui| {
+            ui.set_min_height(text);
+            self.draw_text(ui, style, &package);
+        });
+        let size = Vec2::new(ui.available_width(), style.button_height());
+        for (index, button) in buttons.into_iter().enumerate() {
+            ui.add_space(gap);
+            let look = if button.primary() {
+                &style.primary
+            } else {
+                &style.button
+            };
+            let focused = self.focus == Focus::Buttons(index);
+            if style
+                .draw_button(ui, look, button.label(), size, focused, backdrop)
+                .clicked()
+            {
+                self.press(ui.ctx(), package.clone(), button);
+            }
+        }
+    }
+
+    fn draw_heading(&self, ui: &mut egui::Ui, style: &OverlayStyle, package: &PackageListing) {
+        let body = style.body.size;
+        ui.horizontal(|ui| {
+            let (rect, _) = ui.allocate_exact_size(Vec2::splat(body * 5.0), Sense::hover());
+            match self.icon(ui.ctx(), package) {
+                Some(icon) => {
+                    egui::Image::new(&icon)
+                        .rounding(rect.height() * 0.2)
+                        .paint_at(ui, rect);
+                }
+                None => style.draw_badge(ui.painter(), rect, &package.name, style.title.color),
+            }
+            ui.add_space(body);
+            ui.vertical(|ui| {
+                ui.add(egui::Label::new(style.heading(&package.name)).wrap());
+                ui.add_space(body * 0.3);
+                let source = match &package.repository {
+                    Some(repository) => format!("{} \u{b7} {repository}", package.class),
+                    None => package.class.clone(),
+                };
+                for line in [package.status(), source] {
+                    let text: RichText = style.paragraph(&line).size(body - 1.0);
+                    ui.add(egui::Label::new(text).wrap());
+                }
+            });
+        });
+    }
+
+    fn draw_text(&self, ui: &mut egui::Ui, style: &OverlayStyle, package: &PackageListing) {
+        let request = self
+            .state
+            .lock()
+            .pending
+            .as_ref()
+            .filter(|release| release.listing.id == package.id)
+            .map(PreparedRelease::permission_request);
+        ScrollArea::vertical()
+            .id_salt(&package.id)
+            .auto_shrink(false)
+            .show(ui, |ui| {
+                if let Some(description) = &package.description {
+                    ui.label(style.paragraph(description).color(style.title.color));
+                }
+                if !package.authors.is_empty() {
+                    ui.add_space(style.body.size * 0.6);
+                    ui.label(style.paragraph(&format!("By {}", package.authors.join(", "))));
+                }
+                if let Some(request) = request {
+                    ui.add_space(style.body.size);
+                    ui.label(style.paragraph(&request).color(style.caution()));
+                }
+            });
+    }
+
+    /// The plugin's icon, which starts loading the first time it is asked for.
+    fn icon(&self, ctx: &egui::Context, package: &PackageListing) -> Option<egui::TextureHandle> {
+        let url = package.icon.as_ref()?;
+        if let Some(icon) = self.icons.get(url) {
+            return icon.clone();
+        }
+        self.icons.insert(url.clone(), None);
+        let (manager, icons) = (self.manager.clone(), self.icons.clone());
+        let (ctx, url) = (ctx.clone(), url.clone());
+        self.runtime.spawn(async move {
+            let decoded = match manager.icon(&url).await {
+                Ok(bytes) => tokio::task::spawn_blocking(move || Self::decode(&bytes))
+                    .await
+                    .map_err(|error| error.to_string())
+                    .and_then(|decoded| decoded.map_err(|error| error.to_string())),
+                Err(error) => Err(error.to_string()),
+            };
+            match decoded {
+                Ok(image) => {
+                    let texture = ctx.load_texture(&url, image, egui::TextureOptions::LINEAR);
+                    icons.insert(url, Some(texture));
+                    ctx.request_repaint();
+                }
+                Err(error) => tracing::warn!(url, error, "could not load a plugin icon"),
+            }
+        });
+        None
+    }
+
+    fn decode(bytes: &[u8]) -> image::ImageResult<egui::ColorImage> {
+        let mut reader =
+            image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?;
+        let mut limits = image::Limits::default();
+        limits.max_image_width = Some(Self::ICON_LIMIT);
+        limits.max_image_height = Some(Self::ICON_LIMIT);
+        reader.limits(limits);
+        let icon = reader
+            .decode()?
+            .thumbnail(Self::ICON_SIZE, Self::ICON_SIZE)
+            .into_rgba8();
+        let size = [icon.width() as usize, icon.height() as usize];
+        Ok(egui::ColorImage::from_rgba_unmultiplied(size, &icon))
+    }
+}
+
+impl OverlayPanel for PluginList {
+    fn act(&mut self, ctx: &egui::Context, action: PromptAction) -> bool {
+        match (self.focus, action) {
+            (Focus::Search, PromptAction::Cancel | PromptAction::Toggle) => {
+                self.focus = Focus::List;
+            }
+            (Focus::Buttons(_), PromptAction::Cancel) => {
+                self.focus = Focus::List;
+                self.state.lock().pending = None;
+            }
+            (Focus::Buttons(_), PromptAction::Left | PromptAction::Toggle) => {
+                self.focus = Focus::List;
+            }
+            (_, PromptAction::Cancel) => return true,
+            (_, PromptAction::Previous) => self.step(false),
+            (_, PromptAction::Next) => self.step(true),
+            (_, PromptAction::Activate) => self.activate(ctx),
+            (Focus::List | Focus::UpdateAll, PromptAction::Right | PromptAction::Toggle) => {
+                self.enter();
+            }
+            _ => {}
+        }
+        false
+    }
+
+    fn typing(&self) -> bool {
+        self.focus == Focus::Search
+    }
+
+    fn draw(
+        &mut self,
+        ui: &mut egui::Ui,
+        style: &OverlayStyle,
+        backdrop: &mut Option<OverlayBackdrop>,
+    ) {
+        if !std::mem::replace(&mut self.refreshed, true) {
+            self.start(ui.ctx(), Change::Refresh);
+        }
+        let area = ui.available_rect_before_wrap();
+        ui.allocate_rect(area, Sense::hover());
+        let gap = style.body.size * 1.5;
+        let (mut left, mut right) = area.split_left_right_at_fraction(0.4);
+        left.max.x -= gap / 2.0;
+        right.min.x += gap / 2.0;
+        ui.painter().vline(
+            area.left() + area.width() * 0.4,
+            area.y_range(),
+            egui::Stroke::new(1.0_f32, style.divider),
+        );
+        let column = |rect| {
+            UiBuilder::new()
+                .max_rect(rect)
+                .layout(Layout::top_down(Align::Min))
+        };
+        let mut list = ui.new_child(column(left).id_salt("list"));
+        list.spacing_mut().item_spacing = Vec2::ZERO;
+        self.draw_list(&mut list, style, backdrop);
+        let mut details = ui.new_child(column(right).id_salt("details"));
+        details.spacing_mut().item_spacing = Vec2::ZERO;
+        self.draw_details(&mut details, style, backdrop);
     }
 }

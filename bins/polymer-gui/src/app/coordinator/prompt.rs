@@ -45,8 +45,10 @@ impl InputListener for PromptControllers {
             PromptAction::Previous
         } else if pressed & DOWN != 0 {
             PromptAction::Next
-        } else if pressed & (LEFT | RIGHT) != 0 {
-            PromptAction::Toggle
+        } else if pressed & LEFT != 0 {
+            PromptAction::Left
+        } else if pressed & RIGHT != 0 {
+            PromptAction::Right
         } else {
             return;
         };
@@ -70,6 +72,7 @@ impl ShellCoordinator {
                 selected: 0,
                 confirm: "Allow".to_owned(),
                 cancel: "Deny".to_owned(),
+                panel: None,
                 reply: Box::new(move |allowed| {
                     let _ = reply.send(allowed.is_some());
                 }),

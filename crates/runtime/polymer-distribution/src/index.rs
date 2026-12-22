@@ -35,6 +35,14 @@ impl IndexEntry {
         Ok(entry)
     }
 
+    /// The address of a file in the repository, by its path relative to `Polymer.toml`.
+    pub fn file(&self, path: &str) -> String {
+        format!(
+            "https://raw.githubusercontent.com/{}/{}/{path}",
+            self.repo, self.reference
+        )
+    }
+
     fn is_repository_part(part: &str) -> bool {
         !matches!(part, "" | "." | "..")
             && part
