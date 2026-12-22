@@ -26,7 +26,7 @@ use windows::Server;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RawHidSpec {
-    /// Windows pipe path or macOS XPC endpoint name.
+    /// Windows pipe path, macOS XPC endpoint name, or Linux socket name.
     pub pipe_name: String,
     pub vendor_id: u16,
     pub product_id: u16,

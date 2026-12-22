@@ -47,8 +47,18 @@ impl LocalSocketListener {
             .unwrap_or_else(std::env::temp_dir)
     }
 
+    pub fn path(name: &str) -> io::Result<PathBuf> {
+        if name.is_empty() || name.contains('/') {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "local socket name must be a non-empty file name",
+            ));
+        }
+        Ok(Self::directory().join(format!("{name}.sock")))
+    }
+
     pub fn bind(name: &str) -> io::Result<Self> {
-        let path = socket_path(name)?;
+        let path = Self::path(name)?;
         let listener = UnixListener::bind(&path)?;
         Ok(Self {
             inner: Arc::new(ListenerInner {
@@ -150,7 +160,7 @@ impl LocalSocket {
 
     /// A zero timeout attempts once; hook callers schedule their own retries.
     pub fn connect_timeout(name: &str, timeout: Duration) -> io::Result<Self> {
-        let path = socket_path(name)?;
+        let path = LocalSocketListener::path(name)?;
         let deadline = Instant::now() + timeout;
         loop {
             match UnixStream::connect(&path) {
@@ -314,14 +324,4 @@ impl LocalSocket {
     pub fn set_write_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
         self.stream.set_write_timeout(timeout)
     }
-}
-
-fn socket_path(name: &str) -> io::Result<PathBuf> {
-    if name.is_empty() || name.contains('/') {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "local socket name must be a non-empty file name",
-        ));
-    }
-    Ok(LocalSocketListener::directory().join(format!("{name}.sock")))
 }
