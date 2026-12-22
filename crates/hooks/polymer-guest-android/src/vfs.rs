@@ -1,4 +1,5 @@
 use crate::Logcat;
+use dashmap::DashMap;
 use libc::{DIR, FILE, c_char, c_int, c_long, c_uint, dirent, gid_t, mode_t, off_t, timespec, timeval, uid_t};
 use polymer_hook::android::ImportDetour;
 use polymer_vfs_server::{
@@ -11,10 +12,7 @@ use std::{
     ffi::{CStr, CString, c_void},
     os::fd::{IntoRawFd, OwnedFd},
     path::PathBuf,
-    sync::{
-        Mutex, OnceLock,
-        atomic::{AtomicI64, Ordering},
-    },
+    sync::{LazyLock, OnceLock},
 };
 
 /// Maps the hosted emulator's own identity directories to per-guest
@@ -24,7 +22,6 @@ pub(crate) struct Vfs {
     excluded: Vec<String>,
     endpoint: String,
     socket: PathBuf,
-    counters: [AtomicI64; 3],
 }
 
 static VFS: OnceLock<Vfs> = OnceLock::new();
@@ -52,7 +49,8 @@ struct Listing {
     descriptor: c_int,
 }
 
-static LISTINGS: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+/// The open listings, by the address each was handed out as a `DIR`.
+static LISTINGS: LazyLock<DashMap<usize, Box<Listing>>> = LazyLock::new(DashMap::new);
 
 thread_local! {
     static CLIENT: RefCell<Option<UnixClient>> = const { RefCell::new(None) };
@@ -551,7 +549,6 @@ impl Vfs {
             excluded,
             endpoint,
             socket: PathBuf::from(socket),
-            counters: Default::default(),
         };
         if VFS.set(vfs).is_err() {
             Logcat::info("filesystem is already configured");
@@ -560,10 +557,6 @@ impl Vfs {
         if let Err(error) = VfsInstallation::install() {
             Logcat::info(&format!("filesystem hooks failed to install: {error:?}"));
         }
-    }
-
-    pub(crate) fn counters() -> [i64; 3] {
-        VFS.get().map_or([0; 3], |vfs| vfs.counters.each_ref().map(|counter| counter.load(Ordering::Relaxed)))
     }
 
     fn under<'a>(path: &'a str, prefix: &str) -> Option<&'a str> {
@@ -594,7 +587,6 @@ impl Vfs {
             return unchanged;
         };
         if let Some(rest) = vfs.remote(text) {
-            vfs.counters[1].fetch_add(1, Ordering::Relaxed);
             return Route::Remote(rest);
         }
         for (from, to) in &vfs.identities {
@@ -602,15 +594,12 @@ impl Vfs {
                 continue;
             };
             if vfs.excluded.iter().any(|excluded| Self::under(tail, excluded).is_some()) {
-                vfs.counters[2].fetch_add(1, Ordering::Relaxed);
                 break;
             }
             let mapped = format!("{to}{tail}");
             if let Some(rest) = vfs.remote(&mapped) {
-                vfs.counters[1].fetch_add(1, Ordering::Relaxed);
                 return Route::Remote(rest);
             }
-            vfs.counters[0].fetch_add(1, Ordering::Relaxed);
             return Route::Local(Path {
                 original: path,
                 mapped: Some(CString::new(mapped).expect("paths hold no NUL")),
@@ -703,11 +692,9 @@ impl Vfs {
         }
     }
 
-    fn listing(directory: *mut DIR) -> Option<&'static mut Listing> {
-        let listings = LISTINGS.lock().expect("listing registry is never poisoned");
-        listings
-            .contains(&(directory as usize))
-            .then(|| unsafe { &mut *directory.cast::<Listing>() })
+    /// Runs `body` on `directory` when it is a VFS listing.
+    fn listing<T>(directory: *mut DIR, body: impl FnOnce(&mut Listing) -> T) -> Option<T> {
+        LISTINGS.get_mut(&(directory as usize)).map(|mut listing| body(&mut listing))
     }
 
     fn open_listing(rest: &str) -> *mut DIR {
@@ -720,8 +707,9 @@ impl Vfs {
         });
         match listing {
             Ok(listing) => {
-                let directory = Box::into_raw(Box::new(listing)).cast::<DIR>();
-                LISTINGS.lock().expect("listing registry is never poisoned").push(directory as usize);
+                let listing = Box::new(listing);
+                let directory = std::ptr::from_ref::<Listing>(&listing).cast_mut().cast::<DIR>();
+                LISTINGS.insert(directory as usize, listing);
                 directory
             }
             Err(error) => Self::fail(error, std::ptr::null_mut()),
@@ -739,22 +727,47 @@ impl Vfs {
             Err(error) => return Self::fail(error, -1),
         };
         let mut selected = Vec::new();
+        let release = |selected: &[*mut dirent]| selected.iter().for_each(|entry| unsafe { libc::free(entry.cast()) });
         for entry in entries {
             if filter.is_some_and(|filter| unsafe { filter(&entry) } == 0) {
                 continue;
             }
             let copy = unsafe { libc::malloc(std::mem::size_of::<dirent>()) }.cast::<dirent>();
+            if copy.is_null() {
+                release(&selected);
+                return Self::fail(Errno::NOMEM, -1);
+            }
             unsafe { copy.write(entry) };
             selected.push(copy);
         }
         let size = std::mem::size_of::<*mut dirent>();
         let array = unsafe { libc::malloc(size * selected.len().max(1)) }.cast::<*mut dirent>();
+        if array.is_null() {
+            release(&selected);
+            return Self::fail(Errno::NOMEM, -1);
+        }
         unsafe { std::ptr::copy_nonoverlapping(selected.as_ptr(), array, selected.len()) };
         if let Some(compare) = compare {
             unsafe { libc::qsort(array.cast(), selected.len(), size, Some(compare)) };
         }
         unsafe { list.write(array) };
         selected.len() as c_int
+    }
+
+    /// The absolute `path` with `.`, `..` and repeated separators resolved, as `realpath` gives it.
+    fn normal(path: &CStr) -> CString {
+        let mut parts = Vec::new();
+        for part in path.to_bytes().split(|byte| *byte == b'/') {
+            match part {
+                b"" | b"." => {}
+                b".." => {
+                    parts.pop();
+                }
+                part => parts.push(part),
+            }
+        }
+        let text = if parts.is_empty() { b"/".to_vec() } else { parts.iter().flat_map(|part| [&b"/"[..], part].concat()).collect() };
+        CString::new(text).expect("paths hold no NUL")
     }
 
     fn rename_routes(from: Route, to: Route) -> Result<(Path, Path), c_int> {
@@ -1071,56 +1084,48 @@ impl Vfs {
 
     /// The next entry of `directory` when it is a VFS listing, null at its end; `None` for any other stream.
     fn advance(directory: *mut DIR) -> Option<*mut dirent> {
-        let listing = Self::listing(directory)?;
-        Some(match listing.entries.get_mut(listing.position) {
+        Self::listing(directory, |listing| match listing.entries.get_mut(listing.position) {
             Some(entry) => {
                 listing.position += 1;
-                entry
+                std::ptr::from_mut(entry)
             }
             None => std::ptr::null_mut(),
         })
     }
 
     unsafe fn closedir(directory: *mut DIR, mut next: ClosedirContext<'_>) -> c_int {
-        let mut listings = LISTINGS.lock().expect("listing registry is never poisoned");
-        match listings.iter().position(|address| *address == directory as usize) {
-            Some(index) => {
-                listings.swap_remove(index);
-                let listing = unsafe { Box::from_raw(directory.cast::<Listing>()) };
+        match LISTINGS.remove(&(directory as usize)) {
+            Some((_, listing)) => {
                 unsafe { libc::close(listing.descriptor) };
                 0
             }
-            None => {
-                drop(listings);
-                polymer_hook::next!(next, directory)
-            }
-        }
-    }
-
-    unsafe fn rewinddir(directory: *mut DIR, mut next: RewinddirContext<'_>) {
-        match Self::listing(directory) {
-            Some(listing) => listing.position = 0,
             None => polymer_hook::next!(next, directory),
         }
     }
 
+    unsafe fn rewinddir(directory: *mut DIR, mut next: RewinddirContext<'_>) {
+        if Self::listing(directory, |listing| listing.position = 0).is_none() {
+            polymer_hook::next!(next, directory);
+        }
+    }
+
     unsafe fn telldir(directory: *mut DIR, mut next: TelldirContext<'_>) -> c_long {
-        match Self::listing(directory) {
-            Some(listing) => listing.position as c_long,
+        match Self::listing(directory, |listing| listing.position as c_long) {
+            Some(position) => position,
             None => polymer_hook::next!(next, directory),
         }
     }
 
     unsafe fn seekdir(directory: *mut DIR, position: c_long, mut next: SeekdirContext<'_>) {
-        match Self::listing(directory) {
-            Some(listing) => listing.position = (position.max(0) as usize).min(listing.entries.len()),
-            None => polymer_hook::next!(next, directory, position),
+        let sought = Self::listing(directory, |listing| listing.position = (position.max(0) as usize).min(listing.entries.len()));
+        if sought.is_none() {
+            polymer_hook::next!(next, directory, position);
         }
     }
 
     unsafe fn dirfd(directory: *mut DIR, mut next: DirfdContext<'_>) -> c_int {
-        match Self::listing(directory) {
-            Some(listing) => listing.descriptor,
+        match Self::listing(directory, |listing| listing.descriptor) {
+            Some(descriptor) => descriptor,
             None => polymer_hook::next!(next, directory),
         }
     }
@@ -1142,17 +1147,24 @@ impl Vfs {
     }
 
     unsafe fn realpath(path: *const c_char, resolved: *mut c_char, mut next: RealpathContext<'_>) -> *mut c_char {
-        match Self::route(path) {
-            Route::Remote(rest) => match Remote::stat(&rest) {
-                Ok(_) if resolved.is_null() => unsafe { libc::strdup(path) },
-                Ok(_) => {
-                    unsafe { libc::strncpy(resolved, path, libc::PATH_MAX as usize - 1) };
-                    unsafe { resolved.add(libc::PATH_MAX as usize - 1).write(0) };
-                    resolved
-                }
-                Err(error) => Self::fail(error, std::ptr::null_mut()),
-            },
-            Route::Local(path) => polymer_hook::next!(next, path.as_ptr(), resolved),
+        if let Route::Local(path) = Self::route(path) {
+            return polymer_hook::next!(next, path.as_ptr(), resolved);
+        }
+        let normal = Self::normal(unsafe { CStr::from_ptr(path) });
+        let rest = match Self::route(normal.as_ptr()) {
+            Route::Remote(rest) => rest,
+            Route::Local(path) => return polymer_hook::next!(next, path.as_ptr(), resolved),
+        };
+        if normal.as_bytes_with_nul().len() > libc::PATH_MAX as usize {
+            return Self::fail(Errno::NAMETOOLONG, std::ptr::null_mut());
+        }
+        match Remote::stat(&rest) {
+            Ok(_) if resolved.is_null() => unsafe { libc::strdup(normal.as_ptr()) },
+            Ok(_) => {
+                unsafe { libc::strcpy(resolved, normal.as_ptr()) };
+                resolved
+            }
+            Err(error) => Self::fail(error, std::ptr::null_mut()),
         }
     }
 
