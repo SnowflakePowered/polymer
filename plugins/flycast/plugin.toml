@@ -31,4 +31,8 @@ choices = ["stable", "preview", "nightly"]
 platforms = ["SEGA_DC"]
 
 [emulator.configuration]
-definitions = ["config.toml", "config/input.toml"]
+definitions = ["config.toml", "config/actions.toml", "config/input.toml"]
+
+[emulator.savestates]
+max = 9
+revision = "2.7"
