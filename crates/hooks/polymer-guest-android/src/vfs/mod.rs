@@ -103,13 +103,13 @@ impl Vfs {
         if let Some(rest) = vfs.remote(text) {
             return Route::Remote(rest);
         }
+        if vfs.excluded.iter().any(|excluded| Self::under(text, excluded).is_some()) {
+            return unchanged;
+        }
         for (from, to) in &vfs.identities {
             let Some(tail) = Self::under(text, from) else {
                 continue;
             };
-            if vfs.excluded.iter().any(|excluded| Self::under(tail, excluded).is_some()) {
-                break;
-            }
             let mapped = format!("{to}{tail}");
             if let Some(rest) = vfs.remote(&mapped) {
                 return Route::Remote(rest);
