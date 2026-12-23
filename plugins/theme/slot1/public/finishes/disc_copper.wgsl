@@ -2,6 +2,8 @@ const DISC_HOLE: f32 = 0.05;
 const DISC_LABEL: f32 = 0.35;
 const DISC_EDGE: f32 = 0.4845;
 const DISC_HUB: f32 = 0.161;
+const DISC_RIM: f32 = 0.4775;
+const SCAN_INSET: f32 = 0.96;
 const HUB_RADIUS: f32 = 0.145;
 const RING_RADIUS: f32 = 0.484;
 const HUB_MIX: f32 = 0.653;
@@ -107,8 +109,8 @@ fn finish(input: FinishInput) -> Surface {
     let scan = material.params.y > 0.5;
     let centered = input.uv - vec2<f32>(0.5);
     let radius = length(centered);
-    let artwork_radius = select(DISC_LABEL, DISC_EDGE, scan);
-    let uv = select(input.uv, centered / artwork_radius * 0.5 + vec2<f32>(0.5), label);
+    let artwork_radius = select(DISC_LABEL, DISC_RIM, scan);
+    let uv = select(input.uv, centered / select(DISC_LABEL, DISC_RIM / SCAN_INSET, scan) * 0.5 + vec2<f32>(0.5), label);
     var surface = sample_surface(input, uv);
     if (label && (radius > DISC_EDGE || radius < DISC_HOLE * 0.5)) {
         discard;
