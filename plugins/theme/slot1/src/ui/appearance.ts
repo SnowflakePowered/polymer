@@ -14,20 +14,9 @@ export const PALETTES = {
 } as const;
 export type PaletteName = keyof typeof PALETTES;
 
-const SHAPES = {
-  Dots: '<circle cx="24" cy="24" r="5.5"/>',
-  Squares: '<rect x="18.5" y="18.5" width="11" height="11"/>',
-  Diamonds: '<path d="M24 16.5 31.5 24 24 31.5 16.5 24z"/>',
-  Triangles: '<path d="M24 17.5 31 30H17z"/>',
-  Crosses: '<path d="M22 16h4v6h6v4h-6v6h-4v-6h-6v-4h6z"/>',
-  Rings: '<circle cx="24" cy="24" r="5.5" fill="none" stroke="currentColor" stroke-width="2.5"/>',
-  Hexagons: '<path d="M24 17.5 29.6 20.75v6.5L24 30.5l-5.6-3.25v-6.5z"/>',
-  Stripes: '<path d="M-6 6 6-6M0 48 48 0M42 54 54 42" stroke="currentColor" stroke-width="6"/>',
-  Checkerboard: '<path d="M0 0h24v24H0zM24 24h24v24H24z" opacity=".35"/>',
-  Grid: '<path d="M0 .75h48M.75 0v48" stroke="currentColor" stroke-width="1.5"/>',
-} as const;
-export type PatternName = keyof typeof SHAPES;
-export const PATTERNS = Object.keys(SHAPES) as PatternName[];
+export const PATTERNS = ["Dots", "Squares", "Diamonds", "Triangles", "Crosses", "Rings", "Hexagons", "Stripes", "Checkerboard", "Grid"] as const;
+export type PatternName = typeof PATTERNS[number];
+const TILES = import.meta.glob("../assets/patterns/*.png", { eager: true, query: "?url", import: "default" }) as Record<string, string>;
 
 const PLATFORM_COLORS: Readonly<Record<string, string>> = {
   ATARI_2600: "#c8581a", ATARI_5200: "#2867b2", ATARI_JAGUAR: "#b3121d", ATARI_LYNX: "#c97f00", BANDAI_WS: "#3f8683", BANDAI_WSC: "#d6568a",
@@ -38,8 +27,6 @@ const PLATFORM_COLORS: Readonly<Record<string, string>> = {
   SEGA_SMS: "#c8323c", SNK_NG: "#c19a2e", SNK_NGP: "#55779b", SNK_NGPC: "#e07a3a", SONY_PS2: "#2b50b8", SONY_PS3: "#5d6b80", SONY_PSP: "#5f7f9f", SONY_PSX: "#2f8f8b",
 };
 
-/** How many tiles the pattern image spans, since SVG backgrounds are drawn once rather than repeated. */
-const TILES = [160, 120] as const;
 const BASE83 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#$%*+,-.:;=?@[]^_{|}~";
 const LIGHT: readonly PaletteName[] = ["Default", "Pastel", "Sepia"];
 
@@ -68,7 +55,7 @@ export class Appearance {
   static readonly variables = [
     "--sk-ink", "--sk-muted", "--sk-panel", "--sk-chip", "--sk-surface", "--sk-title", "--sk-glass", "--sk-glass-strong", "--sk-dim", "--sk-icon",
     "--sk-placeholder", "--sk-glyph", "--sk-red", "--sk-green", "--sk-cyan", "--sk-yellow", "--sk-pill", "--sk-pill-ink", "--sk-step",
-    "--sk-bg-top", "--sk-bg-bottom", "--sk-pattern", "--sk-pattern-size", "--sk-tile", "--sk-scroll",
+    "--sk-bg-top", "--sk-bg-bottom", "--sk-pattern", "--sk-pattern-color", "--sk-tile", "--sk-scroll",
   ];
 
   constructor(private readonly settings: AppearanceSettings, private readonly mode: ColorMode) {}
@@ -80,9 +67,9 @@ export class Appearance {
     const tile = 0.95 * this.settings.scale;
     style["--sk-bg-top"] = this.settings.flip ? bottom : top;
     style["--sk-bg-bottom"] = this.settings.flip ? top : bottom;
-    style["--sk-pattern"] = Appearance.pattern(this.settings.pattern, dot);
+    style["--sk-pattern"] = `url("${TILES[`../assets/patterns/${this.settings.pattern.toLowerCase()}.png`]}")`;
+    style["--sk-pattern-color"] = dot;
     style["--sk-tile"] = `${tile}rem`;
-    style["--sk-pattern-size"] = `${tile * TILES[0]}rem ${tile * TILES[1]}rem`;
     style["--sk-scroll"] = this.settings.speed > 0 ? `${8 / this.settings.speed}s` : "0s";
     return style;
   }
@@ -135,13 +122,6 @@ export class Appearance {
     if (this.family() === "colored") return [e, a, `${mix(a, d, 0.5)}c0`];
     if (this.mode === "dark") return ["#535761", "#2e3036", "#1b1c21eb"];
     return [mix(a, b, 0.2), mix(a, b, 0.34), `${style["--sk-chip"] ?? a}eb`];
-  }
-
-  private static pattern(name: PatternName, color: string): string {
-    const opacity = color.length > 7 ? (parseInt(color.slice(7), 16) / 255).toFixed(2) : "1";
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${48 * TILES[0]}" height="${48 * TILES[1]}"><defs><pattern id="tile" width="48" height="48" patternUnits="userSpaceOnUse">`
-      + `<g color="${color.slice(0, 7)}" fill="currentColor" opacity="${opacity}">${SHAPES[name]}</g></pattern></defs><rect width="100%" height="100%" fill="url(#tile)"/></svg>`;
-    return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
   }
 
   /** The average color a blurhash encodes, or undefined without one. */
