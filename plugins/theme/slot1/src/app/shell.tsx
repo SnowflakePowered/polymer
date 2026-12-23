@@ -14,7 +14,7 @@ const MODE_KEY = "polymer.slot1.mode";
 export type ColorMode = "light" | "dark";
 const FONT_KEY = "polymer.slot1.font";
 /** Socket's interface fonts by name, with the file each is drawn from. */
-export const FONTS = { "Departure Mono": "DepartureMono-Regular.ttf", "Space Grotesk": "SpaceGrotesk.ttf" } as const;
+export const FONTS = { "Departure Mono": "DepartureMono-Regular.ttf", "Satoshi": "Satoshi.ttf", "Space Grotesk": "SpaceGrotesk.ttf" } as const;
 export type FontName = keyof typeof FONTS;
 const RECENT_LIMIT = 60;
 
