@@ -48,8 +48,39 @@ impl SystemInfo {
     fn battery() -> Option<BatteryStatus> {
         #[cfg(windows)]
         return polymer_os_windows::SystemStatus::battery();
-        #[cfg(not(windows))]
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        return Self::power_supply();
+        #[cfg(not(any(windows, target_os = "linux", target_os = "android")))]
         None
+    }
+
+    /// The battery as the kernel's power supply class reports it.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    fn power_supply() -> Option<BatteryStatus> {
+        let read = |path: &std::path::Path, name: &str| {
+            std::fs::read_to_string(path.join(name))
+                .map(|value| value.trim().to_owned())
+                .ok()
+        };
+        let supplies: Vec<_> = std::fs::read_dir("/sys/class/power_supply")
+            .ok()?
+            .flatten()
+            .map(|entry| entry.path())
+            .collect();
+        let battery = supplies
+            .iter()
+            .find(|path| read(path, "type").as_deref() == Some("Battery"))?;
+        let status = read(battery, "status");
+        Some(BatteryStatus {
+            level: read(battery, "capacity")
+                .and_then(|capacity| capacity.parse::<f32>().ok())
+                .map(|capacity| capacity.clamp(0.0, 100.0) / 100.0),
+            charging: status.as_deref() == Some("Charging"),
+            plugged_in: supplies.iter().any(|path| {
+                read(path, "type").as_deref() != Some("Battery")
+                    && read(path, "online").as_deref() == Some("1")
+            }),
+        })
     }
 
     fn network() -> Option<NetworkStatus> {
