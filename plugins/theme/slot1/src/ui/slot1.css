@@ -32,10 +32,9 @@ h1, h2, h3, p { margin: 0; font-weight: normal; }
 .sk-caption-buttons svg { width: 14px; height: 14px; }
 #root { position: fixed; inset: 0; padding: 4px 0.25rem 0.25rem; background: #000000; }
 
-.sk-screen { position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: 1.4rem; background-color: var(--sk-bg-bottom);
-  background-image: var(--sk-pattern), linear-gradient(180deg, var(--sk-bg-top), var(--sk-bg-bottom));
-  background-size: var(--sk-pattern-size), 100% 100%; }
-:root[data-scrolling] .sk-screen:not([data-playing]) { animation: sk-scroll var(--sk-scroll) linear infinite; }
+.sk-screen { position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: 1.4rem; background: linear-gradient(180deg, var(--sk-bg-top), var(--sk-bg-bottom)); }
+.sk-screen:not([data-playing])::before { content: ""; position: absolute; inset: 0; background: var(--sk-pattern-color); mask-image: var(--sk-pattern); mask-size: var(--sk-tile) var(--sk-tile); mask-repeat: repeat; pointer-events: none; }
+:root[data-scrolling] .sk-screen:not([data-playing])::before { animation: sk-scroll var(--sk-scroll) linear infinite; }
 :root[data-color-mode="dark"] {
   --sk-ink: #e4e7ed;
   --sk-muted: #cccfd6;
@@ -201,5 +200,5 @@ h1, h2, h3, p { margin: 0; font-weight: normal; }
 .sk-key:hover { filter: brightness(1.06); }
 @keyframes sk-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sk-rise { from { opacity: 0; transform: translateY(3rem); } to { opacity: 1; transform: translateY(0); } }
-@keyframes sk-scroll { from { background-position: calc(var(--sk-tile) * -1) calc(var(--sk-tile) * -1), 0 0; } to { background-position: 0 0, 0 0; } }
+@keyframes sk-scroll { from { mask-position: 0 0; } to { mask-position: var(--sk-tile) var(--sk-tile); } }
 @keyframes sk-blink { 50% { opacity: 0; } }
