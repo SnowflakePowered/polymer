@@ -10,15 +10,12 @@ import { InspectPage } from "../pages/InspectPage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { GamePage } from "../pages/game/GamePage";
 import { CartStage } from "../ui/cart";
+import { Appearance } from "../ui/appearance";
 import { FONTS, ShellProvider, WIPE_MS, useShell } from "./shell";
 
 const history = createMemoryHistory();
 const TOAST_MS = 4000;
 const font = (file: string) => new URL(`${import.meta.env.BASE_URL}fonts/${file}`, location.href).href;
-const CHROME = {
-  light: { surface: "#f3f3f3", divider: "#dcdcdc", title: "#1d1d1f", body: "#6f6f73", accent: "#12c6ef" },
-  dark: { surface: "#202227", divider: "#2b2c33", title: "#e4e7ed", body: "#cccfd6", accent: "#40d1fa" },
-};
 const CAPTION = 32, EDGE = windowCaption ? 4 : 0, REACH = 48, REVEAL_MS = 150;
 const CAPTION_GLYPHS = ["M5 12h14", "M6 6h12v12H6z", "M6 6l12 12M18 6L6 18"];
 
@@ -81,9 +78,17 @@ function Frame(props: ParentProps) {
     return true;
   } }));
   createEffect(() => {
-    const mode = shell.state.mode, tones = CHROME[mode], face = font(FONTS[shell.state.font]);
-    document.documentElement.setAttribute("data-color-mode", mode);
-    document.documentElement.style.setProperty("--sk-font", `"${shell.state.font}"`);
+    const mode = shell.state.mode, appearance = new Appearance(shell.state.appearance, mode), tones = appearance.chrome(), face = font(FONTS[shell.state.font]);
+    const root = document.documentElement, platform = shell.state.platform;
+    const game = platform ? shell.state.games[shell.state.selected[platform] ?? 0] : undefined;
+    const style = appearance.style({ platform, blurhash: game?.artworkBlurhash });
+    root.setAttribute("data-color-mode", mode);
+    root.toggleAttribute("data-scrolling", shell.state.appearance.speed > 0);
+    root.style.setProperty("--sk-font", `"${shell.state.font}"`);
+    for (const name of Appearance.variables) {
+      if (style[name]) root.style.setProperty(name, style[name]);
+      else root.style.removeProperty(name);
+    }
     window.Polymer?.chrome.setStyle({
       scrim: "#00000040", surface: tones.surface, border: "#00000000", borderWidth: 0, divider: tones.divider, shadow: "#00000059",
       rounding: 16, padding: 10, width: 416,

@@ -9,11 +9,23 @@ import { useUserInfo } from "@polymer-fe/solid/settings";
 const wrap = (value: number, count: number) => ((value % count) + count) % count;
 
 function Clock() {
-  const format = () => new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  const [time, setTime] = createSignal(format());
-  const timer = setInterval(() => setTime(format()), 5000);
+  const shell = useShell();
+  const [now, setNow] = createSignal(new Date());
+  const timer = setInterval(() => setNow(new Date()), 1000);
   onCleanup(() => clearInterval(timer));
+  const time = () => now().toLocaleTimeString([], {
+    hour: shell.state.appearance.hours24 ? "2-digit" : "numeric", minute: "2-digit", second: shell.state.appearance.seconds ? "2-digit" : undefined, hour12: !shell.state.appearance.hours24,
+  });
   return <div class="sk-pill">{time()}</div>;
+}
+
+function Battery() {
+  const [level, setLevel] = createSignal<number | null>(null);
+  const read = () => void window.Polymer.sys.battery().then(battery => setLevel(battery?.level ?? null), () => setLevel(null));
+  read();
+  const timer = setInterval(read, 60000);
+  onCleanup(() => clearInterval(timer));
+  return <Show when={level() !== null}><span>{Math.round(level()! * 100)}%</span></Show>;
 }
 
 function Account() {
@@ -27,7 +39,7 @@ function Status() {
   const changed = () => setPlayers(window.Polymer.controllers.players.filter(player => player.controller).length);
   window.Polymer.controllers.addEventListener("playerchange", changed);
   onCleanup(() => window.Polymer.controllers.removeEventListener("playerchange", changed));
-  return <div class="sk-pill"><span>{shell.state.total}</span><Icon name="library" /><span>{players()}</span><Icon name="gamepad" /></div>;
+  return <div class="sk-pill"><Show when={shell.state.appearance.battery}><Battery /></Show><span>{shell.state.total}</span><Icon name="library" /><span>{players()}</span><Icon name="gamepad" /></div>;
 }
 
 function PlatformSelect() {
