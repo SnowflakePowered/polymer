@@ -120,6 +120,13 @@ h1, h2, h3, p { margin: 0; font-weight: normal; }
 .sk-swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.4rem; }
 .sk-swatch { height: 1.9rem; border: 0.15rem solid rgba(0, 0, 0, .25); border-radius: var(--sk-radius); }
 .sk-swatch[aria-checked="true"] { border-color: var(--sk-ink); box-shadow: 0 0 0 0.12rem var(--sk-chip) inset; }
+.sk-slider-field { display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; }
+.sk-slider-label { padding: 0.1rem 0.4rem; border-radius: 0.3rem; background: var(--sk-chip); color: var(--sk-muted); font-size: 0.75rem; }
+.sk-slider { display: flex; align-self: stretch; align-items: center; gap: 0.5rem; height: 2.6rem; padding: 0 0.5rem; border-radius: var(--sk-radius); background: var(--sk-chip); }
+.sk-slider-step { display: flex; flex: none; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: 0.25rem; background: var(--sk-ink); color: var(--sk-chip); }
+.sk-ruler { position: relative; flex: 1; align-self: stretch; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.sk-tick { position: absolute; width: 0.15rem; height: 0.55rem; margin-left: -0.075rem; }
+.sk-ruler-value { position: relative; padding: 0 0.3rem; background: var(--sk-chip); font-size: 1rem; }
 .sk-strip-value { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .sk-heading { padding: 0.3rem 0.2rem 0; color: var(--sk-muted); font-size: 0.8rem; }
 
