@@ -238,14 +238,41 @@ impl Default for ModelCamera {
     }
 }
 
-/// An image that replaces the base color of the materials named `material`.
-#[derive(Default)]
-pub struct ModelLabel {
-    pub material: String,
+/// What a `<model-viewer>` binds to one material through its
+/// `data-<material>-<property>` attributes: a base color image, a WGSL finish
+/// and the color and parameters handed to that finish.
+#[derive(Clone, Default)]
+pub struct ModelBinding {
     pub source: Option<String>,
-    pub disc: bool,
     pub image: Option<Arc<ModelImage>>,
+    pub shader_source: Option<String>,
+    pub shader: Option<Arc<str>>,
+    pub color: Option<[f32; 4]>,
+    pub params: [f32; 4],
+}
+
+/// Every material binding of one element, keyed by lowercase material name.
+#[derive(Default)]
+pub struct ModelBindings {
+    pub materials: std::collections::HashMap<String, ModelBinding>,
     pub revision: u64,
+}
+
+impl ModelBindings {
+    /// The binding for a glTF material, ignoring a trailing number so
+    /// `casing2` follows `casing`.
+    pub fn get(&self, material: &str) -> Option<&ModelBinding> {
+        let name = material.trim_end_matches(|c: char| c.is_ascii_digit());
+        self.materials
+            .get(&material.to_ascii_lowercase())
+            .or_else(|| self.materials.get(&name.to_ascii_lowercase()))
+    }
+
+    pub fn animated(&self) -> bool {
+        self.materials
+            .values()
+            .any(|binding| binding.shader.is_some())
+    }
 }
 
 /// The state a `<model-viewer>` element shares with the rasterizer, which
@@ -255,7 +282,7 @@ pub struct ModelLabel {
 pub struct ModelView {
     pub scene: Arc<OnceLock<ModelScene>>,
     pub camera: Mutex<ModelCamera>,
-    pub label: Arc<Mutex<ModelLabel>>,
+    pub bindings: Arc<Mutex<ModelBindings>>,
     pub revision: AtomicU64,
 }
 

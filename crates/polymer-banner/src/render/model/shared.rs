@@ -5,10 +5,14 @@ use std::collections::HashMap;
 use std::sync::{Arc, OnceLock, Weak};
 use wgpu::util::DeviceExt as _;
 
+pub(super) type Pipelines = Arc<[wgpu::RenderPipeline; 4]>;
+
 /// The pipeline, layouts, sampler and fallback textures every model shares.
 pub(in crate::render) struct ModelRenderer {
     /// Opaque then blended pipelines, each culling back faces then not.
-    pub(super) pipelines: [wgpu::RenderPipeline; 4],
+    pub(super) pipelines: Pipelines,
+    finishes: HashMap<Arc<str>, Pipelines>,
+    pipeline_layout: wgpu::PipelineLayout,
     pub(super) global_layout: wgpu::BindGroupLayout,
     pub(super) material_layout: wgpu::BindGroupLayout,
     pub(super) sampler: wgpu::Sampler,
@@ -34,15 +38,14 @@ pub(super) struct ModelGpuScene {
     pub(super) textures: HashMap<(usize, bool), wgpu::TextureView>,
 }
 
+const MODEL: &str = include_str!("model.wgsl");
+const FINISH: &str = include_str!("finish.wgsl");
+
 impl ModelRenderer {
     pub(super) const COLOR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
     pub(super) const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
     pub(in crate::render) fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("polymer model shader"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("model.wgsl").into()),
-        });
         let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
@@ -84,10 +87,48 @@ impl ModelRenderer {
             bind_group_layouts: &[Some(&global_layout), Some(&material_layout)],
             immediate_size: 0,
         });
+        let pipelines = Self::pipelines(device, &pipeline_layout, FINISH);
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("polymer model sampler"),
+            address_mode_u: wgpu::AddressMode::Repeat,
+            address_mode_v: wgpu::AddressMode::Repeat,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
+            anisotropy_clamp: 8,
+            ..Default::default()
+        });
+        let solid = |rgba: [u8; 4]| ModelImage {
+            width: 1,
+            height: 1,
+            levels: vec![rgba.to_vec()],
+        };
+        Self {
+            pipelines: Arc::new(pipelines),
+            finishes: HashMap::new(),
+            pipeline_layout,
+            global_layout,
+            material_layout,
+            sampler,
+            white: Self::upload(device, queue, &solid([255; 4]), false),
+            flat: Self::upload(device, queue, &solid([128, 128, 255, 255]), false),
+            scenes: HashMap::new(),
+        }
+    }
+
+    fn pipelines(
+        device: &wgpu::Device,
+        pipeline_layout: &wgpu::PipelineLayout,
+        finish: &str,
+    ) -> [wgpu::RenderPipeline; 4] {
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("polymer model shader"),
+            source: wgpu::ShaderSource::Wgsl(format!("{MODEL}\n{finish}").into()),
+        });
         let pipeline = |cull_mode, blend: bool| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("polymer model pipeline"),
-            layout: Some(&pipeline_layout),
+            layout: Some(pipeline_layout),
             vertex: wgpu::VertexState {
                 module: &shader,
                 entry_point: Some("vs_main"),
@@ -127,36 +168,45 @@ impl ModelRenderer {
             cache: None,
         })
         };
-        let pipelines = [
+        [
             pipeline(Some(wgpu::Face::Back), false),
             pipeline(None, false),
             pipeline(Some(wgpu::Face::Back), true),
             pipeline(None, true),
-        ];
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("polymer model sampler"),
-            address_mode_u: wgpu::AddressMode::Repeat,
-            address_mode_v: wgpu::AddressMode::Repeat,
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::MipmapFilterMode::Linear,
-            anisotropy_clamp: 8,
-            ..Default::default()
-        });
-        let solid = |rgba: [u8; 4]| ModelImage {
-            width: 1,
-            height: 1,
-            levels: vec![rgba.to_vec()],
+        ]
+    }
+
+    /// The pipelines drawing with a theme's `finish` function, or the default
+    /// ones when that source does not compile.
+    pub(super) fn finish(&mut self, device: &wgpu::Device, source: Option<&Arc<str>>) -> Pipelines {
+        let Some(source) = source else {
+            return self.pipelines.clone();
         };
-        Self {
-            pipelines,
-            global_layout,
-            material_layout,
-            sampler,
-            white: Self::upload(device, queue, &solid([255; 4]), false),
-            flat: Self::upload(device, queue, &solid([128, 128, 255, 255]), false),
-            scenes: HashMap::new(),
+        if let Some(pipelines) = self.finishes.get(source) {
+            return pipelines.clone();
         }
+        let pipelines = match Self::validate(source) {
+            Ok(()) => Arc::new(Self::pipelines(device, &self.pipeline_layout, source)),
+            Err(error) => {
+                eprintln!("model finish does not compile: {error}");
+                self.pipelines.clone()
+            }
+        };
+        self.finishes.insert(source.clone(), pipelines.clone());
+        pipelines
+    }
+
+    fn validate(finish: &str) -> Result<(), String> {
+        let source = format!("{MODEL}\n{finish}");
+        let module =
+            naga::front::wgsl::parse_str(&source).map_err(|error| error.emit_to_string(&source))?;
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::empty(),
+        )
+        .validate(&module)
+        .map(drop)
+        .map_err(|error| error.emit_to_string(&source))
     }
 
     pub(super) fn upload(

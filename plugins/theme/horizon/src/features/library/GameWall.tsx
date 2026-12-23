@@ -9,7 +9,7 @@ import { GameInfoCard } from "./GameInfoCard";
 import { gameId, nearestInDirection, type Direction } from "./spatial-navigation";
 import "./GameWall.css";
 
-export function GameWall(props: { games: RecentGame[]; onEnd?: () => void; onTopEdge?: () => void }) {
+export function GameWall(props: { games: RecentGame[]; onEnd?: () => void }) {
   const shell = useShell();
   const navigation = useNavigation();
   const [context, setContext] = createSignal<{ game: RecentGame }>();
@@ -90,8 +90,8 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void; onTop
   });
   useInputScope(() => ({ root: wall, navigation: true,
     hints: () => navigation.origin() === "keyboard"
-      ? [{ action: "move", label: "Move" }, { action: "details", label: "Details", keyboard: "tab" }, { action: "details", label: "Settings" }, { action: "activate", label: "Search", keyboard: "space" }, { action: "activate", label: "Start" }]
-      : [{ action: "move", label: "Move" }, { action: "option", label: "Search" }, { action: "details", label: "Settings" }, { action: "activate", label: "Start" }],
+      ? [{ action: "move", label: "Move" }, { action: "back", label: "Home" }, { action: "details", label: "Details", keyboard: "tab" }, { action: "details", label: "Settings" }, { action: "activate", label: "Search", keyboard: "space" }, { action: "activate", label: "Start" }]
+      : [{ action: "move", label: "Move" }, { action: "back", label: "Home" }, { action: "option", label: "Search" }, { action: "details", label: "Settings" }, { action: "activate", label: "Start" }],
     handle: action => {
       if (!props.games.length) return false;
       const sourceId = action.sourceId;
@@ -107,7 +107,6 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void; onTop
       }
       if (action.type === "move") {
         const next = nearestInDirection([...elements].map(([id, element]) => ({ id, rect: element.getBoundingClientRect() })), current, action.direction as Direction);
-        if (!next && action.direction === "up" && props.onTopEdge) { props.onTopEdge(); return true; }
         if (!next) {
           if (sourceId) setControllerSelections(({ [sourceId]: _, ...values }) => values);
           if (sourceId || action.direction === "left") return false;

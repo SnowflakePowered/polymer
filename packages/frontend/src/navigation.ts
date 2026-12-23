@@ -2,7 +2,7 @@ import { FieldTextInput } from "./text-input";
 
 export type Direction = "left" | "right" | "up" | "down";
 export type ActionName = "move" | "activate" | "back" | "details" | "option" | "confirm" | "pause" | "previous" | "next";
-export type InputAction = { type: ActionName; direction?: Direction; origin: "controller" | "keyboard"; sourceId: string | null; event: Event };
+export type InputAction = { type: ActionName; direction?: Direction; origin: "controller" | "keyboard"; sourceId: string | null; stick?: "left" | "right"; event: Event };
 export type ActionHint = { action: ActionName; label: string; keyboard?: string };
 export type ScopeOptions = {
   root: HTMLElement | undefined;

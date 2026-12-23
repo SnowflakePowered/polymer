@@ -23,8 +23,10 @@ const SPACING = 4;
 const BOX = 80;
 const SIZE = 0.7 * Math.hypot(SELECTED_POSITION[1] - CAMERA[1], CAMERA[2]) / SELECTED_SCALE;
 
-export type CartModel = { src: string; label: string };
-export type CartLabel = { src?: string; fit?: string };
+export type CartModel = { src: string; disc: boolean };
+export type CartLabel = { src?: string; scan?: boolean };
+export type CartLook = { finish?: string; color?: string };
+type Bindings = Record<`attr:data-${string}`, string | undefined>;
 export type CartPose = { x: number; y: number; depth: number; orbit: string; orientation: string };
 type Ease = (t: number) => number;
 type Segment<T> = [start: number, duration: number, target: T, ease: Ease];
@@ -50,8 +52,57 @@ export class CartStage {
   static readonly box = BOX;
 
   static model(platform: string): CartModel {
-    if (DISCS.has(platform)) return { src: `${import.meta.env.BASE_URL}models/disc.glb`, label: "disc_label" };
-    return { src: `${import.meta.env.BASE_URL}models/${MODELS[platform] ?? "genesis"}.glb`, label: "label" };
+    if (DISCS.has(platform)) return { src: `${import.meta.env.BASE_URL}models/disc.glb`, disc: true };
+    return { src: `${import.meta.env.BASE_URL}models/${MODELS[platform] ?? "genesis"}.glb`, disc: false };
+  }
+
+  /** The casing finishes, in display order, with the tint each uses when no color is chosen. */
+  static readonly finishes: readonly { id: string; color: string }[] = [
+    "opaque", "translucent", "clear", "glitter", "metallic", "flame", "lava", "aurora", "galaxy", "pearl", "ocean", "electric", "neon",
+  ].map(id => ({ id, color: id === "flame" ? "#1f1a1a" : id === "neon" ? "#ff33d9" : "#ffffff" }));
+
+  static readonly discFinishes: readonly string[] = ["silver", "gold", "black", "azo_blue", "cyanine", "violet", "holographic", "mirror", "frosted", "copper"];
+
+  static readonly colors: Readonly<Record<string, string>> = {
+    gray: "#a9aaa4", black: "#232323", white: "#f2efe6", beige: "#d8cbb0", brown: "#7a5230", red: "#ff1a00", orange: "#e04a2a", yellow: "#fffb00",
+    green: "#24d85a", emerald: "#10f8ab", teal: "#3fa4a0", blue: "#2f6fb0", purple: "#6a4c9c", lavender: "#7c6a8a", pink: "#e0799f", gold: "#cda434", silver: "#c9c9cf",
+  };
+
+  /** The `<model-viewer>` material bindings that put `label` and `look` on `model`. */
+  static bindings(model: CartModel, label: CartLabel, look?: CartLook): Bindings {
+    const finishes = `${import.meta.env.BASE_URL}finishes/`;
+    if (model.disc) {
+      const shader = `${finishes}${CartStage.discFinishes.includes(look?.finish ?? "") ? `disc_${look!.finish}` : "disc"}.wgsl`;
+      return {
+        "attr:data-disc-shader": shader, "attr:data-disc-params": "1",
+        "attr:data-disc_label-shader": shader, "attr:data-disc_label-params": `2 ${label.scan ? 1 : 0}`, "attr:data-disc_label-src": label.src,
+      };
+    }
+    const finish = CartStage.finishes.find(entry => entry.id === look?.finish);
+    return {
+      "attr:data-label-src": label.src,
+      "attr:data-casing-shader": finish && `${finishes}${finish.id}.wgsl`,
+      "attr:data-casing-color": finish && (CartStage.colors[look?.color ?? ""] ?? finish.color),
+    };
+  }
+
+  private static readonly LOOKS_KEY = "slot1.looks";
+  private static readonly lookStore = createSignal<Record<string, CartLook>>({});
+  private static looksLoaded = false;
+
+  /** The finish and color chosen for the game at `path`. */
+  static look(path: string | undefined): CartLook | undefined {
+    if (!CartStage.looksLoaded) {
+      CartStage.looksLoaded = true;
+      void Promise.resolve(localStorage.getItem(CartStage.LOOKS_KEY)).then(saved => { if (saved) CartStage.lookStore[1](JSON.parse(saved)); });
+    }
+    return path ? CartStage.lookStore[0]()[path] : undefined;
+  }
+
+  static setLook(path: string, look: CartLook): void {
+    const looks = { ...CartStage.lookStore[0](), [path]: look };
+    CartStage.lookStore[1](looks);
+    void localStorage.setItem(CartStage.LOOKS_KEY, JSON.stringify(looks));
   }
 
   /** The game's scraped disc or cart label, else its box art, once the scraped media is known. */
@@ -67,7 +118,7 @@ export class CartStage {
       const known = current && (showcase.loading ? CartStage.showcases.get(current.path) : showcase());
       if (!known) return {};
       const scanned = known.label;
-      return { src: scanned ?? game()!.artwork, fit: scanned ? "disc" : undefined };
+      return { src: scanned ?? game()!.artwork, scan: !!scanned };
     };
   }
 
@@ -86,13 +137,14 @@ export class CartStage {
   static readonly ease = sineInOut;
 
   /** The pose of the cart `offset` slots from the selection; negative offsets sit to the left. */
-  static pose(offset: number, time: number): CartPose {
+  /** `turn` adds a pitch and yaw, in degrees, about the camera's own axes. */
+  static pose(offset: number, time: number, turn: [number, number] = [0, 0]): CartPose {
     const socket = -offset;
     const weight = Math.max(0, 1 - Math.abs(offset));
     const side: Vector = [socket * SPACING, 0, Math.abs(socket) * SPACING * 0.5 + 0.3];
     const position = CartStage.mix(side, SELECTED_POSITION, weight);
     const rotation = CartStage.mix([-90, socket * -10, 0], CartStage.wobble(time), weight);
-    return CartStage.place(position, rotation, 1 + (SELECTED_SCALE - 1) * weight);
+    return CartStage.place(position, rotation, 1 + (SELECTED_SCALE - 1) * weight, 0, turn);
   }
 
   /** Seconds Socket's insert animation takes for a platform's model. */
@@ -141,7 +193,7 @@ export class CartStage {
     return SELECTED_ROTATION.map((angle, axis) => angle + wobble[axis]) as Vector;
   }
 
-  private static place(position: Vector, rotation: Vector, scale: number, spin = 0): CartPose {
+  private static place(position: Vector, rotation: Vector, scale: number, spin = 0, turn: [number, number] = [0, 0]): CartPose {
     const toCart = position.map((value, axis) => value - CAMERA[axis]) as Vector;
     const distance = Math.hypot(...toCart);
     const theta = Math.atan2(-toCart[0], -toCart[2]) / DEGREES;
@@ -152,7 +204,7 @@ export class CartStage {
       y: -50 * toCart[1] / (toCart[2] * TAN_HALF_FOV),
       depth: distance,
       orbit: `${theta.toFixed(2)}deg ${phi.toFixed(2)}deg ${(100 * BOX / diameter).toFixed(1)}%`,
-      orientation: CartStage.orientation(rotation, spin),
+      orientation: CartStage.orientation(rotation, spin, turn),
     };
   }
 
@@ -161,14 +213,15 @@ export class CartStage {
   }
 
   /** Godot's YXZ Euler rotation, then a spin about the model's own Y, composed with +90° pitch, as model-viewer's roll, pitch and yaw. */
-  private static orientation([x, y, z]: Vector, spin: number): string {
+  private static orientation([x, y, z]: Vector, spin: number, [tilt, swivel]: [number, number] = [0, 0]): string {
     const axis = (angle: number, build: (cos: number, sin: number) => Matrix) => build(Math.cos(angle * DEGREES), Math.sin(angle * DEGREES));
     const pitch = (angle: number) => axis(angle, (c, s) => [[1, 0, 0], [0, c, -s], [0, s, c]]);
     const yaw = axis(y, (c, s) => [[c, 0, s], [0, 1, 0], [-s, 0, c]]);
     const roll = axis(z, (c, s) => [[c, -s, 0], [s, c, 0], [0, 0, 1]]);
     const multiply = (a: Matrix, b: Matrix) => a.map(row => [0, 1, 2].map(column => row[0] * b[0][column] + row[1] * b[1][column] + row[2] * b[2][column])) as Matrix;
     const turn = axis(spin, (c, s) => [[c, 0, s], [0, 1, 0], [-s, 0, c]]);
-    const m = multiply(multiply(multiply(multiply(yaw, pitch(x)), roll), turn), pitch(90));
+    const user = multiply(axis(swivel, (c, s) => [[c, 0, s], [0, 1, 0], [-s, 0, c]]), pitch(tilt));
+    const m = multiply(user, multiply(multiply(multiply(multiply(yaw, pitch(x)), roll), turn), pitch(90)));
     const b = Math.asin(Math.max(-1, Math.min(1, -m[1][2])));
     const a = Math.atan2(m[0][2], m[2][2]);
     const c = Math.atan2(m[1][0], m[1][1]);

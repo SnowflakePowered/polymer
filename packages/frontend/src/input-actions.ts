@@ -88,7 +88,7 @@ export class InputActionSource {
       this.stop(key);
       if (!direction) return;
       const moved: Direction = axis === 0 ? direction < 0 ? "left" : "right" : direction < 0 ? "up" : "down";
-      this.emit(key, { type: "move", direction: moved, origin: "controller", sourceId, event: new Event("controller-action", { cancelable: true }) });
+      this.emit(key, { type: "move", direction: moved, origin: "controller", sourceId, stick: stickIndex ? "right" : "left", event: new Event("controller-action", { cancelable: true }) });
     }));
   };
 

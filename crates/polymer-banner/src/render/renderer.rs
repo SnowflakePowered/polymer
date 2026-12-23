@@ -347,7 +347,7 @@ impl BannerTextures {
         if let Some(rendered) = self.rendered.get_mut(&id) {
             match (&mut rendered.target, &self.ps2, &mut self.wii) {
                 (Target::Model(target), _, _) => {
-                    if let Some(renderer) = &self.models {
+                    if let Some(renderer) = &mut self.models {
                         target.draw(device, queue, renderer);
                     }
                 }

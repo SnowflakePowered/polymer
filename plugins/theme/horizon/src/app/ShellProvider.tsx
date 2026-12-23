@@ -1,6 +1,6 @@
 import { ShellContext } from "./shell-context";
 import { LibraryState } from "@polymer-fe/frontend/library-state";
-import { useNavigate } from "@solidjs/router";
+import { useLocation, useNavigate } from "@solidjs/router";
 import { batch, createEffect, onCleanup, onMount, type ParentProps } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import type { LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
@@ -54,6 +54,9 @@ async function readMoireBackground(): Promise<boolean> {
 
 export function ShellProvider(props: ParentProps) {
   const navigate = useNavigate();
+  const location = useLocation();
+  let returnPath = "/";
+  createEffect(() => { if (location.pathname === "/" || location.pathname === "/home") returnPath = location.pathname; });
   const navigation = useNavigation();
   const [model, updateModel] = createStore<ShellModel>({
     launcher: { kind: "idle" },
@@ -250,7 +253,7 @@ export function ShellProvider(props: ParentProps) {
     queryTimer = setTimeout(() => {
       const { text, platforms, sort } = model.libraryQuery;
       libraryState.setQuery({ text, platforms: [...platforms], sort, descending: sort === "added" });
-    }, 200);
+    }, query.platforms ? 0 : 200);
   };
   const loadMoreGames = () => libraryState.loadMore();
 
@@ -303,6 +306,7 @@ export function ShellProvider(props: ParentProps) {
       model,
       setModel,
       navigate: go,
+      leavePage: () => go(returnPath),
       gamePath,
       launchRecent,
       showDetails,

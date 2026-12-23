@@ -15,9 +15,6 @@ declare module "solid-js" {
       orientation: string;
       "auto-rotate": string;
       "rotation-per-second": string;
-      "label-src": string;
-      "label-material": string;
-      "label-fit": string;
     }
   }
 }

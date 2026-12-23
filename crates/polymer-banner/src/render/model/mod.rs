@@ -8,6 +8,7 @@ use crate::model::{ModelAlpha, ModelMaterial, ModelScene, ModelView};
 use glam::camera::rh::proj::directx::perspective;
 use glam::{Mat4, Vec3, Vec4};
 use shared::ModelGpuScene;
+use shared::Pipelines;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
@@ -25,6 +26,8 @@ struct Globals {
     fill_color: [f32; 4],
     sky: [f32; 4],
     ground: [f32; 4],
+    object: [f32; 4],
+    time: [f32; 4],
 }
 
 #[repr(C)]
@@ -32,7 +35,9 @@ struct Globals {
 struct MaterialUniforms {
     base_color: [f32; 4],
     factors: [f32; 4],
-    finish: [f32; 4],
+    alpha: [f32; 4],
+    color: [f32; 4],
+    params: [f32; 4],
 }
 
 /// The render targets, camera uniforms and material bindings of one
@@ -42,8 +47,9 @@ pub(super) struct ModelTarget {
     scene: Arc<ModelGpuScene>,
     globals: wgpu::Buffer,
     global_bindings: wgpu::BindGroup,
-    materials: Vec<wgpu::BindGroup>,
-    label_revision: u64,
+    materials: Vec<(wgpu::BindGroup, Pipelines)>,
+    bindings_revision: u64,
+    animated: bool,
     drawn_revision: Option<u64>,
     pub(super) msaa: MsaaTarget,
     aspect: f32,
@@ -86,7 +92,8 @@ impl ModelTarget {
             globals,
             global_bindings,
             materials: Vec::new(),
-            label_revision: u64::MAX,
+            bindings_revision: u64::MAX,
+            animated: false,
             drawn_revision: None,
             msaa: MsaaTarget::new(
                 device,
@@ -100,10 +107,18 @@ impl ModelTarget {
         })
     }
 
-    /// Whether the element spins or changed since this target last drew it.
+    /// Whether the element spins, wears a finish or changed since this target
+    /// last drew it.
     pub(super) fn needs_redraw(&self) -> bool {
-        self.drawn_revision != Some(self.view.revision.load(Ordering::Acquire))
-            || self.view.label.lock().expect("model label lock").revision != self.label_revision
+        self.animated
+            || self.drawn_revision != Some(self.view.revision.load(Ordering::Acquire))
+            || self
+                .view
+                .bindings
+                .lock()
+                .expect("model bindings lock")
+                .revision
+                != self.bindings_revision
             || self.view.camera.lock().expect("model camera lock").spin != 0.0
     }
 
@@ -111,15 +126,12 @@ impl ModelTarget {
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        renderer: &ModelRenderer,
+        renderer: &mut ModelRenderer,
         parsed: &ModelScene,
     ) {
-        let label = self.view.label.lock().expect("model label lock");
-        self.label_revision = label.revision;
-        let label_view = label
-            .image
-            .as_ref()
-            .map(|image| ModelRenderer::upload(device, queue, image, true));
+        let bindings = self.view.bindings.lock().expect("model bindings lock");
+        self.bindings_revision = bindings.revision;
+        self.animated = bindings.animated();
         let default = ModelMaterial {
             name: String::new(),
             base_color: [1.0; 4],
@@ -146,15 +158,13 @@ impl ModelTarget {
                 .iter()
                 .chain(std::iter::once(&default))
                 .map(|material| {
-                    let labelled = label_view.as_ref().filter(|_| {
-                        !label.material.is_empty()
-                            && material
-                                .name
-                                .trim_end_matches(|c: char| c.is_ascii_digit())
-                                .eq_ignore_ascii_case(&label.material)
-                    });
+                    let binding = bindings.get(&material.name).cloned().unwrap_or_default();
+                    let image = binding
+                        .image
+                        .as_ref()
+                        .map(|image| ModelRenderer::upload(device, queue, image, true));
                     let views = [
-                        labelled.cloned().unwrap_or_else(|| {
+                        image.clone().unwrap_or_else(|| {
                             texture(material.base_color_texture, true, &renderer.white)
                         }),
                         texture(material.metallic_roughness_texture, false, &renderer.white),
@@ -162,7 +172,7 @@ impl ModelTarget {
                         texture(material.occlusion_texture, false, &renderer.white),
                     ];
                     let uniforms = MaterialUniforms {
-                        base_color: if labelled.is_some() {
+                        base_color: if image.is_some() {
                             [1.0; 4]
                         } else {
                             material.base_color
@@ -177,15 +187,13 @@ impl ModelTarget {
                                 0.0
                             },
                         ],
-                        finish: {
-                            let (mode, cutoff) = match material.alpha {
-                                ModelAlpha::Opaque => (0.0, 0.0),
-                                ModelAlpha::Mask(cutoff) => (1.0, cutoff),
-                                ModelAlpha::Blend => (2.0, 0.0),
-                            };
-                            let scan = f32::from(u8::from(labelled.is_some() && label.disc));
-                            [Self::finish(&material.name), mode, cutoff, scan]
+                        alpha: match material.alpha {
+                            ModelAlpha::Opaque => [0.0; 4],
+                            ModelAlpha::Mask(cutoff) => [1.0, cutoff, 0.0, 0.0],
+                            ModelAlpha::Blend => [2.0, 0.0, 0.0, 0.0],
                         },
+                        color: binding.color.unwrap_or(material.base_color),
+                        params: binding.params,
                     };
                     let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                         label: Some("polymer model material"),
@@ -202,24 +210,14 @@ impl ModelTarget {
                             resource: wgpu::BindingResource::TextureView(view),
                         }
                     }));
-                    device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                         label: Some("polymer model material"),
                         layout: &renderer.material_layout,
                         entries: &entries,
-                    })
+                    });
+                    (group, renderer.finish(device, binding.shader.as_ref()))
                 })
                 .collect();
-    }
-
-    /// Socket's compact disc finishes: 1 for a grating over the whole surface,
-    /// 2 for the label artwork inside a grating hub and rim.
-    fn finish(name: &str) -> f32 {
-        let name = name.to_ascii_lowercase();
-        match (name.starts_with("disc"), name.contains("label")) {
-            (true, true) => 2.0,
-            (true, false) => 1.0,
-            _ => 0.0,
-        }
     }
 
     /// Turns the model by roll about z, then pitch about x, then yaw about y,
@@ -267,6 +265,8 @@ impl ModelTarget {
             fill_color: [0.6, 0.65, 0.75, 0.0],
             sky: [0.75, 0.78, 0.85, 0.0],
             ground: [0.12, 0.11, 0.1, 0.0],
+            object: center.extend(scene.radius * 2.0).to_array(),
+            time: [self.started.elapsed().as_secs_f32(), 0.0, 0.0, 0.0],
         }
     }
 
@@ -274,7 +274,7 @@ impl ModelTarget {
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        renderer: &ModelRenderer,
+        renderer: &mut ModelRenderer,
     ) {
         if !self.needs_redraw() {
             return;
@@ -284,7 +284,7 @@ impl ModelTarget {
             return;
         };
         self.drawn_revision = Some(view.revision.load(Ordering::Acquire));
-        if view.label.lock().expect("model label lock").revision != self.label_revision {
+        if view.bindings.lock().expect("model bindings lock").revision != self.bindings_revision {
             self.bind_materials(device, queue, renderer, parsed);
         }
         let globals = self.globals(parsed);
@@ -316,8 +316,9 @@ impl ModelTarget {
             let mut pass = self.msaa.begin(&mut encoder);
             pass.set_bind_group(0, &self.global_bindings, &[]);
             for primitive in order {
-                pass.set_pipeline(&renderer.pipelines[primitive.pipeline]);
-                pass.set_bind_group(1, &self.materials[primitive.material], &[]);
+                let (group, pipelines) = &self.materials[primitive.material];
+                pass.set_pipeline(&pipelines[primitive.pipeline]);
+                pass.set_bind_group(1, group, &[]);
                 pass.set_vertex_buffer(0, primitive.vertices.slice(..));
                 pass.set_index_buffer(primitive.indices.slice(..), wgpu::IndexFormat::Uint32);
                 pass.draw_indexed(0..primitive.count, 0, 0..1);

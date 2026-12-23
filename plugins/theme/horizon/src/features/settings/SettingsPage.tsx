@@ -15,7 +15,7 @@ export function SettingsPage() {
   const shell = useShell();
   const [category, setCategory] = createSignal("themes");
   let panel!: HTMLElement;
-  return <div class={shellLayout}><Screen class={screen} hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]} onAction={action => { if (action.type !== "back") return false; shell.navigate("/"); return true; }}>
+  return <div class={shellLayout}><Screen class={screen} hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]} onAction={action => { if (action.type !== "back") return false; shell.leavePage(); return true; }}>
     <ScreenHeader title="Settings" icon={<Icon name="settings" class={headerIcon} strokeWidth={1.4} />} />
     <MasterDetail navigation={<CategoryNavigation label="Settings categories" value={category()} items={[{ value: "themes", label: "Themes" }, { value: "platforms", label: "Platforms" }, { value: "sources", label: "Library folders" }, { value: "keys", label: "Key settings" }, { value: "plugins", label: "Plugins" }]} onValueChange={setCategory} onEnter={() => panel.querySelector<HTMLElement>("input")?.focus()} />}>
       <section ref={panel}>

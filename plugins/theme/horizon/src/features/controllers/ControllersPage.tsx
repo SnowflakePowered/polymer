@@ -42,7 +42,7 @@ export function ControllersPage() {
     });
   });
 
-  return <div class={shellLayout}><Screen class={screen} hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]} onAction={action => { if (action.type !== "back") return false; shell.navigate("/"); return true; }}>
+  return <div class={shellLayout}><Screen class={screen} hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]} onAction={action => { if (action.type !== "back") return false; shell.leavePage(); return true; }}>
     <ScreenHeader title="Controllers" icon={<Icon name="gamepad" class={headerIcon} strokeWidth={1.4} />} />
     <div class={layout}>
       <section class={grid} aria-label="Connected controllers">
