@@ -39,7 +39,6 @@ export function InspectPage() {
   const lastPlayed = () => { const at = draft() && shell.lastPlayed(draft()!.path); return at ? new Date(at).toLocaleString() : "Never"; };
   const emulators = () => (draft()?.candidates ?? []).map(candidate => ({ value: candidate.id, label: candidate.id }));
   return <Page onAction={action => {
-    if (action.stick === "right") return true;
     if (action.type === "back") { shell.closeInspect(); return true; }
     if (action.type === "confirm") { void shell.launch(); return true; }
     return false;
