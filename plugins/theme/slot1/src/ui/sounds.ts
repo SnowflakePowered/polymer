@@ -45,7 +45,9 @@ export class SoundBoard {
 export class Slot1Navigation extends NavigationController {
   readonly sounds = new SoundBoard();
 
+  /** The right stick turns the cart on screen, so it never navigates. */
   override dispatch(action: InputAction) {
+    if (action.stick === "right") return false;
     const editing = action.origin === "keyboard" && !!document.activeElement?.closest("input, textarea, [contenteditable='true']");
     this.sounds.played = editing;
     const routed = super.dispatch(action);

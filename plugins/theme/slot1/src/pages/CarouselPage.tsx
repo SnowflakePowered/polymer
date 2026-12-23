@@ -128,7 +128,7 @@ export function CarouselPage() {
   const inspect = () => { const game = selected(); if (game) void shell.open(game, "inspect"); };
   const lastPlayed = () => { const at = selected() && shell.lastPlayed(selected()!.path); return at ? `Last played ${new Date(at).toLocaleDateString()}` : undefined; };
   return <Page onAction={action => {
-    if (shell.state.inserting || action.stick === "right") return true;
+    if (shell.state.inserting) return true;
     if (action.type === "move") { if (action.direction === "left" || action.direction === "right") move(action.direction === "left" ? -1 : 1); return true; }
     if (action.type === "previous" || action.type === "next") { shell.stepPlatform(action.type === "previous" ? -1 : 1); return true; }
     if (action.type === "activate") { play(); return true; }
