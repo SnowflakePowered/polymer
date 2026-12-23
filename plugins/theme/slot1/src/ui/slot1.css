@@ -23,7 +23,7 @@
   font-size: 2.9vh;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #000000; color: var(--sk-ink); font-family: "Departure Mono", monospace; user-select: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000000; color: var(--sk-ink); font-family: var(--sk-font, "Departure Mono"), monospace; user-select: none; }
 button { font: inherit; color: inherit; border: none; background: none; padding: 0; cursor: pointer; }
 h1, h2, h3, p { margin: 0; font-weight: normal; }
 .sk-caption-buttons { position: fixed; top: 0; right: 0; display: flex; width: 146px; height: 30px; pointer-events: none; }
