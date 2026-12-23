@@ -1,6 +1,7 @@
 const DISC_HOLE: f32 = 0.05;
 const DISC_LABEL: f32 = 0.35;
-const DISC_EDGE: f32 = 0.45;
+const DISC_EDGE: f32 = 0.4845;
+const DISC_HUB: f32 = 0.161;
 const HUB_RADIUS: f32 = 0.145;
 const RING_RADIUS: f32 = 0.484;
 const HUB_MIX: f32 = 0.653;
@@ -115,7 +116,7 @@ fn finish(input: FinishInput) -> Surface {
     let across = normalize(input.tangent * centered.x + input.bitangent * centered.y + input.geometric * 1e-4);
     let along = cross(input.geometric, across);
     let light = normalize(mix(normalize(globals.key_direction.xyz), input.view, 0.35));
-    if (!(label && radius >= DISC_HOLE && radius < artwork_radius)) {
+    if (!(label && radius >= select(DISC_HOLE, DISC_HUB, scan) && radius < artwork_radius)) {
         return dye(input, surface, centered, across, along, light);
     }
     surface.metallic = select(0.0, 0.15, scan);
