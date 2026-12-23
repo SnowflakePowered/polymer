@@ -10,7 +10,7 @@ import { InspectPage } from "../pages/InspectPage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { GamePage } from "../pages/game/GamePage";
 import { CartStage } from "../ui/cart";
-import { ShellProvider, WIPE_MS, useShell } from "./shell";
+import { FONTS, ShellProvider, WIPE_MS, useShell } from "./shell";
 
 const history = createMemoryHistory();
 const TOAST_MS = 4000;
@@ -81,12 +81,13 @@ function Frame(props: ParentProps) {
     return true;
   } }));
   createEffect(() => {
-    const mode = shell.state.mode, tones = CHROME[mode];
+    const mode = shell.state.mode, tones = CHROME[mode], face = font(FONTS[shell.state.font]);
     document.documentElement.setAttribute("data-color-mode", mode);
+    document.documentElement.style.setProperty("--sk-font", `"${shell.state.font}"`);
     window.Polymer?.chrome.setStyle({
       scrim: "#00000040", surface: tones.surface, border: "#00000000", borderWidth: 0, divider: tones.divider, shadow: "#00000059",
       rounding: 16, padding: 10, width: 416,
-      title: { font: font("DepartureMono-Regular.ttf"), size: 18, color: tones.title }, body: { font: font("DepartureMono-Regular.ttf"), size: 14, color: tones.body },
+      title: { font: face, size: 18, color: tones.title }, body: { font: face, size: 14, color: tones.body },
       align: "center", accent: tones.accent, selection: "#000000", selectionText: "#ffffff",
       button: { fill: "#6e6e6e8c", text: "#ffffff", stroke: "#00000000", focusFill: "#000000", focusText: "#ffffff" },
       primary: { fill: "#24d49a", text: "#ffffff", stroke: "#00000000", focusFill: "#000000", focusText: "#ffffff" },

@@ -1,7 +1,7 @@
 import { For, Index, Show, createSignal, type JSX } from "solid-js";
 import { importSystemFiles, useControllerDevices, useLibrarySources, usePlatformConfigurations, useSystemFiles } from "@polymer-fe/solid/settings";
 import type { ImportedKey, LibrarySource } from "@polymer-fe/frontend";
-import { platformName, useShell } from "../app/shell";
+import { FONTS, platformName, useShell, type FontName } from "../app/shell";
 import { ActionButton, Dialog, Icon, OptionStrip, Page, Row, type IconName } from "../ui/controls";
 import { useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
 import { ControllerOrderDialog } from "./ControllerOrderDialog";
@@ -90,6 +90,7 @@ function Appearance() {
   const shell = useShell();
   return <>
     <OptionStrip label="Mode" value={shell.state.mode} options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} onChange={mode => shell.setMode(mode)} />
+    <OptionStrip label="Font" value={shell.state.font} options={(Object.keys(FONTS) as FontName[]).map(font => ({ value: font, label: font }))} onChange={font => shell.setFont(font)} />
     <Row icon="palette" caption="Polymer theme" label="Reload Polymer in another theme">
       <ActionButton tone="cyan" label="Switch" focusable onClick={() => void window.Polymer.plugin.pickTheme().catch(shell.fail)} />
     </Row>

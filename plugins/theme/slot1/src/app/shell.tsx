@@ -12,6 +12,10 @@ import { CartStage } from "../ui/cart";
 const RECENT_KEY = "polymer.slot1.recent";
 const MODE_KEY = "polymer.slot1.mode";
 export type ColorMode = "light" | "dark";
+const FONT_KEY = "polymer.slot1.font";
+/** Socket's interface fonts by name, with the file each is drawn from. */
+export const FONTS = { "Departure Mono": "DepartureMono-Regular.ttf", "Space Grotesk": "SpaceGrotesk.ttf" } as const;
+export type FontName = keyof typeof FONTS;
 const RECENT_LIMIT = 60;
 
 export type Phase =
@@ -28,6 +32,7 @@ export type ShellState = {
   platform: string | null;
   search: string;
   mode: ColorMode;
+  font: FontName;
   selected: Record<string, number>;
   recent: LibraryEntry[];
   launchableId: string | null;
@@ -54,11 +59,12 @@ export class Shell extends ShellCore<ShellState> {
 
   constructor(readonly navigate: (path: string, replace?: boolean) => void) {
     super({
-      phase: { kind: "idle" }, games: [], total: 0, activities: [], platforms: [], platform: null, search: "", mode: "light", selected: {}, recent: [],
+      phase: { kind: "idle" }, games: [], total: 0, activities: [], platforms: [], platform: null, search: "", mode: "light", font: "Departure Mono", selected: {}, recent: [],
       launchableId: null, draft: null, request: null, launch: window.Polymer.emulator.activeLaunch, inserting: null, cover: false, unit: window.innerHeight / 100,
       audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null,
     }, { key: RECENT_KEY, limit: RECENT_LIMIT });
     void Promise.resolve(localStorage.getItem(MODE_KEY)).then(mode => { if (mode === "dark") this.set("mode", "dark"); }, () => {});
+    void Promise.resolve(localStorage.getItem(FONT_KEY)).then(font => { if (font && font in FONTS) this.set("font", font as FontName); }, () => {});
   }
 
   async refreshPlatforms() {
@@ -75,6 +81,11 @@ export class Shell extends ShellCore<ShellState> {
   setMode(mode: ColorMode) {
     void Promise.resolve(localStorage.setItem(MODE_KEY, mode)).catch(() => {});
     this.set("mode", mode);
+  }
+
+  setFont(font: FontName) {
+    void Promise.resolve(localStorage.setItem(FONT_KEY, font)).catch(() => {});
+    this.set("font", font);
   }
 
   search(text: string) {
