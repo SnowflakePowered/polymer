@@ -1,0 +1,29 @@
+@layer horizon {
+.horizon-home { --home-tile: min(36vh, 26vw); --home-margin: 8vw; --home-dock: clamp(3rem, 9vh, 6rem); display: flex; flex-direction: column; overflow: hidden; color: var(--hz-text); background: var(--hz-panel); font-family: var(--hz-font); }
+.horizon-home-header { display: flex; flex: none; align-items: center; justify-content: space-between; padding: 5vh 3.6vw 0; }
+.horizon-home-header .horizon-avatar { width: clamp(3rem, 8.5vh, 5.5rem); height: clamp(3rem, 8.5vh, 5.5rem); }
+.horizon-home-header .horizon-avatar:focus { outline-color: var(--hz-focus); }
+.horizon-home-status { display: flex; align-items: center; gap: 1.6vw; font-size: clamp(1.25rem, 3.8vh, 2.5rem); }
+.horizon-home-status svg { width: auto; height: clamp(1.5rem, 4.2vh, 2.75rem); flex: none; }
+.horizon-home-track { display: flex; flex: none; gap: 2vh; margin-top: 4vh; padding: 0 0 2vh var(--home-margin); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.horizon-home-tile { display: flex; width: var(--home-tile); flex: none; flex-direction: column; align-items: center; padding: 0; border: 0; color: var(--hz-text); background: transparent; font: inherit; cursor: pointer; }
+.horizon-home-square { display: flex; width: var(--home-tile); height: var(--home-tile); flex: none; flex-direction: column; align-items: center; justify-content: space-between; padding: 8% 0; border-radius: 1rem; background: #5d6b80; box-shadow: 0 .1rem .35rem var(--hz-shadow); }
+.horizon-home-square::after { border-radius: calc(1rem + var(--hz-ring-gap)); }
+.horizon-home-square[data-all] { background: var(--hz-brand); }
+.horizon-home-photo { display: flex; width: 78%; height: 70%; flex: none; align-items: center; justify-content: center; }
+.horizon-home-photo :is(img, svg) { width: 100%; height: 100%; object-fit: contain; }
+[data-all] > .horizon-home-photo { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 6%; }
+[data-all] > .horizon-home-photo > :only-child { grid-column: 1 / 3; grid-row: 1 / 3; }
+.horizon-home-logo { display: flex; width: 72%; height: 22%; flex: none; align-items: center; justify-content: center; color: #fff; font-size: calc(var(--home-tile) * .085); font-weight: 600; line-height: 1.1; text-align: center; }
+.horizon-home-logo > img { width: 100%; height: 100%; object-fit: contain; }
+.horizon-home-end { width: calc(var(--home-margin) - 2vh); flex: none; }
+.horizon-home-name { display: flex; height: 7vh; flex: none; align-items: center; justify-content: center; color: var(--hz-action); font-size: clamp(1rem, 3.2vh, 2rem); white-space: nowrap; pointer-events: none; opacity: 0; }
+[data-focus-ring] > .horizon-home-name, .horizon-home-dock-button:hover > .horizon-home-name { opacity: 1; }
+.horizon-home-dock { display: flex; flex: none; align-self: center; gap: 2.4vh; margin-top: 5vh; padding: 2vh 2.4vh; border-radius: 999px; background: var(--hz-raised); }
+.horizon-home-dock-button { --hz-focus-width: 5px; --hz-ring-gap: 8px; display: flex; width: var(--home-dock); height: var(--home-dock); flex: none; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+.horizon-home-dock-button[data-brand] { background: var(--hz-brand); }
+.horizon-home-dock-button svg { width: 58%; height: 58%; }
+.horizon-home-dock-button > .horizon-home-name { position: absolute; top: calc(100% + 2vh); left: 50%; width: 16rem; height: auto; margin-left: -8rem; padding-top: 1vh; }
+.horizon-home > .hz-hints { margin-top: auto; padding: 0 3.6vw 1vh; border-top: 0; font-size: clamp(1rem, 3vh, 1.75rem); }
+}
+.horizon-home-tile:focus, .horizon-home-dock-button:focus { outline: none; }

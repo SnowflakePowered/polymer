@@ -85,7 +85,7 @@ export function SavesPage() {
   const changePlatform = (value: string) => { if (value === activePlatform()) return; setPlatform(value); setProfileId(null); setSelectedId(null); };
   const hints = () => [{ action: "move" as const, label: "Change pane" }, ...profiles().length > 1 ? [{ action: "previous" as const, label: "Change profile" }] : [], ...profile() ? [{ action: "details" as const, label: "Profile options" }] : [], { action: "back" as const, label: "Back" }, { action: "activate" as const, label: "Open" }];
   return <div ref={page} class={shellLayout}><Screen class={screen} hints={hints()} onAction={action => {
-    if (action.type === "back") { shell.navigate("/"); return true; }
+    if (action.type === "back") { shell.leavePage(); return true; }
     if (action.type === "details" && profile()) { openMenu("profile"); return true; }
     if ((action.type === "previous" || action.type === "next") && profiles().length > 1) {
       const index = profiles().indexOf(profile()!) + (action.type === "previous" ? -1 : 1);

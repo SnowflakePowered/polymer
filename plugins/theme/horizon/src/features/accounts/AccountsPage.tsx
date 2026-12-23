@@ -21,7 +21,7 @@ export function AccountsPage() {
   const failed = (error: unknown) => shell.setModel("error", error instanceof Error ? error.message : String(error));
   const { accounts, busy, login, logout } = useCredentials(failed);
   const profiles = useUserInfoProviders(failed);
-  return <div class={shellLayout}><Screen class={screen} hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]} onAction={action => { if (action.type !== "back") return false; shell.navigate("/"); return true; }}>
+  return <div class={shellLayout}><Screen class={screen} hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]} onAction={action => { if (action.type !== "back") return false; shell.leavePage(); return true; }}>
     <ScreenHeader title="Accounts" description="Sign in to services that plugins use." icon={<Icon name="user" class={headerIcon} strokeWidth={1.4} />} />
     <div class={content}>
       <For each={accounts()} fallback={<EmptyState title="No accounts" description="None of your plugins use an online account." />}>{account =>

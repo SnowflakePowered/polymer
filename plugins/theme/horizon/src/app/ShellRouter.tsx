@@ -11,6 +11,7 @@ import { AccountsPage } from "../features/accounts/AccountsPage";
 import { ControllersPage } from "../features/controllers/ControllersPage";
 import { MappingPage } from "../features/controllers/MappingPage";
 import { LibraryPage } from "../features/library/LibraryPage";
+import { HomePage } from "../features/home/HomePage";
 import { GameDetailsPage } from "../features/details/GameDetailsPage";
 import { GameLayout } from "../features/game/GameLayout";
 import { PlayPage } from "../features/game/PlayPage";
@@ -21,7 +22,7 @@ import { InputProvider } from "./InputProvider";
 import { useShell } from "./shell-context";
 
 const history = createMemoryHistory();
-history.set({ value: "/", replace: true, scroll: false });
+history.set({ value: "/home", replace: true, scroll: false });
 
 const sidebarLayout = css({ display: "flex", height: "100%", color: "text", bg: "surface" });
 
@@ -35,7 +36,7 @@ function NotFound() {
 }
 
 export function ShellRouter() {
-  return <MemoryRouter history={history} root={(props) => <InputProvider><ShellProvider>{props.children}<TextInputPrompt source={useNavigation().fields} /><Show when={!useLocation().pathname.startsWith("/game")}><ActionHints floating /></Show></ShellProvider></InputProvider>}>
+  return <MemoryRouter history={history} root={(props) => <InputProvider><ShellProvider>{props.children}<TextInputPrompt source={useNavigation().fields} /><Show when={!/^\/(game|home)/.test(useLocation().pathname)}><ActionHints floating /></Show></ShellProvider></InputProvider>}>
     <Route path="/" component={SidebarLayout}>
       <Route path="/" component={LibraryPage}>
         <Route path="/" component={() => null} />
@@ -48,6 +49,7 @@ export function ShellRouter() {
       <Route path="/accounts" component={AccountsPage} />
       <Route path="/settings" component={SettingsPage} />
     </Route>
+    <Route path="/home" component={HomePage} />
     <Route path="/controllers/order" component={() => { const shell = useShell(); return <ControllerReorder onClose={() => shell.navigate("/controllers", true)} />; }} />
     <Route path="/game" component={GameLayout}>
       <Route path="/launching" component={() => null} />
