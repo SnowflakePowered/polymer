@@ -11495,6 +11495,7 @@ dependencies = [
  "polymer-composition",
  "polymer-consumer-android",
  "polymer-ipc",
+ "polymer-mipmap",
  "polymer-protocol",
  "polymer-renderer",
  "polymer-statistics",
