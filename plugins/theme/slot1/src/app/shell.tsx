@@ -8,6 +8,7 @@ import { ShellCore } from "@polymer-fe/solid/shell";
 import type { LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
 import { LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
 import { CartStage } from "../ui/cart";
+import { Appearance, type AppearanceSettings } from "../ui/appearance";
 
 const RECENT_KEY = "polymer.slot1.recent";
 const MODE_KEY = "polymer.slot1.mode";
@@ -16,6 +17,7 @@ const FONT_KEY = "polymer.slot1.font";
 /** Socket's interface fonts by name, with the file each is drawn from. */
 export const FONTS = { "Departure Mono": "DepartureMono-Regular.ttf", "Satoshi": "Satoshi.ttf", "Space Grotesk": "SpaceGrotesk.ttf" } as const;
 export type FontName = keyof typeof FONTS;
+const APPEARANCE_KEY = "polymer.slot1.appearance";
 const RECENT_LIMIT = 60;
 
 export type Phase =
@@ -33,6 +35,7 @@ export type ShellState = {
   search: string;
   mode: ColorMode;
   font: FontName;
+  appearance: AppearanceSettings;
   selected: Record<string, number>;
   recent: LibraryEntry[];
   launchableId: string | null;
@@ -59,12 +62,13 @@ export class Shell extends ShellCore<ShellState> {
 
   constructor(readonly navigate: (path: string, replace?: boolean) => void) {
     super({
-      phase: { kind: "idle" }, games: [], total: 0, activities: [], platforms: [], platform: null, search: "", mode: "light", font: "Departure Mono", selected: {}, recent: [],
+      phase: { kind: "idle" }, games: [], total: 0, activities: [], platforms: [], platform: null, search: "", mode: "light", font: "Departure Mono", appearance: Appearance.defaults, selected: {}, recent: [],
       launchableId: null, draft: null, request: null, launch: window.Polymer.emulator.activeLaunch, inserting: null, cover: false, unit: window.innerHeight / 100,
       audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null,
     }, { key: RECENT_KEY, limit: RECENT_LIMIT });
     void Promise.resolve(localStorage.getItem(MODE_KEY)).then(mode => { if (mode === "dark") this.set("mode", "dark"); }, () => {});
     void Promise.resolve(localStorage.getItem(FONT_KEY)).then(font => { if (font && font in FONTS) this.set("font", font as FontName); }, () => {});
+    void Promise.resolve(localStorage.getItem(APPEARANCE_KEY)).then(saved => { if (saved) this.set("appearance", { ...Appearance.defaults, ...JSON.parse(saved) }); }).catch(() => {});
   }
 
   async refreshPlatforms() {
@@ -86,6 +90,11 @@ export class Shell extends ShellCore<ShellState> {
   setFont(font: FontName) {
     void Promise.resolve(localStorage.setItem(FONT_KEY, font)).catch(() => {});
     this.set("font", font);
+  }
+
+  setAppearance<K extends keyof AppearanceSettings>(key: K, value: AppearanceSettings[K]) {
+    this.set("appearance", key, value);
+    void Promise.resolve(localStorage.setItem(APPEARANCE_KEY, JSON.stringify(this.state.appearance))).catch(() => {});
   }
 
   search(text: string) {
