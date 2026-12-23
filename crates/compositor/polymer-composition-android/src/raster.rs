@@ -4,6 +4,7 @@ use anyrender_vello::VelloScenePainter;
 use kurbo::Affine;
 use ndk::native_window::NativeWindow;
 use polymer_banner::BannerTextures;
+use polymer_mipmap::MipTextures;
 use polymer_composition::{
     CompositionScene, ShellCompositionGroup, ShellRasterChunk, SurfaceLayer, window_of,
 };
@@ -18,6 +19,7 @@ pub(crate) struct Device {
     queue: wgpu::Queue,
     renderer: Renderer,
     banners: BannerTextures,
+    mips: MipTextures,
 }
 
 impl Device {
@@ -47,16 +49,22 @@ impl Device {
             queue,
             renderer,
             banners: BannerTextures::default(),
+            mips: MipTextures::default(),
         })
     }
 
-    /// Draws the banners and models `scene` places, and points each one's placeholder at its texture.
+    /// Draws the banners, models and mipmapped images `scene` places, and points each one's
+    /// placeholder at its texture.
     fn draw_banners(&mut self, scene: &vello::Scene) {
         for patch in &scene.encoding().resources.patches {
             let vello_encoding::Patch::Image { image, .. } = patch else {
                 continue;
             };
-            if let Some(texture) = self.banners.prepare(&self.device, &self.queue, image) {
+            let prepared = self
+                .banners
+                .prepare(&self.device, &self.queue, image)
+                .or_else(|| self.mips.prepare(&self.device, &self.queue, image));
+            if let Some(texture) = prepared {
                 self.renderer.override_image(
                     image,
                     Some(wgpu::TexelCopyTextureInfoBase {
@@ -67,7 +75,7 @@ impl Device {
                     }),
                 );
             }
-            if self.banners.is_rendered(image) {
+            if self.banners.is_rendered(image) || self.mips.texture(image).is_some() {
                 self.renderer.mark_override_image_dirty(image);
             }
         }
@@ -228,6 +236,9 @@ impl Presenter {
         let Some((_, target)) = &self.target else {
             return Ok(());
         };
+        for image in self.gpu.mips.begin_frame(scene.mip_generation) {
+            self.gpu.renderer.override_image(&image, None);
+        }
         let mut encoded = vello::Scene::new();
         let mut painter = VelloScenePainter::new(&mut encoded);
         for segment in 0.. {
@@ -252,7 +263,8 @@ impl Presenter {
                 antialiasing_method: AaConfig::Area,
             },
         )?;
-        for image in self.gpu.banners.release_stale() {
+        let released = self.gpu.banners.release_stale();
+        for image in released.into_iter().chain(self.gpu.mips.release_stale()) {
             self.gpu.renderer.override_image(&image, None);
         }
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
