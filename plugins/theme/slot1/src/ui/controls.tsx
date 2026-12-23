@@ -117,6 +117,44 @@ export function Swatches(props: { label: string; value: string | undefined; colo
   </div>;
 }
 
+const TICKS = 25, TICK_SPACING = 1.1;
+
+/** A value nudged a step at a time along a tick ruler, like the sliders in Socket. */
+export function Slider(props: { label: string; value: number; min: number; max: number; step: number; onChange(value: number): void }) {
+  const sounds = useSounds();
+  const step = (direction: number) => {
+    const next = Math.round(Math.min(props.max, Math.max(props.min, props.value + direction * props.step)) / props.step) * props.step;
+    if (next === props.value) return;
+    sounds.play("scroll");
+    props.onChange(Number(next.toFixed(2)));
+  };
+  const ticks = createMemo(() => {
+    const shift = (Math.round(props.value / props.step) % 4) / 4;
+    return Array.from({ length: TICKS }, (_, index) => {
+      const offset = index - (TICKS - 1) / 2 - shift;
+      const fade = Math.round(100 * Math.max(0, 1 - Math.abs(offset) / ((TICKS - 1) / 2)));
+      return { left: `calc(50% + ${(offset * TICK_SPACING).toFixed(3)}rem)`, background: `color-mix(in srgb, var(${Math.abs(offset) < 3 ? "--sk-ink" : "--sk-muted"}) ${fade}%, var(--sk-chip))` };
+    });
+  });
+  let root!: HTMLDivElement;
+  useInputScope(() => ({ root, handle: action => {
+    if (action.type !== "move" || (action.direction !== "left" && action.direction !== "right")) return false;
+    step(action.direction === "left" ? -1 : 1);
+    return true;
+  } }));
+  return <div class="sk-slider-field">
+    <small class="sk-slider-label">{props.label}</small>
+    <div ref={root} class="sk-slider" tabIndex={0}>
+      <button type="button" tabIndex={-1} class="sk-slider-step" onClick={() => step(-1)}><Icon name="left" /></button>
+      <div class="sk-ruler">
+        <For each={ticks()}>{tick => <><i class="sk-tick" style={{ left: tick.left, background: tick.background, top: "0.15rem" }} /><i class="sk-tick" style={{ left: tick.left, background: tick.background, bottom: "0.15rem" }} /></>}</For>
+        <span class="sk-ruler-value">{props.value.toFixed(2)}</span>
+      </div>
+      <button type="button" tabIndex={-1} class="sk-slider-step" onClick={() => step(1)}><Icon name="right" /></button>
+    </div>
+  </div>;
+}
+
 export function OptionStrip<T extends string>(props: { label: string; value: T; options: readonly { value: T; label: string }[]; onChange(value: T): void }) {
   const index = () => Math.max(0, props.options.findIndex(option => option.value === props.value));
   const sounds = useSounds();

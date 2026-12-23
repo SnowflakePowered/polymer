@@ -3,7 +3,7 @@ import { importSystemFiles, useControllerDevices, useLibrarySources, usePlatform
 import type { ImportedKey, LibrarySource } from "@polymer-fe/frontend";
 import { FONTS, platformName, useShell, type FontName } from "../app/shell";
 import { PALETTES, PATTERNS, type GradientSource, type PaletteName } from "../ui/appearance";
-import { ActionButton, Dialog, Icon, OptionStrip, Page, Row, type IconName } from "../ui/controls";
+import { ActionButton, Dialog, Icon, OptionStrip, Page, Row, Slider, type IconName } from "../ui/controls";
 import { useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
 import { ControllerOrderDialog } from "./ControllerOrderDialog";
 import { MappingSection } from "./MappingSection";
@@ -90,9 +90,6 @@ function Controllers() {
 const GRADIENTS: { value: GradientSource; label: string }[] = [{ value: "palette", label: "Match palette" }, { value: "platform", label: "Match platform style" }, { value: "art", label: "Auto (from game art)" }];
 const TOGGLE = [{ value: "off", label: "Off" }, { value: "on", label: "On" }] as const;
 const SWITCH = (on: boolean) => on ? "on" : "off";
-const steps = (values: number[]) => values.map(value => ({ value: value.toFixed(2), label: value.toFixed(2) }));
-const SCALES = steps([0.5, 0.75, 1, 1.25, 1.5, 2, 3]);
-const SPEEDS = steps([0, 0.25, 0.5, 1, 2, 4]);
 
 function Appearance() {
   const shell = useShell();
@@ -103,8 +100,8 @@ function Appearance() {
     <OptionStrip label="Background pattern" value={shell.state.appearance.pattern} options={PATTERNS.map(pattern => ({ value: pattern, label: pattern }))} onChange={pattern => shell.setAppearance("pattern", pattern)} />
     <OptionStrip<GradientSource> label="Background gradient" value={shell.state.appearance.gradient} options={GRADIENTS} onChange={gradient => shell.setAppearance("gradient", gradient)} />
     <OptionStrip label="Flip background gradient" value={SWITCH(shell.state.appearance.flip)} options={TOGGLE} onChange={value => shell.setAppearance("flip", value === "on")} />
-    <OptionStrip label="Background pattern scale" value={shell.state.appearance.scale.toFixed(2)} options={SCALES} onChange={value => shell.setAppearance("scale", Number(value))} />
-    <OptionStrip label="Background scroll speed" value={shell.state.appearance.speed.toFixed(2)} options={SPEEDS} onChange={value => shell.setAppearance("speed", Number(value))} />
+    <Slider label="Background pattern scale" value={shell.state.appearance.scale} min={0.5} max={3} step={0.05} onChange={value => shell.setAppearance("scale", value)} />
+    <Slider label="Background scroll speed" value={shell.state.appearance.speed} min={0} max={5} step={0.05} onChange={value => shell.setAppearance("speed", value)} />
     <OptionStrip label="Display battery percentage" value={SWITCH(shell.state.appearance.battery)} options={TOGGLE} onChange={value => shell.setAppearance("battery", value === "on")} />
     <OptionStrip label="Use 24-hour format" value={SWITCH(shell.state.appearance.hours24)} options={TOGGLE} onChange={value => shell.setAppearance("hours24", value === "on")} />
     <OptionStrip label="Display seconds" value={SWITCH(shell.state.appearance.seconds)} options={TOGGLE} onChange={value => shell.setAppearance("seconds", value === "on")} />
