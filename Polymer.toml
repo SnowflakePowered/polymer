@@ -502,6 +502,7 @@ class = "platform"
 path = "plugins/ps3"
 name = "PlayStation 3"
 description = "PlayStation 3 console storage, firmware installation, and title updates."
+icon = "plugins/ps3/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 

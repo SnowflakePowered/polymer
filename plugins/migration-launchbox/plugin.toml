@@ -9,6 +9,7 @@ main = "launchbox.ts"
 name = "LaunchBox"
 author = "SnowflakePowered"
 description = "Imports games, favorites, ratings, play history and playlists from a LaunchBox installation."
+icon = "icon.png"
 
 [plugin.permissions.net]
 allowed-hosts = ["jsr.io"]

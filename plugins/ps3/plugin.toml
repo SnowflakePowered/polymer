@@ -1,6 +1,6 @@
 [plugin]
 id = "ps3"
-version = "0.1.1"
+version = "0.1.2"
 class = "platform"
 api = "^0.1"
 main = "ps3.ts"
@@ -9,6 +9,7 @@ main = "ps3.ts"
 name = "PlayStation 3"
 author = "SnowflakePowered"
 description = "PlayStation 3 console storage, firmware installation, and title updates."
+icon = "icon.png"
 
 [plugin.permissions.net]
 allowed-hosts = [
