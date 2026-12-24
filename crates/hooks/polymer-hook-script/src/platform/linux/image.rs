@@ -9,6 +9,19 @@ pub(crate) struct Object {
     pub(crate) base: usize,
     pub(crate) path: PathBuf,
     segments: Vec<(&'static [u8], bool)>,
+    #[cfg(target_os = "android")]
+    bias: usize,
+    #[cfg(target_os = "android")]
+    dynamic: Option<usize>,
+}
+
+/// The tables of an object's dynamic section that resolve its exports by name. Bionic leaves the
+/// section's addresses as linked, so each is offset by the object's load bias.
+#[cfg(target_os = "android")]
+struct Exports {
+    symbols: *const Symbol,
+    strings: *const libc::c_char,
+    hash: *const u32,
 }
 
 impl Object {
@@ -56,8 +69,47 @@ impl Object {
             base,
             path,
             segments,
+            #[cfg(target_os = "android")]
+            bias: info.dlpi_addr as usize,
+            #[cfg(target_os = "android")]
+            dynamic: headers
+                .iter()
+                .find(|header| header.p_type == libc::PT_DYNAMIC)
+                .map(|header| info.dlpi_addr as usize + header.p_vaddr as usize),
         });
         0
+    }
+
+    /// The address of the export `name`, looked up in the object's GNU hash table, as the linker
+    /// would: this reaches objects of any linker namespace, which `dlsym` does not.
+    #[cfg(target_os = "android")]
+    pub(crate) fn exported(&self, name: &CStr) -> usize {
+        self.exports()
+            .and_then(|exports| unsafe { exports.find(name) })
+            .map_or(0, |value| self.bias + value)
+    }
+
+    #[cfg(target_os = "android")]
+    fn exports(&self) -> Option<Exports> {
+        let (mut symbols, mut strings, mut hash) = (0, 0, 0);
+        let mut entry = self.dynamic? as *const Dynamic;
+        loop {
+            let dynamic = unsafe { entry.read() };
+            let value = dynamic.value as usize;
+            match dynamic.tag {
+                Dynamic::NULL => break,
+                Dynamic::SYMTAB => symbols = value,
+                Dynamic::STRTAB => strings = value,
+                Dynamic::GNU_HASH => hash = value,
+                _ => {}
+            }
+            entry = unsafe { entry.add(1) };
+        }
+        (symbols != 0 && strings != 0 && hash != 0).then(|| Exports {
+            symbols: (self.bias + symbols) as *const _,
+            strings: (self.bias + strings) as *const _,
+            hash: (self.bias + hash) as *const _,
+        })
     }
 
     pub(crate) fn image(&self) -> Image {
@@ -72,6 +124,64 @@ impl Object {
         Image {
             sections: self.segments.iter().map(|(bytes, _)| *bytes).collect(),
             code,
+        }
+    }
+}
+
+/// `Elf64_Sym`.
+#[cfg(target_os = "android")]
+#[repr(C)]
+struct Symbol {
+    name: u32,
+    info: u8,
+    other: u8,
+    section: u16,
+    value: u64,
+    size: u64,
+}
+
+/// `Elf64_Dyn`.
+#[cfg(target_os = "android")]
+#[repr(C)]
+struct Dynamic {
+    tag: i64,
+    value: u64,
+}
+
+#[cfg(target_os = "android")]
+impl Dynamic {
+    const NULL: i64 = 0;
+    const STRTAB: i64 = 5;
+    const SYMTAB: i64 = 6;
+    const GNU_HASH: i64 = 0x6fff_fef5;
+}
+
+#[cfg(target_os = "android")]
+impl Exports {
+    /// The value of the defined symbol `name`, by the GNU hash table's buckets and chains.
+    unsafe fn find(&self, name: &CStr) -> Option<usize> {
+        let hash = name.to_bytes().iter().fold(5381u32, |hash, byte| {
+            hash.wrapping_mul(33).wrapping_add(u32::from(*byte))
+        });
+        let [buckets, offset, words] =
+            [0, 1, 2].map(|index| unsafe { self.hash.add(index).read() });
+        let bucket = unsafe { self.hash.add(4 + words as usize * 2) };
+        let chain = unsafe { bucket.add(buckets as usize) };
+        let mut index = unsafe { bucket.add((hash % buckets) as usize).read() };
+        if index < offset {
+            return None;
+        }
+        loop {
+            let link = unsafe { chain.add((index - offset) as usize).read() };
+            let symbol = unsafe { self.symbols.add(index as usize).read() };
+            let named = unsafe { CStr::from_ptr(self.strings.add(symbol.name as usize)) };
+            if link | 1 == hash | 1 && named == name && symbol.section != 0 {
+                return Some(symbol.value as usize);
+            }
+            if link & 1 != 0 {
+                return None;
+            }
+            index += 1;
         }
     }
 }
