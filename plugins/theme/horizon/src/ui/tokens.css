@@ -25,3 +25,5 @@
 }
 [data-color-mode=dark] { color-scheme: dark; }
 }
+
+@media (max-height: 540px) { html { font-size: 12px; } }
