@@ -36,6 +36,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
         return true;
     };
 
+    hook.sensors!(0);
     hook.input!((event) => {
         if (!ready()) return;
         if (event.kind === "button") {
