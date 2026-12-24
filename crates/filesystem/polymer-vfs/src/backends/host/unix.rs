@@ -56,16 +56,30 @@ impl FileNode for HostFile {
     }
 
     fn open(&self, options: OpenOptions) -> VfsResult<Box<dyn OpenFile>> {
-        if options.write || options.truncate {
+        let write = options.write || options.truncate;
+        if write {
             VfsError::require_writable(self.writable)?;
         }
-        let file = self.handle.try_clone()?;
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        let (file, descriptor_writable) = match self.writable && !write {
+            true => (
+                File::open(format!(
+                    "/proc/self/fd/{}",
+                    std::os::fd::AsRawFd::as_raw_fd(&*self.handle)
+                ))?,
+                false,
+            ),
+            false => (self.handle.try_clone()?, self.writable),
+        };
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
+        let (file, descriptor_writable) = (self.handle.try_clone()?, self.writable);
         if options.truncate {
             file.set_len(0)?;
         }
         Ok(Box::new(HostOpen {
             file,
             writable: self.writable,
+            descriptor_writable,
         }))
     }
 }
@@ -342,6 +356,7 @@ impl FileNode for HostTreeFile {
         Ok(Box::new(HostOpen {
             file: self.volume.root.open(&self.path)?.into_std(),
             writable: false,
+            descriptor_writable: false,
         }))
     }
 }

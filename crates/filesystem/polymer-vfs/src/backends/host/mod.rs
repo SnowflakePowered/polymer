@@ -146,6 +146,9 @@ impl ResourceLease for TemporaryLease {
 struct HostOpen {
     file: File,
     writable: bool,
+    /// Whether `file` itself permits writing, which a read-only open of a writable file may not.
+    #[cfg(unix)]
+    descriptor_writable: bool,
 }
 
 impl OpenFile for HostOpen {
@@ -193,7 +196,7 @@ impl OpenFile for HostOpen {
 
     #[cfg(unix)]
     fn host_file(&self, writable: bool) -> Option<&File> {
-        (!self.writable || writable).then_some(&self.file)
+        (!self.descriptor_writable || writable).then_some(&self.file)
     }
 
     #[cfg(windows)]
