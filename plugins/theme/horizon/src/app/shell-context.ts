@@ -10,6 +10,7 @@ export type ShellContextValue = {
   setModel: (...path: any[]) => void;
   navigate(path: string, replace?: boolean): void;
   leavePage(): void;
+  returnPath(): string;
   gamePath(page: "launching" | "play" | "reorder"): string;
   launchRecent(game: RecentGame): void;
   showDetails(game: RecentGame): void;

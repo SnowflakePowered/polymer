@@ -1,7 +1,7 @@
 import { ShellContext } from "./shell-context";
 import { LibraryState } from "@polymer-fe/frontend/library-state";
 import { useLocation, useNavigate } from "@solidjs/router";
-import { batch, createEffect, onCleanup, onMount, type ParentProps } from "solid-js";
+import { batch, createEffect, createSignal, onCleanup, onMount, type ParentProps } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import type { LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
 import type { ControllerDevice } from "@polymer-fe/frontend";
@@ -48,8 +48,8 @@ async function readAppearance(key: string) {
 export function ShellProvider(props: ParentProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  let returnPath = "/";
-  createEffect(() => { if (location.pathname === "/" || location.pathname === "/home") returnPath = location.pathname; });
+  const [returnPath, setReturnPath] = createSignal("/");
+  createEffect(() => { if (location.pathname === "/" || location.pathname === "/home") setReturnPath(location.pathname); });
   const navigation = useNavigation();
   const [model, updateModel] = createStore<ShellModel>({
     launcher: { kind: "idle" },
@@ -298,7 +298,8 @@ export function ShellProvider(props: ParentProps) {
       model,
       setModel,
       navigate: go,
-      leavePage: () => go(returnPath),
+      leavePage: () => go(returnPath()),
+      returnPath,
       gamePath,
       launchRecent,
       showDetails,
