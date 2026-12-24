@@ -119,7 +119,7 @@ impl InputRouter {
         let mut bluetooth_ui = {
             hub.register_backend(polymer_input_android::AndroidInputBackend::shared())
                 .map_err(|error| error.to_string())?;
-            BluetoothUi
+            BluetoothUi::start()
         };
         let controller_manager = ControllerManager::open(
             directories.storage().join("input.db"),
