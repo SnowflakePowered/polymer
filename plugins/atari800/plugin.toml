@@ -1,6 +1,6 @@
 [plugin]
 id = "atari800"
-version = "0.0.1"
+version = "0.0.2"
 class = "emulator"
 api = "^0.1"
 main = "atari800.ts"
