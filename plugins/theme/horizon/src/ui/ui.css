@@ -100,7 +100,7 @@
 .hz-list-row { display: flex; align-items: center; gap: .75rem; min-width: 0; } .hz-list-row > span { min-width: 0; flex: 1; }
 .hz-list-row small { display: block; color: var(--hz-muted); font-size: .8em; margin-top: .25rem; }
 .hz-tile-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 1rem; }
-@media (max-width: 800px) { .hz-master-detail { flex-wrap: wrap; } .hz-detail-pane { width: 100%; border-left: 0; } .hz-screen { padding: 0 1rem; } }
+@media (max-width: 800px) { .hz-master-detail[data-detail] { flex-wrap: wrap; overflow-y: auto; } .hz-detail-pane { width: 100%; border-left: 0; } .hz-screen { padding: 0 1rem; } }
 @media (prefers-reduced-motion: reduce) { [class^='hz-'], [class*=' hz-'], .hz-scrolling-text > span, .hz-progress [data-part='range'] { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 
 .hz-button > svg { width: 1.4em; height: 1.4em; flex: none; }
