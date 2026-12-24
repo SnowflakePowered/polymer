@@ -1,6 +1,6 @@
 [plugin]
 id = "mgba"
-version = "0.0.2"
+version = "0.0.3"
 class = "emulator"
 api = "^0.1"
 main = "mgba.ts"

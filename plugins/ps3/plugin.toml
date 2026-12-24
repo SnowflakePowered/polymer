@@ -1,6 +1,6 @@
 [plugin]
 id = "ps3"
-version = "0.1.0"
+version = "0.1.1"
 class = "platform"
 api = "^0.1"
 main = "ps3.ts"

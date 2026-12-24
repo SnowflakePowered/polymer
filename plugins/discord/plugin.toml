@@ -1,6 +1,6 @@
 [plugin]
 id = "discord"
-version = "0.0.1"
+version = "0.0.2"
 class = "service"
 api = "^0.1"
 main = "discord.ts"
