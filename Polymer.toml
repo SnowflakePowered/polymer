@@ -811,3 +811,43 @@ version = "0.1.1"
 api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-9/sleipnir-0.1.1.asar"
 yanked = false
+
+[[plugin]]
+id = "migration-esde"
+class = "migration"
+path = "plugins/migration-esde"
+name = "ES-DE"
+description = "Imports the games, favorites, play history and custom collections from an ES-DE or EmulationStation library."
+icon = "plugins/migration-esde/icon.png"
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
+id = "migration-launchbox"
+class = "migration"
+path = "plugins/migration-launchbox"
+name = "LaunchBox"
+description = "Imports games, favorites, ratings, play history and playlists from a LaunchBox installation."
+icon = "plugins/migration-launchbox/icon.png"
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
+id = "migration-openemu"
+class = "migration"
+path = "plugins/migration-openemu"
+name = "OpenEmu"
+description = "Imports the games, collections, ratings and play history from an OpenEmu game library."
+icon = "plugins/migration-openemu/icon.png"
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
+id = "migration-retroarch"
+class = "migration"
+path = "plugins/migration-retroarch"
+name = "RetroArch"
+description = "Imports the games in RetroArch playlists with their favourites and play time."
+icon = "plugins/migration-retroarch/icon.png"
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
