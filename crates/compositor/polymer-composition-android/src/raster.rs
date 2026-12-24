@@ -1,14 +1,15 @@
+use crate::backdrop::{Backdrops, Beneath, REDUCTION};
 use crate::overlay::{Overlay, OverlayPainter};
 use anyrender::{AntiAliasing, PaintScene};
 use anyrender_vello::VelloScenePainter;
-use kurbo::Affine;
+use kurbo::{Affine, Shape};
 use ndk::native_window::NativeWindow;
 use polymer_banner::BannerTextures;
-use polymer_mipmap::MipTextures;
 use polymer_composition::{
     CompositionScene, ShellCompositionGroup, ShellRasterChunk, SurfaceLayer, window_of,
 };
-use std::error::Error;
+use polymer_mipmap::MipTextures;
+use std::{cell::RefCell, error::Error, ops::ControlFlow};
 use vello::{AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, wgpu};
 use winit::raw_window_handle::{AndroidDisplayHandle, HasWindowHandle, RawDisplayHandle};
 
@@ -95,7 +96,19 @@ pub(crate) struct Presenter {
     gpu: Device,
     blitter: wgpu::util::TextureBlitter,
     overlay: OverlayPainter,
+    backdrops: Backdrops,
     target: Option<(wgpu::Texture, wgpu::TextureView)>,
+}
+
+/// What one vello render of the scene paints.
+struct Painting<'a> {
+    scene: &'a CompositionScene,
+    surfaces: &'a [SurfaceLayer],
+    backdrops: &'a Backdrops,
+    /// The group to stop short of, leaving out it and everything painted after it.
+    stop: Option<u64>,
+    /// What was painted, recorded when stopping short of a group.
+    beneath: RefCell<Vec<Beneath>>,
 }
 
 impl Presenter {
@@ -135,12 +148,14 @@ impl Presenter {
             })
             .build();
         let overlay = OverlayPainter::new(&gpu.device, config.format);
+        let backdrops = Backdrops::new(&gpu.device);
         Ok(Self {
             surface: Some(surface),
             config,
             gpu,
             blitter,
             overlay,
+            backdrops,
             target: None,
         })
     }
@@ -233,36 +248,40 @@ impl Presenter {
             let view = texture.create_view(&Default::default());
             self.target = Some((texture, view));
         }
-        let Some((_, target)) = &self.target else {
+        let Some((_, target)) = self.target.clone() else {
             return Ok(());
         };
         for image in self.gpu.mips.begin_frame(scene.mip_generation) {
             self.gpu.renderer.override_image(&image, None);
         }
-        let mut encoded = vello::Scene::new();
-        let mut painter = VelloScenePainter::new(&mut encoded);
-        for segment in 0.. {
-            let mut seen = Vec::new();
-            Self::paint(&mut painter, scene, surfaces, None, segment, &mut seen);
-            let Some(surface) = seen.get(segment) else {
-                break;
-            };
-            Self::clear(&mut painter, surface);
+        let mut blurred = scene
+            .composition_groups
+            .iter()
+            .filter(|group| window_of(group.id) == 0)
+            .filter_map(|group| Some((group.z_order, group.id, group.backdrop_blur?)))
+            .collect::<Vec<_>>();
+        blurred.sort_by_key(|(z_order, ..)| *z_order);
+        let groups = blurred.iter().map(|(_, id, _)| *id).collect::<Vec<_>>();
+        self.backdrops.retain(&mut self.gpu.renderer, &groups);
+        for (_, group, blur) in blurred {
+            let backdrop = self.backdrops.target(
+                &self.gpu.device,
+                &mut self.gpu.renderer,
+                group,
+                (width, height),
+            );
+            if !self.render(scene, surfaces, Some(group), &backdrop, REDUCTION)? {
+                continue;
+            }
+            self.backdrops.blur(
+                &self.gpu.device,
+                &self.gpu.queue,
+                &mut self.gpu.renderer,
+                group,
+                blur.deviation,
+            );
         }
-        drop(painter);
-        self.gpu.draw_banners(&encoded);
-        self.gpu.renderer.render_to_texture(
-            &self.gpu.device,
-            &self.gpu.queue,
-            &encoded,
-            target,
-            &RenderParams {
-                base_color: vello::peniko::Color::TRANSPARENT,
-                width,
-                height,
-                antialiasing_method: AaConfig::Area,
-            },
-        )?;
+        self.render(scene, surfaces, None, &target, 1)?;
         let released = self.gpu.banners.release_stale();
         for image in released.into_iter().chain(self.gpu.mips.release_stale()) {
             self.gpu.renderer.override_image(&image, None);
@@ -270,7 +289,7 @@ impl Presenter {
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
         let view = frame.texture.create_view(&Default::default());
         self.blitter
-            .copy(&self.gpu.device, &mut encoder, target, &view);
+            .copy(&self.gpu.device, &mut encoder, &target, &view);
         if let Some(overlay) = overlay {
             self.overlay.draw(
                 &self.gpu.device,
@@ -286,55 +305,63 @@ impl Presenter {
         Ok(())
     }
 
-    /// Paints the content between the `segment`th surface in paint order and
-    /// the next, recording the surfaces it passes in `seen`.
-    fn paint<'a>(
-        painter: &mut VelloScenePainter,
-        scene: &'a CompositionScene,
-        surfaces: &'a [SurfaceLayer],
-        parent: Option<u64>,
-        segment: usize,
-        seen: &mut Vec<&'a SurfaceLayer>,
-    ) {
-        let chunks = scene
-            .raster_chunks
-            .iter()
-            .filter(|chunk| chunk.group == parent && chunk.id.window() == 0)
-            .map(|chunk| (chunk.z_order, Item::Chunk(chunk)));
-        let groups = scene
-            .composition_groups
-            .iter()
-            .filter(|group| group.parent == parent && window_of(group.id) == 0)
-            .map(|group| (group.z_order, Item::Group(group)));
-        let holes = surfaces
-            .iter()
-            .filter(|surface| surface.parent == parent)
-            .map(|surface| (surface.z_order, Item::Surface(surface)));
-        let mut items = chunks.chain(groups).chain(holes).collect::<Vec<_>>();
-        items.sort_by_key(|(z_order, _)| *z_order);
-        for (_, item) in items {
-            match item {
-                Item::Chunk(chunk) if seen.len() == segment => painter.append_scene(
-                    chunk.scene.clone(),
-                    Affine::translate((chunk.bounds.x0, chunk.bounds.y0)),
-                ),
-                Item::Chunk(_) => {}
-                Item::Group(group) => {
-                    painter.push_layer(
-                        peniko::Fill::NonZero,
-                        peniko::Mix::Normal,
-                        group.opacity.clamp(0., 1.),
-                        Affine::IDENTITY,
-                        &group.bounds,
-                        None,
-                        None,
-                    );
-                    Self::paint(painter, scene, surfaces, Some(group.id), segment, seen);
-                    painter.pop_layer();
-                }
-                Item::Surface(surface) => seen.push(surface),
+    /// Renders `scene` into `target`, `reduction` times smaller and short of the group
+    /// `stop` when given, unless what lies beneath `stop` is unchanged.
+    fn render(
+        &mut self,
+        scene: &CompositionScene,
+        surfaces: &[SurfaceLayer],
+        stop: Option<u64>,
+        target: &wgpu::TextureView,
+        reduction: u32,
+    ) -> Result<bool, Box<dyn Error>> {
+        let painting = Painting {
+            scene,
+            surfaces,
+            backdrops: &self.backdrops,
+            stop,
+            beneath: RefCell::new(vec![Beneath::Mips(scene.mip_generation)]),
+        };
+        let mut encoded = vello::Scene::new();
+        let mut painter = VelloScenePainter::new(&mut encoded);
+        for segment in 0.. {
+            let mut seen = Vec::new();
+            if painting
+                .paint(&mut painter, None, segment, &mut seen)
+                .is_break()
+            {
+                break;
             }
+            let Some(surface) = seen.get(segment) else {
+                break;
+            };
+            Self::clear(&mut painter, surface);
         }
+        drop(painter);
+        if let Some(group) = stop
+            && !self.backdrops.stale(group, painting.beneath.into_inner())
+        {
+            return Ok(false);
+        }
+        self.gpu.draw_banners(&encoded);
+        if reduction > 1 {
+            let mut reduced = vello::Scene::new();
+            reduced.append(&encoded, Some(Affine::scale(1. / f64::from(reduction))));
+            encoded = reduced;
+        }
+        self.gpu.renderer.render_to_texture(
+            &self.gpu.device,
+            &self.gpu.queue,
+            &encoded,
+            target,
+            &RenderParams {
+                base_color: vello::peniko::Color::TRANSPARENT,
+                width: scene.width.max(1).div_ceil(reduction),
+                height: scene.height.max(1).div_ceil(reduction),
+                antialiasing_method: AaConfig::Area,
+            },
+        )?;
+        Ok(true)
     }
 
     /// Clears everything painted so far where `surface` shows through.
@@ -359,5 +386,153 @@ impl Presenter {
             AntiAliasing::Enabled,
         );
         painter.pop_layer();
+    }
+}
+
+impl Painting<'_> {
+    /// Paints the content between the `segment`th surface in paint order and
+    /// the next, recording the surfaces it passes in `seen`. Breaks at `stop`.
+    fn paint<'a>(
+        &'a self,
+        painter: &mut VelloScenePainter,
+        parent: Option<u64>,
+        segment: usize,
+        seen: &mut Vec<&'a SurfaceLayer>,
+    ) -> ControlFlow<()> {
+        let chunks = self
+            .scene
+            .raster_chunks
+            .iter()
+            .filter(|chunk| chunk.group == parent && chunk.id.window() == 0)
+            .map(|chunk| (chunk.z_order, Item::Chunk(chunk)));
+        let groups = self
+            .scene
+            .composition_groups
+            .iter()
+            .filter(|group| group.parent == parent && window_of(group.id) == 0)
+            .map(|group| (group.z_order, Item::Group(group)));
+        let holes = self
+            .surfaces
+            .iter()
+            .filter(|surface| surface.parent == parent)
+            .map(|surface| (surface.z_order, Item::Surface(surface)));
+        let mut items = chunks.chain(groups).chain(holes).collect::<Vec<_>>();
+        items.sort_by_key(|(z_order, _)| *z_order);
+        let cover = parent.is_none().then(|| self.cover()).flatten();
+        if let Some((_, outside)) = &cover {
+            painter.push_layer(
+                peniko::Fill::EvenOdd,
+                peniko::Mix::Normal,
+                1.,
+                Affine::IDENTITY,
+                outside,
+                None,
+                None,
+            );
+        }
+        let mut covering = cover.as_ref().map(|(group, _)| *group);
+        for (_, item) in items {
+            if let Item::Group(group) = item
+                && covering == Some(group.id)
+            {
+                painter.pop_layer();
+                covering = None;
+            }
+            match item {
+                Item::Chunk(chunk) if seen.len() == segment => {
+                    self.record(|| Beneath::Chunk(chunk.bounds, chunk.scene.clone()));
+                    painter.append_scene(
+                        chunk.scene.clone(),
+                        Affine::translate((chunk.bounds.x0, chunk.bounds.y0)),
+                    );
+                }
+                Item::Chunk(_) => {}
+                Item::Group(group) => self.group(painter, group, segment, seen)?,
+                Item::Surface(surface) => {
+                    self.record(|| Beneath::Surface(surface.clone()));
+                    seen.push(surface);
+                }
+            }
+        }
+        if covering.is_some() {
+            painter.pop_layer();
+        }
+        ControlFlow::Continue(())
+    }
+
+    /// Records `painted` when stopping short of a group.
+    fn record(&self, painted: impl FnOnce() -> Beneath) {
+        if self.stop.is_some() {
+            self.beneath.borrow_mut().push(painted());
+        }
+    }
+
+    /// The opaque root group whose blurred backdrop hides everything beneath it,
+    /// and the part of the scene outside it.
+    fn cover(&self) -> Option<(u64, kurbo::BezPath)> {
+        if self.stop.is_some() || !self.surfaces.is_empty() {
+            return None;
+        }
+        let size = (self.scene.width.max(1), self.scene.height.max(1));
+        let group = self
+            .scene
+            .composition_groups
+            .iter()
+            .filter(|group| group.parent.is_none() && window_of(group.id) == 0)
+            .filter(|group| group.opacity >= 1. && group.backdrop_blur.is_some())
+            .filter(|group| self.backdrops.brush(group.id, size).is_some())
+            .min_by_key(|group| group.z_order)?;
+        let radius = f64::from(group.backdrop_blur?.radius);
+        let scene = kurbo::Rect::new(0., 0., f64::from(size.0), f64::from(size.1));
+        let mut outside = scene.to_path(0.1);
+        outside.extend(group.bounds.to_rounded_rect(radius).path_elements(0.1));
+        Some((group.id, outside))
+    }
+
+    /// Paints `group` in its layer, over its blurred backdrop when it has one.
+    fn group<'a>(
+        &'a self,
+        painter: &mut VelloScenePainter,
+        group: &'a ShellCompositionGroup,
+        segment: usize,
+        seen: &mut Vec<&'a SurfaceLayer>,
+    ) -> ControlFlow<()> {
+        let active = seen.len() == segment;
+        if active && self.stop == Some(group.id) {
+            self.record(|| Beneath::Blur(group.backdrop_blur.map_or(0., |blur| blur.deviation)));
+            return ControlFlow::Break(());
+        }
+        self.record(|| Beneath::Group(group.id, group.opacity, group.bounds));
+        painter.push_layer(
+            peniko::Fill::NonZero,
+            peniko::Mix::Normal,
+            group.opacity.clamp(0., 1.),
+            Affine::IDENTITY,
+            &group.bounds,
+            None,
+            None,
+        );
+        let size = (self.scene.width.max(1), self.scene.height.max(1));
+        let backdrop = group
+            .backdrop_blur
+            .zip(self.backdrops.brush(group.id, size))
+            .filter(|_| active);
+        if let Some((blur, (brush, transform, revision))) = backdrop {
+            self.record(|| Beneath::Backdrop(group.id, revision));
+            painter.push_layer(
+                peniko::Fill::NonZero,
+                peniko::Mix::Normal,
+                1.,
+                Affine::IDENTITY,
+                &group.bounds.to_rounded_rect(f64::from(blur.radius)),
+                None,
+                None,
+            );
+            painter.draw_image(brush.as_ref(), transform);
+            painter.pop_layer();
+        }
+        let flow = self.paint(painter, Some(group.id), segment, seen);
+        painter.pop_layer();
+        flow
     }
 }

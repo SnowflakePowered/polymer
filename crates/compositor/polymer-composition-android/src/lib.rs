@@ -2,6 +2,7 @@
 //! surface, and guest screens are surface-control children of its window.
 //! While a session runs, that window is the one embedded in the guest's.
 #![cfg(target_os = "android")]
+mod backdrop;
 mod overlay;
 mod raster;
 mod shading;
