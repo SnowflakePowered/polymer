@@ -29,7 +29,7 @@ export function OrderSheet(props: { mappings: readonly ControllerMapping[]; onDo
     const changed = () => setRevision(value => value + 1);
     const failed = (event: Event) => fail((event as CustomEvent<unknown>).detail);
     const keyboard = (event: KeyboardEvent) => {
-      if (NAVIGATION_KEYS.has(event.key) || event.repeat || !order.session || order.players.some(player => player.controller?.id === "keyboardMouse")) return;
+      if (!window.Polymer.input.keyboardMouse || NAVIGATION_KEYS.has(event.key) || event.repeat || !order.session || order.players.some(player => player.controller?.id === "keyboardMouse")) return;
       void order.join({ kind: "keyboardMouse" }).catch(fail);
     };
     order.addEventListener("change", changed);

@@ -17,7 +17,7 @@ export function MappingPage() {
   const shell = useShell();
   const controllers = window.Polymer.controllers;
   const layouts = controllers.layouts;
-  const [source, setSource] = createSignal(KEYBOARD);
+  const [source, setSource] = createSignal(window.Polymer.input.keyboardMouse ? KEYBOARD : window.Polymer.controllers.devices[0]?.id ?? KEYBOARD);
   const [layoutId, setLayoutId] = createSignal(layouts.find(layout => layout.id in outlines)?.id ?? layouts[0]?.id ?? "");
   const [editing, setEditing] = createSignal(false);
   createEffect(on(editing, () => queueMicrotask(() => document.querySelector<HTMLElement>(".horizon-mapping-screen [data-input-default]")?.focus()), { defer: true }));
@@ -25,7 +25,7 @@ export function MappingPage() {
   const device = () => controllers.devices.find(candidate => candidate.id === source());
   let overview!: HTMLElement;
   const editor = new MappingEditor(() => ({ kind: "source", source: selectorOf(source()) }), layout, () => source() !== KEYBOARD);
-  const sources = () => [{ value: KEYBOARD, label: "Keyboard & Mouse", description: "Keyboard and mouse" }, ...controllers.devices.map(candidate => ({ value: candidate.id, label: candidate.name, description: candidate.connected ? "Connected" : "Not connected" }))];
+  const sources = () => [...(window.Polymer.input.keyboardMouse ? [{ value: KEYBOARD, label: "Keyboard & Mouse", description: "Keyboard and mouse" }] : []), ...controllers.devices.map(candidate => ({ value: candidate.id, label: candidate.name, description: candidate.connected ? "Connected" : "Not connected" }))];
 
   return <div class="horizon-mapping-shell"><Screen class="horizon-mapping-screen" hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]}
     onAction={action => {

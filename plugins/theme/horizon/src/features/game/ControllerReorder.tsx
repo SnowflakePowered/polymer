@@ -134,7 +134,7 @@ export function ControllerReorder(props: { onClose?: () => void }) {
       return true;
     }}>
       <div ref={content} class="horizon-order-content" onKeyDown={(event: KeyboardEvent) => {
-        if (!NAVIGATION_KEYS.has(event.key) && !event.repeat && session() && !pending()
+        if (window.Polymer.input.keyboardMouse && !NAVIGATION_KEYS.has(event.key) && !event.repeat && session() && !pending()
           && !players().some((player) => player.controller?.id === "keyboardMouse")) {
           void join({ kind: "keyboardMouse" });
         }
