@@ -2,9 +2,9 @@
 
 Plugins are published from their own repositories. The
 [polymer-index](https://github.com/SnowflakePowered/polymer-index) repository lists those
-repositories and the keys that sign their releases; it holds no catalog of its own. A repository
-describes its plugins and releases in a `Polymer.toml` at its root, and Polymer reads that file
-from each listed repository.
+repositories and the keys that sign their releases. A repository describes its plugins
+and releases in a `Polymer.toml` at its root. A workflow in polymer-index collects those files every
+hour into <https://plugin-index.polymer.gg/index.json>, which is what Polymer reads.
 
 ## `plugin.toml`
 

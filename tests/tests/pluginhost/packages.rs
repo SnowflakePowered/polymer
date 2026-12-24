@@ -110,7 +110,8 @@ async fn install(
 }
 
 fn adopt(directories: &Directories, checkout: &Path) -> Index {
-    Index::adopt(&directories.plugin_index(), checkout).unwrap()
+    let incoming = Index::read(checkout).unwrap().entries;
+    Index::adopt(&directories.plugin_index(), &incoming).unwrap()
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -452,7 +453,7 @@ fn a_delisted_repository_keeps_its_keys_until_another_claims_its_scope() {
     );
     assert!(archive.verify(&index.keys(id)).is_err());
 
-    assert!(Index::adopt(&directories.plugin_index(), checkout(&[]).path()).is_err());
+    assert!(Index::adopt(&directories.plugin_index(), &[]).is_err());
     assert!(
         !Index::read(&directories.plugin_index())
             .unwrap()
