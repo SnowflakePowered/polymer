@@ -1,6 +1,6 @@
 [plugin]
 id = "melonds"
-version = "0.0.3"
+version = "0.0.4"
 class = "emulator"
 api = "^0.1"
 main = "melonds.ts"
@@ -9,6 +9,7 @@ main = "melonds.ts"
 name = "melonDS"
 author = "SnowflakePowered"
 description = "Nintendo DS emulation."
+icon = "icon.png"
 
 [plugin.permissions.net]
 allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "jsr.io"]

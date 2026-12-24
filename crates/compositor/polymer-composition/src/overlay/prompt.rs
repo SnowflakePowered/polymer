@@ -256,7 +256,7 @@ impl Default for OverlayStyle {
 
 impl OverlayStyle {
     /// Clicks without taking egui's own keyboard focus, which the overlay tracks itself.
-    pub(super) const PRESS: egui::Sense = egui::Sense {
+    pub const PRESS: egui::Sense = egui::Sense {
         click: true,
         drag: false,
         focusable: false,

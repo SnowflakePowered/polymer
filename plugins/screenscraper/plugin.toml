@@ -1,6 +1,6 @@
 [plugin]
 id = "screenscraper"
-version = "0.1.1"
+version = "0.1.2"
 class = "scraper"
 api = "^0.1"
 main = "screenscraper.ts"
@@ -9,6 +9,7 @@ main = "screenscraper.ts"
 name = "ScreenScraper"
 author = "SnowflakePowered"
 description = "Game metadata and artwork from ScreenScraper."
+icon = "icon.png"
 
 [plugin.permissions.net]
 allowed-hosts = ["api.screenscraper.fr"]

@@ -1,6 +1,6 @@
 [plugin]
 id = "retroachievements"
-version = "0.0.2"
+version = "0.0.3"
 class = "service"
 api = "^0.1"
 main = "retroachievements.ts"
@@ -9,6 +9,7 @@ main = "retroachievements.ts"
 name = "RetroAchievements"
 author = "SnowflakePowered"
 description = "RetroAchievements sign-in and achievement tracking."
+icon = "icon.png"
 
 [plugin.permissions.net]
 allowed-hosts = ["retroachievements.org"]

@@ -1,6 +1,6 @@
 [plugin]
 id = "retroachievements-scraper"
-version = "0.0.2"
+version = "0.0.3"
 class = "scraper"
 api = "^0.1"
 main = "retroachievements-scraper.ts"
@@ -9,6 +9,7 @@ main = "retroachievements-scraper.ts"
 name = "RetroAchievements Hashes"
 author = "SnowflakePowered"
 description = "Game identification for RetroAchievements by content hash."
+icon = "icon.png"
 
 [plugin.permissions.net]
 allowed-hosts = ["retroachievements.org"]

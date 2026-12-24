@@ -1,6 +1,6 @@
 [plugin]
 id = "atari800"
-version = "0.0.2"
+version = "0.0.3"
 class = "emulator"
 api = "^0.1"
 main = "atari800.ts"
@@ -9,6 +9,7 @@ main = "atari800.ts"
 name = "Atari800"
 author = "SnowflakePowered"
 description = "Atari 5200 emulation."
+icon = "icon.png"
 
 [plugin.permissions.net]
 allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "jsr.io"]

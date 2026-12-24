@@ -1,6 +1,6 @@
 [plugin]
 id = "duckstation"
-version = "0.0.4"
+version = "0.0.5"
 class = "emulator"
 api = "^0.1"
 main = "duckstation.ts"
@@ -9,6 +9,7 @@ main = "duckstation.ts"
 name = "DuckStation"
 author = "SnowflakePowered"
 description = "PlayStation emulation."
+icon = "icon.png"
 
 [plugin.credentials]
 uses = ["retroachievements"]

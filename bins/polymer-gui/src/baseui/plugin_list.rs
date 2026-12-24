@@ -22,6 +22,7 @@ struct PluginListState {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Focus {
+    Tabs,
     Search,
     UpdateAll,
     List,
@@ -109,6 +110,8 @@ pub(crate) struct PluginList {
     state: Arc<Mutex<PluginListState>>,
     /// Icons by plugin and loaded version, without a texture while they load or when they cannot be.
     icons: Arc<DashMap<String, Option<egui::TextureHandle>>>,
+    /// The class whose plugins are listed, or `None` for every plugin.
+    class: Option<&'static str>,
     search: String,
     selected: String,
     focus: Focus,
@@ -119,6 +122,14 @@ pub(crate) struct PluginList {
 impl PluginList {
     const ICON_SIZE: u32 = 256;
     const ICON_LIMIT: u32 = 4096;
+    const CLASSES: [(&'static str, &'static str); 6] = [
+        ("emulator", "Emulators"),
+        ("platform", "Platforms"),
+        ("theme", "Themes"),
+        ("scraper", "Scrapers"),
+        ("service", "Services"),
+        ("migration", "Import"),
+    ];
 
     pub(crate) fn new(manager: PackageManager, runtime: tokio::runtime::Handle) -> Self {
         Self {
@@ -126,6 +137,7 @@ impl PluginList {
             runtime,
             state: Arc::default(),
             icons: Arc::default(),
+            class: None,
             search: String::new(),
             selected: String::new(),
             focus: Focus::List,
@@ -206,6 +218,7 @@ impl PluginList {
         let search = self.search.to_lowercase();
         packages
             .iter()
+            .filter(|package| self.class.is_none_or(|class| class == package.class))
             .filter(|package| {
                 let text = format!(
                     "{} {} {} {} {}",
@@ -241,13 +254,56 @@ impl PluginList {
             .cloned()
     }
 
+    /// The tabs with plugins to list, each with its title.
+    fn tabs(packages: &[PackageListing]) -> Vec<(Option<&'static str>, &'static str)> {
+        let classes = Self::CLASSES
+            .into_iter()
+            .filter(|(class, _)| packages.iter().any(|package| package.class == *class))
+            .map(|(class, title)| (Some(class), title));
+        std::iter::once((None, "All")).chain(classes).collect()
+    }
+
+    fn open_tab(&mut self, class: Option<&'static str>, packages: &[PackageListing]) {
+        self.class = class;
+        self.select_listed(packages);
+        self.reveal = true;
+    }
+
+    fn shift_tab(&mut self, right: bool) {
+        let packages = self.state.lock().packages.clone();
+        let tabs = Self::tabs(&packages);
+        let position = tabs
+            .iter()
+            .position(|(class, _)| *class == self.class)
+            .unwrap_or(0);
+        let next = if right {
+            (position + 1).min(tabs.len() - 1)
+        } else {
+            position.saturating_sub(1)
+        };
+        self.open_tab(tabs[next].0, &packages);
+    }
+
+    /// Moves the selection to the first listed plugin unless it is already on a listed one.
+    fn select_listed(&mut self, packages: &[PackageListing]) {
+        let matching = self.matching(packages);
+        if !matching.iter().any(|package| package.id == self.selected) {
+            self.selected = matching
+                .first()
+                .map_or_else(String::new, |package| package.id.clone());
+            self.reveal = true;
+        }
+    }
+
     fn step(&mut self, down: bool) {
         let packages = self.state.lock().packages.clone();
         let updates = packages.iter().any(PackageListing::updates_unattended);
         self.focus = match (self.focus, down) {
+            (Focus::Tabs, false) | (Focus::Search, false) => Focus::Tabs,
+            (Focus::Tabs, true) => Focus::Search,
             (Focus::Search, true) if updates => Focus::UpdateAll,
             (Focus::Search, true) | (Focus::UpdateAll, true) => Focus::List,
-            (Focus::Search, false) | (Focus::UpdateAll, false) => Focus::Search,
+            (Focus::UpdateAll, false) => Focus::Search,
             (Focus::List, _) => {
                 let matching = self.matching(&packages);
                 let position = matching
@@ -293,7 +349,7 @@ impl PluginList {
 
     fn activate(&mut self, ctx: &egui::Context) {
         match self.focus {
-            Focus::Search => self.focus = Focus::List,
+            Focus::Tabs | Focus::Search => self.focus = Focus::List,
             Focus::UpdateAll => self.update_all(ctx),
             Focus::List => self.enter(),
             Focus::Buttons(index) => {
@@ -345,18 +401,55 @@ impl PluginList {
             self.reveal = true;
             return;
         }
-        let candidates = if searched {
-            self.matching(packages)
-        } else {
-            packages.iter().collect()
-        };
-        if !candidates.iter().any(|package| package.id == self.selected) {
-            self.selected = self
-                .matching(packages)
-                .first()
-                .map_or_else(String::new, |package| package.id.clone());
-            self.reveal = true;
+        if searched || !packages.iter().any(|package| package.id == self.selected) {
+            self.select_listed(packages);
         }
+    }
+
+    fn draw_tabs(&mut self, ui: &mut egui::Ui, style: &OverlayStyle) {
+        let packages = self.state.lock().packages.clone();
+        let body = style.body.size;
+        let strip = ui.horizontal(|ui| {
+            for (class, title) in Self::tabs(&packages) {
+                let active = class == self.class;
+                let focused = active && self.focus == Focus::Tabs;
+                let color = match (focused, active) {
+                    (true, _) => style.selection_text,
+                    (false, true) => style.title.color,
+                    (false, false) => style.body.color,
+                };
+                let galley = egui::WidgetText::from(style.paragraph(title).color(color))
+                    .into_galley(
+                        ui,
+                        Some(egui::TextWrapMode::Extend),
+                        f32::INFINITY,
+                        egui::TextStyle::Body,
+                    );
+                let size = galley.size() + Vec2::new(body * 1.4, body);
+                let (rect, response) = ui.allocate_exact_size(size, OverlayStyle::PRESS);
+                let fill = match (focused, response.hovered()) {
+                    (true, _) => style.selection,
+                    (false, true) => style.choice.hover,
+                    _ => egui::Color32::TRANSPARENT,
+                };
+                let painter = ui.painter();
+                painter.rect_filled(rect, style.choice.rounding, fill);
+                painter.galley(rect.center() - galley.size() / 2.0, galley, color);
+                if active {
+                    let line = egui::Stroke::new(2.0_f32, style.accent);
+                    painter.hline(rect.x_range(), rect.bottom(), line);
+                }
+                if response.clicked() {
+                    self.focus = Focus::List;
+                    self.open_tab(class, &packages);
+                }
+            }
+        });
+        ui.painter().hline(
+            ui.max_rect().x_range(),
+            strip.response.rect.bottom(),
+            egui::Stroke::new(1.0_f32, style.divider),
+        );
     }
 
     fn draw_list(
@@ -606,7 +699,10 @@ impl PluginList {
 impl OverlayPanel for PluginList {
     fn act(&mut self, ctx: &egui::Context, action: PromptAction) -> bool {
         match (self.focus, action) {
-            (Focus::Search, PromptAction::Cancel | PromptAction::Toggle) => {
+            (Focus::Tabs, PromptAction::Left | PromptAction::Right) => {
+                self.shift_tab(action == PromptAction::Right);
+            }
+            (Focus::Tabs | Focus::Search, PromptAction::Cancel | PromptAction::Toggle) => {
                 self.focus = Focus::List;
             }
             (Focus::Buttons(_), PromptAction::Cancel) => {
@@ -641,9 +737,19 @@ impl OverlayPanel for PluginList {
         if !std::mem::replace(&mut self.refreshed, true) {
             self.start(ui.ctx(), Change::Refresh);
         }
-        let area = ui.available_rect_before_wrap();
-        ui.allocate_rect(area, Sense::hover());
+        let panel = ui.available_rect_before_wrap();
+        ui.allocate_rect(panel, Sense::hover());
         let gap = style.body.size * 1.5;
+        let column = |rect| {
+            UiBuilder::new()
+                .max_rect(rect)
+                .layout(Layout::top_down(Align::Min))
+        };
+        let mut tabs = ui.new_child(column(panel).id_salt("tabs"));
+        tabs.spacing_mut().item_spacing = Vec2::ZERO;
+        self.draw_tabs(&mut tabs, style);
+        let top = tabs.min_rect().bottom() + style.body.size;
+        let area = panel.with_min_y(top.min(panel.bottom()));
         let (mut left, mut right) = area.split_left_right_at_fraction(0.4);
         left.max.x -= gap / 2.0;
         right.min.x += gap / 2.0;
@@ -652,11 +758,6 @@ impl OverlayPanel for PluginList {
             area.y_range(),
             egui::Stroke::new(1.0_f32, style.divider),
         );
-        let column = |rect| {
-            UiBuilder::new()
-                .max_rect(rect)
-                .layout(Layout::top_down(Align::Min))
-        };
         let mut list = ui.new_child(column(left).id_salt("list"));
         list.spacing_mut().item_spacing = Vec2::ZERO;
         self.draw_list(&mut list, style, backdrop);

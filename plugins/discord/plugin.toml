@@ -1,6 +1,6 @@
 [plugin]
 id = "discord"
-version = "0.0.2"
+version = "0.0.3"
 class = "service"
 api = "^0.1"
 main = "discord.ts"
@@ -9,6 +9,7 @@ main = "discord.ts"
 name = "Discord"
 author = "SnowflakePowered"
 description = "Shows the game you are playing on your Discord profile."
+icon = "icon.png"
 
 [plugin.permissions.ipc]
 pipes = [

@@ -1,6 +1,6 @@
 [plugin]
 id = "altirra"
-version = "0.0.2"
+version = "0.0.3"
 class = "emulator"
 api = "^0.1"
 main = "altirra.ts"
@@ -9,6 +9,7 @@ main = "altirra.ts"
 name = "Altirra"
 author = "SnowflakePowered"
 description = "Atari 5200 emulation."
+icon = "icon.png"
 
 [plugin.permissions.net]
 allowed-hosts = ["emulator-index.polymer.gg", "www.virtualdub.org", "jsr.io"]

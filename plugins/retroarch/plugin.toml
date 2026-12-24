@@ -1,6 +1,6 @@
 [plugin]
 id = "retroarch"
-version = "0.0.2"
+version = "0.0.3"
 class = "emulator"
 api = "^0.1"
 main = "retroarch.ts"
@@ -9,6 +9,7 @@ main = "retroarch.ts"
 name = "RetroArch"
 author = "SnowflakePowered"
 description = "PlayStation 2 and Nintendo 64 emulation through RetroArch with the LRPS2 and ParaLLEl N64 cores."
+icon = "icon.png"
 
 [plugin.credentials]
 uses = ["retroachievements"]
