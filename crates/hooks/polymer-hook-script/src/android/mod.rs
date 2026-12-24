@@ -499,6 +499,12 @@ enum Event {
         x: f32,
         y: f32,
     },
+    Touch {
+        surface: u32,
+        x: f32,
+        y: f32,
+        down: bool,
+    },
     Key {
         code: String,
         key_code: i32,
@@ -621,13 +627,24 @@ impl Input {
             seen = self.hub.wait_change(seen);
             let mut events = Vec::new();
             for message in self.hub.host().drain() {
-                if let InputMessage::HostKey(key) = message {
-                    let code = KeyCode::from_wire(key.code);
-                    events.push(Event::Key {
-                        code: code.as_str().to_owned(),
-                        key_code: Self::key(code),
-                        down: key.pressed,
-                    });
+                match message {
+                    InputMessage::HostKey(key) => {
+                        let code = KeyCode::from_wire(key.code);
+                        events.push(Event::Key {
+                            code: code.as_str().to_owned(),
+                            key_code: Self::key(code),
+                            down: key.pressed,
+                        });
+                    }
+                    InputMessage::HostPointer(pointer) if pointer.coordinate_width != 0 => {
+                        events.push(Event::Touch {
+                            surface: pointer.surface_id as u32,
+                            x: pointer.position[0],
+                            y: pointer.position[1],
+                            down: pointer.buttons & 1 != 0,
+                        });
+                    }
+                    _ => {}
                 }
             }
             for player in 0..Self::PLAYERS {
@@ -774,6 +791,18 @@ impl Input {
                 object.set("player", *player)?;
                 object.set("x", f64::from(*x))?;
                 object.set("y", f64::from(*y))?;
+            }
+            Event::Touch {
+                surface,
+                x,
+                y,
+                down,
+            } => {
+                object.set("kind", "touch")?;
+                object.set("surface", *surface)?;
+                object.set("x", f64::from(*x))?;
+                object.set("y", f64::from(*y))?;
+                object.set("down", *down)?;
             }
             Event::Key {
                 code,

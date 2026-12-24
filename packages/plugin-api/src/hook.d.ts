@@ -68,12 +68,14 @@ export type HookJava = {
 /**
  * The session's virtual pads and Polymer's hotkey keys, in Android's vocabulary: `KeyEvent` keycodes and
  * `MotionEvent` axes. Sticks run from -1 to 1 with down positive, triggers from 0 to 1. A pointer runs
- * from -1 to 1 on each axis with up positive.
+ * from -1 to 1 on each axis with up positive. A touch is a finger or the primary mouse button on the screen
+ * `surface`, from 0 at its left and top to 1 at its right and bottom.
  */
 export type HookInputEvent =
     | { kind: "button", player: number, keyCode: number, down: boolean }
     | { kind: "axis", player: number, axis: number, value: number }
     | { kind: "pointer", player: number, x: number, y: number }
+    | { kind: "touch", surface: number, x: number, y: number, down: boolean }
     | { kind: "key", code: string, keyCode: number, down: boolean };
 
 export type HookApi = {

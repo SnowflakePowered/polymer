@@ -1,0 +1,38 @@
+[plugin]
+id = "watermelonu"
+version = "0.0.1"
+class = "emulator"
+api = "^0.1"
+main = "watermelonu.ts"
+
+[plugin.meta]
+name = "WatermelonU"
+author = "SnowflakePowered"
+description = "Nintendo Wii U emulation on Android, based on Cemu."
+icon = "icon.png"
+
+[plugin.permissions.net]
+allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "jsr.io"]
+
+[[plugin.caches]]
+key = "runtime"
+label = "WatermelonU Runtime"
+
+[[plugin.caches]]
+key = "data"
+label = "WatermelonU Data"
+
+[[plugin.caches]]
+key = "shaderCache"
+label = "Shader Cache"
+
+[plugin.config.channel]
+display = "Update channel"
+default = "stable"
+choices = ["stable"]
+
+[emulator]
+platforms = ["NINTENDO_WIIU"]
+
+[emulator.configuration]
+definitions = ["config/runtime.toml", "config/input.toml"]

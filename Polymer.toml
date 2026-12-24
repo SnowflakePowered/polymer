@@ -1325,3 +1325,13 @@ version = "0.1.0"
 api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-10/migration-retroarch-0.1.0.asar"
 yanked = false
+
+[[plugin]]
+id = "watermelonu"
+class = "emulator"
+path = "plugins/watermelonu"
+name = "WatermelonU"
+description = "Nintendo Wii U emulation on Android, based on Cemu."
+icon = "plugins/watermelonu/icon.png"
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
