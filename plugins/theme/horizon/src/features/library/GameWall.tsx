@@ -94,7 +94,7 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void }) {
       : [{ action: "move", label: "Move" }, { action: "back", label: "Home" }, { action: "option", label: "Search" }, { action: "details", label: "Settings" }, { action: "activate", label: "Start" }],
     handle: action => {
       if (!props.games.length) return false;
-      const sourceId = action.sourceId;
+      const sourceId = window.Polymer.controllers.connected.length > 1 ? action.sourceId : null;
       const focused = [...elements].find(([, element]) => element === document.activeElement)?.[0];
       const current = sourceId ? controllerSelections()[sourceId] || gameId(props.games[0]) : focused || selected() || gameId(props.games[0]);
       if (action.type === "previous" || action.type === "next") {
