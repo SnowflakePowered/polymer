@@ -70,13 +70,16 @@ impl AndroidInputBackend {
         vendor: i32,
         product: i32,
         vibrator: bool,
+        motion: bool,
     ) {
         let id = DeviceId::new(Self::ID, descriptor);
-        let capabilities = if vibrator {
-            Capabilities::RUMBLE
-        } else {
-            Capabilities::default()
-        };
+        let mut capabilities = Capabilities::default();
+        if vibrator {
+            capabilities |= Capabilities::RUMBLE;
+        }
+        if motion {
+            capabilities |= Capabilities::ACCELEROMETER | Capabilities::GYROSCOPE;
+        }
         let description = DeviceDescriptor {
             id: id.clone(),
             name: Arc::from(name),
@@ -167,6 +170,36 @@ impl AndroidInputBackend {
         }
         self.publish(&entry);
         true
+    }
+
+    /// Takes a reading of the device's own accelerometer or gyroscope, in the device's natural frame,
+    /// while the display is at `rotation` quarter turns. Polymer's frame is a gamepad's: the screen is
+    /// its face, so x runs right, y out of the screen and z down the screen toward the player.
+    pub(crate) fn sensor(
+        &self,
+        device: i32,
+        gyroscope: bool,
+        rotation: i32,
+        [x, y, z]: [f32; 3],
+        timestamp: i64,
+    ) {
+        let Some(mut entry) = self.devices.get_mut(&device) else {
+            return;
+        };
+        let [right, up] = match rotation {
+            1 => [-y, x],
+            2 => [-x, -y],
+            3 => [y, -x],
+            _ => [x, y],
+        };
+        let sensor = &mut entry.state.sensor;
+        if gyroscope {
+            sensor.gyroscope = [right, z, -up];
+        } else {
+            sensor.accelerometer = [right, z, -up];
+        }
+        sensor.sampled_at_ns = u64::try_from(timestamp).unwrap_or_default();
+        self.publish(&entry);
     }
 
     fn publish(&self, device: &Device) {
