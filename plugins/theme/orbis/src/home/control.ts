@@ -1,0 +1,282 @@
+import { createSignal } from "solid-js";
+import { HomeLayout, SLOTS, type Place } from "./layout";
+import type { Direction } from "@polymer-fe/solid/navigation";
+import { Glide } from "./motion";
+
+export const CANVAS = { width: 960, height: 544, bar: 32 };
+const CENTER_Y = 288;
+const HOLD_MS = 450, FLIP_MS = 650, OPEN_MS = 950, PEEL_MS = 520;
+const THRESHOLD = 8, FLICK = 0.35, ONTO = 40, REACH = 120, EDGE = 56;
+const EDIT_SCALE = 0.8, FOLDER_SCALE = 0.8;
+const FOLDER_PANEL = { width: 840, height: 456 };
+
+/** Slot centers in Vita pixels from the middle of a page. */
+export const SLOT_POSITIONS: readonly (readonly [number, number])[] = [
+  [-232, -170], [0, -170], [232, -170],
+  [-336, -13], [-112, -13], [112, -13], [336, -13],
+  [-232, 142], [0, 142], [232, 142],
+];
+
+export const ROWS: readonly (readonly number[])[] = [[0, 1, 2], [3, 4, 5, 6], [7, 8, 9]];
+
+export const nearestIn = (slots: readonly number[], slot: number) => {
+  const away = (other: number) => Math.abs(SLOT_POSITIONS[other][0] - SLOT_POSITIONS[slot][0]);
+  return [...slots].sort((a, b) => away(a) - away(b))[0] as number | undefined;
+};
+
+/** The slot a directional press leads to among `slots`, one row at a time. */
+export function neighbor(slot: number, direction: Direction, slots: readonly number[]) {
+  const row = ROWS.findIndex(line => line.includes(slot));
+  if (direction === "left") return slots.filter(other => ROWS[row].includes(other) && other < slot).at(-1);
+  if (direction === "right") return slots.find(other => ROWS[row].includes(other) && other > slot);
+  const rows = direction === "up" ? ROWS.slice(0, row).reverse() : ROWS.slice(row + 1);
+  return rows.map(line => nearestIn(line.filter(other => slots.includes(other)), slot)).find(other => other !== undefined);
+}
+
+export type Drop = Place & { onto: boolean };
+export type Held = { item: string; from: Place; pointer: boolean };
+type Press = { id: number; x: number; y: number; item: string | null; place: Place | null; axis: "x" | "y" | null; origin: number; at: number };
+
+/** The home screen's camera, pages, edit mode, folders and pointer gestures. */
+export class HomeControl {
+  readonly layout = new HomeLayout();
+  readonly scroll = new Glide(0);
+  readonly camera = new Glide(0);
+  readonly zoom = new Glide(0);
+  readonly opening = new Glide(1);
+  readonly peel = new Glide(0);
+  readonly pointer = createSignal<readonly [number, number]>([0, 0]);
+  private readonly signals = {
+    page: createSignal(0),
+    areas: createSignal<readonly string[]>([]),
+    view: createSignal(0),
+    editing: createSignal(false),
+    held: createSignal<Held | null>(null),
+    drop: createSignal<Drop | null>(null),
+    folder: createSignal<string | null>(null),
+    opened: createSignal<string | null>(null),
+    peeled: createSignal<string | null>(null),
+    unit: createSignal(HomeControl.measure()),
+  };
+  readonly page = this.signals.page[0];
+  readonly areas = this.signals.areas[0];
+  readonly view = this.signals.view[0];
+  readonly editing = this.signals.editing[0];
+  readonly held = this.signals.held[0];
+  readonly drop = this.signals.drop[0];
+  readonly folder = this.signals.folder[0];
+  readonly opened = this.signals.opened[0];
+  readonly peeled = this.signals.peeled[0];
+  readonly unit = this.signals.unit[0];
+  private press: Press | null = null;
+  private hold: ReturnType<typeof setTimeout> | undefined;
+  private flip: ReturnType<typeof setTimeout> | undefined;
+  private suppressed = false;
+
+  constructor() {
+    window.addEventListener("resize", this.resized);
+  }
+
+  dispose() {
+    window.removeEventListener("resize", this.resized);
+    clearTimeout(this.hold);
+    clearTimeout(this.flip);
+  }
+
+  private static measure() { return Math.min(window.innerHeight / CANVAS.height, window.innerWidth / CANVAS.width); }
+  private readonly resized = () => { this.signals.unit[1](HomeControl.measure()); };
+
+  get pages() { return this.layout.state.pages; }
+  readonly scale = () => 1 - (1 - EDIT_SCALE) * this.zoom.value();
+  readonly pitch = () => window.innerHeight / this.unit() * (1 - this.zoom.value()) + 432 * this.zoom.value();
+  readonly area = () => this.areas()[this.view() - 1];
+  readonly container = () => this.folder() ?? this.pages[this.page()]?.id ?? "";
+
+  go(page: number) {
+    const target = Math.max(0, Math.min(this.pages.length - 1, page));
+    this.signals.page[1](target);
+    this.scroll.to(target);
+    return target === page;
+  }
+
+  look(view: number) {
+    if (this.editing()) return false;
+    const target = Math.max(0, Math.min(this.areas().length, view));
+    this.signals.view[1](target);
+    this.camera.to(target);
+    return target === view;
+  }
+
+  /** Opens a game's LiveArea to the right of the home screen, or returns to it. */
+  open(path: string) {
+    const index = this.areas().indexOf(path);
+    if (index >= 0) return void this.look(index + 1);
+    this.signals.folder[1](null);
+    this.signals.areas[1](areas => [path, ...areas]);
+    this.signals.opened[1](path);
+    this.opening.jump(0);
+    this.opening.run(1, OPEN_MS, () => this.signals.opened[1](null));
+    this.signals.view[1](1);
+    this.camera.to(1);
+  }
+
+  /** Peels the current LiveArea away and closes it. */
+  close(finished: (path: string) => void) {
+    const path = this.area();
+    if (!path || this.peeled() || this.opened()) return;
+    this.signals.peeled[1](path);
+    this.peel.run(1, PEEL_MS * (1 - this.peel.value()), () => {
+      const view = this.view() - 1;
+      this.signals.view[1](view);
+      this.camera.to(view, () => {
+        this.signals.areas[1](areas => areas.filter(area => area !== path));
+        this.signals.peeled[1](null);
+        this.peel.jump(0);
+        finished(path);
+      });
+    });
+  }
+
+  edit(editing: boolean) {
+    if (editing && this.view()) return;
+    this.signals.editing[1](editing);
+    this.zoom.to(editing ? 1 : 0);
+    if (editing) return;
+    this.release();
+    this.layout.removeEmptyPages();
+    this.go(Math.min(this.page(), this.pages.length - 1));
+  }
+
+  enter(folder: string | null) { this.signals.folder[1](folder); }
+
+  carry(item: string, pointer = false) {
+    const from = this.layout.find(item);
+    if (from) this.signals.held[1]({ item, from, pointer });
+  }
+
+  release() {
+    clearTimeout(this.flip);
+    this.flip = undefined;
+    this.signals.held[1](null);
+    this.signals.drop[1](null);
+  }
+
+  put(place: Place, onto: boolean) {
+    const held = this.held();
+    if (!held) return;
+    const occupied = this.layout.slots(place.container)[place.slot];
+    if (!(onto && occupied && this.layout.group(held.item, place, "New folder"))) this.layout.place(held.item, place);
+    this.release();
+  }
+
+  addPage(index: number) {
+    this.layout.addPage(index);
+    this.go(index);
+  }
+
+  /** The slot under a point, and whether the point is on its bubble rather than beside it. */
+  private hit(x: number, y: number): Drop | null {
+    const unit = this.unit(), container = this.container(), scale = this.folder() ? FOLDER_SCALE : this.scale();
+    const px = (x - window.innerWidth / 2) / unit / scale, py = (y / unit - CENTER_Y) / scale;
+    let best: Drop | null = null, nearest = REACH;
+    for (let slot = 0; slot < SLOTS; slot++) {
+      const distance = Math.hypot(px - SLOT_POSITIONS[slot][0], py - SLOT_POSITIONS[slot][1]);
+      if (distance < nearest) { nearest = distance; best = { container, slot, onto: distance < ONTO }; }
+    }
+    return best;
+  }
+
+  readonly down = (event: PointerEvent) => {
+    this.suppressed = false;
+    if (event.button !== 0 || this.opened() || this.peeled()) return;
+    const target = event.target as Element | null;
+    if (target?.closest("[data-still]")) return;
+    const item = target?.closest("[data-item]")?.getAttribute("data-item") ?? null;
+    this.press = { id: event.pointerId, x: event.clientX, y: event.clientY, item, place: item ? this.layout.find(item) ?? null : null, axis: null, origin: 0, at: performance.now() };
+    this.pointer[1]([event.clientX, event.clientY]);
+    clearTimeout(this.hold);
+    if (!this.view()) this.hold = setTimeout(this.lift, HOLD_MS);
+  };
+
+  private readonly lift = () => {
+    const press = this.press;
+    if (!press || press.axis) return;
+    this.suppressed = true;
+    this.edit(true);
+    if (press.item) this.carry(press.item, true);
+  };
+
+  readonly move = (event: PointerEvent) => {
+    const press = this.press;
+    if (!press || event.pointerId !== press.id) return;
+    this.pointer[1]([event.clientX, event.clientY]);
+    if (this.held()?.pointer) return this.drag(event.clientX, event.clientY);
+    const dx = event.clientX - press.x, dy = event.clientY - press.y;
+    if (!press.axis && !this.claim(press, dx, dy)) return;
+    if (press.axis === "x") this.camera.jump(Math.max(-0.12, Math.min(this.areas().length + 0.12, press.origin - dx / window.innerWidth)));
+    else if (press.axis === "y") this.scroll.jump(Math.max(-0.12, Math.min(this.pages.length - 0.88, press.origin - dy / this.unit() / this.pitch())));
+  };
+
+  private claim(press: Press, dx: number, dy: number) {
+    if (Math.hypot(dx, dy) < THRESHOLD) return false;
+    clearTimeout(this.hold);
+    this.suppressed = true;
+    if (this.editing() && press.item) {
+      this.carry(press.item, true);
+      return false;
+    }
+    if (this.folder()) return false;
+    press.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+    if (press.axis === "x" ? this.editing() || !this.areas().length : !!this.view()) { this.press = null; return false; }
+    press.origin = press.axis === "x" ? this.camera.value() : this.scroll.value();
+    return true;
+  }
+
+  private drag(x: number, y: number) {
+    const unit = this.unit();
+    const outside = Math.abs(x - window.innerWidth / 2) / unit > FOLDER_PANEL.width / 2 || Math.abs(y / unit - CENTER_Y) > FOLDER_PANEL.height / 2;
+    if (this.folder() && outside) this.enter(null);
+    const drop = this.hit(x, y), held = this.held()!;
+    this.signals.drop[1](drop && this.layout.slots(drop.container)[drop.slot] === held.item ? null : drop);
+    const direction = this.folder() ? 0 : y / unit < EDGE ? -1 : y > window.innerHeight - EDGE * unit ? 1 : 0;
+    if (!direction) { clearTimeout(this.flip); this.flip = undefined; return; }
+    this.flip ??= setTimeout(() => {
+      this.flip = undefined;
+      if (!this.go(this.page() + direction) && direction > 0) this.addPage(this.pages.length);
+    }, FLIP_MS);
+  }
+
+  readonly up = (event: PointerEvent) => {
+    const press = this.press;
+    clearTimeout(this.hold);
+    setTimeout(() => { this.suppressed = false; }, 60);
+    if (!press || event.pointerId !== press.id) return;
+    this.press = null;
+    if (this.held()?.pointer) {
+      const drop = this.drop();
+      return drop ? this.put(drop, drop.onto) : this.release();
+    }
+    if (!press.axis) return;
+    const travel = press.axis === "x" ? (press.x - event.clientX) / window.innerWidth : (press.y - event.clientY) / this.unit() / this.pitch();
+    const speed = travel / Math.max(0.05, (performance.now() - press.at) / 1000);
+    const step = Math.abs(travel) > 0.4 || Math.abs(speed) > FLICK && Math.abs(travel) > 0.04 ? Math.sign(travel) : 0;
+    if (press.axis === "x") this.look(Math.round(press.origin) + step);
+    else this.go(Math.round(press.origin) + step);
+  };
+
+  readonly cancel = () => {
+    clearTimeout(this.hold);
+    this.press = null;
+    if (this.held()?.pointer) this.release();
+    this.go(this.page());
+    this.look(this.view());
+  };
+
+  /** Swallows the click that ends a drag or a hold. */
+  readonly click = (event: Event) => {
+    if (!this.suppressed) return;
+    this.suppressed = false;
+    event.stopPropagation();
+    event.preventDefault();
+  };
+}

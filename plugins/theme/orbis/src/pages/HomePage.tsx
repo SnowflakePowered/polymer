@@ -1,0 +1,268 @@
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
+import { useInputScope, useNavigation, type Direction, type InputAction } from "@polymer-fe/solid/navigation";
+import { useShell } from "../app/shell";
+import { ActionButton, Icon } from "../ui/controls";
+import { useSounds } from "../ui/sounds";
+import { BubbleFace, useItem } from "../ui/bubble";
+import { ROWS, SLOT_POSITIONS, nearestIn, neighbor } from "../home/control";
+import { HomeLayout, SLOTS, type Place } from "../home/layout";
+import { WaveWallpaper, wallpaper } from "../home/wallpaper";
+import { span } from "../home/motion";
+import { LiveArea } from "./LiveArea";
+import { BubbleMenu, FolderName, SearchDialog, WallpaperDialog } from "./HomeDialogs";
+
+const SLOT_INDICES = Array.from({ length: SLOTS }, (_, slot) => slot);
+const DOTS = 9;
+type HomeDialog = { kind: "search" } | { kind: "wallpaper"; page: number } | { kind: "menu"; item: string } | { kind: "rename"; folder: string };
+type SlotHost = { cursor: () => Place; setCursor(place: Place): void; activate(place: Place): void; show(dialog: HomeDialog): void };
+
+function Slot(props: { container: string; slot: number; host: SlotHost }) {
+  const shell = useShell(), home = shell.home;
+  const item = () => home.layout.slots(props.container)[props.slot] ?? null;
+  const { game, name } = useItem(item);
+  const present = () => !!item() && (HomeLayout.isFolder(item()) || HomeLayout.isSystem(item()) || !!game());
+  const place = () => ({ container: props.container, slot: props.slot });
+  const reachable = () => home.container() === props.container && !home.view();
+  const focused = () => reachable() && !home.held()?.pointer && props.host.cursor().container === props.container && props.host.cursor().slot === props.slot;
+  const target = () => { const drop = home.drop(); return drop?.container === props.container && drop.slot === props.slot ? drop.onto && present() ? "onto" : "into" : undefined; };
+  const state = () => item() && home.held()?.item === item() ? "held" : game() && shell.state.closing === item() ? "closing" : undefined;
+  const position = () => ({ left: `${SLOT_POSITIONS[props.slot][0] / 16}rem`, top: `${SLOT_POSITIONS[props.slot][1] / 16}rem` });
+  return <div class="ob-slot" style={position()} data-drop={target()} data-state={state()}>
+    <Show when={present()} fallback={<Show when={home.editing()}>
+      <button type="button" class="ob-gap" aria-label="Empty" tabIndex={reachable() ? 0 : -1} data-slot={props.slot} onFocus={() => props.host.setCursor(place())} onClick={() => props.host.activate(place())} />
+    </Show>}>
+      <button type="button" class={`ob-bubble ob-sway-${props.slot % 3}`} data-item={item()!} data-slot={props.slot} tabIndex={reachable() ? 0 : -1} aria-label={name()}
+        onFocus={() => props.host.setCursor(place())} onClick={() => props.host.activate(place())}>
+        <BubbleFace item={item()!} focused={focused()} />
+      </button>
+      <span class="ob-label">{name()}</span>
+      <Show when={game()?.suspended}><span class="ob-mark"><Icon name="pause" /></span></Show>
+      <Show when={game()?.missingKey}><span class="ob-mark"><Icon name="info" /></span></Show>
+      <Show when={home.editing()}><button type="button" class="ob-more" tabIndex={-1} aria-label={`Options for ${name()}`} data-still="" onClick={() => props.host.show({ kind: "menu", item: item()! })}><i /><i /><i /></button></Show>
+    </Show>
+  </div>;
+}
+
+function Slots(props: { container: string; host: SlotHost }) {
+  return <For each={SLOT_INDICES}>{slot => <Slot container={props.container} slot={slot} host={props.host} />}</For>;
+}
+
+function Halo(props: { cursor: Place }) {
+  const home = useShell().home;
+  const position = () => SLOT_POSITIONS[props.cursor.slot];
+  return <span class="ob-halo" data-hidden={home.held()?.pointer || home.view() ? "" : undefined} style={{ transform: `translate(${position()[0] / 16}rem, ${position()[1] / 16}rem)` }} />;
+}
+
+function PageView(props: { index: number; host: SlotHost }) {
+  const home = useShell().home;
+  const page = () => home.pages[props.index];
+  const transform = () => `translateY(${((props.index - home.scroll.value()) * home.pitch() / 16).toFixed(3)}rem) scale(${home.scale().toFixed(4)})`;
+  return <div class="ob-homepage" data-container={page().id} style={{ transform: transform() }}>
+    <Show when={home.editing()}>
+      <div class="ob-frame" style={{ opacity: home.zoom.value().toFixed(2) }} />
+      <button type="button" class="ob-frame-wallpaper" tabIndex={-1} data-still="" aria-label="Background" onClick={() => props.host.show({ kind: "wallpaper", page: props.index })}><Icon name="palette" /></button>
+      <button type="button" class="ob-frame-add" tabIndex={-1} data-still="" aria-label="Add page" onClick={() => home.addPage(props.index + 1)}>+</button>
+    </Show>
+    <Show when={page().id === props.host.cursor().container && page().id === home.container()}><Halo cursor={props.host.cursor()} /></Show>
+    <Slots container={page().id} host={props.host} />
+  </div>;
+}
+
+function Wallpapers() {
+  const home = useShell().home;
+  const layers = createMemo(() => {
+    const low = Math.max(0, Math.floor(home.scroll.value())), high = Math.min(home.pages.length - 1, Math.ceil(home.scroll.value()));
+    return [...new Set([low, high].map(index => wallpaper(home.pages[index]?.wallpaper)))];
+  }, undefined, { equals: (a, b) => a.length === b.length && a.every((item, index) => item === b[index]) });
+  const opacity = (index: number) => index ? home.scroll.value() - Math.floor(home.scroll.value()) : 1;
+  return <For each={layers()}>{(item, index) => <div class="ob-layer" style={{ opacity: opacity(index()).toFixed(3), "z-index": index() }}><WaveWallpaper wallpaper={item} /></div>}</For>;
+}
+
+function Dots() {
+  const home = useShell().home;
+  const shown = createMemo(() => {
+    const first = Math.max(0, Math.min(home.pages.length - DOTS, home.page() - (DOTS >> 1)));
+    return home.pages.slice(first, first + DOTS).map((_, index) => first + index);
+  });
+  return <Show when={home.pages.length > 1}><nav class="ob-dots" aria-label="Pages"><For each={shown()}>{index =>
+    <button type="button" tabIndex={-1} aria-current={index === home.page() ? "page" : undefined} aria-label={`Page ${index + 1}`} onClick={() => home.go(index)} />}</For></nav></Show>;
+}
+
+function FolderView(props: { folder: string; host: SlotHost }) {
+  const home = useShell().home;
+  return <div class="ob-folder" onClick={event => { if (event.target === event.currentTarget) home.enter(null); }}>
+    <div class="ob-folder-panel" />
+    <button type="button" class="ob-folder-name" tabIndex={-1} data-still="" onClick={() => props.host.show({ kind: "rename", folder: props.folder })}>{home.layout.state.folders[props.folder]?.name}</button>
+    <div class="ob-homepage ob-folder-page" data-container={props.folder}>
+      <Show when={props.host.cursor().container === props.folder}><Halo cursor={props.host.cursor()} /></Show>
+      <Slots container={props.folder} host={props.host} />
+    </div>
+  </div>;
+}
+
+function Carried() {
+  const home = useShell().home;
+  const transform = () => { const [x, y] = home.pointer[0](); return `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; };
+  return <Show when={home.held()?.pointer && home.held()}>{held => <div class="ob-carried" style={{ transform: transform() }}><BubbleFace item={held().item} /></div>}</Show>;
+}
+
+/** A bubble turning edge-on in the middle of the screen as its LiveArea grows out of it. */
+function Opening() {
+  const home = useShell().home;
+  const progress = home.opening.value;
+  const style = () => {
+    const travel = span(progress(), 0.1, 0.62), size = 1.1 + 1.7 * span(progress(), 0.1, 0.75);
+    return { transform: `translateX(${(-34 * (1 - travel)).toFixed(2)}rem) scale(${size.toFixed(3)})`, opacity: (span(progress(), 0.02, 0.2) * (1 - span(progress(), 0.62, 0.9))).toFixed(3) };
+  };
+  return <Show when={home.opened()} keyed>{path => <div class="ob-opening" style={style()}><BubbleFace item={path} turn={-70 + 70 * span(progress(), 0.12, 0.7)} /></div>}</Show>;
+}
+
+export function HomePage() {
+  const shell = useShell(), home = shell.home;
+  const navigation = useNavigation(), sounds = useSounds();
+  let root!: HTMLElement;
+  const [cursor, setCursor] = createSignal<Place>({ container: "", slot: 0 });
+  const [dialog, setDialog] = createSignal<HomeDialog | null>(null);
+  const container = () => root.querySelector<HTMLElement>(home.view() ? "[data-area][data-current]" : `[data-container='${home.container()}']`);
+  const show = (next: HomeDialog) => setDialog(next);
+  const close = () => setDialog(null);
+
+  const launch = (path: string) => { sounds.play("open"); home.open(path); };
+  const run = (item: string) => {
+    if (HomeLayout.isFolder(item)) { sounds.play("open"); home.enter(item); }
+    else if (item === "system:settings") shell.navigate("/settings");
+    else if (item === "system:search") show({ kind: "search" });
+    else launch(item);
+  };
+  const activate = (place: Place, onto = false) => {
+    if (home.held()) { home.put(place, onto); return; }
+    const item = home.layout.slots(place.container)[place.slot];
+    if (item && (!home.editing() || HomeLayout.isFolder(item))) run(item);
+    else if (item) show({ kind: "menu", item });
+  };
+  const host: SlotHost = { cursor, setCursor, activate: place => activate(place), show };
+  const focusSlot = (slot: number) => {
+    const slots = [...container()?.querySelectorAll<HTMLElement>("[data-slot]") ?? []];
+    const distance = (element: HTMLElement) => { const [x, y] = SLOT_POSITIONS[Number(element.getAttribute("data-slot"))]; return Math.hypot(x - SLOT_POSITIONS[slot][0], (y - SLOT_POSITIONS[slot][1]) * 3); };
+    slots.sort((a, b) => distance(a) - distance(b))[0]?.focus();
+  };
+  const refocus = () => requestAnimationFrame(() => {
+    if (!root.isConnected || navigation.overlayOpen()) return;
+    const current = container();
+    if (!current || current.contains(document.activeElement)) return;
+    if (home.view()) (current.querySelector<HTMLElement>("[data-autofocus]"))?.focus();
+    else focusSlot(cursor().slot);
+  });
+  const arrived = createMemo(() => Math.abs(home.camera.value() - home.view()) < 1);
+  createEffect(on([arrived, home.held, home.container, home.view, home.editing, home.opened, () => home.pages.length, () => navigation.hasOverlay(), () => shell.state.games.length], refocus));
+
+  const flip = (direction: number) => {
+    if (home.folder() || !home.go(home.page() + direction)) return;
+    setCursor({ container: home.container(), slot: nearestIn(ROWS[direction > 0 ? 0 : 2], cursor().slot)! });
+    refocus();
+  };
+  const step = (current: HTMLElement, direction: Direction) => {
+    const slots = [...current.querySelectorAll<HTMLElement>("[data-slot]")];
+    const next = neighbor(cursor().slot, direction, slots.map(element => Number(element.getAttribute("data-slot"))));
+    slots.find(element => Number(element.getAttribute("data-slot")) === next)?.focus();
+    return next !== undefined;
+  };
+  const move = (direction: InputAction["direction"]) => {
+    const current = container();
+    if (!current || !direction) return;
+    if (home.view() ? navigation.move(current, direction) : step(current, direction)) return;
+    if (direction === "left" || direction === "right") { if (!home.folder()) home.look(home.view() + (direction === "left" ? -1 : 1)); }
+    else if (!home.view()) flip(direction === "up" ? -1 : 1);
+  };
+  const back = () => {
+    if (home.held()) home.release();
+    else if (home.view()) home.look(0);
+    else if (home.folder()) home.enter(null);
+    else if (home.editing()) home.edit(false);
+    else return false;
+    return true;
+  };
+  const peel = () => { sounds.play("peel"); home.close(path => shell.forget(path)); };
+  const details = () => {
+    const item = home.layout.slots(cursor().container)[cursor().slot];
+    if (home.view()) peel();
+    else if (home.held()) activate(cursor(), true);
+    else if (!home.editing()) show({ kind: "search" });
+    else if (item) home.carry(item);
+  };
+  const option = () => {
+    const item = home.layout.slots(cursor().container)[cursor().slot];
+    if (home.view()) return false;
+    if (!home.editing()) home.edit(true);
+    else if (item && !home.held()) show({ kind: "menu", item });
+    else if (!home.folder()) show({ kind: "wallpaper", page: home.page() });
+    return true;
+  };
+  const turn = (direction: number) => { if (home.editing()) flip(direction); else home.look(home.view() + direction); };
+  useInputScope(() => ({ root, navigation: true, handle: action => {
+    if (shell.state.splash || home.opened() || home.peeled()) return true;
+    if ((action.type === "move" || action.type === "activate") && !container()?.contains(document.activeElement)) { refocus(); return true; }
+    switch (action.type) {
+      case "move": move(action.direction); return true;
+      case "activate": if (home.view()) return false; activate(cursor()); return true;
+      case "back": return back();
+      case "details": details(); return true;
+      case "option": return option();
+      case "previous": turn(-1); return true;
+      case "next": turn(1); return true;
+      default: return false;
+    }
+  } }));
+
+  let wheeled = 0;
+  const wheel = (event: WheelEvent) => {
+    const now = performance.now();
+    if (home.view() || home.folder() || home.held() || Math.abs(event.deltaY) < 4 || now - wheeled < 260) return;
+    wheeled = now;
+    home.go(home.page() + Math.sign(event.deltaY));
+  };
+  const visible = createMemo(() => {
+    const at = home.scroll.value(), reach = home.zoom.value() ? 1.7 : 1;
+    return home.pages.map((_, index) => index).filter(index => Math.abs(index - at) < reach).join();
+  });
+  const pages = createMemo(() => visible() ? visible().split(",").map(Number) : []);
+  const strip = () => `translateX(${(-100 * home.camera.value()).toFixed(3)}%)`;
+  onMount(() => root.addEventListener("click", home.click, true));
+  onCleanup(() => home.release());
+
+  return <main ref={root} class="ob-home" data-editing={home.editing() ? "" : undefined} on:pointerdown={home.down} on:pointermove={home.move} on:pointerup={home.up} on:pointercancel={home.cancel}
+    onWheel={wheel}>
+    <Wallpapers />
+    <Show when={home.camera.value() < 1}><div class="ob-pages" data-covered={home.folder() ? "" : undefined} style={{ transform: strip() }}>
+      <For each={pages()}>{index => <Show when={home.pages[index]}><PageView index={index} host={host} /></Show>}</For>
+      <Show when={!home.editing()}><Dots /></Show>
+      <Show when={!shell.state.total && home.layout.state.ready}><div class="ob-empty"><p>Add a library folder in Settings to fill the home screen.</p><ActionButton icon="settings" label="Settings" onClick={() => shell.navigate("/settings")} /></div></Show>
+    </div></Show>
+    <For each={home.areas()}>{(path, index) => <LiveArea path={path} index={index()} onClose={peel} />}</For>
+    <Opening />
+    <Show when={home.folder()} keyed>{folder => <FolderView folder={folder} host={host} />}</Show>
+    <Show when={!home.editing() && !home.folder()}>
+      <Show when={home.view() > 0}><button type="button" class="ob-turn ob-turn-left" tabIndex={-1} aria-label="Previous" onClick={() => home.look(home.view() - 1)}><i /></button></Show>
+      <Show when={home.view() < home.areas().length}><button type="button" class="ob-turn ob-turn-right" tabIndex={-1} aria-label="Next" onClick={() => home.look(home.view() + 1)}><i /></button></Show>
+    </Show>
+    <Show when={home.editing()}><div class="ob-editbar" data-still="">
+      <Show when={home.held() && !home.held()!.pointer} fallback={<>
+        <ActionButton action="back" label="Done" onClick={() => home.edit(false)} />
+        <ActionButton action="details" label="Move" onClick={details} />
+        <ActionButton action="option" label="Options" onClick={() => option()} />
+      </>}>
+        <ActionButton action="activate" label="Place" onClick={() => activate(cursor())} />
+        <ActionButton action="details" label="Put in folder" onClick={details} />
+        <ActionButton action="back" label="Cancel" onClick={() => home.release()} />
+      </Show>
+    </div></Show>
+    <Carried />
+    <SearchDialog open={dialog()?.kind === "search"} onClose={close} onOpen={path => { close(); home.look(0); launch(path); }} />
+    <Show when={dialog()} keyed>{current => <>
+      <Show when={current.kind === "wallpaper" && current}>{item => <WallpaperDialog page={item().page} onClose={close} />}</Show>
+      <Show when={current.kind === "menu" && current}>{item => <BubbleMenu item={item().item} onClose={close} onOpen={run} onRename={folder => show({ kind: "rename", folder })} />}</Show>
+      <Show when={current.kind === "rename" && current}>{item => <FolderName folder={item().folder} onClose={close} />}</Show>
+    </>}</Show>
+  </main>;
+}
+
