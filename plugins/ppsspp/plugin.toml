@@ -1,6 +1,6 @@
 [plugin]
 id = "ppsspp"
-version = "0.0.3"
+version = "0.0.4"
 class = "emulator"
 api = "^0.1"
 main = "ppsspp.ts"
@@ -9,6 +9,7 @@ main = "ppsspp.ts"
 name = "PPSSPP"
 author = "SnowflakePowered"
 description = "PlayStation Portable emulation."
+icon = "icon.png"
 
 [plugin.credentials]
 uses = ["retroachievements"]

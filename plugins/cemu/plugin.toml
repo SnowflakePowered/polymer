@@ -1,6 +1,6 @@
 [plugin]
 id = "cemu"
-version = "0.0.3"
+version = "0.0.4"
 class = "emulator"
 api = "^0.1"
 main = "cemu.ts"
@@ -9,6 +9,7 @@ main = "cemu.ts"
 name = "Cemu"
 author = "SnowflakePowered"
 description = "Nintendo Wii U emulation, with community graphics packs."
+icon = "icon.png"
 
 [plugin.permissions.net]
 allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "api.github.com", "jsr.io"]

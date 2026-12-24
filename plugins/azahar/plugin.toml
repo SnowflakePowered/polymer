@@ -1,6 +1,6 @@
 [plugin]
 id = "azahar"
-version = "0.0.4"
+version = "0.0.5"
 class = "emulator"
 api = "^0.1"
 main = "azahar.ts"
@@ -9,6 +9,7 @@ main = "azahar.ts"
 name = "Azahar"
 author = "SnowflakePowered"
 description = "Nintendo 3DS emulation."
+icon = "icon.png"
 
 [plugin.permissions.net]
 allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "jsr.io"]

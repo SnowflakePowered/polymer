@@ -1,6 +1,6 @@
 [plugin]
 id = "dolphin"
-version = "0.0.4"
+version = "0.0.5"
 class = "emulator"
 api = "^0.1"
 main = "dolphin.ts"
@@ -9,6 +9,7 @@ main = "dolphin.ts"
 name = "Dolphin"
 author = "SnowflakePowered"
 description = "Nintendo GameCube and Wii emulation."
+icon = "icon.png"
 
 [plugin.credentials]
 uses = ["retroachievements"]

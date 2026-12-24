@@ -1,6 +1,6 @@
 [plugin]
 id = "flycast"
-version = "0.0.3"
+version = "0.0.4"
 class = "emulator"
 api = "^0.1"
 main = "flycast.ts"
@@ -9,6 +9,7 @@ main = "flycast.ts"
 name = "Flycast"
 author = "SnowflakePowered"
 description = "Sega Dreamcast emulation."
+icon = "icon.png"
 
 [plugin.credentials]
 uses = ["retroachievements"]

@@ -4,6 +4,7 @@ class = "emulator"
 path = "plugins/ares"
 name = "ares"
 description = "Multi-system emulation for Nintendo, Sega, NEC, SNK, Bandai, Atari, and PlayStation consoles."
+icon = "plugins/ares/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 
@@ -31,6 +32,7 @@ class = "emulator"
 path = "plugins/azahar"
 name = "Azahar"
 description = "Nintendo 3DS emulation."
+icon = "plugins/azahar/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 
@@ -64,6 +66,7 @@ class = "emulator"
 path = "plugins/cemu"
 name = "Cemu"
 description = "Nintendo Wii U emulation, with community graphics packs."
+icon = "plugins/cemu/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 
@@ -91,6 +94,7 @@ class = "emulator"
 path = "plugins/dolphin"
 name = "Dolphin"
 description = "Nintendo GameCube and Wii emulation."
+icon = "plugins/dolphin/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 
@@ -124,6 +128,7 @@ class = "emulator"
 path = "plugins/duckstation"
 name = "DuckStation"
 description = "PlayStation emulation."
+icon = "plugins/duckstation/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 
@@ -157,6 +162,7 @@ class = "emulator"
 path = "plugins/flycast"
 name = "Flycast"
 description = "Sega Dreamcast emulation."
+icon = "plugins/flycast/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 
@@ -184,6 +190,7 @@ class = "emulator"
 path = "plugins/melonds"
 name = "melonDS"
 description = "Nintendo DS emulation."
+icon = "plugins/melonds/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 
@@ -211,6 +218,7 @@ class = "emulator"
 path = "plugins/mgba"
 name = "mGBA"
 description = "Game Boy Advance emulation."
+icon = "plugins/mgba/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 
@@ -238,6 +246,7 @@ class = "emulator"
 path = "plugins/pcsx2"
 name = "PCSX2"
 description = "PlayStation 2 emulation."
+icon = "plugins/pcsx2/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 
@@ -271,6 +280,7 @@ class = "emulator"
 path = "plugins/ppsspp"
 name = "PPSSPP"
 description = "PlayStation Portable emulation."
+icon = "plugins/ppsspp/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 
@@ -298,6 +308,7 @@ class = "emulator"
 path = "plugins/retroarch"
 name = "RetroArch"
 description = "PlayStation 2 and Nintendo 64 emulation through RetroArch with the LRPS2 and ParaLLEl N64 cores."
+icon = "plugins/retroarch/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 
@@ -319,6 +330,7 @@ class = "emulator"
 path = "plugins/rpcs3"
 name = "RPCS3"
 description = "PlayStation 3 emulation."
+icon = "plugins/rpcs3/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 
@@ -352,6 +364,7 @@ class = "emulator"
 path = "plugins/ymir"
 name = "Ymir"
 description = "Sega Saturn emulation."
+icon = "plugins/ymir/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 
@@ -379,6 +392,7 @@ class = "emulator"
 path = "plugins/altirra"
 name = "Altirra"
 description = "Atari 5200 emulation."
+icon = "plugins/altirra/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 
@@ -400,6 +414,7 @@ class = "emulator"
 path = "plugins/atari800"
 name = "Atari800"
 description = "Atari 5200 emulation."
+icon = "plugins/atari800/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 
@@ -421,6 +436,7 @@ class = "emulator"
 path = "plugins/bigpemu"
 name = "BigPEmu"
 description = "Atari Jaguar emulation."
+icon = "plugins/bigpemu/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 
@@ -442,6 +458,7 @@ class = "emulator"
 path = "plugins/felix"
 name = "Felix"
 description = "Atari Lynx emulation."
+icon = "plugins/felix/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 
@@ -463,6 +480,7 @@ class = "emulator"
 path = "plugins/stella"
 name = "Stella"
 description = "Atari 2600 emulation."
+icon = "plugins/stella/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 
@@ -505,6 +523,7 @@ class = "service"
 path = "plugins/discord"
 name = "Discord"
 description = "Shows the game you are playing on your Discord profile."
+icon = "plugins/discord/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 
@@ -526,6 +545,7 @@ class = "service"
 path = "plugins/retroachievements"
 name = "RetroAchievements"
 description = "RetroAchievements sign-in and achievement tracking."
+icon = "plugins/retroachievements/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 
@@ -547,6 +567,7 @@ class = "scraper"
 path = "plugins/launchbox"
 name = "LaunchBox Games Database"
 description = "Game metadata and artwork from the LaunchBox Games Database."
+icon = "plugins/launchbox/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 
@@ -574,6 +595,7 @@ class = "scraper"
 path = "plugins/retroachievements-scraper"
 name = "RetroAchievements Hashes"
 description = "Game identification for RetroAchievements by content hash."
+icon = "plugins/retroachievements-scraper/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 
@@ -595,6 +617,7 @@ class = "scraper"
 path = "plugins/screenscraper"
 name = "ScreenScraper"
 description = "Game metadata and artwork from ScreenScraper."
+icon = "plugins/screenscraper/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 
@@ -616,6 +639,7 @@ class = "scraper"
 path = "plugins/shiragame"
 name = "Shiragame"
 description = "Game identification by dump hashes and serials from the Shiragame database."
+icon = "plugins/shiragame/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 

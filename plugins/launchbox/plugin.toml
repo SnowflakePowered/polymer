@@ -1,6 +1,6 @@
 [plugin]
 id = "launchbox"
-version = "0.1.2"
+version = "0.1.3"
 class = "scraper"
 api = "^0.1"
 main = "launchbox.ts"
@@ -9,6 +9,7 @@ main = "launchbox.ts"
 name = "LaunchBox Games Database"
 author = "SnowflakePowered"
 description = "Game metadata and artwork from the LaunchBox Games Database."
+icon = "icon.png"
 
 [plugin.permissions.net]
 allowed-hosts = ["gamesdb.launchbox-app.com", "jsr.io"]

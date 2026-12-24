@@ -1,6 +1,6 @@
 [plugin]
 id = "pcsx2"
-version = "0.0.4"
+version = "0.0.5"
 class = "emulator"
 api = "^0.1"
 main = "pcsx2.ts"
@@ -9,6 +9,7 @@ main = "pcsx2.ts"
 name = "PCSX2"
 author = "SnowflakePowered"
 description = "PlayStation 2 emulation."
+icon = "icon.png"
 
 [plugin.credentials]
 uses = ["retroachievements"]

@@ -1,6 +1,6 @@
 [plugin]
 id = "felix"
-version = "0.0.2"
+version = "0.0.3"
 class = "emulator"
 api = "^0.1"
 main = "felix.ts"
@@ -9,6 +9,7 @@ main = "felix.ts"
 name = "Felix"
 author = "SnowflakePowered"
 description = "Atari Lynx emulation."
+icon = "icon.png"
 
 [plugin.permissions.net]
 allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "jsr.io"]
