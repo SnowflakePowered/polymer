@@ -7,6 +7,7 @@ main = "discord.ts"
 
 [plugin.meta]
 name = "Discord"
+author = "SnowflakePowered"
 description = "Shows the game you are playing on your Discord profile."
 
 [plugin.permissions.ipc]

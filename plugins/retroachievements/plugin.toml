@@ -7,6 +7,8 @@ main = "retroachievements.ts"
 
 [plugin.meta]
 name = "RetroAchievements"
+author = "SnowflakePowered"
+description = "RetroAchievements sign-in and achievement tracking."
 
 [plugin.permissions.net]
 allowed-hosts = ["retroachievements.org"]

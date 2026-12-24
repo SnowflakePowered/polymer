@@ -7,6 +7,8 @@ main = "screenscraper.ts"
 
 [plugin.meta]
 name = "ScreenScraper"
+author = "SnowflakePowered"
+description = "Game metadata and artwork from ScreenScraper."
 
 [plugin.permissions.net]
 allowed-hosts = ["api.screenscraper.fr"]

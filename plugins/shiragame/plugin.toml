@@ -5,6 +5,11 @@ class = "scraper"
 api = "^0.1"
 main = "shiragame.ts"
 
+[plugin.meta]
+name = "Shiragame"
+author = "SnowflakePowered"
+description = "Game identification by dump hashes and serials from the Shiragame database."
+
 [plugin.permissions.net]
 allowed-hosts = ["github.com", "release-assets.githubusercontent.com"]
 

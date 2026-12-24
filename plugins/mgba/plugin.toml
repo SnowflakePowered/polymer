@@ -5,6 +5,11 @@ class = "emulator"
 api = "^0.1"
 main = "mgba.ts"
 
+[plugin.meta]
+name = "mGBA"
+author = "SnowflakePowered"
+description = "Game Boy Advance emulation."
+
 [plugin.permissions.net]
 allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "s3.amazonaws.com", "jsr.io"]
 

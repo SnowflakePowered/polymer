@@ -7,4 +7,5 @@ main = "retroarch.ts"
 
 [plugin.meta]
 name = "RetroArch"
+author = "SnowflakePowered"
 description = "Imports the games in RetroArch playlists with their favourites and play time."

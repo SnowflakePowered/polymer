@@ -42,6 +42,9 @@ pub struct PluginMeta {
     pub author: Option<String>,
     #[serde(default)]
     pub description: Option<String>,
+    /// An image in the package.
+    #[serde(default)]
+    pub icon: Option<PathBuf>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -186,6 +189,12 @@ impl<B: PluginClass> PluginManifest<B> {
             )?;
         }
         plugin.permissions.ipc.validate()?;
+        plugin
+            .meta
+            .icon
+            .as_deref()
+            .map(PackageSource::relative)
+            .transpose()?;
         let main = PackageSource::relative(&plugin.main)
             .map_err(|_| PackageError::InvalidPluginMain(plugin.main.clone()))?;
         let block: B = match table.remove(B::CLASS) {
@@ -361,6 +370,10 @@ impl AnyPluginManifest {
 
     pub fn api(&self) -> &semver::VersionReq {
         &self.common().api
+    }
+
+    pub fn meta(&self) -> &PluginMeta {
+        &self.common().meta
     }
 }
 

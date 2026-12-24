@@ -35,7 +35,8 @@ impl Pack {
             .parent()
             .unwrap_or(Path::new(""))
             .join(&listing.path);
-        let plugin = AnyPluginManifest::load(PackageSource::directory(&root)?)?;
+        let source = PackageSource::directory(&root)?;
+        let plugin = AnyPluginManifest::load(source.clone())?;
         if plugin.id() != self.id {
             return Err(format!(
                 "{} declares plugin '{}', not '{}'",
@@ -52,6 +53,14 @@ impl Pack {
             }
             _ => Self::files(&root, &root)?,
         };
+        if let Some(icon) = &plugin.meta().icon {
+            let icon = PackageSource::relative(icon)?;
+            source.require_file(&icon)?;
+            let icon = PathBuf::from(icon);
+            if !files.contains(&icon) {
+                files.push(icon);
+            }
+        }
         files.sort();
         let mut writer = asar::AsarWriter::new();
         for relative in &files {

@@ -9,6 +9,7 @@ main = "dist/index.html"
 name = "Longhorn"
 author = "chyyran"
 description = "Renders installed Batocera EmulationStation themes."
+icon = "asset/icon.png"
 
 [theme]
 root = "dist"

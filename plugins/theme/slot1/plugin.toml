@@ -8,6 +8,7 @@ main = "dist/index.html"
 [plugin.meta]
 name = "SLOT-1"
 author = "chyyran"
+icon = "asset/icon.png"
 
 [theme]
 root = "dist"

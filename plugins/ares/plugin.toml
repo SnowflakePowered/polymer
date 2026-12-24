@@ -5,6 +5,11 @@ class = "emulator"
 api = "^0.1"
 main = "ares.ts"
 
+[plugin.meta]
+name = "ares"
+author = "SnowflakePowered"
+description = "Multi-system emulation for Nintendo, Sega, NEC, SNK, Bandai, Atari, and PlayStation consoles."
+
 [plugin.permissions.net]
 allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "jsr.io"]
 

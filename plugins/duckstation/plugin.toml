@@ -7,6 +7,8 @@ main = "duckstation.ts"
 
 [plugin.meta]
 name = "DuckStation"
+author = "SnowflakePowered"
+description = "PlayStation emulation."
 
 [plugin.credentials]
 uses = ["retroachievements"]

@@ -7,6 +7,8 @@ main = "pcsx2.ts"
 
 [plugin.meta]
 name = "PCSX2"
+author = "SnowflakePowered"
+description = "PlayStation 2 emulation."
 
 [plugin.credentials]
 uses = ["retroachievements"]

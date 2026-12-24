@@ -7,6 +7,7 @@ main = "launchbox.ts"
 
 [plugin.meta]
 name = "LaunchBox"
+author = "SnowflakePowered"
 description = "Imports games, favorites, ratings, play history and playlists from a LaunchBox installation."
 
 [plugin.permissions.net]

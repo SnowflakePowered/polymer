@@ -107,7 +107,7 @@ pub(crate) struct PluginList {
     manager: PackageManager,
     runtime: tokio::runtime::Handle,
     state: Arc<Mutex<PluginListState>>,
-    /// Icons by address, without a texture while they load or when they cannot be.
+    /// Icons by plugin and loaded version, without a texture while they load or when they cannot be.
     icons: Arc<DashMap<String, Option<egui::TextureHandle>>>,
     search: String,
     selected: String,
@@ -556,15 +556,19 @@ impl PluginList {
 
     /// The plugin's icon, which starts loading the first time it is asked for.
     fn icon(&self, ctx: &egui::Context, package: &PackageListing) -> Option<egui::TextureHandle> {
-        let url = package.icon.as_ref()?;
-        if let Some(icon) = self.icons.get(url) {
+        let source = package.icon.as_ref()?;
+        let key = match &package.loaded {
+            Some(version) => format!("{} {version}", package.id),
+            None => package.id.clone(),
+        };
+        if let Some(icon) = self.icons.get(&key) {
             return icon.clone();
         }
-        self.icons.insert(url.clone(), None);
+        self.icons.insert(key.clone(), None);
         let (manager, icons) = (self.manager.clone(), self.icons.clone());
-        let (ctx, url) = (ctx.clone(), url.clone());
+        let (ctx, source) = (ctx.clone(), source.clone());
         self.runtime.spawn(async move {
-            let decoded = match manager.icon(&url).await {
+            let decoded = match manager.icon(source).await {
                 Ok(bytes) => tokio::task::spawn_blocking(move || Self::decode(&bytes))
                     .await
                     .map_err(|error| error.to_string())
@@ -573,17 +577,17 @@ impl PluginList {
             };
             match decoded {
                 Ok(image) => {
-                    let texture = ctx.load_texture(&url, image, egui::TextureOptions::LINEAR);
-                    icons.insert(url, Some(texture));
+                    let texture = ctx.load_texture(&key, image, egui::TextureOptions::LINEAR);
+                    icons.insert(key, Some(texture));
                     ctx.request_repaint();
                 }
-                Err(error) => tracing::warn!(url, error, "could not load a plugin icon"),
+                Err(error) => tracing::warn!(plugin = key, error, "could not load a plugin icon"),
             }
         });
         None
     }
 
-    fn decode(bytes: &[u8]) -> image::ImageResult<egui::ColorImage> {
+    pub(crate) fn decode(bytes: &[u8]) -> image::ImageResult<egui::ColorImage> {
         let mut reader =
             image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?;
         let mut limits = image::Limits::default();
