@@ -145,6 +145,13 @@ type = "bool"
 default = false
 emit = { key = "AllowHIDInput", bool_style = "ppsspp" }
 
+[[sections.control.options]]
+key = "TiltInputEnabled"
+title = "TiltInputEnabled"
+type = "bool"
+default = false
+emit = { key = "TiltInputEnabled", bool_style = "ppsspp" }
+
 [sections.achievements]
 title = "Achievements"
 target = "settings.Achievements"
