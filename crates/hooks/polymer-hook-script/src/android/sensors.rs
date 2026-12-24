@@ -3,7 +3,6 @@ use crate::{
     native::Native,
     platform::{Detour, Platform},
 };
-use consolespec::input::AnalogClass;
 use jni::objects::JValue;
 use ndk_sys::{ASENSOR_TYPE_ACCELEROMETER, ASENSOR_TYPE_GYROSCOPE, ASensorEvent};
 use polymer_hook_input::HookInput;
@@ -82,14 +81,10 @@ impl Sensors {
         else {
             return;
         };
-        let topology = self.hub.topology();
-        let accelerometer = topology.has_analog(self.player, AnalogClass::Accelerometer);
-        let gyroscope = topology.has_analog(self.player, AnalogClass::Gyroscope);
-        drop(topology);
         for event in events {
             let values = match event.type_ {
-                ASENSOR_TYPE_ACCELEROMETER if accelerometer => state.sensor.accelerometer,
-                ASENSOR_TYPE_GYROSCOPE if gyroscope => state.sensor.gyroscope,
+                ASENSOR_TYPE_ACCELEROMETER => state.sensor.accelerometer,
+                ASENSOR_TYPE_GYROSCOPE => state.sensor.gyroscope,
                 _ => continue,
             };
             let natural = Self::natural(values, self.rotation(event.timestamp));

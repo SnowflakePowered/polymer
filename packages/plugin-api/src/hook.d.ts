@@ -117,8 +117,8 @@ export type HookApi = {
     /** Delivers each input event to `handler`, on the input thread. Android only. */
     input?(handler: (event: HookInputEvent) => void): void,
     /**
-     * Replaces the motion the guest reads from the device's accelerometer and gyroscope with `player`'s, as
-     * its port's layout maps it. Returns whether the sensors were taken over. Android only.
+     * Replaces the motion the guest reads from the device's accelerometer and gyroscope with `player`'s,
+     * whatever its port's layout. Returns whether the sensors were taken over. Android only.
      */
     sensors?(player: number): boolean,
     readonly next: symbol,
