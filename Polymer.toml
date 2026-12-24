@@ -431,6 +431,15 @@ url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-202
 yanked = false
 
 [[plugin]]
+id = "vita3k"
+class = "emulator"
+path = "plugins/vita3k"
+name = "Vita3K"
+description = "PlayStation Vita emulation."
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
 id = "ymir"
 class = "emulator"
 path = "plugins/ymir"
@@ -631,6 +640,15 @@ version = "0.1.2"
 api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-10/ps3-0.1.2.asar"
 yanked = false
+
+[[plugin]]
+id = "psv"
+class = "platform"
+path = "plugins/psv"
+name = "PlayStation Vita"
+description = "PlayStation Vita console storage and firmware installation."
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
 
 [[plugin]]
 id = "discord"

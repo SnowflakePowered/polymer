@@ -1,0 +1,19 @@
+[plugin]
+id = "psv"
+version = "0.1.0"
+class = "platform"
+api = "^0.1"
+main = "psv.ts"
+
+[plugin.permissions.net]
+allowed-hosts = [
+  "dus01.psv.update.playstation.net",
+  "dus01.psp2.update.playstation.net",
+]
+
+[[plugin.caches]]
+key = "firmware"
+label = "PlayStation Vita system software"
+
+[platform]
+platforms = ["SONY_PSV"]

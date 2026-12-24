@@ -15,7 +15,7 @@ Sony metadata lookup accepts both root-level PSP/PS3 files and Vita's
 
 Applications, patches, add-ons, and licenses belong to the system volume.
 Installed content and firmware are read-only to the guest. The selected user's
-directory, `ux0/data`, `uma0/data`, `vd0`, and `tm0` are writable. Data outside
+directory, `ux0/data`, `ur0`, `ud0`, `vd0`, and `tm0` are writable. Data outside
 the selected user's directory remains system-volume state rather than
 per-title save history.
 
@@ -49,8 +49,13 @@ changes still require explicit NAND recovery before installation or removal.
 Existing NANDs using the old global artifact history require a one-time
 conversion outside the application; there is no automatic migration.
 
-This backend does not extract firmware, archives, encrypted PKGs, or PFS data,
-and does not install licenses. It does not add a Vita3K emulator plugin.
+`VitaPupDepot::open` accepts a `PSVUPDAT.PUP` or `PSP2UPDAT.PUP` and decrypts
+its SPKG packages into FAT16 (`os0`, `vs0`, `sa0`) and exFAT (`pd0`) images,
+whose files install as system components: `psv:firmware` owns `os0` and `vs0`,
+`psv:fonts` owns `sa0`, and `psv:preinstall` owns `pd0`.
+
+This backend does not extract archives, encrypted PKGs, or PFS data, and does
+not install licenses.
 `Minimal` completion checks the layout and a nonempty firmware font library;
 it is only a presence check. `Full` and `Verified` remain false.
 

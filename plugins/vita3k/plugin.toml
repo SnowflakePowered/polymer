@@ -1,0 +1,31 @@
+[plugin]
+id = "vita3k"
+version = "0.0.1"
+class = "emulator"
+api = "^0.1"
+main = "vita3k.ts"
+
+[plugin.meta]
+name = "Vita3K"
+
+[plugin.permissions.net]
+allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "jsr.io"]
+
+[[plugin.caches]]
+key = "runtime"
+label = "Vita3K Runtime"
+
+[[plugin.caches]]
+key = "cache"
+label = "Shader cache"
+
+[plugin.config.channel]
+display = "Update channel"
+default = "nightly"
+choices = ["nightly"]
+
+[emulator]
+platforms = ["SONY_PSV"]
+
+[emulator.configuration]
+definitions = ["config/runtime.toml", "config/input.toml"]

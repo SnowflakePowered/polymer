@@ -25,11 +25,11 @@ impl ComponentHistory<'_> {
         if revision.component.id.is_empty() || revision.sequence == 0 {
             return Err(Error::HistoryConflict("invalid component revision".into()));
         }
-        let prefix = format!("{}/", revision.component.root);
+        let composer = self.composer()?;
         for file in revision.artifact.manifest() {
             let path = file.path().to_string_lossy().replace('\\', "/");
             validate_storage_path(&path, true)?;
-            if !path.starts_with(&prefix) {
+            if !composer.owns(&revision.component, &path) {
                 return Err(Error::HistoryConflict(format!(
                     "component cannot own {path}"
                 )));
@@ -37,13 +37,13 @@ impl ComponentHistory<'_> {
         }
         for path in &revision.directories {
             validate_storage_path(path, true)?;
-            if path != &revision.component.root && !path.starts_with(&prefix) {
+            if path != &revision.component.root && !composer.owns(&revision.component, path) {
                 return Err(Error::HistoryConflict(format!(
                     "component cannot own {path}"
                 )));
             }
         }
-        self.composer()?.validate(revision)
+        composer.validate(revision)
     }
 
     pub(super) fn state(

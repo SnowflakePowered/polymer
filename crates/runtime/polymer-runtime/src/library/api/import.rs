@@ -3,6 +3,7 @@ use crate::library::LicenseReader;
 use actix::{AtomicResponse, Context, Handler, ResponseActFuture, WrapFuture};
 use polymer_consolestorage::impls::ctr::{CtrNand, seeddb::CtrSeedDb};
 use polymer_consolestorage::impls::ps3::{Ps3Nand, depots::Ps3PupDepot, rap::Rap};
+use polymer_consolestorage::impls::vita::{VitaNand, VitaPupDepot};
 use polymer_consolestorage::impls::wiiu::{depots::WiiUMetaXmlDepot, nand::WiiUNand};
 use polymer_consolestorage::installable::{Depot, DepotType};
 use polymer_consolestorage::keys::{KeyIdentity, KeyQuery, KeyReader, KeyRecord, KeyWriter};
@@ -73,6 +74,18 @@ impl Handler<LibraryImport> for LibraryBackend {
                         return Ok(json!({
                             "kind": "system",
                             "platform": Ps3Nand::PLATFORM,
+                            "path": path,
+                            "filename": path.file_name().map(|name| name.to_string_lossy()),
+                            "version": pup.version(),
+                        }));
+                    }
+                    let probe = path.clone();
+                    let pup = tokio::task::spawn_blocking(move || VitaPupDepot::open(&probe))
+                        .await.map_err(|error| format!("system software detection task failed: {error}"))?;
+                    if let Ok(pup) = pup {
+                        return Ok(json!({
+                            "kind": "system",
+                            "platform": VitaNand::PLATFORM,
                             "path": path,
                             "filename": path.file_name().map(|name| name.to_string_lossy()),
                             "version": pup.version(),
