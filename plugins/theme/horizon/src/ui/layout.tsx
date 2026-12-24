@@ -15,7 +15,7 @@ export function NavigationRail(props: JSX.HTMLAttributes<HTMLElement>) {
   return <aside {...rest} class={`hz-navigation-rail ${local.class ?? ""}`} />;
 }
 export function MasterDetail(props: ParentProps<{ navigation: JSX.Element; detail?: JSX.Element }>) {
-  return <div class="hz-master-detail"><aside class="hz-master-pane">{props.navigation}</aside><section class="hz-content-pane">{props.children}</section><Show when={props.detail}><aside class="hz-detail-pane">{props.detail}</aside></Show></div>;
+  return <div class="hz-master-detail" data-detail={props.detail ? "" : undefined}><aside class="hz-master-pane">{props.navigation}</aside><section class="hz-content-pane">{props.children}</section><Show when={props.detail}><aside class="hz-detail-pane">{props.detail}</aside></Show></div>;
 }
 export function Section(props: ParentProps<{ title: string; description?: string }>) {
   return <section class="hz-section"><h2>{props.title}</h2><Show when={props.description}><p class="hz-description">{props.description}</p></Show>{props.children}</section>;
