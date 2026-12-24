@@ -35,14 +35,6 @@ impl IndexEntry {
         Ok(entry)
     }
 
-    /// The address of a file in the repository, by its path relative to `Polymer.toml`.
-    pub fn file(&self, path: &str) -> String {
-        format!(
-            "https://raw.githubusercontent.com/{}/{}/{path}",
-            self.repo, self.reference
-        )
-    }
-
     fn is_repository_part(part: &str) -> bool {
         !matches!(part, "" | "." | "..")
             && part
@@ -68,7 +60,7 @@ impl IndexEntry {
         }
     }
 
-    fn validate(&self) -> Result<(), Error> {
+    pub(crate) fn validate(&self) -> Result<(), Error> {
         let parts = self.repo.split('/').collect::<Vec<_>>();
         if parts.len() != 2 || !parts.iter().all(|part| Self::is_repository_part(part)) {
             return Err(Error::Invalid(format!(
@@ -146,23 +138,22 @@ impl Index {
         Ok(index)
     }
 
-    /// Updates the index stored at `root` to the polymer-index checkout at `checkout`, retiring
-    /// the entries the checkout no longer lists.
-    pub fn adopt(root: &Path, checkout: &Path) -> Result<Self, Error> {
-        let incoming = Self::read(checkout)?;
-        if incoming.entries.is_empty() {
+    /// Updates the index stored at `root` to the entries in `incoming`, retiring those it no
+    /// longer lists.
+    pub fn adopt(root: &Path, incoming: &[IndexEntry]) -> Result<Self, Error> {
+        if incoming.is_empty() {
             return Err(Error::Invalid(
                 "the plugin index lists no repositories".to_owned(),
             ));
         }
         let previous = Self::read(root)?;
         let (repos, retired) = (root.join("repos"), root.join("retired"));
-        let listed = |entry: &IndexEntry| incoming.entries.iter().any(|new| new.repo == entry.repo);
+        let listed = |entry: &IndexEntry| incoming.iter().any(|new| new.repo == entry.repo);
         for entry in previous.entries.iter().filter(|entry| !listed(entry)) {
             entry.write(&retired)?;
             entry.remove(&repos)?;
         }
-        for entry in &incoming.entries {
+        for entry in incoming {
             entry.write(&repos)?;
             entry.remove(&retired)?;
         }

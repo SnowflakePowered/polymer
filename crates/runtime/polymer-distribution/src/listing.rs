@@ -26,8 +26,9 @@ pub struct PluginListing {
     pub path: PathBuf,
     pub name: String,
     pub description: String,
+    /// A path relative to `Polymer.toml`, or its address in the published index.
     #[serde(default)]
-    pub icon: Option<PathBuf>,
+    pub icon: Option<String>,
     #[serde(default)]
     pub authors: Vec<String>,
     #[serde(default)]
@@ -64,7 +65,7 @@ impl RepositoryManifest {
         self.plugin.iter().find(|listing| listing.id == id)
     }
 
-    fn validate(&self) -> Result<(), Error> {
+    pub(crate) fn validate(&self) -> Result<(), Error> {
         let mut ids = BTreeSet::new();
         for listing in &self.plugin {
             if !ids.insert(&listing.id) {

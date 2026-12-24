@@ -41,7 +41,7 @@ impl PackageAction {
 pub enum PackageIcon {
     /// A file in a loaded plugin's package.
     Packaged(PackageSource, String),
-    /// An address in the repository publishing the plugin.
+    /// The address in the plugin index.
     Published(String),
 }
 
@@ -133,11 +133,7 @@ impl PackageListing {
         self.authors.clone_from(&listing.authors);
         self.homepage.clone_from(&listing.homepage);
         if !matches!(self.icon, Some(PackageIcon::Packaged(..))) {
-            self.icon = listing
-                .icon
-                .as_deref()
-                .and_then(|icon| PackageSource::relative(icon).ok())
-                .map(|icon| PackageIcon::Published(entry.file(&icon)));
+            self.icon = listing.icon.clone().map(PackageIcon::Published);
         }
         self.repository = Some(entry.repo.clone());
         self.official = entry.official;

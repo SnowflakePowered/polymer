@@ -29,7 +29,6 @@ pub struct PackageManager {
 struct ManagerState {
     packages: PathBuf,
     index: PathBuf,
-    scratch: PathBuf,
     registry: PluginRegistry,
     client: reqwest::Client,
     pinned: PathBuf,
@@ -46,8 +45,6 @@ pub enum PackageManagerError {
     Io(#[from] std::io::Error),
     #[error("could not reach the plugin repositories: {0}")]
     Http(#[from] reqwest::Error),
-    #[error(transparent)]
-    Unarchive(#[from] polymer_unarchive::Error),
     #[error(transparent)]
     Distribution(#[from] polymer_distribution::Error),
     #[error(transparent)]
@@ -72,7 +69,6 @@ impl PackageManager {
             state: Arc::new(ManagerState {
                 packages: directories.packages(),
                 index: directories.plugin_index(),
-                scratch: directories.plugin_scratch("polymer-index"),
                 registry,
                 client: reqwest::Client::builder()
                     .https_only(true)
@@ -96,7 +92,7 @@ impl PackageManager {
         self.state.changes.subscribe()
     }
 
-    /// Fetches the plugin index and the releases of every repository it lists.
+    /// Fetches the plugin index and the releases it lists.
     pub async fn refresh(&self) -> Result<(), PackageManagerError> {
         let _work = self.state.work.lock().await;
         *self.state.published.lock() = self.fetch().await?;

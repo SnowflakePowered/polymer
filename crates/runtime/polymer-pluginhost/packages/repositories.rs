@@ -1,11 +1,8 @@
 use super::{PackageIcon, PackageManager, PackageManagerError};
-use futures_util::future::join_all;
-use polymer_distribution::{Index, IndexEntry, PluginListing, RepositoryManifest};
-use std::path::Path;
+use polymer_distribution::{Index, IndexEntry, PluginListing, PublishedIndex, PublishedRepository};
 
 impl PackageManager {
-    const INDEX_ARCHIVE: &str =
-        "https://codeload.github.com/SnowflakePowered/polymer-index/zip/refs/heads/master";
+    const INDEX: &str = "https://plugin-index.polymer.gg/index.json";
 
     pub(super) async fn get(&self, url: &str) -> Result<Vec<u8>, reqwest::Error> {
         let response = self.state.client.get(url).send().await?;
@@ -25,14 +22,31 @@ impl PackageManager {
     pub(super) async fn fetch(
         &self,
     ) -> Result<Vec<(IndexEntry, PluginListing)>, PackageManagerError> {
-        let archive = self.get(Self::INDEX_ARCHIVE).await?;
+        let published = PublishedIndex::parse(&self.get(Self::INDEX).await?)?;
+        let mut repositories = Vec::new();
+        for repository in published.repositories {
+            match repository.entry() {
+                Ok(entry) => repositories.push((entry, repository)),
+                Err(error) => tracing::warn!(%error, "could not read a plugin index entry"),
+            }
+        }
         let manager = self.clone();
-        let index = tokio::task::spawn_blocking(move || manager.adopt(&archive)).await??;
-        let manifests = join_all(index.entries.iter().map(|entry| self.manifest(entry))).await;
+        tokio::task::spawn_blocking(move || manager.adopt(&repositories)).await?
+    }
+
+    fn adopt(
+        &self,
+        repositories: &[(IndexEntry, PublishedRepository)],
+    ) -> Result<Vec<(IndexEntry, PluginListing)>, PackageManagerError> {
+        let entries = repositories
+            .iter()
+            .map(|(entry, _)| entry.clone())
+            .collect::<Vec<_>>();
+        let index = Index::adopt(&self.state.index, &entries)?;
         let mut published = Vec::new();
         let mut failure = None;
-        for (entry, manifest) in index.entries.iter().zip(manifests) {
-            match manifest {
+        for (entry, repository) in repositories {
+            match repository.manifest() {
                 Ok(manifest) => published.extend(
                     manifest
                         .plugin
@@ -49,35 +63,8 @@ impl PackageManager {
             }
         }
         match failure {
-            Some(error) if published.is_empty() => Err(error),
+            Some(error) if published.is_empty() => Err(error.into()),
             _ => Ok(published),
         }
-    }
-
-    fn adopt(&self, archive: &[u8]) -> Result<Index, PackageManagerError> {
-        let scratch: &Path = &self.state.scratch;
-        if scratch.exists() {
-            std::fs::remove_dir_all(scratch)?;
-        }
-        std::fs::create_dir_all(scratch)?;
-        let path = scratch.join("index.zip");
-        std::fs::write(&path, archive)?;
-        let checkout = scratch.join("checkout");
-        polymer_unarchive::Archive::open(path)?.extract(
-            &checkout,
-            polymer_unarchive::ExtractOptions { strip_root: true },
-            |_| {},
-        )?;
-        Ok(Index::adopt(&self.state.index, &checkout)?)
-    }
-
-    async fn manifest(
-        &self,
-        entry: &IndexEntry,
-    ) -> Result<RepositoryManifest, PackageManagerError> {
-        let manifest = self.get(&entry.file("Polymer.toml")).await?;
-        Ok(RepositoryManifest::parse(&String::from_utf8_lossy(
-            &manifest,
-        ))?)
     }
 }
