@@ -273,6 +273,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "android-native-keyring-store"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "48c6349ddff23194f8fdce2ea8849380f5a4868c1648965b70e801e104cba9b3"
+dependencies = [
+ "base64 0.22.1",
+ "jni 0.21.1",
+ "keyring-core",
+ "log",
+ "ndk-context",
+ "regex",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.20",
+ "tracing",
+]
+
+[[package]]
 name = "android-properties"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -12363,6 +12381,7 @@ name = "polymer-library"
 version = "0.1.0"
 dependencies = [
  "aes 0.8.4",
+ "android-native-keyring-store",
  "async-trait",
  "blake3",
  "blurhash",
@@ -12375,6 +12394,7 @@ dependencies = [
  "futures-util",
  "image 0.25.10",
  "keyring",
+ "keyring-core",
  "md-5 0.11.0",
  "mime",
  "nucleo-matcher",
