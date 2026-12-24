@@ -8,7 +8,6 @@ license.workspace = true
 egui = "0.29.1"
 polymer-statistics.workspace = true
 polymer-renderer = { path = "../polymer-renderer" }
-polymer-ipc.workspace = true
 polymer-protocol.workspace = true
 polymer-surface.workspace = true
 raw-window-handle.workspace = true

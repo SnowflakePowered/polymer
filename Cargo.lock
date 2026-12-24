@@ -8428,12 +8428,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "language-tags"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d4345964bb142484797b161f473a503a434de77149dd8c7427788c6e13379388"
-
-[[package]]
 name = "lazy_static"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11413,7 +11407,6 @@ dependencies = [
  "aes 0.8.4",
  "async-trait",
  "bt-hci",
- "bt-hci-transport",
  "btleplug",
  "bytes",
  "crc32fast",
@@ -11421,7 +11414,6 @@ dependencies = [
  "dashmap",
  "embassy-time",
  "embedded-io",
- "embedded-io-async",
  "futures",
  "hidapi",
  "nusb",
@@ -11552,7 +11544,6 @@ dependencies = [
  "cursor-icon",
  "dashmap",
  "egui",
- "egui-winit",
  "kurbo",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -11563,11 +11554,9 @@ dependencies = [
  "objc2-core-media",
  "objc2-core-video",
  "objc2-foundation 0.3.2",
- "objc2-io-surface",
  "objc2-metal 0.3.2",
  "objc2-quartz-core 0.3.2",
  "parking_lot 0.13.0",
- "pollster 0.4.0",
  "polymer-banner",
  "polymer-composition",
  "polymer-mipmap",
@@ -11596,7 +11585,6 @@ dependencies = [
  "cursor-icon",
  "dashmap",
  "egui",
- "egui-winit",
  "kurbo",
  "parking_lot 0.13.0",
  "pollster 0.4.0",
@@ -11689,7 +11677,6 @@ dependencies = [
  "toml 0.9.12+spec-1.1.0",
  "typed-path 0.12.3",
  "uuid",
- "vfs",
  "walkdir",
  "zenwebp",
  "zerocopy",
@@ -11755,7 +11742,6 @@ dependencies = [
 name = "polymer-debug-viewer"
 version = "0.1.0"
 dependencies = [
- "ash",
  "consolespec",
  "cssparser 0.37.0",
  "cssparser-color",
@@ -11764,7 +11750,6 @@ dependencies = [
  "parking_lot 0.13.0",
  "polymer-config",
  "polymer-controllers",
- "polymer-hook-input-dinput",
  "polymer-input",
  "polymer-input-sdl3",
  "polymer-ipc",
@@ -11781,11 +11766,9 @@ dependencies = [
  "polymer-vfs",
  "raw-window-handle",
  "regex",
- "serde_json",
  "taffy 0.12.2",
  "tracing",
  "tracing-subscriber",
- "windows 0.62.2",
  "winit",
 ]
 
@@ -11990,7 +11973,6 @@ dependencies = [
  "parking_lot 0.13.0",
  "paste",
  "polymer-protocol",
- "regex",
  "seq-macro",
  "serde_json",
  "tracing",
@@ -12006,9 +11988,6 @@ dependencies = [
  "dispatch2",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-foundation 0.3.2",
  "polymer-ipc",
  "polymer-os-macos",
  "polymer-protocol",
@@ -12120,7 +12099,6 @@ dependencies = [
  "polymer-hook-input",
  "polymer-ipc",
  "polymer-protocol",
- "tracing",
  "windows-sys 0.61.2",
 ]
 
@@ -12213,7 +12191,6 @@ dependencies = [
  "polymer-controllers",
  "polymer-hook",
  "polymer-hook-input-sdl",
- "polymer-ipc",
  "polymer-os-windows",
  "tracing",
  "windows-sys 0.61.2",
@@ -12245,14 +12222,12 @@ dependencies = [
  "dashmap",
  "parking_lot 0.13.0",
  "polymer-hook",
- "polymer-ipc",
  "polymer-os-linux",
  "polymer-os-windows",
  "polymer-presentation",
  "polymer-producer-vulkan",
  "polymer-protocol",
  "tracing",
- "windows 0.62.2",
 ]
 
 [[package]]
@@ -12321,7 +12296,6 @@ dependencies = [
  "polymer-bluetooth",
  "polymer-input",
  "tokio",
- "tracing",
  "zerocopy",
 ]
 
@@ -12332,10 +12306,8 @@ dependencies = [
  "cc",
  "dashmap",
  "parking_lot 0.13.0",
- "polymer-controllers",
  "polymer-input",
  "sdl3",
- "tracing",
 ]
 
 [[package]]
@@ -12371,7 +12343,6 @@ dependencies = [
  "polymer-protocol",
  "rustix 1.1.6",
  "serde",
- "serde_json",
  "tempfile",
  "tokio",
  "tracing",
@@ -12404,7 +12375,6 @@ dependencies = [
  "futures-util",
  "image 0.25.10",
  "keyring",
- "language-tags",
  "md-5 0.11.0",
  "mime",
  "nucleo-matcher",
@@ -12468,7 +12438,6 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
  "polymer-protocol",
- "zerocopy",
 ]
 
 [[package]]
@@ -12480,10 +12449,8 @@ dependencies = [
  "parking_lot 0.13.0",
  "polymer-hook",
  "polymer-protocol",
- "tracing",
  "windows 0.62.2",
  "windows-core 0.62.2",
- "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -12526,7 +12493,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "tracing",
 ]
 
 [[package]]
@@ -12554,9 +12520,7 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "libc",
- "objc2 0.6.5",
  "objc2-core-audio",
- "objc2-foundation 0.3.2",
  "plist",
  "polymer-hook",
  "polymer-ipc",
@@ -12583,9 +12547,7 @@ dependencies = [
  "polymer-vfs",
  "serde_json",
  "tempfile",
- "tracing",
  "windows 0.62.2",
- "windows-core 0.62.2",
  "windows-sys 0.61.2",
 ]
 
@@ -12621,7 +12583,6 @@ dependencies = [
  "polymer-platform-macos",
  "polymer-pluginmanifest",
  "polymer-protocol",
- "polymer-retroachievements",
  "polymer-unarchive",
  "polymer-vfs",
  "reqwest",
@@ -12666,7 +12627,6 @@ dependencies = [
 name = "polymer-presentation"
 version = "0.1.0"
 dependencies = [
- "parking_lot 0.13.0",
  "polymer-hook",
  "polymer-ipc",
  "polymer-os-linux",
@@ -12757,16 +12717,12 @@ dependencies = [
  "crossfire",
  "dashmap",
  "egui",
- "parking_lot 0.13.0",
- "polymer-ipc",
  "polymer-protocol",
  "polymer-statistics",
  "polymer-surface",
  "raw-window-handle",
  "regex",
- "serde_json",
  "tracing",
- "windows-sys 0.61.2",
  "winit",
 ]
 
@@ -12776,7 +12732,6 @@ version = "0.1.0"
 dependencies = [
  "egui",
  "librashader",
- "parking_lot 0.13.0",
  "polymer-consumer-d3d12",
  "polymer-ipc",
  "polymer-protocol",
@@ -12803,7 +12758,6 @@ dependencies = [
  "objc2-quartz-core 0.3.2",
  "parking_lot 0.13.0",
  "polymer-consumer-metal",
- "polymer-ipc",
  "polymer-protocol",
  "polymer-renderer",
  "polymer-statistics",
@@ -12819,15 +12773,12 @@ dependencies = [
  "ash-window",
  "egui",
  "egui-ash-renderer",
- "parking_lot 0.13.0",
  "polymer-consumer-vulkan",
  "polymer-ipc",
  "polymer-protocol",
  "polymer-renderer",
  "polymer-statistics",
  "polymer-surface",
- "raw-window-handle",
- "tracing",
 ]
 
 [[package]]
@@ -12862,9 +12813,7 @@ dependencies = [
  "crossfire",
  "dashmap",
  "dunce",
- "image 0.25.10",
  "notify-debouncer-full",
- "object_store",
  "parking_lot 0.13.0",
  "polymer-config",
  "polymer-consolestorage",
@@ -12882,7 +12831,6 @@ dependencies = [
  "polymer-protocol",
  "polymer-retroachievements",
  "polymer-scraping",
- "polymer-statistics",
  "polymer-surface",
  "polymer-vfs",
  "polymer-vfs-android",
@@ -12892,7 +12840,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.20",
  "tokio",
  "tracing",
  "url",
@@ -12922,7 +12869,6 @@ dependencies = [
  "thiserror 2.0.20",
  "tokio",
  "tracing",
- "url",
  "uuid",
  "winapi",
 ]
@@ -13084,7 +13030,6 @@ dependencies = [
  "dashmap",
  "fuser",
  "libc",
- "parking_lot 0.13.0",
  "polymer-vfs",
  "tempfile",
  "tracing",
@@ -18015,15 +17960,6 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
-
-[[package]]
-name = "vfs"
-version = "0.13.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "69d33cbe2ac48f2a446f04c33aef4906078ffd224888df5ae60b7ed401ded771"
-dependencies = [
- "filetime",
-]
 
 [[package]]
 name = "virtue"

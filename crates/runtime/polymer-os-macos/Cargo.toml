@@ -13,7 +13,6 @@ objc2-core-foundation = "0.3.2"
 objc2-core-graphics = "0.3.2"
 objc2-foundation.workspace = true
 polymer-protocol.workspace = true
-zerocopy.workspace = true
 
 [lints]
 workspace = true
