@@ -65,7 +65,8 @@ impl ControllerAssignmentSnapshot {
 
     pub fn source_for(&self, slot: usize) -> Option<SourceSelector> {
         self.assignments.get(&slot).cloned().or_else(|| {
-            (slot == 0 && !self.has_connected_controllers).then_some(SourceSelector::KeyboardMouse)
+            (cfg!(not(target_os = "android")) && slot == 0 && !self.has_connected_controllers)
+                .then_some(SourceSelector::KeyboardMouse)
         })
     }
 }

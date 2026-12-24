@@ -42,6 +42,8 @@ export interface InputCalibrationCapture {
 }
 
 export interface InputApi extends EventTarget {
+  /** Whether this platform plays with a keyboard and mouse. */
+  readonly keyboardMouse: boolean;
   get(index: number): InputState | null;
 }
 
