@@ -62,6 +62,7 @@ extern "system" fn Java_gg_polymer_input_Gamepads_connected(
     vendor: i32,
     product: i32,
     vibrator: jboolean,
+    motion: jboolean,
 ) {
     let (Ok(descriptor), Ok(name)) = (env.get_string(&descriptor), env.get_string(&name)) else {
         return;
@@ -73,6 +74,7 @@ extern "system" fn Java_gg_polymer_input_Gamepads_connected(
         vendor,
         product,
         vibrator != 0,
+        motion != 0,
     );
 }
 
@@ -110,4 +112,20 @@ extern "system" fn Java_gg_polymer_input_Gamepads_axes(
         return 0;
     }
     AndroidInputBackend::shared().axes(device, &axes).into()
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_gg_polymer_input_Gamepads_sensor(
+    env: JNIEnv,
+    _class: JClass,
+    device: i32,
+    gyroscope: jboolean,
+    rotation: i32,
+    values: JFloatArray,
+    timestamp: i64,
+) {
+    let mut reading = [0.0; 3];
+    if env.get_float_array_region(&values, 0, &mut reading).is_ok() {
+        AndroidInputBackend::shared().sensor(device, gyroscope != 0, rotation, reading, timestamp);
+    }
 }
