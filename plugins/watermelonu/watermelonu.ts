@@ -80,7 +80,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<
     fs.mount("/Cemu/data", caches.data, { mode: "rwx" });
     fs.mount("/Cemu/shaderCache", caches.shaderCache, { mode: "rwx" });
     fs.mount(`/android/data/guests/${PACKAGE}/files/datastore/appSettings.json`, encode(JSON.stringify({
-        emulationSettings: { isMotionEnabled: true },
+        emulationSettings: { isMotionEnabled: true, isPadVisible: false },
         storageSettings: { dataRootPath: fs.path("/Cemu") },
     })), { mode: "rw" });
     for (const [name, bytes] of Object.entries(args.configuration.render())) {
