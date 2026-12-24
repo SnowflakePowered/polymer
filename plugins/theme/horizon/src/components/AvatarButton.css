@@ -1,5 +1,5 @@
 @layer horizon {
-.horizon-avatar { display: flex; width: 58px; height: 59px; flex: none; align-items: center; justify-content: center; padding: 0.24rem; border: 0; border-radius: 50%; background: white; }
+.horizon-avatar { display: flex; width: 3.625rem; height: 3.7rem; flex: none; align-items: center; justify-content: center; padding: 0.24rem; border: 0; border-radius: 50%; background: white; }
 .horizon-avatar span { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; border-radius: 50%; color: white; background: linear-gradient(145deg, #47bde8, #67c76d); }
 .horizon-avatar svg { width: 2.15rem; height: 2.15rem; }
 .horizon-avatar:focus { outline: 3px solid white; outline-offset: 3px; }
