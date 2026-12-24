@@ -74,15 +74,29 @@ impl CredentialStore {
 
     async fn keyring<T: Send + 'static>(
         id: &str,
-        operation: impl FnOnce(keyring::Entry) -> keyring::Result<T> + Send + 'static,
+        operation: impl FnOnce(keyring_core::Entry) -> keyring::Result<T> + Send + 'static,
     ) -> Result<T, CredentialError> {
         let account = format!("credential:{id}");
-        tokio::task::spawn_blocking(move || {
-            operation(keyring::Entry::new(KEYRING_SERVICE, &account)?)
-        })
-        .await
-        .map_err(|error| CredentialError::Keyring(error.to_string()))?
-        .map_err(CredentialError::from)
+        tokio::task::spawn_blocking(move || Ok(operation(Self::entry(&account)?)?))
+            .await
+            .map_err(|error| CredentialError::Keyring(error.to_string()))?
+    }
+
+    #[cfg(not(target_os = "android"))]
+    fn entry(account: &str) -> Result<keyring_core::Entry, CredentialError> {
+        Ok(keyring::Entry::new(KEYRING_SERVICE, account)?.inner)
+    }
+
+    /// keyring selects no store on Android, so the native one becomes the default on first use.
+    #[cfg(target_os = "android")]
+    fn entry(account: &str) -> Result<keyring_core::Entry, CredentialError> {
+        static STORE: std::sync::LazyLock<Result<(), String>> = std::sync::LazyLock::new(|| {
+            android_native_keyring_store::Store::new()
+                .map(|store| keyring_core::set_default_store(store))
+                .map_err(|error| error.to_string())
+        });
+        STORE.clone().map_err(CredentialError::Keyring)?;
+        Ok(keyring_core::Entry::new(KEYRING_SERVICE, account)?)
     }
 
     pub async fn secrets(&self, id: &str) -> Result<Option<StoredCredentials>, CredentialError> {
