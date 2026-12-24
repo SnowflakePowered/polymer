@@ -120,12 +120,19 @@ extern "system" fn Java_gg_polymer_input_Gamepads_sensor(
     _class: JClass,
     device: i32,
     gyroscope: jboolean,
+    attached: jboolean,
     rotation: i32,
     values: JFloatArray,
     timestamp: i64,
 ) {
     let mut reading = [0.0; 3];
     if env.get_float_array_region(&values, 0, &mut reading).is_ok() {
-        AndroidInputBackend::shared().sensor(device, gyroscope != 0, rotation, reading, timestamp);
+        AndroidInputBackend::shared().sensor(
+            device,
+            gyroscope != 0,
+            (attached != 0).then_some(rotation),
+            reading,
+            timestamp,
+        );
     }
 }
