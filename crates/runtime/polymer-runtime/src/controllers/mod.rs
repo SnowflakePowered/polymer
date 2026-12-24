@@ -405,7 +405,11 @@ impl ControllerManager {
             })
             .collect::<Vec<_>>();
         serde_json::json!({
-            "availability": { "osBle": "unknown", "winUsb": "unknown" },
+            "availability": {
+                "ble": "unknown",
+                "edr": "unknown",
+                "keyboardMouse": if cfg!(target_os = "android") { "unavailable" } else { "available" },
+            },
             "devices": devices,
             "players": players,
             "activeConnectionSession": self.session.as_ref().map(|session| serde_json::json!({

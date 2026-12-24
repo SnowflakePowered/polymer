@@ -13,5 +13,8 @@ impl BluetoothUi {
 
     pub(super) fn disconnect(&mut self, _id: &str) {}
 
-    pub(super) fn merge(&mut self, _controllers: &mut serde_json::Value) {}
+    pub(super) fn merge(&mut self, controllers: &mut serde_json::Value) {
+        controllers["availability"]["ble"] = "unavailable".into();
+        controllers["availability"]["edr"] = "unavailable".into();
+    }
 }
