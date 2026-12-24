@@ -2,7 +2,7 @@ import type { HookApi, HookChannel, JavaObject } from "polymer:hook";
 
 /**
  * Drives WatermelonU through its `NativeEmulation` and `NativeInput`. The GamePad's picture goes to screen 1,
- * and Polymer's pads and touches reach the emulated controllers. A request on `channel` is `{ controllers }`,
+ * and Polymer's pads, and touches on either screen, reach the emulated controllers. A request on `channel` is `{ controllers }`,
  * the emulated controller and layout of each player, or `{ paused }`; its reply is `[1]` once done, or `[0]`
  * while no title runs.
  */
@@ -10,6 +10,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
     const java = hook.java!;
     const EMULATION = "info.cemu.cemu.nativeinterface.NativeEmulation";
     const INPUT = "info.cemu.cemu.nativeinterface.NativeInput";
+    const TV_SCREEN = 0;
     const GAMEPAD_SCREEN = 1;
     const RGBA_8888 = 1;
     type Layout = {
@@ -74,10 +75,10 @@ export function android(hook: HookApi, channel?: HookChannel) {
     hook.input!((event) => {
         if (!running || event.kind === "key" || event.kind === "pointer") return;
         if (event.kind === "touch") {
-            if (event.surface !== GAMEPAD_SCREEN || (!event.down && !touching)) return;
+            if ((event.surface !== TV_SCREEN && event.surface !== GAMEPAD_SCREEN) || (!event.down && !touching)) return;
             const method = !event.down ? "onTouchUp" : touching ? "onTouchMove" : "onTouchDown";
             touching = event.down;
-            java.call(INPUT, method, "(IIZ)V", Math.round(event.x * width), Math.round(event.y * height), false);
+            java.call(INPUT, method, "(IIZ)V", Math.round(event.x * width), Math.round(event.y * height), event.surface === TV_SCREEN);
             return;
         }
         const controller = controllers[event.player];
