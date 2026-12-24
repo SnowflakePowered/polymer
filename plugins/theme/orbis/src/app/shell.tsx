@@ -1,0 +1,175 @@
+import { createContext, createEffect, onCleanup, useContext, type ParentProps } from "solid-js";
+import { produce, unwrap } from "solid-js/store";
+import { useNavigate } from "@solidjs/router";
+import type { LibraryActivity, LibraryEntry } from "@polymer-fe/frontend/library-state";
+import type { Notification } from "@polymer-fe/frontend/notifications";
+import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
+import { ShellCore } from "@polymer-fe/solid/shell";
+import type { LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
+import { LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
+import { HomeControl } from "../home/control";
+
+const RECENT_KEY = "polymer.orbis.recent";
+const RECENT_LIMIT = 60;
+export const SPLASH_MS = 700;
+
+export type Phase =
+  | { kind: "idle" }
+  | { kind: "preparing"; name: string; path: string; platform: string }
+  | { kind: "launching"; name: string };
+export type Prepared = { launchableId: string; draft: PackageConfiguration };
+export type ShellState = {
+  phase: Phase;
+  games: LibraryEntry[];
+  total: number;
+  activities: LibraryActivity[];
+  recent: LibraryEntry[];
+  prepared: Record<string, Prepared>;
+  launchableId: string | null;
+  draft: PackageConfiguration | null;
+  request: LaunchRequest | null;
+  launch: LaunchInstance | null;
+  closing: string | null;
+  splash: { path: string; name: string } | null;
+  audio: { available: boolean; volume: number; muted: boolean };
+  notifications: Record<string, Notification>;
+  menu: "pause" | "states" | "order" | "exit" | null;
+};
+export type Title = Pick<LibraryEntry, "path" | "name" | "emulator" | "platform">;
+
+const startup = new StartupRequests(window.Polymer.scraping);
+import.meta.hot?.dispose(() => startup.dispose());
+
+export const platformName = (platform: string) => window.Polymer.machine(platform)?.name ?? platform;
+
+export class Shell extends ShellCore<ShellState> {
+  readonly home = new HomeControl();
+  private preparation: AbortController | null = null;
+  private closed: Promise<void> = Promise.resolve();
+
+  constructor(readonly navigate: (path: string, replace?: boolean) => void) {
+    super({
+      phase: { kind: "idle" }, games: [], total: 0, activities: [], recent: [], prepared: {},
+      launchableId: null, draft: null, request: null, launch: window.Polymer.emulator.activeLaunch, closing: null, splash: null,
+      audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null,
+    }, { key: RECENT_KEY, limit: RECENT_LIMIT });
+  }
+
+  game(path: string | null | undefined) {
+    return this.state.games.find(entry => entry.path === path);
+  }
+
+  lastPlayed(path: string) {
+    return this.state.recent.find(entry => entry.path === path)?.playedAt || this.game(path)?.playedAt || 0;
+  }
+
+  /** Resolves a game's launch configuration, once per opened LiveArea. */
+  async prepare(game: Title) {
+    if (this.state.prepared[game.path]) return this.state.prepared[game.path];
+    this.preparation?.abort();
+    const preparation = this.preparation = new AbortController();
+    const resolved = await this.games.resolve(game.path, game.emulator || undefined, preparation.signal)
+      .catch(error => { if (preparation.signal.aborted) return null; throw error; });
+    if (!resolved || preparation.signal.aborted) return null;
+    const { launchableId, draft } = resolved;
+    this.set("prepared", game.path, { launchableId, draft });
+    return this.state.prepared[game.path];
+  }
+
+  forget(path: string) {
+    this.set("prepared", produce((prepared: Record<string, Prepared>) => { delete prepared[path]; }));
+  }
+
+  /** Shows a game's splash screen and starts it. */
+  async start(game: Title) {
+    if (this.state.splash) return;
+    await this.closed;
+    if (window.Polymer.emulator.activeLaunch) return this.fail(new Error("Close the running game before opening another one"));
+    this.set("splash", { path: game.path, name: game.name });
+    this.set("phase", { kind: "preparing", name: game.name, path: game.path, platform: game.platform });
+    const shown = new Promise(resolve => setTimeout(resolve, SPLASH_MS));
+    try {
+      const prepared = await this.prepare(game);
+      if (!prepared) { this.set(produce((state: ShellState) => { state.splash = null; state.phase = { kind: "idle" }; })); return; }
+      const draft = structuredClone(unwrap(prepared.draft));
+      this.set(produce((state: ShellState) => { state.launchableId = prepared.launchableId; state.draft = draft; state.phase = { kind: "launching", name: game.name }; }));
+      const request = this.games.launch(prepared.launchableId, structuredClone(draft));
+      request.catch(() => {});
+      await shown;
+      this.navigate("/game", true);
+      this.set("request", await request);
+    } catch (error) {
+      this.fail(error);
+      this.set("splash", null);
+      const blocked = LAUNCH_BLOCKED_CODES.includes((error as { code?: string })?.code ?? "");
+      const platform = this.state.prepared[game.path]?.draft.platform ?? game.platform;
+      this.navigate(blocked && platform ? `/settings?section=storage&platform=${encodeURIComponent(platform)}` : "/", true);
+    }
+  }
+
+  started(instance: LaunchInstance) {
+    this.set(produce((state: ShellState) => { state.launch = instance; state.phase = { kind: "idle" }; state.splash = null; }));
+    this.remember();
+  }
+
+  finished(error?: string) {
+    if (error) this.fail(new Error(error));
+    this.leave(null);
+  }
+
+  exitGame(resumable = false) {
+    const launch = this.state.launch;
+    if (!launch) return;
+    const path = this.state.draft?.path ?? null;
+    this.leave(path);
+    const closed = () => { if (this.state.closing === path) this.set("closing", null); };
+    this.closed = launch.closed.then(closed, closed);
+    launch.close({ resumable });
+  }
+
+  private leave(closing: string | null) {
+    this.set(produce((state: ShellState) => { state.closing = closing; state.request = null; state.launch = null; state.menu = null; state.splash = null; state.phase = { kind: "idle" }; }));
+    this.navigate("/", true);
+  }
+
+  selectEmulator(path: string, value: string) {
+    const prepared = this.state.prepared[path];
+    if (!prepared) return;
+    const { draft, launchableId } = prepared;
+    const automatic = value === (draft.candidates.find(item => item.id === draft.platformEmulator)?.id ?? draft.candidates[0]?.id);
+    this.set("prepared", path, "draft", { gameEmulator: automatic ? null : value, selectedEmulator: value });
+    void window.Polymer.configuration.select(launchableId, automatic ? null : value).catch(this.fail);
+  }
+
+  readonly accept = (request: StartupRequest) => {
+    if (request.kind === "scrape") return void this.library.import(request.path);
+    if (request.kind === "package") return void this.start({ path: request.path, name: request.path.split(/[\\/]/).pop() ?? request.path, emulator: request.emulator ?? "", platform: "" });
+    this.set("request", request.options);
+    this.set("phase", { kind: "launching", name: request.options.command });
+    this.navigate("/game", true);
+  };
+}
+
+const ShellContext = createContext<Shell>();
+
+export function ShellProvider(props: ParentProps) {
+  const navigate = useNavigate();
+  const shell = new Shell((path, replace = false) => navigate(path, { replace }));
+  shell.mount(startup, () => {
+    shell.library.setQuery({ sort: "title" });
+    if (shell.state.launch) navigate("/game", { replace: true });
+  });
+  onCleanup(() => shell.home.dispose());
+  createEffect(() => {
+    const { games, total } = shell.state;
+    if (games.length < total) return shell.library.loadMore();
+    if (shell.home.layout.state.ready && total) shell.home.layout.reconcile(games);
+  });
+  return <ShellContext.Provider value={shell}>{props.children}</ShellContext.Provider>;
+}
+
+export function useShell() {
+  const shell = useContext(ShellContext);
+  if (!shell) throw new Error("Orbis shell is unavailable");
+  return shell;
+}
