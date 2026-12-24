@@ -17,6 +17,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
         ? java.call(APP, "keyDown", "(IIZ)Z", device, keyCode, false)
         : java.call(APP, "keyUp", "(II)Z", device, keyCode);
 
+    hook.sensors!(0);
     hook.input!((event) => {
         if (event.kind === "button") {
             key(PAD + event.player, event.keyCode, event.down);

@@ -141,6 +141,18 @@ function cpuClock(configuration?: UserConfiguration): number {
     return typeof value === "number" && Number.isInteger(value) ? Math.min(MAX_CPU_CLOCK, Math.max(100, value)) : 100;
 }
 
+const CONTROL_GROUP = {
+    key: "control",
+    title: "Controls",
+    options: [{
+        key: "tilt",
+        title: "Tilt",
+        description: "Tilt the controller to move the analog stick.",
+        type: "bool",
+        default: false,
+    }],
+} as const;
+
 const ACHIEVEMENTS_GROUP = {
     key: "achievements",
     title: "Achievements",
@@ -159,11 +171,13 @@ export const onConfigure = (_pkg: Package, userConfiguration?: UserConfiguration
     groups: [
         { key: "graphics", title: "Graphics", options: [...(GRAPHICS_APIS.length > 1 ? [GRAPHICS_API_OPTION] : []), VSYNC_OPTION] },
         { key: "cpu", title: "CPU", options: [CPU_CLOCK_OPTION] },
+        ...(isAndroid ? [CONTROL_GROUP] : []),
         ACHIEVEMENTS_GROUP,
     ],
     values: {
         graphics: { api: graphicsApi(userConfiguration)?.hook ?? null, vsync: userConfiguration?.graphics?.vsync !== false },
         cpu: { clock: cpuClock(userConfiguration) },
+        control: { tilt: userConfiguration?.control?.tilt === true },
         achievements: { retroachievements: userConfiguration?.achievements?.retroachievements === true },
     },
 });
@@ -172,6 +186,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
     general: { FullscreenOnDoubleclick: boolean, StateSlot: number },
     graphics: { GraphicsBackend: string, DisabledGraphicsBackends: string, VerticalSync: boolean },
     cpu: { CPUSpeed: number },
+    control: { TiltInputEnabled: boolean },
     achievements: { AchievementsEnable: boolean, AchievementsChallengeMode: boolean, AchievementsUserName: string, AchievementsHost: string },
 }, Readonly<{ ms0?: Storage }>>) => {
     if (!args.storage.ms0) {
@@ -204,6 +219,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
     args.configuration.options().cpu.CPUSpeed = cpuClock(args.userConfiguration) === 100
         ? 0
         : Math.round(2.22 * cpuClock(args.userConfiguration));
+    args.configuration.options().control.TiltInputEnabled = isAndroid && args.userConfiguration?.control?.tilt === true;
     const account = args.retroAchievements && await credentials.get("retroachievements");
     const achievements = args.configuration.options().achievements;
     achievements.AchievementsEnable = Boolean(account);
