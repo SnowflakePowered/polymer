@@ -134,7 +134,7 @@ export function ControllerReorder(props: { onClose?: () => void }) {
       return true;
     }}>
       <div ref={content} class="horizon-order-content" onKeyDown={(event: KeyboardEvent) => {
-        if (window.Polymer.input.keyboardMouse && !NAVIGATION_KEYS.has(event.key) && !event.repeat && session() && !pending()
+        if (window.Polymer.controllers.availability.keyboardMouse === "available" && !NAVIGATION_KEYS.has(event.key) && !event.repeat && session() && !pending()
           && !players().some((player) => player.controller?.id === "keyboardMouse")) {
           void join({ kind: "keyboardMouse" });
         }
@@ -212,8 +212,8 @@ export function ControllerReorder(props: { onClose?: () => void }) {
 
         <footer class="horizon-order-footer">
           <div class="horizon-order-radio-status" aria-label="Controller connection availability">
-            <span classList={{ unavailable: availability().osBle === "unavailable" }}><img src={controllerSwitch} alt="" /> Bluetooth</span>
-            <span classList={{ unavailable: availability().winUsb === "unavailable" }}><img src={controllerPro} alt="" /> USB receiver</span>
+            <span classList={{ unavailable: availability().edr === "unavailable" }}><img src={controllerSwitch} alt="" /> Bluetooth</span>
+            <span classList={{ unavailable: availability().ble === "unavailable" }}><img src={controllerPro} alt="" /> Bluetooth LE</span>
             <Show when={discoveryActive()}><strong><i /> Searching</strong></Show>
           </div>
           <Button type="button" class="horizon-order-back" onClick={() => void commit()}><Glyph button="b" /> Back</Button>

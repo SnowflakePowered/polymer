@@ -55,7 +55,7 @@ export function ControlsPane() {
   const choices = createMemo(() => layouts.filter(layout => layout.consoles.includes(system())));
   const [chosen, setChosen] = createSignal<string>();
   const layout = createMemo(() => choices().find(candidate => candidate.id === chosen()) ?? choices()[0]);
-  const [source, setSource] = createSignal(window.Polymer.input.keyboardMouse ? KEYBOARD : window.Polymer.controllers.devices[0]?.id ?? KEYBOARD);
+  const [source, setSource] = createSignal(window.Polymer.controllers.availability.keyboardMouse === "available" ? KEYBOARD : window.Polymer.controllers.devices[0]?.id ?? KEYBOARD);
   const devices = useControllerDevices();
 
   const art = () => ART[layout()?.id ?? ""];
@@ -117,7 +117,7 @@ export function ControlsPane() {
         </div>
         <div class="gl-controls-input">
           <span>Input:</span>
-          <Dropdown label="Input" glass={false} value={source()} options={[...(window.Polymer.input.keyboardMouse ? [{ value: KEYBOARD, label: "Keyboard" }] : []), ...devices().map(device => ({ value: device.id, label: device.name }))]} onChange={id => switchTo(() => setSource(id))} />
+          <Dropdown label="Input" glass={false} value={source()} options={[...(window.Polymer.controllers.availability.keyboardMouse === "available" ? [{ value: KEYBOARD, label: "Keyboard" }] : []), ...devices().map(device => ({ value: device.id, label: device.name }))]} onChange={id => switchTo(() => setSource(id))} />
         </div>
       </div>
     </div>
