@@ -248,11 +248,8 @@ impl LaunchableUri {
         let platform = url.host_str().filter(|platform| !platform.is_empty())?;
         let mut segments = url.path_segments()?;
         let storage = Uuid::parse_str(segments.next()?).ok()?;
-        let artifact = segments.next().filter(|artifact| !artifact.is_empty())?;
-        segments
-            .next()
-            .is_none()
-            .then(|| Self::artifact(platform.to_owned(), storage, artifact.to_owned()))
+        let artifact = segments.collect::<Vec<_>>().join("/");
+        (!artifact.is_empty()).then(|| Self::artifact(platform.to_owned(), storage, artifact))
     }
 }
 

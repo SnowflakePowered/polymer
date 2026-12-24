@@ -1,0 +1,55 @@
+[targets.config]
+output = { format = "yaml", path = "config.yml" }
+
+[sections.config]
+title = "config"
+target = "config"
+
+[[sections.config.options]]
+key = "backend-renderer"
+title = "Backend renderer"
+type = "string"
+default = "Vulkan"
+emit = { key = "backend-renderer" }
+
+[[sections.config.options]]
+key = "initial-setup"
+title = "Initial setup"
+type = "bool"
+default = true
+emit = { key = "initial-setup" }
+
+[[sections.config.options]]
+key = "show-welcome"
+title = "Show welcome"
+type = "bool"
+default = false
+emit = { key = "show-welcome" }
+
+[[sections.config.options]]
+key = "check-for-updates"
+title = "Check for updates"
+type = "bool"
+default = false
+emit = { key = "check-for-updates" }
+
+[[sections.config.options]]
+key = "discord-rich-presence"
+title = "Discord rich presence"
+type = "bool"
+default = false
+emit = { key = "discord-rich-presence" }
+
+[[sections.config.options]]
+key = "user-id"
+title = "User ID"
+type = "string"
+default = "00"
+emit = { key = "user-id" }
+
+[[sections.config.options]]
+key = "user-auto-connect"
+title = "User auto connect"
+type = "bool"
+default = true
+emit = { key = "user-auto-connect" }

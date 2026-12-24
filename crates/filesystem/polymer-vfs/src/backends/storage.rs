@@ -224,10 +224,10 @@ impl DirectoryNode for StorageDirectoryNode {
 
     fn create_dir(&self, name: &VfsComponent) -> VfsResult<Arc<dyn DirectoryNode>> {
         let child = self.0.child(name);
-        child.require_write()?;
         if child.storage.exists(&child.path) {
             return Err(VfsError::AlreadyExists(VfsPathBuf::storage(&child.path)));
         }
+        child.require_write()?;
         child
             .storage
             .create_dir_all(&child.path)

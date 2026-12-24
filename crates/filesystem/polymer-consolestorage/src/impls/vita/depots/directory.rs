@@ -81,13 +81,17 @@ impl VitaDirectoryDepot {
                 .filter(|s| !s.trim().is_empty())
                 .map(str::to_owned),
             vec![icon],
-            None,
+            (self.kind == DepotType::App).then(|| ArtifactEntrypoint {
+                root: root.clone(),
+                path: "eboot.bin".to_owned(),
+                package: root.clone(),
+            }),
         )
     }
 }
 
 impl InPlaceDepot for VitaDirectoryDepot {
-    const PLATFORM: &'static str = super::VitaNand::PLATFORM;
+    const PLATFORM: &'static str = super::super::VitaNand::PLATFORM;
     const MARKERS: &'static [&'static str] = &["sce_sys/param.sfo"];
 
     fn locate(path: &Path) -> Result<Self, Error> {
@@ -180,7 +184,7 @@ impl Depot for VitaDirectoryDepot {
     }
 
     fn satisfies<N: VirtualNand + ?Sized>(&self, nand: &N) -> Result<(), Error> {
-        if nand.platform() != super::VitaNand::PLATFORM {
+        if nand.platform() != super::super::VitaNand::PLATFORM {
             return Err(Error::IncompatibleNand);
         }
         Ok(())

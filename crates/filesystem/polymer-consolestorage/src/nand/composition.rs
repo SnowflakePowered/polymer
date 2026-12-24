@@ -107,6 +107,11 @@ pub trait NandComposer: Send + Sync {
         false
     }
 
+    /// Whether `path` may belong to `component`; by default, everything beneath its root.
+    fn owns(&self, component: &ArtifactComponent, path: &str) -> bool {
+        path.starts_with(&format!("{}/", component.root))
+    }
+
     fn check_install(
         &self,
         revision: &ComponentRevision,

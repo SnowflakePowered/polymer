@@ -8,7 +8,8 @@ const PERMISSIONS: PermissionsTable = PermissionsTable::new(&[
     ("", Permissions::READ_EXECUTE),
     (super::GUEST_USER_ROOT, Permissions::READ_WRITE_EXECUTE),
     ("ux0/data", Permissions::READ_WRITE_EXECUTE),
-    ("uma0/data", Permissions::READ_WRITE_EXECUTE),
+    ("ur0", Permissions::READ_WRITE_EXECUTE),
+    ("ud0", Permissions::READ_WRITE_EXECUTE),
     ("vd0", Permissions::READ_WRITE_EXECUTE),
     ("tm0", Permissions::READ_WRITE_EXECUTE),
 ]);
@@ -24,9 +25,14 @@ impl NandLayout for VitaLayout {
     const NAME: &'static str = "Vita";
     const STRUCTURE: &'static [StructureEntry<'static>] = structure![
         "os0/",
+        "pd0/",
         "sa0/",
-        "vs0/",
+        "tm0/nphome/",
+        "ud0/",
         "ur0/",
+        "vd0/registry/",
+        "vd0/network/",
+        "vs0/",
         "ux0/app/",
         "ux0/patch/",
         "ux0/addcont/",
@@ -37,13 +43,15 @@ impl NandLayout for VitaLayout {
         "ux0/picture/",
         "ux0/video/",
         "ux0/theme/",
-        "uma0/data/",
-        "vd0/registry/",
-        "vd0/network/",
-        "tm0/",
+        "ux0/calendar/",
+        "ux0/book/",
+        "ux0/mms/photo/",
+        "ux0/mms/music/",
+        "ux0/mms/video/",
+        "ux0/pspemu/",
     ];
 
-    crate::nand::nand_depots!(super::depots::VitaDirectoryDepot);
+    crate::nand::nand_depots!(super::depots::VitaPupDepot, super::depots::VitaDirectoryDepot);
 
     fn permissions(path: &str) -> Permissions {
         PERMISSIONS.get(path)

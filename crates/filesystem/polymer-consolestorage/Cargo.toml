@@ -40,6 +40,8 @@ zerocopy.workspace = true
 orbis-unpkg = "0.1.1"
 pkgrip = "2.0.0"
 csis = "0.1.0"
+exfat = "0.1.0"
+fatfs = { version = "0.3.6", default-features = false, features = ["std", "alloc"] }
 sha2 = "0.10.9"
 
 zenwebp = "0.4.4"
