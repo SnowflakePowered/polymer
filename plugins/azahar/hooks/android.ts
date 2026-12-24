@@ -25,6 +25,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
     const native = () => library ??= java.field(NATIVE, "INSTANCE", "Lorg/citra/citra_emu/NativeLibrary;");
     const button = (code: number, down: boolean) => java.call(native(), "onGamePadEvent", "(Ljava/lang/String;II)Z", DEVICE, code, down ? 1 : 0);
 
+    hook.sensors!(0);
     hook.input!((event) => {
         if (event.kind === "key" || event.player !== 0 || !java.call(native(), "isRunning", "()Z")) return;
         if (event.kind === "button" && event.keyCode in BUTTONS) {
