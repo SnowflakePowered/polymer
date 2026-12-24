@@ -42,8 +42,6 @@ export interface InputCalibrationCapture {
 }
 
 export interface InputApi extends EventTarget {
-  /** Whether this platform plays with a keyboard and mouse. */
-  readonly keyboardMouse: boolean;
   get(index: number): InputState | null;
 }
 
@@ -85,7 +83,13 @@ export type ResolvedInputMapping = InputMapping & Readonly<{
   inherited: "game" | "device" | "type" | "default";
 }>;
 
-export type BluetoothAvailability = "unknown" | "available" | "unavailable";
+export type Availability = "unknown" | "available" | "unavailable";
+
+export type BluetoothAdapter = Readonly<{
+  transport: "ble" | "edr";
+  name: string;
+  scanning: boolean;
+}>;
 
 export interface ConnectionSession extends EventTarget {
   readonly id: string;
@@ -101,9 +105,12 @@ export interface ConnectionSession extends EventTarget {
 
 export interface ControllersApi extends EventTarget {
   readonly availability: Readonly<{
-    osBle: BluetoothAvailability;
-    winUsb: BluetoothAvailability;
+    ble: Availability;
+    edr: Availability;
+    keyboardMouse: Availability;
   }>;
+  /** Bluetooth adapters that came up, with whether each is scanning. */
+  readonly bluetoothAdapters: readonly BluetoothAdapter[];
   readonly devices: readonly ManagedControllerDevice[];
   readonly connected: readonly ManagedControllerDevice[];
   readonly players: readonly ControllerPlayer[];

@@ -454,11 +454,6 @@ host_ops! {
     fn op_input_get(index: u8) -> [Option<serde_json::Value>] = input_get(index);
 }
 
-#[op2(fast)]
-fn op_input_keyboard_mouse() -> bool {
-    cfg!(not(target_os = "android"))
-}
-
 #[op2]
 #[serde]
 fn op_machine(#[string] id: String) -> Option<consolespec::MachineSpec> {
@@ -603,7 +598,6 @@ deno_core::extension!(
         op_controller_api_snapshot,
         op_controller_api_command,
         op_input_get,
-        op_input_keyboard_mouse,
         op_controller_device_command,
         op_polymer_next_notification,
     ],

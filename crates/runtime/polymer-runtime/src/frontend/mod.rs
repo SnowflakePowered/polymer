@@ -61,7 +61,12 @@ impl Default for ControllerApiState {
             state: Arc::new(RwLock::new(serde_json::json!({
                 "revision": 0,
                 "controllers": {
-                    "availability": { "osBle": "unknown", "winUsb": "unknown" },
+                    "availability": {
+                        "ble": "unknown",
+                        "edr": "unknown",
+                        "keyboardMouse": if cfg!(target_os = "android") { "unavailable" } else { "available" },
+                    },
+                    "bluetoothAdapters": [],
                     "devices": [],
                     "players": [
                         { "index": 0, "controller": null },

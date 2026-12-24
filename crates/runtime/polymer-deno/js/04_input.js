@@ -1,8 +1,6 @@
-import { op_input_get, op_input_keyboard_mouse } from "ext:core/ops";
+import { op_input_get } from "ext:core/ops";
 
 class InputClient extends EventTarget {
-  keyboardMouse = op_input_keyboard_mouse();
-
   get(index) {
     return op_input_get(index);
   }

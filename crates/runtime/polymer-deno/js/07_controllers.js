@@ -44,9 +44,11 @@ function freezePlayers(players) {
 function freezeState(state) {
   return Object.freeze({
     availability: Object.freeze({
-      osBle: state?.availability?.osBle || "unknown",
-      winUsb: state?.availability?.winUsb || "unknown",
+      ble: state?.availability?.ble || "unknown",
+      edr: state?.availability?.edr || "unknown",
+      keyboardMouse: state?.availability?.keyboardMouse || "unknown",
     }),
+    bluetoothAdapters: Object.freeze((state?.bluetoothAdapters || []).map((adapter) => Object.freeze({ ...adapter }))),
     devices: Object.freeze((state?.devices || []).map(freezeDevice)),
     players: freezePlayers(state?.players),
     activeConnectionSession: state?.activeConnectionSession || null,
@@ -106,6 +108,7 @@ class ControllersClient extends EventTarget {
   }
 
   get availability() { return this.#state.availability; }
+  get bluetoothAdapters() { return this.#state.bluetoothAdapters; }
   get devices() { return this.#state.devices; }
   get connected() { return Object.freeze(this.devices.filter((device) => device.connected)); }
   get players() { return this.#state.players; }
@@ -193,6 +196,9 @@ class ControllersClient extends EventTarget {
     this.#syncSession();
     if (JSON.stringify(previous.availability) !== JSON.stringify(this.availability)) {
       this.dispatchEvent(new CustomEvent("availabilitychange", { detail: this.availability }));
+    }
+    if (JSON.stringify(previous.bluetoothAdapters) !== JSON.stringify(this.bluetoothAdapters)) {
+      this.dispatchEvent(new CustomEvent("bluetoothadapterchange", { detail: this.bluetoothAdapters }));
     }
     if (JSON.stringify(previous.devices) !== JSON.stringify(this.devices)) {
       this.dispatchEvent(new CustomEvent("devicechange", { detail: this.devices }));

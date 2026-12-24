@@ -25,6 +25,7 @@ pub(super) struct BluetoothUi {
     manager: polymer_bluetooth::BluetoothManager,
     events: broadcast::Receiver<DiscoveryEvent>,
     availability: [Option<bool>; 2],
+    adapters: [Option<String>; 2],
     scans: [bool; 2],
     session_active: bool,
     devices: BTreeMap<String, Candidate>,
@@ -51,6 +52,7 @@ impl BluetoothUi {
             manager: backend.manager(),
             events: backend.discovery(),
             availability: [None, None],
+            adapters: [None, None],
             scans: [false, false],
             session_active: false,
             devices: BTreeMap::new(),
@@ -168,17 +170,20 @@ impl BluetoothUi {
 
     pub(super) fn merge(&mut self, controllers: &mut serde_json::Value) {
         self.drain();
-        let bluetooth_available = if self.availability.contains(&Some(true)) {
-            Some(true)
-        } else if self.availability.iter().all(|value| *value == Some(false)) {
-            Some(false)
-        } else {
-            None
-        };
-        controllers["availability"] = serde_json::json!({
-            "osBle": Self::availability_name(bluetooth_available),
-            "winUsb": "unknown",
-        });
+        let transports = [(TransportKind::Ble, "ble"), (TransportKind::BrEdr, "edr")];
+        for (transport, key) in transports {
+            controllers["availability"][key] =
+                Self::availability_name(self.availability[Self::transport_index(transport)]).into();
+        }
+        controllers["bluetoothAdapters"] = transports
+            .into_iter()
+            .filter_map(|(transport, key)| {
+                let index = Self::transport_index(transport);
+                self.adapters[index].as_ref().map(|name| {
+                    serde_json::json!({ "transport": key, "name": name, "scanning": self.scans[index] })
+                })
+            })
+            .collect();
         let connected = controllers["devices"]
             .as_array()
             .map(|devices| {
@@ -248,14 +253,16 @@ impl BluetoothUi {
 
     fn handle(&mut self, event: ManagerEvent) {
         match event {
-            ManagerEvent::AdapterReady { transport, .. } => {
+            ManagerEvent::AdapterReady { transport, name } => {
                 self.availability[Self::transport_index(transport)] = Some(true);
+                self.adapters[Self::transport_index(transport)] = Some(name);
                 if self.session_active {
                     self.start_scan(transport);
                 }
             }
             ManagerEvent::AdapterUnavailable { transport, .. } => {
                 self.availability[Self::transport_index(transport)] = Some(false);
+                self.adapters[Self::transport_index(transport)] = None;
             }
             ManagerEvent::ScanState { transport, active } => {
                 self.scans[Self::transport_index(transport)] = active;
