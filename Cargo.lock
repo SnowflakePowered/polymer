@@ -12181,6 +12181,7 @@ dependencies = [
 name = "polymer-hook-script"
 version = "0.1.0"
 dependencies = [
+ "consolespec",
  "dashmap",
  "dispatch2",
  "iced-x86",

@@ -1,4 +1,4 @@
-use consolespec::input::BindingKey;
+use consolespec::input::{AnalogClass, BindingKey};
 use parking_lot::{RwLock, RwLockReadGuard};
 use polymer_config::input::{ControllerBindings, InputSource, Orientation, ProjectionMode};
 use polymer_controllers::{
@@ -168,6 +168,18 @@ impl TopologyGuard<'_> {
             .iter()
             .any(|port| port.player == player && port.keyboard_mouse)
     }
+
+    /// Whether `player`'s layout has an analog cluster of `class`, such as a gyroscope.
+    pub fn has_analog(&self, player: u8, class: AnalogClass) -> bool {
+        self.0
+            .document
+            .ports
+            .iter()
+            .find(|port| port.player == player)
+            .and_then(|port| InputLayout::get(&port.layout))
+            .is_some_and(|layout| layout.has_analog(class))
+    }
+
     pub fn document(&self) -> &InputTopology {
         &self.0.document
     }

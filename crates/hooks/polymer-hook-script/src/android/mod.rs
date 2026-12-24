@@ -1,6 +1,9 @@
 //! The hook API's Android additions: `Hook.java`, which calls into the emulator's Java code through
 //! its own class loader, and `Hook.input`, which delivers the session's virtual pads as Android
-//! keycodes and axes, the vocabulary of an Android emulator's own input entry points.
+//! keycodes and axes, the vocabulary of an Android emulator's own input entry points, and
+//! `Hook.sensors`, which hands the guest a player's motion in place of the device's own.
+
+mod sensors;
 
 use crate::{
     Scripts,
@@ -29,6 +32,7 @@ use std::{
 
 static JAVA: OnceLock<Java> = OnceLock::new();
 static INPUT: OnceLock<Mutex<Vec<Held>>> = OnceLock::new();
+static HUB: OnceLock<Option<std::sync::Arc<HookInput>>> = OnceLock::new();
 
 impl Scripts {
     /// Starts the scripts in `directory` inside an Android guest, whose Java classes `loader` loads.
@@ -115,6 +119,10 @@ impl Android {
             })?,
         )?;
         hook.set("java", java)?;
+        hook.set(
+            "sensors",
+            Function::new(ctx.clone(), sensors::Sensors::install)?,
+        )?;
         hook.set(
             "input",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, handler: Function<'js>| {
@@ -514,18 +522,28 @@ impl Input {
         if !started {
             return;
         }
-        let Ok(session) = polymer_hook::config::session() else {
+        let Some(hub) = Self::hub() else {
             tracing::warn!("Hook.input has no session to read");
             return;
         };
         let input = Self {
-            hub: HookInput::start(&session),
+            hub,
             previous: [None; Self::PLAYERS],
             pointers: [PointerReport::default(); Self::PLAYERS],
         };
         let _ = thread::Builder::new()
             .name("polymer-hook-input".into())
             .spawn(move || input.run());
+    }
+
+    /// The session's input, which `Hook.input` and `Hook.sensors` share.
+    fn hub() -> Option<std::sync::Arc<HookInput>> {
+        HUB.get_or_init(|| {
+            polymer_hook::config::session()
+                .ok()
+                .map(|session| HookInput::start(&session))
+        })
+        .clone()
     }
 
     fn keycode(button: GamepadButton) -> Option<i32> {

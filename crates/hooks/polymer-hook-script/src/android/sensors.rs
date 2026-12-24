@@ -1,0 +1,162 @@
+use super::{Input, JAVA};
+use crate::{
+    native::Native,
+    platform::{Detour, Platform},
+};
+use consolespec::input::AnalogClass;
+use jni::objects::JValue;
+use ndk_sys::{ASENSOR_TYPE_ACCELEROMETER, ASENSOR_TYPE_GYROSCOPE, ASensorEvent};
+use polymer_hook_input::HookInput;
+use std::{
+    ffi::c_void,
+    sync::{
+        Arc, OnceLock,
+        atomic::{AtomicI32, AtomicI64, Ordering},
+    },
+};
+
+static SENSORS: OnceLock<Sensors> = OnceLock::new();
+
+/// Rewrites every accelerometer and gyroscope reading the guest takes from a sensor queue, Java's and
+/// the NDK's alike, with one player's motion, as far as its port's layout has motion of that kind.
+pub(super) struct Sensors {
+    hub: Arc<HookInput>,
+    player: u8,
+    detour: Detour,
+    rotation: AtomicI32,
+    checked: AtomicI64,
+}
+
+type Read = unsafe extern "C" fn(*mut c_void, *mut ASensorEvent, usize) -> isize;
+
+impl Sensors {
+    const READ: &'static std::ffi::CStr = c"_ZN7android16SensorEventQueue4readEP12ASensorEventm";
+    const ROTATION_INTERVAL_NS: i64 = 1_000_000_000;
+
+    /// Hands the guest `player`'s motion. Returns whether the sensor queues are hooked.
+    pub(super) fn install(player: u8) -> bool {
+        let Some(hub) = Input::hub() else {
+            return false;
+        };
+        let target = Platform::symbol(Platform::module(Some("libsensor.so")), Self::READ);
+        if target == 0 || SENSORS.get().is_some() {
+            return false;
+        }
+        // SAFETY: the detour only ever calls `read` with the arguments of `SensorEventQueue::read`.
+        let replacement = unsafe { std::mem::transmute::<Read, Native>(Self::read) };
+        let sensors = SENSORS.get_or_init(|| Self {
+            hub,
+            player,
+            detour: Detour::new(target, replacement),
+            rotation: AtomicI32::new(0),
+            checked: AtomicI64::new(i64::MIN),
+        });
+        sensors.detour.enable()
+    }
+
+    unsafe extern "C" fn read(
+        queue: *mut c_void,
+        events: *mut ASensorEvent,
+        count: usize,
+    ) -> isize {
+        let Some(sensors) = SENSORS.get() else {
+            return -1;
+        };
+        // SAFETY: the trampoline runs the original `SensorEventQueue::read`.
+        let original = unsafe { std::mem::transmute::<usize, Read>(sensors.detour.trampoline()) };
+        let read = unsafe { original(queue, events, count) };
+        if let Ok(length) = usize::try_from(read)
+            && length > 0
+        {
+            // SAFETY: the original wrote `length` events into `events`.
+            sensors.rewrite(unsafe { std::slice::from_raw_parts_mut(events, length) });
+        }
+        read
+    }
+
+    fn rewrite(&self, events: &mut [ASensorEvent]) {
+        let Some(state) = self
+            .hub
+            .resolved(self.player)
+            .filter(|state| state.sensor.sampled_at_ns != 0)
+        else {
+            return;
+        };
+        let topology = self.hub.topology();
+        let accelerometer = topology.has_analog(self.player, AnalogClass::Accelerometer);
+        let gyroscope = topology.has_analog(self.player, AnalogClass::Gyroscope);
+        drop(topology);
+        for event in events {
+            let values = match event.type_ {
+                ASENSOR_TYPE_ACCELEROMETER if accelerometer => state.sensor.accelerometer,
+                ASENSOR_TYPE_GYROSCOPE if gyroscope => state.sensor.gyroscope,
+                _ => continue,
+            };
+            let natural = Self::natural(values, self.rotation(event.timestamp));
+            // SAFETY: accelerometer and gyroscope events carry their vector in the first three floats.
+            unsafe { event.__bindgen_anon_1.__bindgen_anon_1.data[..3].copy_from_slice(&natural) };
+        }
+    }
+
+    /// Polymer's gamepad frame, x right, y out of the face and z toward the player, in the device's
+    /// natural frame while its display is at `rotation` quarter turns: the input backend's frame turned back.
+    fn natural([right, out, toward]: [f32; 3], rotation: i32) -> [f32; 3] {
+        let up = -toward;
+        let [x, y] = match rotation {
+            1 => [up, -right],
+            2 => [-right, -up],
+            3 => [-up, right],
+            _ => [right, up],
+        };
+        [x, y, out]
+    }
+
+    /// The display's rotation, looked up again once a second of sensor time has passed.
+    fn rotation(&self, now: i64) -> i32 {
+        let checked = self.checked.load(Ordering::Relaxed);
+        if now.saturating_sub(checked) >= Self::ROTATION_INTERVAL_NS {
+            self.checked.store(now, Ordering::Relaxed);
+            if let Some(rotation) = Self::display_rotation() {
+                self.rotation.store(rotation, Ordering::Relaxed);
+            }
+        }
+        self.rotation.load(Ordering::Relaxed)
+    }
+
+    fn display_rotation() -> Option<i32> {
+        let java = JAVA.get()?;
+        let mut env = java.vm.attach_current_thread_permanently().ok()?;
+        let rotation = env.with_local_frame(8, |env| -> jni::errors::Result<i32> {
+            let application = env
+                .call_static_method(
+                    "android/app/ActivityThread",
+                    "currentApplication",
+                    "()Landroid/app/Application;",
+                    &[],
+                )?
+                .l()?;
+            let name = env.new_string("display")?;
+            let manager = env
+                .call_method(
+                    &application,
+                    "getSystemService",
+                    "(Ljava/lang/String;)Ljava/lang/Object;",
+                    &[JValue::Object(&name)],
+                )?
+                .l()?;
+            let display = env
+                .call_method(
+                    &manager,
+                    "getDisplay",
+                    "(I)Landroid/view/Display;",
+                    &[JValue::Int(0)],
+                )?
+                .l()?;
+            env.call_method(&display, "getRotation", "()I", &[])?.i()
+        });
+        if rotation.is_err() {
+            let _ = env.exception_clear();
+        }
+        rotation.ok()
+    }
+}
