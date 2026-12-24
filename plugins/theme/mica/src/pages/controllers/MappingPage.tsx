@@ -17,7 +17,7 @@ export function MappingPage() {
   const shell = useShell();
   const controllers = window.Polymer.controllers;
   const layouts = controllers.layouts;
-  const [source, setSource] = createSignal(window.Polymer.input.keyboardMouse ? KEYBOARD : window.Polymer.controllers.devices[0]?.id ?? KEYBOARD);
+  const [source, setSource] = createSignal(window.Polymer.controllers.availability.keyboardMouse === "available" ? KEYBOARD : window.Polymer.controllers.devices[0]?.id ?? KEYBOARD);
   const [layoutId, setLayoutId] = createSignal(layouts.find(layout => layout.id in outlines)?.id ?? layouts[0]?.id ?? "");
   const [editing, setEditing] = createSignal(false);
   const [viewport, setViewport] = createSignal(window.innerHeight);
@@ -29,7 +29,7 @@ export function MappingPage() {
   const layout = createMemo(() => layouts.find(candidate => candidate.id === layoutId()));
   const device = () => controllers.devices.find(candidate => candidate.id === source());
   const editor = new MappingEditor(() => ({ kind: "source", source: selectorOf(source()) }), layout, () => source() !== KEYBOARD);
-  const pages = () => [...(window.Polymer.input.keyboardMouse ? [{ id: KEYBOARD, title: "Keyboard & Mouse" }] : []), ...controllers.devices.map(candidate => ({ id: candidate.id, title: candidate.name }))].map(item => ({
+  const pages = () => [...(window.Polymer.controllers.availability.keyboardMouse === "available" ? [{ id: KEYBOARD, title: "Keyboard & Mouse" }] : []), ...controllers.devices.map(candidate => ({ id: candidate.id, title: candidate.name }))].map(item => ({
     ...item, icon: "controller" as const, content: () => <div class="mc-mapping-overview">
       <OutlinePreview layoutId={layoutId()} />
       <div class="mc-mapping-actions">
