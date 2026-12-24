@@ -29,7 +29,7 @@ export class OrderMenu {
 
   private readonly keyboard = (event: KeyboardEvent) => {
     const { order } = this;
-    if (NAVIGATION_KEYS.has(event.key) || event.repeat || !order.session || order.players.some(player => player.controller?.id === "keyboardMouse")) return;
+    if (!window.Polymer.input.keyboardMouse || NAVIGATION_KEYS.has(event.key) || event.repeat || !order.session || order.players.some(player => player.controller?.id === "keyboardMouse")) return;
     void order.join({ kind: "keyboardMouse" }).catch(this.fail);
   };
 
