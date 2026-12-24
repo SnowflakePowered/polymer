@@ -172,14 +172,15 @@ impl AndroidInputBackend {
         true
     }
 
-    /// Takes a reading of the device's own accelerometer or gyroscope, in the device's natural frame,
-    /// while the display is at `rotation` quarter turns. Polymer's frame is a gamepad's: the screen is
-    /// its face, so x runs right, y out of the screen and z down the screen toward the player.
+    /// Takes a reading of an accelerometer or gyroscope. A gamepad's own sensors read in Polymer's
+    /// frame already. The device's own read in its natural frame, while the display is at `rotation`
+    /// quarter turns: Polymer's frame is a gamepad's, and the screen is its face, so x runs right,
+    /// y out of the screen and z down the screen toward the player.
     pub(crate) fn sensor(
         &self,
         device: i32,
         gyroscope: bool,
-        rotation: i32,
+        rotation: Option<i32>,
         [x, y, z]: [f32; 3],
         timestamp: i64,
     ) {
@@ -187,16 +188,18 @@ impl AndroidInputBackend {
             return;
         };
         let [right, up] = match rotation {
-            1 => [-y, x],
-            2 => [-x, -y],
-            3 => [y, -x],
-            _ => [x, y],
+            None => [x, -z],
+            Some(1) => [-y, x],
+            Some(2) => [-x, -y],
+            Some(3) => [y, -x],
+            Some(_) => [x, y],
         };
+        let out = rotation.map_or(y, |_| z);
         let sensor = &mut entry.state.sensor;
         if gyroscope {
-            sensor.gyroscope = [right, z, -up];
+            sensor.gyroscope = [right, out, -up];
         } else {
-            sensor.accelerometer = [right, z, -up];
+            sensor.accelerometer = [right, out, -up];
         }
         sensor.sampled_at_ns = u64::try_from(timestamp).unwrap_or_default();
         self.publish(&entry);

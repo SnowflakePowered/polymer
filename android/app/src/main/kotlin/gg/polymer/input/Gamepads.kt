@@ -29,7 +29,8 @@ object Gamepads {
     private var listener: InputManager.InputDeviceListener? = null
     private var sensors: SensorManager? = null
     private var display: Display? = null
-    private var motion: Pair<Int, SensorEventListener>? = null
+    private val motions = HashMap<Int, Pair<SensorManager, SensorEventListener>>()
+    private var attached: Int? = null
 
     @JvmStatic
     fun start(context: Context) {
@@ -65,7 +66,7 @@ object Gamepads {
         MAIN.post {
             listener?.let { context.getSystemService(InputManager::class.java).unregisterInputDeviceListener(it) }
             listener = null
-            motion?.let { forget(it.first) }
+            motions.keys.toList().forEach(::forget)
         }
     }
 
@@ -98,40 +99,50 @@ object Gamepads {
         if (device == null || device.isVirtual || !gamepad(device.sources)) {
             return
         }
-        val moves = motion == null && !sensing(device) && MOTION.all { sensors?.getDefaultSensor(it) != null }
+        val own = ownSensors(device)
+        val moves = own == null && attached == null && MOTION.all { sensors?.getDefaultSensor(it) != null }
         connected(
             device.id, device.descriptor, device.name, device.vendorId, device.productId,
-            vibrates(device), moves,
+            vibrates(device), own != null || moves,
         )
-        if (moves) {
-            follow(device.id)
+        when {
+            own != null -> follow(device.id, own, false)
+            moves -> {
+                attached = device.id
+                follow(device.id, sensors!!, true)
+            }
         }
     }
 
-    private fun sensing(device: InputDevice) =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && device.sensorManager.getSensorList(Sensor.TYPE_ALL).isNotEmpty()
+    /** The gamepad's own motion sensors, which Android 12 and later expose. */
+    private fun ownSensors(device: InputDevice) = device.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.S }
+        ?.sensorManager
+        ?.takeIf { manager -> MOTION.any { manager.getDefaultSensor(it) != null } }
 
     /**
-     * Reads the device's own motion sensors for gamepad `id`, the first without sensors of its own: on a
-     * handheld, its built-in controls, which move with it. Android calls those external too.
+     * Reads motion for gamepad `id` from `manager`: the gamepad's own sensors, or, `attached`, the device's,
+     * for the first gamepad without sensors of its own. On a handheld that is its built-in controls, which
+     * move with it; Android calls those external too.
      */
-    private fun follow(id: Int) {
-        val manager = sensors ?: return
+    private fun follow(id: Int, manager: SensorManager, attached: Boolean) {
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
-                sensor(id, event.sensor.type == Sensor.TYPE_GYROSCOPE, display?.rotation ?: 0, event.values, event.timestamp)
+                val gyroscope = event.sensor.type == Sensor.TYPE_GYROSCOPE
+                sensor(id, gyroscope, attached, display?.rotation ?: 0, event.values, event.timestamp)
             }
 
             override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
         }
-        MOTION.forEach { manager.registerListener(listener, manager.getDefaultSensor(it), SensorManager.SENSOR_DELAY_GAME, MAIN) }
-        motion = id to listener
+        for (type in MOTION) {
+            manager.getDefaultSensor(type)?.let { manager.registerListener(listener, it, SensorManager.SENSOR_DELAY_GAME, MAIN) }
+        }
+        motions[id] = manager to listener
     }
 
     private fun forget(id: Int) {
-        motion?.takeIf { it.first == id }?.let {
-            sensors?.unregisterListener(it.second)
-            motion = null
+        motions.remove(id)?.let { (manager, listener) -> manager.unregisterListener(listener) }
+        if (attached == id) {
+            attached = null
         }
         disconnected(id)
     }
@@ -166,5 +177,5 @@ object Gamepads {
     private external fun axes(id: Int, values: FloatArray): Boolean
 
     @JvmStatic
-    private external fun sensor(id: Int, gyroscope: Boolean, rotation: Int, values: FloatArray, timestamp: Long)
+    private external fun sensor(id: Int, gyroscope: Boolean, attached: Boolean, rotation: Int, values: FloatArray, timestamp: Long)
 }
