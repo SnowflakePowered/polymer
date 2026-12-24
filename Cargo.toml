@@ -179,6 +179,7 @@ thiserror = "2"
 arrayref = "=0.3.4"
 
 [patch.crates-io]
+vello_shaders = { path = "third_party/vello_shaders" }
 stylo = { git = "https://github.com/chyyran/stylo", rev = "9d9d96c503ef25905333057fb3dfcf78e23850db" }
 stylo_atoms = { git = "https://github.com/chyyran/stylo", rev = "9d9d96c503ef25905333057fb3dfcf78e23850db" }
 stylo_dom = { git = "https://github.com/chyyran/stylo", rev = "9d9d96c503ef25905333057fb3dfcf78e23850db" }
