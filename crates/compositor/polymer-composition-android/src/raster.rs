@@ -1,4 +1,5 @@
 use crate::backdrop::{Backdrops, Beneath, REDUCTION};
+use crate::damage::{Cull, Damage};
 use crate::overlay::{Overlay, OverlayPainter};
 use anyrender::{AntiAliasing, PaintScene};
 use anyrender_vello::VelloScenePainter;
@@ -97,7 +98,9 @@ pub(crate) struct Presenter {
     blitter: wgpu::util::TextureBlitter,
     overlay: OverlayPainter,
     backdrops: Backdrops,
-    target: Option<(wgpu::Texture, wgpu::TextureView)>,
+    damage: Damage,
+    /// The shell as last drawn, and the texture its damaged region is redrawn in.
+    target: Option<[(wgpu::Texture, wgpu::TextureView); 2]>,
 }
 
 /// What one vello render of the scene paints.
@@ -109,6 +112,8 @@ struct Painting<'a> {
     stop: Option<u64>,
     /// What was painted, recorded when stopping short of a group.
     beneath: RefCell<Vec<Beneath>>,
+    /// The part of the scene painted; content wholly outside it is left out.
+    region: kurbo::Rect,
 }
 
 impl Presenter {
@@ -156,6 +161,7 @@ impl Presenter {
             blitter,
             overlay,
             backdrops,
+            damage: Damage::default(),
             target: None,
         })
     }
@@ -229,28 +235,36 @@ impl Presenter {
         if self
             .target
             .as_ref()
-            .is_none_or(|(texture, _)| (texture.width(), texture.height()) != (width, height))
+            .is_none_or(|[(texture, _), _]| (texture.width(), texture.height()) != (width, height))
         {
-            let texture = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("Polymer shell"),
-                size: wgpu::Extent3d {
-                    width,
-                    height,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Unorm,
-                usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-            });
-            let view = texture.create_view(&Default::default());
-            self.target = Some((texture, view));
+            let texture = |usage| {
+                let texture = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("Polymer shell"),
+                    size: wgpu::Extent3d {
+                        width,
+                        height,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    usage,
+                    view_formats: &[],
+                });
+                let view = texture.create_view(&Default::default());
+                (texture, view)
+            };
+            self.target = Some([
+                texture(wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST),
+                texture(wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::COPY_SRC),
+            ]);
+            self.damage.invalidate();
         }
-        let Some((_, target)) = self.target.clone() else {
+        let Some([(texture, target), (scratch, view)]) = self.target.clone() else {
             return Ok(());
         };
+        let viewport = kurbo::Rect::new(0., 0., f64::from(width), f64::from(height));
         for image in self.gpu.mips.begin_frame(scene.mip_generation) {
             self.gpu.renderer.override_image(&image, None);
         }
@@ -263,6 +277,7 @@ impl Presenter {
         blurred.sort_by_key(|(z_order, ..)| *z_order);
         let groups = blurred.iter().map(|(_, id, _)| *id).collect::<Vec<_>>();
         self.backdrops.retain(&mut self.gpu.renderer, &groups);
+        let mut reblurred = Vec::new();
         for (_, group, blur) in blurred {
             let backdrop = self.backdrops.target(
                 &self.gpu.device,
@@ -270,9 +285,15 @@ impl Presenter {
                 group,
                 (width, height),
             );
-            if !self.render(scene, surfaces, Some(group), &backdrop, REDUCTION)? {
+            if !self.render(scene, surfaces, Some(group), &backdrop, viewport, REDUCTION)? {
                 continue;
             }
+            reblurred.extend(
+                scene
+                    .composition_groups
+                    .iter()
+                    .find(|shown| shown.id == group),
+            );
             self.backdrops.blur(
                 &self.gpu.device,
                 &self.gpu.queue,
@@ -281,12 +302,39 @@ impl Presenter {
                 blur.deviation,
             );
         }
-        self.render(scene, surfaces, None, &target, 1)?;
+        let banners = &self.gpu.banners;
+        let damage = self.damage.update(
+            scene,
+            surfaces,
+            reblurred.iter().map(|group| group.bounds),
+            |image| banners.is_animated(image),
+        );
+        if let Some(region) = damage {
+            self.render(scene, surfaces, None, &view, region, 1)?;
+        }
         let released = self.gpu.banners.release_stale();
         for image in released.into_iter().chain(self.gpu.mips.release_stale()) {
             self.gpu.renderer.override_image(&image, None);
         }
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
+        if let Some(region) = damage {
+            encoder.copy_texture_to_texture(
+                scratch.as_image_copy(),
+                wgpu::TexelCopyTextureInfo {
+                    origin: wgpu::Origin3d {
+                        x: region.x0 as u32,
+                        y: region.y0 as u32,
+                        z: 0,
+                    },
+                    ..texture.as_image_copy()
+                },
+                wgpu::Extent3d {
+                    width: region.width() as u32,
+                    height: region.height() as u32,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
         let view = frame.texture.create_view(&Default::default());
         self.blitter
             .copy(&self.gpu.device, &mut encoder, &target, &view);
@@ -305,14 +353,15 @@ impl Presenter {
         Ok(())
     }
 
-    /// Renders `scene` into `target`, `reduction` times smaller and short of the group
-    /// `stop` when given, unless what lies beneath `stop` is unchanged.
+    /// Renders the `region` of `scene` into `target`, `reduction` times smaller and short
+    /// of the group `stop` when given, unless what lies beneath `stop` is unchanged.
     fn render(
         &mut self,
         scene: &CompositionScene,
         surfaces: &[SurfaceLayer],
         stop: Option<u64>,
         target: &wgpu::TextureView,
+        region: kurbo::Rect,
         reduction: u32,
     ) -> Result<bool, Box<dyn Error>> {
         let painting = Painting {
@@ -321,6 +370,7 @@ impl Presenter {
             backdrops: &self.backdrops,
             stop,
             beneath: RefCell::new(vec![Beneath::Mips(scene.mip_generation)]),
+            region,
         };
         let mut encoded = vello::Scene::new();
         let mut painter = VelloScenePainter::new(&mut encoded);
@@ -344,20 +394,21 @@ impl Presenter {
             return Ok(false);
         }
         self.gpu.draw_banners(&encoded);
-        if reduction > 1 {
-            let mut reduced = vello::Scene::new();
-            reduced.append(&encoded, Some(Affine::scale(1. / f64::from(reduction))));
-            encoded = reduced;
-        }
+        let mut placed = vello::Scene::new();
+        let origin = Affine::translate(-region.origin().to_vec2());
+        placed.append(
+            &encoded,
+            Some(Affine::scale(1. / f64::from(reduction)) * origin),
+        );
         self.gpu.renderer.render_to_texture(
             &self.gpu.device,
             &self.gpu.queue,
-            &encoded,
+            &placed,
             target,
             &RenderParams {
                 base_color: vello::peniko::Color::TRANSPARENT,
-                width: scene.width.max(1).div_ceil(reduction),
-                height: scene.height.max(1).div_ceil(reduction),
+                width: (region.width() as u32).max(1).div_ceil(reduction),
+                height: (region.height() as u32).max(1).div_ceil(reduction),
                 antialiasing_method: AaConfig::Area,
             },
         )?;
@@ -441,9 +492,10 @@ impl Painting<'_> {
             match item {
                 Item::Chunk(chunk) if seen.len() == segment => {
                     self.record(|| Beneath::Chunk(chunk.bounds, chunk.scene.clone()));
+                    let origin = chunk.bounds.origin().to_vec2();
                     painter.append_scene(
-                        chunk.scene.clone(),
-                        Affine::translate((chunk.bounds.x0, chunk.bounds.y0)),
+                        chunk.scene.culled(self.region - origin),
+                        Affine::translate(origin),
                     );
                 }
                 Item::Chunk(_) => {}
