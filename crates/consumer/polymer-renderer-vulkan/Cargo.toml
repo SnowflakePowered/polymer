@@ -12,12 +12,9 @@ polymer-renderer = { path = "../polymer-renderer" }
 polymer-ipc.workspace = true
 polymer-protocol.workspace = true
 polymer-surface.workspace = true
-raw-window-handle.workspace = true
 polymer-consumer-vulkan = { path = "../polymer-consumer-vulkan" }
 ash.workspace = true
 ash-window.workspace = true
-parking_lot.workspace = true
-tracing.workspace = true
 
 [lints]
 workspace = true

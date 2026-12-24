@@ -9,14 +9,12 @@ aes = "0.8.4"
 async-trait.workspace = true
 btleplug = "0.12.0"
 bt-hci = "0.11"
-bt-hci-transport = "0.1"
 critical-section = { version = "1", features = ["std"] }
 bytes = "1.10"
 crc32fast = "1.5"
 dashmap.workspace = true
 embassy-time = { version = "0.5", features = ["std", "generic-queue-64"] }
 embedded-io = { version = "0.7", features = ["std"] }
-embedded-io-async = "0.7"
 futures = "0.3.32"
 hidapi = { version = "2.6.7", features = ["windows-native"] }
 nusb = { version = "0.2.7", features = ["tokio"] }

@@ -21,7 +21,6 @@ base64.workspace = true
 jiff = { version = "0.2.35", features = ["serde"] }
 walkdir = "2.5.0"
 tokio = { version = "1.53.0", features = ["fs", "io-util", "macros", "rt", "sync", "time"] }
-vfs = "0.13.0"
 quick-xml = { version = "0.39.4", features = ["serialize"] }
 serde.workspace = true
 serde_bytes = "0.11"

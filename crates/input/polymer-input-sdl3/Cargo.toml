@@ -9,12 +9,9 @@ dashmap.workspace = true
 parking_lot.workspace = true
 sdl3.workspace = true
 polymer-input.workspace = true
-polymer-controllers.workspace = true
-tracing.workspace = true
 
 [build-dependencies]
 cc = "1.2"
 
 [lints]
 workspace = true
-

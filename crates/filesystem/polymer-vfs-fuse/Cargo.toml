@@ -7,7 +7,6 @@ license.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 polymer-vfs.workspace = true
 dashmap.workspace = true
-parking_lot.workspace = true
 fuser = { version = "0.21.0", default-features = false }
 libc = "0.2"
 tracing.workspace = true
