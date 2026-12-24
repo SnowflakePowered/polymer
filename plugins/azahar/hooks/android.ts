@@ -27,7 +27,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
 
     hook.sensors!(0);
     hook.input!((event) => {
-        if (event.kind === "key" || event.player !== 0 || !java.call(native(), "isRunning", "()Z")) return;
+        if (event.kind === "key" || event.kind === "touch" || event.player !== 0 || !java.call(native(), "isRunning", "()Z")) return;
         if (event.kind === "button" && event.keyCode in BUTTONS) {
             button(BUTTONS[event.keyCode], event.down);
         } else if (event.kind === "axis" && event.axis in STICKS) {
