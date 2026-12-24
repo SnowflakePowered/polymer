@@ -158,6 +158,27 @@ async fn a_plugin_installs_updates_and_unloads_without_a_restart() {
 }
 
 #[tokio::test(flavor = "current_thread")]
+async fn an_installed_plugin_shows_the_icon_in_its_archive() {
+    let author = keypair();
+    let storage = tempfile::tempdir().unwrap();
+    let directories = Directories::rooted(storage.path(), storage.path());
+    adopt(
+        &directories,
+        checkout(&[("author/plugins", &author, "scopes = [\"author\"]")]).path(),
+    );
+    let manager = PackageManager::new(&directories, PluginRegistry::new());
+    let id = "@author/fixture";
+    let meta = "[plugin.meta]\nicon = \"./main.js\"\n";
+    let file = signed_with(&author, id, "1.0.0", meta, "icon");
+    install(&manager, &listing(id, &["1.0.0"]), 0, file)
+        .await
+        .unwrap();
+
+    let icon = package(&manager, id).await.unwrap().icon.unwrap();
+    assert_eq!(manager.icon(icon).await.unwrap(), b"icon");
+}
+
+#[tokio::test(flavor = "current_thread")]
 async fn an_update_that_adds_permissions_is_not_installed_unattended() {
     let author = keypair();
     let storage = tempfile::tempdir().unwrap();

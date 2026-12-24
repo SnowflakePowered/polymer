@@ -5,6 +5,11 @@ class = "emulator"
 api = "^0.1"
 main = "bigpemu.ts"
 
+[plugin.meta]
+name = "BigPEmu"
+author = "SnowflakePowered"
+description = "Atari Jaguar emulation."
+
 [plugin.permissions.net]
 allowed-hosts = ["emulator-index.polymer.gg", "www.richwhitehouse.com", "jsr.io"]
 

@@ -5,7 +5,7 @@ mod release;
 mod repositories;
 mod updates;
 
-pub use listing::{PackageAction, PackageListing};
+pub use listing::{PackageAction, PackageIcon, PackageListing};
 pub use polymer_pluginmanifest::PluginPermission;
 pub use release::PreparedRelease;
 
@@ -52,6 +52,8 @@ pub enum PackageManagerError {
     Distribution(#[from] polymer_distribution::Error),
     #[error(transparent)]
     Load(#[from] PluginRegistryError),
+    #[error(transparent)]
+    Package(#[from] polymer_pluginmanifest::PackageError),
     #[error(transparent)]
     Task(#[from] tokio::task::JoinError),
     #[error("no plugin repository publishes a compatible release of '{0}'")]

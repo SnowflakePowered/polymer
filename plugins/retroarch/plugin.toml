@@ -7,6 +7,8 @@ main = "retroarch.ts"
 
 [plugin.meta]
 name = "RetroArch"
+author = "SnowflakePowered"
+description = "PlayStation 2 and Nintendo 64 emulation through RetroArch with the LRPS2 and ParaLLEl N64 cores."
 
 [plugin.credentials]
 uses = ["retroachievements"]

@@ -7,6 +7,8 @@ main = "dolphin.ts"
 
 [plugin.meta]
 name = "Dolphin"
+author = "SnowflakePowered"
+description = "Nintendo GameCube and Wii emulation."
 
 [plugin.credentials]
 uses = ["retroachievements"]

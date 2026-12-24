@@ -8,6 +8,8 @@ main = "dist/index.html"
 [plugin.meta]
 name = "Glass"
 author = "chyyran"
+description = "The Glass theme."
+icon = "asset/icon.png"
 
 [theme]
 root = "dist"

@@ -1,7 +1,8 @@
+use crate::baseui::PluginList;
 use crate::commands::ShellDocumentSource;
 use crate::shell::document::{ThemeFiles, ThemeLocation};
 use deno_core::ModuleSpecifier;
-use polymer_composition::overlay::{OverlayPrompt, PromptChoice};
+use polymer_composition::overlay::{OverlayIcon, OverlayPrompt, PromptChoice};
 use polymer_pluginhost::{loading::PluginRegistry, theme::ThemePluginInstance};
 use polymer_pluginmanifest::PackageSource;
 use std::{
@@ -299,6 +300,20 @@ impl ThemeCatalog {
         }
     }
 
+    pub(crate) fn icon(theme: &dyn ThemePluginInstance) -> Option<OverlayIcon> {
+        let path = PackageSource::relative(theme.meta().icon.as_deref()?).ok()?;
+        let source = theme.source().clone();
+        let theme = theme.id().to_owned();
+        Some(OverlayIcon::load(move || {
+            source
+                .read(&path)
+                .map_err(|error| error.to_string())
+                .and_then(|bytes| PluginList::decode(&bytes).map_err(|error| error.to_string()))
+                .inspect_err(|error| tracing::warn!(theme, error, "could not load a theme icon"))
+                .ok()
+        }))
+    }
+
     pub(crate) fn prompt(
         &self,
         current: &str,
@@ -311,6 +326,7 @@ impl ThemeCatalog {
                 let meta = theme.meta();
                 let version = theme.version();
                 PromptChoice {
+                    icon: Self::icon(theme.as_ref()),
                     description: meta.description.clone(),
                     label: meta.name.clone().unwrap_or_else(|| theme.id().to_owned()),
                     detail: meta.author.as_ref().map_or_else(

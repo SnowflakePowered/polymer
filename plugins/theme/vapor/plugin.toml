@@ -8,6 +8,8 @@ main = "dist/index.html"
 [plugin.meta]
 name = "Vapor"
 author = "chyyran"
+description = "The Vapor theme."
+icon = "asset/icon.png"
 
 [theme]
 root = "dist"

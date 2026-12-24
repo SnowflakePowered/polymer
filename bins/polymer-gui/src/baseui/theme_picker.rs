@@ -1,5 +1,7 @@
 use super::{ACCENT, navigation::NavAction};
+use crate::theme::ThemeCatalog;
 use eframe::egui::{self, Align2, Color32, CursorIcon, FontId, Rounding, Sense, Stroke, Vec2};
+use polymer_composition::overlay::OverlayIcon;
 use polymer_pluginhost::{loading::PluginRegistry, theme::ThemePluginInstance};
 
 const CARD_HEIGHT: f32 = 84.0;
@@ -11,6 +13,7 @@ struct ThemeCard {
     name: String,
     author: Option<String>,
     description: Option<String>,
+    icon: Option<OverlayIcon>,
 }
 
 impl ThemeCard {
@@ -22,6 +25,7 @@ impl ThemeCard {
             name: meta.name.clone().unwrap_or_else(|| theme.id().to_owned()),
             author: meta.author.clone(),
             description: meta.description.clone(),
+            icon: ThemeCatalog::icon(theme),
         }
     }
 
@@ -46,14 +50,16 @@ impl ThemeCard {
             rect.min + Vec2::splat((CARD_HEIGHT - BADGE_SIZE) / 2.0),
             Vec2::splat(BADGE_SIZE),
         );
-        painter.rect_filled(badge, Rounding::same(12.0), ACCENT.gamma_multiply(0.35));
-        painter.text(
-            badge.center(),
-            Align2::CENTER_CENTER,
-            self.name.chars().next().unwrap_or('?').to_uppercase(),
-            FontId::proportional(26.0),
-            Color32::WHITE,
-        );
+        if !self.icon.as_ref().is_some_and(|icon| icon.paint(ui, badge)) {
+            painter.rect_filled(badge, Rounding::same(12.0), ACCENT.gamma_multiply(0.35));
+            painter.text(
+                badge.center(),
+                Align2::CENTER_CENTER,
+                self.name.chars().next().unwrap_or('?').to_uppercase(),
+                FontId::proportional(26.0),
+                Color32::WHITE,
+            );
+        }
 
         let text_x = badge.right() + 12.0;
         let mut y = rect.top() + 14.0;

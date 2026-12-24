@@ -7,6 +7,8 @@ main = "flycast.ts"
 
 [plugin.meta]
 name = "Flycast"
+author = "SnowflakePowered"
+description = "Sega Dreamcast emulation."
 
 [plugin.credentials]
 uses = ["retroachievements"]

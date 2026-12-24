@@ -7,6 +7,8 @@ main = "retroachievements-scraper.ts"
 
 [plugin.meta]
 name = "RetroAchievements Hashes"
+author = "SnowflakePowered"
+description = "Game identification for RetroAchievements by content hash."
 
 [plugin.permissions.net]
 allowed-hosts = ["retroachievements.org"]

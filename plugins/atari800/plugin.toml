@@ -5,6 +5,11 @@ class = "emulator"
 api = "^0.1"
 main = "atari800.ts"
 
+[plugin.meta]
+name = "Atari800"
+author = "SnowflakePowered"
+description = "Atari 5200 emulation."
+
 [plugin.permissions.net]
 allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "jsr.io"]
 

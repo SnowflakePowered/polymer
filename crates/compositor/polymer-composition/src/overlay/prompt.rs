@@ -1,4 +1,4 @@
-use super::OverlayPanel;
+use super::{OverlayIcon, OverlayPanel};
 use crate::NativeGlass;
 use egui::{Color32, FontFamily, FontId, Stroke};
 
@@ -23,6 +23,7 @@ pub struct PromptChoice {
     pub label: String,
     pub detail: String,
     pub description: Option<String>,
+    pub icon: Option<OverlayIcon>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -607,7 +608,13 @@ impl OverlayStyle {
         } else {
             (self.title.color, self.body.color)
         };
-        self.draw_badge(painter, badge, &choice.label, label);
+        if !choice
+            .icon
+            .as_ref()
+            .is_some_and(|icon| icon.paint(ui, badge))
+        {
+            self.draw_badge(painter, badge, &choice.label, label);
+        }
         let left = badge.right() + 12.0;
         let lines = [
             (

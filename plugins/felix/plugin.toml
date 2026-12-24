@@ -5,6 +5,11 @@ class = "emulator"
 api = "^0.1"
 main = "felix.ts"
 
+[plugin.meta]
+name = "Felix"
+author = "SnowflakePowered"
+description = "Atari Lynx emulation."
+
 [plugin.permissions.net]
 allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "jsr.io"]
 

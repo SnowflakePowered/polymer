@@ -7,4 +7,5 @@ main = "esde.ts"
 
 [plugin.meta]
 name = "ES-DE"
+author = "SnowflakePowered"
 description = "Imports the games, favorites, play history and custom collections from an ES-DE or EmulationStation library."

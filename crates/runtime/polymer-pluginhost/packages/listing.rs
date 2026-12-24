@@ -2,7 +2,7 @@ use crate::plugin::{HostApi, PluginInstance};
 use polymer_distribution::{IndexEntry, PluginHeader, PluginListing, Release};
 use polymer_pluginmanifest::{PackageSource, PluginPermission};
 use semver::Version;
-use std::path::{Component, Path};
+use std::path::Path;
 
 /// What a user can do with a plugin.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -36,6 +36,15 @@ impl PackageAction {
     }
 }
 
+/// Where a plugin's icon is read from.
+#[derive(Clone, Debug)]
+pub enum PackageIcon {
+    /// A file in a loaded plugin's package.
+    Packaged(PackageSource, String),
+    /// An address in the repository publishing the plugin.
+    Published(String),
+}
+
 /// A plugin that is installed, loaded, or published by a repository in the plugin index.
 #[derive(Clone, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,9 +55,8 @@ pub struct PackageListing {
     pub description: Option<String>,
     pub authors: Vec<String>,
     pub homepage: Option<String>,
-    /// Where the icon is downloaded from, once the index has been fetched.
     #[serde(skip)]
-    pub icon: Option<String>,
+    pub icon: Option<PackageIcon>,
     /// The `owner/name` repository publishing the plugin, once the index has been fetched.
     pub repository: Option<String>,
     pub official: bool,
@@ -89,14 +97,20 @@ impl PackageListing {
 
     pub(super) fn from_loaded(plugin: &dyn PluginInstance, packages: &Path) -> Self {
         let meta = plugin.meta();
+        let source = plugin.module_loader().source();
         let managed = matches!(
-            plugin.module_loader().source(),
+            source,
             PackageSource::Archive(archive) if archive.path().starts_with(packages)
         );
         Self {
             name: meta.name.clone().unwrap_or_else(|| plugin.id().to_owned()),
             description: meta.description.clone(),
             authors: meta.author.iter().cloned().collect(),
+            icon: meta
+                .icon
+                .as_deref()
+                .and_then(|icon| PackageSource::relative(icon).ok())
+                .map(|icon| PackageIcon::Packaged(source.clone(), icon)),
             loaded: Version::parse(plugin.version()).ok(),
             external: !managed,
             ..Self::new(plugin.id(), plugin.class())
@@ -118,14 +132,13 @@ impl PackageListing {
         self.description = Some(listing.description.clone());
         self.authors.clone_from(&listing.authors);
         self.homepage.clone_from(&listing.homepage);
-        self.icon = listing
-            .icon
-            .as_ref()
-            .filter(|icon| {
-                icon.components()
-                    .all(|component| matches!(component, Component::Normal(_)))
-            })
-            .map(|icon| entry.file(&icon.to_string_lossy().replace('\\', "/")));
+        if !matches!(self.icon, Some(PackageIcon::Packaged(..))) {
+            self.icon = listing
+                .icon
+                .as_deref()
+                .and_then(|icon| PackageSource::relative(icon).ok())
+                .map(|icon| PackageIcon::Published(entry.file(&icon)));
+        }
         self.repository = Some(entry.repo.clone());
         self.official = entry.official;
         self.latest = Self::newest(listing).map(|release| release.version.clone());

@@ -7,6 +7,8 @@ main = "ppsspp.ts"
 
 [plugin.meta]
 name = "PPSSPP"
+author = "SnowflakePowered"
+description = "PlayStation Portable emulation."
 
 [plugin.credentials]
 uses = ["retroachievements"]

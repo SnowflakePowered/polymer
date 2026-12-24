@@ -5,6 +5,11 @@ class = "scraper"
 api = "^0.1"
 main = "launchbox.ts"
 
+[plugin.meta]
+name = "LaunchBox Games Database"
+author = "SnowflakePowered"
+description = "Game metadata and artwork from the LaunchBox Games Database."
+
 [plugin.permissions.net]
 allowed-hosts = ["gamesdb.launchbox-app.com", "jsr.io"]
 

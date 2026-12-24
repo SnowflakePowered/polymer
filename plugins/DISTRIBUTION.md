@@ -17,6 +17,12 @@ version = "0.0.1"
 class = "emulator"
 api = "^0.1"
 main = "melonds.ts"
+
+[plugin.meta]                     # optional, as is every key in it
+name = "melonDS"
+author = "…"
+description = "Nintendo DS emulation."
+icon = "icon.png"                 # relative to plugin.toml
 ```
 
 An `id` is either a bare name, which only official repositories publish, or `@scope/name` under a
@@ -26,6 +32,10 @@ digits, `-`, and `_`.
 `api` is a semver range. Themes are checked against the version of `@polymer-fe/frontend`, and
 every other class against `@polymer-fe/plugin-api`. Polymer refuses to load a plugin whose range
 does not include its own version.
+
+Polymer shows `[plugin.meta]` for plugins it has loaded. Plugins that are not installed are
+described by `Polymer.toml`, which also takes precedence for the name, description and authors once
+it has been fetched. A loaded plugin keeps the icon in its package if it has one.
 
 ## `Polymer.toml`
 
@@ -80,8 +90,8 @@ polymer-pack check-index path/to/polymer-index   # checks a polymer-index checko
 ```
 
 - `pack` validates the plugin as Polymer would load it, then archives it. A theme packs its
-  `plugin.toml` and its `theme.root` and `assets` directories, which must be built first. Every
-  other plugin packs its directory except `node_modules`, `.git`, and a top-level `bin`. A scoped
+  `plugin.toml`, its `icon`, and its `theme.root` and `assets` directories, which must be built
+  first. Every other plugin packs its directory except `node_modules`, `.git`, and a top-level `bin`. A scoped
   ID's archive is named without the `@` and with `-` for `/`, such as `someone-theme-1.0.0.asar`.
 - `sign` appends the signature to the archive in place, so sign before publishing. Without `--key`,
   it reads the secret key from the `POLYMER_SIGNING_KEY` environment variable.

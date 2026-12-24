@@ -1,4 +1,4 @@
-use super::{PackageManager, PackageManagerError};
+use super::{PackageIcon, PackageManager, PackageManagerError};
 use futures_util::future::join_all;
 use polymer_distribution::{Index, IndexEntry, PluginListing, RepositoryManifest};
 use std::path::Path;
@@ -12,9 +12,14 @@ impl PackageManager {
         Ok(response.error_for_status()?.bytes().await?.into())
     }
 
-    /// Downloads the image at [`super::PackageListing::icon`].
-    pub async fn icon(&self, url: &str) -> Result<Vec<u8>, PackageManagerError> {
-        Ok(self.get(url).await?)
+    /// Reads or downloads the image at [`super::PackageListing::icon`].
+    pub async fn icon(&self, icon: PackageIcon) -> Result<Vec<u8>, PackageManagerError> {
+        match icon {
+            PackageIcon::Packaged(source, path) => {
+                tokio::task::spawn_blocking(move || Ok(source.read(&path)?.into_owned())).await?
+            }
+            PackageIcon::Published(url) => Ok(self.get(&url).await?),
+        }
     }
 
     pub(super) async fn fetch(

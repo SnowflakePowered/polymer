@@ -10,8 +10,10 @@ use std::{
 };
 use winit::{event::WindowEvent, window::Window};
 
+mod icon;
 mod panel;
 mod prompt;
+pub use icon::OverlayIcon;
 pub use panel::OverlayPanel;
 pub use prompt::{
     GlassPane, OverlayBackdrop, OverlayButton, OverlayChoice, OverlayPrompt, OverlayStyle,
