@@ -1,6 +1,6 @@
 use super::PfsFile;
 use super::crypto::PfsCipher;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use zerocopy::byteorder::little_endian::{U16, U32, U64};
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
@@ -79,6 +79,7 @@ pub(super) struct FilesDb {
 
 impl FilesDb {
     const PAGE: usize = 0x400;
+    const ORDER: u32 = 10;
     const DIRECTORY: u16 = 0x8000;
     const UNENCRYPTED: u16 = 0x4000;
     const UNSIGNED: u16 = 0x2000;
@@ -93,6 +94,12 @@ impl FilesDb {
         let valid = header.magic == *b"SCENGPFS"
             && matches!(header.version.get(), 3..=5)
             && header.page_size.get() as usize == Self::PAGE
+            && header.order.get() == Self::ORDER
+            && data.len().is_multiple_of(Self::PAGE)
+            && data[Self::PAGE..]
+                .chunks_exact(Self::PAGE)
+                .filter_map(|bytes| Page::ref_from_bytes(bytes).ok())
+                .all(|page| page.count.get() < Self::ORDER)
             && header.key_id.get() == 0
             && header.tail_size.get().checked_add(Self::PAGE as u64) == Some(data.len() as u64);
         if !valid {
@@ -152,18 +159,44 @@ impl FilesDb {
         Ok(parts.join("/"))
     }
 
-    pub fn files(&self) -> io::Result<Vec<PfsFile>> {
-        let directories: HashMap<u32, &Name> = self
+    fn directories(&self) -> io::Result<HashMap<u32, &Name>> {
+        let mut directories = HashMap::new();
+        for (name, info) in self
             .entries()
             .filter(|(_, info)| info.attributes.get() & Self::DIRECTORY != 0)
-            .map(|(name, info)| (info.index.get(), name))
-            .collect();
+        {
+            if directories.insert(info.index.get(), name).is_some() {
+                return Err(Self::malformed("duplicate directory index"));
+            }
+        }
+        Ok(directories)
+    }
+
+    pub fn tree(&self) -> io::Result<(Vec<String>, Vec<PfsFile>)> {
+        let directories = self.directories()?;
+        let folders = directories
+            .values()
+            .map(|name| Self::path(&directories, name))
+            .collect::<io::Result<Vec<_>>>()?;
+        let files = self.files(&directories)?;
+        let mut seen = HashSet::new();
+        if !folders
+            .iter()
+            .chain(files.iter().map(|file| &file.path))
+            .all(|path| seen.insert(path.to_lowercase()))
+        {
+            return Err(Self::malformed("duplicate path"));
+        }
+        Ok((folders, files))
+    }
+
+    fn files(&self, directories: &HashMap<u32, &Name>) -> io::Result<Vec<PfsFile>> {
         self.entries()
             .filter(|(_, info)| info.attributes.get() & Self::DIRECTORY == 0)
             .filter(|(_, info)| info.attributes.get() != 0 || info.size.get() != 0)
             .map(|(name, info)| {
                 Ok(PfsFile {
-                    path: Self::path(&directories, name)?,
+                    path: Self::path(directories, name)?,
                     size: info.size.get().into(),
                     encrypted: info.attributes.get() & Self::UNENCRYPTED == 0,
                     signed: info.attributes.get() & Self::UNSIGNED == 0,

@@ -5,7 +5,7 @@ mod depots;
 mod nand;
 mod save_repo;
 
-pub use depots::{PfsFile, VitaDirectoryDepot, VitaPfs, VitaPupDepot};
+pub use depots::{VitaDirectoryDepot, VitaPupDepot};
 pub use nand::VitaNand;
 pub use save_repo::VitaSaveRepo;
 

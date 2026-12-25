@@ -41,6 +41,21 @@ impl TitleId {
             })
     }
 
+    /// The title ID inside a Sony content ID such as `EP9000-PCSF00214_00-TEARAWAY00000000`.
+    pub(crate) fn from_content_id(content_id: &str) -> Option<&str> {
+        let id = content_id.as_bytes();
+        (id.len() == 36
+            && id
+                .iter()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+            && id[6] == b'-'
+            && id[16] == b'_'
+            && id[17..19].iter().all(u8::is_ascii_digit)
+            && id[19] == b'-'
+            && Self::parse(&content_id[7..16]).is_some())
+        .then(|| &content_id[7..16])
+    }
+
     pub(crate) fn from_directory(name: &str) -> Option<Self> {
         Self::parse(name.get(..9)?)
     }

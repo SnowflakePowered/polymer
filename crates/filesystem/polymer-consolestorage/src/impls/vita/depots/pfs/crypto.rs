@@ -102,6 +102,8 @@ impl PfsCipher {
             *block = (u128::from_ne_bytes(*block) ^ u128::from_ne_bytes(chain)).to_ne_bytes();
             chain = ciphertext;
         }
-        self.residue(chain, tail);
+        if !tail.is_empty() {
+            self.residue(chain, tail);
+        }
     }
 }

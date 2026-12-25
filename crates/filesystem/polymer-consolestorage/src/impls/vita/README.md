@@ -21,9 +21,10 @@ per-title save history.
 
 `VitaDirectoryDepot::open` accepts a directory containing `sce_sys/param.sfo`,
 either decrypted or a NoNpDrm PFS dump. PFS dumps are decrypted during
-installation with the klicensee of `sce_sys/package/work.bin`, which an
-application installs as `ux0/license/<title>/<content id>.rif`; patches without
-their own license use the installed application's. Categories `gd`, `gp`, and `ac` install under `ux0/app`,
+installation with the klicensee of `sce_sys/package/work.bin`. Each license is
+imported into the key store under its content ID and projected into the NAND
+as `ux0/license/<title>/<content id>.rif`; patches without their own license
+use the stored one. Categories `gd`, `gp`, and `ac` install under `ux0/app`,
 `ux0/patch`, and `ux0/addcont`, respectively. Applications and patches require
 `eboot.bin`; add-ons require a content ID whose title matches `TITLE_ID`.
 Links are rejected. Drive installation with
@@ -58,7 +59,7 @@ whose files install as system components: `psv:firmware` owns `os0` and `vs0`,
 `psv:fonts` owns `sa0`, and `psv:preinstall` owns `pd0`.
 
 This backend does not extract archives or encrypted PKGs, and does not install
-add-on licenses.
+savedata.
 `Minimal` completion checks the layout and a nonempty firmware font library;
 it is only a presence check. `Full` and `Verified` remain false.
 

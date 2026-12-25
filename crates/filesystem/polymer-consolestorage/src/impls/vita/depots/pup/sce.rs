@@ -47,7 +47,6 @@ struct Section {
 pub(super) struct Spkg;
 
 impl Spkg {
-    // Public Vita SPKG metadata key/IV (TeamMolecule sceutils / Vita3K).
     const KEY: [u8; 32] = [
         0x2E, 0x6F, 0x47, 0x51, 0xD1, 0x5B, 0x06, 0xC5, 0x1F, 0x57, 0x2A, 0x93, 0x06, 0xE5, 0x2D,
         0xD7, 0x00, 0x7E, 0xA5, 0x6A, 0x31, 0xD4, 0x59, 0xEC, 0x6D, 0x36, 0x81, 0xAB, 0x08, 0x62,
@@ -72,7 +71,12 @@ impl Spkg {
     pub fn kind(bytes: &[u8]) -> Option<u8> {
         let header: Header = Self::structure(bytes, 0).ok()?;
         (header.magic == *b"SCE\0" && header.version.get() == 3 && header.kind.get() == 3)
-            .then(|| bytes.get(usize::try_from(header.header_size.get()).ok()? + 4).copied())
+            .then(|| {
+                let offset = usize::try_from(header.header_size.get())
+                    .ok()?
+                    .checked_add(4)?;
+                bytes.get(offset).copied()
+            })
             .flatten()
     }
 
@@ -124,14 +128,17 @@ impl Spkg {
             .ok_or_else(|| io::Error::other("truncated SCE key table"))?
             .as_chunks::<16>()
             .0;
-        let mut result = Vec::new();
+        let mut encrypted = Vec::new();
         for index in 0..count {
             let section: Section = Self::structure(metadata, 32 + index * 48)?;
             if section.encrypted.get() == 3 {
-                result = Self::section(bytes, &section, keys)?;
+                encrypted.push(section);
             }
         }
-        Ok(result)
+        match encrypted.as_slice() {
+            [section] => Self::section(bytes, section, keys),
+            _ => Err(io::Error::other("SPKG must have one encrypted section")),
+        }
     }
 
     fn section(bytes: &[u8], section: &Section, keys: &[[u8; 16]]) -> io::Result<Vec<u8>> {

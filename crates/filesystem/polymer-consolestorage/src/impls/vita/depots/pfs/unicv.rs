@@ -55,6 +55,7 @@ pub(super) struct UnicvDb {
 impl UnicvDb {
     const PAGE: usize = 0x400;
     const SIGNATURE: usize = 20;
+    const MAX_SECTOR: u32 = 0x10_0000;
     const CAPACITY: u32 = ((Self::PAGE - size_of::<SignaturePage>()) / Self::SIGNATURE) as u32;
 
     fn malformed(message: &str) -> io::Error {
@@ -67,6 +68,7 @@ impl UnicvDb {
         let valid = header.magic == *b"SCEIRODB"
             && matches!(header.version.get(), 1 | 2)
             && header.page_size.get() as usize == Self::PAGE
+            && data.len().is_multiple_of(Self::PAGE)
             && header.data_size.get().checked_add(Self::PAGE as u64) == Some(data.len() as u64);
         if !valid {
             return Err(Self::malformed("unsupported header"));
@@ -105,6 +107,7 @@ impl UnicvDb {
             && header.page_size.get() as usize == Self::PAGE
             && header.capacity.get() == Self::CAPACITY
             && sector_size != 0
+            && sector_size <= Self::MAX_SECTOR
             && sector_size % 16 == 0;
         match valid {
             true => Ok(Table {

@@ -8,26 +8,12 @@ use std::{fs::File, io::Read, path::Path};
 pub struct Rap;
 
 impl Rap {
-    pub fn title_id(content_id: &str) -> Option<&str> {
-        let id = content_id.as_bytes();
-        (id.len() == 36
-            && id
-                .iter()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-            && id[6] == b'-'
-            && id[16] == b'_'
-            && id[17..19].iter().all(u8::is_ascii_digit)
-            && id[19] == b'-'
-            && TitleId::parse(&content_id[7..16]).is_some())
-        .then(|| &content_id[7..16])
-    }
-
     pub fn read(path: &Path) -> Result<KeyRecord, Error> {
         let content_id = path
             .file_stem()
             .and_then(|stem| stem.to_str())
             .ok_or_else(|| Error::InvalidPath(path.display().to_string()))?;
-        let Some(title_id) = Self::title_id(content_id) else {
+        let Some(title_id) = TitleId::from_content_id(content_id) else {
             return Err(Error::malformed(
                 path.display().to_string(),
                 "RAP filename must contain a PS3 content ID",
