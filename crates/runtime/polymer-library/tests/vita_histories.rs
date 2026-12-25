@@ -195,6 +195,56 @@ async fn patch_revisions_restore_without_changing_base_or_dlc() {
 }
 
 #[tokio::test]
+async fn embedded_licenses_move_to_the_key_store_and_project_into_the_nand() {
+    use polymer_consolestorage::VersionedStorage;
+    use polymer_consolestorage::keys::KeyWriter;
+    use std::sync::Arc;
+
+    let fixture = VitaFixture::new().await;
+    let content = "EP0000-PCSE00001_00-BASE000000000000";
+    let mut rif = vec![0u8; 512];
+    rif[8..16].copy_from_slice(&0x0123_4567_89AB_CDEFu64.to_le_bytes());
+    rif[16..16 + content.len()].copy_from_slice(content.as_bytes());
+    rif[0x50..0x60].copy_from_slice(&[7; 16]);
+    let base = fixture.package(
+        "PCSE00001",
+        "gd",
+        "01.00",
+        "BASE000000000000",
+        &[("eboot.bin", b"base"), ("sce_sys/package/work.bin", &rif)],
+    );
+    let installation = fixture.nand.try_install(&base, &fixture.keys).unwrap();
+    fixture
+        .keys
+        .put(installation.embedded_keys())
+        .await
+        .unwrap();
+    installation.finish().await.unwrap();
+    assert!(
+        !fixture
+            .volume
+            .exists("ux0/app/PCSE00001/sce_sys/package/work.bin")
+    );
+    let id = Uuid::new_v4();
+    let profile = fixture.platform.volume(StorageKind::SaveRepo, id);
+    let saves = VitaNand::new_save_repo(VersionedStorage::new(profile).unwrap(), id, None)
+        .await
+        .unwrap();
+    let mounted = fixture
+        .nand
+        .compose(Some(saves), Arc::new(fixture.keys.clone()))
+        .await
+        .unwrap();
+    let mut projected = Vec::new();
+    mounted
+        .open_read(&format!("ux0/license/PCSE00001/{content}.rif"))
+        .unwrap()
+        .read_to_end(&mut projected)
+        .unwrap();
+    assert_eq!(projected, rif);
+}
+
+#[tokio::test]
 async fn base_removal_reports_only_its_own_components() {
     let fixture = VitaFixture::new().await;
     let mut installed = Vec::new();
