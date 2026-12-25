@@ -144,8 +144,9 @@ export class NavigationRouter extends EventTarget {
     const focused = scopes.filter(scope => active && this.contains(scope, active));
     focused.sort((a, b) => a.root === b.root ? Number(!!a.navigation) - Number(!!b.navigation) : a.root!.contains(b.root!) ? 1 : -1);
     if (overlay && !focused.includes(overlay)) focused.push(overlay);
-    if (!focused.length) return [...scopes.filter(scope => scope.navigation && scope.root !== document.body).slice(-1), ...scopes.filter(scope => scope.root === document.body)];
-    return focused;
+    const navigable = scopes.filter(scope => scope.navigation && scope.root !== document.body).slice(-1);
+    if (!focused.length) return [...navigable, ...scopes.filter(scope => scope.root === document.body)];
+    return focused.some(scope => scope.navigation) ? focused : [...navigable, ...focused];
   }
 
   private contains(scope: ScopeOptions, element: Element) {
