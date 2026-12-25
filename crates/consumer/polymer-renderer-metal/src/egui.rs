@@ -17,11 +17,10 @@ impl EguiPainter for MetalEguiPainter {
     type Compositor = MetalCompositor;
     type RenderPass<'frame> = MetalRenderPass<'frame>;
 
-    fn paint(
+    fn prepare(
         &mut self,
-        pass: &mut MetalRenderPass<'_>,
+        compositor: &MetalCompositor,
         output: &egui::FullOutput,
-        primitives: &[egui::ClippedPrimitive],
     ) -> Result<(), Box<dyn Error>> {
         for (id, delta) in &output.textures_delta.set {
             let old = self.textures.get(id);
@@ -46,8 +45,8 @@ impl EguiPainter for MetalEguiPainter {
             };
             description.setStorageMode(MTLStorageMode::Shared);
             description.setUsage(MTLTextureUsage::ShaderRead);
-            let native = pass
-                .device
+            let native = compositor
+                .device()
                 .newTextureWithDescriptor(&description)
                 .ok_or("egui Metal texture allocation failed")?;
             unsafe {
@@ -67,6 +66,15 @@ impl EguiPainter for MetalEguiPainter {
             }
             self.textures.insert(*id, Texture { native, image });
         }
+        Ok(())
+    }
+
+    fn paint(
+        &mut self,
+        pass: &mut MetalRenderPass<'_>,
+        output: &egui::FullOutput,
+        primitives: &[egui::ClippedPrimitive],
+    ) -> Result<(), Box<dyn Error>> {
         let scale = output.pixels_per_point;
         for primitive in primitives {
             let egui::epaint::Primitive::Mesh(mesh) = &primitive.primitive else {
