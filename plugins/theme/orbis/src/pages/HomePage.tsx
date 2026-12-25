@@ -95,7 +95,7 @@ function Wallpapers() {
     return [...new Set([low, high].map(index => home.pages[index]?.wallpaper))];
   }, undefined, { equals: (a, b) => a.length === b.length && a.every((item, index) => item === b[index]) });
   const opacity = (index: number) => index ? home.scroll.value() - Math.floor(home.scroll.value()) : 1;
-  return <For each={layers()}>{(item, index) => <div class="ob-layer" style={{ opacity: opacity(index()).toFixed(3), "z-index": index() }}><Show when={PagePicture.is(item) && item} fallback={<WaveWallpaper wallpaper={wallpaper(item)} />}>{picture => <img class="ob-wallpaper" src={PagePicture.url(picture())} alt="" />}</Show></div>}</For>;
+  return <div class="ob-layers"><For each={layers()}>{(item, index) => <div class="ob-layer" style={{ opacity: opacity(index()).toFixed(3), "z-index": index() }}><Show when={PagePicture.is(item) && item} fallback={<WaveWallpaper wallpaper={wallpaper(item)} />}>{picture => <img class="ob-wallpaper" src={PagePicture.url(picture())} alt="" />}</Show></div>}</For></div>;
 }
 
 function Dots() {
