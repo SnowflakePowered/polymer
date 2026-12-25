@@ -210,7 +210,7 @@ h1, h2, h3, p { margin: 0; font-weight: 300; }
 @keyframes ob-signal { from { transform: translateX(-60%); } to { transform: translateX(60%); } }
 .ob-states { width: 48rem; }
 
-.ob-quick { position: absolute; inset: 0; gap: 0; width: 100%; max-height: none; padding: 0; border: 0; border-radius: 0; background: #292929; box-shadow: none; animation: ob-fade .16s ease-out; }
+.ob-quick { position: absolute; inset: 0; gap: 0; width: 100%; max-height: none; padding: 0; border: 0; border-radius: 0; background: rgba(41, 41, 41, .45); box-shadow: none; animation: ob-fade .16s ease-out; }
 .ob-quick > .ob-dialog-title { display: none; }
 .ob-quick > .ob-dialog-body { flex: 1; gap: 0; padding: 1.1rem 0; }
 .ob-quick-row { display: flex; flex: none; align-items: center; gap: 1rem; width: 52.2rem; height: 5.1rem; margin: 0 auto; padding: 0 3.3rem; border-bottom: 0.0625rem solid rgba(0, 0, 0, .75); box-shadow: 0 0.0625rem 0 rgba(200, 200, 200, .4); font-size: 1.5rem; font-weight: 700; }
@@ -227,7 +227,7 @@ h1, h2, h3, p { margin: 0; font-weight: 300; }
 .ob-slider::before { content: ""; position: absolute; left: -1.4rem; right: -1.4rem; top: -1.2rem; bottom: -1.2rem; }
 .ob-slider i { position: absolute; top: 50%; width: 2.9rem; height: 2.9rem; margin: -1.45rem 0 0 -1.45rem; border-radius: 50%; border: 0.28rem solid #dcdcdc; background: linear-gradient(180deg, #fafafa 0%, #f3f3f3 45%, #e2e2e2 55%, #eeeeee 85%, #dedede 100%); box-shadow: 0 0.2rem 0.35rem rgba(0, 0, 0, .55), inset 0 0 0.15rem rgba(0, 0, 0, .45); }
 .ob-slider[data-focus-ring] i { box-shadow: 0 0 0.9rem 0.4rem rgba(255, 255, 255, .75), inset 0 0 0.15rem rgba(0, 0, 0, .45); }
-.ob-savedata { background: #000000; }
+.ob-savedata { background: rgba(0, 0, 0, .6); }
 .ob-savedata > .ob-dialog-title { display: block; padding: 0.9rem 0 0.5rem; border: 0; font-size: 2.2rem; }
 .ob-savedata > .ob-dialog-body { width: 52.2rem; margin: 0 auto; }
 .ob-savedata .ob-state { height: 6.6rem; padding: 0.5rem 1rem; border-radius: 0; border-bottom: 0.0625rem solid rgba(255, 255, 255, .22); background: transparent; }
