@@ -1,7 +1,12 @@
 import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import { TextEntry, TextInputQueue, type EntryResult, type KeyDefinition, type TextInputSource } from "@polymer-fe/frontend/text-input";
+import { systemKeyboard } from "@polymer-fe/frontend/platform";
 import type { TextInputRequest } from "@polymer-fe/frontend";
 
+/**
+ * Holds a keyboard's text. With a system keyboard, a theme shows a text field bound with `field` in place
+ * of its keys: the system keyboard types into the field, and the field and the entry follow each other.
+ */
 export function useTextEntry(request: () => TextInputRequest, finished: (result: EntryResult, text: string) => void) {
   const entry = new TextEntry();
   const snapshot = () => ({ text: entry.text, caret: entry.caret, shift: entry.shift, symbols: entry.symbols });
@@ -11,7 +16,13 @@ export function useTextEntry(request: () => TextInputRequest, finished: (result:
   const finish = (result: EntryResult) => finished(result, entry.text);
   const press = (key: KeyDefinition) => { const result = entry.press(key); if (result) finish(result); };
   onMount(() => onCleanup(entry.listen(window, finish)));
-  return { entry, state, finish, press };
+  const field = (input: HTMLInputElement) => {
+    input.value = entry.text;
+    input.addEventListener("input", () => entry.reset(input.value, request().maxLength ?? null));
+    entry.addEventListener("change", () => { if (input.value !== entry.text) input.value = entry.text; });
+    onMount(() => input.focus());
+  };
+  return { entry, state, finish, press, systemKeyboard, field };
 }
 
 export function useTextInputQueue(source: () => TextInputSource | null) {
