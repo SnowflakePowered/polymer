@@ -39,6 +39,10 @@ const ICONS = {
   save: "M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z",
   volume: "M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z",
   extension: "M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7 1.49 0 2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z",
+  quiet: "M5 9v6h4l5 5V4L9 9H5z",
+  power: "M13 3h-2v10h2V3zm4.83 2.17l-1.42 1.42C17.99 7.86 19 9.81 19 12c0 3.87-3.13 7-7 7s-7-3.13-7-7c0-2.19 1.01-4.14 2.58-5.42L6.17 5.17C4.23 6.82 3 9.26 3 12c0 4.97 4.03 9 9 9s9-4.03 9-9c0-2.74-1.23-5.18-3.17-6.83z",
+  disc: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z",
+  close: "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
   library: "M4 8h4V4H4v4zm6 12h4v-4h-4v4zm-6 0h4v-4H4v4zm0-6h4v-4H4v4zm6 0h4v-4h-4v4zm6-10v4h4V4h-4zm-6 4h4V4h-4v4zm6 6h4v-4h-4v4zm0 6h4v-4h-4v4z",
   search: "M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z",
   left: "M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z",
@@ -105,6 +109,32 @@ export function Row(props: ParentProps<{ label: string; caption?: string; icon?:
     <div class="ob-row-text"><Show when={props.caption}><small>{props.caption}</small></Show><span>{props.label}</span></div>
     <div class="ob-row-actions">{props.children}</div>
   </div>;
+}
+
+/** A lime bar in a glass track, with a highlight running along it. */
+export function Progress(props: { value: number }) {
+  return <div class="ob-progress" role="progressbar"><span style={{ width: `${Math.round(Math.max(0, Math.min(1, props.value)) * 100)}%` }}><i /></span></div>;
+}
+
+/** A knob on a glass track, moved in tenths by dragging it or with left and right. */
+export function Slider(props: { value: number; label: string; onChange(value: number): void }) {
+  let root!: HTMLDivElement;
+  let dragged: number | null = null;
+  const set = (value: number) => props.onChange(Math.max(0, Math.min(1, Math.round(value * 10) / 10)));
+  const slide = (event: PointerEvent) => {
+    if (event.pointerId !== dragged) return;
+    const track = root.getBoundingClientRect();
+    set((event.clientX - track.left) / track.width);
+  };
+  const grab = (event: PointerEvent) => { dragged = event.pointerId; root.setPointerCapture?.(event.pointerId); slide(event); };
+  const drop = () => { dragged = null; };
+  useInputScope(() => ({ root, handle: action => {
+    if (action.type !== "move" || (action.direction !== "left" && action.direction !== "right")) return false;
+    set(props.value + (action.direction === "left" ? -0.1 : 0.1));
+    return true;
+  } }));
+  return <div ref={root} class="ob-slider" role="slider" tabIndex={0} aria-label={props.label} aria-valuenow={Math.round(props.value * 100)}
+    on:pointerdown={grab} on:pointermove={slide} on:pointerup={drop} on:pointercancel={drop}><i style={{ left: `${Math.round(props.value * 100)}%` }} /></div>;
 }
 
 /** Shows the chosen option; activating it lists the others, and left and right step through them. */

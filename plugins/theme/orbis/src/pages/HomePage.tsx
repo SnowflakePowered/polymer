@@ -222,7 +222,7 @@ export function HomePage() {
     home.go(home.page() + Math.sign(event.deltaY));
   };
   const visible = createMemo(() => {
-    const at = home.scroll.value(), reach = home.zoom.value() ? 1.7 : 1;
+    const at = home.scroll.value(), reach = home.zoom.value() ? Math.max(1.7, home.height() / home.pitch() / 2 + 1) : 1;
     return home.pages.map((_, index) => index).filter(index => Math.abs(index - at) < reach).join();
   });
   const pages = createMemo(() => visible() ? visible().split(",").map(Number) : []);

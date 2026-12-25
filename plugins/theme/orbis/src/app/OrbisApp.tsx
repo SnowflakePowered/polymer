@@ -4,11 +4,13 @@ import { InputActionSource } from "@polymer-fe/frontend/input-actions";
 import { NavigationProvider, useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
 import { OrbisNavigation, useSounds } from "../ui/sounds";
 import { Notifications, StatusBar } from "../ui/status";
+import { Progress } from "../ui/controls";
 import { Splash } from "../ui/splash";
 import { TextInputPrompt } from "../pages/game/Keyboard";
 import { HomePage } from "../pages/HomePage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { GamePage } from "../pages/game/GamePage";
+import { ANDROID } from "./platform";
 import { ShellProvider, useShell } from "./shell";
 
 const history = createMemoryHistory();
@@ -33,7 +35,7 @@ function Toasts() {
     onCleanup(() => clearTimeout(timer));
   });
   return <div class="ob-toasts"><For each={visible()}>{item =>
-    <div class="ob-toast" data-state={item.state}><strong>{item.title}</strong><span>{item.message}</span></div>
+    <div class="ob-toast" data-state={item.state}><strong>{item.title}</strong><span>{item.message}</span><Show when={item.state === "running" && item.total}><Progress value={(item.completed ?? 0) / item.total!} /></Show></div>
   }</For></div>;
 }
 
@@ -51,7 +53,7 @@ function Frame(props: ParentProps) {
     return true;
   } }));
   createEffect(() => { document.documentElement.style.fontSize = `${(shell.home.unit() * 16).toFixed(3)}px`; });
-  const hover = (event: MouseEvent) => setCaptioned(event.clientY < REACH);
+  const hover = (event: MouseEvent) => setCaptioned(!ANDROID && event.clientY < REACH);
   onMount(() => {
     window.Polymer?.chrome.setStyle({
       scrim: "#00081c8c", surface: "#12305ff2", border: "#8fd0ff66", borderWidth: 1, divider: "#ffffff33", shadow: "#00000080",
