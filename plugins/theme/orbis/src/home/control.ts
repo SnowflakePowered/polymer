@@ -6,11 +6,12 @@ import { Drift } from "./drift";
 import { Glide } from "./motion";
 
 export const CANVAS = { width: 960, height: 544, bar: 32 };
-const HOLD_MS = 450, FLIP_MS = 650, OPEN_MS = 950, PEEL_MS = 520, SETTLE_MS = 1000, DWELL_MS = 700;
-const MOUSE_SLOP = 6, TOUCH_SLOP = 14, FLICK = 0.35, ONTO = 40, REACH = 120, EDGE = 56;
-const EDIT_SCALE = 0.82, FOLDER_SCALE = 0.8;
+const HOLD_MS = 450, FLIP_MS = 650, OPEN_MS = 900, UNFOLD_MS = 320, PEEL_MS = 520, SETTLE_MS = 1000, DWELL_MS = 450;
+const MOUSE_SLOP = 6, TOUCH_SLOP = 14, FLICK = 0.35, ONTO = 48, INTO_FOLDER = 74, REACH = 120, EDGE = 56;
+const EDIT_SCALE = 0.82;
+export const FOLDER_SCALE = 0.75;
 const MORE = { x: 62, radius: 27 };
-const FOLDER_PANEL = { width: 840, height: 456 };
+export const FOLDER = { radius: 343, drop: 23 };
 
 /** Slot centers in Vita pixels from the middle of a page. */
 export const SLOT_POSITIONS: readonly (readonly [number, number])[] = [
@@ -47,6 +48,7 @@ export class HomeControl {
   readonly zoom = new Glide(0);
   readonly opening = new Glide(1);
   readonly peel = new Glide(0);
+  readonly unfold = new Glide(0);
   readonly settling = new Glide(1);
   readonly drift = new Drift(this);
   readonly pointer = createSignal<readonly [number, number]>([0, 0]);
@@ -58,6 +60,8 @@ export class HomeControl {
     held: createSignal<Held | null>(null),
     drop: createSignal<Drop | null>(null),
     folder: createSignal<string | null>(null),
+    unfolded: createSignal<string | null>(null),
+    origin: createSignal<readonly [number, number]>([0, 0]),
     opened: createSignal<string | null>(null),
     peeled: createSignal<string | null>(null),
     unit: createSignal(HomeControl.measure()),
@@ -70,6 +74,11 @@ export class HomeControl {
   readonly held = this.signals.held[0];
   readonly drop = this.signals.drop[0];
   readonly folder = this.signals.folder[0];
+  /** The folder on screen, which outlasts `folder` while it closes. */
+  readonly unfolded = this.signals.unfolded[0];
+  readonly settled = () => !!this.folder() && this.unfold.value() === 1;
+  /** Where the bubble being opened started, in Vita pixels from the middle of the window. */
+  readonly origin = this.signals.origin[0];
   readonly opened = this.signals.opened[0];
   readonly peeled = this.signals.peeled[0];
   readonly unit = this.signals.unit[0];
@@ -94,7 +103,7 @@ export class HomeControl {
 
   private static measure() { return Math.min(window.innerHeight / CANVAS.height, window.innerWidth / CANVAS.width); }
   private readonly resized = () => { this.signals.unit[1](HomeControl.measure()); this.signals.height[1](window.innerHeight); };
-  private get center() { return (this.height() + CANVAS.bar * (this.folder() ? 1 : 1 - this.zoom.value())) / 2; }
+  private get center() { return this.height() / 2 + (this.folder() ? FOLDER.drop : CANVAS.bar / 2 * (1 - this.zoom.value())); }
 
   get pages() { return this.layout.state.pages; }
   readonly scale = () => 1 - (1 - EDIT_SCALE) * this.zoom.value();
@@ -121,7 +130,10 @@ export class HomeControl {
   open(path: string) {
     const index = this.areas().indexOf(path);
     if (index >= 0) return void this.look(index + 1);
+    this.start(path);
     this.signals.folder[1](null);
+    this.signals.unfolded[1](null);
+    this.unfold.jump(0);
     this.signals.areas[1](areas => [path, ...areas]);
     this.signals.opened[1](path);
     this.opening.jump(0);
@@ -161,7 +173,21 @@ export class HomeControl {
     this.go(Math.min(this.page(), this.pages.length - 1));
   }
 
-  enter(folder: string | null) { this.signals.folder[1](folder); }
+  enter(folder: string | null) {
+    if (folder) {
+      this.start(folder);
+      this.signals.unfolded[1](folder);
+    }
+    this.signals.folder[1](folder);
+    this.unfold.run(folder ? 1 : 0, UNFOLD_MS, () => { if (!this.folder()) this.signals.unfolded[1](null); });
+  }
+
+  private start(item: string) {
+    const place = this.layout.find(item);
+    if (!place || place.container !== this.container()) return void this.signals.origin[1]([0, 0]);
+    const [x, y] = this.middle(place);
+    this.signals.origin[1]([x - window.innerWidth / 2 / this.unit(), y - this.height() / 2]);
+  }
 
   carry(item: string, pointer = false) {
     const from = this.layout.find(item);
@@ -197,11 +223,16 @@ export class HomeControl {
     if (waits) this.dwell = setTimeout(() => { this.dwell = undefined; this.signals.drop[1](next); }, DWELL_MS);
   }
 
-  /** The center and radius of the options button of the bubble at `place`, in Vita pixels. */
-  options(place: Place) {
+  /** The center of a point `offset` to the right of the slot at `place`, in Vita pixels. */
+  private middle(place: Place, offset = 0) {
     const folder = HomeLayout.isFolder(place.container), scale = folder ? FOLDER_SCALE : this.scale(), [x, y] = SLOT_POSITIONS[place.slot];
     const page = folder ? 0 : (this.pages.findIndex(({ id }) => id === place.container) - this.scroll.value()) * this.pitch();
-    return { at: [window.innerWidth / 2 / this.unit() + (x + MORE.x) * scale, this.center + page + y * scale] as const, reach: MORE.radius * scale };
+    return [window.innerWidth / 2 / this.unit() + (x + offset) * scale, this.center + page + y * scale] as const;
+  }
+
+  /** The center and radius of the options button of the bubble at `place`, in Vita pixels. */
+  options(place: Place) {
+    return { at: this.middle(place, MORE.x), reach: MORE.radius * (HomeLayout.isFolder(place.container) ? FOLDER_SCALE : this.scale()) };
   }
 
   addPage(index: number) {
@@ -216,7 +247,7 @@ export class HomeControl {
     let best: Drop | null = null, nearest = REACH;
     for (let slot = 0; slot < SLOTS; slot++) {
       const distance = Math.hypot(px - SLOT_POSITIONS[slot][0], py - SLOT_POSITIONS[slot][1]);
-      if (distance < nearest) { nearest = distance; best = { container, slot, onto: distance < ONTO }; }
+      if (distance < nearest) { nearest = distance; best = { container, slot, onto: distance < (HomeLayout.isFolder(this.layout.slots(container)[slot]) ? INTO_FOLDER : ONTO) }; }
     }
     return best;
   }
@@ -271,7 +302,7 @@ export class HomeControl {
 
   private drag(x: number, y: number) {
     const unit = this.unit();
-    const outside = Math.abs(x - window.innerWidth / 2) / unit > FOLDER_PANEL.width / 2 || Math.abs(y / unit - this.center) > FOLDER_PANEL.height / 2;
+    const outside = Math.hypot(x - window.innerWidth / 2, y - window.innerHeight / 2) / unit > FOLDER.radius;
     if (this.folder() && outside) this.enter(null);
     const drop = this.hit(x, y), held = this.held()!;
     this.aim(drop && this.layout.slots(drop.container)[drop.slot] === held.item ? null : drop);

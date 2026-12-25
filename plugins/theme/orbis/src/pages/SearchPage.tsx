@@ -62,7 +62,7 @@ function SearchBody(props: { onClose(): void; onOpen(path: string): void }) {
   };
   const choose = (game: LibraryEntry) => { search.remember(game.path); props.onOpen(game.path); };
   shell.update("searching", true);
-  sounds.play("open");
+  sounds.play("dialog");
   onCleanup(() => shell.update("searching", false));
   useInputScope(() => ({ root, overlay: true, navigation: true, handle: action => {
     if (action.type === "back") props.onClose();

@@ -61,7 +61,8 @@ export function CloseButton(props: { onClick(): void }) {
 
 /** The glass disc in the bottom left corner which goes back. */
 export function CornerButton(props: { onClick(): void }) {
-  return <button type="button" class="ob-back" tabIndex={-1} aria-label="Back" onMouseDown={event => event.preventDefault()} onClick={props.onClick}>
+  const sounds = useSounds();
+  return <button type="button" class="ob-back" tabIndex={-1} aria-label="Back" onMouseDown={event => event.preventDefault()} onClick={() => { sounds.play("cancel"); props.onClick(); }}>
     <svg viewBox="0 0 64 64"><g transform="translate(2 3)"><path d="M15 31 28.4 17.8V44z" fill="#000000" fill-opacity="0.3" /><path d="M27 30.8H40.5a8.5 8.5 0 0 1 0 17H40" fill="none" stroke="#000000" stroke-opacity="0.3" stroke-width="6" stroke-linecap="round" /></g><path d="M15 31 28.4 17.8V44z" fill="#f4f4f4" /><path d="M27 30.8H40.5a8.5 8.5 0 0 1 0 17H40" fill="none" stroke="#f4f4f4" stroke-width="6" stroke-linecap="round" /></svg>
   </button>;
 }
@@ -72,7 +73,7 @@ export type Tone = "gray" | "white" | "red" | "green" | "cyan" | "yellow" | "bla
 export function ActionButton(props: { action?: ActionName; icon?: IconName; tone?: Tone; label: string; focusable?: boolean; class?: string; "data-autofocus"?: boolean; onClick(): void }) {
   const sounds = useSounds();
   return <button type="button" class={`ob-button ${props.class ?? ""}`} data-tone={props.tone ?? "gray"} tabIndex={props.focusable ? 0 : -1} data-autofocus={props["data-autofocus"] || undefined}
-    onMouseDown={event => { if (!props.focusable) event.preventDefault(); }} onClick={() => { sounds.play("click"); props.onClick(); }}>
+    onMouseDown={event => { if (!props.focusable) event.preventDefault(); }} onClick={() => { sounds.play(props.action === "back" ? "cancel" : "decide"); props.onClick(); }}>
     <Show when={props.action}>{action => <Glyph action={action()} />}</Show>
     <Show when={props.icon}>{icon => <Icon name={icon()} />}</Show>
     <span>{props.label}</span>
@@ -101,7 +102,7 @@ export function Dialog(props: ParentProps<{ open: boolean; title: string; class?
 function DialogBody(props: ParentProps<{ title: string; class?: string; side?: boolean; buttons?: JSX.Element; onClose(): void; onAction?: (action: InputAction) => boolean }>) {
   let root!: HTMLElement;
   const sounds = useSounds();
-  onMount(() => sounds.play("open"));
+  onMount(() => sounds.play("dialog"));
   useInputScope(() => ({ root, overlay: true, navigation: true, initialFocus: () => root.querySelector<HTMLElement>("[data-autofocus]"), handle: action => {
     if (props.onAction?.(action)) return true;
     if (action.type !== "back") return false;
@@ -170,7 +171,7 @@ export function OptionStrip<T extends string>(props: { label: string; value: T; 
   const step = (direction: number) => {
     const count = props.options.length;
     if (count < 2) return;
-    sounds.play("scroll");
+    sounds.play("move");
     props.onChange(props.options[(index() + direction + count) % count].value);
   };
   let root!: HTMLButtonElement;
@@ -180,12 +181,12 @@ export function OptionStrip<T extends string>(props: { label: string; value: T; 
     return true;
   } }));
   return <>
-    <button ref={root} type="button" class="ob-strip" onClick={() => { sounds.play("click"); setListing(props.options.length > 1); }}>
+    <button ref={root} type="button" class="ob-strip" onClick={() => { sounds.play("decide"); setListing(props.options.length > 1); }}>
       <span class="ob-strip-label">{props.label}</span><span class="ob-strip-value">{props.options[index()]?.label ?? "None"}</span><Icon name="right" />
     </button>
     <Dialog open={listing()} title={props.label} class="ob-choices" side onClose={() => { setListing(false); root.focus(); }}>
       <For each={props.options}>{(option, position) => <button type="button" class="ob-choice" aria-current={position() === index() || undefined} data-autofocus={position() === index() || undefined}
-        onClick={() => { sounds.play("click"); setListing(false); root.focus(); props.onChange(option.value); }}>
+        onClick={() => { sounds.play("decide"); setListing(false); root.focus(); props.onChange(option.value); }}>
         <svg class="ob-tick" viewBox="0 0 56 56" aria-hidden="true"><Show when={position() === index()}><path fill="#000000" fill-opacity="0.45" d={TICK} transform="translate(2 4)" /><path fill="#f4f7fa" d={TICK} /></Show></svg><span>{option.label}</span>
       </button>}</For>
     </Dialog>

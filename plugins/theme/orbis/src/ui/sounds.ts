@@ -1,15 +1,21 @@
 import { onCleanup } from "solid-js";
 import { NavigationController, useNavigation, type ActionName, type InputAction } from "@polymer-fe/solid/navigation";
-import click from "../assets/sounds/click.wav";
+import cancel from "../assets/sounds/cancel.wav";
+import close from "../assets/sounds/close.wav";
+import decide from "../assets/sounds/decide.wav";
+import dialog from "../assets/sounds/dialog.wav";
+import edit from "../assets/sounds/edit.wav";
+import launch from "../assets/sounds/launch.wav";
+import move from "../assets/sounds/move.wav";
 import open from "../assets/sounds/open.wav";
-import peel from "../assets/sounds/peel.wav";
-import scroll from "../assets/sounds/scroll.wav";
+import page from "../assets/sounds/page.wav";
+import settle from "../assets/sounds/settle.wav";
 
-export type SoundName = "click" | "open" | "peel" | "scroll";
+const SOURCES = { cancel, close, decide, dialog, edit, launch, move, open, page, settle };
+export type SoundName = keyof typeof SOURCES;
 
-const SOURCES: Record<SoundName, string> = { click, open, peel, scroll };
 const VOICES = 3;
-const PRESSES: ReadonlySet<ActionName> = new Set(["move", "activate", "back", "details", "option", "pause", "previous", "next", "confirm"]);
+const PRESSES: Partial<Record<ActionName, SoundName>> = { move: "move", activate: "decide", back: "cancel", details: "decide", option: "decide", pause: "decide", previous: "decide", next: "decide", confirm: "decide" };
 
 /** Interface sounds, played through pooled audio elements so rapid repeats overlap. */
 export class SoundBoard {
@@ -50,7 +56,8 @@ export class OrbisNavigation extends NavigationController {
     const editing = action.origin === "keyboard" && !!document.activeElement?.closest("input, textarea, [contenteditable='true']");
     this.sounds.played = editing;
     const routed = super.dispatch(action);
-    if (!this.sounds.played && action.event.defaultPrevented && PRESSES.has(action.type)) this.sounds.play("click");
+    const press = PRESSES[action.type];
+    if (!this.sounds.played && action.event.defaultPrevented && press) this.sounds.play(press);
     return routed;
   }
 
