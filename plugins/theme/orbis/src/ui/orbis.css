@@ -40,6 +40,7 @@ h1, h2, h3, p { margin: 0; font-weight: 300; }
 
 .ob-wallpaper, .ob-layer { position: absolute; inset: 0; }
 img.ob-wallpaper { width: 100%; height: 100%; object-fit: cover; }
+.ob-layer { will-change: transform, opacity; }
 
 .ob-status { position: absolute; left: 0; right: 0; top: 0; z-index: 10; height: 2rem; background: linear-gradient(180deg, #000000 0%, #000000 70%, rgba(0, 0, 0, .72) 100%); font-size: 1.25rem; }
 .ob-status-areas { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; justify-content: center; gap: 0.55rem; height: 2rem; pointer-events: none; }
@@ -71,7 +72,7 @@ img.ob-wallpaper { width: 100%; height: 100%; object-fit: cover; }
 .ob-blob span { position: absolute; left: 0.6rem; top: 3.6rem; width: 5.2rem; font-size: 2.25rem; font-weight: 700; line-height: 2.6rem; text-align: center; }
 
 .ob-home, .ob-pages { position: absolute; inset: 0; overflow: hidden; }
-.ob-homepage { position: absolute; left: 50%; top: calc(50% + 1rem); width: 0; height: 0; }
+.ob-homepage { position: absolute; left: 50%; top: calc(50% + 1rem); width: 0; height: 0; will-change: transform; }
 .ob-slot { position: absolute; width: 0; height: 0; }
 .ob-bubble { position: absolute; left: -4.7rem; top: -4.7rem; width: 9.4rem; height: 9.4rem; border-radius: 50%; }
 .ob-drift { position: absolute; inset: 0; display: block; will-change: transform; }
