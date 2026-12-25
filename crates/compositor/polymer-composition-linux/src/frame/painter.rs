@@ -5,6 +5,7 @@ use vello::wgpu;
 /// rounding the target's corners afterwards.
 pub(crate) struct Painter {
     pipeline: wgpu::RenderPipeline,
+    screen: wgpu::RenderPipeline,
     mask: wgpu::RenderPipeline,
     viewport: wgpu::Buffer,
     viewport_bind: wgpu::BindGroup,
@@ -45,7 +46,28 @@ impl Painter {
                 source: wgpu::ShaderSource::Wgsl(include_str!("composite.wgsl").into()),
             });
         Self {
-            pipeline: Self::pipeline(gpu, &shader, &viewport_layout, format),
+            pipeline: Self::pipeline(
+                gpu,
+                &shader,
+                &viewport_layout,
+                (format, wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+            ),
+            screen: Self::pipeline(
+                gpu,
+                &shader,
+                &viewport_layout,
+                (format, {
+                    let screen = wgpu::BlendComponent {
+                        src_factor: wgpu::BlendFactor::One,
+                        dst_factor: wgpu::BlendFactor::OneMinusSrc,
+                        operation: wgpu::BlendOperation::Add,
+                    };
+                    wgpu::BlendState {
+                        color: screen,
+                        alpha: screen,
+                    }
+                }),
+            ),
             mask: Self::mask(gpu, &shader, &viewport_layout, format),
             viewport,
             viewport_bind,
@@ -58,7 +80,7 @@ impl Painter {
         gpu: &Gpu,
         shader: &wgpu::ShaderModule,
         viewport: &wgpu::BindGroupLayout,
-        format: wgpu::TextureFormat,
+        (format, blend): (wgpu::TextureFormat, wgpu::BlendState),
     ) -> wgpu::RenderPipeline {
         let layout = gpu
             .device
@@ -95,7 +117,7 @@ impl Painter {
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format,
-                        blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                        blend: Some(blend),
                         write_mask: wgpu::ColorWrites::ALL,
                     })],
                 }),
@@ -224,7 +246,6 @@ impl Painter {
             multiview_mask: None,
         });
         if !indices.is_empty() {
-            pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &self.viewport_bind, &[]);
             pass.set_vertex_buffer(0, self.vertices.slice(..));
             pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
@@ -234,6 +255,11 @@ impl Painter {
             if width == 0 || height == 0 || range.is_empty() {
                 continue;
             }
+            pass.set_pipeline(if batch.screen {
+                &self.screen
+            } else {
+                &self.pipeline
+            });
             pass.set_bind_group(1, batch.bind, &[]);
             pass.set_scissor_rect(x, y, width, height);
             pass.draw_indexed(range, 0, 0..1);

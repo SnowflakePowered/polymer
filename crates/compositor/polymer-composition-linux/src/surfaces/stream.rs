@@ -132,6 +132,7 @@ impl Stream {
                 .collect(),
             indices: vec![0, 1, 2, 0, 2, 3],
             scissor: [0, 0, width, height],
+            screen: false,
         })
     }
 

@@ -20,6 +20,7 @@ anyrender = "0.16.0"
 anyrender_vello = "0.17.0"
 egui = "0.29.1"
 kurbo = "0.13.1"
+peniko = "0.6.1"
 cursor-icon = "1.2.0"
 parking_lot.workspace = true
 dashmap.workspace = true

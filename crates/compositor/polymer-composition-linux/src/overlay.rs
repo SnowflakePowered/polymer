@@ -141,6 +141,7 @@ impl EguiOverlay {
                     (right - x.floor()) as u32,
                     (bottom - y.floor()) as u32,
                 ],
+                screen: false,
             });
         }
         batches

@@ -30,6 +30,8 @@ pub(crate) struct Batch<'a> {
     pub vertices: Vec<Vertex>,
     pub indices: Vec<u32>,
     pub scissor: [u32; 4],
+    /// Whether the batch screens what lies beneath it instead of covering it.
+    pub screen: bool,
 }
 
 /// wgpu's own Vulkan objects, for work wgpu cannot express.
