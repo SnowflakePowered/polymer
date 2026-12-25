@@ -9,6 +9,7 @@ import {
   op_emulator_state_action,
   op_emulator_set_muted,
   op_emulator_set_volume,
+  op_prepared_filesystem_release,
 } from "ext:core/ops";
 import { attachmentFor } from "./00_infra.js";
 
@@ -414,10 +415,15 @@ export function createEmulator() {
     return instance;
   }
 
+  function discard(request) {
+    if (request?.preparedFilesystem) op_prepared_filesystem_release(request.preparedFilesystem);
+  }
+
   Object.defineProperties(Emulator, {
     LaunchInstance: { value: LaunchInstance },
     activeLaunch: { get: () => activeLaunch },
     launch: { value: launch },
+    discard: { value: discard },
   });
 
   return Object.freeze({
