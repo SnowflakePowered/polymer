@@ -120,8 +120,8 @@ img.ob-wallpaper { width: 100%; height: 100%; object-fit: cover; }
 .ob-slot[data-drop="onto"] .ob-bubble { transform: scale(1.16); }
 .ob-slot[data-drop="into"] .ob-bubble { transform: scale(.94); }
 .ob-bubble { transition: transform .16s ease-out; }
-.ob-halo { position: absolute; left: -6rem; top: -6rem; width: 12rem; height: 12rem; transition: transform .16s ease-out, opacity .2s ease-out; mix-blend-mode: screen; pointer-events: none; }
-.ob-halo i { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle closest-side, rgba(0, 244, 255, .25) 0%, rgba(0, 244, 255, .28) 50%, rgba(0, 244, 255, .4) 62%, rgba(0, 244, 255, .55) 66%, #00f6ff 68%, #00f6ff 72%, rgba(0, 244, 255, .34) 74.5%, rgba(0, 244, 255, .18) 79%, rgba(0, 244, 255, .06) 88%, rgba(0, 244, 255, 0) 100%); animation: ob-pulse 1.2s linear infinite; }
+.ob-halo { position: absolute; left: -6rem; top: -6rem; width: 12rem; height: 12rem; transition: transform .16s ease-out, opacity .2s ease-out; mix-blend-mode: screen; pointer-events: none; will-change: transform; }
+.ob-halo i { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle closest-side, rgba(0, 244, 255, .25) 0%, rgba(0, 244, 255, .28) 50%, rgba(0, 244, 255, .4) 62%, rgba(0, 244, 255, .55) 66%, #00f6ff 68%, #00f6ff 72%, rgba(0, 244, 255, .34) 74.5%, rgba(0, 244, 255, .18) 79%, rgba(0, 244, 255, .06) 88%, rgba(0, 244, 255, 0) 100%); animation: ob-pulse 1.2s linear infinite; will-change: opacity, transform; }
 @keyframes ob-pulse { 0% { opacity: .06; } 10% { opacity: .31; } 20% { opacity: .59; } 30% { opacity: .81; } 40% { opacity: .95; } 50% { opacity: 1; } 60% { opacity: .95; } 70% { opacity: .81; } 80% { opacity: .59; } 90% { opacity: .31; } 100% { opacity: .06; } }
 .ob-halo[data-hidden] { opacity: 0; }
 
