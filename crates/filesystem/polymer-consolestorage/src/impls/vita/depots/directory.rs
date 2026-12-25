@@ -60,18 +60,17 @@ impl VitaDirectoryDepot {
             title_id: Some(self.title_id.clone()),
         };
         let mut identities = vec![self.identity()];
-        identities.extend(
-            keys.list(&query)
-                .await
-                .unwrap_or_default()
-                .into_iter()
-                .map(|key| key.identity),
-        );
+        for key in keys.list(&query).await.unwrap_or_default() {
+            if !identities.contains(&key.identity) {
+                identities.push(key.identity);
+            }
+        }
         let mut candidates: Vec<[u8; 16]> =
             self.license().map(|(_, key)| key).into_iter().collect();
         for identity in identities {
             if let Ok(key) = keys.read(&identity).await
                 && let Some(klicensee) = VitaPfs::klicensee(&key.bytes, &identity.id)
+                && !candidates.contains(&klicensee)
             {
                 candidates.push(klicensee);
             }
@@ -223,7 +222,9 @@ impl Depot for VitaDirectoryDepot {
         Ok(self
             .license()
             .filter(|_| named)
-            .filter(|(_, klicensee)| !encrypted || VitaPfs::open(&self.root, *klicensee).is_ok())
+            .filter(|(_, klicensee)| {
+                !encrypted || VitaPfs::authenticate(&self.root, *klicensee).is_ok()
+            })
             .map(|(bytes, _)| KeyRecord {
                 identity: self.identity(),
                 title_id: Some(self.title_id.clone()),
@@ -289,7 +290,6 @@ impl Depot for VitaDirectoryDepot {
         {
             invalid.push("eboot.bin".to_owned());
         }
-        // DirectoryInstall must never follow an input link outside the depot.
         for entry in walkdir::WalkDir::new(&self.root) {
             match entry {
                 Ok(entry) if entry.file_type().is_file() || entry.file_type().is_dir() => {}

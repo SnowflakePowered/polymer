@@ -112,7 +112,7 @@ impl ComponentHistory<'_> {
             .ok_or_else(|| Error::HistoryConflict("component sequence exhausted".into()))?;
         let mut directories = BTreeSet::new();
         for root in self.composer()?.roots(component) {
-            if root != component.root && source.metadata(root).is_err() {
+            if source.metadata(root).is_err() {
                 continue;
             }
             directories.insert(root.to_owned());

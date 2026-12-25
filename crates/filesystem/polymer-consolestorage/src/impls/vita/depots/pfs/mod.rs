@@ -60,12 +60,20 @@ impl VitaPfs {
         (named && rif.account.get() == Self::FAKE_ACCOUNT).then_some(rif.klicensee)
     }
 
-    pub fn open(root: &Path, klicensee: [u8; 16]) -> io::Result<Self> {
-        let pfs = root.join("sce_pfs");
-        let files_db = FilesDb::read(fs::read(pfs.join("files.db"))?)?;
+    fn unlock(root: &Path, klicensee: [u8; 16]) -> io::Result<(FilesDb, PfsCipher)> {
+        let files_db = FilesDb::read(fs::read(root.join("sce_pfs/files.db"))?)?;
         let cipher = PfsCipher::new(klicensee, files_db.salt());
         files_db.authenticate(&cipher)?;
-        let unicv = UnicvDb::read(fs::read(pfs.join("unicv.db"))?)?;
+        Ok((files_db, cipher))
+    }
+
+    pub fn authenticate(root: &Path, klicensee: [u8; 16]) -> io::Result<()> {
+        Self::unlock(root, klicensee).map(drop)
+    }
+
+    pub fn open(root: &Path, klicensee: [u8; 16]) -> io::Result<Self> {
+        let (files_db, cipher) = Self::unlock(root, klicensee)?;
+        let unicv = UnicvDb::read(fs::read(root.join("sce_pfs/unicv.db"))?)?;
         let (directories, files) = files_db.tree()?;
         files
             .iter()
