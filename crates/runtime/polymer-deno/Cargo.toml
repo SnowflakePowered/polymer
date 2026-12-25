@@ -37,6 +37,9 @@ turso.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 polymer-os-macos.workspace = true
 
+[target.'cfg(target_os = "android")'.dependencies]
+polymer-jni.workspace = true
+
 [target.'cfg(windows)'.dependencies]
 polymer-os-windows = { workspace = true, features = ["graphics"] }
 

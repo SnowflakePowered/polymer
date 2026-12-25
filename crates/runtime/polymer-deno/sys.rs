@@ -86,9 +86,62 @@ impl SystemInfo {
     fn network() -> Option<NetworkStatus> {
         #[cfg(windows)]
         return polymer_os_windows::SystemStatus::network();
-        #[cfg(not(windows))]
+        #[cfg(target_os = "android")]
+        return Self::connectivity();
+        #[cfg(not(any(windows, target_os = "android")))]
         None
     }
+
+    /// The network `gg.polymer.system.Connectivity` last reported, starting its callbacks on the first call.
+    #[cfg(target_os = "android")]
+    fn connectivity() -> Option<NetworkStatus> {
+        use polymer_jni::jni::objects::JValue;
+        static CONNECTIVITY: polymer_jni::JavaClass =
+            polymer_jni::JavaClass::new("gg.polymer.system.Connectivity");
+        static STARTED: std::sync::Once = std::sync::Once::new();
+        STARTED.call_once(|| {
+            let _ = CONNECTIVITY.with(|env, context, class| {
+                env.call_static_method(
+                    class,
+                    "start",
+                    "(Landroid/content/Context;)V",
+                    &[JValue::Object(context)],
+                )
+                .map(drop)
+            });
+        });
+        *NETWORK.lock().expect("network status lock")
+    }
+}
+
+#[cfg(target_os = "android")]
+static NETWORK: std::sync::Mutex<Option<NetworkStatus>> = std::sync::Mutex::new(None);
+
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+extern "system" fn Java_gg_polymer_system_Connectivity_changed(
+    _env: polymer_jni::jni::JNIEnv,
+    _class: polymer_jni::jni::objects::JClass,
+    connected: polymer_jni::jni::sys::jboolean,
+    internet: polymer_jni::jni::sys::jboolean,
+    kind: polymer_jni::jni::sys::jint,
+    strength: polymer_jni::jni::sys::jfloat,
+) {
+    use polymer_protocol::NetworkKind;
+    let kinds = [
+        NetworkKind::Wifi,
+        NetworkKind::Ethernet,
+        NetworkKind::Cellular,
+        NetworkKind::Other,
+    ];
+    *NETWORK.lock().expect("network status lock") = Some(NetworkStatus {
+        connected: connected != 0,
+        internet: internet != 0,
+        kind: usize::try_from(kind)
+            .ok()
+            .and_then(|kind| kinds.get(kind).copied()),
+        strength: (strength >= 0.0).then_some(strength),
+    });
 }
 
 #[op2]
