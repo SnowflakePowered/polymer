@@ -30,6 +30,13 @@ function AreaFrame(props: { caption: string; value: string; image?: string; onCl
   </button>;
 }
 
+/** The background of a LiveArea, printed on both sides of its sheet. */
+function AreaBack(props: { name: string; background?: string; image?: string }) {
+  return <div class="ob-area-back" style={{ "background-color": tint(props.name) }}>
+    <Show when={props.background} fallback={<Show when={props.image}>{src => <img class="ob-area-blur" src={src()} alt="" />}</Show>}>{src => <img src={src()} alt="" />}</Show>
+  </div>;
+}
+
 export function LiveArea(props: { path: string; index: number; onClose(): void }) {
   const shell = useShell(), home = shell.home, sounds = useSounds();
   const game = createMemo(() => shell.game(props.path));
@@ -67,7 +74,7 @@ export function LiveArea(props: { path: string; index: number; onClose(): void }
   const drop = () => {
     const moved = grabbed?.moved;
     grabbed = null;
-    if (!moved || home.peel.value() > 0.12) props.onClose();
+    if (!moved || home.peel.value() > 0.25) props.onClose();
     else home.peel.to(0);
   };
 
@@ -75,28 +82,30 @@ export function LiveArea(props: { path: string; index: number; onClose(): void }
     <section class="ob-area" data-area={props.path} data-current={current() ? "" : undefined} aria-label={game()!.name}
       style={{ transform: `translateX(${(offset() * 100).toFixed(3)}%) scale(${(0.28 + 0.72 * grown()).toFixed(4)})`, opacity: Math.min(1, grown() * 2.4).toFixed(3) }}>
       <div class="ob-area-sheet" style={{ "clip-path": fold().sheet }}>
-        <div class="ob-area-back" style={{ "background-color": tint(game()!.name) }}>
-          <Show when={showcase()?.background} fallback={<Show when={image()}>{src => <img class="ob-area-blur" src={src()} alt="" />}</Show>}>{src => <img src={src()} alt="" />}</Show>
+        <AreaBack name={game()!.name} background={showcase()?.background} image={image()} />
+        <div class="ob-area-light" style={{ "background-image": fold().shadow }} />
+      </div>
+      <Show when={peel() < 1}><div class="ob-area-sheet ob-area-flap" style={{ "clip-path": fold().flap, transform: fold().mirror }}>
+        <AreaBack name={game()!.name} background={showcase()?.background} image={image()} />
+        <div class="ob-area-light" style={{ "background-image": fold().light }} />
+      </div></Show>
+      <div class="ob-area-content" style={{ opacity: (span(grown(), 0.35, 1) * (1 - span(peel(), 0.38, 0.85))).toFixed(3) }}>
+        <Show when={showcase()?.logo} fallback={<h1 class="ob-area-title">{game()!.name}</h1>}>{src => <img class="ob-area-logo" src={src()} alt={game()!.name} />}</Show>
+        <div class="ob-links">
+          <HeaderButton icon="info" label="Information" color="#1786d8" onClick={() => setPanel("info")} />
+          <HeaderButton icon="gamepad" label="Controller order" color="#d8413a" onClick={() => setPanel("order")} />
+          <HeaderButton icon="settings" label="Emulator" color="#5b8a24" onClick={() => setPanel("emulator")} />
         </div>
-        <div class="ob-area-content" style={{ opacity: (span(grown(), 0.35, 1) * (1 - span(peel(), 0, 0.4))).toFixed(3) }}>
-          <Show when={showcase()?.logo} fallback={<h1 class="ob-area-title">{game()!.name}</h1>}>{src => <img class="ob-area-logo" src={src()} alt={game()!.name} />}</Show>
-          <div class="ob-links">
-            <HeaderButton icon="info" label="Information" color="#1786d8" onClick={() => setPanel("info")} />
-            <HeaderButton icon="gamepad" label="Controller order" color="#d8413a" onClick={() => setPanel("order")} />
-            <HeaderButton icon="settings" label="Emulator" color="#5b8a24" onClick={() => setPanel("emulator")} />
-          </div>
-          <button type="button" class="ob-gate" data-autofocus="" onClick={start}>
-            <span class="ob-gate-art" style={{ "background-color": image() ? "#16202e" : tint(game()!.name) }}><Show when={image()}>{src => <img src={src()} alt="" />}</Show></span>
-            <span class="ob-gate-label">{game()!.suspended ? "Continue" : "Start"}</span>
-          </button>
-          <div class="ob-area-frames">
-            <AreaFrame caption="Last played" value={played() ? new Date(played()).toLocaleDateString() : "Never"} image={showcase()?.cover} onClick={() => setPanel("info")} />
-            <Show when={achievements()}>{set => <AreaFrame caption="Achievements" value={`${set().completion.unlocked} of ${set().completion.total} earned`} image={set().achievements.find(item => item.unlocked)?.badgeUrl} onClick={() => setPanel("achievements")} />}</Show>
-            <AreaFrame caption={platformName(game()!.platform)} value={emulator() || "Choose an emulator"} image={EMULATOR_ICONS[`../../../../${emulator()}/icon.png`]} onClick={() => setPanel("emulator")} />
-          </div>
+        <button type="button" class="ob-gate" data-autofocus="" onClick={start}>
+          <span class="ob-gate-art" style={{ "background-color": image() ? "#16202e" : tint(game()!.name) }}><Show when={image()}>{src => <img src={src()} alt="" />}</Show></span>
+          <span class="ob-gate-label">{game()!.suspended ? "Continue" : "Start"}</span>
+        </button>
+        <div class="ob-area-frames">
+          <AreaFrame caption="Last played" value={played() ? new Date(played()).toLocaleDateString() : "Never"} image={showcase()?.cover} onClick={() => setPanel("info")} />
+          <Show when={achievements()}>{set => <AreaFrame caption="Achievements" value={`${set().completion.unlocked} of ${set().completion.total} earned`} image={set().achievements.find(item => item.unlocked)?.badgeUrl} onClick={() => setPanel("achievements")} />}</Show>
+          <AreaFrame caption={platformName(game()!.platform)} value={emulator() || "Choose an emulator"} image={EMULATOR_ICONS[`../../../../${emulator()}/icon.png`]} onClick={() => setPanel("emulator")} />
         </div>
       </div>
-      <Show when={peel() < 1}><div class="ob-fold" style={{ "clip-path": fold().flap, "background-image": fold().shade }} /></Show>
       <button type="button" class="ob-corner" tabIndex={-1} data-still="" aria-label="Close" on:pointerdown={grab} on:pointermove={pull} on:pointerup={drop} on:pointercancel={() => { grabbed = null; home.peel.to(0); }} />
       <Dialog open={panel() === "info"} title={game()!.name} onClose={() => setPanel(null)} buttons={<ActionButton action="back" label="Close" focusable data-autofocus onClick={() => setPanel(null)} />}>
         <Row icon="gamepad" caption="Platform" label={platformName(game()!.platform)} />

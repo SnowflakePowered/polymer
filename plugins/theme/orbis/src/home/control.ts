@@ -6,7 +6,7 @@ import { Drift } from "./drift";
 import { Glide } from "./motion";
 
 export const CANVAS = { width: 960, height: 544, bar: 32 };
-const HOLD_MS = 450, FLIP_MS = 650, OPEN_MS = 900, UNFOLD_MS = 320, PEEL_MS = 520, SETTLE_MS = 1000, DWELL_MS = 450;
+const HOLD_MS = 450, FLIP_MS = 650, OPEN_MS = 900, UNFOLD_MS = 320, PEEL_MS = 650, SETTLE_MS = 1000, DWELL_MS = 450;
 const MOUSE_SLOP = 6, TOUCH_SLOP = 14, FLICK = 0.35, ONTO = 48, INTO_FOLDER = 74, REACH = 120, EDGE = 56;
 const EDIT_SCALE = 0.82;
 export const FOLDER_SCALE = 0.75;
