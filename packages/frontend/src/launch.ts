@@ -56,12 +56,15 @@ export class GameLauncher {
 
   /**
    * Launches once every requested surface has a connected tracked-surface element, retrying each
-   * frame. Resolves null when cancelled before launch.
+   * frame. Resolves null when cancelled before launch. A request that is not launched is discarded.
    */
   start(request: LaunchRequest, find: (index: number) => HTMLElement | undefined, cancelled: () => boolean): Promise<LaunchInstance | null> {
     return new Promise((resolve, reject) => {
       const attempt = (remaining: number) => requestAnimationFrame(() => {
-        if (cancelled()) return resolve(null);
+        if (cancelled()) {
+          this.polymer.emulator.discard(request);
+          return resolve(null);
+        }
         try {
           const surfaces = request.surfaces.map(surface => {
             const attach = find(surface.index);
@@ -72,7 +75,10 @@ export class GameLauncher {
           resolve(this.polymer.emulator.launch({ ...request, surfaces } as LaunchOptions));
         } catch (error) {
           if (remaining > 0) attempt(remaining - 1);
-          else reject(error);
+          else {
+            this.polymer.emulator.discard(request);
+            reject(error);
+          }
         }
       });
       attempt(ATTACH_FRAMES);

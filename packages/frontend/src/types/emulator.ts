@@ -153,4 +153,6 @@ export interface EmulatorApi extends EventTarget {
   readonly activeLaunch: LaunchInstance | null;
   readonly LaunchInstance: { prototype: LaunchInstance };
   launch(options: LaunchOptions): LaunchInstance;
+  /** Releases what `configuration.onLaunch` prepared for a request that will not be launched. */
+  discard(request: LaunchRequest): void;
 }
