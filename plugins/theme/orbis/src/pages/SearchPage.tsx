@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import { Portal } from "solid-js/web";
 import { useInputScope } from "@polymer-fe/solid/navigation";
 import { useTextEntry } from "@polymer-fe/solid/text-input";
@@ -9,6 +9,7 @@ import { CornerButton } from "../ui/controls";
 import { Keyboard, TextWell } from "../ui/keyboard";
 import { gameImage, tint } from "../ui/bubble";
 import { useSounds } from "../ui/sounds";
+import { TouchScroll } from "../ui/scroll";
 
 const KEY = "polymer.orbis.searched";
 const RECENT = 20, SHOWN = 100;
@@ -72,6 +73,7 @@ function SearchBody(props: { onClose(): void; onOpen(path: string): void }) {
   shell.update("searching", true);
   sounds.play("dialog");
   onCleanup(() => shell.update("searching", false));
+  onMount(() => { const scroll = new TouchScroll(list.parentElement!, shell.home.unit); createEffect(on(results, () => scroll.halt())); });
   useInputScope(() => ({ root, overlay: true, navigation: true, handle: action => {
     if (action.type === "back") props.onClose();
     else if (action.type === "details") setTyping(true);
@@ -85,12 +87,12 @@ function SearchBody(props: { onClose(): void; onOpen(path: string): void }) {
       </Show>
       <span class="ob-search-count">{count()}</span>
     </header>
-    <div ref={list} class="ob-search-list" onScroll={more}>
+    <div class="ob-search-view"><div ref={list} class="ob-search-list" onScroll={more}>
       <For each={results().slice(0, shown())} fallback={<Show when={text().trim()}><p>No titles match your search.</p></Show>}>{game => <button type="button" class="ob-found" onClick={() => choose(game)}>
         <span class="ob-found-icon" style={{ "background-color": tint(game.name) }}><Show when={gameImage(game)} fallback={game.name.slice(0, 2)}>{src => <img src={src()} alt="" />}</Show></span>
         <span class="ob-found-name">{game.name}</span>
       </button>}</For>
-    </div>
+    </div></div>
     <Show when={!typing()}><CornerButton onClick={props.onClose} /></Show>
   </section>;
 }

@@ -1,5 +1,7 @@
 import { For, Show, createEffect, createMemo, createSignal, onMount, type JSX, type ParentProps } from "solid-js";
 import { useSounds } from "./sounds";
+import { useShell } from "../app/shell";
+import { TouchScroll } from "./scroll";
 import { Portal } from "solid-js/web";
 import { useInputScope, useNavigation, type ActionName, type InputAction } from "@polymer-fe/solid/navigation";
 import button_a from "@polymer-fe/controller-assets/prompts/pads/xbox_button_a.svg";
@@ -102,7 +104,11 @@ export function Dialog(props: ParentProps<{ open: boolean; title: string; class?
 function DialogBody(props: ParentProps<{ title: string; class?: string; side?: boolean; buttons?: JSX.Element; onClose(): void; onAction?: (action: InputAction) => boolean }>) {
   let root!: HTMLElement;
   const sounds = useSounds();
-  onMount(() => sounds.play("dialog"));
+  const home = useShell().home;
+  onMount(() => {
+    sounds.play("dialog");
+    new TouchScroll(root, home.unit, () => root.querySelector<HTMLElement>(".ob-dialog-body")!, false);
+  });
   useInputScope(() => ({ root, overlay: true, navigation: true, initialFocus: () => root.querySelector<HTMLElement>("[data-autofocus]"), handle: action => {
     if (props.onAction?.(action)) return true;
     if (action.type !== "back") return false;

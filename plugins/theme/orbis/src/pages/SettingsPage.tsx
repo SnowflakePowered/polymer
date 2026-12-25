@@ -1,4 +1,4 @@
-import { For, Index, Show, batch, createSignal, type JSX } from "solid-js";
+import { For, Index, Show, batch, createEffect, createSignal, on, onMount, type JSX } from "solid-js";
 import { useControllerDevices, useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
 import type { LibrarySource, ManagedControllerDevice } from "@polymer-fe/frontend";
 import { platformName, useShell } from "../app/shell";
@@ -6,6 +6,7 @@ import { ActionButton, CornerButton, Dialog, Icon, LinkRow, OptionStrip, Page, R
 import { FONTS, Font } from "../app/font";
 import { useNavigation } from "@polymer-fe/solid/navigation";
 import { useSounds } from "../ui/sounds";
+import { TouchScroll } from "../ui/scroll";
 import { ControllerOrderDialog } from "./ControllerOrderDialog";
 import { KEYBOARD, SourcePage } from "./MappingSection";
 import { SavesSection } from "./SavesSection";
@@ -131,6 +132,10 @@ export function SettingsPage() {
   const detail = () => details().at(-1);
   const [lastDetail, setLastDetail] = createSignal<string>();
   let list!: HTMLDivElement;
+  onMount(() => {
+    const scroll = new TouchScroll(list, shell.home.unit);
+    createEffect(on([section, detail], () => scroll.halt()));
+  });
   const open = (id: string) => { sounds.play("decide"); batch(() => { setLast(id); setLastDetail(undefined); setSection(id); }); };
   const openDetail = (detail: Detail) => { sounds.play("decide"); batch(() => { setLastDetail(undefined); setDetails(open => [...open, detail]); }); };
   const back = () => {

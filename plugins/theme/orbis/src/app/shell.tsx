@@ -7,6 +7,7 @@ import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/start
 import { ShellCore } from "@polymer-fe/solid/shell";
 import type { LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
 import { LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
+import { PlatformShaders, type PlatformShader } from "@polymer-fe/frontend/shaders";
 import { HomeControl } from "../home/control";
 import { NoticeLog } from "./notices";
 
@@ -34,7 +35,8 @@ export type ShellState = {
   splash: { path: string; name: string } | null;
   audio: { available: boolean; volume: number; muted: boolean };
   notifications: Record<string, Notification>;
-  menu: "pause" | "states" | "order" | "exit" | null;
+  menu: "pause" | "states" | "shader" | "order" | "exit" | null;
+  shader: PlatformShader;
   searching: boolean;
 };
 export type Title = Pick<LibraryEntry, "path" | "name" | "emulator" | "platform">;
@@ -47,6 +49,7 @@ export const platformName = (platform: string) => window.Polymer.machine(platfor
 export class Shell extends ShellCore<ShellState> {
   readonly home = new HomeControl();
   readonly notices = new NoticeLog();
+  readonly shaders = new PlatformShaders();
   private preparation: AbortController | null = null;
   private closed: Promise<void> = Promise.resolve();
 
@@ -54,7 +57,7 @@ export class Shell extends ShellCore<ShellState> {
     super({
       phase: { kind: "idle" }, games: [], total: 0, activities: [], recent: [], prepared: {},
       launchableId: null, draft: null, request: null, launch: window.Polymer.emulator.activeLaunch, closing: null, splash: null,
-      audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null, searching: false,
+      audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null, shader: { preset: null, enabled: true }, searching: false,
     }, { key: RECENT_KEY, limit: RECENT_LIMIT });
   }
 
@@ -131,6 +134,7 @@ export class Shell extends ShellCore<ShellState> {
   }
 
   private leave(closing: string | null) {
+    this.shaders.stop();
     this.set(produce((state: ShellState) => { state.closing = closing; state.request = null; state.launch = null; state.menu = null; state.splash = null; state.phase = { kind: "idle" }; }));
     this.navigate("/", true);
   }

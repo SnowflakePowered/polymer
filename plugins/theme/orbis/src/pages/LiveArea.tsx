@@ -43,6 +43,7 @@ export function LiveArea(props: { path: string; index: number; onClose(): void }
   const [showcase] = createResource(() => props.path, path => shell.library.showcase(path).catch(() => undefined));
   const achievements = useAchievements(props.path);
   const [panel, setPanel] = createSignal<Panel>(null);
+  const [unprepared, setUnprepared] = createSignal(false);
   const current = () => home.view() === props.index + 1;
   const offset = () => home.opened() === props.path ? 0 : props.index + 1 - home.camera.value();
   const grown = () => home.opened() === props.path ? span(home.opening.value(), 0.62, 1) : 1;
@@ -52,7 +53,7 @@ export function LiveArea(props: { path: string; index: number; onClose(): void }
   const played = () => shell.lastPlayed(props.path);
   createEffect(() => {
     const entry = game();
-    if (current() && !home.opened() && entry && !prepared()) void shell.prepare(entry).catch(shell.fail);
+    if (current() && entry && !prepared()) void shell.prepare(entry).catch(error => { setUnprepared(true); shell.fail(error); });
   });
   const emulator = () => prepared()?.draft.selectedEmulator || game()!.emulator;
   const start = () => { const entry = game(); if (!entry) return; sounds.play("launch"); void shell.start(prepared() ? { ...entry, emulator: prepared()!.draft.selectedEmulator } : entry); };
@@ -80,7 +81,7 @@ export function LiveArea(props: { path: string; index: number; onClose(): void }
 
   return <Show when={game() && Math.abs(offset()) < 1}>
     <section class="ob-area" data-area={props.path} data-current={current() ? "" : undefined} aria-label={game()!.name}
-      style={{ transform: `translateX(${(offset() * 100).toFixed(3)}%) scale(${(0.28 + 0.72 * grown()).toFixed(4)})`, opacity: Math.min(1, grown() * 2.4).toFixed(3) }}>
+      style={{ transform: `translateX(${(offset() * window.innerWidth).toFixed(2)}px) scale(${(0.28 + 0.72 * grown()).toFixed(4)})`, opacity: Math.min(1, grown() * 2.4).toFixed(3) }}>
       <div class="ob-area-sheet" style={{ "clip-path": fold().sheet }}>
         <AreaBack name={game()!.name} background={showcase()?.background} image={image()} />
         <div class="ob-area-light" style={{ "background-image": fold().shadow }} />
@@ -103,7 +104,7 @@ export function LiveArea(props: { path: string; index: number; onClose(): void }
         <div class="ob-area-frames">
           <AreaFrame caption="Last played" value={played() ? new Date(played()).toLocaleDateString() : "Never"} image={showcase()?.cover} onClick={() => setPanel("info")} />
           <Show when={achievements()}>{set => <AreaFrame caption="Achievements" value={`${set().completion.unlocked} of ${set().completion.total} earned`} image={set().achievements.find(item => item.unlocked)?.badgeUrl} onClick={() => setPanel("achievements")} />}</Show>
-          <AreaFrame caption={platformName(game()!.platform)} value={emulator() || "Choose an emulator"} image={EMULATOR_ICONS[`../../../../${emulator()}/icon.png`]} onClick={() => setPanel("emulator")} />
+          <AreaFrame caption={platformName(game()!.platform)} value={emulator() || (prepared() || unprepared() ? "Choose an emulator" : "")} image={EMULATOR_ICONS[`../../../../${emulator()}/icon.png`]} onClick={() => setPanel("emulator")} />
         </div>
       </div>
       <button type="button" class="ob-corner" tabIndex={-1} data-still="" aria-label="Close" on:pointerdown={grab} on:pointermove={pull} on:pointerup={drop} on:pointercancel={() => { grabbed = null; home.peel.to(0); }} />
