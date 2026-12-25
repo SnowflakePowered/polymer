@@ -26,8 +26,9 @@ struct Ps3Licenses;
 
 impl KeyProjection for Ps3Licenses {
     fn path(&self, key: &KeyDescription) -> Option<String> {
-        (key.byte_length == 16 && super::rap::Rap::title_id(&key.identity.id).is_some())
-            .then(|| format!("{}/exdata/{}.rap", super::GUEST_USER_ROOT, key.identity.id))
+        (key.byte_length == 16
+            && crate::impls::sony::TitleId::from_content_id(&key.identity.id).is_some())
+        .then(|| format!("{}/exdata/{}.rap", super::GUEST_USER_ROOT, key.identity.id))
     }
 
     fn len(&self, key: &KeyDescription) -> u64 {

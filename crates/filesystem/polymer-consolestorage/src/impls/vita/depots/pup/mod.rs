@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 pub struct VitaPupDepot {
     path: PathBuf,
     version: String,
-    partitions: Vec<&'static str>,
+    component: ArtifactComponent,
 }
 
 impl VitaPupDepot {
@@ -22,12 +22,8 @@ impl VitaPupDepot {
         &self.version
     }
 
-    fn component(&self) -> ArtifactComponent {
-        VitaComposer::system(&self.partitions)
-    }
-
     fn label(&self) -> &'static str {
-        match self.component().root.as_str() {
+        match self.component.root.as_str() {
             "vs0" => "PlayStation Vita system software",
             "sa0" => "PlayStation Vita font package",
             _ => "PlayStation Vita preinstalled content",
@@ -38,10 +34,21 @@ impl VitaPupDepot {
 impl Depot for VitaPupDepot {
     fn open(path: &Path) -> Result<Self, Error> {
         let pup = reader::Pup::open(path).map_err(|e| Error::io(path, e))?;
+        let partitions: Vec<_> = pup
+            .partitions
+            .iter()
+            .map(|partition| partition.name)
+            .collect();
+        let component = VitaComposer::system(&partitions).ok_or_else(|| {
+            Error::malformed(
+                path.display().to_string(),
+                "PUP mixes system software, font, and preinstall partitions",
+            )
+        })?;
         Ok(Self {
             path: path.to_owned(),
             version: pup.version,
-            partitions: pup.partitions.iter().map(|partition| partition.name).collect(),
+            component,
         })
     }
 
@@ -64,6 +71,7 @@ impl Depot for VitaPupDepot {
     ) -> Result<impl Installable, Error> {
         let stage = crate::installable::ComponentStage::new()?;
         let inner = install::PupInstall::new(&self, stage.storage.clone(), context).await?;
-        Ok(stage.install(inner, self.component(), serde_json::Value::Null))
+        let component = self.component.clone();
+        Ok(stage.install(inner, component, serde_json::Value::Null))
     }
 }

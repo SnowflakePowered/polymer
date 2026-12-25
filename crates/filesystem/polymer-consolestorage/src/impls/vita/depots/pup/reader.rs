@@ -54,27 +54,7 @@ impl Pup {
 
     pub fn open(path: &Path) -> io::Result<Self> {
         let mut file = File::open(path)?;
-        let length = file.metadata()?.len();
-        let mut header = Header::new_zeroed();
-        file.read_exact(header.as_mut_bytes())?;
-        let count = header.count.get();
-        if &header.magic[..5] != b"SCEUF" || count == 0 || count > 4096 {
-            return Err(io::Error::other("invalid PUP header"));
-        }
-        let mut entries = Vec::new();
-        for _ in 0..count {
-            let mut entry = Entry::default();
-            file.read_exact(entry.as_mut_bytes())?;
-            if entry
-                .offset
-                .get()
-                .checked_add(entry.size.get())
-                .is_none_or(|end| end > length)
-            {
-                return Err(io::Error::other("PUP entry exceeds file"));
-            }
-            entries.push(entry);
-        }
+        let entries = Self::entries(&mut file)?;
         let mut version = None;
         let mut partitions: Vec<Partition> = Vec::new();
         for entry in &entries {
@@ -82,22 +62,11 @@ impl Pup {
             file.seek(SeekFrom::Start(entry.offset.get()))?;
             file.read_exact(&mut head)?;
             if entry.id.get() == Self::VERSION {
-                version = String::from_utf8(head).ok().map(|text| text.trim().to_owned());
-                continue;
-            }
-            let Some(name) = Spkg::kind(&head).and_then(Self::partition) else {
-                continue;
-            };
-            if entry.size.get() > Spkg::MAX_SIZE {
-                return Err(io::Error::other("PUP package exceeds size limit"));
-            }
-            let package = (entry.offset.get(), entry.size.get());
-            match partitions.iter_mut().find(|partition| partition.name == name) {
-                Some(partition) => partition.packages.push(package),
-                None => partitions.push(Partition {
-                    name,
-                    packages: vec![package],
-                }),
+                version = String::from_utf8(head)
+                    .ok()
+                    .map(|text| text.trim().to_owned());
+            } else if let Some(name) = Spkg::kind(&head).and_then(Self::partition) {
+                Self::group(&mut partitions, name, entry)?;
             }
         }
         if partitions.is_empty() {
@@ -110,6 +79,44 @@ impl Pup {
                 .ok_or_else(|| io::Error::other("PUP has no version"))?,
             partitions,
         })
+    }
+
+    fn entries(file: &mut File) -> io::Result<Vec<Entry>> {
+        let length = file.metadata()?.len();
+        let mut header = Header::new_zeroed();
+        file.read_exact(header.as_mut_bytes())?;
+        let count = header.count.get();
+        if &header.magic[..5] != b"SCEUF" || count == 0 || count > 4096 {
+            return Err(io::Error::other("invalid PUP header"));
+        }
+        (0..count)
+            .map(|_| {
+                let mut entry = Entry::default();
+                file.read_exact(entry.as_mut_bytes())?;
+                match entry.offset.get().checked_add(entry.size.get()) {
+                    Some(end) if end <= length => Ok(entry),
+                    _ => Err(io::Error::other("PUP entry exceeds file")),
+                }
+            })
+            .collect()
+    }
+
+    fn group(partitions: &mut Vec<Partition>, name: &'static str, entry: &Entry) -> io::Result<()> {
+        if entry.size.get() > Spkg::MAX_SIZE {
+            return Err(io::Error::other("PUP package exceeds size limit"));
+        }
+        let package = (entry.offset.get(), entry.size.get());
+        match partitions
+            .iter_mut()
+            .find(|partition| partition.name == name)
+        {
+            Some(partition) => partition.packages.push(package),
+            None => partitions.push(Partition {
+                name,
+                packages: vec![package],
+            }),
+        }
+        Ok(())
     }
 
     pub fn package(&mut self, (offset, size): (u64, u64)) -> io::Result<Vec<u8>> {

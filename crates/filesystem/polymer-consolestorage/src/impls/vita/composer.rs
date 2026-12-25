@@ -12,20 +12,20 @@ impl VitaComposer {
     ];
 
     /// The system component that a PUP holding `partitions` installs.
-    pub(in crate::impls::vita) fn system(partitions: &[&str]) -> ArtifactComponent {
-        let index = if partitions.iter().any(|name| matches!(*name, "os0" | "vs0")) {
-            0
-        } else if partitions.contains(&"sa0") {
-            1
-        } else {
-            2
-        };
-        let (id, partitions) = Self::SYSTEM[index];
-        ArtifactComponent {
-            id: id.into(),
-            title: id.into(),
-            root: partitions[0].into(),
-        }
+    pub(in crate::impls::vita) fn system(partitions: &[&str]) -> Option<ArtifactComponent> {
+        let (id, owned) = Self::SYSTEM.iter().find(|(_, owned)| {
+            partitions
+                .first()
+                .is_some_and(|first| owned.contains(first))
+        })?;
+        partitions
+            .iter()
+            .all(|partition| owned.contains(partition))
+            .then(|| ArtifactComponent {
+                id: (*id).into(),
+                title: (*id).into(),
+                root: owned[0].into(),
+            })
     }
 
     fn partitions(component: &ArtifactComponent) -> Option<&'static [&'static str]> {
@@ -93,16 +93,10 @@ impl NandComposer for VitaComposer {
     }
 
     fn owns(&self, component: &ArtifactComponent, path: &str) -> bool {
-        let license = format!("ux0/license/{}", component.title);
-        let title = [component.root.as_str(), license.as_str()];
-        let owned = if component.root.starts_with("ux0/app/") {
-            &title[..]
-        } else {
-            &title[..1]
-        };
-        Self::partitions(component).unwrap_or(owned).iter().any(|partition| {
-            path == *partition || path.starts_with(&format!("{partition}/"))
-        })
+        let root = [component.root.as_str()];
+        Self::partitions(component)
+            .unwrap_or(&root)
+            .iter()
+            .any(|partition| path == *partition || path.starts_with(&format!("{partition}/")))
     }
-
 }

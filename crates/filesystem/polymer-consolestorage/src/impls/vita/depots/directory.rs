@@ -1,4 +1,5 @@
 use std::fs::File;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::Error;
@@ -8,10 +9,11 @@ use crate::installable::{
     Depot, DepotFile, DepotType, DirectoryInstall, IconHint, InPlaceDepot, InstallContext,
     Installable,
 };
+use crate::keys::{KeyIdentity, KeyQuery, KeyReader, KeyRecord};
 use crate::nand::VirtualNand;
 
 use super::VitaPfs;
-use super::pfs::{PfsInstall, PfsLicense};
+use super::pfs::PfsInstall;
 
 /// A Vita application, patch, or add-on directory, either decrypted or a PFS dump with its license.
 pub struct VitaDirectoryDepot {
@@ -23,49 +25,87 @@ pub struct VitaDirectoryDepot {
 }
 
 impl VitaDirectoryDepot {
+    const LICENSE: &str = "sce_sys/package/work.bin";
+
     fn content_suffix<'a>(content_id: &'a str, title_id: &str) -> Result<&'a str, Error> {
-        let valid = content_id.len() == 36
-            && content_id.get(7..16) == Some(title_id)
-            && content_id.as_bytes()[6] == b'-'
-            && content_id.as_bytes()[16] == b'_'
-            && content_id.as_bytes()[19] == b'-'
-            && content_id
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'));
-        if !valid {
-            return Err(Error::malformed(
+        match TitleId::from_content_id(content_id) == Some(title_id) {
+            true => Ok(&content_id[20..]),
+            false => Err(Error::malformed(
                 "sce_sys/param.sfo",
                 "invalid DLC CONTENT_ID",
-            ));
+            )),
         }
-        Ok(&content_id[20..])
     }
 
-    fn pfs<N: VirtualNand + ?Sized>(
+    fn license(&self) -> Option<(Vec<u8>, [u8; 16])> {
+        let path = self.root.join(Self::LICENSE);
+        let regular = std::fs::symlink_metadata(&path).is_ok_and(|metadata| {
+            metadata.is_file() && metadata.len() == VitaPfs::LICENSE_SIZE as u64
+        });
+        let rif = regular.then(|| std::fs::read(&path).ok()).flatten()?;
+        let klicensee = VitaPfs::klicensee(&rif, &self.content_id)?;
+        Some((rif, klicensee))
+    }
+
+    fn identity(&self) -> KeyIdentity {
+        KeyIdentity {
+            namespace: "content".into(),
+            id: self.content_id.clone(),
+        }
+    }
+
+    async fn klicensees(&self, keys: &dyn KeyReader) -> Vec<[u8; 16]> {
+        let query = KeyQuery {
+            namespace: Some("content".into()),
+            title_id: Some(self.title_id.clone()),
+        };
+        let mut identities = vec![self.identity()];
+        identities.extend(
+            keys.list(&query)
+                .await
+                .unwrap_or_default()
+                .into_iter()
+                .map(|key| key.identity),
+        );
+        let mut candidates: Vec<[u8; 16]> =
+            self.license().map(|(_, key)| key).into_iter().collect();
+        for identity in identities {
+            if let Ok(key) = keys.read(&identity).await
+                && let Some(klicensee) = VitaPfs::klicensee(&key.bytes, &identity.id)
+            {
+                candidates.push(klicensee);
+            }
+        }
+        candidates
+    }
+
+    async fn pfs(
         &self,
-        nand: &N,
-    ) -> Result<Option<(VitaPfs, Option<PfsLicense>)>, Error> {
+        keys: &dyn KeyReader,
+        context: &InstallContext,
+    ) -> Result<Option<VitaPfs>, Error> {
         if !self.root.join("sce_pfs").exists() {
             return Ok(None);
         }
-        let license = self.root.join("sce_sys/package/work.bin");
-        let installed = format!("ux0/license/{}/{}.rif", self.title_id, self.content_id);
-        let rif = match std::fs::read(&license) {
-            Ok(rif) => rif,
-            Err(_) => nand.root().read_bytes(&installed).map_err(|_| {
-                Error::Unsupported(format!(
-                    "{} needs the license of {}; install the application first",
-                    self.destination, self.title_id
-                ))
-            })?,
-        };
-        let klicensee = VitaPfs::klicensee(&rif).ok_or_else(|| {
-            Error::Unsupported("Vita content license is not a NoNpDrm license".to_owned())
-        })?;
-        let pfs =
-            VitaPfs::open(&self.root, klicensee).map_err(|error| Error::io(&self.root, error))?;
-        let copy = self.kind == DepotType::App && license.is_file();
-        Ok(Some((pfs, copy.then_some((license, installed)))))
+        let candidates = self.klicensees(keys).await;
+        let root = self.root.clone();
+        let missing = Error::Unsupported(format!(
+            "{} has no matching license; install its application first",
+            self.destination
+        ));
+        context
+            .spawn_blocking(move |_| {
+                for klicensee in candidates {
+                    match VitaPfs::open(&root, klicensee) {
+                        Ok(pfs) => return Ok(Some(pfs)),
+                        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {}
+                        Err(error) => return Err(Error::io(&root, error)),
+                    }
+                }
+                Err(missing)
+            })
+            .await
+            .map_err(|error| Error::Unsupported(format!("PFS worker failed: {error}")))?
     }
 
     pub fn title_id(&self) -> &str {
@@ -144,6 +184,10 @@ impl InPlaceDepot for VitaDirectoryDepot {
         self.title_id.clone()
     }
 
+    fn keys(&self) -> Result<Vec<KeyRecord>, Error> {
+        self.embedded_keys()
+    }
+
     fn id(&self) -> String {
         format!("{}:{}", self.destination, self.content_id)
     }
@@ -173,6 +217,22 @@ impl InPlaceDepot for VitaDirectoryDepot {
 }
 
 impl Depot for VitaDirectoryDepot {
+    fn embedded_keys(&self) -> Result<Vec<KeyRecord>, Error> {
+        let named = TitleId::from_content_id(&self.content_id) == Some(self.title_id.as_str());
+        let encrypted = self.root.join("sce_pfs").exists();
+        Ok(self
+            .license()
+            .filter(|_| named)
+            .filter(|(_, klicensee)| !encrypted || VitaPfs::open(&self.root, *klicensee).is_ok())
+            .map(|(bytes, _)| KeyRecord {
+                identity: self.identity(),
+                title_id: Some(self.title_id.clone()),
+                bytes,
+            })
+            .into_iter()
+            .collect())
+    }
+
     fn open(root: &Path) -> Result<Self, Error> {
         let path = root.join("sce_sys/param.sfo");
         let sfo = SonyMetadata::read(
@@ -246,8 +306,8 @@ impl Depot for VitaDirectoryDepot {
 
     async fn install<N: VirtualNand + ?Sized>(
         self,
-        nand: &N,
-        _keys: &dyn crate::keys::KeyReader,
+        _nand: &N,
+        keys: &dyn KeyReader,
         context: &InstallContext,
     ) -> Result<impl Installable, Error> {
         let stage = crate::installable::ComponentStage::new()?;
@@ -257,26 +317,18 @@ impl Depot for VitaDirectoryDepot {
             title: self.title_id.clone(),
             root: self.destination.clone(),
         };
-        let pfs = self.pfs(nand)?;
+        let pfs = self.pfs(keys, context).await?;
         let (root, destination) = (self.root.clone(), self.destination.clone());
         let artifacts = storage.clone();
         let finish = move |manifest| self.artifact(&*artifacts, manifest);
         let inner = match pfs {
-            Some((pfs, license)) => VitaInstall::Pfs(PfsInstall::new(
-                pfs,
-                license,
-                destination,
-                storage,
-                context,
-                finish,
+            Some(pfs) => {
+                VitaInstall::Pfs(PfsInstall::new(pfs, destination, storage, context, finish))
+            }
+            None => VitaInstall::Directory(Box::new(
+                DirectoryInstall::new(root, destination, storage, context, finish)
+                    .excluding(Self::LICENSE),
             )),
-            None => VitaInstall::Directory(Box::new(DirectoryInstall::new(
-                root,
-                destination,
-                storage,
-                context,
-                finish,
-            ))),
         };
         Ok(stage.install(inner, component, serde_json::Value::Null))
     }

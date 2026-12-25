@@ -1,8 +1,17 @@
+use std::sync::Arc;
+
+use async_trait::async_trait;
+
 use super::save_repo::VitaSaveLayout;
+use crate::impls::sony::TitleId;
 use crate::impls::sony::save_repo::SonySave;
+use crate::keys::{KeyDescription, KeyReader, KeyRecord};
 use crate::nand::{CanonicalNand, NandLayout};
 use crate::structure::{StructureEntry, require_structure};
-use crate::{EntryKind, Permissions, PermissionsTable, Storage, structure};
+use crate::{
+    EntryKind, Error, KeyProjection, KeyStoreStorage, MountableStorage, Permissions,
+    PermissionsTable, Storage, VolumeStorage, structure,
+};
 
 const PERMISSIONS: PermissionsTable = PermissionsTable::new(&[
     ("", Permissions::READ_EXECUTE),
@@ -14,10 +23,31 @@ const PERMISSIONS: PermissionsTable = PermissionsTable::new(&[
     ("tm0", Permissions::READ_WRITE_EXECUTE),
 ]);
 
+struct VitaLicenses;
+
+impl KeyProjection for VitaLicenses {
+    fn path(&self, key: &KeyDescription) -> Option<String> {
+        let title = key.title_id.as_deref()?;
+        let valid = key.byte_length == 512
+            && key.identity.namespace == "content"
+            && TitleId::from_content_id(&key.identity.id) == Some(title);
+        valid.then(|| format!("ux0/license/{title}/{}.rif", key.identity.id))
+    }
+
+    fn len(&self, key: &KeyDescription) -> u64 {
+        key.byte_length
+    }
+
+    fn render(&self, key: &KeyRecord) -> Result<Vec<u8>, Error> {
+        Ok(key.bytes.clone())
+    }
+}
+
 pub struct VitaLayout;
 
 pub type VitaNand = CanonicalNand<VitaLayout>;
 
+#[async_trait]
 impl NandLayout for VitaLayout {
     type SaveLayout = SonySave<VitaSaveLayout>;
 
@@ -51,7 +81,10 @@ impl NandLayout for VitaLayout {
         "ux0/pspemu/",
     ];
 
-    crate::nand::nand_depots!(super::depots::VitaPupDepot, super::depots::VitaDirectoryDepot);
+    crate::nand::nand_depots!(
+        super::depots::VitaPupDepot,
+        super::depots::VitaDirectoryDepot
+    );
 
     fn permissions(path: &str) -> Permissions {
         PERMISSIONS.get(path)
@@ -65,6 +98,15 @@ impl NandLayout for VitaLayout {
     }
 
     fn addon_title(package: &crate::savegame::Package) -> Option<String> {
-        crate::impls::sony::TitleId::code(package)
+        TitleId::code(package)
+    }
+
+    async fn compose_keys(
+        _storage: &Arc<dyn VolumeStorage>,
+        keys: Arc<dyn KeyReader>,
+    ) -> Result<Option<Arc<dyn MountableStorage>>, Error> {
+        Ok(Some(Arc::new(
+            KeyStoreStorage::new(keys, VitaLicenses).await?,
+        )))
     }
 }

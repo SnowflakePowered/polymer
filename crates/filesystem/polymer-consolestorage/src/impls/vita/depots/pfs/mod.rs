@@ -5,7 +5,7 @@ mod unicv;
 
 use crypto::PfsCipher;
 use files::FilesDb;
-pub(crate) use install::{PfsInstall, PfsLicense};
+pub(crate) use install::PfsInstall;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -32,21 +32,32 @@ pub struct PfsFile {
     table: u32,
 }
 
+impl PfsFile {
+    fn protected(&self) -> bool {
+        self.encrypted || self.signed
+    }
+}
+
 /// A read-only gamedata PFS image (app, patch, or add-on content) as dumped by NoNpDrm.
 pub struct VitaPfs {
     root: PathBuf,
     cipher: PfsCipher,
     unicv: UnicvDb,
+    directories: Vec<String>,
     files: Vec<PfsFile>,
 }
 
 impl VitaPfs {
     const FAKE_ACCOUNT: u64 = 0x0123_4567_89AB_CDEF;
+    pub const LICENSE_SIZE: usize = 512;
 
     /// The klicensee of a NoNpDrm fake license (`sce_sys/package/work.bin`).
-    pub fn klicensee(rif: &[u8]) -> Option<[u8; 16]> {
-        let (rif, _) = Rif::read_from_prefix(rif).ok()?;
-        (rif.account.get() == Self::FAKE_ACCOUNT).then_some(rif.klicensee)
+    pub fn klicensee(rif: &[u8], content_id: &str) -> Option<[u8; 16]> {
+        let (rif, _) = Rif::read_from_prefix(rif)
+            .ok()
+            .filter(|_| rif.len() == Self::LICENSE_SIZE)?;
+        let named = rif.content_id.split(|&byte| byte == 0).next() == Some(content_id.as_bytes());
+        (named && rif.account.get() == Self::FAKE_ACCOUNT).then_some(rif.klicensee)
     }
 
     pub fn open(root: &Path, klicensee: [u8; 16]) -> io::Result<Self> {
@@ -55,17 +66,22 @@ impl VitaPfs {
         let cipher = PfsCipher::new(klicensee, files_db.salt());
         files_db.authenticate(&cipher)?;
         let unicv = UnicvDb::read(fs::read(pfs.join("unicv.db"))?)?;
-        let files = files_db.files()?;
+        let (directories, files) = files_db.tree()?;
         files
             .iter()
-            .filter(|file| file.size != 0)
+            .filter(|file| file.size != 0 && file.protected())
             .try_for_each(|file| unicv.table_for(file).map(drop))?;
         Ok(Self {
             root: root.to_path_buf(),
             cipher,
             unicv,
+            directories,
             files,
         })
+    }
+
+    pub fn directories(&self) -> impl Iterator<Item = &str> {
+        self.directories.iter().map(String::as_str)
     }
 
     pub fn files(&self) -> impl Iterator<Item = &PfsFile> {
@@ -75,6 +91,16 @@ impl VitaPfs {
     pub fn decrypt(&self, file: &PfsFile, out: &mut impl Write) -> io::Result<()> {
         if file.size == 0 {
             return Ok(());
+        }
+        if !file.protected() {
+            let copied = io::copy(
+                &mut File::open(self.root.join(&file.path))?.take(file.size),
+                out,
+            )?;
+            return match copied == file.size {
+                true => Ok(()),
+                false => Err(io::ErrorKind::UnexpectedEof.into()),
+            };
         }
         let table = self.unicv.table_for(file)?;
         let secret = self.cipher.secret(file.table);

@@ -120,15 +120,20 @@ impl PupExtraction {
                 exfat::directory::Item::Directory(dir) => {
                     let path = Self::child(root, dir.name())?;
                     self.storage.create_dir_all(&path)?;
-                    let items = dir.open().map_err(|e| Error::malformed(root, e.to_string()))?;
+                    let items = dir
+                        .open()
+                        .map_err(|e| Error::malformed(root, e.to_string()))?;
                     self.exfat(&path, items)?;
                 }
                 exfat::directory::Item::File(mut file) => {
                     let path = Self::child(root, file.name())?;
                     let len = file.len();
-                    match file.open().map_err(|e| Error::malformed(root, e.to_string()))? {
+                    match file
+                        .open()
+                        .map_err(|e| Error::malformed(root, e.to_string()))?
+                    {
                         Some(reader) => self.write(path, reader, len)?,
-                        None => self.write(path, io::empty(), 0)?,
+                        None => self.write(path, io::empty(), len)?,
                     }
                 }
             }
@@ -190,7 +195,7 @@ impl Installable for PupInstall {
         if manifest.is_empty() {
             return Err(Error::malformed("PUP", "empty firmware image"));
         }
-        let component = self.depot.component();
+        let component = self.depot.component.clone();
         Artifact::new(
             component.id,
             DepotType::System,

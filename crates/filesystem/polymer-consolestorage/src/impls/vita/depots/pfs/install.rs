@@ -3,12 +3,9 @@ use crate::installable::artifacts::Artifact;
 use crate::installable::{DepotFile, InstallContext, InstallPhase, Installable, StorageWriter};
 use crate::{Error, Storage};
 use parking_lot::Mutex;
-use std::fs::File;
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
-
-pub(crate) type PfsLicense = (PathBuf, String);
 
 pub(crate) struct PfsInstall<F> {
     extraction: Arc<Mutex<PfsExtraction>>,
@@ -17,7 +14,6 @@ pub(crate) struct PfsInstall<F> {
 
 struct PfsExtraction {
     pfs: VitaPfs,
-    license: Option<PfsLicense>,
     index: usize,
     base: String,
     storage: Arc<dyn Storage>,
@@ -26,7 +22,6 @@ struct PfsExtraction {
 impl<F> PfsInstall<F> {
     pub fn new(
         pfs: VitaPfs,
-        license: Option<PfsLicense>,
         base: String,
         storage: Arc<dyn Storage>,
         context: &InstallContext,
@@ -39,7 +34,6 @@ impl<F> PfsInstall<F> {
         Self {
             extraction: Arc::new(Mutex::new(PfsExtraction {
                 pfs,
-                license,
                 index: 0,
                 base,
                 storage,
@@ -51,15 +45,14 @@ impl<F> PfsInstall<F> {
 
 impl PfsExtraction {
     fn next(&mut self, context: &InstallContext) -> Result<Option<DepotFile>, Error> {
+        if self.index == 0 {
+            for directory in self.pfs.directories() {
+                self.storage
+                    .create_dir_all(&format!("{}/{directory}", self.base))?;
+            }
+        }
         let Some(file) = self.pfs.files().nth(self.index) else {
-            let Some((source, destination)) = self.license.take() else {
-                return Ok(None);
-            };
-            return self
-                .write(destination, |writer| {
-                    io::copy(&mut File::open(&source)?, writer).map(drop)
-                })
-                .map(Some);
+            return Ok(None);
         };
         self.index += 1;
         let path = format!("{}/{}", self.base, file.path);
