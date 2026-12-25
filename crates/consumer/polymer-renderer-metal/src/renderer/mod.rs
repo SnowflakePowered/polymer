@@ -237,6 +237,18 @@ impl MetalCompositor {
             encoder: &encoder,
             extent,
         };
+        let result = self
+            .encode_placements(&pass, plan, extent)
+            .and_then(|()| paint(&mut pass));
+        encoder.endEncoding();
+        result
+    }
+    fn encode_placements(
+        &self,
+        pass: &MetalRenderPass<'_>,
+        plan: &CompositingPlan,
+        extent: [u32; 2],
+    ) -> Result<(), Box<dyn Error>> {
         for placement in plan.placements() {
             let Some(surface) = self.surfaces.get(&placement.connection) else {
                 continue;
@@ -268,8 +280,6 @@ impl MetalCompositor {
                 },
             )?;
         }
-        paint(&mut pass)?;
-        encoder.endEncoding();
         Ok(())
     }
 }
