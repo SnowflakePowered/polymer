@@ -5,7 +5,7 @@ import { InputCapture } from "@polymer-fe/frontend/mapping";
 import { ActionButton, Dialog, OptionStrip, Row } from "../ui/controls";
 import { MappingEditor } from "@polymer-fe/solid/mapping";
 
-const KEYBOARD = "keyboardMouse";
+export const KEYBOARD = "keyboardMouse";
 
 const selectorOf = (value: string): InputSourceSelector => value === KEYBOARD ? { kind: "keyboardMouse" } : { kind: "device", deviceId: value };
 
@@ -32,16 +32,15 @@ function Capture(props: { editor: MappingEditor; device?: ManagedControllerDevic
   </Dialog>;
 }
 
-export function MappingSection() {
+/** The page of one input source: its layout, then what each button of it does. */
+export function MappingSection(props: { source: string }) {
   const controllers = window.Polymer.controllers;
   const devices = useControllerDevices();
-  const [source, setSource] = createSignal(KEYBOARD);
   const [layoutId, setLayoutId] = createSignal(controllers.layouts[0]?.id ?? "");
   const layout = createMemo(() => controllers.layouts.find(candidate => candidate.id === layoutId()));
-  const device = () => devices().find(candidate => candidate.id === source());
-  const editor = new MappingEditor(() => ({ kind: "source", source: selectorOf(source()) }), layout, () => source() !== KEYBOARD);
-  return <>
-    <OptionStrip label="Map buttons for" value={device() ? source() : KEYBOARD} options={[{ value: KEYBOARD, label: "Keyboard and mouse" }, ...devices().map(candidate => ({ value: candidate.id, label: candidate.name }))]} onChange={setSource} />
+  const device = () => devices().find(candidate => candidate.id === props.source);
+  const editor = new MappingEditor(() => ({ kind: "source", source: selectorOf(props.source) }), layout, () => props.source !== KEYBOARD);
+  return <Show when={props.source === KEYBOARD || device()} fallback={<Row icon="gamepad" label="This controller is no longer available." />}>
     <OptionStrip label="Layout" value={layoutId()} options={controllers.layouts.map(candidate => ({ value: candidate.id, label: candidate.name }))} onChange={setLayoutId} />
     <Show when={device() && editor.mapping()}>{mapping => <OptionStrip label="Button layout" value={mapping().mode ?? "name"}
       options={[{ value: "name", label: "Match names" }, { value: "position", label: "Match positions" }]} onChange={mode => editor.setMode(mode as ProjectionMode)} />}</Show>
@@ -56,5 +55,5 @@ export function MappingSection() {
       </Row>}</For>
     </>}</Show>
     <Capture editor={editor} device={device()} />
-  </>;
+  </Show>;
 }

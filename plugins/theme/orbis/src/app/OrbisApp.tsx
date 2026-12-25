@@ -3,7 +3,7 @@ import { MemoryRouter, Route, createMemoryHistory, useLocation } from "@solidjs/
 import { InputActionSource } from "@polymer-fe/frontend/input-actions";
 import { NavigationProvider, useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
 import { OrbisNavigation, useSounds } from "../ui/sounds";
-import { Notice, Notifications, StatusBar } from "../ui/status";
+import { NoticeView, Notifications, StatusBar } from "../ui/status";
 import { Splash } from "../ui/splash";
 import { TextInputPrompt } from "../pages/game/Keyboard";
 import { HomePage } from "../pages/HomePage";
@@ -11,6 +11,7 @@ import { SettingsPage } from "../pages/SettingsPage";
 import { GamePage } from "../pages/game/GamePage";
 import type { Notification } from "@polymer-fe/frontend/notifications";
 import { ANDROID } from "./platform";
+import { Font } from "./font";
 import { ShellProvider, useShell } from "./shell";
 
 const history = createMemoryHistory();
@@ -35,7 +36,7 @@ function Toasts() {
     const timer = setTimeout(() => setShown(undefined), SLIDE_MS);
     onCleanup(() => clearTimeout(timer));
   });
-  return <Show when={shown()} keyed>{item => <div class="ob-toast" data-leaving={latest() ? undefined : ""}><Notice item={item} /></div>}</Show>;
+  return <Show when={shown()} keyed>{item => <div class="ob-toast" data-leaving={latest() ? undefined : ""}><NoticeView item={item} /></div>}</Show>;
 }
 
 function Frame(props: ParentProps) {
@@ -54,6 +55,7 @@ function Frame(props: ParentProps) {
   createEffect(() => { document.documentElement.style.fontSize = `${(shell.home.unit() * 16).toFixed(3)}px`; });
   const hover = (event: MouseEvent) => setCaptioned(!ANDROID && event.clientY < REACH);
   onMount(() => {
+    void Font.restore();
     window.Polymer?.chrome.setStyle({
       scrim: "#00081c8c", surface: "#12305ff2", border: "#8fd0ff66", borderWidth: 1, divider: "#ffffff33", shadow: "#00000080",
       rounding: 10, padding: 18, width: 440,
@@ -70,7 +72,7 @@ function Frame(props: ParentProps) {
     {props.children}
     <Show when={!playing()}>
       <StatusBar captioned={captioned()} onNavigate={() => { if (settings()) shell.navigate("/", true); }} />
-      <Show when={!captioned()}><Notifications /></Show>
+      <Show when={!captioned() && !shell.state.searching}><Notifications /></Show>
     </Show>
     <Splash />
     <TextInputPrompt source={useNavigation().fields} />

@@ -1,18 +1,21 @@
 import { For, Index, Show, batch, createSignal, type JSX } from "solid-js";
 import { useControllerDevices, useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
-import type { LibrarySource, Plugin } from "@polymer-fe/frontend";
+import type { LibrarySource, ManagedControllerDevice } from "@polymer-fe/frontend";
 import { platformName, useShell } from "../app/shell";
-import { ActionButton, CornerButton, Dialog, Icon, OptionStrip, Page, Row, type IconName } from "../ui/controls";
+import { ActionButton, CornerButton, Dialog, Icon, LinkRow, OptionStrip, Page, Row, type Detail, type IconName } from "../ui/controls";
+import { FONTS, Font } from "../app/font";
 import { useNavigation } from "@polymer-fe/solid/navigation";
 import { useSounds } from "../ui/sounds";
 import { ControllerOrderDialog } from "./ControllerOrderDialog";
-import { MappingSection } from "./MappingSection";
+import { KEYBOARD, MappingSection } from "./MappingSection";
 import { SavesSection } from "./SavesSection";
 import { StorageSection } from "./StorageSection";
-import { PluginPage, PluginsSection } from "./PluginsSection";
+import { PluginsSection } from "./PluginsSection";
 import { AccountsSection } from "./AccountsSection";
 import type { Arrangement } from "../home/layout";
 import { useSearchParams } from "@solidjs/router";
+
+type SectionProps = { last?: string; onOpen(detail: Detail): void };
 
 const SOURCE_STATES: Record<LibrarySource["state"], string> = { watching: "Watching", scanning: "Scanning…", offline: "Offline", idle: "Waiting" };
 
@@ -28,8 +31,8 @@ function Library() {
       <ActionButton tone="cyan" label={migrating() === plugin.id ? "Importing…" : "Choose folder"} focusable onClick={() => migrate(plugin)} />
     </Row>}</For>
     <For each={list()}>{source => <Row icon="folder" caption={SOURCE_STATES[source.state]} label={source.root}>
-      <ActionButton tone="cyan" icon="refresh" label="Scan" focusable onClick={() => scan(source)} />
-      <ActionButton tone="red" icon="delete" label="Remove" focusable onClick={() => setRemoving(source)} />
+      <ActionButton tone="cyan" label="Scan" focusable onClick={() => scan(source)} />
+      <ActionButton tone="red" label="Remove" focusable onClick={() => setRemoving(source)} />
     </Row>}</For>
     <Dialog open={!!removing()} title="Remove folder?" onClose={() => setRemoving(null)} buttons={<>
       <ActionButton tone="red" label="Cancel" focusable onClick={() => setRemoving(null)} />
@@ -45,20 +48,18 @@ function Platforms() {
     options={[{ value: "", label: `Automatic (${platform().emulators[0] ?? "none"})` }, ...platform().emulators.map(id => ({ value: id, label: id }))]} onChange={value => choose(platform(), value)} />}</Index>;
 }
 
-function Controllers() {
+function Controllers(props: SectionProps) {
   const devices = useControllerDevices();
   const [ordering, setOrdering] = createSignal(false);
+  const link = (id: string, title: string) => ({ autofocus: id === props.last, onClick: () => props.onOpen({ id, title, content: () => <MappingSection source={id} /> }) });
+  const caption = (device: ManagedControllerDevice) => !device.connected ? "Not connected" : device.index === null ? "Connected" : `Player ${device.index + 1}`;
+  const battery = (device: ManagedControllerDevice) => device.battery && device.battery.level !== null ? `${device.battery.level}%` : undefined;
   return <>
-    <Row icon="gamepad" caption="Controller order" label="Choose which player each controller is">
-      <ActionButton tone="cyan" label="Change" focusable onClick={() => setOrdering(true)} />
-    </Row>
+    <LinkRow icon="account" caption="Controller order" label="Choose which player each controller is" onClick={() => setOrdering(true)} />
     <Show when={ordering()}><ControllerOrderDialog mappings={[]} onDone={() => setOrdering(false)} /></Show>
-    <Show when={devices().length} fallback={<Row icon="gamepad" label="Connect a controller to see it here." />}>
-      <For each={devices()}>{device => <Row icon="gamepad" caption={device.connected ? device.index === null ? "Connected" : `Player ${device.index + 1}` : "Not connected"} label={device.name}>
-        <Show when={device.battery?.level !== null && device.battery}>{battery => <span>{battery().level}%</span>}</Show>
-      </Row>}</For>
-    </Show>
-    <MappingSection />
+    <LinkRow icon="gamepad" label="Keyboard and mouse" {...link(KEYBOARD, "Keyboard and mouse")} />
+    <For each={devices()} fallback={<Row icon="gamepad" label="Connect a controller to see it here." />}>{device =>
+      <LinkRow icon="gamepad" caption={caption(device)} label={device.name} value={battery(device)} {...link(device.id, device.name)} />}</For>
   </>;
 }
 
@@ -90,6 +91,7 @@ function HomeScreen() {
 function Appearance() {
   const shell = useShell();
   return <>
+    <OptionStrip label="Font" value={Font.current()} options={FONTS} onChange={Font.choose} />
     <Row icon="palette" caption="Polymer theme" label="Reload Polymer in another theme">
       <ActionButton tone="cyan" label="Switch" focusable onClick={() => void window.Polymer.plugin.pickTheme().catch(shell.fail)} />
     </Row>
@@ -100,10 +102,10 @@ function Appearance() {
 }
 
 const PLUGINS = "plugins";
-const SECTIONS: { id: string; title: string; icon: IconName; content: (plugins: { last?: string; onOpen(plugin: Plugin): void }) => JSX.Element }[] = [
+const SECTIONS: { id: string; title: string; icon: IconName; content: (props: SectionProps) => JSX.Element }[] = [
   { id: "library", title: "Library", icon: "folder", content: () => <Library /> },
   { id: "platforms", title: "Platforms", icon: "library", content: () => <Platforms /> },
-  { id: "controllers", title: "Controllers", icon: "gamepad", content: () => <Controllers /> },
+  { id: "controllers", title: "Controllers", icon: "gamepad", content: open => <Controllers {...open} /> },
   { id: "saves", title: "Saves", icon: "save", content: () => <SavesSection /> },
   { id: "storage", title: "Storage", icon: "storage", content: () => <StorageSection /> },
   { id: "accounts", title: "Accounts", icon: "account", content: () => <AccountsSection /> },
@@ -127,32 +129,32 @@ export function SettingsPage() {
   const [section, setSection] = createSignal(query.section);
   const [last, setLast] = createSignal(query.section ?? SECTIONS[0].id);
   const active = () => SECTIONS.find(item => item.id === section());
-  const [plugin, setPlugin] = createSignal<Plugin | null>(null);
-  const [lastPlugin, setLastPlugin] = createSignal<string>();
+  const [detail, setDetail] = createSignal<Detail | null>(null);
+  const [lastDetail, setLastDetail] = createSignal<string>();
   let list!: HTMLDivElement;
-  const open = (id: string) => { sounds.play("click"); batch(() => { setLast(id); setLastPlugin(undefined); setSection(id); }); };
-  const openPlugin = (plugin: Plugin) => { sounds.play("click"); batch(() => { setLastPlugin(plugin.id); setPlugin(plugin); }); };
+  const open = (id: string) => { sounds.play("click"); batch(() => { setLast(id); setLastDetail(undefined); setSection(id); }); };
+  const openDetail = (detail: Detail) => { sounds.play("click"); batch(() => { setLastDetail(detail.id); setDetail(detail); }); };
   const back = () => {
     if (!section()) return shell.navigate("/", true);
     sounds.play("click");
-    if (plugin()) setPlugin(null);
+    if (detail()) setDetail(null);
     else setSection(undefined);
   };
-  return <Page class="ob-settings" focusWhen={() => [section(), plugin()]} onAction={action => {
+  return <Page class="ob-settings" focusWhen={() => [section(), detail()]} onAction={action => {
     if (action.type === "back") { back(); return true; }
     if (action.type !== "move" || list.contains(document.activeElement)) return false;
     navigation.items(list)[0]?.focus();
     return true;
   }}>
     <Backdrop />
-    <h1 class="ob-settings-title">{plugin()?.name ?? active()?.title ?? "Settings"}</h1>
+    <h1 class="ob-settings-title">{detail()?.title ?? active()?.title ?? "Settings"}</h1>
     <div ref={list} class="ob-settings-view">
       <Show when={active()} keyed fallback={<nav class="ob-settings-list" aria-label="Settings">
         <For each={SECTIONS}>{item => <button type="button" class="ob-row ob-settings-entry" data-autofocus={item.id === last() || undefined} onClick={() => open(item.id)}>
           <Icon name={item.icon} /><span class="ob-row-text">{item.title}</span><Icon name="right" />
         </button>}</For>
-      </nav>}>{item => <Show when={plugin()} keyed fallback={<div class="ob-settings-list ob-settings-section">{item.content({ get last() { return lastPlugin(); }, onOpen: openPlugin })}</div>}>{current =>
-        <div class="ob-settings-list ob-settings-section"><PluginPage plugin={current} /></div>}</Show>}</Show>
+      </nav>}>{item => <Show when={detail()} keyed fallback={<div class="ob-settings-list ob-settings-section">{item.content({ get last() { return lastDetail(); }, onOpen: openDetail })}</div>}>{current =>
+        <div class="ob-settings-list ob-settings-section">{current.content()}</div>}</Show>}</Show>
     </div>
     <CornerButton onClick={back} />
   </Page>;

@@ -1,12 +1,10 @@
-import { For, Show, createMemo, createSignal, onMount } from "solid-js";
-import { useNavigation } from "@polymer-fe/solid/navigation";
-import { platformName, useShell } from "../app/shell";
+import { For, Show, createSignal } from "solid-js";
+import { useShell } from "../app/shell";
 import { ActionButton, CloseButton, Dialog, Icon } from "../ui/controls";
-import { gameImage, useItem } from "../ui/bubble";
+import { Balloon } from "../ui/balloon";
+import { useItem } from "../ui/bubble";
 import { HomeLayout } from "../home/layout";
 import { WALLPAPERS, WaveSwatch } from "../home/wallpaper";
-
-const RESULTS = 30;
 
 export function WallpaperDialog(props: { page: number; onClose(): void }) {
   const layout = useShell().home.layout;
@@ -19,21 +17,17 @@ export function WallpaperDialog(props: { page: number; onClose(): void }) {
 }
 
 export function BubbleMenu(props: { item: string; onClose(): void; onOpen(item: string): void; onRename(folder: string): void }) {
-  const home = useShell().home;
-  const { name } = useItem(() => props.item);
-  const place = () => home.layout.find(props.item);
-  const inFolder = () => HomeLayout.isFolder(place()?.container ?? null);
-  const act = (run: () => void) => () => { props.onClose(); run(); };
-  return <Dialog open title={name()} onClose={props.onClose}>
-    <ActionButton icon="play" tone="cyan" label="Open" focusable data-autofocus onClick={act(() => { home.edit(false); props.onOpen(props.item); })} />
-    <ActionButton tone="white" label="Move" focusable onClick={act(() => home.carry(props.item))} />
-    <Show when={HomeLayout.isFolder(props.item)} fallback={<Show when={inFolder()} fallback={
-      <ActionButton icon="folder" tone="white" label="Create folder" focusable onClick={() => { const at = place(); if (at) props.onRename(home.layout.wrap(at, "New folder")); }} />}>
-      <ActionButton icon="folder" tone="white" label="Move out of folder" focusable onClick={act(() => { home.layout.eject(props.item); if (!home.layout.state.folders[home.folder() ?? ""]) home.enter(null); })} />
-    </Show>}>
-      <ActionButton icon="folder" tone="white" label="Rename folder" focusable onClick={() => props.onRename(props.item)} />
-    </Show>
-  </Dialog>;
+  const home = useShell().home, { name } = useItem(() => props.item), item = props.item;
+  const place = home.layout.find(item);
+  if (!place) return null;
+  const { at, reach } = home.options(place);
+  const act = (label: string, run: () => void) => ({ label, run: () => { props.onClose(); run(); } });
+  const eject = () => { home.layout.eject(item); if (!home.layout.state.folders[home.folder() ?? ""]) home.enter(null); };
+  const folder = HomeLayout.isFolder(item) ? { label: "Rename folder", run: () => props.onRename(item) }
+    : HomeLayout.isFolder(place.container) ? act("Move out of folder", eject)
+    : { label: "Create folder", run: () => props.onRename(home.layout.wrap(place, "New folder")) };
+  return <Balloon title={name()} at={at} reach={reach} onClose={props.onClose}
+    items={[act("Open", () => { home.edit(false); props.onOpen(item); }), act("Move", () => home.carry(item)), folder]} />;
 }
 
 export function FolderName(props: { folder: string; onClose(): void }) {
@@ -46,30 +40,4 @@ export function FolderName(props: { folder: string; onClose(): void }) {
   </>}>
     <input class="ob-input" type="text" aria-label="Folder name" maxLength={32} data-autofocus="" value={name()} onInput={event => setName(event.currentTarget.value)} onKeyDown={event => { if (event.key === "Enter") save(); }} />
   </Dialog>;
-}
-
-function SearchBody(props: { onOpen(path: string): void }) {
-  const shell = useShell(), navigation = useNavigation();
-  const [text, setText] = createSignal("");
-  const results = createMemo(() => {
-    const words = text().toLowerCase().split(/\s+/).filter(Boolean);
-    return words.length ? shell.state.games.filter(game => words.every(word => game.name.toLowerCase().includes(word))).slice(0, RESULTS) : [];
-  });
-  let input!: HTMLInputElement;
-  onMount(() => requestAnimationFrame(() => {
-    input.focus();
-    if (navigation.origin() === "controller") navigation.fields.open(input);
-  }));
-  return <>
-    <input ref={input} class="ob-input" type="search" aria-label="Search" placeholder="Search titles" value={text()} onInput={event => setText(event.currentTarget.value)} />
-    <Show when={text().trim() && !results().length}><p>No games match your search.</p></Show>
-    <For each={results()}>{game => <button type="button" class="ob-row ob-result" onClick={() => props.onOpen(game.path)}>
-      <span class="ob-result-icon"><Show when={gameImage(game)}>{src => <img src={src()} alt="" />}</Show></span>
-      <span class="ob-row-text"><span>{game.name}</span><small>{platformName(game.platform)}</small></span>
-    </button>}</For>
-  </>;
-}
-
-export function SearchDialog(props: { open: boolean; onClose(): void; onOpen(path: string): void }) {
-  return <Dialog open={props.open} title="Search" class="ob-searching" onClose={props.onClose}><SearchBody onOpen={props.onOpen} /></Dialog>;
 }

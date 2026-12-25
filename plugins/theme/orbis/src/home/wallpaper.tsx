@@ -1,4 +1,4 @@
-import { For } from "solid-js";
+import { createSignal, onCleanup, onMount } from "solid-js";
 
 export type Wallpaper = { id: string; name: string; base: string; crest: string };
 
@@ -57,24 +57,18 @@ export function WaveSwatch(props: { wallpaper: Wallpaper }) {
   </svg>;
 }
 
-const WAVES = [
-  { path: "M0 300 C190 372 330 344 520 286 S820 196 960 232 V544 H0Z", from: "wave", opacity: 0.55 },
-  { path: "M0 372 C230 300 420 356 610 332 S860 254 960 268 V544 H0Z", from: "wave", opacity: 0.7 },
-  { path: "M0 398 C250 332 400 404 640 366 S880 300 960 318 V544 H0Z", from: "foam", opacity: 0.8 },
-] as const;
-
-export function WaveWallpaper(props: { wallpaper: Wallpaper; class?: string }) {
-  const sky = () => mix("#000000", props.wallpaper.base, 0.65);
-  const colors = () => ({ wave: props.wallpaper.crest, foam: mix(props.wallpaper.crest, "#ffffff", 0.7) });
-  return <div class={`ob-wallpaper ${props.class ?? ""}`} style={{ "background-image": `linear-gradient(180deg, ${sky()} 0%, ${mix(props.wallpaper.base, props.wallpaper.crest, 0.35)} 72%, ${props.wallpaper.crest} 100%)` }}>
-    <svg viewBox="0 0 960 544" preserveAspectRatio="none" aria-hidden="true">
-      <For each={WAVES}>{(wave, index) => <>
-        <defs><linearGradient id={`${props.wallpaper.id}-${index()}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color={colors()[wave.from]} stop-opacity={wave.opacity} />
-          <stop offset="1" stop-color={props.wallpaper.crest} stop-opacity="0" />
-        </linearGradient></defs>
-        <path d={wave.path} fill={`url(#${props.wallpaper.id}-${index()})`} />
-      </>}</For>
-    </svg>
+/** The home screen's moving wave, drawn by wave.wgsl over a still gradient. */
+export function WaveWallpaper(props: { wallpaper: Wallpaper }) {
+  const [tall, setTall] = createSignal(1);
+  const measure = () => setTall(Math.max(1, window.innerHeight / window.innerWidth));
+  const crest = () => [1, 3, 5].map(at => (parseInt(props.wallpaper.crest.slice(at, at + 2), 16) / 255).toFixed(3)).join(" ");
+  onMount(() => {
+    measure();
+    window.addEventListener("resize", measure);
+    onCleanup(() => window.removeEventListener("resize", measure));
+  });
+  return <div class="ob-wallpaper" style={{ "background-image": `linear-gradient(180deg, ${mix("#000000", props.wallpaper.base, 0.65)} 0%, ${mix(props.wallpaper.base, props.wallpaper.crest, 0.35)} 72%, ${props.wallpaper.crest} 100%)` }}>
+    <model-viewer class="ob-glass" attr:src="/models/quad.glb" attr:data-wave-shader="/finishes/wave.wgsl" attr:data-wave-color={props.wallpaper.base}
+      attr:data-wave-params={`${crest()} ${tall().toFixed(3)}`} attr:field-of-view="20deg" attr:camera-orbit="0deg 90deg 10%" />
   </div>;
 }

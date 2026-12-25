@@ -1,7 +1,7 @@
 import { For, Index, Match, Show, Switch, createResource } from "solid-js";
 import type { Plugin, PluginOption } from "@polymer-fe/frontend";
 import { useShell } from "../app/shell";
-import { Icon, OptionStrip, Row } from "../ui/controls";
+import { LinkRow, OptionStrip, Row, type Detail } from "../ui/controls";
 
 const BOOLEAN = [{ value: "true", label: "On" }, { value: "false", label: "Off" }];
 
@@ -19,7 +19,7 @@ function Option(props: { option: PluginOption; onChange(value: unknown): void })
 }
 
 /** The page of one plugin: what it is, then the options it declares. */
-export function PluginPage(props: { plugin: Plugin }) {
+function PluginPage(props: { plugin: Plugin }) {
   const shell = useShell();
   const [options, { refetch }] = createResource(() => props.plugin, plugin => plugin.config());
   const configure = (option: PluginOption, value: unknown) => void props.plugin.configure(option.key, value).then(() => refetch()).catch(shell.fail);
@@ -32,9 +32,8 @@ export function PluginPage(props: { plugin: Plugin }) {
 }
 
 /** Every loaded plugin, each opening its own page. */
-export function PluginsSection(props: { last?: string; onOpen(plugin: Plugin): void }) {
+export function PluginsSection(props: { last?: string; onOpen(detail: Detail): void }) {
   const plugins = [...window.Polymer.plugin.list()].sort((a, b) => a.name.localeCompare(b.name));
-  return <For each={plugins}>{plugin => <button type="button" class="ob-row" data-autofocus={plugin.id === props.last || undefined} onClick={() => props.onOpen(plugin)}>
-    <Icon name="extension" /><span class="ob-row-text"><small>{plugin.class} plugin</small><span>{plugin.name}</span></span><span>{plugin.version}</span><Icon name="right" />
-  </button>}</For>;
+  return <For each={plugins}>{plugin => <LinkRow icon="extension" caption={`${plugin.class} plugin`} label={plugin.name} value={plugin.version} autofocus={plugin.id === props.last}
+    onClick={() => props.onOpen({ id: plugin.id, title: plugin.name, content: () => <PluginPage plugin={plugin} /> })} />}</For>;
 }

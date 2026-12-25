@@ -62,7 +62,7 @@ export function CloseButton(props: { onClick(): void }) {
 /** The glass disc in the bottom left corner which goes back. */
 export function CornerButton(props: { onClick(): void }) {
   return <button type="button" class="ob-back" tabIndex={-1} aria-label="Back" onMouseDown={event => event.preventDefault()} onClick={props.onClick}>
-    <svg viewBox="0 0 64 64"><path d="M15 31 28.4 17.8V44z" fill="#f4f4f4" /><path d="M27 30.8H40.5a8.5 8.5 0 0 1 0 17H40" fill="none" stroke="#f4f4f4" stroke-width="6" stroke-linecap="round" /></svg>
+    <svg viewBox="0 0 64 64"><g transform="translate(2 3)"><path d="M15 31 28.4 17.8V44z" fill="#000000" fill-opacity="0.3" /><path d="M27 30.8H40.5a8.5 8.5 0 0 1 0 17H40" fill="none" stroke="#000000" stroke-opacity="0.3" stroke-width="6" stroke-linecap="round" /></g><path d="M15 31 28.4 17.8V44z" fill="#f4f4f4" /><path d="M27 30.8H40.5a8.5 8.5 0 0 1 0 17H40" fill="none" stroke="#f4f4f4" stroke-width="6" stroke-linecap="round" /></svg>
   </button>;
 }
 
@@ -121,6 +121,15 @@ export function Row(props: ParentProps<{ label: string; caption?: string; icon?:
     <div class="ob-row-text"><Show when={props.caption}><small>{props.caption}</small></Show><span>{props.label}</span></div>
     <div class="ob-row-actions">{props.children}</div>
   </div>;
+}
+
+export type Detail = { id: string; title: string; content(): JSX.Element };
+
+/** A row which opens a page of its own. */
+export function LinkRow(props: { label: string; caption?: string; value?: string; icon: IconName; autofocus?: boolean; onClick(): void }) {
+  return <button type="button" class="ob-row" data-autofocus={props.autofocus || undefined} onClick={props.onClick}>
+    <Icon name={props.icon} /><span class="ob-row-text"><Show when={props.caption}><small>{props.caption}</small></Show><span>{props.label}</span></span><span>{props.value}</span><Icon name="right" />
+  </button>;
 }
 
 /** A lime bar in a glass track, with a highlight running along it. */
