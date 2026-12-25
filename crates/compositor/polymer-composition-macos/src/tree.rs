@@ -15,6 +15,7 @@ use objc2_foundation::{
     NSArray, NSNumber, NSObjectNSKeyValueCoding, NSObjectProtocol, NSPoint as CGPoint,
     NSRect as CGRect, NSSize as CGSize, ns_string,
 };
+use objc2_core_foundation::CGAffineTransform;
 use objc2_quartz_core::{CALayer, CATransaction};
 use polymer_composition::overlay::OverlayBackdrop;
 use polymer_composition::{
@@ -547,18 +548,28 @@ impl LayerTree {
                 continue;
             };
             let scale = self.scale(window, scale);
+            let at = group.transform * group.bounds.origin();
             Self::place(
                 &retained.outer,
                 parent,
                 [
-                    group.bounds.x0 - origin[0],
-                    group.bounds.y0 - origin[1],
+                    at.x - origin[0],
+                    at.y - origin[1],
                     group.bounds.width(),
                     group.bounds.height(),
                 ],
                 group.z_order,
                 scale,
             );
+            let [a, b, c, d, ..] = group.transform.as_coeffs();
+            retained.outer.setAffineTransform(CGAffineTransform {
+                a,
+                b,
+                c,
+                d,
+                tx: 0.,
+                ty: 0.,
+            });
             retained.update(group, scale);
         }
     }

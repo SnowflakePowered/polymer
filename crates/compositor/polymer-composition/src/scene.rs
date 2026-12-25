@@ -114,6 +114,9 @@ pub struct RasterChunkLayout {
 pub struct ShellCompositionGroup {
     pub id: u64,
     pub parent: Option<u64>,
+    /// Maps the group's own space, which its bounds, chunks, surfaces and child groups
+    /// are in, to its parent's.
+    pub transform: kurbo::Affine,
     pub bounds: Rect,
     pub z_order: i32,
     pub opacity: f32,

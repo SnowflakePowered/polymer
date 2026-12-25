@@ -27,7 +27,7 @@ pub(crate) enum Beneath {
     Mips(u64),
     Blur(f32),
     Chunk(kurbo::Rect, anyrender::Scene),
-    Group(u64, f32, kurbo::Rect),
+    Group(u64, f32, kurbo::Rect, Affine),
     Backdrop(u64, u64),
     Surface(SurfaceLayer),
 }

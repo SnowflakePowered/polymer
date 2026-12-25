@@ -839,7 +839,12 @@ impl ShellDocument {
                     kurbo::Affine::new([scale, 0.0, 0.0, scale, -bounds.x0, -bounds.y0]),
                 );
                 if let Some(group) = fragment.group {
-                    group_first_z.entry(group).or_insert(z_order);
+                    let ancestry = std::iter::successors(Some(group), |group| {
+                        group_tree.get(group).and_then(|(parent, _)| *parent)
+                    });
+                    for group in ancestry {
+                        group_first_z.entry(group).or_insert(z_order);
+                    }
                 }
                 let ordinal = chunk_ordinals.entry(fragment.group).or_default();
                 let id = RasterChunkId {
@@ -891,7 +896,12 @@ impl ShellDocument {
                     }),
                 });
                 if let Some(group) = placement.group {
-                    group_first_z.entry(group).or_insert(z_order);
+                    let ancestry = std::iter::successors(Some(group), |group| {
+                        group_tree.get(group).and_then(|(parent, _)| *parent)
+                    });
+                    for group in ancestry {
+                        group_first_z.entry(group).or_insert(z_order);
+                    }
                 }
                 z_order += 1;
             }
@@ -902,6 +912,11 @@ impl ShellDocument {
             .map(|group| ShellCompositionGroup {
                 id: group.id,
                 parent: group.parent,
+                transform: {
+                    let [a, b, c, d, x, y] = group.transform.as_coeffs();
+                    let scale = f64::from(self.scale_factor);
+                    kurbo::Affine::new([a, b, c, d, x * scale, y * scale])
+                },
                 bounds: scaled_rect(group.bounds, f64::from(self.scale_factor)),
                 z_order: group_first_z.get(&group.id).copied().unwrap_or(i32::MAX),
                 opacity: group.opacity,

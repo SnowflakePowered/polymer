@@ -22,11 +22,12 @@
 
 use anyrender::{
     AntiAliasing, BoxShadowKind, Filter, Glyph, GlyphPixelSnap, MaskMode, NonUniformRoundedRect,
-    NormalizedCoord, Paint, PaintRef, PaintScene, RenderContext, filters::FilterEffect,
+    NormalizedCoord, Paint, PaintRef, PaintScene, RegisterResourceError,
+    RegisterResourceErrorKind, RenderContext, ResourceId, filters::FilterEffect,
 };
 use kurbo::{Affine, BezPath, Rect, Shape, Stroke, Vec2};
 use peniko::{BlendMode, Color, Fill, FontData, ImageBrush, ImageQuality, StyleRef};
-use std::{collections::HashMap, sync::Arc};
+use std::{any::Any, collections::HashMap, sync::Arc};
 
 use super::{image_levels::ImageLevels, native_filter::NativeFilter};
 
@@ -55,6 +56,10 @@ const GLASS_GROUP: u64 = BACKDROP_GROUP | 1 << 53;
 /// Compositing group ids for images that repaint on their own, so each
 /// rasterizes in a chunk of its own size instead of with the page around it.
 const DYNAMIC_GROUP: u64 = 1 << 60;
+
+/// Compositing group ids for `will-change: transform` elements, painted in their own
+/// space and moved by the compositor, keyed by node.
+const TRANSFORM_GROUP: u64 = DYNAMIC_GROUP | 1 << 53;
 
 /// Computed CSS properties the GPU compositor needs for a game view.
 #[derive(Debug, Clone, PartialEq)]
@@ -111,6 +116,7 @@ pub struct BandFragment {
 pub struct CompositingGroup {
     pub id: u64,
     pub parent: Option<u64>,
+    pub transform: Affine,
     pub bounds: Rect,
     pub opacity: f32,
     pub shadow: Option<CompositionShadowStyle>,
@@ -168,6 +174,11 @@ pub struct BandedScene<'a, S> {
     next_filter_group: u64,
     native_filters: HashMap<u64, NativeFilter>,
     isolating: bool,
+    /// Compositing group id to the transform from its own space to its parent's, and the
+    /// opacity it is composited with.
+    transforms: HashMap<u64, (Affine, f32)>,
+    /// The group the next clip layer opens, offered by the painter just before it.
+    composited: Option<(u64, (Affine, f32))>,
 }
 
 impl<'a, S: PaintScene + Default> BandedScene<'a, S> {
@@ -195,6 +206,8 @@ impl<'a, S: PaintScene + Default> BandedScene<'a, S> {
             next_filter_group: 0,
             native_filters: HashMap::new(),
             isolating: false,
+            transforms: HashMap::new(),
+            composited: None,
         }
     }
 
@@ -249,7 +262,37 @@ impl<'a, S: PaintScene + Default> BandedScene<'a, S> {
     }
 }
 
-impl<S> RenderContext for BandedScene<'_, S> {}
+impl<S> RenderContext for BandedScene<'_, S> {
+    fn try_register_custom_resource(
+        &mut self,
+        resource: Box<dyn Any>,
+    ) -> Result<ResourceId, RegisterResourceError> {
+        let layer = resource
+            .downcast::<blitz_paint::CompositedLayer>()
+            .map_err(|_| RegisterResourceErrorKind::UnsupportedResourceKind)?;
+        let local = self
+            .stack
+            .iter()
+            .rposition(|layer| {
+                self.promoted_layers
+                    .get(&layer.id)
+                    .is_some_and(|group| self.transforms.contains_key(group))
+            })
+            .map_or(0, |depth| depth + 1);
+        if self.stack[local..].iter().any(|layer| {
+            layer.blend.is_some_and(|blend| blend != BlendMode::default())
+                || layer.filter.is_some()
+                || layer.backdrop_filter.is_some()
+        }) {
+            return Err(RegisterResourceErrorKind::UnsupportedResourceKind.into());
+        }
+        self.composited = Some((
+            TRANSFORM_GROUP | layer.node.as_u64(),
+            (layer.transform, layer.opacity),
+        ));
+        Ok(ResourceId::new())
+    }
+}
 
 impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
     fn reset(&mut self) {
@@ -263,6 +306,8 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
         self.promoted_layers.clear();
         self.backdrop_blurs.clear();
         self.native_filters.clear();
+        self.transforms.clear();
+        self.composited = None;
         for metadata in &mut self.command_meta {
             metadata.clear();
         }
@@ -342,6 +387,10 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
         let clip = clip.into_path(CLIP_TOLERANCE);
         let id = self.next_layer_id;
         self.next_layer_id += 1;
+        if let Some((group, composited)) = self.composited.take() {
+            self.promoted_layers.insert(id, group);
+            self.transforms.insert(group, composited);
+        }
         self.band().push_clip_layer(fill, transform, &clip);
         self.stack.push(OpenLayer {
             id,

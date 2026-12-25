@@ -33,7 +33,7 @@ use windows::{
     Win32::System::WinRT::Composition::ICompositorInterop,
     core::{IUnknown, Interface},
 };
-use windows_numerics::{Vector2, Vector3};
+use windows_numerics::{Matrix4x4, Vector2, Vector3};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 enum CompositionLayerId {
@@ -83,6 +83,8 @@ struct CompositionGroup {
     z_order: i32,
     x: f32,
     y: f32,
+    /// The linear part of the transform from the group's space to its parent's.
+    linear: [f32; 4],
     width: f32,
     height: f32,
     opacity: f32,
@@ -381,12 +383,15 @@ impl ShellCompositor {
                     .parent
                     .and_then(|parent| group_bounds.get(&parent))
                     .map_or((0.0, 0.0), |bounds| (bounds.x0, bounds.y0));
+                let at = group.transform * group.bounds.origin();
+                let [a, b, c, d, ..] = group.transform.as_coeffs().map(|value| value as f32);
                 CompositionGroup {
                     id: group.id,
                     parent: group.parent,
                     z_order: group.z_order,
-                    x: (group.bounds.x0 - origin.0) as f32,
-                    y: (group.bounds.y0 - origin.1) as f32,
+                    x: (at.x - origin.0) as f32,
+                    y: (at.y - origin.1) as f32,
+                    linear: [a, b, c, d],
                     width: group.bounds.width() as f32,
                     height: group.bounds.height() as f32,
                     opacity: group.opacity,
@@ -558,6 +563,16 @@ impl ShellCompositor {
             X: group.x,
             Y: group.y,
             Z: 0.0,
+        })?;
+        let [a, b, c, d] = group.linear;
+        retained.visual.SetTransformMatrix(Matrix4x4 {
+            M11: a,
+            M12: b,
+            M21: c,
+            M22: d,
+            M33: 1.0,
+            M44: 1.0,
+            ..Default::default()
         })?;
         retained.visual.SetSize(Vector2 {
             X: group.width.max(0.0),

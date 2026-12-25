@@ -1,7 +1,7 @@
 //! The part of the shell that changed since it was last drawn, and the culling of the
 //! commands that cannot paint inside it.
 use anyrender::{Paint, recording::RenderCommand};
-use kurbo::{Rect, Shape, Vec2};
+use kurbo::{Affine, Rect, Shape, Vec2};
 use peniko::ImageData;
 use polymer_composition::{
     CompositionScene, RasterChunkId, ShellCompositionGroup, ShellRasterChunk, SurfaceLayer,
@@ -22,6 +22,7 @@ pub(crate) struct Damage {
     mip_generation: u64,
     chunks: HashMap<RasterChunkId, ShellRasterChunk>,
     groups: Vec<ShellCompositionGroup>,
+    spaces: HashMap<u64, Affine>,
     surfaces: Vec<SurfaceLayer>,
 }
 
@@ -70,37 +71,70 @@ impl Damage {
         if (self.size, self.mip_generation) != ((scene.width, scene.height), scene.mip_generation) {
             region.add(viewport);
         }
-        let mut chunks = HashMap::new();
-        for chunk in scene
-            .raster_chunks
-            .iter()
-            .filter(|chunk| chunk.id.window() == 0)
-        {
-            region.chunk(self.chunks.remove(&chunk.id).as_ref(), chunk, &animated);
-            chunks.insert(chunk.id, chunk.clone());
-        }
-        for stale in self.chunks.values() {
-            region.everything(stale);
-        }
         let groups = scene
             .composition_groups
             .iter()
             .filter(|group| window_of(group.id) == 0)
             .cloned()
             .collect::<Vec<_>>();
-        region.changed(&self.groups, &groups, |group| group.bounds);
-        region.changed(&self.surfaces, surfaces, |surface| {
+        let spaces = Self::spaces(&groups);
+        let space = |spaces: &HashMap<u64, Affine>, group: Option<u64>| {
+            group.and_then(|group| spaces.get(&group).copied()).unwrap_or_default()
+        };
+        let mut chunks = HashMap::new();
+        for chunk in scene
+            .raster_chunks
+            .iter()
+            .filter(|chunk| chunk.id.window() == 0)
+        {
+            let mut local = Region::default();
+            local.chunk(self.chunks.remove(&chunk.id).as_ref(), chunk, &animated);
+            region.include(local, space(&spaces, chunk.group));
+            chunks.insert(chunk.id, chunk.clone());
+        }
+        for stale in self.chunks.values() {
+            let mut local = Region::default();
+            local.everything(stale);
+            region.include(local, space(&self.spaces, stale.group));
+        }
+        region.changed(
+            &self.groups,
+            &groups,
+            |group| space(&self.spaces, Some(group.id)).transform_rect_bbox(group.bounds),
+            |group| space(&spaces, Some(group.id)).transform_rect_bbox(group.bounds),
+        );
+        let surface_area = |surface: &SurfaceLayer| {
             let [left, top, right, bottom] = surface.placement.destination.map(f64::from);
             Rect::new(left, top, right, bottom)
-        });
+        };
+        region.changed(&self.surfaces, surfaces, surface_area, surface_area);
         *self = Self {
             size: (scene.width, scene.height),
             mip_generation: scene.mip_generation,
             chunks,
             groups,
+            spaces,
             surfaces: surfaces.to_vec(),
         };
         region.within(viewport)
+    }
+
+    /// The transform from each group's own space to the scene's.
+    fn spaces(groups: &[ShellCompositionGroup]) -> HashMap<u64, Affine> {
+        let by_id = groups
+            .iter()
+            .map(|group| (group.id, group))
+            .collect::<HashMap<_, _>>();
+        groups
+            .iter()
+            .map(|group| {
+                let chain = std::iter::successors(Some(group), |group| {
+                    group.parent.and_then(|parent| by_id.get(&parent).copied())
+                });
+                let space = chain.fold(Affine::IDENTITY, |inner, group| group.transform * inner);
+                (group.id, space)
+            })
+            .collect()
     }
 
     /// Makes the next update redraw everything.
@@ -124,6 +158,13 @@ impl Default for Layer {
 impl Region {
     fn add(&mut self, rect: Rect) {
         self.0 = Some(self.0.map_or(rect, |region| region.union(rect)));
+    }
+
+    /// Adds `local`, an area in a space `space` maps to this region's.
+    fn include(&mut self, local: Region, space: Affine) {
+        if let Some(area) = local.0 {
+            self.add(space.transform_rect_bbox(area));
+        }
     }
 
     /// Adds what `chunk` paints differently from `previous`, the chunk with its id last drawn.
@@ -246,11 +287,20 @@ impl Region {
         }
     }
 
-    /// Adds the areas of the entries only one of `old` and `new` holds.
-    fn changed<T: PartialEq>(&mut self, old: &[T], new: &[T], area: impl Fn(&T) -> Rect) {
-        let removed = old.iter().filter(|entry| !new.contains(entry));
-        for entry in removed.chain(new.iter().filter(|entry| !old.contains(entry))) {
-            self.add(area(entry));
+    /// Adds the areas of the entries only one of `old` and `new` holds, by `old_area` and
+    /// `new_area`.
+    fn changed<T: PartialEq>(
+        &mut self,
+        old: &[T],
+        new: &[T],
+        old_area: impl Fn(&T) -> Rect,
+        new_area: impl Fn(&T) -> Rect,
+    ) {
+        for entry in old.iter().filter(|entry| !new.contains(entry)) {
+            self.add(old_area(entry));
+        }
+        for entry in new.iter().filter(|entry| !old.contains(entry)) {
+            self.add(new_area(entry));
         }
     }
 
