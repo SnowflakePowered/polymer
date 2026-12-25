@@ -61,6 +61,10 @@ const DYNAMIC_GROUP: u64 = 1 << 60;
 /// space and moved by the compositor, keyed by node.
 const TRANSFORM_GROUP: u64 = DYNAMIC_GROUP | 1 << 53;
 
+/// Compositing group ids for screen-blended layers, which the compositor mixes with what
+/// lies beneath them, since that may be in another chunk.
+const MIX_GROUP: u64 = DYNAMIC_GROUP | 1 << 52;
+
 /// Computed CSS properties the GPU compositor needs for a game view.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GameViewStyle {
@@ -174,6 +178,7 @@ pub struct BandedScene<'a, S> {
     /// compositor can sample them beneath a `backdrop-filter`.
     backdrop_blurs: HashMap<u64, polymer_composition::BackdropBlur>,
     next_filter_group: u64,
+    next_mix_group: u64,
     native_filters: HashMap<u64, NativeFilter>,
     isolating: bool,
     /// Compositing group id to the transform from its own space to its parent's, and the
@@ -206,6 +211,7 @@ impl<'a, S: PaintScene + Default> BandedScene<'a, S> {
             next_backdrop_group: 0,
             backdrop_blurs: HashMap::new(),
             next_filter_group: 0,
+            next_mix_group: 0,
             native_filters: HashMap::new(),
             isolating: false,
             transforms: HashMap::new(),
@@ -264,14 +270,10 @@ impl<'a, S: PaintScene + Default> BandedScene<'a, S> {
     }
 }
 
-impl<S> RenderContext for BandedScene<'_, S> {
-    fn try_register_custom_resource(
-        &mut self,
-        resource: Box<dyn Any>,
-    ) -> Result<ResourceId, RegisterResourceError> {
-        let layer = resource
-            .downcast::<blitz_paint::CompositedLayer>()
-            .map_err(|_| RegisterResourceErrorKind::UnsupportedResourceKind)?;
+impl<S> BandedScene<'_, S> {
+    /// Whether a layer open since the innermost group painted in its own space blends or
+    /// filters, so a group opened now could not be composited on its own.
+    fn mixing(&self) -> bool {
         let local = self
             .stack
             .iter()
@@ -281,11 +283,23 @@ impl<S> RenderContext for BandedScene<'_, S> {
                     .is_some_and(|group| self.transforms.contains_key(group))
             })
             .map_or(0, |depth| depth + 1);
-        if self.stack[local..].iter().any(|layer| {
+        self.stack[local..].iter().any(|layer| {
             layer.blend.is_some_and(|blend| blend != BlendMode::default())
                 || layer.filter.is_some()
                 || layer.backdrop_filter.is_some()
-        }) {
+        })
+    }
+}
+
+impl<S> RenderContext for BandedScene<'_, S> {
+    fn try_register_custom_resource(
+        &mut self,
+        resource: Box<dyn Any>,
+    ) -> Result<ResourceId, RegisterResourceError> {
+        let layer = resource
+            .downcast::<blitz_paint::CompositedLayer>()
+            .map_err(|_| RegisterResourceErrorKind::UnsupportedResourceKind)?;
+        if self.mixing() {
             return Err(RegisterResourceErrorKind::UnsupportedResourceKind.into());
         }
         let blend = Some(layer.blend.mix)
@@ -310,6 +324,7 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
         self.next_isolated_group = 0;
         self.next_backdrop_group = 0;
         self.next_filter_group = 0;
+        self.next_mix_group = 0;
         self.promoted_layers.clear();
         self.backdrop_blurs.clear();
         self.native_filters.clear();
@@ -333,10 +348,23 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
         filter: Option<Arc<Filter>>,
         backdrop_filter: Option<Arc<Filter>>,
     ) {
-        let blend = blend.into();
+        let mut blend = blend.into();
+        let mut alpha = alpha;
         let clip = clip.into_path(CLIP_TOLERANCE);
         let id = self.next_layer_id;
         self.next_layer_id += 1;
+        if blend == BlendMode::new(Mix::Screen, Compose::SrcOver)
+            && filter.is_none()
+            && backdrop_filter.is_none()
+            && !self.mixing()
+        {
+            let group = MIX_GROUP | self.next_mix_group;
+            self.next_mix_group += 1;
+            self.promoted_layers.insert(id, group);
+            self.transforms
+                .insert(group, (Affine::IDENTITY, alpha, Mix::Screen));
+            (blend, alpha) = (BlendMode::default(), 1.0);
+        }
         let blur = backdrop_filter.as_ref().and_then(|filter| {
             filter.nodes().iter().find_map(|node| match &node.effect {
                 FilterEffect::GaussianBlur(blur) => Some(polymer_composition::BackdropBlur {
