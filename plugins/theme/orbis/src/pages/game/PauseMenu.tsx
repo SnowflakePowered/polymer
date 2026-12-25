@@ -6,6 +6,7 @@ import { useShell } from "../../app/shell";
 import { CloseButton, ActionButton, Dialog, Icon, Slider, type IconName } from "../../ui/controls";
 import { gameImage } from "../../ui/bubble";
 import { ControllerOrderDialog } from "../ControllerOrderDialog";
+import { Shaders } from "./Shaders";
 
 function QuickRow(props: ParentProps<{ icon: IconName; image?: string; label: string }>) {
   return <div class="ob-quick-row">
@@ -49,10 +50,16 @@ export function PauseMenu() {
       <Show when={discs().length > 1 && shell.state.launch?.canChangeDisc}><QuickRow icon="disc" label={`Disc ${(shell.state.launch?.currentDiscIndex ?? 0) + 1} of ${discs().length}`}><ActionButton label="Next disc" focusable onClick={nextDisc} /></QuickRow></Show>
       <QuickRow icon="volume" label="Volume"><Icon name="quiet" /><Slider label="Volume" value={shell.state.audio.volume} onChange={value => shell.setVolume(value)} /><Icon name="volume" /></QuickRow>
       <QuickRow icon="gamepad" label="Controller order"><ActionButton label="Change" focusable onClick={() => shell.update("menu", "order")} /></QuickRow>
-      <Show when={shell.state.launch?.resumable}><QuickRow icon="pause" label="Suspend game"><ActionButton label="Suspend" focusable onClick={() => shell.exitGame(true)} /></QuickRow></Show>
-      <QuickRow icon="power" label="Exit game"><ActionButton tone="red" label="Exit" focusable onClick={() => shell.update("menu", "exit")} /></QuickRow>
+      <QuickRow icon="palette" label="Shader"><ActionButton label="Change" focusable onClick={() => shell.update("menu", "shader")} /></QuickRow>
+      <Show when={shell.state.launch?.resumable} fallback={<QuickRow icon="power" label="Close game"><ActionButton tone="red" label="Exit" focusable onClick={() => shell.update("menu", "exit")} /></QuickRow>}>
+        <div class="ob-quick-pair">
+          <QuickRow icon="power" label="Close game"><ActionButton tone="green" label="Suspend" focusable onClick={() => shell.exitGame(true)} /></QuickRow>
+          <div class="ob-quick-row"><ActionButton tone="red" label="Exit" focusable onClick={() => shell.update("menu", "exit")} /></div>
+        </div>
+      </Show>
     </Dialog>
     <Show when={menu() === "states" && shell.state.launch?.saveStates} keyed>{store => <SaveStates store={store} />}</Show>
+    <Show when={menu() === "shader"}><Shaders /></Show>
     <Show when={menu() === "order" && shell.state.launch}>{launch => <ControllerOrderDialog mappings={launch().request.controllerTopology.mappings} onDone={() => shell.update("menu", "pause")} />}</Show>
     <Dialog open={menu() === "exit"} title="Exit game?" onClose={() => shell.update("menu", "pause")} buttons={<>
       <ActionButton action="back" tone="red" label="Cancel" focusable onClick={() => shell.update("menu", "pause")} />

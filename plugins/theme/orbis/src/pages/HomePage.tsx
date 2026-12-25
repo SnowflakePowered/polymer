@@ -7,6 +7,7 @@ import { BubbleFace, MiniIcon, useItem } from "../ui/bubble";
 import { FOLDER, FOLDER_SCALE, ROWS, SLOT_POSITIONS, nearestIn, neighbor } from "../home/control";
 import { HomeLayout, SLOTS, type Place } from "../home/layout";
 import { WaveWallpaper, wallpaper } from "../home/wallpaper";
+import { PagePicture } from "../home/picture";
 import { ease, span } from "../home/motion";
 import { LiveArea } from "./LiveArea";
 import { BubbleMenu, FolderName, WallpaperDialog } from "./HomeDialogs";
@@ -46,7 +47,7 @@ function Slot(props: { container: string; slot: number; host: SlotHost }) {
         <span class="ob-drift" ref={element => home.drift.attach(element, () => props.slot)}><BubbleFace item={item()!} turn={turn() + home.drift.turn(props.slot)} at={SLOT_POSITIONS[props.slot]} /></span>
       </button>
       <span class="ob-label">{name()}</span>
-      <Show when={game()?.suspended}><span class="ob-mark"><Icon name="pause" /></span></Show>
+      <Show when={game()?.suspended && !home.editing()}><span class="ob-mark ob-suspended"><Icon name="pause" /></span></Show>
       <Show when={game()?.missingKey}><span class="ob-mark"><Icon name="info" /></span></Show>
       <Show when={home.editing()}><button type="button" class="ob-more" tabIndex={-1} aria-label={`Options for ${name()}`} data-still="" onClick={() => props.host.show({ kind: "menu", item: item()! })}><i /><i /><i /></button></Show>
     </Show>
@@ -82,10 +83,10 @@ function Wallpapers() {
   const home = useShell().home;
   const layers = createMemo(() => {
     const low = Math.max(0, Math.floor(home.scroll.value())), high = Math.min(home.pages.length - 1, Math.ceil(home.scroll.value()));
-    return [...new Set([low, high].map(index => wallpaper(home.pages[index]?.wallpaper)))];
+    return [...new Set([low, high].map(index => home.pages[index]?.wallpaper))];
   }, undefined, { equals: (a, b) => a.length === b.length && a.every((item, index) => item === b[index]) });
   const opacity = (index: number) => index ? home.scroll.value() - Math.floor(home.scroll.value()) : 1;
-  return <For each={layers()}>{(item, index) => <div class="ob-layer" style={{ opacity: opacity(index()).toFixed(3), "z-index": index() }}><WaveWallpaper wallpaper={item} /></div>}</For>;
+  return <For each={layers()}>{(item, index) => <div class="ob-layer" style={{ opacity: opacity(index()).toFixed(3), "z-index": index() }}><Show when={PagePicture.is(item) && item} fallback={<WaveWallpaper wallpaper={wallpaper(item)} />}>{picture => <img class="ob-wallpaper" src={PagePicture.url(picture())} alt="" />}</Show></div>}</For>;
 }
 
 function Dots() {
