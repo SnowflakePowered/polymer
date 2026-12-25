@@ -10,8 +10,10 @@ use crate::installable::{
 };
 use crate::nand::VirtualNand;
 
-/// An already-decrypted Vita application, patch, or add-on directory.
-/// PKG/PFS decryption and license installation are deliberately separate.
+use super::VitaPfs;
+use super::pfs::{PfsInstall, PfsLicense};
+
+/// A Vita application, patch, or add-on directory, either decrypted or a PFS dump with its license.
 pub struct VitaDirectoryDepot {
     root: PathBuf,
     title_id: String,
@@ -37,6 +39,33 @@ impl VitaDirectoryDepot {
             ));
         }
         Ok(&content_id[20..])
+    }
+
+    fn pfs<N: VirtualNand + ?Sized>(
+        &self,
+        nand: &N,
+    ) -> Result<Option<(VitaPfs, Option<PfsLicense>)>, Error> {
+        if !self.root.join("sce_pfs").exists() {
+            return Ok(None);
+        }
+        let license = self.root.join("sce_sys/package/work.bin");
+        let installed = format!("ux0/license/{}/{}.rif", self.title_id, self.content_id);
+        let rif = match std::fs::read(&license) {
+            Ok(rif) => rif,
+            Err(_) => nand.root().read_bytes(&installed).map_err(|_| {
+                Error::Unsupported(format!(
+                    "{} needs the license of {}; install the application first",
+                    self.destination, self.title_id
+                ))
+            })?,
+        };
+        let klicensee = VitaPfs::klicensee(&rif).ok_or_else(|| {
+            Error::Unsupported("Vita content license is not a NoNpDrm license".to_owned())
+        })?;
+        let pfs =
+            VitaPfs::open(&self.root, klicensee).map_err(|error| Error::io(&self.root, error))?;
+        let copy = self.kind == DepotType::App && license.is_file();
+        Ok(Some((pfs, copy.then_some((license, installed)))))
     }
 
     pub fn title_id(&self) -> &str {
@@ -200,9 +229,6 @@ impl Depot for VitaDirectoryDepot {
         {
             invalid.push("eboot.bin".to_owned());
         }
-        if self.root.join("sce_pfs").exists() {
-            invalid.push("sce_pfs (encrypted content requires PFS decryption)".to_owned());
-        }
         // DirectoryInstall must never follow an input link outside the depot.
         for entry in walkdir::WalkDir::new(&self.root) {
             match entry {
@@ -220,7 +246,7 @@ impl Depot for VitaDirectoryDepot {
 
     async fn install<N: VirtualNand + ?Sized>(
         self,
-        _nand: &N,
+        nand: &N,
         _keys: &dyn crate::keys::KeyReader,
         context: &InstallContext,
     ) -> Result<impl Installable, Error> {
@@ -231,13 +257,51 @@ impl Depot for VitaDirectoryDepot {
             title: self.title_id.clone(),
             root: self.destination.clone(),
         };
-        let inner = DirectoryInstall::new(
-            self.root.clone(),
-            self.destination.clone(),
-            storage.clone(),
-            context,
-            move |manifest| self.artifact(&*storage, manifest),
-        );
+        let pfs = self.pfs(nand)?;
+        let (root, destination) = (self.root.clone(), self.destination.clone());
+        let artifacts = storage.clone();
+        let finish = move |manifest| self.artifact(&*artifacts, manifest);
+        let inner = match pfs {
+            Some((pfs, license)) => VitaInstall::Pfs(PfsInstall::new(
+                pfs,
+                license,
+                destination,
+                storage,
+                context,
+                finish,
+            )),
+            None => VitaInstall::Directory(Box::new(DirectoryInstall::new(
+                root,
+                destination,
+                storage,
+                context,
+                finish,
+            ))),
+        };
         Ok(stage.install(inner, component, serde_json::Value::Null))
+    }
+}
+
+enum VitaInstall<F> {
+    Directory(Box<DirectoryInstall<F>>),
+    Pfs(PfsInstall<F>),
+}
+
+impl<F: FnOnce(Vec<DepotFile>) -> Result<Artifact, Error>> Installable for VitaInstall<F> {
+    async fn next_batch(
+        &mut self,
+        context: &InstallContext,
+    ) -> Result<Option<Vec<DepotFile>>, Error> {
+        match self {
+            Self::Directory(install) => install.next_batch(context).await,
+            Self::Pfs(install) => install.next_batch(context).await,
+        }
+    }
+
+    async fn finish(self, manifest: Vec<DepotFile>) -> Result<Artifact, Error> {
+        match self {
+            Self::Directory(install) => install.finish(manifest).await,
+            Self::Pfs(install) => install.finish(manifest).await,
+        }
     }
 }

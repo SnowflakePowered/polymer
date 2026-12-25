@@ -19,11 +19,14 @@ directory, `ux0/data`, `ur0`, `ud0`, `vd0`, and `tm0` are writable. Data outside
 the selected user's directory remains system-volume state rather than
 per-title save history.
 
-`VitaDirectoryDepot::open` accepts an already-decrypted directory containing
-`sce_sys/param.sfo`. Categories `gd`, `gp`, and `ac` install under `ux0/app`,
+`VitaDirectoryDepot::open` accepts a directory containing `sce_sys/param.sfo`,
+either decrypted or a NoNpDrm PFS dump. PFS dumps are decrypted during
+installation with the klicensee of `sce_sys/package/work.bin`, which an
+application installs as `ux0/license/<title>/<content id>.rif`; patches without
+their own license use the installed application's. Categories `gd`, `gp`, and `ac` install under `ux0/app`,
 `ux0/patch`, and `ux0/addcont`, respectively. Applications and patches require
 `eboot.bin`; add-ons require a content ID whose title matches `TITLE_ID`.
-Links and `sce_pfs` trees are rejected. Drive installation with
+Links are rejected. Drive installation with
 `nand.try_install(path, keys)?.finish().await`. Extraction uses a temporary
 directory, and completion publishes the artifact and its files together.
 
@@ -54,8 +57,8 @@ its SPKG packages into FAT16 (`os0`, `vs0`, `sa0`) and exFAT (`pd0`) images,
 whose files install as system components: `psv:firmware` owns `os0` and `vs0`,
 `psv:fonts` owns `sa0`, and `psv:preinstall` owns `pd0`.
 
-This backend does not extract archives, encrypted PKGs, or PFS data, and does
-not install licenses.
+This backend does not extract archives or encrypted PKGs, and does not install
+add-on licenses.
 `Minimal` completion checks the layout and a nonempty firmware font library;
 it is only a presence check. `Full` and `Verified` remain false.
 

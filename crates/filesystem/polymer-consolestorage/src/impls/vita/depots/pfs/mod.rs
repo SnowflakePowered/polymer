@@ -1,0 +1,109 @@
+mod crypto;
+mod files;
+mod install;
+mod unicv;
+
+use crypto::PfsCipher;
+use files::FilesDb;
+pub(crate) use install::{PfsInstall, PfsLicense};
+use std::fs::{self, File};
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+use unicv::UnicvDb;
+use zerocopy::byteorder::little_endian::U64;
+use zerocopy::{FromBytes, Immutable, KnownLayout, Unaligned};
+
+#[derive(FromBytes, Immutable, KnownLayout, Unaligned)]
+#[repr(C)]
+struct Rif {
+    header: [u8; 8],
+    account: U64,
+    content_id: [u8; 0x30],
+    key_table: [u8; 16],
+    klicensee: [u8; 16],
+}
+
+/// A file listed in a PFS image's files.db, relative to the image root.
+pub struct PfsFile {
+    pub path: String,
+    pub size: u64,
+    pub encrypted: bool,
+    signed: bool,
+    table: u32,
+}
+
+/// A read-only gamedata PFS image (app, patch, or add-on content) as dumped by NoNpDrm.
+pub struct VitaPfs {
+    root: PathBuf,
+    cipher: PfsCipher,
+    unicv: UnicvDb,
+    files: Vec<PfsFile>,
+}
+
+impl VitaPfs {
+    const FAKE_ACCOUNT: u64 = 0x0123_4567_89AB_CDEF;
+
+    /// The klicensee of a NoNpDrm fake license (`sce_sys/package/work.bin`).
+    pub fn klicensee(rif: &[u8]) -> Option<[u8; 16]> {
+        let (rif, _) = Rif::read_from_prefix(rif).ok()?;
+        (rif.account.get() == Self::FAKE_ACCOUNT).then_some(rif.klicensee)
+    }
+
+    pub fn open(root: &Path, klicensee: [u8; 16]) -> io::Result<Self> {
+        let pfs = root.join("sce_pfs");
+        let files_db = FilesDb::read(fs::read(pfs.join("files.db"))?)?;
+        let cipher = PfsCipher::new(klicensee, files_db.salt());
+        files_db.authenticate(&cipher)?;
+        let unicv = UnicvDb::read(fs::read(pfs.join("unicv.db"))?)?;
+        let files = files_db.files()?;
+        files
+            .iter()
+            .filter(|file| file.size != 0)
+            .try_for_each(|file| unicv.table_for(file).map(drop))?;
+        Ok(Self {
+            root: root.to_path_buf(),
+            cipher,
+            unicv,
+            files,
+        })
+    }
+
+    pub fn files(&self) -> impl Iterator<Item = &PfsFile> {
+        self.files.iter()
+    }
+
+    pub fn decrypt(&self, file: &PfsFile, out: &mut impl Write) -> io::Result<()> {
+        if file.size == 0 {
+            return Ok(());
+        }
+        let table = self.unicv.table_for(file)?;
+        let secret = self.cipher.secret(file.table);
+        let tweak = self.cipher.tweak(table, file.table);
+        let sector_size = u64::from(table.sector_size);
+        let mut input = File::open(self.root.join(&file.path))?;
+        let mut buffer = vec![0; table.sector_size as usize];
+        for sector in 0..table.sectors {
+            let offset = u64::from(sector) * sector_size;
+            let data = &mut buffer[..(file.size - offset).min(sector_size) as usize];
+            input.read_exact(data)?;
+            if file.signed
+                && !PfsCipher::verify(
+                    &secret,
+                    sector,
+                    data,
+                    self.unicv.signature(file.table, table, sector)?,
+                )
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("{}: sector {sector} failed its integrity check", file.path),
+                ));
+            }
+            if file.encrypted {
+                self.cipher.decrypt(&tweak, offset, data);
+            }
+            out.write_all(data)?;
+        }
+        Ok(())
+    }
+}
