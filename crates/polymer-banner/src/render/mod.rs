@@ -37,6 +37,11 @@ impl BannerImages {
         IMAGES.remove(&image.data.id());
     }
 
+    /// Whether `image` is a banner placeholder.
+    pub fn is_placeholder(image: &ImageData) -> bool {
+        IMAGES.contains_key(&image.data.id())
+    }
+
     fn banner(image: &ImageData) -> Option<Banner> {
         IMAGES.get(&image.data.id()).map(|banner| banner.clone())
     }

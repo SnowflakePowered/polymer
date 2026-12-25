@@ -64,6 +64,7 @@ impl ShellFrame {
         self.composition_groups.push(ShellCompositionGroup {
             id: root,
             parent: None,
+            transform: kurbo::Affine::IDENTITY,
             bounds: Rect::new(0.0, 0.0, f64::from(self.width), f64::from(self.height)),
             z_order: 0,
             opacity: 1.0,

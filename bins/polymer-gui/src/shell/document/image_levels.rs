@@ -147,11 +147,12 @@ impl ImageLevels {
     }
 
     /// Whether `image` repaints without the document changing: a video, an
-    /// animated image's frame or an element a shader draws.
+    /// animated image's frame, an element a shader draws or a banner.
     pub(super) fn is_dynamic(&self, image: &ImageData) -> bool {
         self.animated.is_frame(image.data.id())
             || polymer_composition::VideoImages::video(image).is_some()
             || polymer_shader::ShaderSlot::attachment(image).is_some()
+            || polymer_banner::BannerImages::is_placeholder(image)
     }
 
     pub(super) fn reduce(

@@ -410,6 +410,13 @@ impl BannerTextures {
         Some(texture)
     }
 
+    /// The texture the banner placeholder `image` was last drawn into.
+    pub fn texture(&self, image: &ImageData) -> Option<&wgpu::Texture> {
+        self.rendered
+            .get(&image.data.id())
+            .map(|rendered| rendered.target.output())
+    }
+
     /// Whether `image` is a rendered banner placeholder.
     pub fn is_rendered(&self, image: &ImageData) -> bool {
         self.rendered.contains_key(&image.data.id())

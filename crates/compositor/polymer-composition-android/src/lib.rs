@@ -4,6 +4,7 @@
 #![cfg(target_os = "android")]
 mod backdrop;
 mod damage;
+mod layers;
 mod overlay;
 mod raster;
 mod shading;
