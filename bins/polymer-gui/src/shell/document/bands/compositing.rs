@@ -265,7 +265,7 @@ impl BandedScene<'_, anyrender::Scene> {
         groups: &mut HashMap<u64, CompositingGroup>,
         ownership: &mut BandOwnership,
     ) {
-        if let Some(&(transform, opacity)) = self.transforms.get(&group_id) {
+        if let Some(&(transform, opacity, blend)) = self.transforms.get(&group_id) {
             let local = self.innermost_transform(source_groups).map_or(0, |depth| depth + 1);
             groups.entry(group_id).or_insert_with(|| CompositingGroup {
                 id: group_id,
@@ -273,6 +273,8 @@ impl BandedScene<'_, anyrender::Scene> {
                 transform,
                 bounds: Rect::ZERO,
                 opacity: opacity * alphas[local..].iter().product::<f32>(),
+                blend,
+                hinted: true,
                 shadow: None,
                 backdrop_blur: None,
                 filter: None,
@@ -301,6 +303,8 @@ impl BandedScene<'_, anyrender::Scene> {
             // group opacity stays neutral until effect layers are emitted
             // separately from raster content.
             opacity: 1.0,
+            blend: peniko::Mix::Normal,
+            hinted: false,
             shadow: native_filter.and_then(|filter| filter.shadow),
             backdrop_blur: self.backdrop_blurs.get(&group_id).copied(),
             filter: native_filter.and_then(|filter| filter.layer.clone()),
