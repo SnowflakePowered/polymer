@@ -451,7 +451,7 @@ impl Presenter {
         steps: Vec<Step>,
         reblurred: &[kurbo::Rect],
         scratch: (&wgpu::Texture, &wgpu::TextureView),
-    ) -> Result<Vec<(Source, Affine, f32)>, Box<dyn Error>> {
+    ) -> Result<Vec<(Source, Affine, f32, peniko::Mix)>, Box<dyn Error>> {
         let planes = steps
             .iter()
             .filter(|step| matches!(step, Step::Plane(_)))
@@ -470,7 +470,7 @@ impl Presenter {
             match step {
                 Step::Plane(scene) => {
                     if self.plane(Slot::Root(plane), scene, reblurred, scratch)? {
-                        quads.push((Source::Plane(plane), Affine::IDENTITY, 1.));
+                        quads.push((Source::Plane(plane), Affine::IDENTITY, 1., peniko::Mix::Normal));
                     }
                     plane += 1;
                 }
@@ -490,6 +490,7 @@ impl Presenter {
                         source,
                         group.transform * transform,
                         group.opacity.clamp(0., 1.),
+                        group.blend,
                     ));
                 }
                 Step::Group(key, group, scene, None) => {
@@ -500,6 +501,7 @@ impl Presenter {
                         Source::Group(*key),
                         group.transform,
                         group.opacity.clamp(0., 1.),
+                        group.blend,
                     ));
                 }
             }

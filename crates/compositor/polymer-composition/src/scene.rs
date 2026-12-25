@@ -120,6 +120,11 @@ pub struct ShellCompositionGroup {
     pub bounds: Rect,
     pub z_order: i32,
     pub opacity: f32,
+    /// How the group mixes with what lies beneath it.
+    pub blend: peniko::Mix,
+    /// Whether the group moves or fades on its own, as `will-change` hints, even while its
+    /// transform is the identity and its opacity full.
+    pub hinted: bool,
     pub shadow: Option<CompositionShadowStyle>,
     pub backdrop_blur: Option<BackdropBlur>,
     pub filter: Option<CompositionFilter>,

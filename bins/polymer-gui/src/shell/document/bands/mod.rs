@@ -26,7 +26,7 @@ use anyrender::{
     RegisterResourceErrorKind, RenderContext, ResourceId, filters::FilterEffect,
 };
 use kurbo::{Affine, BezPath, Rect, Shape, Stroke, Vec2};
-use peniko::{BlendMode, Color, Fill, FontData, ImageBrush, ImageQuality, StyleRef};
+use peniko::{BlendMode, Color, Compose, Fill, FontData, ImageBrush, ImageQuality, Mix, StyleRef};
 use std::{any::Any, collections::HashMap, sync::Arc};
 
 use super::{image_levels::ImageLevels, native_filter::NativeFilter};
@@ -119,6 +119,8 @@ pub struct CompositingGroup {
     pub transform: Affine,
     pub bounds: Rect,
     pub opacity: f32,
+    pub blend: Mix,
+    pub hinted: bool,
     pub shadow: Option<CompositionShadowStyle>,
     pub backdrop_blur: Option<polymer_composition::BackdropBlur>,
     pub filter: Option<CompositionFilter>,
@@ -175,10 +177,10 @@ pub struct BandedScene<'a, S> {
     native_filters: HashMap<u64, NativeFilter>,
     isolating: bool,
     /// Compositing group id to the transform from its own space to its parent's, and the
-    /// opacity it is composited with.
-    transforms: HashMap<u64, (Affine, f32)>,
+    /// opacity and mix it is composited with.
+    transforms: HashMap<u64, (Affine, f32, Mix)>,
     /// The group the next clip layer opens, offered by the painter just before it.
-    composited: Option<(u64, (Affine, f32))>,
+    composited: Option<(u64, (Affine, f32, Mix))>,
 }
 
 impl<'a, S: PaintScene + Default> BandedScene<'a, S> {
@@ -286,9 +288,15 @@ impl<S> RenderContext for BandedScene<'_, S> {
         }) {
             return Err(RegisterResourceErrorKind::UnsupportedResourceKind.into());
         }
+        let blend = Some(layer.blend.mix)
+            .filter(|mix| {
+                layer.blend.compose == Compose::SrcOver
+                    && (*mix == Mix::Normal || cfg!(target_os = "android") && *mix == Mix::Screen)
+            })
+            .ok_or(RegisterResourceErrorKind::UnsupportedResourceKind)?;
         self.composited = Some((
             TRANSFORM_GROUP | layer.node.as_u64(),
-            (layer.transform, layer.opacity),
+            (layer.transform, layer.opacity, blend),
         ));
         Ok(ResourceId::new())
     }

@@ -5,7 +5,7 @@ use crate::damage::Damage;
 use anyrender::{Paint, recording::RenderCommand};
 use bytemuck::{Pod, Zeroable};
 use kurbo::{Affine, Point, Rect, Shape};
-use peniko::ImageData;
+use peniko::{ImageData, Mix};
 use polymer_banner::BannerImages;
 use polymer_composition::{
     CompositionScene, RasterChunkId, ShellCompositionGroup, ShellRasterChunk, window_of,
@@ -104,6 +104,7 @@ pub(crate) enum Slot {
 
 pub(crate) struct Layers {
     pipeline: wgpu::RenderPipeline,
+    screen: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     pub(crate) planes: Vec<Plane>,
     groups: HashMap<Key, Plane>,
@@ -167,7 +168,8 @@ impl Layers {
             dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
             operation: wgpu::BlendOperation::Add,
         };
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        let pipeline = |blend: wgpu::BlendComponent| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("polymer layer"),
             layout: Some(&pipeline_layout),
             vertex: wgpu::VertexState {
@@ -190,17 +192,24 @@ impl Layers {
                 targets: &[Some(wgpu::ColorTargetState {
                     format,
                     blend: Some(wgpu::BlendState {
-                        color: over,
-                        alpha: over,
+                        color: blend,
+                        alpha: blend,
                     }),
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
             }),
             multiview_mask: None,
             cache: None,
-        });
+        })
+        };
+        let screen = wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::OneMinusDst,
+            dst_factor: wgpu::BlendFactor::One,
+            operation: wgpu::BlendOperation::Add,
+        };
         Self {
-            pipeline,
+            pipeline: pipeline(over),
+            screen: pipeline(screen),
             layout,
             planes: Vec::new(),
             groups: HashMap::new(),
@@ -264,7 +273,7 @@ impl Layers {
             match item {
                 Root::Group(id) if tree.layered(id) => {
                     steps.push(Step::Plane(tree.scene(None, std::mem::take(&mut plane))));
-                    tree.split(id, (Affine::IDENTITY, 1.), &mut steps);
+                    tree.split(id, (Affine::IDENTITY, 1., Mix::Normal), &mut steps);
                 }
                 item => tree.collect(item, &mut plane),
             }
@@ -349,11 +358,11 @@ impl Layers {
         encoder: &mut wgpu::CommandEncoder,
         view: &wgpu::TextureView,
         (width, height): (u32, u32),
-        quads: &[(Source, Affine, f32)],
+        quads: &[(Source, Affine, f32, Mix)],
     ) {
         let drawn = quads
             .iter()
-            .filter_map(|(source, transform, opacity)| {
+            .filter_map(|(source, transform, opacity, blend)| {
                 let (bind, region, uv, straight) = match source {
                     Source::Plane(plane) => {
                         let target = self.planes.get(*plane)?.target.as_ref()?;
@@ -371,12 +380,12 @@ impl Layers {
                     }
                     Source::Banner(bind, shape, uv) => (bind, *shape, *uv, 0.),
                 };
-                Some((bind, *transform, region, uv, *opacity, straight))
+                Some((bind, *transform, region, uv, *opacity, straight, *blend))
             })
             .collect::<Vec<_>>();
         let vertices = drawn
             .iter()
-            .flat_map(|(_, transform, region, uv, opacity, straight)| {
+            .flat_map(|(_, transform, region, uv, opacity, straight, _)| {
                 let corners = [
                     Point::new(region.x0, region.y0),
                     Point::new(region.x1, region.y0),
@@ -420,9 +429,12 @@ impl Layers {
             occlusion_query_set: None,
             multiview_mask: None,
         });
-        pass.set_pipeline(&self.pipeline);
         pass.set_vertex_buffer(0, buffer.slice(..));
-        for (quad, (bind, ..)) in drawn.iter().enumerate() {
+        for (quad, (bind, .., blend)) in drawn.iter().enumerate() {
+            pass.set_pipeline(match blend {
+                Mix::Screen => &self.screen,
+                _ => &self.pipeline,
+            });
             pass.set_bind_group(0, *bind, &[]);
             let first = quad as u32 * 6;
             pass.draw(first..first + 6, 0..1);
@@ -539,12 +551,14 @@ impl<'a> Tree<'a> {
         Layers::direct(&chunks, &groups)
     }
 
-    /// Whether group `id` is drawn on its own: it moves, is a banner or holds a group drawn
+    /// Whether group `id` is drawn on its own: it moves, mixes, is a banner or holds a group drawn
     /// on its own, and samples nothing beneath it.
     fn layered(&self, id: u64) -> bool {
         self.groups.get(&id).is_some_and(|group| {
             group.backdrop_blur.is_none()
-                && (group.transform != Affine::IDENTITY
+                && (group.hinted
+                    || group.transform != Affine::IDENTITY
+                    || group.blend != Mix::Normal
                     || self.direct(id).is_some()
                     || self
                         .children(Some(id))
@@ -553,15 +567,18 @@ impl<'a> Tree<'a> {
         })
     }
 
-    /// Adds the steps that draw group `id`, composited through `space` and with `opacity`,
-    /// its content cut at the groups inside it drawn on their own.
-    fn split(&self, id: u64, (space, opacity): (Affine, f32), steps: &mut Vec<Step>) {
+    /// Adds the steps that draw group `id`, composited through `space`, with `opacity` and
+    /// mixed by `blend` unless it mixes on its own, its content cut at the groups inside it
+    /// drawn on their own.
+    fn split(&self, id: u64, (space, opacity, blend): (Affine, f32, Mix), steps: &mut Vec<Step>) {
         let Some(group) = self.groups.get(&id) else {
             return;
         };
+        let blend = if group.blend == Mix::Normal { blend } else { group.blend };
         let placed = (
             space * group.transform,
             opacity * group.opacity.clamp(0., 1.),
+            blend,
         );
         let mut run = Vec::new();
         for &item in self.children(Some(id)) {
@@ -581,7 +598,7 @@ impl<'a> Tree<'a> {
         &self,
         id: u64,
         run: &mut Vec<Root>,
-        (transform, opacity): (Affine, f32),
+        (transform, opacity, blend): (Affine, f32, Mix),
         steps: &mut Vec<Step>,
     ) {
         let (Some(group), Some(&first)) = (self.groups.get(&id), run.first()) else {
@@ -614,12 +631,14 @@ impl<'a> Tree<'a> {
             bounds,
             transform,
             opacity,
+            blend,
             ..(*group).clone()
         };
         let mut root = ShellCompositionGroup {
             parent: None,
             transform: Affine::IDENTITY,
             opacity: 1.,
+            blend: Mix::Normal,
             bounds,
             ..(*group).clone()
         };

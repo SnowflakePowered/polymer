@@ -68,6 +68,8 @@ impl ShellFrame {
             bounds: Rect::new(0.0, 0.0, f64::from(self.width), f64::from(self.height)),
             z_order: 0,
             opacity: 1.0,
+            blend: peniko::Mix::Normal,
+            hinted: false,
             shadow: None,
             backdrop_blur: None,
             filter: None,

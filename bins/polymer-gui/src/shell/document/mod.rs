@@ -920,6 +920,8 @@ impl ShellDocument {
                 bounds: scaled_rect(group.bounds, f64::from(self.scale_factor)),
                 z_order: group_first_z.get(&group.id).copied().unwrap_or(i32::MAX),
                 opacity: group.opacity,
+                blend: group.blend,
+                hinted: group.hinted,
                 shadow: group.shadow.map(|mut shadow| {
                     shadow.offset[0] *= self.scale_factor;
                     shadow.offset[1] *= self.scale_factor;
