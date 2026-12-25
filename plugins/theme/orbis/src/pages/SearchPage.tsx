@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { Portal } from "solid-js/web";
 import { useInputScope } from "@polymer-fe/solid/navigation";
 import { useTextEntry } from "@polymer-fe/solid/text-input";
@@ -13,12 +13,11 @@ import { useSounds } from "../ui/sounds";
 const KEY = "polymer.orbis.searched";
 const RECENT = 20, SHOWN = 100;
 
-/** Titles ranked by how closely their name matches, and the titles found before. */
+/** Titles ranked by how closely their name matches, and the titles found or played before. */
 class TitleSearch {
   private readonly signal = createSignal<readonly string[]>([]);
-  readonly recent = this.signal[0];
 
-  constructor() {
+  constructor(private readonly playedAt: (path: string) => number) {
     void Promise.resolve(localStorage.getItem(KEY)).then(saved => this.signal[1](JSON.parse(saved ?? "[]"))).catch(error => console.warn("orbis: recent searches", error));
   }
 
@@ -34,9 +33,14 @@ class TitleSearch {
     return rank < 0 ? tests.length : rank;
   }
 
+  recent(games: readonly LibraryEntry[]) {
+    const played = games.filter(game => this.playedAt(game.path)).sort((a, b) => this.playedAt(b.path) - this.playedAt(a.path));
+    const found = this.signal[0]().map(path => games.find(game => game.path === path)).filter(game => !!game);
+    return [...new Set([...found, ...played])].slice(0, RECENT);
+  }
+
   find(games: readonly LibraryEntry[], text: string) {
     const query = text.trim().toLowerCase();
-    if (!query) return this.recent().map(path => games.find(game => game.path === path)).filter(game => !!game);
     return games.map(game => ({ game, rank: TitleSearch.rank(game.name, query) })).filter(({ rank }) => rank < 5)
       .sort((a, b) => a.rank - b.rank || a.game.name.localeCompare(b.game.name)).map(({ game }) => game);
   }
@@ -51,11 +55,15 @@ function Typing(props: { text: string; onText(text: string): void; onDone(): voi
 
 function SearchBody(props: { onClose(): void; onOpen(path: string): void }) {
   let root!: HTMLElement, list!: HTMLDivElement;
-  const shell = useShell(), sounds = useSounds(), search = new TitleSearch();
+  const shell = useShell(), sounds = useSounds(), search = new TitleSearch(path => shell.lastPlayed(path));
   const [text, setText] = createSignal("");
   const [typing, setTyping] = createSignal(true);
-  const results = createMemo(() => search.find(shell.state.games, text()));
-  const count = () => !text().trim() ? "Recent" : results().length === 1 ? "1 result" : `${results().length} results`;
+  const [shown, setShown] = createSignal(SHOWN);
+  const recent = createMemo(() => search.recent(shell.state.games));
+  const results = createMemo(() => !text().trim() && recent().length ? recent() : search.find(shell.state.games, text()));
+  const count = () => !text().trim() ? recent().length ? "Recent" : "All titles" : results().length === 1 ? "1 result" : `${results().length} results`;
+  createEffect(on(text, () => setShown(SHOWN)));
+  const more = () => { if (list.scrollTop + list.clientHeight * 2 > list.scrollHeight) setShown(rows => Math.min(rows + SHOWN, Math.max(SHOWN, results().length))); };
   const done = () => {
     setTyping(false);
     requestAnimationFrame(() => (list.querySelector<HTMLElement>(".ob-found") ?? root.querySelector<HTMLElement>(".ob-well"))?.focus());
@@ -77,8 +85,8 @@ function SearchBody(props: { onClose(): void; onOpen(path: string): void }) {
       </Show>
       <span class="ob-search-count">{count()}</span>
     </header>
-    <div ref={list} class="ob-search-list">
-      <For each={results().slice(0, SHOWN)} fallback={<Show when={text().trim()}><p>No titles match your search.</p></Show>}>{game => <button type="button" class="ob-found" onClick={() => choose(game)}>
+    <div ref={list} class="ob-search-list" onScroll={more}>
+      <For each={results().slice(0, shown())} fallback={<Show when={text().trim()}><p>No titles match your search.</p></Show>}>{game => <button type="button" class="ob-found" onClick={() => choose(game)}>
         <span class="ob-found-icon" style={{ "background-color": tint(game.name) }}><Show when={gameImage(game)} fallback={game.name.slice(0, 2)}>{src => <img src={src()} alt="" />}</Show></span>
         <span class="ob-found-name">{game.name}</span>
       </button>}</For>
