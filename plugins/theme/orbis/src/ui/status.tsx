@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
+import { For, Show, createMemo, createResource, createSignal, onCleanup } from "solid-js";
 import { useShell } from "../app/shell";
 import { gameImage, tint } from "./bubble";
 import type { Notification } from "@polymer-fe/frontend/notifications";
@@ -23,7 +23,42 @@ function Controllers() {
   return <Show when={players()}><span class="ob-status-pads"><Icon name="gamepad" />{players()}</span></Show>;
 }
 
-/** The black bar along the top: home and the open LiveAreas, then controllers and the clock. */
+const STATUS_MS = 10000;
+const WAVES = ["M4 11.2a6.5 6.5 0 0 1 6.5 6.5", "M4 6.2a11.5 11.5 0 0 1 11.5 11.5", "M4 1.7a16 16 0 0 1 16 16"];
+const LAN = "M13.5 2.2h6v5.6h-6zM16.5 8v3.8M2 11.8h29M7.5 12v4M25.5 12v4M4.5 16.2h6v5.6h-6zM22.5 16.2h6v5.6h-6z";
+const SPARKS = ["M1 12 6 7 14 12 22 8 30 13 38 6M4 14 12 10 20 15 28 10 36 15", "M1 11 7 14 15 9 23 13 31 9 38 15M4 9 13 13 21 8 29 14 37 10"];
+
+function useStatus<T>(read: () => Promise<T | null>) {
+  const [status, { refetch }] = createResource(() => read().catch(() => null));
+  const timer = setInterval(() => void refetch(), STATUS_MS);
+  onCleanup(() => clearInterval(timer));
+  return () => status.latest;
+}
+
+function Network() {
+  const network = useStatus(() => window.Polymer.sys.network());
+  const waves = () => Math.ceil((network()?.strength ?? 1) * WAVES.length);
+  return <Show when={network()?.connected}>
+    <Show when={network()!.kind === "wifi"}><svg class="ob-wifi" viewBox="0 0 23 24" role="img" aria-label={`Wi-Fi, ${waves()} of ${WAVES.length} bars`}>
+      <circle cx="3.6" cy="19" r="3" fill="#ffffff" />
+      <For each={WAVES}>{(wave, index) => <path d={wave} fill="none" stroke="#ffffff" stroke-width="2.4" stroke-opacity={index() < waves() ? 1 : 0.3} />}</For>
+    </svg></Show>
+    <Show when={network()!.kind === "ethernet"}><svg class="ob-lan" viewBox="0 0 33 24" role="img" aria-label="Wired network"><path d={LAN} fill="none" stroke="#ffffff" stroke-width="2.4" /></svg></Show>
+  </Show>;
+}
+
+function Battery() {
+  const battery = useStatus(() => window.Polymer.sys.battery());
+  const level = () => battery()?.level ?? 1;
+  return <Show when={battery()}>
+    <span class="ob-battery" role="img" aria-label={`Battery ${Math.round(level() * 100)}%`} data-level={Math.max(0, Math.ceil(level() * 4 - 0.4))}>
+      <i />
+      <Show when={battery()!.charging}><For each={SPARKS}>{spark => <svg viewBox="0 0 39 22"><path d={spark} fill="none" stroke="#f0ff9a" stroke-width="1.6" /></svg>}</For></Show>
+    </span>
+  </Show>;
+}
+
+/** The black bar along the top: the network, home and the open LiveAreas, then controllers, the clock and the battery. */
 export function StatusBar(props: { captioned: boolean; onNavigate(): void }) {
   const shell = useShell(), home = shell.home;
   const look = (view: number) => { props.onNavigate(); home.look(view); };
@@ -33,7 +68,8 @@ export function StatusBar(props: { captioned: boolean; onNavigate(): void }) {
       <For each={home.areas()}>{(path, index) => <button type="button" tabIndex={-1} aria-label={shell.game(path)?.name ?? path} aria-current={home.view() === index() + 1 ? "page" : undefined}
         style={{ "background-color": tint(shell.game(path)?.name ?? path) }} onClick={() => look(index() + 1)}><Show when={gameImage(shell.game(path))}>{src => <img src={src()} alt="" />}</Show></button>}</For>
     </nav>
-    <div class="ob-status-side"><Controllers /><Clock /></div>
+    <div class="ob-status-network"><Network /></div>
+    <div class="ob-status-side"><Controllers /><Clock /><Battery /></div>
   </header>;
 }
 

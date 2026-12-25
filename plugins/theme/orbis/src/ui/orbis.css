@@ -41,6 +41,20 @@ h1, h2, h3, p { margin: 0; font-weight: 300; }
 .ob-status-areas svg, .ob-status-areas img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .ob-status-side { position: absolute; right: 6.3rem; top: 0; display: flex; align-items: center; gap: 0.9rem; height: 2rem; transition: right .15s ease-out; }
 .ob-status[data-captioned] .ob-status-side { right: 160px; }
+.ob-status-network { position: absolute; left: 0.9rem; top: 0; display: flex; align-items: center; height: 2rem; }
+.ob-wifi { width: 1.4375rem; height: 1.5rem; }
+.ob-lan { width: 2.0625rem; height: 1.5rem; }
+.ob-battery { position: relative; width: 2.375rem; height: 1.375rem; margin-left: -0.35rem; overflow: visible; border-radius: 0.2rem; background: linear-gradient(180deg, #6a6260 0%, #625a59 60%, #4c4443 100%); }
+.ob-battery::before { content: ""; position: absolute; left: -0.18rem; top: 0.45rem; width: 0.2rem; height: 0.45rem; background: #625a59; }
+.ob-battery i { position: absolute; right: 0; top: 0; bottom: 0; width: 100%; border-radius: 0.2rem; background: linear-gradient(180deg, #9ec416 0%, #bdd873 38%, #a6cd60 62%, #4ba61b 100%); }
+.ob-battery[data-level="0"] i { width: 0.3125rem; background: linear-gradient(180deg, #e60a0a 0%, #b80808 100%); }
+.ob-battery[data-level="1"] i { width: 0.6875rem; }
+.ob-battery[data-level="2"] i { width: 1.25rem; }
+.ob-battery[data-level="3"] i { width: 1.875rem; }
+.ob-battery[data-level="4"]::before { background: #a6cd60; }
+.ob-battery svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; animation: ob-spark .6s linear infinite; }
+.ob-battery svg + svg { animation-delay: -0.3s; }
+@keyframes ob-spark { 0% { opacity: 1; } 50% { opacity: 0; } 100% { opacity: 1; } }
 .ob-status-pads { display: flex; align-items: center; gap: 0.3rem; }
 .ob-blob { position: absolute; right: -1.8rem; top: -2.45rem; z-index: 11; width: 7.6rem; height: 7.6rem; overflow: hidden; border-radius: 50%; background: linear-gradient(180deg, #274f90 0%, #2a5091 40%, #32599b 62%, #3c65a6 72%, #4976b3 80%, #5788c3 88%, #6ba2d8 100%); box-shadow: 0 0.2rem 0.45rem rgba(0, 0, 0, .6), inset 0.15rem 0 0.7rem rgba(6, 26, 70, .55); }
 .ob-blob::before { content: ""; position: absolute; left: 1rem; top: -0.9rem; width: 5.6rem; height: 5.7rem; border-radius: 50%; background: linear-gradient(180deg, rgba(255, 255, 255, .5) 0%, rgba(255, 255, 255, .26) 58%, rgba(255, 255, 255, .06) 100%); }
