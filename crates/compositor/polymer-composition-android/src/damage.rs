@@ -26,6 +26,17 @@ pub(crate) struct Damage {
     surfaces: Vec<SurfaceLayer>,
 }
 
+/// How much larger than the two areas together their union may be for them to be redrawn
+/// as one.
+const MERGED: f64 = 1.25;
+
+/// The most areas redrawn apart.
+const AREAS: usize = 4;
+
+/// Areas to redraw, apart where that saves enough.
+#[derive(Default)]
+struct Areas(Vec<Rect>);
+
 /// A union of areas.
 #[derive(Clone, Copy, Default)]
 struct Region(Option<Rect>);
@@ -47,6 +58,8 @@ trait Bounds {
     fn bounds(&self) -> Option<Rect>;
     /// Whether the command opens a layer the next pop closes.
     fn opens(&self) -> bool;
+    /// The command moved `by`.
+    fn moved(&self, by: Vec2) -> Self;
 }
 
 /// Drops the commands that cannot paint inside a region.
@@ -55,7 +68,7 @@ pub(crate) trait Cull {
 }
 
 impl Damage {
-    /// Records `scene` as drawn over everything drawn before, and returns the part of the
+    /// Records `scene` as drawn over everything drawn before, and returns the parts of the
     /// scene that must be redrawn: what differs, the areas known `changed`, and fills of
     /// `animated` images.
     pub(crate) fn update(
@@ -64,12 +77,12 @@ impl Damage {
         surfaces: &[SurfaceLayer],
         changed: impl IntoIterator<Item = Rect>,
         animated: impl Fn(&ImageData) -> bool,
-    ) -> Option<Rect> {
+    ) -> Vec<Rect> {
         let viewport = Rect::new(0., 0., f64::from(scene.width), f64::from(scene.height));
-        let mut region = Region::default();
-        changed.into_iter().for_each(|area| region.add(area));
+        let mut areas = Areas::default();
+        changed.into_iter().for_each(|area| areas.add(area));
         if (self.size, self.mip_generation) != ((scene.width, scene.height), scene.mip_generation) {
-            region.add(viewport);
+            areas.add(viewport);
         }
         let groups = scene
             .composition_groups
@@ -79,7 +92,9 @@ impl Damage {
             .collect::<Vec<_>>();
         let spaces = Self::spaces(&groups);
         let space = |spaces: &HashMap<u64, Affine>, group: Option<u64>| {
-            group.and_then(|group| spaces.get(&group).copied()).unwrap_or_default()
+            group
+                .and_then(|group| spaces.get(&group).copied())
+                .unwrap_or_default()
         };
         let mut chunks = HashMap::new();
         for chunk in scene
@@ -89,14 +104,15 @@ impl Damage {
         {
             let mut local = Region::default();
             local.chunk(self.chunks.remove(&chunk.id).as_ref(), chunk, &animated);
-            region.include(local, space(&spaces, chunk.group));
+            areas.include(local, space(&spaces, chunk.group));
             chunks.insert(chunk.id, chunk.clone());
         }
         for stale in self.chunks.values() {
             let mut local = Region::default();
             local.everything(stale);
-            region.include(local, space(&self.spaces, stale.group));
+            areas.include(local, space(&self.spaces, stale.group));
         }
+        let mut region = Region::default();
         region.changed(
             &self.groups,
             &groups,
@@ -108,6 +124,7 @@ impl Damage {
             Rect::new(left, top, right, bottom)
         };
         region.changed(&self.surfaces, surfaces, surface_area, surface_area);
+        areas.include(region, Affine::IDENTITY);
         *self = Self {
             size: (scene.width, scene.height),
             mip_generation: scene.mip_generation,
@@ -116,7 +133,7 @@ impl Damage {
             spaces,
             surfaces: surfaces.to_vec(),
         };
-        region.within(viewport)
+        areas.within(viewport)
     }
 
     /// The transform from each group's own space to the scene's.
@@ -137,6 +154,13 @@ impl Damage {
             .collect()
     }
 
+    /// The area `chunk` paints, in its group's space.
+    pub(crate) fn drawn(chunk: &ShellRasterChunk) -> Option<Rect> {
+        let mut drawn = Region::default();
+        drawn.everything(chunk);
+        drawn.0
+    }
+
     /// Makes the next update redraw everything.
     pub(crate) fn invalidate(&mut self) {
         self.size = (0, 0);
@@ -155,16 +179,51 @@ impl Default for Layer {
     }
 }
 
-impl Region {
-    fn add(&mut self, rect: Rect) {
-        self.0 = Some(self.0.map_or(rect, |region| region.union(rect)));
+impl Areas {
+    fn add(&mut self, area: Rect) {
+        let mut area = area;
+        while let Some(index) = self.0.iter().position(|other| {
+            other.union(area).area() <= (other.area() + area.area()) * MERGED + 4096.
+        }) {
+            area = area.union(self.0.swap_remove(index));
+        }
+        self.0.push(area);
+        while self.0.len() > AREAS {
+            let areas = &self.0;
+            let waste = |&(i, j): &(usize, usize)| {
+                areas[i].union(areas[j]).area() - areas[i].area() - areas[j].area()
+            };
+            let Some((i, j)) = (0..areas.len())
+                .flat_map(|i| (i + 1..areas.len()).map(move |j| (i, j)))
+                .min_by(|a, b| waste(a).total_cmp(&waste(b)))
+            else {
+                break;
+            };
+            self.0[i] = self.0[i].union(self.0[j]);
+            self.0.swap_remove(j);
+        }
     }
 
-    /// Adds `local`, an area in a space `space` maps to this region's.
+    /// Adds `local`, an area in a space `space` maps to the scene's.
     fn include(&mut self, local: Region, space: Affine) {
         if let Some(area) = local.0 {
             self.add(space.transform_rect_bbox(area));
         }
+    }
+
+    /// The whole pixels of the areas within `viewport`, widened for antialiasing.
+    fn within(self, viewport: Rect) -> Vec<Rect> {
+        self.0
+            .into_iter()
+            .map(|area| area.inflate(2., 2.).expand().intersect(viewport))
+            .filter(|area| area.area() > 0.)
+            .collect()
+    }
+}
+
+impl Region {
+    fn add(&mut self, rect: Rect) {
+        self.0 = Some(self.0.map_or(rect, |region| region.union(rect)));
     }
 
     /// Adds what `chunk` paints differently from `previous`, the chunk with its id last drawn.
@@ -177,10 +236,22 @@ impl Region {
         let origin = chunk.bounds.origin().to_vec2();
         match previous {
             Some(previous)
-                if (previous.bounds, previous.z_order, previous.group)
-                    == (chunk.bounds, chunk.z_order, chunk.group) =>
+                if previous.bounds == chunk.bounds
+                    && (previous.z_order, previous.group) == (chunk.z_order, chunk.group) =>
             {
                 self.diff(&previous.scene.commands, &chunk.scene.commands, origin);
+            }
+            Some(previous)
+                if (previous.z_order, previous.group) == (chunk.z_order, chunk.group) =>
+            {
+                let by = previous.bounds.origin() - chunk.bounds.origin();
+                let moved = previous
+                    .scene
+                    .commands
+                    .iter()
+                    .map(|command| command.moved(by))
+                    .collect::<Vec<_>>();
+                self.diff(&moved, &chunk.scene.commands, origin);
             }
             Some(previous) => {
                 self.everything(previous);
@@ -303,12 +374,6 @@ impl Region {
             self.add(new_area(entry));
         }
     }
-
-    /// The whole pixels of the region within `viewport`, widened for antialiasing.
-    fn within(self, viewport: Rect) -> Option<Rect> {
-        let region = self.0?.inflate(2., 2.).expand().intersect(viewport);
-        (region.area() > 0.).then_some(region)
-    }
 }
 
 impl Bounds for RenderCommand {
@@ -349,6 +414,22 @@ impl Bounds for RenderCommand {
             self,
             Self::PushLayer(_) | Self::PushClipLayer(_) | Self::PushMaskLayer(_)
         )
+    }
+
+    fn moved(&self, by: Vec2) -> Self {
+        let mut moved = self.clone();
+        let by = Affine::translate(by);
+        match &mut moved {
+            Self::PushLayer(command) => command.transform = by * command.transform,
+            Self::PushClipLayer(command) => command.transform = by * command.transform,
+            Self::PushMaskLayer(command) => command.transform = by * command.transform,
+            Self::PopLayer => {}
+            Self::Stroke(command) => command.transform = by * command.transform,
+            Self::Fill(command) => command.transform = by * command.transform,
+            Self::GlyphRun(command) => command.transform = by * command.transform,
+            Self::BoxShadow(command) => command.transform = by * command.transform,
+        }
+        moved
     }
 }
 

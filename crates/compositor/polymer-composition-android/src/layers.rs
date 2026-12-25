@@ -1,9 +1,9 @@
-//! Root groups that move on their own, each rasterized into a texture of its own and
-//! composited moved, over planes holding the content between them that are redrawn only
-//! where they change.
+//! Groups that move on their own, at any depth, each rasterized into textures of their
+//! own and composited moved, over planes holding the root content between them that are
+//! redrawn only where they change.
 use crate::damage::Damage;
-use bytemuck::{Pod, Zeroable};
 use anyrender::{Paint, recording::RenderCommand};
+use bytemuck::{Pod, Zeroable};
 use kurbo::{Affine, Point, Rect, Shape};
 use peniko::ImageData;
 use polymer_banner::BannerImages;
@@ -22,18 +22,38 @@ struct Vertex {
     straight: f32,
 }
 
-/// An item of the root's paint order.
+/// An item of a group's paint order, or the root's.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Root {
+pub(crate) enum Root {
     Chunk(RasterChunkId),
     Group(u64),
 }
 
-/// One step of the root's paint order: the content between two groups drawn on their
-/// own, or one of those groups, painted in its own space.
+/// One step of the root's paint order: the root content between two groups drawn on their
+/// own, or a run of such a group's content between the groups inside it drawn on their own,
+/// painted in the group's space, moved to the origin unless it is a banner. A run's group has
+/// the run's bounds and the transform and opacity it is composited with, and its key is the
+/// group's id and the run's first item.
 pub(crate) enum Step {
     Plane(CompositionScene),
-    Group(ShellCompositionGroup, CompositionScene, Option<Direct>),
+    Group(Key, ShellCompositionGroup, CompositionScene, Option<Direct>),
+}
+
+/// The grid a run's bounds snap out to, so content moving within it keeps its plane.
+const RUN_GRID: f64 = 128.;
+
+/// Chunks and groups of a scene.
+type Content<'a> = (Vec<&'a ShellRasterChunk>, Vec<&'a ShellCompositionGroup>);
+
+/// What a run of a group's content is known by: the group's id and the run's first item.
+pub(crate) type Key = (u64, Root);
+
+/// The paint order of each group of a scene, and of its root.
+struct Tree<'a> {
+    scene: &'a CompositionScene,
+    chunks: HashMap<RasterChunkId, &'a ShellRasterChunk>,
+    groups: HashMap<u64, &'a ShellCompositionGroup>,
+    children: HashMap<Option<u64>, Vec<Root>>,
 }
 
 /// A root group that is one banner: its `image`, the `shape` it fills, the transform from
@@ -50,7 +70,7 @@ pub(crate) struct Direct {
 /// texture with the part of its space it fills and the mapping to its coordinates.
 pub(crate) enum Source {
     Plane(usize),
-    Group(u64),
+    Group(Key),
     Banner(wgpu::BindGroup, Rect, Affine),
 }
 
@@ -65,35 +85,28 @@ impl Direct {
 /// A texture vello renders or copies into, and its binding for the composite.
 pub(crate) struct Target {
     pub(crate) texture: wgpu::Texture,
-    pub(crate) view: wgpu::TextureView,
     bind: wgpu::BindGroup,
 }
 
-/// A plane as last drawn.
+/// The content between groups drawn on their own, at the root or in a group, as last drawn.
 #[derive(Default)]
 pub(crate) struct Plane {
     pub(crate) damage: Damage,
     pub(crate) target: Option<Target>,
 }
 
-/// What a group drawn on its own was last rasterized from, for telling when it is stale.
-#[derive(PartialEq)]
-struct Content {
-    chunks: Vec<(RasterChunkId, Rect, i32, Option<u64>, anyrender::Scene)>,
-    groups: Vec<ShellCompositionGroup>,
-}
-
-struct Rasterized {
-    target: Target,
-    region: Rect,
-    content: Content,
+/// Where a plane is drawn: the root's by its index, or a group's by its key.
+#[derive(Clone, Copy)]
+pub(crate) enum Slot {
+    Root(usize),
+    Group(Key),
 }
 
 pub(crate) struct Layers {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     pub(crate) planes: Vec<Plane>,
-    groups: HashMap<u64, Rasterized>,
+    groups: HashMap<Key, Plane>,
 }
 
 const SHADER: &str = r#"
@@ -196,21 +209,25 @@ impl Layers {
 
     /// The banner `chunks` and `groups`, a root group's content, consist of, drawn
     /// unclipped and unmoved within the group.
-    fn direct(chunks: &[ShellRasterChunk], groups: &[ShellCompositionGroup]) -> Option<Direct> {
+    fn direct(chunks: &[&ShellRasterChunk], groups: &[&ShellCompositionGroup]) -> Option<Direct> {
         let [chunk] = chunks else {
             return None;
         };
         if groups
             .iter()
-            .any(|group| group.parent.is_some() && group.transform != Affine::IDENTITY)
+            .any(|group| group.transform != Affine::IDENTITY)
         {
             return None;
         }
-        let mut fills = chunk.scene.commands.iter().filter_map(|command| match command {
-            RenderCommand::Fill(fill) => Some(Some(fill)),
-            RenderCommand::PushClipLayer(_) | RenderCommand::PopLayer => None,
-            _ => Some(None),
-        });
+        let mut fills = chunk
+            .scene
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                RenderCommand::Fill(fill) => Some(Some(fill)),
+                RenderCommand::PushClipLayer(_) | RenderCommand::PopLayer => None,
+                _ => Some(None),
+            });
         let (Some(Some(fill)), None) = (fills.next(), fills.next()) else {
             return None;
         };
@@ -228,7 +245,8 @@ impl Layers {
             return None;
         }
         let image = brush.image.clone();
-        let size = Affine::scale_non_uniform(1. / f64::from(image.width), 1. / f64::from(image.height));
+        let size =
+            Affine::scale_non_uniform(1. / f64::from(image.width), 1. / f64::from(image.height));
         Some(Direct {
             uv: size * fill.brush_transform.unwrap_or_default().inverse(),
             transform: Affine::translate(chunk.bounds.origin().to_vec2()) * fill.transform,
@@ -237,82 +255,24 @@ impl Layers {
         })
     }
 
-    /// Splits `scene` at the root groups drawn on their own, or gives `None` when it has
-    /// none. A root group is when it moves or is a banner.
+    /// Splits `scene` at the groups drawn on their own, or gives `None` when it has none.
     pub(crate) fn steps(scene: &CompositionScene) -> Option<Vec<Step>> {
-        let groups = scene
-            .composition_groups
-            .iter()
-            .filter(|group| window_of(group.id) == 0)
-            .collect::<Vec<_>>();
-        let parents = groups
-            .iter()
-            .map(|group| (group.id, group.parent))
-            .collect::<HashMap<_, _>>();
-        let root_of = |group: u64| {
-            std::iter::successors(Some(group), |group| parents.get(group).copied().flatten())
-                .last()
-                .unwrap_or(group)
-        };
-        let mut subtrees = HashMap::<Root, (Vec<ShellRasterChunk>, Vec<ShellCompositionGroup>)>::new();
-        let mut roots = Vec::new();
-        for chunk in scene.raster_chunks.iter().filter(|chunk| chunk.id.window() == 0) {
-            let root = chunk.group.map_or(Root::Chunk(chunk.id), |group| Root::Group(root_of(group)));
-            if chunk.group.is_none() {
-                roots.push((chunk.z_order, root));
-            }
-            subtrees.entry(root).or_default().0.push(chunk.clone());
-        }
-        for group in groups {
-            if group.parent.is_none() {
-                roots.push((group.z_order, Root::Group(group.id)));
-            }
-            subtrees
-                .entry(Root::Group(root_of(group.id)))
-                .or_default()
-                .1
-                .push(group.clone());
-        }
-        roots.sort_by_key(|(z_order, _)| *z_order);
-        let scene_of = |(raster_chunks, composition_groups)| CompositionScene {
-            revision: scene.revision,
-            raster_chunks,
-            composition_groups,
-            width: scene.width,
-            height: scene.height,
-            mip_generation: scene.mip_generation,
-            captures: Vec::new(),
-        };
+        let tree = Tree::new(scene);
         let mut steps = Vec::new();
         let mut plane = (Vec::new(), Vec::new());
-        for (_, root) in roots {
-            let Some((chunks, mut groups)) = subtrees.remove(&root) else {
-                continue;
-            };
-            let placed = match root {
-                Root::Group(id) => groups.iter().find(|group| group.id == id).cloned(),
-                Root::Chunk(_) => None,
-            };
-            let direct = placed.as_ref().and_then(|_| Self::direct(&chunks, &groups));
-            let Some(placed) = placed.filter(|group| {
-                group.backdrop_blur.is_none()
-                    && (group.transform != Affine::IDENTITY || direct.is_some())
-            }) else {
-                plane.0.extend(chunks);
-                plane.1.extend(groups);
-                continue;
-            };
-            steps.push(Step::Plane(scene_of(std::mem::take(&mut plane))));
-            if let Some(root) = groups.iter_mut().find(|group| group.id == placed.id) {
-                root.transform = Affine::IDENTITY;
-                root.opacity = 1.;
+        for &item in tree.children(None) {
+            match item {
+                Root::Group(id) if tree.layered(id) => {
+                    steps.push(Step::Plane(tree.scene(None, std::mem::take(&mut plane))));
+                    tree.split(id, (Affine::IDENTITY, 1.), &mut steps);
+                }
+                item => tree.collect(item, &mut plane),
             }
-            steps.push(Step::Group(placed, scene_of((chunks, groups)), direct));
         }
         if steps.is_empty() {
             return None;
         }
-        steps.push(Step::Plane(scene_of(plane)));
+        steps.push(Step::Plane(tree.scene(None, plane)));
         Some(steps)
     }
 
@@ -357,68 +317,19 @@ impl Layers {
                 resource: wgpu::BindingResource::TextureView(&view),
             }],
         });
-        Target {
-            texture,
-            view,
-            bind,
-        }
+        Target { texture, bind }
     }
 
-    /// The target `group` is rasterized into and the part of its space it covers, when
-    /// `scene`, its content, differs from what it was last rasterized from or `animates`.
-    pub(crate) fn stale(
-        &mut self,
-        device: &wgpu::Device,
-        group: &ShellCompositionGroup,
-        scene: &CompositionScene,
-        animates: bool,
-    ) -> Option<(&wgpu::TextureView, Rect)> {
-        let region = group.bounds.expand();
-        let content = Content {
-            chunks: scene
-                .raster_chunks
-                .iter()
-                .map(|chunk| {
-                    let ShellRasterChunk {
-                        id,
-                        scene,
-                        bounds,
-                        z_order,
-                        group,
-                    } = chunk.clone();
-                    (id, bounds, z_order, group, scene)
-                })
-                .collect(),
-            groups: scene.composition_groups.clone(),
-        };
-        let current = self
-            .groups
-            .get(&group.id)
-            .is_some_and(|rasterized| rasterized.region == region && rasterized.content == content);
-        if current && !animates {
-            return None;
+    /// The plane drawing `slot`.
+    pub(crate) fn plane(&mut self, slot: Slot) -> &mut Plane {
+        match slot {
+            Slot::Root(index) => &mut self.planes[index],
+            Slot::Group(key) => self.groups.entry(key).or_default(),
         }
-        if !current {
-            let size = (region.width() as u32, region.height() as u32);
-            let target = match self.groups.remove(&group.id) {
-                Some(rasterized) if rasterized.region.size() == region.size() => rasterized.target,
-                _ => self.target(device, size),
-            };
-            self.groups.insert(
-                group.id,
-                Rasterized {
-                    target,
-                    region,
-                    content,
-                },
-            );
-        }
-        let rasterized = self.groups.get(&group.id)?;
-        Some((&rasterized.target.view, region))
     }
 
     /// Forgets the groups no longer drawn on their own, and the planes past `planes`.
-    pub(crate) fn retain(&mut self, groups: &[u64], planes: usize) {
+    pub(crate) fn retain(&mut self, groups: &[Key], planes: usize) {
         self.groups.retain(|group, _| groups.contains(group));
         self.planes.truncate(planes);
         self.planes.resize_with(planes, Plane::default);
@@ -447,13 +358,16 @@ impl Layers {
                     Source::Plane(plane) => {
                         let target = self.planes.get(*plane)?.target.as_ref()?;
                         let size = target.texture.size();
-                        let region = Rect::new(0., 0., f64::from(size.width), f64::from(size.height));
+                        let region =
+                            Rect::new(0., 0., f64::from(size.width), f64::from(size.height));
                         (&target.bind, region, Self::unit(region), 1.)
                     }
                     Source::Group(group) => {
-                        let rasterized = self.groups.get(group)?;
-                        let region = rasterized.region;
-                        (&rasterized.target.bind, region, Self::unit(region), 1.)
+                        let target = self.groups.get(group)?.target.as_ref()?;
+                        let size = target.texture.size();
+                        let region =
+                            Rect::new(0., 0., f64::from(size.width), f64::from(size.height));
+                        (&target.bind, region, Self::unit(region), 1.)
                     }
                     Source::Banner(bind, shape, uv) => (bind, *shape, *uv, 0.),
                 };
@@ -513,5 +427,214 @@ impl Layers {
             let first = quad as u32 * 6;
             pass.draw(first..first + 6, 0..1);
         }
+    }
+}
+
+impl<'a> Tree<'a> {
+    fn new(scene: &'a CompositionScene) -> Self {
+        let chunks = scene
+            .raster_chunks
+            .iter()
+            .filter(|chunk| chunk.id.window() == 0)
+            .map(|chunk| (chunk.id, chunk))
+            .collect::<HashMap<_, _>>();
+        let groups = scene
+            .composition_groups
+            .iter()
+            .filter(|group| window_of(group.id) == 0)
+            .map(|group| (group.id, group))
+            .collect::<HashMap<_, _>>();
+        let mut ordered = HashMap::<Option<u64>, Vec<(i32, Root)>>::new();
+        for chunk in chunks.values() {
+            ordered
+                .entry(chunk.group)
+                .or_default()
+                .push((chunk.z_order, Root::Chunk(chunk.id)));
+        }
+        for group in groups.values() {
+            ordered
+                .entry(group.parent)
+                .or_default()
+                .push((group.z_order, Root::Group(group.id)));
+        }
+        let children = ordered
+            .into_iter()
+            .map(|(parent, mut items)| {
+                items.sort_by_key(|(z_order, _)| *z_order);
+                (parent, items.into_iter().map(|(_, item)| item).collect())
+            })
+            .collect();
+        Self {
+            scene,
+            chunks,
+            groups,
+            children,
+        }
+    }
+
+    fn children(&self, parent: Option<u64>) -> &[Root] {
+        self.children.get(&parent).map_or(&[], Vec::as_slice)
+    }
+
+    /// Adds `item` and all it holds to `into`.
+    fn collect(&self, item: Root, into: &mut Content<'a>) {
+        match item {
+            Root::Chunk(id) => into.0.extend(self.chunks.get(&id).copied()),
+            Root::Group(id) => {
+                into.1.extend(self.groups.get(&id).copied());
+                for &child in self.children(Some(id)) {
+                    self.collect(child, into);
+                }
+            }
+        }
+    }
+
+    /// A scene of `root`, if any, and `content`, its paint order counted from its first
+    /// chunk so that content painted before it does not reorder it.
+    fn scene(
+        &self,
+        root: Option<ShellCompositionGroup>,
+        (chunks, groups): Content<'a>,
+    ) -> CompositionScene {
+        let first = chunks
+            .iter()
+            .map(|chunk| chunk.z_order)
+            .min()
+            .unwrap_or_default();
+        CompositionScene {
+            revision: self.scene.revision,
+            raster_chunks: chunks
+                .into_iter()
+                .map(|chunk| ShellRasterChunk {
+                    z_order: chunk.z_order - first,
+                    ..chunk.clone()
+                })
+                .collect(),
+            composition_groups: root
+                .into_iter()
+                .chain(groups.into_iter().cloned())
+                .map(|group| ShellCompositionGroup {
+                    z_order: group.z_order.saturating_sub(first),
+                    ..group
+                })
+                .collect(),
+            width: self.scene.width,
+            height: self.scene.height,
+            mip_generation: self.scene.mip_generation,
+            captures: Vec::new(),
+        }
+    }
+
+    /// What `items` hold.
+    fn content(&self, items: &[Root]) -> Content<'a> {
+        let mut content = (Vec::new(), Vec::new());
+        for &item in items {
+            self.collect(item, &mut content);
+        }
+        content
+    }
+
+    fn direct(&self, id: u64) -> Option<Direct> {
+        let (chunks, groups) = self.content(self.children(Some(id)));
+        Layers::direct(&chunks, &groups)
+    }
+
+    /// Whether group `id` is drawn on its own: it moves, is a banner or holds a group drawn
+    /// on its own, and samples nothing beneath it.
+    fn layered(&self, id: u64) -> bool {
+        self.groups.get(&id).is_some_and(|group| {
+            group.backdrop_blur.is_none()
+                && (group.transform != Affine::IDENTITY
+                    || self.direct(id).is_some()
+                    || self
+                        .children(Some(id))
+                        .iter()
+                        .any(|item| matches!(item, Root::Group(child) if self.layered(*child))))
+        })
+    }
+
+    /// Adds the steps that draw group `id`, composited through `space` and with `opacity`,
+    /// its content cut at the groups inside it drawn on their own.
+    fn split(&self, id: u64, (space, opacity): (Affine, f32), steps: &mut Vec<Step>) {
+        let Some(group) = self.groups.get(&id) else {
+            return;
+        };
+        let placed = (
+            space * group.transform,
+            opacity * group.opacity.clamp(0., 1.),
+        );
+        let mut run = Vec::new();
+        for &item in self.children(Some(id)) {
+            match item {
+                Root::Group(child) if self.layered(child) => {
+                    self.run(id, &mut run, placed, steps);
+                    self.split(child, placed, steps);
+                }
+                item => run.push(item),
+            }
+        }
+        self.run(id, &mut run, placed, steps);
+    }
+
+    /// Adds the step drawing `run`, a run of group `id`'s content, and takes it.
+    fn run(
+        &self,
+        id: u64,
+        run: &mut Vec<Root>,
+        (transform, opacity): (Affine, f32),
+        steps: &mut Vec<Step>,
+    ) {
+        let (Some(group), Some(&first)) = (self.groups.get(&id), run.first()) else {
+            return;
+        };
+        let items = std::mem::take(run);
+        let bounds = items
+            .iter()
+            .filter_map(|item| match item {
+                Root::Chunk(chunk) => self
+                    .chunks
+                    .get(chunk)
+                    .and_then(|chunk| Damage::drawn(chunk)),
+                Root::Group(child) => self
+                    .groups
+                    .get(child)
+                    .map(|child| child.transform.transform_rect_bbox(child.bounds)),
+            })
+            .reduce(|bounds, other| bounds.union(other))
+            .unwrap_or(group.bounds);
+        let bounds = Rect::new(
+            (bounds.x0 / RUN_GRID).floor() * RUN_GRID,
+            (bounds.y0 / RUN_GRID).floor() * RUN_GRID,
+            (bounds.x1 / RUN_GRID).ceil() * RUN_GRID,
+            (bounds.y1 / RUN_GRID).ceil() * RUN_GRID,
+        );
+        let content = self.content(&items);
+        let direct = Layers::direct(&content.0, &content.1);
+        let mut placed = ShellCompositionGroup {
+            bounds,
+            transform,
+            opacity,
+            ..(*group).clone()
+        };
+        let mut root = ShellCompositionGroup {
+            parent: None,
+            transform: Affine::IDENTITY,
+            opacity: 1.,
+            bounds,
+            ..(*group).clone()
+        };
+        let mut size = (self.scene.width, self.scene.height);
+        if direct.is_none() {
+            let origin = bounds.origin().to_vec2();
+            root.transform = Affine::translate(-origin);
+            placed.transform = transform * Affine::translate(origin);
+            size = (bounds.width().ceil() as u32, bounds.height().ceil() as u32);
+        }
+        let scene = CompositionScene {
+            width: size.0,
+            height: size.1,
+            ..self.scene(Some(root), content)
+        };
+        steps.push(Step::Group((id, first), placed, scene, direct));
     }
 }

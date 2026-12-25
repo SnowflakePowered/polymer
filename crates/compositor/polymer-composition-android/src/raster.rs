@@ -1,6 +1,6 @@
 use crate::backdrop::{Backdrops, Beneath, REDUCTION};
 use crate::damage::{Cull, Damage};
-use crate::layers::{Layers, Source, Step};
+use crate::layers::{Layers, Slot, Source, Step};
 use crate::overlay::{Overlay, OverlayPainter};
 use anyrender::{AntiAliasing, PaintScene};
 use anyrender_vello::VelloScenePainter;
@@ -306,7 +306,10 @@ impl Presenter {
                 blur.deviation,
             );
         }
-        let reblurred = reblurred.iter().map(|group| group.bounds).collect::<Vec<_>>();
+        let reblurred = reblurred
+            .iter()
+            .map(|group| group.bounds)
+            .collect::<Vec<_>>();
         let quads = match surfaces.is_empty().then(|| Layers::steps(scene)).flatten() {
             Some(steps) => Some(self.layer(steps, &reblurred, (&scratch, &view))?),
             None => None,
@@ -317,9 +320,13 @@ impl Presenter {
                 self.damage.invalidate();
                 None
             }
-            None => self.damage.update(scene, surfaces, reblurred, |image| {
-                banners.is_animated(image)
-            }),
+            None => self
+                .damage
+                .update(scene, surfaces, reblurred, |image| {
+                    banners.is_animated(image)
+                })
+                .into_iter()
+                .reduce(|region, other| region.union(other)),
         };
         if let Some(region) = damage {
             self.render(scene, surfaces, None, &view, region, 1)?;
@@ -349,10 +356,13 @@ impl Presenter {
         }
         let view = frame.texture.create_view(&Default::default());
         match &quads {
-            Some(quads) => {
-                self.layers
-                    .composite(&self.gpu.device, &mut encoder, &view, (width, height), quads)
-            }
+            Some(quads) => self.layers.composite(
+                &self.gpu.device,
+                &mut encoder,
+                &view,
+                (width, height),
+                quads,
+            ),
             None => self
                 .blitter
                 .copy(&self.gpu.device, &mut encoder, &target, &view),
@@ -449,7 +459,7 @@ impl Presenter {
         let alone = steps
             .iter()
             .filter_map(|step| match step {
-                Step::Group(group, _, None) => Some(group.id),
+                Step::Group(key, _, _, None) => Some(*key),
                 _ => None,
             })
             .collect::<Vec<_>>();
@@ -459,35 +469,49 @@ impl Presenter {
         for step in &steps {
             match step {
                 Step::Plane(scene) => {
-                    if self.plane(plane, scene, reblurred, scratch)? {
+                    if self.plane(Slot::Root(plane), scene, reblurred, scratch)? {
                         quads.push((Source::Plane(plane), Affine::IDENTITY, 1.));
                     }
                     plane += 1;
                 }
-                Step::Group(group, _, Some(direct)) => {
+                Step::Group(_, group, _, Some(direct)) => {
                     let gpu = &mut self.gpu;
-                    gpu.banners.prepare(&gpu.device, &gpu.queue, &direct.image);
+                    if !gpu.banners.is_rendered(&direct.image)
+                        || gpu.banners.is_animated(&direct.image)
+                    {
+                        gpu.banners.prepare(&gpu.device, &gpu.queue, &direct.image);
+                    }
                     let Some(texture) = gpu.banners.texture(&direct.image).cloned() else {
                         continue;
                     };
                     let (source, transform) =
                         direct.source(self.layers.bind(&self.gpu.device, &texture));
-                    quads.push((source, group.transform * transform, group.opacity.clamp(0., 1.)));
+                    quads.push((
+                        source,
+                        group.transform * transform,
+                        group.opacity.clamp(0., 1.),
+                    ));
                 }
-                Step::Group(group, scene, None) => {
-                    self.alone(group, scene)?;
-                    quads.push((Source::Group(group.id), group.transform, group.opacity.clamp(0., 1.)));
+                Step::Group(key, group, scene, None) => {
+                    if !self.plane(Slot::Group(*key), scene, &[], scratch)? {
+                        continue;
+                    }
+                    quads.push((
+                        Source::Group(*key),
+                        group.transform,
+                        group.opacity.clamp(0., 1.),
+                    ));
                 }
             }
         }
         Ok(quads)
     }
 
-    /// Redraws what changed of the `index`th plane, `scene`, through `scratch`. Returns
+    /// Redraws what changed of the plane in `slot`, `scene`, through `scratch`. Returns
     /// whether the plane holds anything.
     fn plane(
         &mut self,
-        index: usize,
+        slot: Slot,
         scene: &CompositionScene,
         reblurred: &[kurbo::Rect],
         (scratch, view): (&wgpu::Texture, &wgpu::TextureView),
@@ -496,72 +520,58 @@ impl Presenter {
             return Ok(false);
         }
         let size = (scene.width.max(1), scene.height.max(1));
-        let plane = &self.layers.planes[index];
-        if plane.target.as_ref().is_none_or(|target| {
-            (target.texture.width(), target.texture.height()) != size
-        }) {
+        let plane = self.layers.plane(slot);
+        if plane
+            .target
+            .as_ref()
+            .is_none_or(|target| (target.texture.width(), target.texture.height()) != size)
+        {
             let target = self.layers.target(&self.gpu.device, size);
-            let plane = &mut self.layers.planes[index];
+            let plane = self.layers.plane(slot);
             plane.target = Some(target);
             plane.damage.invalidate();
         }
         let banners = &self.gpu.banners;
-        let Some(region) = self.layers.planes[index].damage.update(
-            scene,
-            &[],
-            reblurred.iter().copied(),
-            |image| banners.is_animated(image),
-        ) else {
-            return Ok(true);
-        };
-        self.render(scene, &[], None, view, region, 1)?;
-        let Some(target) = &self.layers.planes[index].target else {
-            return Ok(true);
-        };
-        let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
-        encoder.copy_texture_to_texture(
-            scratch.as_image_copy(),
-            wgpu::TexelCopyTextureInfo {
-                origin: wgpu::Origin3d {
-                    x: region.x0 as u32,
-                    y: region.y0 as u32,
-                    z: 0,
+        let regions =
+            self.layers
+                .plane(slot)
+                .damage
+                .update(scene, &[], reblurred.iter().copied(), |image| {
+                    banners.is_animated(image)
+                });
+        let size = scratch.size();
+        let scratched = kurbo::Rect::new(0., 0., f64::from(size.width), f64::from(size.height));
+        for region in regions
+            .into_iter()
+            .map(|region| region.intersect(scratched))
+        {
+            if region.area() <= 0. {
+                continue;
+            }
+            self.render(scene, &[], None, view, region, 1)?;
+            let Some(target) = &self.layers.plane(slot).target else {
+                return Ok(true);
+            };
+            let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
+            encoder.copy_texture_to_texture(
+                scratch.as_image_copy(),
+                wgpu::TexelCopyTextureInfo {
+                    origin: wgpu::Origin3d {
+                        x: region.x0 as u32,
+                        y: region.y0 as u32,
+                        z: 0,
+                    },
+                    ..target.texture.as_image_copy()
                 },
-                ..target.texture.as_image_copy()
-            },
-            wgpu::Extent3d {
-                width: region.width() as u32,
-                height: region.height() as u32,
-                depth_or_array_layers: 1,
-            },
-        );
-        self.gpu.queue.submit([encoder.finish()]);
+                wgpu::Extent3d {
+                    width: region.width() as u32,
+                    height: region.height() as u32,
+                    depth_or_array_layers: 1,
+                },
+            );
+            self.gpu.queue.submit([encoder.finish()]);
+        }
         Ok(true)
-    }
-
-    /// Rasterizes `group`, drawn on its own, from `scene`, its content in its own space,
-    /// when that changed or animates.
-    fn alone(
-        &mut self,
-        group: &ShellCompositionGroup,
-        scene: &CompositionScene,
-    ) -> Result<(), Box<dyn Error>> {
-        let banners = &self.gpu.banners;
-        let animates = scene.raster_chunks.iter().any(|chunk| {
-            chunk.scene.commands.iter().any(|command| {
-                matches!(command, anyrender::recording::RenderCommand::Fill(fill)
-                    if matches!(&fill.brush, anyrender::Paint::Image(brush) if banners.is_animated(&brush.image)))
-            })
-        });
-        let Some((view, region)) = self
-            .layers
-            .stale(&self.gpu.device, group, scene, animates)
-        else {
-            return Ok(());
-        };
-        let view = view.clone();
-        self.render(scene, &[], None, &view, region, 1)?;
-        Ok(())
     }
 
     /// Clears everything painted so far where `surface` shows through.
@@ -744,4 +754,3 @@ impl Painting<'_> {
         flow
     }
 }
-
