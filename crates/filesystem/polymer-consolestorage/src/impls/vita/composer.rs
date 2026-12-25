@@ -99,4 +99,10 @@ impl NandComposer for VitaComposer {
             .iter()
             .any(|partition| path == *partition || path.starts_with(&format!("{partition}/")))
     }
+
+    fn retains(&self, path: &str) -> bool {
+        Self::SYSTEM
+            .iter()
+            .any(|(_, partitions)| partitions.contains(&path))
+    }
 }

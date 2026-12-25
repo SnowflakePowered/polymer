@@ -112,6 +112,10 @@ pub trait NandComposer: Send + Sync {
         path.starts_with(&format!("{}/", component.root))
     }
 
+    fn retains(&self, _path: &str) -> bool {
+        false
+    }
+
     fn check_install(
         &self,
         revision: &ComponentRevision,

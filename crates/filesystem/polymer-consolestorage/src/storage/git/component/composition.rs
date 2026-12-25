@@ -165,10 +165,12 @@ impl ComponentHistory<'_> {
         editor
             .remove("meta/resources/components")
             .map_err(|error| Error::git("replace component selections", error))?;
+        let composer = self.composer()?;
         for path in self.storage.base_directories(self.repo, root)? {
-            if roots
-                .iter()
-                .any(|root| path == **root || path.starts_with(&format!("{root}/")))
+            if !composer.retains(&path)
+                && roots
+                    .iter()
+                    .any(|root| path == **root || path.starts_with(&format!("{root}/")))
             {
                 editor
                     .remove_leaf(format!("meta/fs/directories/{}", TreeKey::new(&path)))
