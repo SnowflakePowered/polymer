@@ -86,10 +86,13 @@ jobs:
         uses: ./.github/actions/linux-deps
       - if: runner.os == 'Linux'
         run: |
-          sudo apt-get install -y --no-install-recommends pipewire
-          mkdir -m 700 "$RUNNER_TEMP/runtime"
-          echo "XDG_RUNTIME_DIR=$RUNNER_TEMP/runtime" >> "$GITHUB_ENV"
-          XDG_RUNTIME_DIR="$RUNNER_TEMP/runtime" nohup pipewire > "$RUNNER_TEMP/pipewire.log" 2>&1 &
+          sudo apt-get install -y --no-install-recommends dbus-user-session pipewire
+          sudo loginctl enable-linger "$USER"
+          runtime="/run/user/$(id -u)"
+          timeout 30 sh -c "until [ -S '$runtime/bus' ]; do sleep 0.1; done"
+          echo "XDG_RUNTIME_DIR=$runtime" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=$runtime/bus" >> "$GITHUB_ENV"
+          XDG_RUNTIME_DIR="$runtime" systemctl --user start pipewire.socket pipewire.service
       - if: runner.os == 'macOS'
         run: |
           brew install sdl3

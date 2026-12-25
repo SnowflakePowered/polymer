@@ -193,7 +193,9 @@ fn volume_and_mute_reach_the_guest_streams() {
     let (_filesystem, mut guest) = launch(
         out.path(),
         false,
-        "exec pw-cat --playback --raw --format s16 --rate 48000 --channels 2 /dev/zero",
+        r#"mkfifo "$OUT/wav"
+{ printf 'RIFF\377\377\377\377WAVEfmt \020\0\0\0\001\0\002\0\200\273\0\0\0\356\002\0\004\0\020\0data\377\377\377\377'; cat /dev/zero; } > "$OUT/wav" &
+exec pw-cat --playback "$OUT/wav""#,
     );
     let deadline = Instant::now() + Duration::from_secs(5);
     while guest.audio_state().unwrap().active_sessions == 0 && Instant::now() < deadline {
