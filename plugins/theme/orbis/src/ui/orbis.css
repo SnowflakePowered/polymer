@@ -69,8 +69,6 @@ h1, h2, h3, p { margin: 0; font-weight: 300; }
 .ob-blob span { position: absolute; left: 0.6rem; top: 3.6rem; width: 5.2rem; font-size: 2.25rem; font-weight: 700; line-height: 2.6rem; text-align: center; }
 
 .ob-home, .ob-pages { position: absolute; inset: 0; overflow: hidden; }
-.ob-pages { transition: opacity .18s ease-out; }
-.ob-pages[data-covered] { opacity: .12; }
 .ob-homepage { position: absolute; left: 50%; top: calc(50% + 1rem); width: 0; height: 0; }
 .ob-slot { position: absolute; width: 0; height: 0; }
 .ob-bubble { position: absolute; left: -4.7rem; top: -4.7rem; width: 9.4rem; height: 9.4rem; border-radius: 50%; }
@@ -78,7 +76,8 @@ h1, h2, h3, p { margin: 0; font-weight: 300; }
 .ob-face { position: absolute; inset: 0; display: block; }
 .ob-glass { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
 .ob-initial { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 3.2rem; font-weight: 400; pointer-events: none; }
-.ob-mini { position: absolute; display: block; width: 2.75rem; height: 2.75rem; overflow: hidden; border-radius: 50%; }
+.ob-minis { position: absolute; inset: 0; display: block; overflow: hidden; border-radius: 50%; }
+.ob-mini { position: absolute; display: block; overflow: hidden; border-radius: 50%; }
 .ob-mini img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .ob-label { position: absolute; left: -6.5rem; top: 3.85rem; width: 13rem; max-height: 2.5rem; overflow: hidden; color: #ffffff; font-size: 1.12rem; font-weight: 400; line-height: 1.25rem; text-align: center; text-shadow: 0 0.08rem 0.12rem rgba(0, 0, 0, .75); pointer-events: none; }
 .ob-notices { position: absolute; inset: 0; z-index: 10; background: rgba(0, 0, 0, .3); animation: ob-fade .2s ease-out; }
@@ -142,7 +141,7 @@ h1, h2, h3, p { margin: 0; font-weight: 300; }
 .ob-carried { position: absolute; left: -5.6rem; top: -5.6rem; z-index: 8; width: 11.2rem; height: 11.2rem; pointer-events: none; }
 .ob-carried .ob-face { animation: ob-lift .2s ease-out; }
 @keyframes ob-lift { from { transform: scale(.8); } to { transform: scale(1); } }
-.ob-opening { position: absolute; left: 50%; top: calc(50% + 0.5rem); z-index: 5; width: 9.4rem; height: 9.4rem; margin-left: -4.7rem; margin-top: -4.7rem; pointer-events: none; }
+.ob-opening { position: absolute; left: 50%; top: 50%; z-index: 5; width: 9.4rem; height: 9.4rem; margin-left: -4.7rem; margin-top: -4.7rem; pointer-events: none; }
 
 .ob-dots { position: absolute; left: 0.7rem; top: 2rem; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.55rem; }
 .ob-dots button { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: rgba(255, 255, 255, .42); }
@@ -154,10 +153,11 @@ h1, h2, h3, p { margin: 0; font-weight: 300; }
 .ob-turn-left i { clip-path: polygon(100% 0%, 0% 50%, 100% 100%); }
 .ob-empty { position: absolute; inset: 2rem 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; font-size: 1.3rem; }
 
-.ob-folder { position: absolute; inset: 0; z-index: 4; background: rgba(0, 10, 34, .5); animation: ob-fade .18s ease-out; }
-.ob-folder-panel { position: absolute; left: 50%; top: calc(50% - 14.3rem); width: 52.5rem; height: 28.4rem; margin-left: -26.25rem; border-radius: 1rem; border: 0.1rem solid rgba(200, 235, 255, .7); background: linear-gradient(180deg, rgba(190, 225, 255, .34), rgba(90, 150, 225, .3)); pointer-events: none; }
-.ob-folder-name { position: absolute; left: 50%; top: calc(50% - 13.9rem); min-width: 12rem; transform: translateX(-50%); font-size: 1.5rem; text-align: center; }
-.ob-folder-page { transform: scale(.8); }
+.ob-folder { position: absolute; inset: 0; z-index: 4; overflow: hidden; }
+.ob-folder-body { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.ob-folder-ring { position: absolute; left: -21.44rem; top: -21.44rem; width: 42.88rem; height: 42.88rem; border-radius: 50%; background: radial-gradient(circle closest-side, rgba(170, 200, 255, 0) 88%, rgba(190, 215, 255, .1) 94%, rgba(205, 228, 255, .32) 99%, rgba(215, 235, 255, .5) 100%); }
+.ob-folder-name { position: absolute; left: -13.06rem; top: -12.85rem; width: 26.12rem; height: 2.7rem; border-radius: 0.6rem; background: rgba(8, 22, 84, .45); box-shadow: inset 0 0.12rem 0.3rem rgba(0, 0, 0, .55), 0 0.0625rem 0 rgba(200, 225, 255, .35); font-size: 1.6rem; text-align: center; }
+.ob-folder-page { left: 0; top: 1.44rem; transform: scale(.75); }
 
 .ob-area { position: absolute; left: 50%; top: calc(50% - 14.5rem); width: 52.5rem; height: 31.5rem; margin-left: -26.25rem; }
 .ob-area-sheet, .ob-area-back, .ob-area-content { position: absolute; inset: 0; overflow: hidden; }

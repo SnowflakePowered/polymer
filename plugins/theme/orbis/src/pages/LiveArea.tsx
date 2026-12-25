@@ -3,6 +3,7 @@ import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
 import { platformName, useShell } from "../app/shell";
 import { ActionButton, Dialog, Icon, OptionStrip, Row, type IconName } from "../ui/controls";
 import { gameImage, tint } from "../ui/bubble";
+import { useSounds } from "../ui/sounds";
 import { Fold } from "../ui/fold";
 import { span } from "../home/motion";
 import { ControllerOrderDialog } from "./ControllerOrderDialog";
@@ -30,14 +31,14 @@ function AreaFrame(props: { caption: string; value: string; image?: string; onCl
 }
 
 export function LiveArea(props: { path: string; index: number; onClose(): void }) {
-  const shell = useShell(), home = shell.home;
+  const shell = useShell(), home = shell.home, sounds = useSounds();
   const game = createMemo(() => shell.game(props.path));
   const [showcase] = createResource(() => props.path, path => shell.library.showcase(path).catch(() => undefined));
   const achievements = useAchievements(props.path);
   const [panel, setPanel] = createSignal<Panel>(null);
   const current = () => home.view() === props.index + 1;
   const offset = () => home.opened() === props.path ? 0 : props.index + 1 - home.camera.value();
-  const grown = () => home.opened() === props.path ? span(home.opening.value(), 0.42, 1) : 1;
+  const grown = () => home.opened() === props.path ? span(home.opening.value(), 0.62, 1) : 1;
   const peel = () => home.area() === props.path || home.peeled() === props.path ? home.peel.value() : 0;
   const fold = createMemo(() => new Fold(home.unit(), peel()));
   const prepared = () => shell.state.prepared[props.path];
@@ -47,7 +48,7 @@ export function LiveArea(props: { path: string; index: number; onClose(): void }
     if (current() && !home.opened() && entry && !prepared()) void shell.prepare(entry).catch(shell.fail);
   });
   const emulator = () => prepared()?.draft.selectedEmulator || game()!.emulator;
-  const start = () => { const entry = game(); if (entry) void shell.start(prepared() ? { ...entry, emulator: prepared()!.draft.selectedEmulator } : entry); };
+  const start = () => { const entry = game(); if (!entry) return; sounds.play("launch"); void shell.start(prepared() ? { ...entry, emulator: prepared()!.draft.selectedEmulator } : entry); };
   const image = () => gameImage(game()) ?? showcase()?.cover;
   const candidates = () => (prepared()?.draft.candidates ?? []).map(candidate => ({ value: candidate.id, label: candidate.id }));
 

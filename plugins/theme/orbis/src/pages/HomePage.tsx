@@ -3,11 +3,11 @@ import { useInputScope, useNavigation, type Direction, type InputAction } from "
 import { useShell } from "../app/shell";
 import { ActionButton, CornerButton, Icon } from "../ui/controls";
 import { useSounds } from "../ui/sounds";
-import { BubbleFace, useItem } from "../ui/bubble";
-import { ROWS, SLOT_POSITIONS, nearestIn, neighbor } from "../home/control";
+import { BubbleFace, MiniIcon, useItem } from "../ui/bubble";
+import { FOLDER, FOLDER_SCALE, ROWS, SLOT_POSITIONS, nearestIn, neighbor } from "../home/control";
 import { HomeLayout, SLOTS, type Place } from "../home/layout";
 import { WaveWallpaper, wallpaper } from "../home/wallpaper";
-import { span } from "../home/motion";
+import { ease, span } from "../home/motion";
 import { LiveArea } from "./LiveArea";
 import { BubbleMenu, FolderName, WallpaperDialog } from "./HomeDialogs";
 import { SearchButton, SearchPage } from "./SearchPage";
@@ -26,7 +26,7 @@ function Slot(props: { container: string; slot: number; host: SlotHost }) {
   const reachable = () => home.container() === props.container && !home.view();
   const target = () => { const drop = home.drop(); return drop?.container === props.container && drop.slot === props.slot ? drop.onto && present() ? "onto" : "into" : undefined; };
   const lifted = () => home.held()?.item === item() && home.held()?.pointer;
-  const state = () => item() && home.held()?.item === item() ? lifted() ? "lifted" : "held" : game() && shell.state.closing === item() ? "closing" : undefined;
+  const state = () => item() && home.held()?.item === item() ? lifted() ? "lifted" : "held" : item() && (home.opened() === item() || home.unfolded() === item()) ? "lifted" : game() && shell.state.closing === item() ? "closing" : undefined;
   const shift = () => {
     const from = home.held()?.from;
     if (target() !== "into" || !present() || from?.container !== props.container) return "translate(0rem, 0rem)";
@@ -43,7 +43,7 @@ function Slot(props: { container: string; slot: number; host: SlotHost }) {
     </Show>}>
       <button type="button" class="ob-bubble" data-item={item()!} data-slot={props.slot} tabIndex={reachable() ? 0 : -1} aria-label={name()}
         onFocus={() => props.host.setCursor(place())} onClick={() => props.host.activate(place())}>
-        <span class="ob-drift" ref={element => home.drift.attach(element, () => props.slot)}><BubbleFace item={item()!} turn={turn() + home.drift.turn(props.slot)} /></span>
+        <span class="ob-drift" ref={element => home.drift.attach(element, () => props.slot)}><BubbleFace item={item()!} turn={turn() + home.drift.turn(props.slot)} at={SLOT_POSITIONS[props.slot]} /></span>
       </button>
       <span class="ob-label">{name()}</span>
       <Show when={game()?.suspended}><span class="ob-mark"><Icon name="pause" /></span></Show>
@@ -99,15 +99,20 @@ function Dots() {
 }
 
 function FolderView(props: { folder: string; host: SlotHost }) {
-  const home = useShell().home;
-  return <div class="ob-folder" onClick={event => { if (event.target === event.currentTarget) home.enter(null); }}>
-    <div class="ob-folder-panel" />
+  const home = useShell().home, sounds = useSounds();
+  const grown = () => ease(home.unfold.value());
+  const transform = () => `translate(${home.origin().map(value => `${(value * (1 - grown()) / 16).toFixed(3)}rem`).join(", ")}) scale(${(0.22 + 0.78 * grown()).toFixed(4)})`;
+  return <div class="ob-folder" onClick={event => { if (event.target === event.currentTarget) { sounds.play("cancel"); home.enter(null); } }}><div class="ob-folder-body" style={{ transform: transform() }}>
+    <div class="ob-folder-ring" />
     <button type="button" class="ob-folder-name" tabIndex={-1} data-still="" onClick={() => props.host.show({ kind: "rename", folder: props.folder })}>{home.layout.state.folders[props.folder]?.name}</button>
-    <div class="ob-homepage ob-folder-page" data-container={props.folder}>
-      <Slots container={props.folder} host={props.host} />
-      <Show when={props.host.cursor().container === props.folder}><Halo cursor={props.host.cursor()} /></Show>
-    </div>
-  </div>;
+    <Show when={home.settled()} fallback={<For each={SLOT_INDICES}>{slot => <Show when={home.layout.slots(props.folder)[slot]}>{item =>
+      <MiniIcon item={item()} x={SLOT_POSITIONS[slot][0] * FOLDER_SCALE} y={SLOT_POSITIONS[slot][1] * FOLDER_SCALE + FOLDER.drop * grown()} size={164 - 52 * grown()} />}</Show>}</For>}>
+      <div class="ob-homepage ob-folder-page" data-container={props.folder}>
+        <Slots container={props.folder} host={props.host} />
+        <Show when={props.host.cursor().container === props.folder}><Halo cursor={props.host.cursor()} /></Show>
+      </div>
+    </Show>
+  </div></div>;
 }
 
 function Carried() {
@@ -116,15 +121,15 @@ function Carried() {
   return <Show when={home.held()?.pointer && home.held()}>{held => <div class="ob-carried" style={{ transform: transform() }}><BubbleFace item={held().item} clear /></div>}</Show>;
 }
 
-/** A bubble turning edge-on in the middle of the screen as its LiveArea grows out of it. */
+/** A bubble spinning twice as it grows from its slot to the middle of the screen, where its LiveArea opens behind it. */
 function Opening() {
   const home = useShell().home;
   const progress = home.opening.value;
   const style = () => {
-    const travel = span(progress(), 0.1, 0.62), size = 1.1 + 1.7 * span(progress(), 0.1, 0.75);
-    return { transform: `translateX(${(-34 * (1 - travel)).toFixed(2)}rem) scale(${size.toFixed(3)})`, opacity: (span(progress(), 0.02, 0.2) * (1 - span(progress(), 0.62, 0.9))).toFixed(3) };
+    const left = 1 - span(progress(), 0.15, 0.62), size = 2.3 - 1.3 * (1 - Math.min(1, progress() / 0.35)) ** 2;
+    return { transform: `translate(${home.origin().map(value => `${(value * left / 16).toFixed(3)}rem`).join(", ")}) scale(${size.toFixed(3)})`, opacity: (1 - span(progress(), 0.8, 1)).toFixed(3) };
   };
-  return <Show when={home.opened()} keyed>{path => <div class="ob-opening" style={style()}><BubbleFace item={path} turn={-70 + 70 * span(progress(), 0.12, 0.7)} /></div>}</Show>;
+  return <Show when={home.opened()} keyed>{path => <div class="ob-opening" style={style()}><BubbleFace item={path} turn={720 * (1 - (1 - progress()) ** 1.5)} /></div>}</Show>;
 }
 
 export function HomePage() {
@@ -139,7 +144,7 @@ export function HomePage() {
 
   const launch = (path: string) => { sounds.play("open"); home.open(path); };
   const run = (item: string) => {
-    if (HomeLayout.isFolder(item)) { sounds.play("open"); home.enter(item); }
+    if (HomeLayout.isFolder(item)) { sounds.play("decide"); home.enter(item); }
     else if (item === "system:settings") shell.navigate("/settings");
     else launch(item);
   };
@@ -164,7 +169,7 @@ export function HomePage() {
     else focusSlot(cursor().slot);
   });
   const arrived = createMemo(() => Math.abs(home.camera.value() - home.view()) < 1);
-  createEffect(on([arrived, home.held, home.container, home.view, home.editing, home.opened, () => home.pages.length, () => navigation.hasOverlay(), () => shell.state.games.length], refocus));
+  createEffect(on([arrived, home.held, home.container, home.settled, home.view, home.editing, home.opened, () => home.pages.length, () => navigation.hasOverlay(), () => shell.state.games.length], refocus));
 
   const flip = (direction: number) => {
     if (home.folder() || !home.go(home.page() + direction)) return;
@@ -196,7 +201,7 @@ export function HomePage() {
     else return false;
     return true;
   };
-  const peel = () => { sounds.play("peel"); home.close(path => shell.forget(path)); };
+  const peel = () => { sounds.play("close"); home.close(path => shell.forget(path)); };
   const details = () => {
     const item = home.layout.slots(cursor().container)[cursor().slot];
     if (home.view()) peel();
@@ -228,6 +233,10 @@ export function HomePage() {
     }
   } }));
 
+  createEffect(on(home.folder, (folder, left) => { const place = !folder && left && home.layout.find(left); if (place) setCursor(place); }, { defer: true }));
+  createEffect(on(home.editing, editing => sounds.play(editing ? "edit" : "settle"), { defer: true }));
+  createEffect(on([home.page, home.view], () => { if (!home.opened() && !home.peeled()) sounds.play("page"); }, { defer: true }));
+
   let wheeled = 0;
   const wheel = (event: WheelEvent) => {
     const now = performance.now();
@@ -247,14 +256,14 @@ export function HomePage() {
   return <main ref={root} class="ob-home" data-editing={home.editing() ? "" : undefined} on:pointerdown={home.down} on:pointermove={home.move} on:pointerup={home.up} on:pointercancel={home.cancel}
     onWheel={wheel}>
     <Wallpapers />
-    <Show when={home.camera.value() < 1}><div class="ob-pages" data-covered={home.folder() ? "" : undefined} style={{ transform: strip() }}>
+    <Show when={home.camera.value() < 1}><div class="ob-pages" style={{ transform: strip(), opacity: (1 - home.unfold.value()).toFixed(3) }}>
       <For each={pages()}>{index => <Show when={home.pages[index]}><PageView index={index} host={host} /></Show>}</For>
       <Dots />
       <Show when={!shell.state.total && home.layout.state.ready}><div class="ob-empty"><p>Add a library folder in Settings to fill the home screen.</p><ActionButton icon="settings" label="Settings" onClick={() => shell.navigate("/settings")} /></div></Show>
     </div></Show>
     <For each={home.areas()}>{(path, index) => <LiveArea path={path} index={index()} onClose={peel} />}</For>
     <Opening />
-    <Show when={home.folder()} keyed>{folder => <FolderView folder={folder} host={host} />}</Show>
+    <Show when={home.unfolded()} keyed>{folder => <FolderView folder={folder} host={host} />}</Show>
     <Show when={!home.editing() && !home.folder()}>
       <Show when={home.view() > 0}><button type="button" class="ob-turn ob-turn-left" tabIndex={-1} aria-label="Previous" onClick={() => home.look(home.view() - 1)}><i /></button></Show>
       <Show when={home.view() < home.areas().length}><button type="button" class="ob-turn ob-turn-right" tabIndex={-1} aria-label="Next" onClick={() => home.look(home.view() + 1)}><i /></button></Show>

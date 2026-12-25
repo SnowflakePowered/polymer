@@ -17,7 +17,7 @@ export function Balloon(props: BalloonProps) {
 function BalloonBody(props: BalloonProps) {
   let root!: HTMLElement;
   const home = useShell().home, sounds = useSounds();
-  onMount(() => sounds.play("open"));
+  onMount(() => sounds.play("dialog"));
   useInputScope(() => ({ root, overlay: true, navigation: true, initialFocus: () => root.querySelector<HTMLElement>("button"), handle: action => {
     if (action.type !== "back") return false;
     props.onClose();
@@ -41,7 +41,7 @@ function BalloonBody(props: BalloonProps) {
         <path d={outline()} fill="#ffffff" fill-opacity="0.2" stroke="#000000" stroke-opacity="0.3" stroke-width="5" />
         <path d={outline()} fill="none" stroke="#ffffff" stroke-opacity="0.5" stroke-width="2" />
       </svg>
-      <For each={props.items}>{item => <button type="button" role="menuitem" class="ob-balloon-row" onClick={() => { sounds.play("click"); item.run(); }}>{item.label}</button>}</For>
+      <For each={props.items}>{item => <button type="button" role="menuitem" class="ob-balloon-row" onClick={() => { sounds.play("decide"); item.run(); }}>{item.label}</button>}</For>
     </section>
   </div>;
 }

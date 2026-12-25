@@ -1,10 +1,14 @@
 const DIFFUSE: f32 = 0.96429;
-const SPECULAR: f32 = 0.16;
-const SPECULAR_POWER: f32 = 153.757;
-const FRESNEL: f32 = 0.80433;
+const SPOT: f32 = 0.8;
+const SPOT_POWER: f32 = 153.757;
+const GLOW: f32 = 0.34;
+const GLOW_POWER: f32 = 16.0;
+const FRESNEL: f32 = 3.3;
 const REFRACTION: f32 = -0.05357;
-const LIGHT: vec3<f32> = vec3<f32>(0.24, 0.3, 0.92);
-const RIM: vec3<f32> = vec3<f32>(0.8, 0.95, 1.0);
+const FLATNESS: f32 = 0.46;
+const RIM: vec3<f32> = vec3<f32>(0.62, 0.92, 1.0);
+const GLASS: vec3<f32> = vec3<f32>(0.74, 0.86, 1.0);
+const BACK: vec3<f32> = vec3<f32>(0.8, 0.95, 1.0);
 
 fn unlit(color: vec3<f32>) -> vec3<f32> {
     let y = clamp(color, vec3<f32>(0.0), vec3<f32>(0.985));
@@ -23,23 +27,23 @@ fn icon(uv: vec2<f32>) -> vec3<f32> {
 
 fn finish(input: FinishInput) -> Surface {
     let glass = material.params.y;
-    let plane = vec2<f32>(input.uv.x - 0.5, 0.5 - input.uv.y) * 2.0;
-    let sphere = vec3<f32>(plane, sqrt(max(1.0 - dot(plane, plane), 0.0)));
-    let light = normalize(LIGHT);
-    let facing = clamp(dot(input.geometric, input.view), 0.0, 1.0);
-    let edge = pow(1.0 - facing, 2.0);
-    let around = plane / max(length(plane), 0.001);
-    let sky = 0.55 + 0.45 * max(dot(around, vec2<f32>(-0.64, 0.77)), 0.0) + 0.75 * max(-around.y, 0.0);
-    let rim = clamp(edge * sky * FRESNEL * 2.1, 0.0, 1.0);
-    let lit = max(dot(sphere, light), 0.0);
-    let halfway = normalize(light + input.view);
-    let gloss = pow(max(dot(sphere, halfway), 0.0), 14.0) * SPECULAR
-        + pow(max(dot(input.geometric, halfway), 0.0), SPECULAR_POWER) * SPECULAR * 0.5;
-    var color = icon(input.uv) * DIFFUSE * (0.5 + 0.56 * lit) + gloss;
-    color = mix(color, RIM, rim);
+    let sphere = normalize(input.geometric * vec3<f32>(1.0, 1.0, FLATNESS));
+    let spot = vec2<f32>(-0.53 * material.params.x, 0.38 + 0.33 * material.params.w);
+    let shine = max(dot(sphere, vec3<f32>(spot, sqrt(1.0 - dot(spot, spot)))), 0.0);
+    let glow = pow(shine, GLOW_POWER) * GLOW;
+    let gloss = pow(shine, SPOT_POWER) * SPOT + glow;
+    let edge = pow(1.0 - clamp(sphere.z, 0.0, 1.0), FRESNEL);
+    let below = smoothstep(-0.75, 1.0, -sphere.y);
+    let front = smoothstep(-0.02, 0.02, input.object.z);
+
+    let picture = icon(input.uv) * DIFFUSE * (0.78 + 0.22 * shine);
+    let solid = mix(BACK * (0.8 + 0.2 * shine), picture, front) + gloss;
+    let color = mix(mix(solid, GLASS + gloss, glass * step(0.99, glass)), RIM, edge * below);
+    let clear = clamp(0.04 + glow * 1.1 + pow(edge, 0.7) * (0.4 + 0.6 * below), 0.0, 1.0);
+    let opaque = (1.0 - 0.8 * edge * (1.0 - below)) * mix(0.72, 1.0, front);
 
     var surface: Surface;
-    surface.base = vec4<f32>(vec3<f32>(0.0), mix(1.0, clamp(0.26 + gloss * 2.0 + rim, 0.0, 1.0), glass));
+    surface.base = vec4<f32>(vec3<f32>(0.0), mix(opaque, clear, glass));
     surface.metallic = 0.0;
     surface.roughness = 1.0;
     surface.normal = input.geometric;

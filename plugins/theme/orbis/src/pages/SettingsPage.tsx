@@ -131,11 +131,10 @@ export function SettingsPage() {
   const detail = () => details().at(-1);
   const [lastDetail, setLastDetail] = createSignal<string>();
   let list!: HTMLDivElement;
-  const open = (id: string) => { sounds.play("click"); batch(() => { setLast(id); setLastDetail(undefined); setSection(id); }); };
-  const openDetail = (detail: Detail) => { sounds.play("click"); batch(() => { setLastDetail(undefined); setDetails(open => [...open, detail]); }); };
+  const open = (id: string) => { sounds.play("decide"); batch(() => { setLast(id); setLastDetail(undefined); setSection(id); }); };
+  const openDetail = (detail: Detail) => { sounds.play("decide"); batch(() => { setLastDetail(undefined); setDetails(open => [...open, detail]); }); };
   const back = () => {
     if (!section()) return shell.navigate("/", true);
-    sounds.play("click");
     if (detail()) batch(() => { setLastDetail(detail()!.id); setDetails(open => open.slice(0, -1)); });
     else setSection(undefined);
   };
