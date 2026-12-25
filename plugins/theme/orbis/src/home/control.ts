@@ -2,12 +2,13 @@ import { createSignal } from "solid-js";
 import { HomeLayout, SLOTS, type Place } from "./layout";
 import type { Direction } from "@polymer-fe/solid/navigation";
 import { ANDROID } from "../app/platform";
+import { Drift } from "./drift";
 import { Glide } from "./motion";
 
 export const CANVAS = { width: 960, height: 544, bar: 32 };
-const HOLD_MS = 450, FLIP_MS = 650, OPEN_MS = 950, PEEL_MS = 520;
+const HOLD_MS = 450, FLIP_MS = 650, OPEN_MS = 950, PEEL_MS = 520, SETTLE_MS = 1000, DWELL_MS = 700;
 const MOUSE_SLOP = 6, TOUCH_SLOP = 14, FLICK = 0.35, ONTO = 40, REACH = 120, EDGE = 56;
-const EDIT_SCALE = 0.8, FOLDER_SCALE = 0.8;
+const EDIT_SCALE = 0.82, FOLDER_SCALE = 0.8;
 const FOLDER_PANEL = { width: 840, height: 456 };
 
 /** Slot centers in Vita pixels from the middle of a page. */
@@ -45,6 +46,8 @@ export class HomeControl {
   readonly zoom = new Glide(0);
   readonly opening = new Glide(1);
   readonly peel = new Glide(0);
+  readonly settling = new Glide(1);
+  readonly drift = new Drift(this);
   readonly pointer = createSignal<readonly [number, number]>([0, 0]);
   private readonly signals = {
     page: createSignal(0),
@@ -74,6 +77,7 @@ export class HomeControl {
   private press: Press | null = null;
   private hold: ReturnType<typeof setTimeout> | undefined;
   private flip: ReturnType<typeof setTimeout> | undefined;
+  private dwell: ReturnType<typeof setTimeout> | undefined;
   private suppressed = false;
 
   constructor() {
@@ -84,15 +88,16 @@ export class HomeControl {
     window.removeEventListener("resize", this.resized);
     clearTimeout(this.hold);
     clearTimeout(this.flip);
+    clearTimeout(this.dwell);
   }
 
   private static measure() { return Math.min(window.innerHeight / CANVAS.height, window.innerWidth / CANVAS.width); }
   private readonly resized = () => { this.signals.unit[1](HomeControl.measure()); this.signals.height[1](window.innerHeight); };
-  private get center() { return (this.height() + CANVAS.bar) / 2; }
+  private get center() { return (this.height() + CANVAS.bar * (this.folder() ? 1 : 1 - this.zoom.value())) / 2; }
 
   get pages() { return this.layout.state.pages; }
   readonly scale = () => 1 - (1 - EDIT_SCALE) * this.zoom.value();
-  readonly pitch = () => this.height() * (1 - this.zoom.value()) + 432 * this.zoom.value();
+  readonly pitch = () => this.height() * (1 - this.zoom.value()) + 428 * this.zoom.value();
   readonly area = () => this.areas()[this.view() - 1];
   readonly container = () => this.folder() ?? this.pages[this.page()]?.id ?? "";
 
@@ -143,6 +148,10 @@ export class HomeControl {
 
   edit(editing: boolean) {
     if (editing && this.view()) return;
+    if (editing !== this.editing()) {
+      this.settling.jump(0);
+      this.settling.run(1, SETTLE_MS);
+    }
     this.signals.editing[1](editing);
     this.zoom.to(editing ? 1 : 0);
     if (editing) return;
@@ -162,15 +171,29 @@ export class HomeControl {
     clearTimeout(this.flip);
     this.flip = undefined;
     this.signals.held[1](null);
-    this.signals.drop[1](null);
+    this.aim(null);
   }
 
   put(place: Place, onto: boolean) {
     const held = this.held();
     if (!held) return;
     const occupied = this.layout.slots(place.container)[place.slot];
-    if (!(onto && occupied && this.layout.group(held.item, place, "New folder"))) this.layout.place(held.item, place);
+    if (onto && occupied && this.layout.group(held.item, place, "New folder")) return this.release();
+    if (occupied && held.from.container === place.container) this.layout.swap(held.item, place);
+    else this.layout.place(held.item, place);
     this.release();
+  }
+
+  /** Marks where the held bubble would land. Folders take it at once; other bubbles make way, and form a folder with it if it stays. */
+  private aim(next: Drop | null) {
+    const current = this.drop(), target = next && this.layout.slots(next.container)[next.slot];
+    const waits = !!next?.onto && !!target && !HomeLayout.isFolder(target);
+    const same = !!next && !!current && next.container === current.container && next.slot === current.slot;
+    if (waits && same && (current.onto || this.dwell)) return;
+    clearTimeout(this.dwell);
+    this.dwell = undefined;
+    this.signals.drop[1](waits ? { ...next, onto: false } : next);
+    if (waits) this.dwell = setTimeout(() => { this.dwell = undefined; this.signals.drop[1](next); }, DWELL_MS);
   }
 
   addPage(index: number) {
@@ -243,7 +266,7 @@ export class HomeControl {
     const outside = Math.abs(x - window.innerWidth / 2) / unit > FOLDER_PANEL.width / 2 || Math.abs(y / unit - this.center) > FOLDER_PANEL.height / 2;
     if (this.folder() && outside) this.enter(null);
     const drop = this.hit(x, y), held = this.held()!;
-    this.signals.drop[1](drop && this.layout.slots(drop.container)[drop.slot] === held.item ? null : drop);
+    this.aim(drop && this.layout.slots(drop.container)[drop.slot] === held.item ? null : drop);
     const direction = this.folder() ? 0 : y / unit < EDGE ? -1 : y > window.innerHeight - EDGE * unit ? 1 : 0;
     if (!direction) { clearTimeout(this.flip); this.flip = undefined; return; }
     this.flip ??= setTimeout(() => {

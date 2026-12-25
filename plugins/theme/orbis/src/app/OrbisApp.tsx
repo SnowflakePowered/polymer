@@ -3,8 +3,7 @@ import { MemoryRouter, Route, createMemoryHistory, useLocation } from "@solidjs/
 import { InputActionSource } from "@polymer-fe/frontend/input-actions";
 import { NavigationProvider, useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
 import { OrbisNavigation, useSounds } from "../ui/sounds";
-import { Notifications, StatusBar } from "../ui/status";
-import { Progress } from "../ui/controls";
+import { Notice, Notifications, StatusBar } from "../ui/status";
 import { Splash } from "../ui/splash";
 import { TextInputPrompt } from "../pages/game/Keyboard";
 import { HomePage } from "../pages/HomePage";
@@ -35,7 +34,7 @@ function Toasts() {
     onCleanup(() => clearTimeout(timer));
   });
   return <div class="ob-toasts"><For each={visible()}>{item =>
-    <div class="ob-toast" data-state={item.state}><strong>{item.title}</strong><span>{item.message}</span><Show when={item.state === "running" && item.total}><Progress value={(item.completed ?? 0) / item.total!} /></Show></div>
+    <div class="ob-toast"><Notice item={item} /></div>
   }</For></div>;
 }
 
@@ -67,7 +66,7 @@ function Frame(props: ParentProps) {
     window.addEventListener("mousemove", hover);
     onCleanup(() => window.removeEventListener("mousemove", hover));
   });
-  return <div class="ob-screen">
+  return <div class="ob-screen" data-editing={shell.home.editing() && !playing() && !settings() ? "" : undefined}>
     {props.children}
     <Show when={!playing()}>
       <StatusBar captioned={captioned()} onNavigate={() => { if (settings()) shell.navigate("/", true); }} />

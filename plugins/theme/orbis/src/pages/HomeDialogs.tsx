@@ -1,20 +1,20 @@
 import { For, Show, createMemo, createSignal, onMount } from "solid-js";
 import { useNavigation } from "@polymer-fe/solid/navigation";
 import { platformName, useShell } from "../app/shell";
-import { ActionButton, Dialog } from "../ui/controls";
+import { ActionButton, CloseButton, Dialog, Icon } from "../ui/controls";
 import { gameImage, useItem } from "../ui/bubble";
 import { HomeLayout } from "../home/layout";
-import { WALLPAPERS } from "../home/wallpaper";
+import { WALLPAPERS, WaveSwatch } from "../home/wallpaper";
 
 const RESULTS = 30;
 
 export function WallpaperDialog(props: { page: number; onClose(): void }) {
   const layout = useShell().home.layout;
   const current = () => layout.state.pages[props.page]?.wallpaper;
-  return <Dialog open title="Choose a background for the page." class="ob-wallpapers" onClose={props.onClose}>
+  return <Dialog open title="Choose the background for the page." class="ob-wallpapers" onClose={props.onClose}>
+    <CloseButton onClick={props.onClose} />
     <div class="ob-swatches"><For each={WALLPAPERS}>{item => <button type="button" class="ob-swatch" aria-label={item.name} data-autofocus={item.id === current() || undefined}
-      style={{ "background-image": `linear-gradient(170deg, ${item.sky} 0%, ${item.deep} 56%, ${item.foam} 58%, ${item.wave} 100%)` }}
-      onClick={() => { layout.setWallpaper(props.page, item.id); props.onClose(); }}><Show when={item.id === current()}><span>✓</span></Show></button>}</For></div>
+      onClick={() => { layout.setWallpaper(props.page, item.id); props.onClose(); }}><WaveSwatch wallpaper={item} /><Show when={item.id === current()}><Icon name="check" /></Show></button>}</For></div>
   </Dialog>;
 }
 

@@ -1,7 +1,8 @@
 import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
 import { useShell } from "../app/shell";
 import { gameImage, tint } from "./bubble";
-import { Icon, Progress } from "./controls";
+import type { Notification } from "@polymer-fe/frontend/notifications";
+import { Icon, Progress, type IconName } from "./controls";
 
 const HOME = "M12 3 2 12h3v8h5v-6h4v6h5v-8h3z";
 
@@ -36,16 +37,33 @@ export function StatusBar(props: { captioned: boolean; onNavigate(): void }) {
   </header>;
 }
 
+const NOTICE_ICONS: Record<Notification["state"], IconName> = { running: "refresh", complete: "check", error: "close", info: "info" };
+const NOTICES = 5;
+
+export function Notice(props: { item: Notification }) {
+  return <div class="ob-notice" data-state={props.item.state}>
+    <span class="ob-notice-icon"><Show when={props.item.icon} fallback={<Icon name={NOTICE_ICONS[props.item.state]} />}>{src => <img src={src()} alt="" />}</Show></span>
+    <div><strong>{props.item.title}</strong>
+      <Show when={props.item.state === "running" && props.item.total} fallback={<small>{props.item.message}</small>}><Progress value={(props.item.completed ?? 0) / props.item.total!} /></Show></div>
+  </div>;
+}
+
 /** The blob in the top right corner, which counts notifications and lists them when pressed. */
 export function Notifications() {
   const shell = useShell();
   const [open, setOpen] = createSignal(false);
+  const [all, setAll] = createSignal(false);
+  const toggle = () => { setAll(false); setOpen(value => !value); };
   const items = createMemo(() => Object.values(shell.state.notifications).reverse());
   const waiting = () => items().filter(item => !item.dismissed).length;
   return <>
-    <button type="button" class="ob-blob" tabIndex={-1} aria-label="Notifications" data-waiting={waiting() ? "" : undefined} onClick={() => setOpen(value => !value)}><Show when={waiting()}><span>{waiting()}</span></Show></button>
-    <Show when={open()}><div class="ob-notices" onClick={() => setOpen(false)}>
-      <For each={items()} fallback={<p>There are no notifications.</p>}>{item => <div class="ob-notice" data-state={item.state}><span>{item.title}</span><small>{item.message}</small><Show when={item.state === "running" && item.total}><Progress value={(item.completed ?? 0) / item.total!} /></Show></div>}</For>
+    <button type="button" class="ob-blob" tabIndex={-1} aria-label="Notifications" data-waiting={waiting() ? "" : undefined} onClick={toggle}><Show when={waiting()}><span>{waiting()}</span></Show></button>
+    <Show when={open()}><div class="ob-notices" onClick={event => { if (event.target === event.currentTarget) toggle(); }}>
+      <i class="ob-notices-tail" />
+      <div class="ob-notices-sheet">
+        <div class="ob-notices-list"><For each={all() ? items() : items().slice(0, NOTICES)} fallback={<p>There are no notifications.</p>}>{item => <Notice item={item} />}</For></div>
+        <Show when={!all() && items().length > NOTICES}><button type="button" class="ob-notices-more" tabIndex={-1} onClick={() => setAll(true)}>More</button></Show>
+      </div>
     </div></Show>
   </>;
 }

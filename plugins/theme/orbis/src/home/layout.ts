@@ -119,6 +119,16 @@ export class HomeLayout {
     });
   }
 
+  /** Trades `item` with the bubble at `target` on the same page or folder. */
+  swap(item: string, target: Place) {
+    this.change(state => {
+      const source = HomeLayout.locate(state, item), slots = HomeLayout.slotsIn(state, target.container);
+      if (source?.container !== target.container) return;
+      slots[source.slot] = slots[target.slot];
+      slots[target.slot] = item;
+    });
+  }
+
   /** Puts `item` in a folder with the bubble at `target`, making the folder if that bubble isn't one. */
   group(item: string, target: Place, name: string) {
     const other = this.slots(target.container)[target.slot];

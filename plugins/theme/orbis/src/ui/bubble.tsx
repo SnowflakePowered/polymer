@@ -23,8 +23,8 @@ export function useItem(item: () => Item) {
 }
 
 /** The glass sphere every home screen icon sits in, shaded by bubble.wgsl. */
-export function Glass(props: { image?: string; color?: string; glass?: boolean; focused?: boolean; turn?: number }) {
-  const params = () => `${props.focused ? 1 : 0} ${props.glass ? 1 : 0} ${props.image ? 1 : 0} 0`;
+export function Glass(props: { image?: string; color?: string; glass?: number; turn?: number }) {
+  const params = () => `0 ${props.glass ?? 0} ${props.image ? 1 : 0} 0`;
   return <model-viewer class="ob-glass" attr:src="/models/bubble.glb" attr:data-icon-shader="/finishes/bubble.wgsl" attr:data-icon-src={props.image}
     attr:data-icon-color={props.color ?? "#e9eef4"} attr:data-icon-params={params()} attr:field-of-view="20deg" attr:camera-orbit="0deg 90deg 71%"
     attr:orientation={`0deg 0deg ${(props.turn ?? 0).toFixed(1)}deg`} />;
@@ -37,14 +37,14 @@ function MiniIcon(props: { item: Item; slot: number }) {
   </span>;
 }
 
-export function BubbleFace(props: { item: string; focused?: boolean; turn?: number }) {
+export function BubbleFace(props: { item: string; clear?: boolean; turn?: number }) {
   const shell = useShell();
   const { name, image } = useItem(() => props.item);
   const folder = () => HomeLayout.isFolder(props.item);
   return <span class="ob-face">
     <Show when={folder()}><For each={Array.from({ length: SLOTS }, (_, slot) => slot)}>{slot =>
       <Show when={shell.home.layout.slots(props.item)[slot]}>{item => <MiniIcon item={item()} slot={slot} />}</Show>}</For></Show>
-    <Glass image={folder() ? undefined : image()} color={folder() ? "#dcecff" : image() ? undefined : tint(name())} glass={folder()} focused={props.focused} turn={props.turn} />
+    <Glass image={folder() ? undefined : image()} color={folder() ? "#dcecff" : image() ? undefined : tint(name())} glass={folder() ? 1 : props.clear ? 0.6 : 0} turn={props.turn} />
     <Show when={!folder() && !image()}><span class="ob-initial">{name().slice(0, 2)}</span></Show>
   </span>;
 }

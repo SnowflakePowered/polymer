@@ -3,13 +3,9 @@ import { usePauseLease, useSaveStateSlots } from "@polymer-fe/solid/game";
 import type { SaveState, SaveStateStore } from "@polymer-fe/frontend";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
 import { useShell } from "../../app/shell";
-import { ActionButton, Dialog, Icon, Slider, type IconName } from "../../ui/controls";
+import { CloseButton, ActionButton, Dialog, Icon, Slider, type IconName } from "../../ui/controls";
 import { gameImage } from "../../ui/bubble";
 import { ControllerOrderDialog } from "../ControllerOrderDialog";
-
-function CloseButton(props: { onClick(): void }) {
-  return <button type="button" class="ob-quick-close" tabIndex={-1} aria-label="Close" onClick={props.onClick}><Icon name="close" /></button>;
-}
 
 function QuickRow(props: ParentProps<{ icon: IconName; image?: string; label: string }>) {
   return <div class="ob-quick-row">

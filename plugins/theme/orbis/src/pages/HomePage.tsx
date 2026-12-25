@@ -14,7 +14,7 @@ import { BubbleMenu, FolderName, SearchDialog, WallpaperDialog } from "./HomeDia
 const SLOT_INDICES = Array.from({ length: SLOTS }, (_, slot) => slot);
 const DOTS = 9;
 type HomeDialog = { kind: "search" } | { kind: "wallpaper"; page: number } | { kind: "menu"; item: string } | { kind: "rename"; folder: string };
-type SlotHost = { cursor: () => Place; setCursor(place: Place): void; activate(place: Place): void; show(dialog: HomeDialog): void };
+type SlotHost = { cursor: () => Place; setCursor(place: Place): void; activate(place: Place): void; show(dialog: HomeDialog): void; aside(on: boolean): void; beside: () => boolean };
 
 function Slot(props: { container: string; slot: number; host: SlotHost }) {
   const shell = useShell(), home = shell.home;
@@ -23,17 +23,26 @@ function Slot(props: { container: string; slot: number; host: SlotHost }) {
   const present = () => !!item() && (HomeLayout.isFolder(item()) || HomeLayout.isSystem(item()) || !!game());
   const place = () => ({ container: props.container, slot: props.slot });
   const reachable = () => home.container() === props.container && !home.view();
-  const focused = () => reachable() && !home.held()?.pointer && props.host.cursor().container === props.container && props.host.cursor().slot === props.slot;
   const target = () => { const drop = home.drop(); return drop?.container === props.container && drop.slot === props.slot ? drop.onto && present() ? "onto" : "into" : undefined; };
-  const state = () => item() && home.held()?.item === item() ? "held" : game() && shell.state.closing === item() ? "closing" : undefined;
-  const position = () => ({ left: `${SLOT_POSITIONS[props.slot][0] / 16}rem`, top: `${SLOT_POSITIONS[props.slot][1] / 16}rem` });
+  const lifted = () => home.held()?.item === item() && home.held()?.pointer;
+  const state = () => item() && home.held()?.item === item() ? lifted() ? "lifted" : "held" : game() && shell.state.closing === item() ? "closing" : undefined;
+  const shift = () => {
+    const from = home.held()?.from;
+    if (target() !== "into" || !present() || from?.container !== props.container) return "translate(0rem, 0rem)";
+    return `translate(${(SLOT_POSITIONS[from.slot][0] - SLOT_POSITIONS[props.slot][0]) / 16}rem, ${(SLOT_POSITIONS[from.slot][1] - SLOT_POSITIONS[props.slot][1]) / 16}rem)`;
+  };
+  const position = () => ({ left: `${SLOT_POSITIONS[props.slot][0] / 16}rem`, top: `${SLOT_POSITIONS[props.slot][1] / 16}rem`, transform: shift(), transition: home.held()?.pointer ? "transform .22s ease-out" : "none" });
+  const turn = () => {
+    const reach = SLOT_POSITIONS[props.slot][0] / 336, start = 0.35 * Math.abs(reach);
+    return home.container() === props.container ? 48 * reach * Math.sin(Math.PI * span(home.settling.value(), start, start + 0.65)) : 0;
+  };
   return <div class="ob-slot" style={position()} data-drop={target()} data-state={state()}>
     <Show when={present()} fallback={<Show when={home.editing()}>
       <button type="button" class="ob-gap" aria-label="Empty" tabIndex={reachable() ? 0 : -1} data-slot={props.slot} onFocus={() => props.host.setCursor(place())} onClick={() => props.host.activate(place())} />
     </Show>}>
-      <button type="button" class={`ob-bubble ob-sway-${props.slot % 3}`} data-item={item()!} data-slot={props.slot} tabIndex={reachable() ? 0 : -1} aria-label={name()}
+      <button type="button" class="ob-bubble" data-item={item()!} data-slot={props.slot} tabIndex={reachable() ? 0 : -1} aria-label={name()}
         onFocus={() => props.host.setCursor(place())} onClick={() => props.host.activate(place())}>
-        <BubbleFace item={item()!} focused={focused()} />
+        <span class="ob-drift" ref={element => home.drift.attach(element, () => props.slot)}><BubbleFace item={item()!} turn={turn() + home.drift.turn(props.slot)} /></span>
       </button>
       <span class="ob-label">{name()}</span>
       <Show when={game()?.suspended}><span class="ob-mark"><Icon name="pause" /></span></Show>
@@ -47,24 +56,24 @@ function Slots(props: { container: string; host: SlotHost }) {
   return <For each={SLOT_INDICES}>{slot => <Slot container={props.container} slot={slot} host={props.host} />}</For>;
 }
 
-function Halo(props: { cursor: Place }) {
+function Halo(props: { cursor: Place; hidden?: boolean }) {
   const home = useShell().home;
   const position = () => SLOT_POSITIONS[props.cursor.slot];
-  return <span class="ob-halo" data-hidden={home.held()?.pointer || home.view() ? "" : undefined} style={{ transform: `translate(${position()[0] / 16}rem, ${position()[1] / 16}rem)` }} />;
+  return <span class="ob-halo" data-hidden={home.held()?.pointer || home.view() || props.hidden ? "" : undefined} style={{ transform: `translate(${position()[0] / 16}rem, ${position()[1] / 16}rem)` }}><span class="ob-drift" ref={element => home.drift.attach(element, () => props.cursor.slot)}><i /></span></span>;
 }
 
 function PageView(props: { index: number; host: SlotHost }) {
   const home = useShell().home;
   const page = () => home.pages[props.index];
-  const transform = () => `translateY(${((props.index - home.scroll.value()) * home.pitch() / 16).toFixed(3)}rem) scale(${home.scale().toFixed(4)})`;
+  const transform = () => `translateY(${((props.index - home.scroll.value()) * home.pitch() / 16 - home.zoom.value()).toFixed(3)}rem) scale(${home.scale().toFixed(4)})`;
   return <div class="ob-homepage" data-container={page().id} style={{ transform: transform() }}>
     <Show when={home.editing()}>
       <div class="ob-frame" style={{ opacity: home.zoom.value().toFixed(2) }} />
-      <button type="button" class="ob-frame-wallpaper" tabIndex={-1} data-still="" aria-label="Background" onClick={() => props.host.show({ kind: "wallpaper", page: props.index })}><Icon name="palette" /></button>
-      <button type="button" class="ob-frame-add" tabIndex={-1} data-still="" aria-label="Add page" onClick={() => home.addPage(props.index + 1)}>+</button>
+      <button type="button" class="ob-frame-wallpaper" tabIndex={-1} data-still="" aria-label="Background" onFocus={() => props.host.aside(true)} onBlur={() => props.host.aside(false)} onClick={() => props.host.show({ kind: "wallpaper", page: props.index })}><svg viewBox="0 0 68 48" aria-hidden="true"><rect x="2" y="2" width="64" height="44" rx="6" fill="#ffffff" fill-opacity="0.12" stroke="#ffffff" stroke-width="4" /><path d="M4 32 C20 36 30 27 42 22 S58 17 64 19 V44 H4Z" fill="#ffffff" /></svg></button>
+      <button type="button" class="ob-frame-add" tabIndex={-1} data-still="" aria-label="Add page" onClick={() => home.addPage(props.index + 1)}><svg viewBox="0 0 76 52" aria-hidden="true"><path d="M2 26 L27 15 A25 25 0 1 1 27 37 Z" fill="#e2e8f6" /><path d="M46 14 h8 v8 h8 v8 h-8 v8 h-8 v-8 h-8 v-8 h8Z" fill="#1c2c6c" /></svg></button>
     </Show>
-    <Show when={page().id === props.host.cursor().container && page().id === home.container()}><Halo cursor={props.host.cursor()} /></Show>
     <Slots container={page().id} host={props.host} />
+    <Show when={page().id === props.host.cursor().container && page().id === home.container()}><Halo cursor={props.host.cursor()} hidden={props.host.beside()} /></Show>
   </div>;
 }
 
@@ -94,8 +103,8 @@ function FolderView(props: { folder: string; host: SlotHost }) {
     <div class="ob-folder-panel" />
     <button type="button" class="ob-folder-name" tabIndex={-1} data-still="" onClick={() => props.host.show({ kind: "rename", folder: props.folder })}>{home.layout.state.folders[props.folder]?.name}</button>
     <div class="ob-homepage ob-folder-page" data-container={props.folder}>
-      <Show when={props.host.cursor().container === props.folder}><Halo cursor={props.host.cursor()} /></Show>
       <Slots container={props.folder} host={props.host} />
+      <Show when={props.host.cursor().container === props.folder}><Halo cursor={props.host.cursor()} /></Show>
     </div>
   </div>;
 }
@@ -103,7 +112,7 @@ function FolderView(props: { folder: string; host: SlotHost }) {
 function Carried() {
   const home = useShell().home;
   const transform = () => { const [x, y] = home.pointer[0](); return `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; };
-  return <Show when={home.held()?.pointer && home.held()}>{held => <div class="ob-carried" style={{ transform: transform() }}><BubbleFace item={held().item} /></div>}</Show>;
+  return <Show when={home.held()?.pointer && home.held()}>{held => <div class="ob-carried" style={{ transform: transform() }}><BubbleFace item={held().item} clear /></div>}</Show>;
 }
 
 /** A bubble turning edge-on in the middle of the screen as its LiveArea grows out of it. */
@@ -140,7 +149,8 @@ export function HomePage() {
     if (item && (!home.editing() || HomeLayout.isFolder(item))) run(item);
     else if (item) show({ kind: "menu", item });
   };
-  const host: SlotHost = { cursor, setCursor, activate: place => activate(place), show };
+  const [beside, setBeside] = createSignal(false);
+  const host: SlotHost = { cursor, setCursor, activate: place => activate(place), show, aside: setBeside, beside };
   const focusSlot = (slot: number) => {
     const slots = [...container()?.querySelectorAll<HTMLElement>("[data-slot]") ?? []];
     const distance = (element: HTMLElement) => { const [x, y] = SLOT_POSITIONS[Number(element.getAttribute("data-slot"))]; return Math.hypot(x - SLOT_POSITIONS[slot][0], (y - SLOT_POSITIONS[slot][1]) * 3); };
@@ -165,11 +175,15 @@ export function HomePage() {
     const slots = [...current.querySelectorAll<HTMLElement>("[data-slot]")];
     const next = neighbor(cursor().slot, direction, slots.map(element => Number(element.getAttribute("data-slot"))));
     slots.find(element => Number(element.getAttribute("data-slot")) === next)?.focus();
-    return next !== undefined;
+    if (next !== undefined || direction !== "right" || !ROWS[2].includes(cursor().slot) || home.held()) return next !== undefined;
+    const background = current.querySelector<HTMLElement>(".ob-frame-wallpaper");
+    background?.focus();
+    return !!background;
   };
   const move = (direction: InputAction["direction"]) => {
     const current = container();
     if (!current || !direction) return;
+    if (beside() && direction !== "down") return void (direction === "right" || focusSlot(cursor().slot));
     if (home.view() ? navigation.move(current, direction) : step(current, direction)) return;
     if (direction === "left" || direction === "right") { if (!home.folder()) home.look(home.view() + (direction === "left" ? -1 : 1)); }
     else if (!home.view()) flip(direction === "up" ? -1 : 1);
@@ -204,7 +218,7 @@ export function HomePage() {
     if ((action.type === "move" || action.type === "activate") && !container()?.contains(document.activeElement)) { refocus(); return true; }
     switch (action.type) {
       case "move": move(action.direction); return true;
-      case "activate": if (home.view()) return false; activate(cursor()); return true;
+      case "activate": if (home.view() || beside()) return false; activate(cursor()); return true;
       case "back": return back();
       case "details": details(); return true;
       case "option": return option();
@@ -235,7 +249,7 @@ export function HomePage() {
     <Wallpapers />
     <Show when={home.camera.value() < 1}><div class="ob-pages" data-covered={home.folder() ? "" : undefined} style={{ transform: strip() }}>
       <For each={pages()}>{index => <Show when={home.pages[index]}><PageView index={index} host={host} /></Show>}</For>
-      <Show when={!home.editing()}><Dots /></Show>
+      <Dots />
       <Show when={!shell.state.total && home.layout.state.ready}><div class="ob-empty"><p>Add a library folder in Settings to fill the home screen.</p><ActionButton icon="settings" label="Settings" onClick={() => shell.navigate("/settings")} /></div></Show>
     </div></Show>
     <For each={home.areas()}>{(path, index) => <LiveArea path={path} index={index()} onClose={peel} />}</For>
@@ -246,10 +260,11 @@ export function HomePage() {
       <Show when={home.view() < home.areas().length}><button type="button" class="ob-turn ob-turn-right" tabIndex={-1} aria-label="Next" onClick={() => home.look(home.view() + 1)}><i /></button></Show>
     </Show>
     <Show when={home.editing()}><div class="ob-editbar" data-still="">
+      <button type="button" class="ob-edit-back" tabIndex={-1} aria-label="Back" onClick={() => back()}><Icon name="back" /></button>
       <Show when={home.held() && !home.held()!.pointer} fallback={<>
-        <ActionButton action="back" label="Done" onClick={() => home.edit(false)} />
-        <ActionButton action="details" label="Move" onClick={details} />
-        <ActionButton action="option" label="Options" onClick={() => option()} />
+        <ActionButton action="back" label="Back" onClick={() => home.edit(false)} />
+        <ActionButton action="option" label="Menu" onClick={() => option()} />
+        <ActionButton action="details" label="Move mode" onClick={details} />
       </>}>
         <ActionButton action="activate" label="Place" onClick={() => activate(cursor())} />
         <ActionButton action="details" label="Put in folder" onClick={details} />
