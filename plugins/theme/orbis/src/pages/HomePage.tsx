@@ -1,7 +1,7 @@
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import { useInputScope, useNavigation, type Direction, type InputAction } from "@polymer-fe/solid/navigation";
 import { useShell } from "../app/shell";
-import { ActionButton, Icon } from "../ui/controls";
+import { ActionButton, CornerButton, Icon } from "../ui/controls";
 import { useSounds } from "../ui/sounds";
 import { BubbleFace, useItem } from "../ui/bubble";
 import { ROWS, SLOT_POSITIONS, nearestIn, neighbor } from "../home/control";
@@ -260,7 +260,7 @@ export function HomePage() {
       <Show when={home.view() < home.areas().length}><button type="button" class="ob-turn ob-turn-right" tabIndex={-1} aria-label="Next" onClick={() => home.look(home.view() + 1)}><i /></button></Show>
     </Show>
     <Show when={home.editing()}><div class="ob-editbar" data-still="">
-      <button type="button" class="ob-edit-back" tabIndex={-1} aria-label="Back" onClick={() => back()}><Icon name="back" /></button>
+      <CornerButton onClick={() => back()} />
       <Show when={home.held() && !home.held()!.pointer} fallback={<>
         <ActionButton action="back" label="Back" onClick={() => home.edit(false)} />
         <ActionButton action="option" label="Menu" onClick={() => option()} />

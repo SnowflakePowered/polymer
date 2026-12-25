@@ -2,7 +2,7 @@ import { For, Index, Show, batch, createSignal, type JSX } from "solid-js";
 import { useControllerDevices, useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
 import type { LibrarySource, Plugin } from "@polymer-fe/frontend";
 import { platformName, useShell } from "../app/shell";
-import { ActionButton, Dialog, Icon, OptionStrip, Page, Row, type IconName } from "../ui/controls";
+import { ActionButton, CornerButton, Dialog, Icon, OptionStrip, Page, Row, type IconName } from "../ui/controls";
 import { useNavigation } from "@polymer-fe/solid/navigation";
 import { useSounds } from "../ui/sounds";
 import { ControllerOrderDialog } from "./ControllerOrderDialog";
@@ -154,8 +154,6 @@ export function SettingsPage() {
       </nav>}>{item => <Show when={plugin()} keyed fallback={<div class="ob-settings-list ob-settings-section">{item.content({ get last() { return lastPlugin(); }, onOpen: openPlugin })}</div>}>{current =>
         <div class="ob-settings-list ob-settings-section"><PluginPage plugin={current} /></div>}</Show>}</Show>
     </div>
-    <button type="button" class="ob-corner-back" tabIndex={-1} aria-label="Back" onMouseDown={event => event.preventDefault()} onClick={back}>
-      <svg viewBox="0 0 24 24"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z" fill="#ffffff" /></svg>
-    </button>
+    <CornerButton onClick={back} />
   </Page>;
 }

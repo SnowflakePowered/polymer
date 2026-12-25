@@ -9,11 +9,12 @@ import { TextInputPrompt } from "../pages/game/Keyboard";
 import { HomePage } from "../pages/HomePage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { GamePage } from "../pages/game/GamePage";
+import type { Notification } from "@polymer-fe/frontend/notifications";
 import { ANDROID } from "./platform";
 import { ShellProvider, useShell } from "./shell";
 
 const history = createMemoryHistory();
-const TOAST_MS = 4000;
+const SLIDE_MS = 200;
 const REACH = 64;
 const FONT = new URL("/fonts/Roboto.ttf", location.href).href;
 const CAPTION_GLYPHS = ["M5 12h14", "M6 6h12v12H6z", "M6 6l12 12M18 6L6 18"];
@@ -26,16 +27,15 @@ function CaptionButtons() {
 
 function Toasts() {
   const shell = useShell();
-  const visible = createMemo(() => Object.values(shell.state.notifications).filter(item => !item.dismissed).slice(-3));
+  const latest = createMemo(() => Object.values(shell.state.notifications).filter(item => !item.dismissed).at(-1));
+  const [shown, setShown] = createSignal<Notification>();
   createEffect(() => {
-    const settled = visible().filter(item => item.state !== "running");
-    if (!settled.length) return;
-    const timer = setTimeout(() => settled.forEach(item => shell.notifications.dismiss(item.id)), TOAST_MS);
+    const item = latest();
+    if (item) return setShown(() => item);
+    const timer = setTimeout(() => setShown(undefined), SLIDE_MS);
     onCleanup(() => clearTimeout(timer));
   });
-  return <div class="ob-toasts"><For each={visible()}>{item =>
-    <div class="ob-toast"><Notice item={item} /></div>
-  }</For></div>;
+  return <Show when={shown()} keyed>{item => <div class="ob-toast" data-leaving={latest() ? undefined : ""}><Notice item={item} /></div>}</Show>;
 }
 
 function Frame(props: ParentProps) {
