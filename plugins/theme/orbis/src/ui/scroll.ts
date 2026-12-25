@@ -8,8 +8,10 @@ const STILL = 12;
 const END_STILL = 120;
 const BOUNCE_MS = 200;
 const SAMPLE_MS = 100;
+const STRETCH_LENGTH = 960;
+const STRETCH_REST = 1 / 15;
 
-/** Finger scrolling with the Vita's own friction, in Vita pixels, for the list inside `view`. A list which can `give` is pulled past its ends and bounces back, so `view` has to clip it. */
+/** Finger scrolling with the Vita's own friction, in Vita pixels, for the list inside `view`. A list which can `give` is pulled past its ends, where its rows spread apart from the end they are pulled from, and bounces back. */
 export class TouchScroll {
   private press: Press | null = null;
   private dragging = false;
@@ -19,6 +21,7 @@ export class TouchScroll {
   private velocity = 0;
   private bounce: { from: number; started: number; duration: number } | null = null;
   private over = 0;
+  private stretched: { row: HTMLElement; above: number; below: number }[] = [];
   private frame = 0;
   private last = 0;
 
@@ -39,9 +42,8 @@ export class TouchScroll {
 
   halt() {
     this.stop();
-    if (this.over) this.place(this.position());
     this.over = 0;
-    this.list.style.transform = "";
+    this.spread();
   }
 
   private get list() { return this.find(); }
@@ -55,7 +57,25 @@ export class TouchScroll {
     this.over = this.give ? position - inside : 0;
     if (!this.give && position !== inside) this.velocity = 0;
     this.list.scrollTop = inside * this.unit();
-    this.list.style.transform = this.over ? `translateY(${(-this.over * this.unit()).toFixed(2)}px)` : "";
+    this.spread();
+  }
+
+  private spread() {
+    if (!this.over) {
+      for (const { row } of this.stretched) row.style.transform = "";
+      this.stretched = [];
+      return;
+    }
+    if (!this.stretched.length) this.stretched = this.measure();
+    const stretch = Math.sqrt(Math.abs(this.over) / STRETCH_LENGTH + STRETCH_REST) - Math.sqrt(STRETCH_REST);
+    for (const { row, above, below } of this.stretched) row.style.transform = `translateY(${((this.over < 0 ? above : -below) * stretch).toFixed(2)}px)`;
+  }
+
+  private measure() {
+    const view = this.view.getBoundingClientRect();
+    const rows = [...this.list.children].map(row => ({ row: row as HTMLElement, box: row.getBoundingClientRect() }));
+    const top = rows[0]?.box.top ?? 0, bottom = rows.at(-1)?.box.bottom ?? 0;
+    return rows.filter(({ box }) => box.bottom > view.top && box.top < view.bottom).map(({ row, box }) => ({ row, above: box.top - top, below: bottom - box.bottom }));
   }
 
   private stop() {
