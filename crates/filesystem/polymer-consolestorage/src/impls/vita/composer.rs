@@ -93,8 +93,14 @@ impl NandComposer for VitaComposer {
     }
 
     fn owns(&self, component: &ArtifactComponent, path: &str) -> bool {
-        let root = [component.root.as_str()];
-        Self::partitions(component).unwrap_or(&root).iter().any(|partition| {
+        let license = format!("ux0/license/{}", component.title);
+        let title = [component.root.as_str(), license.as_str()];
+        let owned = if component.root.starts_with("ux0/app/") {
+            &title[..]
+        } else {
+            &title[..1]
+        };
+        Self::partitions(component).unwrap_or(owned).iter().any(|partition| {
             path == *partition || path.starts_with(&format!("{partition}/"))
         })
     }
