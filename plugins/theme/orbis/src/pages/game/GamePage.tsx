@@ -36,10 +36,14 @@ export function GamePage() {
   const register = (index: number) => (element: HTMLElement) => { element.setAttribute("src", String(index)); elements.set(index, element); };
   return <main class="ob-game">
     <Show when={dualScreen()} fallback={
-      <For each={surfaces().length ? surfaces().slice(0, 1) : [{ index: 0 }]}>{surface =>
-        <tracked-surface-group ref={frame} class="ob-game-frame">
-          <tracked-surface ref={register(surface.index)} src={String(surface.index)} class="ob-game-surface" data-index={String(surface.index)} />
-        </tracked-surface-group>
+      <For each={surfaces().length ? surfaces() : [{ index: 0 }]}>{(surface, position) =>
+        <Show when={position()} fallback={
+          <tracked-surface-group ref={frame} class="ob-game-frame">
+            <tracked-surface ref={register(surface.index)} src={String(surface.index)} class="ob-game-surface" data-index={String(surface.index)} />
+          </tracked-surface-group>
+        }>
+          <tracked-surface ref={register(surface.index)} src={String(surface.index)} class="ob-spare-surface" data-index={String(surface.index)} />
+        </Show>
       }</For>
     }>
       <section class="ob-dual">
