@@ -1,12 +1,9 @@
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import { Portal } from "solid-js/web";
-import { useInputScope } from "@polymer-fe/solid/navigation";
-import { useTextEntry } from "@polymer-fe/solid/text-input";
+import { useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
 import type { LibraryEntry } from "@polymer-fe/frontend/library-state";
-import type { TextInputRequest } from "@polymer-fe/frontend";
 import { useShell } from "../app/shell";
 import { CornerButton } from "../ui/controls";
-import { Keyboard, TextWell } from "../ui/keyboard";
 import { gameImage, tint } from "../ui/bubble";
 import { useSounds } from "../ui/sounds";
 import { TouchScroll } from "../ui/scroll";
@@ -47,28 +44,18 @@ class TitleSearch {
   }
 }
 
-function Typing(props: { text: string; onText(text: string): void; onDone(): void }) {
-  const request: TextInputRequest = { id: 0, kind: "keyboard", title: "Search", text: "", initialText: props.text, maxLength: null, error: null, buttons: [] };
-  const typing = useTextEntry(() => request, () => props.onDone());
-  createEffect(() => props.onText(typing.state().text));
-  return <><TextWell typing={typing} placeholder="Search titles" /><Portal><div class="ob-search-keys"><Keyboard typing={typing} /></div></Portal></>;
-}
-
 function SearchBody(props: { onClose(): void; onOpen(path: string): void }) {
-  let root!: HTMLElement, list!: HTMLDivElement;
-  const shell = useShell(), sounds = useSounds(), search = new TitleSearch(path => shell.lastPlayed(path));
+  let root!: HTMLElement, list!: HTMLDivElement, field!: HTMLInputElement;
+  const shell = useShell(), sounds = useSounds(), search = new TitleSearch(path => shell.lastPlayed(path)), navigation = useNavigation();
   const [text, setText] = createSignal("");
-  const [typing, setTyping] = createSignal(true);
   const [shown, setShown] = createSignal(SHOWN);
   const recent = createMemo(() => search.recent(shell.state.games));
   const results = createMemo(() => !text().trim() && recent().length ? recent() : search.find(shell.state.games, text()));
   const count = () => !text().trim() ? recent().length ? "Recent" : "All titles" : results().length === 1 ? "1 result" : `${results().length} results`;
   createEffect(on(text, () => setShown(SHOWN)));
   const more = () => { if (list.scrollTop + list.clientHeight * 2 > list.scrollHeight) setShown(rows => Math.min(rows + SHOWN, Math.max(SHOWN, results().length))); };
-  const done = () => {
-    setTyping(false);
-    requestAnimationFrame(() => (list.querySelector<HTMLElement>(".ob-found") ?? root.querySelector<HTMLElement>(".ob-well"))?.focus());
-  };
+  const type = () => navigation.fields.open(field);
+  onMount(() => requestAnimationFrame(() => { field.focus(); type(); }));
   const choose = (game: LibraryEntry) => { search.remember(game.path); props.onOpen(game.path); };
   shell.update("searching", true);
   sounds.play("dialog");
@@ -76,15 +63,13 @@ function SearchBody(props: { onClose(): void; onOpen(path: string): void }) {
   onMount(() => { const scroll = new TouchScroll(list.parentElement!, shell.home.unit); createEffect(on(results, () => scroll.halt())); });
   useInputScope(() => ({ root, overlay: true, navigation: true, handle: action => {
     if (action.type === "back") props.onClose();
-    else if (action.type === "details") setTyping(true);
+    else if (action.type === "details") type();
     else return false;
     return true;
   } }));
-  return <section ref={root} class="ob-search" role="dialog" aria-label="Search" data-typing={typing() ? "" : undefined}>
+  return <section ref={root} class="ob-search" role="dialog" aria-label="Search">
     <header class="ob-search-bar">
-      <Show when={typing()} fallback={<button type="button" class="ob-well" aria-label="Search" onClick={() => setTyping(true)}><span class="ob-well-text">{text()}</span></button>}>
-        <Typing text={text()} onText={setText} onDone={done} />
-      </Show>
+      <input ref={field} type="search" class="ob-well ob-well-text" aria-label="Search" placeholder="Search titles" value={text()} onInput={event => setText(event.currentTarget.value)} />
       <span class="ob-search-count">{count()}</span>
     </header>
     <div class="ob-search-view"><div ref={list} class="ob-search-list" onScroll={more}>
@@ -93,7 +78,7 @@ function SearchBody(props: { onClose(): void; onOpen(path: string): void }) {
         <span class="ob-found-name">{game.name}</span>
       </button>}</For>
     </div></div>
-    <Show when={!typing()}><CornerButton onClick={props.onClose} /></Show>
+    <CornerButton onClick={props.onClose} />
   </section>;
 }
 
