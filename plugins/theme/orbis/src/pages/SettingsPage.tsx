@@ -1,6 +1,6 @@
-import { For, Index, Show, createSignal, type JSX } from "solid-js";
+import { For, Index, Show, batch, createSignal, type JSX } from "solid-js";
 import { useControllerDevices, useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
-import type { LibrarySource } from "@polymer-fe/frontend";
+import type { LibrarySource, Plugin } from "@polymer-fe/frontend";
 import { platformName, useShell } from "../app/shell";
 import { ActionButton, Dialog, Icon, OptionStrip, Page, Row, type IconName } from "../ui/controls";
 import { useNavigation } from "@polymer-fe/solid/navigation";
@@ -9,7 +9,7 @@ import { ControllerOrderDialog } from "./ControllerOrderDialog";
 import { MappingSection } from "./MappingSection";
 import { SavesSection } from "./SavesSection";
 import { StorageSection } from "./StorageSection";
-import { PluginSettingsSection } from "./PluginSettingsSection";
+import { PluginPage, PluginsSection } from "./PluginsSection";
 import { AccountsSection } from "./AccountsSection";
 import type { Arrangement } from "../home/layout";
 import { useSearchParams } from "@solidjs/router";
@@ -99,11 +99,8 @@ function Appearance() {
   </>;
 }
 
-function About() {
-  return <For each={window.Polymer.plugin.list()}>{plugin => <Row icon="extension" caption={`${plugin.class} plugin`} label={plugin.id} focusable><span>{plugin.version}</span></Row>}</For>;
-}
-
-const SECTIONS: { id: string; title: string; icon: IconName; content: () => JSX.Element }[] = [
+const PLUGINS = "plugins";
+const SECTIONS: { id: string; title: string; icon: IconName; content: (plugins: { last?: string; onOpen(plugin: Plugin): void }) => JSX.Element }[] = [
   { id: "library", title: "Library", icon: "folder", content: () => <Library /> },
   { id: "platforms", title: "Platforms", icon: "library", content: () => <Platforms /> },
   { id: "controllers", title: "Controllers", icon: "gamepad", content: () => <Controllers /> },
@@ -112,8 +109,7 @@ const SECTIONS: { id: string; title: string; icon: IconName; content: () => JSX.
   { id: "accounts", title: "Accounts", icon: "account", content: () => <AccountsSection /> },
   { id: "home", title: "Home screen", icon: "library", content: () => <HomeScreen /> },
   { id: "appearance", title: "Appearance", icon: "palette", content: () => <Appearance /> },
-  { id: "plugin-settings", title: "Plugin settings", icon: "settings", content: () => <PluginSettingsSection /> },
-  { id: "about", title: "Plugins", icon: "extension", content: () => <About /> },
+  { id: PLUGINS, title: "Plugins", icon: "extension", content: open => <PluginsSection {...open} /> },
 ];
 
 function Backdrop() {
@@ -131,27 +127,32 @@ export function SettingsPage() {
   const [section, setSection] = createSignal(query.section);
   const [last, setLast] = createSignal(query.section ?? SECTIONS[0].id);
   const active = () => SECTIONS.find(item => item.id === section());
+  const [plugin, setPlugin] = createSignal<Plugin | null>(null);
+  const [lastPlugin, setLastPlugin] = createSignal<string>();
   let list!: HTMLDivElement;
-  const open = (id: string) => { sounds.play("click"); setLast(id); setSection(id); };
+  const open = (id: string) => { sounds.play("click"); batch(() => { setLast(id); setLastPlugin(undefined); setSection(id); }); };
+  const openPlugin = (plugin: Plugin) => { sounds.play("click"); batch(() => { setLastPlugin(plugin.id); setPlugin(plugin); }); };
   const back = () => {
     if (!section()) return shell.navigate("/", true);
     sounds.play("click");
-    setSection(undefined);
+    if (plugin()) setPlugin(null);
+    else setSection(undefined);
   };
-  return <Page class="ob-settings" focusWhen={section} onAction={action => {
+  return <Page class="ob-settings" focusWhen={() => [section(), plugin()]} onAction={action => {
     if (action.type === "back") { back(); return true; }
     if (action.type !== "move" || list.contains(document.activeElement)) return false;
     navigation.items(list)[0]?.focus();
     return true;
   }}>
     <Backdrop />
-    <h1 class="ob-settings-title">{active()?.title ?? "Settings"}</h1>
+    <h1 class="ob-settings-title">{plugin()?.name ?? active()?.title ?? "Settings"}</h1>
     <div ref={list} class="ob-settings-view">
       <Show when={active()} keyed fallback={<nav class="ob-settings-list" aria-label="Settings">
         <For each={SECTIONS}>{item => <button type="button" class="ob-row ob-settings-entry" data-autofocus={item.id === last() || undefined} onClick={() => open(item.id)}>
           <Icon name={item.icon} /><span class="ob-row-text">{item.title}</span><Icon name="right" />
         </button>}</For>
-      </nav>}>{item => <div class="ob-settings-list ob-settings-section">{item.content()}</div>}</Show>
+      </nav>}>{item => <Show when={plugin()} keyed fallback={<div class="ob-settings-list ob-settings-section">{item.content({ get last() { return lastPlugin(); }, onOpen: openPlugin })}</div>}>{current =>
+        <div class="ob-settings-list ob-settings-section"><PluginPage plugin={current} /></div>}</Show>}</Show>
     </div>
     <button type="button" class="ob-corner-back" tabIndex={-1} aria-label="Back" onMouseDown={event => event.preventDefault()} onClick={back}>
       <svg viewBox="0 0 24 24"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z" fill="#ffffff" /></svg>

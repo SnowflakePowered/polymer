@@ -1,7 +1,7 @@
 import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
 import { useShell } from "../app/shell";
 import { gameImage, tint } from "./bubble";
-import { Icon } from "./controls";
+import { Icon, Progress } from "./controls";
 
 const HOME = "M12 3 2 12h3v8h5v-6h4v6h5v-8h3z";
 
@@ -45,7 +45,7 @@ export function Notifications() {
   return <>
     <button type="button" class="ob-blob" tabIndex={-1} aria-label="Notifications" data-waiting={waiting() ? "" : undefined} onClick={() => setOpen(value => !value)}><Show when={waiting()}><span>{waiting()}</span></Show></button>
     <Show when={open()}><div class="ob-notices" onClick={() => setOpen(false)}>
-      <For each={items()} fallback={<p>There are no notifications.</p>}>{item => <div class="ob-notice" data-state={item.state}><span>{item.title}</span><small>{item.message}</small></div>}</For>
+      <For each={items()} fallback={<p>There are no notifications.</p>}>{item => <div class="ob-notice" data-state={item.state}><span>{item.title}</span><small>{item.message}</small><Show when={item.state === "running" && item.total}><Progress value={(item.completed ?? 0) / item.total!} /></Show></div>}</For>
     </div></Show>
   </>;
 }

@@ -1,12 +1,12 @@
 import { createSignal } from "solid-js";
 import { HomeLayout, SLOTS, type Place } from "./layout";
 import type { Direction } from "@polymer-fe/solid/navigation";
+import { ANDROID } from "../app/platform";
 import { Glide } from "./motion";
 
 export const CANVAS = { width: 960, height: 544, bar: 32 };
-const CENTER_Y = 288;
 const HOLD_MS = 450, FLIP_MS = 650, OPEN_MS = 950, PEEL_MS = 520;
-const THRESHOLD = 8, FLICK = 0.35, ONTO = 40, REACH = 120, EDGE = 56;
+const MOUSE_SLOP = 6, TOUCH_SLOP = 14, FLICK = 0.35, ONTO = 40, REACH = 120, EDGE = 56;
 const EDIT_SCALE = 0.8, FOLDER_SCALE = 0.8;
 const FOLDER_PANEL = { width: 840, height: 456 };
 
@@ -35,7 +35,7 @@ export function neighbor(slot: number, direction: Direction, slots: readonly num
 
 export type Drop = Place & { onto: boolean };
 export type Held = { item: string; from: Place; pointer: boolean };
-type Press = { id: number; x: number; y: number; item: string | null; place: Place | null; axis: "x" | "y" | null; origin: number; at: number };
+type Press = { id: number; x: number; y: number; item: string | null; place: Place | null; axis: "x" | "y" | null; origin: number; at: number; touch: boolean; brief: boolean };
 
 /** The home screen's camera, pages, edit mode, folders and pointer gestures. */
 export class HomeControl {
@@ -57,6 +57,7 @@ export class HomeControl {
     opened: createSignal<string | null>(null),
     peeled: createSignal<string | null>(null),
     unit: createSignal(HomeControl.measure()),
+    height: createSignal(window.innerHeight),
   };
   readonly page = this.signals.page[0];
   readonly areas = this.signals.areas[0];
@@ -68,6 +69,8 @@ export class HomeControl {
   readonly opened = this.signals.opened[0];
   readonly peeled = this.signals.peeled[0];
   readonly unit = this.signals.unit[0];
+  /** The window's height in Vita pixels, which is more than the canvas when the window is taller than a Vita. */
+  readonly height = () => this.signals.height[0]() / this.unit();
   private press: Press | null = null;
   private hold: ReturnType<typeof setTimeout> | undefined;
   private flip: ReturnType<typeof setTimeout> | undefined;
@@ -84,11 +87,12 @@ export class HomeControl {
   }
 
   private static measure() { return Math.min(window.innerHeight / CANVAS.height, window.innerWidth / CANVAS.width); }
-  private readonly resized = () => { this.signals.unit[1](HomeControl.measure()); };
+  private readonly resized = () => { this.signals.unit[1](HomeControl.measure()); this.signals.height[1](window.innerHeight); };
+  private get center() { return (this.height() + CANVAS.bar) / 2; }
 
   get pages() { return this.layout.state.pages; }
   readonly scale = () => 1 - (1 - EDIT_SCALE) * this.zoom.value();
-  readonly pitch = () => window.innerHeight / this.unit() * (1 - this.zoom.value()) + 432 * this.zoom.value();
+  readonly pitch = () => this.height() * (1 - this.zoom.value()) + 432 * this.zoom.value();
   readonly area = () => this.areas()[this.view() - 1];
   readonly container = () => this.folder() ?? this.pages[this.page()]?.id ?? "";
 
@@ -177,7 +181,7 @@ export class HomeControl {
   /** The slot under a point, and whether the point is on its bubble rather than beside it. */
   private hit(x: number, y: number): Drop | null {
     const unit = this.unit(), container = this.container(), scale = this.folder() ? FOLDER_SCALE : this.scale();
-    const px = (x - window.innerWidth / 2) / unit / scale, py = (y / unit - CENTER_Y) / scale;
+    const px = (x - window.innerWidth / 2) / unit / scale, py = (y / unit - this.center) / scale;
     let best: Drop | null = null, nearest = REACH;
     for (let slot = 0; slot < SLOTS; slot++) {
       const distance = Math.hypot(px - SLOT_POSITIONS[slot][0], py - SLOT_POSITIONS[slot][1]);
@@ -192,7 +196,7 @@ export class HomeControl {
     const target = event.target as Element | null;
     if (target?.closest("[data-still]")) return;
     const item = target?.closest("[data-item]")?.getAttribute("data-item") ?? null;
-    this.press = { id: event.pointerId, x: event.clientX, y: event.clientY, item, place: item ? this.layout.find(item) ?? null : null, axis: null, origin: 0, at: performance.now() };
+    this.press = { id: event.pointerId, x: event.clientX, y: event.clientY, item, place: item ? this.layout.find(item) ?? null : null, axis: null, origin: 0, at: performance.now(), touch: ANDROID || event.pointerType === "touch", brief: false };
     this.pointer[1]([event.clientX, event.clientY]);
     clearTimeout(this.hold);
     if (!this.view()) this.hold = setTimeout(this.lift, HOLD_MS);
@@ -218,10 +222,12 @@ export class HomeControl {
   };
 
   private claim(press: Press, dx: number, dy: number) {
-    if (Math.hypot(dx, dy) < THRESHOLD) return false;
+    if (Math.hypot(dx, dy) < (press.touch ? TOUCH_SLOP : MOUSE_SLOP)) return false;
     clearTimeout(this.hold);
     this.suppressed = true;
-    if (this.editing() && press.item) {
+    if (press.item && (this.editing() || !press.touch)) {
+      press.brief = !this.editing();
+      this.edit(true);
       this.carry(press.item, true);
       return false;
     }
@@ -234,7 +240,7 @@ export class HomeControl {
 
   private drag(x: number, y: number) {
     const unit = this.unit();
-    const outside = Math.abs(x - window.innerWidth / 2) / unit > FOLDER_PANEL.width / 2 || Math.abs(y / unit - CENTER_Y) > FOLDER_PANEL.height / 2;
+    const outside = Math.abs(x - window.innerWidth / 2) / unit > FOLDER_PANEL.width / 2 || Math.abs(y / unit - this.center) > FOLDER_PANEL.height / 2;
     if (this.folder() && outside) this.enter(null);
     const drop = this.hit(x, y), held = this.held()!;
     this.signals.drop[1](drop && this.layout.slots(drop.container)[drop.slot] === held.item ? null : drop);
@@ -254,7 +260,10 @@ export class HomeControl {
     this.press = null;
     if (this.held()?.pointer) {
       const drop = this.drop();
-      return drop ? this.put(drop, drop.onto) : this.release();
+      if (drop) this.put(drop, drop.onto);
+      else this.release();
+      if (press.brief) this.edit(false);
+      return;
     }
     if (!press.axis) return;
     const travel = press.axis === "x" ? (press.x - event.clientX) / window.innerWidth : (press.y - event.clientY) / this.unit() / this.pitch();
@@ -266,8 +275,9 @@ export class HomeControl {
 
   readonly cancel = () => {
     clearTimeout(this.hold);
-    this.press = null;
     if (this.held()?.pointer) this.release();
+    if (this.press?.brief) this.edit(false);
+    this.press = null;
     this.go(this.page());
     this.look(this.view());
   };

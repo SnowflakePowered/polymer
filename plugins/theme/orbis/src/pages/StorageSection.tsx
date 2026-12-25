@@ -2,7 +2,7 @@ import { For, Show, createResource, createSignal, onCleanup, onMount } from "sol
 import { useSearchParams } from "@solidjs/router";
 import type { ConsoleStorageVolume, DepotType, Job, StorageArtifact, StorageRemovalPlan } from "@polymer-fe/frontend";
 import { platformName, useShell } from "../app/shell";
-import { ActionButton, Dialog, OptionStrip, Row } from "../ui/controls";
+import { ActionButton, Dialog, OptionStrip, Progress, Row } from "../ui/controls";
 
 const DEPOTS: Record<DepotType, string> = { system: "System title", app: "Application", appcontent: "Downloadable content", appupdate: "Update" };
 const size = (bytes: number) => bytes >= 1073741824 ? `${(bytes / 1073741824).toFixed(2)} GB` : `${(bytes / 1048576).toFixed(1)} MB`;
@@ -33,7 +33,7 @@ function Volume(props: { volume: ConsoleStorageVolume; installs: Job[]; bootstra
     <For each={props.installs}>{install => <div class="ob-row">
       <Show when={install.icon} fallback={<span class="ob-row-banner" />}>{icon => <img class="ob-row-banner" src={icon()} alt="" />}</Show>
       <div class="ob-row-text"><small>{install.message ?? "Waiting to install"}</small><span>{install.title}</span>
-        <div class="ob-progress"><span style={{ width: `${install.total ? Math.round((install.completed ?? 0) / install.total * 100) : 0}%` }} /></div>
+        <Progress value={install.total ? (install.completed ?? 0) / install.total : 0} />
       </div>
     </div>}</For>
     <h2 class="ob-heading">Installed titles</h2>
