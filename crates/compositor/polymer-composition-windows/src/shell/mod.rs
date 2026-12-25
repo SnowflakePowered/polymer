@@ -4,6 +4,7 @@ mod backdrop;
 mod chrome;
 mod chunk;
 mod layer_filter;
+mod mix;
 mod raster;
 mod video;
 
@@ -88,6 +89,7 @@ struct CompositionGroup {
     width: f32,
     height: f32,
     opacity: f32,
+    screen: bool,
     shadow: Option<CompositionShadowStyle>,
     backdrop_blur: Option<polymer_composition::BackdropBlur>,
     filter: Option<polymer_composition::CompositionFilter>,
@@ -102,6 +104,7 @@ struct CompositionContents {
 enum CompositionNodeId {
     Backdrop(u64),
     Group(u64),
+    Mixed(u64),
     Layer(CompositionLayerId),
 }
 
@@ -173,6 +176,7 @@ pub(crate) struct ShellCompositor {
     group_visuals: HashMap<u64, CompositionGroupVisual>,
     backdrops: BackdropBlurs,
     layer_filters: layer_filter::LayerFilters,
+    mixes: mix::Mixes,
     child_orders: HashMap<Option<u64>, Vec<CompositionNodeId>>,
     windows: HashMap<u64, WindowRoot>,
     raster: RasterDomain,
@@ -202,6 +206,7 @@ impl ShellCompositor {
             group_visuals: HashMap::new(),
             backdrops: BackdropBlurs::default(),
             layer_filters: layer_filter::LayerFilters::default(),
+            mixes: mix::Mixes::default(),
             child_orders: HashMap::new(),
             windows: HashMap::new(),
             raster,
@@ -392,6 +397,7 @@ impl ShellCompositor {
                     x: (at.x - origin.0) as f32,
                     y: (at.y - origin.1) as f32,
                     linear: [a, b, c, d],
+                    screen: group.blend == peniko::Mix::Screen,
                     width: group.bounds.width() as f32,
                     height: group.bounds.height() as f32,
                     opacity: group.opacity,
@@ -559,26 +565,49 @@ impl ShellCompositor {
                 })
             }
         };
-        retained.visual.SetOffset(Vector3 {
-            X: group.x,
-            Y: group.y,
-            Z: 0.0,
-        })?;
         let [a, b, c, d] = group.linear;
-        retained.visual.SetTransformMatrix(Matrix4x4 {
-            M11: a,
-            M12: b,
-            M21: c,
-            M22: d,
-            M33: 1.0,
-            M44: 1.0,
-            ..Default::default()
-        })?;
-        retained.visual.SetSize(Vector2 {
-            X: group.width.max(0.0),
-            Y: group.height.max(0.0),
-        })?;
-        retained.visual.SetOpacity(group.opacity.clamp(0.0, 1.0))?;
+        let mut placement = mix::Placement {
+            offset: Vector3 {
+                X: group.x,
+                Y: group.y,
+                Z: 0.0,
+            },
+            transform: Matrix4x4 {
+                M11: a,
+                M12: b,
+                M21: c,
+                M22: d,
+                M33: 1.0,
+                M44: 1.0,
+                ..Default::default()
+            },
+            size: Vector2 {
+                X: group.width.max(0.0),
+                Y: group.height.max(0.0),
+            },
+            opacity: group.opacity.clamp(0.0, 1.0),
+        };
+        if group.screen {
+            let size = placement.size;
+            self.mixes
+                .update(&self.compositor, group.id, &retained.visual, placement)?;
+            placement = mix::Placement {
+                offset: Vector3::default(),
+                transform: Matrix4x4 {
+                    M11: 1.0,
+                    M22: 1.0,
+                    M33: 1.0,
+                    M44: 1.0,
+                    ..Default::default()
+                },
+                size,
+                opacity: 1.0,
+            };
+        }
+        retained.visual.SetOffset(placement.offset)?;
+        retained.visual.SetTransformMatrix(placement.transform)?;
+        retained.visual.SetSize(placement.size)?;
+        retained.visual.SetOpacity(placement.opacity)?;
         self.layer_filters.apply(
             &self.compositor,
             group.id,
@@ -703,7 +732,14 @@ impl ShellCompositor {
             if group.backdrop_blur.is_some() {
                 children.push((group.z_order, CompositionNodeId::Backdrop(group.id)));
             }
-            children.push((group.z_order, CompositionNodeId::Group(group.id)));
+            children.push((
+                group.z_order,
+                if group.screen {
+                    CompositionNodeId::Mixed(group.id)
+                } else {
+                    CompositionNodeId::Group(group.id)
+                },
+            ));
         }
         for layer in &content.layers {
             desired
@@ -782,6 +818,13 @@ impl ShellCompositor {
             .map(|group| group.id)
             .collect::<HashSet<_>>();
         self.backdrops.retain(|id| blurred.contains(&id));
+        let screened = content
+            .groups
+            .iter()
+            .filter(|group| group.screen)
+            .map(|group| group.id)
+            .collect::<HashSet<_>>();
+        self.mixes.retain(|id| screened.contains(&id));
         self.visuals.retain(|id, _| live_layers.contains(id));
         let live_contents = content
             .layers
@@ -796,6 +839,7 @@ impl ShellCompositor {
         match id {
             CompositionNodeId::Backdrop(id) => self.backdrops.visual(id)?.cast().ok(),
             CompositionNodeId::Group(id) => self.group_visuals.get(&id)?.visual.cast().ok(),
+            CompositionNodeId::Mixed(id) => self.mixes.visual(id)?.cast().ok(),
             CompositionNodeId::Layer(id) => self.visuals.get(&id)?.visual.cast().ok(),
         }
     }

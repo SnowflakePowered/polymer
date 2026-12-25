@@ -290,8 +290,7 @@ impl<S> RenderContext for BandedScene<'_, S> {
         }
         let blend = Some(layer.blend.mix)
             .filter(|mix| {
-                layer.blend.compose == Compose::SrcOver
-                    && (*mix == Mix::Normal || cfg!(target_os = "android") && *mix == Mix::Screen)
+                layer.blend.compose == Compose::SrcOver && matches!(mix, Mix::Normal | Mix::Screen)
             })
             .ok_or(RegisterResourceErrorKind::UnsupportedResourceKind)?;
         self.composited = Some((

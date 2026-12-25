@@ -96,7 +96,13 @@ impl<'a> SceneBatches<'a> {
                     let clip = clip.intersect(space.transform_rect_bbox(group.bounds));
                     let opacity = opacity * group.opacity.clamp(0., 1.);
                     if clip.area() > 0. && opacity > 0. {
+                        let start = self.batches.len();
                         self.walk(Some(group.id), clip, opacity, space);
+                        if group.blend == vello::peniko::Mix::Screen {
+                            self.batches[start..]
+                                .iter_mut()
+                                .for_each(|batch| batch.screen = true);
+                        }
                     }
                 }
                 Node::Chunk(chunk) => self.push_chunk(chunk, clip, opacity, space),
@@ -173,6 +179,7 @@ impl<'a> SceneBatches<'a> {
                 (clip.x1.ceil() - x).max(0.) as u32,
                 (clip.y1.ceil() - y).max(0.) as u32,
             ],
+            screen: false,
         });
     }
 }

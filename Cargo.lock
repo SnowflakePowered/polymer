@@ -11607,6 +11607,7 @@ dependencies = [
  "egui",
  "kurbo",
  "parking_lot 0.13.0",
+ "peniko",
  "pollster 0.4.0",
  "polymer-banner",
  "polymer-composition",

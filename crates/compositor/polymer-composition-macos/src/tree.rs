@@ -91,6 +91,13 @@ impl Group {
     }
     fn update(&self, group: &ShellCompositionGroup, scale: f64) {
         self.outer.setOpacity(group.opacity.clamp(0., 1.));
+        let blend =
+            (group.blend == vello::peniko::Mix::Screen).then(|| ns_string!("screenBlendMode"));
+        // SAFETY: Core Animation takes a blend filter's name as a layer's compositing filter.
+        unsafe {
+            self.outer
+                .setCompositingFilter(blend.map(|name| -> &AnyObject { name }))
+        };
         LayerTree::place(
             &self.content,
             &self.outer,
