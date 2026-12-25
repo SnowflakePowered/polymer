@@ -28,19 +28,23 @@ pub struct Composition {
 }
 
 impl Composition {
-    pub fn disjoint(revisions: &[ComponentRevision]) -> Result<Self, Error> {
+    pub fn disjoint<C: NandComposer + ?Sized>(
+        composer: &C,
+        revisions: &[ComponentRevision],
+    ) -> Result<Self, Error> {
         let mut composition = Self::default();
         let mut roots = BTreeSet::new();
         for revision in revisions {
-            let root = &revision.component.root;
-            if roots.iter().any(|old: &&String| {
-                *old == root
-                    || old.starts_with(&format!("{root}/"))
-                    || root.starts_with(&format!("{old}/"))
-            }) {
-                return Err(Error::HistoryConflict("overlapping components".into()));
+            for root in composer.roots(&revision.component) {
+                if roots.iter().any(|old: &&str| {
+                    *old == root
+                        || old.starts_with(&format!("{root}/"))
+                        || root.starts_with(&format!("{old}/"))
+                }) {
+                    return Err(Error::HistoryConflict("overlapping components".into()));
+                }
+                roots.insert(root);
             }
-            roots.insert(root);
             composition.insert(revision);
         }
         composition.validate()?;
@@ -107,13 +111,14 @@ pub trait NandComposer: Send + Sync {
         false
     }
 
-    /// Whether `path` may belong to `component`; by default, everything beneath its root.
-    fn owns(&self, component: &ArtifactComponent, path: &str) -> bool {
-        path.starts_with(&format!("{}/", component.root))
+    fn roots<'a>(&self, component: &'a ArtifactComponent) -> Vec<&'a str> {
+        vec![component.root.as_str()]
     }
 
-    fn retains(&self, _path: &str) -> bool {
-        false
+    fn owns(&self, component: &ArtifactComponent, path: &str) -> bool {
+        self.roots(component)
+            .iter()
+            .any(|root| path == *root || path.starts_with(&format!("{root}/")))
     }
 
     fn check_install(
@@ -138,7 +143,7 @@ pub trait NandComposer: Send + Sync {
         revisions: &[ComponentRevision],
         _state: &serde_json::Value,
     ) -> Result<Composition, Error> {
-        Composition::disjoint(revisions)
+        Composition::disjoint(self, revisions)
     }
 
     fn retained_revision<'a>(

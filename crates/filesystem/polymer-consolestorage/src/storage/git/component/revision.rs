@@ -15,6 +15,7 @@ impl ComponentHistory<'_> {
             .0
             .composer
             .filter(|_| self.storage.kind() == StorageKind::Nand)
+            .map(|(composer, _)| composer)
             .ok_or_else(|| {
                 Error::Unsupported("component histories are unavailable for this NAND".into())
             })
@@ -37,7 +38,7 @@ impl ComponentHistory<'_> {
         }
         for path in &revision.directories {
             validate_storage_path(path, true)?;
-            if path != &revision.component.root && !composer.owns(&revision.component, path) {
+            if !composer.owns(&revision.component, path) {
                 return Err(Error::HistoryConflict(format!(
                     "component cannot own {path}"
                 )));

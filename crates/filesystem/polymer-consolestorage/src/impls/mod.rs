@@ -19,15 +19,23 @@ pub mod wiiu;
 impl dyn crate::nand::composition::NandComposer {
     pub(crate) fn for_platform(
         platform: &str,
-    ) -> Option<&'static dyn crate::nand::composition::NandComposer> {
+    ) -> Option<(
+        &'static dyn crate::nand::composition::NandComposer,
+        &'static [crate::structure::StructureEntry<'static>],
+    )> {
         match platform {
-            vita::VitaNand::PLATFORM => Some(&vita::composer::VitaComposer),
-            ps3::Ps3Nand::PLATFORM => Some(&ps3::composer::Ps3Composer),
-            wii::WiiNand::PLATFORM => Some(&wii::composer::WiiComposer),
-            ctr::CtrNand::PLATFORM | ctr::CtrNand::NEW_PLATFORM => {
-                Some(&ctr::composer::CtrComposer)
+            vita::VitaNand::PLATFORM => {
+                Some((&vita::composer::VitaComposer, vita::VitaNand::STRUCTURE))
             }
-            wiiu::nand::WiiUNand::PLATFORM => Some(&wiiu::composer::WiiUComposer),
+            ps3::Ps3Nand::PLATFORM => Some((&ps3::composer::Ps3Composer, ps3::Ps3Nand::STRUCTURE)),
+            wii::WiiNand::PLATFORM => Some((&wii::composer::WiiComposer, wii::WiiNand::STRUCTURE)),
+            ctr::CtrNand::PLATFORM | ctr::CtrNand::NEW_PLATFORM => {
+                Some((&ctr::composer::CtrComposer, ctr::CtrNand::STRUCTURE))
+            }
+            wiiu::nand::WiiUNand::PLATFORM => Some((
+                &wiiu::composer::WiiUComposer,
+                wiiu::nand::WiiUNand::STRUCTURE,
+            )),
             _ => None,
         }
     }

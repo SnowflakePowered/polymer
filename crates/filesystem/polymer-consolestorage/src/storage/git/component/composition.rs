@@ -46,7 +46,8 @@ impl ComponentHistory<'_> {
             .composer()?
             .compose(&self.contributions(before)?, &state)?;
         let contributions = self.contributions(after)?;
-        let composition = self.composer()?.compose(&contributions, &state)?;
+        let composer = self.composer()?;
+        let composition = composer.compose(&contributions, &state)?;
         composition.validate()?;
         let root = GitVolumeStorage::root_tree(self.repo, Some(old_tip))?;
         self.check_destinations(&root, before, after)?;
@@ -55,7 +56,7 @@ impl ComponentHistory<'_> {
                 || previous.generated.contains_key(path)
                 || before
                     .iter()
-                    .any(|state| path.starts_with(&format!("{}/", state.revision.component.root)))
+                    .any(|state| composer.owns(&state.revision.component, path))
             {
                 continue;
             }
@@ -117,20 +118,23 @@ impl ComponentHistory<'_> {
         before: &[ComponentState],
         after: &[ComponentState],
     ) -> Result<(), Error> {
+        let composer = self.composer()?;
+        let owned = before
+            .iter()
+            .flat_map(|old| composer.roots(&old.revision.component))
+            .collect::<BTreeSet<_>>();
         for state in after {
-            let path = &state.revision.component.root;
-            if before
-                .iter()
-                .any(|old| old.revision.component.root == *path)
-            {
-                continue;
-            }
-            if root
-                .lookup_entry_by_path(format!("files/{path}"))
-                .map_err(|error| Error::git("check component destination", error))?
-                .is_some()
-            {
-                return Err(Error::HistoryConflict(format!("unowned files at {path}")));
+            for path in composer.roots(&state.revision.component) {
+                if owned.contains(path) {
+                    continue;
+                }
+                if root
+                    .lookup_entry_by_path(format!("files/{path}"))
+                    .map_err(|error| Error::git("check component destination", error))?
+                    .is_some()
+                {
+                    return Err(Error::HistoryConflict(format!("unowned files at {path}")));
+                }
             }
         }
         Ok(())
@@ -143,9 +147,10 @@ impl ComponentHistory<'_> {
         before: &[ComponentState],
         previous: &Composition,
     ) -> Result<(), Error> {
+        let composer = self.composer()?;
         let roots = before
             .iter()
-            .map(|state| &state.revision.component.root)
+            .flat_map(|state| composer.roots(&state.revision.component))
             .collect::<BTreeSet<_>>();
         for path in &roots {
             editor
@@ -165,12 +170,23 @@ impl ComponentHistory<'_> {
         editor
             .remove("meta/resources/components")
             .map_err(|error| Error::git("replace component selections", error))?;
-        let composer = self.composer()?;
+        let structure = self
+            .storage
+            .inner
+            .platform
+            .0
+            .composer
+            .map_or(&[][..], |(_, structure)| structure);
         for path in self.storage.base_directories(self.repo, root)? {
-            if !composer.retains(&path)
+            let required = structure.iter().any(|entry| {
+                let entry = entry.as_ref();
+                entry.kind() == EntryKind::Directory
+                    && (entry.path() == path || entry.path().starts_with(&format!("{path}/")))
+            });
+            if !required
                 && roots
                     .iter()
-                    .any(|root| path == **root || path.starts_with(&format!("{root}/")))
+                    .any(|root| path == *root || path.starts_with(&format!("{root}/")))
             {
                 editor
                     .remove_leaf(format!("meta/fs/directories/{}", TreeKey::new(&path)))

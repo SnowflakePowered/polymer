@@ -78,7 +78,7 @@ impl NandComposer for WiiComposer {
         state: &serde_json::Value,
     ) -> Result<Composition, Error> {
         let mut state = WiiState::read(state)?;
-        let mut output = Composition::disjoint(revisions)?;
+        let mut output = Composition::disjoint(self, revisions)?;
         let mut shared = BTreeMap::<[u8; 20], DepotFile>::new();
         for revision in revisions {
             let contribution = WiiContribution::read(revision)?;

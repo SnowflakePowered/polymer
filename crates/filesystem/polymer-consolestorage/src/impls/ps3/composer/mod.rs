@@ -40,10 +40,6 @@ impl NandComposer for Ps3Composer {
         *component != Self::firmware()
     }
 
-    fn retains(&self, path: &str) -> bool {
-        path == Self::firmware().root
-    }
-
     fn check_install(
         &self,
         revision: &ComponentRevision,
