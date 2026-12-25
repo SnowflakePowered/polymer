@@ -6,7 +6,10 @@ pub(super) struct PlatformInner {
     path: PathBuf,
     git_dir: PathBuf,
     platform: String,
-    pub(super) composer: Option<&'static dyn crate::nand::composition::NandComposer>,
+    pub(super) composer: Option<(
+        &'static dyn crate::nand::composition::NandComposer,
+        &'static [crate::structure::StructureEntry<'static>],
+    )>,
     repository: gix::ThreadSafeRepository,
     pub(super) operation: Arc<Mutex<()>>,
 }

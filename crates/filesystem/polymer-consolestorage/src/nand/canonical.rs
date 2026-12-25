@@ -71,6 +71,7 @@ pub struct CanonicalNand<L> {
 
 impl<L: NandLayout> CanonicalNand<L> {
     pub const PLATFORM: &'static str = L::PLATFORM;
+    pub(crate) const STRUCTURE: &'static [StructureEntry<'static>] = L::STRUCTURE;
 
     pub fn supports(platform: &str) -> bool {
         L::supports(platform)

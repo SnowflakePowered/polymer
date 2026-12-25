@@ -97,7 +97,7 @@ impl FilesDb {
             && header.order.get() == Self::ORDER
             && data.len().is_multiple_of(Self::PAGE)
             && data[Self::PAGE..]
-                .chunks_exact(Self::PAGE)
+                .as_chunks::<{ Self::PAGE }>().0.iter()
                 .filter_map(|bytes| Page::ref_from_bytes(bytes).ok())
                 .all(|page| page.count.get() < Self::ORDER)
             && header.key_id.get() == 0
@@ -134,7 +134,7 @@ impl FilesDb {
 
     fn entries(&self) -> impl Iterator<Item = (&Name, &Info)> {
         self.data[Self::PAGE..]
-            .chunks_exact(Self::PAGE)
+            .as_chunks::<{ Self::PAGE }>().0.iter()
             .filter_map(|bytes| Page::ref_from_bytes(bytes).ok())
             .flat_map(|page| {
                 page.names

@@ -92,17 +92,10 @@ impl NandComposer for VitaComposer {
         }
     }
 
-    fn owns(&self, component: &ArtifactComponent, path: &str) -> bool {
-        let root = [component.root.as_str()];
-        Self::partitions(component)
-            .unwrap_or(&root)
-            .iter()
-            .any(|partition| path == *partition || path.starts_with(&format!("{partition}/")))
-    }
-
-    fn retains(&self, path: &str) -> bool {
-        Self::SYSTEM
-            .iter()
-            .any(|(_, partitions)| partitions.contains(&path))
+    fn roots<'a>(&self, component: &'a ArtifactComponent) -> Vec<&'a str> {
+        match Self::partitions(component) {
+            Some(partitions) => partitions.to_vec(),
+            None => vec![component.root.as_str()],
+        }
     }
 }

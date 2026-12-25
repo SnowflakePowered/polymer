@@ -110,14 +110,19 @@ impl ComponentHistory<'_> {
             .sequence(old_tip)?
             .checked_add(1)
             .ok_or_else(|| Error::HistoryConflict("component sequence exhausted".into()))?;
-        let directories = std::iter::once(component.root.clone())
-            .chain(
+        let mut directories = BTreeSet::new();
+        for root in self.composer()?.roots(component) {
+            if root != component.root && source.metadata(root).is_err() {
+                continue;
+            }
+            directories.insert(root.to_owned());
+            directories.extend(
                 source
-                    .read_dir(&component.root, true)?
+                    .read_dir(root, true)?
                     .filter(|entry| entry.metadata.kind == EntryKind::Directory)
                     .map(|entry| entry.path),
-            )
-            .collect();
+            );
+        }
         let mut revision = ComponentRevision {
             component: component.clone(),
             artifact: artifact.clone(),
