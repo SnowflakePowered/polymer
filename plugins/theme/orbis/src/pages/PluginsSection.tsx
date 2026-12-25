@@ -1,7 +1,7 @@
 import { For, Index, Match, Show, Switch, createResource } from "solid-js";
 import type { Plugin, PluginOption } from "@polymer-fe/frontend";
 import { useShell } from "../app/shell";
-import { LinkRow, OptionStrip, Row, type Detail } from "../ui/controls";
+import { LinkRow, OptionStrip, Row, type DetailProps } from "../ui/controls";
 
 const BOOLEAN = [{ value: "true", label: "On" }, { value: "false", label: "Off" }];
 
@@ -32,7 +32,7 @@ function PluginPage(props: { plugin: Plugin }) {
 }
 
 /** Every loaded plugin, each opening its own page. */
-export function PluginsSection(props: { last?: string; onOpen(detail: Detail): void }) {
+export function PluginsSection(props: DetailProps) {
   const plugins = [...window.Polymer.plugin.list()].sort((a, b) => a.name.localeCompare(b.name));
   return <For each={plugins}>{plugin => <LinkRow icon="extension" caption={`${plugin.class} plugin`} label={plugin.name} value={plugin.version} autofocus={plugin.id === props.last}
     onClick={() => props.onOpen({ id: plugin.id, title: plugin.name, content: () => <PluginPage plugin={plugin} /> })} />}</For>;

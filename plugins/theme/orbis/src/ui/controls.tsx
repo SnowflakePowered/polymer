@@ -94,11 +94,11 @@ export function Page(props: ParentProps<{ class?: string; focusWhen?: () => unkn
   return <main ref={root} class={`ob-page ${props.class ?? ""}`}>{props.children}</main>;
 }
 
-export function Dialog(props: ParentProps<{ open: boolean; title: string; class?: string; buttons?: JSX.Element; onClose(): void; onAction?: (action: InputAction) => boolean }>) {
+export function Dialog(props: ParentProps<{ open: boolean; title: string; class?: string; closable?: boolean; buttons?: JSX.Element; onClose(): void; onAction?: (action: InputAction) => boolean }>) {
   return <Show when={props.open}><Portal><DialogBody {...props} /></Portal></Show>;
 }
 
-function DialogBody(props: ParentProps<{ title: string; class?: string; buttons?: JSX.Element; onClose(): void; onAction?: (action: InputAction) => boolean }>) {
+function DialogBody(props: ParentProps<{ title: string; class?: string; closable?: boolean; buttons?: JSX.Element; onClose(): void; onAction?: (action: InputAction) => boolean }>) {
   let root!: HTMLElement;
   const sounds = useSounds();
   onMount(() => sounds.play("open"));
@@ -109,6 +109,9 @@ function DialogBody(props: ParentProps<{ title: string; class?: string; buttons?
     return true;
   } }));
   return <div class="ob-scrim"><section ref={root} class={`ob-dialog ${props.class ?? ""}`} role="dialog" aria-label={props.title}>
+    <Show when={props.closable}><button type="button" class="ob-dialog-close" tabIndex={-1} aria-label="Close" onClick={() => { sounds.play("click"); props.onClose(); }}>
+      <svg viewBox="0 0 46 46" aria-hidden="true"><path class="ob-shade" d="M14 15.5L32 33.5M32 15.5L14 33.5" /><path d="M14 14L32 32M32 14L14 32" /></svg>
+    </button></Show>
     <h2 class="ob-dialog-title">{props.title}</h2>
     <div class="ob-dialog-body">{props.children}</div>
     <Show when={props.buttons}><div class="ob-dialog-buttons">{props.buttons}</div></Show>
@@ -123,7 +126,9 @@ export function Row(props: ParentProps<{ label: string; caption?: string; icon?:
   </div>;
 }
 
-export type Detail = { id: string; title: string; content(): JSX.Element };
+export type Detail = { id: string; title: string; content(props: DetailProps): JSX.Element };
+/** What a page can do with the pages under it: open one, and know which one the user just came back from. */
+export type DetailProps = { last?: string; onOpen(detail: Detail): void };
 
 /** A row which opens a page of its own. */
 export function LinkRow(props: { label: string; caption?: string; value?: string; icon: IconName; autofocus?: boolean; onClick(): void }) {
@@ -159,6 +164,8 @@ export function Slider(props: { value: number; label: string; onChange(value: nu
 }
 
 /** Shows the chosen option; activating it lists the others, and left and right step through them. */
+const TICK = "M17 20L27 30.5Q37 15 52 9V19.5Q37 26 27 40.5L17 28Z";
+
 export function OptionStrip<T extends string>(props: { label: string; value: T; options: readonly { value: T; label: string }[]; onChange(value: T): void }) {
   const index = () => Math.max(0, props.options.findIndex(option => option.value === props.value));
   const sounds = useSounds();
@@ -179,9 +186,11 @@ export function OptionStrip<T extends string>(props: { label: string; value: T; 
     <button ref={root} type="button" class="ob-strip" onClick={() => { sounds.play("click"); setListing(props.options.length > 1); }}>
       <span class="ob-strip-label">{props.label}</span><span class="ob-strip-value">{props.options[index()]?.label ?? "None"}</span><Icon name="right" />
     </button>
-    <Dialog open={listing()} title={props.label} class="ob-choices" onClose={() => { setListing(false); root.focus(); }}>
+    <Dialog open={listing()} title={props.label} class="ob-choices" closable onClose={() => { setListing(false); root.focus(); }}>
       <For each={props.options}>{(option, position) => <button type="button" class="ob-choice" aria-current={position() === index() || undefined} data-autofocus={position() === index() || undefined}
-        onClick={() => { sounds.play("click"); setListing(false); root.focus(); props.onChange(option.value); }}><i /><span>{option.label}</span></button>}</For>
+        onClick={() => { sounds.play("click"); setListing(false); root.focus(); props.onChange(option.value); }}>
+        <svg class="ob-tick" viewBox="0 0 56 56" aria-hidden="true"><Show when={position() === index()}><path class="ob-shade" d={TICK} transform="translate(2 4)" /><path d={TICK} /></Show></svg><span>{option.label}</span>
+      </button>}</For>
     </Dialog>
   </>;
 }

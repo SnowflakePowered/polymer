@@ -2,20 +2,18 @@ import { For, Index, Show, batch, createSignal, type JSX } from "solid-js";
 import { useControllerDevices, useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
 import type { LibrarySource, ManagedControllerDevice } from "@polymer-fe/frontend";
 import { platformName, useShell } from "../app/shell";
-import { ActionButton, CornerButton, Dialog, Icon, LinkRow, OptionStrip, Page, Row, type Detail, type IconName } from "../ui/controls";
+import { ActionButton, CornerButton, Dialog, Icon, LinkRow, OptionStrip, Page, Row, type Detail, type DetailProps, type IconName } from "../ui/controls";
 import { FONTS, Font } from "../app/font";
 import { useNavigation } from "@polymer-fe/solid/navigation";
 import { useSounds } from "../ui/sounds";
 import { ControllerOrderDialog } from "./ControllerOrderDialog";
-import { KEYBOARD, MappingSection } from "./MappingSection";
+import { KEYBOARD, SourcePage } from "./MappingSection";
 import { SavesSection } from "./SavesSection";
 import { StorageSection } from "./StorageSection";
 import { PluginsSection } from "./PluginsSection";
 import { AccountsSection } from "./AccountsSection";
 import type { Arrangement } from "../home/layout";
 import { useSearchParams } from "@solidjs/router";
-
-type SectionProps = { last?: string; onOpen(detail: Detail): void };
 
 const SOURCE_STATES: Record<LibrarySource["state"], string> = { watching: "Watching", scanning: "Scanning…", offline: "Offline", idle: "Waiting" };
 
@@ -48,10 +46,10 @@ function Platforms() {
     options={[{ value: "", label: `Automatic (${platform().emulators[0] ?? "none"})` }, ...platform().emulators.map(id => ({ value: id, label: id }))]} onChange={value => choose(platform(), value)} />}</Index>;
 }
 
-function Controllers(props: SectionProps) {
+function Controllers(props: DetailProps) {
   const devices = useControllerDevices();
   const [ordering, setOrdering] = createSignal(false);
-  const link = (id: string, title: string) => ({ autofocus: id === props.last, onClick: () => props.onOpen({ id, title, content: () => <MappingSection source={id} /> }) });
+  const link = (id: string, title: string) => ({ autofocus: id === props.last, onClick: () => props.onOpen({ id, title, content: (open: DetailProps) => <SourcePage {...open} source={id} /> }) });
   const caption = (device: ManagedControllerDevice) => !device.connected ? "Not connected" : device.index === null ? "Connected" : `Player ${device.index + 1}`;
   const battery = (device: ManagedControllerDevice) => device.battery && device.battery.level !== null ? `${device.battery.level}%` : undefined;
   return <>
@@ -102,7 +100,7 @@ function Appearance() {
 }
 
 const PLUGINS = "plugins";
-const SECTIONS: { id: string; title: string; icon: IconName; content: (props: SectionProps) => JSX.Element }[] = [
+const SECTIONS: { id: string; title: string; icon: IconName; content: (props: DetailProps) => JSX.Element }[] = [
   { id: "library", title: "Library", icon: "folder", content: () => <Library /> },
   { id: "platforms", title: "Platforms", icon: "library", content: () => <Platforms /> },
   { id: "controllers", title: "Controllers", icon: "gamepad", content: open => <Controllers {...open} /> },
@@ -129,17 +127,19 @@ export function SettingsPage() {
   const [section, setSection] = createSignal(query.section);
   const [last, setLast] = createSignal(query.section ?? SECTIONS[0].id);
   const active = () => SECTIONS.find(item => item.id === section());
-  const [detail, setDetail] = createSignal<Detail | null>(null);
+  const [details, setDetails] = createSignal<readonly Detail[]>([]);
+  const detail = () => details().at(-1);
   const [lastDetail, setLastDetail] = createSignal<string>();
   let list!: HTMLDivElement;
   const open = (id: string) => { sounds.play("click"); batch(() => { setLast(id); setLastDetail(undefined); setSection(id); }); };
-  const openDetail = (detail: Detail) => { sounds.play("click"); batch(() => { setLastDetail(detail.id); setDetail(detail); }); };
+  const openDetail = (detail: Detail) => { sounds.play("click"); batch(() => { setLastDetail(undefined); setDetails(open => [...open, detail]); }); };
   const back = () => {
     if (!section()) return shell.navigate("/", true);
     sounds.play("click");
-    if (detail()) setDetail(null);
+    if (detail()) batch(() => { setLastDetail(detail()!.id); setDetails(open => open.slice(0, -1)); });
     else setSection(undefined);
   };
+  const pages: DetailProps = { get last() { return lastDetail(); }, onOpen: openDetail };
   return <Page class="ob-settings" focusWhen={() => [section(), detail()]} onAction={action => {
     if (action.type === "back") { back(); return true; }
     if (action.type !== "move" || list.contains(document.activeElement)) return false;
@@ -153,8 +153,8 @@ export function SettingsPage() {
         <For each={SECTIONS}>{item => <button type="button" class="ob-row ob-settings-entry" data-autofocus={item.id === last() || undefined} onClick={() => open(item.id)}>
           <Icon name={item.icon} /><span class="ob-row-text">{item.title}</span><Icon name="right" />
         </button>}</For>
-      </nav>}>{item => <Show when={detail()} keyed fallback={<div class="ob-settings-list ob-settings-section">{item.content({ get last() { return lastDetail(); }, onOpen: openDetail })}</div>}>{current =>
-        <div class="ob-settings-list ob-settings-section">{current.content()}</div>}</Show>}</Show>
+      </nav>}>{item => <Show when={detail()} keyed fallback={<div class="ob-settings-list ob-settings-section">{item.content(pages)}</div>}>{current =>
+        <div class="ob-settings-list ob-settings-section">{current.content(pages)}</div>}</Show>}</Show>
     </div>
     <CornerButton onClick={back} />
   </Page>;

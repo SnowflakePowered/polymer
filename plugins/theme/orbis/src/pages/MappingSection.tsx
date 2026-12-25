@@ -1,8 +1,8 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { For, Show, createEffect, createMemo, onCleanup } from "solid-js";
 import { useControllerDevices } from "@polymer-fe/solid/settings";
 import type { InputSourceSelector, ManagedControllerDevice, ProjectionMode } from "@polymer-fe/frontend";
 import { InputCapture } from "@polymer-fe/frontend/mapping";
-import { ActionButton, Dialog, OptionStrip, Row } from "../ui/controls";
+import { ActionButton, Dialog, LinkRow, OptionStrip, Row, type DetailProps } from "../ui/controls";
 import { MappingEditor } from "@polymer-fe/solid/mapping";
 
 export const KEYBOARD = "keyboardMouse";
@@ -32,16 +32,19 @@ function Capture(props: { editor: MappingEditor; device?: ManagedControllerDevic
   </Dialog>;
 }
 
-/** The page of one input source: its layout, then what each button of it does. */
-export function MappingSection(props: { source: string }) {
-  const controllers = window.Polymer.controllers;
+/** The page of one input source: every layout it can be mapped to, each opening a page of its own. */
+export function SourcePage(props: DetailProps & { source: string }) {
+  return <For each={window.Polymer.controllers.layouts}>{layout => <LinkRow icon="gamepad" label={layout.name} autofocus={layout.id === props.last}
+    onClick={() => props.onOpen({ id: layout.id, title: layout.name, content: () => <LayoutPage source={props.source} layout={layout.id} /> })} />}</For>;
+}
+
+/** What each button of a layout does on one input source. */
+function LayoutPage(props: { source: string; layout: string }) {
   const devices = useControllerDevices();
-  const [layoutId, setLayoutId] = createSignal(controllers.layouts[0]?.id ?? "");
-  const layout = createMemo(() => controllers.layouts.find(candidate => candidate.id === layoutId()));
+  const layout = createMemo(() => window.Polymer.controllers.layouts.find(candidate => candidate.id === props.layout));
   const device = () => devices().find(candidate => candidate.id === props.source);
   const editor = new MappingEditor(() => ({ kind: "source", source: selectorOf(props.source) }), layout, () => props.source !== KEYBOARD);
   return <Show when={props.source === KEYBOARD || device()} fallback={<Row icon="gamepad" label="This controller is no longer available." />}>
-    <OptionStrip label="Layout" value={layoutId()} options={controllers.layouts.map(candidate => ({ value: candidate.id, label: candidate.name }))} onChange={setLayoutId} />
     <Show when={device() && editor.mapping()}>{mapping => <OptionStrip label="Button layout" value={mapping().mode ?? "name"}
       options={[{ value: "name", label: "Match names" }, { value: "position", label: "Match positions" }]} onChange={mode => editor.setMode(mode as ProjectionMode)} />}</Show>
     <Show when={editor.error()}>{error => <Row icon="info" label={error()} />}</Show>
