@@ -1,4 +1,5 @@
 import type { LaunchInstance, TextInputAnswer, TextInputRequest } from "./polymer";
+import { systemKeyboard } from "./platform";
 
 /** Anything that raises `textinput` events and takes their answers: a launch, or the focused text field. */
 export type TextInputSource = EventTarget & Pick<LaunchInstance, "answerTextInput" | "activateInput" | "deactivateInput">;
@@ -24,12 +25,16 @@ const PHYSICAL: Readonly<Record<string, KeyCommand>> = { Enter: "submit", Escape
 const ACCEPT = ["accept", "yes", "apply"];
 const REJECT = ["reject", "no"];
 
-/** Raises `textinput` for a text field picked with a controller, and writes the answer back into the field. */
+/**
+ * Raises `textinput` for a text field picked with a controller, and writes the answer back into the field.
+ * With a system keyboard the field is focused instead, which brings that keyboard up.
+ */
 export class FieldTextInput extends EventTarget implements TextInputSource {
   #id = 0;
   #fields = new Map<number, HTMLInputElement | HTMLTextAreaElement>();
 
   open(field: HTMLInputElement | HTMLTextAreaElement) {
+    if (systemKeyboard) { field.focus(); return; }
     const id = ++this.#id, maxLength = Number(field.getAttribute("maxlength"));
     this.#fields.set(id, field);
     const request: TextInputRequest = {
