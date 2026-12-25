@@ -269,9 +269,12 @@ impl ModelBindings {
     }
 
     pub fn animated(&self) -> bool {
-        self.materials
-            .values()
-            .any(|binding| binding.shader.is_some())
+        self.materials.values().any(|binding| {
+            binding
+                .shader
+                .as_deref()
+                .is_some_and(|shader| shader.contains(".time"))
+        })
     }
 }
 
