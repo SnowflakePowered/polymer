@@ -5,7 +5,6 @@ import { HomeLayout, SLOTS, type Item } from "../home/layout";
 
 const FOLDER_ICONS = [[-40, -34], [0, -34], [40, -34], [-60, 0], [-20, 0], [20, 0], [60, 0], [-40, 34], [0, 34], [40, 34]] as const;
 const SYSTEM: Record<string, { name: string; icon: string }> = {
-  "system:search": { name: "Search", icon: "/icons/search.png" },
   "system:settings": { name: "Settings", icon: "/icons/settings.png" },
 };
 const TINTS = ["#2f6fd6", "#8a3fc4", "#c2334d", "#1f9c86", "#d07a1c", "#4c8a2b", "#5a62c9", "#b03a86"];

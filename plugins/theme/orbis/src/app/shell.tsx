@@ -1,4 +1,4 @@
-import { createContext, createEffect, onCleanup, useContext, type ParentProps } from "solid-js";
+import { createContext, createEffect, onCleanup, untrack, useContext, type ParentProps } from "solid-js";
 import { produce, unwrap } from "solid-js/store";
 import { useNavigate } from "@solidjs/router";
 import type { LibraryActivity, LibraryEntry } from "@polymer-fe/frontend/library-state";
@@ -8,6 +8,7 @@ import { ShellCore } from "@polymer-fe/solid/shell";
 import type { LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
 import { LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
 import { HomeControl } from "../home/control";
+import { NoticeLog } from "./notices";
 
 const RECENT_KEY = "polymer.orbis.recent";
 const RECENT_LIMIT = 60;
@@ -34,6 +35,7 @@ export type ShellState = {
   audio: { available: boolean; volume: number; muted: boolean };
   notifications: Record<string, Notification>;
   menu: "pause" | "states" | "order" | "exit" | null;
+  searching: boolean;
 };
 export type Title = Pick<LibraryEntry, "path" | "name" | "emulator" | "platform">;
 
@@ -44,6 +46,7 @@ export const platformName = (platform: string) => window.Polymer.machine(platfor
 
 export class Shell extends ShellCore<ShellState> {
   readonly home = new HomeControl();
+  readonly notices = new NoticeLog();
   private preparation: AbortController | null = null;
   private closed: Promise<void> = Promise.resolve();
 
@@ -51,7 +54,7 @@ export class Shell extends ShellCore<ShellState> {
     super({
       phase: { kind: "idle" }, games: [], total: 0, activities: [], recent: [], prepared: {},
       launchableId: null, draft: null, request: null, launch: window.Polymer.emulator.activeLaunch, closing: null, splash: null,
-      audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null,
+      audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null, searching: false,
     }, { key: RECENT_KEY, limit: RECENT_LIMIT });
   }
 
@@ -160,6 +163,10 @@ export function ShellProvider(props: ParentProps) {
     if (shell.state.launch) navigate("/game", { replace: true });
   });
   onCleanup(() => shell.home.dispose());
+  createEffect(() => {
+    const current = Object.fromEntries(Object.entries(shell.state.notifications).map(([id, item]) => [id, { ...item }]));
+    untrack(() => shell.notices.follow(current));
+  });
   createEffect(() => {
     const { games, total } = shell.state;
     if (games.length < total) return shell.library.loadMore();

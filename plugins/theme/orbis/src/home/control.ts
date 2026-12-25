@@ -9,6 +9,7 @@ export const CANVAS = { width: 960, height: 544, bar: 32 };
 const HOLD_MS = 450, FLIP_MS = 650, OPEN_MS = 950, PEEL_MS = 520, SETTLE_MS = 1000, DWELL_MS = 700;
 const MOUSE_SLOP = 6, TOUCH_SLOP = 14, FLICK = 0.35, ONTO = 40, REACH = 120, EDGE = 56;
 const EDIT_SCALE = 0.82, FOLDER_SCALE = 0.8;
+const MORE = { x: 62, radius: 27 };
 const FOLDER_PANEL = { width: 840, height: 456 };
 
 /** Slot centers in Vita pixels from the middle of a page. */
@@ -194,6 +195,13 @@ export class HomeControl {
     this.dwell = undefined;
     this.signals.drop[1](waits ? { ...next, onto: false } : next);
     if (waits) this.dwell = setTimeout(() => { this.dwell = undefined; this.signals.drop[1](next); }, DWELL_MS);
+  }
+
+  /** The center and radius of the options button of the bubble at `place`, in Vita pixels. */
+  options(place: Place) {
+    const folder = HomeLayout.isFolder(place.container), scale = folder ? FOLDER_SCALE : this.scale(), [x, y] = SLOT_POSITIONS[place.slot];
+    const page = folder ? 0 : (this.pages.findIndex(({ id }) => id === place.container) - this.scroll.value()) * this.pitch();
+    return { at: [window.innerWidth / 2 / this.unit() + (x + MORE.x) * scale, this.center + page + y * scale] as const, reach: MORE.radius * scale };
   }
 
   addPage(index: number) {

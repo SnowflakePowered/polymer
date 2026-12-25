@@ -48,7 +48,7 @@ export function SavesSection() {
         <For each={saves()}>{entry => <Row icon="save" image={entry.save.icon} caption={describe(entry.save)} label={entry.save.title}>
           <ActionButton tone="cyan" label="Checkpoints" focusable onClick={() => setCheckpoints(entry)} />
           <Show when={entry.volume.kind !== "battery" && targets(entry).length}><ActionButton tone="gray" label="Copy" focusable onClick={() => setCopying(entry)} /></Show>
-          <ActionButton tone="red" icon="delete" label="Delete" focusable onClick={() => setDeleting(entry)} />
+          <ActionButton tone="red" label="Delete" focusable onClick={() => setDeleting(entry)} />
         </Row>}</For>
       </Show>
       <Checkpoints entry={checkpoints()} run={run} onClose={() => setCheckpoints(null)} />

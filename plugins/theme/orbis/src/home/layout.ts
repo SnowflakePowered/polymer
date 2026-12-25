@@ -4,7 +4,7 @@ import { WALLPAPERS } from "./wallpaper";
 
 const KEY = "polymer.orbis.home";
 export const SLOTS = 10;
-export const SYSTEM_ITEMS = ["system:search", "system:settings"] as const;
+export const SYSTEM_ITEMS = ["system:settings"] as const;
 
 export type Item = string | null;
 export type HomePage = { id: string; wallpaper: string; slots: Item[] };
@@ -27,7 +27,7 @@ export class HomeLayout {
   }
 
   static isFolder(item: Item): item is string { return !!item?.startsWith("folder:"); }
-  static isSystem(item: Item): item is string { return !!item?.startsWith("system:"); }
+  static isSystem(item: Item): item is string { return SYSTEM_ITEMS.some(system => system === item); }
   private static id(kind: string) { return `${kind}:${Math.random().toString(36).slice(2, 10)}`; }
   private static page(wallpaper = WALLPAPERS[0].id): HomePage { return { id: HomeLayout.id("page"), wallpaper, slots: empty() }; }
 

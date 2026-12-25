@@ -28,7 +28,7 @@ function Volume(props: { volume: ConsoleStorageVolume; installs: Job[]; bootstra
     </Row></Show>
     <Row icon="storage" caption={summary()} label={props.volume.label ?? "Internal storage"}>
       <Show when={props.bootstrap && checked()?.minimal === false}><ActionButton tone="cyan" label="Complete setup" focusable onClick={() => void run(() => props.volume.bootstrap())} /></Show>
-      <Show when={launching()}><ActionButton tone="green" icon="play" label="Continue launch" focusable onClick={() => void shell.start(launching()!)} /></Show>
+      <Show when={launching()}><ActionButton tone="green" label="Continue launch" focusable onClick={() => void shell.start(launching()!)} /></Show>
     </Row>
     <For each={props.installs}>{install => <div class="ob-row">
       <Show when={install.icon} fallback={<span class="ob-row-banner" />}>{icon => <img class="ob-row-banner" src={icon()} alt="" />}</Show>
@@ -40,7 +40,7 @@ function Volume(props: { volume: ConsoleStorageVolume; installs: Job[]; bootstra
     <Show when={checked()} fallback={<Row icon="storage" label="Checking storage…" />}>{inspected =>
       <Show when={inspected().artifacts.length} fallback={<Row icon="storage" label="No titles installed. Drop a title package onto Polymer to install it." />}>
         <For each={inspected().artifacts}>{artifact => <Row icon={artifact.depotType === "system" ? "settings" : "gamepad"} image={artifact.icons[0]} caption={describe(artifact)} label={artifact.label}>
-          <ActionButton tone="red" icon="delete" label="Uninstall" focusable onClick={() => void run(async () => setPlan(await props.volume.artifacts.planRemoval([artifact.id])))} />
+          <ActionButton tone="red" label="Uninstall" focusable onClick={() => void run(async () => setPlan(await props.volume.artifacts.planRemoval([artifact.id])))} />
         </Row>}</For>
       </Show>
     }</Show>

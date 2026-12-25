@@ -9,7 +9,8 @@ import { HomeLayout, SLOTS, type Place } from "../home/layout";
 import { WaveWallpaper, wallpaper } from "../home/wallpaper";
 import { span } from "../home/motion";
 import { LiveArea } from "./LiveArea";
-import { BubbleMenu, FolderName, SearchDialog, WallpaperDialog } from "./HomeDialogs";
+import { BubbleMenu, FolderName, WallpaperDialog } from "./HomeDialogs";
+import { SearchButton, SearchPage } from "./SearchPage";
 
 const SLOT_INDICES = Array.from({ length: SLOTS }, (_, slot) => slot);
 const DOTS = 9;
@@ -140,7 +141,6 @@ export function HomePage() {
   const run = (item: string) => {
     if (HomeLayout.isFolder(item)) { sounds.play("open"); home.enter(item); }
     else if (item === "system:settings") shell.navigate("/settings");
-    else if (item === "system:search") show({ kind: "search" });
     else launch(item);
   };
   const activate = (place: Place, onto = false) => {
@@ -272,8 +272,9 @@ export function HomePage() {
       </Show>
     </div></Show>
     <Carried />
-    <SearchDialog open={dialog()?.kind === "search"} onClose={close} onOpen={path => { close(); home.look(0); launch(path); }} />
+    <Show when={!home.editing() && !home.folder() && !home.view() && !dialog()}><SearchButton onClick={() => show({ kind: "search" })} /></Show>
     <Show when={dialog()} keyed>{current => <>
+      <Show when={current.kind === "search"}><SearchPage onClose={close} onOpen={path => { close(); home.look(0); launch(path); }} /></Show>
       <Show when={current.kind === "wallpaper" && current}>{item => <WallpaperDialog page={item().page} onClose={close} />}</Show>
       <Show when={current.kind === "menu" && current}>{item => <BubbleMenu item={item().item} onClose={close} onOpen={run} onRename={folder => show({ kind: "rename", folder })} />}</Show>
       <Show when={current.kind === "rename" && current}>{item => <FolderName folder={item().folder} onClose={close} />}</Show>
