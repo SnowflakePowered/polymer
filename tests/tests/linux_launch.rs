@@ -81,6 +81,7 @@ fn launch(out: &Path, isolate: bool, script: &str) -> (MountedFilesystem, Box<dy
             }],
         },
         intent: None,
+        paid: false,
     };
     let guest = GuestPlatform::launch(
         &request,

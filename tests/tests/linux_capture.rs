@@ -534,6 +534,7 @@ fn launch(session: &str, program: Program) -> (MountedFilesystem, Box<dyn Guest>
             }],
         },
         intent: None,
+        paid: false,
     };
     let guest = GuestPlatform::launch(
         &request,
