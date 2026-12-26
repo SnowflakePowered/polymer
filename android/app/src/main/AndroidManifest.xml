@@ -40,6 +40,7 @@
 
         <activity
             android:name=".shell.ShellActivity"
+            android:launchMode="singleTask"
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density"
             android:exported="true"
