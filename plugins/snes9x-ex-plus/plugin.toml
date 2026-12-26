@@ -1,0 +1,30 @@
+[plugin]
+id = "snes9x-ex-plus"
+version = "0.0.1"
+class = "emulator"
+targets = ["android-arm64"]
+api = "^0.1"
+main = "snes9x.ts"
+
+[plugin.meta]
+name = "Snes9x EX+"
+author = "SnowflakePowered"
+description = "Super Nintendo emulation on Android."
+icon = "icon.png"
+
+[[plugin.caches]]
+key = "android"
+label = "Snes9x EX+ Android Data"
+
+[emulator]
+platforms = ["NINTENDO_SNES"]
+
+[emulator.android]
+packages = ["com.explusalpha.Snes9xPlus"]
+
+[emulator.configuration]
+definitions = ["config/input.toml"]
+
+[emulator.savestates]
+max = 9
+revision = "1.5.85"

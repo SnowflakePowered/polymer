@@ -1,0 +1,76 @@
+[targets.settings]
+output = { format = "preferences", path = "seedless_config.xml" }
+
+[sections.settings]
+title = "Settings"
+target = "settings"
+
+[[sections.settings.options]]
+key = "hires_3d"
+title = "High-Resolution 3D Rendering"
+type = "bool"
+default = true
+emit = { key = "_Hires3D" }
+
+[[sections.settings.options]]
+key = "internal_resolution"
+title = "Internal Resolution"
+type = "int"
+default = 0
+emit = { key = "_InternalRes" }
+
+[[sections.settings.options]]
+key = "save_location"
+title = "Save Location"
+type = "int"
+default = 1
+emit = { key = "_SaveLocation" }
+
+[[sections.settings.options]]
+key = "raw_saves"
+title = "Raw Save Format"
+type = "bool"
+default = true
+emit = { key = "_RawSavFormat" }
+
+[[sections.settings.options]]
+key = "microphone"
+title = "Microphone"
+type = "bool"
+default = false
+emit = { key = "_MicEnabled" }
+
+[[sections.settings.options]]
+key = "controller_alpha"
+title = "Virtual Controller Opacity"
+type = "float"
+default = 0.0
+emit = { key = "_ControllerAlpha" }
+
+[[sections.settings.options]]
+key = "external_display"
+title = "External Display"
+type = "int"
+default = 0
+emit = { key = "_ExtDisplayType" }
+
+[[sections.settings.options]]
+key = "layout"
+title = "Screen Layout"
+type = "int"
+default = 0
+emit = { key = "_DefaultLayout" }
+
+[[sections.settings.options]]
+key = "autosave"
+title = "Autosave"
+type = "int"
+default = 0
+emit = { key = "_AutosaveMode" }
+
+[[sections.settings.options]]
+key = "auto_resume"
+title = "Resume the Newest State"
+type = "bool"
+default = false
+emit = { key = "_ShortcutAutoResume" }

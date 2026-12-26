@@ -1335,3 +1335,63 @@ description = "Nintendo Wii U emulation on Android, based on Cemu."
 icon = "plugins/watermelonu/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
+
+[[plugin]]
+id = "armsx1"
+class = "emulator"
+path = "plugins/armsx1"
+name = "ARMSX1"
+description = "PlayStation emulation on Android."
+icon = "plugins/armsx1/icon.png"
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
+id = "armsx2"
+class = "emulator"
+path = "plugins/armsx2"
+name = "ARMSX2"
+description = "PlayStation 2 emulation on Android, based on PCSX2."
+icon = "plugins/armsx2/icon.png"
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
+id = "armsx3"
+class = "emulator"
+path = "plugins/armsx3"
+name = "ARMSX3"
+description = "PlayStation 3 emulation on Android, based on RPCS3."
+icon = "plugins/armsx3/icon.png"
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
+id = "drastic"
+class = "emulator"
+path = "plugins/drastic"
+name = "DraStic"
+description = "Nintendo DS emulation on Android."
+icon = "plugins/drastic/icon.png"
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
+id = "seedlessds"
+class = "emulator"
+path = "plugins/seedlessds"
+name = "SeedlessDS"
+description = "Nintendo DS emulation on Android."
+icon = "plugins/seedlessds/icon.png"
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
+id = "snes9x-ex-plus"
+class = "emulator"
+path = "plugins/snes9x-ex-plus"
+name = "Snes9x EX+"
+description = "Super Nintendo emulation on Android."
+icon = "plugins/snes9x-ex-plus/icon.png"
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]

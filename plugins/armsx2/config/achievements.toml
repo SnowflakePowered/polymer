@@ -1,0 +1,49 @@
+[targets.ini.Achievements]
+
+[targets.secrets]
+output = { format = "ini", path = "achievements.ini" }
+
+[targets.secrets.Achievements]
+
+[sections.achievements]
+title = "RetroAchievements"
+target = "ini.Achievements"
+
+[[sections.achievements.options]]
+key = "enabled"
+title = "Enabled"
+type = "bool"
+default = false
+emit = { key = "Enabled", bool_style = "lower" }
+
+[[sections.achievements.options]]
+key = "challenge_mode"
+title = "Hardcore Mode"
+type = "bool"
+default = false
+emit = { key = "ChallengeMode", bool_style = "lower" }
+
+[[sections.achievements.options]]
+key = "host"
+title = "Host"
+type = "string"
+default = ""
+emit = { key = "Host" }
+
+[sections.achievements_secrets]
+title = "RetroAchievements Secrets"
+target = "secrets.Achievements"
+
+[[sections.achievements_secrets.options]]
+key = "username"
+title = "Username"
+type = "string"
+default = ""
+emit = { key = "Username" }
+
+[[sections.achievements_secrets.options]]
+key = "token"
+title = "Token"
+type = "string"
+default = ""
+emit = { key = "Token" }
