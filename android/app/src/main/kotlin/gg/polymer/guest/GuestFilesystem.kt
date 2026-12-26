@@ -15,7 +15,7 @@ internal object GuestFilesystem {
     private val EXCLUDED = INTERNAL.flatMap { root ->
         listOf("/vfs", "/files/plugins", "/files/guests", "/code_cache", "/lib").map { root + it }
     }.toTypedArray()
-    private val LIBRARIES = arrayOf("/libjavacore.so", "/libopenjdk.so", "/libsqlite.so")
+    private val LIBRARIES = arrayOf("/libjavacore.so", "/libopenjdk.so", "/libopenjdkjvm.so", "/libsqlite.so")
 
     /** Routes the guest's identity directories into the VFS at [endpoint], as `/android/data` and `/android/external`. */
     fun install(library: String, endpoint: String, socket: String, pluginLibraries: String) {

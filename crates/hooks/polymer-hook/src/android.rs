@@ -187,6 +187,17 @@ impl ImportTable {
         NonNull::new(unsafe { libc::dlsym(*handle as *mut c_void, name.as_ptr()) })
     }
 
+    /// The address the import `name` of the loaded object whose path contains `fragment` is bound to.
+    pub fn bound(fragment: &str, name: &CStr) -> Option<NonNull<c_void>> {
+        let mut search = Search {
+            fragment,
+            name,
+            found: None,
+        };
+        unsafe { libc::dl_iterate_phdr(Some(Search::visit), (&raw mut search).cast()) };
+        search.found
+    }
+
     fn apply(&self, rebind: impl Fn(usize, &[(usize, usize)]) -> Option<usize>) {
         let own = Self::own_base();
         let mut pass = Pass {
@@ -242,57 +253,14 @@ impl Pass<'_> {
         if first.map(|offset| bias + offset) == Some(pass.own) {
             return 0;
         }
-        let relro = headers
-            .iter()
-            .find(|header| header.p_type == libc::PT_GNU_RELRO)
-            .map(|header| {
-                bias + header.p_vaddr as usize..bias + (header.p_vaddr + header.p_memsz) as usize
-            });
-        let Some(dynamic) = headers
-            .iter()
-            .find(|header| header.p_type == libc::PT_DYNAMIC)
-        else {
+        let Some(object) = Object::parse(bias, headers) else {
             return 0;
         };
-        let mut entry = (bias + dynamic.p_vaddr as usize) as *const Dynamic;
-        let (mut jmprel, mut jmprel_size, mut rela, mut rela_size) = (0, 0, 0, 0);
-        loop {
-            let dynamic = unsafe { &*entry };
-            match dynamic.tag {
-                DT_NULL => break,
-                DT_JMPREL => jmprel = bias + dynamic.value as usize,
-                DT_PLTRELSZ => jmprel_size = dynamic.value as usize,
-                DT_RELA => rela = bias + dynamic.value as usize,
-                DT_RELASZ => rela_size = dynamic.value as usize,
-                _ => {}
-            }
-            entry = unsafe { entry.add(1) };
-        }
-        for (table, size) in [(jmprel, jmprel_size), (rela, rela_size)] {
-            if table == 0 {
+        for (slot, _) in object.imports() {
+            let Some(value) = (pass.rebind)(unsafe { slot.read() }, &pass.table.redirects) else {
                 continue;
-            }
-            let relocations = unsafe {
-                std::slice::from_raw_parts(
-                    table as *const Relocation,
-                    size / mem::size_of::<Relocation>(),
-                )
             };
-            for relocation in relocations {
-                let kind = (relocation.info & 0xffff_ffff) as u32;
-                if !matches!(
-                    kind,
-                    R_AARCH64_ABS64 | R_AARCH64_GLOB_DAT | R_AARCH64_JUMP_SLOT
-                ) {
-                    continue;
-                }
-                let slot = (bias + relocation.offset as usize) as *mut usize;
-                let Some(value) = (pass.rebind)(unsafe { slot.read() }, &pass.table.redirects)
-                else {
-                    continue;
-                };
-                unsafe { Self::write(slot, value, pass.page, relro.as_ref()) };
-            }
+            unsafe { Self::write(slot, value, pass.page, object.relro.as_ref()) };
         }
         0
     }
@@ -310,6 +278,121 @@ impl Pass<'_> {
     }
 }
 
+struct Search<'a> {
+    fragment: &'a str,
+    name: &'a CStr,
+    found: Option<NonNull<c_void>>,
+}
+
+impl Search<'_> {
+    unsafe extern "C" fn visit(
+        info: *mut libc::dl_phdr_info,
+        _size: usize,
+        search: *mut c_void,
+    ) -> c_int {
+        let info = unsafe { &*info };
+        let search = unsafe { &mut *search.cast::<Search<'_>>() };
+        if info.dlpi_name.is_null()
+            || !unsafe { CStr::from_ptr(info.dlpi_name) }
+                .to_string_lossy()
+                .contains(search.fragment)
+        {
+            return 0;
+        }
+        let headers = unsafe { std::slice::from_raw_parts(info.dlpi_phdr, info.dlpi_phnum.into()) };
+        search.found = Object::parse(info.dlpi_addr as usize, headers).and_then(|object| {
+            object
+                .imports()
+                .find(|(_, symbol)| unsafe { object.name(*symbol) } == search.name)
+                .and_then(|(slot, _)| NonNull::new(unsafe { slot.read() } as *mut c_void))
+        });
+        search.found.is_some().into()
+    }
+}
+
+/// The dynamic section of a loaded object.
+struct Object {
+    bias: usize,
+    relro: Option<Range<usize>>,
+    relocations: [&'static [Relocation]; 2],
+    symbols: *const Symbol,
+    strings: *const c_char,
+}
+
+impl Object {
+    fn parse(bias: usize, headers: &[libc::Elf64_Phdr]) -> Option<Self> {
+        let relro = headers
+            .iter()
+            .find(|header| header.p_type == libc::PT_GNU_RELRO)
+            .map(|header| {
+                bias + header.p_vaddr as usize..bias + (header.p_vaddr + header.p_memsz) as usize
+            });
+        let dynamic = headers
+            .iter()
+            .find(|header| header.p_type == libc::PT_DYNAMIC)?;
+        let mut entry = (bias + dynamic.p_vaddr as usize) as *const Dynamic;
+        let (mut jmprel, mut jmprel_size, mut rela, mut rela_size) = (0, 0, 0, 0);
+        let (mut symbols, mut strings) = (0, 0);
+        loop {
+            let dynamic = unsafe { &*entry };
+            let value = dynamic.value as usize;
+            match dynamic.tag {
+                DT_NULL => break,
+                DT_JMPREL => jmprel = bias + value,
+                DT_PLTRELSZ => jmprel_size = value,
+                DT_RELA => rela = bias + value,
+                DT_RELASZ => rela_size = value,
+                DT_SYMTAB => symbols = bias + value,
+                DT_STRTAB => strings = bias + value,
+                _ => {}
+            }
+            entry = unsafe { entry.add(1) };
+        }
+        let relocations = [(jmprel, jmprel_size), (rela, rela_size)].map(|(table, size)| {
+            if table == 0 {
+                return &[][..];
+            }
+            unsafe {
+                std::slice::from_raw_parts(
+                    table as *const Relocation,
+                    size / mem::size_of::<Relocation>(),
+                )
+            }
+        });
+        Some(Self {
+            bias,
+            relro,
+            relocations,
+            symbols: symbols as *const Symbol,
+            strings: strings as *const c_char,
+        })
+    }
+
+    /// Every slot the object binds to an address, with the index of its symbol.
+    fn imports(&self) -> impl Iterator<Item = (*mut usize, usize)> {
+        self.relocations
+            .iter()
+            .copied()
+            .flatten()
+            .filter(|relocation| {
+                matches!(
+                    (relocation.info & 0xffff_ffff) as u32,
+                    R_AARCH64_ABS64 | R_AARCH64_GLOB_DAT | R_AARCH64_JUMP_SLOT
+                )
+            })
+            .map(|relocation| {
+                (
+                    (self.bias + relocation.offset as usize) as *mut usize,
+                    (relocation.info >> 32) as usize,
+                )
+            })
+    }
+
+    unsafe fn name(&self, symbol: usize) -> &CStr {
+        unsafe { CStr::from_ptr(self.strings.add((*self.symbols.add(symbol)).name as usize)) }
+    }
+}
+
 #[repr(C)]
 struct Dynamic {
     tag: i64,
@@ -323,8 +406,20 @@ struct Relocation {
     addend: i64,
 }
 
+#[repr(C)]
+struct Symbol {
+    name: u32,
+    info: u8,
+    other: u8,
+    section: u16,
+    value: u64,
+    size: u64,
+}
+
 const DT_NULL: i64 = 0;
 const DT_PLTRELSZ: i64 = 2;
+const DT_STRTAB: i64 = 5;
+const DT_SYMTAB: i64 = 6;
 const DT_RELA: i64 = 7;
 const DT_RELASZ: i64 = 8;
 const DT_JMPREL: i64 = 23;
