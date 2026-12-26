@@ -67,14 +67,17 @@ function Appearance() {
     <Row icon="palette" caption="Polymer theme" label="Reload Polymer in another theme">
       <ActionButton tone="cyan" label="Switch" focusable onClick={() => void window.Polymer.plugin.pickTheme().catch(shell.fail)} />
     </Row>
-    <Row icon="extension" caption="Plugins" label="Install, update or remove plugins">
-      <ActionButton tone="cyan" label="Manage" focusable onClick={() => void window.Polymer.plugin.manage().catch(shell.fail)} />
-    </Row>
   </>;
 }
 
-function About() {
-  return <For each={window.Polymer.plugin.list()}>{plugin => <Row icon="extension" caption={`${plugin.class} plugin`} label={plugin.id}><span>{plugin.version}</span></Row>}</For>;
+function Plugins() {
+  const shell = useShell();
+  return <>
+    <Row icon="extension" caption="Plugins" label="Install, update or remove plugins">
+      <ActionButton tone="cyan" label="Manage" focusable onClick={() => void window.Polymer.plugin.manage().catch(shell.fail)} />
+    </Row>
+    <For each={window.Polymer.plugin.list()}>{plugin => <Row icon="extension" caption={`${plugin.class} plugin`} label={plugin.id}><span>{plugin.version}</span></Row>}</For>
+  </>;
 }
 
 const SECTIONS: { id: string; title: string; icon: IconName; content: () => JSX.Element }[] = [
@@ -86,7 +89,7 @@ const SECTIONS: { id: string; title: string; icon: IconName; content: () => JSX.
   { id: "accounts", title: "Accounts", icon: "account", content: () => <AccountsSection /> },
   { id: "appearance", title: "Appearance", icon: "palette", content: () => <Appearance /> },
   { id: "plugin-settings", title: "Options", icon: "settings", content: () => <PluginSettingsSection /> },
-  { id: "about", title: "Plugins", icon: "extension", content: () => <About /> },
+  { id: "about", title: "Plugins", icon: "extension", content: () => <Plugins /> },
 ];
 
 export function SettingsPage() {

@@ -34,7 +34,12 @@ function PluginPage(props: { plugin: Plugin }) {
 
 /** Every loaded plugin, each opening its own page. */
 export function PluginsSection(props: DetailProps) {
+  const shell = useShell();
   const plugins = [...window.Polymer.plugin.list()].sort((a, b) => a.name.localeCompare(b.name));
-  return <For each={plugins}>{plugin => <LinkRow icon="extension" caption={`${plugin.class} plugin`} label={plugin.name} value={plugin.version}
-    onClick={() => props.onOpen({ id: plugin.id, title: plugin.name, content: () => <PluginPage plugin={plugin} /> })} />}</For>;
+  return <>
+    <LinkRow icon="extension" caption="Install, update or remove plugins" label="Manage plugins"
+      onClick={() => void window.Polymer.plugin.manage().catch(shell.fail)} />
+    <For each={plugins}>{plugin => <LinkRow icon="extension" caption={`${plugin.class} plugin`} label={plugin.name} value={plugin.version}
+      onClick={() => props.onOpen({ id: plugin.id, title: plugin.name, content: () => <PluginPage plugin={plugin} /> })} />}</For>
+  </>;
 }

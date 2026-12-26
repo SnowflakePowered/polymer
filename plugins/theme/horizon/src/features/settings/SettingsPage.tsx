@@ -1,6 +1,6 @@
 import { Match, Switch, createSignal } from "solid-js";
 import { css } from "../../../styled-system/css";
-import { Screen, ScreenHeader, MasterDetail, CategoryNavigation, Section, SettingRow, Select, Toggle, Icon, ActionRow } from "../../ui";
+import { Screen, ScreenHeader, MasterDetail, CategoryNavigation, Section, SettingRow, Select, Toggle, Icon, ActionRow, useNavigation } from "../../ui";
 import { useShell } from "../../app/shell-context";
 import { KeySettings } from "./KeySettings";
 import { PlatformSettings } from "./PlatformSettings";
@@ -13,11 +13,12 @@ const headerIcon = css({ width: "2.4rem", height: "2.4rem", flex: "none" });
 
 export function SettingsPage() {
   const shell = useShell();
+  const navigation = useNavigation();
   const [category, setCategory] = createSignal("themes");
   let panel!: HTMLElement;
   return <div class={shellLayout}><Screen class={screen} hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]} onAction={action => { if (action.type !== "back") return false; shell.leavePage(); return true; }}>
     <ScreenHeader title="Settings" icon={<Icon name="settings" class={headerIcon} strokeWidth={1.4} />} />
-    <MasterDetail navigation={<CategoryNavigation label="Settings categories" value={category()} items={[{ value: "themes", label: "Appearance" }, { value: "platforms", label: "Platforms" }, { value: "sources", label: "Library folders" }, { value: "keys", label: "Key settings" }, { value: "plugins", label: "Plugins" }]} onValueChange={setCategory} onEnter={() => panel.querySelector<HTMLElement>("input")?.focus()} />}>
+    <MasterDetail navigation={<CategoryNavigation label="Settings categories" value={category()} items={[{ value: "themes", label: "Appearance" }, { value: "platforms", label: "Platforms" }, { value: "sources", label: "Library folders" }, { value: "keys", label: "Key settings" }, { value: "plugins", label: "Plugins" }]} onValueChange={setCategory} onEnter={() => navigation.items(panel)[0]?.focus()} />}>
       <section ref={panel}>
         <Switch>
           <Match when={category() === "themes"}>

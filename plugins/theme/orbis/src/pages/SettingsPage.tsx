@@ -92,9 +92,6 @@ function Appearance() {
     <Row icon="palette" caption="Polymer theme" label="Reload Polymer in another theme">
       <ActionButton tone="cyan" label="Switch" focusable onClick={() => void window.Polymer.plugin.pickTheme().catch(shell.fail)} />
     </Row>
-    <Row icon="extension" caption="Plugins" label="Install, update or remove plugins">
-      <ActionButton tone="cyan" label="Manage" focusable onClick={() => void window.Polymer.plugin.manage().catch(shell.fail)} />
-    </Row>
   </>;
 }
 
