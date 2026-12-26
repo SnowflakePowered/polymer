@@ -1,0 +1,34 @@
+[plugin]
+id = "pizza-boy-double-slice"
+version = "0.0.1"
+class = "emulator"
+targets = ["android-arm64"]
+api = "^0.1"
+main = "pizzaboy.ts"
+
+[plugin.meta]
+name = "Pizza Boy Double Slice"
+author = "SnowflakePowered"
+description = "Nintendo DS emulation on Android."
+icon = "icon.png"
+
+[[plugin.caches]]
+key = "data"
+label = "Pizza Boy Double Slice Android Data"
+
+[[plugin.caches]]
+key = "files"
+label = "Pizza Boy Double Slice External Files"
+
+[emulator]
+platforms = ["NINTENDO_NDS"]
+
+[emulator.android]
+packages = ["com.pizzaemulators.pbds"]
+
+[emulator.configuration]
+definitions = ["config/runtime.toml", "config/input.toml"]
+
+[emulator.savestates]
+max = 9
+revision = "1.5.15"

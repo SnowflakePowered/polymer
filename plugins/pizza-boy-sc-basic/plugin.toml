@@ -1,0 +1,34 @@
+[plugin]
+id = "pizza-boy-sc-basic"
+version = "0.0.1"
+class = "emulator"
+targets = ["android-arm64"]
+api = "^0.1"
+main = "pizzaboy.ts"
+
+[plugin.meta]
+name = "Pizza Boy SC Basic"
+author = "SnowflakePowered"
+description = "Master System, Game Gear, and Genesis emulation on Android."
+icon = "icon.png"
+
+[[plugin.caches]]
+key = "data"
+label = "Pizza Boy SC Basic Android Data"
+
+[[plugin.caches]]
+key = "files"
+label = "Pizza Boy SC Basic External Files"
+
+[emulator]
+platforms = ["SEGA_SMS", "SEGA_GG", "SEGA_GEN"]
+
+[emulator.android]
+packages = ["it.dbtecno.pizzaboyscbasic"]
+
+[emulator.configuration]
+definitions = ["config/runtime.toml", "config/input.toml"]
+
+[emulator.savestates]
+max = 9
+revision = "1.2.21"

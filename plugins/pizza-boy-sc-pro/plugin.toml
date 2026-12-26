@@ -1,0 +1,37 @@
+[plugin]
+id = "pizza-boy-sc-pro"
+version = "0.0.1"
+class = "emulator"
+targets = ["android-arm64"]
+api = "^0.1"
+main = "pizzaboy.ts"
+
+[plugin.meta]
+name = "Pizza Boy SC Pro"
+author = "SnowflakePowered"
+description = "Master System, Game Gear, and Genesis emulation on Android."
+icon = "icon.png"
+
+[plugin.android]
+paid = true
+
+[[plugin.caches]]
+key = "data"
+label = "Pizza Boy SC Pro Android Data"
+
+[[plugin.caches]]
+key = "files"
+label = "Pizza Boy SC Pro External Files"
+
+[emulator]
+platforms = ["SEGA_SMS", "SEGA_GG", "SEGA_GEN"]
+
+[emulator.android]
+packages = ["it.dbtecno.pizzaboyscpro"]
+
+[emulator.configuration]
+definitions = ["config/runtime.toml", "config/input.toml"]
+
+[emulator.savestates]
+max = 9
+revision = "1.4.46"

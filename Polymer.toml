@@ -1405,3 +1405,83 @@ description = "Game Boy, Game Boy Color, and Game Boy Advance emulation on Andro
 icon = "plugins/myboy/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
+
+[[plugin]]
+id = "pizza-boy-a-basic"
+class = "emulator"
+path = "plugins/pizza-boy-a-basic"
+name = "Pizza Boy A Basic"
+description = "Game Boy Advance emulation on Android."
+icon = "plugins/pizza-boy-a-basic/icon.png"
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
+id = "pizza-boy-a-pro"
+class = "emulator"
+path = "plugins/pizza-boy-a-pro"
+name = "Pizza Boy A Pro"
+description = "Game Boy Advance emulation on Android."
+icon = "plugins/pizza-boy-a-pro/icon.png"
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
+id = "pizza-boy-c-basic"
+class = "emulator"
+path = "plugins/pizza-boy-c-basic"
+name = "Pizza Boy C Basic"
+description = "Game Boy and Game Boy Color emulation on Android."
+icon = "plugins/pizza-boy-c-basic/icon.png"
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
+id = "pizza-boy-c-pro"
+class = "emulator"
+path = "plugins/pizza-boy-c-pro"
+name = "Pizza Boy C Pro"
+description = "Game Boy and Game Boy Color emulation on Android."
+icon = "plugins/pizza-boy-c-pro/icon.png"
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
+id = "pizza-boy-double-slice"
+class = "emulator"
+path = "plugins/pizza-boy-double-slice"
+name = "Pizza Boy Double Slice"
+description = "Nintendo DS emulation on Android."
+icon = "plugins/pizza-boy-double-slice/icon.png"
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
+id = "pizza-boy-sc-basic"
+class = "emulator"
+path = "plugins/pizza-boy-sc-basic"
+name = "Pizza Boy SC Basic"
+description = "Master System, Game Gear, and Genesis emulation on Android."
+icon = "plugins/pizza-boy-sc-basic/icon.png"
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
+id = "pizza-boy-sc-pro"
+class = "emulator"
+path = "plugins/pizza-boy-sc-pro"
+name = "Pizza Boy SC Pro"
+description = "Master System, Game Gear, and Genesis emulation on Android."
+icon = "plugins/pizza-boy-sc-pro/icon.png"
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
+id = "lemuroid"
+class = "emulator"
+path = "plugins/lemuroid"
+name = "Lemuroid"
+description = "Multi-system emulation with libretro cores on Android."
+icon = "plugins/lemuroid/icon.png"
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]

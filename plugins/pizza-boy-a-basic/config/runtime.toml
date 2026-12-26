@@ -1,0 +1,48 @@
+[targets.settings]
+output = { format = "preferences", path = "preferences.xml" }
+
+[sections.settings]
+title = "Settings"
+target = "settings"
+
+[[sections.settings.options]]
+key = "load_last_rom_on_startup"
+title = "Load the Last Game on Startup"
+type = "bool"
+default = false
+emit = { key = "load_last_rom_on_startup" }
+
+[[sections.settings.options]]
+key = "automatic_save"
+title = "Automatic Save"
+type = "bool"
+default = false
+emit = { key = "automatic_save" }
+
+[[sections.settings.options]]
+key = "full_screen"
+title = "Full Screen"
+type = "bool"
+default = true
+emit = { key = "full_screen" }
+
+[[sections.settings.options]]
+key = "show_speed_bar"
+title = "Show the Speed Bar"
+type = "bool"
+default = false
+emit = { key = "show_speed_bar" }
+
+[[sections.settings.options]]
+key = "vibration"
+title = "Vibrate on Touch"
+type = "bool"
+default = false
+emit = { key = "vibration" }
+
+[[sections.settings.options]]
+key = "click_here_button_first_time"
+title = "Show the First Game Hint"
+type = "bool"
+default = false
+emit = { key = "click_here_button_first_time" }

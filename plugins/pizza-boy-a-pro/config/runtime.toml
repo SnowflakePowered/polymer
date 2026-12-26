@@ -1,0 +1,76 @@
+[targets.settings]
+output = { format = "preferences", path = "preferences.xml" }
+
+[sections.settings]
+title = "Settings"
+target = "settings"
+
+[[sections.settings.options]]
+key = "load_last_rom_on_startup"
+title = "Load the Last Game on Startup"
+type = "bool"
+default = false
+emit = { key = "load_last_rom_on_startup" }
+
+[[sections.settings.options]]
+key = "automatic_save"
+title = "Automatic Save"
+type = "bool"
+default = false
+emit = { key = "automatic_save" }
+
+[[sections.settings.options]]
+key = "automatic_load"
+title = "Automatic Load"
+type = "bool"
+default = false
+emit = { key = "automatic_load" }
+
+[[sections.settings.options]]
+key = "download_boxart"
+title = "Download Box Art"
+type = "bool"
+default = false
+emit = { key = "download_boxart" }
+
+[[sections.settings.options]]
+key = "full_screen"
+title = "Full Screen"
+type = "bool"
+default = true
+emit = { key = "full_screen" }
+
+[[sections.settings.options]]
+key = "show_speed_bar"
+title = "Show the Speed Bar"
+type = "bool"
+default = false
+emit = { key = "show_speed_bar" }
+
+[[sections.settings.options]]
+key = "show_quick_buttons"
+title = "Show Quick Buttons"
+type = "bool"
+default = false
+emit = { key = "show_quick_buttons" }
+
+[[sections.settings.options]]
+key = "vibration"
+title = "Vibrate on Touch"
+type = "bool"
+default = false
+emit = { key = "vibration" }
+
+[[sections.settings.options]]
+key = "write_permission_requested_for_the_first_time"
+title = "Ask for Storage Permission"
+type = "bool"
+default = false
+emit = { key = "write_permission_requested_for_the_first_time" }
+
+[[sections.settings.options]]
+key = "click_here_button_first_time"
+title = "Show the First Game Hint"
+type = "bool"
+default = false
+emit = { key = "click_here_button_first_time" }

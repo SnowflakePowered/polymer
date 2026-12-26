@@ -1,0 +1,406 @@
+[targets.pads]
+output = { format = "ini", path = "pads.ini" }
+
+[targets.pads.Pad0]
+
+[targets.pads.Pad1]
+
+[targets.pads.Pad2]
+
+[targets.pads.Pad3]
+
+[input]
+driver = "sdl3"
+device = "SDL-{index}"
+
+[input.mapping]
+"button.a" = "A"
+"button.b" = "B"
+"button.select" = "Select"
+"button.start" = "Start"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+"directional.e" = "Right"
+
+[input.layouts.A2600_JOYSTICK_CONTROLLER]
+"button.a" = "A"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+"directional.e" = "Right"
+
+[input.layouts.A7800_JOYPAD_CONTROLLER]
+"button.a" = "A"
+"button.b" = "B"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+"directional.e" = "Right"
+
+[input.layouts.A7800_PROLINE_CONTROLLER]
+"button.a" = "A"
+"button.b" = "B"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+"directional.e" = "Right"
+
+[input.layouts.DUALSHOCK_CONTROLLER]
+"analog.stick.left.x+" = "LeftStickRight"
+"analog.stick.left.x-" = "LeftStickLeft"
+"analog.stick.left.y+" = "LeftStickUp"
+"analog.stick.left.y-" = "LeftStickDown"
+"analog.stick.right.x+" = "RightStickRight"
+"analog.stick.right.x-" = "RightStickLeft"
+"analog.stick.right.y+" = "RightStickUp"
+"analog.stick.right.y-" = "RightStickDown"
+"button.a" = "A"
+"button.b" = "B"
+"button.x" = "X"
+"button.y" = "Y"
+"button.l" = "L"
+"button.r" = "R"
+"button.clickl" = "LeftStick"
+"button.clickr" = "RightStick"
+"button.select" = "Select"
+"button.start" = "Start"
+"trigger.left" = "LeftTrigger"
+"trigger.right" = "RightTrigger"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+"directional.e" = "Right"
+
+[input.layouts.GBA_LAYOUT]
+"button.a" = "A"
+"button.b" = "B"
+"button.l" = "L"
+"button.r" = "R"
+"button.select" = "Select"
+"button.start" = "Start"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+"directional.e" = "Right"
+
+[input.layouts.GB_LAYOUT]
+"button.a" = "A"
+"button.b" = "B"
+"button.select" = "Select"
+"button.start" = "Start"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+"directional.e" = "Right"
+
+[input.layouts.GEN6_CONTROLLER]
+"button.a" = "A"
+"button.b" = "B"
+"button.c" = "L"
+"button.x" = "X"
+"button.y" = "Y"
+"button.z" = "R"
+"button.select" = "Select"
+"button.start" = "Start"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+"directional.e" = "Right"
+
+[input.layouts.LYNX_LAYOUT]
+"button.0" = "X"
+"button.a" = "A"
+"button.b" = "B"
+"button.select" = "Select"
+"button.start" = "Start"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+"directional.e" = "Right"
+
+[input.layouts.N64_CONTROLLER]
+"analog.stick.left.x+" = "LeftStickRight"
+"analog.stick.left.x-" = "LeftStickLeft"
+"analog.stick.left.y+" = "LeftStickUp"
+"analog.stick.left.y-" = "LeftStickDown"
+"button.a" = "A"
+"button.b" = "B"
+"button.l" = "L"
+"button.r" = "R"
+"button.start" = "Start"
+"button.z" = "RightTrigger"
+"directional.left.n" = "Up"
+"directional.left.s" = "Down"
+"directional.left.w" = "Left"
+"directional.left.e" = "Right"
+"directional.right.n" = "RightStickUp"
+"directional.right.s" = "RightStickDown"
+"directional.right.w" = "RightStickLeft"
+"directional.right.e" = "RightStickRight"
+
+[input.layouts.NDS_LAYOUT]
+"button.a" = "A"
+"button.b" = "B"
+"button.x" = "X"
+"button.y" = "Y"
+"button.l" = "L"
+"button.r" = "R"
+"button.select" = "Select"
+"button.start" = "Start"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+"directional.e" = "Right"
+
+[input.layouts.NES_CONTROLLER]
+"button.a" = "A"
+"button.b" = "B"
+"button.select" = "Select"
+"button.start" = "Start"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+"directional.e" = "Right"
+
+[input.layouts.NGP_LAYOUT]
+"button.a" = "A"
+"button.b" = "B"
+"button.start" = "Start"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+"directional.e" = "Right"
+
+[input.layouts.PSP_LAYOUT]
+"analog.stick.left.x+" = "LeftStickRight"
+"analog.stick.left.x-" = "LeftStickLeft"
+"analog.stick.left.y+" = "LeftStickUp"
+"analog.stick.left.y-" = "LeftStickDown"
+"button.a" = "A"
+"button.b" = "B"
+"button.x" = "X"
+"button.y" = "Y"
+"button.l" = "L"
+"button.r" = "R"
+"button.select" = "Select"
+"button.start" = "Start"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+"directional.e" = "Right"
+
+[input.layouts.PSX_CONTROLLER]
+"button.a" = "A"
+"button.b" = "B"
+"button.x" = "X"
+"button.y" = "Y"
+"button.l" = "L"
+"button.r" = "R"
+"button.select" = "Select"
+"button.start" = "Start"
+"trigger.left" = "LeftTrigger"
+"trigger.right" = "RightTrigger"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+"directional.e" = "Right"
+
+[input.layouts.SMS_CONTROLLER]
+"button.a" = "A"
+"button.b" = "B"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+"directional.e" = "Right"
+
+[input.layouts.SNES_CONTROLLER]
+"button.a" = "A"
+"button.b" = "B"
+"button.x" = "X"
+"button.y" = "Y"
+"button.l" = "L"
+"button.r" = "R"
+"button.select" = "Select"
+"button.start" = "Start"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+"directional.e" = "Right"
+
+[input.layouts.TG16_CONTROLLER]
+"button.a" = "A"
+"button.b" = "B"
+"button.select" = "Select"
+"button.start" = "Start"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+"directional.e" = "Right"
+
+[input.layouts.WS_LAYOUT]
+"button.0" = "X"
+"button.1" = "Y"
+"button.2" = "L"
+"button.3" = "R"
+"button.4" = "LeftTrigger"
+"button.5" = "RightTrigger"
+"button.a" = "A"
+"button.b" = "B"
+"button.select" = "Select"
+"button.start" = "Start"
+
+[platforms.ATARI_2600.ports.controller.0]
+target = "pads.Pad0"
+layouts = ["A2600_JOYSTICK_CONTROLLER"]
+emit = {}
+
+[platforms.ATARI_2600.ports.controller.1]
+target = "pads.Pad1"
+layouts = ["A2600_JOYSTICK_CONTROLLER"]
+emit = {}
+
+[platforms.ATARI_7800.ports.controller.0]
+target = "pads.Pad0"
+layouts = ["A7800_PROLINE_CONTROLLER", "A7800_JOYPAD_CONTROLLER"]
+emit = {}
+
+[platforms.ATARI_7800.ports.controller.1]
+target = "pads.Pad1"
+layouts = ["A7800_PROLINE_CONTROLLER", "A7800_JOYPAD_CONTROLLER"]
+emit = {}
+
+[platforms.ATARI_LYNX.ports.layout.0]
+target = "pads.Pad0"
+layouts = ["LYNX_LAYOUT"]
+emit = {}
+
+[platforms.BANDAI_WS.ports.layout.0]
+target = "pads.Pad0"
+layouts = ["WS_LAYOUT"]
+emit = {}
+
+[platforms.BANDAI_WSC.ports.layout.0]
+target = "pads.Pad0"
+layouts = ["WS_LAYOUT"]
+emit = {}
+
+[platforms.NEC_TG16.ports.controller.0]
+target = "pads.Pad0"
+layouts = ["TG16_CONTROLLER"]
+emit = {}
+
+[platforms.NINTENDO_GB.ports.layout.0]
+target = "pads.Pad0"
+layouts = ["GB_LAYOUT"]
+emit = {}
+
+[platforms.NINTENDO_GBA.ports.layout.0]
+target = "pads.Pad0"
+layouts = ["GBA_LAYOUT"]
+emit = {}
+
+[platforms.NINTENDO_GBC.ports.layout.0]
+target = "pads.Pad0"
+layouts = ["GB_LAYOUT"]
+emit = {}
+
+[platforms.NINTENDO_N64.ports.controller.0]
+target = "pads.Pad0"
+layouts = ["N64_CONTROLLER"]
+emit = {}
+
+[platforms.NINTENDO_N64.ports.controller.1]
+target = "pads.Pad1"
+layouts = ["N64_CONTROLLER"]
+emit = {}
+
+[platforms.NINTENDO_N64.ports.controller.2]
+target = "pads.Pad2"
+layouts = ["N64_CONTROLLER"]
+emit = {}
+
+[platforms.NINTENDO_N64.ports.controller.3]
+target = "pads.Pad3"
+layouts = ["N64_CONTROLLER"]
+emit = {}
+
+[platforms.NINTENDO_NDS.ports.layout.0]
+target = "pads.Pad0"
+layouts = ["NDS_LAYOUT"]
+emit = {}
+
+[platforms.NINTENDO_NES.ports.controller.0]
+target = "pads.Pad0"
+layouts = ["NES_CONTROLLER"]
+emit = {}
+
+[platforms.NINTENDO_NES.ports.controller.1]
+target = "pads.Pad1"
+layouts = ["NES_CONTROLLER"]
+emit = {}
+
+[platforms.NINTENDO_SNES.ports.controller.0]
+target = "pads.Pad0"
+layouts = ["SNES_CONTROLLER"]
+emit = {}
+
+[platforms.NINTENDO_SNES.ports.controller.1]
+target = "pads.Pad1"
+layouts = ["SNES_CONTROLLER"]
+emit = {}
+
+[platforms.SEGA_CD.ports.controller.0]
+target = "pads.Pad0"
+layouts = ["GEN6_CONTROLLER"]
+emit = {}
+
+[platforms.SEGA_CD.ports.controller.1]
+target = "pads.Pad1"
+layouts = ["GEN6_CONTROLLER"]
+emit = {}
+
+[platforms.SEGA_GEN.ports.controller.0]
+target = "pads.Pad0"
+layouts = ["GEN6_CONTROLLER"]
+emit = {}
+
+[platforms.SEGA_GEN.ports.controller.1]
+target = "pads.Pad1"
+layouts = ["GEN6_CONTROLLER"]
+emit = {}
+
+[platforms.SEGA_SMS.ports.controller.0]
+target = "pads.Pad0"
+layouts = ["SMS_CONTROLLER"]
+emit = {}
+
+[platforms.SEGA_SMS.ports.controller.1]
+target = "pads.Pad1"
+layouts = ["SMS_CONTROLLER"]
+emit = {}
+
+[platforms.SNK_NGP.ports.layout.0]
+target = "pads.Pad0"
+layouts = ["NGP_LAYOUT"]
+emit = {}
+
+[platforms.SNK_NGPC.ports.layout.0]
+target = "pads.Pad0"
+layouts = ["NGP_LAYOUT"]
+emit = {}
+
+[platforms.SONY_PSP.ports.layout.0]
+target = "pads.Pad0"
+layouts = ["PSP_LAYOUT"]
+emit = {}
+
+[platforms.SONY_PSX.ports.controller.0]
+target = "pads.Pad0"
+layouts = ["DUALSHOCK_CONTROLLER", "PSX_CONTROLLER"]
+emit = {}
+
+[platforms.SONY_PSX.ports.controller.1]
+target = "pads.Pad1"
+layouts = ["DUALSHOCK_CONTROLLER", "PSX_CONTROLLER"]
+emit = {}

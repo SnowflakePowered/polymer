@@ -1,0 +1,63 @@
+[plugin]
+id = "lemuroid"
+version = "0.0.1"
+class = "emulator"
+targets = ["android-arm64"]
+api = "^0.1"
+main = "lemuroid.ts"
+
+[plugin.meta]
+name = "Lemuroid"
+author = "SnowflakePowered"
+description = "Multi-system emulation with libretro cores on Android."
+icon = "icon.png"
+
+[plugin.permissions.net]
+allowed-hosts = ["raw.githubusercontent.com"]
+
+[[plugin.caches]]
+key = "data"
+label = "Lemuroid Android Data"
+
+[[plugin.caches]]
+key = "files"
+label = "Lemuroid External Files"
+
+[[plugin.caches]]
+key = "cores"
+label = "Lemuroid Cores"
+
+[emulator]
+platforms = [
+    "ATARI_2600",
+    "ATARI_7800",
+    "ATARI_LYNX",
+    "BANDAI_WS",
+    "BANDAI_WSC",
+    "NEC_TG16",
+    "NINTENDO_GB",
+    "NINTENDO_GBA",
+    "NINTENDO_GBC",
+    "NINTENDO_N64",
+    "NINTENDO_NDS",
+    "NINTENDO_NES",
+    "NINTENDO_SNES",
+    "SEGA_CD",
+    "SEGA_GEN",
+    "SEGA_GG",
+    "SEGA_SMS",
+    "SNK_NGP",
+    "SNK_NGPC",
+    "SONY_PSP",
+    "SONY_PSX",
+]
+
+[emulator.android]
+packages = ["com.swordfish.lemuroid"]
+
+[emulator.configuration]
+definitions = ["config/input.toml"]
+
+[emulator.savestates]
+max = 10
+revision = "1.17.0"
