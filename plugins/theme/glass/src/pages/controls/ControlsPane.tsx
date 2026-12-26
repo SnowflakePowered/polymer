@@ -1,6 +1,6 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import type { InputLayout, InputSourceSelector } from "@polymer-fe/frontend";
-import { InputCapture } from "@polymer-fe/frontend/mapping";
+import { InputCapture, isMotion, sourceLabel } from "@polymer-fe/frontend/mapping";
 import { MappingEditor } from "@polymer-fe/solid/mapping";
 import { useControllerDevices } from "@polymer-fe/solid/settings";
 import { useShell } from "../../app/shell";
@@ -31,6 +31,7 @@ const layoutName = (layout: InputLayout) => layout.name === layout.id ? layout.c
 
 function describe(source: string | undefined) {
   if (!source || source === "none") return "—";
+  if (isMotion(source)) return sourceLabel(source);
   const [kind, ...rest] = source.split(".");
   if (kind === "key") {
     const code = rest.join(".");
@@ -62,7 +63,7 @@ export function ControlsPane() {
   const selector = (): InputSourceSelector => source() === KEYBOARD ? { kind: "keyboardMouse" } : { kind: "device", deviceId: source() };
   const editor = new MappingEditor(() => ({ kind: "source", source: selector() }), layout, () => true);
   const selected = () => { const rebind = editor.rebind(); return rebind?.keys[rebind.step]; };
-  const select = (key: string | undefined) => key === undefined ? editor.close() : editor.select(order().slice(order().indexOf(key)));
+  const select = (key: string | undefined) => key === undefined ? editor.close() : editor.select(isMotion(key) ? [key] : order().slice(order().indexOf(key)).filter(next => !isMotion(next)));
   const elements = createMemo(() => GROUPS.flatMap(kinds => layout()?.elements.filter(element => (kinds as readonly string[]).includes(element.kind)).sort(byLabel) ?? []));
   const order = createMemo(() => elements().map(element => element.key));
   const device = () => devices().find(candidate => candidate.id === source());
@@ -78,7 +79,7 @@ export function ControlsPane() {
   createEffect(() => { const error = editor.error(); if (error) shell.fail(error); });
   createEffect(() => {
     if (!selected()) return;
-    onCleanup(new InputCapture({ device: device(), target: root.ownerDocument, ignore: ".gl-prefs", onCapture: editor.capture, onClose: editor.close }).dispose);
+    onCleanup(new InputCapture({ device: device(), control: selected(), target: root.ownerDocument, ignore: ".gl-prefs", onCapture: editor.capture, onClose: editor.close }).dispose);
   });
 
   const pick = (event: MouseEvent) => {
@@ -93,7 +94,7 @@ export function ControlsPane() {
     if (nearest && nearest.distance < PICK_RADIUS) select(nearest.key);
   };
   const spot = () => { const key = selected(); return key ? art()?.positions[key] : undefined; };
-  const prompt = () => source() === KEYBOARD ? "Press a key…" : player() === undefined ? "Not assigned" : "Press a button…";
+  const prompt = () => source() === KEYBOARD ? "Press a key…" : player() === undefined ? "Not assigned" : isMotion(selected() ?? "") ? "Tilt or turn…" : "Press a button…";
 
   return <div ref={root} class="gl-controls">
     <div class="gl-controls-art" onClick={pick}>

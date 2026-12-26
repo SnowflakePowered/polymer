@@ -4,6 +4,25 @@ const THRESHOLD = 0.6;
 const IDLE_MS = 10000;
 const ARM_MS = 150;
 
+const TILT = 5;
+const TURN = 2;
+
+const MOTION_LABELS: Readonly<Record<string, string>> = {
+  "analog.accelerometer.x-": "Tilt left", "analog.accelerometer.x+": "Tilt right",
+  "analog.accelerometer.y-": "Tilt backward", "analog.accelerometer.y+": "Tilt forward",
+  "analog.accelerometer.z-": "Face down", "analog.accelerometer.z+": "Face up",
+  "analog.gyroscope.x-": "Roll left", "analog.gyroscope.x+": "Roll right",
+  "analog.gyroscope.y-": "Pitch down", "analog.gyroscope.y+": "Pitch up",
+  "analog.gyroscope.z-": "Yaw left", "analog.gyroscope.z+": "Yaw right",
+};
+
+/** Whether `key` names a direction of an accelerometer or gyroscope, which only one of the same kind can drive. */
+export const isMotion = (key: string) => key in MOTION_LABELS;
+
+/** What to ask of a controller, by name, to capture an input for `key`. */
+export const capturePrompt = (key: string, name: string) =>
+  isMotion(key) ? `${key.includes("gyroscope") ? "Turn" : "Tilt"} ${name}` : `Press a button or move a stick on ${name}`;
+
 const PAD_LABELS: Readonly<Record<string, string>> = {
   "button.start": "Start", "button.select": "Select", "button.guide": "Guide",
   "button.clickl": "L3", "button.clickr": "R3", "trigger.left": "LT", "trigger.right": "RT",
@@ -12,6 +31,7 @@ const PAD_LABELS: Readonly<Record<string, string>> = {
 
 export function sourceLabel(source: string) {
   if (source === "none") return "—";
+  if (isMotion(source)) return MOTION_LABELS[source];
   if (source.startsWith("key.")) return source.slice(4).replace(/^(Key|Digit|Numpad)/, "");
   if (source.startsWith("mouse.button.")) return `M${Number(source.slice(13)) + 1}`;
   if (source.startsWith("mouse.")) return source.slice(6).replace(".", " ");
@@ -22,6 +42,8 @@ export function sourceLabel(source: string) {
 
 export type InputCaptureOptions = {
   device?: ManagedControllerDevice;
+  /** The control to capture an input for. */
+  control?: string;
   ignore: string;
   target?: EventTarget;
   onCapture(source: string): void;
@@ -33,6 +55,7 @@ export class InputCapture {
   private readonly idle: ReturnType<typeof setTimeout>;
   private readonly poll?: ReturnType<typeof setInterval>;
   private released = false;
+  private rest?: InputState["accelerometer"];
 
   constructor(private readonly options: InputCaptureOptions) {
     this.idle = setTimeout(() => options.onClose(), IDLE_MS);
@@ -65,6 +88,16 @@ export class InputCapture {
     return undefined;
   }
 
+  /** The direction a controller is turned in, or was tilted in since `rest`, for a control of that kind. */
+  static motionSource(state: InputState, control: string, rest: InputState["accelerometer"]) {
+    const gyroscope = control.includes("gyroscope");
+    const [x, y, z] = gyroscope ? state.gyroscope : state.accelerometer.map((value, index) => value - rest[index]);
+    const directions = gyroscope ? { x: -z, y: x, z: -y } : { x, y: -z, z: y };
+    const [axis, value] = Object.entries(directions).reduce((most, next) => Math.abs(next[1]) > Math.abs(most[1]) ? next : most);
+    if (Math.abs(value) < (gyroscope ? TURN : TILT)) return undefined;
+    return `analog.${gyroscope ? "gyroscope" : "accelerometer"}.${axis}${value > 0 ? "+" : "-"}`;
+  }
+
   private readonly key = (event: KeyboardEvent) => {
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -84,7 +117,10 @@ export class InputCapture {
     const index = InputCapture.player(this.options.device!);
     const state = index === undefined ? null : window.Polymer.input.get(index);
     if (!state) return;
-    const source = InputCapture.padSource(state, window.Polymer.controllers.pad);
+    const { control } = this.options;
+    const source = control && isMotion(control)
+      ? InputCapture.motionSource(state, control, this.rest ??= state.accelerometer)
+      : InputCapture.padSource(state, window.Polymer.controllers.pad);
     if (!source) this.released = true;
     else if (this.released) this.options.onCapture(source);
   };

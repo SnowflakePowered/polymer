@@ -2,14 +2,14 @@ use consolespec::input::{BindingKey, Component, Sign};
 use polymer_config::input::{
     ControllerBindings, InputSource, Orientation, PointerAxis, ProjectionMode,
 };
-use polymer_protocol::input::{GamepadButton, GamepadReport, KeyCode};
+use polymer_protocol::input::{GamepadButton, GamepadReport, KeyCode, SensorReport};
 use std::collections::BTreeSet;
 use std::fmt;
 
 use crate::layout::{
     EMBEDDED_DEFAULT_KEYBOARD_MAPPING, InputBinding, InputLayout, KeyboardMapping,
 };
-use crate::model::{self, Control};
+use crate::model::{self, Control, Motion};
 
 #[derive(Clone, Debug, Default)]
 pub struct KeySet(BTreeSet<String>);
@@ -150,6 +150,7 @@ pub struct Mapping {
     buttons: [Option<Source>; 21],
     axes: [Option<AxisSource>; 8],
     keys: Vec<(KeyCode, Target)>,
+    motion: Vec<(Motion, Motion)>,
 }
 
 impl Mapping {
@@ -163,6 +164,14 @@ impl Mapping {
             buttons: [None; 21],
             axes: [None; 8],
             keys: Vec::new(),
+            motion: Motion::all()
+                .filter(|motion| {
+                    !layout
+                        .motion_targets()
+                        .any(|target| layout.motion(target) == Some(*motion))
+                })
+                .map(|motion| (motion, motion))
+                .collect(),
         };
         for (target, source) in layout.resolved_bindings(mode, orientation, bindings).iter() {
             mapping.bind(layout, *target, source)?;
@@ -209,6 +218,18 @@ impl Mapping {
         output
     }
 
+    pub fn apply_motion(&self, source: SensorReport) -> SensorReport {
+        let mut output = SensorReport {
+            accelerometer: [0.0; 3],
+            gyroscope: [0.0; 3],
+            ..source
+        };
+        for (target, from) in &self.motion {
+            target.add(&mut output, from.read(&source));
+        }
+        output
+    }
+
     pub fn consumes_key(&self, code: KeyCode) -> bool {
         self.keys.iter().any(|(candidate, _)| *candidate == code)
     }
@@ -227,6 +248,14 @@ impl Mapping {
             return Ok(());
         };
         let invalid = || MappingError::invalid(target_key, source);
+        if let Some(target) = layout.motion(target_key) {
+            let InputSource::Pad(key) = source else {
+                return Err(invalid());
+            };
+            self.motion
+                .push((target, Motion::from_key(*key).ok_or_else(invalid)?));
+            return Ok(());
+        }
         match (source, target_control) {
             (InputSource::Pad(key), _) => {
                 self.bind_gamepad(layout, target_key, target_control, *key)

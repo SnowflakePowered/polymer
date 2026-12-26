@@ -4,15 +4,16 @@ use polymer_controllers::{
 };
 
 use polymer_config::input::{
-    ControllerBindings, InputConfiguration, Orientation, ProjectionMode, SourceSelector,
-    VirtualPort,
+    ControllerBindings, InputConfiguration, InputSource, Orientation, ProjectionMode,
+    SourceSelector, VirtualPort,
 };
-use polymer_controllers::layout::InputLayout;
+use polymer_controllers::{layout::InputLayout, model::Motion};
 use polymer_input::DeviceDescriptor;
 use polymer_library::{
     InputGameKey, InputGameOverride, InputIdentityScope,
     InputMappingProfile as StoredMappingProfile,
 };
+use polymer_protocol::input::Capabilities;
 use serde::Deserialize;
 use std::{collections::BTreeMap, future::Future, pin::Pin};
 
@@ -78,12 +79,30 @@ impl MappingProfile {
             .expect("stored controller mappings were validated before persistence")
     }
 
-    fn response(&self, layout: &InputLayout) -> serde_json::Value {
+    /// The bindings in effect on a source with `capabilities`, whose missing motion sensors drive nothing.
+    fn effective(&self, layout: &InputLayout, capabilities: Capabilities) -> ControllerBindings {
+        let mut bindings = layout.resolved_bindings(self.mode, self.orientation, &self.bindings());
+        let missing = bindings
+            .iter()
+            .filter(|(_, source)| {
+                matches!(source, Some(InputSource::Pad(key))
+                    if Motion::from_key(*key)
+                        .is_some_and(|motion| !capabilities.contains(motion.capability())))
+            })
+            .map(|(target, _)| *target)
+            .collect::<Vec<_>>();
+        for target in missing {
+            bindings.insert(target, None);
+        }
+        bindings
+    }
+
+    fn response(&self, layout: &InputLayout, capabilities: Capabilities) -> serde_json::Value {
         serde_json::json!({
             "mode": self.mode,
             "orientation": self.orientation,
             "overrides": self.overrides,
-            "bindings": layout.resolved_bindings(self.mode, self.orientation, &self.bindings()),
+            "bindings": self.effective(layout, capabilities),
             "inherited": self.inherited,
         })
     }
@@ -127,13 +146,14 @@ impl GameProfile {
         layout: &InputLayout,
         stored: bool,
         base: MappingProfile,
+        capabilities: Capabilities,
     ) -> serde_json::Value {
         let resolved = self.over(base);
         serde_json::json!({
             "mode": self.mode,
             "orientation": self.orientation,
             "overrides": self.overrides,
-            "bindings": layout.resolved_bindings(resolved.mode, resolved.orientation, &resolved.bindings()),
+            "bindings": resolved.effective(layout, capabilities),
             "inherited": if stored { "game" } else { "default" },
         })
     }
@@ -260,6 +280,15 @@ impl ControllerManager {
             .unwrap_or(MappingProfile::DEFAULT)
     }
 
+    fn capabilities(&self, source: Option<&SourceSelector>) -> Capabilities {
+        match source {
+            Some(SourceSelector::Device { device_id }) => self
+                .descriptor(device_id)
+                .map_or_else(Capabilities::default, |device| device.capabilities),
+            Some(SourceSelector::KeyboardMouse) | None => Capabilities::default(),
+        }
+    }
+
     fn source_identity(&self, source: &SourceSelector) -> String {
         match source {
             SourceSelector::KeyboardMouse => "keyboardMouse".to_owned(),
@@ -292,12 +321,14 @@ impl ControllerManager {
         Ok(match scope {
             MappingScope::Source {
                 source: SourceSelector::KeyboardMouse,
-            } => self.keyboard_profile(&layout.id).response(layout),
+            } => self
+                .keyboard_profile(&layout.id)
+                .response(layout, Capabilities::default()),
             MappingScope::Source { source } => self
                 .mappings
                 .get(&self.source_identity(source), &layout.id)
                 .unwrap_or(MappingProfile::DEFAULT)
-                .response(layout),
+                .response(layout, self.capabilities(Some(source))),
             MappingScope::Game {
                 launchable,
                 group,
@@ -310,6 +341,7 @@ impl ControllerManager {
                     layout,
                     game.is_some(),
                     self.base_profile(source.as_ref(), &layout.id),
+                    self.capabilities(source.as_ref()),
                 )
             }
         })
@@ -323,10 +355,12 @@ impl ControllerManager {
             ));
         }
         let bindings = ControllerBindings::try_from_strings(update.overrides.clone())?;
-        if let Some((target, _)) = bindings
-            .iter()
-            .find(|(target, _)| !layout.custom_binding_targets().any(|key| key == **target))
-        {
+        if let Some((target, _)) = bindings.iter().find(|(target, _)| {
+            !layout
+                .custom_binding_targets()
+                .chain(layout.motion_targets())
+                .any(|key| key == **target)
+        }) {
             return Err(format!(
                 "input layout {} has no target '{target}'",
                 layout.id
@@ -358,7 +392,7 @@ impl ControllerManager {
                     overrides: update.overrides,
                     inherited: scope.as_str(),
                 };
-                let response = profile.response(layout);
+                let response = profile.response(layout, self.capabilities(Some(&source)));
                 let stored = StoredMappingProfile {
                     identity: identity.clone(),
                     identity_scope: scope,
@@ -391,7 +425,8 @@ impl ControllerManager {
                     orientation: update.orientation,
                     overrides: update.overrides,
                 };
-                let response = game.response(layout, true, base);
+                let response =
+                    game.response(layout, true, base, self.capabilities(source.as_ref()));
                 let stored = InputGameOverride {
                     key: key.clone(),
                     mode: game.mode,
@@ -427,6 +462,7 @@ impl ControllerManager {
         match scope {
             MappingScope::Source { source } => {
                 let identity = self.source_identity(&source);
+                let capabilities = self.capabilities(Some(&source));
                 let profile = match source {
                     SourceSelector::KeyboardMouse => {
                         Self::with_keyboard_bindings(MappingProfile::UNPROFILED, &layout.id)
@@ -442,7 +478,7 @@ impl ControllerManager {
                     mappings.remove(&identity, &layout_id);
                     Ok(())
                 };
-                Ok((Box::pin(write), profile.response(layout)))
+                Ok((Box::pin(write), profile.response(layout, capabilities)))
             }
             MappingScope::Game {
                 launchable,
@@ -462,7 +498,12 @@ impl ControllerManager {
                 };
                 Ok((
                     Box::pin(write),
-                    GameProfile::default().response(layout, false, base),
+                    GameProfile::default().response(
+                        layout,
+                        false,
+                        base,
+                        self.capabilities(source.as_ref()),
+                    ),
                 ))
             }
         }

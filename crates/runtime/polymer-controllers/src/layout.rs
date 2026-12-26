@@ -6,7 +6,7 @@ use consolespec::input::{Alignment, AnalogClass, BindingKey, Component, Sign};
 use polymer_config::input::{ControllerBindings, InputSource, Orientation, ProjectionMode};
 use polymer_protocol::input::{GamepadButton, KeyCode};
 
-use crate::model::{self, Control, Sensor};
+use crate::model::{self, Control, Motion, Sensor};
 use crate::projection::{Projection, Target};
 
 pub const EMBEDDED_DEFAULT_KEYBOARD_MAPPING: &str = include_str!("../keyboard/DEFAULT.kb.toml");
@@ -62,9 +62,33 @@ pub struct InputLayout {
 }
 
 impl InputLayout {
+    /// The motion sensors that games carry in their cartridges, on consoles whose pads have none.
+    const CARTRIDGE_MOTION: [(&'static str, &'static [AnalogClass]); 2] = [
+        ("GB_LAYOUT", &[AnalogClass::Accelerometer]),
+        (
+            "GBA_LAYOUT",
+            &[AnalogClass::Accelerometer, AnalogClass::Gyroscope],
+        ),
+    ];
+
+    fn cartridge_motion(id: &str) -> impl Iterator<Item = consolespec::input::InputElement> {
+        let classes = Self::CARTRIDGE_MOTION
+            .iter()
+            .find(|(layout, _)| *layout == id)
+            .map_or(&[][..], |(_, classes)| *classes);
+        consolespec::InputSpec::try_from("DUALSHOCK_4_CONTROLLER")
+            .into_iter()
+            .flat_map(|spec| spec.elements())
+            .filter(|element| {
+                Motion::from_key(element.binding())
+                    .is_some_and(|motion| classes.contains(&motion.class))
+            })
+    }
+
     pub fn from_spec(spec: consolespec::InputSpec) -> Self {
         let elements = spec
             .elements()
+            .chain(Self::cartridge_motion(spec.id()))
             .map(|element| InputElement {
                 id: element.id().to_owned(),
                 key: element.binding(),
@@ -183,6 +207,9 @@ impl InputLayout {
         overrides: &ControllerBindings,
     ) -> ControllerBindings {
         let mut bindings = ControllerBindings::default();
+        for target in self.motion_targets() {
+            bindings.insert(target, Some(InputSource::Pad(target)));
+        }
         if mode != ProjectionMode::Custom {
             for (target, source) in self.default_gamepad_bindings() {
                 bindings.insert(target, Some(InputSource::Pad(source)));
@@ -240,6 +267,16 @@ impl InputLayout {
     }
 
     fn validate_source(&self, target: BindingKey, source: &InputSource) -> Result<(), String> {
+        if let Some(motion) = self.motion(target) {
+            return match source {
+                InputSource::Pad(key)
+                    if Motion::from_key(*key).is_some_and(|from| from.class == motion.class) =>
+                {
+                    Ok(())
+                }
+                _ => Err(format!("element {target} does not accept '{source}'")),
+            };
+        }
         let control = self.projected_control(target);
         let accepts_button = matches!(control, Some(Control::Button(_)));
         let accepts_axis = self.accepts_axis_binding(target);
@@ -337,6 +374,17 @@ impl InputLayout {
                 })
                 .then_some(element.key)
         })
+    }
+
+    pub fn motion(&self, target: BindingKey) -> Option<Motion> {
+        self.projected_key(target).and_then(Motion::from_key)
+    }
+
+    pub fn motion_targets(&self) -> impl Iterator<Item = BindingKey> + '_ {
+        self.elements
+            .iter()
+            .map(|element| element.key)
+            .filter(|key| self.motion(*key).is_some())
     }
 
     pub fn default_gamepad_bindings(&self) -> impl Iterator<Item = (BindingKey, BindingKey)> + '_ {

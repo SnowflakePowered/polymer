@@ -1,5 +1,5 @@
-import type { InputLayout, InputMapping, MappingScope, ResolvedInputMapping } from "@polymer-fe/frontend";
-import { InputCapture } from "@polymer-fe/frontend/mapping";
+import type { InputLayout, InputMapping, InputState, MappingScope, ResolvedInputMapping } from "@polymer-fe/frontend";
+import { InputCapture, capturePrompt, isMotion, sourceLabel } from "@polymer-fe/frontend/mapping";
 import type { CaptureOverlay, MenuEntry, MenuPage } from "./menu";
 
 const KEYBOARD = "keyboardMouse";
@@ -68,7 +68,7 @@ export class MappingMenu {
         ];
         if (!layout || !mapping) return entries;
         if (menu.device) entries.push({ kind: "choice", label: "Button layout", value: mapping.mode ?? "name", choices: [{ value: "name", label: "Match names" }, { value: "position", label: "Match positions" }], change: value => void menu.write({ mode: value as "name" | "position" }) });
-        entries.push({ kind: "action", label: "Configure all", run: () => menu.capture(layout.elements.map(element => element.key), 0) });
+        entries.push({ kind: "action", label: "Configure all", run: () => menu.capture(layout.elements.map(element => element.key).filter(key => !isMotion(key)), 0) });
         for (const element of layout.elements) entries.push({ kind: "action", label: `${element.label}: ${menu.describe(mapping.bindings[element.key])}`, run: () => menu.capture([element.key], 0) });
         if (mapping.inherited !== "default") entries.push({ kind: "action", label: "Reset to default", run: () => void menu.apply(controllers.resetMapping(menu.scope, layout.id).then(() => controllers.getMapping(menu.scope, layout.id))) });
         return entries;
@@ -78,6 +78,7 @@ export class MappingMenu {
 
   private describe(source: string | undefined) {
     if (!source || source === "none") return "None";
+    if (isMotion(source)) return sourceLabel(source);
     return source.replace(/^key\.(Key|Digit)?/, "").replace(/^mouse\.button\./, "Mouse ").replace(/^button\./, "").replace(/^directional\./, "D-pad ").replace(/^analog\.stick\./, "Stick ").replaceAll(".", " ").toUpperCase();
   }
 
@@ -93,11 +94,11 @@ export class MappingMenu {
     }
     const overlay = this.host.capture({
       title: keys.length > 1 ? `Configure ${step + 1} / ${keys.length}` : "Configure input",
-      text: `${device ? `Press a button or move a stick on ${device.name}` : "Press a key or mouse button"} for\n${label}\n\nCurrently ${this.describe(mapping.bindings[key])}\n${device ? "Wait 10 seconds" : "Press Escape or wait 10 seconds"} to cancel`,
+      text: `${device ? capturePrompt(key, device.name) : "Press a key or mouse button"} for\n${label}\n\nCurrently ${this.describe(mapping.bindings[key])}\n${device ? "Wait 10 seconds" : "Press Escape or wait 10 seconds"} to cancel`,
       entries: [],
     });
     const armed = performance.now() + ARM_MS;
-    let released = false, done = false;
+    let released = false, done = false, rest: InputState["accelerometer"] | undefined;
     const finish = (source?: string) => {
       if (done) return;
       done = true;
@@ -126,7 +127,7 @@ export class MappingMenu {
     const pad = (event: Event) => {
       if ((event as CustomEvent<{ index: number }>).detail.index !== player) return;
       const state = window.Polymer.input.get(player);
-      const source = state && InputCapture.padSource(state, this.controllers.pad);
+      const source = state && (isMotion(key) ? InputCapture.motionSource(state, key, rest ??= state.accelerometer) : InputCapture.padSource(state, this.controllers.pad));
       if (!source) released = true;
       else if (released) finish(source);
     };

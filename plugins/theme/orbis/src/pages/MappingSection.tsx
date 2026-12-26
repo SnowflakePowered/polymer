@@ -1,7 +1,7 @@
 import { For, Show, createEffect, createMemo, onCleanup } from "solid-js";
 import { useControllerDevices } from "@polymer-fe/solid/settings";
 import type { InputLayout, InputSourceSelector, ManagedControllerDevice, ProjectionMode } from "@polymer-fe/frontend";
-import { InputCapture } from "@polymer-fe/frontend/mapping";
+import { InputCapture, capturePrompt, isMotion } from "@polymer-fe/frontend/mapping";
 import { padFamily, padGlyph } from "@polymer-fe/controller-assets/pads";
 import { targetGlyph } from "@polymer-fe/controller-assets/targets";
 import { ActionButton, Arrow, Dialog, LinkRow, OptionStrip, Row } from "../ui/controls";
@@ -18,11 +18,11 @@ function Capture(props: { editor: MappingEditor; device?: ManagedControllerDevic
   const target = () => { const rebind = props.editor.rebind(); return rebind && rebind.keys[rebind.step]; };
   createEffect(() => {
     if (!target()) return;
-    onCleanup(new InputCapture({ device: props.device, ignore: ".ob-dialog-buttons", onCapture: source => void props.editor.capture(source), onClose: props.editor.close }).dispose);
+    onCleanup(new InputCapture({ device: props.device, control: target(), ignore: ".ob-dialog-buttons", onCapture: source => void props.editor.capture(source), onClose: props.editor.close }).dispose);
   });
   const step = () => { const rebind = props.editor.rebind(); return rebind && rebind.keys.length > 1 ? ` (${rebind.step + 1} of ${rebind.keys.length})` : ""; };
   const prompt = () => props.device
-    ? player() === undefined ? `${props.device.name} is not assigned to a player. Connect it first.` : `Press a button or move a stick on ${props.device.name}.`
+    ? player() === undefined ? `${props.device.name} is not assigned to a player. Connect it first.` : `${capturePrompt(target() ?? "", props.device.name)}.`
     : "Press a key or mouse button. Escape cancels.";
   return <Dialog open={!!target()} title={`Rebind ${props.editor.label(target() ?? "")}${step()}`} onClose={props.editor.close} onAction={() => true} buttons={<>
     <ActionButton tone="red" label="Clear" onClick={() => void props.editor.capture("none")} />
@@ -71,7 +71,7 @@ function CustomizePage(props: DetailProps & { editor: MappingEditor; layout: Inp
     <props.Bar><div class="ob-bar-buttons">
       <ActionButton label="Cancel" focusable onClick={props.onClose} />
       <ActionButton label="Reset" focusable onClick={props.editor.reset} />
-      <ActionButton label="Set All" focusable onClick={() => props.editor.select(props.layout.elements.map(element => element.key))} />
+      <ActionButton label="Set All" focusable onClick={() => props.editor.select(props.layout.elements.map(element => element.key).filter(key => !isMotion(key)))} />
       <ActionButton label="Confirm" focusable onClick={confirm} />
     </div></props.Bar>
     <Capture editor={props.editor} device={props.device} />

@@ -10,7 +10,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
     const java = hook.java!;
     const NATIVE = "com.dsemu.drastic.DraSticJNI";
     const BUTTONS: Record<number, number> = {
-        19: 0x1, 20: 0x2, 21: 0x4, 22: 0x8, 96: 0x10, 97: 0x20, 99: 0x40, 100: 0x80, 102: 0x100, 103: 0x200, 108: 0x400, 109: 0x800,
+        19: 0x1, 20: 0x2, 21: 0x4, 22: 0x8, 96: 0x20, 97: 0x10, 99: 0x80, 100: 0x40, 102: 0x100, 103: 0x200, 108: 0x400, 109: 0x800,
     };
     const TOUCHED = 1 << 31;
     let buttons = 0;

@@ -4,26 +4,33 @@ use crate::{
     platform::{Detour, Platform},
 };
 use jni::objects::JValue;
-use ndk_sys::{ASENSOR_TYPE_ACCELEROMETER, ASENSOR_TYPE_GYROSCOPE, ASensorEvent};
+use ndk_sys::{
+    ASENSOR_TYPE_ACCELEROMETER, ASENSOR_TYPE_GAME_ROTATION_VECTOR, ASENSOR_TYPE_GRAVITY,
+    ASENSOR_TYPE_GYROSCOPE, ASENSOR_TYPE_ROTATION_VECTOR, ASensorEvent,
+};
 use polymer_hook_input::HookInput;
+use rquickjs::function::Opt;
 use std::{
     ffi::c_void,
     sync::{
         Arc, OnceLock,
-        atomic::{AtomicI32, AtomicI64, Ordering},
+        atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering},
     },
 };
 
 static SENSORS: OnceLock<Sensors> = OnceLock::new();
 
 /// Rewrites every accelerometer and gyroscope reading the guest takes from a sensor queue, Java's and
-/// the NDK's alike, with one player's motion, as far as its port's layout has motion of that kind.
+/// the NDK's alike, with one player's motion as its port maps it. The screen stops rotating once the guest
+/// reads the device's motion.
 pub(super) struct Sensors {
     hub: Arc<HookInput>,
     player: u8,
+    upright: bool,
     detour: Detour,
     rotation: AtomicI32,
     checked: AtomicI64,
+    locked: AtomicBool,
 }
 
 type Read = unsafe extern "C" fn(*mut c_void, *mut ASensorEvent, usize) -> isize;
@@ -32,8 +39,9 @@ impl Sensors {
     const READ: &'static std::ffi::CStr = c"_ZN7android16SensorEventQueue4readEP12ASensorEventm";
     const ROTATION_INTERVAL_NS: i64 = 1_000_000_000;
 
-    /// Hands the guest `player`'s motion. Returns whether the sensor queues are hooked.
-    pub(super) fn install(player: u8) -> bool {
+    /// Hands the guest `player`'s motion, in the frame of a display that is never rotated when `upright`.
+    /// Returns whether the sensor queues are hooked.
+    pub(super) fn install(player: u8, Opt(upright): Opt<bool>) -> bool {
         let Some(hub) = Input::hub() else {
             return false;
         };
@@ -46,9 +54,11 @@ impl Sensors {
         let sensors = SENSORS.get_or_init(|| Self {
             hub,
             player,
+            upright: upright.unwrap_or_default(),
             detour: Detour::new(target, replacement),
             rotation: AtomicI32::new(0),
             checked: AtomicI64::new(i64::MIN),
+            locked: AtomicBool::new(false),
         });
         sensors.detour.enable()
     }
@@ -68,9 +78,52 @@ impl Sensors {
             && length > 0
         {
             // SAFETY: the original wrote `length` events into `events`.
-            sensors.rewrite(unsafe { std::slice::from_raw_parts_mut(events, length) });
+            let events = unsafe { std::slice::from_raw_parts_mut(events, length) };
+            sensors.lock_rotation(events);
+            sensors.rewrite(events);
         }
         read
+    }
+
+    fn lock_rotation(&self, events: &[ASensorEvent]) {
+        let motion = events.iter().any(|event| {
+            matches!(
+                event.type_,
+                ASENSOR_TYPE_ACCELEROMETER
+                    | ASENSOR_TYPE_GYROSCOPE
+                    | ASENSOR_TYPE_GRAVITY
+                    | ASENSOR_TYPE_ROTATION_VECTOR
+                    | ASENSOR_TYPE_GAME_ROTATION_VECTOR
+            )
+        });
+        if !motion || self.locked.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        let Some(mut env) = JAVA
+            .get()
+            .and_then(|java| java.vm.attach_current_thread_permanently().ok())
+        else {
+            return;
+        };
+        let locked = env.with_local_frame(4, |env| -> jni::errors::Result<()> {
+            let thread = env
+                .call_static_method(
+                    "android/app/ActivityThread",
+                    "currentActivityThread",
+                    "()Landroid/app/ActivityThread;",
+                    &[],
+                )?
+                .l()?;
+            let instrumentation = env
+                .get_field(&thread, "mInstrumentation", "Landroid/app/Instrumentation;")?
+                .l()?;
+            env.call_method(&instrumentation, "lockRotation", "()V", &[])?
+                .v()
+        });
+        if let Err(error) = locked {
+            let _ = env.exception_clear();
+            tracing::warn!("the screen still rotates with the device: {error}");
+        }
     }
 
     fn rewrite(&self, events: &mut [ASensorEvent]) {
@@ -87,7 +140,12 @@ impl Sensors {
                 ASENSOR_TYPE_GYROSCOPE => state.sensor.gyroscope,
                 _ => continue,
             };
-            let natural = Self::natural(values, self.rotation(event.timestamp));
+            let rotation = if self.upright {
+                0
+            } else {
+                self.rotation(event.timestamp)
+            };
+            let natural = Self::natural(values, rotation);
             // SAFETY: accelerometer and gyroscope events carry their vector in the first three floats.
             unsafe { event.__bindgen_anon_1.__bindgen_anon_1.data[..3].copy_from_slice(&natural) };
         }

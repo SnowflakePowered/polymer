@@ -1,11 +1,12 @@
 import { For, Show } from "solid-js";
 import type { InputLayout } from "@polymer-fe/frontend";
+import { isMotion, sourceLabel } from "@polymer-fe/frontend/mapping";
 import { keyGlyph } from "@polymer-fe/controller-assets/keys";
 import { outlines, type Callout, type Outline } from "@polymer-fe/controller-assets/outlines";
 import { padGlyph, type PadFamily } from "@polymer-fe/controller-assets/pads";
 
 export const describe = (source: string | undefined) => !source || source === "none" ? "None"
-  : source.replace(/^key\.(Key|Digit)?/, "").replace(/^mouse\.button\./, "Mouse ").replace(/^button\./, "").replace(/^directional\./, "D-pad ").replace(/^analog\.stick\./, "Stick ").replaceAll(".", " ").toUpperCase();
+  : isMotion(source) ? sourceLabel(source).toUpperCase() : source.replace(/^key\.(Key|Digit)?/, "").replace(/^mouse\.button\./, "Mouse ").replace(/^button\./, "").replace(/^directional\./, "D-pad ").replace(/^analog\.stick\./, "Stick ").replaceAll(".", " ").toUpperCase();
 
 /** What a button is assigned to: the marks of its inputs, or their names where they have none. */
 export function Assigned(props: { family: PadFamily; sources: readonly (string | undefined)[] }) {

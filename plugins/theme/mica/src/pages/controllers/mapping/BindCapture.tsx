@@ -1,6 +1,6 @@
 import { Show, createEffect, onCleanup } from "solid-js";
 import type { ManagedControllerDevice } from "@polymer-fe/frontend";
-import { InputCapture } from "@polymer-fe/frontend/mapping";
+import { InputCapture, capturePrompt } from "@polymer-fe/frontend/mapping";
 import { Button, Modal } from "../../../ui";
 import { keyGlyph } from "@polymer-fe/controller-assets/keys";
 import type { PadFamily } from "@polymer-fe/controller-assets/pads";
@@ -12,11 +12,11 @@ export function BindCapture(props: { open: boolean; target: string; label: strin
   createEffect(() => {
     props.target;
     if (!props.open) return;
-    onCleanup(new InputCapture({ device: props.device, ignore: ".mc-modal-buttons", onCapture: props.onCapture, onClose: props.onClose }).dispose);
+    onCleanup(new InputCapture({ device: props.device, control: props.target, ignore: ".mc-modal-buttons", onCapture: props.onCapture, onClose: props.onClose }).dispose);
   });
 
   const description = () => props.device
-    ? player() === undefined ? `${props.device.name} is not assigned to a player. Connect it first.` : `Press a button or move a stick on ${props.device.name}.`
+    ? player() === undefined ? `${props.device.name} is not assigned to a player. Connect it first.` : `${capturePrompt(props.target, props.device.name)}.`
     : "Press a key or mouse button.";
 
   return <Modal open={props.open} onClose={props.onClose} title={<>Rebind <Show when={props.glyph}>{src => <img class="mc-glyph mc-capture-target" src={src()} alt="" />}</Show> {props.label}</>} description={description()}

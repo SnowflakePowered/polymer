@@ -1,6 +1,6 @@
-use consolespec::input::{Alignment, AnalogClass, BindingKey, Component, Sign};
+use consolespec::input::{Alignment, AnalogClass, Axis, BindingKey, Component, Sign};
 pub use polymer_config::input::gamepad::StandardGamepad;
-use polymer_protocol::input::GamepadButton;
+use polymer_protocol::input::{Capabilities, GamepadButton, SensorReport};
 
 /// A channel in Polymer's backend-neutral controller report.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -99,5 +99,73 @@ impl Sensor {
             .iter()
             .position(|candidate| *candidate == self)
             .map(|index| index as u8)
+    }
+}
+
+/// One direction along an axis of a gamepad's only accelerometer or gyroscope, as the index and sign it
+/// has in a report, whose axes run right, up and toward the player.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Motion {
+    pub class: AnalogClass,
+    index: usize,
+    sign: f32,
+}
+
+impl Motion {
+    /// The direction `key` names: right, forward and up, or roll, pitch and yaw.
+    pub fn from_key(key: BindingKey) -> Option<Self> {
+        let BindingKey::Analog {
+            class,
+            alignment: None,
+            component,
+        } = key
+        else {
+            return None;
+        };
+        let (index, sign) = match (class, component.axis) {
+            (AnalogClass::Accelerometer, Axis::X) => (0, 1.0),
+            (AnalogClass::Accelerometer, Axis::Y) => (2, -1.0),
+            (AnalogClass::Accelerometer, Axis::Z) => (1, 1.0),
+            (AnalogClass::Gyroscope, Axis::X) => (2, -1.0),
+            (AnalogClass::Gyroscope, Axis::Y) => (0, 1.0),
+            (AnalogClass::Gyroscope, Axis::Z) => (1, -1.0),
+            _ => return None,
+        };
+        let sign = match component.sign {
+            Sign::Positive => sign,
+            Sign::Negative => -sign,
+        };
+        Some(Self { class, index, sign })
+    }
+
+    pub fn all() -> impl Iterator<Item = Self> {
+        [AnalogClass::Accelerometer, AnalogClass::Gyroscope]
+            .into_iter()
+            .flat_map(|class| (0..3).map(move |index| (class, index)))
+            .flat_map(|(class, index)| [1.0, -1.0].map(|sign| Self { class, index, sign }))
+    }
+
+    pub fn capability(self) -> Capabilities {
+        match self.class {
+            AnalogClass::Gyroscope => Capabilities::GYROSCOPE,
+            _ => Capabilities::ACCELEROMETER,
+        }
+    }
+
+    /// How far `report` points this way, or zero when it points the other.
+    pub fn read(self, report: &SensorReport) -> f32 {
+        let vector = match self.class {
+            AnalogClass::Gyroscope => &report.gyroscope,
+            _ => &report.accelerometer,
+        };
+        (vector[self.index] * self.sign).max(0.0)
+    }
+
+    pub fn add(self, report: &mut SensorReport, value: f32) {
+        let vector = match self.class {
+            AnalogClass::Gyroscope => &mut report.gyroscope,
+            _ => &mut report.accelerometer,
+        };
+        vector[self.index] += value * self.sign;
     }
 }

@@ -1,7 +1,7 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { useControllerDevices } from "@polymer-fe/solid/settings";
 import type { InputSourceSelector, ManagedControllerDevice, ProjectionMode } from "@polymer-fe/frontend";
-import { InputCapture } from "@polymer-fe/frontend/mapping";
+import { InputCapture, capturePrompt, isMotion, sourceLabel } from "@polymer-fe/frontend/mapping";
 import { ActionButton, Dialog, OptionStrip, Row } from "../ui/controls";
 import { MappingEditor } from "@polymer-fe/solid/mapping";
 
@@ -10,18 +10,18 @@ const KEYBOARD = "keyboardMouse";
 const selectorOf = (value: string): InputSourceSelector => value === KEYBOARD ? { kind: "keyboardMouse" } : { kind: "device", deviceId: value };
 
 const describe = (source: string | undefined) => !source || source === "none" ? "None"
-  : source.replace(/^key\.(Key|Digit)?/, "").replace(/^mouse\.button\./, "Mouse ").replace(/^button\./, "").replace(/^directional\./, "D-pad ").replace(/^analog\.stick\./, "Stick ").replaceAll(".", " ").toUpperCase();
+  : isMotion(source) ? sourceLabel(source).toUpperCase() : source.replace(/^key\.(Key|Digit)?/, "").replace(/^mouse\.button\./, "Mouse ").replace(/^button\./, "").replace(/^directional\./, "D-pad ").replace(/^analog\.stick\./, "Stick ").replaceAll(".", " ").toUpperCase();
 
 function Capture(props: { editor: MappingEditor; device?: ManagedControllerDevice }) {
   const player = () => props.device ? InputCapture.player(props.device) : undefined;
   const target = () => { const rebind = props.editor.rebind(); return rebind && rebind.keys[rebind.step]; };
   createEffect(() => {
     if (!target()) return;
-    onCleanup(new InputCapture({ device: props.device, ignore: ".sk-dialog-buttons", onCapture: source => void props.editor.capture(source), onClose: props.editor.close }).dispose);
+    onCleanup(new InputCapture({ device: props.device, control: target(), ignore: ".sk-dialog-buttons", onCapture: source => void props.editor.capture(source), onClose: props.editor.close }).dispose);
   });
   const step = () => { const rebind = props.editor.rebind(); return rebind && rebind.keys.length > 1 ? ` (${rebind.step + 1} of ${rebind.keys.length})` : ""; };
   const prompt = () => props.device
-    ? player() === undefined ? `${props.device.name} is not assigned to a player. Connect it first.` : `Press a button or move a stick on ${props.device.name}.`
+    ? player() === undefined ? `${props.device.name} is not assigned to a player. Connect it first.` : `${capturePrompt(target() ?? "", props.device.name)}.`
     : "Press a key or mouse button. Escape cancels.";
   return <Dialog open={!!target()} title={`Rebind ${props.editor.label(target() ?? "")}${step()}`} onClose={props.editor.close} onAction={() => true} buttons={<>
     <ActionButton tone="red" label="Clear" onClick={() => void props.editor.capture("none")} />
@@ -48,7 +48,7 @@ export function MappingSection() {
     <Show when={editor.error()}>{error => <Row icon="info" label={error()} />}</Show>
     <Show when={layout() && editor.mapping()}>{mapping => <>
       <Row icon="gamepad" caption="Button mapping" label={editor.customized() ? "Customised" : "Default"}>
-        <ActionButton tone="cyan" label="Configure all" focusable onClick={() => editor.select(layout()!.elements.map(element => element.key))} />
+        <ActionButton tone="cyan" label="Configure all" focusable onClick={() => editor.select(layout()!.elements.map(element => element.key).filter(key => !isMotion(key)))} />
         <Show when={editor.customized()}><ActionButton tone="red" label="Reset" focusable onClick={editor.reset} /></Show>
       </Row>
       <For each={layout()!.elements}>{element => <Row caption={element.label} label={describe(mapping().bindings[element.key])}>

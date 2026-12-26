@@ -7,6 +7,8 @@ import type { HookApi, HookChannel, JavaObject } from "polymer:hook";
  * or `[0]` while no game runs or a state is still being written.
  */
 export function android(hook: HookApi, channel?: HookChannel) {
+    /** Pizza Boy puts A on the bottom face button and B on the right one. */
+    const KEYS: Record<number, number> = { 96: 97, 97: 96 };
     const java = hook.java!;
     const ACTIVITY = "it.dbtecno.pizzaboy.MainActivity";
     const FRAMEBUFFER_BINDING = 0x8ca6;
@@ -20,6 +22,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
     };
     let main: JavaObject | null = null;
     let written = 0n;
+    hook.sensors!(0, true);
 
     const activity = (): JavaObject | null => {
         if (main && !java.call(main, "isDestroyed", "()Z")) return main;
@@ -48,7 +51,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
         if (event.kind !== "button" || event.player !== 0 || !activity()) return;
         const now = java.call("android.os.SystemClock", "uptimeMillis", "()J");
         const key = java.call("android.view.KeyEvent", "obtain", "(JJIIIIIIIILjava/lang/String;)Landroid/view/KeyEvent;",
-            now, now, event.down ? 0 : 1, event.keyCode, 0, 0, -1, 0, 0, 0x401, null);
+            now, now, event.down ? 0 : 1, KEYS[event.keyCode] ?? event.keyCode, 0, 0, -1, 0, 0, 0x401, null);
         java.call(main!, "dispatchKeyEvent", "(Landroid/view/KeyEvent;)Z", key);
         java.release(key);
     });

@@ -11,7 +11,7 @@ import type { HookApi, HookChannel, JavaObject } from "polymer:hook";
 export function android(hook: HookApi, channel?: HookChannel) {
     const java = hook.java!;
     const KEYS: Record<number, number> = {
-        19: 19, 20: 20, 21: 21, 22: 22, 96: 52, 97: 54, 99: 47, 100: 29, 102: 45, 103: 51, 108: 66, 109: 62,
+        19: 19, 20: 20, 21: 21, 22: 22, 96: 54, 97: 52, 99: 29, 100: 47, 102: 45, 103: 51, 108: 66, 109: 62,
     };
     const ON_WINDOW_FOCUS_CHANGED = 48n;
     const CONTROL = 113;

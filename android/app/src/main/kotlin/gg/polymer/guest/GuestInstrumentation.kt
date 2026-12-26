@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.os.IBinder
+import android.view.Surface
 import java.lang.reflect.Field
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
@@ -18,6 +19,8 @@ internal class GuestInstrumentation private constructor(
 ) : Instrumentation() {
     private val startFromActivity = hiddenStart(Activity::class.java)
     private val startFromFragment = hiddenStart(String::class.java)
+    @Volatile private var orientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    @Volatile private var resumed: Activity? = null
 
     override fun callApplicationOnCreate(app: Application) {
         runtime.adoptIdentity(app)
@@ -28,12 +31,28 @@ internal class GuestInstrumentation private constructor(
     /** Polymer's UI shares the session window, so the window keeps Polymer's orientation whatever the emulator asks for. */
     override fun callActivityOnPostCreate(activity: Activity, savedInstanceState: Bundle?) {
         base.callActivityOnPostCreate(activity, savedInstanceState)
-        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        activity.requestedOrientation = orientation
     }
 
     override fun callActivityOnResume(activity: Activity) {
         base.callActivityOnResume(activity)
-        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        resumed = activity
+        activity.requestedOrientation = orientation
+    }
+
+    override fun callActivityOnDestroy(activity: Activity) {
+        if (resumed === activity) resumed = null
+        base.callActivityOnDestroy(activity)
+    }
+
+    /** Keeps the screen the way up it is, for a game that is played by turning the device. Called by the hooks. */
+    @Suppress("unused")
+    fun lockRotation() {
+        orientation = when (resumed?.display?.rotation) {
+            Surface.ROTATION_180, Surface.ROTATION_270 -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+            else -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        }
+        resumed?.requestedOrientation = orientation
     }
 
     override fun newActivity(cl: ClassLoader, className: String, intent: Intent?): Activity =

@@ -10,6 +10,8 @@ import type { HookApi, HookChannel, JavaObject } from "polymer:hook";
  * told to draw both screens stacked, centred on Polymer's screen, whose lower half is the DS touch screen.
  */
 export function android(hook: HookApi, channel?: HookChannel) {
+    /** Pizza Boy puts A on the bottom face button and B on the right one. */
+    const KEYS: Record<number, number> = { 96: 97, 97: 96, 99: 100, 100: 99 };
     const java = hook.java!;
     const ACTIVITY = "com.pizzaemulators.pbds.MainActivity";
     const BOTTOM = { width: 1024, height: 768, density: 160 };
@@ -31,6 +33,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
     let stacked = false;
     let covered = 1;
     let written = 0n;
+    hook.sensors!(0);
 
     const findActivity = (): JavaObject | null => {
         if (main && !java.call(main, "isDestroyed", "()Z")) return main;
@@ -101,7 +104,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
         if (event.kind !== "button" || event.player !== 0 || !findActivity()) return;
         const now = java.call("android.os.SystemClock", "uptimeMillis", "()J");
         const key = java.call("android.view.KeyEvent", "obtain", "(JJIIIIIIIILjava/lang/String;)Landroid/view/KeyEvent;",
-            now, now, event.down ? 0 : 1, event.keyCode, 0, 0, -1, 0, 0, 0x401, null);
+            now, now, event.down ? 0 : 1, KEYS[event.keyCode] ?? event.keyCode, 0, 0, -1, 0, 0, 0x401, null);
         java.call(main!, "dispatchKeyEvent", "(Landroid/view/KeyEvent;)Z", key);
         java.release(key);
     });

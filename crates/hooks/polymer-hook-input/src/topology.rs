@@ -138,21 +138,24 @@ impl TopologyState {
     }
 
     pub fn sensor(&self, player: u8, sensor: SensorReport) -> SensorReport {
-        let horizontal = self
-            .0
-            .read()
-            .ports
-            .get(&player)
-            .is_some_and(|port| port.orientation == Orientation::Horizontal);
-        if !horizontal {
+        let current = self.0.read();
+        let Some(port) = current.ports.get(&player) else {
             return sensor;
-        }
-        let rotate = |[x, y, z]: [f32; 3]| [-z, y, x];
-        SensorReport {
-            accelerometer: rotate(sensor.accelerometer),
-            gyroscope: rotate(sensor.gyroscope),
-            ..sensor
-        }
+        };
+        let sensor = match port.orientation {
+            Orientation::Vertical => sensor,
+            Orientation::Horizontal => {
+                let rotate = |[x, y, z]: [f32; 3]| [-z, y, x];
+                SensorReport {
+                    accelerometer: rotate(sensor.accelerometer),
+                    gyroscope: rotate(sensor.gyroscope),
+                    ..sensor
+                }
+            }
+        };
+        port.mapping
+            .as_ref()
+            .map_or(sensor, |mapping| mapping.apply_motion(sensor))
     }
 
     fn delta_axis(value: f32) -> i16 {

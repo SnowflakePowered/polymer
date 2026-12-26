@@ -120,9 +120,11 @@ export type HookApi = {
     input?(handler: (event: HookInputEvent) => void): void,
     /**
      * Replaces the motion the guest reads from the device's accelerometer and gyroscope with `player`'s,
-     * whatever its port's layout. Returns whether the sensors were taken over. Android only.
+     * as its port maps it. The readings follow the display's rotation, for a guest that turns them back itself;
+     * pass `upright` for one that reads them as if the display never rotates. The screen stops rotating once the
+     * guest reads any motion sensor. Returns whether the sensors were taken over. Android only.
      */
-    sensors?(player: number): boolean,
+    sensors?(player: number, upright?: boolean): boolean,
     readonly next: symbol,
     readonly platform: { os: "windows" | "macos" | "linux" | "android", arch: "x86_64" | "aarch64" },
 };
