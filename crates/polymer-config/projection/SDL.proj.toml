@@ -6,6 +6,8 @@
 "analog.slider.x-" = "trigger.left"
 "button.a"         = "button.b"
 "button.b"         = "button.a"
+"button.x"         = "button.y"
+"button.y"         = "button.x"
 
 [A2600_PADDLE_CONTROLLER]
 "analog.rotary.x+" = "analog.stick.left.x+"
@@ -44,6 +46,8 @@
 [DSI_LAYOUT]
 "button.a" = "button.b"
 "button.b" = "button.a"
+"button.x" = "button.y"
+"button.y" = "button.x"
 
 [DUALSENSE_CONTROLLER]
 "button.0" = "button.5"
@@ -119,6 +123,8 @@
 [NDS_LAYOUT]
 "button.a" = "button.b"
 "button.b" = "button.a"
+"button.x" = "button.y"
+"button.y" = "button.x"
 
 [NES_CONTROLLER]
 "button.a" = "button.b"
