@@ -2,6 +2,7 @@
 id = "vita3k"
 version = "0.0.1"
 class = "emulator"
+targets = ["win-x64", "win-arm64", "macos-arm64", "linux-x64", "linux-arm64"]
 api = "^0.1"
 main = "vita3k.ts"
 
