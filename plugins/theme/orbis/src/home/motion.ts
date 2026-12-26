@@ -11,6 +11,7 @@ export class Glide {
   private readonly write: (value: number) => void;
   private target: number;
   private duration = 0;
+  private curve = (progress: number) => progress;
   private from = 0;
   private started = 0;
   private finished: (() => void) | undefined;
@@ -30,8 +31,9 @@ export class Glide {
     this.begin(finished);
   }
 
-  /** Runs to `target` at a constant speed over `duration` milliseconds. */
-  run(target: number, duration: number, finished?: () => void) {
+  /** Runs to `target` over `duration` milliseconds, at a constant speed unless `curve` bends it. */
+  run(target: number, duration: number, finished?: () => void, curve = (progress: number) => progress) {
+    this.curve = curve;
     this.target = target;
     this.duration = duration;
     this.from = this.value();
@@ -59,7 +61,7 @@ export class Glide {
 
   private step(now: number, delta: number) {
     const progress = this.duration ? Math.min(1, (now - this.started) / this.duration) : 0;
-    const next = this.duration ? this.from + (this.target - this.from) * progress
+    const next = this.duration ? this.from + (this.target - this.from) * this.curve(progress)
       : this.value() + (this.target - this.value()) * (1 - Math.exp(-delta * this.rate));
     if (this.duration ? progress < 1 : Math.abs(this.target - next) > REST) return this.write(next);
     this.write(this.target);
@@ -78,5 +80,6 @@ export class Glide {
   };
 }
 
+export const brake = (t: number) => t * (2 - t);
 export const ease = (t: number) => t * t * (3 - 2 * t);
 export const span = (progress: number, start: number, end: number) => ease(Math.max(0, Math.min(1, (progress - start) / (end - start))));

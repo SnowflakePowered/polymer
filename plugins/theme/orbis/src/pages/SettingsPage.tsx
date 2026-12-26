@@ -2,7 +2,7 @@ import { For, Index, Show, batch, createEffect, createSignal, on, onMount, type 
 import { useControllerDevices, useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
 import type { LibrarySource, ManagedControllerDevice } from "@polymer-fe/frontend";
 import { platformName, useShell } from "../app/shell";
-import { ActionButton, CornerButton, Dialog, Icon, LinkRow, OptionStrip, Page, Row, type Detail, type DetailProps, type IconName } from "../ui/controls";
+import { ActionButton, Arrow, CornerButton, Dialog, Icon, LinkRow, OptionStrip, Page, Row, type Detail, type DetailProps, type IconName } from "../ui/controls";
 import { FONTS, Font } from "../app/font";
 import { useNavigation } from "@polymer-fe/solid/navigation";
 import { useSounds } from "../ui/sounds";
@@ -155,7 +155,7 @@ export function SettingsPage() {
     <div ref={list} class="ob-settings-view">
       <Show when={active()} keyed fallback={<nav class="ob-settings-list" aria-label="Settings">
         <For each={SECTIONS}>{item => <button type="button" class="ob-row ob-settings-entry" data-autofocus={item.id === last() || undefined} onClick={() => open(item.id)}>
-          <Icon name={item.icon} /><span class="ob-row-text">{item.title}</span><Icon name="right" />
+          <Icon name={item.icon} /><span class="ob-row-text">{item.title}</span><Arrow />
         </button>}</For>
       </nav>}>{item => <Show when={detail()} keyed fallback={<div class="ob-settings-list ob-settings-section">{item.content(pages)}</div>}>{current =>
         <div class="ob-settings-list ob-settings-section">{current.content(pages)}</div>}</Show>}</Show>

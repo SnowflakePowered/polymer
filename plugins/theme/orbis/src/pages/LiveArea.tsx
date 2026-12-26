@@ -1,16 +1,17 @@
 import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup } from "solid-js";
 import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
 import { platformName, useShell } from "../app/shell";
-import { ActionButton, Dialog, Icon, OptionStrip, Row, type IconName } from "../ui/controls";
+import { ActionButton, Dialog, Icon, Row, type IconName } from "../ui/controls";
 import { gameImage, tint } from "../ui/bubble";
 import { useSounds } from "../ui/sounds";
 import { Fold } from "../ui/fold";
 import { span } from "../home/motion";
+import { GameSettings } from "./GameSettings";
 import { ControllerOrderDialog } from "./ControllerOrderDialog";
 
 const EMULATOR_ICONS = import.meta.glob<string>("../../../../*/icon.png", { eager: true, query: "?url", import: "default" });
 
-type Panel = "info" | "emulator" | "achievements" | "order" | null;
+type Panel = "info" | "settings" | "achievements" | "order" | null;
 
 function useAchievements(path: string) {
   const library = new LibraryAchievements(window.Polymer);
@@ -47,8 +48,8 @@ export function LiveArea(props: { path: string; index: number; onClose(): void }
   const current = () => home.view() === props.index + 1;
   const offset = () => home.opened() === props.path ? 0 : props.index + 1 - home.camera.value();
   const grown = () => home.opened() === props.path ? span(home.opening.value(), 0.62, 1) : 1;
-  const peel = () => home.area() === props.path || home.peeled() === props.path ? home.peel.value() : 0;
-  const fold = createMemo(() => new Fold(home.unit(), peel()));
+  const turning = () => home.area() === props.path || home.peeled() === props.path;
+  const fold = createMemo(() => new Fold(home.unit(), turning() ? home.peel.corner() : Fold.rest));
   const prepared = () => shell.state.prepared[props.path];
   const played = () => shell.lastPlayed(props.path);
   createEffect(() => {
@@ -58,26 +59,13 @@ export function LiveArea(props: { path: string; index: number; onClose(): void }
   const emulator = () => prepared()?.draft.selectedEmulator || game()!.emulator;
   const start = () => { const entry = game(); if (!entry) return; sounds.play("launch"); void shell.start(prepared() ? { ...entry, emulator: prepared()!.draft.selectedEmulator } : entry); };
   const image = () => gameImage(game()) ?? showcase()?.cover;
-  const candidates = () => (prepared()?.draft.candidates ?? []).map(candidate => ({ value: candidate.id, label: candidate.id }));
 
-  let grabbed: { id: number; x: number; y: number; moved: boolean } | null = null;
   const grab = (event: PointerEvent) => {
     if (!current() || home.peeled()) return;
-    grabbed = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+    home.peel.grab(event);
     (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
   };
-  const pull = (event: PointerEvent) => {
-    if (!grabbed || event.pointerId !== grabbed.id) return;
-    const travel = (grabbed.x - event.clientX) + (event.clientY - grabbed.y);
-    grabbed.moved ||= Math.abs(travel) > 8;
-    if (grabbed.moved) home.peel.jump(fold().progress(travel));
-  };
-  const drop = () => {
-    const moved = grabbed?.moved;
-    grabbed = null;
-    if (!moved || home.peel.value() > 0.25) props.onClose();
-    else home.peel.to(0);
-  };
+  const drop = (event: PointerEvent) => { if (home.peel.drop(event)) props.onClose(); };
 
   return <Show when={game() && Math.abs(offset()) < 1}>
     <section class="ob-area" data-area={props.path} data-current={current() ? "" : undefined} aria-label={game()!.name}
@@ -86,16 +74,16 @@ export function LiveArea(props: { path: string; index: number; onClose(): void }
         <AreaBack name={game()!.name} background={showcase()?.background} image={image()} />
         <div class="ob-area-light" style={{ "background-image": fold().shadow }} />
       </div>
-      <Show when={peel() < 1}><div class="ob-area-sheet ob-area-flap" style={{ "clip-path": fold().flap, transform: fold().mirror }}>
+      <Show when={!turning() || !home.peel.gone()}><div class="ob-area-sheet ob-area-flap" style={{ "clip-path": fold().flap, transform: fold().mirror }}>
         <AreaBack name={game()!.name} background={showcase()?.background} image={image()} />
         <div class="ob-area-light" style={{ "background-image": fold().light }} />
       </div></Show>
-      <div class="ob-area-content" style={{ opacity: (span(grown(), 0.35, 1) * (1 - span(peel(), 0.38, 0.85))).toFixed(3) }}>
+      <div class="ob-area-content" style={{ opacity: (span(grown(), 0.35, 1) * fold().shown).toFixed(3) }}>
         <Show when={showcase()?.logo} fallback={<h1 class="ob-area-title">{game()!.name}</h1>}>{src => <img class="ob-area-logo" src={src()} alt={game()!.name} />}</Show>
         <div class="ob-links">
           <HeaderButton icon="info" label="Information" color="#1786d8" onClick={() => setPanel("info")} />
           <HeaderButton icon="gamepad" label="Controller order" color="#d8413a" onClick={() => setPanel("order")} />
-          <HeaderButton icon="settings" label="Emulator" color="#5b8a24" onClick={() => setPanel("emulator")} />
+          <HeaderButton icon="settings" label="Settings" color="#5b8a24" onClick={() => setPanel("settings")} />
         </div>
         <button type="button" class="ob-gate" data-autofocus="" onClick={start}>
           <span class="ob-gate-art" style={{ "background-color": image() ? "#16202e" : tint(game()!.name) }}><Show when={image()}>{src => <img src={src()} alt="" />}</Show></span>
@@ -104,21 +92,17 @@ export function LiveArea(props: { path: string; index: number; onClose(): void }
         <div class="ob-area-frames">
           <AreaFrame caption="Last played" value={played() ? new Date(played()).toLocaleDateString() : "Never"} image={showcase()?.cover} onClick={() => setPanel("info")} />
           <Show when={achievements()}>{set => <AreaFrame caption="Achievements" value={`${set().completion.unlocked} of ${set().completion.total} earned`} image={set().achievements.find(item => item.unlocked)?.badgeUrl} onClick={() => setPanel("achievements")} />}</Show>
-          <AreaFrame caption={platformName(game()!.platform)} value={emulator() || (prepared() || unprepared() ? "Choose an emulator" : "")} image={EMULATOR_ICONS[`../../../../${emulator()}/icon.png`]} onClick={() => setPanel("emulator")} />
+          <AreaFrame caption={platformName(game()!.platform)} value={emulator() || (prepared() || unprepared() ? "Choose an emulator" : "")} image={EMULATOR_ICONS[`../../../../${emulator()}/icon.png`]} onClick={() => setPanel("settings")} />
         </div>
       </div>
-      <button type="button" class="ob-corner" tabIndex={-1} data-still="" aria-label="Close" on:pointerdown={grab} on:pointermove={pull} on:pointerup={drop} on:pointercancel={() => { grabbed = null; home.peel.to(0); }} />
+      <button type="button" class="ob-corner" tabIndex={-1} data-still="" aria-label="Close" on:pointerdown={grab} on:pointermove={event => home.peel.pull(event)} on:pointerup={drop} on:pointercancel={() => home.peel.release()} />
       <Dialog open={panel() === "info"} title={game()!.name} onClose={() => setPanel(null)} buttons={<ActionButton action="back" label="Close" focusable data-autofocus onClick={() => setPanel(null)} />}>
         <Row icon="gamepad" caption="Platform" label={platformName(game()!.platform)} />
         <Row icon="refresh" caption="Last played" label={played() ? new Date(played()).toLocaleString() : "Never"} />
         <Show when={game()!.suspended}>{suspended => <Row icon="pause" caption="Suspended in" label={`${suspended().emulator} ${suspended().version}`} />}</Show>
         <Row icon="folder" caption="File" label={props.path} />
       </Dialog>
-      <Dialog open={panel() === "emulator"} title="Emulator" onClose={() => setPanel(null)} buttons={<ActionButton action="back" label="Close" focusable onClick={() => setPanel(null)} />}>
-        <Show when={candidates().length} fallback={<p>No installed emulator can run this game.</p>}>
-          <OptionStrip label="Start this game with" value={prepared()!.draft.selectedEmulator} options={candidates()} onChange={value => shell.selectEmulator(props.path, value)} />
-        </Show>
-      </Dialog>
+      <Show when={panel() === "settings"}><GameSettings path={props.path} unprepared={unprepared()} onClose={() => setPanel(null)} /></Show>
       <Dialog open={panel() === "achievements"} title="Achievements" class="ob-states" onClose={() => setPanel(null)} buttons={<ActionButton action="back" label="Close" focusable onClick={() => setPanel(null)} />}>
         <For each={achievements()?.achievements}>{item => <div class="ob-row ob-achievement" data-locked={item.unlocked ? undefined : ""} tabIndex={0}>
           <img src={item.unlocked ? item.badgeUrl : item.badgeLockedUrl} alt="" />

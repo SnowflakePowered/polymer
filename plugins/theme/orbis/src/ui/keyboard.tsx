@@ -51,8 +51,8 @@ function Face(props: { of: Key; page: Page; shift: "off" | "once" | "locked"; la
     <Match when={command() === "shift"}><ShiftFace shift={props.shift} /></Match>
     <Match when={command() === "backspace"}><svg viewBox="0 0 46 32" aria-hidden="true"><path d="M1 16 14 3H44V29H14Z" fill="#ffffff" /><path d="M22 10 34 22M34 10 22 22" stroke="#a890a8" stroke-width="4" /></svg></Match>
     <Match when={command() === "cancel"}><svg viewBox="0 0 34 34" aria-hidden="true"><path d="M3 4 17 15 31 4M3 17 17 29 31 17" fill="none" stroke="#ffffff" stroke-width="5.5" /></svg></Match>
-    <Match when={command() === "left"}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 2V22L4 12Z" fill="#ffffff" /></svg></Match>
-    <Match when={command() === "right"}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2V22L20 12Z" fill="#ffffff" /></svg></Match>
+    <Match when={command() === "left"}><svg viewBox="-8.2 -6.2 38.4 38.4" aria-hidden="true"><path d="M16.35 1.3V22.7L0.8 12Z" fill="#ffffff" /></svg></Match>
+    <Match when={command() === "right"}><svg viewBox="-9.2 -6.2 38.4 38.4" aria-hidden="true"><path d="M3.65 1.3V22.7L19.2 12Z" fill="#ffffff" /></svg></Match>
     <Match when={command() === "submit"}><svg viewBox="0 0 56 32" aria-hidden="true"><path d="M2 20 18 9V16H44Q48 16 48 12V3H54V14Q54 24 44 24H18V31Z" fill="#ffffff" /></svg></Match>
     <Match when={command() === "space"}>Space</Match>
     <Match when={"arrangement" in props.of.press}><svg viewBox="0 0 38 28" aria-hidden="true"><rect x="1" y="1" width="36" height="26" rx="2" fill="#ffffff" />

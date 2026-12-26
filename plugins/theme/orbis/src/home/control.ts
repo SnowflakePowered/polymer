@@ -3,15 +3,16 @@ import { HomeLayout, SLOTS, type Place } from "./layout";
 import type { Direction } from "@polymer-fe/solid/navigation";
 import { ANDROID } from "../app/platform";
 import { Drift } from "./drift";
-import { Glide } from "./motion";
+import { Glide, brake } from "./motion";
+import { Peel } from "./peel";
 
 export const CANVAS = { width: 960, height: 544, bar: 32 };
-const HOLD_MS = 450, FLIP_MS = 650, OPEN_MS = 900, UNFOLD_MS = 320, PEEL_MS = 650, SETTLE_MS = 1000, DWELL_MS = 450;
+const HOLD_MS = 450, FLIP_MS = 650, OPEN_MS = 900, UNFOLD_MS = 280, SETTLE_MS = 1000, DWELL_MS = 450;
 const MOUSE_SLOP = 6, TOUCH_SLOP = 14, FLICK = 0.35, ONTO = 48, INTO_FOLDER = 74, REACH = 120, EDGE = 56;
 const EDIT_SCALE = 0.82;
 export const FOLDER_SCALE = 0.75;
 const MORE = { x: 62, radius: 27 };
-export const FOLDER = { radius: 343, drop: 23 };
+export const FOLDER = { radius: 343, bubble: 70, push: 440, drop: 23 };
 
 /** Slot centers in Vita pixels from the middle of a page. */
 export const SLOT_POSITIONS: readonly (readonly [number, number])[] = [
@@ -47,9 +48,9 @@ export class HomeControl {
   readonly camera = new Glide(0);
   readonly zoom = new Glide(0);
   readonly opening = new Glide(1);
-  readonly peel = new Glide(0);
   readonly unfold = new Glide(0);
   readonly settling = new Glide(1);
+  readonly peel = new Peel(() => this.unit());
   readonly drift = new Drift(this);
   readonly pointer = createSignal<readonly [number, number]>([0, 0]);
   private readonly signals = {
@@ -76,7 +77,6 @@ export class HomeControl {
   readonly folder = this.signals.folder[0];
   /** The folder on screen, which outlasts `folder` while it closes. */
   readonly unfolded = this.signals.unfolded[0];
-  readonly settled = () => !!this.folder() && this.unfold.value() === 1;
   /** Where the bubble being opened started, in Vita pixels from the middle of the window. */
   readonly origin = this.signals.origin[0];
   readonly opened = this.signals.opened[0];
@@ -147,13 +147,13 @@ export class HomeControl {
     const path = this.area();
     if (!path || this.peeled() || this.opened()) return;
     this.signals.peeled[1](path);
-    this.peel.run(1, PEEL_MS * (1 - this.peel.value()), () => {
+    this.peel.turn(() => {
       const view = this.view() - 1;
       this.signals.view[1](view);
       this.camera.to(view, () => {
         this.signals.areas[1](areas => areas.filter(area => area !== path));
         this.signals.peeled[1](null);
-        this.peel.jump(0);
+        this.peel.reset();
         finished(path);
       });
     });
@@ -179,7 +179,7 @@ export class HomeControl {
       this.signals.unfolded[1](folder);
     }
     this.signals.folder[1](folder);
-    this.unfold.run(folder ? 1 : 0, UNFOLD_MS, () => { if (!this.folder()) this.signals.unfolded[1](null); });
+    this.unfold.run(folder ? 1 : 0, UNFOLD_MS, () => { if (!this.folder()) this.signals.unfolded[1](null); }, brake);
   }
 
   private start(item: string) {

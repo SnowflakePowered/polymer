@@ -72,7 +72,7 @@ function Frame(props: ParentProps) {
     {props.children}
     <Show when={!playing()}>
       <StatusBar captioned={captioned()} onNavigate={() => { if (settings()) shell.navigate("/", true); }} />
-      <Show when={!captioned() && !shell.state.searching}><Notifications /></Show>
+      <Show when={!captioned() && !shell.state.covered}><Notifications /></Show>
     </Show>
     <Splash />
     <TextInputPrompt source={useNavigation().fields} />
