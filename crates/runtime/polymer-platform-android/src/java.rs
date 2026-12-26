@@ -24,6 +24,10 @@ struct Launch<'a> {
     hello: &'a Path,
     graphics: i32,
     scripts: Option<&'a Path>,
+    #[serde(rename = "adoptPackageId")]
+    adopt_package_id: bool,
+    #[serde(rename = "bypassLicenseCheck")]
+    bypass_license_check: bool,
 }
 
 /// Calls into `gg.polymer.guest.GuestLauncher`, which owns the slot's boot
@@ -48,6 +52,8 @@ impl Java {
         endpoint: &polymer_vfs::FilesystemEndpoint,
         hello: &Path,
         scripts: Option<&Path>,
+        adopt_package_id: bool,
+        bypass_license_check: bool,
     ) -> io::Result<()> {
         let launch = serde_json::to_string(&Launch {
             session: &request.session,
@@ -63,6 +69,8 @@ impl Java {
                 .first()
                 .map_or(-1, |hook| i32::from(hook.class())),
             scripts,
+            adopt_package_id,
+            bypass_license_check,
         })?;
         LAUNCHER.with(|env, context, class| {
             let launch = env.new_string(launch)?;

@@ -36,6 +36,8 @@ impl GameHost {
             tracking_enabled: !options.surfaces.is_empty(),
             skip_surfaces: 0,
             intent: options.intent.clone(),
+            adopt_package_id: options.adopt_package_id,
+            bypass_license_check: options.bypass_license_check,
         };
         let dirty = self.dirty.clone();
         let wake_pending = self.wake_pending.clone();

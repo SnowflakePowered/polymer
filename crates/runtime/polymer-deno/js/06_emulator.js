@@ -79,6 +79,8 @@ export function createEmulator() {
       },
       machine: options.machine,
       launchable: options.launchable ?? null,
+      adoptPackageId: options.adoptPackageId === true,
+      bypassLicenseCheck: options.bypassLicenseCheck === true,
       preparedFilesystem: options.preparedFilesystem,
       controllerSession: options.controllerSession,
       launchSet: options.launchSet ?? [],

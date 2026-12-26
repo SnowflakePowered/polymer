@@ -43,6 +43,10 @@ type LaunchFields = {
   isolated: boolean;
   /** On Android, the activity in `command`'s APK that starts the emulator. */
   intent?: AndroidIntent;
+  /** Set by the host from `plugin.android.adopt-package-id`. */
+  adoptPackageId?: boolean;
+  /** Set by the host from `plugin.android.bypass-license-check`. */
+  bypassLicenseCheck?: boolean;
   hooks: Readonly<{
     graphics: GraphicsHook[];
     input: InputHook[];

@@ -55,6 +55,24 @@ internal class GuestRuntime(private val slot: GuestSlot) : Application.ActivityL
         GuestInstrumentation.install(this)
     }
 
+    fun bypassLicenseCheck(cl: ClassLoader) {
+        if (assignment.bypassLicenseCheck) GuestLicense.bypass(cl)
+    }
+
+    fun adoptSignature() {
+        if (!assignment.adoptPackageId) return
+        try {
+            val thread = Class.forName("android.app.ActivityThread")
+            val current = thread.getMethod("currentActivityThread").invoke(null)
+            val context = thread.getMethod("getSystemContext").invoke(current) as Context
+            val packageName = manifest(context).packageName
+            android.util.Log.i("PolymerGuest", "adopt signature: guest package $packageName")
+            packageName?.let { GuestPackageManager.install(context.packageManager, GuestSlot.HOST_PACKAGE, it) }
+        } catch (e: ReflectiveOperationException) {
+            throw IllegalStateException("cannot install guest package manager", e)
+        }
+    }
+
     fun route(context: Context, intent: Intent): Intent {
         val component = intent.component ?: return intent
         val declared = manifest(context)

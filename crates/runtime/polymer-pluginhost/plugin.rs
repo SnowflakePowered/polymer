@@ -41,6 +41,16 @@ pub trait PluginInstance: Send + Sync + 'static {
         &[]
     }
 
+    /// Whether an Android host answers requests for its own package's signing certificates with the plugin's.
+    fn adopt_package_id(&self) -> bool {
+        false
+    }
+
+    /// Whether an Android host keeps the plugin's Google Play licence check from running.
+    fn bypass_license_check(&self) -> bool {
+        false
+    }
+
     /// Glob patterns of the local pipes the plugin may connect to through `polymer:ipc`.
     fn ipc_pipes(&self) -> &[String] {
         &[]

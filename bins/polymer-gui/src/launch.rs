@@ -20,6 +20,10 @@ pub struct AttachedLaunchPlan {
     pub isolated: bool,
     #[serde(default)]
     pub intent: Option<polymer_runtime::AndroidIntent>,
+    #[serde(default)]
+    pub adopt_package_id: bool,
+    #[serde(default)]
+    pub bypass_license_check: bool,
     pub hooks: Hooks,
     #[serde(default)]
     pub surfaces: Vec<AttachedTrackedSurface>,

@@ -17,6 +17,8 @@ internal class GuestAssignment(
     val graphics: Int,
     /** The directory of the plugin's hook scripts, or null when it runs none. */
     val scripts: String?,
+    val adoptPackageId: Boolean,
+    val bypassLicenseCheck: Boolean,
 ) {
     fun json(): String = JSONObject()
         .put("plugin", plugin.json())
@@ -28,6 +30,8 @@ internal class GuestAssignment(
         .put("hello", hello)
         .put("graphics", graphics)
         .put("scripts", scripts)
+        .put("adoptPackageId", adoptPackageId)
+        .put("bypassLicenseCheck", bypassLicenseCheck)
         .toString()
 
     companion object {
@@ -42,6 +46,8 @@ internal class GuestAssignment(
                 getString("hello"),
                 getInt("graphics"),
                 text("scripts"),
+                optBoolean("adoptPackageId"),
+                optBoolean("bypassLicenseCheck"),
             )
         }
 

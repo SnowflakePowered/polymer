@@ -131,6 +131,8 @@ export function createConfiguration(pluginApi) {
         arguments: [...(plugin.argv || [])],
         isolated: Boolean(plugin.isolate),
         intent: plugin.intent,
+        adoptPackageId: Boolean(plugin.adoptPackageId),
+        bypassLicenseCheck: Boolean(plugin.bypassLicenseCheck),
         hooks: {
           graphics: [...plugin.hooks.graphics],
           input: [...plugin.hooks.input],

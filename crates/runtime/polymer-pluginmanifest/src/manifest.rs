@@ -42,6 +42,22 @@ struct PluginBlock {
     credentials: CredentialUses,
     #[serde(default)]
     secrets: BTreeMap<String, SecretDeclaration>,
+    #[serde(default)]
+    android: AndroidBlock,
+}
+
+/// Keys owned by the `[plugin.android]` block.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub(crate) struct AndroidBlock {
+    /// Whether an Android host answers requests for its own package's signing certificates with the
+    /// plugin's, for emulators that verify their signature before their identity is adopted.
+    #[serde(default)]
+    pub(crate) adopt_package_id: bool,
+    /// Whether an Android host keeps the emulator's Google Play licence check from running, for
+    /// emulators whose licence check cannot pass in a process that does not own their package.
+    #[serde(default)]
+    pub(crate) bypass_license_check: bool,
 }
 
 /// Human-facing description of a package from `[plugin.meta]`.
@@ -288,6 +304,14 @@ impl<B> PluginManifest<B> {
 
     pub fn insecure_hosts(&self) -> &[String] {
         &self.plugin.permissions.net.insecure_hosts
+    }
+
+    pub fn adopt_package_id(&self) -> bool {
+        self.plugin.android.adopt_package_id
+    }
+
+    pub fn bypass_license_check(&self) -> bool {
+        self.plugin.android.bypass_license_check
     }
 
     /// Glob patterns of the local pipes the plugin may connect to.

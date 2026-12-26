@@ -1234,6 +1234,8 @@ fn start_target_session(
             tracking_enabled: tracked_render_targets.is_some(),
             skip_surfaces,
             intent: None,
+            adopt_package_id: false,
+            bypass_license_check: false,
         },
         &filesystem,
     )?;

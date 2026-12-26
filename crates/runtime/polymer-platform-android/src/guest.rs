@@ -97,6 +97,8 @@ impl GuestPlatform {
             endpoint,
             &hello.path,
             scripts.as_ref().map(tempfile::TempDir::path),
+            request.adopt_package_id,
+            request.bypass_license_check,
         )?;
         Ok(Box::new(AndroidGuest {
             process: Process::watch(Self::SLOT, hello.wait(Self::START_TIMEOUT)?)?,

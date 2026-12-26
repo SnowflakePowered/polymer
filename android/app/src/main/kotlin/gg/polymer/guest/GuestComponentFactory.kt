@@ -16,6 +16,8 @@ class GuestComponentFactory : AppComponentFactory() {
 
     override fun instantiateApplication(cl: ClassLoader, className: String): Application {
         val runtime = runtime ?: return super.instantiateApplication(cl, className)
+        runtime.adoptSignature()
+        runtime.bypassLicenseCheck(cl)
         return super.instantiateApplication(cl, runtime.applicationClass ?: className).also(runtime::attach)
     }
 
