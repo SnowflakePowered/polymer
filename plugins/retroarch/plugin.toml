@@ -1,7 +1,7 @@
 [plugin]
 resources = true
 id = "retroarch"
-version = "0.0.5"
+version = "0.0.6"
 class = "emulator"
 targets = ["win-x64", "linux-x64", "linux-arm64"]
 api = "^0.1"

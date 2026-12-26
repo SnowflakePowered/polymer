@@ -1,6 +1,6 @@
 [plugin]
 id = "azahar"
-version = "0.0.7"
+version = "0.0.8"
 class = "emulator"
 targets = ["win-x64"]
 api = "^0.1"

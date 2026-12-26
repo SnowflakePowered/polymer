@@ -1,6 +1,6 @@
 [plugin]
 id = "atari800"
-version = "0.0.5"
+version = "0.0.6"
 class = "emulator"
 targets = ["win-x64"]
 api = "^0.1"
