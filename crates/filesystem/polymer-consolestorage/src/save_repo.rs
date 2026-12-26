@@ -82,23 +82,24 @@ pub trait SaveRepo: VolumeStorage + SaveGameSink + DowncastSaveRepo {
     }
 
     async fn save_icon(&self, id: crate::savegame::SaveDepotId) -> Result<Option<SaveIcon>, Error> {
+        let attached = |scope| -> Result<Option<SaveIcon>, Error> {
+            Ok(self
+                .versioning()
+                .attachment(id, scope, SaveAttachmentKind::Icon)?
+                .and_then(|bytes| SaveIcon::decode(&bytes).ok()))
+        };
         let tip = self.versioning().tip_id(id)?;
-        for scope in tip
+        if let Some(icon) = tip
             .map(AttachmentScope::Commit)
-            .into_iter()
-            .chain([AttachmentScope::History])
+            .map(attached)
+            .transpose()?
+            .flatten()
         {
-            if let Some(bytes) =
-                self.versioning()
-                    .attachment(id, scope, SaveAttachmentKind::Icon)?
-                && let Ok(icon) = SaveIcon::decode(&bytes)
-            {
-                return Ok(Some(icon));
-            }
+            return Ok(Some(icon));
         }
 
         let Some(icon) = self.read_save_icon(id)? else {
-            return Ok(None);
+            return attached(AttachmentScope::History);
         };
         if let Some(tip) = tip {
             let bytes = icon.encode()?;

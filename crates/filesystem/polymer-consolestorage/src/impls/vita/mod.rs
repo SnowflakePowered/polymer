@@ -4,6 +4,7 @@ pub(super) mod composer;
 mod depots;
 mod nand;
 mod save_repo;
+mod sdslot;
 
 pub use depots::{VitaDirectoryDepot, VitaPupDepot};
 pub use nand::VitaNand;

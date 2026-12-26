@@ -1,6 +1,9 @@
+use std::path::Path;
+
 use async_trait::async_trait;
 
-use crate::impls::sony::save_repo::{SaveLayout, SonySaveRepo};
+use super::sdslot::SaveSlots;
+use crate::impls::sony::save_repo::{SaveLayout, SaveSlot, SonySaveRepo};
 use crate::savegame::Package;
 use crate::{Error, Storage, VersionedStorage};
 
@@ -30,5 +33,13 @@ impl SaveLayout for VitaSaveLayout {
 
     fn package_id(package: &Package) -> Option<&str> {
         package.title_id().or_else(|| package.serial())
+    }
+
+    fn slot(root: &VersionedStorage, directory: &str) -> Option<SaveSlot> {
+        SaveSlots::read(root, directory)
+    }
+
+    fn app_root(entrypoint: &Path) -> Option<&Path> {
+        entrypoint.parent()
     }
 }

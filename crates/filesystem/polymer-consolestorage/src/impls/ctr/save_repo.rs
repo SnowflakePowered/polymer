@@ -165,30 +165,15 @@ impl DirectorySaveLayout for CtrSaveLayout {
         let Some(smdh) = titled.then(|| ExtdataIcon::from_game(path)).flatten() else {
             return Ok(());
         };
-        let id = Self::infer_save_depot(package);
-        let versioning = root.versioning();
-        for (kind, bytes) in [
-            (SaveAttachmentKind::Icon, smdh.image().encode()?),
-            (SaveAttachmentKind::Title, smdh.description().0.into_bytes()),
-        ] {
-            if bytes.is_empty()
-                || versioning
-                    .attachment(id, AttachmentScope::History, kind)?
-                    .as_ref()
-                    == Some(&bytes)
-            {
-                continue;
-            }
-            versioning
-                .attach(
-                    id,
-                    AttachmentScope::History,
-                    kind,
-                    Box::new(Cursor::new(bytes)),
-                )
-                .await?;
-        }
-        Ok(())
+        root.versioning()
+            .describe_history(
+                Self::infer_save_depot(package),
+                [
+                    (SaveAttachmentKind::Icon, smdh.image().encode()?),
+                    (SaveAttachmentKind::Title, smdh.description().0.into_bytes()),
+                ],
+            )
+            .await
     }
 
     async fn install_save(
