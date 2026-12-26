@@ -470,7 +470,12 @@ impl Presenter {
             match step {
                 Step::Plane(scene) => {
                     if self.plane(Slot::Root(plane), scene, reblurred, scratch)? {
-                        quads.push((Source::Plane(plane), Affine::IDENTITY, 1., peniko::Mix::Normal));
+                        quads.push((
+                            Source::Plane(plane),
+                            Affine::IDENTITY,
+                            1.,
+                            peniko::Mix::Normal,
+                        ));
                     }
                     plane += 1;
                 }

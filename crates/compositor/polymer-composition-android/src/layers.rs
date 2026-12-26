@@ -574,7 +574,11 @@ impl<'a> Tree<'a> {
         let Some(group) = self.groups.get(&id) else {
             return;
         };
-        let blend = if group.blend == Mix::Normal { blend } else { group.blend };
+        let blend = if group.blend == Mix::Normal {
+            blend
+        } else {
+            group.blend
+        };
         let placed = (
             space * group.transform,
             opacity * group.opacity.clamp(0., 1.),
