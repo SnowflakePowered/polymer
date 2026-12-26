@@ -1,0 +1,57 @@
+[targets.pads]
+output = { format = "ini", path = "pads.ini" }
+
+[targets.pads.Pad]
+
+[input]
+driver = "sdl3"
+device = "SDL-{index}"
+
+[input.mapping]
+"button.a" = "A"
+"button.b" = "B"
+"button.select" = "Select"
+"button.start" = "Start"
+"button.l" = "L"
+"button.r" = "R"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+"directional.e" = "Right"
+
+[input.layouts.GBA_LAYOUT]
+"button.a" = "A"
+"button.b" = "B"
+"button.select" = "Select"
+"button.start" = "Start"
+"button.l" = "L"
+"button.r" = "R"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+"directional.e" = "Right"
+
+[platforms.NINTENDO_GBA.ports.layout.0]
+target = "pads.Pad"
+layouts = ["GBA_LAYOUT"]
+emit = {}
+
+[input.layouts.GB_LAYOUT]
+"button.a" = "A"
+"button.b" = "B"
+"button.select" = "Select"
+"button.start" = "Start"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+"directional.e" = "Right"
+
+[platforms.NINTENDO_GB.ports.layout.0]
+target = "pads.Pad"
+layouts = ["GB_LAYOUT"]
+emit = {}
+
+[platforms.NINTENDO_GBC.ports.layout.0]
+target = "pads.Pad"
+layouts = ["GB_LAYOUT"]
+emit = {}

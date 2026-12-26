@@ -1395,3 +1395,13 @@ description = "Super Nintendo emulation on Android."
 icon = "plugins/snes9x-ex-plus/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
+
+[[plugin]]
+id = "myboy"
+class = "emulator"
+path = "plugins/myboy"
+name = "My Boy!"
+description = "Game Boy, Game Boy Color, and Game Boy Advance emulation on Android."
+icon = "plugins/myboy/icon.png"
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
