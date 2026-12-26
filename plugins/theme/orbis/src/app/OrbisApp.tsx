@@ -57,13 +57,14 @@ function Frame(props: ParentProps) {
   onMount(() => {
     void Font.restore();
     window.Polymer?.chrome.setStyle({
-      scrim: "#00081c8c", surface: "#12305ff2", border: "#8fd0ff66", borderWidth: 1, divider: "#ffffff33", shadow: "#00000080",
-      rounding: 10, padding: 18, width: 440,
-      title: { font: FONT, size: 20, color: "#ffffff" }, body: { font: FONT, size: 15, color: "#d3e4f7" },
-      align: "center", accent: "#29c5ff", selection: "#29c5ff", selectionText: "#04203a",
-      button: { fill: "#ffffff29", text: "#ffffff", stroke: "#ffffff59", focusFill: "#29b9f5", focusText: "#ffffff" },
-      primary: { fill: "#ffffff29", text: "#ffffff", stroke: "#ffffff59", focusFill: "#29b9f5", focusText: "#ffffff" },
-      focusRing: "#8ff0ff", buttonRounding: 6,
+      scrim: "#0000008c", surface: "#26282e", footer: "#26282e", border: "#ffffff47", borderWidth: 1, divider: "#ffffff47", shadow: "#000000a6",
+      rounding: 13, padding: 18, width: 600,
+      title: { font: FONT, size: 22, color: "#ffffff" }, body: { font: FONT, size: 17, color: "#d2d4d8" },
+      align: "center", titleUnderline: true, accent: "#ffffff", selection: "#ffffff38", selectionText: "#ffffff",
+      button: { fill: "#ffffff24", text: "#ffffff", stroke: "#ffffff29", focusFill: "#ffffff52", focusText: "#ffffff" },
+      primary: { fill: "#ffffff24", text: "#ffffff", stroke: "#ffffff29", focusFill: "#ffffff52", focusText: "#ffffff" },
+      focusRing: "#ffffffd9", buttonRounding: 12, buttonOrder: "cancel-first",
+      choice: { rounding: 0, marker: false, badge: "#ffffff24", hover: "#ffffff14" },
     }).catch(error => console.warn("orbis: chrome style", error));
     window.addEventListener("mousemove", hover);
     onCleanup(() => window.removeEventListener("mousemove", hover));

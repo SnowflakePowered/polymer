@@ -1,12 +1,10 @@
-import { For, Index, Show, batch, createEffect, createSignal, on, onMount, type JSX } from "solid-js";
+import { For, Index, Show, createSignal, type JSX } from "solid-js";
 import { useControllerDevices, useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
 import type { LibrarySource, ManagedControllerDevice } from "@polymer-fe/frontend";
 import { platformName, useShell } from "../app/shell";
-import { ActionButton, Arrow, CornerButton, Dialog, Icon, LinkRow, OptionStrip, Page, Row, type Detail, type DetailProps, type IconName } from "../ui/controls";
+import { ActionButton, Arrow, Dialog, Icon, LinkRow, OptionStrip, Page, Row, type IconName } from "../ui/controls";
 import { FONTS, Font } from "../app/font";
-import { useNavigation } from "@polymer-fe/solid/navigation";
-import { useSounds } from "../ui/sounds";
-import { TouchScroll } from "../ui/scroll";
+import { PageStack, Pages, type Detail, type DetailProps } from "../ui/stack";
 import { ControllerOrderDialog } from "./ControllerOrderDialog";
 import { KEYBOARD, SourcePage } from "./MappingSection";
 import { SavesSection } from "./SavesSection";
@@ -50,7 +48,7 @@ function Platforms() {
 function Controllers(props: DetailProps) {
   const devices = useControllerDevices();
   const [ordering, setOrdering] = createSignal(false);
-  const link = (id: string, title: string) => ({ autofocus: id === props.last, onClick: () => props.onOpen({ id, title, content: (open: DetailProps) => <SourcePage {...open} source={id} /> }) });
+  const link = (id: string, title: string) => ({ onClick: () => props.onOpen({ id, title, content: (open: DetailProps) => <SourcePage {...open} source={id} /> }) });
   const caption = (device: ManagedControllerDevice) => !device.connected ? "Not connected" : device.index === null ? "Connected" : `Player ${device.index + 1}`;
   const battery = (device: ManagedControllerDevice) => device.battery && device.battery.level !== null ? `${device.battery.level}%` : undefined;
   return <>
@@ -122,44 +120,18 @@ function Backdrop() {
 
 export function SettingsPage() {
   const shell = useShell();
-  const navigation = useNavigation();
-  const sounds = useSounds();
   const [query] = useSearchParams<{ section?: string }>();
-  const [section, setSection] = createSignal(query.section);
-  const [last, setLast] = createSignal(query.section ?? SECTIONS[0].id);
-  const active = () => SECTIONS.find(item => item.id === section());
-  const [details, setDetails] = createSignal<readonly Detail[]>([]);
-  const detail = () => details().at(-1);
-  const [lastDetail, setLastDetail] = createSignal<string>();
-  let list!: HTMLDivElement;
-  onMount(() => {
-    const scroll = new TouchScroll(list, shell.home.unit);
-    createEffect(on([section, detail], () => scroll.halt()));
-  });
-  const open = (id: string) => { sounds.play("decide"); batch(() => { setLast(id); setLastDetail(undefined); setSection(id); }); };
-  const openDetail = (detail: Detail) => { sounds.play("decide"); batch(() => { setLastDetail(undefined); setDetails(open => [...open, detail]); }); };
-  const back = () => {
-    if (!section()) return shell.navigate("/", true);
-    if (detail()) batch(() => { setLastDetail(detail()!.id); setDetails(open => open.slice(0, -1)); });
-    else setSection(undefined);
-  };
-  const pages: DetailProps = { get last() { return lastDetail(); }, onOpen: openDetail };
-  return <Page class="ob-settings" focusWhen={() => [section(), detail()]} onAction={action => {
-    if (action.type === "back") { back(); return true; }
-    if (action.type !== "move" || list.contains(document.activeElement)) return false;
-    navigation.items(list)[0]?.focus();
-    return true;
+  const sections: Detail = { id: "settings", title: "Settings", content: pages => <For each={SECTIONS}>{item =>
+    <button type="button" class="ob-row ob-settings-entry" data-autofocus={item.id === query.section || undefined} onClick={() => pages.onOpen(item)}>
+      <Icon name={item.icon} /><span class="ob-row-text">{item.title}</span><Arrow />
+    </button>}</For> };
+  const pages = new Pages(sections, ...SECTIONS.filter(item => item.id === query.section));
+  const back = () => { if (!pages.back()) shell.navigate("/", true); };
+  return <Page class="ob-settings" onAction={action => {
+    if (action.type === "back") back();
+    return action.type === "back";
   }}>
     <Backdrop />
-    <h1 class="ob-settings-title">{detail()?.title ?? active()?.title ?? "Settings"}</h1>
-    <div ref={list} class="ob-settings-view">
-      <Show when={active()} keyed fallback={<nav class="ob-settings-list" aria-label="Settings">
-        <For each={SECTIONS}>{item => <button type="button" class="ob-row ob-settings-entry" data-autofocus={item.id === last() || undefined} onClick={() => open(item.id)}>
-          <Icon name={item.icon} /><span class="ob-row-text">{item.title}</span><Arrow />
-        </button>}</For>
-      </nav>}>{item => <Show when={detail()} keyed fallback={<div class="ob-settings-list ob-settings-section">{item.content(pages)}</div>}>{current =>
-        <div class="ob-settings-list ob-settings-section">{current.content(pages)}</div>}</Show>}</Show>
-    </div>
-    <CornerButton onClick={back} />
+    <PageStack pages={pages} corner onBack={back} />
   </Page>;
 }

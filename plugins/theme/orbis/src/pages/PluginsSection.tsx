@@ -1,7 +1,8 @@
 import { For, Index, Match, Show, Switch, createResource } from "solid-js";
 import type { Plugin, PluginOption } from "@polymer-fe/frontend";
 import { useShell } from "../app/shell";
-import { LinkRow, OptionStrip, Row, type DetailProps } from "../ui/controls";
+import { LinkRow, OptionStrip, Row } from "../ui/controls";
+import type { DetailProps } from "../ui/stack";
 
 const BOOLEAN = [{ value: "true", label: "On" }, { value: "false", label: "Off" }];
 
@@ -25,7 +26,7 @@ function PluginPage(props: { plugin: Plugin }) {
   const configure = (option: PluginOption, value: unknown) => void props.plugin.configure(option.key, value).then(() => refetch()).catch(shell.fail);
   return <>
     <Row icon="extension" caption={`${props.plugin.class} plugin · ${props.plugin.id}`} label={`Version ${props.plugin.version}`} focusable />
-    <Show when={options.latest} fallback={<Row icon="settings" label={options.error ? String(options.error) : "Loading settings…"} />}>
+    <Show when={options.latest} fallback={<Row icon="settings" busy={!options.error} label={options.error ? String(options.error) : "Loading settings…"} />}>
       <Index each={options.latest} fallback={<Row icon="settings" label="This plugin has no settings." />}>{option => <Option option={option()} onChange={value => configure(option(), value)} />}</Index>
     </Show>
   </>;
@@ -34,6 +35,6 @@ function PluginPage(props: { plugin: Plugin }) {
 /** Every loaded plugin, each opening its own page. */
 export function PluginsSection(props: DetailProps) {
   const plugins = [...window.Polymer.plugin.list()].sort((a, b) => a.name.localeCompare(b.name));
-  return <For each={plugins}>{plugin => <LinkRow icon="extension" caption={`${plugin.class} plugin`} label={plugin.name} value={plugin.version} autofocus={plugin.id === props.last}
+  return <For each={plugins}>{plugin => <LinkRow icon="extension" caption={`${plugin.class} plugin`} label={plugin.name} value={plugin.version}
     onClick={() => props.onOpen({ id: plugin.id, title: plugin.name, content: () => <PluginPage plugin={plugin} /> })} />}</For>;
 }
