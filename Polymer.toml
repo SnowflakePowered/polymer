@@ -32,6 +32,12 @@ api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-10/ares-0.0.4.asar"
 yanked = false
 
+[[plugin.release]]
+version = "0.0.6"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/ares-0.0.6.asar"
+yanked = false
+
 [[plugin]]
 id = "azahar"
 class = "emulator"
@@ -72,6 +78,12 @@ api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-10/azahar-0.0.5.asar"
 yanked = false
 
+[[plugin.release]]
+version = "0.0.7"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/azahar-0.0.7.asar"
+yanked = false
+
 [[plugin]]
 id = "cemu"
 class = "emulator"
@@ -104,6 +116,12 @@ yanked = false
 version = "0.0.4"
 api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-10/cemu-0.0.4.asar"
+yanked = false
+
+[[plugin.release]]
+version = "0.0.6"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/cemu-0.0.6.asar"
 yanked = false
 
 [[plugin]]
@@ -146,6 +164,12 @@ api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-10/dolphin-0.0.5.asar"
 yanked = false
 
+[[plugin.release]]
+version = "0.0.7"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/dolphin-0.0.7.asar"
+yanked = false
+
 [[plugin]]
 id = "duckstation"
 class = "emulator"
@@ -186,6 +210,12 @@ api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-10/duckstation-0.0.5.asar"
 yanked = false
 
+[[plugin.release]]
+version = "0.0.7"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/duckstation-0.0.7.asar"
+yanked = false
+
 [[plugin]]
 id = "flycast"
 class = "emulator"
@@ -218,6 +248,12 @@ yanked = false
 version = "0.0.4"
 api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-10/flycast-0.0.4.asar"
+yanked = false
+
+[[plugin.release]]
+version = "0.0.6"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/flycast-0.0.6.asar"
 yanked = false
 
 [[plugin]]
@@ -254,6 +290,12 @@ api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-10/melonds-0.0.4.asar"
 yanked = false
 
+[[plugin.release]]
+version = "0.0.6"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/melonds-0.0.6.asar"
+yanked = false
+
 [[plugin]]
 id = "mgba"
 class = "emulator"
@@ -286,6 +328,12 @@ yanked = false
 version = "0.0.4"
 api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-10/mgba-0.0.4.asar"
+yanked = false
+
+[[plugin.release]]
+version = "0.0.6"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/mgba-0.0.6.asar"
 yanked = false
 
 [[plugin]]
@@ -328,6 +376,12 @@ api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-10/pcsx2-0.0.5.asar"
 yanked = false
 
+[[plugin.release]]
+version = "0.0.7"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/pcsx2-0.0.7.asar"
+yanked = false
+
 [[plugin]]
 id = "ppsspp"
 class = "emulator"
@@ -362,6 +416,12 @@ api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-10/ppsspp-0.0.4.asar"
 yanked = false
 
+[[plugin.release]]
+version = "0.0.6"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/ppsspp-0.0.6.asar"
+yanked = false
+
 [[plugin]]
 id = "retroarch"
 class = "emulator"
@@ -388,6 +448,12 @@ yanked = false
 version = "0.0.3"
 api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-10/retroarch-0.0.3.asar"
+yanked = false
+
+[[plugin.release]]
+version = "0.0.5"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/retroarch-0.0.5.asar"
 yanked = false
 
 [[plugin]]
@@ -430,6 +496,12 @@ api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-10/rpcs3-0.0.5.asar"
 yanked = false
 
+[[plugin.release]]
+version = "0.0.7"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/rpcs3-0.0.7.asar"
+yanked = false
+
 [[plugin]]
 id = "vita3k"
 class = "emulator"
@@ -438,6 +510,12 @@ name = "Vita3K"
 description = "PlayStation Vita emulation."
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
+
+[[plugin.release]]
+version = "0.0.2"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/vita3k-0.0.2.asar"
+yanked = false
 
 [[plugin]]
 id = "ymir"
@@ -473,6 +551,12 @@ api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-10/ymir-0.0.4.asar"
 yanked = false
 
+[[plugin.release]]
+version = "0.0.6"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/ymir-0.0.6.asar"
+yanked = false
+
 [[plugin]]
 id = "altirra"
 class = "emulator"
@@ -499,6 +583,12 @@ yanked = false
 version = "0.0.3"
 api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-10/altirra-0.0.3.asar"
+yanked = false
+
+[[plugin.release]]
+version = "0.0.5"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/altirra-0.0.5.asar"
 yanked = false
 
 [[plugin]]
@@ -529,6 +619,12 @@ api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-10/atari800-0.0.3.asar"
 yanked = false
 
+[[plugin.release]]
+version = "0.0.5"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/atari800-0.0.5.asar"
+yanked = false
+
 [[plugin]]
 id = "bigpemu"
 class = "emulator"
@@ -555,6 +651,12 @@ yanked = false
 version = "0.0.3"
 api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-10/bigpemu-0.0.3.asar"
+yanked = false
+
+[[plugin.release]]
+version = "0.0.5"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/bigpemu-0.0.5.asar"
 yanked = false
 
 [[plugin]]
@@ -585,6 +687,12 @@ api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-10/felix-0.0.3.asar"
 yanked = false
 
+[[plugin.release]]
+version = "0.0.5"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/felix-0.0.5.asar"
+yanked = false
+
 [[plugin]]
 id = "stella"
 class = "emulator"
@@ -611,6 +719,12 @@ yanked = false
 version = "0.0.3"
 api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-10/stella-0.0.3.asar"
+yanked = false
+
+[[plugin.release]]
+version = "0.0.5"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/stella-0.0.5.asar"
 yanked = false
 
 [[plugin]]
@@ -641,6 +755,12 @@ api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-10/ps3-0.1.2.asar"
 yanked = false
 
+[[plugin.release]]
+version = "0.1.3"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/ps3-0.1.3.asar"
+yanked = false
+
 [[plugin]]
 id = "psv"
 class = "platform"
@@ -649,6 +769,12 @@ name = "PlayStation Vita"
 description = "PlayStation Vita console storage and firmware installation."
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
+
+[[plugin.release]]
+version = "0.1.0"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/psv-0.1.0.asar"
+yanked = false
 
 [[plugin]]
 id = "discord"
@@ -738,6 +864,12 @@ yanked = false
 version = "0.1.3"
 api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-10/launchbox-0.1.3.asar"
+yanked = false
+
+[[plugin.release]]
+version = "0.1.4"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/launchbox-0.1.4.asar"
 yanked = false
 
 [[plugin]]
@@ -830,6 +962,12 @@ api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-10/shiragame-0.1.3.asar"
 yanked = false
 
+[[plugin.release]]
+version = "0.1.4"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/shiragame-0.1.4.asar"
+yanked = false
+
 [[plugin]]
 id = "horizon"
 class = "theme"
@@ -856,6 +994,12 @@ yanked = false
 version = "0.1.2"
 api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-9/horizon-0.1.2.asar"
+yanked = false
+
+[[plugin.release]]
+version = "0.1.3"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/horizon-0.1.3.asar"
 yanked = false
 
 [[plugin]]
@@ -886,6 +1030,12 @@ api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-9/vapor-0.1.2.asar"
 yanked = false
 
+[[plugin.release]]
+version = "0.1.3"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/vapor-0.1.3.asar"
+yanked = false
+
 [[plugin]]
 id = "mica"
 class = "theme"
@@ -914,6 +1064,12 @@ api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-9/mica-0.1.2.asar"
 yanked = false
 
+[[plugin.release]]
+version = "0.1.3"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/mica-0.1.3.asar"
+yanked = false
+
 [[plugin]]
 id = "glass"
 class = "theme"
@@ -934,6 +1090,12 @@ yanked = false
 version = "0.1.1"
 api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-9/glass-0.1.1.asar"
+yanked = false
+
+[[plugin.release]]
+version = "0.1.2"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/glass-0.1.2.asar"
 yanked = false
 
 [[plugin]]
@@ -958,6 +1120,12 @@ api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-9/longhorn-0.1.1.asar"
 yanked = false
 
+[[plugin.release]]
+version = "0.1.3"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/longhorn-0.1.3.asar"
+yanked = false
+
 [[plugin]]
 id = "sleipnir"
 class = "theme"
@@ -978,6 +1146,12 @@ yanked = false
 version = "0.1.1"
 api = "^0.1"
 url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261224-9/sleipnir-0.1.1.asar"
+yanked = false
+
+[[plugin.release]]
+version = "0.1.3"
+api = "^0.1"
+url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-20261226-14/sleipnir-0.1.3.asar"
 yanked = false
 
 [[plugin]]
