@@ -107,6 +107,7 @@ fn run(
         }
         mutex
     };
+    #[cfg(not(target_os = "android"))]
     let _instance_lock = directories
         .lock()
         .map_err(|error| -> Box<dyn std::error::Error> {
