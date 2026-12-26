@@ -21,8 +21,8 @@ use std::{
 };
 use wry::prelude::ndk::looper::ThreadLooper;
 
-const CLASS: &str = "gg.polymer.login.LoginActivity";
-const PACKAGE: &str = "gg/polymer/login";
+const CLASS: &str = "gg.polymer.frontend.login.LoginActivity";
+const PACKAGE: &str = "gg/polymer/frontend/login";
 /// The intent extra wry's activity takes its id from.
 const ACTIVITY_ID: &str = "__wryActivityId";
 
@@ -30,7 +30,7 @@ static NEXT: AtomicI32 = AtomicI32::new(1);
 static PENDING: LazyLock<DashMap<i32, LoginRequest>> = LazyLock::new(DashMap::new);
 static PROXY: OnceLock<EventLoopProxy<UserEvent>> = OnceLock::new();
 
-const _: () = wry::android_binding!(gg_polymer, login);
+const _: () = wry::android_binding!(gg_polymer_frontend, login);
 
 /// A login activity, which wry draws its webview into.
 pub(crate) struct LoginActivity {
@@ -154,7 +154,7 @@ impl HasWindowHandle for LoginActivity {
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onCreate<'local>(
+extern "system" fn Java_gg_polymer_frontend_login_Rust_onCreate<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
     activity: JObject<'local>,
@@ -165,7 +165,7 @@ extern "system" fn Java_gg_polymer_login_Rust_onCreate<'local>(
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onDestroy<'local>(
+extern "system" fn Java_gg_polymer_frontend_login_Rust_onDestroy<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
     activity: JObject<'local>,
@@ -176,10 +176,14 @@ extern "system" fn Java_gg_polymer_login_Rust_onDestroy<'local>(
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onFirstActivityCreate(_env: JNIEnv, _class: JClass) {}
+extern "system" fn Java_gg_polymer_frontend_login_Rust_onFirstActivityCreate(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+}
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onStart(
+extern "system" fn Java_gg_polymer_frontend_login_Rust_onStart(
     _env: JNIEnv,
     _class: JClass,
     _activity: JObject,
@@ -187,7 +191,7 @@ extern "system" fn Java_gg_polymer_login_Rust_onStart(
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onResume(
+extern "system" fn Java_gg_polymer_frontend_login_Rust_onResume(
     _env: JNIEnv,
     _class: JClass,
     _activity: JObject,
@@ -195,7 +199,7 @@ extern "system" fn Java_gg_polymer_login_Rust_onResume(
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onPause(
+extern "system" fn Java_gg_polymer_frontend_login_Rust_onPause(
     _env: JNIEnv,
     _class: JClass,
     _activity: JObject,
@@ -203,7 +207,7 @@ extern "system" fn Java_gg_polymer_login_Rust_onPause(
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onStop(
+extern "system" fn Java_gg_polymer_frontend_login_Rust_onStop(
     _env: JNIEnv,
     _class: JClass,
     _activity: JObject,
@@ -211,7 +215,7 @@ extern "system" fn Java_gg_polymer_login_Rust_onStop(
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onWindowFocusChanged(
+extern "system" fn Java_gg_polymer_frontend_login_Rust_onWindowFocusChanged(
     _env: JNIEnv,
     _class: JClass,
     _activity: JObject,
@@ -220,10 +224,10 @@ extern "system" fn Java_gg_polymer_login_Rust_onWindowFocusChanged(
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onLowMemory(_env: JNIEnv, _class: JClass) {}
+extern "system" fn Java_gg_polymer_frontend_login_Rust_onLowMemory(_env: JNIEnv, _class: JClass) {}
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_login_Rust_onNewIntent(
+extern "system" fn Java_gg_polymer_frontend_login_Rust_onNewIntent(
     _env: JNIEnv,
     _class: JClass,
     _intent: JObject,

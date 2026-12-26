@@ -30,8 +30,8 @@ static WAKE: OnceLock<EventLoopProxy<UserEvent>> = OnceLock::new();
 pub(crate) struct Activity;
 
 impl Activity {
-    pub(crate) const SHELL: &str = "gg.polymer.shell.ShellActivity";
-    const PICKER: &str = "gg.polymer.shell.ThemePickerActivity";
+    pub(crate) const SHELL: &str = "gg.polymer.frontend.shell.ShellActivity";
+    const PICKER: &str = "gg.polymer.frontend.shell.ThemePickerActivity";
 
     /// This process's directory under `cache/runtime`, named by its PID, for its sockets, shared memory,
     /// VFS endpoints and temporary files. Android kills processes without running destructors, so setting
@@ -319,14 +319,17 @@ impl SystemKeyboard {
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_shell_ShellActivity_textChanged(_env: JNIEnv, _class: JClass) {
+extern "system" fn Java_gg_polymer_frontend_shell_ShellActivity_textChanged(
+    _env: JNIEnv,
+    _class: JClass,
+) {
     Activity::wake(UserEvent::WakeActors);
 }
 
 /// A touch on the session window, which the shell takes as it takes touches
 /// on its own window.
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_OverlayProvider_touched(
+extern "system" fn Java_gg_polymer_frontend_OverlayProvider_touched(
     _env: JNIEnv,
     _class: JClass,
     x: f32,
@@ -347,7 +350,7 @@ extern "system" fn Java_gg_polymer_OverlayProvider_touched(
 /// The session window's new size, which the shell takes as its own while it
 /// shows there.
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_OverlayProvider_resized(
+extern "system" fn Java_gg_polymer_frontend_OverlayProvider_resized(
     _env: JNIEnv,
     _class: JClass,
     width: jint,
@@ -362,7 +365,7 @@ extern "system" fn Java_gg_polymer_OverlayProvider_resized(
 
 /// The paths the system picker returned, none when the user cancelled.
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_shell_ShellActivity_picked<'local>(
+extern "system" fn Java_gg_polymer_frontend_shell_ShellActivity_picked<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
     paths: JObjectArray<'local>,
@@ -390,7 +393,7 @@ extern "system" fn Java_gg_polymer_shell_ShellActivity_picked<'local>(
 /// The session window's surface, or null once it is gone. Android destroys the
 /// old one when this returns, so it waits a while for the shell to stop showing there.
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_OverlayProvider_outputChanged<'local>(
+extern "system" fn Java_gg_polymer_frontend_OverlayProvider_outputChanged<'local>(
     env: JNIEnv<'local>,
     _class: JClass<'local>,
     surface: JObject<'local>,

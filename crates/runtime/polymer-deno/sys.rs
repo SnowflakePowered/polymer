@@ -92,12 +92,12 @@ impl SystemInfo {
         None
     }
 
-    /// The network `gg.polymer.system.Connectivity` last reported, starting its callbacks on the first call.
+    /// The network `gg.polymer.frontend.system.Connectivity` last reported, starting its callbacks on the first call.
     #[cfg(target_os = "android")]
     fn connectivity() -> Option<NetworkStatus> {
         use polymer_jni::jni::objects::JValue;
         static CONNECTIVITY: polymer_jni::JavaClass =
-            polymer_jni::JavaClass::new("gg.polymer.system.Connectivity");
+            polymer_jni::JavaClass::new("gg.polymer.frontend.system.Connectivity");
         static STARTED: std::sync::Once = std::sync::Once::new();
         STARTED.call_once(|| {
             let _ = CONNECTIVITY.with(|env, context, class| {
@@ -119,7 +119,7 @@ static NETWORK: std::sync::Mutex<Option<NetworkStatus>> = std::sync::Mutex::new(
 
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_system_Connectivity_changed(
+extern "system" fn Java_gg_polymer_frontend_system_Connectivity_changed(
     _env: polymer_jni::jni::JNIEnv,
     _class: polymer_jni::jni::objects::JClass,
     connected: polymer_jni::jni::sys::jboolean,

@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-static LAUNCHER: JavaClass = JavaClass::new("gg.polymer.guest.GuestLauncher");
+static LAUNCHER: JavaClass = JavaClass::new("gg.polymer.frontend.guest.GuestLauncher");
 
 /// What `GuestLauncher.launch` starts a slot with.
 #[derive(Serialize)]
@@ -27,7 +27,7 @@ struct Launch<'a> {
     paid: bool,
 }
 
-/// Calls into `gg.polymer.guest.GuestLauncher`, which owns the slot's boot
+/// Calls into `gg.polymer.frontend.guest.GuestLauncher`, which owns the slot's boot
 /// record and the activity start.
 pub(crate) struct Java;
 

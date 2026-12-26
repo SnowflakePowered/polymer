@@ -47,7 +47,7 @@ impl Arguments<'_, '_> {
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_guest_GuestSurface_substitute<'local>(
+extern "system" fn Java_gg_polymer_frontend_guest_GuestSurface_substitute<'local>(
     mut env: JNIEnv<'local>,
     class: JClass<'local>,
     libraries: JString<'local>,
@@ -76,7 +76,7 @@ extern "system" fn Java_gg_polymer_guest_GuestSurface_substitute<'local>(
 /// Opens this process's sockets in the host's `ipc` directory, and connects to the launcher's `hello`
 /// socket, which reads this process's PID from the connection.
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_guest_GuestRuntime_join<'local>(
+extern "system" fn Java_gg_polymer_frontend_guest_GuestRuntime_join<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
     ipc: JString<'local>,
@@ -98,7 +98,7 @@ extern "system" fn Java_gg_polymer_guest_GuestRuntime_join<'local>(
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_guest_GuestFilesystem_configure<'local>(
+extern "system" fn Java_gg_polymer_frontend_guest_GuestFilesystem_configure<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
     from: JObjectArray<'local>,
@@ -131,7 +131,7 @@ extern "system" fn Java_gg_polymer_guest_GuestFilesystem_configure<'local>(
 
 /// Starts the plugin's hook scripts, with `loader` as the class loader their `Hook.java` calls use.
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_guest_GuestScripts_start<'local>(
+extern "system" fn Java_gg_polymer_frontend_guest_GuestScripts_start<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
     session: JString<'local>,

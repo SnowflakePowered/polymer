@@ -548,7 +548,7 @@ For an emulator that cannot be hosted, Polymer repacks its APK:
 1. Add `libpolymer_guest.so` and a `classesN.dex` with an exported `PolymerGuestService` that loads it
    and exposes the binder channel.
 2. Edit the manifest: declare the service, add `android:allowEmbedded="true"` to the game activity,
-   and rename the package (e.g. `gg.polymer.guest.dolphin`).
+   and rename the package (e.g. `gg.polymer.frontend.guest.dolphin`).
 3. Re-sign with `apksig` and install.
 
 Everything above works over the binder channel, except identity: the repack is a different package and
@@ -561,7 +561,7 @@ confirmation and developer verification.
 
 | Crate or module | Role |
 | --- | --- |
-| `android/` (Gradle) | The one app, `gg.polymer.frontend`: `GameActivity` running `libpolymer_gui.so`, the theme picker in `:picker`, slot stubs, Java guest runtime (`gg.polymer.guest`), `OverlayProvider`, VFS proxy files. Guest class loaders see only `gg.polymer.*` from the host, so the shell's AndroidX never shadows an emulator's |
+| `android/` (Gradle) | The one app, `gg.polymer.frontend`: `GameActivity` running `libpolymer_gui.so`, the theme picker in `:picker`, slot stubs, Java guest runtime (`gg.polymer.frontend.guest`), `OverlayProvider`, VFS proxy files. Guest class loaders see only `gg.polymer.frontend.*` from the host, so the shell's AndroidX never shadows an emulator's |
 | `polymer-platform-android` | `GuestPlatform`/`Guest`: slots, boot records, session embedding, the hello handshake, supervision |
 | `polymer-guest-android` | `libpolymer_guest.so`: ELF import hooks, VFS client, window substitution, input listener, audio |
 | VFS server crate (from `polymer-vfs-fskit`) | Shared server and wire; XPC and Unix transports |
