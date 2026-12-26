@@ -98,10 +98,20 @@ export function StatusBar(props: { captioned: boolean; onNavigate(): void }) {
 const NOTICE_ICONS: Record<Notification["state"], IconName> = { running: "refresh", complete: "check", error: "close", info: "info" };
 
 export function NoticeView(props: { item: Notification; seen?: boolean }) {
+  const fraction = () => Math.min(1, (props.item.completed ?? 0) / props.item.total!);
+  const detail = () => {
+    const { state, kind, message, completed, total } = props.item;
+    if (state !== "running") return message;
+    const stage = kind === "download" ? "Downloading" : kind === "extract" ? "Extracting" : undefined;
+    if (total) return `${stage ?? message} · ${Math.floor(fraction() * 100)}%`;
+    if (!stage || completed == null) return message;
+    return `${stage} · ${(completed / 1048576).toFixed(2)} MiB`;
+  };
   return <div class="ob-notice" data-state={props.item.state} data-seen={props.seen ? "" : undefined}>
     <span class="ob-notice-icon"><Show when={props.item.icon} fallback={<Icon name={NOTICE_ICONS[props.item.state]} />}>{src => <img src={src()} alt="" />}</Show></span>
     <div><strong>{props.item.title}</strong>
-      <Show when={props.item.state === "running" && props.item.total} fallback={<small>{props.item.message}</small>}><Progress value={(props.item.completed ?? 0) / props.item.total!} /></Show></div>
+      <small>{detail()}</small>
+      <Show when={props.item.state === "running" && props.item.total}><Progress value={fraction()} /></Show></div>
   </div>;
 }
 

@@ -107,6 +107,7 @@ img.ob-wallpaper { width: 100%; height: 100%; object-fit: cover; }
 .ob-toast .ob-notice { height: 4.375rem; border-radius: 0.6rem; }
 .ob-toast .ob-notice-icon { width: 3rem; height: 3rem; }
 .ob-toast .ob-notice strong { font-size: 1.25rem; line-height: 1.6rem; }
+.ob-notice[data-state="running"] small { white-space: nowrap; text-overflow: ellipsis; }
 .ob-screen[data-editing] .ob-status { transform: translateY(-2.4rem); }
 .ob-screen[data-editing] .ob-blob { transform: translateY(-6rem); }
 .ob-status, .ob-blob { transition: transform .25s ease-out; }
