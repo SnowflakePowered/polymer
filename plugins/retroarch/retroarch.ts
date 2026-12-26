@@ -77,7 +77,7 @@ const launchAndroid = async (args: LaunchArgs, options: LaunchOptions, core: Cor
     fs.mount(`/android/data/${cores}`, core.directory, { mode: "rx" });
     fs.mount("/Downloads", caches.downloads, { mode: "r" });
     fs.mount("/User/cache");
-    options.retroarch.libretro_directory = `/data/user/0/gg.polymer/${cores}`;
+    options.retroarch.libretro_directory = `/data/user/0/gg.polymer.frontend/${cores}`;
     options.retroarch.libretro_info_path = fs.path("/Downloads/info");
     options.retroarch.notification_show_autoconfig = false;
     options.retroarch.input_joypad_driver = "android";

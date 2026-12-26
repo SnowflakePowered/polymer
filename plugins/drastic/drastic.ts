@@ -91,7 +91,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, BatteryStorage>
     files = { native: `${savestates}/${stem}`, stored: `${states}/${stem}` };
 
     const options = args.configuration.options();
-    const root = `/data/user/0/gg.polymer/${directory.slice(0, directory.lastIndexOf("/"))}`;
+    const root = `/data/user/0/gg.polymer.frontend/${directory.slice(0, directory.lastIndexOf("/"))}`;
     options.system.path = `/fp${root.length}${root}/DraStic`;
     options.settings.hires_3d = args.userConfiguration?.graphics?.highResolution === true;
     const { "pads.ini": _pads, ...preferences } = args.configuration.render();

@@ -85,7 +85,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, BatteryStorage>
         .catch(error => console.error(`polymer pizza-boy-double-slice: ${error}`));
     return {
         command,
-        intent: { activity: "com.pizzaemulators.pbds.MainActivity", extras: { rom_uri: `content://gg.polymer.documents/document/${encodeURIComponent(game)}` } },
+        intent: { activity: "com.pizzaemulators.pbds.MainActivity", extras: { rom_uri: `content://gg.polymer.frontend.documents/document/${encodeURIComponent(game)}` } },
         hooks: { graphics: ["opengl" as const], input: [], scripts: [{ script: android, channel: script }] },
         surfaces: [{ index: 0 }],
         quickResume,

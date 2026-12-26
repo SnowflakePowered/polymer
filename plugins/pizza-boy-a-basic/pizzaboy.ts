@@ -87,7 +87,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, BatteryStorage>
     }
     return {
         command,
-        intent: { activity: "it.dbtecno.pizzaboygba.MainActivity", extras: { rom_uri: `content://gg.polymer.documents/document/${encodeURIComponent(game)}` } },
+        intent: { activity: "it.dbtecno.pizzaboygba.MainActivity", extras: { rom_uri: `content://gg.polymer.frontend.documents/document/${encodeURIComponent(game)}` } },
         hooks: { graphics: ["opengl" as const], input: [], scripts: [{ script: android, channel: script }] },
         surfaces: [{ index: 0 }],
         quickResume,
