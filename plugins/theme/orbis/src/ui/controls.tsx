@@ -65,6 +65,34 @@ export function Arrow() {
   </svg>;
 }
 
+const TURN_FADE = [[12, 0.94], [16.5, 0.88], [24.5, 0.71], [32.5, 0.45], [40.5, 0.17], [46, 0]] as const;
+const TURN_SHADOW = Array.from({ length: 15 }, (_, spread) => {
+  const x = (value: number) => (value - 0.505 * spread).toFixed(2);
+  const y = (value: number, side: number) => (value + side * 0.863 * spread).toFixed(2);
+  const arc = `A${spread} ${spread} 0 0 1`;
+  return {
+    opacity: 0.0538 * (1 - spread / 22),
+    path: `M${x(21.9)} ${y(33, -1)}L${x(42)} ${y(21.2, -1)}${arc} ${42 + spread} 21.2V44.8${arc} ${x(42)} ${y(44.8, 1)}L${x(21.9)} ${y(33, 1)}${arc} ${x(21.9)} ${y(33, -1)}Z`,
+  };
+});
+
+/** The triangle at the edge of the screen which turns to the page beside it. */
+export function TurnButton(props: { side: "left" | "right"; label: string; onClick(): void }) {
+  const id = createUniqueId();
+  return <button type="button" class={`ob-turn ob-turn-${props.side}`} tabIndex={-1} aria-label={props.label} onClick={props.onClick}>
+    <svg viewBox="0 0 60 60" aria-hidden="true">
+      <defs>
+        <linearGradient id={id} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="60" y2="0"><For each={TURN_FADE}>{([x, opacity]) => <stop offset={x / 60} stop-color="#ffffff" stop-opacity={opacity} />}</For></linearGradient>
+        <For each={TURN_SHADOW}>{(layer, index) => <linearGradient id={`${id}-${index()}`} gradientUnits="userSpaceOnUse" x1="12" y1="0" x2="48" y2="0"><stop offset="0" stop-color="#000000" stop-opacity={layer.opacity} /><stop offset="1" stop-color="#000000" stop-opacity="0" /></linearGradient>}</For>
+      </defs>
+      <g transform={props.side === "right" ? "translate(60 0) scale(-1 1)" : undefined}>
+        <For each={TURN_SHADOW}>{(layer, index) => <path d={layer.path} fill={`url(#${id}-${index()})`} />}</For>
+        <path d="M12 30 47 9.5V50.5Z" fill={`url(#${id})`} />
+      </g>
+    </svg>
+  </button>;
+}
+
 export function CloseButton(props: { onClick(): void }) {
   return <button type="button" class="ob-quick-close" tabIndex={-1} aria-label="Close" onClick={props.onClick}><Icon name="close" /></button>;
 }
