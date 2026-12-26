@@ -9,7 +9,8 @@ use polymer_composition::{
 };
 use std::collections::HashMap;
 
-/// How many commands ahead a command is looked for before it counts as changed.
+/// How many commands ahead a command is looked for before it counts as changed, and how
+/// many changed in a row make the rest of a chunk count as changed.
 const LOOKAHEAD: usize = 64;
 
 /// Reaches every pixel, for commands whose effect is not bounded by a shape.
@@ -270,11 +271,11 @@ impl Region {
     /// other does not hold in the same order, and all inside the layers those open.
     fn diff(&mut self, old: &[RenderCommand], new: &[RenderCommand], origin: Vec2) {
         let (mut kept_old, mut kept_new) = (vec![false; old.len()], vec![false; new.len()]);
-        let (mut i, mut j) = (0, 0);
-        while i < old.len() && j < new.len() {
+        let (mut i, mut j, mut missed) = (0, 0, 0);
+        while i < old.len() && j < new.len() && missed < LOOKAHEAD {
             if old[i] == new[j] {
                 (kept_old[i], kept_new[j]) = (true, true);
-                (i, j) = (i + 1, j + 1);
+                (i, j, missed) = (i + 1, j + 1, 0);
                 continue;
             }
             let inserted = new[j..]
@@ -289,7 +290,7 @@ impl Region {
                 (Some(inserted), Some(removed)) if removed < inserted => i += removed,
                 (Some(inserted), _) => j += inserted,
                 (None, Some(removed)) => i += removed,
-                (None, None) => (i, j) = (i + 1, j + 1),
+                (None, None) => (i, j, missed) = (i + 1, j + 1, missed + 1),
             }
         }
         self.unkept(old, &kept_old, origin);
