@@ -493,6 +493,11 @@ impl PolymerHost for FrontendServices {
         })
     }
 
+    fn plugin_icon(&self, plugin: String) -> ApiFuture<Result<Option<String>, String>> {
+        let handle = self.plugins.handle();
+        Box::pin(async move { handle.icon(&plugin).await.map_err(|error| error.message) })
+    }
+
     fn plugin_cache_size(&self, plugin: String, key: String) -> ApiFuture<Result<u64, String>> {
         let handle = self.plugins.handle();
         Box::pin(async move {

@@ -35,7 +35,10 @@ function Toasts() {
     onCleanup(() => clearTimeout(timer));
   });
   return <div class="sk-toasts"><For each={visible()}>{item =>
-    <div class="sk-toast" data-state={item.state}><span>{item.title}</span><strong>{item.message}</strong></div>
+    <div class="sk-toast" data-state={item.state}>
+      <Show when={item.icon}>{icon => <img src={icon()} alt="" />}</Show>
+      <span>{item.title}</span><strong>{item.message}</strong>
+    </div>
   }</For></div>;
 }
 

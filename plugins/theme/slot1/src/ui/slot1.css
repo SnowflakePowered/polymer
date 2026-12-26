@@ -166,6 +166,7 @@ h1, h2, h3, p { margin: 0; font-weight: normal; }
 
 .sk-toasts { position: absolute; left: 50%; bottom: 4.2rem; display: flex; flex-direction: column; align-items: center; gap: 0.4rem; transform: translateX(-50%); pointer-events: none; }
 .sk-toast { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; max-width: 60vw; padding: 0.6rem 1.2rem; border-radius: 1rem; background: rgba(120, 120, 120, .82); color: #ffffff; text-align: center; font-size: 0.9rem; }
+.sk-toast img { width: 2.4rem; height: 2.4rem; border-radius: 0.4rem; object-fit: cover; }
 .sk-toast strong { font-weight: normal; font-size: 1.05rem; text-transform: uppercase; }
 .sk-toast[data-state="error"] { background: rgba(239, 75, 87, .9); }
 

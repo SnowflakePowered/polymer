@@ -24,7 +24,10 @@ function Toasts() {
     onCleanup(() => clearTimeout(timer));
   });
   return <div class="gl-toasts"><For each={visible()}>{item =>
-    <div class="gl-toast" data-state={item.state}><strong>{item.title}</strong><span>{item.message}</span></div>
+    <div class="gl-toast" data-state={item.state}>
+      <Show when={item.icon}>{icon => <img src={icon()} alt="" />}</Show>
+      <div><strong>{item.title}</strong><span>{item.message}</span></div>
+    </div>
   }</For></div>;
 }
 

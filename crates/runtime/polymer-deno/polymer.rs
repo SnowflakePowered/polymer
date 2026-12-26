@@ -180,6 +180,7 @@ pub trait PolymerHost: Send + Sync {
         key: String,
         value: Value,
     ) -> ApiFuture<Result<(), String>>;
+    fn plugin_icon(&self, plugin: String) -> ApiFuture<Result<Option<String>, String>>;
     fn plugin_cache_size(&self, plugin: String, key: String) -> ApiFuture<Result<u64, String>>;
     fn clear_plugin_cache(&self, plugin: String, key: String) -> ApiFuture<Result<(), String>>;
     fn invoke_plugin(
@@ -396,6 +397,10 @@ host_ops! {
         #[serde] value: serde_json::Value,
     ) -> [()] = set_plugin_option(plugin, key, value) as type_error;
     #[op2]
+    #[string]
+    async fn op_plugin_icon(#[string] plugin: String) -> [Option<String>] =
+        plugin_icon(plugin) as type_error;
+    #[op2]
     #[number]
     async fn op_plugin_cache_size(#[string] plugin: String, #[string] key: String) -> [u64] =
         plugin_cache_size(plugin, key) as type_error;
@@ -536,6 +541,7 @@ deno_core::extension!(
         op_credentials_user_info,
         op_plugin_options,
         op_plugin_set_option,
+        op_plugin_icon,
         op_plugin_cache_size,
         op_plugin_cache_clear,
         op_plugin_invoke,

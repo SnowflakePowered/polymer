@@ -31,6 +31,8 @@ export interface Plugin {
   readonly name: string;
   readonly version: string;
   readonly class: string;
+  /** `[plugin.meta] icon` as a `data:` URL, or `null` when the plugin has none. */
+  icon(): Promise<string | null>;
   readonly caches: Readonly<Record<string, PluginCache>>;
   /** Options declared with a `display` name in `[plugin.config]`, with the user's current values. */
   config(): Promise<readonly PluginOption[]>;

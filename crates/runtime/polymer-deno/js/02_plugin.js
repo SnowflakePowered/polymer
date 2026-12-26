@@ -1,7 +1,7 @@
 import { fileSystemPath } from "./00_infra.js";
 import { Package } from "./00_package.js";
 import {
-  op_contents_refresh, op_plugin_cache_clear, op_plugin_cache_size, op_plugin_install, op_plugin_import, op_plugin_invoke,
+  op_contents_refresh, op_plugin_cache_clear, op_plugin_cache_size, op_plugin_icon, op_plugin_install, op_plugin_import, op_plugin_invoke,
   op_plugin_list, op_plugin_manage, op_plugin_options, op_plugin_packages, op_plugin_permissions,
   op_plugin_pick_theme, op_plugin_remove, op_plugin_set_auto_update, op_plugin_update,
   op_plugin_set_option,
@@ -109,6 +109,7 @@ export function createPlugin() {
         const values = await op_plugin_options(id);
         return Object.freeze(options.map((option) => Object.freeze({ ...option, value: values[option.key] })));
       },
+      icon: () => op_plugin_icon(id),
       exports: callable(id),
       updateContents: () => op_contents_refresh(id),
       configure: (key, value) => op_plugin_set_option(id, String(key), value),

@@ -1,4 +1,6 @@
 use super::{PluginInvocationError, PluginRuntimeHandle};
+use base64::Engine as _;
+use polymer_pluginmanifest::PackageSource;
 use serde_json::Value;
 
 impl PluginRuntimeHandle {
@@ -97,6 +99,23 @@ impl PluginRuntimeHandle {
             .map_err(PluginInvocationError::worker)?;
         self.stop_service(plugin_id);
         Ok(())
+    }
+
+    /// The plugin's icon as a `data:` URL, or `None` when the plugin has none.
+    pub async fn icon(&self, plugin_id: &str) -> Result<Option<String>, PluginInvocationError> {
+        let plugin = self.instance(plugin_id)?;
+        let Some(icon) = plugin.meta().icon.as_deref() else {
+            return Ok(None);
+        };
+        let path = PackageSource::relative(icon).map_err(PluginInvocationError::worker)?;
+        let source = plugin.module_loader().source().clone();
+        tokio::task::spawn_blocking(move || {
+            let bytes = source.read(&path).map_err(PluginInvocationError::worker)?;
+            let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
+            Ok(Some(format!("data:image/png;base64,{encoded}")))
+        })
+        .await
+        .map_err(PluginInvocationError::worker)?
     }
 
     fn cache_path(
