@@ -14,7 +14,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
     const TOUCH_DEVICE = 1;
     const FULL = 32767;
     const PAUSED_BY_USER = 1;
-    const DATA = "/storage/emulated/0/Android/data/gg.polymer/files/vita3k";
+    const DATA = "/storage/emulated/0/Android/data/gg.polymer.frontend/files/vita3k";
     const [DOWN, UP, MOVE] = [0, 1, 2];
     const BUTTONS: Record<number, number> = {
         96: 0, 97: 1, 99: 2, 100: 3, 109: 4, 108: 6, 106: 7, 107: 8, 102: 9, 103: 10, 19: 11, 20: 12, 21: 13, 22: 14,

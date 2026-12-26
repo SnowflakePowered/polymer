@@ -25,12 +25,12 @@
 
         <provider
             android:name=".OverlayProvider"
-            android:authorities="gg.polymer.overlay"
+            android:authorities="${applicationId}.overlay"
             android:exported="false" />
 
         <provider
             android:name=".guest.GuestDocuments"
-            android:authorities="gg.polymer.documents"
+            android:authorities="${applicationId}.documents"
             android:exported="true"
             android:grantUriPermissions="true"
             android:multiprocess="true"

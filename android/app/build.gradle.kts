@@ -9,7 +9,7 @@ android {
     ndkVersion = "30.0.16248370"
 
     defaultConfig {
-        applicationId = "gg.polymer"
+        applicationId = "gg.polymer.frontend"
         minSdk = 30
         targetSdk = 36
         versionCode = 1

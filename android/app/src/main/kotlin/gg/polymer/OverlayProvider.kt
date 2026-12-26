@@ -150,7 +150,7 @@ class OverlayProvider : ContentProvider() {
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<String>?) = 0
 
     companion object {
-        const val AUTHORITY = "gg.polymer.overlay"
+        const val AUTHORITY = BuildConfig.APPLICATION_ID + ".overlay"
         const val METHOD_ATTACH = "attach"
         const val METHOD_SURFACE = "surface"
         const val METHOD_RESIZE = "resize"

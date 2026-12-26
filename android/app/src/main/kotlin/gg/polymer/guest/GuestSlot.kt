@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.os.Process
+import gg.polymer.BuildConfig
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -75,7 +76,7 @@ class GuestSlot private constructor(private val index: Int, filesDir: File) {
     }
 
     companion object {
-        const val HOST_PACKAGE = "gg.polymer"
+        const val HOST_PACKAGE = BuildConfig.APPLICATION_ID
         const val EXTRA_ACTIVITY = "gg.polymer.guest.ACTIVITY"
         const val EXTRA_THEME = "gg.polymer.guest.THEME"
 

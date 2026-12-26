@@ -77,7 +77,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, BatteryStorage>
         intent: {
             activity: "com.pixelrespawn.linkboy.MainActivity",
             action: "android.intent.action.VIEW",
-            data: `content://gg.polymer.documents/document/${encodeURIComponent(game)}`,
+            data: `content://gg.polymer.frontend.documents/document/${encodeURIComponent(game)}`,
         },
         hooks: { graphics: ["opengl" as const], input: [], scripts: [{ script: android, channel: script }] },
         surfaces: [{ index: 0 }],

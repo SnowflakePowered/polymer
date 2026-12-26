@@ -14,7 +14,7 @@ import { actions as actionHooks } from "pkg:hooks/actions.ts";
 
 const isAndroid = osIdentifier.startsWith("android-");
 /** The document provider through which Polymer serves a guest's VFS paths on Android. */
-const DOCUMENTS = "content://gg.polymer.documents";
+const DOCUMENTS = "content://gg.polymer.frontend.documents";
 /** Folders Azahar keeps in its user directory beside the console's nand/ and sdmc/, which stay out of the NAND storage. */
 const USER_FOLDERS = ["cache", "cheats", "config", "dump", "gpu_drivers", "load", "log", "screenshots", "shaders", "states", "sysdata", "tmp"];
 

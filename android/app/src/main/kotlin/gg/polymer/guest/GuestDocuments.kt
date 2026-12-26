@@ -11,6 +11,7 @@ import android.provider.DocumentsContract.Document
 import android.provider.DocumentsContract.Root
 import android.provider.DocumentsProvider
 import android.webkit.MimeTypeMap
+import gg.polymer.BuildConfig
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -89,7 +90,7 @@ class GuestDocuments : DocumentsProvider() {
         document(documentId).takeIf { it.exists() } ?: throw FileNotFoundException(documentId)
 
     companion object {
-        const val AUTHORITY = "gg.polymer.documents"
+        const val AUTHORITY = BuildConfig.APPLICATION_ID + ".documents"
 
         /** The launch intent's extra listing document tree URIs the guest holds persistable read and write grants to before it starts. */
         const val EXTRA_GRANTS = "gg.polymer.guest.GRANTS"

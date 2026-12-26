@@ -53,7 +53,7 @@ Repacking and installing an emulator remains a fallback for an emulator that can
 ```
  physical display 0: library task              physical display 0: session task
 ┌───────────────────────────────────────┐       ┌──────────────────────────────────┐
-│ gg.polymer (main process)             │       │ gg.polymer:guestN                │
+│ gg.polymer.frontend (main process)    │       │ gg.polymer.frontend:guestN       │
 │  shell activity (winit/GameActivity)  │       │  stub activity → emulator class  │
 │  session UI (SurfaceControlViewHost) ─┼──────►│   embeds main's SurfacePackage   │
 │  polymer-runtime, plugin host (V8)    │ binder│  guest runtime (Java)            │
@@ -119,7 +119,7 @@ Polymer's manifest declares a fixed number of slots. Each slot declares:
 * stub activities for the four launch modes (more variants only if an emulator needs a fixed
   orientation), each with `process=":guestN"`, `taskAffinity=":guestN"`, every `configChanges` flag
   and a fullscreen stub theme **[device]**;
-* `gg.polymer.vfs.guestN`, Polymer's VFS content provider for the slot ([Content URIs](#content-uris)).
+* `gg.polymer.frontend.vfs.guestN`, Polymer's VFS content provider for the slot ([Content URIs](#content-uris)).
 
 The `AppComponentFactory` maps stub names to the emulator's classes. `instantiateActivity` uses an
 intent extra **[device]**. Emulator services and receivers that a plugin needs map onto stub
@@ -158,7 +158,7 @@ Android 13 allows them as "unsupported, reflection" **[device]**. Each Android r
 * AppCompat builds a `Theme.AppCompat.Empty` wrapper before `onActivityPreCreated`, so that one lookup
   misses **[device]**. A fix is to give the activity's base context the loader in
   `Instrumentation.newActivity`, before `Activity.attach` **[reasoned]**.
-* `getPackageName()` stays `gg.polymer`. Directory identity is resolved by the VFS
+* `getPackageName()` stays `gg.polymer.frontend`. Directory identity is resolved by the VFS
   ([Identity directories](#identity-directories)). Per-guest directories are named after the
   emulator's package **[device]**.
 
@@ -362,7 +362,7 @@ over `PreparedFilesystem`, whose `Open` answers `Direct` with the binding's host
 `polymer-vfs` operations onto kernel requests, so all three hosts share one operation layer.
 
 The **client** is the VFS hook in `libpolymer_guest.so`. On Android, `FilesystemEndpoint` projects to
-`/data/user/0/gg.polymer/vfs/<nonce>`, an empty real directory. The client intercepts:
+`/data/user/0/gg.polymer.frontend/vfs/<nonce>`, an empty real directory. The client intercepts:
 
 * path calls under the endpoint: `open`/`openat`/`__open_2`/`creat`, `fopen`/`freopen`, the `stat`
   family including `statx`, `access`/`faccessat`, `mkdir(at)`, `unlink(at)`, `rmdir`, `rename(at)`,
@@ -387,19 +387,19 @@ boundary:
 
 ### Identity directories
 
-Android gives the emulator directories by package name: `/data/user/0/gg.polymer/{files,cache,
-shared_prefs,databases,no_backup}` and `/storage/emulated/0/Android/data/gg.polymer/{files,cache}`,
+Android gives the emulator directories by package name: `/data/user/0/gg.polymer.frontend/{files,cache,
+shared_prefs,databases,no_backup}` and `/storage/emulated/0/Android/data/gg.polymer.frontend/{files,cache}`,
 plus their `/data/data`, `/sdcard` and `/storage/self/primary` aliases. In a guest process, the
 client maps these prefixes into the VFS:
 
 | Guest path | VFS path |
 | --- | --- |
-| `/data/user/0/gg.polymer/<dir>` | `/android/data/<dir>` |
-| `/storage/emulated/0/Android/data/gg.polymer/<dir>` | `/android/external/<dir>` |
+| `/data/user/0/gg.polymer.frontend/<dir>` | `/android/data/<dir>` |
+| `/storage/emulated/0/Android/data/gg.polymer.frontend/<dir>` | `/android/external/<dir>` |
 
 Plugins mount into `/android/...` as they mount portable directories on Windows. Dolphin's user
 directory becomes `/android/external/files`; Dolphin's `sysDirectoryVersion` becomes
-`/android/data/shared_prefs/gg.polymer_preferences.xml`. The collisions seen in the experiments
+`/android/data/shared_prefs/gg.polymer.frontend_preferences.xml`. The collisions seen in the experiments
 disappear, and two guests no longer share a directory. The main process is not hooked, so Polymer's
 own data under the same paths is not visible to guests through these calls. Reserved guest-runtime
 paths (boot records, staged APKs) are excluded from the mapping. ART opens dex and native libraries
@@ -424,9 +424,9 @@ as `<int>` and `<float>`. An option's `int_style` or `float_style` makes it a `<
 ### Content URIs
 
 Some emulators accept games only as `content://` URIs from the system picker. Each slot's
-`gg.polymer.vfs.guestN` provider serves VFS paths through the same server. Its
+`gg.polymer.frontend.vfs.guestN` provider serves VFS paths through the same server. Its
 `openFile`/`openAssetFile` return the same `Direct` or proxy fds. `mount` can return
-`content://gg.polymer.vfs.guestN/<nonce>/<path>` as the natural entrypoint, and a `DocumentsProvider`
+`content://gg.polymer.frontend.vfs.guestN/<nonce>/<path>` as the natural entrypoint, and a `DocumentsProvider`
 view serves emulators that persist a folder grant **[reasoned]**.
 
 ### Library storage
@@ -561,7 +561,7 @@ confirmation and developer verification.
 
 | Crate or module | Role |
 | --- | --- |
-| `android/` (Gradle) | The one app, `gg.polymer`: `GameActivity` running `libpolymer_gui.so`, the theme picker in `:picker`, slot stubs, Java guest runtime (`gg.polymer.guest`), `OverlayProvider`, VFS proxy files. Guest class loaders see only `gg.polymer.*` from the host, so the shell's AndroidX never shadows an emulator's |
+| `android/` (Gradle) | The one app, `gg.polymer.frontend`: `GameActivity` running `libpolymer_gui.so`, the theme picker in `:picker`, slot stubs, Java guest runtime (`gg.polymer.guest`), `OverlayProvider`, VFS proxy files. Guest class loaders see only `gg.polymer.*` from the host, so the shell's AndroidX never shadows an emulator's |
 | `polymer-platform-android` | `GuestPlatform`/`Guest`: slots, boot records, session embedding, the hello handshake, supervision |
 | `polymer-guest-android` | `libpolymer_guest.so`: ELF import hooks, VFS client, window substitution, input listener, audio |
 | VFS server crate (from `polymer-vfs-fskit`) | Shared server and wire; XPC and Unix transports |
@@ -570,7 +570,7 @@ confirmation and developer verification.
 | `polymer-input-android` | Input HAL over GameActivity input and `InputDevice` |
 | `polymer-ipc` | Seqpacket transport with fd passing; `ASharedMemory` rings |
 | `polymer-hook-script` | arm64 detours and a JNI bridge |
-| `polymer-runtime` | Select the Android `GuestPlatform` and `FilesystemHost` **[device]** (through `android/harness` until `polymer-gui` runs in `gg.polymer`) |
+| `polymer-runtime` | Select the Android `GuestPlatform` and `FilesystemHost` **[device]** (through `android/harness` until `polymer-gui` runs in `gg.polymer.frontend`) |
 
 Pure Rust crates (`turso`, `gix`, `tokio`, rustls/aws-lc, library, scraping, `polymer-config`,
 `polymer-consolestorage`, `polymer-vfs` core, the `polymer-input` hub) should build for

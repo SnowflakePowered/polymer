@@ -16,7 +16,7 @@ type Options = {
 };
 
 const PACKAGE = "com.armsx3";
-const EXTERNAL = "/storage/emulated/0/Android/data/gg.polymer";
+const EXTERNAL = "/storage/emulated/0/Android/data/gg.polymer.frontend";
 const SAVESTATE_DEADLINE_MS = 25_000;
 
 let script: Channel | null = null;
