@@ -60,10 +60,10 @@ function Controllers(props: DetailProps) {
   </>;
 }
 
-const ARRANGEMENTS: { value: Arrangement; label: string; detail: string }[] = [
-  { value: "title", label: "By title", detail: "Every game in alphabetical order" },
-  { value: "recent", label: "Recently played", detail: "The games you played last come first" },
-  { value: "platform", label: "By platform", detail: "Each platform starts on a page of its own" },
+const ARRANGEMENTS: { value: Arrangement; label: string }[] = [
+  { value: "title", label: "By title" },
+  { value: "recent", label: "Recently played" },
+  { value: "platform", label: "By platform" },
 ];
 
 function HomeScreen() {
@@ -75,7 +75,7 @@ function HomeScreen() {
     shell.home.go(0);
   };
   return <>
-    <For each={ARRANGEMENTS}>{item => <Row icon="library" caption={item.detail} label={item.label}>
+    <For each={ARRANGEMENTS}>{item => <Row icon="library" label={item.label}>
       <ActionButton tone="cyan" label="Arrange" focusable onClick={() => setChoice(item)} />
     </Row>}</For>
     <Dialog open={!!choice()} title="Arrange the home screen?" onClose={() => setChoice(null)} buttons={<>
