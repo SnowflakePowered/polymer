@@ -123,20 +123,39 @@ impl Tool {
         manager: &PackageManager,
         owner: Option<String>,
     ) -> Result<Option<PreparedRelease>, polymer_pluginhost::packages::PackageManagerError> {
-        let dialog = rfd::AsyncFileDialog::new();
-        let picked = match self {
-            Self::Plugin => {
-                dialog
-                    .add_filter("Signed Polymer plugin", &["asar"])
-                    .pick_file()
-                    .await
-            }
-            Self::Zip => dialog.add_filter("ZIP archive", &["zip"]).pick_file().await,
-            Self::Folder => dialog.pick_folder().await,
-            Self::UpdateAll => return manager.update().await.map(|_| None),
+        if matches!(self, Self::UpdateAll) {
+            return manager.update().await.map(|_| None);
+        }
+        #[cfg(target_os = "android")]
+        let path = {
+            let kind = if matches!(self, Self::Folder) {
+                "directory"
+            } else {
+                "open"
+            };
+            crate::android::Activity::pick(kind, false, None)
+                .await?
+                .into_iter()
+                .next()
+                .map(std::path::PathBuf::from)
         };
-        let Some(file) = picked else { return Ok(None) };
-        let path = file.path().to_owned();
+        #[cfg(not(target_os = "android"))]
+        let path = {
+            let dialog = rfd::AsyncFileDialog::new();
+            let picked = match self {
+                Self::Plugin => {
+                    dialog
+                        .add_filter("Signed Polymer plugin", &["asar"])
+                        .pick_file()
+                        .await
+                }
+                Self::Zip => dialog.add_filter("ZIP archive", &["zip"]).pick_file().await,
+                Self::Folder => dialog.pick_folder().await,
+                Self::UpdateAll => unreachable!(),
+            };
+            picked.map(|file| file.path().to_owned())
+        };
+        let Some(path) = path else { return Ok(None) };
         if let Some(owner) = owner {
             manager.import_resource(&owner, path, false, false).await?;
             Ok(None)
