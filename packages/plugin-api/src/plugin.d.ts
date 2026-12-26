@@ -27,3 +27,8 @@ export const installed: Readonly<{
     version: string,
     apk: import("./api.d.ts").FileEntry,
 }> | null;
+
+export class EmulatorNotInstalledError extends Error {
+    readonly packageName: string;
+    constructor(packageName: string, message?: string);
+}

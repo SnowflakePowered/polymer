@@ -1,4 +1,4 @@
-import { caches, installed } from "polymer:plugin";
+import { caches, installed, EmulatorNotInstalledError } from "polymer:plugin";
 import { Channel } from "polymer:channel";
 import type {
     BatteryStorage, DirectoryResource, EmulatorLaunchArgs, FileEntry, PauseResumeContext, QuitContext, StateContext,
@@ -47,7 +47,7 @@ class Snes9x {
 }
 
 export const onLaunch = async (args: EmulatorLaunchArgs<unknown, BatteryStorage>) => {
-    if (!installed) throw new Error("Install Snes9x EX+, then launch again.");
+    if (!installed) throw new EmulatorNotInstalledError("com.explusalpha.Snes9xPlus", "Install Snes9x EX+, then launch again.");
     const fs = args.filesystem;
     fs.mount("/Snes9x.apk", installed.apk, { mode: "rx" });
     fs.mount("/android");

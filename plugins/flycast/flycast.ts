@@ -1,5 +1,5 @@
 import { credentials } from "polymer:credentials";
-import { caches, config, installed } from "polymer:plugin";
+import { caches, config, installed, EmulatorNotInstalledError } from "polymer:plugin";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
@@ -220,7 +220,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ vmu?
     const options = args.configuration.options();
 
     if (isAndroid) {
-        if (!installed) throw new Error("Install Flycast from Google Play, then launch again.");
+        if (!installed) throw new EmulatorNotInstalledError("com.flycast.emulator", "Install Flycast from Google Play, then launch again.");
         args.filesystem.mount("/Flycast.apk", installed.apk, { mode: "rx" });
         args.filesystem.mount("/android");
         args.filesystem.mount("/android/data", caches.android, { mode: "rwx" });

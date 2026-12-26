@@ -1,4 +1,4 @@
-import { caches, config, installed } from "polymer:plugin";
+import { caches, config, installed, EmulatorNotInstalledError } from "polymer:plugin";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
@@ -232,7 +232,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<
         options.storage.use_custom_storage = false;
         options.layout.layout_option = 1;
         options.layout.secondary_display_layout = 2;
-        if (!installed) throw new Error("Install Azahar from Google Play, then launch again.");
+        if (!installed) throw new EmulatorNotInstalledError("io.github.lime3ds.android", "Install Azahar from Google Play, then launch again.");
         fs.mount("/Azahar.apk", installed.apk, { mode: "rx" });
         fs.mount("/android");
         fs.mount("/android/data", caches.android, { mode: "rwx" });

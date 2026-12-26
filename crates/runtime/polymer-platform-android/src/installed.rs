@@ -1,5 +1,9 @@
 use crate::java::Java;
+use jni::objects::JValue;
+use polymer_jni::JavaClass;
 use std::{io, path::PathBuf};
+
+static SHELL: JavaClass = JavaClass::new("gg.polymer.shell.ShellActivity");
 
 /// An emulator installed on the device, from a store or sideloaded.
 pub struct InstalledPackage {
@@ -16,5 +20,18 @@ impl InstalledPackage {
             return Ok(None);
         }
         Java::installed(packages)
+    }
+
+    pub fn notify_missing(package: &str) -> io::Result<()> {
+        SHELL.with(|env, _, class| {
+            let package = env.new_string(package)?;
+            env.call_static_method(
+                class,
+                "emulatorNotInstalled",
+                "(Ljava/lang/String;)V",
+                &[JValue::Object(&package)],
+            )?
+            .v()
+        })
     }
 }

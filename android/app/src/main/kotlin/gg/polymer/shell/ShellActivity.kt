@@ -1,5 +1,6 @@
 package gg.polymer.shell
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.net.Uri
@@ -9,6 +10,7 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.Settings
 import android.text.InputType
+import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -194,6 +196,25 @@ open class ShellActivity : GameActivity() {
         /** The shell's activity, which views the keyboard types into belong to. */
         @JvmStatic
         fun current(): ShellActivity? = created
+
+        @JvmStatic
+        fun emulatorNotInstalled(packageName: String) {
+            val activity = created ?: return
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                val listing = Uri.parse("https://play.google.com/store/apps/details").buildUpon()
+                    .appendQueryParameter("id", packageName).build()
+                try {
+                    activity.startActivity(Intent(Intent.ACTION_VIEW, listing).setPackage("com.android.vending"))
+                } catch (_: ActivityNotFoundException) {
+                    try {
+                        activity.startActivity(Intent(Intent.ACTION_VIEW, listing))
+                    } catch (e: ActivityNotFoundException) {
+                        Log.w("Polymer", "Cannot open the Play Store listing for $packageName", e)
+                    }
+                }
+            }
+        }
 
         /** The connection for the keyboard shown in a window from [typeIn], or null while it is hidden. */
         @JvmStatic

@@ -1,7 +1,7 @@
 import { credentials } from "polymer:credentials";
 import { sha256 } from "jsr:@noble/hashes@^2.4.0/sha2.js";
 import { cbc } from "jsr:@noble/ciphers@^2.4.0/aes.js";
-import { caches, config, installed } from "polymer:plugin";
+import { caches, config, installed, EmulatorNotInstalledError } from "polymer:plugin";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
@@ -286,7 +286,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
     }
     const path = (virtualPath: string) => args.filesystem.path(virtualPath);
 
-    if (isAndroid && !installed) throw new Error("Install DuckStation from Google Play, then launch again.");
+    if (isAndroid && !installed) throw new EmulatorNotInstalledError("com.github.stenzek.duckstation", "Install DuckStation from Google Play, then launch again.");
     let duckstation: DirectoryResource | FileEntry = installed?.apk ?? await runtime.launch();
     if (isLinux && duckstation.kind === "directory") {
         for await (const entry of duckstation) {

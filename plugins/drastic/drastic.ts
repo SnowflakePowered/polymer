@@ -1,4 +1,4 @@
-import { caches, installed } from "polymer:plugin";
+import { caches, installed, EmulatorNotInstalledError } from "polymer:plugin";
 import { Channel } from "polymer:channel";
 import type {
     BatteryStorage, ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, Package, PauseResumeContext, QuitContext,
@@ -74,7 +74,7 @@ export const onConfigure = (_pkg: Package, userConfiguration?: UserConfiguration
 });
 
 export const onLaunch = async (args: EmulatorLaunchArgs<Options, BatteryStorage>) => {
-    if (!installed) throw new Error("Install DraStic, then launch again.");
+    if (!installed) throw new EmulatorNotInstalledError("com.dsemu.drastic", "Install DraStic, then launch again.");
     const fs = args.filesystem;
     const directory = `guests/${installed.name}/files/DraStic`;
     const system = `/android/data/${directory}`;

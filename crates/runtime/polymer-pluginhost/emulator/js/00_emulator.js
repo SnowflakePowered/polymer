@@ -1,4 +1,13 @@
 import { createPackage } from "ext:polymer_digest/00_digest.js";
+import { op_emulator_not_installed } from "ext:core/ops";
+
+class EmulatorNotInstalledError extends Error {
+  constructor(packageName, message = `Install ${packageName}, then launch again.`) {
+    super(message);
+    this.name = "EmulatorNotInstalledError";
+    this.packageName = packageName;
+  }
+}
 
 async function launch(entrypoint, args, configurationId, explicitDefault) {
   const module = await import(entrypoint);
@@ -61,7 +70,15 @@ async function launch(entrypoint, args, configurationId, explicitDefault) {
   const onSaveCheckpoint = saveCheckpointReceiver?.onSaveCheckpoint;
   const discChanges = launchSet.length > 1 && typeof onDiscChange === "function";
 
-  const result = await Reflect.apply(onLaunch, receiver, [args]);
+  let result;
+  try {
+    result = await Reflect.apply(onLaunch, receiver, [args]);
+  } catch (error) {
+    if (error instanceof EmulatorNotInstalledError && __polymerFilesystem.installed === null) {
+      op_emulator_not_installed(error.packageName);
+    }
+    throw error;
+  }
   const quickResumeAccepted = args.saveStates.quickResume !== null
     && result?.quickResume === args.saveStates.quickResume;
   const quickResumeScreenshot = quickResumeAccepted
@@ -230,6 +247,7 @@ function refreshConfigurations() {
 
 Object.defineProperty(globalThis, "__polymerEmulator", {
   value: Object.freeze({
+    EmulatorNotInstalledError,
     launch,
     controllerChanged,
     pauseResume,
