@@ -70,6 +70,12 @@ title = "secondary_display_layout"
 type = "int"
 emit = { key = "secondary_display_layout" }
 
+[[sections.layout.options]]
+key = "screen_orientation"
+title = "screen_orientation"
+type = "int"
+emit = { key = "screen_orientation" }
+
 [targets.settings."UI"]
 
 [sections.ui]

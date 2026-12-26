@@ -213,7 +213,7 @@ function internalResolution(configuration?: UserConfiguration): number {
 }
 
 export const onLaunch = async (args: EmulatorLaunchArgs<
-    { storage: { use_custom_storage: boolean, nand_directory: string, sdmc_directory: string }, layout: { layout_option: number, secondary_display_layout: number }, preferences: { user_directory: string }, renderer: { resolution_factor: number, graphics_api: number, use_vsync: boolean, frame_limit: number }, core: { cpu_clock_percentage: number } },
+    { storage: { use_custom_storage: boolean, nand_directory: string, sdmc_directory: string }, layout: { layout_option: number, secondary_display_layout: number, screen_orientation: number }, preferences: { user_directory: string }, renderer: { resolution_factor: number, graphics_api: number, use_vsync: boolean, frame_limit: number }, core: { cpu_clock_percentage: number } },
     Readonly<{ ctrnand?: Storage }>
 >) => {
     if (!args.storage.ctrnand) {
@@ -232,6 +232,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<
         options.storage.use_custom_storage = false;
         options.layout.layout_option = 1;
         options.layout.secondary_display_layout = 2;
+        options.layout.screen_orientation = 0;
         if (!installed) throw new EmulatorNotInstalledError("io.github.lime3ds.android", "Install Azahar from Google Play, then launch again.");
         fs.mount("/Azahar.apk", installed.apk, { mode: "rx" });
         fs.mount("/android");
