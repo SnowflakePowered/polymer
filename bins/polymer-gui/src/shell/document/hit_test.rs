@@ -111,7 +111,7 @@ fn painted_pointer_target_is_valid(shell: &ShellDocument, node_id: NodeId, x: f3
         !matches!(styles.clone_overflow_x(), Overflow::Visible)
             || !matches!(styles.clone_overflow_y(), Overflow::Visible)
     });
-    if !clips_overflow || node.transform().is_some() {
+    if !clips_overflow || node.is_transformed() {
         return true;
     }
     PointerGeometry::new(shell).contains(node_id, x, y)
@@ -137,8 +137,8 @@ fn pointer_hit_node(
     }
     let mut local_x = x - node.final_layout().location.x + node.scroll_offset().x as f32;
     let mut local_y = y - node.final_layout().location.y + node.scroll_offset().y as f32;
-    if let Some(transform) = node.transform() {
-        let point = transform.inverse() * kurbo::Point::new(local_x.into(), local_y.into());
+    if node.is_transformed() {
+        let point = node.untransform_point(kurbo::Point::new(local_x.into(), local_y.into()))?;
         local_x = point.x as f32;
         local_y = point.y as f32;
     }

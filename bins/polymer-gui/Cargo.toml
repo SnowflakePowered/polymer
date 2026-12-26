@@ -25,11 +25,11 @@ percent-encoding = "2.3.2"
 url = "2"
 mime_guess = "2.0.5"
 base64.workspace = true
-blitz-dom = { git = "https://github.com/DioxusLabs/blitz", rev = "49ca7ba07b8a7378e52205a88c51233b5827c072", features = ["custom-widget"] }
-blitz-html = { git = "https://github.com/DioxusLabs/blitz", rev = "49ca7ba07b8a7378e52205a88c51233b5827c072" }
-blitz-net = { git = "https://github.com/DioxusLabs/blitz", rev = "49ca7ba07b8a7378e52205a88c51233b5827c072" }
-blitz-paint = { git = "https://github.com/DioxusLabs/blitz", rev = "49ca7ba07b8a7378e52205a88c51233b5827c072", features = ["custom-widget"] }
-blitz-traits = { git = "https://github.com/DioxusLabs/blitz", rev = "49ca7ba07b8a7378e52205a88c51233b5827c072" }
+blitz-dom = { git = "https://github.com/SnowflakePowered/blitz", rev = "1662ec66ee9b7ef0a273cd65d88a1d212e987d78", features = ["custom-widget"] }
+blitz-html = { git = "https://github.com/SnowflakePowered/blitz", rev = "1662ec66ee9b7ef0a273cd65d88a1d212e987d78" }
+blitz-net = { git = "https://github.com/SnowflakePowered/blitz", rev = "1662ec66ee9b7ef0a273cd65d88a1d212e987d78" }
+blitz-paint = { git = "https://github.com/SnowflakePowered/blitz", rev = "1662ec66ee9b7ef0a273cd65d88a1d212e987d78", features = ["custom-widget"] }
+blitz-traits = { git = "https://github.com/SnowflakePowered/blitz", rev = "1662ec66ee9b7ef0a273cd65d88a1d212e987d78" }
 arboard = "3.6.1"
 clap = "4.6.1"
 dotenvy = "0.15.7"
