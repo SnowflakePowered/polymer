@@ -1,7 +1,7 @@
 import type { Job, JobsApi, MachineSpec, PluginApi } from "./polymer";
 
 export type NotificationState = "running" | "complete" | "error" | "info";
-export type Notification = { id: string; title: string; message: string; state: NotificationState; icon?: string; completed?: number; total?: number; dismissed: boolean; kind?: Job["kind"]; pluginId?: string };
+export type Notification = { id: string; title: string; message: string; state: NotificationState; icon?: string; completed?: number; total?: number; dismissed: boolean; transient?: boolean; kind?: Job["kind"]; pluginId?: string };
 
 /**
  * Background job notices with toast expiry. Job state is kept after its toast expires, and
@@ -95,13 +95,14 @@ export class NotificationCenter {
     if (job.kind === "scrape" || job.kind === "import" || job.kind === "check") return;
     if (job.kind === "refresh" && job.state !== "failed") return;
     const id = `job:${job.id}`;
-    if (job.kind === "plugin" && job.state === "completed") return this.remove(id);
+    const transient = job.kind === "extract" || job.kind === "download" && (job.params as { transient?: boolean } | null)?.transient === true;
+    if ((job.kind === "plugin" || transient) && job.state === "completed") return this.remove(id);
     const active = job.state === "queued" || job.state === "running" || job.state === "paused";
     const plugin = job.subject.pluginId;
     this.upsert({
-      id, kind: job.kind, title: plugin ? this.polymer.machine(plugin)?.name ?? job.title : job.title, pluginId: plugin,
+      id, kind: job.kind, transient, title: plugin ? this.polymer.machine(plugin)?.name ?? job.title : job.title, pluginId: plugin,
       icon: job.icon ?? (plugin ? this.pluginIcon(plugin) : undefined),
-      message: job.error ?? job.message ?? "Waiting",
+      message: job.kind === "download" && job.state === "completed" ? `Downloaded ${job.title}` : job.error ?? job.message ?? "Waiting",
       state: active ? "running" : job.state === "completed" ? "complete" : "error",
       completed: active ? job.completed ?? undefined : undefined, total: active ? job.total ?? undefined : undefined,
     });

@@ -20,6 +20,8 @@ const CHECKPOINT_INTERVAL: u64 = 8 * 1024 * 1024;
 #[derive(Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct DownloadOptions {
+    #[serde(default)]
+    pub(super) transient: bool,
     byte_length: Option<u64>,
     sha1: Option<String>,
     sha256: Option<String>,

@@ -56,7 +56,7 @@ impl Transfer {
                 plugin_id: Some(plugin.clone()),
                 ..Default::default()
             },
-            params: serde_json::json!({ "url": self.url, "file": key }),
+            params: serde_json::json!({ "url": self.url, "file": key, "transient": self.options.transient }),
             dedupe: Some(format!("{plugin}:{key}")),
             steps: Vec::new(),
             persistent: true,

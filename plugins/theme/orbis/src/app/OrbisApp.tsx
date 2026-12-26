@@ -31,9 +31,7 @@ function Toasts() {
   const shell = useShell();
   const latest = createMemo(() => {
     const items = Object.values(shell.state.notifications);
-    return items.filter(item => !item.dismissed).at(-1) ?? items.filter(item =>
-      item.state === "running" && (item.kind === "download" || item.kind === "extract" || item.kind === "update")
-    ).at(-1);
+    return items.filter(item => !item.dismissed).at(-1);
   });
   const [shown, setShown] = createSignal<Notification>();
   createEffect(() => {
@@ -42,7 +40,7 @@ function Toasts() {
     const timer = setTimeout(() => setShown(undefined), SLIDE_MS);
     onCleanup(() => clearTimeout(timer));
   });
-  return <Show when={shown()} keyed>{item => <div class="ob-toast" data-leaving={latest() ? undefined : ""}><NoticeView item={item} /></div>}</Show>;
+  return <Show when={shown()} keyed>{item => <div class="ob-toast" data-leaving={latest() ? undefined : ""}><NoticeView item={item} onDismiss={() => shell.dismissNotice(item.id)} /></div>}</Show>;
 }
 
 function Frame(props: ParentProps) {
