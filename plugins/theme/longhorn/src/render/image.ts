@@ -30,7 +30,7 @@ export class ImageInfo {
         resolve(size);
       };
       image.addEventListener("load", done);
-      image.addEventListener("error", () => { image.remove(); resolve([0, 0]); });
+      image.addEventListener("error", done);
       image.setAttribute("src", url);
       ImageInfo.host.appendChild(image);
       if (image.complete && image.naturalWidth > 0) done();
@@ -135,6 +135,8 @@ export class ImageComponent extends Component {
   protected paint(autoWidth: boolean, autoHeight: boolean) {
     super.paint(autoWidth, autoHeight);
     const url = this.url ? `url("${this.url}")` : "none";
+    const [cx, cy] = this.pair("cropPos") ?? [0.5, 0.5];
+    const position = `${cx * 100}% ${cy * 100}%`;
     const color = this.number("color", 0xffffffff);
     const colorEnd = this.state.has("colorEnd") ? this.number("colorEnd", color) : color;
     const shaded = this.drawGlsl(color, colorEnd);
@@ -148,12 +150,12 @@ export class ImageComponent extends Component {
       style.setProperty("mask-image", style === tint && !plain ? url : "none");
       style.setProperty("mask-size", fill);
       style.setProperty("mask-repeat", repeat);
-      style.setProperty("mask-position", "center");
+      style.setProperty("mask-position", position);
     }
     texture.backgroundImage = shaded ? "none" : url;
     texture.backgroundSize = fill;
     texture.backgroundRepeat = repeat;
-    texture.backgroundPosition = "center";
+    texture.backgroundPosition = position;
     texture.display = plain ? "" : "none";
     const radius = this.number("roundCorners", 0);
     tint.borderRadius = texture.borderRadius = radius ? `${radius < 1 ? radius * Math.min(this.box.w, this.box.h) : radius}px` : "";

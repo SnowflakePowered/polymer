@@ -48,19 +48,19 @@ export class QtGlobal {
       PointingHandCursor: 13, OpenHandCursor: 17, ClosedHandCursor: 18, BlankCursor: 10, Window: 1, FramelessWindowHint: 0x800, WindowStaysOnTopHint: 0x40000,
       DefaultLocaleShortDate: 6, DefaultLocaleLongDate: 7, ISODate: 1, TextDate: 0, transparent: "transparent",
       platform: { os: platform }, application: { name: "Pegasus", version: "0.12.0", arguments: [], state: 4, screens: [Screen.attach()] },
-      rgba: (r: number, g: number, b: number, a = 1) => Color.rgba(r, g, b, a),
-      rgb: (r: number, g: number, b: number) => Color.rgba(r, g, b, 1),
-      hsla: (h: number, s: number, l: number, a = 1) => `hsla(${h * 360},${s * 100}%,${l * 100}%,${a})`,
+      rgba: (r: number, g: number, b: number, a = 1) => new Color(Color.rgba(r, g, b, a)),
+      rgb: (r: number, g: number, b: number) => new Color(Color.rgba(r, g, b)),
+      hsla: (h: number, s: number, l: number, a = 1) => Color.hsla(h, s, l, a),
       hsva: (h: number, s: number, v: number, a = 1) => {
         const l = v * (1 - s / 2), saturation = l === 0 || l === 1 ? 0 : (v - l) / Math.min(l, 1 - l);
-        return `hsla(${h * 360},${saturation * 100}%,${l * 100}%,${a})`;
+        return Color.hsla(h, saturation, l, a);
       },
-      lighter: (color: unknown, factor = 1.5) => Color.scale(color, factor),
-      darker: (color: unknown, factor = 2) => Color.scale(color, 1 / factor),
-      tint: (base: unknown, tint: unknown) => Color.tint(base, tint),
+      lighter: (color: unknown, factor = 1.5) => new Color(Color.scale(color, factor)),
+      darker: (color: unknown, factor = 2) => new Color(Color.scale(color, 1 / factor)),
+      tint: (base: unknown, tint: unknown) => new Color(Color.tint(base, tint)),
       alpha: (color: unknown, alpha: number) => {
         const [r, g, b] = Color.parse(color);
-        return Color.rgba(r / 255, g / 255, b / 255, alpha);
+        return new Color(Color.rgba(r / 255, g / 255, b / 255, alpha));
       },
       point: (x: number, y: number) => ({ x, y }),
       size: (width: number, height: number) => ({ width, height }),

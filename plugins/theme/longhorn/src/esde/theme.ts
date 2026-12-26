@@ -68,7 +68,7 @@ export class Capabilities {
     if (!this.aspectRatios.length) return "";
     if (selected && this.aspectRatios.includes(selected)) return selected;
     const actual = screen.width / screen.height;
-    let best = "16:9", difference = Math.abs(aspectRatios["16:9"] - actual);
+    let best = this.aspectRatios[0], difference = Infinity;
     for (const ratio of this.aspectRatios) {
       const value = aspectRatios[ratio];
       if (value !== undefined && Math.abs(value - actual) < difference) [best, difference] = [ratio, Math.abs(value - actual)];

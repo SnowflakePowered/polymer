@@ -93,7 +93,8 @@ export class ListView extends ItemView implements FlickHost {
       return true;
     }
     const limit = this.flickLimit()[this.vertical ? 1 : 0];
-    this.tween.to(current, Math.max(0, Math.min(limit, this.start(index) - this.align())), 250);
+    const target = index === 0 && mode === 0 && projected < this.decoration("header").size / 2 ? 0 : this.start(index) - this.align();
+    this.tween.to(current, Math.max(0, Math.min(limit, target)), 250);
     return true;
   }
 
@@ -108,12 +109,12 @@ export class ListView extends ItemView implements FlickHost {
 
   private start(index: number) {
     const perLine = this.perLine();
-    return perLine === 1 ? this.extents[index]?.[0] ?? 0 : Math.floor(index / perLine) * this.stride()[1];
+    return perLine === 1 ? this.extents[index]?.[0] ?? 0 : this.decoration("header").size + Math.floor(index / perLine) * this.stride()[1];
   }
 
   private nearest(position: number) {
     const target = position + this.align(), perLine = this.perLine();
-    if (perLine > 1) return Math.round(target / this.stride()[1]) * perLine;
+    if (perLine > 1) return Math.max(0, Math.round((target - this.decoration("header").size) / this.stride()[1])) * perLine;
     let best = 0;
     this.extents.forEach(([start], index) => {
       if (Math.abs(start - target) < Math.abs(this.extents[best][0] - target)) best = index;
@@ -190,13 +191,15 @@ export class ListView extends ItemView implements FlickHost {
 
   private grid(count: number, scroll: number, viewport: number, perLine: number) {
     const [, stride] = this.stride(), keep = new Set<number>();
+    const header = this.decoration("header").size;
+    scroll -= header;
     const first = Math.max(0, Math.floor(scroll / stride) * perLine), last = Math.min(count - 1, (Math.floor((scroll + viewport) / stride) + 1) * perLine - 1);
     for (let index = first; index <= last; index++) {
       keep.add(index);
       const item = Cell.untracked(() => this.ensure(index)) as Item | null;
       if (item) Cell.untracked(() => this.place(item, index, Math.floor(index / perLine) * stride - scroll));
     }
-    return { keep, length: Math.ceil(count / perLine) * stride };
+    return { keep, length: header + Math.ceil(count / perLine) * stride };
   }
 
   private row(count: number, scroll: number, viewport: number) {
@@ -237,15 +240,17 @@ export class ListView extends ItemView implements FlickHost {
 
   protected target(index: number, from: number) {
     const current = Number.isFinite(from) ? from : 0, [size, stride] = this.stride(), viewport = this.viewport(), mode = this.rangeMode();
+    const perLine = this.perLine(), header = this.decoration("header").size;
+    if (index < perLine && mode === 0 && header > 0 && header < viewport) return 0;
     const begin = this.property("preferredHighlightBegin")!.get() as number, end = this.property("preferredHighlightEnd")!.get() as number;
-    const perLine = this.perLine(), extent = perLine === 1 ? this.extents[index] : undefined, last = perLine === 1 ? this.extents[this.extents.length - 1] : undefined;
-    const start = extent ? extent[0] : Math.floor(index / perLine) * stride, finish = start + (extent ? extent[1] : size);
+    const extent = perLine === 1 ? this.extents[index] : undefined, last = perLine === 1 ? this.extents[this.extents.length - 1] : undefined;
+    const start = extent ? extent[0] : header + Math.floor(index / perLine) * stride, finish = start + (extent ? extent[1] : size);
     let target = current;
     if (mode === 2) target = start - begin;
     else if (mode === 1 && end > begin) target = start - current < begin ? start - begin : finish - current > end ? finish - end : current;
     else target = start < current ? start : finish > current + viewport ? finish - viewport : current;
     if (mode === 2) return Number.isFinite(target) ? target : 0;
-    const total = last ? last[0] + last[1] : Math.ceil(this.property("count")!.get() as number / perLine) * stride - (this.property("spacing")!.get() as number);
+    const total = last ? last[0] + last[1] : header + Math.ceil(this.property("count")!.get() as number / perLine) * stride - (this.property("spacing")!.get() as number);
     return Math.max(0, Math.min(target, total - viewport)) || 0;
   }
 

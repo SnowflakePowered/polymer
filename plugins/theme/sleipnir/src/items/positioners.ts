@@ -50,8 +50,8 @@ export class Positioner extends Item {
     this.placed = [];
     Cell.untracked(() => {
       for (const [child, x, y] of placed) {
-        child.property("x")!.store(mirror === null ? x : mirror - x - child.width);
-        child.property("y")!.store(y);
+        if (!(this instanceof Column && child.anchored && child.anchors.governs("x"))) child.property("x")!.store(mirror === null ? x : mirror - x - child.width);
+        if (!(this instanceof Row && child.anchored && child.anchors.governs("y"))) child.property("y")!.store(y);
       }
     });
   }

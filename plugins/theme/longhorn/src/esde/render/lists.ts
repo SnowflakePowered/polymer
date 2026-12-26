@@ -73,8 +73,12 @@ export abstract class EsdePrimary extends Component implements Updatable {
       this.loading.add(entry);
       void entry.load().then(() => this.invalidate());
     }
-    const source = url || this.string("defaultImage");
-    return source ? ThemeFiles.url(source) : "";
+    for (const source of [url, this.string("defaultImage")]) {
+      if (!source) continue;
+      const path = ThemeFiles.url(source);
+      if (ImageInfo.size(path)?.[0] !== 0) return path;
+    }
+    return "";
   }
 
   protected createItem(parent: HTMLElement): Item {
@@ -96,14 +100,31 @@ export abstract class EsdePrimary extends Component implements Updatable {
     return [(w - iw) * ox, (h - ih) * oy, iw, ih];
   }
 
-  protected paintItem(item: Item, entry: EsdeEntry, w: number, h: number, origin: readonly [number, number], selected: boolean) {
+  protected artwork(node: HTMLElement, url: string, prefix: string, size: string, position: string, saturation = 1) {
+    const style = node.style, color = this.number(`${prefix}Color`, 0xffffffff), end = this.number(`${prefix}ColorEnd`, color);
+    const plain = color === end && Color.rgb(color) === 0xffffff;
+    const source = url ? `url("${url}")` : "none";
+    const direction = this.string(`${prefix}GradientType`, "horizontal") === "horizontal" ? "to right" : "to bottom";
+    style.background = plain && url ? "" : color === end ? Color.css(color | 0xff) : `linear-gradient(${direction}, ${Color.css(color)}, ${Color.css(end)})`;
+    style.opacity = color === end ? String(Color.alpha(color)) : "1";
+    style.setProperty("mask-image", plain ? "none" : source);
+    style.setProperty("mask-position", position);
+    style.setProperty("mask-size", size);
+    style.setProperty("mask-repeat", "no-repeat");
+    const texture = (node.firstElementChild as HTMLElement | null ?? node.appendChild(document.createElement("div"))).style;
+    const blend = plain ? "" : ";mix-blend-mode:multiply";
+    const filter = saturation === 1 ? "" : `;filter:saturate(${saturation})`;
+    texture.cssText = `position:absolute;inset:0;border-radius:inherit;background-repeat:no-repeat;background-image:${source};background-size:${size};background-position:${position}${blend}${filter}`;
+  }
+
+  protected paintItem(item: Item, entry: EsdeEntry, w: number, h: number, origin: readonly [number, number], selected: boolean, saturation: number) {
     const url = this.image(entry), fit = this.string("imageFit", "contain");
     const [x, y, iw, ih] = this.fit(url, w, h, fit, origin);
     const image = item.image.style, text = item.text.style;
     Object.assign(image, { left: `${x}px`, top: `${y}px`, width: `${iw}px`, height: `${ih}px`, display: url ? "" : "none" });
-    image.backgroundImage = url ? `url("${url}")` : "";
-    image.backgroundSize = fit === "cover" ? "cover" : "100% 100%";
-    image.backgroundPosition = "center";
+    const [cx, cy] = this.pair("imageCropPos") ?? [0.5, 0.5];
+    const prefix = selected && this.state.has("imageSelectedColor") ? "imageSelected" : "image";
+    if (url) this.artwork(item.image, url, prefix, fit === "cover" ? "cover" : "100% 100%", `${cx * 100}% ${cy * 100}%`, saturation);
     image.borderRadius = `${this.number("imageCornerRadius", 0) * this.screen.width}px`;
     text.display = url ? "none" : "flex";
     if (url) return;
@@ -148,10 +169,10 @@ export class EsdeCarousel extends EsdePrimary {
   }
 
   private visible(spacing: number, itemLength: number, length: number, offset: number) {
-    const count = this.number("maxItemCount", 3);
+    const count = Math.max(1, this.number("maxItemCount", 3));
     let before = 0, after = 2;
     if (offset) {
-      const extra = Math.ceil(length * Math.abs(offset) / Math.min(itemLength, spacing));
+      const extra = Math.ceil(length * Math.abs(offset) / Math.max(1, Math.min(itemLength, spacing)));
       if (offset < 0) after += extra;
       else before += extra;
     }
@@ -170,7 +191,11 @@ export class EsdeCarousel extends EsdePrimary {
     const falloff = Math.min(10, Math.max(0, this.number("reflectionsFalloff", 1)));
     const mask = falloff > 0 ? `linear-gradient(to top, black, transparent ${100 / falloff}%)` : "none";
     Object.assign(style, { left: image.left, width: image.width, height: image.height, top: `${parseFloat(image.top) + parseFloat(image.height)}px` });
-    Object.assign(style, { backgroundImage: image.backgroundImage, backgroundSize: image.backgroundSize, backgroundPosition: image.backgroundPosition, borderRadius: image.borderRadius });
+    const mirror = item.reflection.firstElementChild as HTMLElement | null ?? item.reflection.appendChild(document.createElement("div"));
+    mirror.style.cssText = image.cssText;
+    mirror.style.left = mirror.style.top = "0";
+    const texture = mirror.firstElementChild as HTMLElement | null ?? mirror.appendChild(document.createElement("div"));
+    texture.style.cssText = (item.image.firstElementChild as HTMLElement).style.cssText;
     style.opacity = String(Math.min(1, Math.max(0.1, this.number("reflectionsOpacity", 0.5))));
     style.setProperty("mask-image", mask);
   }
@@ -187,7 +212,7 @@ export class EsdeCarousel extends EsdePrimary {
     const { w: W, h: H } = this.box, count = this.entries.length;
     const [sizeX, sizeY] = this.pair("itemSize") ?? [0.25, 0.155];
     const iw = sizeX * this.screen.width, ih = sizeY * this.screen.height;
-    const maxItems = this.number("maxItemCount", 3), scale = this.number("itemScale", 1.2);
+    const maxItems = Math.max(1, this.number("maxItemCount", 3)), scale = this.number("itemScale", 1.2);
     const vertical = this.vertical, origin = this.origin();
     const spacing = vertical ? H / maxItems : W / maxItems;
     const offset = vertical ? this.number("verticalOffset", 0) : this.number("horizontalOffset", 0);
@@ -223,8 +248,8 @@ export class EsdeCarousel extends EsdePrimary {
       style.opacity = String(EsdeCarousel.lerp(1, this.number("unfocusedItemOpacity", 0.5), distance));
       const dimming = EsdeCarousel.lerp(1, this.number("unfocusedItemDimming", 1), distance);
       const saturation = EsdeCarousel.lerp(this.number("imageSaturation", 1), this.number("unfocusedItemSaturation", this.number("imageSaturation", 1)), distance);
-      style.filter = [dimming !== 1 ? `brightness(${dimming})` : "", saturation !== 1 ? `saturate(${saturation})` : ""].filter(Boolean).join(" ");
-      this.paintItem(item, entry, iw, ih, origin, Math.abs(distance) < 0.5);
+      style.filter = dimming === 1 ? "" : `brightness(${dimming})`;
+      this.paintItem(item, entry, iw, ih, origin, Math.abs(distance) < 0.5, saturation);
       this.reflect(item);
     }
     for (const [key, item] of this.items) {
@@ -264,11 +289,8 @@ export class EsdeGrid extends EsdePrimary {
     const margin = scale >= 1 && !this.bool("scaleInwards", false) ? [(iw * scale - iw) / 2, (ih * scale - ih) / 2] : [0, 0];
     const spacing = this.pair("itemSpacing");
     const [gx, gy] = spacing ? [spacing[0] * this.screen.width, spacing[1] * this.screen.height] : [(iw * scale - iw) / 2, (ih * scale - ih) / 2];
-    let columns = 1;
-    while (2 * margin[0] + (columns + 1) * iw + columns * gx <= this.box.w + 0.5) columns++;
-    let rows = this.box.h / (ih + gy);
-    rows -= (margin[1] / this.box.h) * rows * 2;
-    rows += (gy / this.box.h) * rows;
+    const columns = iw + gx > 0 ? Math.max(1, Math.floor((this.box.w - 2 * margin[0] + gx + 0.5) / (iw + gx))) : 1;
+    let rows = ih + gy > 0 ? (this.box.h - 2 * margin[1] + gy) / (ih + gy) : 1;
     if (!this.bool("fractionalRows", false)) rows = Math.floor(rows);
     return { iw, ih, gx, gy, margin, columns, rows: Math.max(1, rows), scale };
   }
@@ -315,14 +337,16 @@ export class EsdeGrid extends EsdePrimary {
       style.filter = dimming === 1 ? "" : `brightness(${dimming})`;
       style.backgroundColor = this.state.has("backgroundColor") ? Color.css(this.number("backgroundColor", 0)) : "";
       const selector = item.selector.style, selectorScale = this.number("selectorRelativeScale", 1);
-      selector.display = selected && this.state.has("selectorColor") ? "" : "none";
-      selector.backgroundColor = Color.css(this.number("selectorColor", 0xffffffff));
+      const path = this.string("selectorImage");
+      selector.display = selected && (path || this.state.has("selectorColor")) ? "" : "none";
+      if (selected) this.artwork(item.selector, path ? ThemeFiles.url(path) : "", "selector", "100% 100%", "center");
       selector.borderRadius = `${this.number("selectorCornerRadius", 0) * this.screen.width}px`;
       selector.transform = selectorScale === 1 ? "" : `scale(${selectorScale})`;
       selector.zIndex = this.string("selectorLayer", "top") === "top" ? "2" : "0";
       const relative = this.number("imageRelativeScale", 1);
       item.image.style.transform = relative === 1 ? "" : `scale(${relative})`;
-      this.paintItem(item, entry, iw, ih, [0.5, 0.5], selected);
+      const saturation = this.number("imageSaturation", 1);
+      this.paintItem(item, entry, iw, ih, [0.5, 0.5], selected, selected ? saturation : this.number("unfocusedItemSaturation", saturation));
       if (selected && this.state.has("textSelectedColor")) item.text.style.color = Color.css(this.number("textSelectedColor", 0));
     }
     for (const [key, item] of this.items) {
@@ -367,9 +391,9 @@ export class EsdeTextList extends EsdePrimary {
   protected paint(autoWidth: boolean, autoHeight: boolean) {
     super.paint(autoWidth, autoHeight);
     const font = this.number("fontSize", 0.045) * Math.min(this.screen.width, this.screen.height);
-    const entry = font * this.number("lineSpacing", 1.5);
-    const visible = Math.max(1, Math.floor((this.box.h + (entry - font) / 2) / entry));
+    const entry = Math.max(1, font * this.number("lineSpacing", 1.5));
     const count = this.entries.length;
+    const visible = Math.min(count, Math.max(1, Math.floor((this.box.h + (entry - font) / 2) / entry)));
     const start = Math.max(0, Math.min(this.cursor - Math.floor(visible / 2), count - visible));
     const margin = this.number("horizontalMargin", 0) * this.screen.width;
     const primary = this.number("primaryColor", 0x0000ffff);
@@ -395,17 +419,21 @@ export class EsdeTextList extends EsdePrimary {
     }
     const background = this.number("selectedBackgroundColor", 0);
     const [left, right] = this.pair("selectedBackgroundMargins") ?? [0, 0];
+    const scrolling = count && this.bool("textHorizontalScrolling", true);
+    if (!scrolling) this.marquee.stop();
     this.rows.forEach((row, offset) => {
       const index = start + offset, item = this.entries[index], style = row.style, isSelected = index === this.cursor;
-      style.display = item ? "flex" : "none";
-      if (!item) return;
+      style.display = item && offset < visible ? "flex" : "none";
+      if (!item || offset >= visible) return;
       const indicators = this.string("indicators", "symbols");
       const indicator = (item.suspended?.() ? SUSPENDED[indicators] ?? "" : "") + (item.favorite?.() ? INDICATORS[indicators] ?? "" : "");
       const label = indicator + EsdeText.letterCase(item.name, this.string("letterCase")), text = row.firstElementChild as HTMLElement;
-      if (isSelected && this.bool("textHorizontalScrolling", true)) {
+      const alignment = { center: "center", right: "flex-end" }[align] ?? "flex-start";
+      if (isSelected && scrolling) {
+        text.style.justifyContent = alignment;
         this.marquee.show(text, label, this.number("textHorizontalScrollSpeed", 1), this.number("textHorizontalScrollDelay", 3) * 1000, this.number("textHorizontalScrollGap", 1.5));
       } else if (text.textContent !== label) text.textContent = label;
-      text.style.justifyContent = isSelected && this.marquee.scrolling ? "flex-start" : { center: "center", right: "flex-end" }[align] ?? "flex-start";
+      text.style.justifyContent = isSelected && this.marquee.scrolling ? "flex-start" : alignment;
       Object.assign(style, {
         top: `${offset * entry}px`, height: `${entry}px`, padding: `0 ${margin}px`, fontFamily: family, fontSize: `${font}px`,
         color: Color.css(isSelected ? selectedColor : primary),
