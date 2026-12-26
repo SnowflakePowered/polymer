@@ -1,6 +1,6 @@
 [plugin]
 id = "pcsx2"
-version = "0.0.6"
+version = "0.0.7"
 class = "emulator"
 targets = ["win-x64"]
 api = "^0.1"

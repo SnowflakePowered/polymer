@@ -1,6 +1,6 @@
 [plugin]
 id = "shiragame"
-version = "0.1.3"
+version = "0.1.4"
 class = "scraper"
 api = "^0.1"
 main = "shiragame.ts"
