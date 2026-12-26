@@ -1,11 +1,11 @@
-import { For, Match, Show, Switch, batch, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+import { For, Match, Show, Switch, createSignal, onCleanup } from "solid-js";
 import { Portal } from "solid-js/web";
 import type { EmulatorConfiguration } from "@polymer-fe/frontend";
-import { useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
+import { useInputScope } from "@polymer-fe/solid/navigation";
 import { useShell, type OptionValue } from "../app/shell";
-import { ActionButton, CheckRow, CloseButton, CornerButton, Dialog, LinkRow, OptionStrip, Row } from "../ui/controls";
+import { ActionButton, CheckRow, CloseButton, Dialog, LinkRow, OptionStrip, Row } from "../ui/controls";
 import { useSounds } from "../ui/sounds";
-import { TouchScroll } from "../ui/scroll";
+import { PageStack, Pages, type Detail } from "../ui/stack";
 
 type Group = NonNullable<EmulatorConfiguration["configuration"]>["groups"][number];
 type Option = Group["options"][number];
@@ -51,17 +51,25 @@ function OptionRow(props: { option: Option; value: OptionValue; onChange(value: 
 }
 
 function SettingsBody(props: { path: string; unprepared: boolean; onClose(): void }) {
-  let root!: HTMLElement, view!: HTMLDivElement;
-  const shell = useShell(), sounds = useSounds(), navigation = useNavigation();
-  const [opened, setOpened] = createSignal<string>();
-  const [last, setLast] = createSignal<string>();
+  let root!: HTMLElement;
+  const shell = useShell(), sounds = useSounds();
   const [leaving, setLeaving] = createSignal(false);
   const draft = () => shell.state.prepared[props.path]?.draft;
   const candidates = () => draft()?.candidates ?? [];
   const emulator = () => candidates().find(candidate => candidate.id === draft()!.selectedEmulator);
   const groups = () => emulator()?.configuration?.groups.filter(group => group.options.length) ?? [];
-  const group = () => groups().find(({ key }) => key === opened());
-  const open = (key?: string) => batch(() => { setLast(opened()); setOpened(key); });
+  const waiting = () => !draft() && !props.unprepared;
+  const options = (group: Group): Detail => ({ id: group.key, title: group.title, content: () => <>
+    <Show when={group.description}><p class="ob-settings-note">{group.description}</p></Show>
+    <For each={group.options}>{option => <OptionRow option={option} value={emulator()?.userConfiguration[group.key]?.[option.key] ?? option.default}
+      onChange={value => shell.configure(props.path, group.key, option.key, value)} />}</For>
+  </> });
+  const pages = new Pages({ id: "settings", title: "Settings", content: stack => <>
+    <Show when={candidates().length} fallback={<Row icon="gamepad" busy={waiting()} label={waiting() ? "Loading settings…" : "No installed emulator can run this game."} />}>
+      <OptionStrip icon="gamepad" label="Emulator" value={draft()!.selectedEmulator} options={candidates().map(({ id }) => ({ value: id, label: id }))} onChange={value => shell.selectEmulator(props.path, value)} />
+    </Show>
+    <For each={groups()}>{group => <LinkRow icon="settings" label={group.title} onClick={() => stack.onOpen(options(group))} />}</For>
+  </> });
   const close = () => {
     if (leaving()) return;
     setLeaving(true);
@@ -70,35 +78,14 @@ function SettingsBody(props: { path: string; unprepared: boolean; onClose(): voi
   shell.update("covered", true);
   sounds.play("dialog");
   onCleanup(() => shell.update("covered", false));
-  onMount(() => {
-    const scroll = new TouchScroll(view, shell.home.unit);
-    createEffect(on(opened, () => {
-      scroll.halt();
-      requestAnimationFrame(() => (view.querySelector<HTMLElement>("[data-autofocus]") ?? navigation.items(view)[0])?.focus());
-    }, { defer: true }));
-  });
   useInputScope(() => ({ root, overlay: true, navigation: true, handle: action => {
     if (action.type !== "back") return false;
-    if (group()) open();
-    else close();
+    if (!pages.back()) close();
     return true;
   } }));
   return <section ref={root} class="ob-settings ob-sheet" role="dialog" aria-label="Settings" data-leaving={leaving() ? "" : undefined}>
+    <PageStack pages={pages} corner={false} onBack={() => pages.back()} />
     <CloseButton onClick={() => { sounds.play("cancel"); close(); }} />
-    <h1 class="ob-settings-title">{group()?.title ?? "Settings"}</h1>
-    <div ref={view} class="ob-settings-view">
-      <Show when={group()} keyed fallback={<div class="ob-settings-list">
-        <Show when={candidates().length} fallback={<Row icon="gamepad" label={draft() || props.unprepared ? "No installed emulator can run this game." : "Loading settings…"} />}>
-          <OptionStrip icon="gamepad" label="Emulator" value={draft()!.selectedEmulator} options={candidates().map(({ id }) => ({ value: id, label: id }))} onChange={value => shell.selectEmulator(props.path, value)} />
-        </Show>
-        <For each={groups()}>{({ key, title }) => <LinkRow icon="settings" label={title} autofocus={key === last()} onClick={() => { sounds.play("decide"); open(key); }} />}</For>
-      </div>}>{shown => <div class="ob-settings-list ob-settings-section">
-        <Show when={shown.description}><p class="ob-settings-note">{shown.description}</p></Show>
-        <For each={shown.options}>{option => <OptionRow option={option} value={emulator()?.userConfiguration[shown.key]?.[option.key] ?? option.default}
-          onChange={value => shell.configure(props.path, shown.key, option.key, value)} />}</For>
-      </div>}</Show>
-    </div>
-    <Show when={group()}><CornerButton onClick={() => open()} /></Show>
   </section>;
 }
 

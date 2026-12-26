@@ -1,6 +1,7 @@
 import { For, Show, createEffect, createMemo, createSignal, createUniqueId, onMount, type JSX, type ParentProps } from "solid-js";
 import { useSounds } from "./sounds";
 import { useShell } from "../app/shell";
+import { Busy } from "./busy";
 import { TouchScroll } from "./scroll";
 import { Portal } from "solid-js/web";
 import { useInputScope, useNavigation, type ActionName, type InputAction } from "@polymer-fe/solid/navigation";
@@ -69,10 +70,10 @@ export function CloseButton(props: { onClick(): void }) {
 }
 
 /** The glass disc in the bottom left corner which goes back. */
-export function CornerButton(props: { onClick(): void }) {
+export function CornerButton(props: { ref?(button: HTMLButtonElement): void; focusable?: boolean; onClick(): void }) {
   const sounds = useSounds();
-  return <button type="button" class="ob-back" tabIndex={-1} aria-label="Back" onMouseDown={event => event.preventDefault()} onClick={() => { sounds.play("cancel"); props.onClick(); }}>
-    <svg viewBox="0 0 64 64"><g transform="translate(2 3)"><path d="M15 31 28.4 17.8V44z" fill="#000000" fill-opacity="0.3" /><path d="M27 30.8H40.5a8.5 8.5 0 0 1 0 17H40" fill="none" stroke="#000000" stroke-opacity="0.3" stroke-width="6" stroke-linecap="round" /></g><path d="M15 31 28.4 17.8V44z" fill="#f4f4f4" /><path d="M27 30.8H40.5a8.5 8.5 0 0 1 0 17H40" fill="none" stroke="#f4f4f4" stroke-width="6" stroke-linecap="round" /></svg>
+  return <button type="button" ref={props.ref} class="ob-back" tabIndex={props.focusable ? 0 : -1} aria-label="Back" onMouseDown={event => event.preventDefault()} onClick={() => { sounds.play("cancel"); props.onClick(); }}>
+    <svg viewBox="0 0 64 64"><g transform="translate(2 3)"><path d="M15 31 28.4 17.8V44z" fill="#000000" fill-opacity="0.3" /><path d="M27 30.8H40.5a8.5 8.5 0 0 1 0 17H40" fill="none" stroke="#000000" stroke-opacity="0.3" stroke-width="6" stroke-linecap="round" /></g><path d="M15 31 28.4 17.8V44z" fill="#f4f4f4" /><path d="M27 30.8H40.5a8.5 8.5 0 0 1 0 17H40" fill="none" stroke="#f4f4f4" stroke-width="6" stroke-linecap="round" /></svg><i />
   </button>;
 }
 
@@ -98,7 +99,10 @@ export function Page(props: ParentProps<{ class?: string; focusWhen?: () => unkn
     props.focusWhen?.();
     if (overlay()) return;
     requestAnimationFrame(() => {
-      if (root.isConnected && !navigation.overlayOpen() && !root.contains(document.activeElement)) (root.querySelector<HTMLElement>("[data-autofocus]") ?? navigation.items(root)[0])?.focus();
+      if (root.isConnected && !navigation.overlayOpen() && !root.contains(document.activeElement)) {
+        const items = navigation.items(root);
+        (items.find(item => item.hasAttribute("data-autofocus")) ?? items[0])?.focus();
+      }
     });
   });
   return <main ref={root} class={`ob-page ${props.class ?? ""}`}>{props.children}</main>;
@@ -129,9 +133,9 @@ function DialogBody(props: ParentProps<{ title: string; class?: string; side?: b
   </section></div>;
 }
 
-export function Row(props: ParentProps<{ label: string; caption?: string; icon?: IconName; image?: string | null; focusable?: boolean }>) {
+export function Row(props: ParentProps<{ label: string; caption?: string; icon?: IconName; image?: string | null; focusable?: boolean; busy?: boolean }>) {
   return <div class="ob-row" tabIndex={props.focusable ? 0 : undefined}>
-    <Show when={props.image} fallback={<Show when={props.icon}>{icon => <Icon name={icon()} />}</Show>}>{image => <img class="ob-row-banner" src={image()} alt="" />}</Show>
+    <Show when={props.image} fallback={<Show when={props.busy} fallback={<Show when={props.icon}>{icon => <Icon name={icon()} />}</Show>}><Busy /></Show>}>{image => <img class="ob-row-banner" src={image()} alt="" />}</Show>
     <div class="ob-row-text"><Show when={props.caption}><small>{props.caption}</small></Show><span>{props.label}</span></div>
     <div class="ob-row-actions">{props.children}</div>
   </div>;
@@ -146,13 +150,9 @@ export function CheckRow(props: { label: string; caption?: string; icon: IconNam
   </button>;
 }
 
-export type Detail = { id: string; title: string; content(props: DetailProps): JSX.Element };
-/** What a page can do with the pages under it: open one, and know which one the user just came back from. */
-export type DetailProps = { last?: string; onOpen(detail: Detail): void };
-
 /** A row which opens a page of its own. */
-export function LinkRow(props: { label: string; caption?: string; value?: string; icon: IconName; autofocus?: boolean; onClick(): void }) {
-  return <button type="button" class="ob-row" data-autofocus={props.autofocus || undefined} onClick={props.onClick}>
+export function LinkRow(props: { label: string; caption?: string; value?: string; icon: IconName; onClick(): void }) {
+  return <button type="button" class="ob-row" onClick={props.onClick}>
     <Icon name={props.icon} /><span class="ob-row-text"><Show when={props.caption}><small>{props.caption}</small></Show><span>{props.label}</span></span><span>{props.value}</span><Arrow />
   </button>;
 }

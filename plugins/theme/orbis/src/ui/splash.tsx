@@ -1,13 +1,10 @@
-import { For, Show, createEffect, createResource, createSignal, on } from "solid-js";
+import { Show, createEffect, createResource, createSignal, on } from "solid-js";
 import { useShell, type ShellState } from "../app/shell";
 import { Glide } from "../home/motion";
+import { Busy } from "./busy";
 import { BubbleFace, gameImage } from "./bubble";
 
 const FADE_IN_MS = 320, FADE_OUT_MS = 420;
-
-export function Busy() {
-  return <span class="ob-busy" aria-label="Loading"><For each={[0, 1, 2]}>{ball => <i class={`ob-ball-${ball}`} />}</For></span>;
-}
 
 /** The game's artwork over the whole screen from the moment it is started until its first picture. */
 export function Splash() {
@@ -25,7 +22,7 @@ export function Splash() {
     <div class="ob-splash-shade" />
     <div class="ob-splash-title">
       <Show when={showcase()?.logo} fallback={<><Show when={shell.game(splash().path)}><div class="ob-splash-bubble"><BubbleFace item={splash().path} /></div></Show><h1>{splash().name}</h1></>}>{src => <img src={src()} alt={splash().name} />}</Show>
+      <Busy large />
     </div>
-    <Busy />
   </div>}</Show>;
 }

@@ -52,6 +52,12 @@ export class MappingEditor {
     if (layout) void this.apply(this.controllers.resetMapping(this.scope(), layout.id));
   };
 
+  /** Puts back a mapping read earlier. */
+  readonly restore = (mapping: ResolvedInputMapping) => {
+    if (mapping.inherited === "default") this.reset();
+    else void this.write({ mode: mapping.mode, orientation: mapping.orientation, overrides: mapping.overrides });
+  };
+
   readonly capture = async (bound: string) => {
     const current = this.rebind(), mapping = this.mapping();
     if (!current || !mapping || this.busy) return;

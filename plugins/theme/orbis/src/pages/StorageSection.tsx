@@ -37,8 +37,8 @@ function Volume(props: { volume: ConsoleStorageVolume; installs: Job[]; bootstra
       </div>
     </div>}</For>
     <h2 class="ob-heading">Installed titles</h2>
-    <Show when={checked()} fallback={<Row icon="storage" label="Checking storage…" />}>{inspected =>
-      <Show when={inspected().artifacts.length} fallback={<Row icon="storage" label="No titles installed. Drop a title package onto Polymer to install it." />}>
+    <Show when={checked()} fallback={<Row icon="storage" busy label="Checking storage…" />}>{inspected =>
+      <Show when={inspected().artifacts.length} fallback={<Row icon="storage" label="No titles installed" />}>
         <For each={inspected().artifacts}>{artifact => <Row icon={artifact.depotType === "system" ? "settings" : "gamepad"} image={artifact.icons[0]} caption={describe(artifact)} label={artifact.label}>
           <ActionButton tone="red" label="Uninstall" focusable onClick={() => void run(async () => setPlan(await props.volume.artifacts.planRemoval([artifact.id])))} />
         </Row>}</For>

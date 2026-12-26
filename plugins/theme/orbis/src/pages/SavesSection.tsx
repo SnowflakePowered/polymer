@@ -40,11 +40,11 @@ export function SavesSection() {
   };
   const targets = (entry: Entry) => profiles().filter(volume => volume.id !== entry.volume.id);
   const describe = (save: StorageSave) => [`${Math.max(1, Math.ceil(save.byteLength / 1024)).toLocaleString()} KB`, when(save.modified), `${save.versions} checkpoint${save.versions === 1 ? "" : "s"}`].join(" · ");
-  return <Show when={volumes()} fallback={<Row icon="save" label="Loading saves…" />}>
+  return <Show when={volumes()} fallback={<Row icon="save" busy label="Loading saves…" />}>
     <Show when={platforms().length} fallback={<Row icon="save" label="Saves appear here after you play a game." />}>
       <OptionStrip label="System" value={platform()} options={platforms().map(value => ({ value, label: platformName(value) }))} onChange={setPlatform} />
       <Show when={profiles().length > 1}><OptionStrip label="Profile" value={profile()!.id} options={profiles().map(volume => ({ value: volume.id, label: profileName(volume) }))} onChange={setProfile} /></Show>
-      <Show when={saves()?.length} fallback={<Row icon="save" label={saves() ? "No saves yet." : "Loading saves…"} />}>
+      <Show when={saves()?.length} fallback={<Row icon="save" busy={!saves()} label={saves() ? "No saves yet." : "Loading saves…"} />}>
         <For each={saves()}>{entry => <Row icon="save" image={entry.save.icon} caption={describe(entry.save)} label={entry.save.title}>
           <ActionButton tone="cyan" label="Checkpoints" focusable onClick={() => setCheckpoints(entry)} />
           <Show when={entry.volume.kind !== "battery" && targets(entry).length}><ActionButton tone="gray" label="Copy" focusable onClick={() => setCopying(entry)} /></Show>
