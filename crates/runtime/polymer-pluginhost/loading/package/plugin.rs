@@ -17,8 +17,11 @@ impl<B> PluginPackage<B> {
             crate::loading::PluginModuleLoader::new(manifest.id(), manifest.source().clone())
                 .with_network_hosts(manifest.allowed_hosts().to_vec())
                 .with_insecure_hosts(manifest.insecure_hosts().to_vec());
+        let worker = (manifest.class() == "theme")
+            .then(|| manifest.document()["theme"]["worker"].as_str())
+            .flatten();
         let entrypoint = module_loader
-            .package_specifier(manifest.main())
+            .package_specifier(worker.unwrap_or(manifest.main()))
             .map_err(|error| PackageError::ModuleSpecifier(error.to_string()))?;
         Ok(Self {
             manifest,

@@ -1,3 +1,4 @@
+import { runtimeUpdates } from "polymer:updates";
 import { caches, config } from "polymer:plugin";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
@@ -30,7 +31,7 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const onUpdateContents = async () => runtime.update([await runtime.release("mgba")]);
+export const { onCheckUpdates, onFetchUpdate } = runtimeUpdates(runtime, "mgba");
 
 export const onConfigure = (_pkg: Package, userConfiguration?: UserConfiguration): ConfigurationResult => ({
     schema: "mgba/v1",
@@ -106,4 +107,4 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{ qt: { videoSync: boole
     };
 };
 
-export default { onPluginLoad, onUpdateContents, onConfigure, onLaunch };
+export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch };

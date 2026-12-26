@@ -5,7 +5,7 @@ import { download } from "polymer:download";
 import { Job, JobTrackedStream } from "polymer:jobs";
 import { connect } from "polymer:database";
 import { unarchive } from "polymer:unarchive";
-import type { OnPluginLoad, OnUpdateContents, OnScrape, PluginDatabase, ScrapeCandidate, ScrapeInput, ScrapeResult } from "polymer:api";
+import type { OnPluginLoad, ContentUpdate, OnScrape, PluginDatabase, ScrapeCandidate, ScrapeInput, ScrapeResult } from "polymer:api";
 
 const SOURCE = "LaunchBox Games Database";
 const METADATA_URL = "https://gamesdb.launchbox-app.com/Metadata.zip";
@@ -222,13 +222,18 @@ async function downloadedSource(source?: string): Promise<string | undefined> {
 }
 
 /** Downloads new metadata, or first builds the index from an archive a previous run downloaded. */
-export const onUpdateContents: OnUpdateContents = async () => {
+export async function* onCheckUpdates() {
   const ready = await onPluginLoad();
   const response = await fetch(METADATA_URL, { method: "HEAD" });
   if (!response.ok) throw new Error(`LaunchBox metadata request failed with ${response.status}`);
   const source = response.headers.get("etag") ?? response.headers.get("last-modified") ?? undefined;
   const current = source !== undefined && source === await downloadedSource();
   if (ready && current) return;
+  yield { kind: "contents", id: "metadata", version: source ?? "unknown", label: "LaunchBox metadata", source: { source, current } };
+}
+
+export async function onFetchUpdate(candidate: ContentUpdate<{ source?: string; current: boolean }>) {
+  const { source, current } = candidate.source;
   let cached = false;
   try { cached = current && caches.download.open(DOWNLOAD_FILE).size > 0; } catch { /* no cached archive */ }
   await new Job("Updating LaunchBox metadata").run(async job => {
@@ -377,4 +382,4 @@ export const onScrape: OnScrape = async function* (input): AsyncGenerator<Scrape
   }
 };
 
-export default { onPluginLoad, onUpdateContents, onScrape };
+export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onScrape };

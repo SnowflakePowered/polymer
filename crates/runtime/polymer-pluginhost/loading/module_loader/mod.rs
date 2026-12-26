@@ -17,6 +17,11 @@ const PLUGIN_SCHEME: &str = "pkg";
 const PLUGIN_HOST: &str = "plugin";
 const BUILTIN_MODULES: &[(&str, &str)] = &[
     ("polymer:sys", include_str!("js/17_sys.js")),
+    (
+        "polymer:resources",
+        "export const resources = globalThis.__polymerResources;",
+    ),
+    ("polymer:updates", include_str!("js/19_updates.js")),
     ("polymer:api", "export {};"),
     (
         "polymer:consolestorage",

@@ -1,3 +1,6 @@
+import { Cores, type CoreUpdate } from "pkg:cores.ts";
+import type { ContentUpdate, UpdateQuery, PluginCacheDirectory } from "polymer:api";
+import { runtimeUpdates } from "polymer:updates";
 import { credentials } from "polymer:credentials";
 import type { ConfigurationResult, EmulatorLaunchArgs, Package, UserConfiguration } from "polymer:api";
 import { caches, config } from "polymer:plugin";
@@ -31,16 +34,6 @@ type LaunchArgs = EmulatorLaunchArgs<{
 type LaunchOptions = ReturnType<LaunchArgs["configuration"]["options"]>;
 
 const isLinux = osIdentifier.startsWith("linux-");
-const coreBuilds = isLinux
-    ? `linux/${osIdentifier.endsWith("-arm64") ? "aarch64" : "x86_64"}`
-    : "windows/x86_64";
-const coreSuffix = isLinux ? "so" : "dll";
-
-type Core = Readonly<{
-    name: string,
-    platforms: readonly string[],
-    prepare: (args: LaunchArgs, options: LaunchOptions) => void | Promise<void>,
-}>;
 
 const mountPs2Bios = async (args: LaunchArgs, options: LaunchOptions) => {
     const bios = (await args.firmwareStore.list()).find(entry =>
@@ -61,24 +54,6 @@ const swapZTrigger = (_args: LaunchArgs, options: LaunchOptions) => {
     }
 };
 
-const CORES: Readonly<Record<string, Core>> = {
-    pcsx2: { name: "LRPS2", platforms: ["SONY_PS2"], prepare: mountPs2Bios },
-    parallel_n64: { name: "ParaLLEl N64", platforms: ["NINTENDO_N64"], prepare: swapZTrigger },
-    mupen64plus_next: { name: "Mupen64Plus-Next", platforms: ["NINTENDO_N64"], prepare: swapZTrigger },
-};
-
-const coresFor = (platform: string) => Object.entries(CORES).filter(([, core]) => core.platforms.includes(platform));
-
-const consoleCore = (platform: string) => {
-    const chosen = String(config[`core_${platform}`]);
-    return CORES[chosen]?.platforms.includes(platform) ? chosen : coresFor(platform)[0][0];
-};
-
-const gameCore = (platform: string, userConfiguration?: UserConfiguration) => {
-    const chosen = String(userConfiguration?.core?.core);
-    return CORES[chosen]?.platforms.includes(platform) ? chosen : undefined;
-};
-
 const runtime = new EmulatorUpdates({
     name: "RetroArch",
     cache: caches.runtime,
@@ -92,51 +67,73 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const onUpdateContents = async () => runtime.update([
-    await runtime.release("retroarch"),
-    ...Object.keys(CORES).map(core => ({
-        version: "latest",
-        url: `https://buildbot.libretro.com/nightly/${coreBuilds}/latest/${core}_libretro.${coreSuffix}.zip`,
-        directory: "cores",
-    })),
-]);
+const contents = runtimeUpdates(runtime, "retroarch");
 
-export const onConfigure = (pkg: Package, userConfiguration?: UserConfiguration): ConfigurationResult => ({
-    schema: "retroarch/v1",
-    groups: [{
-        key: "core",
-        title: "Core",
-        options: [{
+export async function* onListResources() {
+    for await (const { directory, ...core } of Cores.installed()) yield core;
+}
+
+export async function onListPlatforms() {
+    const platforms = new Set<string>();
+    for await (const core of Cores.installed()) for (const platform of core.platforms) platforms.add(platform);
+    return [...platforms];
+}
+
+export async function* onCheckUpdates(query: UpdateQuery) {
+    if (query.kind === "resource") yield* Cores.index();
+    else yield* contents.onCheckUpdates(query);
+}
+
+export async function onFetchUpdate(candidate: CoreUpdate | ContentUpdate<Awaited<ReturnType<typeof runtime.release>>>,
+    context: { directory: PluginCacheDirectory }) {
+    if (candidate.kind === "resource") await Cores.install(candidate, context.directory);
+    else await contents.onFetchUpdate(candidate);
+}
+
+export const onConfigure = async (pkg: Package, userConfiguration?: UserConfiguration): Promise<ConfigurationResult> => {
+    const cores = await Cores.forPlatform(pkg.platform);
+    if (!cores.length) throw new Error("Install a compatible core in RetroArch resources.");
+    const selected = cores.find(core => core.id === userConfiguration?.core?.core);
+    return {
+        schema: "retroarch/v1",
+        groups: [{
             key: "core",
             title: "Core",
-            description: "The libretro core that runs this game.",
-            type: "select",
-            default: "default",
-            choices: [
-                { key: "default", label: `Console default (${CORES[consoleCore(pkg.platform)].name})` },
-                ...coresFor(pkg.platform).map(([key, core]) => ({ key, label: core.name })),
-            ],
+            options: [{
+                key: "core",
+                title: "Core",
+                description: "The libretro core that runs this game.",
+                type: "select",
+                default: "default",
+                choices: [
+                    { key: "default", label: `Console default (${cores[0].label})` },
+                    ...cores.map(core => ({ key: core.id, label: core.label })),
+                ],
+            }],
+        }, {
+            key: "achievements",
+            title: "Achievements",
+            options: [{
+                key: "retroachievements",
+                title: "RetroAchievements",
+                description: "Earn achievements with your RetroAchievements account.",
+                type: "bool",
+                default: false,
+                credentials: ["retroachievements"],
+            }],
         }],
-    }, {
-        key: "achievements",
-        title: "Achievements",
-        options: [{
-            key: "retroachievements",
-            title: "RetroAchievements",
-            description: "Earn achievements with your RetroAchievements account.",
-            type: "bool",
-            default: false,
-            credentials: ["retroachievements"],
-        }],
-    }],
-    values: {
-        core: { core: gameCore(pkg.platform, userConfiguration) ?? "default" },
-        achievements: { retroachievements: userConfiguration?.achievements?.retroachievements === true },
-    },
-});
+        values: {
+            core: { core: selected?.id ?? "default" },
+            achievements: { retroachievements: userConfiguration?.achievements?.retroachievements === true },
+        },
+    };
+};
 
 export const onLaunch = async (args: LaunchArgs) => {
-    const core = gameCore(args.console, args.userConfiguration) ?? consoleCore(args.console);
+    const cores = await Cores.forPlatform(args.console);
+    const requested = args.userConfiguration?.core?.core;
+    const core = requested && requested !== "default" ? cores.find(item => item.id === requested) : cores[0];
+    if (!core) throw new Error("Install a compatible core in RetroArch resources.");
     const options = args.configuration.options();
     args.filesystem.mount("/RetroArch", await runtime.launch(), { mode: "rx" });
     args.filesystem.mount("/User/saves");
@@ -145,14 +142,16 @@ export const onLaunch = async (args: LaunchArgs) => {
     args.filesystem.mount("/User/system");
     const gamePath = args.filesystem.mount("/Game", args.launchSet[0].package, { mode: "rx" });
 
-    await CORES[core].prepare(args, options);
+    args.filesystem.mount("/Core", core.directory, { mode: "rx" });
+    if (core.id === "pcsx2") await mountPs2Bios(args, options);
+    if (args.console === "NINTENDO_N64") swapZTrigger(args, options);
 
     options.retroarch.core_options_path = args.filesystem.path("/User/core-options.cfg");
     options.retroarch.system_directory = args.filesystem.path("/User/system");
     options.retroarch.savefile_directory = args.filesystem.path("/User/saves");
     options.retroarch.savestate_directory = args.filesystem.path("/User/states");
     options.retroarch.log_dir = args.filesystem.path("/User/logs");
-    options.retroarch.libretro_directory = args.filesystem.path("/RetroArch/cores");
+    options.retroarch.libretro_directory = args.filesystem.path("/Core");
     options.retroarch.libretro_info_path = args.filesystem.path("/RetroArch/info");
     options.retroarch.assets_directory = args.filesystem.path("/RetroArch/assets");
     if (isLinux) options.retroarch.input_joypad_driver = "sdl2";
@@ -183,9 +182,9 @@ export const onLaunch = async (args: LaunchArgs) => {
         ],
         argv: [
             "-c", args.filesystem.path("/User/retroarch.cfg"),
-            "-L", args.filesystem.path(`/RetroArch/cores/${core}_libretro.${coreSuffix}`),
+            "-L", args.filesystem.path(`/Core/${core.file}`),
             "--verbose",
-            "--log-file", args.filesystem.path(`/User/logs/${core}.log`),
+            "--log-file", args.filesystem.path(`/User/logs/${core.id}.log`),
             "-f",
             gamePath,
         ],
@@ -197,4 +196,4 @@ export const onLaunch = async (args: LaunchArgs) => {
     };
 };
 
-export default { onPluginLoad, onUpdateContents, onConfigure, onLaunch };
+export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onListResources, onListPlatforms, onConfigure, onLaunch };

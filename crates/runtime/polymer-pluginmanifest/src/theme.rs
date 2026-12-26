@@ -80,6 +80,9 @@ impl PluginClass for ThemeBlock {
     const CLASS: &'static str = "theme";
 
     fn prepare(manifest: &mut PluginManifest<Self>) -> Result<(), PackageError> {
+        if let Some(worker) = manifest.document()["theme"]["worker"].as_str() {
+            crate::PackageSource::relative(std::path::Path::new(worker))?;
+        }
         let debug = manifest
             .block()
             .manifest_debug

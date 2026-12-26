@@ -1,3 +1,4 @@
+import { runtimeUpdates } from "polymer:updates";
 import { credentials } from "polymer:credentials";
 import { sha256 } from "jsr:@noble/hashes@^2.4.0/sha2.js";
 import { cbc } from "jsr:@noble/ciphers@^2.4.0/aes.js";
@@ -135,7 +136,7 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const onUpdateContents = async () => runtime.update([await runtime.release("duckstation")]);
+export const { onCheckUpdates, onFetchUpdate } = runtimeUpdates(runtime, "duckstation");
 
 const ACHIEVEMENTS_GROUP = {
     key: "achievements",
@@ -393,5 +394,5 @@ export const onStateResume = (context: StateContext) => {
 export const onQuit = (context: QuitContext) => StateSlots.save(context.actions, context.directory, QUICK_RESUME_SLOT);
 
 export default {
-    onPluginLoad, onUpdateContents, onConfigure, onLaunch, onParseHotkey, onPauseResume, onDiscChange, onStateSave, onStateResume, onQuit,
+    onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch, onParseHotkey, onPauseResume, onDiscChange, onStateSave, onStateResume, onQuit,
 };

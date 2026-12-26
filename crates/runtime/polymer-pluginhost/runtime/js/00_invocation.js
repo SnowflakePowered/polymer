@@ -42,10 +42,29 @@ async function invoke(entrypoint, path, args, job) {
   if (typeof value !== "function") {
     throw new TypeError(`plugin export '${path.join(".")}' is not a function`);
   }
-  if (path.join(".") === "onUpdateContents" || path.join(".") === "default.onUpdateContents") args = [];
-  const platform = { onBootstrap: "bootstrap", onCheckUpdates: "checkUpdates", onFetchUpdate: "fetchUpdate" }[path.at(-1)];
-  if (platform) {
-    const result = await hosted(job, () => globalThis.__polymerPlatform[platform](receiver, ...args));
+  const name = path.at(-1);
+  if (name === "onCheckUpdates" || name === "onFetchUpdate") {
+    const [item, descriptor] = args;
+    let context = {};
+    if (item.kind === "title") context = __polymerPlatform.updateContext(descriptor);
+    if (item.kind === "resource" && name === "onFetchUpdate") {
+      context = { directory: __polymerResources.directory(descriptor.stage) };
+    }
+    args = [item, context];
+  }
+  if (name === "onListResources" || name === "onCheckUpdates") {
+    return hosted(job, async () => {
+      const entries = [];
+      for await (const entry of value.call(receiver, ...args)) entries.push(entry);
+      return entries;
+    });
+  }
+  if (name === "onFetchUpdate") {
+    const result = await hosted(job, () => value.call(receiver, ...args));
+    return args[0].kind === "title" ? __polymerPlatform.depot(result) : null;
+  }
+  if (name === "onBootstrap") {
+    const result = await hosted(job, () => __polymerPlatform.bootstrap(receiver, ...args));
     return result === undefined ? null : result;
   }
   const result = await hosted(job, () => Reflect.apply(value, receiver, args));

@@ -7,7 +7,7 @@ use polymer_controllers::{ControllerMapping, ControllerTarget, ControllerTopolog
 use polymer_input::InputHub;
 use polymer_pluginhost::{
     emulator::{EmulatorPluginInstance, EmulatorPort},
-    loading::{PackageError, PluginRegistry},
+    loading::PackageError,
     runtime::PluginRuntimeHandle,
 };
 use polymer_scraping::Package;
@@ -128,7 +128,7 @@ pub async fn describe_api(
             platform: package.platform.clone(),
             preferred_emulator: preferred_emulator.clone(),
         },
-        plugins.registry().plugins::<dyn EmulatorPluginInstance>(),
+        plugins.emulators_for(&package.platform).await,
         viewer,
     )?;
     let game = serde_json::to_value(&package).map_err(|error| error.to_string())?;
@@ -168,7 +168,12 @@ pub async fn configure_api(
         .registry()
         .plugin::<dyn EmulatorPluginInstance>(&emulator)
         .ok_or_else(|| format!("unknown emulator plugin '{emulator}'"))?;
-    if !plugin.platforms().contains(&package.platform) {
+    if !plugins
+        .list_platforms(plugin.id())
+        .await
+        .map_err(|e| e.to_string())?
+        .contains(&package.platform)
+    {
         return Err(format!(
             "Emulator plugin '{emulator}' does not support detected platform {}.",
             package.platform
@@ -186,8 +191,8 @@ pub async fn configure_api(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prepare_api_with_sources(
-    plugins: PluginRegistry,
+pub(crate) async fn prepare_api_with_sources(
+    plugins: PluginRuntimeHandle,
     viewer: ConfigurationDefaults,
     mut package: Package,
     request: serde_json::Value,
@@ -211,7 +216,7 @@ pub(crate) fn prepare_api_with_sources(
             platform: package.platform.clone(),
             preferred_emulator: Some(emulator.clone()),
         },
-        plugins.plugins::<dyn EmulatorPluginInstance>(),
+        plugins.emulators_for(&package.platform).await,
         viewer,
     )?
     .prepare(request)?;
@@ -227,6 +232,7 @@ pub(crate) fn prepare_api_with_sources(
         .map(|gamepad| resolved_controller(gamepad, sources, &controller_manager, Some(launchable)))
         .collect::<Result<Vec<_>, _>>()?;
     let plugin = plugins
+        .registry()
         .plugin::<dyn EmulatorPluginInstance>(&emulator)
         .ok_or_else(|| format!("unknown emulator plugin '{emulator}'"))?;
     let ports = plugin
@@ -310,10 +316,7 @@ impl PreparedGame {
         plugins: impl IntoIterator<Item = Arc<dyn EmulatorPluginInstance>>,
         viewer: ConfigurationDefaults,
     ) -> Result<Self, String> {
-        let mut plugins = plugins
-            .into_iter()
-            .filter(|plugin| plugin.platforms().contains(&detected.platform))
-            .collect::<Vec<_>>();
+        let mut plugins = plugins.into_iter().collect::<Vec<_>>();
         if let Some(preferred) = &detected.preferred_emulator {
             plugins.retain(|plugin| plugin.id() == preferred);
             if plugins.is_empty() {

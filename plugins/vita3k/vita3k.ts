@@ -1,3 +1,4 @@
+import { runtimeUpdates } from "polymer:updates";
 import { caches, config } from "polymer:plugin";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
@@ -23,7 +24,7 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const onUpdateContents = async () => runtime.update([await runtime.release("vita3k")]);
+export const { onCheckUpdates, onFetchUpdate } = runtimeUpdates(runtime, "vita3k");
 
 const GRAPHICS_APIS = ([
     { hook: "vulkan", label: "Vulkan", value: "Vulkan" },
@@ -96,4 +97,4 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
     };
 };
 
-export default { onPluginLoad, onUpdateContents, onConfigure, onLaunch };
+export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch };

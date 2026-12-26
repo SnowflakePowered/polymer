@@ -1,3 +1,4 @@
+import { runtimeUpdates } from "polymer:updates";
 import type {
     Actions, BatteryStorage, ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, Package, ParsedHotkey,
     StateContext, UserConfiguration,
@@ -77,7 +78,7 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const onUpdateContents = async () => runtime.update([await runtime.release("melonds")]);
+export const { onCheckUpdates, onFetchUpdate } = runtimeUpdates(runtime, "melonds");
 
 export const onConfigure = (_pkg: Package, userConfiguration?: UserConfiguration): ConfigurationResult => ({
     schema: "melonds/v1",
@@ -190,4 +191,4 @@ export const onStateResume = (context: StateContext) => {
     StateSlots.activate(context.actions, "load", StateSlots.native(context.slot));
 };
 
-export default { onPluginLoad, onUpdateContents, onConfigure, onLaunch, onParseHotkey, onStateSave, onStateResume };
+export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch, onParseHotkey, onStateSave, onStateResume };

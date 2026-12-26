@@ -227,6 +227,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
         const current = shell.storage.current?.id;
         const entries: MenuEntry[] = shell.themes.map(theme => ({ kind: "action", label: theme.id === current ? `${theme.name} (current)` : theme.name, run: () => void shell.useTheme(theme) }));
         entries.push(
+          { kind: "action", label: "Download themes", run: () => void shell.downloadThemes() },
           { kind: "action", label: "Install theme from zip", run: () => void shell.install(false) },
           { kind: "action", label: "Install theme from folder", run: () => void shell.install(true) },
         );
@@ -246,6 +247,24 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     };
   }
 
+  private async downloadThemes() {
+    this.overlay?.close();
+    try {
+      await window.Polymer.plugin.manage(null, this.storage.format.owner);
+      this.themes = await this.storage.installed();
+      const selected = this.themes.find(theme => theme.id === this.storage.current?.id);
+      if (selected) await this.useTheme(selected);
+      else {
+        this.storage.unload();
+        this.replace(null);
+        await this.loaded(undefined);
+      }
+      this.open(this.themesPage());
+    } catch (error) {
+      this.message("Download themes", error);
+    }
+  }
+
   private async install(folder: boolean) {
     let source: FileSystemFileHandle | FileSystemDirectoryHandle;
     try {
@@ -257,8 +276,10 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     const progress = this.open({ title: "Installing theme", text: "Reading…", entries: [] });
     const installer = new ThemeInstaller(this.storage, text => progress.replace({ title: "Installing theme", text, entries: [] }));
     try {
-      const theme = source.kind === "directory" ? await installer.folder(source as FileSystemDirectoryHandle) : await installer.zip(source as FileSystemFileHandle);
+      const resourceId = source.kind === "directory" ? await installer.folder(source as FileSystemDirectoryHandle) : await installer.zip(source as FileSystemFileHandle);
       this.themes = await this.storage.installed();
+      const theme = this.themes.find(item => item.resourceId === resourceId);
+      if (!theme) throw new Error("The imported theme could not be found.");
       progress.close();
       await this.useTheme(theme);
     } catch (error) {
@@ -268,7 +289,12 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
   }
 
   private async remove(theme: InstalledTheme) {
-    await new ThemeInstaller(this.storage, () => {}).remove(theme).catch(error => this.message("Remove failed", error));
+    try {
+      await window.Polymer.plugin.updates.remove(theme.id);
+    } catch (error) {
+      this.message("Remove failed", error);
+      return;
+    }
     this.themes = await this.storage.installed();
     if (theme.id === this.storage.current?.id) {
       const next = this.themes[0];

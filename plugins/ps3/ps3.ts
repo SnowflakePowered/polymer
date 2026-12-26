@@ -1,6 +1,6 @@
 import { caches } from "polymer:plugin";
 import { download } from "polymer:download";
-import type { PlatformDevice, PluginCacheFile, UpdateCandidate, UpdateQuery } from "polymer:api";
+import type { PlatformDevice, PluginCacheFile, TitleUpdate, TitleUpdateQuery } from "polymer:api";
 
 const FIRMWARE_URL = "http://dus01.ps3.update.playstation.net/update/ps3/image/us/2026_0318_a2b60b6ac1d2e49e230144345616927c/PS3UPDAT.PUP";
 
@@ -32,8 +32,9 @@ function attributes(element: string): Record<string, string> {
   return Object.fromEntries([...element.matchAll(/(\w+)="([^"]*)"/g)].map(([, name, value]) => [name, value]));
 }
 
-export async function* onCheckUpdates(title: UpdateQuery, device: PlatformDevice): AsyncGenerator<UpdateCandidate> {
+export async function* onCheckUpdates(title: TitleUpdateQuery, { device }: { device: PlatformDevice }): AsyncGenerator<TitleUpdate> {
   // The update host's certificate cannot be verified; the manifest lists it as insecure.
+  if (title.kind !== "title") return;
   const response = await fetch(updateList(title.titleId));
   // Titles that never had an update have no list.
   if (response.status === 404) return;
@@ -54,7 +55,7 @@ export async function* onCheckUpdates(title: UpdateQuery, device: PlatformDevice
     .sort((left, right) => compareVersions(left.version, right.version));
   for (const patch of patches) {
     yield {
-      titleId: title.titleId,
+      kind: "title", id: title.titleId, titleId: title.titleId,
       version: patch.version,
       label: `${name?.replace(/\s*\d+\.\d+$/, "") ?? title.titleId} ${patch.version}`,
       byteLength: Number(patch.size),
@@ -63,7 +64,7 @@ export async function* onCheckUpdates(title: UpdateQuery, device: PlatformDevice
   }
 }
 
-export async function onFetchUpdate(candidate: UpdateCandidate): Promise<PluginCacheFile> {
+export async function onFetchUpdate(candidate: TitleUpdate): Promise<PluginCacheFile> {
   const patch = candidate.source as Ps3Patch;
   const file = caches.updates.open(`${candidate.titleId}-${candidate.version}.pkg`);
   await download(patch.url, file, { sha1: patch.sha1, byteLength: patch.size, digestLength: patch.size - 32 });

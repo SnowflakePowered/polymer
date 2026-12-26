@@ -20,7 +20,7 @@ use navigation::{GamepadNavigation, NavAction};
 pub(crate) use plugin_list::PluginList;
 use polymer_composition::overlay::OverlayStyle;
 use polymer_pluginhost::{
-    loading::PluginRegistry, packages::PackageManager, theme::ThemePluginInstance,
+    loading::PluginRegistry, runtime::PluginRuntime, theme::ThemePluginInstance,
 };
 use std::{cell::RefCell, error::Error, rc::Rc};
 use theme_picker::ThemePicker;
@@ -240,7 +240,8 @@ impl BaseUi {
         let chosen = Rc::new(RefCell::new(None));
         let app_chosen = chosen.clone();
         let handle = runtime.handle().clone();
-        let packages = PackageManager::new(&directories, registry.clone());
+        let plugins = PluginRuntime::new(registry.clone(), directories.clone(), Default::default());
+        let packages = plugins.handle().packages();
         #[cfg(target_os = "linux")]
         let bluetooth = BluetoothPanel::new(
             runtime.handle().clone(),

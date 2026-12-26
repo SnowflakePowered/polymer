@@ -8,7 +8,8 @@ impl Handler<ManagePlugins> for GuiActor {
     type Result = ResponseFuture<Result<(), String>>;
     fn handle(&mut self, message: ManagePlugins, _: &mut Context<Self>) -> Self::Result {
         let (reply, dismissed) = tokio::sync::oneshot::channel();
-        let plugins = PluginList::new(message.packages, tokio::runtime::Handle::current());
+        let mut plugins = PluginList::new(message.packages, tokio::runtime::Handle::current());
+        plugins.open_resources(message.owner);
         let shown = self.state.with(|state| {
             state.show_prompt(
                 message.window,

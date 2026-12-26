@@ -20,7 +20,9 @@ impl PackageManager {
     }
 
     async fn auto_update(&self) -> Result<(), PackageManagerError> {
-        self.refresh().await?;
+        if let Err(error) = self.refresh().await {
+            tracing::warn!(%error, "could not refresh plugin index");
+        }
         self.update_where(|package| package.auto_update).await?;
         Ok(())
     }
@@ -41,9 +43,13 @@ impl PackageManager {
             if !package.updates_unattended() || !included(&package) {
                 continue;
             }
-            let outcome = match self.prepare(&package.id).await {
-                Ok(release) => self.install_unattended(release).await,
-                Err(error) => Err(error),
+            let outcome = if package.owner.is_some() {
+                self.change_resource(&package.id, false).await.map(|_| true)
+            } else {
+                match self.prepare(&package.id).await {
+                    Ok(release) => self.install_unattended(release).await,
+                    Err(error) => Err(error),
+                }
             };
             match outcome {
                 Ok(true) => updated.push(package.id),
@@ -81,6 +87,9 @@ impl PackageManager {
         id: &str,
         enabled: bool,
     ) -> Result<(), PackageManagerError> {
+        if id.contains(['\n', '\r']) {
+            return Err(PackageManagerError::Unavailable(id.into()));
+        }
         let id = id.to_owned();
         self.exclusively(move |manager| {
             let mut pinned = manager.pinned()?;

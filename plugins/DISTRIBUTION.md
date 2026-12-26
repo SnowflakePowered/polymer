@@ -140,7 +140,7 @@ Polymer loads every plugin it finds in its search paths: `plugins/` in the worki
 release, verifies it, and moves it into `packages/`, and removing a plugin deletes the file.
 
 Themes open the plugin manager with `Polymer.plugin.manage()`, or build their own on
-`Polymer.plugin.packages`. Installs, updates and removals apply without a restart: calls already
+`Polymer.plugin.updates`. Installs, updates and removals apply without a restart: calls already
 running, such as a game in progress, keep the version they started with, and a theme changes the
 next time it loads.
 

@@ -76,19 +76,24 @@ const graphicsPacks = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export async function onUpdateContents() {
-    await runtime.update([await runtime.release("cemu")]);
+export async function* onCheckUpdates() {
+    const source = await runtime.release("cemu");
+    yield { kind: "contents", id: "runtime", version: source.version, label: "Cemu", source };
     const response = await fetch(GRAPHICS_PACKS_RELEASE);
     if (!response.ok) throw new Error(`Cemu graphics packs request failed with ${response.status}`);
     const release = await response.json();
     const asset = release.assets?.find((asset: { name: string }) => /^graphicPacks.*\.zip$/.test(asset.name));
     if (!asset?.digest?.startsWith("sha256:")) throw new Error("Cemu graphics packs release has no verifiable archive");
-    await graphicsPacks.update([{
+    yield { kind: "contents", id: "graphics", label: "Graphics packs", version: release.tag_name, source: {
         version: release.tag_name,
         url: asset.browser_download_url,
         sha256: asset.digest.slice("sha256:".length),
         size: asset.size,
-    }]);
+    } };
+}
+
+export async function onFetchUpdate(candidate: import("polymer:api").ContentUpdate<Awaited<ReturnType<typeof runtime.release>>>) {
+    await (candidate.id === "runtime" ? runtime : graphicsPacks).update([candidate.source]);
 }
 
 export async function onConfigure(
@@ -291,4 +296,4 @@ export function onSaveCheckpoint({ storage, save, changed }: SaveCheckpointConte
 
 export const onParseHotkey = (expression: string) => HotkeyParser.parse(expression);
 
-export default { onPluginLoad, onUpdateContents, onConfigure, onLaunch, onParseHotkey, onSaveCheckpoint };
+export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch, onParseHotkey, onSaveCheckpoint };

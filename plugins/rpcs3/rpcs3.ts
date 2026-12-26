@@ -1,3 +1,4 @@
+import { runtimeUpdates } from "polymer:updates";
 import { caches, config } from "polymer:plugin";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
@@ -25,7 +26,7 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const onUpdateContents = async () => runtime.update([await runtime.release("rpcs3")]);
+export const { onCheckUpdates, onFetchUpdate } = runtimeUpdates(runtime, "rpcs3");
 
 const GRAPHICS_APIS = ([
     { hook: "vulkan", label: "Vulkan", value: "Vulkan" },
@@ -151,4 +152,4 @@ export const onSaveCheckpoint = ({ storage, changed }: SaveCheckpointContext) =>
     storage !== "hdd" || !changed.some(({ path }) =>
         path.split("/").some((part) => part.startsWith(".working_") || part.startsWith(".backup_")));
 
-export default { onPluginLoad, onUpdateContents, onConfigure, onLaunch, onSaveCheckpoint };
+export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch, onSaveCheckpoint };

@@ -16,10 +16,12 @@
     "./jobs": "./src/jobs.d.ts",
     "./library": "./src/library.d.ts",
     "./plugin": "./src/plugin.d.ts",
+    "./resources": "./src/resources.d.ts",
     "./savegame": "./src/savegame.d.ts",
     "./secrets": "./src/secrets.d.ts",
     "./sys": "./src/sys.d.ts",
-    "./unarchive": "./src/unarchive.d.ts"
+    "./unarchive": "./src/unarchive.d.ts",
+    "./updates": "./src/updates.d.ts"
   },
   "imports": {
     "@polymer-fe/types": "jsr:@polymer-fe/types@^0.1.0"

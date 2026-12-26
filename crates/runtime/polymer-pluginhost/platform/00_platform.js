@@ -33,21 +33,20 @@ async function bootstrap(receiver, descriptor, context) {
   return result;
 }
 
-async function checkUpdates(receiver, descriptor, title, context) {
-  const { device } = platformDevice(descriptor, false);
-  const candidates = [];
-  for await (const candidate of receiver.onCheckUpdates(title, device, platformContext(context))) candidates.push(candidate);
-  return candidates;
+function updateContext(descriptor) {
+  const context = platformContext({});
+  if (!descriptor) return context;
+  return Object.freeze({ ...context, device: platformDevice(descriptor, false).device });
 }
 
-async function fetchUpdate(receiver, candidate, context) {
-  const { key, path } = cacheFileLocation(await receiver.onFetchUpdate(candidate, platformContext(context)));
+function depot(source) {
+  const { key, path } = cacheFileLocation(source);
   return op_platform_depot(path, key);
 }
 
 Object.defineProperty(globalThis, "__polymerPlatform", { value: Object.freeze({
   bootstrap,
-  checkUpdates,
-  fetchUpdate,
+  updateContext,
+  depot,
   resources: Object.freeze({ inspect: (path) => op_platform_resource(String(path)) }),
 }) });

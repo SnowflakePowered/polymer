@@ -1,3 +1,4 @@
+import { runtimeUpdates } from "polymer:updates";
 import { caches, config } from "polymer:plugin";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
@@ -20,7 +21,7 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const onUpdateContents = async () => runtime.update([await runtime.release("stella")]);
+export const { onCheckUpdates, onFetchUpdate } = runtimeUpdates(runtime, "stella");
 
 export const onConfigure = (_pkg: Package, userConfiguration?: UserConfiguration): ConfigurationResult => ({
     schema: "stella/v1",
@@ -60,4 +61,4 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{ settings: { vsync: boo
     };
 };
 
-export default { onPluginLoad, onUpdateContents, onConfigure, onLaunch };
+export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch };

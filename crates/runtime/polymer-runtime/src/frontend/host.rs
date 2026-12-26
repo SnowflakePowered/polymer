@@ -163,7 +163,7 @@ impl PolymerHost for FrontendServices {
     ) -> ApiFuture<Result<Value, String>> {
         let service = self.launchable_configurations.clone();
         let defaults = self.configuration.clone();
-        let plugins = self.plugins.handle().registry().clone();
+        let plugins = self.plugins.handle();
         let sources = self.input_sources.clone();
         let profiles = self.controller_api.controller_profiles();
         let assignments = self.controller_api.controller_assignments();
@@ -202,7 +202,8 @@ impl PolymerHost for FrontendServices {
                 &profiles,
                 &assignments,
                 &launchable_id,
-            )?;
+            )
+            .await?;
             prepared["launchSet"] =
                 Value::Array(discs.iter().map(|(record, _)| record.clone()).collect());
             prepared["arguments"]["launchSet"] = Value::Array(
@@ -280,23 +281,34 @@ impl PolymerHost for FrontendServices {
         )
     }
 
-    fn plugin_packages(&self, refresh: bool) -> ApiFuture<Result<Value, String>> {
+    fn plugin_packages(&self, refresh: bool, owner: String) -> ApiFuture<Result<Value, String>> {
         let packages = self.packages.clone();
         Box::pin(async move {
-            if refresh {
-                packages
-                    .refresh()
-                    .await
-                    .map_err(|error| error.to_string())?;
+            let rows = if owner.is_empty() {
+                if refresh {
+                    packages
+                        .refresh()
+                        .await
+                        .map_err(|error| error.to_string())?;
+                }
+                packages.list().await
+            } else {
+                packages.resources_for(&owner, refresh).await
             }
-            let packages = packages.list().await.map_err(|error| error.to_string())?;
-            serde_json::to_value(packages).map_err(|error| error.to_string())
+            .map_err(|error| error.to_string())?;
+            serde_json::to_value(rows).map_err(|error| error.to_string())
         })
     }
 
     fn install_plugin(&self, plugin: String) -> ApiFuture<Result<(), String>> {
         let packages = self.packages.clone();
         Box::pin(async move {
+            if plugin.starts_with("resource:") {
+                return packages
+                    .change_resource(&plugin, false)
+                    .await
+                    .map_err(|e| e.to_string());
+            }
             let release = packages
                 .prepare(&plugin)
                 .await
@@ -311,6 +323,9 @@ impl PolymerHost for FrontendServices {
     fn plugin_permissions(&self, plugin: String) -> ApiFuture<Result<Value, String>> {
         let packages = self.packages.clone();
         Box::pin(async move {
+            if plugin.starts_with("resource:") {
+                return Ok(serde_json::json!([]));
+            }
             let release = packages
                 .prepare(&plugin)
                 .await
@@ -351,11 +366,12 @@ impl PolymerHost for FrontendServices {
         })
     }
 
-    fn manage_plugins(&self, window: u8) -> ApiFuture<Result<(), String>> {
+    fn manage_plugins(&self, window: u8, owner: String) -> ApiFuture<Result<(), String>> {
         self.commands.request(
             |recipients| &recipients.themes.manage,
             themes::ManagePlugins {
                 window,
+                owner,
                 packages: self.packages.clone(),
             },
             "the plugin manager is unavailable",

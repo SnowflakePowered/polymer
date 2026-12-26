@@ -1,4 +1,5 @@
 [plugin]
+resources = true
 id = "retroarch"
 version = "0.0.4"
 class = "emulator"
@@ -9,7 +10,7 @@ main = "retroarch.ts"
 [plugin.meta]
 name = "RetroArch"
 author = "SnowflakePowered"
-description = "PlayStation 2 and Nintendo 64 emulation through RetroArch with the LRPS2 and ParaLLEl N64 cores."
+description = "Run games using independently installed libretro cores."
 icon = "icon.png"
 
 [plugin.credentials]
@@ -27,25 +28,23 @@ display = "Update channel"
 default = "stable"
 choices = ["stable", "preview", "nightly"]
 
-[plugin.config.core_NINTENDO_N64]
-display = "Nintendo 64 core"
-default = "parallel_n64"
-choices = [
-    { value = "parallel_n64", label = "ParaLLEl N64" },
-    { value = "mupen64plus_next", label = "Mupen64Plus-Next" },
-]
+[[plugin.caches]]
+key = "downloads"
+label = "Core downloads and metadata"
 
-[plugin.config.core_SONY_PS2]
-display = "PlayStation 2 core"
-default = "pcsx2"
-choices = [
-    { value = "pcsx2", label = "LRPS2" },
-]
+[plugin.config.associations]
+display = "Extra core associations (core=PLATFORM, ...)"
+default = ""
+
+[plugin.config.defaults]
+display = "Preferred cores (PLATFORM=core, ...)"
+default = ""
 
 [emulator]
-platforms = ["SONY_PS2", "NINTENDO_N64"]
+platforms = []
 
 [emulator.configuration]
+default-input-target = "input"
 definitions = [
     "config/runtime.toml",
     "config/input.toml",

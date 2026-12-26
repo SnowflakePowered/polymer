@@ -31,6 +31,7 @@ enum Focus {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Button {
+    Resources,
     Allow,
     Deny,
     Apply(PackageAction),
@@ -39,6 +40,7 @@ enum Button {
 impl Button {
     fn label(self) -> &'static str {
         match self {
+            Self::Resources => "Manage resources",
             Self::Allow => "Allow and install",
             Self::Deny => "Cancel",
             Self::Apply(action) => action.label(),
@@ -63,8 +65,8 @@ enum Change {
 impl Change {
     fn progress(&self) -> String {
         match self {
-            Self::Refresh => "Looking for plugins\u{2026}".to_owned(),
-            Self::UpdateAll => "Updating plugins\u{2026}".to_owned(),
+            Self::Refresh => "Looking for plugins and resources\u{2026}".to_owned(),
+            Self::UpdateAll => "Updating plugins and resources\u{2026}".to_owned(),
             Self::Apply(package, action) => {
                 format!("{} {}\u{2026}", action.progress(), package.name)
             }
@@ -113,6 +115,7 @@ pub(crate) struct PluginList {
     /// The class whose plugins are listed, or `None` for every plugin.
     class: Option<&'static str>,
     search: String,
+    owner: Option<String>,
     selected: String,
     focus: Focus,
     reveal: bool,
@@ -122,13 +125,14 @@ pub(crate) struct PluginList {
 impl PluginList {
     const ICON_SIZE: u32 = 256;
     const ICON_LIMIT: u32 = 4096;
-    const CLASSES: [(&'static str, &'static str); 6] = [
+    const CLASSES: [(&'static str, &'static str); 7] = [
         ("emulator", "Emulators"),
         ("platform", "Platforms"),
         ("theme", "Themes"),
         ("scraper", "Scrapers"),
         ("service", "Services"),
         ("migration", "Import"),
+        ("resource", "Resources"),
     ];
 
     pub(crate) fn new(manager: PackageManager, runtime: tokio::runtime::Handle) -> Self {
@@ -139,10 +143,18 @@ impl PluginList {
             icons: Arc::default(),
             class: None,
             search: String::new(),
+            owner: None,
             selected: String::new(),
             focus: Focus::List,
             reveal: false,
             refreshed: false,
+        }
+    }
+
+    pub(crate) fn open_resources(&mut self, owner: String) {
+        if !owner.is_empty() {
+            self.owner = Some(owner);
+            self.class = Some("resource");
         }
     }
 
@@ -152,7 +164,7 @@ impl PluginList {
 
     /// Whether the list has the focus, with nothing to step back from.
     pub(super) fn at_start(&self) -> bool {
-        matches!(self.focus, Focus::List | Focus::UpdateAll)
+        self.owner.is_none() && matches!(self.focus, Focus::List | Focus::UpdateAll)
     }
 
     /// Whether plugins were installed or removed since the last call.
@@ -218,13 +230,17 @@ impl PluginList {
         let search = self.search.to_lowercase();
         packages
             .iter()
-            .filter(|package| self.class.is_none_or(|class| class == package.class))
+            .filter(|package| {
+                self.class
+                    .map_or(package.owner.is_none(), |class| class == package.class)
+            })
+            .filter(|package| self.owner.is_none() || package.owner == self.owner)
             .filter(|package| {
                 let text = format!(
                     "{} {} {} {} {}",
                     package.name,
                     package.id,
-                    package.class,
+                    package.category.as_ref().unwrap_or(&package.class),
                     package.description.as_deref().unwrap_or_default(),
                     package.authors.join(" "),
                 )
@@ -243,7 +259,15 @@ impl PluginList {
         {
             return vec![Button::Allow, Button::Deny];
         }
-        package.actions().into_iter().map(Button::Apply).collect()
+        let mut buttons = package
+            .actions()
+            .into_iter()
+            .map(Button::Apply)
+            .collect::<Vec<_>>();
+        if package.has_resources {
+            buttons.insert(0, Button::Resources);
+        }
+        buttons
     }
 
     fn selection(&self) -> Option<PackageListing> {
@@ -264,6 +288,7 @@ impl PluginList {
     }
 
     fn open_tab(&mut self, class: Option<&'static str>, packages: &[PackageListing]) {
+        self.owner = None;
         self.class = class;
         self.select_listed(packages);
         self.reveal = true;
@@ -376,6 +401,12 @@ impl PluginList {
         self.focus = Focus::List;
         let pending = self.state.lock().pending.take();
         match (button, pending) {
+            (Button::Resources, _) => {
+                self.search.clear();
+                self.open_resources(package.id);
+                let packages = self.state.lock().packages.clone();
+                self.select_listed(&packages);
+            }
             (Button::Allow, Some(release)) => self.start(ctx, Change::Install(Box::new(release))),
             (Button::Apply(action), _) => self.start(ctx, Change::Apply(Box::new(package), action)),
             _ => {}
@@ -611,7 +642,10 @@ impl PluginList {
                 ui.add_space(body * 0.3);
                 let source = match &package.repository {
                     Some(repository) => format!("{} \u{b7} {repository}", package.class),
-                    None => package.class.clone(),
+                    None => package
+                        .category
+                        .clone()
+                        .unwrap_or_else(|| package.class.clone()),
                 };
                 for line in [package.status(), source] {
                     let text: RichText = style.paragraph(&line).size(body - 1.0);
@@ -710,6 +744,13 @@ impl OverlayPanel for PluginList {
                 self.state.lock().pending = None;
             }
             (Focus::Buttons(_), PromptAction::Left | PromptAction::Toggle) => {
+                self.focus = Focus::List;
+            }
+            (_, PromptAction::Cancel) if self.owner.is_some() => {
+                self.selected = self.owner.take().unwrap_or_default();
+                self.search.clear();
+                self.class = None;
+                self.reveal = true;
                 self.focus = Focus::List;
             }
             (_, PromptAction::Cancel) => return true,

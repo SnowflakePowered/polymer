@@ -27,7 +27,16 @@ pub(crate) struct SelectedTheme {
 }
 
 impl SelectedTheme {
-    pub(crate) fn new(plugin: Arc<dyn ThemePluginInstance>, debug: bool, storage: PathBuf) -> Self {
+    pub(crate) fn new(
+        plugin: Arc<dyn ThemePluginInstance>,
+        debug: bool,
+        directories: &polymer_library::Directories,
+    ) -> Self {
+        let storage = if plugin.manifest()["plugin"]["resources"] == true {
+            directories.plugin_resources(plugin.id())
+        } else {
+            directories.theme_storage(plugin.id())
+        };
         Self {
             plugin,
             debug,
@@ -363,7 +372,7 @@ impl ThemeCatalog {
             .plugins
             .plugin::<dyn ThemePluginInstance>(id)
             .ok_or_else(|| format!("plugin '{id}' is not a loaded theme plugin"))?;
-        let mut theme = SelectedTheme::new(plugin, self.debug, self.directories.theme_storage(id));
+        let mut theme = SelectedTheme::new(plugin, self.debug, &self.directories);
         let source = theme
             .load_document()
             .await

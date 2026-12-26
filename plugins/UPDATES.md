@@ -1,22 +1,49 @@
-# Title Update API
+# Plugin updates
+
+Plugins export `onCheckUpdates(query, context)` as an async iterable and `onFetchUpdate(candidate, context)` to apply one result. The host sets `kind` on each query. Plugins that handle more than one kind dispatch on it and yield nothing for unsupported kinds. Each candidate has a matching `kind`, an `id`, a `label`, a `version` and a JSON-safe `source` for the fetch callback. See [the API declarations](../packages/plugin-api/src/api.d.ts).
+
+| Kind | Check | Fetch |
+| --- | --- | --- |
+| `contents` | Yield the plugin's runtime or data updates. | Refresh the plugin's caches or database. |
+| `resource` | Yield the complete catalog, including items available for first install. | Populate `context.directory` with one validated resource. |
+| `title` | Check a library title against `context.device`. | Return a depot for the host to install. |
+
+A content refresh runs the two callbacks in order as a single job per plugin. Emulators can use `runtimeUpdates(runtime, id)` from `polymer:updates` for a standard runtime release.
+
+## Resource catalogs
+
+Set `resources = true` in `[plugin]`. Themes keep their HTML entry point and specify a script in `[theme] worker`. Declare any caches and allowed network hosts in the manifest.
+
+1. Export `onListResources()` to enumerate installed items offline from `resources` in `polymer:resources`. Yield a `Resource` with a stable plugin-local ID, label, category and revision. Use `managed: false` for manual imports. Ignore hidden staging directories.
+2. Handle `{ kind: "resource", installed }` in `onCheckUpdates`. Yield a `ResourceUpdate` for each available item. Use lowercase letters, digits, underscores and hyphens for portable IDs. Choose a build using `osIdentifier` from `polymer:sys` when applicable. Polymer caches the last successful index per plugin version and host target. The source stays with the host.
+3. Handle the chosen candidate in `onFetchUpdate`. Download and validate it, then write the files and any local metadata needed by `onListResources` to the supplied staging directory. The host publishes it under `<plugin>/resources/<id>` only after the callback succeeds. The plugin owns the format. Removal deletes the selected directory.
+
+The manager compares opaque resource revisions for inequality. Yield `updateAvailable: false` to suppress an unresolved revision. The daily update pass considers installed managed items with automatic updates enabled. Update All also includes items with automatic updates disabled.
+
+Frontends call `Polymer.plugin.updates.list({ owner: "retroarch" })` or `refresh` and pass the returned row ID to `install`, `remove`, `permissions` and `setAutoUpdate`. Resource IDs are scoped as `resource:<owner>:<id>`. Use `Polymer.plugin.manage(null, owner)` to open the built-in manager for one provider.
+
+## Emulator platforms
+
+Call `plugin.exports.onListPlatforms()` for any emulator. The host returns the manifest platforms unless the emulator overrides the callback. RetroArch starts with no cores and derives platforms from installed core metadata. Use its `associations` option for additional mappings such as `snes9x=NINTENDO_SNES` and `defaults` to prefer a core such as `NINTENDO_SNES=snes9x`. Separate multiple entries with commas. A game's core selection takes precedence.
+
+## Title updates
 
 Platform plugins may discover and install title updates (patches) for games in the library. This is separate from `onBootstrap`, which only installs system software. System software imports (`PS3UPDAT.PUP`) are described in [FIRMWARE.md](FIRMWARE.md); tickets and title keys obtained while installing an update go to the keystore described in [KEYS.md](KEYS.md).
 
 Updates are checked and fetched for library titles, whether they are installed into a NAND or are loose disc images and folders. Checking and fetching are both jobs. A check is an in-memory `check` job. A fetch is a persistent `update` job that downloads the update as a depot and then queues an ordinary `install` job for it. Files are downloaded with `polymer:download`, which runs each download as a persistent `download` job.
 
-## Plugin exports
+### Plugin exports
 
 A platform plugin supports updates by exporting both functions, directly or on its default export. The host loads every platform plugin when it starts and records which functions each exports, the same way emulator plugins' optional callbacks are discovered, so no manifest entry is needed.
 
 ```ts
 export async function* onCheckUpdates(
-  title: UpdateQuery,
-  device: PlatformDevice,
-  context: UpdateContext,
-): AsyncGenerator<UpdateCandidate, void, void>;
+  title: TitleUpdateQuery,
+  context: UpdateContext & { device: PlatformDevice },
+): AsyncGenerator<TitleUpdate, void, void>;
 
 export async function onFetchUpdate(
-  candidate: UpdateCandidate,
+  candidate: TitleUpdate,
   context: UpdateContext,
 ): Promise<PluginCacheFile | PluginCacheDirectory>;
 ```
@@ -24,7 +51,8 @@ export async function onFetchUpdate(
 `BootstrapDevice` becomes `PlatformDevice` and keeps the same shape: `id`, `platform`, `artifacts`, and `install(source)`. `onBootstrap` receives the same device type.
 
 ```ts
-export interface UpdateQuery {
+export interface TitleUpdateQuery {
+  readonly kind: "title";
   readonly titleId: string;
   /** Version of the base package in the library, if known. */
   readonly version: string | null;
@@ -32,7 +60,9 @@ export interface UpdateQuery {
   readonly artifactId: string | null;
 }
 
-export interface UpdateCandidate {
+export interface TitleUpdate {
+  readonly kind: "title";
+  readonly id: string;
   readonly titleId: string;
   readonly version: string;
   readonly label: string;
@@ -131,7 +161,7 @@ An `update` job first runs `onFetchUpdate`. It then picks the NAND to install in
 
 ### Pluginhost
 
-`runtime/platform/updates.rs` sits next to `bootstrap.rs` and adds `PluginRuntimeHandle::check_updates` and `PluginRuntimeHandle::fetch_update`. Each takes the job it reports on, sets up `WorkerOptions` with `firmware.platform` and `keys.*`, allowing key writes only while fetching, and honors `PluginCancellationToken`. Neither sets a NAND target, so the plugin cannot install. `00_platform.js` gains `checkUpdates`, which builds a device whose `install` throws, and `fetchUpdate`, which resolves the returned cache file or directory to the depot's path with `op_platform_depot`.
+`runtime/platform/updates.rs` sits next to `bootstrap.rs` and adds `PluginRuntimeHandle::check_updates` and `PluginRuntimeHandle::fetch_update`. Each takes the job it reports on, sets up `WorkerOptions` with `firmware.platform` and `keys.*`, allowing key writes only while fetching, and honors `PluginCancellationToken`. Neither sets a NAND target, so the plugin cannot install. `00_platform.js` supplies a read-only device for checks and resolves a returned cache file or directory to its depot path with `op_platform_depot`.
 
 The host's job is the root `Job` scope of the invocation, so the `download` jobs `onFetchUpdate` starts are children of the `update` job, as are its `bootstrap` and `install` jobs. Frontends show an update job with its children nested under it.
 

@@ -1,4 +1,5 @@
 [plugin]
+resources = true
 id = "longhorn"
 version = "0.1.2"
 class = "theme"
@@ -11,7 +12,15 @@ author = "chyyran"
 description = "Renders installed Batocera EmulationStation themes."
 icon = "asset/icon.png"
 
+[[plugin.caches]]
+key = "downloads"
+label = "Theme downloads"
+
+[plugin.permissions.net]
+allowed-hosts = ["api.github.com", "codeload.github.com", "gitlab.com", "batocera.org"]
+
 [theme]
+worker = "dist/resources.ts"
 root = "dist"
 
 [theme.debug]

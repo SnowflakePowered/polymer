@@ -16,19 +16,12 @@ pub struct UpdateTarget {
 }
 
 impl PluginRuntimeHandle {
-    /// Whether a platform plugin checks for and fetches title updates: it exports both
-    /// `onCheckUpdates` and `onFetchUpdate`.
-    pub async fn supports_updates(&self, plugin_id: &str) -> Result<bool, PluginInvocationError> {
-        let exports = self.exports(plugin_id).await?;
-        Ok(exports.contains("onCheckUpdates") && exports.contains("onFetchUpdate"))
-    }
-
     /// Run the platform plugin's `onCheckUpdates` for one title, returning its candidates.
     /// The plugin can neither install nor download while checking.
     pub async fn check_updates(
         &self,
         target: UpdateTarget,
-        title: Value,
+        mut title: Value,
         cancellation: PluginCancellationToken,
         job: Option<Arc<JobHandle>>,
     ) -> Result<Value, PluginInvocationError> {
@@ -50,7 +43,11 @@ impl PluginRuntimeHandle {
                 artifacts: Vec::new(),
             },
         };
-        let arguments = vec![json!(inspection), title, json!({})];
+        let query = title
+            .as_object_mut()
+            .ok_or_else(|| PluginInvocationError::worker("expected a title"))?;
+        query.insert("kind".into(), json!("title"));
+        let arguments = vec![title, json!(inspection)];
         self.update(
             &manager,
             &platform,
@@ -69,11 +66,17 @@ impl PluginRuntimeHandle {
         &self,
         manager: &StorageManager,
         platform: &str,
-        candidate: Value,
+        mut candidate: Value,
         cancellation: PluginCancellationToken,
         job: Option<Arc<JobHandle>>,
     ) -> Result<PathBuf, PluginInvocationError> {
-        let arguments = vec![candidate, json!({})];
+        let title_id = candidate["titleId"].clone();
+        let update = candidate
+            .as_object_mut()
+            .ok_or_else(|| PluginInvocationError::worker("expected a title update"))?;
+        update.insert("kind".into(), json!("title"));
+        update.insert("id".into(), title_id);
+        let arguments = vec![candidate];
         let depot = self
             .update(
                 manager,
