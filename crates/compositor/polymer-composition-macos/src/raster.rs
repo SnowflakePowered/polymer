@@ -152,8 +152,10 @@ impl Rasterizer {
                 view_formats: &[],
             });
             let mut encoded = vello::Scene::new();
-            VelloScenePainter::new(&mut encoded)
-                .append_scene(chunk.scene.clone(), kurbo::Affine::IDENTITY);
+            VelloScenePainter::new(&mut encoded).append_scene(
+                anyrender::Scene::clone(&chunk.scene),
+                kurbo::Affine::IDENTITY,
+            );
             self.override_images(&encoded);
             self.renderer.render_to_texture(
                 &self.device,
