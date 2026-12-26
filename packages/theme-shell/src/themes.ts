@@ -3,8 +3,6 @@ export type InstalledTheme = Readonly<{ id: string; resourceId: string; name: st
 export type ThemeFormat = Readonly<{
   owner: string;
   index: string;
-  markers: readonly string[];
-  invalid: string;
   preload: readonly string[];
 }>;
 
@@ -31,7 +29,7 @@ export class ThemeStorage {
   }
 
   async installed(): Promise<InstalledTheme[]> {
-    const rows = await window.Polymer.plugin.updates.list({ owner: this.format.owner });
+    const rows = await window.Polymer.plugin.packages.list({ owner: this.format.owner });
     return rows.flatMap(({ id, resourceId, name, installed }) =>
       installed !== null && resourceId !== null ? [{ id, resourceId, name }] : []
     ).sort((a, b) => a.name.localeCompare(b.name));

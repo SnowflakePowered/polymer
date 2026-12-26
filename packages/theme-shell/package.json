@@ -7,7 +7,6 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
-    "@polymer-fe/frontend": "file:../frontend",
-    "fflate": "0.8.2"
+    "@polymer-fe/frontend": "file:../frontend"
   }
 }

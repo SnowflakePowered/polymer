@@ -47,6 +47,12 @@ struct ManagerState {
 pub enum PackageManagerError {
     #[error(transparent)]
     Io(#[from] std::io::Error),
+    #[error("invalid import: {0}")]
+    Import(String),
+    #[error("'{0}' is already installed")]
+    Exists(String),
+    #[error(transparent)]
+    Archive(#[from] polymer_unarchive::Error),
     #[error("invalid resource index: {0}")]
     ResourceIndex(#[from] serde_json::Error),
     #[error(transparent)]

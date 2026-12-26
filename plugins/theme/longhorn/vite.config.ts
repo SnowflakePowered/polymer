@@ -13,6 +13,6 @@ export default defineConfig({
       } else this.emitFile({ type: "asset", fileName: "resources.ts", source });
     },
   }],
-  resolve: { dedupe: ["@polymer-fe/frontend", "fflate"] },
+  resolve: { dedupe: ["@polymer-fe/frontend"] },
   build: { modulePreload: { polyfill: false } },
 });

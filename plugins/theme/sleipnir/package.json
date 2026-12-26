@@ -13,8 +13,7 @@
     "@polymer-fe/frontend": "file:../../../packages/frontend",
     "@polymer-fe/theme-shell": "file:../../../packages/theme-shell",
     "@polymer-fe/types": "file:../../../packages/types",
-    "acorn": "8.19.2",
-    "fflate": "0.8.2"
+    "acorn": "8.19.2"
   },
   "devDependencies": {
     "@types/node": "26.1.1",

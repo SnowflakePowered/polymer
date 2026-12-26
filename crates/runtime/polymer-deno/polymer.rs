@@ -153,7 +153,16 @@ pub trait PolymerHost: Send + Sync {
     fn plugin_packages(&self, refresh: bool, owner: String) -> ApiFuture<Result<Value, String>>;
     fn install_plugin(&self, plugin: String) -> ApiFuture<Result<(), String>>;
     fn remove_plugin(&self, plugin: String) -> ApiFuture<Result<(), String>>;
-    fn plugin_permissions(&self, plugin: String) -> ApiFuture<Result<Value, String>>;
+    fn import_package(
+        &self,
+        owner: String,
+        source: String,
+        bundled: bool,
+        replace: bool,
+        allow: Value,
+    ) -> ApiFuture<Result<Value, String>>;
+    fn plugin_permissions(&self, plugin: String, archive: bool)
+    -> ApiFuture<Result<Value, String>>;
     fn update_plugins(&self) -> ApiFuture<Result<Value, String>>;
     fn set_plugin_auto_update(
         &self,
@@ -355,8 +364,12 @@ host_ops! {
     async fn op_plugin_remove(#[string] plugin: String) -> [()] = remove_plugin(plugin);
     #[op2]
     #[serde]
-    async fn op_plugin_permissions(#[string] plugin: String) -> [serde_json::Value] =
-        plugin_permissions(plugin);
+    async fn op_plugin_permissions(#[string] plugin: String, archive: bool) -> [serde_json::Value] =
+        plugin_permissions(plugin, archive);
+    #[op2]
+    #[serde]
+    async fn op_plugin_import(#[string] owner: String, #[string] source: String, bundled: bool, replace: bool, #[serde] allow: serde_json::Value) -> [serde_json::Value] =
+        import_package(owner, source, bundled, replace, allow);
     #[op2]
     #[serde]
     async fn op_plugin_update() -> [serde_json::Value] = update_plugins();
@@ -508,6 +521,7 @@ deno_core::extension!(
         op_plugin_pick_theme,
         op_plugin_packages,
         op_plugin_install,
+        op_plugin_import,
         op_plugin_remove,
         op_plugin_permissions,
         op_plugin_update,

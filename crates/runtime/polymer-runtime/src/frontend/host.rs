@@ -320,16 +320,63 @@ impl PolymerHost for FrontendServices {
         })
     }
 
-    fn plugin_permissions(&self, plugin: String) -> ApiFuture<Result<Value, String>> {
+    fn import_package(
+        &self,
+        owner: String,
+        source: String,
+        bundled: bool,
+        replace: bool,
+        allow: Value,
+    ) -> ApiFuture<Result<Value, String>> {
         let packages = self.packages.clone();
         Box::pin(async move {
-            if plugin.starts_with("resource:") {
+            let row = if owner.is_empty() {
+                let release = packages
+                    .prepare_archive(source.into())
+                    .await
+                    .map_err(|e| e.to_string())?;
+                if release.update && !replace {
+                    return Err(format!("{} is already installed", release.listing.id));
+                }
+                if serde_json::to_value(&release.new_permissions).map_err(|e| e.to_string())?
+                    != allow
+                {
+                    return Err(release.permission_request());
+                }
+                let id = release.listing.id.clone();
+                packages.install(release).await.map_err(|e| e.to_string())?;
+                packages
+                    .list()
+                    .await
+                    .map_err(|e| e.to_string())?
+                    .into_iter()
+                    .find(|row| row.id == id)
+                    .ok_or_else(|| format!("{id} did not load"))?
+            } else {
+                packages
+                    .import_resource(&owner, source.into(), bundled, replace)
+                    .await
+                    .map_err(|e| e.to_string())?
+            };
+            serde_json::to_value(row).map_err(|e| e.to_string())
+        })
+    }
+
+    fn plugin_permissions(
+        &self,
+        plugin: String,
+        archive: bool,
+    ) -> ApiFuture<Result<Value, String>> {
+        let packages = self.packages.clone();
+        Box::pin(async move {
+            let release = if archive {
+                packages.prepare_archive(plugin.into()).await
+            } else if plugin.starts_with("resource:") {
                 return Ok(serde_json::json!([]));
+            } else {
+                packages.prepare(&plugin).await
             }
-            let release = packages
-                .prepare(&plugin)
-                .await
-                .map_err(|error| error.to_string())?;
+            .map_err(|error| error.to_string())?;
             serde_json::to_value(release.new_permissions).map_err(|error| error.to_string())
         })
     }

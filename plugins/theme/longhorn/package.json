@@ -12,8 +12,7 @@
   "dependencies": {
     "@polymer-fe/frontend": "file:../../../packages/frontend",
     "@polymer-fe/theme-shell": "file:../../../packages/theme-shell",
-    "@polymer-fe/types": "file:../../../packages/types",
-    "fflate": "0.8.2"
+    "@polymer-fe/types": "file:../../../packages/types"
   },
   "devDependencies": {
     "@types/node": "26.1.1",

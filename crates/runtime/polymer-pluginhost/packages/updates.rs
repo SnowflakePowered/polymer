@@ -75,7 +75,7 @@ impl PackageManager {
         }
         self.state.held.insert(
             release.listing.id,
-            (release.release.version, release.new_permissions),
+            (release.version, release.new_permissions),
         );
         let _ = self.state.changes.send(());
         Ok(false)

@@ -24,7 +24,7 @@ struct PluginListState {
 enum Focus {
     Tabs,
     Search,
-    UpdateAll,
+    Tools(usize),
     List,
     Buttons(usize),
 }
@@ -55,9 +55,55 @@ impl Button {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Tool {
+    Plugin,
+    Zip,
+    Folder,
+    UpdateAll,
+}
+
+impl Tool {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Plugin => "Import signed plugin",
+            Self::Zip => "Import from ZIP",
+            Self::Folder => "Import from folder",
+            Self::UpdateAll => "Update all",
+        }
+    }
+
+    async fn run(
+        self,
+        manager: &PackageManager,
+        owner: Option<String>,
+    ) -> Result<Option<PreparedRelease>, polymer_pluginhost::packages::PackageManagerError> {
+        let dialog = rfd::AsyncFileDialog::new();
+        let picked = match self {
+            Self::Plugin => {
+                dialog
+                    .add_filter("Signed Polymer plugin", &["asar"])
+                    .pick_file()
+                    .await
+            }
+            Self::Zip => dialog.add_filter("ZIP archive", &["zip"]).pick_file().await,
+            Self::Folder => dialog.pick_folder().await,
+            Self::UpdateAll => return manager.update().await.map(|_| None),
+        };
+        let Some(file) = picked else { return Ok(None) };
+        let path = file.path().to_owned();
+        if let Some(owner) = owner {
+            manager.import_resource(&owner, path, false, false).await?;
+            Ok(None)
+        } else {
+            manager.prepare_archive(path).await.map(Some)
+        }
+    }
+}
+
 enum Change {
     Refresh,
-    UpdateAll,
+    Tool(Tool, Option<String>),
     Apply(Box<PackageListing>, PackageAction),
     Install(Box<PreparedRelease>),
 }
@@ -66,7 +112,8 @@ impl Change {
     fn progress(&self) -> String {
         match self {
             Self::Refresh => "Looking for plugins and resources\u{2026}".to_owned(),
-            Self::UpdateAll => "Updating plugins and resources\u{2026}".to_owned(),
+            Self::Tool(Tool::UpdateAll, _) => "Updating plugins and resources\u{2026}".to_owned(),
+            Self::Tool(tool, _) => tool.label().to_owned(),
             Self::Apply(package, action) => {
                 format!("{} {}\u{2026}", action.progress(), package.name)
             }
@@ -77,9 +124,10 @@ impl Change {
     fn outcome(&self) -> Option<String> {
         let (name, class, action) = match self {
             Self::Refresh => return None,
-            Self::UpdateAll => {
+            Self::Tool(Tool::UpdateAll, _) => {
                 return Some("Updates that ask for no new permissions are installed.".to_owned());
             }
+            Self::Tool(_, _) => return None,
             Self::Apply(package, action) => (&package.name, &package.class, *action),
             Self::Install(release) if release.update => (
                 &release.listing.name,
@@ -164,7 +212,7 @@ impl PluginList {
 
     /// Whether the list has the focus, with nothing to step back from.
     pub(super) fn at_start(&self) -> bool {
-        self.owner.is_none() && matches!(self.focus, Focus::List | Focus::UpdateAll)
+        self.owner.is_none() && matches!(self.focus, Focus::List | Focus::Tools(_))
     }
 
     /// Whether plugins were installed or removed since the last call.
@@ -201,7 +249,7 @@ impl PluginList {
         self.runtime.spawn(async move {
             let result = match change {
                 Change::Refresh => manager.refresh().await.map(|()| None),
-                Change::UpdateAll => manager.update().await.map(|_| None),
+                Change::Tool(tool, owner) => tool.run(&manager, owner).await,
                 Change::Apply(package, action) => manager.apply(&package.id, action).await,
                 Change::Install(release) => manager.install(*release).await.map(|()| None),
             };
@@ -271,8 +319,14 @@ impl PluginList {
     }
 
     fn selection(&self) -> Option<PackageListing> {
-        let packages = self.state.lock().packages.clone();
-        packages
+        let state = self.state.lock();
+        if let Some(release) = &state.pending
+            && release.listing.id == self.selected
+        {
+            return Some(release.listing.clone());
+        }
+        state
+            .packages
             .iter()
             .find(|package| package.id == self.selected)
             .cloned()
@@ -320,15 +374,36 @@ impl PluginList {
         }
     }
 
+    fn tools(&self, packages: &[PackageListing]) -> Vec<Tool> {
+        let mut tools = Vec::new();
+        match &self.owner {
+            Some(owner)
+                if packages
+                    .iter()
+                    .any(|row| row.id == *owner && row.can_import) =>
+            {
+                tools.extend([Tool::Zip, Tool::Folder]);
+            }
+            None if self.class.is_none() => tools.push(Tool::Plugin),
+            _ => {}
+        }
+        if packages.iter().any(PackageListing::updates_unattended) {
+            tools.push(Tool::UpdateAll);
+        }
+        tools
+    }
+
     fn step(&mut self, down: bool) {
         let packages = self.state.lock().packages.clone();
-        let updates = packages.iter().any(PackageListing::updates_unattended);
+        let count = self.tools(&packages).len();
         self.focus = match (self.focus, down) {
             (Focus::Tabs, false) | (Focus::Search, false) => Focus::Tabs,
             (Focus::Tabs, true) => Focus::Search,
-            (Focus::Search, true) if updates => Focus::UpdateAll,
-            (Focus::Search, true) | (Focus::UpdateAll, true) => Focus::List,
-            (Focus::UpdateAll, false) => Focus::Search,
+            (Focus::Search, true) if count > 0 => Focus::Tools(0),
+            (Focus::Tools(index), true) if index + 1 < count => Focus::Tools(index + 1),
+            (Focus::Search, true) | (Focus::Tools(_), true) => Focus::List,
+            (Focus::Tools(0), false) => Focus::Search,
+            (Focus::Tools(index), false) => Focus::Tools(index - 1),
             (Focus::List, _) => {
                 let matching = self.matching(&packages);
                 let position = matching
@@ -345,7 +420,7 @@ impl PluginList {
                         self.reveal = true;
                         Focus::List
                     }
-                    None if updates => Focus::UpdateAll,
+                    None if count > 0 => Focus::Tools(count - 1),
                     None => Focus::Search,
                 }
             }
@@ -375,7 +450,12 @@ impl PluginList {
     fn activate(&mut self, ctx: &egui::Context) {
         match self.focus {
             Focus::Tabs | Focus::Search => self.focus = Focus::List,
-            Focus::UpdateAll => self.update_all(ctx),
+            Focus::Tools(index) => {
+                let packages = self.state.lock().packages.clone();
+                if let Some(tool) = self.tools(&packages).get(index) {
+                    self.run_tool(ctx, *tool);
+                }
+            }
             Focus::List => self.enter(),
             Focus::Buttons(index) => {
                 if let Some(package) = self.selection()
@@ -387,10 +467,10 @@ impl PluginList {
         }
     }
 
-    fn update_all(&mut self, ctx: &egui::Context) {
+    fn run_tool(&mut self, ctx: &egui::Context, tool: Tool) {
         if !self.busy() {
             self.focus = Focus::List;
-            self.start(ctx, Change::UpdateAll);
+            self.start(ctx, Change::Tool(tool, self.owner.clone()));
         }
     }
 
@@ -432,7 +512,7 @@ impl PluginList {
             self.reveal = true;
             return;
         }
-        if searched || !packages.iter().any(|package| package.id == self.selected) {
+        if searched || self.selection().is_none() {
             self.select_listed(packages);
         }
     }
@@ -494,14 +574,14 @@ impl PluginList {
         let searched = self.draw_search(ui, style);
         self.settle(&packages, searched);
         ui.add_space(gap);
-        if packages.iter().any(PackageListing::updates_unattended) {
+        for (index, tool) in self.tools(&packages).into_iter().enumerate() {
             let size = Vec2::new(ui.available_width(), style.button_height());
-            let focused = self.focus == Focus::UpdateAll;
+            let focused = self.focus == Focus::Tools(index);
             if style
-                .draw_button(ui, &style.button, "Update all", size, focused, backdrop)
+                .draw_button(ui, &style.button, tool.label(), size, focused, backdrop)
                 .clicked()
             {
-                self.update_all(ui.ctx());
+                self.run_tool(ui.ctx(), tool);
             }
             ui.add_space(gap);
         }
@@ -757,7 +837,7 @@ impl OverlayPanel for PluginList {
             (_, PromptAction::Previous) => self.step(false),
             (_, PromptAction::Next) => self.step(true),
             (_, PromptAction::Activate) => self.activate(ctx),
-            (Focus::List | Focus::UpdateAll, PromptAction::Right | PromptAction::Toggle) => {
+            (Focus::List | Focus::Tools(_), PromptAction::Right | PromptAction::Toggle) => {
                 self.enter();
             }
             _ => {}

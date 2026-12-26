@@ -1,3 +1,5 @@
+mod import;
+
 use super::{PackageListing, PackageManager, PackageManagerError as Error};
 use crate::runtime::jobs::PluginJobs;
 use crate::{plugin::PluginInstance, runtime::PluginRuntimeHandle};
@@ -8,6 +10,7 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
+use tempfile::Builder;
 use uuid::Uuid;
 
 #[derive(serde::Deserialize)]
@@ -82,6 +85,15 @@ impl Resource {
         }
         row
     }
+}
+
+enum Install<'a> {
+    Catalog(&'a Value, &'a Path),
+    Import {
+        source: PathBuf,
+        bundled: bool,
+        replace: bool,
+    },
 }
 
 struct Provider<'a> {
@@ -199,6 +211,12 @@ impl Provider<'_> {
         {
             return Ok(());
         }
+        self.stage(Install::Catalog(candidate, &target), &item.label)
+            .await?;
+        Ok(())
+    }
+
+    async fn stage(&self, install: Install<'_>, label: &str) -> Result<String, Error> {
         let jobs = PluginJobs {
             store: self.runtime.jobs().cloned(),
             plugin: self.plugin.id().into(),
@@ -206,12 +224,12 @@ impl Provider<'_> {
         let job = jobs
             .start(
                 JobKind::Plugin,
-                format!("Installing {}", item.label),
+                format!("Installing {label}"),
                 JobSubject::default(),
                 None,
             )
             .await;
-        let outcome = self.install(candidate, &target, job.clone()).await;
+        let outcome = self.populate(install, job.clone()).await;
         if let Some(job) = job {
             job.settle(outcome.as_ref().map(|_| JobOutcome::completed(None)))
                 .await
@@ -220,37 +238,40 @@ impl Provider<'_> {
         outcome
     }
 
-    async fn install(
+    async fn populate(
         &self,
-        candidate: &Value,
-        target: &Path,
+        install: Install<'_>,
         job: Option<Arc<JobHandle>>,
-    ) -> Result<(), Error> {
-        let stage = format!(".stage-{}", Uuid::new_v4());
-        let staging = self.root.join(&stage);
-        tokio::fs::create_dir_all(&staging).await?;
-        let result = self
-            .call(
-                "onFetchUpdate",
-                vec![candidate.clone(), json!({"stage":stage})],
-                job,
-            )
-            .await;
-        let outcome = match result {
-            Ok(_) => {
-                let path = staging.clone();
-                let target = target.to_owned();
-                tokio::task::spawn_blocking(move || Self::promote(&path, &target)).await?
+    ) -> Result<String, Error> {
+        tokio::fs::create_dir_all(&self.root).await?;
+        let staging = Builder::new().prefix(".stage-").tempdir_in(&self.root)?;
+        let stage = staging.path().file_name().unwrap().to_string_lossy();
+        let (target, replace) = match install {
+            Install::Catalog(candidate, target) => {
+                self.call(
+                    "onFetchUpdate",
+                    vec![candidate.clone(), json!({"stage":stage})],
+                    job,
+                )
+                .await?;
+                (target.to_owned(), true)
             }
-            Err(error) => Err(error),
+            Install::Import {
+                source,
+                bundled,
+                replace,
+            } => {
+                let item = self.import(source, bundled, &stage, job).await?;
+                (self.root.join(item.id), replace)
+            }
         };
-        if outcome.is_err() {
-            let _ = tokio::fs::remove_dir_all(staging).await;
-        }
-        outcome
+        let id = target.file_name().unwrap().to_string_lossy().into_owned();
+        tokio::task::spawn_blocking(move || Self::promote(staging.path(), &target, replace))
+            .await??;
+        Ok(id)
     }
 
-    fn promote(staging: &Path, target: &Path) -> Result<(), Error> {
+    fn promote(staging: &Path, target: &Path, allow_replace: bool) -> Result<(), Error> {
         if std::fs::read_dir(staging)?.next().is_none() {
             return Err(Error::Unavailable("empty resource".into()));
         }
@@ -264,6 +285,11 @@ impl Provider<'_> {
         .acquire()
         .map_err(std::io::Error::other)?;
         let replace = target.try_exists()?;
+        if replace && !allow_replace {
+            return Err(Error::Exists(
+                target.file_name().unwrap().to_string_lossy().into_owned(),
+            ));
+        }
         if replace {
             std::fs::rename(target, &previous)?;
         }
@@ -343,6 +369,16 @@ impl PackageManager {
     ) -> Result<(), Error> {
         let pinned = self.pinned()?;
         for provider in self.providers() {
+            if let Some(row) = packages
+                .iter_mut()
+                .find(|row| row.id == provider.plugin.id())
+            {
+                row.can_import = provider
+                    .runtime
+                    .exports(provider.plugin.id())
+                    .await
+                    .is_ok_and(|exports| exports.contains("onImportResource"));
+            }
             match provider.list(&pinned).await {
                 Ok(rows) => packages.extend(rows),
                 Err(error) => {

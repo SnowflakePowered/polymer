@@ -69,6 +69,8 @@ export const onPluginLoad = () => runtime.ready();
 
 const contents = runtimeUpdates(runtime, "retroarch");
 
+export const onImportResource = Cores.import;
+
 export async function* onListResources() {
     for await (const { directory, ...core } of Cores.installed()) yield core;
 }
@@ -196,4 +198,4 @@ export const onLaunch = async (args: LaunchArgs) => {
     };
 };
 
-export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onListResources, onListPlatforms, onConfigure, onLaunch };
+export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onImportResource, onListResources, onListPlatforms, onConfigure, onLaunch };

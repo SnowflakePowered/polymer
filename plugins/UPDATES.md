@@ -20,7 +20,25 @@ Set `resources = true` in `[plugin]`. Themes keep their HTML entry point and spe
 
 The manager compares opaque resource revisions for inequality. Yield `updateAvailable: false` to suppress an unresolved revision. The daily update pass considers installed managed items with automatic updates enabled. Update All also includes items with automatic updates disabled.
 
-Frontends call `Polymer.plugin.updates.list({ owner: "retroarch" })` or `refresh` and pass the returned row ID to `install`, `remove`, `permissions` and `setAutoUpdate`. Resource IDs are scoped as `resource:<owner>:<id>`. Use `Polymer.plugin.manage(null, owner)` to open the built-in manager for one provider.
+Frontends call `Polymer.plugin.packages.list({ owner: "retroarch" })` or `refresh` and pass the returned row ID to `install`, `remove`, `permissions` and `setAutoUpdate`. Resource IDs are scoped as `resource:<owner>:<id>`. Use `Polymer.plugin.manage(null, owner)` to open the built-in manager for one provider.
+
+## Local imports
+
+```ts
+const packages = Polymer.plugin.packages;
+const [zip] = await showOpenFilePicker();
+const theme = await packages.import("sleipnir", zip);
+const core = await packages.import("retroarch", await showDirectoryPicker());
+await packages.remove(theme.id);
+```
+
+Export `onImportResource(source, { name, directory })` to enable the ZIP and folder actions in the plugin's resource manager. The host provides a read-only `FileSystemDirectoryHandle` for the selected folder or extracted ZIP, the original source name and an empty staging directory. A plugin can enumerate relative paths with `await importFiles(source)` from `polymer:resources`. Validate the input, write the installation to `directory`, and return a `Resource` with `managed: false`. Return the same ID and management status from `onListResources`. Imported resources are excluded from automatic updates and Update All.
+
+A plugin may ship a default resource directory. For example, Longhorn uses `packages.import("longhorn", { bundled: "dist/esde/linear-es-de" })`. Polymer resolves that path inside the owner's installed package.
+
+Imports return a package row. Replacing an existing item requires `{ replace: true }` as the final argument. On a duplicate, ask the user before retrying with replacement enabled.
+
+To install a plugin itself, select a signed `.asar` file and call `packages.permissions(file)`. Show its requested permissions, then pass the approved array as `packages.import(file, { allow })`. Polymer verifies the signature against the local plugin index and checks target and host API compatibility. Unpacked development plugins still load from the [plugin search paths](DISTRIBUTION.md).
 
 ## Emulator platforms
 

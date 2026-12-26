@@ -1,7 +1,7 @@
 import { fileSystemPath } from "./00_infra.js";
 import { Package } from "./00_package.js";
 import {
-  op_contents_refresh, op_plugin_cache_clear, op_plugin_cache_size, op_plugin_install, op_plugin_invoke,
+  op_contents_refresh, op_plugin_cache_clear, op_plugin_cache_size, op_plugin_install, op_plugin_import, op_plugin_invoke,
   op_plugin_list, op_plugin_manage, op_plugin_options, op_plugin_packages, op_plugin_permissions,
   op_plugin_pick_theme, op_plugin_remove, op_plugin_set_auto_update, op_plugin_update,
   op_plugin_set_option,
@@ -117,19 +117,33 @@ export function createPlugin() {
 
   const list = () => Object.freeze(op_plugin_list().map(plugin));
 
-  const updateId = id => typeof id === "string" && id.startsWith("resource:") ? id : pluginId(id);
+  const packageId = id => typeof id === "string" && id.startsWith("resource:") ? id : pluginId(id);
   const listed = async (refresh, filter) => {
     const rows = await op_plugin_packages(refresh, filter?.owner ? pluginId(filter.owner) : "");
     return filter?.category ? rows.filter(row => row.category === filter.category) : rows;
   };
-  const updates = Object.assign(new EventTarget(), {
+  const packages = Object.assign(new EventTarget(), {
     list: filter => listed(false, filter),
     refresh: filter => listed(true, filter),
-    install: async (id) => await op_plugin_install(updateId(id)),
-    remove: async (id) => await op_plugin_remove(updateId(id)),
-    permissions: async (id) => await op_plugin_permissions(updateId(id)),
+    install: async (id) => await op_plugin_install(packageId(id)),
+    remove: async (id) => await op_plugin_remove(packageId(id)),
+    import(owner, source, options = {}) {
+      if (typeof owner !== "string") {
+        options = source ?? {};
+        source = owner;
+        owner = "";
+      } else owner = pluginId(owner);
+      const bundled = !!owner && typeof source?.bundled === "string";
+      const path = bundled ? source.bundled : fileSystemPath(source);
+      if (!path || (!owner && source.kind !== "file")) throw new TypeError("expected a picked file or resource directory");
+      return op_plugin_import(owner, path, bundled, !!options.replace, options.allow ?? []);
+    },
+    permissions(id) {
+      const path = fileSystemPath(id);
+      return op_plugin_permissions(path ?? packageId(id), path !== undefined);
+    },
     update: () => op_plugin_update(),
-    setAutoUpdate: async (id, enabled) => await op_plugin_set_auto_update(updateId(id), Boolean(enabled)),
+    setAutoUpdate: async (id, enabled) => await op_plugin_set_auto_update(packageId(id), Boolean(enabled)),
   });
 
   const target = new EventTarget();
@@ -137,7 +151,7 @@ export function createPlugin() {
   const api = Object.assign(target, {
     events: () => Object.freeze([...latest.values()]),
     list,
-    updates,
+    packages,
     async manage(window, owner) {
       await op_plugin_manage(window?.__slot ?? 0, owner ? pluginId(owner) : "");
     },
@@ -151,7 +165,7 @@ export function createPlugin() {
   });
   return Object.freeze({
     Plugin: api,
-    updatesChanged: () => updates.dispatchEvent(new Event("change")),
+    packagesChanged: () => packages.dispatchEvent(new Event("change")),
     dispatch(event) {
       const value = Object.freeze({ ...event });
       const key = `${value.sourceId}:${value.name}`;

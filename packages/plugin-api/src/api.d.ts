@@ -46,6 +46,8 @@ export type Resource = Readonly<{
     managed?: boolean;
 }>;
 export type OnListResources = () => AsyncIterable<Resource>;
+export type ResourceImportContext = Readonly<{ name: string; directory: PluginCacheDirectory }>;
+export type OnImportResource = (source: FileSystemDirectoryHandle, context: ResourceImportContext) => Promise<Resource & { managed: false }>;
 export type ContentUpdate<T = unknown> = Readonly<{
     kind: "contents";
     id: string;

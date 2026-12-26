@@ -57,6 +57,7 @@ export type PluginPackage = Readonly<{
   updateAvailable: boolean;
   executable: boolean;
   hasResources: boolean;
+  canImport: boolean;
   managed: boolean;
   id: string;
   name: string;
@@ -81,7 +82,7 @@ export type PluginPackage = Readonly<{
 }>;
 
 /** Fires `change` when a plugin or resource is installed, updated or removed, including in the background, when its automatic updates are turned on or off, and when an update is held back for the permissions it adds. */
-export interface PluginUpdates extends EventTarget {
+export interface PluginPackages extends EventTarget {
   /** Installed items and those published as of the last refresh. */
   list(filter?: { owner?: string; category?: string }): Promise<readonly PluginPackage[]>;
   /** Refreshes plugin repositories and resource catalogs, then lists matching items. */
@@ -90,8 +91,10 @@ export interface PluginUpdates extends EventTarget {
   install(id: string): Promise<void>;
   /** Removes the selected resource or plugin. Plugin settings and saved data are kept. */
   remove(id: string): Promise<void>;
-  /** Downloads the newest compatible release and resolves with what it asks for that the installed version does not, or with everything it asks for when none is installed. */
-  permissions(id: string): Promise<readonly PluginPermission[]>;
+  /** Lists the additional permissions required by a signed local archive or the newest compatible release. */
+  permissions(id: string | FileSystemFileHandle): Promise<readonly PluginPermission[]>;
+  import(owner: string, source: FileSystemFileHandle | FileSystemDirectoryHandle | { bundled: string }, options?: { replace?: boolean }): Promise<PluginPackage>;
+  import(source: FileSystemFileHandle, options?: { replace?: boolean; allow?: readonly PluginPermission[] }): Promise<PluginPackage>;
   /** Installs every available update now, except those that ask for new permissions, and resolves with the updated plugins' IDs. */
   update(): Promise<readonly string[]>;
   /** Chooses whether new releases of a plugin install by themselves, which they do by default. */
@@ -103,7 +106,7 @@ export interface PluginApi extends EventTarget {
   events(): readonly PluginEvent[];
   get(id: string): Plugin | undefined;
   list(): readonly Plugin[];
-  readonly updates: PluginUpdates;
+  readonly packages: PluginPackages;
   /** Opens the plugin manager over `window`, a window from `window.open`, or the main window. Resolves when it is dismissed. */
   manage(window?: Window | null, owner?: string): Promise<void>;
   /** Opens the theme picker over `window`, a window from `window.open`, or the main window. Resolves with the chosen theme's plugin ID right before the shell reloads into it, or `null` when dismissed. */
