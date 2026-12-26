@@ -520,8 +520,10 @@ impl ShellRasterizer {
             // expensive Vello path/glyph encoding belongs here on the
             // latest-only worker alongside rasterization.
             let mut scene = vello::Scene::new();
-            VelloScenePainter::new(&mut scene)
-                .append_scene(anyrender::Scene::clone(&recorded_scene), kurbo::Affine::IDENTITY);
+            VelloScenePainter::new(&mut scene).append_scene(
+                anyrender::Scene::clone(&recorded_scene),
+                kurbo::Affine::IDENTITY,
+            );
             if target_is_current_size
                 && !animated
                 && self
