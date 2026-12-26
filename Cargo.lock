@@ -2595,9 +2595,9 @@ dependencies = [
 
 [[package]]
 name = "consolespec"
-version = "0.0.4"
+version = "0.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bfc4fe36b50d36a91abaf6cfe028af227e1ec8025076b556eb463d59a0f36fed"
+checksum = "553f6af126806d96e5d8b7ddd2db69a51f7eb7c5d2deaccf5e376da5edc3a1cf"
 dependencies = [
  "consolespec-build",
  "phf 0.14.0",
