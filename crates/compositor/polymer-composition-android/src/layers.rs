@@ -8,7 +8,8 @@ use kurbo::{Affine, Point, Rect, Shape};
 use peniko::{ImageData, Mix};
 use polymer_banner::BannerImages;
 use polymer_composition::{
-    CompositionScene, RasterChunkId, ShellCompositionGroup, ShellRasterChunk, window_of,
+    CompositionProjection, CompositionScene, RasterChunkId, ShellCompositionGroup,
+    ShellRasterChunk, window_of,
 };
 use std::collections::HashMap;
 use vello::wgpu::{self, util::DeviceExt};
@@ -16,10 +17,10 @@ use vello::wgpu::{self, util::DeviceExt};
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Vertex {
-    position: [f32; 2],
+    position: [f32; 3],
     uv: [f32; 2],
     opacity: f32,
-    straight: f32,
+    sampling: f32,
 }
 
 /// An item of a group's paint order, or the root's.
@@ -74,6 +75,14 @@ pub(crate) enum Source {
     Banner(wgpu::BindGroup, Rect, Affine),
 }
 
+pub(crate) struct Quad {
+    pub(crate) source: Source,
+    pub(crate) transform: Affine,
+    pub(crate) projection: Option<CompositionProjection>,
+    pub(crate) opacity: f32,
+    pub(crate) blend: Mix,
+}
+
 impl Direct {
     /// The source composited for this banner bound as `bind`, and the transform from its
     /// space to the group's.
@@ -111,12 +120,12 @@ pub(crate) struct Layers {
 }
 
 const SHADER: &str = r#"
-struct Vertex { @location(0) position: vec2f, @location(1) uv: vec2f, @location(2) opacity: f32, @location(3) straight: f32 }
-struct Varying { @builtin(position) position: vec4f, @location(0) uv: vec2f, @location(1) opacity: f32, @location(2) straight: f32 }
+struct Vertex { @location(0) position: vec3f, @location(1) uv: vec2f, @location(2) opacity: f32, @location(3) sampling: f32 }
+struct Varying { @builtin(position) position: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat) opacity: f32, @location(2) @interpolate(flat) sampling: f32 }
 @group(0) @binding(0) var image: texture_2d<f32>;
 
 @vertex fn vertex(vertex: Vertex) -> Varying {
-    return Varying(vec4f(vertex.position, 0., 1.), vertex.uv, vertex.opacity, vertex.straight);
+    return Varying(vec4f(vertex.position.xy, vertex.position.z - 0.02, vertex.position.z), vertex.uv, vertex.opacity, vertex.sampling);
 }
 
 fn texel(at: vec2i, straight: f32) -> vec4f {
@@ -129,10 +138,14 @@ fn texel(at: vec2i, straight: f32) -> vec4f {
 }
 
 @fragment fn fragment(shaded: Varying) -> @location(0) vec4f {
+    if shaded.sampling == 2. {
+        let color = textureLoad(image, vec2i(shaded.position.xy), 0);
+        return vec4f(color.rgb * color.a, color.a) * shaded.opacity;
+    }
     let at = shaded.uv * vec2f(textureDimensions(image)) - 0.5;
     let base = vec2i(floor(at));
     let weight = fract(at);
-    let straight = shaded.straight;
+    let straight = shaded.sampling;
     let top = mix(texel(base, straight), texel(base + vec2i(1, 0), straight), weight.x);
     let bottom = mix(texel(base + vec2i(0, 1), straight), texel(base + vec2i(1, 1), straight), weight.x);
     return mix(top, bottom, weight.y) * shaded.opacity;
@@ -179,7 +192,7 @@ impl Layers {
                 buffers: &[Some(wgpu::VertexBufferLayout {
                     array_stride: std::mem::size_of::<Vertex>() as u64,
                     step_mode: wgpu::VertexStepMode::Vertex,
-                    attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32, 3 => Float32],
+                    attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Float32, 3 => Float32],
                 })],
             },
             primitive: wgpu::PrimitiveState::default(),
@@ -358,18 +371,31 @@ impl Layers {
         encoder: &mut wgpu::CommandEncoder,
         view: &wgpu::TextureView,
         (width, height): (u32, u32),
-        quads: &[(Source, Affine, f32, Mix)],
+        quads: &[Quad],
     ) {
+        let viewport = Rect::new(0., 0., f64::from(width), f64::from(height));
         let drawn = quads
             .iter()
-            .filter_map(|(source, transform, opacity, blend)| {
-                let (bind, region, uv, straight) = match source {
+            .filter_map(|quad| {
+                let clip = quad
+                    .projection
+                    .map_or(viewport, |projection| projection.clip.intersect(viewport));
+                let clip = Rect::new(
+                    (clip.x0 - 0.5).ceil().max(0.),
+                    (clip.y0 - 0.5).ceil().max(0.),
+                    (clip.x1 - 0.5).ceil(),
+                    (clip.y1 - 0.5).ceil(),
+                );
+                if clip.is_zero_area() || quad.opacity <= 0. {
+                    return None;
+                }
+                let (bind, region, uv, sampling) = match &quad.source {
                     Source::Plane(plane) => {
                         let target = self.planes.get(*plane)?.target.as_ref()?;
                         let size = target.texture.size();
                         let region =
                             Rect::new(0., 0., f64::from(size.width), f64::from(size.height));
-                        (&target.bind, region, Self::unit(region), 1.)
+                        (&target.bind, region, Self::unit(region), 2.)
                     }
                     Source::Group(group) => {
                         let target = self.groups.get(group)?.target.as_ref()?;
@@ -380,12 +406,17 @@ impl Layers {
                     }
                     Source::Banner(bind, shape, uv) => (bind, *shape, *uv, 0.),
                 };
-                Some((bind, *transform, region, uv, *opacity, straight, *blend))
+                Some((bind, quad, region, uv, sampling, clip))
             })
             .collect::<Vec<_>>();
+        static FIRST_PROJECTION: std::sync::Once = std::sync::Once::new();
+        if drawn.iter().any(|(_, quad, ..)| quad.projection.is_some()) {
+            FIRST_PROJECTION
+                .call_once(|| tracing::info!("compositing shell perspective on the GPU"));
+        }
         let vertices = drawn
             .iter()
-            .flat_map(|(_, transform, region, uv, opacity, straight, _)| {
+            .flat_map(|(_, quad, region, uv, sampling, _)| {
                 let corners = [
                     Point::new(region.x0, region.y0),
                     Point::new(region.x1, region.y0),
@@ -393,16 +424,27 @@ impl Layers {
                     Point::new(region.x0, region.y1),
                 ]
                 .map(|corner| {
-                    let at = *transform * corner;
+                    let [x, y, w] = quad.projection.map_or_else(
+                        || {
+                            let at = quad.transform * corner;
+                            [at.x, at.y, 1.]
+                        },
+                        |projection| {
+                            projection
+                                .rows
+                                .map(|[a, b, c]| a * corner.x + b * corner.y + c)
+                        },
+                    );
                     let mapped = *uv * corner;
                     Vertex {
                         position: [
-                            (at.x / f64::from(width) * 2. - 1.) as f32,
-                            (1. - at.y / f64::from(height) * 2.) as f32,
+                            (x / f64::from(width) * 2. - w) as f32,
+                            (w - y / f64::from(height) * 2.) as f32,
+                            w as f32,
                         ],
                         uv: [mapped.x as f32, mapped.y as f32],
-                        opacity: *opacity,
-                        straight: *straight,
+                        opacity: quad.opacity,
+                        sampling: *sampling,
                     }
                 });
                 [0, 1, 2, 0, 2, 3].map(|corner| corners[corner])
@@ -429,14 +471,23 @@ impl Layers {
             occlusion_query_set: None,
             multiview_mask: None,
         });
+        if drawn.is_empty() {
+            return;
+        }
         pass.set_vertex_buffer(0, buffer.slice(..));
-        for (quad, (bind, .., blend)) in drawn.iter().enumerate() {
-            pass.set_pipeline(match blend {
+        for (index, (bind, quad, .., clip)) in drawn.iter().enumerate() {
+            pass.set_scissor_rect(
+                clip.x0 as u32,
+                clip.y0 as u32,
+                clip.width() as u32,
+                clip.height() as u32,
+            );
+            pass.set_pipeline(match quad.blend {
                 Mix::Screen => &self.screen,
                 _ => &self.pipeline,
             });
             pass.set_bind_group(0, *bind, &[]);
-            let first = quad as u32 * 6;
+            let first = index as u32 * 6;
             pass.draw(first..first + 6, 0..1);
         }
     }
@@ -629,19 +680,20 @@ impl<'a> Tree<'a> {
             f64::from(self.scene.width),
             f64::from(self.scene.height),
         );
-        let bounds = match transform.determinant().abs() > f64::EPSILON {
-            true => {
-                let seen = transform.inverse().transform_rect_bbox(screen);
-                let (width, height) = (screen.width().max(1.), screen.height().max(1.));
-                bounds.intersect(Rect::new(
-                    (seen.x0 / width).floor() * width - width,
-                    (seen.y0 / height).floor() * height - height,
-                    (seen.x1 / width).ceil() * width + width,
-                    (seen.y1 / height).ceil() * height + height,
-                ))
-            }
-            false => bounds,
-        };
+        let bounds =
+            match group.projection.is_none() && transform.determinant().abs() > f64::EPSILON {
+                true => {
+                    let seen = transform.inverse().transform_rect_bbox(screen);
+                    let (width, height) = (screen.width().max(1.), screen.height().max(1.));
+                    bounds.intersect(Rect::new(
+                        (seen.x0 / width).floor() * width - width,
+                        (seen.y0 / height).floor() * height - height,
+                        (seen.x1 / width).ceil() * width + width,
+                        (seen.y1 / height).ceil() * height + height,
+                    ))
+                }
+                false => bounds,
+            };
         let bounds = Rect::new(
             (bounds.x0 / RUN_GRID).floor() * RUN_GRID,
             (bounds.y0 / RUN_GRID).floor() * RUN_GRID,
@@ -649,7 +701,11 @@ impl<'a> Tree<'a> {
             (bounds.y1 / RUN_GRID).ceil() * RUN_GRID,
         );
         let content = self.content(&items);
-        let direct = Layers::direct(&content.0, &content.1);
+        let direct = group
+            .projection
+            .is_none()
+            .then(|| Layers::direct(&content.0, &content.1))
+            .flatten();
         let mut placed = ShellCompositionGroup {
             bounds,
             transform,
@@ -660,6 +716,7 @@ impl<'a> Tree<'a> {
         let mut root = ShellCompositionGroup {
             parent: None,
             transform: Affine::IDENTITY,
+            projection: None,
             opacity: 1.,
             blend: Mix::Normal,
             bounds,
@@ -670,6 +727,11 @@ impl<'a> Tree<'a> {
             let origin = bounds.origin().to_vec2();
             root.transform = Affine::translate(-origin);
             placed.transform = transform * Affine::translate(origin);
+            if let Some(projection) = &mut placed.projection {
+                for [a, b, c] in &mut projection.rows {
+                    *c += *a * origin.x + *b * origin.y;
+                }
+            }
             size = (bounds.width().ceil() as u32, bounds.height().ceil() as u32);
         }
         let scene = CompositionScene {

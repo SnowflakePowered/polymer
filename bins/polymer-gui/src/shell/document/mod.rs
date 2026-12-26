@@ -784,16 +784,7 @@ impl ShellDocument {
             // them accumulates every prior drawer position, border and shadow
             // across resize/drag animation frames.
             scene.reset();
-            blitz_paint::paint_scene_with_projections(
-                &mut scene,
-                self.document.as_mut(),
-                1.0,
-                logical_width,
-                logical_height,
-                0,
-                0,
-                BandedScene::project,
-            );
+            scene.paint_document(self.document.as_mut(), logical_width, logical_height);
             let used = scene.bands_used();
             let output = scene.take_compositing_output();
             (used, output)
@@ -924,6 +915,17 @@ impl ShellDocument {
                     let scale = f64::from(self.scale_factor);
                     kurbo::Affine::new([a, b, c, d, x * scale, y * scale])
                 },
+                projection: group.projection.map(|mut projection| {
+                    let scale = f64::from(self.scale_factor);
+                    let [[a, b, x], [c, d, y], [p, q, w]] = projection.rows;
+                    projection.rows = [
+                        [a, b, x * scale],
+                        [c, d, y * scale],
+                        [p / scale, q / scale, w],
+                    ];
+                    projection.clip = scaled_rect(projection.clip, scale);
+                    projection
+                }),
                 bounds: scaled_rect(group.bounds, f64::from(self.scale_factor)),
                 z_order: group_first_z.get(&group.id).copied().unwrap_or(i32::MAX),
                 opacity: group.opacity,

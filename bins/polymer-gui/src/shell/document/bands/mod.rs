@@ -66,6 +66,8 @@ const TRANSFORM_GROUP: u64 = DYNAMIC_GROUP | 1 << 53;
 /// lies beneath them, since that may be in another chunk.
 const MIX_GROUP: u64 = DYNAMIC_GROUP | 1 << 52;
 
+const PROJECTED_GROUP: u64 = DYNAMIC_GROUP | 1 << 51;
+
 /// Computed CSS properties the GPU compositor needs for a game view.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GameViewStyle {
@@ -123,6 +125,7 @@ pub struct CompositingGroup {
     pub id: u64,
     pub parent: Option<u64>,
     pub transform: Affine,
+    pub projection: Option<polymer_composition::CompositionProjection>,
     pub bounds: Rect,
     pub opacity: f32,
     pub blend: Mix,
@@ -149,10 +152,10 @@ struct OpenLayer {
     id: u64,
     fill: Fill,
     blend: Option<BlendMode>,
-    mask: bool,
     alpha: f32,
     transform: Affine,
     clip: BezPath,
+    masked: bool,
     filter: Option<Arc<Filter>>,
     backdrop_filter: Option<Arc<Filter>>,
 }
@@ -189,6 +192,7 @@ pub struct BandedScene<'a, S> {
     /// Compositing group id to the transform from its own space to its parent's, and the
     /// opacity and mix it is composited with.
     transforms: HashMap<u64, (Affine, f32, Mix)>,
+    projections: HashMap<u64, polymer_composition::CompositionProjection>,
     /// The group the next clip layer opens, offered by the painter just before it.
     composited: Option<(u64, (Affine, f32, Mix))>,
 }
@@ -223,6 +227,7 @@ impl<'a, S: PaintScene + Default> BandedScene<'a, S> {
             projected: HashMap::new(),
             scale,
             transforms: HashMap::new(),
+            projections: HashMap::new(),
             composited: None,
         }
     }
@@ -340,6 +345,7 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
         self.backdrop_blurs.clear();
         self.native_filters.clear();
         self.transforms.clear();
+        self.projections.clear();
         self.composited = None;
         for metadata in &mut self.command_meta {
             metadata.clear();
@@ -420,10 +426,10 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
             id,
             fill,
             blend: Some(blend),
-            mask: false,
             alpha,
             transform,
             clip,
+            masked: false,
             filter,
             backdrop_filter,
         });
@@ -443,10 +449,10 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
             id,
             fill,
             blend: None,
-            mask: false,
             alpha: 1.0,
             transform,
             clip,
+            masked: false,
             filter: None,
             backdrop_filter: None,
         });
@@ -468,10 +474,10 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
             id,
             fill,
             blend: None,
-            mask: true,
             alpha: 1.0,
             transform,
             clip,
+            masked: true,
             filter: None,
             backdrop_filter: None,
         });

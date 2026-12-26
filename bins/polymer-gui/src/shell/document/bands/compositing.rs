@@ -1,6 +1,9 @@
 use super::{BandFragment, BandedScene, CommandMeta, CompositingGroup, CompositingOutput};
+use anyrender::PaintScene;
 use anyrender::{BoxShadowKind, recording::RenderCommand};
-use kurbo::{Rect, Shape};
+use kurbo::{Affine, Rect, Shape};
+use peniko::{BlendMode, Fill, Mix};
+use polymer_composition::CompositionProjection;
 use polymer_composition::CompositionShadowStyle;
 use std::collections::HashMap;
 
@@ -130,6 +133,81 @@ impl FragmentBuilder {
 }
 
 impl BandedScene<'_, anyrender::Scene> {
+    pub fn paint_document(
+        &mut self,
+        document: &mut blitz_dom::BaseDocument,
+        width: u32,
+        height: u32,
+    ) {
+        let project = if cfg!(target_os = "android") {
+            Self::project_android
+        } else {
+            Self::project
+        };
+        blitz_paint::paint_scene_with_projections(
+            self, document, 1.0, width, height, 0, 0, project,
+        );
+        if !self.projections.is_empty()
+            && (!self.placements.is_empty() || !self.backdrop_blurs.is_empty())
+        {
+            self.reset();
+            blitz_paint::paint_scene(self, document, 1.0, width, height, 0, 0);
+        }
+    }
+
+    fn project_android(&mut self, layer: blitz_paint::ProjectedLayer) {
+        let Some(clip) = self.projection_clip(layer.viewport) else {
+            blitz_paint::ProjectedLayer::paint(self, layer);
+            return;
+        };
+        if layer.scene.commands.iter().any(|command| {
+            matches!(command, RenderCommand::PushLayer(layer)
+                if layer.backdrop_filter.is_some() || layer.blend != BlendMode::default())
+        }) {
+            blitz_paint::ProjectedLayer::paint(self, layer);
+            return;
+        }
+        if clip.is_zero_area() || layer.scene.commands.is_empty() {
+            return;
+        }
+        let group = super::PROJECTED_GROUP | layer.node_id.as_u64();
+        self.projections.insert(
+            group,
+            CompositionProjection {
+                rows: layer.projection.rows,
+                clip,
+            },
+        );
+        self.composited = Some((group, (Affine::IDENTITY, 1.0, Mix::Normal)));
+        self.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &layer.bounds);
+        for command in layer.scene.commands {
+            self.band().commands.push(command);
+            self.record(CommandMeta::Draw);
+        }
+        self.pop_layer();
+    }
+
+    fn projection_clip(&self, viewport: Rect) -> Option<Rect> {
+        self.stack.iter().try_fold(viewport, |clip, layer| {
+            let [_, yx, xy, ..] = layer.transform.as_coeffs();
+            let bounds = layer.clip.bounding_box();
+            if layer.masked
+                || layer
+                    .blend
+                    .is_some_and(|blend| blend != BlendMode::default())
+                || layer.filter.is_some()
+                || layer.backdrop_filter.is_some()
+                || self.promoted_layers.contains_key(&layer.id)
+                || yx != 0.0
+                || xy != 0.0
+                || (layer.clip.area().abs() - bounds.area()).abs() > 1e-3
+            {
+                return None;
+            }
+            Some(clip.intersect(layer.transform.transform_rect_bbox(bounds)))
+        })
+    }
+
     /// Splits each paint band into contiguous retained fragments. The deepest
     /// paint layer enclosing a tracked surface becomes an independent owner;
     /// unrelated chrome in the same z band remains in separate WUC visuals.
@@ -279,6 +357,7 @@ impl BandedScene<'_, anyrender::Scene> {
                 id: group_id,
                 parent: source_groups.iter().rev().find_map(|group| *group),
                 transform,
+                projection: self.projections.get(&group_id).copied(),
                 bounds: Rect::ZERO,
                 opacity: opacity * alphas[local..].iter().product::<f32>(),
                 blend,
@@ -306,6 +385,7 @@ impl BandedScene<'_, anyrender::Scene> {
             id: group_id,
             parent: source_groups.iter().rev().find_map(|group| *group),
             transform: kurbo::Affine::IDENTITY,
+            projection: None,
             bounds,
             // The layer command remains in the Vello chunk for now, so
             // group opacity stays neutral until effect layers are emitted
@@ -433,8 +513,9 @@ impl BandedScene<'_, anyrender::Scene> {
                                 }
                                 parked = Some(open.park(band, fragments));
                             }
-                            Some(_) => {
-                                covered.push(open.bounds);
+                            Some(group) => {
+                                let bounds = self.projections.get(&group).map(|layer| layer.clip);
+                                covered.push(bounds.or(open.bounds));
                                 open.close(band, fragments);
                             }
                         }

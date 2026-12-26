@@ -1,6 +1,6 @@
 use crate::backdrop::{Backdrops, Beneath, REDUCTION};
 use crate::damage::{Cull, Damage};
-use crate::layers::{Layers, Slot, Source, Step};
+use crate::layers::{Layers, Quad, Slot, Source, Step};
 use crate::overlay::{Overlay, OverlayPainter};
 use anyrender::{AntiAliasing, PaintScene};
 use anyrender_vello::VelloScenePainter;
@@ -451,7 +451,7 @@ impl Presenter {
         steps: Vec<Step>,
         reblurred: &[kurbo::Rect],
         scratch: (&wgpu::Texture, &wgpu::TextureView),
-    ) -> Result<Vec<(Source, Affine, f32, peniko::Mix)>, Box<dyn Error>> {
+    ) -> Result<Vec<Quad>, Box<dyn Error>> {
         let planes = steps
             .iter()
             .filter(|step| matches!(step, Step::Plane(_)))
@@ -470,12 +470,13 @@ impl Presenter {
             match step {
                 Step::Plane(scene) => {
                     if self.plane(Slot::Root(plane), scene, reblurred, scratch)? {
-                        quads.push((
-                            Source::Plane(plane),
-                            Affine::IDENTITY,
-                            1.,
-                            peniko::Mix::Normal,
-                        ));
+                        quads.push(Quad {
+                            source: Source::Plane(plane),
+                            transform: Affine::IDENTITY,
+                            projection: None,
+                            opacity: 1.,
+                            blend: peniko::Mix::Normal,
+                        });
                     }
                     plane += 1;
                 }
@@ -491,23 +492,25 @@ impl Presenter {
                     };
                     let (source, transform) =
                         direct.source(self.layers.bind(&self.gpu.device, &texture));
-                    quads.push((
+                    quads.push(Quad {
                         source,
-                        group.transform * transform,
-                        group.opacity.clamp(0., 1.),
-                        group.blend,
-                    ));
+                        transform: group.transform * transform,
+                        projection: None,
+                        opacity: group.opacity.clamp(0., 1.),
+                        blend: group.blend,
+                    });
                 }
                 Step::Group(key, group, scene, None) => {
                     if !self.plane(Slot::Group(*key), scene, &[], scratch)? {
                         continue;
                     }
-                    quads.push((
-                        Source::Group(*key),
-                        group.transform,
-                        group.opacity.clamp(0., 1.),
-                        group.blend,
-                    ));
+                    quads.push(Quad {
+                        source: Source::Group(*key),
+                        transform: group.transform,
+                        projection: group.projection,
+                        opacity: group.opacity.clamp(0., 1.),
+                        blend: group.blend,
+                    });
                 }
             }
         }
@@ -546,7 +549,18 @@ impl Presenter {
                 .update(scene, &[], reblurred.iter().copied(), |image| {
                     banners.is_animated(image)
                 });
-        let size = scratch.size();
+        let capacity = scratch.size();
+        if size.0 > capacity.width || size.1 > capacity.height {
+            if !regions.is_empty()
+                && let Some(target) = &self.layers.plane(slot).target
+            {
+                let view = target.texture.create_view(&Default::default());
+                let region = kurbo::Rect::new(0., 0., f64::from(size.0), f64::from(size.1));
+                self.render(scene, &[], None, &view, region, 1)?;
+            }
+            return Ok(true);
+        }
+        let size = capacity;
         let scratched = kurbo::Rect::new(0., 0., f64::from(size.width), f64::from(size.height));
         for region in regions
             .into_iter()

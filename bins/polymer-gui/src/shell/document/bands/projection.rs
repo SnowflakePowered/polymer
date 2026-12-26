@@ -10,7 +10,7 @@ impl OpenLayer {
     fn projected_clip(&self, clip: Rect) -> Option<Rect> {
         let [_, b, c, ..] = self.transform.as_coeffs();
         let rect = self.clip.bounding_box();
-        if self.mask
+        if self.masked
             || self.blend.is_some_and(|blend| blend != Default::default())
             || self.filter.is_some()
             || self.backdrop_filter.is_some()
@@ -84,6 +84,10 @@ impl BandedScene<'_, anyrender::Scene> {
         let group = CompositingGroup {
             id,
             parent: None,
+            transform: kurbo::Affine::IDENTITY,
+            projection: None,
+            blend: peniko::Mix::Normal,
+            hinted: false,
             bounds: clip,
             opacity: self.stack.iter().map(|open| open.alpha).product(),
             shadow: None,
