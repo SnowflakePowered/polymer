@@ -7,7 +7,10 @@ use parking_lot::{Condvar, Mutex};
 use std::{
     io,
     os::fd::OwnedFd,
-    sync::{Arc, Weak},
+    sync::{
+        Arc, Weak,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 /// The reader, shared by every frame acquired from it: deleting a reader
@@ -16,6 +19,10 @@ struct Reader {
     reader: ImageReader,
     latest: Mutex<Latest>,
     published: Condvar,
+    /// Whether acquiring stopped because every image was in use. The producer may
+    /// replace the frame left queued without the listener hearing of it, so the
+    /// next frame released acquires it.
+    exhausted: AtomicBool,
 }
 
 // SAFETY: `AImageReader` is thread-safe; its listener only runs `Send` code.
@@ -33,7 +40,7 @@ struct Latest {
 pub struct Frame {
     image: Image,
     fence: Option<OwnedFd>,
-    _reader: Arc<Reader>,
+    reader: Arc<Reader>,
 }
 
 // SAFETY: an `AImage` may be used and deleted on any thread.
@@ -57,6 +64,9 @@ impl Frame {
         match fence.or_else(|| self.fence.take()) {
             Some(fence) => self.image.delete_async(fence),
             None => drop(self.image),
+        }
+        if self.reader.exhausted.swap(false, Ordering::AcqRel) {
+            ImageStream::acquire(self.reader);
         }
     }
 }
@@ -114,6 +124,7 @@ impl ImageStream {
                 reader,
                 latest: Mutex::default(),
                 published: Condvar::new(),
+                exhausted: AtomicBool::new(false),
             }
         });
         listening.map_err(io::Error::other)?;
@@ -134,30 +145,37 @@ impl ImageStream {
     /// when it skips older images.
     fn acquire(reader: Arc<Reader>) {
         loop {
+            let mut latest = reader.latest.lock();
+            if latest.closed {
+                return;
+            }
             // SAFETY: the fence travels with the image; consumers wait on it.
             let acquired = unsafe { reader.reader.acquire_next_image_async() };
             let (image, fence) = match acquired {
                 Ok(AcquireResult::Image(image)) => image,
-                Ok(AcquireResult::NoBufferAvailable | AcquireResult::MaxImagesAcquired) => return,
+                Ok(AcquireResult::NoBufferAvailable) => return,
+                Ok(AcquireResult::MaxImagesAcquired) => {
+                    if reader.exhausted.swap(true, Ordering::AcqRel) {
+                        return;
+                    }
+                    continue;
+                }
                 Err(error) => {
                     tracing::warn!("polymer: acquiring a guest frame failed: {error}");
                     return;
                 }
             };
-            let frame = Frame {
+            let skipped = latest.frame.replace(Frame {
                 image,
                 fence,
-                _reader: reader.clone(),
-            };
-            let mut latest = reader.latest.lock();
-            if latest.closed {
-                return;
-            }
-            if let Some(skipped) = latest.frame.replace(frame) {
-                skipped.release(None);
-            }
+                reader: reader.clone(),
+            });
             latest.sequence += 1;
             reader.published.notify_all();
+            drop(latest);
+            if let Some(skipped) = skipped {
+                skipped.release(None);
+            }
         }
     }
 
@@ -186,10 +204,12 @@ impl ImageStream {
     pub fn close(&self) {
         let mut latest = self.reader.latest.lock();
         latest.closed = true;
-        if let Some(frame) = latest.frame.take() {
+        let frame = latest.frame.take();
+        self.reader.published.notify_all();
+        drop(latest);
+        if let Some(frame) = frame {
             frame.release(None);
         }
-        self.reader.published.notify_all();
     }
 }
 
