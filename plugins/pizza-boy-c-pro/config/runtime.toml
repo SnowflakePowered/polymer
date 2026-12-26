@@ -1,9 +1,87 @@
 [targets.settings]
 output = { format = "preferences", path = "preferences.xml" }
 
+[sections.video]
+title = "Video"
+target = "settings"
+
+[[sections.video.options]]
+key = "landscape_screen"
+title = "Scaling"
+type = "string"
+default = "always_square"
+emit = { key = "landscape_screen" }
+
+[[sections.video.options]]
+key = "linear_filtering"
+title = "Linear Filtering"
+type = "bool"
+default = true
+emit = { key = "linear_filtering" }
+
+[[sections.video.options]]
+key = "lcd_blur"
+title = "LCD Ghosting"
+type = "bool"
+default = true
+emit = { key = "lcd_blur" }
+
+[[sections.video.options]]
+key = "color_realistic"
+title = "Realistic Colors"
+type = "bool"
+default = false
+emit = { key = "color_realistic" }
+
+[[sections.video.options]]
+key = "palette"
+title = "Game Boy Palette"
+type = "string"
+default = "yellow"
+emit = { key = "palette" }
+
+[sections.emulation]
+title = "Emulation"
+target = "settings"
+
+[[sections.emulation.options]]
+key = "support_sgb"
+title = "Super Game Boy Mode"
+type = "bool"
+default = true
+emit = { key = "support_sgb" }
+
+[[sections.emulation.options]]
+key = "prefer_cgb"
+title = "Prefer Game Boy Color over Super Game Boy"
+type = "bool"
+default = true
+emit = { key = "prefer_cgb" }
+
+[[sections.emulation.options]]
+key = "force_dmg"
+title = "Force Original Game Boy Mode"
+type = "bool"
+default = false
+emit = { key = "force_dmg" }
+
+[[sections.emulation.options]]
+key = "vibration_rumble"
+title = "Rumble"
+type = "bool"
+default = true
+emit = { key = "vibration_rumble" }
+
 [sections.settings]
 title = "Settings"
 target = "settings"
+
+[[sections.settings.options]]
+key = "orientation"
+title = "Orientation"
+type = "string"
+default = "landscape"
+emit = { key = "orientation" }
 
 [[sections.settings.options]]
 key = "load_last_rom_on_startup"
@@ -18,13 +96,6 @@ title = "Automatic Save"
 type = "bool"
 default = false
 emit = { key = "automatic_save" }
-
-[[sections.settings.options]]
-key = "full_screen"
-title = "Full Screen"
-type = "bool"
-default = true
-emit = { key = "full_screen" }
 
 [[sections.settings.options]]
 key = "show_speed_bar"

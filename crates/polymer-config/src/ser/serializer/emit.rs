@@ -46,7 +46,15 @@ impl<'a> Serializer<'a> {
         match format {
             "bml" => Some(Box::new(BmlEmitter::new())),
             "ini" => Some(Box::new(IniEmitter::new(options.ini))),
-            "preferences" => Some(Box::new(PreferencesEmitter::new())),
+            "datastore" => Some(Box::new(PreferencesEmitter::new(
+                PreferencesEncoding::DataStore,
+            ))),
+            "harmony" => Some(Box::new(PreferencesEmitter::new(
+                PreferencesEncoding::Harmony,
+            ))),
+            "preferences" => Some(Box::new(PreferencesEmitter::new(
+                PreferencesEncoding::Shared,
+            ))),
             "sqlite" => Some(Box::new(SqliteEmitter::new())),
             "toml" => Some(Box::new(TomlEmitter::new())),
             "yaml" => Some(Box::new(YamlEmitter::new())),

@@ -30,4 +30,4 @@ platforms = ["NINTENDO_GB", "NINTENDO_GBC", "NINTENDO_GBA"]
 packages = ["com.fastemulator.gba"]
 
 [emulator.configuration]
-definitions = ["config/input.toml"]
+definitions = ["config/runtime.toml", "config/input.toml"]

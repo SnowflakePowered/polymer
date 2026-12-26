@@ -1,9 +1,28 @@
-import { caches, installed } from "polymer:plugin";
+import { caches, installed, EmulatorNotInstalledError } from "polymer:plugin";
+import { Channel } from "polymer:channel";
 import { connect } from "polymer:database";
-import type { BatteryStorage, EmulatorLaunchArgs } from "polymer:api";
+import type { BatteryStorage, ConfigurationResult, EmulatorLaunchArgs, Package, UserConfiguration } from "polymer:api";
 import { android } from "pkg:hooks/android.ts";
+import { GROUPS, Settings, type ConfigurationGroup, type Options } from "pkg:settings.ts";
 
 const GAME_TYPES: Record<string, number> = { NINTENDO_GBA: 0, NINTENDO_GBC: 1, NINTENDO_GB: 2 };
+
+/** My Boy! keeps scaling in its screen layouts, so the hook script does it instead. */
+const DISPLAY: ConfigurationGroup = {
+    key: "display",
+    title: "Display",
+    options: [{
+        key: "scaling",
+        title: "Scaling",
+        type: "select",
+        default: "fit",
+        choices: [
+            { key: "fit", label: "Keep Aspect Ratio" },
+            { key: "integer", label: "Integer Scaling" },
+            { key: "stretch", label: "Stretch" },
+        ],
+    }],
+};
 
 class Library {
     /** My Boy! only opens games in its library, by their file name without its extension. */
@@ -26,8 +45,14 @@ class Library {
     }
 }
 
-export const onLaunch = async (args: EmulatorLaunchArgs<unknown, BatteryStorage>) => {
-    if (!installed) throw new Error("Install My Boy! on this device, then launch again.");
+export const onConfigure = (_pkg: Package, userConfiguration?: UserConfiguration): ConfigurationResult => ({
+    schema: "myboy/v1",
+    groups: [DISPLAY, ...GROUPS],
+    values: Settings.values([DISPLAY, ...GROUPS], userConfiguration),
+});
+
+export const onLaunch = async (args: EmulatorLaunchArgs<Options, BatteryStorage>) => {
+    if (!installed) throw new EmulatorNotInstalledError("com.fastemulator.gba", "Install My Boy! on this device, then launch again.");
     const fs = args.filesystem;
     const command = fs.mount("/MyBoy.apk", installed.apk, { mode: "rx" });
     const game = fs.mount("/Game", args.launchSet[0].package, { mode: "rx" });
@@ -39,6 +64,14 @@ export const onLaunch = async (args: EmulatorLaunchArgs<unknown, BatteryStorage>
     if (args.storage.battery) {
         fs.mount(`${files}/saves/${stem}.sav`, args.storage.battery, { mode: "rw" });
     }
+    Settings.apply(args.configuration.options(), GROUPS, args.userConfiguration);
+    const datastore = `/android/data/guests/${installed.name}/files/datastore`;
+    fs.mount(datastore);
+    fs.mount(`${datastore}/settings.preferences_pb`, args.configuration.render()["settings.preferences_pb"], { mode: "rw" });
+
+    const script = new Channel();
+    script.request(new TextEncoder().encode(String(Settings.values([DISPLAY], args.userConfiguration).display.scaling)))
+        .catch(error => console.error(`polymer myboy: ${error}`));
     return {
         command,
         intent: {
@@ -46,9 +79,9 @@ export const onLaunch = async (args: EmulatorLaunchArgs<unknown, BatteryStorage>
             action: "android.intent.action.VIEW",
             data: `content://gg.polymer.documents/document/${encodeURIComponent(game)}`,
         },
-        hooks: { graphics: ["opengl" as const], input: [], scripts: [android] },
+        hooks: { graphics: ["opengl" as const], input: [], scripts: [{ script: android, channel: script }] },
         surfaces: [{ index: 0 }],
     };
 };
 
-export default { onLaunch };
+export default { onConfigure, onLaunch };

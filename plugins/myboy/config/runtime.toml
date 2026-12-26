@@ -1,0 +1,103 @@
+[targets.settings]
+output = { format = "datastore", path = "settings.preferences_pb" }
+
+[sections.video]
+title = "Video"
+target = "settings"
+
+[[sections.video.options]]
+key = "linear_filtering"
+title = "Linear Filtering"
+type = "bool"
+default = false
+emit = { key = "linear-filtering" }
+
+[[sections.video.options]]
+key = "auto_frameskip"
+title = "Automatic Frameskip"
+type = "bool"
+default = false
+emit = { key = "auto-frameskip" }
+
+[sections.audio]
+title = "Audio"
+target = "settings"
+
+[[sections.audio.options]]
+key = "audio_backend"
+title = "Audio Backend"
+type = "string"
+default = "aaudio"
+emit = { key = "audio-backend" }
+
+[[sections.audio.options]]
+key = "audio_volume"
+title = "Volume"
+type = "float"
+range = { min = 0, max = 1 }
+default = 1.0
+emit = { key = "audio-volume" }
+
+[[sections.audio.options]]
+key = "audio_latency"
+title = "Latency (ms)"
+type = "int"
+default = 60
+emit = { key = "audio-latency" }
+
+[[sections.audio.options]]
+key = "audio_rate_control"
+title = "Rate Control"
+type = "bool"
+default = true
+emit = { key = "audio-rate-control" }
+
+[sections.emulation]
+title = "Emulation"
+target = "settings"
+
+[[sections.emulation.options]]
+key = "run_ahead_frames"
+title = "Run-Ahead Frames"
+type = "int"
+default = 0
+emit = { key = "run-ahead-frames" }
+
+[[sections.emulation.options]]
+key = "rumble_on"
+title = "Rumble"
+type = "bool"
+default = true
+emit = { key = "rumble-on" }
+
+[[sections.emulation.options]]
+key = "prefer_sgb"
+title = "Super Game Boy Mode"
+type = "bool"
+default = true
+emit = { key = "prefer-sgb" }
+
+[[sections.emulation.options]]
+key = "gb_palette"
+title = "Game Boy Palette"
+type = "string"
+default = "default"
+emit = { key = "gb-palette" }
+
+[[sections.emulation.options]]
+key = "gb_use_colorization_palette"
+title = "Game Boy Color Palettes for Game Boy Games"
+type = "bool"
+default = true
+emit = { key = "gb-use-colorization-palette" }
+
+[sections.settings]
+title = "Settings"
+target = "settings"
+
+[[sections.settings.options]]
+key = "orientation"
+title = "Orientation"
+type = "string"
+default = "landscape"
+emit = { key = "screen-orientation" }

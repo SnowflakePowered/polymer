@@ -1,9 +1,41 @@
 [targets.settings]
 output = { format = "preferences", path = "preferences.xml" }
 
+[sections.video]
+title = "Video"
+target = "settings"
+
+[[sections.video.options]]
+key = "linear_filtering"
+title = "Linear Filtering"
+type = "bool"
+default = true
+emit = { key = "linear_filtering" }
+
+[[sections.video.options]]
+key = "lcd_blur"
+title = "LCD Ghosting"
+type = "bool"
+default = true
+emit = { key = "lcd_blur" }
+
+[[sections.video.options]]
+key = "palette"
+title = "Game Boy Palette"
+type = "string"
+default = "yellow"
+emit = { key = "palette" }
+
 [sections.settings]
 title = "Settings"
 target = "settings"
+
+[[sections.settings.options]]
+key = "orientation"
+title = "Orientation"
+type = "string"
+default = "landscape"
+emit = { key = "orientation" }
 
 [[sections.settings.options]]
 key = "load_last_rom_on_startup"

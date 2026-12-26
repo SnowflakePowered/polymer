@@ -1,4 +1,5 @@
 [plugin]
+resources = true
 id = "lemuroid"
 version = "0.0.1"
 class = "emulator"
@@ -13,7 +14,7 @@ description = "Multi-system emulation with libretro cores on Android."
 icon = "icon.png"
 
 [plugin.permissions.net]
-allowed-hosts = ["raw.githubusercontent.com"]
+allowed-hosts = ["raw.githubusercontent.com", "buildbot.libretro.com"]
 
 [[plugin.caches]]
 key = "data"
@@ -26,6 +27,10 @@ label = "Lemuroid External Files"
 [[plugin.caches]]
 key = "cores"
 label = "Lemuroid Cores"
+
+[[plugin.caches]]
+key = "downloads"
+label = "Core downloads and metadata"
 
 [emulator]
 platforms = [
@@ -56,7 +61,7 @@ platforms = [
 packages = ["com.swordfish.lemuroid"]
 
 [emulator.configuration]
-definitions = ["config/input.toml"]
+definitions = ["config/runtime.toml", "config/input.toml"]
 
 [emulator.savestates]
 max = 10

@@ -1,10 +1,14 @@
-import type { HookApi } from "polymer:hook";
+import type { HookApi, HookChannel } from "polymer:hook";
 
-export function android(hook: HookApi) {
+/** A request on `channel` names how the picture is scaled: `fit`, `integer` or `stretch`. */
+export function android(hook: HookApi, channel?: HookChannel) {
     /** My Boy! puts A on the right face button and B on the bottom one. */
     const KEYS: Record<number, number> = { 96: 97, 97: 96 };
     const java = hook.java!;
     const windows = java.call("android.view.WindowManagerGlobal", "getInstance", "()Landroid/view/WindowManagerGlobal;");
+    /** The pictures of the Game Boy Advance, the Game Boy and the Super Game Boy, which differ in shape. */
+    const LINES = [[240, 160], [160, 144], [256, 224]];
+    let scaling = "fit";
     const FRAMEBUFFER_BINDING = 0x8ca6;
     const getInteger = hook.symbol(hook.module("libGLESv2.so"), "glGetIntegerv");
     const [EGL_DRAW, EGL_HEIGHT, EGL_WIDTH] = [0x3059, 0x3056, 0x3057];
@@ -21,8 +25,10 @@ export function android(hook: HookApi) {
         hook.call(getInteger, "void", FRAMEBUFFER_BINDING, result);
         if (hook.read(result, "i32") !== 0) return original(x, y, width, height);
         const screen = { width: extent(EGL_WIDTH), height: extent(EGL_HEIGHT) };
-        const scale = Math.min(screen.width / width, screen.height / height);
-        const fitted = { width: Math.round(width * scale), height: Math.round(height * scale) };
+        const fit = Math.min(screen.width / width, screen.height / height);
+        const lines = LINES.find(([columns, rows]) => Math.abs(columns / rows - width / height) < 0.02)?.[1];
+        const scale = scaling === "integer" && lines ? Math.max(1, Math.floor(height * fit / lines)) * lines / height : fit;
+        const fitted = scaling === "stretch" ? screen : { width: Math.round(width * scale), height: Math.round(height * scale) };
         original(Math.round((screen.width - fitted.width) / 2), Math.round((screen.height - fitted.height) / 2), fitted.width, fitted.height);
     });
 
@@ -39,5 +45,10 @@ export function android(hook: HookApi) {
         java.call(view, "dispatchKeyEvent", "(Landroid/view/KeyEvent;)Z", key);
         java.release(key);
         java.release(view);
+    });
+
+    channel?.handle((request) => {
+        scaling = String.fromCharCode(...request);
+        return new Uint8Array([1]);
     });
 }

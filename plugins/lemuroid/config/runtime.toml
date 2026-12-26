@@ -1,0 +1,297 @@
+[targets.settings]
+output = { format = "harmony", path = "prefs.data" }
+
+[sections.general]
+title = "General"
+target = "settings"
+
+[[sections.general.options]]
+key = "low_latency_audio"
+title = "Low-Latency Audio"
+type = "bool"
+default = false
+emit = { key = "low_latency_audio" }
+
+[[sections.general.options]]
+key = "enable_rumble"
+title = "Rumble"
+type = "bool"
+default = false
+emit = { key = "enable_rumble" }
+
+[sections.atari2600]
+title = "Atari 2600"
+target = "settings"
+
+[[sections.atari2600.options]]
+key = "stella_crop_hoverscan"
+title = "Crop Horizontal Overscan"
+type = "bool"
+default = false
+emit = { key = "cv_atari2600_stella_crop_hoverscan" }
+
+[sections.lynx]
+title = "Atari Lynx"
+target = "settings"
+
+[[sections.lynx.options]]
+key = "handy_rot"
+title = "Display Rotation"
+type = "string"
+default = "None"
+emit = { key = "cv_lynx_handy_rot" }
+
+[sections.gb]
+title = "Game Boy"
+target = "settings"
+
+[[sections.gb.options]]
+key = "gambatte_mix_frames"
+title = "Frame Blending"
+type = "string"
+default = "disabled"
+emit = { key = "cv_gb_gambatte_mix_frames" }
+
+[sections.gbc]
+title = "Game Boy Color"
+target = "settings"
+
+[[sections.gbc.options]]
+key = "gambatte_mix_frames"
+title = "Frame Blending"
+type = "string"
+default = "disabled"
+emit = { key = "cv_gbc_gambatte_mix_frames" }
+
+[[sections.gbc.options]]
+key = "gambatte_gbc_color_correction"
+title = "Color Correction"
+type = "string"
+default = "disabled"
+emit = { key = "cv_gbc_gambatte_gbc_color_correction" }
+
+[sections.gba]
+title = "Game Boy Advance"
+target = "settings"
+
+[[sections.gba.options]]
+key = "mgba_color_correction"
+title = "Color Correction"
+type = "string"
+default = "OFF"
+emit = { key = "cv_gba_mgba_color_correction" }
+
+[[sections.gba.options]]
+key = "mgba_interframe_blending"
+title = "Frame Blending"
+type = "string"
+default = "OFF"
+emit = { key = "cv_gba_mgba_interframe_blending" }
+
+[[sections.gba.options]]
+key = "mgba_frameskip"
+title = "Frameskip"
+type = "string"
+default = "disabled"
+emit = { key = "cv_gba_mgba_frameskip" }
+
+[sections.n64]
+title = "Nintendo 64"
+target = "settings"
+
+[[sections.n64.options]]
+key = "mupen64plus_43screensize"
+title = "Resolution"
+type = "string"
+default = "320x240"
+emit = { key = "cv_n64_mupen64plus-43screensize" }
+
+[[sections.n64.options]]
+key = "mupen64plus_bilinearmode"
+title = "Bilinear Filtering"
+type = "string"
+default = "standard"
+emit = { key = "cv_n64_mupen64plus-BilinearMode" }
+
+[[sections.n64.options]]
+key = "mupen64plus_cpucore"
+title = "CPU Core"
+type = "string"
+default = "dynamic_recompiler"
+emit = { key = "cv_n64_mupen64plus-cpucore" }
+
+[[sections.n64.options]]
+key = "mupen64plus_pak1"
+title = "Controller Pak"
+type = "string"
+default = "memory"
+emit = { key = "cv_n64_mupen64plus-pak1" }
+
+[sections.nds]
+title = "Nintendo DS"
+target = "settings"
+
+[[sections.nds.options]]
+key = "melonds_screen_layout1"
+title = "Screen Layout (melonDS)"
+type = "string"
+default = "top-bottom"
+emit = { key = "cv_nds_melonds_screen_layout1" }
+
+[[sections.nds.options]]
+key = "melonds_threaded_renderer"
+title = "Threaded Renderer (melonDS)"
+type = "bool"
+default = true
+emit = { key = "cv_nds_melonds_threaded_renderer" }
+
+[[sections.nds.options]]
+key = "desmume_screens_layout"
+title = "Screen Layout (DeSmuME)"
+type = "string"
+default = "top/bottom"
+emit = { key = "cv_nds_desmume_screens_layout" }
+
+[[sections.nds.options]]
+key = "desmume_frameskip"
+title = "Frameskip (DeSmuME)"
+type = "string"
+default = "1"
+emit = { key = "cv_nds_desmume_frameskip" }
+
+[sections.nes]
+title = "Nintendo Entertainment System"
+target = "settings"
+
+[[sections.nes.options]]
+key = "fceumm_overscan_h"
+title = "Crop Horizontal Overscan"
+type = "bool"
+default = false
+emit = { key = "cv_nes_fceumm_overscan_h" }
+
+[[sections.nes.options]]
+key = "fceumm_overscan_v"
+title = "Crop Vertical Overscan"
+type = "bool"
+default = true
+emit = { key = "cv_nes_fceumm_overscan_v" }
+
+[[sections.nes.options]]
+key = "fceumm_nospritelimit"
+title = "No Sprite Limit"
+type = "bool"
+default = false
+emit = { key = "cv_nes_fceumm_nospritelimit" }
+
+[sections.sms]
+title = "Master System"
+target = "settings"
+
+[[sections.sms.options]]
+key = "genesis_plus_gx_overscan"
+title = "Borders"
+type = "string"
+default = "disabled"
+emit = { key = "cv_sms_genesis_plus_gx_overscan" }
+
+[[sections.sms.options]]
+key = "genesis_plus_gx_no_sprite_limit"
+title = "No Sprite Limit"
+type = "bool"
+default = false
+emit = { key = "cv_sms_genesis_plus_gx_no_sprite_limit" }
+
+[sections.gg]
+title = "Game Gear"
+target = "settings"
+
+[[sections.gg.options]]
+key = "genesis_plus_gx_no_sprite_limit"
+title = "No Sprite Limit"
+type = "bool"
+default = false
+emit = { key = "cv_gg_genesis_plus_gx_no_sprite_limit" }
+
+[sections.md]
+title = "Mega Drive"
+target = "settings"
+
+[[sections.md.options]]
+key = "genesis_plus_gx_overscan"
+title = "Borders"
+type = "string"
+default = "disabled"
+emit = { key = "cv_md_genesis_plus_gx_overscan" }
+
+[[sections.md.options]]
+key = "genesis_plus_gx_no_sprite_limit"
+title = "No Sprite Limit"
+type = "bool"
+default = false
+emit = { key = "cv_md_genesis_plus_gx_no_sprite_limit" }
+
+[sections.scd]
+title = "Mega-CD"
+target = "settings"
+
+[[sections.scd.options]]
+key = "genesis_plus_gx_overscan"
+title = "Borders"
+type = "string"
+default = "disabled"
+emit = { key = "cv_scd_genesis_plus_gx_overscan" }
+
+[[sections.scd.options]]
+key = "genesis_plus_gx_no_sprite_limit"
+title = "No Sprite Limit"
+type = "bool"
+default = false
+emit = { key = "cv_scd_genesis_plus_gx_no_sprite_limit" }
+
+[sections.psx]
+title = "PlayStation"
+target = "settings"
+
+[[sections.psx.options]]
+key = "pcsx_rearmed_drc"
+title = "Dynamic Recompiler"
+type = "bool"
+default = false
+emit = { key = "cv_psx_pcsx_rearmed_drc" }
+
+[sections.psp]
+title = "PlayStation Portable"
+target = "settings"
+
+[[sections.psp.options]]
+key = "ppsspp_internal_resolution"
+title = "Resolution"
+type = "string"
+default = "480x272"
+emit = { key = "cv_psp_ppsspp_internal_resolution" }
+
+[[sections.psp.options]]
+key = "ppsspp_auto_frameskip"
+title = "Automatic Frameskip"
+type = "bool"
+default = false
+emit = { key = "cv_psp_ppsspp_auto_frameskip" }
+
+[[sections.psp.options]]
+key = "ppsspp_cpu_core"
+title = "CPU Core"
+type = "string"
+default = "JIT"
+emit = { key = "cv_psp_ppsspp_cpu_core" }
+
+[sections.cores]
+title = "Cores"
+target = "settings"
+
+[[sections.cores.options]]
+key = "nds"
+title = "Nintendo DS Core"
+type = "string"
+default = "melonds"
+emit = { key = "pref_key_core_selection_nds" }

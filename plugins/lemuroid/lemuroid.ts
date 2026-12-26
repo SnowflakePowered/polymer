@@ -1,18 +1,22 @@
-import { caches, installed } from "polymer:plugin";
+import { caches, installed, EmulatorNotInstalledError } from "polymer:plugin";
 import { Channel } from "polymer:channel";
 import { connect } from "polymer:database";
-import { download } from "polymer:download";
 import type {
-    BatteryStorage, EmulatorLaunchArgs, FileEntry, PauseResumeContext, QuitContext, StateContext,
+    BatteryStorage, ConfigurationResult, EmulatorLaunchArgs, FileEntry, Package, PauseResumeContext, PluginCacheDirectory, QuitContext,
+    StateContext, UpdateQuery, UserConfiguration,
 } from "polymer:api";
 import { android } from "pkg:hooks/android.ts";
-import { CORES, CORES_URL, SYSTEMS, type System } from "pkg:systems.ts";
+import { Cores, type Core, type CoreUpdate } from "pkg:cores.ts";
+import { CORE_OPTIONS, GENERAL, Settings, type ConfigurationGroup, type Options } from "pkg:settings.ts";
+import { SYSTEMS, type System } from "pkg:systems.ts";
 
 const GAME_ID = 1;
 const BOOT_DEADLINE_MS = 60_000;
 
 let script: Channel | null = null;
 let states = "";
+/** States only load in the core that wrote them, so their names start with it. */
+let core = "";
 
 class Lemuroid {
     static async send(message: object): Promise<boolean> {
@@ -38,11 +42,6 @@ class Lemuroid {
 
     static async load(path: string): Promise<void> {
         if (!await Lemuroid.send({ load: path })) throw new Error(`Lemuroid did not load ${path}`);
-    }
-
-    static async fetchCore({ core }: System): Promise<void> {
-        const name = `lib${core}_libretro_android.so`;
-        await download(`${CORES_URL}/lemuroid_core_${core}/src/main/jniLibs/arm64-v8a/${name}`, caches.cores.open(name), CORES[core]);
     }
 }
 
@@ -78,17 +77,82 @@ class Library {
     }
 }
 
-export const onLaunch = async (args: EmulatorLaunchArgs<unknown, BatteryStorage>) => {
-    if (!installed) throw new Error("Install Lemuroid, then launch again.");
+class Configuration {
+    static core(cores: Core[], configuration?: UserConfiguration): Core | undefined {
+        const requested = configuration?.core?.core;
+        return requested && requested !== "default" ? cores.find(({ id }) => id === requested) : cores[0];
+    }
+
+    static groups(system: System, { id }: Core): ConfigurationGroup[] {
+        const options = CORE_OPTIONS[system.id]?.[id.replace("lemuroid.", "")];
+        return id.startsWith("lemuroid.") && options ? [{ key: system.id, title: "Core Options", options }, GENERAL] : [GENERAL];
+    }
+}
+
+export const onImportResource = Cores.import;
+
+export async function* onListResources() {
+    for await (const { directory, ...core } of Cores.installed()) yield core;
+}
+
+export async function* onCheckUpdates(query: UpdateQuery) {
+    if (query.kind === "resource") yield* Cores.index();
+}
+
+export const onFetchUpdate = (candidate: CoreUpdate, { directory }: { directory: PluginCacheDirectory }) => Cores.install(candidate, directory);
+
+export const onConfigure = async (pkg: Package, userConfiguration?: UserConfiguration): Promise<ConfigurationResult> => {
+    const system = SYSTEMS[pkg.platform];
+    const cores = await Cores.forPlatform(pkg.platform, system);
+    const selected = Configuration.core(cores, userConfiguration);
+    const groups = Configuration.groups(system, selected ?? cores[0]);
+    return {
+        schema: "lemuroid/v1",
+        groups: [{
+            key: "core",
+            title: "Core",
+            options: [{
+                key: "core",
+                title: "Core",
+                description: "The libretro core that runs this game. Install more in Lemuroid resources.",
+                type: "select",
+                default: "default",
+                choices: [
+                    { key: "default", label: `Console default (${cores[0].label})` },
+                    ...cores.map(({ id, label }) => ({ key: id, label })),
+                ],
+            }],
+        }, ...groups],
+        values: {
+            core: { core: selected && userConfiguration?.core?.core || "default" },
+            ...Settings.values(groups, userConfiguration),
+        },
+    };
+};
+
+export const onLaunch = async (args: EmulatorLaunchArgs<Options, BatteryStorage>) => {
+    if (!installed) throw new EmulatorNotInstalledError("com.swordfish.lemuroid", "Install Lemuroid, then launch again.");
     const fs = args.filesystem;
-    const system = SYSTEMS[args.launchSet[0].package.platform];
+    const { platform } = args.launchSet[0].package;
+    const system = SYSTEMS[platform];
+    const selected = Configuration.core(await Cores.forPlatform(platform, system), args.userConfiguration);
+    if (!selected) throw new Error("The core selected for this game is not installed. Install it in Lemuroid resources or select another.");
+    core = selected.id;
     const command = fs.mount("/Lemuroid.apk", installed.apk, { mode: "rx" });
     const internal = `/android/data/guests/${installed.name}/files`;
     const external = `/android/external/files/guests/${installed.name}`;
     fs.mount("/android/data", caches.data, { mode: "rwx" });
     fs.mount(external, caches.files, { mode: "rwx" });
-    await Lemuroid.fetchCore(system);
-    fs.mount(`${internal}/cores`, caches.cores, { mode: "rx" });
+    /** Lemuroid only opens the cores it ships, so an installed one takes the file name of the default. */
+    const slot = system.cores.find(id => core === `lemuroid.${id}`) ?? system.cores[0];
+    fs.mount(`${internal}/cores/${Cores.fileName(slot)}`, await Cores.library(selected), { mode: "rx" });
+
+    const options = args.configuration.options();
+    Settings.apply(options, Configuration.groups(system, selected), args.userConfiguration);
+    if (system.id === "nds") options.cores.nds = slot;
+    const preferences = `${internal}/harmony_prefs/harmony_options`;
+    fs.mount(preferences);
+    fs.mount(`${preferences}/prefs.data`, args.configuration.render()["prefs.data"], { mode: "rw" });
 
     let firmware = 0;
     for (const [name, md5] of Object.entries(system.firmware ?? {})) {
@@ -109,7 +173,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<unknown, BatteryStorage>
     await Library.add(name, `file://${game.split("/").map(encodeURIComponent).join("/")}`, system.id);
 
     script = new Channel();
-    const quickResume = args.saveStates.quickResume;
+    const quickResume = args.saveStates.quickResume?.state.name.startsWith(`${core}.`) ? args.saveStates.quickResume : null;
     const state = quickResume && fs.mount("/QuickResume/state", quickResume.state, { mode: "r" });
     Lemuroid.start({ keys: system.keys, memory: fs.path(memory) })
         .then(() => state ? Lemuroid.load(state) : undefined)
@@ -131,10 +195,12 @@ export const onPauseResume = async ({ pauseState }: PauseResumeContext) => {
     if (!await Lemuroid.send({ paused: pauseState === "pause" })) throw new Error(`Lemuroid could not ${pauseState} the game`);
 };
 
-export const onStateSave = ({ slot, directory }: StateContext) => Lemuroid.save(`slot${slot}.state`, directory);
+export const onStateSave = ({ slot, directory }: StateContext) => Lemuroid.save(`${core}.slot${slot}.state`, directory);
 
-export const onStateResume = ({ slot }: StateContext) => Lemuroid.load(`${states}/slot${slot}.state`);
+export const onStateResume = ({ slot }: StateContext) => Lemuroid.load(`${states}/${core}.slot${slot}.state`);
 
-export const onQuit = ({ directory }: QuitContext) => Lemuroid.save("quick-resume.state", directory);
+export const onQuit = ({ directory }: QuitContext) => Lemuroid.save(`${core}.quick-resume.state`, directory);
 
-export default { onLaunch, onPauseResume, onStateSave, onStateResume, onQuit };
+export default {
+    onCheckUpdates, onFetchUpdate, onImportResource, onListResources, onConfigure, onLaunch, onPauseResume, onStateSave, onStateResume, onQuit,
+};

@@ -1,9 +1,87 @@
 [targets.settings]
 output = { format = "preferences", path = "preferences.xml" }
 
+[sections.video]
+title = "Video"
+target = "settings"
+
+[[sections.video.options]]
+key = "landscape_screen"
+title = "Scaling"
+type = "string"
+default = "always_square"
+emit = { key = "landscape_screen" }
+
+[[sections.video.options]]
+key = "linear_filtering"
+title = "Linear Filtering"
+type = "bool"
+default = true
+emit = { key = "linear_filtering" }
+
+[[sections.video.options]]
+key = "lcd_blur"
+title = "LCD Ghosting"
+type = "bool"
+default = false
+emit = { key = "lcd_blur" }
+
+[[sections.video.options]]
+key = "max_skipped_frames"
+title = "Maximum Skipped Frames"
+type = "string"
+default = "2"
+emit = { key = "max_skipped_frames" }
+
+[[sections.video.options]]
+key = "renderer_3d"
+title = "3D Renderer"
+type = "string"
+default = "fast"
+emit = { key = "renderer_3d" }
+
+[[sections.video.options]]
+key = "resolution_3d"
+title = "3D Resolution"
+type = "string"
+default = "1"
+emit = { key = "resolution_3d" }
+
+[[sections.video.options]]
+key = "outlines_3d"
+title = "3D Outlines"
+type = "bool"
+default = true
+emit = { key = "outlines_3d" }
+
+[sections.emulation]
+title = "Emulation"
+target = "settings"
+
+[[sections.emulation.options]]
+key = "cpu_engine"
+title = "CPU Engine"
+type = "string"
+default = "jit"
+emit = { key = "cpu_engine" }
+
+[[sections.emulation.options]]
+key = "vibration_rumble"
+title = "Rumble"
+type = "bool"
+default = true
+emit = { key = "vibration_rumble" }
+
 [sections.settings]
 title = "Settings"
 target = "settings"
+
+[[sections.settings.options]]
+key = "orientation"
+title = "Orientation"
+type = "string"
+default = "landscape"
+emit = { key = "orientation" }
 
 [[sections.settings.options]]
 key = "load_last_rom_on_startup"
@@ -32,13 +110,6 @@ title = "Download Box Art"
 type = "bool"
 default = false
 emit = { key = "download_boxart" }
-
-[[sections.settings.options]]
-key = "full_screen"
-title = "Full Screen"
-type = "bool"
-default = true
-emit = { key = "full_screen" }
 
 [[sections.settings.options]]
 key = "show_speed_bar"

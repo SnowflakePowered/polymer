@@ -17,7 +17,7 @@ mod yaml;
 
 pub use bml::BmlEmitter;
 pub use ini::{IniEmitter, IniOptions, IniQuote};
-pub use preferences::PreferencesEmitter;
+pub use preferences::{PreferencesEmitter, PreferencesEncoding};
 pub use sqlite::SqliteEmitter;
 pub use toml::TomlEmitter;
 pub use xml::XmlEmitter;

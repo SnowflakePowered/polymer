@@ -1,9 +1,11 @@
-import { caches, installed } from "polymer:plugin";
+import { caches, installed, EmulatorNotInstalledError } from "polymer:plugin";
 import { Channel } from "polymer:channel";
 import type {
-    BatteryStorage, DirectoryResource, EmulatorLaunchArgs, FileEntry, PauseResumeContext, QuitContext, StateContext,
+    BatteryStorage, ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, Package, PauseResumeContext, QuitContext,
+    StateContext, UserConfiguration,
 } from "polymer:api";
 import { android } from "pkg:hooks/android.ts";
+import { GROUPS, Settings, type Options } from "pkg:settings.ts";
 
 const QUICK_RESUME_SLOT = 9;
 const BOOT_DEADLINE_MS = 60_000;
@@ -52,8 +54,14 @@ class PizzaBoy {
     }
 }
 
-export const onLaunch = async (args: EmulatorLaunchArgs<unknown, BatteryStorage>) => {
-    if (!installed) throw new Error("Install Pizza Boy A Pro, then launch again.");
+export const onConfigure = (_pkg: Package, userConfiguration?: UserConfiguration): ConfigurationResult => ({
+    schema: "pizza-boy-a-pro/v1",
+    groups: GROUPS,
+    values: Settings.values(GROUPS, userConfiguration),
+});
+
+export const onLaunch = async (args: EmulatorLaunchArgs<Options, BatteryStorage>) => {
+    if (!installed) throw new EmulatorNotInstalledError("it.dbtecno.pizzaboygbapro", "Install Pizza Boy A Pro, then launch again.");
     const fs = args.filesystem;
     const command = fs.mount("/PizzaBoy.apk", installed.apk, { mode: "rx" });
     const external = `/android/external/files/guests/${installed.name}`;
@@ -66,7 +74,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<unknown, BatteryStorage>
     if (args.storage.battery) fs.mount(`${external}/save/${name.replace(/\.[^.]+$/, ".sav")}`, args.storage.battery, { mode: "rw" });
     files = { native: fs.path(`${external}/save/${name}`), stored: `${states}/${name}` };
 
-    args.configuration.options();
+    Settings.apply(args.configuration.options(), GROUPS, args.userConfiguration);
     fs.mount(`/android/data/shared_prefs/${installed.name}_preferences.xml`, args.configuration.render()["preferences.xml"], { mode: "rw" });
 
     script = new Channel();
@@ -96,4 +104,4 @@ export const onStateResume = ({ slot }: StateContext) => PizzaBoy.load(PizzaBoy.
 
 export const onQuit = ({ directory }: QuitContext) => PizzaBoy.save(QUICK_RESUME_SLOT, directory);
 
-export default { onLaunch, onPauseResume, onStateSave, onStateResume, onQuit };
+export default { onConfigure, onLaunch, onPauseResume, onStateSave, onStateResume, onQuit };
