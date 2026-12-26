@@ -75,7 +75,7 @@ impl Unarchiver for RarUnarchiver {
                     return Ok(Box::new(std::io::sink()));
                 }
                 let mode = (meta.attr_source == AttrSource::Unix).then_some(meta.file_attr as u32);
-                match sink.create(&meta.name_lossy(), mode).map_err(&fail)? {
+                match sink.create(&meta.name_lossy(), mode).map_err(fail)? {
                     Some(file) => Ok(Box::new(Counted {
                         file,
                         written: written.clone(),
@@ -91,7 +91,7 @@ impl Unarchiver for RarUnarchiver {
                 };
                 sink.borrow_mut()
                     .symlink(&name, &String::from_utf8_lossy(target))
-                    .map_err(&fail)
+                    .map_err(fail)
             },
         );
         if let Some(error) = failure.take() {
