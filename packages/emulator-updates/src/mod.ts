@@ -70,6 +70,14 @@ export interface EmulatorUpdatesHost<File, Directory extends CacheDirectory, Ent
 /** A directory entry of the cache, which is what a generation is. */
 export type CacheDirectoryEntry<Entry extends CacheEntry> = Extract<Entry, { kind: "directory" }>;
 
+export type RuntimeUpdate = Readonly<{
+  kind: "contents";
+  id: string;
+  label: string;
+  version: string;
+  source: RuntimeSource;
+}>;
+
 type Generation = { id: number };
 
 const INDEX_URL = "https://emulator-index.polymer.gg/";
@@ -95,6 +103,21 @@ export class EmulatorUpdates<File, Directory extends CacheDirectory, Entry exten
       .find(release => release.assets?.[osIdentifier]);
     if (!release) throw new Error(`${emulator} has no ${osIdentifier} release`);
     return { version: release.version, ...release.assets[osIdentifier] };
+  }
+
+  callbacks(id: string): {
+    onCheckUpdates(query: { readonly kind: string }): AsyncIterable<RuntimeUpdate>;
+    onFetchUpdate(candidate: RuntimeUpdate): Promise<void>;
+  } {
+    const runtime = this;
+    return {
+      async *onCheckUpdates(query) {
+        if (query.kind !== "contents") return;
+        const source = await runtime.release(id);
+        yield { kind: "contents", id, label: id, version: source.version, source };
+      },
+      onFetchUpdate: candidate => this.update([candidate.source]),
+    };
   }
 
   /** Whether a generation is installed. */
