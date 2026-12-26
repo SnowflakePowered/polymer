@@ -73,7 +73,7 @@ export function CloseButton(props: { onClick(): void }) {
 export function CornerButton(props: { ref?(button: HTMLButtonElement): void; focusable?: boolean; onClick(): void }) {
   const sounds = useSounds();
   return <button type="button" ref={props.ref} class="ob-back" tabIndex={props.focusable ? 0 : -1} aria-label="Back" onMouseDown={event => event.preventDefault()} onClick={() => { sounds.play("cancel"); props.onClick(); }}>
-    <svg viewBox="0 0 64 64"><g transform="translate(2 3)"><path d="M15 31 28.4 17.8V44z" fill="#000000" fill-opacity="0.3" /><path d="M27 30.8H40.5a8.5 8.5 0 0 1 0 17H40" fill="none" stroke="#000000" stroke-opacity="0.3" stroke-width="6" stroke-linecap="round" /></g><path d="M15 31 28.4 17.8V44z" fill="#f4f4f4" /><path d="M27 30.8H40.5a8.5 8.5 0 0 1 0 17H40" fill="none" stroke="#f4f4f4" stroke-width="6" stroke-linecap="round" /></svg><i />
+    <svg viewBox="0 0 64 64"><g transform="translate(2 3)"><path d="M15 31 28.4 17.8V44z" fill="#000000" fill-opacity="0.3" /><path d="M27 30.8H40.5a8.5 8.5 0 0 1 0 17H40" fill="none" stroke="#000000" stroke-opacity="0.3" stroke-width="6" stroke-linecap="round" /></g><path d="M15 31 28.4 17.8V44z" fill="currentColor" /><path d="M27 30.8H40.5a8.5 8.5 0 0 1 0 17H40" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" /></svg><i />
   </button>;
 }
 
