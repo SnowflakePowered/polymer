@@ -24,6 +24,7 @@ class GuestComponentFactory : AppComponentFactory() {
 
     override fun instantiateActivity(cl: ClassLoader, className: String, intent: Intent?): Activity {
         val guestClass = intent?.takeIf { runtime != null }?.apply { setExtrasClassLoader(cl) }?.getStringExtra(GuestSlot.EXTRA_ACTIVITY)
+        runtime?.activity = guestClass
         return super.instantiateActivity(cl, guestClass ?: className, intent)
     }
 }

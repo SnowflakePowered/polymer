@@ -11,6 +11,9 @@ output = { format = "ini", path = "retroarch.cfg" }
 [targets.core]
 output = { format = "ini", path = "core-options.cfg" }
 
+[targets.autoconfig]
+output = { format = "ini", path = "autoconfig/android/Polymer.cfg" }
+
 [sections.retroarch]
 title = "RetroArch"
 target = "retroarch"
@@ -51,6 +54,13 @@ default = ""
 emit = { key = "cheevos_custom_host" }
 
 [[sections.retroarch.options]]
+key = "bundle_assets_extract_enable"
+title = "bundle_assets_extract_enable"
+type = "bool"
+default = false
+emit = { key = "bundle_assets_extract_enable", bool_style = "lower" }
+
+[[sections.retroarch.options]]
 key = "config_save_on_exit"
 title = "config_save_on_exit"
 type = "bool"
@@ -84,6 +94,13 @@ title = "savefile_directory"
 type = "string"
 default = ""
 emit = { key = "savefile_directory" }
+
+[[sections.retroarch.options]]
+key = "sort_savefiles_enable"
+title = "sort_savefiles_enable"
+type = "bool"
+default = false
+emit = { key = "sort_savefiles_enable", bool_style = "lower" }
 
 [[sections.retroarch.options]]
 key = "savestate_directory"
@@ -177,6 +194,13 @@ default = "xinput"
 emit = { key = "input_joypad_driver" }
 
 [[sections.retroarch.options]]
+key = "input_sensor_orientation"
+title = "input_sensor_orientation"
+type = "int"
+default = 1
+emit = { key = "input_sensor_orientation" }
+
+[[sections.retroarch.options]]
 key = "input_player1_l2_axis"
 title = "input_player1_l2_axis"
 type = "string"
@@ -231,6 +255,213 @@ title = "input_player4_r2_axis"
 type = "string"
 default = "+5"
 emit = { key = "input_player4_r2_axis" }
+
+[[sections.retroarch.options]]
+key = "notification_show_autoconfig"
+title = "notification_show_autoconfig"
+type = "bool"
+default = true
+emit = { key = "notification_show_autoconfig", bool_style = "lower" }
+
+[sections.autoconfig]
+title = "Autoconfig"
+target = "autoconfig"
+
+[[sections.autoconfig.options]]
+key = "input_driver"
+title = "input_driver"
+type = "string"
+default = "android"
+emit = { key = "input_driver" }
+
+[[sections.autoconfig.options]]
+key = "input_device"
+title = "input_device"
+type = "string"
+default = "Polymer"
+emit = { key = "input_device" }
+
+[[sections.autoconfig.options]]
+key = "input_b_btn"
+title = "input_b_btn"
+type = "int"
+default = 96
+emit = { key = "input_b_btn" }
+
+[[sections.autoconfig.options]]
+key = "input_a_btn"
+title = "input_a_btn"
+type = "int"
+default = 97
+emit = { key = "input_a_btn" }
+
+[[sections.autoconfig.options]]
+key = "input_y_btn"
+title = "input_y_btn"
+type = "int"
+default = 99
+emit = { key = "input_y_btn" }
+
+[[sections.autoconfig.options]]
+key = "input_x_btn"
+title = "input_x_btn"
+type = "int"
+default = 100
+emit = { key = "input_x_btn" }
+
+[[sections.autoconfig.options]]
+key = "input_l_btn"
+title = "input_l_btn"
+type = "int"
+default = 102
+emit = { key = "input_l_btn" }
+
+[[sections.autoconfig.options]]
+key = "input_r_btn"
+title = "input_r_btn"
+type = "int"
+default = 103
+emit = { key = "input_r_btn" }
+
+[[sections.autoconfig.options]]
+key = "input_l2_btn"
+title = "input_l2_btn"
+type = "int"
+default = 104
+emit = { key = "input_l2_btn" }
+
+[[sections.autoconfig.options]]
+key = "input_r2_btn"
+title = "input_r2_btn"
+type = "int"
+default = 105
+emit = { key = "input_r2_btn" }
+
+[[sections.autoconfig.options]]
+key = "input_l3_btn"
+title = "input_l3_btn"
+type = "int"
+default = 106
+emit = { key = "input_l3_btn" }
+
+[[sections.autoconfig.options]]
+key = "input_r3_btn"
+title = "input_r3_btn"
+type = "int"
+default = 107
+emit = { key = "input_r3_btn" }
+
+[[sections.autoconfig.options]]
+key = "input_start_btn"
+title = "input_start_btn"
+type = "int"
+default = 108
+emit = { key = "input_start_btn" }
+
+[[sections.autoconfig.options]]
+key = "input_select_btn"
+title = "input_select_btn"
+type = "int"
+default = 109
+emit = { key = "input_select_btn" }
+
+[[sections.autoconfig.options]]
+key = "input_up_btn"
+title = "input_up_btn"
+type = "int"
+default = 19
+emit = { key = "input_up_btn" }
+
+[[sections.autoconfig.options]]
+key = "input_down_btn"
+title = "input_down_btn"
+type = "int"
+default = 20
+emit = { key = "input_down_btn" }
+
+[[sections.autoconfig.options]]
+key = "input_left_btn"
+title = "input_left_btn"
+type = "int"
+default = 21
+emit = { key = "input_left_btn" }
+
+[[sections.autoconfig.options]]
+key = "input_right_btn"
+title = "input_right_btn"
+type = "int"
+default = 22
+emit = { key = "input_right_btn" }
+
+[[sections.autoconfig.options]]
+key = "input_l2_axis"
+title = "input_l2_axis"
+type = "string"
+default = "+6"
+emit = { key = "input_l2_axis" }
+
+[[sections.autoconfig.options]]
+key = "input_r2_axis"
+title = "input_r2_axis"
+type = "string"
+default = "+7"
+emit = { key = "input_r2_axis" }
+
+[[sections.autoconfig.options]]
+key = "input_l_x_plus_axis"
+title = "input_l_x_plus_axis"
+type = "string"
+default = "+0"
+emit = { key = "input_l_x_plus_axis" }
+
+[[sections.autoconfig.options]]
+key = "input_l_x_minus_axis"
+title = "input_l_x_minus_axis"
+type = "string"
+default = "-0"
+emit = { key = "input_l_x_minus_axis" }
+
+[[sections.autoconfig.options]]
+key = "input_l_y_plus_axis"
+title = "input_l_y_plus_axis"
+type = "string"
+default = "+1"
+emit = { key = "input_l_y_plus_axis" }
+
+[[sections.autoconfig.options]]
+key = "input_l_y_minus_axis"
+title = "input_l_y_minus_axis"
+type = "string"
+default = "-1"
+emit = { key = "input_l_y_minus_axis" }
+
+[[sections.autoconfig.options]]
+key = "input_r_x_plus_axis"
+title = "input_r_x_plus_axis"
+type = "string"
+default = "+2"
+emit = { key = "input_r_x_plus_axis" }
+
+[[sections.autoconfig.options]]
+key = "input_r_x_minus_axis"
+title = "input_r_x_minus_axis"
+type = "string"
+default = "-2"
+emit = { key = "input_r_x_minus_axis" }
+
+[[sections.autoconfig.options]]
+key = "input_r_y_plus_axis"
+title = "input_r_y_plus_axis"
+type = "string"
+default = "+3"
+emit = { key = "input_r_y_plus_axis" }
+
+[[sections.autoconfig.options]]
+key = "input_r_y_minus_axis"
+title = "input_r_y_minus_axis"
+type = "string"
+default = "-3"
+emit = { key = "input_r_y_minus_axis" }
 
 [sections.core]
 title = "Core"

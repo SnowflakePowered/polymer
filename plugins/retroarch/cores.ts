@@ -10,9 +10,11 @@ const targets: Record<string, string> = {
     "win-x64": "windows/x86_64",
     "linux-x64": "linux/x86_64",
     "linux-arm64": "linux/aarch64",
+    "android-arm64": "android",
 };
-const suffix = osIdentifier === "win-x64" ? ".dll" : ".so";
-const base = "https://buildbot.libretro.com/nightly/" + targets[osIdentifier] + "/latest/";
+const suffix = osIdentifier === "win-x64" ? ".dll" : osIdentifier === "android-arm64" ? "_android.so" : ".so";
+const base = "https://buildbot.libretro.com/nightly/" + targets[osIdentifier] + "/latest/"
+    + (osIdentifier === "android-arm64" ? "arm64-v8a/" : "");
 const systems: Record<string, string[]> = {
     "3do": ["PANASONIC_3DO"], "3ds": ["NINTENDO_3DS"], atari_2600: ["ATARI_2600"], atari_5200: ["ATARI_5200"],
     atari_7800: ["ATARI_7800"], atari_jaguar: ["ATARI_JAGUAR"], atari_lynx: ["ATARI_LYNX"],
@@ -45,7 +47,7 @@ const databases: Record<string, string> = {
 
 type CoreSource = { file: string; platforms: string[]; target: string };
 export type CoreUpdate = ResourceUpdate<CoreSource>;
-type Core = Resource & CoreSource & { directory: DirectoryEntry };
+export type Core = Resource & CoreSource & { directory: DirectoryEntry };
 
 export class Cores {
     static associations(value: unknown) {
@@ -91,7 +93,7 @@ export class Cores {
                 && (view.getUint16(offset + 22, true) & 0x2000) !== 0;
         }
         return view.getUint32(0) === 0x7f454c46 && view.getUint16(4) === 0x0201
-            && view.getUint16(16, true) === 3 && view.getUint16(18, true) === (osIdentifier === "linux-arm64" ? 183 : 62);
+            && view.getUint16(16, true) === 3 && view.getUint16(18, true) === (osIdentifier.endsWith("-arm64") ? 183 : 62);
     }
 
     static import: OnImportResource = async (source, { directory }) => {

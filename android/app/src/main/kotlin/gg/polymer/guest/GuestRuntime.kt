@@ -37,6 +37,9 @@ internal class GuestRuntime(private val slot: GuestSlot) : Application.ActivityL
     private lateinit var cacheDir: File
     private var substituted = false
 
+    /** The class of the activity created last. */
+    var activity: String? = null
+
     init {
         for (file in listOf(plugin.apk) + plugin.splits.orEmpty().map(::File)) {
             ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use {
@@ -72,8 +75,8 @@ internal class GuestRuntime(private val slot: GuestSlot) : Application.ActivityL
             val declared = manifest(context)
             val signer = declared.packageName.takeIf { assignment.paid }
             val startup = declared.provider(INITIALIZATION_PROVIDER)
-            if (signer != null || startup != null) {
-                GuestPackageManager.install(context.packageManager, GuestSlot.HOST_PACKAGE, signer, startup)
+            GuestPackageManager.install(context.packageManager, GuestSlot.HOST_PACKAGE, signer, startup) {
+                activity?.let(declared::activity)?.metaData
             }
         } catch (e: ReflectiveOperationException) {
             throw IllegalStateException("cannot install guest package manager", e)

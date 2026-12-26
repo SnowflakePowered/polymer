@@ -95,7 +95,7 @@ pub struct ImageStream {
 }
 
 impl ImageStream {
-    const MAX_IMAGES: i32 = 6;
+    const MAX_IMAGES: i32 = 4;
 
     /// Creates the screen at the display's size and publishes its `Surface`
     /// for the session's guest.

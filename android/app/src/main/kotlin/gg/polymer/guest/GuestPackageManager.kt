@@ -1,9 +1,11 @@
 package gg.polymer.guest
 
 import android.content.ComponentName
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.ProviderInfo
+import android.os.Bundle
 import android.util.Log
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
@@ -15,8 +17,9 @@ internal object GuestPackageManager {
     @Suppress("DEPRECATION")
     private val SIGNATURES = PackageManager.GET_SIGNATURES or PackageManager.GET_SIGNING_CERTIFICATES
 
+    /** [metaData] is what the manifest declares for the activity a stub of the host stands in for, where a `NativeActivity` finds its library. */
     @Suppress("DEPRECATION")
-    fun install(pm: PackageManager, host: String, signer: String?, provider: ProviderInfo?) {
+    fun install(pm: PackageManager, host: String, signer: String?, provider: ProviderInfo?, metaData: () -> Bundle?) {
         val thread = Class.forName("android.app.ActivityThread")
         val original = thread.getMethod("getPackageManager").invoke(null)!!
         val installed = signer?.let {
@@ -40,6 +43,9 @@ internal object GuestPackageManager {
                 method.invoke(original, *(args ?: emptyArray()))
             } catch (e: InvocationTargetException) {
                 throw e.cause ?: e
+            }
+            if (result is ActivityInfo && component?.packageName == host && GuestSlot.isStub(component.className)) {
+                result.metaData = metaData()
             }
             val info = result as? PackageInfo
             val flags = (args?.getOrNull(1) as? Number)?.toLong() ?: 0L

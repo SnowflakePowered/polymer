@@ -1,14 +1,18 @@
-import { Cores, type CoreUpdate } from "pkg:cores.ts";
+import { Cores, type Core, type CoreUpdate } from "pkg:cores.ts";
 import type { UpdateQuery, PluginCacheDirectory } from "polymer:api";
 import { credentials } from "polymer:credentials";
-import type { ConfigurationResult, EmulatorLaunchArgs, Package, UserConfiguration } from "polymer:api";
-import { caches, config } from "polymer:plugin";
+import type {
+    BatteryStorage, ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, Package, PauseResumeContext, UserConfiguration,
+} from "polymer:api";
+import { caches, config, installed as installedApp } from "polymer:plugin";
+import { Channel } from "polymer:channel";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
 import { osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
-import { EmulatorUpdates, type RuntimeUpdate } from "jsr:@polymer-fe/emulator-updates@0.1.1";
+import { EmulatorUpdates, type RuntimeUpdate } from "jsr:@polymer-fe/emulator-updates@0.1.2";
+import { android } from "pkg:hooks/android.ts";
 
 type LaunchArgs = EmulatorLaunchArgs<{
     retroarch: {
@@ -26,13 +30,18 @@ type LaunchArgs = EmulatorLaunchArgs<{
         cheevos_token: string,
         cheevos_custom_host: string,
         input_joypad_driver: string,
+        notification_show_autoconfig: boolean,
         [axis: `input_player${number}_${"l2" | "r2"}_axis`]: string,
     },
     core: { pcsx2_bios: string },
-}>;
+}, BatteryStorage>;
 type LaunchOptions = ReturnType<LaunchArgs["configuration"]["options"]>;
 
 const isLinux = osIdentifier.startsWith("linux-");
+const isAndroid = osIdentifier.startsWith("android-");
+const BOOT_DEADLINE_MS = 60_000;
+
+let script: Channel | null = null;
 
 const mountPs2Bios = async (args: LaunchArgs, options: LaunchOptions) => {
     const bios = (await args.firmwareStore.list()).find(entry =>
@@ -52,6 +61,59 @@ const swapZTrigger = (_args: LaunchArgs, options: LaunchOptions) => {
         options.retroarch[`input_player${player}_r2_axis`] = "+4";
     }
 };
+
+const launchAndroid = async (args: LaunchArgs, options: LaunchOptions, core: Core, game: string) => {
+    const fs = args.filesystem;
+    /** RetroArch only loads cores from its own data directory. */
+    const cores = `guests/${installedApp?.name ?? "com.retroarch.aarch64"}/cores`;
+    let apk: DirectoryResource | FileEntry = installedApp?.apk ?? await runtime.launch();
+    if (apk.kind === "directory") {
+        for await (const entry of apk) {
+            if (entry.kind === "file" && /\.apk$/i.test(entry.name)) apk = entry;
+        }
+    }
+    fs.mount("/RetroArch.apk", apk, { mode: "rx" });
+    fs.mount("/android");
+    fs.mount(`/android/data/${cores}`, core.directory, { mode: "rx" });
+    fs.mount("/Downloads", caches.downloads, { mode: "r" });
+    fs.mount("/User/cache");
+    options.retroarch.libretro_directory = `/data/user/0/gg.polymer/${cores}`;
+    options.retroarch.libretro_info_path = fs.path("/Downloads/info");
+    options.retroarch.notification_show_autoconfig = false;
+    options.retroarch.input_joypad_driver = "android";
+    for (let player = 1; player <= 4; player++) {
+        options.retroarch[`input_player${player}_l2_axis`] = "nul";
+        options.retroarch[`input_player${player}_r2_axis`] = "nul";
+    }
+    for (const [name, bytes] of Object.entries(args.configuration.render({ ini: { quote: "all", spaces: true } }))) {
+        fs.mount(`/User/${name}`, bytes, { mode: "rw" });
+    }
+    const user = fs.path("/User");
+    const channel = script = new Channel();
+    const start = async () => {
+        const deadline = Date.now() + BOOT_DEADLINE_MS;
+        while (!await send(channel, { paused: false, swapped: args.console === "NINTENDO_N64" })) {
+            if (Date.now() >= deadline) throw new Error("the game did not start");
+            await new Promise(resolve => setTimeout(resolve, 100));
+        }
+    };
+    start().catch(error => console.error(`polymer retroarch: ${error}`));
+    return {
+        command: fs.path("/RetroArch.apk"),
+        intent: {
+            activity: "com.retroarch.browser.retroactivity.RetroActivityFuture",
+            extras: {
+                ROM: game, LIBRETRO: `${options.retroarch.libretro_directory}/${core.file}`, CONFIGFILE: fs.path("/User/retroarch.cfg"), IME: "",
+                DATADIR: user, SDCARD: user, EXTERNAL: user, APK: fs.path("/RetroArch.apk"),
+            },
+        },
+        hooks: { graphics: ["vulkan" as const], input: [], scripts: [{ script: android, channel }] },
+        surfaces: [{ index: 0 }],
+    };
+};
+
+const send = async (channel: Channel, message: object) =>
+    (await channel.request(new TextEncoder().encode(JSON.stringify(message))))[0] === 1;
 
 const runtime = new EmulatorUpdates({
     name: "RetroArch",
@@ -82,7 +144,7 @@ export async function onListPlatforms() {
 
 export async function* onCheckUpdates(query: UpdateQuery) {
     if (query.kind === "resource") yield* Cores.index();
-    else yield* contents.onCheckUpdates(query);
+    else if (!installedApp) yield* contents.onCheckUpdates(query);
 }
 
 export async function onFetchUpdate(candidate: CoreUpdate | RuntimeUpdate,
@@ -136,14 +198,18 @@ export const onLaunch = async (args: LaunchArgs) => {
     const core = requested && requested !== "default" ? cores.find(item => item.id === requested) : cores[0];
     if (!core) throw new Error("Install a compatible core in RetroArch resources.");
     const options = args.configuration.options();
-    args.filesystem.mount("/RetroArch", await runtime.launch(), { mode: "rx" });
+    if (!isAndroid) args.filesystem.mount("/RetroArch", await runtime.launch(), { mode: "rx" });
     args.filesystem.mount("/User/saves");
     args.filesystem.mount("/User/states");
     args.filesystem.mount("/User/logs");
     args.filesystem.mount("/User/system");
     const gamePath = args.filesystem.mount("/Game", args.launchSet[0].package, { mode: "rx" });
+    if (args.storage.battery) {
+        const stem = gamePath.split(/[\\/]/).at(-1)!.replace(/\.[^.]+$/, "");
+        args.filesystem.mount(`/User/saves/${stem}.srm`, args.storage.battery, { mode: "rw" });
+    }
 
-    args.filesystem.mount("/Core", core.directory, { mode: "rx" });
+    if (!isAndroid) args.filesystem.mount("/Core", core.directory, { mode: "rx" });
     if (core.id === "pcsx2") await mountPs2Bios(args, options);
     if (args.console === "NINTENDO_N64") swapZTrigger(args, options);
 
@@ -152,7 +218,7 @@ export const onLaunch = async (args: LaunchArgs) => {
     options.retroarch.savefile_directory = args.filesystem.path("/User/saves");
     options.retroarch.savestate_directory = args.filesystem.path("/User/states");
     options.retroarch.log_dir = args.filesystem.path("/User/logs");
-    options.retroarch.libretro_directory = args.filesystem.path("/Core");
+    if (!isAndroid) options.retroarch.libretro_directory = args.filesystem.path("/Core");
     options.retroarch.libretro_info_path = args.filesystem.path("/RetroArch/info");
     options.retroarch.assets_directory = args.filesystem.path("/RetroArch/assets");
     if (isLinux) options.retroarch.input_joypad_driver = "sdl2";
@@ -164,6 +230,7 @@ export const onLaunch = async (args: LaunchArgs) => {
         options.retroarch.cheevos_token = account.secrets.token;
         options.retroarch.cheevos_custom_host = args.retroAchievements.host;
     }
+    if (isAndroid) return launchAndroid(args, options, core, gamePath);
     for (const [name, bytes] of Object.entries(args.configuration.render({ ini: { quote: "all", spaces: true } }))) {
         args.filesystem.mount(`/User/${name}`, bytes, { mode: "rw" });
     }
@@ -197,4 +264,10 @@ export const onLaunch = async (args: LaunchArgs) => {
     };
 };
 
-export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onImportResource, onListResources, onListPlatforms, onConfigure, onLaunch };
+export const onPauseResume = isAndroid ? async ({ pauseState }: PauseResumeContext) => {
+    if (!await send(script!, { paused: pauseState === "pause" })) throw new Error(`RetroArch could not ${pauseState} the game`);
+} : undefined;
+
+export default {
+    onPluginLoad, onCheckUpdates, onFetchUpdate, onImportResource, onListResources, onListPlatforms, onConfigure, onLaunch, onPauseResume,
+};

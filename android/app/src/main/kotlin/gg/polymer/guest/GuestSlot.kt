@@ -83,6 +83,8 @@ class GuestSlot private constructor(private val index: Int, filesDir: File) {
         private const val PROCESS_SUFFIX = ":guest"
         private val STUBS = arrayOf("Standard", "SingleTop", "SingleTask", "SingleInstance")
 
+        fun isStub(className: String) = className.startsWith(STUB)
+
         /** The record of slot [index]'s assignment, relative to the host's data directory's `files`. */
         fun record(index: Int) = "guests/guest$index.json"
 
