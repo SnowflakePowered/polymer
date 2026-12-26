@@ -127,7 +127,7 @@ export class Cores {
         const index = await response.text();
         const archive = caches.downloads.open("info.zip", { read: false });
         const metadata = caches.downloads.directory("info");
-        await download("https://buildbot.libretro.com/assets/frontend/info.zip", archive, { maxByteLength: 16777216 });
+        await download("https://buildbot.libretro.com/assets/frontend/info.zip", archive, { maxByteLength: 16777216, transient: true });
         await metadata.delete();
         await unarchive(archive, metadata);
         for (const line of index.trim().split(/\r?\n/)) {

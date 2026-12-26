@@ -97,7 +97,7 @@ export function StatusBar(props: { captioned: boolean; onNavigate(): void }) {
 
 const NOTICE_ICONS: Record<Notification["state"], IconName> = { running: "refresh", complete: "check", error: "close", info: "info" };
 
-export function NoticeView(props: { item: Notification; seen?: boolean }) {
+export function NoticeView(props: { item: Notification; seen?: boolean; onDismiss?(): void }) {
   const fraction = () => Math.min(1, (props.item.completed ?? 0) / props.item.total!);
   const detail = () => {
     const { state, kind, message, completed, total } = props.item;
@@ -112,12 +112,13 @@ export function NoticeView(props: { item: Notification; seen?: boolean }) {
     <div><strong>{props.item.title}</strong>
       <small>{detail()}</small>
       <Show when={props.item.state === "running" && props.item.total}><Progress value={fraction()} /></Show></div>
+    <Show when={props.onDismiss}><button type="button" class="ob-notice-dismiss" aria-label={`Dismiss ${props.item.title}`} onClick={() => props.onDismiss?.()}><Icon name="close" /></button></Show>
   </div>;
 }
 
 /** The blob in the top right corner, lit with a count until the notifications it lists have been looked at. */
 export function Notifications() {
-  const { notices } = useShell();
+  const shell = useShell(), { notices } = shell;
   const [open, setOpen] = createSignal(false);
   const toggle = () => { if (open()) notices.see(); setOpen(value => !value); };
   const waiting = () => open() ? 0 : notices.unseen();
@@ -127,7 +128,7 @@ export function Notifications() {
     <Show when={open()}><div class="ob-notices" onClick={event => { if (event.target === event.currentTarget) toggle(); }}>
       <div class="ob-notices-sheet">
         <i class="ob-notices-tail" />
-        <div class="ob-notices-list"><For each={notices.items()} fallback={<p>There are no notifications.</p>}>{item => <NoticeView item={item} seen={!item.unseen} />}</For></div>
+        <div class="ob-notices-list"><For each={notices.items()} fallback={<p>There are no notifications.</p>}>{item => <NoticeView item={item} seen={!item.unseen} onDismiss={() => shell.dismissNotice(item.id)} />}</For></div>
       </div>
     </div></Show>
   </>;

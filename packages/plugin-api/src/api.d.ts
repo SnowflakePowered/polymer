@@ -357,6 +357,7 @@ export interface TitleUpdateQuery {
 export type TitleUpdate = import("@polymer-fe/types").UpdateCandidate & { kind: "title"; id: string };
 
 export interface DownloadOptions {
+    readonly transient?: boolean;
     /** Expected size of the complete file. */
     readonly byteLength?: number;
     /** Expected digest of the complete file. */

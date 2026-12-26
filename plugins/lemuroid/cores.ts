@@ -121,7 +121,7 @@ export class Cores {
         const index = await response.text();
         const archive = caches.downloads.open("info.zip", { read: false });
         const metadata = caches.downloads.directory("info");
-        await download(INFO, archive, { maxByteLength: 16 * 1024 ** 2 });
+        await download(INFO, archive, { maxByteLength: 16 * 1024 ** 2, transient: true });
         await metadata.delete();
         await unarchive(archive, metadata);
         for (const line of index.trim().split(/\r?\n/)) {

@@ -66,6 +66,11 @@ export class Shell extends ShellCore<ShellState> {
     return this.state.games.find(entry => entry.path === path);
   }
 
+  dismissNotice(id: string) {
+    this.notices.dismiss(id);
+    this.notifications.dismiss(id);
+  }
+
   lastPlayed(path: string) {
     return this.state.recent.find(entry => entry.path === path)?.playedAt || this.game(path)?.playedAt || 0;
   }
