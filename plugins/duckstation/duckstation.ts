@@ -149,7 +149,13 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const { onCheckUpdates, onFetchUpdate } = runtime.callbacks("duckstation");
+const updates = runtime.callbacks("duckstation");
+
+export const onCheckUpdates: typeof updates.onCheckUpdates = async function* (query) {
+    if (!installed) yield* updates.onCheckUpdates(query);
+};
+
+export const onFetchUpdate = updates.onFetchUpdate;
 
 const ACHIEVEMENTS_GROUP = {
     key: "achievements",

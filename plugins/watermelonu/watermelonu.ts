@@ -5,7 +5,7 @@ import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
 import { osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
-import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
+import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.1";
 import type {
     ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, Package, PauseResumeContext, SaveCheckpointContext,
     Storage, UserConfiguration,
@@ -31,7 +31,7 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const onUpdateContents = async () => runtime.update([await runtime.release("watermelonu")]);
+export const { onCheckUpdates, onFetchUpdate } = runtime.callbacks("watermelonu");
 
 export const onConfigure = (_pkg: Package, userConfiguration?: UserConfiguration): ConfigurationResult => ({
     schema: "watermelonu/v1",
@@ -158,4 +158,4 @@ export function onSaveCheckpoint({ storage, save, changed }: SaveCheckpointConte
         || changed.some((entry) => entry.path === committed);
 }
 
-export default { onPluginLoad, onUpdateContents, onConfigure, onLaunch, onPauseResume, onSaveCheckpoint };
+export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch, onPauseResume, onSaveCheckpoint };
