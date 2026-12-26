@@ -24,6 +24,7 @@ import com.google.androidgamesdk.GameActivity
 import com.google.androidgamesdk.gametextinput.GameTextInput
 import com.google.androidgamesdk.gametextinput.InputConnection
 import com.google.androidgamesdk.gametextinput.State
+import gg.polymer.guest.GuestSlot
 import gg.polymer.input.Gamepads
 import com.google.androidgamesdk.gametextinput.Settings as TextInputSettings
 
@@ -78,6 +79,12 @@ open class ShellActivity : GameActivity() {
     override fun onEditorAction(action: Int) {
         onKeyDown(KeyEvent.KEYCODE_ENTER, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
         onKeyUp(KeyEvent.KEYCODE_ENTER, KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+    }
+
+    /** The home screen opens the shell's window, which a running game's own window covers. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        GuestSlot.of(this, 0).show(this)
     }
 
     /** The system shows its bars again when focus returns, so hide them each time. */

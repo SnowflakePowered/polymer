@@ -42,17 +42,27 @@ class GuestSlot private constructor(private val index: Int, filesDir: File) {
             .putExtra(EXTRA_THEME, target.themeResource)
 
     /** Finishes the slot's activities, for one of which Android would start its killed process again. */
-    fun finish(context: Context) = context.getSystemService(ActivityManager::class.java).appTasks
-        .filter { it.taskInfo.baseIntent.component?.className?.startsWith("$STUB$index") == true }
-        .forEach { it.finishAndRemoveTask() }
+    fun finish(context: Context) = tasks(context).forEach { it.finishAndRemoveTask() }
 
     fun stop(context: Context) {
         finish(context)
-        val process = context.packageName + PROCESS_SUFFIX + index
-        context.getSystemService(ActivityManager::class.java).runningAppProcesses.orEmpty()
-            .filter { it.processName == process }
-            .forEach { Process.killProcess(it.pid) }
+        processes(context).forEach { Process.killProcess(it.pid) }
     }
+
+    /** Brings the slot's running guest back to the screen over the shell, if it has one. An `AppTask` would move over the home screen instead. */
+    fun show(context: Context) {
+        if (processes(context).isNotEmpty()) {
+            tasks(context).firstOrNull()?.let {
+                context.getSystemService(ActivityManager::class.java).moveTaskToFront(it.taskInfo.taskId, 0)
+            }
+        }
+    }
+
+    private fun tasks(context: Context) = context.getSystemService(ActivityManager::class.java).appTasks
+        .filter { it.taskInfo.baseIntent.component?.className?.startsWith("$STUB$index") == true }
+
+    private fun processes(context: Context) = context.getSystemService(ActivityManager::class.java).runningAppProcesses.orEmpty()
+        .filter { it.processName == context.packageName + PROCESS_SUFFIX + index }
 
     private fun write(json: String) {
         val dir = record.parentFile!!
