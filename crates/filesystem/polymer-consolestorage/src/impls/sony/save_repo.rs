@@ -1,15 +1,22 @@
 use std::marker::PhantomData;
+use std::path::Path;
 
 use async_trait::async_trait;
 use orbis_unpkg::Psf;
 
 use super::TitleId;
 use super::metadata::SonyMetadata;
+use crate::history::{AttachmentScope, SaveAttachmentKind};
 use crate::savegame::icons::SaveIcon;
 use crate::savegame::{
     DirectorySaveLayout, DirectorySaveRepo, Package, SaveBlobStream, SaveDepotId, SaveDescriptor,
 };
 use crate::{EntryKind, Error, Storage, VersionedStorage};
+
+pub struct SaveSlot {
+    pub description: String,
+    pub icon: Option<String>,
+}
 
 #[async_trait]
 pub trait SaveLayout: Send + Sync + 'static {
@@ -27,6 +34,14 @@ pub trait SaveLayout: Send + Sync + 'static {
     fn claims(path: &str) -> bool;
 
     fn package_id(package: &Package) -> Option<&str>;
+
+    fn slot(_root: &VersionedStorage, _directory: &str) -> Option<SaveSlot> {
+        None
+    }
+
+    fn app_root(_entrypoint: &Path) -> Option<&Path> {
+        None
+    }
 }
 
 pub struct SonySave<L>(PhantomData<fn() -> L>);
@@ -47,6 +62,13 @@ impl<L: SaveLayout> SonySave<L> {
             .collect::<Vec<_>>();
         directories.sort();
         directories
+    }
+
+    fn launched_title(root: &VersionedStorage, id: SaveDepotId) -> Result<Option<String>, Error> {
+        Ok(root
+            .versioning()
+            .attachment(id, AttachmentScope::History, SaveAttachmentKind::Title)?
+            .and_then(|title| String::from_utf8(title).ok()))
     }
 
     fn read_sfo(root: &VersionedStorage, directory: &str) -> Option<Psf> {
@@ -114,26 +136,31 @@ impl<L: SaveLayout> DirectorySaveLayout for SonySave<L> {
         let sfo = directories
             .iter()
             .find_map(|directory| Self::read_sfo(root, directory));
-        let title = sfo
+        let title = match sfo
             .as_ref()
             .and_then(|sfo| sfo.get_string("TITLE"))
             .filter(|value| !value.is_empty())
-            .map(str::to_owned)
-            .unwrap_or_else(|| {
+        {
+            Some(title) => title.to_owned(),
+            None => Self::launched_title(root, id)?.unwrap_or_else(|| {
                 directories[0]
                     .rsplit('/')
                     .next()
                     .unwrap_or("Sony save")
                     .to_owned()
-            });
-        let description = sfo
-            .as_ref()
-            .and_then(|sfo| {
-                sfo.get_string(L::SUB_TITLE)
-                    .or_else(|| sfo.get_string(L::DETAIL))
-            })
-            .unwrap_or_default()
-            .to_owned();
+            }),
+        };
+        let description = match sfo.as_ref().and_then(|sfo| {
+            sfo.get_string(L::SUB_TITLE)
+                .or_else(|| sfo.get_string(L::DETAIL))
+        }) {
+            Some(description) => description.to_owned(),
+            None => directories
+                .iter()
+                .find_map(|directory| L::slot(root, directory))
+                .map(|slot| slot.description)
+                .unwrap_or_default(),
+        };
         Ok(SaveDescriptor {
             id,
             title,
@@ -147,7 +174,10 @@ impl<L: SaveLayout> DirectorySaveLayout for SonySave<L> {
         let paths = Self::canonical_directories(root, id)
             .into_iter()
             .flat_map(|directory| {
-                SonyMetadata::ICON_PATHS.map(|suffix| format!("{directory}/{suffix}"))
+                SonyMetadata::ICON_PATHS
+                    .map(|suffix| format!("{directory}/{suffix}"))
+                    .into_iter()
+                    .chain(L::slot(root, &directory).and_then(|slot| slot.icon))
             });
         for path in paths {
             if let Ok(bytes) = root.read_bytes(&path)
@@ -157,6 +187,40 @@ impl<L: SaveLayout> DirectorySaveLayout for SonySave<L> {
             }
         }
         Ok(None)
+    }
+
+    async fn describe_launch(
+        root: &VersionedStorage,
+        package: &Package,
+        path: &Path,
+    ) -> Result<(), Error> {
+        let Some(app) = L::app_root(path) else {
+            return Ok(());
+        };
+        let title = SonyMetadata::SFO_PATHS
+            .iter()
+            .find_map(|suffix| {
+                let path = app.join(suffix);
+                let file = std::fs::File::open(&path).ok()?;
+                SonyMetadata::read(file, &path.to_string_lossy()).ok()
+            })
+            .and_then(|sfo| SonyMetadata::title(&sfo).map(str::to_owned))
+            .unwrap_or_default();
+        let icon = SonyMetadata::ICON_PATHS
+            .iter()
+            .find_map(|suffix| SaveIcon::decode(&std::fs::read(app.join(suffix)).ok()?).ok())
+            .map(|icon| icon.encode())
+            .transpose()?
+            .unwrap_or_default();
+        root.versioning()
+            .describe_history(
+                Self::infer_save_depot(package),
+                [
+                    (SaveAttachmentKind::Icon, icon),
+                    (SaveAttachmentKind::Title, title.into_bytes()),
+                ],
+            )
+            .await
     }
 
     async fn install_save(

@@ -84,6 +84,31 @@ impl SaveVersioning {
         })
     }
 
+    pub(crate) async fn describe_history(
+        &self,
+        depot: SaveDepotId,
+        attachments: [(SaveAttachmentKind, Vec<u8>); 2],
+    ) -> Result<(), Error> {
+        for (kind, bytes) in attachments {
+            if bytes.is_empty()
+                || self
+                    .attachment(depot, AttachmentScope::History, kind)?
+                    .as_ref()
+                    == Some(&bytes)
+            {
+                continue;
+            }
+            self.attach(
+                depot,
+                AttachmentScope::History,
+                kind,
+                Box::new(std::io::Cursor::new(bytes)),
+            )
+            .await?;
+        }
+        Ok(())
+    }
+
     pub(super) async fn remove_attachment(
         &self,
         depot: SaveDepotId,

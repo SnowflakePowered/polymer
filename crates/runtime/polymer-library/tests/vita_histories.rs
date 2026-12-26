@@ -54,12 +54,13 @@ impl VitaFixture {
         let path = self.directory.path().join(Uuid::new_v4().to_string());
         fs::create_dir_all(path.join("sce_sys")).unwrap();
         let content = format!("EP0000-{title}_00-{suffix}");
+        let name = format!("{title} Game");
         let values = [
             ("TITLE_ID", title),
             ("CONTENT_ID", &content),
             ("CATEGORY", category),
             ("APP_VER", version),
-            ("TITLE", title),
+            ("TITLE", &name),
         ];
         let mut keys = Vec::new();
         let mut data = Vec::new();
@@ -566,4 +567,92 @@ async fn deleting_nand_removes_its_histories_without_affecting_other_nands() {
         1
     );
     assert!(!volume.is_dirty().unwrap());
+}
+
+#[tokio::test]
+async fn saves_describe_themselves_by_slot_and_by_their_launched_game() {
+    use polymer_consolestorage::savegame::Package;
+    use polymer_consolestorage::savegame::icons::SaveIcon;
+    use polymer_consolestorage::{SaveRepo, VersionedStorage};
+
+    let png = |color: [u8; 4]| {
+        let image = image::RgbaImage::from_pixel(2, 2, image::Rgba(color));
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+        (
+            bytes.into_inner(),
+            SaveIcon::Image(image).data_url().unwrap(),
+        )
+    };
+    let (game_png, game_icon) = png([255, 0, 0, 255]);
+    let (slot_png, slot_icon) = png([0, 0, 255, 255]);
+    let fixture = VitaFixture::new().await;
+    let base = fixture.package(
+        "PCSE00001",
+        "gd",
+        "01.00",
+        "BASE000000000000",
+        &[("eboot.bin", b"base"), ("sce_sys/icon0.png", &game_png)],
+    );
+    fixture.install(&base).await.unwrap();
+
+    let mut sdslot = vec![0u8; 0x400 + 0x100 * 0x400];
+    sdslot[..4].copy_from_slice(b"SDSL");
+    sdslot[0x201] = 1;
+    let slot = 0x800;
+    for (offset, text) in [
+        (4, "Save Game 2"),
+        (0x44, "The Standing Stones"),
+        (0x2C4, "savedata0:/001/icon.png"),
+    ] {
+        sdslot[slot + offset..slot + offset + text.len()].copy_from_slice(text.as_bytes());
+    }
+    let id = Uuid::new_v4();
+    let profile = fixture.platform.volume(StorageKind::SaveRepo, id);
+    let saves = VitaNand::new_save_repo(VersionedStorage::new(profile).unwrap(), id, None)
+        .await
+        .unwrap();
+    let root = "ux0/user/00/savedata/PCSE00001";
+    for (path, bytes) in [("sce_sys/sdslot.dat", sdslot), ("001/icon.png", slot_png)] {
+        saves
+            .install_file(
+                Box::new(std::io::Cursor::new(bytes)),
+                &format!("{root}/{path}"),
+            )
+            .await
+            .unwrap();
+    }
+    let described = |saves: &dyn SaveRepo| {
+        let save = saves.enumerate_saves().next().unwrap();
+        (save.id, save.title, save.description)
+    };
+    let (depot, title, description) = described(saves.as_ref());
+    assert_eq!(
+        (title.as_str(), description.as_str()),
+        ("PCSE00001", "The Standing Stones")
+    );
+    let icon = saves.save_icon(depot).await.unwrap().unwrap();
+    assert_eq!(icon.data_url().unwrap(), slot_icon);
+
+    saves
+        .describe_launch(
+            &Package::new(None, Some("PCSE00001".to_owned())),
+            &fixture
+                .volume
+                .checkout_path()
+                .join("ux0/app/PCSE00001/eboot.bin"),
+        )
+        .await
+        .unwrap();
+    let (_, title, description) = described(saves.as_ref());
+    assert_eq!(
+        (title.as_str(), description.as_str()),
+        ("PCSE00001 Game", "The Standing Stones")
+    );
+    let icon = saves.save_icon(depot).await.unwrap().unwrap();
+    assert_eq!(icon.data_url().unwrap(), slot_icon);
+
+    saves.remove(&format!("{root}/001/icon.png")).unwrap();
+    let icon = saves.save_icon(depot).await.unwrap().unwrap();
+    assert_eq!(icon.data_url().unwrap(), game_icon);
 }
