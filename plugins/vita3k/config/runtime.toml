@@ -1,6 +1,9 @@
 [targets.config]
 output = { format = "yaml", path = "config.yml" }
 
+[targets.overlay]
+output = { format = "preferences", path = "overlay_settings.xml" }
+
 [sections.config]
 title = "config"
 target = "config"
@@ -53,3 +56,35 @@ title = "User auto connect"
 type = "bool"
 default = true
 emit = { key = "user-auto-connect" }
+
+[sections.overlay]
+title = "Touch controls"
+target = "overlay"
+
+[[sections.overlay.options]]
+key = "mask"
+title = "Visible controls"
+type = "int"
+default = 0
+emit = { key = "global:config:overlay_mask" }
+
+[[sections.overlay.options]]
+key = "scale"
+title = "Scale"
+type = "int"
+default = 100
+emit = { key = "global:config:overlay_scale" }
+
+[[sections.overlay.options]]
+key = "opacity"
+title = "Opacity"
+type = "int"
+default = 100
+emit = { key = "global:config:overlay_opacity" }
+
+[[sections.overlay.options]]
+key = "hide_with_controller"
+title = "Hide while a controller is connected"
+type = "bool"
+default = true
+emit = { key = "global:config:hide_overlay_on_controller" }

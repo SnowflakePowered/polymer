@@ -1,0 +1,11 @@
+version: 2
+firmware: 3.60
+modules:
+  taihen:
+    nid: 0x1D3B2F1B
+    libraries:
+      taihen:
+        kernel: false
+        nid: 0x1D3B2F1B
+        functions:
+          taiHookFunctionImportForUser: 0x53636E5D

@@ -1,14 +1,21 @@
-import { caches, config } from "polymer:plugin";
+import { caches, config, installed as installedApp } from "polymer:plugin";
+import { Channel } from "polymer:channel";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
 import { graphicsApis, osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
-import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.1";
-import type { ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, GraphicsHook, Package, Storage, UserConfiguration } from "polymer:api";
+import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.2";
+import type { ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, GraphicsHook, Package, PauseResumeContext, Storage, UserConfiguration } from "polymer:api";
+import { android } from "pkg:hooks/android.ts";
+import { IME_SUPRX } from "pkg:ime.ts";
 
 const isMacos = osIdentifier.startsWith("macos-");
 const isLinux = osIdentifier.startsWith("linux-");
+const isAndroid = osIdentifier.startsWith("android-");
+const DEVICES = ["host0", "grw0", "imc0", "sd0", "uma0", "xmc0"];
+
+let script: Channel | null = null;
 
 const runtime = new EmulatorUpdates({
     name: "Vita3K",
@@ -23,7 +30,13 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const { onCheckUpdates, onFetchUpdate } = runtime.callbacks("vita3k");
+const updates = runtime.callbacks("vita3k");
+
+export const onCheckUpdates: typeof updates.onCheckUpdates = async function* (query) {
+    if (!installedApp) yield* updates.onCheckUpdates(query);
+};
+
+export const onFetchUpdate = updates.onFetchUpdate;
 
 const GRAPHICS_APIS = ([
     { hook: "vulkan", label: "Vulkan", value: "Vulkan" },
@@ -50,6 +63,34 @@ export const onConfigure = (_pkg: Package, userConfiguration?: UserConfiguration
     values: GRAPHICS_APIS.length > 1 ? { graphics: { api: graphicsApi(userConfiguration)?.hook ?? null } } : {},
 });
 
+function mountKeyboard(args: EmulatorLaunchArgs, vita: string, titleId: string) {
+    const fs = args.filesystem;
+    fs.mount(`${vita}/ux0/tai/polymer.suprx`, IME_SUPRX, { mode: "r" });
+    fs.mount(`${vita}/ux0/tai/config.txt`, new TextEncoder().encode(`*${titleId}\nux0:tai/polymer.suprx\n`), { mode: "r" });
+    fs.mount(`${vita}/host0/polymer`, new Channel(async (request) => {
+        const header = new DataView(request.buffer, request.byteOffset, request.byteLength);
+        const [maxLength, initialLength, titleLength, cancelable] = [0, 4, 8, 12].map(offset => header.getUint32(offset, true));
+        const decode = (offset: number, length: number) => String.fromCharCode(
+            ...Array.from({ length }, (_, index) => header.getUint16(16 + (offset + index) * 2, true)));
+        const initialText = decode(0, initialLength);
+        const reply = await args.prompt({
+            kind: "keyboard",
+            title: decode(initialLength, titleLength),
+            text: "",
+            initialText,
+            maxLength,
+            buttons: [{ label: "OK", role: "accept" }, ...cancelable ? [{ label: "Cancel", role: "reject" }] : []],
+        });
+        const accepted = reply.button === 0;
+        const text = (accepted ? reply.text ?? "" : initialText).slice(0, maxLength);
+        const answer = new DataView(new ArrayBuffer(8 + text.length * 2));
+        answer.setUint32(0, accepted || !cancelable ? 0 : 1, true);
+        answer.setUint32(4, text.length, true);
+        for (let index = 0; index < text.length; index++) answer.setUint16(8 + index * 2, text.charCodeAt(index), true);
+        return new Uint8Array(answer.buffer);
+    }), { mode: "rwx" });
+}
+
 export const onLaunch = async (args: EmulatorLaunchArgs<{
     config: { "backend-renderer": string },
 }, Readonly<{ emmc?: Storage }>>) => {
@@ -61,6 +102,34 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
         throw new Error("Install the PlayStation Vita title before launching it in Vita3K.");
     }
     const fs = args.filesystem;
+    const titleId = installed.path.split("/").filter(Boolean).at(-1)!;
+    const api = graphicsApi(args.userConfiguration);
+    args.configuration.options().config["backend-renderer"] = api.value;
+    const { "overlay_settings.xml": overlay, ...files } = args.configuration.render();
+    if (isAndroid) {
+        let apk: DirectoryResource | FileEntry = installedApp?.apk ?? await runtime.launch();
+        if (apk.kind === "directory") {
+            for await (const entry of apk) {
+                if (entry.kind === "file" && /\.apk$/i.test(entry.name)) apk = entry;
+            }
+        }
+        const data = "/android/external/files/vita3k";
+        fs.mount("/Vita3K.apk", apk, { mode: "rx" });
+        fs.mount("/android");
+        fs.mount("/android/data/shared_prefs/overlay_settings.xml", overlay, { mode: "rw" });
+        fs.mount(`${data}/vita`, args.storage.emmc, { mode: "rwx" });
+        for (const device of DEVICES) fs.mount(`${data}/vita/${device}`);
+        mountKeyboard(args, `${data}/vita`, titleId);
+        fs.mount(`${data}/cache`, caches.cache, { mode: "rwx" });
+        for (const [name, bytes] of Object.entries(files)) fs.mount(`${data}/${name}`, bytes, { mode: "rw" });
+        script = new Channel();
+        return {
+            command: fs.path("/Vita3K.apk"),
+            intent: { activity: "org.vita3k.emulator.Emulator", extras: { title_id: titleId } },
+            hooks: { graphics: [api.hook], input: [], scripts: [{ script: android, channel: script }] },
+            surfaces: [{ index: 0 }],
+        };
+    }
     let vita3k: DirectoryResource | FileEntry = await runtime.launch();
     for await (const entry of vita3k) {
         if (isMacos && entry.kind === "directory" && entry.name === "Vita3K.app") vita3k = entry;
@@ -70,7 +139,8 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
     const portable = isMacos ? "/portable" : isLinux ? "/Vita3K/usr/bin/portable" : "/Vita3K/portable";
     fs.mount(portable);
     fs.mount(`${portable}/fs`, args.storage.emmc, { mode: "rwx" });
-    for (const device of ["host0", "grw0", "imc0", "sd0", "uma0", "xmc0"]) fs.mount(`${portable}/fs/${device}`);
+    for (const device of DEVICES) fs.mount(`${portable}/fs/${device}`);
+    mountKeyboard(args, `${portable}/fs`, titleId);
     fs.mount(`${portable}/cache`, caches.cache, { mode: "rwx" });
     fs.mount("/User");
     if (!isMacos && !isLinux) {
@@ -78,10 +148,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
         fs.mount("/User/AppData/Roaming");
         fs.mount("/User/AppData/Local");
     }
-    const titleId = installed.path.split("/").filter(Boolean).at(-1)!;
-    const api = graphicsApi(args.userConfiguration);
-    args.configuration.options().config["backend-renderer"] = api.value;
-    for (const [name, bytes] of Object.entries(args.configuration.render())) {
+    for (const [name, bytes] of Object.entries(files)) {
         fs.mount(`${portable}/${name}`, bytes, { mode: "rw" });
     }
     return {
@@ -96,4 +163,9 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
     };
 };
 
-export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch };
+export const onPauseResume = isAndroid ? async ({ pauseState }: PauseResumeContext) => {
+    const reply = await script!.request(new TextEncoder().encode(JSON.stringify({ paused: pauseState === "pause" })));
+    if (reply[0] !== 1) throw new Error(`Vita3K could not ${pauseState} the game`);
+} : undefined;
+
+export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch, onPauseResume };

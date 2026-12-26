@@ -574,6 +574,7 @@ class = "emulator"
 path = "plugins/vita3k"
 name = "Vita3K"
 description = "PlayStation Vita emulation."
+icon = "plugins/vita3k/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 

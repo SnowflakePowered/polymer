@@ -33,7 +33,7 @@ internal object GuestPackageManager {
         }
         val manager = Proxy.newProxyInstance(original.javaClass.classLoader, original.javaClass.interfaces) { _, method, args ->
             val component = args?.getOrNull(0) as? ComponentName
-            if (method.name == "getProviderInfo" && component?.packageName == host && component.className == provider?.name) {
+            if (method.name == "getProviderInfo" && component?.packageName in setOf(host, provider?.packageName) && component?.className == provider?.name) {
                 return@newProxyInstance provider
             }
             val result = try {
