@@ -57,6 +57,47 @@ impl Activity {
             .as_deref()
     }
 
+    fn configure_directories() -> io::Result<()> {
+        let internal = Self::app().internal_data_path().ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                "Android internal storage is unavailable",
+            )
+        })?;
+        let shared = Self::with_env(|env, _| {
+            let directory = env
+                .call_static_method(
+                    "android/os/Environment",
+                    "getExternalStorageDirectory",
+                    "()Ljava/io/File;",
+                    &[],
+                )?
+                .l()?;
+            let path = env
+                .call_method(directory, "getAbsolutePath", "()Ljava/lang/String;", &[])?
+                .l()?;
+            let path: String = env.get_string(&JString::from(path))?.into();
+            Ok(PathBuf::from(path).join("Polymer"))
+        })?;
+        std::fs::create_dir_all(&shared)?;
+        unsafe {
+            std::env::set_var("HOME", &shared);
+            std::env::set_var("XDG_DATA_HOME", &shared);
+            std::env::set_var("XDG_CACHE_HOME", internal.join(".cache"));
+        }
+        if let Some(runtime) = internal
+            .parent()
+            .and_then(|app| Self::runtime_directory(&app.join("cache")))
+        {
+            polymer_ipc::LocalSocketListener::set_directory(runtime.to_owned());
+            unsafe {
+                std::env::set_var("TMPDIR", &runtime);
+                std::env::set_var(polymer_vfs::FilesystemEndpoint::DIRECTORY_ENV, runtime);
+            }
+        }
+        std::env::set_current_dir(shared)
+    }
+
     pub(crate) fn app() -> AndroidApp {
         APP.get().expect("android_main stores the activity").clone()
     }
@@ -409,22 +450,12 @@ extern "system" fn Java_gg_polymer_frontend_OverlayProvider_outputChanged<'local
 
 #[unsafe(no_mangle)]
 fn android_main(app: AndroidApp) {
-    if let Some(data) = app.internal_data_path() {
-        unsafe { std::env::set_var("HOME", &data) };
-        if let Some(runtime) = data
-            .parent()
-            .and_then(|app| Activity::runtime_directory(&app.join("cache")))
-        {
-            polymer_ipc::LocalSocketListener::set_directory(runtime.to_owned());
-            unsafe {
-                std::env::set_var("TMPDIR", &runtime);
-                std::env::set_var(polymer_vfs::FilesystemEndpoint::DIRECTORY_ENV, runtime);
-            }
-        }
-        let _ = std::env::set_current_dir(&data);
-    }
     let output = Activity::forward_output().ok();
     let _ = APP.set(app);
+    if let Err(error) = Activity::configure_directories() {
+        eprintln!("polymer: storage is unavailable: {error}");
+        Activity::exit(output);
+    }
     if let Err(error) = Activity::trust_platform_certificates() {
         eprintln!("polymer: platform certificates are unavailable: {error}");
     }

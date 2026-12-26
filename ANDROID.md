@@ -431,11 +431,14 @@ view serves emulators that persist a folder grant **[reasoned]**.
 
 ### Library storage
 
-Without `MANAGE_EXTERNAL_STORAGE`, the main process reaches ROM folders through Storage Access
-Framework tree grants (`ACTION_OPEN_DOCUMENT_TREE`, persisted). The library scans them with
-`DocumentsContract`. Package mounts of SAF documents are a new `polymer-vfs` resource origin whose
-`host_file` is the provider's fd. Local storage providers return real fds, so the `Direct` path still
-applies **[reasoned]**. "All files access" stays an opt-in for users who prefer paths.
+The Android shell uses `/storage/emulated/0/Polymer` as its home and working directory.
+Persistent library data, settings and saves live under `.polymer/storage`; unpacked plugins
+and development packages live in `plugins` and `packages`. The launcher requests all-files
+access before starting the shell. Cache data, executable guest APKs and libraries, and IPC
+runtime files stay in app-private internal storage. Android does not acquire an instance lock.
+
+`MANAGE_EXTERNAL_STORAGE` is required for this shared directory. Storage Access Framework tree
+grants alone do not grant direct filesystem access to it.
 
 ## Plugin host and launch contract
 
