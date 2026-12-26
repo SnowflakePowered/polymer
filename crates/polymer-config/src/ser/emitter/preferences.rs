@@ -10,8 +10,8 @@ use crate::error::Error;
 use super::{EmitResult, EmittedValue, Emitter, ScalarValue, SectionRef};
 
 /// An Android `SharedPreferences` file. Nested targets name each key by their
-/// slash-joined path below the document root; booleans keep their type and
-/// every other value is a string.
+/// slash-joined path below the document root; booleans and unstyled numbers
+/// keep their type and every other value is a string.
 #[derive(Default)]
 pub struct PreferencesEmitter {
     values: BTreeMap<String, Preference>,
@@ -20,6 +20,8 @@ pub struct PreferencesEmitter {
 
 enum Preference {
     Boolean(bool),
+    Integer(i64),
+    Float(f64),
     String(String),
 }
 
@@ -45,6 +47,8 @@ impl Emitter for PreferencesEmitter {
     fn write_value(&mut self, value: EmittedValue<'_>) -> EmitResult<()> {
         let preference = match value.value {
             ScalarValue::Boolean { value, .. } => Preference::Boolean(value),
+            ScalarValue::Integer { value, style: None } => Preference::Integer(value),
+            ScalarValue::Float { value, style: None } => Preference::Float(value),
             scalar => Preference::String(scalar.render()?.into_owned()),
         };
         let key = self
@@ -80,21 +84,22 @@ impl Emitter for PreferencesEmitter {
         )))?;
         document.write_event(Event::Start(BytesStart::new("map")))?;
         for (name, preference) in &self.values {
-            match preference {
-                Preference::Boolean(value) => {
-                    let value = value.to_string();
-                    document.write_event(Event::Empty(
-                        BytesStart::new("boolean")
-                            .with_attributes([("name", name.as_str()), ("value", value.as_str())]),
-                    ))?;
-                }
+            let (tag, value) = match preference {
+                Preference::Boolean(value) => ("boolean", value.to_string()),
+                Preference::Integer(value) => ("int", value.to_string()),
+                Preference::Float(value) => ("float", value.to_string()),
                 Preference::String(value) => {
                     document
                         .create_element("string")
                         .with_attribute(("name", name.as_str()))
                         .write_text_content(BytesText::new(value))?;
+                    continue;
                 }
-            }
+            };
+            document.write_event(Event::Empty(
+                BytesStart::new(tag)
+                    .with_attributes([("name", name.as_str()), ("value", value.as_str())]),
+            ))?;
         }
         document.write_event(Event::End(BytesEnd::new("map")))?;
         writer.write_all(document.get_ref())?;
