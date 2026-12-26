@@ -25,6 +25,8 @@ struct Resource {
     #[serde(default)]
     authors: Vec<String>,
     #[serde(default)]
+    images: Vec<String>,
+    #[serde(default)]
     executable: bool,
     managed: Option<bool>,
     update_available: Option<bool>,
@@ -74,6 +76,7 @@ impl Resource {
         row.authors = self.authors;
         row.homepage = self.homepage;
         row.description = self.description;
+        row.images = self.images;
         row.executable = self.executable;
         row.auto_update = row.managed && !pinned.contains(&id);
         row.installed = installed.map(|local| local.version.clone());
@@ -170,6 +173,17 @@ impl Provider<'_> {
             row.installed = row.latest.take();
             row.auto_update = false;
             rows.push(row);
+        }
+        let hosts = &self.plugin.manifest()["plugin"]["permissions"]["net"]["allowed-hosts"];
+        for row in &mut rows {
+            row.images.retain(|image| {
+                url::Url::parse(image).is_ok_and(|url| {
+                    url.scheme() == "https"
+                        && hosts.as_array().is_some_and(|hosts| {
+                            hosts.iter().any(|host| host.as_str() == url.host_str())
+                        })
+                })
+            });
         }
         rows.sort_by_cached_key(|row| (row.rank(), row.name.to_lowercase()));
         Ok(rows)

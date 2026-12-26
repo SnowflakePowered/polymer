@@ -4,7 +4,7 @@ use eframe::egui::{self, Align, Layout, RichText, ScrollArea, Sense, UiBuilder, 
 use parking_lot::Mutex;
 use polymer_composition::overlay::{OverlayBackdrop, OverlayPanel, OverlayStyle, PromptAction};
 use polymer_pluginhost::packages::{
-    PackageAction, PackageListing, PackageManager, PackageProgress, PreparedRelease,
+    PackageAction, PackageIcon, PackageListing, PackageManager, PackageProgress, PreparedRelease,
 };
 use std::sync::Arc;
 
@@ -218,13 +218,20 @@ impl Change {
     }
 }
 
+#[derive(Clone)]
+enum Picture {
+    Loading,
+    Ready(egui::TextureHandle),
+    Failed,
+}
+
 /// The plugin manager: a searchable list beside the selected plugin's details.
 pub(crate) struct PluginList {
     manager: PackageManager,
     runtime: tokio::runtime::Handle,
     state: Arc<Mutex<PluginListState>>,
-    /// Icons by plugin and loaded version, without a texture while they load or when they cannot be.
-    icons: Arc<DashMap<String, Option<egui::TextureHandle>>>,
+    /// Icons by plugin and loaded version, and screenshots by address.
+    pictures: Arc<DashMap<String, Picture>>,
     tab: Tab,
     search: String,
     selected: String,
@@ -234,7 +241,8 @@ pub(crate) struct PluginList {
 }
 
 impl PluginList {
-    const ICON_SIZE: u32 = 256;
+    pub(crate) const ICON_SIZE: u32 = 256;
+    const IMAGE_SIZE: u32 = 1024;
     const ICON_LIMIT: u32 = 4096;
 
     pub(crate) fn new(manager: PackageManager, runtime: tokio::runtime::Handle) -> Self {
@@ -242,7 +250,7 @@ impl PluginList {
             manager,
             runtime,
             state: Arc::default(),
-            icons: Arc::default(),
+            pictures: Arc::default(),
             tab: Tab::All,
             search: String::new(),
             selected: String::new(),
@@ -851,12 +859,12 @@ impl PluginList {
         ui.horizontal(|ui| {
             let (rect, _) = ui.allocate_exact_size(Vec2::splat(body * 5.0), Sense::hover());
             match self.icon(ui.ctx(), package) {
-                Some(icon) => {
+                Some(Picture::Ready(icon)) => {
                     egui::Image::new(&icon)
                         .rounding(rect.height() * 0.2)
                         .paint_at(ui, rect);
                 }
-                None => style.draw_badge(ui.painter(), rect, &package.name, style.title.color),
+                _ => style.draw_badge(ui.painter(), rect, &package.name, style.title.color),
             }
             ui.add_space(body);
             ui.vertical(|ui| {
@@ -900,53 +908,91 @@ impl PluginList {
                     ui.add_space(style.body.size);
                     ui.label(style.paragraph(&request).color(style.caution()));
                 }
+                for image in &package.images {
+                    self.draw_image(ui, style, image);
+                }
             });
     }
 
+    /// Draws a screenshot, which starts loading once it scrolls into view.
+    fn draw_image(&self, ui: &mut egui::Ui, style: &OverlayStyle, address: &str) {
+        let width = ui.available_width();
+        let gap = style.body.size * 0.8;
+        let picture = self.pictures.get(address).map(|picture| picture.clone());
+        let ratio = match &picture {
+            Some(Picture::Failed) => return,
+            Some(Picture::Ready(texture)) => texture.size_vec2().y / texture.size_vec2().x,
+            Some(Picture::Loading) | None => 9.0 / 16.0,
+        };
+        ui.add_space(gap);
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(width, width * ratio), Sense::hover());
+        if !ui.is_rect_visible(rect) {
+            return;
+        }
+        if let Some(Picture::Ready(texture)) = &picture {
+            egui::Image::new(texture)
+                .rounding(style.body.size * 0.4)
+                .paint_at(ui, rect);
+            return;
+        }
+        egui::Spinner::new().color(style.accent).paint_at(
+            ui,
+            rect.shrink((rect.height() - style.body.size * 2.0) / 2.0),
+        );
+        if picture.is_none() {
+            let source = PackageIcon::Published(address.to_owned());
+            self.load(ui.ctx(), address.to_owned(), source, Self::IMAGE_SIZE);
+        }
+    }
+
     /// The plugin's icon, which starts loading the first time it is asked for.
-    fn icon(&self, ctx: &egui::Context, package: &PackageListing) -> Option<egui::TextureHandle> {
+    fn icon(&self, ctx: &egui::Context, package: &PackageListing) -> Option<Picture> {
         let source = package.icon.as_ref()?;
         let key = match &package.loaded {
             Some(version) => format!("{} {version}", package.id),
             None => package.id.clone(),
         };
-        if let Some(icon) = self.icons.get(&key) {
-            return icon.clone();
+        if let Some(icon) = self.pictures.get(&key) {
+            return Some(icon.clone());
         }
-        self.icons.insert(key.clone(), None);
-        let (manager, icons) = (self.manager.clone(), self.icons.clone());
-        let (ctx, source) = (ctx.clone(), source.clone());
+        self.load(ctx, key, source.clone(), Self::ICON_SIZE);
+        None
+    }
+
+    fn load(&self, ctx: &egui::Context, key: String, source: PackageIcon, size: u32) {
+        self.pictures.insert(key.clone(), Picture::Loading);
+        let (manager, pictures) = (self.manager.clone(), self.pictures.clone());
+        let ctx = ctx.clone();
         self.runtime.spawn(async move {
             let decoded = match manager.icon(source).await {
-                Ok(bytes) => tokio::task::spawn_blocking(move || Self::decode(&bytes))
+                Ok(bytes) => tokio::task::spawn_blocking(move || Self::decode(&bytes, size))
                     .await
                     .map_err(|error| error.to_string())
                     .and_then(|decoded| decoded.map_err(|error| error.to_string())),
                 Err(error) => Err(error.to_string()),
             };
-            match decoded {
+            let picture = match decoded {
                 Ok(image) => {
-                    let texture = ctx.load_texture(&key, image, egui::TextureOptions::LINEAR);
-                    icons.insert(key, Some(texture));
-                    ctx.request_repaint();
+                    Picture::Ready(ctx.load_texture(&key, image, egui::TextureOptions::LINEAR))
                 }
-                Err(error) => tracing::warn!(plugin = key, error, "could not load a plugin icon"),
-            }
+                Err(error) => {
+                    tracing::warn!(key, error, "could not load a plugin image");
+                    Picture::Failed
+                }
+            };
+            pictures.insert(key, picture);
+            ctx.request_repaint();
         });
-        None
     }
 
-    pub(crate) fn decode(bytes: &[u8]) -> image::ImageResult<egui::ColorImage> {
+    pub(crate) fn decode(bytes: &[u8], size: u32) -> image::ImageResult<egui::ColorImage> {
         let mut reader =
             image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?;
         let mut limits = image::Limits::default();
         limits.max_image_width = Some(Self::ICON_LIMIT);
         limits.max_image_height = Some(Self::ICON_LIMIT);
         reader.limits(limits);
-        let icon = reader
-            .decode()?
-            .thumbnail(Self::ICON_SIZE, Self::ICON_SIZE)
-            .into_rgba8();
+        let icon = reader.decode()?.thumbnail(size, size).into_rgba8();
         let size = [icon.width() as usize, icon.height() as usize];
         Ok(egui::ColorImage::from_rgba_unmultiplied(size, &icon))
     }

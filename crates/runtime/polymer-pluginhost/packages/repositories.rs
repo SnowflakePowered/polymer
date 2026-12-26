@@ -9,7 +9,7 @@ impl PackageManager {
         Ok(response.error_for_status()?.bytes().await?.into())
     }
 
-    /// Reads or downloads the image at [`super::PackageListing::icon`].
+    /// Reads or downloads the image at [`super::PackageListing::icon`] or one of its images.
     pub async fn icon(&self, icon: PackageIcon) -> Result<Vec<u8>, PackageManagerError> {
         match icon {
             PackageIcon::Packaged(source, path) => {

@@ -317,7 +317,10 @@ impl ThemeCatalog {
             source
                 .read(&path)
                 .map_err(|error| error.to_string())
-                .and_then(|bytes| PluginList::decode(&bytes).map_err(|error| error.to_string()))
+                .and_then(|bytes| {
+                    PluginList::decode(&bytes, PluginList::ICON_SIZE)
+                        .map_err(|error| error.to_string())
+                })
                 .inspect_err(|error| tracing::warn!(theme, error, "could not load a theme icon"))
                 .ok()
         }))

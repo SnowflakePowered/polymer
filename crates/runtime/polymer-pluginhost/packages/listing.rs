@@ -35,12 +35,12 @@ impl PackageAction {
     }
 }
 
-/// Where a plugin's icon is read from.
+/// Where an image of a plugin or resource is read from.
 #[derive(Clone, Debug)]
 pub enum PackageIcon {
     /// A file in a loaded plugin's package.
     Packaged(PackageSource, String),
-    /// The address in the plugin index.
+    /// The address in the plugin index or resource catalog.
     Published(String),
 }
 
@@ -65,6 +65,9 @@ pub struct PackageListing {
     pub homepage: Option<String>,
     #[serde(skip)]
     pub icon: Option<PackageIcon>,
+    /// Addresses of screenshots, on hosts the owner may reach.
+    #[serde(skip)]
+    pub images: Vec<String>,
     /// The `owner/name` repository publishing the plugin, once the index has been fetched.
     pub repository: Option<String>,
     pub official: bool,
@@ -101,6 +104,7 @@ impl PackageListing {
             authors: Vec::new(),
             homepage: None,
             icon: None,
+            images: Vec::new(),
             repository: None,
             official: false,
             latest: None,

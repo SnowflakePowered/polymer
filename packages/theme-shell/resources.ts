@@ -27,20 +27,32 @@ class Catalog {
     return revision as string;
   }
 
-  static async list(): Promise<{ url: string; name?: string; author?: string; category: string }[]> {
+  static async screenshots(repository: string) {
+    const base = repository.replace("https://github.com/", "https://raw.githubusercontent.com/").replace(/(\.git)?\/?$/, "/HEAD/");
+    try {
+      const config = await (await this.request(base + "theme.cfg")).text();
+      const paths = /^assets\.screenshots:(.*(?:\r?\n[ \t]+.*)*)/m.exec(config)?.[1] ?? "";
+      return paths.split("\n").map(path => path.trim()).filter(Boolean).map(path => new URL(path, base).href);
+    } catch {
+      return [];
+    }
+  }
+
+  static async list(): Promise<{ url: string; name?: string; author?: string; category: string; images: string[] }[]> {
     if (pegasus) {
       const file = await this.request("https://raw.githubusercontent.com/mmatyas/pegasus-theme-gallery-db/master/repos.txt");
-      return (await file.text()).split(/\r?\n/).map(url => ({ url: url.trim(), category: "Pegasus" }));
+      const urls = (await file.text()).split(/\r?\n/).map(url => url.trim()).filter(Boolean);
+      return Promise.all(urls.map(async url => ({ url, category: "Pegasus", images: await this.screenshots(url) })));
     }
-    const [esde, batocera] = await Promise.all([
-      this.request("https://gitlab.com/es-de/themes/themes-list/-/raw/master/themes.json"),
-      this.request("https://batocera.org/upgrades/themes.json"),
-    ]);
-    const es: { themes: { url: string; name: string; author: string }[] } = await esde.json();
-    const bat: { data: { theme_url: string; theme: string; author: string }[] } = await batocera.json();
+    const [esdeBase, batoceraBase] = ["https://gitlab.com/es-de/themes/themes-list/-/raw/master/", "https://batocera.org/upgrades/"];
+    const [esde, batocera] = await Promise.all([this.request(esdeBase + "themes.json"), this.request(batoceraBase + "themes.json")]);
+    const es: { themes: { url: string; name: string; author: string; screenshots: { image: string }[] }[] } = await esde.json();
+    const bat: { data: { theme_url: string; theme: string; author: string; screenshot: string }[] } = await batocera.json();
     return [
-      ...es.themes.map(row => ({ ...row, category: "ES-DE" })),
-      ...bat.data.map(row => ({ url: row.theme_url, name: row.theme, author: row.author, category: "Batocera" })),
+      ...es.themes.map(row => ({ ...row, category: "ES-DE", images: row.screenshots.map(({ image }) => new URL(image, esdeBase).href) })),
+      ...bat.data.map(row => ({
+        url: row.theme_url, name: row.theme, author: row.author, category: "Batocera", images: [new URL(row.screenshot, batoceraBase).href],
+      })),
     ];
   }
 
@@ -63,7 +75,7 @@ class Catalog {
       }
       yield {
         kind: "resource", id, version, source, updateAvailable: previous ? undefined : false, category: row.category, homepage: row.url,
-        label: row.name ?? name, authors: [row.author ?? author],
+        label: row.name ?? name, authors: [row.author ?? author], images: row.images,
       } satisfies Theme;
     }
   }
