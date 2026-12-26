@@ -1,7 +1,7 @@
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import { useInputScope, useNavigation, type Direction, type InputAction } from "@polymer-fe/solid/navigation";
 import { useShell } from "../app/shell";
-import { ActionButton, CornerButton, Icon } from "../ui/controls";
+import { ActionButton, CornerButton, Icon, TurnButton } from "../ui/controls";
 import { useSounds } from "../ui/sounds";
 import { BubbleFace, useItem } from "../ui/bubble";
 import { FOLDER, FOLDER_SCALE, ROWS, SLOT_POSITIONS, nearestIn, neighbor } from "../home/control";
@@ -272,8 +272,8 @@ export function HomePage() {
     <Opening />
     <Show when={home.unfolded()} keyed>{folder => <FolderView folder={folder} host={host} />}</Show>
     <Show when={!home.editing() && !home.folder()}>
-      <Show when={home.view() > 0}><button type="button" class="ob-turn ob-turn-left" tabIndex={-1} aria-label="Previous" onClick={() => home.look(home.view() - 1)}><i /></button></Show>
-      <Show when={home.view() < home.areas().length}><button type="button" class="ob-turn ob-turn-right" tabIndex={-1} aria-label="Next" onClick={() => home.look(home.view() + 1)}><i /></button></Show>
+      <Show when={home.view() > 0}><TurnButton side="left" label="Previous" onClick={() => home.look(home.view() - 1)} /></Show>
+      <Show when={home.view() < home.areas().length}><TurnButton side="right" label="Next" onClick={() => home.look(home.view() + 1)} /></Show>
     </Show>
     <Show when={home.editing()}><div class="ob-editbar" data-still="">
       <CornerButton onClick={() => back()} />
