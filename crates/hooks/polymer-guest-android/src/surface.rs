@@ -224,7 +224,9 @@ impl FrameworkWindow {
             ndk_sys::ANativeWindow_release(window);
             size
         };
-        Logcat::info(&format!("framework window of screen {index} {width}x{height}"));
+        Logcat::info(&format!(
+            "framework window of screen {index} {width}x{height}"
+        ));
         screens.announce(index, width, height);
         substitute.into_raw()
     }
