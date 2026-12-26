@@ -22,8 +22,8 @@
 
 use anyrender::{
     AntiAliasing, BoxShadowKind, Filter, Glyph, GlyphPixelSnap, MaskMode, NonUniformRoundedRect,
-    NormalizedCoord, Paint, PaintRef, PaintScene, RegisterResourceError,
-    RegisterResourceErrorKind, RenderContext, ResourceId, filters::FilterEffect,
+    NormalizedCoord, Paint, PaintRef, PaintScene, RegisterResourceError, RegisterResourceErrorKind,
+    RenderContext, ResourceId, filters::FilterEffect,
 };
 use kurbo::{Affine, BezPath, Rect, Shape, Stroke, Vec2};
 use peniko::{BlendMode, Color, Compose, Fill, FontData, ImageBrush, ImageQuality, Mix, StyleRef};
@@ -284,7 +284,9 @@ impl<S> BandedScene<'_, S> {
             })
             .map_or(0, |depth| depth + 1);
         self.stack[local..].iter().any(|layer| {
-            layer.blend.is_some_and(|blend| blend != BlendMode::default())
+            layer
+                .blend
+                .is_some_and(|blend| blend != BlendMode::default())
                 || layer.filter.is_some()
                 || layer.backdrop_filter.is_some()
         })

@@ -144,7 +144,12 @@ impl<'a> SceneBatches<'a> {
             return;
         }
         for (bind, corners, uvs) in self.surfaces.quads(layer) {
-            self.push(bind, corners.into_iter().zip(uvs), (clip, space), [opacity, 2.]);
+            self.push(
+                bind,
+                corners.into_iter().zip(uvs),
+                (clip, space),
+                [opacity, 2.],
+            );
         }
     }
 

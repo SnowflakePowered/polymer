@@ -201,8 +201,14 @@ impl BandedScene<'_, anyrender::Scene> {
                 CommandMeta::Pop => {
                     alphas.pop();
                     let closed = source_groups.pop().flatten();
-                    let area = closed
-                        .and_then(|group| Some(self.transforms.get(&group)?.0.transform_rect_bbox(drawn.get(&group).copied()?)));
+                    let area = closed.and_then(|group| {
+                        Some(
+                            self.transforms
+                                .get(&group)?
+                                .0
+                                .transform_rect_bbox(drawn.get(&group).copied()?),
+                        )
+                    });
                     self.record_drawn(&source_groups, area, &mut drawn);
                 }
                 CommandMeta::Draw => {
@@ -227,9 +233,9 @@ impl BandedScene<'_, anyrender::Scene> {
 
     /// The depth in `source_groups` of the innermost group painted in its own space.
     fn innermost_transform(&self, source_groups: &[Option<u64>]) -> Option<usize> {
-        source_groups.iter().rposition(|group| {
-            group.is_some_and(|group| self.transforms.contains_key(&group))
-        })
+        source_groups
+            .iter()
+            .rposition(|group| group.is_some_and(|group| self.transforms.contains_key(&group)))
     }
 
     /// Adds `area` to what the innermost transformed group open in `source_groups` draws.
@@ -260,7 +266,9 @@ impl BandedScene<'_, anyrender::Scene> {
         ownership: &mut BandOwnership,
     ) {
         if let Some(&(transform, opacity, blend)) = self.transforms.get(&group_id) {
-            let local = self.innermost_transform(source_groups).map_or(0, |depth| depth + 1);
+            let local = self
+                .innermost_transform(source_groups)
+                .map_or(0, |depth| depth + 1);
             groups.entry(group_id).or_insert_with(|| CompositingGroup {
                 id: group_id,
                 parent: source_groups.iter().rev().find_map(|group| *group),
