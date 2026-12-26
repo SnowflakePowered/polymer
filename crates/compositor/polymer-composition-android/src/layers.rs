@@ -623,7 +623,12 @@ impl<'a> Tree<'a> {
             })
             .reduce(|bounds, other| bounds.union(other))
             .unwrap_or(group.bounds);
-        let screen = Rect::new(0., 0., f64::from(self.scene.width), f64::from(self.scene.height));
+        let screen = Rect::new(
+            0.,
+            0.,
+            f64::from(self.scene.width),
+            f64::from(self.scene.height),
+        );
         let bounds = match transform.determinant().abs() > f64::EPSILON {
             true => {
                 let seen = transform.inverse().transform_rect_bbox(screen);
