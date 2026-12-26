@@ -47,6 +47,10 @@ internal object GuestLauncher {
         GuestSlot.of(context, slot).launch(context, assignment, target, request)
     }
 
+    /** Finishes the activities of [slot], before its process is killed. */
+    @JvmStatic
+    fun finish(context: Context, slot: Int) = GuestSlot.of(context, slot).finish(context)
+
     /** The name, version name and base APK of the first of [packages] that is installed, or null. */
     @JvmStatic
     fun installed(context: Context, packages: Array<String>): Array<String>? = packages.firstNotNullOfOrNull { name ->

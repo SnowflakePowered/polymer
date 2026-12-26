@@ -15,6 +15,7 @@ use std::{
 /// A guest slot's process, which Polymer did not fork: its exit is observed
 /// through a pidfd and its reason read from `ApplicationExitInfo`.
 pub(crate) struct Process {
+    slot: i32,
     pid: Pid,
     descriptor: Arc<OwnedFd>,
     exit: Arc<(Mutex<Exit>, Condvar)>,
@@ -29,7 +30,7 @@ struct Exit {
 impl Process {
     const RECORD_WAIT: Duration = Duration::from_secs(2);
 
-    pub(crate) fn watch(pid: i32) -> io::Result<Self> {
+    pub(crate) fn watch(slot: i32, pid: i32) -> io::Result<Self> {
         let pid = Pid::from_raw(pid).ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
         // SAFETY: `pidfd_open` takes a PID and flags, and returns a new descriptor or -1.
         let descriptor =
@@ -55,6 +56,7 @@ impl Process {
                 ready.notify_all();
             })?;
         Ok(Self {
+            slot,
             pid,
             descriptor,
             exit,
@@ -95,6 +97,7 @@ impl Process {
         if exit.status.is_some() {
             return Ok(());
         }
+        Java::finish(self.slot)?;
         // SAFETY: `pidfd_send_signal` takes the process's descriptor, a signal, no info and no flags.
         let sent = unsafe {
             libc::syscall(

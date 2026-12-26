@@ -80,6 +80,19 @@ impl Java {
         })
     }
 
+    /// Finishes the activities in `slot`, before its process is killed.
+    pub(crate) fn finish(slot: i32) -> io::Result<()> {
+        LAUNCHER.with(|env, context, class| {
+            env.call_static_method(
+                class,
+                "finish",
+                "(Landroid/content/Context;I)V",
+                &[JValue::Object(context), JValue::Int(slot)],
+            )?
+            .v()
+        })
+    }
+
     /// The first of `packages` that is installed.
     pub(crate) fn installed(packages: &[String]) -> io::Result<Option<crate::InstalledPackage>> {
         LAUNCHER.with(|env, context, class| {
