@@ -18,7 +18,7 @@ use std::{
 };
 use zerocopy::FromBytes;
 
-static PROXY_FILE: JavaClass = JavaClass::new("gg.polymer.vfs.ProxyFile");
+static PROXY_FILE: JavaClass = JavaClass::new("gg.polymer.frontend.vfs.ProxyFile");
 static FILES: LazyLock<DashMap<jlong, Arc<dyn OpenFile>>> = LazyLock::new(DashMap::new);
 static NEXT: AtomicI64 = AtomicI64::new(1);
 
@@ -28,7 +28,7 @@ thread_local! {
 }
 
 /// Serves virtual files through `StorageManager.openProxyFileDescriptor`, whose
-/// callbacks in `gg.polymer.vfs.ProxyFile` call back into the open file.
+/// callbacks in `gg.polymer.frontend.vfs.ProxyFile` call back into the open file.
 pub(crate) struct ProxyFiles;
 
 impl ProxyFiles {
@@ -85,7 +85,7 @@ impl FileProxy for ProxyFiles {
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_vfs_ProxyFile_size(
+extern "system" fn Java_gg_polymer_frontend_vfs_ProxyFile_size(
     _env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -98,7 +98,7 @@ extern "system" fn Java_gg_polymer_vfs_ProxyFile_size(
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_vfs_ProxyFile_read(
+extern "system" fn Java_gg_polymer_frontend_vfs_ProxyFile_read(
     env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -129,7 +129,7 @@ extern "system" fn Java_gg_polymer_vfs_ProxyFile_read(
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_vfs_ProxyFile_write(
+extern "system" fn Java_gg_polymer_frontend_vfs_ProxyFile_write(
     env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -167,7 +167,7 @@ extern "system" fn Java_gg_polymer_vfs_ProxyFile_write(
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_vfs_ProxyFile_fsync(
+extern "system" fn Java_gg_polymer_frontend_vfs_ProxyFile_fsync(
     _env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -179,7 +179,7 @@ extern "system" fn Java_gg_polymer_vfs_ProxyFile_fsync(
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_vfs_ProxyFile_release(
+extern "system" fn Java_gg_polymer_frontend_vfs_ProxyFile_release(
     _env: JNIEnv,
     _class: JClass,
     handle: jlong,

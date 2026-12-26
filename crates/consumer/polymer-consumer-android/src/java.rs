@@ -3,9 +3,9 @@ use ndk::native_window::NativeWindow;
 use polymer_jni::JavaClass;
 use std::io;
 
-static SCREENS: JavaClass = JavaClass::new("gg.polymer.guest.GuestScreens");
+static SCREENS: JavaClass = JavaClass::new("gg.polymer.frontend.guest.GuestScreens");
 
-/// Calls into `gg.polymer.guest.GuestScreens`, which holds each session's
+/// Calls into `gg.polymer.frontend.guest.GuestScreens`, which holds each session's
 /// screens until its guest asks for them.
 pub(crate) struct Java;
 

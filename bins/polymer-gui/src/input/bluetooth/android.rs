@@ -6,10 +6,10 @@ use jni::{
 use parking_lot::Mutex;
 use polymer_jni::JavaClass;
 
-static BLUETOOTH: JavaClass = JavaClass::new("gg.polymer.input.Bluetooth");
+static BLUETOOTH: JavaClass = JavaClass::new("gg.polymer.frontend.input.Bluetooth");
 static RADIO: Mutex<Option<Radio>> = Mutex::new(None);
 
-/// The device's Bluetooth radio, as `gg.polymer.input.Bluetooth` last reported it.
+/// The device's Bluetooth radio, as `gg.polymer.frontend.input.Bluetooth` last reported it.
 struct Radio {
     le: bool,
     edr: bool,
@@ -67,7 +67,7 @@ impl BluetoothUi {
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_input_Bluetooth_changed(
+extern "system" fn Java_gg_polymer_frontend_input_Bluetooth_changed(
     mut env: JNIEnv,
     _class: JClass,
     le: jboolean,

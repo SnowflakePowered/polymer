@@ -7,9 +7,9 @@ use jni::{
 use polymer_jni::JavaClass;
 use std::io;
 
-static GAMEPADS: JavaClass = JavaClass::new("gg.polymer.input.Gamepads");
+static GAMEPADS: JavaClass = JavaClass::new("gg.polymer.frontend.input.Gamepads");
 
-/// `gg.polymer.input.Gamepads`, which watches `InputDevice`s and hands
+/// `gg.polymer.frontend.input.Gamepads`, which watches `InputDevice`s and hands
 /// Polymer's windows' gamepad events to the backend.
 pub(crate) struct Gamepads;
 
@@ -53,7 +53,7 @@ impl Gamepads {
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_input_Gamepads_connected(
+extern "system" fn Java_gg_polymer_frontend_input_Gamepads_connected(
     mut env: JNIEnv,
     _class: JClass,
     device: i32,
@@ -79,7 +79,7 @@ extern "system" fn Java_gg_polymer_input_Gamepads_connected(
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_input_Gamepads_disconnected(
+extern "system" fn Java_gg_polymer_frontend_input_Gamepads_disconnected(
     _env: JNIEnv,
     _class: JClass,
     device: i32,
@@ -88,7 +88,7 @@ extern "system" fn Java_gg_polymer_input_Gamepads_disconnected(
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_input_Gamepads_key(
+extern "system" fn Java_gg_polymer_frontend_input_Gamepads_key(
     _env: JNIEnv,
     _class: JClass,
     device: i32,
@@ -101,7 +101,7 @@ extern "system" fn Java_gg_polymer_input_Gamepads_key(
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_input_Gamepads_axes(
+extern "system" fn Java_gg_polymer_frontend_input_Gamepads_axes(
     env: JNIEnv,
     _class: JClass,
     device: i32,
@@ -115,7 +115,7 @@ extern "system" fn Java_gg_polymer_input_Gamepads_axes(
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_gg_polymer_input_Gamepads_sensor(
+extern "system" fn Java_gg_polymer_frontend_input_Gamepads_sensor(
     env: JNIEnv,
     _class: JClass,
     device: i32,

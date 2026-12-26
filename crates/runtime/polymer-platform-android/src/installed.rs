@@ -3,7 +3,7 @@ use jni::objects::JValue;
 use polymer_jni::JavaClass;
 use std::{io, path::PathBuf};
 
-static SHELL: JavaClass = JavaClass::new("gg.polymer.shell.ShellActivity");
+static SHELL: JavaClass = JavaClass::new("gg.polymer.frontend.shell.ShellActivity");
 
 /// An emulator installed on the device, from a store or sideloaded.
 pub struct InstalledPackage {

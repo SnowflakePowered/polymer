@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "gg.polymer"
+    namespace = "gg.polymer.frontend"
     compileSdk = 36
     ndkVersion = "30.0.16248370"
 
@@ -119,8 +119,8 @@ val guiBuild by tasks.registering(GuiBuild::class) {
             .map { it.resolve("lib/linux/libclang_rt.builtins-aarch64-android.a") }
             .single { it.isFile }
         args("-C", "link-arg=${runtime.invariantSeparatorsPath}")
-        val wry = wryKotlin.get().dir("gg/polymer/login").asFile.apply { mkdirs() }
-        environment("WRY_ANDROID_PACKAGE", "gg.polymer.login")
+        val wry = wryKotlin.get().dir("gg/polymer/frontend/login").asFile.apply { mkdirs() }
+        environment("WRY_ANDROID_PACKAGE", "gg.polymer.frontend.login")
         environment("WRY_ANDROID_LIBRARY", "polymer_gui")
         environment("WRY_ANDROID_KOTLIN_FILES_OUT_DIR", wry.absolutePath)
         environment("GN_ARGS", "use_custom_libcxx=false")

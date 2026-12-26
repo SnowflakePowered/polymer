@@ -265,7 +265,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<
                 action: "android.intent.action.VIEW",
                 data: `${DOCUMENTS}/document/${encodeURIComponent(game)}`,
                 extras: {
-                    "gg.polymer.guest.GRANTS": [tree],
+                    "gg.polymer.frontend.guest.GRANTS": [tree],
                 },
             },
             hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: [], scripts: [{ script: android, channel }] },
