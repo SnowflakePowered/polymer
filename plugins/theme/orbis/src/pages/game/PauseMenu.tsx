@@ -1,6 +1,6 @@
-import { Index, Show, type ParentProps } from "solid-js";
-import { usePauseLease, useSaveStateSlots } from "@polymer-fe/solid/game";
-import type { SaveState, SaveStateStore } from "@polymer-fe/frontend";
+import { createSignal, Index, Show, type ParentProps } from "solid-js";
+import { useCurrentDisc, usePauseLease, useSaveStateSlots } from "@polymer-fe/solid/game";
+import type { LaunchInstance, SaveState, SaveStateStore } from "@polymer-fe/frontend";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
 import { useShell } from "../../app/shell";
 import { CloseButton, ActionButton, Dialog, Icon, Slider, type IconName } from "../../ui/controls";
@@ -41,13 +41,26 @@ export function PauseMenu() {
   const game = () => shell.game(shell.state.draft?.path);
   const title = () => game()?.name ?? shell.state.draft?.name ?? "Paused";
   const discs = () => shell.state.launch?.getLaunchSet() ?? [];
-  const nextDisc = () => { const launch = shell.state.launch!; void launch.changeDisc((launch.currentDiscIndex + 1) % discs().length).catch(shell.fail); };
+  const currentDisc = useCurrentDisc(() => shell.state.launch);
+  const [changingDisc, setChangingDisc] = createSignal<LaunchInstance | null>(null);
+  const nextDisc = async () => {
+    const launch = shell.state.launch;
+    if (!launch?.canChangeDisc || changingDisc() === launch) return;
+    setChangingDisc(launch);
+    try {
+      await launch.changeDisc((launch.currentDiscIndex + 1) % launch.getLaunchSet().length);
+    } catch (error) {
+      shell.fail(error);
+    } finally {
+      if (changingDisc() === launch) setChangingDisc(null);
+    }
+  };
   return <>
     <Dialog open={menu() === "pause"} title={title()} class="ob-quick" onClose={close}>
       <CloseButton onClick={close} />
       <QuickRow icon="play" image={gameImage(game())} label={title()}><ActionButton tone="green" label="Resume" focusable data-autofocus onClick={close} /></QuickRow>
       <Show when={shell.state.launch?.saveStates}><QuickRow icon="save" label="Save states"><ActionButton label="Open" focusable onClick={() => shell.update("menu", "states")} /></QuickRow></Show>
-      <Show when={discs().length > 1 && shell.state.launch?.canChangeDisc}><QuickRow icon="disc" label={`Disc ${(shell.state.launch?.currentDiscIndex ?? 0) + 1} of ${discs().length}`}><ActionButton label="Next disc" focusable onClick={nextDisc} /></QuickRow></Show>
+      <Show when={discs().length > 1 && shell.state.launch?.canChangeDisc}><QuickRow icon="disc" label={`Disc ${currentDisc() + 1} of ${discs().length}`}><ActionButton label={changingDisc() === shell.state.launch ? "Changing disc…" : "Next disc"} focusable onClick={nextDisc} /></QuickRow></Show>
       <QuickRow icon="volume" label="Volume"><Icon name="quiet" /><Slider label="Volume" value={shell.state.audio.volume} onChange={value => shell.setVolume(value)} /><Icon name="volume" /></QuickRow>
       <QuickRow icon="gamepad" label="Controller order"><ActionButton label="Change" focusable onClick={() => shell.update("menu", "order")} /></QuickRow>
       <QuickRow icon="palette" label="Shader"><ActionButton label="Change" focusable onClick={() => shell.update("menu", "shader")} /></QuickRow>
