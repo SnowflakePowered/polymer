@@ -6,7 +6,7 @@ import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
 import { graphicsApis, osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
-import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.1";
+import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.2";
 import type {
     ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, GraphicsHook, Package, PauseResumeContext,
     QuitContext, StateContext, Storage, UserConfiguration,

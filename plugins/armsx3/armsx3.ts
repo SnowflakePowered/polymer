@@ -5,7 +5,7 @@ import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
 import { graphicsApis, osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
-import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.1";
+import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.2";
 import type { ConfigurationResult, DirEntry, DirectoryResource, EmulatorLaunchArgs, FileEntry, GraphicsHook, Package, PauseResumeContext, QuitContext, SaveCheckpointContext, Storage, UserConfiguration } from "polymer:api";
 import { android } from "pkg:hooks/android.ts";
 
