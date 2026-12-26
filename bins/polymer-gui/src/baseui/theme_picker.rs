@@ -1,6 +1,6 @@
-use super::{ACCENT, navigation::NavAction};
+use super::{ACCENT, navigation::NavAction, palette::Palette};
 use crate::theme::ThemeCatalog;
-use eframe::egui::{self, Align2, Color32, CursorIcon, FontId, Rounding, Sense, Stroke, Vec2};
+use eframe::egui::{self, Align2, CursorIcon, FontId, Rounding, Sense, Stroke, Vec2};
 use polymer_composition::overlay::OverlayIcon;
 use polymer_pluginhost::{loading::PluginRegistry, theme::ThemePluginInstance};
 
@@ -35,44 +35,45 @@ impl ThemeCard {
         if response.hovered() {
             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
         }
-        let fill = Color32::from_white_alpha(if focused { 28 } else { 16 });
+        let palette = Palette::CURRENT;
+        let fill = if focused {
+            palette.surface_focused
+        } else {
+            palette.surface
+        };
         let stroke = if focused {
-            Stroke::new(2.0_f32, Color32::WHITE)
+            Stroke::new(2.0_f32, palette.focus)
         } else if current {
             Stroke::new(1.5_f32, ACCENT)
         } else {
-            Stroke::new(1.0_f32, Color32::from_white_alpha(24))
+            Stroke::new(1.0_f32, palette.outline)
         };
         let painter = ui.painter();
-        painter.rect(rect, Rounding::same(10.0), fill, stroke);
+        painter.rect(rect, Rounding::same(palette.card_rounding), fill, stroke);
 
         let badge = egui::Rect::from_min_size(
             rect.min + Vec2::splat((CARD_HEIGHT - BADGE_SIZE) / 2.0),
             Vec2::splat(BADGE_SIZE),
         );
         if !self.icon.as_ref().is_some_and(|icon| icon.paint(ui, badge)) {
-            painter.rect_filled(badge, Rounding::same(12.0), ACCENT.gamma_multiply(0.35));
+            painter.rect_filled(badge, Rounding::same(palette.badge_rounding), palette.badge);
             painter.text(
                 badge.center(),
                 Align2::CENTER_CENTER,
                 self.name.chars().next().unwrap_or('?').to_uppercase(),
                 FontId::proportional(26.0),
-                Color32::WHITE,
+                palette.text,
             );
         }
 
         let text_x = badge.right() + 12.0;
         let mut y = rect.top() + 14.0;
         let lines = [
-            (
-                self.name.clone(),
-                FontId::proportional(16.0),
-                Color32::WHITE,
-            ),
+            (self.name.clone(), FontId::proportional(16.0), palette.text),
             (
                 format!("{} · v{}", self.id, self.version),
                 FontId::proportional(12.0),
-                Color32::from_white_alpha(150),
+                palette.text_tertiary,
             ),
             (
                 self.author.as_ref().map_or_else(
@@ -80,12 +81,12 @@ impl ThemeCard {
                     |author| format!("by {author}"),
                 ),
                 FontId::proportional(12.0),
-                Color32::from_white_alpha(190),
+                palette.text_secondary,
             ),
             (
                 self.description.clone().unwrap_or_default(),
                 FontId::proportional(11.0),
-                Color32::from_white_alpha(130),
+                palette.text_muted,
             ),
         ];
         for (text, font, color) in lines {

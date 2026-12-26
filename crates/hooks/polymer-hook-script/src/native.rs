@@ -1,7 +1,40 @@
-use rquickjs::{Ctx, Exception, Value};
+use rquickjs::{BigInt, Ctx, Exception, FromJs, IntoJs, Value};
 
 pub(crate) type Native =
     unsafe extern "system" fn(usize, usize, usize, usize, usize, usize, usize, usize) -> usize;
+
+/// A native address, which scripts hold as a BigInt: an arm64 pointer can carry a tag in its top byte,
+/// past what a number holds exactly. A number is taken too, when it is a whole one a number holds exactly.
+#[derive(Clone, Copy)]
+pub(crate) struct Address(pub(crate) usize);
+
+impl Address {
+    /// Numbers below this are integers a number holds exactly.
+    const EXACT: f64 = 9_007_199_254_740_992.0;
+}
+
+impl<'js> FromJs<'js> for Address {
+    fn from_js(ctx: &Ctx<'js>, value: Value<'js>) -> rquickjs::Result<Self> {
+        if let Some(big) = value.as_big_int() {
+            return Ok(Self(big.clone().to_i64()? as usize));
+        }
+        match value.as_number() {
+            Some(number) if number.fract() == 0.0 && (0.0..Self::EXACT).contains(&number) => {
+                Ok(Self(number as usize))
+            }
+            _ => Err(Exception::throw_type(
+                ctx,
+                "an address is a BigInt or a whole, non-negative number",
+            )),
+        }
+    }
+}
+
+impl<'js> IntoJs<'js> for Address {
+    fn into_js(self, ctx: &Ctx<'js>) -> rquickjs::Result<Value<'js>> {
+        Ok(BigInt::from_u64(ctx.clone(), self.0 as u64)?.into_value())
+    }
+}
 
 #[derive(Clone, Copy)]
 pub(crate) enum Kind {
@@ -27,19 +60,23 @@ impl Kind {
         }
     }
 
-    pub(crate) fn to_js<'js>(self, ctx: &Ctx<'js>, word: usize) -> Value<'js> {
-        match self {
+    pub(crate) fn to_js<'js>(self, ctx: &Ctx<'js>, word: usize) -> rquickjs::Result<Value<'js>> {
+        Ok(match self {
             Self::Void => Value::new_undefined(ctx.clone()),
             Self::Bool => Value::new_bool(ctx.clone(), word as u8 != 0),
             Self::I32 => Value::new_int(ctx.clone(), word as i32),
             Self::U32 => Value::new_number(ctx.clone(), f64::from(word as u32)),
-            Self::Pointer => Value::new_number(ctx.clone(), word as f64),
-        }
+            Self::Pointer => Address(word).into_js(ctx)?,
+        })
     }
 
+    /// The machine word `value` passes as: a boolean, a BigInt's low bits, or a number.
     pub(crate) fn word(value: &Value<'_>) -> usize {
         if let Some(flag) = value.as_bool() {
             return usize::from(flag);
+        }
+        if let Some(big) = value.as_big_int() {
+            return big.clone().to_i64().map_or(0, |bits| bits as usize);
         }
         value.as_number().map_or(0, |number| match number < 0.0 {
             true => number as i64 as usize,

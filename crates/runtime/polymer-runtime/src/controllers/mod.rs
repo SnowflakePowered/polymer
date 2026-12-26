@@ -65,7 +65,8 @@ impl ControllerAssignmentSnapshot {
 
     pub fn source_for(&self, slot: usize) -> Option<SourceSelector> {
         self.assignments.get(&slot).cloned().or_else(|| {
-            (slot == 0 && !self.has_connected_controllers).then_some(SourceSelector::KeyboardMouse)
+            (cfg!(not(target_os = "android")) && slot == 0 && !self.has_connected_controllers)
+                .then_some(SourceSelector::KeyboardMouse)
         })
     }
 }
@@ -404,7 +405,11 @@ impl ControllerManager {
             })
             .collect::<Vec<_>>();
         serde_json::json!({
-            "availability": { "osBle": "unknown", "winUsb": "unknown" },
+            "availability": {
+                "ble": "unknown",
+                "edr": "unknown",
+                "keyboardMouse": if cfg!(target_os = "android") { "unavailable" } else { "available" },
+            },
             "devices": devices,
             "players": players,
             "activeConnectionSession": self.session.as_ref().map(|session| serde_json::json!({

@@ -15,5 +15,16 @@
 .vp-library-search { flex: 1; max-width: 420px; }
 .vp-library-sort { height: 40px; padding: 10px 16px; border-radius: 2px; background: var(--vp-control); white-space: nowrap; }
 .vp-library-sort:focus { background: var(--vp-white); color: var(--vp-field); }
-.vp-library-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 0 var(--vp-footer); }
+.vp-library-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 0; }
 .vp-library-count { padding: 0 var(--vp-gutter) 8px; font-size: 12px; line-height: 22px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--vp-tertiary); }
+
+@media (max-height: 540px) {
+  .vp-recent { min-height: 300px; padding-top: 40px; margin-bottom: 16px; }
+  .vp-recent-backdrop { height: 300px; }
+  .vp-recent-label { height: 44px; padding-top: 4px; }
+  .vp-recent-label strong { font-size: 16px; line-height: 20px; }
+  .vp-recent-label span { font-size: 11px; }
+  .vp-library-tools { gap: 8px; padding-bottom: 8px; }
+  .vp-library-sort { height: 34px; padding: 6px 12px; }
+  .vp-library-scroll { padding-top: 10px; }
+}

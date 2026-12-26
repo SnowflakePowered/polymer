@@ -1,21 +1,25 @@
 import { credentials } from "polymer:credentials";
 import { sha256 } from "jsr:@noble/hashes@^2.4.0/sha2.js";
 import { cbc } from "jsr:@noble/ciphers@^2.4.0/aes.js";
-import { caches, config } from "polymer:plugin";
+import { caches, config, installed } from "polymer:plugin";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
 import { graphicsApis, osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.1";
-import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.1.1";
+import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.2.0";
 import type {
     Actions, ConfigurationResult, DirectoryResource, DiscChangeContext, EmulatorLaunchArgs, FileEntry, Package, PauseResumeContext,
     QuitContext, StateContext, Storage, GraphicsHook, UserConfiguration,
 } from "polymer:api";
 import { HotkeyParser } from "pkg:hotkeys.ts";
+import { android } from "pkg:hooks/android.ts";
+import { actions as actionHooks } from "pkg:hooks/actions.ts";
+import { Channel } from "polymer:channel";
 
 const isLinux = osIdentifier.startsWith("linux-");
+const isAndroid = osIdentifier.startsWith("android-");
 
 type Options = {
         cheevos: { enabled: boolean, challenge_mode: boolean },
@@ -29,6 +33,7 @@ type Options = {
             emulation_speed: number,
         },
         display: { vsync: boolean },
+        touchscreen_controller: { view: string },
         bios: {
             search_directory: string,
             path_ntscu: string,
@@ -67,19 +72,31 @@ type Options = {
 };
 
 let currentDisc = 0;
+/** Where each disc of the launch set is mounted, as DuckStation opens it. */
+let discPaths: string[] = [];
 let paused = false;
+let script: Channel | null = null;
+
+/** Runs one of the plugin's actions: through the hook script where there is one, otherwise through its hotkey. */
+async function activate(actions: Actions, name: string, pause?: boolean): Promise<void> {
+    if (script && (await script.request(new TextEncoder().encode(JSON.stringify({ action: name, paused: pause }))))[0] !== 0) return;
+    const action = actions[name];
+    if (!action) throw new Error(`DuckStation action '${name}' is unavailable`);
+    action.activate();
+}
 
 const QUICK_RESUME_SLOT = 10;
 
 class StateSlots {
     static async save(actions: Actions, directory: DirectoryResource, slot: number): Promise<FileEntry> {
         await StateSlots.remove(directory, slot);
+        if (script && !isAndroid) return await StateSlots.await(actions, directory, slot);
         const resume = paused;
-        if (resume) actions.pause?.activate();
+        if (resume) await activate(actions, "pause", false);
         try {
             return await StateSlots.await(actions, directory, slot);
         } finally {
-            if (resume) actions.pause?.activate();
+            if (resume) await activate(actions, "pause", true);
         }
     }
 
@@ -90,11 +107,8 @@ class StateSlots {
         return slot + 1;
     }
 
-    static activate(actions: Actions, operation: "load" | "save", slot: number): void {
-        const name = `${operation}_state_${slot}`;
-        const action = actions[name];
-        if (!action) throw new Error(`DuckStation action '${name}' is unavailable`);
-        action.activate();
+    static activate(actions: Actions, operation: "load" | "save", slot: number): Promise<void> {
+        return activate(actions, `${operation}_state_${slot}`);
     }
 
     static async remove(directory: DirectoryResource, slot: number): Promise<void> {
@@ -110,7 +124,7 @@ class StateSlots {
         let retry = 0;
         do {
             if (Date.now() >= retry) {
-                StateSlots.activate(actions, "save", slot);
+                await StateSlots.activate(actions, "save", slot);
                 retry = Date.now() + 1_000;
             }
             for await (const entry of directory) {
@@ -135,7 +149,13 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const { onCheckUpdates, onFetchUpdate } = runtime.callbacks("duckstation");
+const updates = runtime.callbacks("duckstation");
+
+export const onCheckUpdates: typeof updates.onCheckUpdates = async function* (query) {
+    if (!installed) yield* updates.onCheckUpdates(query);
+};
+
+export const onFetchUpdate = updates.onFetchUpdate;
 
 const ACHIEVEMENTS_GROUP = {
     key: "achievements",
@@ -266,15 +286,22 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
     }
     const path = (virtualPath: string) => args.filesystem.path(virtualPath);
 
-    let duckstation: DirectoryResource | FileEntry = await runtime.launch();
-    if (isLinux) {
+    if (isAndroid && !installed) throw new Error("Install DuckStation from Google Play, then launch again.");
+    let duckstation: DirectoryResource | FileEntry = installed?.apk ?? await runtime.launch();
+    if (isLinux && duckstation.kind === "directory") {
         for await (const entry of duckstation) {
             if (entry.kind === "file" && /\.appimage$/i.test(entry.name)) duckstation = entry;
         }
     }
-    args.filesystem.mount("/DuckStation", duckstation, { mode: "rx" });
-    args.filesystem.mount("/DuckStation/portable.txt", new Uint8Array(), { mode: "r" });
-    args.filesystem.mount("/DuckStation/duckstation.log", new Uint8Array(), { mode: "rw" });
+    if (isAndroid) {
+        args.filesystem.mount("/DuckStation.apk", duckstation, { mode: "rx" });
+        args.filesystem.mount("/android");
+        args.filesystem.mount("/android/data", caches.android, { mode: "rwx" });
+    } else {
+        args.filesystem.mount("/DuckStation", duckstation, { mode: "rx" });
+        args.filesystem.mount("/DuckStation/portable.txt", new Uint8Array(), { mode: "r" });
+        args.filesystem.mount("/DuckStation/duckstation.log", new Uint8Array(), { mode: "rw" });
+    }
     if (args.storage.card1) {
         args.filesystem.mount("/User/memcards/polymer.mcd", args.storage.card1, {
             mode: "rw",
@@ -287,7 +314,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
         const file = await args.firmwareStore.open(bios.label);
         args.filesystem.mount(`/User/bios/bios-${index}.bin`, file, { mode: "r" });
     }
-    const discPaths = args.launchSet.length > 1
+    discPaths = args.launchSet.length > 1
         ? args.launchSet.map((disc, index) => args.filesystem.mount(`/Game/Disc${index}`, disc.package, { mode: "rx" }))
         : [args.filesystem.mount("/Game", args.launchSet[0].package, { mode: "rx" })];
     currentDisc = args.initialDiscIndex;
@@ -318,7 +345,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
     options.folders.save_states = path("/User/savestates");
     options.folders.screenshots = path("/User/screenshots");
     options.folders.textures = path("/User/textures");
-    options.folders.user_resources = path("/DuckStation/resources");
+    if (!isAndroid) options.folders.user_resources = path("/DuckStation/resources");
     options.memorycards.card1_type = args.storage.card1 ? "Shared" : "None";
     options.memorycards.card1_path = "polymer.mcd";
     options.memorycards.card2_type = "None";
@@ -341,14 +368,31 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
         options.retroachievements.login_timestamp = String(Math.floor(Date.now() / 1000));
         options.retroachievements.host = args.retroAchievements.host;
     }
-    const settings = args.configuration.render()["settings.ini"];
+    if (isAndroid) options.touchscreen_controller.view = "none";
+    const settings = args.configuration.render(isAndroid ? { format: "preferences" } : undefined)["settings.ini"];
     if (!settings) throw new TypeError("DuckStation configuration did not render settings.ini");
-    args.filesystem.mount("/DuckStation/settings.ini", settings, { mode: "rw" });
+    if (isAndroid) args.filesystem.mount(`/android/data/shared_prefs`);
+    args.filesystem.mount(isAndroid ? `/android/data/shared_prefs/${installed!.name}_preferences.xml` : "/DuckStation/settings.ini", settings, { mode: "rw" });
     const quickResume = args.saveStates.quickResume;
-    const argv = ["-fastboot"];
-    if (quickResume) {
-        argv.push("-statefile", args.filesystem.mount("/QuickResume/state.sav", quickResume.state, { mode: "r" }));
+    const state = quickResume ? args.filesystem.mount("/QuickResume/state.sav", quickResume.state, { mode: "r" }) : null;
+    script = null;
+    if (isAndroid) {
+        const channel = script = new Channel();
+        const extras = { bootPath: discPaths[args.initialDiscIndex] };
+        return {
+            command: path("/DuckStation.apk"),
+            intent: {
+                activity: "com.github.stenzek.duckstation.EmulationActivity",
+                extras: state ? { ...extras, saveStatePath: state } : extras,
+            },
+            hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: [], scripts: [{ script: android, channel }] },
+            surfaces: [{ index: 0 }],
+            quickResume,
+        };
     }
+    script = isLinux ? null : new Channel();
+    const argv = ["-fastboot"];
+    if (state) argv.push("-statefile", state);
     argv.push("--", discPaths[args.initialDiscIndex]);
     return {
         command: path(isLinux ? "/DuckStation/usr/bin/duckstation-qt" : "/DuckStation/duckstation-qt-x64-ReleaseLTCG.exe"),
@@ -362,7 +406,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
         ],
         argv,
         isolate: true,
-        hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: ["sdl3"], scripts: [qtDialogs] },
+        hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: ["sdl3"], scripts: script ? [qtDialogs, { script: actionHooks, channel: script }] : [qtDialogs] },
         surfaces: [{ index: 0 }],
         quickResume,
     };
@@ -372,23 +416,22 @@ export const onParseHotkey = (expression: string) => HotkeyParser.parse(expressi
 
 export const onPauseResume = (context: PauseResumeContext) => {
     paused = context.pauseState === "pause";
-    context.actions.pause?.activate();
+    return activate(context.actions, "pause", paused);
 };
 
-export const onDiscChange = (context: DiscChangeContext) => {
+export const onDiscChange = async (context: DiscChangeContext) => {
     const steps = context.index - currentDisc;
-    const action = steps > 0 ? context.actions.next_disc : context.actions.previous_disc;
-    for (let press = 0; press < Math.abs(steps); press++) action.activate();
     currentDisc = context.index;
+    const request = new TextEncoder().encode(JSON.stringify({ action: `disc_${context.index}`, discs: context.launchSet.length, path: discPaths[context.index] }));
+    if (script && (await script.request(request))[0] !== 0) return;
+    for (let press = 0; press < Math.abs(steps); press++) await activate(context.actions, steps > 0 ? "next_disc" : "previous_disc");
 };
 
 export const onStateSave = async (context: StateContext) => {
     await StateSlots.save(context.actions, context.directory, StateSlots.native(context.slot));
 };
 
-export const onStateResume = (context: StateContext) => {
-    StateSlots.activate(context.actions, "load", StateSlots.native(context.slot));
-};
+export const onStateResume = (context: StateContext) => StateSlots.activate(context.actions, "load", StateSlots.native(context.slot));
 
 export const onQuit = (context: QuitContext) => StateSlots.save(context.actions, context.directory, QUICK_RESUME_SLOT);
 

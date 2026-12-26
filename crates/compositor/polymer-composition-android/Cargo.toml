@@ -1,0 +1,36 @@
+[package]
+name = "polymer-composition-android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+bytemuck = { version = "1", features = ["derive"] }
+egui = "0.29.1"
+jni.workspace = true
+polymer-banner = { workspace = true, features = ["render"] }
+polymer-mipmap = { workspace = true, features = ["render"] }
+polymer-composition.workspace = true
+polymer-consumer-android = { path = "../../consumer/polymer-consumer-android" }
+polymer-ipc.workspace = true
+polymer-renderer = { path = "../../consumer/polymer-renderer" }
+polymer-surface.workspace = true
+polymer-protocol.workspace = true
+polymer-statistics.workspace = true
+winit.workspace = true
+ndk = { version = "0.9.0", default-features = false, features = ["nativewindow", "rwh_06", "api-level-30"] }
+ndk-sys = { version = "0.6.0", features = ["nativewindow"] }
+naga = { version = "30.0.1", features = ["wgsl-in", "spv-out"] }
+cursor-icon = "1.2.0"
+anyrender = "0.16.0"
+anyrender_vello = "0.17.0"
+kurbo = "0.13.1"
+peniko = "0.6.1"
+vello = "0.12"
+vello_encoding = "0.12"
+tracing.workspace = true
+ash.workspace = true
+librashader = { workspace = true, features = ["runtime-vk", "presets", "preprocess"] }

@@ -11,6 +11,7 @@ import { TextInputQueue } from "@polymer-fe/frontend/text-input";
 import { AchievementsOverlay } from "./achievements";
 import { FolderMenu } from "./folders";
 import { GameView, SCREEN_LAYOUTS, type ScreenLayout } from "./game";
+import { FirmwareMenu } from "./firmware";
 import { MappingMenu } from "./mapping";
 import { CaptureOverlay, KeyboardOverlay, MenuOverlay, MenuStyle, type MenuEntry, type MenuPage, type ShellScreen } from "./menu";
 import { OrderMenu } from "./order";
@@ -116,7 +117,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
       void this.gameMenu();
       return true;
     }
-    if (action.type === "pause") {
+    if (action.type === "pause" || action.type === "confirm") {
       this.mainMenu();
       return true;
     }
@@ -167,6 +168,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
           { kind: "slider", label: "Interface volume", value: Math.round(shell.screen.volume * 100), min: 0, max: 100, step: 5, format: value => `${value}%`, change: value => { shell.screen.volume = shell.preferences.volume = value / 100; void shell.preferences.save(); } },
           ...shell.menuEntries(),
           { kind: "submenu", label: "Library folders", open: () => new FolderMenu({ refresh: () => shell.refresh(), failed }).page() },
+          { kind: "submenu", label: "Firmware and keys", open: () => new FirmwareMenu({ refresh: () => shell.refresh(), failed }).page() },
           { kind: "submenu", label: "Saves", open: () => new SaveMenu({ refresh: () => shell.refresh(), failed }).page() },
           { kind: "submenu", label: "System storage", open: () => shell.storageMenu().page() },
           { kind: "submenu", label: "Controller order", open: () => shell.orderMenu([]) },

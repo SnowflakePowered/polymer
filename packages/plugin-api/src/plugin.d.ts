@@ -16,3 +16,14 @@ export const manifest: Readonly<Record<string, any>>;
  * JSON-compatible values. It is not persisted.
  */
 export const pluginStorage: import("./api.d.ts").PluginStorage;
+
+/**
+ * On Android, the first of the packages in `[emulator.android]` that is installed on the
+ * device, from a store or sideloaded; otherwise null. `apk` is its base APK, which a launch
+ * mounts and returns as its command in place of a download.
+ */
+export const installed: Readonly<{
+    name: string,
+    version: string,
+    apk: import("./api.d.ts").FileEntry,
+}> | null;

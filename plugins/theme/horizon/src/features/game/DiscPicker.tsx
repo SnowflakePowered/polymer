@@ -1,18 +1,16 @@
-import { createSignal, onCleanup } from "solid-js";
+import { createSignal } from "solid-js";
+import { useCurrentDisc } from "@polymer-fe/solid/game";
 import type { LaunchInstance } from "@polymer-fe/frontend";
 import { ActionDialog, ActionRow, Icon } from "../../ui";
 
 export function DiscPicker(props: { launch: LaunchInstance }) {
   const launch = props.launch;
   const discs = launch.getLaunchSet();
-  const [current, setCurrent] = createSignal(launch.currentDiscIndex);
+  const current = useCurrentDisc(() => launch);
   const [choosing, setChoosing] = createSignal(false);
   const [pending, setPending] = createSignal(false);
   const [error, setError] = createSignal("");
   let row!: HTMLButtonElement;
-  const discChanged = (event: Event) => setCurrent((event as CustomEvent<{ index: number }>).detail.index);
-  launch.addEventListener("discchange", discChanged);
-  onCleanup(() => launch.removeEventListener("discchange", discChanged));
   const change = (index: number) => {
     setPending(true);
     setError("");

@@ -29,7 +29,7 @@ export function OrderSheet(props: { mappings: readonly ControllerMapping[]; onDo
     const changed = () => setRevision(value => value + 1);
     const failed = (event: Event) => fail((event as CustomEvent<unknown>).detail);
     const keyboard = (event: KeyboardEvent) => {
-      if (NAVIGATION_KEYS.has(event.key) || event.repeat || !order.session || order.players.some(player => player.controller?.id === "keyboardMouse")) return;
+      if (window.Polymer.controllers.availability.keyboardMouse !== "available" || NAVIGATION_KEYS.has(event.key) || event.repeat || !order.session || order.players.some(player => player.controller?.id === "keyboardMouse")) return;
       void order.join({ kind: "keyboardMouse" }).catch(fail);
     };
     order.addEventListener("change", changed);
@@ -45,8 +45,8 @@ export function OrderSheet(props: { mappings: readonly ControllerMapping[]; onDo
   });
   return <Sheet open title="Controllers" class="gl-order" onClose={() => void done()} buttons={<>
     <div class="gl-order-status">
-      <span data-unavailable={availability().osBle === "unavailable" || undefined}>Bluetooth</span>
-      <span data-unavailable={availability().winUsb === "unavailable" || undefined}>USB Receiver</span>
+      <span data-unavailable={availability().edr === "unavailable" || undefined}>Bluetooth</span>
+      <span data-unavailable={availability().ble === "unavailable" || undefined}>Bluetooth LE</span>
       <Show when={discovering()}><span>Searching…</span></Show>
       <Show when={!ready() && !error()}><span>Preparing…</span></Show>
     </div>

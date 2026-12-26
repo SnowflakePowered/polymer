@@ -1,6 +1,6 @@
 import { For, Match, Show, Switch, createResource, createSignal } from "solid-js";
-import { useControllerDevices, useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
-import type { LibrarySource, Plugin, PluginOption } from "@polymer-fe/frontend";
+import { importSystemFiles, useControllerDevices, useLibrarySources, usePlatformConfigurations, useSystemFiles } from "@polymer-fe/solid/settings";
+import type { ImportedKey, LibrarySource, Plugin, PluginOption } from "@polymer-fe/frontend";
 import { useShell } from "../../app/shell";
 import { Button, ConfirmModal, DropdownField, Field, Page, PagedSettings, ProgressBar, Throbber, ToggleField } from "../../ui";
 import { platformName } from "../library/platform";
@@ -62,6 +62,32 @@ function Sources() {
   </>;
 }
 
+const VISIBLE_KEYS = 50;
+
+function SystemFiles() {
+  const shell = useShell();
+  const { files, remove } = useSystemFiles(shell.fail);
+  const [removing, setRemoving] = createSignal<{ platform: string; key: ImportedKey } | null>(null);
+  return <>
+    <Field label="Import firmware and keys" description="BIOS, firmware and key files are recognized and kept for the emulators that need them.">
+      <Button primary onClick={() => void importSystemFiles(shell.library, shell.fail)}>Browse…</Button>
+    </Field>
+    <Show when={files()} fallback={<Throbber />}>{list => <Show when={list().length} fallback={<Field label="Nothing imported" description="Imported BIOS, firmware and keys appear here." />}>
+      <For each={list()}>{entry => <>
+        <h3 class="vp-section-title">{platformName(entry.platform)}</h3>
+        <For each={entry.firmware}>{file => <Field label={file.names[0] ?? file.label} description={`Firmware · ${file.label} · ${file.byteLength.toLocaleString()} bytes`} />}</For>
+        <For each={entry.keys.slice(0, VISIBLE_KEYS)}>{key => <Field label={key.id} description={[key.namespace === "content" ? "Content key" : "System key", key.titleId].filter(Boolean).join(" · ")}>
+          <Button danger onClick={() => setRemoving({ platform: entry.platform, key })}>Remove</Button>
+        </Field>}</For>
+        <Show when={entry.keys.length > VISIBLE_KEYS}><Field label={`${entry.keys.length - VISIBLE_KEYS} more keys`} /></Show>
+      </>}</For>
+    </Show>}</Show>
+    <ConfirmModal open={!!removing()} title="Remove key?" confirm="Remove" danger
+      description={`${removing()?.key.id ?? ""} will be removed. Games that need it will not start until it is imported again.`}
+      onConfirm={() => { const item = removing(); setRemoving(null); if (item) remove(item.platform, item.key); }} onClose={() => setRemoving(null)} />
+  </>;
+}
+
 function PluginSettings() {
   const shell = useShell();
   const [plugins, { refetch }] = createResource(() => Promise.all(window.Polymer.plugin.list().map(async plugin => ({ plugin, options: await plugin.config() }))));
@@ -111,6 +137,7 @@ export function SettingsPage() {
       { id: "platforms", title: "Platforms", icon: "display", content: () => <Platforms /> },
       { id: "controllers", title: "Controllers", icon: "controller", content: () => <Controllers /> },
       { id: "sources", title: "Library folders", icon: "library", content: () => <Sources /> },
+      { id: "firmware", title: "Firmware and keys", icon: "key", content: () => <SystemFiles /> },
       { id: "themes", title: "Themes", icon: "theme", content: () => <Themes /> },
       { id: "about", title: "Plugins", icon: "info", separatorBefore: true, content: () => <Plugins /> },
     ]} />

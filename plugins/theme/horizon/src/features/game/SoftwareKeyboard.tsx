@@ -30,7 +30,7 @@ export function SoftwareKeyboard(props: { request: TextInputRequest; onFinish(re
   const controller = () => navigation.origin() === "controller";
   const hints = () => controller() ? CONTROLLER_HINTS : KEYBOARD_HINTS;
   const ink = useTone(() => "text"), onAction = useTone(() => "onAction"), surface = useTone(() => "surface");
-  const { entry, state, finish, press } = useTextEntry(() => props.request, (result, text) => props.onFinish(result, text));
+  const { entry, state, finish, press, systemKeyboard, field } = useTextEntry(() => props.request, (result, text) => props.onFinish(result, text));
   let root!: HTMLDivElement;
   useInputScope(() => ({ root, overlay: true, navigation: true, hints,
     initialFocus: () => root.querySelector<HTMLElement>(".hz-osk-key:not([data-command])"),
@@ -58,8 +58,10 @@ export function SoftwareKeyboard(props: { request: TextInputRequest; onFinish(re
       <Show when={props.request.title}><p class="hz-osk-title">{props.request.title}</p></Show>
       <div class="hz-osk-line" data-error={props.request.error ? "" : undefined}>
         <div class="hz-osk-field">
-          <Show when={state().text} fallback={<><span class="hz-osk-caret" /><span class="hz-osk-guide">{props.request.text}</span></>}>
-            <span>{state().text.slice(0, state().caret)}</span><span class="hz-osk-caret" /><span>{state().text.slice(state().caret)}</span>
+          <Show when={!systemKeyboard} fallback={<input ref={field} class="hz-osk-input" aria-label={props.request.title || "Text"} placeholder={props.request.text} />}>
+            <Show when={state().text} fallback={<><span class="hz-osk-caret" /><span class="hz-osk-guide">{props.request.text}</span></>}>
+              <span>{state().text.slice(0, state().caret)}</span><span class="hz-osk-caret" /><span>{state().text.slice(state().caret)}</span>
+            </Show>
           </Show>
         </div>
         <Show when={props.request.maxLength}>{max => <span class="hz-osk-count">{state().text.length}/{max()}</span>}</Show>
@@ -67,12 +69,12 @@ export function SoftwareKeyboard(props: { request: TextInputRequest; onFinish(re
       <Show when={props.request.error}>{error => <p class="hz-osk-error">{error()}</p>}</Show>
     </section>
     <section class="hz-osk-board">
-      <div class="hz-osk-keys">
+      <Show when={!systemKeyboard}><div class="hz-osk-keys">
         <div class="hz-osk-grid">
           <Index each={state().symbols ? LAYOUT.symbols : LAYOUT.letters}>{row => <div class="hz-osk-row"><Index each={row()}>{key => <Key key={key()} />}</Index></div>}</Index>
         </div>
         <div class="hz-osk-side"><Index each={SIDE}>{key => <Key key={key()} />}</Index></div>
-      </div>
+      </div></Show>
       <ActionHints hints={hints()} />
     </section>
   </div></OverlayPortal>;

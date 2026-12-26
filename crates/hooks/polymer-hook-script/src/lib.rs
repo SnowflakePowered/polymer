@@ -1,7 +1,14 @@
 //! Runs plugin-provided JavaScript hooks inside the guest process.
 #![allow(unsafe_code)]
-#![cfg(any(windows, target_os = "macos", target_os = "linux"))]
+#![cfg(any(
+    windows,
+    target_os = "macos",
+    target_os = "linux",
+    target_os = "android"
+))]
 
+#[cfg(target_os = "android")]
+pub mod android;
 mod api;
 mod engine;
 mod interceptor;
@@ -10,15 +17,22 @@ mod platform;
 mod relay;
 
 use polymer_hook::config;
+use std::path::Path;
 
-struct Scripts;
+pub struct Scripts;
 
 impl Scripts {
+    #[cfg(not(target_os = "android"))]
     extern "C" fn install() {
-        polymer_hook::telemetry::init_file_tracing(config::log_file(config::SCRIPT_LOG_FILE));
         let Some(directory) = std::env::var_os(config::HOOK_SCRIPTS) else {
             return;
         };
+        Self::run(Path::new(&directory));
+    }
+
+    /// Starts every script in `directory`, in name order.
+    pub fn run(directory: &Path) {
+        polymer_hook::telemetry::init_file_tracing(config::log_file(config::SCRIPT_LOG_FILE));
         let mut scripts = std::fs::read_dir(directory)
             .into_iter()
             .flatten()

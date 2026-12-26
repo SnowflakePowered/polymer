@@ -14,6 +14,7 @@ pub struct EmulatorLaunchConfig {
     pub tracked_surfaces: Vec<TrackedSurfaceConfig>,
     pub tracking_enabled: bool,
     pub skip_surfaces: u32,
+    pub intent: Option<polymer_platform::AndroidIntent>,
 }
 
 impl EmulatorLaunchConfig {

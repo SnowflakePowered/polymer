@@ -12,7 +12,7 @@ polymer-consolestorage = { path = "../../filesystem/polymer-consolestorage" }
 uuid = { version = "1", features = ["v4", "v7"] }
 polymer-protocol.workspace = true
 consolespec.workspace = true
-deno_core = "0.412.0"
+deno_core = "0.414.0"
 deno_ast = { version = "0.53.3", features = ["transpiling"] }
 deno_error = "0.7.1"
 dashmap.workspace = true
@@ -41,7 +41,6 @@ polymer-ipc.workspace = true
 polymer-library.workspace = true
 polymer-distribution.workspace = true
 polymer-pluginmanifest.workspace = true
-polymer-retroachievements.workspace = true
 polymer-unarchive.workspace = true
 polymer-vfs.workspace = true
 toml.workspace = true
@@ -59,6 +58,9 @@ zeroize = { version = "1", features = ["serde"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 polymer-platform-macos.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+polymer-platform-android.workspace = true
 
 [lints]
 workspace = true

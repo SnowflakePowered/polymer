@@ -16,8 +16,9 @@ use crate::{
 };
 
 use super::{
-    BmlEmitter, DocumentRef, EmittedAttribute, EmittedValue, Emitter, IniEmitter, RenderOptions,
-    ScalarValue, SectionRef, SqliteEmitter, TomlEmitter, XmlEmitter, YamlEmitter,
+    BmlEmitter, DocumentRef, EmittedAttribute, EmittedValue, Emitter, IniEmitter,
+    PreferencesEmitter, RenderOptions, ScalarValue, SectionRef, SqliteEmitter, TomlEmitter,
+    XmlEmitter, YamlEmitter,
 };
 use crate::input::{
     gamepad::SdlGamepadIdentity,

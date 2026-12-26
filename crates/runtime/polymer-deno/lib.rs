@@ -6,8 +6,9 @@
 //! NAPI, workers, or other services bundled by `deno_runtime::MainWorker`.
 
 use deno_core::{
-    Extension, JsRuntime, ModuleCodeString, ModuleId, ModuleLoader, ModuleName, ModuleSpecifier,
-    OpState, PollEventLoopOptions, RuntimeOptions as CoreRuntimeOptions, SourceMapData, op2,
+    Extension, ExtensionFileSourceCode, JsRuntime, ModuleCodeString, ModuleId, ModuleLoader,
+    ModuleName, ModuleSpecifier, OpState, PollEventLoopOptions,
+    RuntimeOptions as CoreRuntimeOptions, SourceMapData, op2,
 };
 use deno_permissions::{PermissionsContainer, RuntimePermissionDescriptorParser};
 use std::{path::Path, rc::Rc, sync::Arc, time::Duration};
@@ -22,6 +23,32 @@ pub use deno_inspector_server::{InspectPublishUid, InspectorServerError, create_
 pub use sys::OS_IDENTIFIER;
 
 struct UserAgent(String);
+
+include!(concat!(env!("OUT_DIR"), "/extension_sources.rs"));
+
+/// Extension sources compiled into the binary, keyed by the build-time
+/// path `include_js_files!` records in their place.
+struct EmbeddedSources;
+
+impl EmbeddedSources {
+    fn embed(extension: &mut Extension) {
+        for files in [
+            &mut extension.js_files,
+            &mut extension.esm_files,
+            &mut extension.lazy_loaded_js_files,
+            &mut extension.lazy_loaded_esm_files,
+        ] {
+            for file in files.to_mut() {
+                if let ExtensionFileSourceCode::LoadedFromFsDuringSnapshot(path) = file.code
+                    && let Ok(index) = EXTENSION_SOURCES.binary_search_by_key(&path, |(key, _)| key)
+                {
+                    file.code =
+                        ExtensionFileSourceCode::Computed(Arc::from(EXTENSION_SOURCES[index].1));
+                }
+            }
+        }
+    }
+}
 
 #[op2]
 #[string]
@@ -203,6 +230,7 @@ impl Runtime {
             sys::polymer_sys::init(),
         ];
         extensions.append(&mut options.extensions);
+        extensions.iter_mut().for_each(EmbeddedSources::embed);
 
         let js_runtime = JsRuntime::new(CoreRuntimeOptions {
             module_loader: Some(options.module_loader),

@@ -9,11 +9,8 @@ egui = "0.29.1"
 clap = { version = "4.6.1", features = ["derive"] }
 crossfire.workspace = true
 dashmap.workspace = true
-parking_lot.workspace = true
 raw-window-handle.workspace = true
 regex.workspace = true
-serde_json.workspace = true
-polymer-ipc.workspace = true
 polymer-protocol.workspace = true
 polymer-surface.workspace = true
 polymer-statistics.workspace = true
@@ -22,6 +19,3 @@ winit.workspace = true
 
 [lints]
 workspace = true
-
-[target.'cfg(windows)'.dependencies]
-windows-sys.workspace = true

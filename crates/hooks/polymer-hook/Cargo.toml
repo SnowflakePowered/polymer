@@ -9,7 +9,6 @@ polymer-protocol.workspace = true
 dashmap = "6.1.0"
 parking_lot.workspace = true
 paste = "1.0.15"
-regex.workspace = true
 serde_json.workspace = true
 seq-macro = "0.3.6"
 tracing.workspace = true
@@ -21,6 +20,9 @@ workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2.workspace = true

@@ -94,7 +94,7 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void }) {
       : [{ action: "move", label: "Move" }, { action: "back", label: "Home" }, { action: "option", label: "Search" }, { action: "details", label: "Settings" }, { action: "activate", label: "Start" }],
     handle: action => {
       if (!props.games.length) return false;
-      const sourceId = action.sourceId;
+      const sourceId = window.Polymer.controllers.connected.length > 1 ? action.sourceId : null;
       const focused = [...elements].find(([, element]) => element === document.activeElement)?.[0];
       const current = sourceId ? controllerSelections()[sourceId] || gameId(props.games[0]) : focused || selected() || gameId(props.games[0]);
       if (action.type === "previous" || action.type === "next") {
@@ -135,7 +135,7 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void }) {
     <div class="horizon-game-wall-canvas" style={{ height: `${layout().height}px` }}>
     <For each={props.games}>{(game, index) => {
       const id = () => gameId(game);
-      return <GameTile game={game} closing={shell.model.closingGame === game.path} selected={selected() === id()} players={playersFor(id())} placement={layout().placements[index()]} onRatio={ratio => setRatios(values => ({ ...values, [game.artwork || id()]: ratio }))} register={(key, element) => element ? elements.set(key, element) : elements.delete(key)} onActivate={() => selected() === id() ? launch() : choose(id())} onContextMenu={() => { shell.setModel("selectedGame", id()); setContext({ game }); }} />;
+      return <GameTile game={game} selected={selected() === id()} players={playersFor(id())} placement={layout().placements[index()]} onRatio={ratio => setRatios(values => ({ ...values, [game.artwork || id()]: ratio }))} register={(key, element) => element ? elements.set(key, element) : elements.delete(key)} onActivate={() => selected() === id() ? launch() : choose(id())} onContextMenu={() => { shell.setModel("selectedGame", id()); setContext({ game }); }} />;
     }}</For>
     </div>
     <Show when={context()}>{value => <GameContextMenu {...value()} onClose={() => setContext(undefined)} />}</Show>

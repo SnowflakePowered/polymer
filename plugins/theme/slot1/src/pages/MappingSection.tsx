@@ -35,13 +35,13 @@ function Capture(props: { editor: MappingEditor; device?: ManagedControllerDevic
 export function MappingSection() {
   const controllers = window.Polymer.controllers;
   const devices = useControllerDevices();
-  const [source, setSource] = createSignal(KEYBOARD);
+  const [source, setSource] = createSignal(window.Polymer.controllers.availability.keyboardMouse === "available" ? KEYBOARD : window.Polymer.controllers.devices[0]?.id ?? KEYBOARD);
   const [layoutId, setLayoutId] = createSignal(controllers.layouts[0]?.id ?? "");
   const layout = createMemo(() => controllers.layouts.find(candidate => candidate.id === layoutId()));
   const device = () => devices().find(candidate => candidate.id === source());
   const editor = new MappingEditor(() => ({ kind: "source", source: selectorOf(source()) }), layout, () => source() !== KEYBOARD);
   return <>
-    <OptionStrip label="Map buttons for" value={device() ? source() : KEYBOARD} options={[{ value: KEYBOARD, label: "Keyboard and mouse" }, ...devices().map(candidate => ({ value: candidate.id, label: candidate.name }))]} onChange={setSource} />
+    <OptionStrip label="Map buttons for" value={device() ? source() : KEYBOARD} options={[...(window.Polymer.controllers.availability.keyboardMouse === "available" ? [{ value: KEYBOARD, label: "Keyboard and mouse" }] : []), ...devices().map(candidate => ({ value: candidate.id, label: candidate.name }))]} onChange={setSource} />
     <OptionStrip label="Layout" value={layoutId()} options={controllers.layouts.map(candidate => ({ value: candidate.id, label: candidate.name }))} onChange={setLayoutId} />
     <Show when={device() && editor.mapping()}>{mapping => <OptionStrip label="Button layout" value={mapping().mode ?? "name"}
       options={[{ value: "name", label: "Match names" }, { value: "position", label: "Match positions" }]} onChange={mode => editor.setMode(mode as ProjectionMode)} />}</Show>

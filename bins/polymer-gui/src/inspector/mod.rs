@@ -1,6 +1,12 @@
+#[cfg(target_os = "android")]
+mod android;
 pub(crate) mod elements;
+#[cfg(not(target_os = "android"))]
 mod webview;
 
+#[cfg(target_os = "android")]
+use android::InspectorWebView;
+#[cfg(not(target_os = "android"))]
 use webview::InspectorWebView;
 
 use serde::Deserialize;

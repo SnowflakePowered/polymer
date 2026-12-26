@@ -114,9 +114,14 @@ export class NavigationRouter extends EventTarget {
     return () => { this.delegates.delete(delegate); this.updateRing(); };
   }
 
+  /** Sets the modality prompts are drawn for, until the next action says otherwise. */
+  useModality(modality: InputAction["origin"]) {
+    if (modality !== this.modality) { this.modality = modality; this.change("origin"); }
+  }
+
   dispatch(action: InputAction) {
     if (action.event.defaultPrevented) return false;
-    if (action.origin !== this.modality) { this.modality = action.origin; this.change("origin"); }
+    this.useModality(action.origin);
     this.focusChanged();
     if (action.origin === "controller" && action.type === "activate" && this.active?.matches(typed)) {
       this.fields.open(this.active as HTMLInputElement | HTMLTextAreaElement);
@@ -139,8 +144,9 @@ export class NavigationRouter extends EventTarget {
     const focused = scopes.filter(scope => active && this.contains(scope, active));
     focused.sort((a, b) => a.root === b.root ? Number(!!a.navigation) - Number(!!b.navigation) : a.root!.contains(b.root!) ? 1 : -1);
     if (overlay && !focused.includes(overlay)) focused.push(overlay);
-    if (!focused.length) return [...scopes.filter(scope => scope.navigation && scope.root !== document.body).slice(-1), ...scopes.filter(scope => scope.root === document.body)];
-    return focused;
+    const navigable = scopes.filter(scope => scope.navigation && scope.root !== document.body).slice(-1);
+    if (!focused.length) return [...navigable, ...scopes.filter(scope => scope.root === document.body)];
+    return focused.some(scope => scope.navigation) ? focused : [...navigable, ...focused];
   }
 
   private contains(scope: ScopeOptions, element: Element) {
@@ -187,7 +193,14 @@ export class NavigationRouter extends EventTarget {
     }).filter(item => item.distance > 2).sort((a, b) => a.distance + a.offset * 2.25 - b.distance - b.offset * 2.25);
     const next = candidates[0]?.item;
     next?.focus();
-    next?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    (next?.closest<HTMLElement>("[data-nav-group]") ?? next)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    if (next && vy) {
+      const at = next.getBoundingClientRect();
+      const last = !items.some(item => { const other = item.getBoundingClientRect(); return (other.top + other.bottom - at.top - at.bottom) * vy > 4; });
+      let scroller = next.parentElement;
+      while (last && scroller && scroller !== root && scroller.scrollHeight <= scroller.clientHeight) scroller = scroller.parentElement;
+      if (last && scroller) scroller.scrollTo({ top: vy < 0 ? 0 : scroller.scrollHeight });
+    }
     return !!next;
   }
 }

@@ -8,7 +8,7 @@ struct FragmentBuilder {
     group: Option<u64>,
     bounds: Option<Rect>,
     scene: anyrender::Scene,
-    stack: Vec<(u64, RenderCommand)>,
+    stack: Vec<usize>,
     slot: Option<usize>,
 }
 
@@ -109,20 +109,20 @@ impl FragmentBuilder {
                 .contains_rect(bounds)
     }
 
-    fn reconcile(&mut self, desired: &[(u64, RenderCommand)]) {
+    fn reconcile(&mut self, desired: &[&(usize, RenderCommand)]) {
         let common = self
             .stack
             .iter()
             .zip(desired)
-            .take_while(|((left, _), (right, _))| left == right)
+            .take_while(|(left, (right, _))| *left == right)
             .count();
         for _ in common..self.stack.len() {
             self.scene.commands.push(RenderCommand::PopLayer);
         }
         self.stack.truncate(common);
-        for entry in &desired[common..] {
-            self.scene.commands.push(entry.1.clone());
-            self.stack.push(entry.clone());
+        for (index, command) in &desired[common..] {
+            self.scene.commands.push(command.clone());
+            self.stack.push(*index);
         }
     }
 }
@@ -165,6 +165,8 @@ impl BandedScene<'_, anyrender::Scene> {
         // shadow with a promoted layer so WUC moves both together.
         let mut ownership = BandOwnership::default();
         let mut source_groups = Vec::<Option<u64>>::new();
+        let mut alphas = Vec::<f32>::new();
+        let mut drawn = HashMap::<u64, Rect>::new();
         for (index, meta) in metadata.iter().enumerate() {
             match meta {
                 CommandMeta::Push(id) => {
@@ -173,13 +175,19 @@ impl BandedScene<'_, anyrender::Scene> {
                         self.open_group(
                             group_id,
                             &commands[index],
-                            &source_groups,
+                            (&source_groups, &alphas),
                             groups,
                             &mut ownership,
                         );
                     }
                     source_groups.push(promoted);
-                    if let Some(group_id) = promoted {
+                    alphas.push(match &commands[index] {
+                        RenderCommand::PushLayer(layer) => layer.alpha,
+                        _ => 1.0,
+                    });
+                    if let Some(group_id) =
+                        promoted.filter(|group| !self.transforms.contains_key(group))
+                    {
                         self.claim_prelude_shadow(
                             group_id,
                             index,
@@ -191,22 +199,90 @@ impl BandedScene<'_, anyrender::Scene> {
                     }
                 }
                 CommandMeta::Pop => {
-                    source_groups.pop();
+                    alphas.pop();
+                    let closed = source_groups.pop().flatten();
+                    let area = closed.and_then(|group| {
+                        Some(
+                            self.transforms
+                                .get(&group)?
+                                .0
+                                .transform_rect_bbox(drawn.get(&group).copied()?),
+                        )
+                    });
+                    self.record_drawn(&source_groups, area, &mut drawn);
                 }
-                CommandMeta::Draw => {}
+                CommandMeta::Draw => {
+                    let area = FragmentBuilder::draw_bounds(&commands[index]);
+                    self.record_drawn(&source_groups, area, &mut drawn);
+                }
             }
         }
+        for (group, area) in drawn {
+            let area = area.inflate(1.0, 1.0);
+            let Some(entry) = groups.get_mut(&group) else {
+                continue;
+            };
+            entry.bounds = match entry.bounds.is_zero_area() {
+                true => area,
+                false => entry.bounds.union(area),
+            };
+            ownership.group_bounds.insert(group, entry.bounds);
+        }
         ownership
+    }
+
+    /// The depth in `source_groups` of the innermost group painted in its own space.
+    fn innermost_transform(&self, source_groups: &[Option<u64>]) -> Option<usize> {
+        source_groups
+            .iter()
+            .rposition(|group| group.is_some_and(|group| self.transforms.contains_key(&group)))
+    }
+
+    /// Adds `area` to what the innermost transformed group open in `source_groups` draws.
+    fn record_drawn(
+        &self,
+        source_groups: &[Option<u64>],
+        area: Option<Rect>,
+        drawn: &mut HashMap<u64, Rect>,
+    ) {
+        let Some((depth, area)) = self.innermost_transform(source_groups).zip(area) else {
+            return;
+        };
+        let Some(group) = source_groups[depth] else {
+            return;
+        };
+        drawn
+            .entry(group)
+            .and_modify(|drawn| *drawn = drawn.union(area))
+            .or_insert(area);
     }
 
     fn open_group(
         &self,
         group_id: u64,
         command: &RenderCommand,
-        source_groups: &[Option<u64>],
+        (source_groups, alphas): (&[Option<u64>], &[f32]),
         groups: &mut HashMap<u64, CompositingGroup>,
         ownership: &mut BandOwnership,
     ) {
+        if let Some(&(transform, opacity, blend)) = self.transforms.get(&group_id) {
+            let local = self
+                .innermost_transform(source_groups)
+                .map_or(0, |depth| depth + 1);
+            groups.entry(group_id).or_insert_with(|| CompositingGroup {
+                id: group_id,
+                parent: source_groups.iter().rev().find_map(|group| *group),
+                transform,
+                bounds: Rect::ZERO,
+                opacity: opacity * alphas[local..].iter().product::<f32>(),
+                blend,
+                hinted: true,
+                shadow: None,
+                backdrop_blur: None,
+                filter: None,
+            });
+            return;
+        }
         let (transform, clip) = match command {
             RenderCommand::PushLayer(layer) => (layer.transform, &layer.clip),
             RenderCommand::PushClipLayer(layer) => (layer.transform, &layer.clip),
@@ -223,11 +299,14 @@ impl BandedScene<'_, anyrender::Scene> {
         groups.entry(group_id).or_insert_with(|| CompositingGroup {
             id: group_id,
             parent: source_groups.iter().rev().find_map(|group| *group),
+            transform: kurbo::Affine::IDENTITY,
             bounds,
             // The layer command remains in the Vello chunk for now, so
             // group opacity stays neutral until effect layers are emitted
             // separately from raster content.
             opacity: 1.0,
+            blend: peniko::Mix::Normal,
+            hinted: false,
             shadow: native_filter.and_then(|filter| filter.shadow),
             backdrop_blur: self.backdrop_blurs.get(&group_id).copied(),
             filter: native_filter.and_then(|filter| filter.layer.clone()),
@@ -305,13 +384,13 @@ impl BandedScene<'_, anyrender::Scene> {
         ownership: &BandOwnership,
         fragments: &mut Vec<BandFragment>,
     ) {
-        let mut source_stack = Vec::<(u64, RenderCommand)>::new();
+        let mut source_stack = Vec::<(u64, (usize, RenderCommand))>::new();
         let mut builder = None::<FragmentBuilder>;
         let mut parked = None::<FragmentBuilder>;
         let mut covered = Vec::<Option<Rect>>::new();
         for (index, (command, meta)) in commands.into_iter().zip(metadata).enumerate() {
             match meta {
-                CommandMeta::Push(id) => source_stack.push((id, command)),
+                CommandMeta::Push(id) => source_stack.push((id, (index, command))),
                 CommandMeta::Pop => {
                     source_stack.pop();
                 }
@@ -376,10 +455,18 @@ impl BandedScene<'_, anyrender::Scene> {
                         stack: Vec::new(),
                         slot: None,
                     });
-                    let desired = source_stack
+                    let local = source_stack
                         .iter()
+                        .rposition(|(id, _)| {
+                            self.promoted_layers
+                                .get(id)
+                                .is_some_and(|group| self.transforms.contains_key(group))
+                        })
+                        .map_or(0, |depth| depth + 1);
+                    let desired = source_stack[local..]
+                        .iter()
+                        .map(|(_, entry)| entry)
                         .filter(|(_, command)| !builder.encloses(command))
-                        .cloned()
                         .collect::<Vec<_>>();
                     builder.reconcile(&desired);
                     // A compositor-owned shadow follows the retained visual

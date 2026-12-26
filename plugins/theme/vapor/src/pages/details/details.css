@@ -6,7 +6,7 @@
 .vp-achievements .vp-section-title { display: flex; align-items: baseline; gap: 12px; margin: 0 0 8px; }
 .vp-achievements .vp-section-title span { font-size: 13px; color: var(--vp-tertiary); }
 .vp-achievement { display: flex; align-items: center; gap: 16px; padding: 10px 20px 10px 10px; margin-bottom: 2px; border-radius: 2px; background: var(--vp-field); outline: none; scroll-margin: 24px 0 calc(var(--vp-footer) + 24px); }
-.vp-achievement:focus { background: var(--vp-field-focus); animation: vp-focus-field .5s var(--vp-ease-focus) forwards; }
+.vp-achievement:focus { background: var(--vp-field-focus); color: var(--vp-white); animation: vp-focus-field .5s var(--vp-ease-focus); }
 .vp-achievement img { width: 64px; height: 64px; border-radius: 2px; flex: none; }
 .vp-achievement-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .vp-achievement-text strong { font-weight: 500; color: var(--vp-white); }
@@ -16,3 +16,9 @@
 .vp-achievement-text .vp-achievement-date { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--vp-tertiary); }
 .vp-achievement-hardcore { padding: 0 6px; border-radius: 2px; background: #c4a43a; color: var(--vp-surface); font-size: 10px; line-height: 16px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; }
 .vp-achievement-points { min-width: 48px; text-align: right; font-size: 14px; font-weight: 500; color: var(--vp-secondary); font-variant-numeric: tabular-nums; }
+
+@media (max-height: 540px) {
+  .vp-details-body { gap: 10px; }
+  .vp-achievement { gap: 12px; padding: 6px 14px 6px 6px; }
+  .vp-achievement img { width: 48px; height: 48px; }
+}

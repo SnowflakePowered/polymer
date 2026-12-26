@@ -35,6 +35,7 @@ cgfx-renderer = "0.2.0"
 cgfx-wgpu = "0.2.0"
 u8arc = "1"
 polymer-composition = { path = "crates/compositor/polymer-composition" }
+polymer-composition-android = { path = "crates/compositor/polymer-composition-android" }
 polymer-composition-macos = { path = "crates/compositor/polymer-composition-macos" }
 polymer-composition-linux = { path = "crates/compositor/polymer-composition-linux" }
 polymer-composition-windows = { path = "crates/compositor/polymer-composition-windows" }
@@ -51,6 +52,8 @@ blake3 = "1"
 base64 = "0.22"
 crossfire = "3.1.19"
 dashmap = "6.1.0"
+jni = "0.21.1"
+ndk-context = "0.1.1"
 exe = "0.5.7"
 metrics = "0.24.6"
 notify-debouncer-full = "0.5"
@@ -135,6 +138,8 @@ polymer-os-linux = { path = "crates/runtime/polymer-os-linux" }
 polymer-platform-windows = { path = "crates/runtime/polymer-platform-windows" }
 polymer-platform-macos = { path = "crates/runtime/polymer-platform-macos" }
 polymer-platform-linux = { path = "crates/runtime/polymer-platform-linux" }
+polymer-platform-android = { path = "crates/runtime/polymer-platform-android" }
+polymer-jni = { path = "crates/runtime/polymer-jni" }
 objc2 = "0.6.4"
 objc2-foundation = "0.3.2"
 objc2-app-kit = "0.3.2"
@@ -142,13 +147,15 @@ objc2-core-audio = "0.3.2"
 objc2-fs-kit = "0.3.2"
 block2 = "0.6.2"
 polymer-input = { path = "crates/input/polymer-input" }
+polymer-input-android = { path = "crates/input/polymer-input-android" }
 polymer-config = { version = "0.1.0", path = "crates/polymer-config" }
 polymer-hook-input-dinput = { path = "crates/hooks/polymer-hook-input-dinput" }
 polymer-hook-input-sdl = { path = "crates/hooks/polymer-hook-input-sdl" }
 polymer-hook-input-win32 = { path = "crates/hooks/polymer-hook-input-win32" }
 polymer-hook-input = { path = "crates/hooks/polymer-hook-input" }
-consolespec = { version = "0.0.4" }
-gumshoe = { version = "0.0.7" }
+polymer-hook-script = { path = "crates/hooks/polymer-hook-script" }
+consolespec = { version = "0.0.5" }
+gumshoe = { version = "0.0.9" }
 gix = { version = "0.86", features = ["tree-editor"] }
 glam = "0.33"
 phf = "0.14"
@@ -163,6 +170,8 @@ polymer-vfs = { path = "crates/filesystem/polymer-vfs" }
 polymer-vfs-winfsp = { path = "crates/filesystem/polymer-vfs-winfsp" }
 polymer-vfs-fskit = { path = "crates/filesystem/polymer-vfs-fskit" }
 polymer-vfs-fuse = { path = "crates/filesystem/polymer-vfs-fuse" }
+polymer-vfs-server = { path = "crates/filesystem/polymer-vfs-server", default-features = false }
+polymer-vfs-android = { path = "crates/filesystem/polymer-vfs-android" }
 
 polymer-hook = { path = "crates/hooks/polymer-hook" }
 
@@ -170,17 +179,18 @@ thiserror = "2"
 arrayref = "=0.3.4"
 
 [patch.crates-io]
-stylo = { git = "https://github.com/chyyran/stylo", rev = "48771085232da319bb4897dd85e152a417f8a737" }
-stylo_atoms = { git = "https://github.com/chyyran/stylo", rev = "48771085232da319bb4897dd85e152a417f8a737" }
-stylo_dom = { git = "https://github.com/chyyran/stylo", rev = "48771085232da319bb4897dd85e152a417f8a737" }
-stylo_traits = { git = "https://github.com/chyyran/stylo", rev = "48771085232da319bb4897dd85e152a417f8a737" }
-stylo_derive = { git = "https://github.com/chyyran/stylo", rev = "48771085232da319bb4897dd85e152a417f8a737" }
-stylo_static_prefs = { git = "https://github.com/chyyran/stylo", rev = "48771085232da319bb4897dd85e152a417f8a737" }
-stylo_malloc_size_of = { git = "https://github.com/chyyran/stylo", rev = "48771085232da319bb4897dd85e152a417f8a737" }
-selectors = { git = "https://github.com/chyyran/stylo", rev = "48771085232da319bb4897dd85e152a417f8a737" }
-servo_arc = { git = "https://github.com/chyyran/stylo", rev = "48771085232da319bb4897dd85e152a417f8a737" }
-to_shmem = { git = "https://github.com/chyyran/stylo", rev = "48771085232da319bb4897dd85e152a417f8a737" }
-to_shmem_derive = { git = "https://github.com/chyyran/stylo", rev = "48771085232da319bb4897dd85e152a417f8a737" }
+vello_shaders = { path = "third_party/vello_shaders" }
+stylo = { git = "https://github.com/chyyran/stylo", rev = "9d9d96c503ef25905333057fb3dfcf78e23850db" }
+stylo_atoms = { git = "https://github.com/chyyran/stylo", rev = "9d9d96c503ef25905333057fb3dfcf78e23850db" }
+stylo_dom = { git = "https://github.com/chyyran/stylo", rev = "9d9d96c503ef25905333057fb3dfcf78e23850db" }
+stylo_traits = { git = "https://github.com/chyyran/stylo", rev = "9d9d96c503ef25905333057fb3dfcf78e23850db" }
+stylo_derive = { git = "https://github.com/chyyran/stylo", rev = "9d9d96c503ef25905333057fb3dfcf78e23850db" }
+stylo_static_prefs = { git = "https://github.com/chyyran/stylo", rev = "9d9d96c503ef25905333057fb3dfcf78e23850db" }
+stylo_malloc_size_of = { git = "https://github.com/chyyran/stylo", rev = "9d9d96c503ef25905333057fb3dfcf78e23850db" }
+selectors = { git = "https://github.com/chyyran/stylo", rev = "9d9d96c503ef25905333057fb3dfcf78e23850db" }
+servo_arc = { git = "https://github.com/chyyran/stylo", rev = "9d9d96c503ef25905333057fb3dfcf78e23850db" }
+to_shmem = { git = "https://github.com/chyyran/stylo", rev = "9d9d96c503ef25905333057fb3dfcf78e23850db" }
+to_shmem_derive = { git = "https://github.com/chyyran/stylo", rev = "9d9d96c503ef25905333057fb3dfcf78e23850db" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

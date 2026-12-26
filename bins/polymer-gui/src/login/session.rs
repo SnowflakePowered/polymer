@@ -1,4 +1,4 @@
-use super::LoginCommand;
+use super::{LoginCommand, LoginId};
 use crate::{app::UserEvent, window_manager::EventLoopProxy};
 use dashmap::DashMap;
 use polymer_pluginhost::credentials::{
@@ -10,7 +10,6 @@ use std::sync::{
     atomic::{AtomicU64, Ordering},
 };
 use tokio::sync::{mpsc::UnboundedReceiver, oneshot};
-use winit::window::WindowId;
 
 type FetchReply = oneshot::Sender<Result<SessionResponse, String>>;
 
@@ -35,7 +34,7 @@ impl PendingFetches {
 
 /// A login window's browser session, served on the event loop thread.
 pub(crate) struct WindowSession {
-    window: WindowId,
+    login: LoginId,
     proxy: EventLoopProxy<UserEvent>,
     pending: PendingFetches,
     next: AtomicU64,
@@ -47,7 +46,7 @@ impl LoginSession for WindowSession {
         let (reply, response) = oneshot::channel();
         self.pending.0.insert(id, reply);
         let sent = self.proxy.send_event(UserEvent::Login(LoginCommand::Fetch {
-            window: self.window,
+            login: self.login,
             id,
             request,
         }));
@@ -66,13 +65,13 @@ impl LoginSession for WindowSession {
 impl WindowSession {
     /// The runtime's side of a newly opened login window.
     pub(crate) fn connect(
-        window: WindowId,
+        login: LoginId,
         proxy: EventLoopProxy<UserEvent>,
         pending: PendingFetches,
         events: UnboundedReceiver<LoginEvent>,
     ) -> LoginWindow {
         let session = Arc::new(Self {
-            window,
+            login,
             proxy: proxy.clone(),
             pending,
             next: AtomicU64::new(1),
@@ -81,7 +80,7 @@ impl WindowSession {
             events,
             session,
             close: Box::new(move || {
-                let _ = proxy.send_event(UserEvent::Login(LoginCommand::Close(window)));
+                let _ = proxy.send_event(UserEvent::Login(LoginCommand::Close(login)));
             }),
         }
     }

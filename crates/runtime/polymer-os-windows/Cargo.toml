@@ -13,7 +13,6 @@ ib-hook.workspace = true
 parking_lot.workspace = true
 polymer-hook.workspace = true
 polymer-protocol.workspace = true
-tracing.workspace = true
 windows = { workspace = true, features = [
     "Networking_Connectivity",
     "Win32_Graphics_Dwm",
@@ -33,7 +32,6 @@ windows = { workspace = true, features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 windows-core.workspace = true
-windows-sys.workspace = true
 
 [lints]
 workspace = true

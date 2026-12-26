@@ -1,0 +1,72 @@
+[targets.settings]
+output = { format = "toml", path = "settings.global.toml" }
+
+[targets.settings.cpu]
+[targets.settings.runtime]
+[targets.settings.video]
+[targets.settings.input]
+
+[sections.general]
+title = "General"
+target = "settings"
+
+[[sections.general.options]]
+key = "version"
+title = "Settings Version"
+type = "string"
+default = "latest"
+emit = { key = "psxe_version" }
+
+[sections.cpu]
+title = "CPU"
+target = "settings.cpu"
+
+[[sections.cpu.options]]
+key = "fast_boot"
+title = "Fast Boot"
+type = "bool"
+default = true
+emit = { key = "fast_boot" }
+
+[[sections.cpu.options]]
+key = "overclock"
+title = "CPU Clock"
+type = "int"
+default = 100
+emit = { key = "overclock" }
+
+[sections.runtime]
+title = "Runtime"
+target = "settings.runtime"
+
+[[sections.runtime.options]]
+key = "speed_percent"
+title = "Speed"
+type = "int"
+default = 100
+emit = { key = "speed_percent" }
+
+[sections.video]
+title = "Video"
+target = "settings.video"
+
+[[sections.video.options]]
+key = "gpu_backend"
+title = "Graphics API"
+type = "string"
+default = "vulkan"
+emit = { key = "gpu_backend" }
+
+[[sections.video.options]]
+key = "internal_scale"
+title = "Internal Resolution"
+type = "int"
+default = 1
+emit = { key = "internal_scale" }
+
+[[sections.video.options]]
+key = "vsync"
+title = "VSync"
+type = "bool"
+default = false
+emit = { key = "vsync" }

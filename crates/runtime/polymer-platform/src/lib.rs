@@ -7,7 +7,7 @@ mod types;
 mod vulkan_layer;
 
 pub use audio::{AudioState, NormalizedVolume};
-pub use polymer_protocol::{GraphicsHook, Hooks, InputHook};
+pub use polymer_protocol::{AndroidIntent, GraphicsHook, Hooks, InputHook, IntentExtra};
 use std::{ffi::OsString, io, path::PathBuf};
 pub use types::{
     GuestInput, GuestWindowId, HotkeyChord, ProcessArchitecture, ProcessExit, ProcessExitReceiver,
@@ -27,6 +27,8 @@ pub struct GuestLaunchRequest {
     /// Desktop isolation only; filesystem virtualization is always required.
     pub isolate: bool,
     pub render_configuration: polymer_protocol::RenderConfiguration,
+    /// The activity an Android guest starts with; desktop guests ignore it.
+    pub intent: Option<AndroidIntent>,
 }
 
 impl GuestLaunchRequest {

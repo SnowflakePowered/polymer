@@ -1,0 +1,42 @@
+[plugin]
+id = "seedlessds"
+version = "0.0.1"
+class = "emulator"
+targets = ["android-arm64"]
+api = "^0.1"
+main = "seedlessds.ts"
+
+[plugin.meta]
+name = "SeedlessDS"
+author = "SnowflakePowered"
+description = "Nintendo DS emulation on Android."
+icon = "icon.png"
+
+[plugin.permissions.net]
+allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "jsr.io"]
+
+[[plugin.caches]]
+key = "runtime"
+label = "SeedlessDS Runtime"
+
+[[plugin.caches]]
+key = "android"
+label = "SeedlessDS Android Data"
+
+[plugin.config.channel]
+display = "Update channel"
+default = "stable"
+choices = ["stable"]
+
+[emulator]
+platforms = ["NINTENDO_NDS"]
+
+[emulator.android]
+packages = ["com.seedlessds.app", "com.seedlessds.app.playstore"]
+
+[emulator.configuration]
+definitions = ["config/runtime.toml", "config/input.toml"]
+
+[emulator.savestates]
+max = 9
+revision = "1.0.4"

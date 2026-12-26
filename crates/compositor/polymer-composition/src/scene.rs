@@ -55,7 +55,7 @@ pub struct SurfaceGroupMember {
 #[derive(Clone)]
 pub struct ShellRasterChunk {
     pub id: RasterChunkId,
-    pub scene: anyrender::Scene,
+    pub scene: std::sync::Arc<anyrender::Scene>,
     pub bounds: Rect,
     pub z_order: i32,
     pub group: Option<u64>,
@@ -114,9 +114,17 @@ pub struct RasterChunkLayout {
 pub struct ShellCompositionGroup {
     pub id: u64,
     pub parent: Option<u64>,
+    /// Maps the group's own space, which its bounds, chunks, surfaces and child groups
+    /// are in, to its parent's.
+    pub transform: kurbo::Affine,
     pub bounds: Rect,
     pub z_order: i32,
     pub opacity: f32,
+    /// How the group mixes with what lies beneath it.
+    pub blend: peniko::Mix,
+    /// Whether the group moves or fades on its own, as `will-change` hints, even while its
+    /// transform is the identity and its opacity full.
+    pub hinted: bool,
     pub shadow: Option<CompositionShadowStyle>,
     pub backdrop_blur: Option<BackdropBlur>,
     pub filter: Option<CompositionFilter>,

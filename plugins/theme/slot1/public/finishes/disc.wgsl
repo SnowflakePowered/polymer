@@ -1,6 +1,9 @@
 const DISC_HOLE: f32 = 0.05;
 const DISC_LABEL: f32 = 0.35;
-const DISC_EDGE: f32 = 0.45;
+const DISC_EDGE: f32 = 0.4845;
+const DISC_HUB: f32 = 0.161;
+const DISC_RIM: f32 = 0.4775;
+const SCAN_INSET: f32 = 0.96;
 
 fn spectral_bump(x: f32, center: f32, width: f32) -> f32 {
     let t = (x - center) / width;
@@ -33,13 +36,20 @@ fn finish(input: FinishInput) -> Surface {
     let scan = material.params.y > 0.5;
     let centered = input.uv - vec2<f32>(0.5);
     let radius = length(centered);
-    let artwork_radius = select(DISC_LABEL, DISC_EDGE, scan);
-    let uv = select(input.uv, centered / artwork_radius * 0.5 + vec2<f32>(0.5), label);
+    let artwork_radius = select(DISC_LABEL, DISC_RIM, scan);
+    let uv = select(input.uv, centered / select(DISC_LABEL, DISC_RIM / SCAN_INSET, scan) * 0.5 + vec2<f32>(0.5), label);
     var surface = sample_surface(input, uv);
     if (label && (radius > DISC_EDGE || radius < DISC_HOLE * 0.5)) {
         discard;
     }
-    let artwork = label && radius >= DISC_HOLE && radius < artwork_radius;
+    if (label && scan && radius >= artwork_radius) {
+        surface.base = vec4<f32>(0.88, 0.88, 0.88, 1.0);
+        surface.metallic = 0.3;
+        surface.roughness = 0.4;
+        surface.emission = vec3<f32>(0.0);
+        return surface;
+    }
+    let artwork = label && radius >= select(DISC_HOLE, DISC_HUB, scan) && radius < artwork_radius;
     let sampled = surface.base;
     surface.base = select(vec4<f32>(0.8, 0.8, 0.8, 1.0), sampled, artwork);
     surface.metallic = select(1.0, select(0.0, 0.15, scan), artwork);

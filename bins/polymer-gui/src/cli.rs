@@ -136,11 +136,16 @@ pub async fn parse(
     if let Some(path) = &arguments.debug_priv_key {
         polymer_pluginhost::secrets::SecretState::global().set_debug_key(fs::read_to_string(path)?);
     }
-    let workspace = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+    #[cfg(not(target_os = "android"))]
+    let packages = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
-        .and_then(std::path::Path::parent);
-    for directory in workspace
-        .and_then(|workspace| fs::read_dir(workspace.join("packages")).ok())
+        .and_then(std::path::Path::parent)
+        .map(|workspace| workspace.join("packages"));
+    #[cfg(target_os = "android")]
+    let packages =
+        std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join("packages"));
+    for directory in packages
+        .and_then(|packages| fs::read_dir(packages).ok())
         .into_iter()
         .flatten()
         .filter_map(Result::ok)

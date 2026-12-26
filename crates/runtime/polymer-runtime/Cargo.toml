@@ -10,14 +10,12 @@ dunce = "1"
 notify-debouncer-full.workspace = true
 walkdir = "2.5.0"
 # pin to force prebuild nasm feature
-aws-lc-rs = { version = "=1.16.3", features = ["prebuilt-nasm"] }
+aws-lc-rs = { version = "1.18", features = ["prebuilt-nasm"] }
 base64.workspace = true
 blake3 = { workspace = true, features = ["traits-preview"] }
 crossfire.workspace = true
 consolespec.workspace = true
 dashmap.workspace = true
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
-object_store.workspace = true
 parking_lot.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -27,7 +25,6 @@ polymer-deno = { path = "../polymer-deno" }
 polymer-input.workspace = true
 
 polymer-controllers.workspace = true
-polymer-input-bluetooth = { path = "../../input/polymer-input-bluetooth" }
 polymer-library.workspace = true
 polymer-scraping.workspace = true
 polymer-retroachievements.workspace = true
@@ -36,9 +33,7 @@ polymer-platform.workspace = true
 polymer-pluginhost = { path = "../polymer-pluginhost" }
 polymer-protocol.workspace = true
 polymer-surface = { workspace = true, features = ["encode"] }
-polymer-statistics.workspace = true
 polymer-vfs.workspace = true
-thiserror.workspace = true
 tokio = { version = "1.53.0", features = ["macros", "net", "rt", "sync", "time"] }
 tracing.workspace = true
 url = "2"
@@ -63,3 +58,7 @@ polymer-vfs-fskit.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 polymer-platform-linux.workspace = true
 polymer-vfs-fuse.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+polymer-platform-android.workspace = true
+polymer-vfs-android.workspace = true

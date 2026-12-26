@@ -12,6 +12,7 @@ import {
   op_vfs_import_package,
   op_vfs_storage,
   op_vfs_quick_resume,
+  op_vfs_installed,
   op_vfs_flush,
 } from "ext:core/ops";
 
@@ -110,6 +111,13 @@ const quickResume = quickResumeDescription == null ? null : Object.freeze({
   screenshot: quickResumeDescription.screenshot == null
     ? null
     : readableResource(quickResumeDescription.screenshot),
+});
+
+const installedDescription = op_vfs_installed();
+const installed = installedDescription == null ? null : Object.freeze({
+  name: installedDescription.name,
+  version: installedDescription.version,
+  apk: readableResource(installedDescription.apk),
 });
 
 function mode(options) {
@@ -216,6 +224,7 @@ Object.defineProperty(globalThis, "__polymerFilesystem", {
     },
     storage: storageResources,
     quickResume,
+    installed,
     createSaveStateDirectory() {
       return readableResource(op_vfs_scratch_resource(), true);
     },

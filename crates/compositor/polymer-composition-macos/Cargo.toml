@@ -29,7 +29,6 @@ objc2-metal = { version = "0.3.2", features = ["objc2-io-surface"] }
 objc2-av-foundation = { version = "0.3.2", features = ["objc2-core-media"] }
 objc2-core-media = { version = "0.3.2", features = ["objc2-core-audio-types"] }
 objc2-core-video = { version = "0.3.2", features = ["objc2-io-surface"] }
-objc2-io-surface = "0.3.2"
 objc2-core-foundation = "0.3.2"
 parking_lot.workspace = true
 dashmap.workspace = true
@@ -38,7 +37,6 @@ raw-window-handle.workspace = true
 cursor-icon = "1.2.0"
 winit.workspace = true
 egui = "0.29.1"
-egui-winit = "0.29.1"
 anyrender = "0.16.0"
 anyrender_vello = "0.17.0"
 kurbo = "0.13.1"
@@ -46,6 +44,3 @@ vello = "0.12"
 vello_encoding = "0.12"
 wgpu-hal = { version = "30", features = ["metal"] }
 tracing.workspace = true
-
-[dev-dependencies]
-pollster = "0.4"

@@ -24,8 +24,18 @@ use tokio::{
 /// Manages the plugin archives in Polymer's package directory against the plugin index.
 #[derive(Clone)]
 pub struct PackageManager {
+    progress: Option<ProgressCallback>,
     state: Arc<ManagerState>,
     runtime: Option<crate::runtime::PluginRuntimeHandle>,
+}
+
+type ProgressCallback = Arc<dyn Fn(Option<PackageProgress>) + Send + Sync>;
+
+#[derive(Clone)]
+pub struct PackageProgress {
+    pub stage: &'static str,
+    pub completed: u64,
+    pub total: Option<u64>,
 }
 
 struct ManagerState {
@@ -81,6 +91,7 @@ impl PackageManager {
     pub fn new(directories: &polymer_library::Directories, registry: PluginRegistry) -> Self {
         Self {
             runtime: None,
+            progress: None,
             state: Arc::new(ManagerState {
                 directories: directories.clone(),
                 resource_work: Mutex::new(()),
@@ -101,6 +112,14 @@ impl PackageManager {
                 work: Arc::default(),
             }),
         }
+    }
+
+    pub fn with_progress(
+        mut self,
+        report: impl Fn(Option<PackageProgress>) + Send + Sync + 'static,
+    ) -> Self {
+        self.progress = Some(Arc::new(report));
+        self
     }
 
     /// Fires when a plugin is installed, updated or removed, when its automatic updates are turned

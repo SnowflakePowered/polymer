@@ -189,12 +189,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cc7bb162ec39d46ab1ca8c77bf72e890535becd1751bb45f64c597edb4c8c6b3"
 
 [[package]]
+name = "alloc-no-stdlib"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c2fb6cfd47bf496ff64095c20eaba0c201404ee38714d4142fcfa1dc334fcc7a"
+
+[[package]]
 name = "alloc-stdlib"
 version = "0.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e76a019e91224d279006ff972f1e984179a6e9feb050adba6ce8274aef23195"
 dependencies = [
- "alloc-no-stdlib",
+ "alloc-no-stdlib 2.0.4",
+]
+
+[[package]]
+name = "alloc-stdlib"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0b5c1865780388bfa186411ab5f247819487fc4864c6e9c3106611fa347586e1"
+dependencies = [
+ "alloc-no-stdlib 3.0.0",
 ]
 
 [[package]]
@@ -253,7 +268,26 @@ dependencies = [
  "ndk-context",
  "ndk-sys",
  "num_enum 0.7.6",
+ "simd_cesu8",
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "android-native-keyring-store"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "48c6349ddff23194f8fdce2ea8849380f5a4868c1648965b70e801e104cba9b3"
+dependencies = [
+ "base64 0.22.1",
+ "jni 0.21.1",
+ "keyring-core",
+ "log",
+ "ndk-context",
+ "regex",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.20",
+ "tracing",
 ]
 
 [[package]]
@@ -261,6 +295,12 @@ name = "android-properties"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc7eb209b1518d6bb87b283c20095f5228ecda460da70b44f0802523dea6da04"
+
+[[package]]
+name = "android_log-sys"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "84521a3cf562bc62942e294181d9eef17eb38ceb8c68677bc49f144e4c3d4f8d"
 
 [[package]]
 name = "android_system_properties"
@@ -909,11 +949,11 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "aws-lc-rs"
-version = "1.16.3"
+version = "1.20.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0ec6fb3fe69024a75fa7e1bfb48aa6cf59706a101658ea01bfd33b2b248a038f"
+checksum = "2dbbdc8722ddc7f6da71858a981715a41419aec33c97fee383567cece1b67ba8"
 dependencies = [
- "aws-lc-sys",
+ "aws-lc-sys 0.48.0",
  "untrusted 0.7.1",
  "zeroize",
 ]
@@ -928,6 +968,18 @@ dependencies = [
  "cmake",
  "dunce",
  "fs_extra",
+]
+
+[[package]]
+name = "aws-lc-sys"
+version = "0.48.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "82ec955e13eec806cd038e664fd67b891ed5df90d973b525ce6b61464f0e2563"
+dependencies = [
+ "cc",
+ "cmake",
+ "dunce",
+ "pkg-config",
 ]
 
 [[package]]
@@ -1395,8 +1447,8 @@ dependencies = [
 
 [[package]]
 name = "blitz-dom"
-version = "0.3.0-beta.6"
-source = "git+https://github.com/SnowflakePowered/blitz?rev=1662ec66ee9b7ef0a273cd65d88a1d212e987d78#1662ec66ee9b7ef0a273cd65d88a1d212e987d78"
+version = "0.3.0-beta.8"
+source = "git+https://github.com/SnowflakePowered/blitz?rev=55ae043130984f815e38919f75d3439feffedeb0#55ae043130984f815e38919f75d3439feffedeb0"
 dependencies = [
  "accesskit",
  "anyrender",
@@ -1407,7 +1459,7 @@ dependencies = [
  "color",
  "cssparser 0.38.0",
  "cursor-icon",
- "debug_timer 0.1.3 (git+https://github.com/SnowflakePowered/blitz?rev=1662ec66ee9b7ef0a273cd65d88a1d212e987d78)",
+ "debug_timer 0.1.3 (git+https://github.com/SnowflakePowered/blitz?rev=55ae043130984f815e38919f75d3439feffedeb0)",
  "euclid",
  "html-escape",
  "icu_properties",
@@ -1423,7 +1475,7 @@ dependencies = [
  "percent-encoding",
  "png",
  "rayon",
- "selectors 0.43.0",
+ "selectors 0.44.0",
  "skrifa",
  "slotmap",
  "smallvec 1.16.6",
@@ -1433,18 +1485,17 @@ dependencies = [
  "stylo_taffy",
  "stylo_traits",
  "svgtypes",
- "taffy 0.16.1",
+ "taffy 0.17.0",
  "thin-vec",
  "url",
  "usvg",
- "web-time",
  "wuff",
 ]
 
 [[package]]
 name = "blitz-html"
-version = "0.3.0-beta.6"
-source = "git+https://github.com/SnowflakePowered/blitz?rev=1662ec66ee9b7ef0a273cd65d88a1d212e987d78#1662ec66ee9b7ef0a273cd65d88a1d212e987d78"
+version = "0.3.0-beta.8"
+source = "git+https://github.com/SnowflakePowered/blitz?rev=55ae043130984f815e38919f75d3439feffedeb0#55ae043130984f815e38919f75d3439feffedeb0"
 dependencies = [
  "blitz-dom",
  "blitz-traits",
@@ -1453,21 +1504,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "blitz-net"
-version = "0.3.0-beta.6"
-source = "git+https://github.com/SnowflakePowered/blitz?rev=1662ec66ee9b7ef0a273cd65d88a1d212e987d78#1662ec66ee9b7ef0a273cd65d88a1d212e987d78"
-dependencies = [
- "blitz-traits",
- "data-url",
- "reqwest",
- "tokio",
- "wasm-bindgen-futures",
-]
-
-[[package]]
 name = "blitz-paint"
-version = "0.3.0-beta.6"
-source = "git+https://github.com/SnowflakePowered/blitz?rev=1662ec66ee9b7ef0a273cd65d88a1d212e987d78#1662ec66ee9b7ef0a273cd65d88a1d212e987d78"
+version = "0.3.0-beta.8"
+source = "git+https://github.com/SnowflakePowered/blitz?rev=55ae043130984f815e38919f75d3439feffedeb0#55ae043130984f815e38919f75d3439feffedeb0"
 dependencies = [
  "anyrender",
  "anyrender_svg",
@@ -1481,13 +1520,13 @@ dependencies = [
  "skrifa",
  "smallvec 1.16.6",
  "stylo",
- "taffy 0.16.1",
+ "taffy 0.17.0",
 ]
 
 [[package]]
 name = "blitz-traits"
-version = "0.3.0-beta.6"
-source = "git+https://github.com/SnowflakePowered/blitz?rev=1662ec66ee9b7ef0a273cd65d88a1d212e987d78#1662ec66ee9b7ef0a273cd65d88a1d212e987d78"
+version = "0.3.0-beta.8"
+source = "git+https://github.com/SnowflakePowered/blitz?rev=55ae043130984f815e38919f75d3439feffedeb0#55ae043130984f815e38919f75d3439feffedeb0"
 dependencies = [
  "atomic_refcell",
  "bitflags 2.13.2",
@@ -1710,34 +1749,24 @@ dependencies = [
 
 [[package]]
 name = "brotli"
-version = "6.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "74f7971dbd9326d58187408ab83117d8ac1bb9c17b085fdacd1cf2f598719b6b"
-dependencies = [
- "alloc-no-stdlib",
- "alloc-stdlib",
- "brotli-decompressor 4.0.3",
-]
-
-[[package]]
-name = "brotli"
 version = "8.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5cc91aac060a7a1e25823bdccbfb6af1875b88f17c6daac97894eed8207166b3"
 dependencies = [
- "alloc-no-stdlib",
- "alloc-stdlib",
+ "alloc-no-stdlib 2.0.4",
+ "alloc-stdlib 0.2.4",
  "brotli-decompressor 5.0.3",
 ]
 
 [[package]]
-name = "brotli-decompressor"
-version = "4.0.3"
+name = "brotli"
+version = "9.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a334ef7c9e23abf0ce748e8cd309037da93e606ad52eb372e4ce327a0dcfbdfd"
+checksum = "3f0a0059e8bade81e72d4f7f1c4a13f23b8463f325e2c847b0eb144fd795d8d2"
 dependencies = [
- "alloc-no-stdlib",
- "alloc-stdlib",
+ "alloc-no-stdlib 3.0.0",
+ "alloc-stdlib 0.3.0",
+ "brotli-decompressor 6.4.2",
 ]
 
 [[package]]
@@ -1746,8 +1775,18 @@ version = "5.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a32acac15fe1967bc3986b2a6347dffc965602354ea6f450ad07e8bfd253583"
 dependencies = [
- "alloc-no-stdlib",
- "alloc-stdlib",
+ "alloc-no-stdlib 2.0.4",
+ "alloc-stdlib 0.2.4",
+]
+
+[[package]]
+name = "brotli-decompressor"
+version = "6.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "968e28b51837a735d00f25c8d10cca6ab376cec4813a65bb8eab1bbce97502c2"
+dependencies = [
+ "alloc-no-stdlib 3.0.0",
+ "alloc-stdlib 0.3.0",
 ]
 
 [[package]]
@@ -2419,7 +2458,7 @@ dependencies = [
  "cocoa-foundation",
  "core-foundation 0.9.4",
  "core-graphics",
- "foreign-types 0.5.0",
+ "foreign-types",
  "libc",
  "objc",
 ]
@@ -2555,9 +2594,9 @@ dependencies = [
 
 [[package]]
 name = "consolespec"
-version = "0.0.4"
+version = "0.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bfc4fe36b50d36a91abaf6cfe028af227e1ec8025076b556eb463d59a0f36fed"
+checksum = "553f6af126806d96e5d8b7ddd2db69a51f7eb7c5d2deaccf5e376da5edc3a1cf"
 dependencies = [
  "consolespec-build",
  "phf 0.14.0",
@@ -2666,6 +2705,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "convert_case"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1af709f1f33454bf52eadfc8c78b3b9ef9cb26fb54d16dc9cd9a7299f899fd1b"
+dependencies = [
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "cooked-waker"
 version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2722,7 +2770,7 @@ dependencies = [
  "bitflags 1.3.2",
  "core-foundation 0.9.4",
  "core-graphics-types",
- "foreign-types 0.5.0",
+ "foreign-types",
  "libc",
 ]
 
@@ -3288,7 +3336,7 @@ checksum = "da220af51a1a335e9a930beaaef53d261e41ea9eecfb3d973a3ddae1a7284b9c"
 [[package]]
 name = "debug_timer"
 version = "0.1.3"
-source = "git+https://github.com/SnowflakePowered/blitz?rev=1662ec66ee9b7ef0a273cd65d88a1d212e987d78#1662ec66ee9b7ef0a273cd65d88a1d212e987d78"
+source = "git+https://github.com/SnowflakePowered/blitz?rev=55ae043130984f815e38919f75d3439feffedeb0#55ae043130984f815e38919f75d3439feffedeb0"
 
 [[package]]
 name = "debugid"
@@ -3406,9 +3454,9 @@ dependencies = [
 
 [[package]]
 name = "deno_core"
-version = "0.412.0"
+version = "0.414.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "580cb2e0d797d75ff3dfc4a8f2b14aa7470f0fa31654a09a83d4cbb42b5eb9b4"
+checksum = "6d4e15856ece38597e21e95e1e4f76e078c01d9e9ea5f20f93c4cdfde8ae8812"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -3472,18 +3520,18 @@ dependencies = [
 
 [[package]]
 name = "deno_features"
-version = "0.56.0"
+version = "0.58.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2fef16a40daeb19acfc5345aa5bb367a36ecffef18b7ad1a594f0f01fe7c20c5"
+checksum = "26b79f389f2da537ec6bb2594e95af0da2d96c8fc606f1ba9aec6e22928adf8c"
 dependencies = [
  "deno_core",
 ]
 
 [[package]]
 name = "deno_fetch"
-version = "0.283.0"
+version = "0.285.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "20e792f76d45e20cf6f1ad46157bbe1a0a895a6f09ec4d99b0911112be8e05e3"
+checksum = "e81a868a18356621b23eb764f7ac8df8e14796a00f0292d37e247665fcec136c"
 dependencies = [
  "async-compression",
  "base64 0.22.1",
@@ -3520,9 +3568,9 @@ dependencies = [
 
 [[package]]
 name = "deno_fs"
-version = "0.169.0"
+version = "0.171.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a0b0ae3c55f4af9d33113ba4935828a2e9a7bfcbf4d3058533403b9ef332a966"
+checksum = "5b4483d251c70ebe59f5f27a77b7c6415526c8840a5c153e3d98d692cd342847"
 dependencies = [
  "async-trait",
  "boxed_error",
@@ -3547,9 +3595,9 @@ dependencies = [
 
 [[package]]
 name = "deno_inspector_server"
-version = "0.33.0"
+version = "0.35.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "991e8b4c5234f54505fc4e7c50c8c8a58a431e8ba1938e9b12557e9fa622fcc4"
+checksum = "28f962d46af6d2a02d894c9de434394496b37580f1dc8d6c572018966adc85a0"
 dependencies = [
  "deno_core",
  "deno_error",
@@ -3566,9 +3614,9 @@ dependencies = [
 
 [[package]]
 name = "deno_io"
-version = "0.169.0"
+version = "0.171.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ba495b6c141d34e49fb2dbe7ca746d7ac068b1962470776eb341c59059b758f6"
+checksum = "19b258cd8e5a66211368be8e4aedc8c19d088fa0d39ea096b8e5aa11607679a0"
 dependencies = [
  "async-trait",
  "deno_core",
@@ -3590,9 +3638,9 @@ dependencies = [
 
 [[package]]
 name = "deno_maybe_sync"
-version = "0.46.0"
+version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57e5e72b38015b5e478b8d739dfa818d563329e03a72d6ce5cfb2ecbcd7f8d41"
+checksum = "49f8b81ea4c1a1968a7bd97f0f0d835847538c4a34f500a812569e6794b5404d"
 dependencies = [
  "rustc-hash 2.1.3",
 ]
@@ -3623,9 +3671,9 @@ dependencies = [
 
 [[package]]
 name = "deno_net"
-version = "0.251.0"
+version = "0.253.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "19ba02152d978f30e2eb5f8d074b343363f53cb1364b5c304b3176da916a06c0"
+checksum = "7e4652a2bcec5f5f54af51a4a2f0d5693973f12339dfc247f24bcd472e264e03"
 dependencies = [
  "deno_core",
  "deno_error",
@@ -3654,9 +3702,9 @@ dependencies = [
 
 [[package]]
 name = "deno_ops"
-version = "0.288.0"
+version = "0.290.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "977748624aad80164dbe385c8c907bc0041c2e6849f92528e362e03132c64c52"
+checksum = "d3d6b26bbb576cc7bb9576964a049541830fdfbcd2df981d852a4ba022d06c34"
 dependencies = [
  "indexmap 2.14.0",
  "proc-macro2",
@@ -3684,9 +3732,9 @@ dependencies = [
 
 [[package]]
 name = "deno_permissions"
-version = "0.118.0"
+version = "0.120.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f8e9d37215f52e29b5ad9d9065c476168ffb888cd2ad93b0ae153f22304851a0"
+checksum = "ef537f06b9b7c29c6d6ff0a4fe6bfb62157c7ee4f3625b06e01270af662a7fb1"
 dependencies = [
  "capacity_builder",
  "chrono",
@@ -3714,9 +3762,9 @@ dependencies = [
 
 [[package]]
 name = "deno_signals"
-version = "0.50.0"
+version = "0.52.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "038ed4b09a6d36c81ac436c4d10076e9e01cc67faf93d701c541887f8eeddf36"
+checksum = "9fe81e522022d35e0d83f177e705c4367c12acb340c43c2aede85ac8252bd5ed"
 dependencies = [
  "libc",
  "signal-hook 0.3.18",
@@ -3727,9 +3775,9 @@ dependencies = [
 
 [[package]]
 name = "deno_subprocess_windows"
-version = "0.54.0"
+version = "0.56.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "04d4f451b2f94d2847de4895d39ca5aa264b90af34e72fd79ddc1d0da05a5ea0"
+checksum = "f10fc9e60a7b4c7c79f63d7fb6df8853f4a41f7d62c343daed14984784281ccc"
 dependencies = [
  "futures-channel",
  "libc",
@@ -3739,9 +3787,9 @@ dependencies = [
 
 [[package]]
 name = "deno_telemetry"
-version = "0.81.0"
+version = "0.83.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8831dc236ed1c66a90c8dfddab93ad44fbb28950fc476c78306b9100233ff694"
+checksum = "11d6f7f699f94f92648c5699abb016ad89f4149c198ef5b47046a74a410e8b9c"
 dependencies = [
  "async-trait",
  "deno_core",
@@ -3785,9 +3833,9 @@ dependencies = [
 
 [[package]]
 name = "deno_tls"
-version = "0.246.0"
+version = "0.248.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6229f7a00441b2acbf7fae58dd14bded0e835f212653402083430826e640f99d"
+checksum = "ccde4fae3fd2328feb5950a575321e7220deae877059caa0f4697f181b4f73f9"
 dependencies = [
  "deno_core",
  "deno_error",
@@ -3800,7 +3848,7 @@ dependencies = [
  "serde",
  "thiserror 2.0.20",
  "tokio",
- "webpki-roots 0.26.11",
+ "webpki-roots",
 ]
 
 [[package]]
@@ -3832,9 +3880,9 @@ dependencies = [
 
 [[package]]
 name = "deno_v8"
-version = "0.4.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "85cdff08dedf79da6a40f97554f47d59d419ba3df8061b8b31789cd2cbe00433"
+checksum = "e0198c60938e5d4ab69a4fb10089726c5a6a2bfd1160e92322ce400c95fac47c"
 dependencies = [
  "v8",
  "v8x",
@@ -3842,12 +3890,12 @@ dependencies = [
 
 [[package]]
 name = "deno_web"
-version = "0.290.0"
+version = "0.292.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7510967ba4ec695959c1a518748c3b564fd9ca7a8f3eb13bd397707a3ca232da"
+checksum = "72f9428fa024ca2d495429ea858cc1c2ffdafc1a776fe0ebe6a238ef3c570720"
 dependencies = [
  "async-trait",
- "brotli 6.0.0",
+ "brotli 9.1.6",
  "bytes",
  "cssparser 0.36.0",
  "deno_core",
@@ -3865,18 +3913,18 @@ dependencies = [
 
 [[package]]
 name = "deno_webidl"
-version = "0.259.0"
+version = "0.261.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "40af42313723a8d3114c4e5b007abd1cab4400a0b68929794c556b2e792409c7"
+checksum = "796c74c5676d6fc17dc8b8c0b963dd7a461f6613ab55ebdde48c117a7491bbba"
 dependencies = [
  "deno_core",
 ]
 
 [[package]]
 name = "deno_websocket"
-version = "0.264.0"
+version = "0.266.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d2bc7dbaef8a25786993c6a3cbda6bccf6f841d942bb2b7878fe887a1fb53f65"
+checksum = "97a39ead3bb4823e7f20763ba783042fafc4ad56798dce245a78174ef50a05fb"
 dependencies = [
  "bytes",
  "deno_core",
@@ -3975,7 +4023,7 @@ version = "2.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "799a97264921d8623a957f6c3b9011f3b5492f557bbb7a5a19b7fa6d06ba8dcb"
 dependencies = [
- "convert_case",
+ "convert_case 0.10.0",
  "proc-macro2",
  "quote",
  "rustc_version",
@@ -5005,21 +5053,12 @@ dependencies = [
 
 [[package]]
 name = "foreign-types"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f6f339eb8adc052cd2ca78910fda869aefa38d22d5cb648e6485e4d3fc06f3b1"
-dependencies = [
- "foreign-types-shared 0.1.1",
-]
-
-[[package]]
-name = "foreign-types"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d737d9aa519fb7b749cbc3b962edcf310a8dd1f4b67c91c4f83975dbdd17d965"
 dependencies = [
  "foreign-types-macros",
- "foreign-types-shared 0.3.1",
+ "foreign-types-shared",
 ]
 
 [[package]]
@@ -5032,12 +5071,6 @@ dependencies = [
  "quote",
  "syn 3.0.3",
 ]
-
-[[package]]
-name = "foreign-types-shared"
-version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "00b0228411908ca8685dba7fc2cdd70ec9990a6e753e89b6ac91a84c40fbaf4b"
 
 [[package]]
 name = "foreign-types-shared"
@@ -6849,13 +6882,14 @@ dependencies = [
 
 [[package]]
 name = "gumshoe"
-version = "0.0.7"
+version = "0.0.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "22c0ab3c887cf6405fe2a1cf8099b215ed425a44aa182eae07ac68e9c3bd12d9"
+checksum = "4d7af6bd818f22a20681af4db7928bca6ff2fa8a8782fcc0f6435b9594e81716"
 dependencies = [
  "aes 0.8.4",
  "atrac3p-decoder2",
  "aws-lc-rs",
+ "aws-lc-sys 0.40.0",
  "bannerbobomb-parser",
  "bannerbobomb-svg",
  "binrw 0.15.2",
@@ -7415,9 +7449,9 @@ dependencies = [
 
 [[package]]
 name = "hyper"
-version = "1.11.0"
+version = "1.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d22053281f852e11534f5198498373cbb59295120a20771d90f7ed1897490a72"
+checksum = "0b4103e2402359816f712c8d94e2258d6a1af36030e67bdec27448b22526eb0c"
 dependencies = [
  "atomic-waker",
  "bytes",
@@ -7451,39 +7485,25 @@ dependencies = [
 ]
 
 [[package]]
-name = "hyper-tls"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "70206fc6890eaca9fde8a0bf71caa2ddfc9fe045ac9e5c70df101a7dbde866e0"
-dependencies = [
- "bytes",
- "http-body-util",
- "hyper",
- "hyper-util",
- "native-tls",
- "tokio",
- "tokio-native-tls",
- "tower-service",
-]
-
-[[package]]
 name = "hyper-util"
-version = "0.1.20"
+version = "0.1.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "96547c2556ec9d12fb1578c4eaf448b04993e7fb79cbaad930a656880a6bdfa0"
+checksum = "94af64f0498600fb68aac31ebe9a148489f3f12b989fc22072be2b82368e268a"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "bytes",
  "futures-channel",
  "futures-util",
  "http",
  "http-body",
+ "httparse",
  "hyper",
  "ipnet",
  "libc",
  "percent-encoding",
  "pin-project-lite",
  "socket2 0.6.5",
+ "sync_wrapper",
  "tokio",
  "tower-service",
  "tracing",
@@ -8423,12 +8443,6 @@ checksum = "3b83a70a175305f50301af15cb76697fe775a1a00550f06dd87d756da09e61ec"
 dependencies = [
  "thiserror 2.0.20",
 ]
-
-[[package]]
-name = "language-tags"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d4345964bb142484797b161f473a503a434de77149dd8c7427788c6e13379388"
 
 [[package]]
 name = "lazy_static"
@@ -9402,23 +9416,6 @@ dependencies = [
  "rustc-hash 1.1.0",
  "serde",
  "thiserror 2.0.20",
-]
-
-[[package]]
-name = "native-tls"
-version = "0.2.18"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "465500e14ea162429d264d44189adc38b199b62b1c21eea9f69e4b73cb03bbf2"
-dependencies = [
- "libc",
- "log",
- "openssl",
- "openssl-probe 0.2.1",
- "openssl-sys",
- "schannel",
- "security-framework 3.7.0",
- "security-framework-sys",
- "tempfile",
 ]
 
 [[package]]
@@ -10549,31 +10546,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 
 [[package]]
-name = "openssl"
-version = "0.10.81"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "77823a27f0babb03091cb9ed9ef80af3b39dbc82f97e8fa530374b7dafd87a45"
-dependencies = [
- "bitflags 2.13.2",
- "cfg-if",
- "foreign-types 0.3.2",
- "libc",
- "openssl-macros",
- "openssl-sys",
-]
-
-[[package]]
-name = "openssl-macros"
-version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a948666b637a0f465e8564c73e89d4dde00d72d4d473cc972f390fc3dcee7d9c"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
 name = "openssl-probe"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10584,28 +10556,6 @@ name = "openssl-probe"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7c87def4c32ab89d880effc9e097653c8da5d6ef28e6b539d313baaacfbafcbe"
-
-[[package]]
-name = "openssl-src"
-version = "300.6.1+3.6.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "46eb8fb9fb3b61ce1c0f8a026c4c1a0714d3a9e138e7fbde78753ce2babc3846"
-dependencies = [
- "cc",
-]
-
-[[package]]
-name = "openssl-sys"
-version = "0.9.117"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b47e7e6bb2c38cd930d25a23b40fa52e068c10e85f3e03a7f5ba5aaca5713695"
-dependencies = [
- "cc",
- "libc",
- "openssl-src",
- "pkg-config",
- "vcpkg",
-]
 
 [[package]]
 name = "opentelemetry"
@@ -10951,8 +10901,8 @@ dependencies = [
 
 [[package]]
 name = "parley_web"
-version = "0.1.0"
-source = "git+https://github.com/SnowflakePowered/blitz?rev=1662ec66ee9b7ef0a273cd65d88a1d212e987d78#1662ec66ee9b7ef0a273cd65d88a1d212e987d78"
+version = "0.2.0"
+source = "git+https://github.com/SnowflakePowered/blitz?rev=55ae043130984f815e38919f75d3439feffedeb0#55ae043130984f815e38919f75d3439feffedeb0"
 dependencies = [
  "icu_casemap",
  "icu_locale_core",
@@ -11537,6 +11487,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "polymer-composition-android"
+version = "0.1.0"
+dependencies = [
+ "anyrender",
+ "anyrender_vello",
+ "ash",
+ "bytemuck",
+ "cursor-icon",
+ "egui",
+ "jni 0.21.1",
+ "kurbo",
+ "librashader",
+ "naga",
+ "ndk",
+ "ndk-sys",
+ "peniko",
+ "polymer-banner",
+ "polymer-composition",
+ "polymer-consumer-android",
+ "polymer-ipc",
+ "polymer-mipmap",
+ "polymer-protocol",
+ "polymer-renderer",
+ "polymer-statistics",
+ "polymer-surface",
+ "tracing",
+ "vello",
+ "vello_encoding",
+ "winit",
+]
+
+[[package]]
 name = "polymer-composition-linux"
 version = "0.1.0"
 dependencies = [
@@ -11581,7 +11563,6 @@ dependencies = [
  "cursor-icon",
  "dashmap",
  "egui",
- "egui-winit",
  "kurbo",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -11592,11 +11573,9 @@ dependencies = [
  "objc2-core-media",
  "objc2-core-video",
  "objc2-foundation 0.3.2",
- "objc2-io-surface",
  "objc2-metal 0.3.2",
  "objc2-quartz-core 0.3.2",
  "parking_lot 0.13.0",
- "pollster 0.4.0",
  "polymer-banner",
  "polymer-composition",
  "polymer-mipmap",
@@ -11625,9 +11604,9 @@ dependencies = [
  "cursor-icon",
  "dashmap",
  "egui",
- "egui-winit",
  "kurbo",
  "parking_lot 0.13.0",
+ "peniko",
  "pollster 0.4.0",
  "polymer-banner",
  "polymer-composition",
@@ -11718,10 +11697,21 @@ dependencies = [
  "toml 0.9.12+spec-1.1.0",
  "typed-path 0.12.3",
  "uuid",
- "vfs",
  "walkdir",
  "zenwebp",
  "zerocopy",
+]
+
+[[package]]
+name = "polymer-consumer-android"
+version = "0.1.0"
+dependencies = [
+ "jni 0.21.1",
+ "ndk",
+ "ndk-sys",
+ "parking_lot 0.13.0",
+ "polymer-jni",
+ "tracing",
 ]
 
 [[package]]
@@ -11772,7 +11762,6 @@ dependencies = [
 name = "polymer-debug-viewer"
 version = "0.1.0"
 dependencies = [
- "ash",
  "consolespec",
  "cssparser 0.37.0",
  "cssparser-color",
@@ -11781,7 +11770,6 @@ dependencies = [
  "parking_lot 0.13.0",
  "polymer-config",
  "polymer-controllers",
- "polymer-hook-input-dinput",
  "polymer-input",
  "polymer-input-sdl3",
  "polymer-ipc",
@@ -11798,11 +11786,9 @@ dependencies = [
  "polymer-vfs",
  "raw-window-handle",
  "regex",
- "serde_json",
  "taffy 0.12.2",
  "tracing",
  "tracing-subscriber",
- "windows 0.62.2",
  "winit",
 ]
 
@@ -11826,6 +11812,7 @@ dependencies = [
  "deno_webidl",
  "deno_websocket",
  "http",
+ "polymer-jni",
  "polymer-library",
  "polymer-os-macos",
  "polymer-os-windows",
@@ -11882,16 +11869,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "polymer-guest-android"
+version = "0.1.0"
+dependencies = [
+ "dashmap",
+ "jni 0.21.1",
+ "libc",
+ "ndk-sys",
+ "polymer-hook",
+ "polymer-hook-script",
+ "polymer-ipc",
+ "polymer-protocol",
+ "polymer-vfs-server",
+ "rustix 1.1.6",
+]
+
+[[package]]
 name = "polymer-gui"
 version = "0.1.0"
 dependencies = [
  "actix",
+ "android_log-sys",
  "anyrender",
  "arboard",
  "base64 0.22.1",
  "blitz-dom",
  "blitz-html",
- "blitz-net",
  "blitz-paint",
  "blitz-traits",
  "block2 0.6.2",
@@ -11900,6 +11903,7 @@ dependencies = [
  "cssparser 0.38.0",
  "cursor-icon",
  "dashmap",
+ "data-url",
  "deno_core",
  "deno_error",
  "dotenvy",
@@ -11907,8 +11911,11 @@ dependencies = [
  "futures-util",
  "gtk",
  "image 0.25.10",
+ "jni 0.21.1",
+ "jni 0.22.4",
  "keyboard-types",
  "kurbo",
+ "libc",
  "libwdi-sys",
  "mime_guess",
  "objc2 0.6.5",
@@ -11921,6 +11928,7 @@ dependencies = [
  "polymer-banner",
  "polymer-bluetooth",
  "polymer-composition",
+ "polymer-composition-android",
  "polymer-composition-linux",
  "polymer-composition-macos",
  "polymer-composition-windows",
@@ -11930,9 +11938,11 @@ dependencies = [
  "polymer-distribution",
  "polymer-glass",
  "polymer-input",
+ "polymer-input-android",
  "polymer-input-bluetooth",
  "polymer-input-sdl3",
  "polymer-ipc",
+ "polymer-jni",
  "polymer-library",
  "polymer-mipmap",
  "polymer-os-linux",
@@ -11953,7 +11963,9 @@ dependencies = [
  "reqwest",
  "rfd",
  "rodio",
+ "rustix 1.1.6",
  "rustls",
+ "rustls-platform-verifier",
  "sdl3",
  "serde",
  "serde_json",
@@ -11977,11 +11989,11 @@ name = "polymer-hook"
 version = "0.1.0"
 dependencies = [
  "dashmap",
+ "libc",
  "objc2 0.6.5",
  "parking_lot 0.13.0",
  "paste",
  "polymer-protocol",
- "regex",
  "seq-macro",
  "serde_json",
  "tracing",
@@ -11997,9 +12009,6 @@ dependencies = [
  "dispatch2",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-foundation 0.3.2",
  "polymer-ipc",
  "polymer-os-macos",
  "polymer-protocol",
@@ -12111,7 +12120,6 @@ dependencies = [
  "polymer-hook-input",
  "polymer-ipc",
  "polymer-protocol",
- "tracing",
  "windows-sys 0.61.2",
 ]
 
@@ -12177,11 +12185,16 @@ dependencies = [
  "dashmap",
  "dispatch2",
  "iced-x86",
+ "jni 0.21.1",
  "libc",
  "mach2",
+ "ndk-sys",
  "polymer-hook",
+ "polymer-hook-input",
  "polymer-ipc",
+ "polymer-jni",
  "polymer-os-windows",
+ "polymer-protocol",
  "rquickjs",
  "serde_json",
  "tempfile",
@@ -12199,7 +12212,6 @@ dependencies = [
  "polymer-controllers",
  "polymer-hook",
  "polymer-hook-input-sdl",
- "polymer-ipc",
  "polymer-os-windows",
  "tracing",
  "windows-sys 0.61.2",
@@ -12231,14 +12243,12 @@ dependencies = [
  "dashmap",
  "parking_lot 0.13.0",
  "polymer-hook",
- "polymer-ipc",
  "polymer-os-linux",
  "polymer-os-windows",
  "polymer-presentation",
  "polymer-producer-vulkan",
  "polymer-protocol",
  "tracing",
- "windows 0.62.2",
 ]
 
 [[package]]
@@ -12286,6 +12296,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "polymer-input-android"
+version = "0.1.0"
+dependencies = [
+ "dashmap",
+ "jni 0.21.1",
+ "ndk-sys",
+ "parking_lot 0.13.0",
+ "polymer-input",
+ "polymer-jni",
+ "tracing",
+]
+
+[[package]]
 name = "polymer-input-bluetooth"
 version = "0.1.0"
 dependencies = [
@@ -12294,7 +12317,6 @@ dependencies = [
  "polymer-bluetooth",
  "polymer-input",
  "tokio",
- "tracing",
  "zerocopy",
 ]
 
@@ -12305,10 +12327,8 @@ dependencies = [
  "cc",
  "dashmap",
  "parking_lot 0.13.0",
- "polymer-controllers",
  "polymer-input",
  "sdl3",
- "tracing",
 ]
 
 [[package]]
@@ -12344,7 +12364,6 @@ dependencies = [
  "polymer-protocol",
  "rustix 1.1.6",
  "serde",
- "serde_json",
  "tempfile",
  "tokio",
  "tracing",
@@ -12353,10 +12372,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "polymer-jni"
+version = "0.1.0"
+dependencies = [
+ "jni 0.21.1",
+ "ndk-context",
+]
+
+[[package]]
 name = "polymer-library"
 version = "0.1.0"
 dependencies = [
  "aes 0.8.4",
+ "android-native-keyring-store",
  "async-trait",
  "blake3",
  "blurhash",
@@ -12369,7 +12397,7 @@ dependencies = [
  "futures-util",
  "image 0.25.10",
  "keyring",
- "language-tags",
+ "keyring-core",
  "md-5 0.11.0",
  "mime",
  "nucleo-matcher",
@@ -12433,7 +12461,6 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
  "polymer-protocol",
- "zerocopy",
 ]
 
 [[package]]
@@ -12445,10 +12472,8 @@ dependencies = [
  "parking_lot 0.13.0",
  "polymer-hook",
  "polymer-protocol",
- "tracing",
  "windows 0.62.2",
  "windows-core 0.62.2",
- "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -12471,6 +12496,24 @@ version = "0.1.0"
 dependencies = [
  "polymer-protocol",
  "polymer-vfs",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "polymer-platform-android"
+version = "0.1.0"
+dependencies = [
+ "jni 0.21.1",
+ "libc",
+ "polymer-ipc",
+ "polymer-jni",
+ "polymer-platform",
+ "polymer-protocol",
+ "polymer-vfs",
+ "polymer-vfs-android",
+ "rustix 1.1.6",
+ "serde",
  "serde_json",
  "tempfile",
 ]
@@ -12500,9 +12543,7 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "libc",
- "objc2 0.6.5",
  "objc2-core-audio",
- "objc2-foundation 0.3.2",
  "plist",
  "polymer-hook",
  "polymer-ipc",
@@ -12529,9 +12570,7 @@ dependencies = [
  "polymer-vfs",
  "serde_json",
  "tempfile",
- "tracing",
  "windows 0.62.2",
- "windows-core 0.62.2",
  "windows-sys 0.61.2",
 ]
 
@@ -12563,10 +12602,10 @@ dependencies = [
  "polymer-distribution",
  "polymer-ipc",
  "polymer-library",
+ "polymer-platform-android",
  "polymer-platform-macos",
  "polymer-pluginmanifest",
  "polymer-protocol",
- "polymer-retroachievements",
  "polymer-unarchive",
  "polymer-vfs",
  "reqwest",
@@ -12611,7 +12650,6 @@ dependencies = [
 name = "polymer-presentation"
 version = "0.1.0"
 dependencies = [
- "parking_lot 0.13.0",
  "polymer-hook",
  "polymer-ipc",
  "polymer-os-linux",
@@ -12702,16 +12740,12 @@ dependencies = [
  "crossfire",
  "dashmap",
  "egui",
- "parking_lot 0.13.0",
- "polymer-ipc",
  "polymer-protocol",
  "polymer-statistics",
  "polymer-surface",
  "raw-window-handle",
  "regex",
- "serde_json",
  "tracing",
- "windows-sys 0.61.2",
  "winit",
 ]
 
@@ -12721,7 +12755,6 @@ version = "0.1.0"
 dependencies = [
  "egui",
  "librashader",
- "parking_lot 0.13.0",
  "polymer-consumer-d3d12",
  "polymer-ipc",
  "polymer-protocol",
@@ -12748,7 +12781,6 @@ dependencies = [
  "objc2-quartz-core 0.3.2",
  "parking_lot 0.13.0",
  "polymer-consumer-metal",
- "polymer-ipc",
  "polymer-protocol",
  "polymer-renderer",
  "polymer-statistics",
@@ -12764,15 +12796,12 @@ dependencies = [
  "ash-window",
  "egui",
  "egui-ash-renderer",
- "parking_lot 0.13.0",
  "polymer-consumer-vulkan",
  "polymer-ipc",
  "polymer-protocol",
  "polymer-renderer",
  "polymer-statistics",
  "polymer-surface",
- "raw-window-handle",
- "tracing",
 ]
 
 [[package]]
@@ -12807,19 +12836,17 @@ dependencies = [
  "crossfire",
  "dashmap",
  "dunce",
- "image 0.25.10",
  "notify-debouncer-full",
- "object_store",
  "parking_lot 0.13.0",
  "polymer-config",
  "polymer-consolestorage",
  "polymer-controllers",
  "polymer-deno",
  "polymer-input",
- "polymer-input-bluetooth",
  "polymer-ipc",
  "polymer-library",
  "polymer-platform",
+ "polymer-platform-android",
  "polymer-platform-linux",
  "polymer-platform-macos",
  "polymer-platform-windows",
@@ -12827,16 +12854,15 @@ dependencies = [
  "polymer-protocol",
  "polymer-retroachievements",
  "polymer-scraping",
- "polymer-statistics",
  "polymer-surface",
  "polymer-vfs",
+ "polymer-vfs-android",
  "polymer-vfs-fskit",
  "polymer-vfs-fuse",
  "polymer-vfs-winfsp",
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.20",
  "tokio",
  "tracing",
  "url",
@@ -12866,7 +12892,6 @@ dependencies = [
  "thiserror 2.0.20",
  "tokio",
  "tracing",
- "url",
  "uuid",
  "winapi",
 ]
@@ -12901,6 +12926,7 @@ dependencies = [
  "dashmap",
  "image 0.25.10",
  "parking_lot 0.13.0",
+ "polymer-consumer-android",
  "polymer-consumer-d3d12",
  "polymer-consumer-metal",
  "polymer-consumer-vulkan",
@@ -12988,10 +13014,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "polymer-vfs-android"
+version = "0.1.0"
+dependencies = [
+ "dashmap",
+ "jni 0.21.1",
+ "libc",
+ "polymer-jni",
+ "polymer-vfs",
+ "polymer-vfs-server",
+ "tracing",
+ "zerocopy",
+]
+
+[[package]]
 name = "polymer-vfs-fskit"
 version = "0.1.0"
 dependencies = [
- "bincode 2.0.1",
  "blake3",
  "block2 0.6.2",
  "dashmap",
@@ -13002,9 +13041,8 @@ dependencies = [
  "parking_lot 0.13.0",
  "polymer-ipc",
  "polymer-vfs",
+ "polymer-vfs-server",
  "rand 0.10.2",
- "serde",
- "serde_bytes",
  "tempfile",
 ]
 
@@ -13015,10 +13053,22 @@ dependencies = [
  "dashmap",
  "fuser",
  "libc",
- "parking_lot 0.13.0",
  "polymer-vfs",
  "tempfile",
  "tracing",
+]
+
+[[package]]
+name = "polymer-vfs-server"
+version = "0.1.0"
+dependencies = [
+ "bincode 2.0.1",
+ "dashmap",
+ "libc",
+ "polymer-vfs",
+ "rustix 1.1.6",
+ "serde",
+ "serde_bytes",
 ]
 
 [[package]]
@@ -13735,7 +13785,6 @@ checksum = "219c5811de6525e5416c7d5d53bb656d3afdbc6c5af816e0802bcfa42dbdc1c3"
 dependencies = [
  "base64 0.22.1",
  "bytes",
- "encoding_rs",
  "futures-channel",
  "futures-core",
  "futures-util",
@@ -13744,12 +13793,9 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-rustls",
- "hyper-tls",
  "hyper-util",
  "js-sys",
  "log",
- "mime",
- "native-tls",
  "percent-encoding",
  "pin-project-lite",
  "quinn",
@@ -13761,7 +13807,6 @@ dependencies = [
  "serde_urlencoded",
  "sync_wrapper",
  "tokio",
- "tokio-native-tls",
  "tokio-rustls",
  "tokio-util",
  "tower",
@@ -13921,6 +13966,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7a4dcc7db1e888829a16605ecec1c3a9a77aced8f768f2edd8206aabfeeef5eb"
 dependencies = [
  "rquickjs-core",
+ "rquickjs-macro",
 ]
 
 [[package]]
@@ -13935,11 +13981,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "rquickjs-macro"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "81590547a29773caee283d5c11185a51d3f3e7b99a311276ec57ffdd15c18e14"
+dependencies = [
+ "convert_case 0.12.0",
+ "indexmap 2.14.0",
+ "proc-macro-crate 3.5.0",
+ "proc-macro2",
+ "quote",
+ "rquickjs-core",
+ "syn 3.0.3",
+]
+
+[[package]]
 name = "rquickjs-sys"
 version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a0204d8d85764c3e52c58764a91cfcd962d4f3eeb7cba6f37f570e86d4c3a940"
 dependencies = [
+ "bindgen 0.72.1",
  "cc",
 ]
 
@@ -14120,9 +14182,9 @@ dependencies = [
 
 [[package]]
 name = "rustls"
-version = "0.23.40"
+version = "0.23.48"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ef86cd5876211988985292b91c96a8f2d298df24e75989a43a3c73f2d4d8168b"
+checksum = "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
 dependencies = [
  "aws-lc-rs",
  "log",
@@ -14180,9 +14242,9 @@ dependencies = [
 
 [[package]]
 name = "rustls-platform-verifier"
-version = "0.7.0"
+version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "26d1e2536ce4f35f4846aa13bff16bd0ff40157cdb14cc056c7b14ba41233ba0"
+checksum = "1167586491e2b18b8bfbb293e8180ec17c201c4f076d7cb3070ca964e7598f98"
 dependencies = [
  "core-foundation 0.10.1",
  "core-foundation-sys",
@@ -14201,9 +14263,9 @@ dependencies = [
 
 [[package]]
 name = "rustls-platform-verifier-android"
-version = "0.1.1"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f87165f0995f63a9fbeea62b64d10b4d9d8e78ec6d7d51fb2125fda7bb36788f"
+checksum = "eec689c0bc40ff2458a5977b6619cb718087084a18e02a131c599b62d05e1a5f"
 
 [[package]]
 name = "rustls-tokio-stream"
@@ -14220,9 +14282,9 @@ dependencies = [
 
 [[package]]
 name = "rustls-webpki"
-version = "0.103.13"
+version = "0.103.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "61c429a8649f110dddef65e2a5ad240f747e85f7758a6bccc7e5777bd33f756e"
+checksum = "e3a0760a887c14823fca5a1c970b01d47c328c696c0c64829d1df50e8f853fd5"
 dependencies = [
  "aws-lc-rs",
  "ring",
@@ -14265,7 +14327,7 @@ checksum = "6e211d3e62581da2067e694dde1adcc78a03c782f3f52c83e965ff9c1bfcf6b1"
 dependencies = [
  "aes 0.9.3",
  "aws-lc-rs",
- "aws-lc-sys",
+ "aws-lc-sys 0.40.0",
  "bitflags 2.13.2",
  "bytes",
  "cbc 0.2.1",
@@ -14569,8 +14631,8 @@ dependencies = [
 
 [[package]]
 name = "selectors"
-version = "0.43.0"
-source = "git+https://github.com/chyyran/stylo?rev=48771085232da319bb4897dd85e152a417f8a737#48771085232da319bb4897dd85e152a417f8a737"
+version = "0.44.0"
+source = "git+https://github.com/chyyran/stylo?rev=9d9d96c503ef25905333057fb3dfcf78e23850db#9d9d96c503ef25905333057fb3dfcf78e23850db"
 dependencies = [
  "bitflags 2.13.2",
  "cssparser 0.38.0",
@@ -14580,7 +14642,7 @@ dependencies = [
  "new_debug_unreachable",
  "precomputed-hash",
  "rustc-hash 2.1.3",
- "servo_arc 0.6.0",
+ "servo_arc 0.7.0",
  "smallvec 1.16.6",
  "to_shmem",
  "to_shmem_derive",
@@ -14730,9 +14792,9 @@ dependencies = [
 
 [[package]]
 name = "serde_v8"
-version = "0.321.0"
+version = "0.323.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fd3b6f6140192f569b88997e2ea7afeef6aa38b64374e84784ea1d1ea35679d3"
+checksum = "6349532f5adb72d8cac5d7b3dc8a894d8be494ca079bc174337189c227581cf7"
 dependencies = [
  "deno_error",
  "deno_v8",
@@ -14786,8 +14848,8 @@ dependencies = [
 
 [[package]]
 name = "servo_arc"
-version = "0.6.0"
-source = "git+https://github.com/chyyran/stylo?rev=48771085232da319bb4897dd85e152a417f8a737#48771085232da319bb4897dd85e152a417f8a737"
+version = "0.7.0"
+source = "git+https://github.com/chyyran/stylo?rev=9d9d96c503ef25905333057fb3dfcf78e23850db#9d9d96c503ef25905333057fb3dfcf78e23850db"
 dependencies = [
  "serde",
  "stable_deref_trait",
@@ -15615,8 +15677,8 @@ dependencies = [
 
 [[package]]
 name = "stylo"
-version = "0.25.0"
-source = "git+https://github.com/chyyran/stylo?rev=48771085232da319bb4897dd85e152a417f8a737#48771085232da319bb4897dd85e152a417f8a737"
+version = "0.26.0"
+source = "git+https://github.com/chyyran/stylo?rev=9d9d96c503ef25905333057fb3dfcf78e23850db#9d9d96c503ef25905333057fb3dfcf78e23850db"
 dependencies = [
  "app_units",
  "arrayvec",
@@ -15646,9 +15708,9 @@ dependencies = [
  "rayon",
  "rayon-core",
  "rustc-hash 2.1.3",
- "selectors 0.43.0",
+ "selectors 0.44.0",
  "serde",
- "servo_arc 0.6.0",
+ "servo_arc 0.7.0",
  "siphasher 1.0.3",
  "smallbitvec",
  "smallvec 1.16.6",
@@ -15674,8 +15736,8 @@ dependencies = [
 
 [[package]]
 name = "stylo_atoms"
-version = "0.25.0"
-source = "git+https://github.com/chyyran/stylo?rev=48771085232da319bb4897dd85e152a417f8a737#48771085232da319bb4897dd85e152a417f8a737"
+version = "0.26.0"
+source = "git+https://github.com/chyyran/stylo?rev=9d9d96c503ef25905333057fb3dfcf78e23850db#9d9d96c503ef25905333057fb3dfcf78e23850db"
 dependencies = [
  "string_cache",
  "string_cache_codegen",
@@ -15683,8 +15745,8 @@ dependencies = [
 
 [[package]]
 name = "stylo_derive"
-version = "0.25.0"
-source = "git+https://github.com/chyyran/stylo?rev=48771085232da319bb4897dd85e152a417f8a737#48771085232da319bb4897dd85e152a417f8a737"
+version = "0.26.0"
+source = "git+https://github.com/chyyran/stylo?rev=9d9d96c503ef25905333057fb3dfcf78e23850db#9d9d96c503ef25905333057fb3dfcf78e23850db"
 dependencies = [
  "darling 0.20.11",
  "proc-macro2",
@@ -15695,8 +15757,8 @@ dependencies = [
 
 [[package]]
 name = "stylo_dom"
-version = "0.25.0"
-source = "git+https://github.com/chyyran/stylo?rev=48771085232da319bb4897dd85e152a417f8a737#48771085232da319bb4897dd85e152a417f8a737"
+version = "0.26.0"
+source = "git+https://github.com/chyyran/stylo?rev=9d9d96c503ef25905333057fb3dfcf78e23850db#9d9d96c503ef25905333057fb3dfcf78e23850db"
 dependencies = [
  "bitflags 2.13.2",
  "stylo_malloc_size_of",
@@ -15704,16 +15766,16 @@ dependencies = [
 
 [[package]]
 name = "stylo_malloc_size_of"
-version = "0.25.0"
-source = "git+https://github.com/chyyran/stylo?rev=48771085232da319bb4897dd85e152a417f8a737#48771085232da319bb4897dd85e152a417f8a737"
+version = "0.26.0"
+source = "git+https://github.com/chyyran/stylo?rev=9d9d96c503ef25905333057fb3dfcf78e23850db#9d9d96c503ef25905333057fb3dfcf78e23850db"
 dependencies = [
  "app_units",
  "cssparser 0.38.0",
  "euclid",
  "hashbrown 0.17.1",
  "parking_lot 0.12.5",
- "selectors 0.43.0",
- "servo_arc 0.6.0",
+ "selectors 0.44.0",
+ "servo_arc 0.7.0",
  "smallbitvec",
  "smallvec 1.16.6",
  "string_cache",
@@ -15723,36 +15785,36 @@ dependencies = [
 
 [[package]]
 name = "stylo_static_prefs"
-version = "0.25.0"
-source = "git+https://github.com/chyyran/stylo?rev=48771085232da319bb4897dd85e152a417f8a737#48771085232da319bb4897dd85e152a417f8a737"
+version = "0.26.0"
+source = "git+https://github.com/chyyran/stylo?rev=9d9d96c503ef25905333057fb3dfcf78e23850db#9d9d96c503ef25905333057fb3dfcf78e23850db"
 dependencies = [
  "toml 1.1.4+spec-1.1.0",
 ]
 
 [[package]]
 name = "stylo_taffy"
-version = "0.3.0-beta.6"
-source = "git+https://github.com/SnowflakePowered/blitz?rev=1662ec66ee9b7ef0a273cd65d88a1d212e987d78#1662ec66ee9b7ef0a273cd65d88a1d212e987d78"
+version = "0.3.0-beta.8"
+source = "git+https://github.com/SnowflakePowered/blitz?rev=55ae043130984f815e38919f75d3439feffedeb0#55ae043130984f815e38919f75d3439feffedeb0"
 dependencies = [
  "bitflags 2.13.2",
  "stylo",
  "stylo_atoms",
- "taffy 0.16.1",
+ "taffy 0.17.0",
 ]
 
 [[package]]
 name = "stylo_traits"
-version = "0.25.0"
-source = "git+https://github.com/chyyran/stylo?rev=48771085232da319bb4897dd85e152a417f8a737#48771085232da319bb4897dd85e152a417f8a737"
+version = "0.26.0"
+source = "git+https://github.com/chyyran/stylo?rev=9d9d96c503ef25905333057fb3dfcf78e23850db#9d9d96c503ef25905333057fb3dfcf78e23850db"
 dependencies = [
  "app_units",
  "bitflags 2.13.2",
  "cssparser 0.38.0",
  "euclid",
  "malloc_size_of_derive",
- "selectors 0.43.0",
+ "selectors 0.44.0",
  "serde",
- "servo_arc 0.6.0",
+ "servo_arc 0.7.0",
  "stylo_atoms",
  "stylo_malloc_size_of",
  "thin-vec",
@@ -16492,9 +16554,9 @@ dependencies = [
 
 [[package]]
 name = "taffy"
-version = "0.16.1"
+version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0540afe6467b1fe9ac55f748212d517f3ae349e77c00aaafb3e57095576c2c8b"
+checksum = "53d148f24fdaab91dc43a46c92c0f7e5723ed36d5a6b1f3c7bda93203420a574"
 dependencies = [
  "serde",
  "slotmap",
@@ -16814,12 +16876,12 @@ checksum = "1f3ccbac311fea05f86f61904b462b55fb3df8837a366dfc601a0161d0532f20"
 
 [[package]]
 name = "to_shmem"
-version = "0.8.0"
-source = "git+https://github.com/chyyran/stylo?rev=48771085232da319bb4897dd85e152a417f8a737#48771085232da319bb4897dd85e152a417f8a737"
+version = "0.9.0"
+source = "git+https://github.com/chyyran/stylo?rev=9d9d96c503ef25905333057fb3dfcf78e23850db#9d9d96c503ef25905333057fb3dfcf78e23850db"
 dependencies = [
  "cssparser 0.38.0",
  "hashbrown 0.17.1",
- "servo_arc 0.6.0",
+ "servo_arc 0.7.0",
  "smallbitvec",
  "smallvec 1.16.6",
  "string_cache",
@@ -16829,7 +16891,7 @@ dependencies = [
 [[package]]
 name = "to_shmem_derive"
 version = "0.3.0"
-source = "git+https://github.com/chyyran/stylo?rev=48771085232da319bb4897dd85e152a417f8a737#48771085232da319bb4897dd85e152a417f8a737"
+source = "git+https://github.com/chyyran/stylo?rev=9d9d96c503ef25905333057fb3dfcf78e23850db#9d9d96c503ef25905333057fb3dfcf78e23850db"
 dependencies = [
  "darling 0.20.11",
  "proc-macro2",
@@ -16864,16 +16926,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.3",
-]
-
-[[package]]
-name = "tokio-native-tls"
-version = "0.3.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bbae76ab933c85776efabc971569dd6119c580d8f5d448769dec1764bf796ef2"
-dependencies = [
- "native-tls",
- "tokio",
 ]
 
 [[package]]
@@ -17660,7 +17712,7 @@ dependencies = [
  "rustls-pki-types",
  "ureq-proto",
  "utf8-zero",
- "webpki-roots 1.0.9",
+ "webpki-roots",
 ]
 
 [[package]]
@@ -17780,9 +17832,9 @@ dependencies = [
 
 [[package]]
 name = "v8"
-version = "150.4.0"
+version = "158.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "42a978ff11f15b24e5c05a7123cf2b68f41e763546699781a924ef4e2cf43a49"
+checksum = "9d75077d9df3edb43e4826380649c15c228af8f3d4b4fa1f9565341e8bff6d0f"
 dependencies = [
  "bindgen 0.72.1",
  "bitflags 2.13.2",
@@ -17878,8 +17930,6 @@ dependencies = [
 [[package]]
 name = "vello_shaders"
 version = "0.12.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8fdaff6a2d0c6649be17a2a454ad38323f5e733c7c9a8ec43f857232d5cd6df8"
 dependencies = [
  "bytemuck",
  "log",
@@ -17931,15 +17981,6 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
-
-[[package]]
-name = "vfs"
-version = "0.13.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "69d33cbe2ac48f2a446f04c33aef4906078ffd224888df5ae60b7ed401ded771"
-dependencies = [
- "filetime",
-]
 
 [[package]]
 name = "virtue"
@@ -18000,9 +18041,9 @@ dependencies = [
 
 [[package]]
 name = "want"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bfa7760aed19e106de2c7c0b581b509f2f25d3dacaf737cb82ac61bc6d760b0e"
+checksum = "ec4cdd0dd910afe868b7ef477227d8d538b46b3075031afee8a9f2acb0a2ed0b"
 dependencies = [
  "try-lock",
 ]
@@ -18377,18 +18418,9 @@ dependencies = [
 
 [[package]]
 name = "webpki-roots"
-version = "0.26.11"
+version = "1.0.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "521bc38abb08001b01866da9f51eb7c5d647a19260e00054a8c7fd5f9e57f7a9"
-dependencies = [
- "webpki-roots 1.0.9",
-]
-
-[[package]]
-name = "webpki-roots"
-version = "1.0.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7dcd9d09a39985f5344844e66b0c530a33843579125f23e21e9f0f220850f22a"
+checksum = "7265c9301c16a8711c992c2d8da90ee77ef54b1ed51482d6dfeb00dc756b1297"
 dependencies = [
  "rustls-pki-types",
 ]

@@ -1,6 +1,7 @@
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack, type ParentProps } from "solid-js";
 import { MemoryRouter, Route, createMemoryHistory, useLocation } from "@solidjs/router";
 import { InputActionSource } from "@polymer-fe/frontend/input-actions";
+import { windowCaption } from "@polymer-fe/frontend/platform";
 import { NavigationProvider, useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
 import { Slot1Navigation, useSounds } from "../ui/sounds";
 import { TextInputPrompt } from "../pages/game/Keyboard";
@@ -9,16 +10,13 @@ import { InspectPage } from "../pages/InspectPage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { GamePage } from "../pages/game/GamePage";
 import { CartStage } from "../ui/cart";
-import { ShellProvider, WIPE_MS, useShell } from "./shell";
+import { Appearance } from "../ui/appearance";
+import { FONTS, ShellProvider, WIPE_MS, useShell } from "./shell";
 
 const history = createMemoryHistory();
 const TOAST_MS = 4000;
-const font = (file: string) => new URL(`/fonts/${file}`, location.href).href;
-const CHROME = {
-  light: { surface: "#f3f3f3", divider: "#dcdcdc", title: "#1d1d1f", body: "#6f6f73", accent: "#12c6ef" },
-  dark: { surface: "#202227", divider: "#2b2c33", title: "#e4e7ed", body: "#cccfd6", accent: "#40d1fa" },
-};
-const CAPTION = 32, EDGE = 4, REACH = 48, REVEAL_MS = 150;
+const font = (file: string) => new URL(`${import.meta.env.BASE_URL}fonts/${file}`, location.href).href;
+const CAPTION = 32, EDGE = windowCaption ? 4 : 0, REACH = 48, REVEAL_MS = 150;
 const CAPTION_GLYPHS = ["M5 12h14", "M6 6h12v12H6z", "M6 6l12 12M18 6L6 18"];
 
 function CaptionButtons(props: { reveal: number }) {
@@ -56,13 +54,14 @@ function Iris() {
   });
   const loading = () => {
     const phase = shell.state.phase;
-    if (phase.kind !== "launching" || progress() !== 1) return undefined;
-    return shell.state.games.find(game => game.path === shell.state.draft?.path)?.name ?? phase.name;
+    if (phase.kind !== "launching" && phase.kind !== "closing" || progress() !== 1) return undefined;
+    const name = shell.state.games.find(game => game.path === shell.state.draft?.path)?.name ?? phase.name;
+    return `${phase.kind === "launching" ? "Loading" : phase.resumable ? "Suspending" : "Closing"} ${name}`;
   };
   const radius = () => 150 * (1 - progress());
   return <Show when={progress() > 0}>
     <div class="sk-iris" style={{ "background-image": `radial-gradient(circle at 50% 100%, rgba(0, 0, 0, 0) ${radius().toFixed(2)}vh, #000000 ${(radius() + 0.5).toFixed(2)}vh)` }}>
-      <Show when={loading()}>{name => <p class="sk-iris-label">Loading {name()}</p>}</Show>
+      <Show when={loading()}>{label => <p class="sk-iris-label">{label()}</p>}</Show>
     </div>
   </Show>;
 }
@@ -79,12 +78,21 @@ function Frame(props: ParentProps) {
     return true;
   } }));
   createEffect(() => {
-    const mode = shell.state.mode, tones = CHROME[mode];
-    document.documentElement.setAttribute("data-color-mode", mode);
+    const mode = shell.state.mode, appearance = new Appearance(shell.state.appearance, mode), tones = appearance.chrome(), face = font(FONTS[shell.state.font]);
+    const root = document.documentElement, platform = shell.state.platform;
+    const game = platform ? shell.state.games[shell.state.selected[platform] ?? 0] : undefined;
+    const style = appearance.style({ platform, blurhash: game?.artworkBlurhash });
+    root.setAttribute("data-color-mode", mode);
+    root.toggleAttribute("data-scrolling", shell.state.appearance.speed > 0);
+    root.style.setProperty("--sk-font", `"${shell.state.font}"`);
+    for (const name of Appearance.variables) {
+      if (style[name]) root.style.setProperty(name, style[name]);
+      else root.style.removeProperty(name);
+    }
     window.Polymer?.chrome.setStyle({
       scrim: "#00000040", surface: tones.surface, border: "#00000000", borderWidth: 0, divider: tones.divider, shadow: "#00000059",
       rounding: 16, padding: 10, width: 416,
-      title: { font: font("DepartureMono-Regular.ttf"), size: 18, color: tones.title }, body: { font: font("DepartureMono-Regular.ttf"), size: 14, color: tones.body },
+      title: { font: face, size: 18, color: tones.title }, body: { font: face, size: 14, color: tones.body },
       align: "center", accent: tones.accent, selection: "#000000", selectionText: "#ffffff",
       button: { fill: "#6e6e6e8c", text: "#ffffff", stroke: "#00000000", focusFill: "#000000", focusText: "#ffffff" },
       primary: { fill: "#24d49a", text: "#ffffff", stroke: "#00000000", focusFill: "#000000", focusText: "#ffffff" },
@@ -106,7 +114,7 @@ function Frame(props: ParentProps) {
       if (t < 1) frame = requestAnimationFrame(slide);
     });
   };
-  const hover = (event: MouseEvent) => reveal(event.clientY < (revealed ? CAPTION : 0) + REACH);
+  const hover = (event: MouseEvent) => reveal(windowCaption && event.clientY < (revealed ? CAPTION : 0) + REACH);
   createEffect(() => {
     document.getElementById("root")!.style.paddingTop = `${inset().toFixed(1)}px`;
     shell.update("unit", (height() - inset()) / 100);
@@ -116,7 +124,7 @@ function Frame(props: ParentProps) {
     window.addEventListener("mousemove", hover);
     onCleanup(() => { window.removeEventListener("resize", measure); window.removeEventListener("mousemove", hover); cancelAnimationFrame(frame); });
   });
-  return <><CaptionButtons reveal={(inset() - EDGE) / (CAPTION - EDGE)} /><div class="sk-screen" data-playing={playing() || undefined} data-inserting={shell.state.inserting ? "" : undefined}>
+  return <><Show when={windowCaption}><CaptionButtons reveal={(inset() - EDGE) / (CAPTION - EDGE)} /></Show><div class="sk-screen" data-playing={playing() || undefined} data-inserting={shell.state.inserting ? "" : undefined}>
     {props.children}
     <Iris />
     <TextInputPrompt source={useNavigation().fields} />

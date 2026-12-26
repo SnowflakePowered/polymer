@@ -1,0 +1,99 @@
+[targets.pads]
+output = { format = "ini", path = "pads.ini" }
+
+[targets.pads.Pad1]
+[targets.pads.Pad2]
+
+[input]
+driver = "sdl3"
+device = "SDL-{index}"
+
+[input.mapping]
+"button.a"              = "{device}/A"
+"button.b"              = "{device}/B"
+"button.x"              = "{device}/X"
+"button.y"              = "{device}/Y"
+"button.select"         = "{device}/Back"
+"button.guide"          = "{device}/Guide"
+"button.start"          = "{device}/Start"
+"button.clickl"         = "{device}/LeftStick"
+"button.clickr"         = "{device}/RightStick"
+"button.l"              = "{device}/LeftShoulder"
+"button.r"              = "{device}/RightShoulder"
+"directional.n"         = "{device}/DPadUp"
+"directional.s"         = "{device}/DPadDown"
+"directional.w"         = "{device}/DPadLeft"
+"directional.e"         = "{device}/DPadRight"
+"button.0"              = "{device}/Misc1"
+"button.1"              = "{device}/RightPaddle1"
+"button.2"              = "{device}/LeftPaddle1"
+"button.3"              = "{device}/RightPaddle2"
+"button.4"              = "{device}/LeftPaddle2"
+"button.5"              = "{device}/Touchpad"
+"analog.stick.left.x+"  = "{device}/+LeftX"
+"analog.stick.left.x-"  = "{device}/-LeftX"
+"analog.stick.left.y+"  = "{device}/-LeftY"
+"analog.stick.left.y-"  = "{device}/+LeftY"
+"analog.stick.right.x+" = "{device}/+RightX"
+"analog.stick.right.x-" = "{device}/-RightX"
+"analog.stick.right.y+" = "{device}/-RightY"
+"analog.stick.right.y-" = "{device}/+RightY"
+"trigger.left"          = "{device}/+LeftTrigger"
+"trigger.right"         = "{device}/+RightTrigger"
+
+[input.layouts.PSX_CONTROLLER]
+"button.a" = "Cross"
+"button.b" = "Circle"
+"button.l" = "L1"
+"button.r" = "R1"
+"button.select" = "Select"
+"button.start" = "Start"
+"button.x" = "Square"
+"button.y" = "Triangle"
+"directional.e" = "Right"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+"trigger.left" = "L2"
+"trigger.right" = "R2"
+
+[input.layouts.DUALSHOCK_CONTROLLER]
+"analog.stick.left.x-" = "LLeft"
+"analog.stick.left.y-" = "LDown"
+"analog.stick.left.x+" = "LRight"
+"analog.stick.left.y+" = "LUp"
+"analog.stick.right.x-" = "RLeft"
+"analog.stick.right.y-" = "RDown"
+"analog.stick.right.x+" = "RRight"
+"analog.stick.right.y+" = "RUp"
+"button.a" = "Cross"
+"button.b" = "Circle"
+"button.clickl" = "L3"
+"button.clickr" = "R3"
+"button.guide" = "Analog"
+"button.l" = "L1"
+"button.r" = "R1"
+"button.select" = "Select"
+"button.start" = "Start"
+"button.x" = "Square"
+"button.y" = "Triangle"
+"directional.e" = "Right"
+"directional.n" = "Up"
+"directional.s" = "Down"
+"directional.w" = "Left"
+"trigger.left" = "L2"
+"trigger.right" = "R2"
+
+[platforms.SONY_PSX.ports.controller.0]
+target = "pads.Pad1"
+layouts = ["PSX_CONTROLLER", "DUALSHOCK_CONTROLLER"]
+emit.unplugged = [{ key = "controller1_type", value = "None", target = "settings.input" }]
+emit.PSX_CONTROLLER = [{ key = "controller1_type", value = "DigitalController", target = "settings.input" }]
+emit.DUALSHOCK_CONTROLLER = [{ key = "controller1_type", value = "AnalogController", target = "settings.input" }]
+
+[platforms.SONY_PSX.ports.controller.1]
+target = "pads.Pad2"
+layouts = ["PSX_CONTROLLER", "DUALSHOCK_CONTROLLER"]
+emit.unplugged = [{ key = "controller2_type", value = "None", target = "settings.input" }]
+emit.PSX_CONTROLLER = [{ key = "controller2_type", value = "DigitalController", target = "settings.input" }]
+emit.DUALSHOCK_CONTROLLER = [{ key = "controller2_type", value = "AnalogController", target = "settings.input" }]

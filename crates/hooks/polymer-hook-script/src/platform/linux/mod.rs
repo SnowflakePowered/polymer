@@ -19,6 +19,24 @@ impl Platform {
         found.map_or(0, |object| object.base)
     }
 
+    /// Android loads an emulator's libraries into its class loader's linker namespace, which only
+    /// the handle its loader returned reaches. A library loaded before that, such as a system
+    /// library, is read for the export itself.
+    #[cfg(target_os = "android")]
+    pub(crate) fn symbol(module: usize, name: &CStr) -> usize {
+        let objects = Object::loaded();
+        let Some(object) = objects.iter().find(|object| object.base == module) else {
+            return 0;
+        };
+        let file = object.path.file_name().map(|file| file.to_string_lossy());
+        file.and_then(|file| polymer_hook::android::ImportTable::exported(&file, name))
+            .map_or_else(
+                || object.exported(name),
+                |address| address.as_ptr() as usize,
+            )
+    }
+
+    #[cfg(not(target_os = "android"))]
     pub(crate) fn symbol(module: usize, name: &CStr) -> usize {
         let mut info = unsafe { std::mem::zeroed::<libc::Dl_info>() };
         if module == 0 || unsafe { libc::dladdr(module as *const _, &mut info) } == 0 {

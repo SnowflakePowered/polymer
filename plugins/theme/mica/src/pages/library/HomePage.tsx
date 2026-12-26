@@ -11,7 +11,7 @@ export function HomePage() {
   const [focused, setFocused] = createSignal<string | null>(null);
   const recent = createMemo(() => {
     const known = new Map(shell.state.games.map(game => [game.path, game]));
-    const played = shell.state.recent.map(entry => ({ ...entry, ...known.get(entry.path), playedAt: entry.playedAt }));
+    const played = shell.state.recent.filter(entry => !shell.state.filtered || known.has(entry.path)).map(entry => ({ ...entry, ...known.get(entry.path), playedAt: entry.playedAt }));
     return (played.length ? played : shell.state.games).slice(0, 12);
   });
   const rest = createMemo(() => shell.state.games.filter(game => !recent().some(entry => entry.path === game.path)));
@@ -33,14 +33,14 @@ export function HomePage() {
         <div class="mc-recent-backdrop"><Show when={background(current()) ?? current()?.artwork}>{art => <img src={art()} classList={{ "mc-recent-cover": !background(current()) }} alt="" />}</Show><span /></div>
         <Shelf title="Jump back in">
           <For each={recent()}>{(game, index) =>
-            <Capsule busy={shell.state.closing === game.path} wide={index() === 0 && !!background(game)} compact={!(index() === 0 && background(game))} title={game.name} subtitle={played(game)} data-autofocus={index() === 0}
+            <Capsule wide={index() === 0 && !!background(game)} compact={!(index() === 0 && background(game))} title={game.name} subtitle={played(game)} data-autofocus={index() === 0}
               art={index() === 0 && background(game) || game.artwork} logo={index() === 0 && background(game) ? showcases[game.path]?.logo : undefined}
               onFocus={() => setFocused(game.path)} onClick={() => open(game)} />
           }</For>
         </Shelf>
       </section>
       <Show when={rest().length}><h2 class="mc-shelf-title">Library</h2><CapsuleGrid><For each={rest()}>{game =>
-        <Capsule busy={shell.state.closing === game.path} title={game.name} subtitle={platformName(game.platform)} art={game.artwork} badge={game.missingKey ? "Missing key" : undefined} suspended={game.suspended && `Suspended in ${game.suspended.emulator} ${game.suspended.version}`}
+        <Capsule title={game.name} subtitle={platformName(game.platform)} art={game.artwork} badge={game.missingKey ? "Missing key" : undefined} suspended={game.suspended && `Suspended in ${game.suspended.emulator} ${game.suspended.version}`}
           progress={game.scraping ? game.scraping.completed / Math.max(1, game.scraping.total) : undefined} onFocus={() => setFocused(game.path)} onClick={() => open(game)} />
       }</For></CapsuleGrid></Show>
     </Show>

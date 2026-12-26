@@ -212,7 +212,11 @@ impl ConfigurationDefinition {
             .unwrap_or_default();
         InputDefinition {
             driver: input.driver.into(),
-            device: input.device.into(),
+            device: input
+                .os
+                .get(std::env::consts::OS)
+                .map_or(input.device, |os| os.device)
+                .into(),
             mapping,
             mouse,
             binding: input.binding.map(|shape| BindingShape {

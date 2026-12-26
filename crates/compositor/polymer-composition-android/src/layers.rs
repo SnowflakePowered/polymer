@@ -1,0 +1,682 @@
+//! Groups that move on their own, at any depth, each rasterized into textures of their
+//! own and composited moved, over planes holding the root content between them that are
+//! redrawn only where they change.
+use crate::damage::Damage;
+use anyrender::{Paint, recording::RenderCommand};
+use bytemuck::{Pod, Zeroable};
+use kurbo::{Affine, Point, Rect, Shape};
+use peniko::{ImageData, Mix};
+use polymer_banner::BannerImages;
+use polymer_composition::{
+    CompositionScene, RasterChunkId, ShellCompositionGroup, ShellRasterChunk, window_of,
+};
+use std::collections::HashMap;
+use vello::wgpu::{self, util::DeviceExt};
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Vertex {
+    position: [f32; 2],
+    uv: [f32; 2],
+    opacity: f32,
+    straight: f32,
+}
+
+/// An item of a group's paint order, or the root's.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Root {
+    Chunk(RasterChunkId),
+    Group(u64),
+}
+
+/// One step of the root's paint order: the root content between two groups drawn on their
+/// own, or a run of such a group's content between the groups inside it drawn on their own,
+/// painted in the group's space, moved to the origin unless it is a banner. A run's group has
+/// the run's bounds and the transform and opacity it is composited with, and its key is the
+/// group's id and the run's first item.
+pub(crate) enum Step {
+    Plane(CompositionScene),
+    Group(Key, ShellCompositionGroup, CompositionScene, Option<Direct>),
+}
+
+/// The grid a run's bounds snap out to, so content moving within it keeps its plane.
+const RUN_GRID: f64 = 128.;
+
+/// Chunks and groups of a scene.
+type Content<'a> = (Vec<&'a ShellRasterChunk>, Vec<&'a ShellCompositionGroup>);
+
+/// What a run of a group's content is known by: the group's id and the run's first item.
+pub(crate) type Key = (u64, Root);
+
+/// The paint order of each group of a scene, and of its root.
+struct Tree<'a> {
+    scene: &'a CompositionScene,
+    chunks: HashMap<RasterChunkId, &'a ShellRasterChunk>,
+    groups: HashMap<u64, &'a ShellCompositionGroup>,
+    children: HashMap<Option<u64>, Vec<Root>>,
+}
+
+/// A root group that is one banner: its `image`, the `shape` it fills, the transform from
+/// the shape's space to the group's, and from the shape's space to the image's
+/// normalized coordinates.
+pub(crate) struct Direct {
+    pub(crate) image: ImageData,
+    shape: Rect,
+    transform: Affine,
+    uv: Affine,
+}
+
+/// Where a composited texture comes from: a plane, a rasterized group, or a banner's
+/// texture with the part of its space it fills and the mapping to its coordinates.
+pub(crate) enum Source {
+    Plane(usize),
+    Group(Key),
+    Banner(wgpu::BindGroup, Rect, Affine),
+}
+
+impl Direct {
+    /// The source composited for this banner bound as `bind`, and the transform from its
+    /// space to the group's.
+    pub(crate) fn source(&self, bind: wgpu::BindGroup) -> (Source, Affine) {
+        (Source::Banner(bind, self.shape, self.uv), self.transform)
+    }
+}
+
+/// A texture vello renders or copies into, and its binding for the composite.
+pub(crate) struct Target {
+    pub(crate) texture: wgpu::Texture,
+    bind: wgpu::BindGroup,
+}
+
+/// The content between groups drawn on their own, at the root or in a group, as last drawn.
+#[derive(Default)]
+pub(crate) struct Plane {
+    pub(crate) damage: Damage,
+    pub(crate) target: Option<Target>,
+}
+
+/// Where a plane is drawn: the root's by its index, or a group's by its key.
+#[derive(Clone, Copy)]
+pub(crate) enum Slot {
+    Root(usize),
+    Group(Key),
+}
+
+pub(crate) struct Layers {
+    pipeline: wgpu::RenderPipeline,
+    screen: wgpu::RenderPipeline,
+    layout: wgpu::BindGroupLayout,
+    pub(crate) planes: Vec<Plane>,
+    groups: HashMap<Key, Plane>,
+}
+
+const SHADER: &str = r#"
+struct Vertex { @location(0) position: vec2f, @location(1) uv: vec2f, @location(2) opacity: f32, @location(3) straight: f32 }
+struct Varying { @builtin(position) position: vec4f, @location(0) uv: vec2f, @location(1) opacity: f32, @location(2) straight: f32 }
+@group(0) @binding(0) var image: texture_2d<f32>;
+
+@vertex fn vertex(vertex: Vertex) -> Varying {
+    return Varying(vec4f(vertex.position, 0., 1.), vertex.uv, vertex.opacity, vertex.straight);
+}
+
+fn texel(at: vec2i, straight: f32) -> vec4f {
+    let size = vec2i(textureDimensions(image));
+    if any(at < vec2i(0)) || any(at >= size) {
+        return vec4f(0.);
+    }
+    let color = textureLoad(image, at, 0);
+    return vec4f(color.rgb * mix(1., color.a, straight), color.a);
+}
+
+@fragment fn fragment(shaded: Varying) -> @location(0) vec4f {
+    let at = shaded.uv * vec2f(textureDimensions(image)) - 0.5;
+    let base = vec2i(floor(at));
+    let weight = fract(at);
+    let straight = shaded.straight;
+    let top = mix(texel(base, straight), texel(base + vec2i(1, 0), straight), weight.x);
+    let bottom = mix(texel(base + vec2i(0, 1), straight), texel(base + vec2i(1, 1), straight), weight.x);
+    return mix(top, bottom, weight.y) * shaded.opacity;
+}
+"#;
+
+impl Layers {
+    pub(crate) fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("polymer layer"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            }],
+        });
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("polymer layer"),
+            source: wgpu::ShaderSource::Wgsl(SHADER.into()),
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("polymer layer"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let over = wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::One,
+            dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+            operation: wgpu::BlendOperation::Add,
+        };
+        let pipeline = |blend: wgpu::BlendComponent| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("polymer layer"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vertex"),
+                compilation_options: Default::default(),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: std::mem::size_of::<Vertex>() as u64,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32, 3 => Float32],
+                })],
+            },
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fragment"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: Some(wgpu::BlendState {
+                        color: blend,
+                        alpha: blend,
+                    }),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        })
+        };
+        let screen = wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::OneMinusDst,
+            dst_factor: wgpu::BlendFactor::One,
+            operation: wgpu::BlendOperation::Add,
+        };
+        Self {
+            pipeline: pipeline(over),
+            screen: pipeline(screen),
+            layout,
+            planes: Vec::new(),
+            groups: HashMap::new(),
+        }
+    }
+
+    /// The banner `chunks` and `groups`, a root group's content, consist of, drawn
+    /// unclipped and unmoved within the group.
+    fn direct(chunks: &[&ShellRasterChunk], groups: &[&ShellCompositionGroup]) -> Option<Direct> {
+        let [chunk] = chunks else {
+            return None;
+        };
+        if groups
+            .iter()
+            .any(|group| group.transform != Affine::IDENTITY)
+        {
+            return None;
+        }
+        let mut fills = chunk
+            .scene
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                RenderCommand::Fill(fill) => Some(Some(fill)),
+                RenderCommand::PushClipLayer(_) | RenderCommand::PopLayer => None,
+                _ => Some(None),
+            });
+        let (Some(Some(fill)), None) = (fills.next(), fills.next()) else {
+            return None;
+        };
+        let Paint::Image(brush) = &fill.brush else {
+            return None;
+        };
+        let shape = fill.shape.bounding_box();
+        let drawn = fill.transform.transform_rect_bbox(shape);
+        let clipped = chunk.scene.commands.iter().any(|command| {
+            matches!(command, RenderCommand::PushClipLayer(clip)
+                if !clip.transform.transform_rect_bbox(clip.clip.bounding_box()).inflate(0.5, 0.5).contains_rect(drawn))
+        });
+        let rectangular = (fill.shape.area().abs() - shape.area()).abs() < 1e-3;
+        if clipped || !rectangular || !BannerImages::is_placeholder(&brush.image) {
+            return None;
+        }
+        let image = brush.image.clone();
+        let size =
+            Affine::scale_non_uniform(1. / f64::from(image.width), 1. / f64::from(image.height));
+        Some(Direct {
+            uv: size * fill.brush_transform.unwrap_or_default().inverse(),
+            transform: Affine::translate(chunk.bounds.origin().to_vec2()) * fill.transform,
+            shape,
+            image,
+        })
+    }
+
+    /// Splits `scene` at the groups drawn on their own, or gives `None` when it has none.
+    pub(crate) fn steps(scene: &CompositionScene) -> Option<Vec<Step>> {
+        let tree = Tree::new(scene);
+        let mut steps = Vec::new();
+        let mut plane = (Vec::new(), Vec::new());
+        for &item in tree.children(None) {
+            match item {
+                Root::Group(id) if tree.layered(id) => {
+                    steps.push(Step::Plane(tree.scene(None, std::mem::take(&mut plane))));
+                    tree.split(id, (Affine::IDENTITY, 1., Mix::Normal), &mut steps);
+                }
+                item => tree.collect(item, &mut plane),
+            }
+        }
+        if steps.is_empty() {
+            return None;
+        }
+        steps.push(Step::Plane(tree.scene(None, plane)));
+        Some(steps)
+    }
+
+    /// Binds `texture` for the composite.
+    pub(crate) fn bind(&self, device: &wgpu::Device, texture: &wgpu::Texture) -> wgpu::BindGroup {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("polymer layer"),
+            layout: &self.layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(
+                    &texture.create_view(&Default::default()),
+                ),
+            }],
+        })
+    }
+
+    /// A target of `size` vello can render into and the composite can draw.
+    pub(crate) fn target(&self, device: &wgpu::Device, (width, height): (u32, u32)) -> Target {
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("polymer layer"),
+            size: wgpu::Extent3d {
+                width: width.max(1),
+                height: height.max(1),
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::STORAGE_BINDING
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&Default::default());
+        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("polymer layer"),
+            layout: &self.layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&view),
+            }],
+        });
+        Target { texture, bind }
+    }
+
+    /// The plane drawing `slot`.
+    pub(crate) fn plane(&mut self, slot: Slot) -> &mut Plane {
+        match slot {
+            Slot::Root(index) => &mut self.planes[index],
+            Slot::Group(key) => self.groups.entry(key).or_default(),
+        }
+    }
+
+    /// Forgets the groups no longer drawn on their own, and the planes past `planes`.
+    pub(crate) fn retain(&mut self, groups: &[Key], planes: usize) {
+        self.groups.retain(|group, _| groups.contains(group));
+        self.planes.truncate(planes);
+        self.planes.resize_with(planes, Plane::default);
+    }
+
+    /// The mapping from `region` to normalized coordinates within it.
+    fn unit(region: Rect) -> Affine {
+        Affine::scale_non_uniform(1. / region.width().max(1.), 1. / region.height().max(1.))
+            * Affine::translate(-region.origin().to_vec2())
+    }
+
+    /// Draws each of `quads`, a source, the transform from its space to the frame's and its
+    /// opacity, over a clear `view` of `size`, in order.
+    pub(crate) fn composite(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        view: &wgpu::TextureView,
+        (width, height): (u32, u32),
+        quads: &[(Source, Affine, f32, Mix)],
+    ) {
+        let drawn = quads
+            .iter()
+            .filter_map(|(source, transform, opacity, blend)| {
+                let (bind, region, uv, straight) = match source {
+                    Source::Plane(plane) => {
+                        let target = self.planes.get(*plane)?.target.as_ref()?;
+                        let size = target.texture.size();
+                        let region =
+                            Rect::new(0., 0., f64::from(size.width), f64::from(size.height));
+                        (&target.bind, region, Self::unit(region), 1.)
+                    }
+                    Source::Group(group) => {
+                        let target = self.groups.get(group)?.target.as_ref()?;
+                        let size = target.texture.size();
+                        let region =
+                            Rect::new(0., 0., f64::from(size.width), f64::from(size.height));
+                        (&target.bind, region, Self::unit(region), 1.)
+                    }
+                    Source::Banner(bind, shape, uv) => (bind, *shape, *uv, 0.),
+                };
+                Some((bind, *transform, region, uv, *opacity, straight, *blend))
+            })
+            .collect::<Vec<_>>();
+        let vertices = drawn
+            .iter()
+            .flat_map(|(_, transform, region, uv, opacity, straight, _)| {
+                let corners = [
+                    Point::new(region.x0, region.y0),
+                    Point::new(region.x1, region.y0),
+                    Point::new(region.x1, region.y1),
+                    Point::new(region.x0, region.y1),
+                ]
+                .map(|corner| {
+                    let at = *transform * corner;
+                    let mapped = *uv * corner;
+                    Vertex {
+                        position: [
+                            (at.x / f64::from(width) * 2. - 1.) as f32,
+                            (1. - at.y / f64::from(height) * 2.) as f32,
+                        ],
+                        uv: [mapped.x as f32, mapped.y as f32],
+                        opacity: *opacity,
+                        straight: *straight,
+                    }
+                });
+                [0, 1, 2, 0, 2, 3].map(|corner| corners[corner])
+            })
+            .collect::<Vec<_>>();
+        let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("polymer layer"),
+            contents: bytemuck::cast_slice(&vertices),
+            usage: wgpu::BufferUsages::VERTEX,
+        });
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("polymer layer"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_vertex_buffer(0, buffer.slice(..));
+        for (quad, (bind, .., blend)) in drawn.iter().enumerate() {
+            pass.set_pipeline(match blend {
+                Mix::Screen => &self.screen,
+                _ => &self.pipeline,
+            });
+            pass.set_bind_group(0, *bind, &[]);
+            let first = quad as u32 * 6;
+            pass.draw(first..first + 6, 0..1);
+        }
+    }
+}
+
+impl<'a> Tree<'a> {
+    fn new(scene: &'a CompositionScene) -> Self {
+        let chunks = scene
+            .raster_chunks
+            .iter()
+            .filter(|chunk| chunk.id.window() == 0)
+            .map(|chunk| (chunk.id, chunk))
+            .collect::<HashMap<_, _>>();
+        let groups = scene
+            .composition_groups
+            .iter()
+            .filter(|group| window_of(group.id) == 0)
+            .map(|group| (group.id, group))
+            .collect::<HashMap<_, _>>();
+        let mut ordered = HashMap::<Option<u64>, Vec<(i32, Root)>>::new();
+        for chunk in chunks.values() {
+            ordered
+                .entry(chunk.group)
+                .or_default()
+                .push((chunk.z_order, Root::Chunk(chunk.id)));
+        }
+        for group in groups.values() {
+            ordered
+                .entry(group.parent)
+                .or_default()
+                .push((group.z_order, Root::Group(group.id)));
+        }
+        let children = ordered
+            .into_iter()
+            .map(|(parent, mut items)| {
+                items.sort_by_key(|(z_order, _)| *z_order);
+                (parent, items.into_iter().map(|(_, item)| item).collect())
+            })
+            .collect();
+        Self {
+            scene,
+            chunks,
+            groups,
+            children,
+        }
+    }
+
+    fn children(&self, parent: Option<u64>) -> &[Root] {
+        self.children.get(&parent).map_or(&[], Vec::as_slice)
+    }
+
+    /// Adds `item` and all it holds to `into`.
+    fn collect(&self, item: Root, into: &mut Content<'a>) {
+        match item {
+            Root::Chunk(id) => into.0.extend(self.chunks.get(&id).copied()),
+            Root::Group(id) => {
+                into.1.extend(self.groups.get(&id).copied());
+                for &child in self.children(Some(id)) {
+                    self.collect(child, into);
+                }
+            }
+        }
+    }
+
+    /// A scene of `root`, if any, and `content`, its paint order counted from its first
+    /// chunk so that content painted before it does not reorder it.
+    fn scene(
+        &self,
+        root: Option<ShellCompositionGroup>,
+        (chunks, groups): Content<'a>,
+    ) -> CompositionScene {
+        let first = chunks
+            .iter()
+            .map(|chunk| chunk.z_order)
+            .min()
+            .unwrap_or_default();
+        CompositionScene {
+            revision: self.scene.revision,
+            raster_chunks: chunks
+                .into_iter()
+                .map(|chunk| ShellRasterChunk {
+                    z_order: chunk.z_order - first,
+                    ..chunk.clone()
+                })
+                .collect(),
+            composition_groups: root
+                .into_iter()
+                .chain(groups.into_iter().cloned())
+                .map(|group| ShellCompositionGroup {
+                    z_order: group.z_order.saturating_sub(first),
+                    ..group
+                })
+                .collect(),
+            width: self.scene.width,
+            height: self.scene.height,
+            mip_generation: self.scene.mip_generation,
+            captures: Vec::new(),
+        }
+    }
+
+    /// What `items` hold.
+    fn content(&self, items: &[Root]) -> Content<'a> {
+        let mut content = (Vec::new(), Vec::new());
+        for &item in items {
+            self.collect(item, &mut content);
+        }
+        content
+    }
+
+    fn direct(&self, id: u64) -> Option<Direct> {
+        let (chunks, groups) = self.content(self.children(Some(id)));
+        Layers::direct(&chunks, &groups)
+    }
+
+    /// Whether group `id` is drawn on its own: it moves, mixes, is a banner or holds a group drawn
+    /// on its own, and samples nothing beneath it.
+    fn layered(&self, id: u64) -> bool {
+        self.groups.get(&id).is_some_and(|group| {
+            group.backdrop_blur.is_none()
+                && (group.hinted
+                    || group.transform != Affine::IDENTITY
+                    || group.blend != Mix::Normal
+                    || self.direct(id).is_some()
+                    || self
+                        .children(Some(id))
+                        .iter()
+                        .any(|item| matches!(item, Root::Group(child) if self.layered(*child))))
+        })
+    }
+
+    /// Adds the steps that draw group `id`, composited through `space`, with `opacity` and
+    /// mixed by `blend` unless it mixes on its own, its content cut at the groups inside it
+    /// drawn on their own.
+    fn split(&self, id: u64, (space, opacity, blend): (Affine, f32, Mix), steps: &mut Vec<Step>) {
+        let Some(group) = self.groups.get(&id) else {
+            return;
+        };
+        let blend = if group.blend == Mix::Normal {
+            blend
+        } else {
+            group.blend
+        };
+        let placed = (
+            space * group.transform,
+            opacity * group.opacity.clamp(0., 1.),
+            blend,
+        );
+        let mut run = Vec::new();
+        for &item in self.children(Some(id)) {
+            match item {
+                Root::Group(child) if self.layered(child) => {
+                    self.run(id, &mut run, placed, steps);
+                    self.split(child, placed, steps);
+                }
+                item => run.push(item),
+            }
+        }
+        self.run(id, &mut run, placed, steps);
+    }
+
+    /// Adds the step drawing `run`, a run of group `id`'s content, and takes it.
+    fn run(
+        &self,
+        id: u64,
+        run: &mut Vec<Root>,
+        (transform, opacity, blend): (Affine, f32, Mix),
+        steps: &mut Vec<Step>,
+    ) {
+        let (Some(group), Some(&first)) = (self.groups.get(&id), run.first()) else {
+            return;
+        };
+        let items = std::mem::take(run);
+        let bounds = items
+            .iter()
+            .filter_map(|item| match item {
+                Root::Chunk(chunk) => self
+                    .chunks
+                    .get(chunk)
+                    .and_then(|chunk| Damage::drawn(chunk)),
+                Root::Group(child) => self
+                    .groups
+                    .get(child)
+                    .map(|child| child.transform.transform_rect_bbox(child.bounds)),
+            })
+            .reduce(|bounds, other| bounds.union(other))
+            .unwrap_or(group.bounds);
+        let screen = Rect::new(
+            0.,
+            0.,
+            f64::from(self.scene.width),
+            f64::from(self.scene.height),
+        );
+        let bounds = match transform.determinant().abs() > f64::EPSILON {
+            true => {
+                let seen = transform.inverse().transform_rect_bbox(screen);
+                let (width, height) = (screen.width().max(1.), screen.height().max(1.));
+                bounds.intersect(Rect::new(
+                    (seen.x0 / width).floor() * width - width,
+                    (seen.y0 / height).floor() * height - height,
+                    (seen.x1 / width).ceil() * width + width,
+                    (seen.y1 / height).ceil() * height + height,
+                ))
+            }
+            false => bounds,
+        };
+        let bounds = Rect::new(
+            (bounds.x0 / RUN_GRID).floor() * RUN_GRID,
+            (bounds.y0 / RUN_GRID).floor() * RUN_GRID,
+            (bounds.x1 / RUN_GRID).ceil() * RUN_GRID,
+            (bounds.y1 / RUN_GRID).ceil() * RUN_GRID,
+        );
+        let content = self.content(&items);
+        let direct = Layers::direct(&content.0, &content.1);
+        let mut placed = ShellCompositionGroup {
+            bounds,
+            transform,
+            opacity,
+            blend,
+            ..(*group).clone()
+        };
+        let mut root = ShellCompositionGroup {
+            parent: None,
+            transform: Affine::IDENTITY,
+            opacity: 1.,
+            blend: Mix::Normal,
+            bounds,
+            ..(*group).clone()
+        };
+        let mut size = (self.scene.width, self.scene.height);
+        if direct.is_none() {
+            let origin = bounds.origin().to_vec2();
+            root.transform = Affine::translate(-origin);
+            placed.transform = transform * Affine::translate(origin);
+            size = (bounds.width().ceil() as u32, bounds.height().ceil() as u32);
+        }
+        let scene = CompositionScene {
+            width: size.0,
+            height: size.1,
+            ..self.scene(Some(root), content)
+        };
+        steps.push(Step::Group((id, first), placed, scene, direct));
+    }
+}

@@ -22,6 +22,14 @@ allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.gith
 key = "runtime"
 label = "Dolphin Runtime"
 
+[[plugin.caches]]
+key = "android"
+label = "Dolphin Android Data"
+
+[[plugin.caches]]
+key = "android-external"
+label = "Dolphin Android User Directory"
+
 [plugin.config.channel]
 display = "Update channel"
 default = "stable"
@@ -29,6 +37,9 @@ choices = ["stable", "preview", "nightly"]
 
 [emulator]
 platforms = ["NINTENDO_GCN", "NINTENDO_WII"]
+
+[emulator.android]
+packages = ["org.dolphinemu.dolphinemu"]
 
 [emulator.configuration]
 definitions = [

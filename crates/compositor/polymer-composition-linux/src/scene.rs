@@ -3,7 +3,7 @@ use crate::{
     raster::RasterLayer,
     surfaces::Surfaces,
 };
-use kurbo::Rect;
+use kurbo::{Affine, Point, Rect};
 use polymer_composition::{
     CompositionScene, RasterChunkId, ShellCompositionGroup, ShellRasterChunk, SurfaceLayer,
     window_of,
@@ -79,34 +79,43 @@ impl<'a> SceneBatches<'a> {
             batches: Vec::new(),
         };
         let window = Rect::new(0., 0., f64::from(size.width), f64::from(size.height));
-        batches.walk(None, window, 1.);
+        batches.walk(None, window, 1., Affine::IDENTITY);
         batches.batches
     }
 
-    fn walk(&mut self, parent: Option<u64>, clip: Rect, opacity: f32) {
+    /// Batches what `parent` holds, clipped to `clip` in the window's space, which `space`
+    /// maps `parent`'s space to.
+    fn walk(&mut self, parent: Option<u64>, clip: Rect, opacity: f32, space: Affine) {
         let Some(nodes) = self.children.remove(&parent) else {
             return;
         };
         for (_, node) in nodes {
             match node {
                 Node::Group(group) => {
-                    let clip = clip.intersect(group.bounds);
+                    let space = space * group.transform;
+                    let clip = clip.intersect(space.transform_rect_bbox(group.bounds));
                     let opacity = opacity * group.opacity.clamp(0., 1.);
                     if clip.area() > 0. && opacity > 0. {
-                        self.walk(Some(group.id), clip, opacity);
+                        let start = self.batches.len();
+                        self.walk(Some(group.id), clip, opacity, space);
+                        if group.blend == vello::peniko::Mix::Screen {
+                            self.batches[start..]
+                                .iter_mut()
+                                .for_each(|batch| batch.screen = true);
+                        }
                     }
                 }
-                Node::Chunk(chunk) => self.push_chunk(chunk, clip, opacity),
-                Node::Surface(layer) => self.push_surface(layer, clip, opacity),
+                Node::Chunk(chunk) => self.push_chunk(chunk, clip, opacity, space),
+                Node::Surface(layer) => self.push_surface(layer, clip, opacity, space),
             }
         }
     }
 
-    fn push_chunk(&mut self, chunk: &ShellRasterChunk, clip: Rect, opacity: f32) {
+    fn push_chunk(&mut self, chunk: &ShellRasterChunk, clip: Rect, opacity: f32, space: Affine) {
         let Some(raster) = self.rasters.get(&chunk.id) else {
             return;
         };
-        let clip = clip.intersect(chunk.bounds);
+        let clip = clip.intersect(space.transform_rect_bbox(chunk.bounds));
         if clip.area() <= 0. || opacity <= 0. {
             return;
         }
@@ -120,30 +129,37 @@ impl<'a> SceneBatches<'a> {
         self.push(
             &raster.bind,
             corners.into_iter().zip(uvs),
-            clip,
+            (clip, space),
             [opacity, 1.],
         );
     }
 
     /// Draws a captured stream opaque, whatever alpha the guest left in it.
-    fn push_surface(&mut self, layer: &SurfaceLayer, clip: Rect, opacity: f32) {
+    fn push_surface(&mut self, layer: &SurfaceLayer, clip: Rect, opacity: f32, space: Affine) {
         let [x0, y0, x1, y1] = layer.placement.destination;
         let bounds = Rect::new(f64::from(x0), f64::from(y0), f64::from(x1), f64::from(y1));
-        let clip = clip.intersect(bounds);
+        let clip = clip.intersect(space.transform_rect_bbox(bounds));
         let opacity = opacity * layer.placement.opacity.clamp(0., 1.);
         if clip.area() <= 0. || opacity <= 0. {
             return;
         }
         for (bind, corners, uvs) in self.surfaces.quads(layer) {
-            self.push(bind, corners.into_iter().zip(uvs), clip, [opacity, 2.]);
+            self.push(
+                bind,
+                corners.into_iter().zip(uvs),
+                (clip, space),
+                [opacity, 2.],
+            );
         }
     }
 
+    /// Batches a quad with `corners` in a space `space` maps to the window's, scissored to
+    /// `clip` in the window's.
     fn push(
         &mut self,
         bind: &'a wgpu::BindGroup,
         corners: impl Iterator<Item = ([f32; 2], [f32; 2])>,
-        clip: Rect,
+        (clip, space): (Rect, Affine),
         [opacity, premultiply]: [f32; 2],
     ) {
         let x = clip.x0.floor().max(0.);
@@ -151,8 +167,11 @@ impl<'a> SceneBatches<'a> {
         self.batches.push(Batch {
             bind,
             vertices: corners
-                .map(|(position, uv)| Vertex {
-                    position,
+                .map(|([x, y], uv)| Vertex {
+                    position: {
+                        let at = space * Point::new(f64::from(x), f64::from(y));
+                        [at.x as f32, at.y as f32]
+                    },
                     uv,
                     color: [opacity; 4],
                     premultiply,
@@ -165,6 +184,7 @@ impl<'a> SceneBatches<'a> {
                 (clip.x1.ceil() - x).max(0.) as u32,
                 (clip.y1.ceil() - y).max(0.) as u32,
             ],
+            screen: false,
         });
     }
 }

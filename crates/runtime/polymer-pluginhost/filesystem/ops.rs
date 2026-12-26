@@ -15,6 +15,13 @@ struct JsQuickResume {
     screenshot: Option<JsResource>,
 }
 
+#[derive(Serialize)]
+struct JsInstalled {
+    name: String,
+    version: String,
+    apk: JsResource,
+}
+
 impl JsResource {
     pub(crate) fn readonly_file(
         state: &mut OpState,
@@ -93,6 +100,20 @@ fn op_vfs_quick_resume(state: &mut OpState) -> Option<JsQuickResume> {
         .map(|(file, screenshot)| JsQuickResume {
             state: JsResource::new(None, file),
             screenshot: screenshot.map(|file| JsResource::new(None, file)),
+        })
+}
+
+#[op2]
+#[serde]
+fn op_vfs_installed(state: &mut OpState) -> Option<JsInstalled> {
+    state
+        .borrow::<FilesystemState>()
+        .installed
+        .clone()
+        .map(|(name, version, apk)| JsInstalled {
+            name,
+            version,
+            apk: JsResource::new(None, apk),
         })
 }
 
@@ -219,7 +240,7 @@ fn op_vfs_flush(state: &mut OpState) -> Result<(), JsErrorBox> {
 
 deno_core::extension!(polymer_filesystem,
     ops = [
-        op_vfs_import_package, op_vfs_storage, op_vfs_quick_resume,
+        op_vfs_import_package, op_vfs_storage, op_vfs_quick_resume, op_vfs_installed,
         op_vfs_resource_entries, op_vfs_resource_bytes,
         op_vfs_resource_remove, op_vfs_scratch_resource,
         op_vfs_cache_resource, op_vfs_mount, op_vfs_mount_channel, op_vfs_path,

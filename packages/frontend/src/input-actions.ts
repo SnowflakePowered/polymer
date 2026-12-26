@@ -23,7 +23,10 @@ export class InputActionSource {
     private router: NavigationRouter,
   ) {}
 
+  /** Prompts follow a controller as soon as one is connected, before it is pressed. */
   start() {
+    if (this.polymer.controllers.connected.length > 0) this.router.useModality("controller");
+    this.polymer.controllers.addEventListener("controllerconnected", this.connected);
     this.polymer.controllers.addEventListener("statechange", this.clear);
     this.polymer.controllers.addEventListener("playerchange", this.clear);
     this.polymer.input.addEventListener("input", this.input);
@@ -37,12 +40,15 @@ export class InputActionSource {
     this.clear();
     this.polymer.controllers.removeEventListener("statechange", this.clear);
     this.polymer.controllers.removeEventListener("playerchange", this.clear);
+    this.polymer.controllers.removeEventListener("controllerconnected", this.connected);
     this.polymer.input.removeEventListener("input", this.input);
     this.router.removeEventListener("revision", this.clear);
     window.removeEventListener("keydown", this.keyboard);
     window.removeEventListener("blur", this.clear);
     document.removeEventListener("focusin", this.router.focusChanged);
   }
+
+  private readonly connected = () => this.router.useModality("controller");
 
   private readonly clear = () => {
     for (const timer of this.timers.values()) clearTimeout(timer);

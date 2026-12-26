@@ -1,7 +1,7 @@
 use crate::{
     engine::{Engine, Held},
     interceptor::Interceptor,
-    native::{Kind, Words},
+    native::{Address, Kind, Words},
     platform::Platform,
 };
 use dashmap::DashMap;
@@ -37,8 +37,8 @@ impl Api {
         )?;
         hook.set(
             "free",
-            Function::new(ctx.clone(), |address: f64| {
-                ALLOCATIONS.remove(&(address as usize));
+            Function::new(ctx.clone(), |address: Address| {
+                ALLOCATIONS.remove(&address.0);
             })?,
         )?;
         hook.set(
@@ -59,15 +59,15 @@ impl Api {
             "callStruct",
             Function::new(
                 ctx.clone(),
-                |address: f64, result: f64, Rest(args): Rest<Value<'js>>| unsafe {
-                    Words::from_js(&args).call_into(address as usize, result as usize);
+                |address: Address, result: Address, Rest(args): Rest<Value<'js>>| unsafe {
+                    Words::from_js(&args).call_into(address.0, result.0);
                 },
             )?,
         )?;
         hook.set(
             "atomicAdd",
-            Function::new(ctx.clone(), |address: f64, delta: i32| {
-                let counter = unsafe { AtomicI32::from_ptr(address as usize as *mut i32) };
+            Function::new(ctx.clone(), |address: Address, delta: i32| {
+                let counter = unsafe { AtomicI32::from_ptr(address.0 as *mut i32) };
                 counter.fetch_add(delta, Ordering::AcqRel)
             })?,
         )?;
@@ -76,13 +76,13 @@ impl Api {
             Function::new(
                 ctx.clone(),
                 move |ctx: Ctx<'js>,
-                      target: f64,
+                      target: Address,
                       params: Vec<String>,
                       returns: String,
                       callback: Function<'js>,
                       options: Opt<Object<'js>>| {
                     Self::interceptor(&ctx, engine, params, returns, callback, options)
-                        .map(|interceptor| interceptor.detour(target as usize))
+                        .map(|interceptor| interceptor.detour(target.0))
                 },
             )?,
         )?;
@@ -91,13 +91,13 @@ impl Api {
             Function::new(
                 ctx.clone(),
                 move |ctx: Ctx<'js>,
-                      slot: f64,
+                      slot: Address,
                       params: Vec<String>,
                       returns: String,
                       callback: Function<'js>,
                       options: Opt<Object<'js>>| {
                     Self::interceptor(&ctx, engine, params, returns, callback, options)
-                        .map(|interceptor| interceptor.patch(slot as usize))
+                        .map(|interceptor| interceptor.patch(slot.0))
                 },
             )?,
         )?;
@@ -109,9 +109,8 @@ impl Api {
                       params: Vec<String>,
                       returns: String,
                       callback: Function<'js>| {
-                    Self::interceptor(&ctx, engine, params, returns, callback, Opt(None)).map(
-                        |interceptor| interceptor.callback().map_or(0.0, |address| address as f64),
-                    )
+                    Self::interceptor(&ctx, engine, params, returns, callback, Opt(None))
+                        .map(|interceptor| Address(interceptor.callback().unwrap_or(0)))
                 },
             )?,
         )?;
@@ -153,6 +152,8 @@ impl Api {
             "log",
             Function::new(ctx.clone(), move |message: String| engine.log(&message))?,
         )?;
+        #[cfg(target_os = "android")]
+        crate::android::Android::install(ctx, &hook, engine)?;
         let platform = Object::new(ctx.clone())?;
         platform.set("os", std::env::consts::OS)?;
         platform.set("arch", std::env::consts::ARCH)?;
@@ -163,51 +164,54 @@ impl Api {
         ctx.globals().set("Hook", hook)
     }
 
-    fn alloc(bytes: Vec<u8>) -> f64 {
+    fn alloc(bytes: Vec<u8>) -> Address {
         let bytes = bytes.into_boxed_slice();
         let address = bytes.as_ptr() as usize;
         ALLOCATIONS.insert(address, bytes);
-        address as f64
+        Address(address)
     }
 
-    fn module(name: Opt<String>) -> f64 {
-        Platform::module(name.0.as_deref()) as f64
+    fn module(name: Opt<String>) -> Address {
+        Address(Platform::module(name.0.as_deref()))
     }
 
-    fn symbol(module: f64, name: String) -> f64 {
-        CString::new(name).map_or(0.0, |name| Platform::symbol(module as usize, &name) as f64)
+    fn symbol(module: Address, name: String) -> Address {
+        Address(CString::new(name).map_or(0, |name| Platform::symbol(module.0, &name)))
     }
 
-    fn vtables<'js>(ctx: Ctx<'js>, module: f64, name: String) -> rquickjs::Result<Array<'js>> {
+    fn vtables<'js>(ctx: Ctx<'js>, module: Address, name: String) -> rquickjs::Result<Array<'js>> {
         let found = Array::new(ctx.clone())?;
-        if module == 0.0 {
+        if module.0 == 0 {
             return Ok(found);
         }
-        for (index, (offset, address)) in Platform::vtables(module as usize, &name)
-            .into_iter()
-            .enumerate()
+        for (index, (offset, address)) in Platform::vtables(module.0, &name).into_iter().enumerate()
         {
             let entry = Object::new(ctx.clone())?;
             entry.set("offset", offset)?;
-            entry.set("address", address as f64)?;
+            entry.set("address", Address(address))?;
             found.set(index, entry)?;
         }
         Ok(found)
     }
 
-    fn read<'js>(ctx: Ctx<'js>, address: f64, kind: String) -> rquickjs::Result<Value<'js>> {
+    fn read<'js>(ctx: Ctx<'js>, address: Address, kind: String) -> rquickjs::Result<Value<'js>> {
         let kind = Kind::parse(&ctx, &kind)?;
-        Ok(kind.to_js(&ctx, unsafe { kind.read(address as usize) }))
+        kind.to_js(&ctx, unsafe { kind.read(address.0) })
     }
 
-    fn write(ctx: Ctx<'_>, address: f64, kind: String, value: Value<'_>) -> rquickjs::Result<()> {
+    fn write(
+        ctx: Ctx<'_>,
+        address: Address,
+        kind: String,
+        value: Value<'_>,
+    ) -> rquickjs::Result<()> {
         let kind = Kind::parse(&ctx, &kind)?;
-        unsafe { kind.write(address as usize, Kind::word(&value)) };
+        unsafe { kind.write(address.0, Kind::word(&value)) };
         Ok(())
     }
 
-    fn units<'a, T: Copy + Default + PartialEq>(address: f64, length: Opt<f64>) -> &'a [T] {
-        let address = address as usize as *const T;
+    fn units<'a, T: Copy + Default + PartialEq>(address: Address, length: Opt<f64>) -> &'a [T] {
+        let address = address.0 as *const T;
         if address.is_null() {
             return &[];
         }
@@ -222,23 +226,23 @@ impl Api {
         unsafe { std::slice::from_raw_parts(address, length) }
     }
 
-    fn read_utf8(address: f64, length: Opt<f64>) -> String {
+    fn read_utf8(address: Address, length: Opt<f64>) -> String {
         String::from_utf8_lossy(Self::units(address, length)).into_owned()
     }
 
-    fn read_utf16(address: f64, length: Opt<f64>) -> String {
+    fn read_utf16(address: Address, length: Opt<f64>) -> String {
         String::from_utf16_lossy(Self::units(address, length))
     }
 
     fn call<'js>(
         ctx: Ctx<'js>,
-        address: f64,
+        address: Address,
         returns: String,
         Rest(args): Rest<Value<'js>>,
     ) -> rquickjs::Result<Value<'js>> {
         let returns = Kind::parse(&ctx, &returns)?;
-        let word = unsafe { Words::from_js(&args).call(address as usize) };
-        Ok(returns.to_js(&ctx, word))
+        let word = unsafe { Words::from_js(&args).call(address.0) };
+        returns.to_js(&ctx, word)
     }
 
     fn interceptor<'js>(
@@ -255,8 +259,8 @@ impl Api {
             .collect::<rquickjs::Result<Vec<_>>>()?;
         let pump = match options.0 {
             Some(options) => options
-                .get::<_, Option<f64>>("pump")?
-                .map(|pump| pump as usize),
+                .get::<_, Option<Address>>("pump")?
+                .map(|pump| pump.0),
             None => None,
         };
         Ok(Interceptor::new(

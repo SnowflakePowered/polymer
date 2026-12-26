@@ -1,0 +1,17 @@
+[package]
+name = "polymer-input-android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+dashmap.workspace = true
+jni.workspace = true
+ndk-sys = "0.6.0"
+parking_lot.workspace = true
+polymer-input.workspace = true
+polymer-jni.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

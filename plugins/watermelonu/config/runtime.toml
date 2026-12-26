@@ -1,0 +1,53 @@
+[bool_style.lower]
+true = "true"
+false = "false"
+
+[targets.settings]
+output = { format = "xml", path = "settings.xml" }
+
+[targets.settings.content]
+[targets.settings.content.Audio]
+[targets.settings.content.Graphic]
+
+[sections.graphic]
+title = "graphic"
+target = "settings.content.Graphic"
+
+[[sections.graphic.options]]
+key = "api"
+title = "api"
+type = "int"
+default = 1
+emit = { key = "api" }
+
+[[sections.graphic.options]]
+key = "async_compile"
+title = "AsyncCompile"
+type = "bool"
+default = true
+emit = { key = "AsyncCompile", bool_style = "lower" }
+
+[[sections.graphic.options]]
+key = "vsync"
+title = "VSync"
+type = "int"
+default = 0
+emit = { key = "VSync" }
+
+[sections.audio]
+title = "audio"
+target = "settings.content.Audio"
+
+[[sections.audio.options]]
+key = "tv_device"
+title = "TVDevice"
+type = "string"
+default = "default"
+emit = { key = "TVDevice" }
+
+[[sections.audio.options]]
+key = "tv_volume"
+title = "TVVolume"
+type = "int"
+default = 50
+emit = { key = "TVVolume" }

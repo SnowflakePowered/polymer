@@ -73,6 +73,7 @@ pub(super) fn event_init(event: &DomEventData) -> (&'static str, serde_json::Val
         | DomEventData::MouseOver(value)
         | DomEventData::MouseOut(value)
         | DomEventData::Click(value)
+        | DomEventData::AuxClick(value)
         | DomEventData::ContextMenu(value)
         | DomEventData::DoubleClick(value) => ("mouse", pointer_init(value)),
         DomEventData::Wheel(value) => {
@@ -103,7 +104,7 @@ pub(super) fn event_init(event: &DomEventData) -> (&'static str, serde_json::Val
             }
             ("keyboard", init)
         }
-        DomEventData::Input(value) => (
+        DomEventData::Input(value) | DomEventData::Change(value) => (
             "input",
             serde_json::json!({ "data": value.value, "inputType": "insertText" }),
         ),
@@ -115,6 +116,34 @@ pub(super) fn event_init(event: &DomEventData) -> (&'static str, serde_json::Val
             };
             ("composition", serde_json::json!({ "data": data }))
         }
+        DomEventData::CompositionStart(value)
+        | DomEventData::CompositionUpdate(value)
+        | DomEventData::CompositionEnd(value) => (
+            "composition",
+            serde_json::json!({ "data": value.data.as_str() }),
+        ),
+        DomEventData::AnimationStart(value)
+        | DomEventData::AnimationIteration(value)
+        | DomEventData::AnimationEnd(value)
+        | DomEventData::AnimationCancel(value) => (
+            "event",
+            serde_json::json!({
+                "animationName": value.animation_name,
+                "elapsedTime": value.elapsed_time,
+                "pseudoElement": value.pseudo_element,
+            }),
+        ),
+        DomEventData::TransitionRun(value)
+        | DomEventData::TransitionStart(value)
+        | DomEventData::TransitionEnd(value)
+        | DomEventData::TransitionCancel(value) => (
+            "event",
+            serde_json::json!({
+                "propertyName": value.property_name,
+                "elapsedTime": value.elapsed_time,
+                "pseudoElement": value.pseudo_element,
+            }),
+        ),
         DomEventData::Focus(_)
         | DomEventData::Blur(_)
         | DomEventData::FocusIn(_)
@@ -134,7 +163,21 @@ pub(super) fn event_init(event: &DomEventData) -> (&'static str, serde_json::Val
         | DomEventData::DragEnter(_)
         | DomEventData::DragOver(_)
         | DomEventData::DragLeave(_)
-        | DomEventData::Drop(_) => ("event", serde_json::json!({})),
+        | DomEventData::Drop(_)
+        | DomEventData::BeforeInput(_)
+        | DomEventData::Submit(_)
+        | DomEventData::Select(_)
+        | DomEventData::WindowResize(_)
+        | DomEventData::Copy(_)
+        | DomEventData::Cut(_)
+        | DomEventData::Paste(_)
+        | DomEventData::Reset(_)
+        | DomEventData::SelectStart
+        | DomEventData::WindowFocus
+        | DomEventData::WindowBlur
+        | DomEventData::SelectionChange
+        | DomEventData::Load
+        | DomEventData::Error => ("event", serde_json::json!({})),
         DomEventData::AppleStandardKeybinding(value) => {
             ("event", serde_json::json!({ "binding": value.as_str() }))
         }

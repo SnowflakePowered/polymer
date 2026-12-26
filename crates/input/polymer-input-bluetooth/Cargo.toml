@@ -10,7 +10,6 @@ parking_lot.workspace = true
 polymer-bluetooth = { path = "../polymer-bluetooth" }
 polymer-input.workspace = true
 tokio = { version = "1.53", features = ["io-util", "net", "rt", "sync", "time"] }
-tracing.workspace = true
 zerocopy.workspace = true
 
 [lints]

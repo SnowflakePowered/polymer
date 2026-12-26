@@ -33,8 +33,9 @@ impl<'a> Serializer<'a> {
             if outputs.contains_key(document.output.path.as_ref()) {
                 return Err(Error::DuplicateOutputPath(document.output.path.clone()));
             }
-            let emitter = Self::emitter(&document.output.format, options)
-                .ok_or_else(|| Error::UnsupportedFormat(document.output.format.clone()))?;
+            let format = options.format.as_ref().unwrap_or(&document.output.format);
+            let emitter = Self::emitter(format, options)
+                .ok_or_else(|| Error::UnsupportedFormat(format.clone()))?;
             let bytes = self.serialize_document(document, emitter)?;
             outputs.insert(document.output.path.clone(), bytes);
         }
@@ -45,6 +46,7 @@ impl<'a> Serializer<'a> {
         match format {
             "bml" => Some(Box::new(BmlEmitter::new())),
             "ini" => Some(Box::new(IniEmitter::new(options.ini))),
+            "preferences" => Some(Box::new(PreferencesEmitter::new())),
             "sqlite" => Some(Box::new(SqliteEmitter::new())),
             "toml" => Some(Box::new(TomlEmitter::new())),
             "yaml" => Some(Box::new(YamlEmitter::new())),

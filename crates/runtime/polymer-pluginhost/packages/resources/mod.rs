@@ -97,6 +97,7 @@ enum Install<'a> {
 }
 
 struct Provider<'a> {
+    progress: Option<&'a super::ProgressCallback>,
     runtime: &'a PluginRuntimeHandle,
     plugin: Arc<dyn PluginInstance>,
     root: PathBuf,
@@ -229,7 +230,33 @@ impl Provider<'_> {
                 None,
             )
             .await;
-        let outcome = self.populate(install, job.clone()).await;
+        let work = self.populate(install, job.clone());
+        let outcome = if let (Some(report), Some(store), Some(root)) =
+            (self.progress, jobs.store, &job)
+        {
+            let mut events = store.subscribe();
+            tokio::pin!(work);
+            loop {
+                tokio::select! {
+                    result = &mut work => break result,
+                    event = events.recv() => {
+                        let Ok(event) = event else { continue };
+                        if event.id == root.id() || event.parent == Some(root.id()) {
+                            report(event.completed.map(|completed| super::PackageProgress {
+                                stage: if event.kind == JobKind::Download { "Downloading" } else { "Extracting" },
+                                completed,
+                                total: event.total,
+                            }));
+                        }
+                    }
+                }
+            }
+        } else {
+            work.await
+        };
+        if let Some(report) = self.progress {
+            report(None);
+        }
         if let Some(job) = job {
             job.settle(outcome.as_ref().map(|_| JobOutcome::completed(None)))
                 .await
@@ -323,6 +350,7 @@ impl PackageManager {
             .filter(|plugin| plugin.manifest()["plugin"]["resources"] == true)
             .map(|plugin| Provider {
                 runtime,
+                progress: self.progress.as_ref(),
                 root: self.state.directories.plugin_resources(plugin.id()),
                 index: self
                     .state

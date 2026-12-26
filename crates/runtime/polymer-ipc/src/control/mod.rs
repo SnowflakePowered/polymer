@@ -1,6 +1,6 @@
 //! Control messages shared by the platform-local transports.
 mod channel;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
@@ -13,7 +13,7 @@ use windows::Stream;
 #[cfg(windows)]
 pub use windows::{LocalSocketListener, Win32Resources};
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 pub use linux::{FdResources, LocalSocket, LocalSocketListener};
 #[cfg(target_os = "macos")]
 pub use macos::{LocalSocket, LocalSocketListener};

@@ -2,6 +2,6 @@
 #![cfg(target_os = "macos")]
 mod host;
 mod server;
-mod wire;
 pub use host::FsKitFilesystemHost;
+use polymer_vfs_server::wire;
 mod extension;

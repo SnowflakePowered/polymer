@@ -289,7 +289,6 @@ impl ShellCoordinator {
         if let Some(superseded) = superseded {
             self.pending_layouts.remove(&superseded);
         }
-        self.draw_pending_chrome();
         self.profile.record(TurnPhase::Shell, entered);
     }
 }

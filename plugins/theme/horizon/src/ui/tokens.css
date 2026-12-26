@@ -2,8 +2,9 @@
 @property --hz-glint-angle { syntax: '<angle>'; inherits: false; initial-value: -90deg; }
 @property --hz-glint-alpha { syntax: '<number>'; inherits: false; initial-value: .45; }
 @property --hz-corner-angle { syntax: '<angle>'; inherits: false; initial-value: -180deg; }
+@font-face { font-family: 'BIZ UDPGothic'; src: url('/fonts/BIZUDPGothic-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'BIZ UDPGothic'; src: url('/fonts/BIZUDPGothic-Bold.ttf') format('truetype'); font-weight: 700; font-style: normal; font-display: swap; }
 @layer horizon {
-@font-face { font-family: Roboto; src: url('../assets/fonts/Roboto.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
 :root {
   --hz-surface: var(--hz-colors-surface); --hz-panel: var(--hz-colors-panel); --hz-raised: var(--hz-colors-raised); --hz-overlay: var(--hz-colors-overlay);
   --hz-text: var(--hz-colors-text); --hz-muted: var(--hz-colors-muted); --hz-action: var(--hz-colors-action); --hz-on-action: var(--hz-colors-on-action); --hz-danger: var(--hz-colors-danger);
@@ -25,3 +26,5 @@
 }
 [data-color-mode=dark] { color-scheme: dark; }
 }
+
+@media (max-height: 540px) { html { font-size: 12px; } }

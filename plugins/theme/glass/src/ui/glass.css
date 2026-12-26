@@ -281,6 +281,7 @@ body.gl-settings-window > div { position: absolute; inset: 0; }
 .gl-osk { display: flex; flex-direction: column; gap: 7px; width: 860px; max-width: 94%; padding: 16px; border-radius: 28px; animation: gl-rise .22s ease-out; }
 .gl-osk-title { font-weight: 600; color: var(--gl-secondary); }
 .gl-osk-field { display: flex; align-items: center; height: 42px; padding: 0 14px; border-radius: 12px; background: rgba(0, 0, 0, 0.3); font-size: 16px; }
+.gl-osk-input { flex: 1; min-width: 0; padding: 0; border: 0; outline: none; background: transparent; color: inherit; font: inherit; }
 .gl-osk-field small { margin-left: auto; color: var(--gl-secondary); }
 .gl-osk-field[data-error] { box-shadow: inset 0 0 0 2px var(--gl-accent); }
 .gl-osk-caret { width: 2px; height: 22px; background: var(--gl-accent); flex: none; }

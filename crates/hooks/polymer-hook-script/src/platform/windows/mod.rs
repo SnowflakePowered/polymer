@@ -24,7 +24,13 @@ impl Platform {
     }
 
     pub(crate) fn vtables(module: usize, type_name: &str) -> Vec<(u32, usize)> {
-        unsafe { Image::at(module) }.vtables(type_name)
+        let image = unsafe { Image::at(module) };
+        let found = image.vtables(type_name);
+        if found.is_empty() {
+            image.itanium().vtables(type_name)
+        } else {
+            found
+        }
     }
 
     pub(crate) unsafe fn patch(slot: *mut usize, value: usize) -> Option<usize> {

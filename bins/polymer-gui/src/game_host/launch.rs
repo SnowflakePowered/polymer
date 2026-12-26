@@ -35,6 +35,7 @@ impl GameHost {
                 .collect(),
             tracking_enabled: !options.surfaces.is_empty(),
             skip_surfaces: 0,
+            intent: options.intent.clone(),
         };
         let dirty = self.dirty.clone();
         let wake_pending = self.wake_pending.clone();

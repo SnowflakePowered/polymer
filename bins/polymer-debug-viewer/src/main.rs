@@ -1233,6 +1233,7 @@ fn start_target_session(
             tracked_surfaces: configured_surfaces,
             tracking_enabled: tracked_render_targets.is_some(),
             skip_surfaces,
+            intent: None,
         },
         &filesystem,
     )?;

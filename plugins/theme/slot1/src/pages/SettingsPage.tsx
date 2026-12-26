@@ -1,8 +1,9 @@
 import { For, Index, Show, createSignal, type JSX } from "solid-js";
-import { useControllerDevices, useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
-import type { LibrarySource } from "@polymer-fe/frontend";
-import { platformName, useShell } from "../app/shell";
-import { ActionButton, Dialog, Icon, OptionStrip, Page, Row, type IconName } from "../ui/controls";
+import { importSystemFiles, useControllerDevices, useLibrarySources, usePlatformConfigurations, useSystemFiles } from "@polymer-fe/solid/settings";
+import type { ImportedKey, LibrarySource } from "@polymer-fe/frontend";
+import { FONTS, platformName, useShell, type FontName } from "../app/shell";
+import { PALETTES, PATTERNS, type GradientSource, type PaletteName } from "../ui/appearance";
+import { ActionButton, Dialog, Icon, OptionStrip, Page, Row, Slider, type IconName } from "../ui/controls";
 import { useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
 import { ControllerOrderDialog } from "./ControllerOrderDialog";
 import { MappingSection } from "./MappingSection";
@@ -36,6 +37,32 @@ function Library() {
   </>;
 }
 
+const VISIBLE_KEYS = 50;
+
+function SystemFiles() {
+  const shell = useShell();
+  const { files, remove } = useSystemFiles(shell.fail);
+  const [removing, setRemoving] = createSignal<{ platform: string; key: ImportedKey } | null>(null);
+  return <>
+    <Row icon="key" caption="Firmware and keys" label="Import BIOS, firmware and key files">
+      <ActionButton tone="cyan" label="Browse" focusable onClick={() => void importSystemFiles(shell.library, shell.fail)} />
+    </Row>
+    <For each={files()}>{entry => <>
+      <h2 class="sk-heading">{platformName(entry.platform)}</h2>
+      <For each={entry.firmware}>{file => <Row icon="storage" caption={`Firmware · ${file.byteLength.toLocaleString()} bytes`} label={file.names[0] ?? file.label} />}</For>
+      <For each={entry.keys.slice(0, VISIBLE_KEYS)}>{key => <Row icon="key" caption={[key.namespace === "content" ? "Content key" : "System key", key.titleId].filter(Boolean).join(" · ")} label={key.id}>
+        <ActionButton tone="red" icon="delete" label="Remove" focusable onClick={() => setRemoving({ platform: entry.platform, key })} />
+      </Row>}</For>
+      <Show when={entry.keys.length > VISIBLE_KEYS}><Row icon="key" label={`${entry.keys.length - VISIBLE_KEYS} more keys`} /></Show>
+    </>}</For>
+    <Show when={files() && !files()!.length}><Row icon="key" caption="Nothing imported" label="Imported BIOS, firmware and keys appear here" /></Show>
+    <Dialog open={!!removing()} title="Remove key?" onClose={() => setRemoving(null)} buttons={<>
+      <ActionButton tone="red" label="Cancel" focusable onClick={() => setRemoving(null)} />
+      <ActionButton tone="green" label="Remove" focusable data-autofocus onClick={() => { const item = removing(); setRemoving(null); if (item) remove(item.platform, item.key); }} />
+    </>}><p>{removing()?.key.id} will be removed. Games that need it will not start until it is imported again.</p></Dialog>
+  </>;
+}
+
 function Platforms() {
   const shell = useShell();
   const { platforms, choose } = usePlatformConfigurations(shell.fail);
@@ -60,10 +87,24 @@ function Controllers() {
   </>;
 }
 
+const GRADIENTS: { value: GradientSource; label: string }[] = [{ value: "palette", label: "Match palette" }, { value: "platform", label: "Match platform style" }, { value: "art", label: "Auto (from game art)" }];
+const TOGGLE = [{ value: "off", label: "Off" }, { value: "on", label: "On" }] as const;
+const SWITCH = (on: boolean) => on ? "on" : "off";
+
 function Appearance() {
   const shell = useShell();
   return <>
     <OptionStrip label="Mode" value={shell.state.mode} options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} onChange={mode => shell.setMode(mode)} />
+    <OptionStrip label="Font" value={shell.state.font} options={(Object.keys(FONTS) as FontName[]).map(font => ({ value: font, label: font }))} onChange={font => shell.setFont(font)} />
+    <OptionStrip label="Palette" value={shell.state.appearance.palette} options={(Object.keys(PALETTES) as PaletteName[]).map(palette => ({ value: palette, label: palette }))} onChange={palette => shell.setAppearance("palette", palette)} />
+    <OptionStrip label="Background pattern" value={shell.state.appearance.pattern} options={PATTERNS.map(pattern => ({ value: pattern, label: pattern }))} onChange={pattern => shell.setAppearance("pattern", pattern)} />
+    <OptionStrip<GradientSource> label="Background gradient" value={shell.state.appearance.gradient} options={GRADIENTS} onChange={gradient => shell.setAppearance("gradient", gradient)} />
+    <OptionStrip label="Flip background gradient" value={SWITCH(shell.state.appearance.flip)} options={TOGGLE} onChange={value => shell.setAppearance("flip", value === "on")} />
+    <Slider label="Background pattern scale" value={shell.state.appearance.scale} min={0.5} max={3} step={0.05} onChange={value => shell.setAppearance("scale", value)} />
+    <Slider label="Background scroll speed" value={shell.state.appearance.speed} min={0} max={5} step={0.05} onChange={value => shell.setAppearance("speed", value)} />
+    <OptionStrip label="Display battery percentage" value={SWITCH(shell.state.appearance.battery)} options={TOGGLE} onChange={value => shell.setAppearance("battery", value === "on")} />
+    <OptionStrip label="Use 24-hour format" value={SWITCH(shell.state.appearance.hours24)} options={TOGGLE} onChange={value => shell.setAppearance("hours24", value === "on")} />
+    <OptionStrip label="Display seconds" value={SWITCH(shell.state.appearance.seconds)} options={TOGGLE} onChange={value => shell.setAppearance("seconds", value === "on")} />
     <Row icon="palette" caption="Polymer theme" label="Reload Polymer in another theme">
       <ActionButton tone="cyan" label="Switch" focusable onClick={() => void window.Polymer.plugin.pickTheme().catch(shell.fail)} />
     </Row>
@@ -83,6 +124,7 @@ function Plugins() {
 const SECTIONS: { id: string; title: string; icon: IconName; content: () => JSX.Element }[] = [
   { id: "library", title: "Library", icon: "folder", content: () => <Library /> },
   { id: "platforms", title: "Platforms", icon: "library", content: () => <Platforms /> },
+  { id: "firmware", title: "Firmware", icon: "key", content: () => <SystemFiles /> },
   { id: "controllers", title: "Controllers", icon: "gamepad", content: () => <Controllers /> },
   { id: "saves", title: "Saves", icon: "save", content: () => <SavesSection /> },
   { id: "storage", title: "Storage", icon: "storage", content: () => <StorageSection /> },

@@ -19,6 +19,9 @@ pub struct InputBlock<'de> {
     pub driver: &'de str,
     /// The device format string.
     pub device: &'de str,
+    /// What differs on one host OS, by its `std::env::consts::OS` name.
+    #[toml(default)]
+    pub os: BTreeMap<&'de str, InputOs<'de>>,
     /// The mapping **values** from the SDL virtual gamepad to the emulator's
     /// configuration dialect.
     pub mapping: InputMapping<'de>,
@@ -28,6 +31,14 @@ pub struct InputBlock<'de> {
     /// The mapping **keys** from the layout inputspec to the emulator's
     /// emulated controller keys.
     pub layouts: BTreeMap<&'de str, LayoutMapping<'de>>,
+}
+
+/// The input of an emulator whose build for one OS reads another device.
+#[derive(Debug, Toml)]
+#[toml(FromToml)]
+pub struct InputOs<'de> {
+    /// The device format string on this OS.
+    pub device: &'de str,
 }
 
 /// Writes each binding as its own `section`, holding `values` in order. A

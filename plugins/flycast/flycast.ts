@@ -1,21 +1,106 @@
 import { credentials } from "polymer:credentials";
-import { caches, config } from "polymer:plugin";
+import { caches, config, installed } from "polymer:plugin";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
 import { graphicsApis, osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.1";
-import discScript from "pkg:disc.lua";
-import type { ConfigurationResult, DiscChangeContext, EmulatorLaunchArgs, Package, Storage, GraphicsHook, UserConfiguration } from "polymer:api";
+import polymerScript from "pkg:polymer.lua";
+import { android } from "pkg:hooks/android.ts";
+import { Channel } from "polymer:channel";
+import type {
+    Actions, ConfigurationResult, DirectoryResource, DiscChangeContext, EmulatorLaunchArgs, FileEntry, Filesystem, GraphicsHook, Package,
+    ParsedHotkey, PauseResumeContext, QuitContext, StateContext, Storage, UserConfiguration,
+} from "polymer:api";
 
 type Options = {
-    runtime: { resolution: number, renderer: string, sh4_clock: number, vsync: boolean },
+    runtime: {
+        resolution: number, renderer: string, sh4_clock: number, vsync: boolean, savestate_path: string,
+        savestate_slot: number, auto_load_state: boolean,
+    },
+    preferences: { home_directory: string },
     achievements: { enabled: boolean, hardcore: boolean, username: string, token: string, host: string },
 };
 
 const DISC_REQUEST = "/Flycast/polymer-disc.txt";
+const STATE_REQUEST = "/Flycast/polymer-state.txt";
+const QUICK_RESUME_INDEX = 10;
+/** The slot Flycast on Android loads the quick-resume state from at boot, apart from the one quitting saves to. */
+const RESUME_INDEX = 11;
+const BOOT_DEADLINE_MS = 30_000;
+const isAndroid = osIdentifier.startsWith("android-");
+const STATE_ACK = "polymer-state.done";
+const STATE_DEADLINE_MS = 25_000;
 let discPaths: string[] = [];
+let script: Channel | null = null;
+
+/**
+ * Flycast's save states, run by the Android hook script, or elsewhere by polymer.lua, which only runs while the
+ * game does, so a paused game resumes around each request.
+ */
+class StateSlots {
+    static paused = false;
+    static hardcore = false;
+    static sequence = Date.now();
+
+    static index(slot: number): number {
+        if (!Number.isInteger(slot) || slot < 0 || slot + 1 >= QUICK_RESUME_INDEX) {
+            throw new RangeError(`Flycast save-state slot ${slot} is outside the supported range`);
+        }
+        return slot + 1;
+    }
+
+    static async find(directory: DirectoryResource, name: (entry: string) => boolean): Promise<FileEntry | null> {
+        for await (const entry of directory) {
+            if (entry.kind === "file" && name(entry.name)) return entry;
+        }
+        return null;
+    }
+
+    static async request(actions: Actions, filesystem: Filesystem, directory: DirectoryResource, operation: "save" | "load", index: number) {
+        if (StateSlots.hardcore) throw new Error("Flycast cannot use save states in RetroAchievements hardcore mode");
+        if (script) return void await StateSlots.send(script, { action: `${operation}_state_${index}` });
+        const request = `${++StateSlots.sequence} ${operation} ${index}`;
+        const resume = StateSlots.paused;
+        if (resume) actions.pause?.activate();
+        try {
+            filesystem.mount(STATE_REQUEST, new TextEncoder().encode(request), { mode: "r" });
+            filesystem.flush();
+            const deadline = Date.now() + STATE_DEADLINE_MS;
+            do {
+                const ack = await StateSlots.find(directory, name => name === STATE_ACK);
+                if (ack && await ack.text() === request) return;
+                await new Promise(resolve => setTimeout(resolve, 50));
+            } while (Date.now() < deadline);
+            throw new Error(`Flycast did not ${operation} state ${index}`);
+        } finally {
+            if (resume) actions.pause?.activate();
+        }
+    }
+
+    static send(channel: Channel, message: object): Promise<Uint8Array> {
+        return channel.request(new TextEncoder().encode(JSON.stringify(message)));
+    }
+
+    /** Starts `path` once Flycast has initialised; its Android activity only starts games it may read through legacy storage. */
+    static async boot(channel: Channel, path: string) {
+        const deadline = Date.now() + BOOT_DEADLINE_MS;
+        while (Date.now() < deadline) {
+            if ((await StateSlots.send(channel, { boot: path }))[0] === 1) return;
+            await new Promise(resolve => setTimeout(resolve, 250));
+        }
+        throw new Error("Flycast did not start");
+    }
+
+    static async save(actions: Actions, filesystem: Filesystem, directory: DirectoryResource, index: number): Promise<FileEntry> {
+        const suffix = `_${index}.state`;
+        await StateSlots.request(actions, filesystem, directory, "save", index);
+        const state = await StateSlots.find(directory, name => name.endsWith(suffix));
+        if (!state) throw new Error(`Flycast did not create save state ${index}`);
+        return state;
+    }
+}
 
 const runtime = new EmulatorUpdates({
     name: "Flycast",
@@ -30,7 +115,13 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const { onCheckUpdates, onFetchUpdate } = runtime.callbacks("flycast");
+const updates = runtime.callbacks("flycast");
+
+export const onCheckUpdates: typeof updates.onCheckUpdates = async function* (query) {
+    if (!installed) yield* updates.onCheckUpdates(query);
+};
+
+export const onFetchUpdate = updates.onFetchUpdate;
 
 const ACHIEVEMENTS_GROUP = {
     key: "achievements",
@@ -126,13 +217,22 @@ function internalResolution(configuration?: UserConfiguration): number {
 
 export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ vmu?: Storage }>>) => {
     const path = (virtualPath: string) => args.filesystem.path(virtualPath);
+    const options = args.configuration.options();
 
-    args.filesystem.mount("/Flycast", await runtime.launch(), { mode: "rx" });
-    args.filesystem.mount("/Flycast/data");
-    for (const name of ["dc_boot.bin", "dc_flash.bin"]) {
-        const file = await args.firmwareStore.open(name);
-        args.filesystem.mount(`/Flycast/data/${name}`, file, { mode: "r" });
+    if (isAndroid) {
+        if (!installed) throw new Error("Install Flycast from Google Play, then launch again.");
+        args.filesystem.mount("/Flycast.apk", installed.apk, { mode: "rx" });
+        args.filesystem.mount("/android");
+        args.filesystem.mount("/android/data", caches.android, { mode: "rwx" });
+        args.filesystem.mount("/android/data/shared_prefs");
+        args.filesystem.mount("/Flycast");
+        args.filesystem.mount("/Flycast/data", args.saveStates.directory, { mode: "rwx" });
+        options.preferences.home_directory = path("/Flycast");
+    } else {
+        args.filesystem.mount("/Flycast", await runtime.launch(), { mode: "rx" });
+        args.filesystem.mount("/Flycast/data");
     }
+    args.filesystem.mount("/Flycast/data/dc_boot.bin", await args.firmwareStore.open("dc_boot.bin"), { mode: "r" });
     if (args.storage.vmu) {
         args.filesystem.mount("/Flycast/data/vmu_save_A1.bin", args.storage.vmu, {
             mode: "rw",
@@ -142,28 +242,56 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ vmu?
         ? args.launchSet.map((disc, index) => args.filesystem.mount(`/Game/Disc${index}`, disc.package, { mode: "rx" }))
         : [args.filesystem.mount("/Game", args.launchSet[0].package, { mode: "rx" })];
     const gamePath = discPaths[args.initialDiscIndex];
-    if (discPaths.length > 1) {
-        args.filesystem.mount("/Flycast/flycast.lua", discScript, { mode: "r" });
+    StateSlots.paused = false;
+    StateSlots.hardcore = false;
+    const quickResume = args.saveStates.quickResume;
+    const stem = gamePath.split(/[\\/]/).pop()!.replace(/\.[^.]*$/, "");
+    let savestates = "";
+    if (isAndroid) {
+        if (quickResume) args.filesystem.mount(`/Flycast/data/${stem}_${RESUME_INDEX}.state`, quickResume.state, { mode: "r" });
+        options.runtime.auto_load_state = Boolean(quickResume);
+        options.runtime.savestate_slot = RESUME_INDEX;
+    } else {
+        args.filesystem.mount("/Flycast/flycast.lua", polymerScript, { mode: "r" });
         args.filesystem.mount(DISC_REQUEST, new TextEncoder().encode(gamePath), { mode: "r" });
+        args.filesystem.mount(STATE_REQUEST, new TextEncoder().encode("0"), { mode: "r" });
+        savestates = args.filesystem.mount("/User/savestates", args.saveStates.directory, { mode: "rwx" });
+        if (quickResume) args.filesystem.mount(`/QuickResume/${stem}_${QUICK_RESUME_INDEX}.state`, quickResume.state, { mode: "r" });
+        options.runtime.savestate_path = quickResume ? `${savestates};${path("/QuickResume")}` : savestates;
+        args.filesystem.mount("/User");
     }
-    args.filesystem.mount("/User");
-    args.configuration.options().runtime.resolution = 480 * internalResolution(args.userConfiguration);
-    args.configuration.options().runtime.renderer = graphicsApi(args.userConfiguration).value;
-    args.configuration.options().runtime.sh4_clock = Math.round(2 * cpuClock(args.userConfiguration));
-    args.configuration.options().runtime.vsync = args.userConfiguration?.graphics?.vsync !== false;
+    options.runtime.resolution = 480 * internalResolution(args.userConfiguration);
+    options.runtime.renderer = graphicsApi(args.userConfiguration).value;
+    options.runtime.sh4_clock = Math.round(2 * cpuClock(args.userConfiguration));
+    options.runtime.vsync = args.userConfiguration?.graphics?.vsync !== false;
     const account = args.retroAchievements && await credentials.get("retroachievements");
-    const achievements = args.configuration.options().achievements;
+    const achievements = options.achievements;
     achievements.enabled = Boolean(account);
     if (args.retroAchievements && account) {
         achievements.hardcore = account.options.hardcore === true;
+        StateSlots.hardcore = achievements.hardcore;
         achievements.username = account.username;
         achievements.token = account.secrets.token;
         achievements.host = args.retroAchievements.host;
     }
-    for (const [name, bytes] of Object.entries(args.configuration.render())) {
+    const { "preferences.xml": preferences, ...files } = args.configuration.render();
+    for (const [name, bytes] of Object.entries(files)) {
         args.filesystem.mount(`/Flycast/${name}`, bytes, { mode: "rw" });
     }
 
+    script = null;
+    if (isAndroid) {
+        args.filesystem.mount(`/android/data/shared_prefs/${installed!.name}_preferences.xml`, preferences, { mode: "rw" });
+        const channel = script = new Channel();
+        StateSlots.boot(channel, gamePath).catch(error => console.error(`polymer flycast: ${error}`));
+        return {
+            command: path("/Flycast.apk"),
+            intent: { activity: "com.reicast.emulator.NativeGLActivity" },
+            hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: [], scripts: [{ script: android, channel }] },
+            surfaces: [{ index: 0 }],
+            quickResume,
+        };
+    }
     return {
         command: path("/Flycast/flycast.exe"),
         workingDirectory: args.filesystem.path("/Flycast"),
@@ -174,17 +302,47 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ vmu?
             ["TEMP", args.filesystem.path("/User/Temp")],
             ["TMP", args.filesystem.path("/User/Temp")],
             ["POLYMER_DISC_REQUEST", path(DISC_REQUEST)],
+            ["POLYMER_STATE_REQUEST", path(STATE_REQUEST)],
+            ["POLYMER_STATE_ACK", `${savestates}\\${STATE_ACK}`],
+            ...quickResume ? [["POLYMER_RESUME_STATE", String(QUICK_RESUME_INDEX)] as [string, string]] : [],
         ],
         argv: [gamePath],
         isolate: false,
         hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: ["sdl2"] },
         surfaces: [{ index: 0, pattern: "Flycast" }],
+        quickResume,
     };
 };
 
-export const onDiscChange = (context: DiscChangeContext) => {
+/** A pause expression is `scancode:btn_pause`, with the SDL scancode of a function key. */
+export const onParseHotkey = (expression: string): ParsedHotkey => {
+    const scancode = Number(expression.split(":")[0]);
+    return { kind: "keyboard", code: `F${scancode - 57}` };
+};
+
+export const onPauseResume = async ({ actions, pauseState }: PauseResumeContext) => {
+    const paused = pauseState === "pause";
+    if (paused === StateSlots.paused) return;
+    if (script) await StateSlots.send(script, { action: "pause", paused });
+    else actions.pause?.activate();
+    StateSlots.paused = paused;
+};
+
+export const onStateSave = async ({ actions, filesystem, directory, slot }: StateContext) => {
+    await StateSlots.save(actions, filesystem, directory, StateSlots.index(slot));
+};
+
+export const onStateResume = ({ actions, filesystem, directory, slot }: StateContext) =>
+    StateSlots.request(actions, filesystem, directory, "load", StateSlots.index(slot));
+
+export const onQuit = ({ actions, filesystem, directory }: QuitContext) => StateSlots.save(actions, filesystem, directory, QUICK_RESUME_INDEX);
+
+export const onDiscChange = async (context: DiscChangeContext) => {
+    if (script) return void await StateSlots.send(script, { action: `disc_${context.index}`, path: discPaths[context.index] });
     context.filesystem.mount(DISC_REQUEST, new TextEncoder().encode(discPaths[context.index]), { mode: "r" });
     context.filesystem.flush();
 };
 
-export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch, onDiscChange };
+export default {
+    onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch, onParseHotkey, onPauseResume, onDiscChange, onStateSave, onStateResume, onQuit,
+};

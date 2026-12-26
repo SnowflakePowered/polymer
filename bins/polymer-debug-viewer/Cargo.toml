@@ -6,7 +6,6 @@ license.workspace = true
 
 [dependencies]
 polymer-vfs.workspace = true
-ash.workspace = true
 egui = "0.29.1"
 egui-winit = "0.29.1"
 cssparser = "0.37"
@@ -15,7 +14,6 @@ consolespec.workspace = true
 parking_lot.workspace = true
 raw-window-handle.workspace = true
 regex.workspace = true
-serde_json.workspace = true
 polymer-config.workspace = true
 taffy = { version = "0.12.2", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid", "parse"] }
 polymer-renderer = { path = "../../crates/consumer/polymer-renderer" }
@@ -40,6 +38,4 @@ polymer-platform-macos.workspace = true
 polymer-renderer-vulkan = { path = "../../crates/consumer/polymer-renderer-vulkan" }
 polymer-renderer-d3d12 = { path = "../../crates/consumer/polymer-renderer-d3d12" }
 polymer-input-sdl3 = { path = "../../crates/input/polymer-input-sdl3" }
-polymer-hook-input-dinput.workspace = true
 polymer-os-windows.workspace = true
-windows.workspace = true

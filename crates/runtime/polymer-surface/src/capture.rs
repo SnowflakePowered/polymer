@@ -19,6 +19,8 @@ use polymer_consumer_d3d12::ProducerTimeline;
 #[cfg(target_os = "macos")]
 use polymer_consumer_metal::ProducerTimeline;
 
+#[cfg(target_os = "android")]
+use polymer_consumer_android::ImageStream as ProducerTimeline;
 #[cfg(target_os = "linux")]
 use polymer_consumer_vulkan::ProducerTimeline;
 
@@ -48,6 +50,11 @@ struct CaptureShared {
     resources: DashMap<u64, Arc<polymer_ipc::Win32Resources>>,
     #[cfg(target_os = "linux")]
     resources: DashMap<u64, Arc<polymer_ipc::FdResources>>,
+    #[cfg(target_os = "android")]
+    resources: DashMap<u64, Arc<ProducerTimeline>>,
+    /// The session's screens by surface index, published before its guest starts.
+    #[cfg(target_os = "android")]
+    screens: std::collections::HashMap<u32, Arc<ProducerTimeline>>,
     routes: DashMap<u64, Watchable<Option<FrameReady>>>,
     timelines: DashMap<u64, Arc<ProducerTimeline>>,
     revoked: DashSet<u64>,
@@ -82,6 +89,11 @@ impl FrameRouter {
 
     #[cfg(target_os = "linux")]
     pub(crate) fn fd_resources(&self, connection: u64) -> Option<Arc<polymer_ipc::FdResources>> {
+        self.shared.resources.get(&connection).map(|v| v.clone())
+    }
+
+    #[cfg(target_os = "android")]
+    pub(crate) fn image_stream(&self, connection: u64) -> Option<Arc<ProducerTimeline>> {
         self.shared.resources.get(&connection).map(|v| v.clone())
     }
 
@@ -186,6 +198,7 @@ impl Drop for CaptureWorkers {
 
 pub fn bind(
     session: &str,
+    #[cfg(target_os = "android")] screens: &[u32],
     preference: ConsumerPreference,
     callbacks: CaptureCallbacks,
     wake: Option<Arc<dyn Fn() + Send + Sync>>,
@@ -198,6 +211,11 @@ pub fn bind(
         revoked: DashSet::new(),
         wake,
         listener: listener.clone(),
+        #[cfg(target_os = "android")]
+        screens: screens
+            .iter()
+            .map(|&index| Ok((index, Arc::new(ProducerTimeline::publish(session, index)?))))
+            .collect::<std::io::Result<_>>()?,
         sockets: DashMap::new(),
         stopping: AtomicBool::new(false),
     });
@@ -330,6 +348,24 @@ fn receive_connection(
                 shared.resources.insert(connection, Arc::new(resources));
                 timeline
             };
+            #[cfg(target_os = "android")]
+            let timeline = {
+                let screen = shared
+                    .screens
+                    .iter()
+                    .find(|(index, _)| {
+                        stream.surface_id == polymer_protocol::SurfaceId::logical(**index)
+                    })
+                    .map(|(_, screen)| screen.clone())
+                    .filter(|_| {
+                        stream.image_kind == polymer_protocol::ExternalImageKind::ImageReader
+                    })
+                    .ok_or_else(|| {
+                        std::io::Error::other("the guest announced an unknown screen")
+                    })?;
+                shared.resources.insert(connection, screen.clone());
+                screen
+            };
             let (accepted, response) = oneshot::oneshot();
             (callbacks.offer)(connection, stream, accepted);
             // Every offer is resolved, and shutdown rejects pending ones
@@ -338,7 +374,7 @@ fn receive_connection(
             if !accepted_stream {
                 return Ok(());
             }
-            let timeline = Arc::new(timeline);
+            let timeline: Arc<ProducerTimeline> = timeline.into();
             shared.timelines.insert(connection, timeline.clone());
             let watcher_shared = shared.clone();
             let mut workers = connections.lock();

@@ -9,11 +9,23 @@ import { useUserInfo } from "@polymer-fe/solid/settings";
 const wrap = (value: number, count: number) => ((value % count) + count) % count;
 
 function Clock() {
-  const format = () => new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  const [time, setTime] = createSignal(format());
-  const timer = setInterval(() => setTime(format()), 5000);
+  const shell = useShell();
+  const [now, setNow] = createSignal(new Date());
+  const timer = setInterval(() => setNow(new Date()), 1000);
   onCleanup(() => clearInterval(timer));
+  const time = () => now().toLocaleTimeString([], {
+    hour: shell.state.appearance.hours24 ? "2-digit" : "numeric", minute: "2-digit", second: shell.state.appearance.seconds ? "2-digit" : undefined, hour12: !shell.state.appearance.hours24,
+  });
   return <div class="sk-pill">{time()}</div>;
+}
+
+function Battery() {
+  const [level, setLevel] = createSignal<number | null>(null);
+  const read = () => void window.Polymer.sys.battery().then(battery => setLevel(battery?.level ?? null), () => setLevel(null));
+  read();
+  const timer = setInterval(read, 60000);
+  onCleanup(() => clearInterval(timer));
+  return <Show when={level() !== null}><span>{Math.round(level()! * 100)}%</span></Show>;
 }
 
 function Account() {
@@ -27,7 +39,7 @@ function Status() {
   const changed = () => setPlayers(window.Polymer.controllers.players.filter(player => player.controller).length);
   window.Polymer.controllers.addEventListener("playerchange", changed);
   onCleanup(() => window.Polymer.controllers.removeEventListener("playerchange", changed));
-  return <div class="sk-pill"><span>{shell.state.total}</span><Icon name="library" /><span>{players()}</span><Icon name="gamepad" /></div>;
+  return <div class="sk-pill"><Show when={shell.state.appearance.battery}><Battery /></Show><span>{shell.state.total}</span><Icon name="library" /><span>{players()}</span><Icon name="gamepad" /></div>;
 }
 
 function PlatformSelect() {
@@ -39,7 +51,7 @@ function PlatformSelect() {
   </div>;
 }
 
-function Cart(props: { slot: number; game: LibraryEntry; position: () => number; time: () => number; selected: boolean; onClick(): void }) {
+function Cart(props: { slot: number; game: LibraryEntry; position: () => number; time: () => number; turn: () => [number, number]; selected: boolean; onClick(): void }) {
   const shell = useShell();
   const model = createMemo(() => CartStage.model(props.game.platform));
   const label = CartStage.label(shell.library, () => props.game);
@@ -48,7 +60,7 @@ function Cart(props: { slot: number; game: LibraryEntry; position: () => number;
   const pose = createMemo(() => {
     const start = inserted();
     if (start !== undefined) return CartStage.inserting(props.game.platform, start, props.time() - start);
-    return CartStage.pose(props.slot - props.position(), props.selected ? props.time() : 0);
+    return props.selected ? CartStage.pose(props.slot - props.position(), props.time(), props.turn()) : CartStage.pose(props.slot - props.position(), 0);
   });
   const orbit = createMemo(() => pose().orbit);
   const orientation = createMemo(() => pose().orientation);
@@ -81,6 +93,7 @@ export function CarouselPage() {
   const [target, setTarget] = createSignal(0);
   const [position, setPosition] = createSignal(0);
   const time = CartStage.clock();
+  const turn = CartStage.turning(time, true);
   const count = () => games().length;
   const selected = () => count() ? games()[wrap(target(), count())] : undefined;
   createEffect(on(() => shell.state.platform, platform => {
@@ -102,19 +115,7 @@ export function CarouselPage() {
     frame = requestAnimationFrame(tick);
     onCleanup(() => cancelAnimationFrame(frame));
   });
-  const slots = createMemo(() => {
-    if (!count()) return [];
-    const center = Math.round(position()), seen = new Set<number>(), list: number[] = [];
-    for (const offset of [0, -1, 1, -2, 2, -3, 3]) {
-      const index = wrap(center + offset, count());
-      if (seen.has(index)) continue;
-      seen.add(index);
-      list.push(center + offset);
-    }
-    return list.sort((a, b) => a - b);
-  });
-  const slotOf = createMemo(() => new Map(slots().map(slot => [wrap(slot, count()), slot])));
-  const carts = createMemo(() => [...slotOf().keys()].sort((a, b) => a - b));
+  const slots = createMemo(() => count() ? [-3, -2, -1, 0, 1, 2, 3].map(offset => Math.round(position()) + offset) : []);
   const move = (step: number) => {
     if (!count()) return;
     setTarget(value => value + step);
@@ -137,8 +138,8 @@ export function CarouselPage() {
     return false;
   }}>
     <div class="sk-stage">
-      <For each={carts()}>{index => <Show when={games()[index]}>{game =>
-        <Cart slot={slotOf().get(index)!} game={game()} position={position} time={time} selected={slotOf().get(index) === target()} onClick={() => { const slot = slotOf().get(index)!; if (slot === target()) play(); else move(slot - target()); }} />
+      <For each={slots()}>{slot => <Show when={games()[wrap(slot, count())]}>{game =>
+        <Cart slot={slot} game={game()} position={position} time={time} turn={turn} selected={slot === target()} onClick={() => { if (slot === target()) play(); else move(slot - target()); }} />
       }</Show>}</For>
     </div>
     <Show when={selected()} fallback={<p class="sk-empty">{shell.state.search ? "No games match your search." : "Add a library folder in Settings to begin!"}</p>}>{game =>

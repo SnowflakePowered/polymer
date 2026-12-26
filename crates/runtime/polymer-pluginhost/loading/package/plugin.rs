@@ -1,4 +1,6 @@
-use polymer_pluginmanifest::{PackageError, PluginCache, PluginConfig, PluginManifest};
+use polymer_pluginmanifest::{
+    PackageError, PluginCache, PluginClass, PluginConfig, PluginManifest,
+};
 use std::ops::Deref;
 
 /// A validated plugin manifest with what executing the plugin needs: its module loader and
@@ -39,10 +41,7 @@ impl<B> Deref for PluginPackage<B> {
     }
 }
 
-impl<B> crate::plugin::PluginInstance for PluginPackage<B>
-where
-    B: Send + Sync + 'static,
-{
+impl<B: PluginClass> crate::plugin::PluginInstance for PluginPackage<B> {
     fn id(&self) -> &str {
         self.manifest.id()
     }
@@ -93,6 +92,10 @@ where
 
     fn ipc_pipes(&self) -> &[String] {
         self.manifest.ipc_pipes()
+    }
+
+    fn android_packages(&self) -> &[String] {
+        self.manifest.block().android_packages()
     }
 
     fn secrets(

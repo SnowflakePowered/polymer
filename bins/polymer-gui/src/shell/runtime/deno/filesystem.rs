@@ -15,6 +15,7 @@ enum PickKind {
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(target_os = "android", allow(dead_code))]
 pub(super) struct PickFilter {
     description: String,
     extensions: Vec<String>,
@@ -22,6 +23,7 @@ pub(super) struct PickFilter {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(target_os = "android", allow(dead_code))]
 pub(super) struct PickRequest {
     kind: PickKind,
     multiple: bool,
@@ -30,6 +32,24 @@ pub(super) struct PickRequest {
     filters: Vec<PickFilter>,
 }
 
+#[cfg(target_os = "android")]
+#[op2]
+#[serde]
+pub(super) async fn op_fs_pick(
+    _state: Rc<RefCell<OpState>>,
+    #[serde] request: PickRequest,
+) -> Result<Vec<String>, JsErrorBox> {
+    let kind = match request.kind {
+        PickKind::Open => "open",
+        PickKind::Save => "save",
+        PickKind::Directory => "directory",
+    };
+    crate::android::Activity::pick(kind, request.multiple, request.suggested_name.as_deref())
+        .await
+        .map_err(|error| JsErrorBox::generic(error.to_string()))
+}
+
+#[cfg(not(target_os = "android"))]
 #[op2]
 #[serde]
 pub(super) async fn op_fs_pick(

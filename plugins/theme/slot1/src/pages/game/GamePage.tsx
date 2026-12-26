@@ -22,7 +22,7 @@ export function GamePage() {
   });
 
   useInputScope(() => ({ root: document.body, handle: action => {
-    if (!shell.state.launch || action.type !== "pause" && !(action.type === "back" && action.origin === "keyboard")) return false;
+    if (!shell.state.launch || shell.state.phase.kind === "closing" || action.type !== "pause" && !(action.type === "back" && action.origin === "keyboard")) return false;
     shell.update("menu", (menu: string | null) => menu ? null : "pause");
     return true;
   } }));

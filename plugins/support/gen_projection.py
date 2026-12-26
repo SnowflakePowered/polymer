@@ -55,10 +55,11 @@ POSITION = {
        for name in ["SNES_CONTROLLER", "SWITCH_PRO_CONTROLLER",
                     "SWITCH_2_PRO_CONTROLLER", "SWITCH_JOYCONS_CONTROLLER",
                     "SWITCH_2_JOYCONS_CONTROLLER", "WIIU_PRO_CONTROLLER",
-                    "WIIU_DRC_CONTROLLER"]},
+                    "WIIU_DRC_CONTROLLER", "NDS_LAYOUT", "DSI_LAYOUT",
+                    "3DS_LAYOUT"]},
     **{name: {"button.a": "button.b", "button.b": "button.a"}
        for name in ["NES_CONTROLLER", "GB_LAYOUT", "GBA_LAYOUT",
-                    "NDS_LAYOUT", "DSI_LAYOUT", "3DS_LAYOUT", "VB_CONTROLLER"]},
+                    "VB_CONTROLLER"]},
     "GAMECUBE_CONTROLLER": {"button.b": "button.x", "button.x": "button.b"},
     "N64_CONTROLLER": {"button.b": "button.x"},
 }

@@ -1,0 +1,48 @@
+[plugin]
+id = "armsx2"
+version = "0.0.1"
+class = "emulator"
+targets = ["android-arm64"]
+api = "^0.1"
+main = "armsx2.ts"
+
+[plugin.meta]
+name = "ARMSX2"
+author = "SnowflakePowered"
+description = "PlayStation 2 emulation on Android."
+icon = "icon.png"
+
+[plugin.credentials]
+uses = ["retroachievements"]
+
+[plugin.permissions.net]
+allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "jsr.io"]
+
+[[plugin.caches]]
+key = "runtime"
+label = "ARMSX2 Runtime"
+
+[[plugin.caches]]
+key = "android"
+label = "ARMSX2 Android Data"
+
+[plugin.config]
+memory_card_format = "pcsx2"
+
+[plugin.config.channel]
+display = "Update channel"
+default = "stable"
+choices = ["stable"]
+
+[emulator]
+platforms = ["SONY_PS2"]
+
+[emulator.android]
+packages = ["come.nanodata.armsx2", "com.armsx2"]
+
+[emulator.configuration]
+definitions = ["config/runtime.toml", "config/achievements.toml", "config/input.toml"]
+
+[emulator.savestates]
+max = 9
+revision = "3.0.6"

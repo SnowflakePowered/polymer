@@ -9,7 +9,6 @@ crate-type = ["cdylib"]
 polymer-producer-metal = { path = "../../producers/polymer-producer-metal" }
 polymer-presentation = { workspace = true, features = ["producer"] }
 polymer-hook.workspace = true
-polymer-protocol.workspace = true
 objc2.workspace = true
 objc2-foundation.workspace = true
 objc2-app-kit.workspace = true
@@ -18,6 +17,7 @@ objc2-quartz-core = "0.3.2"
 block2.workspace = true
 dashmap.workspace = true
 [target.'cfg(target_os = "macos")'.dev-dependencies]
+polymer-protocol.workspace = true
 polymer-ipc.workspace = true
 polymer-consumer-metal = { path = "../../consumer/polymer-consumer-metal" }
 tempfile.workspace = true

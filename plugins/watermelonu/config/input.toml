@@ -1,0 +1,234 @@
+[targets.profile-0]
+output = { format = "xml", path = "controllerProfiles/controller0.xml" }
+
+[targets.profile-0.emulated_controller]
+[targets.profile-0.emulated_controller.controller]
+[targets.profile-0.emulated_controller.controller.mappings]
+
+[targets.profile-1]
+output = { format = "xml", path = "controllerProfiles/controller1.xml" }
+
+[targets.profile-1.emulated_controller]
+[targets.profile-1.emulated_controller.controller]
+[targets.profile-1.emulated_controller.controller.mappings]
+
+[targets.profile-2]
+output = { format = "xml", path = "controllerProfiles/controller2.xml" }
+
+[targets.profile-2.emulated_controller]
+[targets.profile-2.emulated_controller.controller]
+[targets.profile-2.emulated_controller.controller.mappings]
+
+[targets.profile-3]
+output = { format = "xml", path = "controllerProfiles/controller3.xml" }
+
+[targets.profile-3.emulated_controller]
+[targets.profile-3.emulated_controller.controller]
+[targets.profile-3.emulated_controller.controller.mappings]
+
+[targets.profile-4]
+output = { format = "xml", path = "controllerProfiles/controller4.xml" }
+
+[targets.profile-4.emulated_controller]
+[targets.profile-4.emulated_controller.controller]
+[targets.profile-4.emulated_controller.controller.mappings]
+
+[targets.profile-5]
+output = { format = "xml", path = "controllerProfiles/controller5.xml" }
+
+[targets.profile-5.emulated_controller]
+[targets.profile-5.emulated_controller.controller]
+[targets.profile-5.emulated_controller.controller.mappings]
+
+[targets.profile-6]
+output = { format = "xml", path = "controllerProfiles/controller6.xml" }
+
+[targets.profile-6.emulated_controller]
+[targets.profile-6.emulated_controller.controller]
+[targets.profile-6.emulated_controller.controller.mappings]
+
+[targets.profile-7]
+output = { format = "xml", path = "controllerProfiles/controller7.xml" }
+
+[targets.profile-7.emulated_controller]
+[targets.profile-7.emulated_controller.controller]
+[targets.profile-7.emulated_controller.controller.mappings]
+
+[input]
+driver = "sdl3"
+device = "{index}_{guid}"
+
+[input.binding]
+section = "entry"
+values = { mapping = "{key}", button = "{value}" }
+
+[input.mapping]
+"button.a"              = "0"
+"button.b"              = "1"
+"button.x"              = "2"
+"button.y"              = "3"
+"button.select"         = "4"
+"button.guide"          = "5"
+"button.start"          = "6"
+"button.clickl"         = "7"
+"button.clickr"         = "8"
+"button.l"              = "9"
+"button.r"              = "10"
+"directional.n"         = "11"
+"directional.s"         = "12"
+"directional.w"         = "13"
+"directional.e"         = "14"
+"button.0"              = "15"
+"button.1"              = "16"
+"button.2"              = "17"
+"button.3"              = "18"
+"button.4"              = "19"
+"button.5"              = "20"
+"analog.stick.left.x+"  = "38"
+"analog.stick.left.x-"  = "44"
+"analog.stick.left.y+"  = "45"
+"analog.stick.left.y-"  = "39"
+"analog.stick.right.x+" = "40"
+"analog.stick.right.x-" = "46"
+"analog.stick.right.y+" = "47"
+"analog.stick.right.y-" = "41"
+"trigger.left"          = "42"
+"trigger.right"         = "43"
+
+[input.layouts.WIIU_DRC_CONTROLLER]
+"analog.stick.left.x-" = "19"
+"analog.stick.left.y-" = "18"
+"analog.stick.left.x+" = "20"
+"analog.stick.left.y+" = "17"
+"analog.stick.right.x-" = "23"
+"analog.stick.right.y-" = "22"
+"analog.stick.right.x+" = "24"
+"analog.stick.right.y+" = "21"
+"button.a" = "1"
+"button.b" = "2"
+"button.clickl" = "15"
+"button.clickr" = "16"
+"button.guide" = "27"
+"button.l" = "5"
+"button.r" = "6"
+"button.select" = "10"
+"button.start" = "9"
+"button.x" = "3"
+"button.y" = "4"
+"directional.e" = "14"
+"directional.n" = "11"
+"directional.s" = "12"
+"directional.w" = "13"
+"trigger.left" = "7"
+"trigger.right" = "8"
+
+[input.layouts.WIIU_PRO_CONTROLLER]
+"analog.stick.left.x-" = "20"
+"analog.stick.left.y-" = "19"
+"analog.stick.left.x+" = "21"
+"analog.stick.left.y+" = "18"
+"analog.stick.right.x-" = "24"
+"analog.stick.right.y-" = "23"
+"analog.stick.right.x+" = "25"
+"analog.stick.right.y+" = "22"
+"button.a" = "1"
+"button.b" = "2"
+"button.guide" = "11"
+"button.l" = "5"
+"button.r" = "6"
+"button.select" = "10"
+"button.start" = "9"
+"button.x" = "3"
+"button.y" = "4"
+"directional.e" = "15"
+"directional.n" = "12"
+"directional.s" = "13"
+"directional.w" = "14"
+"trigger.left" = "7"
+"trigger.right" = "8"
+
+[input.layouts.WII_REMOTE_CONTROLLER]
+"button.0" = "3"
+"button.1" = "4"
+"button.a" = "1"
+"button.b" = "2"
+"button.guide" = "17"
+"button.select" = "8"
+"button.start" = "7"
+"directional.e" = "12"
+"directional.n" = "9"
+"directional.s" = "10"
+"directional.w" = "11"
+
+[input.layouts.WII_REMOTE_NUNCHUCK_CONTROLLER]
+"analog.stick.left.x-" = "15"
+"analog.stick.left.y-" = "14"
+"analog.stick.left.x+" = "16"
+"analog.stick.left.y+" = "13"
+"button.0" = "3"
+"button.1" = "4"
+"button.a" = "1"
+"button.b" = "2"
+"button.c" = "6"
+"button.guide" = "17"
+"button.select" = "8"
+"button.start" = "7"
+"button.z" = "5"
+"directional.e" = "12"
+"directional.n" = "9"
+"directional.s" = "10"
+"directional.w" = "11"
+
+[platforms.NINTENDO_WIIU.ports.gamepad.0]
+target = "profile-0.emulated_controller.controller.mappings"
+layouts = ["WIIU_DRC_CONTROLLER"]
+emit.WIIU_DRC_CONTROLLER = [{ target = "profile-0.emulated_controller", key = "type", value = "Wii U GamePad" }]
+
+[platforms.NINTENDO_WIIU.ports.controller.0]
+target = "profile-1.emulated_controller.controller.mappings"
+layouts = ["WIIU_PRO_CONTROLLER", "WII_REMOTE_CONTROLLER", "WII_REMOTE_NUNCHUCK_CONTROLLER"]
+emit.WIIU_PRO_CONTROLLER = [{ target = "profile-1.emulated_controller", key = "type", value = "Wii U Pro Controller" }]
+emit.WII_REMOTE_CONTROLLER = [{ target = "profile-1.emulated_controller", key = "type", value = "Wiimote" }, { target = "profile-1.emulated_controller", key = "device_type", value = "0" }]
+emit.WII_REMOTE_NUNCHUCK_CONTROLLER = [{ target = "profile-1.emulated_controller", key = "type", value = "Wiimote" }, { target = "profile-1.emulated_controller", key = "device_type", value = "1" }]
+
+[platforms.NINTENDO_WIIU.ports.controller.1]
+target = "profile-2.emulated_controller.controller.mappings"
+layouts = ["WIIU_PRO_CONTROLLER", "WII_REMOTE_CONTROLLER", "WII_REMOTE_NUNCHUCK_CONTROLLER"]
+emit.WIIU_PRO_CONTROLLER = [{ target = "profile-2.emulated_controller", key = "type", value = "Wii U Pro Controller" }]
+emit.WII_REMOTE_CONTROLLER = [{ target = "profile-2.emulated_controller", key = "type", value = "Wiimote" }, { target = "profile-2.emulated_controller", key = "device_type", value = "0" }]
+emit.WII_REMOTE_NUNCHUCK_CONTROLLER = [{ target = "profile-2.emulated_controller", key = "type", value = "Wiimote" }, { target = "profile-2.emulated_controller", key = "device_type", value = "1" }]
+
+[platforms.NINTENDO_WIIU.ports.controller.2]
+target = "profile-3.emulated_controller.controller.mappings"
+layouts = ["WIIU_PRO_CONTROLLER", "WII_REMOTE_CONTROLLER", "WII_REMOTE_NUNCHUCK_CONTROLLER"]
+emit.WIIU_PRO_CONTROLLER = [{ target = "profile-3.emulated_controller", key = "type", value = "Wii U Pro Controller" }]
+emit.WII_REMOTE_CONTROLLER = [{ target = "profile-3.emulated_controller", key = "type", value = "Wiimote" }, { target = "profile-3.emulated_controller", key = "device_type", value = "0" }]
+emit.WII_REMOTE_NUNCHUCK_CONTROLLER = [{ target = "profile-3.emulated_controller", key = "type", value = "Wiimote" }, { target = "profile-3.emulated_controller", key = "device_type", value = "1" }]
+
+[platforms.NINTENDO_WIIU.ports.controller.3]
+target = "profile-4.emulated_controller.controller.mappings"
+layouts = ["WIIU_PRO_CONTROLLER", "WII_REMOTE_CONTROLLER", "WII_REMOTE_NUNCHUCK_CONTROLLER"]
+emit.WIIU_PRO_CONTROLLER = [{ target = "profile-4.emulated_controller", key = "type", value = "Wii U Pro Controller" }]
+emit.WII_REMOTE_CONTROLLER = [{ target = "profile-4.emulated_controller", key = "type", value = "Wiimote" }, { target = "profile-4.emulated_controller", key = "device_type", value = "0" }]
+emit.WII_REMOTE_NUNCHUCK_CONTROLLER = [{ target = "profile-4.emulated_controller", key = "type", value = "Wiimote" }, { target = "profile-4.emulated_controller", key = "device_type", value = "1" }]
+
+[platforms.NINTENDO_WIIU.ports.controller.4]
+target = "profile-5.emulated_controller.controller.mappings"
+layouts = ["WIIU_PRO_CONTROLLER", "WII_REMOTE_CONTROLLER", "WII_REMOTE_NUNCHUCK_CONTROLLER"]
+emit.WIIU_PRO_CONTROLLER = [{ target = "profile-5.emulated_controller", key = "type", value = "Wii U Pro Controller" }]
+emit.WII_REMOTE_CONTROLLER = [{ target = "profile-5.emulated_controller", key = "type", value = "Wiimote" }, { target = "profile-5.emulated_controller", key = "device_type", value = "0" }]
+emit.WII_REMOTE_NUNCHUCK_CONTROLLER = [{ target = "profile-5.emulated_controller", key = "type", value = "Wiimote" }, { target = "profile-5.emulated_controller", key = "device_type", value = "1" }]
+
+[platforms.NINTENDO_WIIU.ports.controller.5]
+target = "profile-6.emulated_controller.controller.mappings"
+layouts = ["WIIU_PRO_CONTROLLER", "WII_REMOTE_CONTROLLER", "WII_REMOTE_NUNCHUCK_CONTROLLER"]
+emit.WIIU_PRO_CONTROLLER = [{ target = "profile-6.emulated_controller", key = "type", value = "Wii U Pro Controller" }]
+emit.WII_REMOTE_CONTROLLER = [{ target = "profile-6.emulated_controller", key = "type", value = "Wiimote" }, { target = "profile-6.emulated_controller", key = "device_type", value = "0" }]
+emit.WII_REMOTE_NUNCHUCK_CONTROLLER = [{ target = "profile-6.emulated_controller", key = "type", value = "Wiimote" }, { target = "profile-6.emulated_controller", key = "device_type", value = "1" }]
+
+[platforms.NINTENDO_WIIU.ports.controller.6]
+target = "profile-7.emulated_controller.controller.mappings"
+layouts = ["WIIU_PRO_CONTROLLER", "WII_REMOTE_CONTROLLER", "WII_REMOTE_NUNCHUCK_CONTROLLER"]
+emit.WIIU_PRO_CONTROLLER = [{ target = "profile-7.emulated_controller", key = "type", value = "Wii U Pro Controller" }]
+emit.WII_REMOTE_CONTROLLER = [{ target = "profile-7.emulated_controller", key = "type", value = "Wiimote" }, { target = "profile-7.emulated_controller", key = "device_type", value = "0" }]
+emit.WII_REMOTE_NUNCHUCK_CONTROLLER = [{ target = "profile-7.emulated_controller", key = "type", value = "Wiimote" }, { target = "profile-7.emulated_controller", key = "device_type", value = "1" }]

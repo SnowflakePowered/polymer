@@ -10,6 +10,7 @@ use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameDarkAqua, NSColor, NSGlassEffectView,
     NSGlassEffectViewStyle, NSView, NSVisualEffectView, NSWindowOrderingMode,
 };
+use objc2_core_foundation::CGAffineTransform;
 use objc2_core_image::CIFilter;
 use objc2_foundation::{
     NSArray, NSNumber, NSObjectNSKeyValueCoding, NSObjectProtocol, NSPoint as CGPoint,
@@ -90,6 +91,13 @@ impl Group {
     }
     fn update(&self, group: &ShellCompositionGroup, scale: f64) {
         self.outer.setOpacity(group.opacity.clamp(0., 1.));
+        let blend =
+            (group.blend == vello::peniko::Mix::Screen).then(|| ns_string!("screenBlendMode"));
+        // SAFETY: Core Animation takes a blend filter's name as a layer's compositing filter.
+        unsafe {
+            self.outer
+                .setCompositingFilter(blend.map(|name| -> &AnyObject { name }))
+        };
         LayerTree::place(
             &self.content,
             &self.outer,
@@ -547,18 +555,28 @@ impl LayerTree {
                 continue;
             };
             let scale = self.scale(window, scale);
+            let at = group.transform * group.bounds.origin();
             Self::place(
                 &retained.outer,
                 parent,
                 [
-                    group.bounds.x0 - origin[0],
-                    group.bounds.y0 - origin[1],
+                    at.x - origin[0],
+                    at.y - origin[1],
                     group.bounds.width(),
                     group.bounds.height(),
                 ],
                 group.z_order,
                 scale,
             );
+            let [a, b, c, d, ..] = group.transform.as_coeffs();
+            retained.outer.setAffineTransform(CGAffineTransform {
+                a,
+                b,
+                c,
+                d,
+                tx: 0.,
+                ty: 0.,
+            });
             retained.update(group, scale);
         }
     }

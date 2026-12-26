@@ -454,6 +454,13 @@ impl NativeWindow {
             {
                 value.as_bytes()[5] as u32
             }
+            value
+                if value.len() == 7
+                    && value.starts_with("Numpad")
+                    && value.as_bytes()[6].is_ascii_digit() =>
+            {
+                0x60 + u32::from(value.as_bytes()[6] - b'0')
+            }
             value if value.starts_with('F') => value[1..]
                 .parse::<u32>()
                 .ok()

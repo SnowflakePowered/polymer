@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [lib]
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 dashmap.workspace = true
@@ -29,6 +29,14 @@ libc = "0.2"
 
 [target.'cfg(all(target_os = "linux", not(target_arch = "aarch64")))'.dependencies]
 iced-x86 = { version = "1.22.0", default-features = false, features = ["std", "decoder", "block_encoder", "instr_info"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni.workspace = true
+ndk-sys = "0.6.0"
+rquickjs = { workspace = true, features = ["bindgen"] }
+polymer-hook-input.workspace = true
+polymer-jni.workspace = true
+polymer-protocol.workspace = true
 
 [lints]
 workspace = true

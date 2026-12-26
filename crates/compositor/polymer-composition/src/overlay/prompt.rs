@@ -282,8 +282,11 @@ impl OverlayStyle {
         let mut fonts = egui::FontDefinitions::default();
         let fallback = fonts.families[&FontFamily::Proportional].clone();
         let macos = cfg!(target_os = "macos");
+        let android = cfg!(target_os = "android");
         let directory = if macos {
             Some(std::path::PathBuf::from("/System/Library/Fonts"))
+        } else if android {
+            Some(std::path::PathBuf::from("/system/fonts"))
         } else {
             std::env::var_os("WINDIR")
                 .map(|windows| std::path::PathBuf::from(windows).join("Fonts"))
@@ -292,12 +295,20 @@ impl OverlayStyle {
             (
                 PROMPT_FONT,
                 &self.body,
-                if macos { "SFNS.ttf" } else { "segoeui.ttf" },
+                match (macos, android) {
+                    (true, _) => "SFNS.ttf",
+                    (_, true) => "Roboto-Regular.ttf",
+                    _ => "segoeui.ttf",
+                },
             ),
             (
                 PROMPT_TITLE_FONT,
                 &self.title,
-                if macos { "SFNS.ttf" } else { "seguisb.ttf" },
+                match (macos, android) {
+                    (true, _) => "SFNS.ttf",
+                    (_, true) => "Roboto-Regular.ttf",
+                    _ => "seguisb.ttf",
+                },
             ),
         ] {
             let mut names = fallback.clone();
@@ -316,7 +327,7 @@ impl OverlayStyle {
                 .families
                 .insert(FontFamily::Name(family.into()), names);
         }
-        if macos && fonts.font_data.contains_key(PROMPT_FONT) {
+        if (macos || android) && fonts.font_data.contains_key(PROMPT_FONT) {
             fonts
                 .families
                 .entry(FontFamily::Proportional)

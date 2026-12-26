@@ -25,6 +25,14 @@ export type RenderSelection<S> = {
 
 export type LaunchOptions = LaunchFields & RenderSelection<TrackedSurface>;
 
+export type AndroidIntent = Readonly<{
+  activity: string;
+  action?: string;
+  /** A path from filesystem.path() or a content URI. */
+  data?: string;
+  extras?: Readonly<Record<string, boolean | number | string | readonly string[]>>;
+}>;
+
 type LaunchFields = {
   command: string;
   /** Native path, obtained with filesystem.path() for a virtual directory. */
@@ -33,6 +41,8 @@ type LaunchFields = {
   env?: readonly (readonly [string, string])[];
   arguments: string[];
   isolated: boolean;
+  /** On Android, the activity in `command`'s APK that starts the emulator. */
+  intent?: AndroidIntent;
   hooks: Readonly<{
     graphics: GraphicsHook[];
     input: InputHook[];
@@ -46,7 +56,7 @@ type LaunchFields = {
   launchSet?: readonly LibraryLaunchable[];
   initialDiscIndex?: number;
   canChangeDisc?: boolean;
-  saveStates?: Readonly<{ max: number; revision?: string }> | null;
+  saveStates?: Readonly<{ max?: number | null; revision?: string }> | null;
   quickResume?: Readonly<{ screenshot: Blob | null }> | null;
   quickResumeCache?: Readonly<{ key: string; emulator: string; revision: string }> | null;
   /** Handle from onLaunch when RetroAchievements is active for the launch. */
@@ -143,4 +153,6 @@ export interface EmulatorApi extends EventTarget {
   readonly activeLaunch: LaunchInstance | null;
   readonly LaunchInstance: { prototype: LaunchInstance };
   launch(options: LaunchOptions): LaunchInstance;
+  /** Releases what `configuration.onLaunch` prepared for a request that will not be launched. */
+  discard(request: LaunchRequest): void;
 }

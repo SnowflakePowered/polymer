@@ -27,7 +27,8 @@ history.set({ value: "/home", replace: true, scroll: false });
 const sidebarLayout = css({ display: "flex", height: "100%", color: "text", bg: "surface" });
 
 function SidebarLayout(props: RouteSectionProps) {
-  return <div class={sidebarLayout}><AppSidebar />{props.children}</div>;
+  const shell = useShell();
+  return <div class={sidebarLayout}><Show when={shell.returnPath() !== "/home"}><AppSidebar /></Show>{props.children}</div>;
 }
 
 function NotFound() {

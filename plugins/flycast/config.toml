@@ -9,6 +9,9 @@ output = { format = "ini", path = "emu.cfg" }
 [targets.emu.window]
 [targets.emu.achievements]
 
+[targets.preferences]
+output = { format = "preferences", path = "preferences.xml" }
+
 [sections.runtime]
 title = "Runtime"
 target = "emu.config"
@@ -50,6 +53,13 @@ type = "int"
 emit = { key = "Sh4Clock" }
 
 [[sections.runtime.options]]
+key = "savestate_path"
+title = "Save State Path"
+type = "string"
+default = ""
+emit = { key = "Dreamcast.SavestatePath" }
+
+[[sections.runtime.options]]
 key = "per_game_vmu"
 title = "Per-game VMU"
 type = "bool"
@@ -62,6 +72,13 @@ title = "Auto-load State"
 type = "bool"
 default = false
 emit = { key = "Dreamcast.AutoLoadState", bool_style = "yes_no" }
+
+[[sections.runtime.options]]
+key = "savestate_slot"
+title = "Save State Slot"
+type = "int"
+default = 0
+emit = { key = "Dreamcast.SavestateSlot" }
 
 [[sections.runtime.options]]
 key = "auto_save_state"
@@ -147,3 +164,14 @@ title = "Host URL"
 type = "string"
 default = ""
 emit = { key = "HostUrl" }
+
+[sections.preferences]
+title = "Preferences"
+target = "preferences"
+
+[[sections.preferences.options]]
+key = "home_directory"
+title = "Home Directory"
+type = "string"
+default = ""
+emit = { key = "home_directory" }

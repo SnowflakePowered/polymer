@@ -18,12 +18,15 @@ use std::{
     },
     path::PathBuf,
     sync::{
-        Arc,
+        Arc, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
     thread,
     time::Instant,
 };
+
+/// The directory [`LocalSocketListener::set_directory`] gave.
+static DIRECTORY: OnceLock<PathBuf> = OnceLock::new();
 
 const MAX_RECEIVED_DESCRIPTORS: usize = 8;
 
@@ -42,9 +45,18 @@ impl LocalSocketListener {
     pub const DIRECTORY_ENV: &str = "POLYMER_IPC_DIRECTORY";
 
     pub fn directory() -> PathBuf {
+        if let Some(directory) = DIRECTORY.get() {
+            return directory.clone();
+        }
         std::env::var_os(Self::DIRECTORY_ENV)
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir)
+    }
+
+    /// Sets this process's socket directory in place of `POLYMER_IPC_DIRECTORY`, which a process
+    /// cannot safely set once threads it does not control are running. Returns false once set.
+    pub fn set_directory(directory: PathBuf) -> bool {
+        DIRECTORY.set(directory).is_ok()
     }
 
     pub fn path(name: &str) -> io::Result<PathBuf> {
@@ -195,6 +207,9 @@ impl LocalSocket {
     pub fn send(&mut self, mut message: Message) -> io::Result<()> {
         let attached: Vec<i64> = match &mut message {
             Message::MapOffer(offer) => vec![mem::take(&mut offer.handle)],
+            Message::StreamReady(ready) if ready.image_kind == ExternalImageKind::ImageReader => {
+                Vec::new()
+            }
             Message::StreamReady(ready) => ready
                 .image_handles
                 .get_mut(..ready.slot_count as usize)
@@ -265,6 +280,13 @@ impl LocalSocket {
                 let [file] = <[OwnedFd; 1]>::try_from(descriptors)
                     .map_err(|_| invalid_data("unexpected mapping attachment"))?;
                 offer.handle = i64::from(file.into_raw_fd());
+            }
+            Message::StreamReady(ready) if ready.image_kind == ExternalImageKind::ImageReader => {
+                if !descriptors.is_empty() {
+                    return Err(invalid_data(
+                        "unexpected descriptors in an image reader stream",
+                    ));
+                }
             }
             Message::StreamReady(ready) => {
                 self.resources = Some(FdResources::take(ready, descriptors)?);

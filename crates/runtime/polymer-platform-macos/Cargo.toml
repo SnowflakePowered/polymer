@@ -7,9 +7,7 @@ license.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 blake3.workspace = true
 libc = "0.2"
-objc2.workspace = true
 objc2-core-audio = "0.3.2"
-objc2-foundation.workspace = true
 plist = "1.8"
 polymer-hook.workspace = true
 polymer-ipc = { workspace = true, features = ["input-host"] }

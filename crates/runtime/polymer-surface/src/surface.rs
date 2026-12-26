@@ -283,6 +283,14 @@ impl SurfaceOffer {
             .fd_resources(self.connection)
     }
 
+    #[cfg(target_os = "android")]
+    pub fn image_stream(&self) -> Option<Arc<polymer_consumer_android::ImageStream>> {
+        self.manager
+            .upgrade()?
+            .router()?
+            .image_stream(self.connection)
+    }
+
     pub const fn id(&self) -> TrackedSurfaceId {
         self.surface.id()
     }

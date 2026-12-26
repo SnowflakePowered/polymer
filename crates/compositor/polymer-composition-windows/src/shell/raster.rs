@@ -38,7 +38,7 @@ pub(crate) struct ShellRasterizer {
     adapter_luid: AdapterLuid,
     targets: HashMap<RasterChunkId, ChromeTexture>,
     rendered_scenes: HashMap<RasterChunkId, vello::Scene>,
-    recorded_scenes: HashMap<RasterChunkId, anyrender::Scene>,
+    recorded_scenes: HashMap<RasterChunkId, std::sync::Arc<anyrender::Scene>>,
     banners: BannerTextures,
     mips: MipTextures,
     effects: ShaderTextures,
@@ -520,8 +520,10 @@ impl ShellRasterizer {
             // expensive Vello path/glyph encoding belongs here on the
             // latest-only worker alongside rasterization.
             let mut scene = vello::Scene::new();
-            VelloScenePainter::new(&mut scene)
-                .append_scene(recorded_scene.clone(), kurbo::Affine::IDENTITY);
+            VelloScenePainter::new(&mut scene).append_scene(
+                anyrender::Scene::clone(&recorded_scene),
+                kurbo::Affine::IDENTITY,
+            );
             if target_is_current_size
                 && !animated
                 && self

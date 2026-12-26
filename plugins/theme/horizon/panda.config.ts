@@ -24,7 +24,7 @@ export default defineConfig({
   theme: {
     extend: {
       tokens: {
-        fonts: { body: { value: "Roboto, 'Segoe UI', Arial, sans-serif" } },
+        fonts: { body: { value: "'BIZ UDPGothic', 'Segoe UI', Arial, sans-serif" } },
         radii: { control: { value: ".5rem" }, card: { value: ".75rem" }, panel: { value: "1rem" }, pill: { value: "999px" } },
         durations: { motion: { value: "110ms" } },
         easings: { motion: { value: "cubic-bezier(.2, .9, .3, 1)" } },

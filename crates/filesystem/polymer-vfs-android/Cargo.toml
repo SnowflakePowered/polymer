@@ -1,0 +1,18 @@
+[package]
+name = "polymer-vfs-android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+dashmap.workspace = true
+jni.workspace = true
+libc = "0.2"
+polymer-jni.workspace = true
+polymer-vfs.workspace = true
+polymer-vfs-server = { workspace = true, features = ["server"] }
+tracing.workspace = true
+zerocopy.workspace = true
+
+[lints]
+workspace = true

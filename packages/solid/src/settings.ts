@@ -1,5 +1,5 @@
 import { createResource, createSignal, onCleanup, onMount } from "solid-js";
-import type { LibrarySource, ManagedControllerDevice, PlatformConfiguration, Plugin } from "@polymer-fe/frontend";
+import type { FirmwareDescription, ImportedKey, Job, LibrarySource, ManagedControllerDevice, PlatformConfiguration, Plugin } from "@polymer-fe/frontend";
 import { UserInfoProvider } from "@polymer-fe/frontend/user-info";
 
 export function useLibrarySources(failed: (error: unknown) => void) {
@@ -32,6 +32,47 @@ export function useLibrarySources(failed: (error: unknown) => void) {
     add: () => settle(showDirectoryPicker().then(folder => sources.add(folder))),
     remove: (source: LibrarySource) => settle(sources.remove(source.id)),
     scan: (source: LibrarySource) => void sources.scan(source.id).catch(failed),
+  };
+}
+
+/** Imports the BIOS, firmware and key files the user picks through `library`, which tells each kind apart. */
+export function importSystemFiles(library: { import(path: FileSystemHandle): Promise<void> }, failed: (error: unknown) => void): Promise<void> {
+  return showOpenFilePicker({ multiple: true })
+    .then(handles => Promise.all(handles.map(handle => library.import(handle))))
+    .then(() => undefined, error => { if (!(error instanceof DOMException && error.name === "AbortError")) failed(error); });
+}
+
+export type PlatformSystemFiles = Readonly<{ platform: string; firmware: readonly FirmwareDescription[]; keys: readonly ImportedKey[] }>;
+
+/** The BIOS, firmware and keys installed for each platform, refreshed as imports complete and keys change. */
+export function useSystemFiles(failed: (error: unknown) => void) {
+  const library = window.Polymer.library;
+  const load = async (): Promise<PlatformSystemFiles[]> => {
+    const [firmware, keys] = await Promise.all([library.firmware.platforms(), library.keys.platforms()]);
+    const platforms = [...new Set([...firmware, ...keys])].sort();
+    return Promise.all(platforms.map(async platform => ({
+      platform,
+      firmware: firmware.includes(platform) ? await library.firmware.list(platform) : [],
+      keys: keys.includes(platform) ? await library.keys.list(platform) : [],
+    })));
+  };
+  const [files, { refetch }] = createResource(() => load().catch(error => { failed(error); return []; }));
+  const refresh = () => void refetch();
+  const jobChanged = (event: Event) => {
+    const job = (event as CustomEvent<Job>).detail;
+    if (job.kind === "import" && job.state === "completed") refresh();
+  };
+  onMount(() => {
+    library.addEventListener("contentchange", refresh);
+    window.Polymer.jobs.addEventListener("jobchange", jobChanged);
+    onCleanup(() => {
+      library.removeEventListener("contentchange", refresh);
+      window.Polymer.jobs.removeEventListener("jobchange", jobChanged);
+    });
+  });
+  return {
+    files,
+    remove: (platform: string, key: ImportedKey) => void library.keys.remove(platform, key.namespace, key.id).catch(failed),
   };
 }
 

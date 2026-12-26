@@ -10,6 +10,7 @@ export type ShellContextValue = {
   setModel: (...path: any[]) => void;
   navigate(path: string, replace?: boolean): void;
   leavePage(): void;
+  returnPath(): string;
   gamePath(page: "launching" | "play" | "reorder"): string;
   launchRecent(game: RecentGame): void;
   showDetails(game: RecentGame): void;
@@ -20,6 +21,7 @@ export type ShellContextValue = {
   queryLibrary(query: Partial<LibraryQueryState>): void;
   loadMoreGames(): void;
   showcase(path: string): Promise<LibraryShowcase>;
+  importFile(handle: FileSystemHandle): Promise<void>;
 };
 
 export const ShellContext: Context<ShellContextValue | undefined> = import.meta.hot?.data.shellContext ?? createContext<ShellContextValue>();

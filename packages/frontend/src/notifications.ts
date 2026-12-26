@@ -1,7 +1,7 @@
 import type { Job, JobsApi, MachineSpec } from "./polymer";
 
 export type NotificationState = "running" | "complete" | "error" | "info";
-export type Notification = { id: string; title: string; message: string; state: NotificationState; icon?: string; completed?: number; total?: number; dismissed: boolean };
+export type Notification = { id: string; title: string; message: string; state: NotificationState; icon?: string; completed?: number; total?: number; dismissed: boolean; kind?: Job["kind"] };
 
 /**
  * Background job notices with toast expiry. Job state is kept after its toast expires, and
@@ -81,7 +81,7 @@ export class NotificationCenter {
     const active = job.state === "queued" || job.state === "running" || job.state === "paused";
     const plugin = job.subject.pluginId;
     this.upsert({
-      id, title: plugin ? this.polymer.machine(plugin)?.name ?? job.title : job.title, icon: job.icon ?? undefined,
+      id, kind: job.kind, title: plugin ? this.polymer.machine(plugin)?.name ?? job.title : job.title, icon: job.icon ?? undefined,
       message: job.error ?? job.message ?? "Waiting",
       state: active ? "running" : job.state === "completed" ? "complete" : "error",
       completed: active ? job.completed ?? undefined : undefined, total: active ? job.total ?? undefined : undefined,

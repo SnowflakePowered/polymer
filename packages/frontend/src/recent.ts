@@ -22,8 +22,9 @@ export class RecentGames {
     if (this.loaded) void Promise.resolve(localStorage.setItem(this.key, serialized)).catch(() => {});
   }
 
-  add(entries: readonly LibraryEntry[], draft: PackageConfiguration): LibraryEntry[] {
-    const entry: LibraryEntry = { path: draft.path, name: draft.name, platform: draft.platform, emulator: draft.selectedEmulator, playedAt: Date.now() };
+  /** Puts `draft` first, under the library's `name` for it, since a draft names only its file. */
+  add(entries: readonly LibraryEntry[], draft: PackageConfiguration, name = draft.name): LibraryEntry[] {
+    const entry: LibraryEntry = { path: draft.path, name, platform: draft.platform, emulator: draft.selectedEmulator, playedAt: Date.now() };
     return [entry, ...entries.filter(item => item.path !== entry.path)].slice(0, this.limit);
   }
 }

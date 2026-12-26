@@ -168,6 +168,7 @@ impl TopologyGuard<'_> {
             .iter()
             .any(|port| port.player == player && port.keyboard_mouse)
     }
+
     pub fn document(&self) -> &InputTopology {
         &self.0.document
     }

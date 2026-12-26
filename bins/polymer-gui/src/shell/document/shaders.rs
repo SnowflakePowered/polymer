@@ -88,6 +88,14 @@ impl LoadedPreset {
                         ShaderViewport::Content
                     })
             }
+            #[cfg(target_os = "android")]
+            PresetViewport::Auto => {
+                polymer_composition_android::ShaderStage::probe_viewport(preset.pack.clone())
+                    .unwrap_or_else(|error| {
+                        tracing::warn!(%error, "polymer: probing a shader preset failed");
+                        ShaderViewport::Content
+                    })
+            }
             #[cfg(target_os = "macos")]
             PresetViewport::Auto => {
                 polymer_composition_macos::ShaderStage::probe_viewport(preset.pack.clone())

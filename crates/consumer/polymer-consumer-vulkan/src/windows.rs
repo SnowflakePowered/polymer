@@ -51,7 +51,9 @@ pub(crate) unsafe fn import_resources(
     let memory_handle_type = match stream.image_kind {
         ExternalImageKind::D3d11Resource => vk::ExternalMemoryHandleTypeFlags::D3D11_TEXTURE,
         ExternalImageKind::D3d12Resource => vk::ExternalMemoryHandleTypeFlags::D3D12_RESOURCE,
-        ExternalImageKind::IOSurface | ExternalImageKind::DmaBuf => {
+        ExternalImageKind::IOSurface
+        | ExternalImageKind::DmaBuf
+        | ExternalImageKind::ImageReader => {
             return Err(vk::Result::ERROR_FORMAT_NOT_SUPPORTED);
         }
     };

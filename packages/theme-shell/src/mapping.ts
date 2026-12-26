@@ -14,7 +14,7 @@ export type MappingHost = Readonly<{
 
 export class MappingMenu {
   private controllers = window.Polymer.controllers;
-  private source = KEYBOARD;
+  private source = window.Polymer.controllers.availability.keyboardMouse === "available" ? KEYBOARD : window.Polymer.controllers.devices[0]?.id ?? KEYBOARD;
   private layout: InputLayout | undefined;
   private mapping: ResolvedInputMapping | null = null;
 
@@ -63,7 +63,7 @@ export class MappingMenu {
       get entries(): MenuEntry[] {
         const { controllers, layout, mapping } = menu;
         const entries: MenuEntry[] = [
-          { kind: "choice", label: "Controller", value: menu.source, choices: [{ value: KEYBOARD, label: "Keyboard and mouse" }, ...controllers.devices.map(device => ({ value: device.id, label: device.name }))], change: value => { menu.source = value; void menu.load(); } },
+          { kind: "choice", label: "Controller", value: menu.source, choices: [...(window.Polymer.controllers.availability.keyboardMouse === "available" ? [{ value: KEYBOARD, label: "Keyboard and mouse" }] : []), ...controllers.devices.map(device => ({ value: device.id, label: device.name }))], change: value => { menu.source = value; void menu.load(); } },
           { kind: "choice", label: "Layout", value: layout?.id ?? "", choices: controllers.layouts.map(candidate => ({ value: candidate.id, label: candidate.name })), change: value => { menu.layout = controllers.layouts.find(candidate => candidate.id === value); void menu.load(); } },
         ];
         if (!layout || !mapping) return entries;

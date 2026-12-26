@@ -19,6 +19,10 @@ allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.gith
 key = "runtime"
 label = "Azahar Runtime"
 
+[[plugin.caches]]
+key = "android"
+label = "Azahar Android Data"
+
 [plugin.config.channel]
 display = "Update channel"
 default = "stable"
@@ -26,6 +30,13 @@ choices = ["stable", "preview", "nightly"]
 
 [emulator]
 platforms = ["NINTENDO_3DS"]
+
+[emulator.android]
+packages = ["io.github.lime3ds.android"]
+
+[emulator.savestates]
+max = 9
+revision = "2127"
 
 [emulator.configuration]
 definitions = ["config/runtime.toml", "config/actions.toml", "config/input.toml"]

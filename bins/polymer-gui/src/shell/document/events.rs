@@ -6,6 +6,7 @@ use blitz_traits::events::{
     BlitzKeyEvent, BlitzPointerEvent, BlitzPointerId, BlitzWheelDelta, BlitzWheelEvent,
     BlitzWheelPhase, BlitzWheelSource, DomEvent, DomEventData, EventDispatchSource, EventState,
     KeyState, MouseEventButton, MouseEventButtons, Point, PointerCoords, PointerDetails, UiEvent,
+    UiEventData,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -205,6 +206,21 @@ impl ShellDocument {
         self.needs_resolve = true;
         self.needs_geometry_sync = true;
     }
+
+    /// Text editing changes a focused field without a script mutation, so the
+    /// field is repainted whenever input may have edited it.
+    fn invalidate_text_input(&mut self) {
+        let focused = self.document.as_ref().get_focussed_node_id();
+        if focused.is_some_and(|node| {
+            self.document
+                .as_ref()
+                .get_node(node)
+                .and_then(|node| node.element_data())
+                .is_some_and(|element| element.text_input_data().is_some())
+        }) {
+            self.invalidate();
+        }
+    }
 }
 
 impl SharedShellDocument {
@@ -274,11 +290,12 @@ impl SharedShellDocument {
             element: Point::default(),
             active_pointers: Default::default(),
         };
-        let event = match kind {
-            PointerKind::Down => UiEvent::PointerDown(data),
-            PointerKind::Up => UiEvent::PointerUp(data),
-            PointerKind::Move => UiEvent::PointerMove(data),
+        let data = match kind {
+            PointerKind::Down => UiEventData::PointerDown(data),
+            PointerKind::Up => UiEventData::PointerUp(data),
+            PointerKind::Move => UiEventData::PointerMove(data),
         };
+        let event = UiEvent::new(data, self.0.borrow().now());
         let claimed = Rc::new(Cell::new(false));
         let target_override = self.0.borrow().pointer_target_override(hit, x, y);
         let handler = DenoEventHandler {
@@ -322,6 +339,7 @@ impl SharedShellDocument {
             default_prevented: Some(default_prevented.clone()),
             ..self.handler(runtime, claimed.clone(), !hit.over_tracked_surface)
         };
+        let now = self.0.borrow().now();
         EventDriver::new(self, handler).handle_dom_event(DomEvent::new(
             hit.node_id,
             DomEventData::Wheel(BlitzWheelEvent {
@@ -341,6 +359,7 @@ impl SharedShellDocument {
                 element: Point::default(),
             }),
             EventDispatchSource::Input,
+            now,
         ));
         let mut shell = self.0.borrow_mut();
         if !default_prevented.get() {
@@ -356,9 +375,11 @@ impl SharedShellDocument {
         claimed.get()
     }
 
-    pub fn ui_event(&mut self, runtime: &mut ShellRuntime, event: UiEvent) {
+    pub fn ui_event(&mut self, runtime: &mut ShellRuntime, data: UiEventData) {
         let handler = self.handler(runtime, Rc::new(Cell::new(false)), false);
+        let event = UiEvent::new(data, self.0.borrow().now());
         EventDriver::new(self, handler).handle_ui_event(event);
+        self.0.borrow_mut().invalidate_text_input();
     }
 
     /// Dispatches a regular keyboard event to the shell window.
@@ -400,11 +421,13 @@ impl SharedShellDocument {
             default_prevented: Some(prevented.clone()),
             ..self.handler(runtime, claimed.clone(), false)
         };
-        EventDriver::new(self, handler).handle_ui_event(if event.pressed {
-            UiEvent::KeyDown(data)
+        let now = self.0.borrow().now();
+        let data = if event.pressed {
+            UiEventData::KeyDown(data)
         } else {
-            UiEvent::KeyUp(data)
-        });
+            UiEventData::KeyUp(data)
+        };
+        EventDriver::new(self, handler).handle_ui_event(UiEvent::new(data, now));
         if backspace && !prevented.get() {
             let command = if event.alt_key {
                 "deleteWordBackward:"
@@ -412,21 +435,12 @@ impl SharedShellDocument {
                 "deleteBackward:"
             };
             let handler = self.handler(runtime, claimed.clone(), false);
-            EventDriver::new(self, handler)
-                .handle_ui_event(UiEvent::AppleStandardKeybinding(command.into()));
+            let binding = UiEventData::AppleStandardKeybinding(command.into());
+            EventDriver::new(self, handler).handle_ui_event(UiEvent::new(binding, now));
         }
         let mut shell = self.0.borrow_mut();
         let next_focus = shell.document.as_ref().get_focussed_node_id();
-        if next_focus.is_some_and(|node| {
-            shell
-                .document
-                .as_ref()
-                .get_node(node)
-                .and_then(|node| node.element_data())
-                .is_some_and(|element| element.text_input_data().is_some())
-        }) {
-            shell.invalidate();
-        }
+        shell.invalidate_text_input();
         if next_focus != previous_focus {
             if let Some(node) = next_focus {
                 use crate::shell::runtime::deno::{ScrollAlignment, ScrollCommand};

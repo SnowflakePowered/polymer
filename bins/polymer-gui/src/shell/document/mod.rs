@@ -24,6 +24,7 @@ mod native_controls;
 mod native_filter;
 mod placeholder;
 mod providers;
+mod remote;
 mod scrolling;
 mod shaders;
 #[cfg(target_os = "macos")]
@@ -42,6 +43,7 @@ pub use bands::{GamePlacement, GameViewStyle};
 use blitz_dom::NodeId;
 use blitz_dom::local_name;
 use blitz_traits::net::{NetProvider, NetWaker};
+use blitz_traits::time::Timestamp;
 pub use events::{DomKeyboardEvent, DomMouseEvent, DomWheelEvent};
 use hit_test::{node_is_within_tracked_surface, pointer_hit};
 use image_levels::ImageLevels;
@@ -447,7 +449,7 @@ impl ShellDocumentFactory {
         // Scripts run after parsing, with a complete DOM just like deferred
         // document scripts. Resolve once first so geometry APIs have useful
         // values during initialisation.
-        document.document.as_mut().resolve(0.0);
+        document.document.as_mut().resolve_at_time_origin();
         document
     }
 }
@@ -605,8 +607,9 @@ impl ShellDocument {
             && self.last_animation_frame.elapsed() >= ANIMATION_FRAME_INTERVAL
     }
 
-    fn animation_time(&self) -> f64 {
-        self.animation_epoch.elapsed().as_secs_f64()
+    /// The current time on the clock this document's frames and events are stamped with.
+    fn now(&self) -> Timestamp {
+        Timestamp::from_duration(self.animation_epoch.elapsed())
     }
 
     pub(super) fn script_target(&self, start: NodeId) -> Option<NodeId> {
@@ -684,9 +687,9 @@ impl ShellDocument {
                     .clear_layout_cache();
             }
         }
-        let animation_time = self.animation_time();
+        let now = self.now();
         let cursor = self.document.as_ref().get_cursor();
-        self.document.as_mut().resolve(animation_time);
+        self.document.as_mut().resolve_frame(now);
         let resolved = self.document.as_ref().get_cursor();
         if resolved != cursor {
             self.document.as_ref().shell_provider.set_cursor(resolved);
@@ -836,7 +839,12 @@ impl ShellDocument {
                     kurbo::Affine::new([scale, 0.0, 0.0, scale, -bounds.x0, -bounds.y0]),
                 );
                 if let Some(group) = fragment.group {
-                    group_first_z.entry(group).or_insert(z_order);
+                    let ancestry = std::iter::successors(Some(group), |group| {
+                        group_tree.get(group).and_then(|(parent, _)| *parent)
+                    });
+                    for group in ancestry {
+                        group_first_z.entry(group).or_insert(z_order);
+                    }
                 }
                 let ordinal = chunk_ordinals.entry(fragment.group).or_default();
                 let id = RasterChunkId {
@@ -846,7 +854,7 @@ impl ShellDocument {
                 *ordinal += 1;
                 raster_chunks.push(ShellRasterChunk {
                     id,
-                    scene: local_scene,
+                    scene: std::sync::Arc::new(local_scene),
                     bounds,
                     z_order,
                     group: fragment.group,
@@ -888,7 +896,12 @@ impl ShellDocument {
                     }),
                 });
                 if let Some(group) = placement.group {
-                    group_first_z.entry(group).or_insert(z_order);
+                    let ancestry = std::iter::successors(Some(group), |group| {
+                        group_tree.get(group).and_then(|(parent, _)| *parent)
+                    });
+                    for group in ancestry {
+                        group_first_z.entry(group).or_insert(z_order);
+                    }
                 }
                 z_order += 1;
             }
@@ -899,9 +912,16 @@ impl ShellDocument {
             .map(|group| ShellCompositionGroup {
                 id: group.id,
                 parent: group.parent,
+                transform: {
+                    let [a, b, c, d, x, y] = group.transform.as_coeffs();
+                    let scale = f64::from(self.scale_factor);
+                    kurbo::Affine::new([a, b, c, d, x * scale, y * scale])
+                },
                 bounds: scaled_rect(group.bounds, f64::from(self.scale_factor)),
                 z_order: group_first_z.get(&group.id).copied().unwrap_or(i32::MAX),
                 opacity: group.opacity,
+                blend: group.blend,
+                hinted: group.hinted,
                 shadow: group.shadow.map(|mut shadow| {
                     shadow.offset[0] *= self.scale_factor;
                     shadow.offset[1] *= self.scale_factor;

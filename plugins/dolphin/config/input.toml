@@ -21,6 +21,9 @@ output = { format = "ini", path = "Config/WiimoteNew.ini" }
 driver = "sdl3"
 device = "SDL/{index}/{name}"
 
+[input.os.android]
+device = "Android/0/Device Sensors"
+
 [input.mapping]
 "button.a"              = "`Button S`"
 "button.b"              = "`Button E`"

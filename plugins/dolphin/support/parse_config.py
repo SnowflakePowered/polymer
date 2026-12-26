@@ -1317,6 +1317,9 @@ def build_input(root: Path, spec_root: Path, systems: dict[str, str],
         lines.append("")
 
     lines += ['[input]', 'driver = "sdl3"', 'device = "SDL/{index}/{name}"', ""]
+    # Dolphin's Android build has no SDL: Polymer's pads reach it through its InputOverrider, and motion
+    # through the device's own sensors, which the plugin's hook script hands each player's motion.
+    lines += ['[input.os.android]', 'device = "Android/0/Device Sensors"', ""]
     lines += build_sdl_mapping(root, report) + [""]
     lines.append("[input.mouse]")
     lines += [f"{toml_key(key)} = {toml_string(f'`{value}`')}"

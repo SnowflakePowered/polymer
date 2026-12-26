@@ -7,7 +7,6 @@ import { platformArt } from "./platform-art";
 import "./HomePage.css";
 
 const DOCK: readonly { path: string; icon: IconName; label: string; tone: Tone }[] = [
-  { path: "/", icon: "library", label: "Library", tone: "onBrand" },
   { path: "/saves", icon: "saves", label: "Saves", tone: "action" },
   { path: "/storage", icon: "storage", label: "System Storage", tone: "focus" },
   { path: "/controllers", icon: "gamepad", label: "Controllers", tone: "muted" },

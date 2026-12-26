@@ -11,4 +11,5 @@
 .horizon-details-start { margin-right: auto; }
 .horizon-details-missing { display: grid; height: 100%; place-items: center; background: var(--hz-surface); }
 @media (max-width: 700px) { .horizon-details-shell { padding: .5rem; } .hz-dialog.horizon-details-page { padding: 0 1rem; } .horizon-details-header p span { display: none; } }
+@media (max-height: 540px) { .horizon-details-shell { padding-bottom: 4.5rem; } }
 }

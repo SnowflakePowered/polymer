@@ -58,9 +58,38 @@ impl PackageManager {
                 Some((listing.clone(), PackageListing::newest(listing)?.clone()))
             })
             .ok_or_else(|| PackageManagerError::Unavailable(id.to_owned()))?;
-        let file = self.get(&release.url).await?;
+        let file = self.download_release(&release.url).await?;
         let manager = self.clone();
         tokio::task::spawn_blocking(move || manager.inspect(listing, release, file)).await?
+    }
+
+    async fn download_release(&self, url: &str) -> Result<Vec<u8>, reqwest::Error> {
+        let Some(report) = &self.progress else {
+            return self.get(url).await;
+        };
+        let mut response = self
+            .state
+            .client
+            .get(url)
+            .send()
+            .await?
+            .error_for_status()?;
+        let total = response.content_length();
+        let mut file = Vec::new();
+        let mut last = None;
+        while let Some(chunk) = response.chunk().await? {
+            file.extend_from_slice(&chunk);
+            if last.is_none_or(|time: std::time::Instant| time.elapsed().as_millis() >= 100) {
+                report(Some(super::PackageProgress {
+                    stage: "Downloading",
+                    completed: file.len() as u64,
+                    total,
+                }));
+                last = Some(std::time::Instant::now());
+            }
+        }
+        report(None);
+        Ok(file)
     }
 
     /// Verifies a downloaded release and works out which permissions it adds.

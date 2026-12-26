@@ -15,7 +15,6 @@ polymer-controllers = { workspace = true, optional = true }
 tracing = { workspace = true, optional = true }
 tokio = { version = "1.54", features = ["io-util", "macros", "net", "rt", "sync", "time"], optional = true }
 serde.workspace = true
-serde_json.workspace = true
 bcast.workspace = true
 dashmap.workspace = true
 memmap2.workspace = true
@@ -30,7 +29,7 @@ workspace = true
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
 
-[target.'cfg(target_os = "linux")'.dependencies]
+[target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
 rustix = { version = "1.1", features = ["event", "net"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

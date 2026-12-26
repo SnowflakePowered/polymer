@@ -84,8 +84,8 @@ impl GameHost {
             .options
             .save_states
             .as_ref()
-            .ok_or_else(|| "emulator does not support save states".to_owned())?
-            .max;
+            .and_then(|states| states.max)
+            .ok_or_else(|| "emulator does not support save states".to_owned())?;
         if slot >= max.get() {
             return Err(format!("save-state slot {slot} is outside 0..{max}"));
         }

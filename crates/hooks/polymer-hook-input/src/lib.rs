@@ -6,7 +6,7 @@ mod topology;
 pub use host::HostState;
 pub use topology::TopologyGuard;
 
-use parking_lot::{RwLock, RwLockReadGuard};
+use parking_lot::{Condvar, Mutex, RwLock, RwLockReadGuard};
 use polymer_protocol::input::{DeviceState, Feedback, GamepadReport};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -48,6 +48,9 @@ pub struct HookInput {
     topology: topology::TopologyState,
     control: subscriber::ControlSender,
     connected: AtomicBool,
+    /// How many times the input or its topology changed.
+    changes: Mutex<u64>,
+    changed: Condvar,
 }
 
 impl HookInput {
@@ -59,6 +62,8 @@ impl HookInput {
             topology: topology::TopologyState::default(),
             control,
             connected: AtomicBool::new(false),
+            changes: Mutex::new(0),
+            changed: Condvar::new(),
         });
         subscriber::Subscriber::spawn(format!("{session}-input"), value.clone(), receiver);
         value
@@ -98,6 +103,20 @@ impl HookInput {
         self.connected.load(Ordering::Acquire)
     }
 
+    /// Blocks until the input changes after `seen`, a count this returned before, and returns the new count.
+    pub fn wait_change(&self, seen: u64) -> u64 {
+        let mut changes = self.changes.lock();
+        while *changes == seen {
+            self.changed.wait(&mut changes);
+        }
+        *changes
+    }
+
+    fn change(&self) {
+        *self.changes.lock() += 1;
+        self.changed.notify_all();
+    }
+
     pub fn send_feedback(&self, player: u8, feedback: Feedback) -> bool {
         self.control.feedback(player, feedback)
     }
@@ -105,10 +124,12 @@ impl HookInput {
     pub(crate) fn receive(&self, event: polymer_ipc::input::InputMessage) {
         self.state.receive(event);
         self.host.receive(event);
+        self.change();
     }
 
     pub(crate) fn set_topology(&self, value: polymer_controllers::topology::InputTopology) {
         self.topology.set(value);
+        self.change();
     }
 
     pub(crate) fn set_connected(&self, connected: bool) {

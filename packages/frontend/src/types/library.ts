@@ -142,6 +142,11 @@ export interface LibraryApi extends EventTarget {
     fetch(launchableId: string, candidate: UpdateCandidate): Promise<Job>;
   }>;
   importKey(platform: string, namespace: "system" | "content", key: Uint8Array | string, titleid?: string): Promise<ImportedKey>;
+  /** BIOS and other firmware files installed through `import`. */
+  readonly firmware: Readonly<{
+    list(platform: string): Promise<FirmwareDescription[]>;
+    platforms(): Promise<string[]>;
+  }>;
   readonly keys: Readonly<{
     list(platform: string, options?: { namespace?: "system" | "content" }): Promise<ImportedKey[]>;
     platforms(): Promise<string[]>;
