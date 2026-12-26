@@ -8,7 +8,7 @@ struct FragmentBuilder {
     group: Option<u64>,
     bounds: Option<Rect>,
     scene: anyrender::Scene,
-    stack: Vec<(u64, RenderCommand)>,
+    stack: Vec<usize>,
     slot: Option<usize>,
 }
 
@@ -109,20 +109,20 @@ impl FragmentBuilder {
                 .contains_rect(bounds)
     }
 
-    fn reconcile(&mut self, desired: &[(u64, RenderCommand)]) {
+    fn reconcile(&mut self, desired: &[&(usize, RenderCommand)]) {
         let common = self
             .stack
             .iter()
             .zip(desired)
-            .take_while(|((left, _), (right, _))| left == right)
+            .take_while(|(left, (right, _))| *left == right)
             .count();
         for _ in common..self.stack.len() {
             self.scene.commands.push(RenderCommand::PopLayer);
         }
         self.stack.truncate(common);
-        for entry in &desired[common..] {
-            self.scene.commands.push(entry.1.clone());
-            self.stack.push(entry.clone());
+        for (index, command) in &desired[common..] {
+            self.scene.commands.push(command.clone());
+            self.stack.push(*index);
         }
     }
 }
@@ -384,13 +384,13 @@ impl BandedScene<'_, anyrender::Scene> {
         ownership: &BandOwnership,
         fragments: &mut Vec<BandFragment>,
     ) {
-        let mut source_stack = Vec::<(u64, RenderCommand)>::new();
+        let mut source_stack = Vec::<(u64, (usize, RenderCommand))>::new();
         let mut builder = None::<FragmentBuilder>;
         let mut parked = None::<FragmentBuilder>;
         let mut covered = Vec::<Option<Rect>>::new();
         for (index, (command, meta)) in commands.into_iter().zip(metadata).enumerate() {
             match meta {
-                CommandMeta::Push(id) => source_stack.push((id, command)),
+                CommandMeta::Push(id) => source_stack.push((id, (index, command))),
                 CommandMeta::Pop => {
                     source_stack.pop();
                 }
@@ -465,8 +465,8 @@ impl BandedScene<'_, anyrender::Scene> {
                         .map_or(0, |depth| depth + 1);
                     let desired = source_stack[local..]
                         .iter()
+                        .map(|(_, entry)| entry)
                         .filter(|(_, command)| !builder.encloses(command))
-                        .cloned()
                         .collect::<Vec<_>>();
                     builder.reconcile(&desired);
                     // A compositor-owned shadow follows the retained visual
