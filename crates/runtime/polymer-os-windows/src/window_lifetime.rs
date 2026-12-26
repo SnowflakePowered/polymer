@@ -4,7 +4,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 use windows::{
-    Win32::{Foundation::*, UI::WindowsAndMessaging::*},
+    Win32::{Foundation::*, System::LibraryLoader::*, UI::WindowsAndMessaging::*},
     core::{Error, PCWSTR},
 };
 
@@ -46,6 +46,14 @@ impl WindowLifetime {
                 value.checked_add(1)
             })
             .map_err(|_| Error::new(E_FAIL, "window lifetime counter exhausted"))?;
+        let mut module = HMODULE::default();
+        unsafe {
+            GetModuleHandleExW(
+                GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                PCWSTR(Self::message as *const () as *const u16),
+                &mut module,
+            )?;
+        }
         let thread = unsafe { GetWindowThreadProcessId(window, None) };
         let hook = unsafe { SetWindowsHookExW(WH_CALLWNDPROC, Some(Self::message), None, thread)? };
         if let Err(error) = unsafe {
