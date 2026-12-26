@@ -272,6 +272,36 @@
     return pointerCaptures.get(id) || null;
   }
 
+  const ACTIVATED = "a[href], button, input, label, select, summary, textarea";
+
+  const pointerPresses = {
+    pressed: new Map(),
+    released: new Map(),
+    follow(type, pointerId, target) {
+      if (type === "pointerdown") {
+        this.pressed.set(pointerId, target);
+        this.released.clear();
+      } else if (type === "pointerup") {
+        this.released.set(pointerId, pointerCaptureTarget(pointerId) || this.shared(this.pressed.get(pointerId), target));
+        this.pressed.delete(pointerId);
+      }
+    },
+    shared(pressed, target) {
+      let current = pressed;
+      while (current instanceof Node && !current.contains(target)) current = current.parentNode;
+      return current instanceof Node ? current : null;
+    },
+    click(pointerId, target) {
+      const released = this.released.get(pointerId);
+      this.released.delete(pointerId);
+      return released === undefined ? target : released;
+    },
+    activates(target, other) {
+      const activated = node => node instanceof Element ? node.closest(ACTIVATED) : null;
+      return activated(target) === activated(other);
+    },
+  };
+
   class Element extends Node {
     constructor(id, info) {
       super(id);

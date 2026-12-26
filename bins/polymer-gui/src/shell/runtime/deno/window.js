@@ -416,7 +416,12 @@
       }
       if (eventClass === "pointer" || eventClass === "mouse") {
         target = pointerCaptureTarget(init.pointerId) || target;
+        pointerPresses.follow(type, init.pointerId, target);
       }
+      if (eventClass === "keyboard") pointerPresses.released.clear();
+      const hit = target;
+      if (type === "click") target = pointerPresses.click(init.pointerId, target);
+      if (!target) return ops.op_event_result(false, true, true);
       if (eventClass === "input" && target instanceof Element) {
         target.__value = init.data;
       }
@@ -428,6 +433,7 @@
       const eventInit = { bubbles, cancelable, ...init };
       const event = eventClass === "pointer" ? createPointerEvent(type, eventInit) : new Constructor(type, eventInit);
       dispatch(target, event);
+      if (type === "click" && !pointerPresses.activates(target, hit)) ops.op_event_result(true, true, true);
       if (eventClass === "media" && target instanceof HTMLMediaElement) target.__settle(type);
       // Proc the microtask queue before propagating DOM effects.
       runMicrotasks();
