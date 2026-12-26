@@ -25,6 +25,15 @@ export function android(hook: HookApi, channel?: HookChannel) {
     const native = () => library ??= java.field(NATIVE, "INSTANCE", "Lorg/citra/citra_emu/NativeLibrary;");
     const button = (code: number, down: boolean) => java.call(native(), "onGamePadEvent", "(Ljava/lang/String;II)Z", DEVICE, code, down ? 1 : 0);
 
+    native();
+    const driver = hook.symbol(hook.module("libcitra-android.so"), "adrenotools_open_libvulkan");
+    if (driver) {
+        const open = hook.symbol(hook.module("libdl.so"), "dlopen");
+        const system = hook.utf8("libvulkan.so");
+        hook.intercept(driver, ["i32", "i32", "pointer", "pointer", "pointer", "pointer", "pointer", "pointer"], "pointer", ([flags, features]) =>
+            features === 0 ? hook.call(open, "pointer", system, flags) : hook.next);
+    }
+
     hook.sensors!(0);
     hook.input!((event) => {
         if (event.kind === "key" || event.kind === "touch" || event.player !== 0 || !java.call(native(), "isRunning", "()Z")) return;

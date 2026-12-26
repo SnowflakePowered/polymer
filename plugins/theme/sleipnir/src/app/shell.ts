@@ -50,7 +50,9 @@ export class Shell extends ThemeShell<SleipnirScreen, PegasusRuntime> {
     return key !== undefined && Keys.dispatch(key, "");
   }
 
-  protected suspend() {}
+  protected suspend() {
+    if (this.view) this.view.root.visible = !this.game;
+  }
 
   protected async loaded(theme: InstalledTheme | undefined) {
     this.api = null;

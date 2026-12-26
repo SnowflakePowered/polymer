@@ -132,6 +132,9 @@ impl ApplicationHandler<crate::app::UserEvent> for EventLoopApplication<'_> {
             if let Err(error) = compositor.borrow_mut().resume() {
                 tracing::error!(%error, "polymer: could not restore the window surface");
             }
+            #[cfg(target_os = "android")]
+            self.inner
+                .handle_user_event(crate::app::UserEvent::SessionWindowChanged);
             return;
         }
         // Keep native-window creation in the resume callback. The coordinator

@@ -36,6 +36,7 @@ use winit::{
 static SESSION: SessionWindow = SessionWindow {
     state: Mutex::new(SessionState {
         window: None,
+        size: winit::dpi::PhysicalSize::new(0, 0),
         shown: None,
     }),
     released: Condvar::new(),
@@ -50,6 +51,7 @@ struct SessionWindow {
 
 struct SessionState {
     window: Option<NativeWindow>,
+    size: winit::dpi::PhysicalSize<u32>,
     shown: Option<usize>,
 }
 
@@ -133,8 +135,24 @@ impl AndroidCompositor {
         let window = (!surface.is_null())
             .then(|| unsafe { NativeWindow::from_surface(env.get_raw(), surface.as_raw()) })
             .flatten();
-        let replaced = std::mem::replace(&mut SESSION.lock().window, window);
+        let mut session = SESSION.lock();
+        session.size = window
+            .as_ref()
+            .map_or(winit::dpi::PhysicalSize::new(0, 0), |window| {
+                winit::dpi::PhysicalSize::new(
+                    window.width().max(0) as u32,
+                    window.height().max(0) as u32,
+                )
+            });
+        let replaced = std::mem::replace(&mut session.window, window);
         SessionRelease(replaced.map(|window| window.ptr().as_ptr() as usize))
+    }
+
+    pub fn set_session_size(width: u32, height: u32) {
+        let mut session = SESSION.lock();
+        if session.window.is_some() && width != 0 && height != 0 {
+            session.size = winit::dpi::PhysicalSize::new(width, height);
+        }
     }
 
     fn shell_window(window: &Window) -> Option<NativeWindow> {
@@ -200,7 +218,12 @@ impl Compositor for AndroidCompositor {
         self.window.id()
     }
     fn size(&self) -> winit::dpi::PhysicalSize<u32> {
-        self.window.inner_size()
+        let session = SESSION.lock();
+        if session.window.is_some() && session.size.width != 0 && session.size.height != 0 {
+            session.size
+        } else {
+            self.window.inner_size()
+        }
     }
     fn scale_factor(&self) -> f32 {
         self.window.scale_factor() as f32

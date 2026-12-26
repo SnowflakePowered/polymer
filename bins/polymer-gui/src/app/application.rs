@@ -395,6 +395,11 @@ impl ShellApplication {
                 state.notify_polymer(PolymerNotification::DropActiveChanged(active))
             }
             ShellWindowEvent::Resized { width, height } if width != 0 && height != 0 => {
+                #[cfg(target_os = "android")]
+                let (width, height) = {
+                    let size = state.compositor.borrow().size();
+                    (size.width, size.height)
+                };
                 state.resize(width, height);
             }
             ShellWindowEvent::ScaleFactorChanged => {

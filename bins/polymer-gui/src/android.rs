@@ -353,10 +353,11 @@ extern "system" fn Java_gg_polymer_OverlayProvider_resized(
     width: jint,
     height: jint,
 ) {
-    Activity::wake(UserEvent::SessionWindow(ShellWindowEvent::Resized {
-        width: width.max(0) as u32,
-        height: height.max(0) as u32,
-    }));
+    polymer_composition_android::AndroidCompositor::set_session_size(
+        width.max(0) as u32,
+        height.max(0) as u32,
+    );
+    Activity::wake(UserEvent::SessionWindowChanged);
 }
 
 /// The paths the system picker returned, none when the user cancelled.
