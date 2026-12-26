@@ -23,7 +23,7 @@ pub(crate) struct RasterLayer {
     pub bind: wgpu::BindGroup,
     pub extent: Extent,
     _texture: wgpu::Texture,
-    scene: anyrender::Scene,
+    scene: std::sync::Arc<anyrender::Scene>,
 }
 
 impl Rasterizer {
@@ -91,7 +91,7 @@ impl Rasterizer {
     fn rasterize(
         &mut self,
         gpu: &Gpu,
-        scene: &anyrender::Scene,
+        scene: &std::sync::Arc<anyrender::Scene>,
         extent: Extent,
     ) -> Result<RasterLayer, Box<dyn Error>> {
         let texture = Self::target(gpu, extent.width, extent.height, "Polymer shell fragment");

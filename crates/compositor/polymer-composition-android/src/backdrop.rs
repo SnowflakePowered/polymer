@@ -26,7 +26,7 @@ struct Params {
 pub(crate) enum Beneath {
     Mips(u64),
     Blur(f32),
-    Chunk(kurbo::Rect, anyrender::Scene),
+    Chunk(kurbo::Rect, std::sync::Arc<anyrender::Scene>),
     Group(u64, f32, kurbo::Rect, Affine),
     Backdrop(u64, u64),
     Surface(SurfaceLayer),
