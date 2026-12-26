@@ -124,6 +124,7 @@ pub fn translate_window_event(event: WindowEvent) -> ShellWindowEvent {
             let logical_key = match event.logical_key {
                 Key::Named(NamedKey::Space) => " ".into(),
                 Key::Named(key) => format!("{key:?}"),
+                Key::Character(key) if key == "\n" => "Enter".into(),
                 Key::Character(key) => key.to_string(),
                 Key::Dead(_) => "Dead".into(),
                 Key::Unidentified(_) => "Unidentified".into(),
