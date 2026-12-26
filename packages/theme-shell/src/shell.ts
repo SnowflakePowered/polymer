@@ -173,7 +173,12 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
           { kind: "submenu", label: "Controller order", open: () => shell.orderMenu([]) },
           { kind: "submenu", label: "Controller mapping", open: () => shell.mappingMenu() },
           { kind: "action", label: "Switch Polymer theme", run: () => { shell.overlay?.close(); window.Polymer.plugin.pickTheme().catch(error => shell.message("Switch Polymer theme", error)); } },
-          { kind: "action", label: "Manage plugins", run: () => { shell.overlay?.close(); window.Polymer.plugin.manage().catch(error => shell.message("Manage plugins", error)); } },
+          { kind: "submenu", label: "Plugins", open: () => ({
+            title: "Plugins",
+            entries: [
+              { kind: "action", label: "Manage plugins", run: () => { shell.overlay?.close(); window.Polymer.plugin.manage().catch(error => shell.message("Manage plugins", error)); } },
+            ],
+          }) },
         ];
         if (game && shell.achievements.signedIn() && game.game.launchables.some(launchable => launchable.retroAchievements?.gameId)) {
           const path = game.path;

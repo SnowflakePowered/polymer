@@ -62,7 +62,7 @@ function Sources() {
   </>;
 }
 
-function About() {
+function PluginSettings() {
   const shell = useShell();
   const [plugins, { refetch }] = createResource(() => Promise.all(window.Polymer.plugin.list().map(async plugin => ({ plugin, options: await plugin.config() }))));
   const configure = (plugin: Plugin, option: PluginOption, value: unknown) => void plugin.configure(option.key, value)
@@ -84,13 +84,18 @@ function About() {
 
 function Themes() {
   const shell = useShell();
+  return <Field label="Polymer theme" description="Reload Polymer in another theme.">
+    <Button onClick={() => void window.Polymer.plugin.pickTheme().catch(shell.fail)}>Switch theme</Button>
+  </Field>;
+}
+
+function Plugins() {
+  const shell = useShell();
   return <>
-    <Field label="Polymer theme" description="Reload Polymer in another theme.">
-      <Button onClick={() => void window.Polymer.plugin.pickTheme().catch(shell.fail)}>Switch theme</Button>
-    </Field>
     <Field label="Plugins" description="Install, update or remove plugins.">
       <Button onClick={() => void window.Polymer.plugin.manage().catch(shell.fail)}>Manage plugins</Button>
     </Field>
+    <PluginSettings />
   </>;
 }
 
@@ -107,7 +112,7 @@ export function SettingsPage() {
       { id: "controllers", title: "Controllers", icon: "controller", content: () => <Controllers /> },
       { id: "sources", title: "Library folders", icon: "library", content: () => <Sources /> },
       { id: "themes", title: "Themes", icon: "theme", content: () => <Themes /> },
-      { id: "about", title: "Plugins", icon: "info", separatorBefore: true, content: () => <About /> },
+      { id: "about", title: "Plugins", icon: "info", separatorBefore: true, content: () => <Plugins /> },
     ]} />
   </Page>;
 }
