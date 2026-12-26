@@ -106,7 +106,11 @@ impl<'a> SceneBatches<'a> {
         let Some(raster) = self.rasters.get(&chunk.id) else {
             return;
         };
-        let clip = clip.intersect(chunk.bounds);
+        let clip = if chunk.projection.is_some() {
+            clip
+        } else {
+            clip.intersect(chunk.bounds)
+        };
         if clip.area() <= 0. || opacity <= 0. {
             return;
         }
@@ -115,7 +119,15 @@ impl<'a> SceneBatches<'a> {
             x0 + raster.extent.width as f32,
             y0 + raster.extent.height as f32,
         ];
-        let corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+        let corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(|[x, y]| {
+            let Some(projection) = chunk.projection else {
+                return [x, y, 1.];
+            };
+            let [u, v, w] = projection
+                .0
+                .map(|[a, b, c]| (a * f64::from(x - x0) + b * f64::from(y - y0) + c) as f32);
+            [u + x0 * w, v + y0 * w, w]
+        });
         let uvs = [[0., 0.], [1., 0.], [1., 1.], [0., 1.]];
         self.push(
             &raster.bind,
@@ -135,14 +147,15 @@ impl<'a> SceneBatches<'a> {
             return;
         }
         for (bind, corners, uvs) in self.surfaces.quads(layer) {
-            self.push(bind, corners.into_iter().zip(uvs), clip, [opacity, 2.]);
+            let corners = corners.into_iter().map(|[x, y]| [x, y, 1.]);
+            self.push(bind, corners.zip(uvs), clip, [opacity, 2.]);
         }
     }
 
     fn push(
         &mut self,
         bind: &'a wgpu::BindGroup,
-        corners: impl Iterator<Item = ([f32; 2], [f32; 2])>,
+        corners: impl Iterator<Item = ([f32; 3], [f32; 2])>,
         clip: Rect,
         [opacity, premultiply]: [f32; 2],
     ) {

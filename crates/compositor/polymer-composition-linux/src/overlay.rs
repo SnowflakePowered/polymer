@@ -128,7 +128,7 @@ impl EguiOverlay {
                     .vertices
                     .iter()
                     .map(|vertex| Vertex {
-                        position: [vertex.pos.x * scale, vertex.pos.y * scale],
+                        position: [vertex.pos.x * scale, vertex.pos.y * scale, 1.],
                         uv: [vertex.uv.x, vertex.uv.y],
                         color: vertex.color.to_array().map(|c| f32::from(c) / 255.),
                         premultiply: 0.,

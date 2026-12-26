@@ -31,6 +31,7 @@ use std::{collections::HashMap, sync::Arc};
 use super::{image_levels::ImageLevels, native_filter::NativeFilter};
 
 mod compositing;
+mod projection;
 use style::{
     properties::generated::longhands::object_fit::computed_value::T as ObjectFit,
     values::computed::position::Position,
@@ -105,6 +106,7 @@ pub struct BandFragment {
     /// no finite owner and remains a full-viewport fragment.
     pub bounds: Option<Rect>,
     pub scene: anyrender::Scene,
+    pub projection: Option<blitz_dom::Projection>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -135,6 +137,7 @@ struct OpenLayer {
     id: u64,
     fill: Fill,
     blend: Option<BlendMode>,
+    mask: bool,
     alpha: f32,
     transform: Affine,
     clip: BezPath,
@@ -168,6 +171,8 @@ pub struct BandedScene<'a, S> {
     next_filter_group: u64,
     native_filters: HashMap<u64, NativeFilter>,
     isolating: bool,
+    projected: HashMap<usize, (BandFragment, CompositingGroup)>,
+    scale: f64,
 }
 
 impl<'a, S: PaintScene + Default> BandedScene<'a, S> {
@@ -175,6 +180,7 @@ impl<'a, S: PaintScene + Default> BandedScene<'a, S> {
         bands: &'a mut Vec<S>,
         placements: &'a mut Vec<GamePlacement>,
         images: &'a mut ImageLevels,
+        scale: f64,
     ) -> Self {
         if bands.is_empty() {
             bands.push(S::default());
@@ -195,6 +201,8 @@ impl<'a, S: PaintScene + Default> BandedScene<'a, S> {
             next_filter_group: 0,
             native_filters: HashMap::new(),
             isolating: false,
+            projected: HashMap::new(),
+            scale,
         }
     }
 
@@ -254,6 +262,7 @@ impl<S> RenderContext for BandedScene<'_, S> {}
 impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
     fn reset(&mut self) {
         self.placements.clear();
+        self.projected.clear();
         self.stack.clear();
         self.current = 0;
         self.next_layer_id = 1;
@@ -329,6 +338,7 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
             id,
             fill,
             blend: Some(blend),
+            mask: false,
             alpha,
             transform,
             clip,
@@ -347,6 +357,7 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
             id,
             fill,
             blend: None,
+            mask: false,
             alpha: 1.0,
             transform,
             clip,
@@ -371,6 +382,7 @@ impl<S: PaintScene + Default> PaintScene for BandedScene<'_, S> {
             id,
             fill,
             blend: None,
+            mask: true,
             alpha: 1.0,
             transform,
             clip,

@@ -8,7 +8,7 @@ struct Viewport {
 @group(1) @binding(1) var source_sampler: sampler;
 
 struct VertexInput {
-    @location(0) position: vec2<f32>,
+    @location(0) position: vec3<f32>,
     @location(1) uv: vec2<f32>,
     @location(2) color: vec4<f32>,
     @location(3) premultiply: f32,
@@ -24,8 +24,9 @@ struct VertexOutput {
 @vertex
 fn vs_main(input: VertexInput) -> VertexOutput {
     var output: VertexOutput;
-    let ndc = input.position / viewport.size * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0);
-    output.position = vec4<f32>(ndc, 0.0, 1.0);
+    let w = input.position.z;
+    let ndc = input.position.xy / viewport.size * vec2<f32>(2.0, -2.0) + vec2<f32>(-w, w);
+    output.position = vec4<f32>(ndc, 0.0, w);
     output.uv = input.uv;
     output.color = input.color;
     output.premultiply = input.premultiply;

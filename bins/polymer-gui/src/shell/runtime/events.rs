@@ -72,6 +72,7 @@ pub(super) fn event_init(event: &DomEventData) -> (&'static str, serde_json::Val
         | DomEventData::MouseLeave(value)
         | DomEventData::MouseOver(value)
         | DomEventData::MouseOut(value)
+        | DomEventData::AuxClick(value)
         | DomEventData::Click(value)
         | DomEventData::ContextMenu(value)
         | DomEventData::DoubleClick(value) => ("mouse", pointer_init(value)),
@@ -103,6 +104,20 @@ pub(super) fn event_init(event: &DomEventData) -> (&'static str, serde_json::Val
             }
             ("keyboard", init)
         }
+        DomEventData::BeforeInput(value) => (
+            "input",
+            serde_json::json!({
+                "data": value.data.as_deref(),
+                "inputType": value.input_type.as_str(),
+                "isComposing": value.is_composing,
+            }),
+        ),
+        DomEventData::CompositionStart(value)
+        | DomEventData::CompositionUpdate(value)
+        | DomEventData::CompositionEnd(value) => (
+            "composition",
+            serde_json::json!({ "data": value.data.as_str() }),
+        ),
         DomEventData::Input(value) => (
             "input",
             serde_json::json!({ "data": value.value, "inputType": "insertText" }),
@@ -130,13 +145,9 @@ pub(super) fn event_init(event: &DomEventData) -> (&'static str, serde_json::Val
         | DomEventData::TouchMove(value)
         | DomEventData::TouchEnd(value)
         | DomEventData::TouchCancel(value) => ("pointer", pointer_init(value)),
-        DomEventData::Resize(_)
-        | DomEventData::DragEnter(_)
-        | DomEventData::DragOver(_)
-        | DomEventData::DragLeave(_)
-        | DomEventData::Drop(_) => ("event", serde_json::json!({})),
         DomEventData::AppleStandardKeybinding(value) => {
             ("event", serde_json::json!({ "binding": value.as_str() }))
         }
+        _ => ("event", serde_json::json!({})),
     }
 }

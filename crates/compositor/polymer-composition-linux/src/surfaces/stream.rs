@@ -124,7 +124,7 @@ impl Stream {
                 .into_iter()
                 .zip(uvs)
                 .map(|(position, uv)| Vertex {
-                    position,
+                    position: [position[0], position[1], 1.],
                     uv,
                     color: [1.; 4],
                     premultiply: 2.,

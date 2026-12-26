@@ -25,11 +25,11 @@ percent-encoding = "2.3.2"
 url = "2"
 mime_guess = "2.0.5"
 base64.workspace = true
-blitz-dom = { git = "https://github.com/SnowflakePowered/blitz", rev = "1662ec66ee9b7ef0a273cd65d88a1d212e987d78", features = ["custom-widget"] }
-blitz-html = { git = "https://github.com/SnowflakePowered/blitz", rev = "1662ec66ee9b7ef0a273cd65d88a1d212e987d78" }
-blitz-net = { git = "https://github.com/SnowflakePowered/blitz", rev = "1662ec66ee9b7ef0a273cd65d88a1d212e987d78" }
-blitz-paint = { git = "https://github.com/SnowflakePowered/blitz", rev = "1662ec66ee9b7ef0a273cd65d88a1d212e987d78", features = ["custom-widget"] }
-blitz-traits = { git = "https://github.com/SnowflakePowered/blitz", rev = "1662ec66ee9b7ef0a273cd65d88a1d212e987d78" }
+blitz-dom = { git = "https://github.com/SnowflakePowered/blitz", rev = "311fe0fdd48c5dd9cf8cc3adf90ee7ef79292a14", features = ["custom-widget"] }
+blitz-html = { git = "https://github.com/SnowflakePowered/blitz", rev = "311fe0fdd48c5dd9cf8cc3adf90ee7ef79292a14" }
+blitz-net = { git = "https://github.com/SnowflakePowered/blitz", rev = "311fe0fdd48c5dd9cf8cc3adf90ee7ef79292a14" }
+blitz-paint = { git = "https://github.com/SnowflakePowered/blitz", rev = "311fe0fdd48c5dd9cf8cc3adf90ee7ef79292a14", features = ["custom-widget"] }
+blitz-traits = { git = "https://github.com/SnowflakePowered/blitz", rev = "311fe0fdd48c5dd9cf8cc3adf90ee7ef79292a14" }
 arboard = "3.6.1"
 clap = "4.6.1"
 dotenvy = "0.15.7"
@@ -46,8 +46,8 @@ rodio = { version = "0.22.2", default-features = false, features = ["playback", 
 serde.workspace = true
 serde_json.workspace = true
 polymer-config.workspace = true
-style = { package = "stylo", version = "0.25.0" }
-style_dom = { package = "stylo_dom", version = "0.25.0" }
+style = { package = "stylo", version = "0.26.0" }
+style_dom = { package = "stylo_dom", version = "0.26.0" }
 polymer-input.workspace = true
 sdl3.workspace = true
 eframe = { version = "0.29.1", default-features = false, features = ["default_fonts", "glow"] }
