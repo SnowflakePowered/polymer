@@ -1,4 +1,4 @@
-use super::{OverlayIcon, OverlayPanel};
+use super::{OverlayIcon, OverlayPanel, sheen::Sheen};
 use crate::NativeGlass;
 use egui::{Color32, FontFamily, FontId, Stroke};
 
@@ -98,6 +98,12 @@ pub struct OverlayButton {
     pub stroke: Color32,
     pub focus_fill: Color32,
     pub focus_text: Color32,
+    /// A glossy highlight over the fill.
+    pub gloss: Color32,
+    /// Light around the edge of the focused button.
+    pub glow: Color32,
+    /// Sets the label in the title font.
+    pub strong: bool,
     /// Native glass under the button, replacing `fill` where the backend draws it.
     pub glass: Option<NativeGlass>,
 }
@@ -110,6 +116,8 @@ pub struct OverlayChoice {
     pub marker: bool,
     pub badge: Color32,
     pub hover: Color32,
+    /// Light along the top and bottom of the selected row.
+    pub glow: Color32,
     /// Row height in multiples of the body text size.
     pub lines: f32,
 }
@@ -228,6 +236,9 @@ impl Default for OverlayStyle {
                 stroke: Color32::from_white_alpha(24),
                 focus_fill: secondary,
                 focus_text: Color32::WHITE,
+                gloss: Color32::TRANSPARENT,
+                glow: Color32::TRANSPARENT,
+                strong: false,
                 glass: None,
             },
             primary: OverlayButton {
@@ -236,6 +247,9 @@ impl Default for OverlayStyle {
                 stroke: Color32::TRANSPARENT,
                 focus_fill: accent,
                 focus_text: Color32::BLACK,
+                gloss: Color32::TRANSPARENT,
+                glow: Color32::TRANSPARENT,
+                strong: false,
                 glass: None,
             },
             focus_ring: Color32::WHITE,
@@ -248,6 +262,7 @@ impl Default for OverlayStyle {
                 marker: true,
                 badge: accent.gamma_multiply(0.35),
                 hover: Color32::from_white_alpha(21).gamma_multiply(0.6),
+                glow: Color32::TRANSPARENT,
                 lines: 5.4,
             },
         }
@@ -529,6 +544,15 @@ impl OverlayStyle {
         };
         let painter = ui.painter();
         painter.rect(rect, rounding, fill, Stroke::new(1.0_f32, button.stroke));
+        let sheen = Sheen {
+            painter,
+            rect,
+            rounding,
+        };
+        sheen.gloss(button.gloss);
+        if focused {
+            sheen.halo(button.glow);
+        }
         if pressed || response.hovered() {
             let tint = if pressed { 0.16 } else { 0.08 };
             painter.rect_filled(rect, rounding, color.gamma_multiply(tint));
@@ -541,11 +565,16 @@ impl OverlayStyle {
                 Stroke::new(2.0_f32, self.focus_ring),
             );
         }
+        let family = if button.strong {
+            PROMPT_TITLE_FONT
+        } else {
+            PROMPT_FONT
+        };
         painter.text(
             rect.center(),
             egui::Align2::CENTER_CENTER,
             self.title.text(text),
-            FontId::new(self.body.size, FontFamily::Name(PROMPT_FONT.into())),
+            FontId::new(self.body.size, FontFamily::Name(family.into())),
             color,
         );
         response
@@ -591,6 +620,9 @@ impl OverlayStyle {
         };
         let painter = ui.painter();
         painter.rect_filled(rect, self.choice.rounding, fill);
+        if selected {
+            self.draw_selection_glow(painter, rect);
+        }
         if selected && self.choice.marker {
             let marker = egui::Rect::from_center_size(
                 egui::pos2(rect.left() + 2.0, rect.center().y),
@@ -656,6 +688,15 @@ impl OverlayStyle {
             top += line + 2.0;
         }
         response
+    }
+
+    pub(super) fn draw_selection_glow(&self, painter: &egui::Painter, rect: egui::Rect) {
+        Sheen {
+            painter,
+            rect,
+            rounding: self.choice.rounding,
+        }
+        .edges(self.choice.glow);
     }
 
     /// A tile holding the initial of `label`.

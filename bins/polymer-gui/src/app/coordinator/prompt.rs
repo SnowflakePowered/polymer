@@ -150,6 +150,9 @@ impl ShellCoordinator {
                 stroke: color(request.stroke, button.stroke)?,
                 focus_fill: color(request.focus_fill, fill)?,
                 focus_text: color(request.focus_text, text)?,
+                gloss: color(request.gloss, button.gloss)?,
+                glow: color(request.glow, button.glow)?,
+                strong: request.strong.unwrap_or(button.strong),
                 glass: glass(request.glass)?,
             })
         };
@@ -164,6 +167,7 @@ impl ShellCoordinator {
             marker: style.choice.marker.unwrap_or(base.choice.marker),
             badge: color(style.choice.badge, accent.gamma_multiply(0.35))?,
             hover: color(style.choice.hover, selection.gamma_multiply(0.6))?,
+            glow: color(style.choice.glow, base.choice.glow)?,
             lines: measure(style.choice.height, base.choice.lines, 2.0)?.min(12.0),
         };
         let style = OverlayStyle {

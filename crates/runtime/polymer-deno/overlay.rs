@@ -47,6 +47,7 @@ pub struct OverlayChoice {
     pub marker: Option<bool>,
     pub badge: Option<String>,
     pub hover: Option<String>,
+    pub glow: Option<String>,
     pub height: Option<f32>,
 }
 
@@ -84,6 +85,9 @@ pub struct OverlayButton {
     pub stroke: Option<String>,
     pub focus_fill: Option<String>,
     pub focus_text: Option<String>,
+    pub gloss: Option<String>,
+    pub glow: Option<String>,
+    pub strong: Option<bool>,
     pub glass: Option<OverlayGlass>,
 }
 

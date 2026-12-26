@@ -11,13 +11,14 @@ import { SettingsPage } from "../pages/SettingsPage";
 import { GamePage } from "../pages/game/GamePage";
 import type { Notification } from "@polymer-fe/frontend/notifications";
 import { ANDROID } from "./platform";
-import { Font } from "./font";
+import { FONTS, Font } from "./font";
 import { ShellProvider, useShell } from "./shell";
 
 const history = createMemoryHistory();
 const SLIDE_MS = 200;
 const REACH = 64;
-const FONT = new URL("/fonts/Roboto.ttf", location.href).href;
+const CHROME_SETTLE_MS = 200;
+const GLOSSY = { fill: "#00000000", text: "#ffffff", stroke: "#ffffff29", focusFill: "#00000000", focusText: "#ffffff", gloss: "#ffffff80", glow: "#ffffffd9", strong: true };
 const CAPTION_GLYPHS = ["M5 12h14", "M6 6h12v12H6z", "M6 6l12 12M18 6L6 18"];
 
 function CaptionButtons() {
@@ -53,19 +54,24 @@ function Frame(props: ParentProps) {
     return true;
   } }));
   createEffect(() => { document.documentElement.style.fontSize = `${(shell.home.unit() * 16).toFixed(3)}px`; });
+  createEffect(() => {
+    const rem = shell.home.unit() * 16;
+    const font = FONTS.find(item => item.value === Font.current())!;
+    const url = (path: string) => new URL(path, window.location.href).href;
+    const timer = setTimeout(() => window.Polymer?.chrome.setStyle({
+      scrim: "#0000008c", surface: "#26282e", footer: "#26282e", border: "#ffffff47", borderWidth: 1, divider: "#ffffff47", shadow: "#000000a6",
+      rounding: rem * 0.8, padding: rem * 1.1, width: rem * 41,
+      title: { font: url(font.bold), size: rem * 1.4, color: "#ffffff" }, body: { font: url(font.regular), size: rem * 1.15, color: "#d2d4d8" },
+      align: "center", titleUnderline: true, accent: "#ffffff", selection: "#00000000", selectionText: "#ffffff",
+      button: GLOSSY, primary: GLOSSY,
+      focusRing: "#00000000", buttonRounding: rem * 0.75, buttonOrder: "cancel-first",
+      choice: { rounding: 0, marker: false, badge: "#ffffff24", hover: "#ffffff14", glow: "#ffffff8c", height: 4 },
+    }).catch(error => console.warn("orbis: chrome style", error)), CHROME_SETTLE_MS);
+    onCleanup(() => clearTimeout(timer));
+  });
   const hover = (event: MouseEvent) => setCaptioned(!ANDROID && event.clientY < REACH);
   onMount(() => {
     void Font.restore();
-    window.Polymer?.chrome.setStyle({
-      scrim: "#0000008c", surface: "#26282e", footer: "#26282e", border: "#ffffff47", borderWidth: 1, divider: "#ffffff47", shadow: "#000000a6",
-      rounding: 13, padding: 18, width: 600,
-      title: { font: FONT, size: 22, color: "#ffffff" }, body: { font: FONT, size: 17, color: "#d2d4d8" },
-      align: "center", titleUnderline: true, accent: "#ffffff", selection: "#ffffff38", selectionText: "#ffffff",
-      button: { fill: "#ffffff24", text: "#ffffff", stroke: "#ffffff29", focusFill: "#ffffff52", focusText: "#ffffff" },
-      primary: { fill: "#ffffff24", text: "#ffffff", stroke: "#ffffff29", focusFill: "#ffffff52", focusText: "#ffffff" },
-      focusRing: "#ffffffd9", buttonRounding: 12, buttonOrder: "cancel-first",
-      choice: { rounding: 0, marker: false, badge: "#ffffff24", hover: "#ffffff14" },
-    }).catch(error => console.warn("orbis: chrome style", error));
     window.addEventListener("mousemove", hover);
     onCleanup(() => window.removeEventListener("mousemove", hover));
   });
