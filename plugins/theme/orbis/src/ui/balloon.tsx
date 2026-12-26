@@ -4,7 +4,7 @@ import { useInputScope } from "@polymer-fe/solid/navigation";
 import { useShell } from "../app/shell";
 import { useSounds } from "./sounds";
 
-export type BalloonItem = { label: string; run(): void };
+export type BalloonItem = { label: string; danger?: boolean; run(): void };
 type BalloonProps = { title: string; at: readonly [number, number]; reach: number; items: readonly BalloonItem[]; onClose(): void };
 
 const WIDTH = 304, ROW = 60, PADDING = 12, TAIL = 24, ROUND = 18, MARGIN = 8;
@@ -41,7 +41,7 @@ function BalloonBody(props: BalloonProps) {
         <path d={outline()} fill="#ffffff" fill-opacity="0.2" stroke="#000000" stroke-opacity="0.3" stroke-width="5" />
         <path d={outline()} fill="none" stroke="#ffffff" stroke-opacity="0.5" stroke-width="2" />
       </svg>
-      <For each={props.items}>{item => <button type="button" role="menuitem" class="ob-balloon-row" onClick={() => { sounds.play("decide"); item.run(); }}>{item.label}</button>}</For>
+      <For each={props.items}>{item => <button type="button" role="menuitem" class="ob-balloon-row" data-danger={item.danger ? "" : undefined} onClick={() => { sounds.play("decide"); item.run(); }}>{item.label}</button>}</For>
     </section>
   </div>;
 }

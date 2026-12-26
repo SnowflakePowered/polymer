@@ -37,7 +37,7 @@ export function BubbleMenu(props: { item: string; onClose(): void; onOpen(item: 
     : { label: "Create folder", run: () => props.onRename(home.layout.wrap(place, "New folder")) };
   return <Balloon title={name()} at={at} reach={reach} onClose={props.onClose}
     items={[act("Open", () => { home.edit(false); props.onOpen(item); }), act("Move", () => home.carry(item)), folder,
-      ...(game() ? [act("Remove", () => void shell.removeGame(item).catch(shell.fail))] : [])]} />;
+      ...(game() ? [{ ...act("Remove", () => void shell.removeGame(item).catch(shell.fail)), danger: true }] : [])]} />;
 }
 
 export function FolderName(props: { folder: string; onClose(): void }) {
