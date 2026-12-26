@@ -20,6 +20,51 @@ struct PluginListState {
     changed: bool,
 }
 
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum Tab {
+    All,
+    Class(&'static str),
+    Resources(String),
+}
+
+impl Tab {
+    fn available(packages: &[PackageListing]) -> Vec<(Self, &str)> {
+        let classes = [
+            ("emulator", "Emulators"),
+            ("platform", "Platforms"),
+            ("theme", "Themes"),
+            ("scraper", "Scrapers"),
+            ("service", "Services"),
+            ("migration", "Import"),
+        ];
+        let mut tabs = vec![(Self::All, "All")];
+        for (class, title) in classes {
+            if packages.iter().any(|row| row.class == class) {
+                tabs.push((Self::Class(class), title));
+            }
+        }
+        let mut owners = packages
+            .iter()
+            .filter(|row| row.has_resources)
+            .collect::<Vec<_>>();
+        owners.sort_by_cached_key(|row| row.name.to_lowercase());
+        tabs.extend(
+            owners
+                .into_iter()
+                .map(|row| (Self::Resources(row.id.clone()), row.name.as_str())),
+        );
+        tabs
+    }
+
+    fn includes(&self, row: &PackageListing) -> bool {
+        match self {
+            Self::All => row.owner.is_none(),
+            Self::Class(class) => row.class == *class,
+            Self::Resources(owner) => row.owner.as_ref() == Some(owner),
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Focus {
     Tabs,
@@ -160,10 +205,8 @@ pub(crate) struct PluginList {
     state: Arc<Mutex<PluginListState>>,
     /// Icons by plugin and loaded version, without a texture while they load or when they cannot be.
     icons: Arc<DashMap<String, Option<egui::TextureHandle>>>,
-    /// The class whose plugins are listed, or `None` for every plugin.
-    class: Option<&'static str>,
+    tab: Tab,
     search: String,
-    owner: Option<String>,
     selected: String,
     focus: Focus,
     reveal: bool,
@@ -173,15 +216,6 @@ pub(crate) struct PluginList {
 impl PluginList {
     const ICON_SIZE: u32 = 256;
     const ICON_LIMIT: u32 = 4096;
-    const CLASSES: [(&'static str, &'static str); 7] = [
-        ("emulator", "Emulators"),
-        ("platform", "Platforms"),
-        ("theme", "Themes"),
-        ("scraper", "Scrapers"),
-        ("service", "Services"),
-        ("migration", "Import"),
-        ("resource", "Resources"),
-    ];
 
     pub(crate) fn new(manager: PackageManager, runtime: tokio::runtime::Handle) -> Self {
         Self {
@@ -189,9 +223,8 @@ impl PluginList {
             runtime,
             state: Arc::default(),
             icons: Arc::default(),
-            class: None,
+            tab: Tab::All,
             search: String::new(),
-            owner: None,
             selected: String::new(),
             focus: Focus::List,
             reveal: false,
@@ -201,8 +234,7 @@ impl PluginList {
 
     pub(crate) fn open_resources(&mut self, owner: String) {
         if !owner.is_empty() {
-            self.owner = Some(owner);
-            self.class = Some("resource");
+            self.tab = Tab::Resources(owner);
         }
     }
 
@@ -212,7 +244,8 @@ impl PluginList {
 
     /// Whether the list has the focus, with nothing to step back from.
     pub(super) fn at_start(&self) -> bool {
-        self.owner.is_none() && matches!(self.focus, Focus::List | Focus::Tools(_))
+        !matches!(self.tab, Tab::Resources(_))
+            && matches!(self.focus, Focus::List | Focus::Tools(_))
     }
 
     /// Whether plugins were installed or removed since the last call.
@@ -264,7 +297,10 @@ impl PluginList {
                 Err(error) => state.message = Some(error.to_string()),
             }
             match packages {
-                Ok(packages) => state.packages = Arc::new(packages),
+                Ok(mut packages) => {
+                    packages.sort_by(|a, b| a.category.cmp(&b.category));
+                    state.packages = Arc::new(packages);
+                }
                 Err(error) => state.message = Some(error.to_string()),
             }
             state.changed |= changed;
@@ -278,12 +314,11 @@ impl PluginList {
         let search = self.search.to_lowercase();
         packages
             .iter()
+            .filter(|package| self.tab.includes(package))
             .filter(|package| {
-                self.class
-                    .map_or(package.owner.is_none(), |class| class == package.class)
-            })
-            .filter(|package| self.owner.is_none() || package.owner == self.owner)
-            .filter(|package| {
+                if search.is_empty() {
+                    return true;
+                }
                 let text = format!(
                     "{} {} {} {} {}",
                     package.name,
@@ -332,35 +367,30 @@ impl PluginList {
             .cloned()
     }
 
-    /// The tabs with plugins to list, each with its title.
-    fn tabs(packages: &[PackageListing]) -> Vec<(Option<&'static str>, &'static str)> {
-        let classes = Self::CLASSES
-            .into_iter()
-            .filter(|(class, _)| packages.iter().any(|package| package.class == *class))
-            .map(|(class, title)| (Some(class), title));
-        std::iter::once((None, "All")).chain(classes).collect()
-    }
-
-    fn open_tab(&mut self, class: Option<&'static str>, packages: &[PackageListing]) {
-        self.owner = None;
-        self.class = class;
+    fn open_tab(&mut self, tab: Tab, packages: &[PackageListing]) {
+        if self.tab != tab
+            && (matches!(tab, Tab::Resources(_)) || matches!(self.tab, Tab::Resources(_)))
+        {
+            self.search.clear();
+        }
+        self.tab = tab;
         self.select_listed(packages);
         self.reveal = true;
     }
 
     fn shift_tab(&mut self, right: bool) {
         let packages = self.state.lock().packages.clone();
-        let tabs = Self::tabs(&packages);
+        let tabs = Tab::available(&packages);
         let position = tabs
             .iter()
-            .position(|(class, _)| *class == self.class)
+            .position(|(tab, _)| *tab == self.tab)
             .unwrap_or(0);
         let next = if right {
             (position + 1).min(tabs.len() - 1)
         } else {
             position.saturating_sub(1)
         };
-        self.open_tab(tabs[next].0, &packages);
+        self.open_tab(tabs[next].0.clone(), &packages);
     }
 
     /// Moves the selection to the first listed plugin unless it is already on a listed one.
@@ -376,15 +406,15 @@ impl PluginList {
 
     fn tools(&self, packages: &[PackageListing]) -> Vec<Tool> {
         let mut tools = Vec::new();
-        match &self.owner {
-            Some(owner)
+        match &self.tab {
+            Tab::Resources(owner)
                 if packages
                     .iter()
                     .any(|row| row.id == *owner && row.can_import) =>
             {
                 tools.extend([Tool::Zip, Tool::Folder]);
             }
-            None if self.class.is_none() => tools.push(Tool::Plugin),
+            Tab::All => tools.push(Tool::Plugin),
             _ => {}
         }
         if packages.iter().any(PackageListing::updates_unattended) {
@@ -470,7 +500,11 @@ impl PluginList {
     fn run_tool(&mut self, ctx: &egui::Context, tool: Tool) {
         if !self.busy() {
             self.focus = Focus::List;
-            self.start(ctx, Change::Tool(tool, self.owner.clone()));
+            let owner = match &self.tab {
+                Tab::Resources(id) => Some(id.clone()),
+                _ => None,
+            };
+            self.start(ctx, Change::Tool(tool, owner));
         }
     }
 
@@ -482,10 +516,8 @@ impl PluginList {
         let pending = self.state.lock().pending.take();
         match (button, pending) {
             (Button::Resources, _) => {
-                self.search.clear();
-                self.open_resources(package.id);
                 let packages = self.state.lock().packages.clone();
-                self.select_listed(&packages);
+                self.open_tab(Tab::Resources(package.id), &packages);
             }
             (Button::Allow, Some(release)) => self.start(ctx, Change::Install(Box::new(release))),
             (Button::Apply(action), _) => self.start(ctx, Change::Apply(Box::new(package), action)),
@@ -517,48 +549,77 @@ impl PluginList {
         }
     }
 
+    fn draw_tab(
+        &self,
+        ui: &mut egui::Ui,
+        style: &OverlayStyle,
+        tab: &Tab,
+        title: &str,
+    ) -> egui::Response {
+        let body = style.body.size;
+        let active = *tab == self.tab;
+        let focused = active && self.focus == Focus::Tabs;
+        let color = match (focused, active) {
+            (true, _) => style.selection_text,
+            (false, true) => style.title.color,
+            (false, false) => style.body.color,
+        };
+        let galley = egui::WidgetText::from(style.paragraph(title).color(color)).into_galley(
+            ui,
+            Some(egui::TextWrapMode::Extend),
+            f32::INFINITY,
+            egui::TextStyle::Body,
+        );
+        let size = galley.size() + Vec2::new(body * 1.4, body);
+        let (rect, response) = ui.allocate_exact_size(size, OverlayStyle::PRESS);
+        let fill = match (focused, response.hovered()) {
+            (true, _) => style.selection,
+            (false, true) => style.choice.hover,
+            _ => egui::Color32::TRANSPARENT,
+        };
+        let painter = ui.painter();
+        painter.rect_filled(rect, style.choice.rounding, fill);
+        painter.galley(rect.center() - galley.size() / 2.0, galley, color);
+        if active {
+            let line = egui::Stroke::new(2.0_f32, style.accent);
+            painter.hline(rect.x_range(), rect.bottom(), line);
+        }
+        response
+    }
+
     fn draw_tabs(&mut self, ui: &mut egui::Ui, style: &OverlayStyle) {
         let packages = self.state.lock().packages.clone();
         let body = style.body.size;
-        let strip = ui.horizontal(|ui| {
-            for (class, title) in Self::tabs(&packages) {
-                let active = class == self.class;
-                let focused = active && self.focus == Focus::Tabs;
-                let color = match (focused, active) {
-                    (true, _) => style.selection_text,
-                    (false, true) => style.title.color,
-                    (false, false) => style.body.color,
-                };
-                let galley = egui::WidgetText::from(style.paragraph(title).color(color))
-                    .into_galley(
-                        ui,
-                        Some(egui::TextWrapMode::Extend),
-                        f32::INFINITY,
-                        egui::TextStyle::Body,
-                    );
-                let size = galley.size() + Vec2::new(body * 1.4, body);
-                let (rect, response) = ui.allocate_exact_size(size, OverlayStyle::PRESS);
-                let fill = match (focused, response.hovered()) {
-                    (true, _) => style.selection,
-                    (false, true) => style.choice.hover,
-                    _ => egui::Color32::TRANSPARENT,
-                };
-                let painter = ui.painter();
-                painter.rect_filled(rect, style.choice.rounding, fill);
-                painter.galley(rect.center() - galley.size() / 2.0, galley, color);
-                if active {
-                    let line = egui::Stroke::new(2.0_f32, style.accent);
-                    painter.hline(rect.x_range(), rect.bottom(), line);
-                }
-                if response.clicked() {
-                    self.focus = Focus::List;
-                    self.open_tab(class, &packages);
-                }
+        let tabs = Tab::available(&packages);
+        if !packages.is_empty() && !tabs.iter().any(|(tab, _)| *tab == self.tab) {
+            self.open_tab(Tab::All, &packages);
+        }
+        let (classes, owners) =
+            tabs.split_at(tabs.partition_point(|(tab, _)| !matches!(tab, Tab::Resources(_))));
+        for strip in [classes, owners] {
+            if strip.is_empty() {
+                continue;
             }
-        });
+            ui.horizontal_wrapped(|ui| {
+                if matches!(strip[0].0, Tab::Resources(_)) {
+                    egui::Frame::none()
+                        .inner_margin(egui::Margin::symmetric(body * 0.7, body * 0.5))
+                        .show(ui, |ui| {
+                            ui.label(style.paragraph("Resources"));
+                        });
+                }
+                for (tab, title) in strip {
+                    let response = self.draw_tab(ui, style, tab, title);
+                    if response.clicked() {
+                        self.focus = Focus::List;
+                        self.open_tab(tab.clone(), &packages);
+                    }
+                }
+            });
+        }
         ui.painter().hline(
             ui.max_rect().x_range(),
-            strip.response.rect.bottom(),
+            ui.min_rect().bottom(),
             egui::Stroke::new(1.0_f32, style.divider),
         );
     }
@@ -595,7 +656,11 @@ impl PluginList {
 
     /// Draws the search field, and returns whether its text changed.
     fn draw_search(&mut self, ui: &mut egui::Ui, style: &OverlayStyle) -> bool {
-        let response = style.draw_search(ui, &mut self.search, "Search plugins");
+        let hint = match self.tab {
+            Tab::Resources(_) => "Search resources",
+            _ => "Search plugins",
+        };
+        let response = style.draw_search(ui, &mut self.search, hint);
         if response.gained_focus() {
             self.focus = Focus::Search;
         } else if self.focus != Focus::Search {
@@ -633,37 +698,68 @@ impl PluginList {
     fn draw_rows(&mut self, ui: &mut egui::Ui, style: &OverlayStyle, packages: &[PackageListing]) {
         let matching = self.matching(packages);
         if matching.is_empty() && !packages.is_empty() {
-            ui.label(style.paragraph("No plugins match your search."));
+            let message = match self.tab {
+                Tab::Resources(_) if self.search.is_empty() => "No resources available.",
+                Tab::Resources(_) => "No resources match your search.",
+                _ => "No plugins match your search.",
+            };
+            ui.label(style.paragraph(message));
+            return;
         }
         let reveal = std::mem::take(&mut self.reveal);
         ScrollArea::vertical()
-            .id_salt("plugin-rows")
+            .id_salt(("plugin-rows", &self.tab))
             .auto_shrink(false)
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
-                for package in matching {
-                    let selected = package.id == self.selected;
-                    let color = match (package.updatable(), package.new_permissions.is_empty()) {
-                        (true, true) => style.accent,
-                        (true, false) => style.caution(),
-                        (false, _) => style.body.color,
-                    };
-                    let response = style.draw_row(
-                        ui,
-                        &package.name,
-                        (&package.status(), color),
-                        selected,
-                        self.focus == Focus::List,
-                    );
-                    if reveal && selected {
-                        response.scroll_to_me(None);
+                for group in matching.chunk_by(|a, b| a.category == b.category) {
+                    let top = ui.cursor().top();
+                    if let Some(category) = &group[0].category {
+                        let body = style.body.size;
+                        egui::Frame::none()
+                            .inner_margin(egui::Margin::symmetric(body * 0.9, body * 0.4))
+                            .show(ui, |ui| {
+                                let label = format!("{category} ({})", group.len());
+                                ui.label(style.heading(&label).size(body));
+                            });
                     }
-                    if response.clicked() {
-                        self.selected.clone_from(&package.id);
-                        self.focus = Focus::List;
+                    for (index, package) in group.iter().enumerate() {
+                        let response = self.draw_package(ui, style, package);
+                        if reveal && package.id == self.selected {
+                            let mut rect = response.rect;
+                            if index == 0 {
+                                rect.min.y = top;
+                            }
+                            ui.scroll_to_rect(rect, None);
+                        }
                     }
                 }
             });
+    }
+
+    fn draw_package(
+        &mut self,
+        ui: &mut egui::Ui,
+        style: &OverlayStyle,
+        package: &PackageListing,
+    ) -> egui::Response {
+        let color = match (package.updatable(), package.new_permissions.is_empty()) {
+            (true, true) => style.accent,
+            (true, false) => style.caution(),
+            (false, _) => style.body.color,
+        };
+        let response = style.draw_row(
+            ui,
+            &package.name,
+            (&package.status(), color),
+            package.id == self.selected,
+            self.focus == Focus::List,
+        );
+        if response.clicked() {
+            self.selected.clone_from(&package.id);
+            self.focus = Focus::List;
+        }
+        response
     }
 
     fn draw_details(
@@ -826,14 +922,15 @@ impl OverlayPanel for PluginList {
             (Focus::Buttons(_), PromptAction::Left | PromptAction::Toggle) => {
                 self.focus = Focus::List;
             }
-            (_, PromptAction::Cancel) if self.owner.is_some() => {
-                self.selected = self.owner.take().unwrap_or_default();
-                self.search.clear();
-                self.class = None;
-                self.reveal = true;
+            (_, PromptAction::Cancel) => {
+                let Tab::Resources(owner) = &self.tab else {
+                    return true;
+                };
+                self.selected.clone_from(owner);
+                let packages = self.state.lock().packages.clone();
+                self.open_tab(Tab::All, &packages);
                 self.focus = Focus::List;
             }
-            (_, PromptAction::Cancel) => return true,
             (_, PromptAction::Previous) => self.step(false),
             (_, PromptAction::Next) => self.step(true),
             (_, PromptAction::Activate) => self.activate(ctx),
