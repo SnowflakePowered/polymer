@@ -1,4 +1,3 @@
-import { runtimeUpdates } from "polymer:updates";
 import type {
     Actions, BatteryStorage, ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, Package, ParsedHotkey,
     StateContext, UserConfiguration,
@@ -9,7 +8,7 @@ import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
 import { osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
-import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
+import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.1";
 import { Channel } from "polymer:channel";
 import { shift } from "pkg:hooks/shift.ts";
 
@@ -78,7 +77,7 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const { onCheckUpdates, onFetchUpdate } = runtimeUpdates(runtime, "melonds");
+export const { onCheckUpdates, onFetchUpdate } = runtime.callbacks("melonds");
 
 export const onConfigure = (_pkg: Package, userConfiguration?: UserConfiguration): ConfigurationResult => ({
     schema: "melonds/v1",

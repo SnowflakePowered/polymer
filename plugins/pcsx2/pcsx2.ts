@@ -1,4 +1,3 @@
-import { runtimeUpdates } from "polymer:updates";
 import { credentials } from "polymer:credentials";
 import { caches, config } from "polymer:plugin";
 import { connect } from "polymer:database";
@@ -6,7 +5,7 @@ import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
 import { graphicsApis, osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
-import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
+import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.1";
 import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.1.1";
 import pcsx2Codec from "pkg:codecs/pcsx2.ts";
 import type {
@@ -141,7 +140,7 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const { onCheckUpdates, onFetchUpdate } = runtimeUpdates(runtime, "pcsx2");
+export const { onCheckUpdates, onFetchUpdate } = runtime.callbacks("pcsx2");
 
 const ACHIEVEMENTS_GROUP = {
     key: "achievements",

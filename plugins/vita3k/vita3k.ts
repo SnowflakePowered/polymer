@@ -1,11 +1,10 @@
-import { runtimeUpdates } from "polymer:updates";
 import { caches, config } from "polymer:plugin";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
 import { graphicsApis, osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
-import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
+import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.1";
 import type { ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, GraphicsHook, Package, Storage, UserConfiguration } from "polymer:api";
 
 const isMacos = osIdentifier.startsWith("macos-");
@@ -24,7 +23,7 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const { onCheckUpdates, onFetchUpdate } = runtimeUpdates(runtime, "vita3k");
+export const { onCheckUpdates, onFetchUpdate } = runtime.callbacks("vita3k");
 
 const GRAPHICS_APIS = ([
     { hook: "vulkan", label: "Vulkan", value: "Vulkan" },

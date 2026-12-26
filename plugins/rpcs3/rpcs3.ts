@@ -1,11 +1,10 @@
-import { runtimeUpdates } from "polymer:updates";
 import { caches, config } from "polymer:plugin";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
 import { graphicsApis, osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
-import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
+import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.1";
 import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.1.1";
 import { osk } from "pkg:hooks/osk.ts";
 import type { ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, GraphicsHook, Package, SaveCheckpointContext, Storage, UserConfiguration } from "polymer:api";
@@ -26,7 +25,7 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const { onCheckUpdates, onFetchUpdate } = runtimeUpdates(runtime, "rpcs3");
+export const { onCheckUpdates, onFetchUpdate } = runtime.callbacks("rpcs3");
 
 const GRAPHICS_APIS = ([
     { hook: "vulkan", label: "Vulkan", value: "Vulkan" },

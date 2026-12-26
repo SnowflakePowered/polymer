@@ -1,6 +1,5 @@
 import { Cores, type CoreUpdate } from "pkg:cores.ts";
-import type { ContentUpdate, UpdateQuery, PluginCacheDirectory } from "polymer:api";
-import { runtimeUpdates } from "polymer:updates";
+import type { UpdateQuery, PluginCacheDirectory } from "polymer:api";
 import { credentials } from "polymer:credentials";
 import type { ConfigurationResult, EmulatorLaunchArgs, Package, UserConfiguration } from "polymer:api";
 import { caches, config } from "polymer:plugin";
@@ -9,7 +8,7 @@ import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
 import { osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
-import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
+import { EmulatorUpdates, type RuntimeUpdate } from "jsr:@polymer-fe/emulator-updates@0.1.1";
 
 type LaunchArgs = EmulatorLaunchArgs<{
     retroarch: {
@@ -67,7 +66,7 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-const contents = runtimeUpdates(runtime, "retroarch");
+const contents = runtime.callbacks("retroarch");
 
 export const onImportResource = Cores.import;
 
@@ -86,7 +85,7 @@ export async function* onCheckUpdates(query: UpdateQuery) {
     else yield* contents.onCheckUpdates(query);
 }
 
-export async function onFetchUpdate(candidate: CoreUpdate | ContentUpdate<Awaited<ReturnType<typeof runtime.release>>>,
+export async function onFetchUpdate(candidate: CoreUpdate | RuntimeUpdate,
     context: { directory: PluginCacheDirectory }) {
     if (candidate.kind === "resource") await Cores.install(candidate, context.directory);
     else await contents.onFetchUpdate(candidate);

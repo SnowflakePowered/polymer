@@ -1,11 +1,10 @@
-import { runtimeUpdates } from "polymer:updates";
 import { caches, config } from "polymer:plugin";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
 import { graphicsApis, osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
-import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
+import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.1";
 import type { ConfigurationResult, EmulatorLaunchArgs, GraphicsHook, Package, Storage, UserConfiguration } from "polymer:api";
 
 const runtime = new EmulatorUpdates({
@@ -21,7 +20,7 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const { onCheckUpdates, onFetchUpdate } = runtimeUpdates(runtime, "ymir");
+export const { onCheckUpdates, onFetchUpdate } = runtime.callbacks("ymir");
 
 const GRAPHICS_APIS = ([
     { hook: "d3d11", label: "Direct3D 11", value: "direct3d11" },

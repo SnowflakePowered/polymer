@@ -1,4 +1,3 @@
-import { runtimeUpdates } from "polymer:updates";
 import { graphicsApis, osIdentifier } from "polymer:sys";
 import { caches, config } from "polymer:plugin";
 import { credentials } from "polymer:credentials";
@@ -6,7 +5,7 @@ import { connect } from "polymer:database";
 import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
 import { unarchive } from "polymer:unarchive";
-import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
+import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.1";
 import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.1.1";
 import { controllers } from "pkg:hooks/controllers.ts";
 import dolphinCodec from "pkg:codecs/dolphin.ts";
@@ -404,7 +403,7 @@ async function applyWiiConnectionChanges(
 
 export const onPluginLoad = () => runtime.ready();
 
-export const { onCheckUpdates, onFetchUpdate } = runtimeUpdates(runtime, "dolphin");
+export const { onCheckUpdates, onFetchUpdate } = runtime.callbacks("dolphin");
 
 export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand?: Storage, slotA?: Storage, slotB?: Storage }>>) => {
     const gameName = args.launchSet[0].package.filename;

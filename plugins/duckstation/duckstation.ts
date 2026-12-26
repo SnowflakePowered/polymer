@@ -1,4 +1,3 @@
-import { runtimeUpdates } from "polymer:updates";
 import { credentials } from "polymer:credentials";
 import { sha256 } from "jsr:@noble/hashes@^2.4.0/sha2.js";
 import { cbc } from "jsr:@noble/ciphers@^2.4.0/aes.js";
@@ -8,7 +7,7 @@ import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
 import { graphicsApis, osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
-import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@^0.1.0";
+import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.1";
 import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.1.1";
 import type {
     Actions, ConfigurationResult, DirectoryResource, DiscChangeContext, EmulatorLaunchArgs, FileEntry, Package, PauseResumeContext,
@@ -136,7 +135,7 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const { onCheckUpdates, onFetchUpdate } = runtimeUpdates(runtime, "duckstation");
+export const { onCheckUpdates, onFetchUpdate } = runtime.callbacks("duckstation");
 
 const ACHIEVEMENTS_GROUP = {
     key: "achievements",

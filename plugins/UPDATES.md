@@ -8,7 +8,7 @@ Plugins export `onCheckUpdates(query, context)` as an async iterable and `onFetc
 | `resource` | Yield the complete catalog, including items available for first install. | Populate `context.directory` with one validated resource. |
 | `title` | Check a library title against `context.device`. | Return a depot for the host to install. |
 
-A content refresh runs the two callbacks in order as a single job per plugin. Emulators can use `runtimeUpdates(runtime, id)` from `polymer:updates` for a standard runtime release.
+A content refresh runs the two callbacks in order as a single job per plugin. Emulators can export the callbacks returned by `runtime.callbacks(id)` from `@polymer-fe/emulator-updates` for a standard runtime release.
 
 ## Resource catalogs
 
