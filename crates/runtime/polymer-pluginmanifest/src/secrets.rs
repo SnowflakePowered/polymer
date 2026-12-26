@@ -6,7 +6,6 @@ use crate::PackageError;
 /// A `[plugin.secrets.<id>]` table: a secret the plugin receives from a keyserver, and the hosts
 /// requests carrying it may go to.
 #[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct SecretDeclaration {
     pub keyserver: Url,
     pub fields: Vec<String>,

@@ -23,7 +23,6 @@ const EVENTS: &[&str] = &[
 /// The optional `[service]` block of a plugin that provides exports, credentials, and
 /// handlers for the host events it lists.
 #[derive(Default, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct ServiceBlock {
     #[serde(default)]
     events: Vec<ServiceEventName>,
