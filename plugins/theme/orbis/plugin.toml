@@ -8,6 +8,7 @@ main = "dist/index.html"
 [plugin.meta]
 name = "Orbis"
 author = "chyyran"
+icon = "asset/icon.png"
 
 [theme]
 root = "dist"
