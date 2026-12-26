@@ -1,15 +1,12 @@
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
+import { Show, createMemo, createSignal, onCleanup } from "solid-js";
 import { Portal } from "solid-js/web";
-import { useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
 import type { LibraryEntry } from "@polymer-fe/frontend/library-state";
 import { useShell } from "../app/shell";
-import { CornerButton } from "../ui/controls";
 import { gameImage, tint } from "../ui/bubble";
-import { useSounds } from "../ui/sounds";
-import { TouchScroll } from "../ui/scroll";
+import { SearchPanel } from "../ui/search";
 
 const KEY = "polymer.orbis.searched";
-const RECENT = 20, SHOWN = 100;
+const RECENT = 20;
 
 /** Titles ranked by how closely their name matches, and the titles found or played before. */
 class TitleSearch {
@@ -44,47 +41,25 @@ class TitleSearch {
   }
 }
 
-function SearchBody(props: { onClose(): void; onOpen(path: string): void }) {
-  let root!: HTMLElement, list!: HTMLDivElement, field!: HTMLInputElement;
-  const shell = useShell(), sounds = useSounds(), search = new TitleSearch(path => shell.lastPlayed(path)), navigation = useNavigation();
+function TitleSearchPage(props: { onClose(): void; onOpen(path: string): void }) {
+  const shell = useShell(), search = new TitleSearch(path => shell.lastPlayed(path));
   const [text, setText] = createSignal("");
-  const [shown, setShown] = createSignal(SHOWN);
   const recent = createMemo(() => search.recent(shell.state.games));
   const results = createMemo(() => !text().trim() && recent().length ? recent() : search.find(shell.state.games, text()));
-  const count = () => !text().trim() ? recent().length ? "Recent" : "All titles" : results().length === 1 ? "1 result" : `${results().length} results`;
-  createEffect(on(text, () => setShown(SHOWN)));
-  const more = () => { if (list.scrollTop + list.clientHeight * 2 > list.scrollHeight) setShown(rows => Math.min(rows + SHOWN, Math.max(SHOWN, results().length))); };
-  const type = () => navigation.fields.open(field);
-  onMount(() => requestAnimationFrame(() => { field.focus(); type(); }));
   const choose = (game: LibraryEntry) => { search.remember(game.path); props.onOpen(game.path); };
   shell.update("covered", true);
-  sounds.play("dialog");
   onCleanup(() => shell.update("covered", false));
-  onMount(() => { const scroll = new TouchScroll(list.parentElement!, shell.home.unit); createEffect(on(results, () => scroll.halt())); });
-  useInputScope(() => ({ root, overlay: true, navigation: true, handle: action => {
-    if (action.type === "back") props.onClose();
-    else if (action.type === "details") type();
-    else return false;
-    return true;
-  } }));
-  return <section ref={root} class="ob-search" role="dialog" aria-label="Search">
-    <header class="ob-search-bar">
-      <input ref={field} type="search" class="ob-well ob-well-text" aria-label="Search" placeholder="Search titles" value={text()} onInput={event => setText(event.currentTarget.value)} />
-      <span class="ob-search-count">{count()}</span>
-    </header>
-    <div class="ob-search-view"><div ref={list} class="ob-search-list" onScroll={more}>
-      <For each={results().slice(0, shown())} fallback={<Show when={text().trim()}><p>No titles match your search.</p></Show>}>{game => <button type="button" class="ob-found" onClick={() => choose(game)}>
-        <span class="ob-found-icon" style={{ "background-color": tint(game.name) }}><Show when={gameImage(game)} fallback={game.name.slice(0, 2)}>{src => <img src={src()} alt="" />}</Show></span>
-        <span class="ob-found-name">{game.name}</span>
-      </button>}</For>
-    </div></div>
-    <CornerButton onClick={props.onClose} />
-  </section>;
+  return <SearchPanel placeholder="Search titles" text={text()} onText={setText} results={results()} idle={recent().length ? "Recent" : "All titles"} empty="No titles match your search." onClose={props.onClose}>
+    {game => <button type="button" class="ob-found" onClick={() => choose(game)}>
+      <span class="ob-found-icon" style={{ "background-color": tint(game.name) }}><Show when={gameImage(game)} fallback={game.name.slice(0, 2)}>{src => <img src={src()} alt="" />}</Show></span>
+      <span class="ob-found-name">{game.name}</span>
+    </button>}
+  </SearchPanel>;
 }
 
 /** The list of titles matching what is typed, over the home screen. */
 export function SearchPage(props: { onClose(): void; onOpen(path: string): void }) {
-  return <Portal><SearchBody {...props} /></Portal>;
+  return <Portal><TitleSearchPage {...props} /></Portal>;
 }
 
 /** The glass disc in the bottom right corner which opens the search. */

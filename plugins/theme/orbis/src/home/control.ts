@@ -102,7 +102,14 @@ export class HomeControl {
   }
 
   private static measure() { return Math.min(window.innerHeight / CANVAS.height, window.innerWidth / CANVAS.width); }
-  private readonly resized = () => { this.signals.unit[1](HomeControl.measure()); this.signals.height[1](window.innerHeight); };
+  private width = window.innerWidth;
+  /** A keyboard takes height from the window while a field is typed in, and the page keeps its size above it. */
+  private readonly resized = () => {
+    const typing = window.innerWidth === this.width && document.activeElement instanceof HTMLInputElement;
+    if (!typing || HomeControl.measure() > this.unit()) this.signals.unit[1](HomeControl.measure());
+    this.width = window.innerWidth;
+    this.signals.height[1](window.innerHeight);
+  };
   private get center() { return this.height() / 2 + (this.folder() ? FOLDER.drop : CANVAS.bar / 2 * (1 - this.zoom.value())); }
 
   get pages() { return this.layout.state.pages; }

@@ -43,6 +43,8 @@ export function PauseMenu() {
   const discs = () => shell.state.launch?.getLaunchSet() ?? [];
   const currentDisc = useCurrentDisc(() => shell.state.launch);
   const [changingDisc, setChangingDisc] = createSignal<LaunchInstance | null>(null);
+  const shader = () => shell.state.shader;
+  const toggleShader = () => void shell.shaders.setEnabled(!shader().enabled).then(setting => shell.update("shader", setting), shell.fail);
   const nextDisc = async () => {
     const launch = shell.state.launch;
     if (!launch?.canChangeDisc || changingDisc() === launch) return;
@@ -63,7 +65,10 @@ export function PauseMenu() {
       <Show when={discs().length > 1 && shell.state.launch?.canChangeDisc}><QuickRow icon="disc" label={`Disc ${currentDisc() + 1} of ${discs().length}`}><ActionButton label={changingDisc() === shell.state.launch ? "Changing disc…" : "Next disc"} focusable onClick={nextDisc} /></QuickRow></Show>
       <QuickRow icon="volume" label="Volume"><Icon name="quiet" /><Slider label="Volume" value={shell.state.audio.volume} onChange={value => shell.setVolume(value)} /><Icon name="volume" /></QuickRow>
       <QuickRow icon="gamepad" label="Controller order"><ActionButton label="Change" focusable onClick={() => shell.update("menu", "order")} /></QuickRow>
-      <QuickRow icon="palette" label="Shader"><ActionButton label="Change" focusable onClick={() => shell.update("menu", "shader")} /></QuickRow>
+      <QuickRow icon="palette" label={shader().preset?.split("/").pop()?.replace(/\.slangp$/i, "") ?? "Shader"}>
+        <Show when={shader().preset}><ActionButton class="ob-quick-half" tone={shader().enabled ? "red" : "green"} label={shader().enabled ? "Turn off" : "Turn on"} focusable onClick={toggleShader} /></Show>
+        <ActionButton class={shader().preset ? "ob-quick-half" : ""} label="Change" focusable onClick={() => shell.update("menu", "shader")} />
+      </QuickRow>
       <Show when={shell.state.launch?.resumable} fallback={<QuickRow icon="power" label="Close game"><ActionButton tone="red" label="Exit" focusable onClick={() => shell.update("menu", "exit")} /></QuickRow>}>
         <div class="ob-quick-pair">
           <QuickRow icon="power" label="Close game"><ActionButton tone="green" label="Suspend" focusable onClick={() => shell.exitGame(true)} /></QuickRow>
