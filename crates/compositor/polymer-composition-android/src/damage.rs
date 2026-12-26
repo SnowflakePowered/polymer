@@ -271,10 +271,12 @@ impl Region {
     /// other does not hold in the same order, and all inside the layers those open.
     fn diff(&mut self, old: &[RenderCommand], new: &[RenderCommand], origin: Vec2) {
         let (mut kept_old, mut kept_new) = (vec![false; old.len()], vec![false; new.len()]);
+        let (mut twins_old, mut twins_new) = (vec![None; old.len()], vec![None; new.len()]);
         let (mut i, mut j, mut missed) = (0, 0, 0);
         while i < old.len() && j < new.len() && missed < LOOKAHEAD {
             if old[i] == new[j] {
                 (kept_old[i], kept_new[j]) = (true, true);
+                (twins_old[i], twins_new[j]) = (Some(j), Some(i));
                 (i, j, missed) = (i + 1, j + 1, 0);
                 continue;
             }
@@ -293,8 +295,32 @@ impl Region {
                 (None, None) => (i, j, missed) = (i + 1, j + 1, missed + 1),
             }
         }
+        Self::rehoused(old, &kept_old, &twins_old, &mut kept_new);
+        Self::rehoused(new, &kept_new, &twins_new, &mut kept_old);
         self.unkept(old, &kept_old, origin);
         self.unkept(new, &kept_new, origin);
+    }
+
+    /// Stops keeping the `twins` in the other list of the `commands` inside a changed layer,
+    /// since what encloses them differs.
+    fn rehoused(
+        commands: &[RenderCommand],
+        kept: &[bool],
+        twins: &[Option<usize>],
+        other: &mut [bool],
+    ) {
+        let mut changed = vec![false];
+        for ((command, kept), twin) in commands.iter().zip(kept).zip(twins) {
+            let enclosing = changed.last().copied().unwrap_or_default();
+            if let Some(twin) = twin.filter(|_| enclosing) {
+                other[twin] = false;
+            }
+            if command.opens() {
+                changed.push(enclosing || !kept);
+            } else if matches!(command, RenderCommand::PopLayer) && changed.len() > 1 {
+                changed.pop();
+            }
+        }
     }
 
     /// Adds the `commands` not `kept`, and all inside the layers those open. What a mask
