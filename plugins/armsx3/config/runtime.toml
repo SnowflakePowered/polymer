@@ -1,0 +1,87 @@
+[targets.settings]
+output = { format = "ini", path = "PCSX2-Android.ini" }
+
+[targets.settings."EmuCore/GS"]
+
+[targets.config]
+output = { format = "yaml", path = "config/config.yml" }
+
+[targets.config."Savestate"]
+
+[sections.gs]
+title = "Graphics"
+target = "settings.EmuCore/GS"
+
+[[sections.gs.options]]
+key = "renderer"
+title = "Renderer"
+type = "int"
+default = 14
+emit = { key = "Renderer" }
+
+[[sections.gs.options]]
+key = "upscale_multiplier"
+title = "Internal Resolution"
+type = "int"
+default = 1
+emit = { key = "upscale_multiplier" }
+
+[sections.savestate]
+title = "Save States"
+target = "config.Savestate"
+
+[[sections.savestate.options]]
+key = "suspend_emulation"
+title = "Suspend Emulation Savestate Mode"
+type = "bool"
+default = true
+emit = { key = "Suspend Emulation Savestate Mode" }
+
+[targets.vfs]
+output = { format = "yaml", path = "config/vfs.yml" }
+
+[sections.vfs]
+title = "Storage"
+target = "vfs"
+
+[[sections.vfs.options]]
+key = "/dev_hdd0/"
+title = "HDD"
+type = "string"
+default = ""
+emit = { key = "/dev_hdd0/" }
+
+[[sections.vfs.options]]
+key = "/dev_flash/"
+title = "Flash"
+type = "string"
+default = ""
+emit = { key = "/dev_flash/" }
+
+[[sections.vfs.options]]
+key = "/dev_flash2/"
+title = "Flash 2"
+type = "string"
+default = ""
+emit = { key = "/dev_flash2/" }
+
+[[sections.vfs.options]]
+key = "/dev_flash3/"
+title = "Flash 3"
+type = "string"
+default = ""
+emit = { key = "/dev_flash3/" }
+
+[targets.preferences]
+output = { format = "preferences", path = "ARMSX2.xml" }
+
+[sections.setup]
+title = "Setup"
+target = "preferences"
+
+[[sections.setup.options]]
+key = "setup_complete"
+title = "Setup Complete"
+type = "bool"
+default = true
+emit = { key = "setupComplete" }

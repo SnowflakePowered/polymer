@@ -1,0 +1,160 @@
+[targets.system]
+output = { format = "preferences", path = "_Dra$t1c_FS$_.xml" }
+
+[targets.settings]
+output = { format = "preferences", path = "_Dra$t1c_Pref$_.xml" }
+
+[sections.system]
+title = "System"
+target = "system"
+
+[[sections.system.options]]
+key = "path"
+title = "System Directory"
+type = "string"
+default = ""
+emit = { key = "_SystemPath" }
+
+[sections.settings]
+title = "Settings"
+target = "settings"
+
+[[sections.settings.options]]
+key = "hires_3d"
+title = "High-Resolution 3D Rendering"
+type = "bool"
+default = false
+emit = { key = "_Hires3D" }
+
+[[sections.settings.options]]
+key = "auto_resume"
+title = "Resume the Newest State"
+type = "bool"
+default = true
+emit = { key = "_ShortcutAutoResume" }
+
+[[sections.settings.options]]
+key = "raw_saves"
+title = "Raw Save Format"
+type = "bool"
+default = true
+emit = { key = "_RawSavFormat" }
+
+[[sections.settings.options]]
+key = "microphone"
+title = "Microphone"
+type = "bool"
+default = false
+emit = { key = "_MicEnabled" }
+
+[[sections.settings.options]]
+key = "controller_alpha"
+title = "Virtual Controller Opacity"
+type = "float"
+default = 0.0
+emit = { key = "_ControllerAlpha" }
+
+[[sections.settings.options]]
+key = "external_display"
+title = "External Display"
+type = "int"
+default = 0
+emit = { key = "_ExtDisplayType" }
+
+[[sections.settings.options]]
+key = "layout"
+title = "Screen Layout"
+type = "int"
+default = 0
+emit = { key = "_DefaultLayout" }
+
+[[sections.settings.options]]
+key = "autosave"
+title = "Autosave"
+type = "int"
+default = 0
+emit = { key = "_AutosaveMode" }
+
+[[sections.settings.options]]
+key = "low_memory_warning_disabled"
+title = "Disable Low Memory Warning"
+type = "bool"
+default = true
+emit = { key = "_LowMemWarningDisabled" }
+
+[[sections.settings.options]]
+key = "rumble_warning_disabled"
+title = "Disable Rumble Warning"
+type = "bool"
+default = true
+emit = { key = "_RumbleWarningDisabled" }
+
+[[sections.settings.options]]
+key = "device_detect"
+title = "Detect the Device"
+type = "bool"
+default = false
+emit = { key = "_First_DeviceDetect" }
+
+[[sections.settings.options]]
+key = "single_screen_shown"
+title = "Single Screen Notice Shown"
+type = "bool"
+default = true
+emit = { key = "_First_SingleScreenShown" }
+
+[[sections.settings.options]]
+key = "game_menu_shown"
+title = "Game Menu Notice Shown"
+type = "bool"
+default = true
+emit = { key = "_First_GameMenuInfoShown" }
+
+[[sections.settings.options]]
+key = "shortcut_shown"
+title = "Shortcut Notice Shown"
+type = "bool"
+default = true
+emit = { key = "_First_ShortcutInfoShown" }
+
+[[sections.settings.options]]
+key = "device_shown"
+title = "Device Notice Shown"
+type = "bool"
+default = true
+emit = { key = "_First_DeviceInfoShown" }
+
+[[sections.settings.options]]
+key = "system_directory_shown"
+title = "System Directory Notice Shown"
+type = "bool"
+default = true
+emit = { key = "_First_MoveSystemDirInfoShown" }
+
+[[sections.settings.options]]
+key = "savestate_shown"
+title = "Savestate Notice Shown"
+type = "bool"
+default = true
+emit = { key = "_First_SavestateWarningShown" }
+
+[[sections.settings.options]]
+key = "restart_shown"
+title = "Restart Notice Shown"
+type = "bool"
+default = true
+emit = { key = "_First_RestartInfoShown" }
+
+[[sections.settings.options]]
+key = "override_shown"
+title = "Override Notice Shown"
+type = "bool"
+default = true
+emit = { key = "_First_OverrideInfoShown" }
+
+[[sections.settings.options]]
+key = "directory_added"
+title = "Directory Added"
+type = "bool"
+default = true
+emit = { key = "_First_DirectoryAdded" }

@@ -1,0 +1,30 @@
+[plugin]
+id = "drastic"
+version = "0.0.1"
+class = "emulator"
+targets = ["android-arm64"]
+api = "^0.1"
+main = "drastic.ts"
+
+[plugin.meta]
+name = "DraStic"
+author = "SnowflakePowered"
+description = "Nintendo DS emulation on Android."
+icon = "icon.png"
+
+[[plugin.caches]]
+key = "android"
+label = "DraStic Android Data"
+
+[emulator]
+platforms = ["NINTENDO_NDS"]
+
+[emulator.android]
+packages = ["com.dsemu.drastic"]
+
+[emulator.configuration]
+definitions = ["config/runtime.toml", "config/input.toml"]
+
+[emulator.savestates]
+max = 8
+revision = "2.6.0.4"

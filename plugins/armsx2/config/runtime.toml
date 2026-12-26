@@ -1,0 +1,119 @@
+[bool_style.lower]
+true = "true"
+false = "false"
+
+[targets.ini]
+output = { format = "ini", path = "PCSX2-Android.ini" }
+
+[targets.ini.EmuCore]
+[targets.ini."EmuCore/CPU/Recompiler"]
+[targets.ini."EmuCore/GS"]
+[targets.ini."EmuCore/Speedhacks"]
+[targets.ini.Framerate]
+[targets.ini.MemoryCards]
+[targets.ini."SPU2/Output"]
+
+[sections.emucore]
+title = "Emulator"
+target = "ini.EmuCore"
+
+[[sections.emucore.options]]
+key = "fast_boot"
+title = "Fast Boot"
+type = "bool"
+default = true
+emit = { key = "EnableFastBoot", bool_style = "lower" }
+
+[[sections.emucore.options]]
+key = "backup_savestate"
+title = "Back Up Save States"
+type = "bool"
+default = false
+emit = { key = "BackupSavestate", bool_style = "lower" }
+
+[sections.recompiler]
+title = "Recompiler"
+target = "ini.EmuCore/CPU/Recompiler"
+
+[[sections.recompiler.options]]
+key = "fastmem"
+title = "Fast Memory Access"
+type = "bool"
+default = true
+emit = { key = "EnableFastmem", bool_style = "lower" }
+
+[sections.gs]
+title = "Graphics"
+target = "ini.EmuCore/GS"
+
+[[sections.gs.options]]
+key = "renderer"
+title = "Renderer"
+type = "int"
+default = 14
+emit = { key = "Renderer" }
+
+[[sections.gs.options]]
+key = "upscale_multiplier"
+title = "Internal Resolution"
+type = "int"
+default = 1
+emit = { key = "upscale_multiplier" }
+
+[sections.speedhacks]
+title = "Speedhacks"
+target = "ini.EmuCore/Speedhacks"
+
+[[sections.speedhacks.options]]
+key = "ee_cycle_rate"
+title = "EE Cycle Rate"
+type = "int"
+default = 0
+emit = { key = "EECycleRate" }
+
+[sections.framerate]
+title = "Frame Rate"
+target = "ini.Framerate"
+
+[[sections.framerate.options]]
+key = "nominal_scalar"
+title = "Speed"
+type = "float"
+default = 1.0
+emit = { key = "NominalScalar" }
+
+[sections.memory_cards]
+title = "Memory Cards"
+target = "ini.MemoryCards"
+
+[[sections.memory_cards.options]]
+key = "slot1_enable"
+title = "Slot 1"
+type = "bool"
+default = false
+emit = { key = "Slot1_Enable", bool_style = "lower" }
+
+[[sections.memory_cards.options]]
+key = "slot1_filename"
+title = "Slot 1 Card"
+type = "string"
+default = "Mcd001.ps2"
+emit = { key = "Slot1_Filename" }
+
+[[sections.memory_cards.options]]
+key = "slot2_enable"
+title = "Slot 2"
+type = "bool"
+default = false
+emit = { key = "Slot2_Enable", bool_style = "lower" }
+
+[sections.audio]
+title = "Audio"
+target = "ini.SPU2/Output"
+
+[[sections.audio.options]]
+key = "backend"
+title = "Backend"
+type = "string"
+default = "Oboe"
+emit = { key = "Backend" }

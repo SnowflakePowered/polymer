@@ -1,0 +1,42 @@
+[plugin]
+id = "armsx1"
+version = "0.0.1"
+class = "emulator"
+targets = ["android-arm64"]
+api = "^0.1"
+main = "armsx1.ts"
+
+[plugin.meta]
+name = "ARMSX1"
+author = "SnowflakePowered"
+description = "PlayStation emulation on Android."
+icon = "icon.png"
+
+[plugin.permissions.net]
+allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "jsr.io"]
+
+[[plugin.caches]]
+key = "runtime"
+label = "ARMSX1 Runtime"
+
+[[plugin.caches]]
+key = "android"
+label = "ARMSX1 Android Data"
+
+[plugin.config.channel]
+display = "Update channel"
+default = "stable"
+choices = ["stable"]
+
+[emulator]
+platforms = ["SONY_PSX"]
+
+[emulator.android]
+packages = ["com.nanodata.armsx"]
+
+[emulator.configuration]
+definitions = ["config/runtime.toml", "config/input.toml"]
+
+[emulator.savestates]
+max = 9
+revision = "0.7.1"
