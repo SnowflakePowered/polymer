@@ -167,6 +167,9 @@ impl OverlayStyle {
         };
         let painter = ui.painter();
         painter.rect_filled(rect, self.choice.rounding, fill);
+        if active {
+            self.draw_selection_glow(painter, rect);
+        }
         if selected && self.choice.marker {
             let marker = egui::Rect::from_center_size(
                 egui::pos2(rect.left() + 2.0, rect.center().y),

@@ -23,6 +23,12 @@ export type ChromeButton = Readonly<{
   stroke?: ChromeColor;
   focusFill?: ChromeColor;
   focusText?: ChromeColor;
+  /** A glossy highlight over the button. Unset leaves it flat. */
+  gloss?: ChromeColor;
+  /** Light around the edge of the focused button. */
+  glow?: ChromeColor;
+  /** Sets the label in the title font. */
+  strong?: boolean;
   /** Draws the button as glass. `fill` is the fallback; `focusFill` is laid over the glass. */
   glass?: ChromeGlass;
 }>;
@@ -37,6 +43,8 @@ export type ChromeChoice = Readonly<{
   badge?: ChromeColor;
   /** A row under the pointer. Defaults to `selection` at 60%. */
   hover?: ChromeColor;
+  /** Light along the top and bottom of the selected row. */
+  glow?: ChromeColor;
   /** Row height, in multiples of `body.size`. Defaults to 5.4. */
   height?: number;
 }>;

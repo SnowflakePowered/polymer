@@ -13,6 +13,7 @@ use winit::{event::WindowEvent, window::Window};
 mod icon;
 mod panel;
 mod prompt;
+mod sheen;
 pub use icon::OverlayIcon;
 pub use panel::OverlayPanel;
 pub use prompt::{
