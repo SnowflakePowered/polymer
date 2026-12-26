@@ -1,4 +1,4 @@
-use super::{DIRECTORIES, INODES, VFS, Vfs};
+use super::{DIRECTORIES, OPENED, VFS, Vfs};
 use libc::{c_char, c_int, dirent};
 use polymer_vfs_server::{
     UnixClient,
@@ -123,7 +123,7 @@ impl Remote {
             return Err(Errno::IO);
         };
         if let Ok(file) = rustix::fs::fstat(&descriptor) {
-            INODES.insert((file.st_dev, file.st_ino), Self::inode(path));
+            OPENED.insert((file.st_dev, file.st_ino), path.to_owned());
         }
         let descriptor = descriptor.into_raw_fd();
         DIRECTORIES.remove(&descriptor);
@@ -137,7 +137,7 @@ impl Remote {
         Ok(descriptor)
     }
 
-    fn inode(path: &str) -> u64 {
+    pub(super) fn inode(path: &str) -> u64 {
         path.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
             (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
         })
@@ -247,11 +247,11 @@ impl Remote {
         })
     }
 
-    pub(super) fn rename(from: &str, to: &str) -> Result<(), Errno> {
+    pub(super) fn rename(from: &str, to: &str, replace: bool) -> Result<(), Errno> {
         Self::change(&Request::Rename {
             source: Self::units(from),
             target: Self::units(to),
-            replace: true,
+            replace,
         })
     }
 }

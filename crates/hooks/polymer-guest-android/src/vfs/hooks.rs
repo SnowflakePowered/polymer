@@ -1,10 +1,10 @@
-use super::{DIRECTORIES, INODES, Route, Vfs, listing::LISTINGS, remote::Remote};
+use super::{DIRECTORIES, OPENED, Route, Vfs, listing::LISTINGS, remote::Remote};
 use libc::{
     DIR, FILE, c_char, c_int, c_long, c_uint, dirent, gid_t, mode_t, off_t, timespec, timeval,
     uid_t,
 };
 use polymer_hook::android::ImportDetour;
-use polymer_vfs_server::wire::{ItemKind, Request};
+use polymer_vfs_server::wire::ItemKind;
 use rustix::io::Errno;
 use std::ffi::{CStr, c_void};
 
@@ -135,6 +135,11 @@ polymer_hook::chain_hooks! {
     pub(crate) unsafe extern "C" fn truncate(path: *const c_char, length: off_t) -> c_int;
 
     #[trampoline]
+    #[terminal(installed(target = unsafe { ImportDetour::<FtruncateTerminalFn>::symbol(c"ftruncate") }), fallback = -1)]
+    #[infix(Vfs::ftruncate)]
+    pub(crate) unsafe extern "C" fn ftruncate(descriptor: c_int, length: off_t) -> c_int;
+
+    #[trampoline]
     #[terminal(installed(target = unsafe { ImportDetour::<ReadlinkTerminalFn>::symbol(c"readlink") }), fallback = -1)]
     #[infix(Vfs::readlink)]
     pub(crate) unsafe extern "C" fn readlink(path: *const c_char, out: *mut c_char, size: usize) -> isize;
@@ -253,6 +258,11 @@ polymer_hook::chain_hooks! {
     #[terminal(installed(target = unsafe { ImportDetour::<Renameat2TerminalFn>::symbol(c"renameat2") }), fallback = -1)]
     #[infix(Vfs::renameat2)]
     pub(crate) unsafe extern "C" fn renameat2(from_directory: c_int, from: *const c_char, to_directory: c_int, to: *const c_char, flags: c_uint) -> c_int;
+
+    #[trampoline]
+    #[terminal(installed(target = unsafe { ImportDetour::<SyscallTerminalFn>::symbol(c"syscall") }), fallback = -1)]
+    #[infix(Vfs::syscall)]
+    pub(crate) unsafe extern "C" fn syscall(number: c_long, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> c_long;
 
     #[trampoline]
     #[terminal(installed(target = unsafe { ImportDetour::<LinkTerminalFn>::symbol(c"link") }), fallback = -1)]
@@ -448,10 +458,10 @@ impl Vfs {
         let status = polymer_hook::next!(next, descriptor, out);
         if status == 0
             && let Some(out) = unsafe { out.as_mut() }
-            && let Some(inode) = INODES.get(&(out.st_dev, out.st_ino))
+            && let Some(path) = OPENED.get(&(out.st_dev, out.st_ino))
         {
             out.st_dev = Remote::DEVICE;
-            out.st_ino = *inode;
+            out.st_ino = Remote::inode(&path);
         }
         status
     }
@@ -601,13 +611,24 @@ impl Vfs {
 
     unsafe fn truncate(path: *const c_char, length: off_t, mut next: TruncateContext<'_>) -> c_int {
         match Self::route(path) {
-            Route::Remote(rest) => Self::status(Remote::change(&Request::SetAttributes {
-                path: Remote::units(&rest),
-                size: Some(length as u64),
-                readonly: None,
-            })),
+            Route::Remote(rest) => Self::resize(&rest, length),
             Route::Local(path) => polymer_hook::next!(next, path.as_ptr(), length),
         }
+    }
+
+    /// Resizes a proxied file through the server, since Android's proxy descriptors refuse to.
+    unsafe fn ftruncate(descriptor: c_int, length: off_t, mut next: FtruncateContext<'_>) -> c_int {
+        let status = polymer_hook::next!(next, descriptor, length);
+        if status == 0 || unsafe { *libc::__errno() } != libc::ENOSYS {
+            return status;
+        }
+        let mut file: libc::stat = unsafe { std::mem::zeroed() };
+        if unsafe { libc::fstat(descriptor, &mut file) } == 0
+            && let Some(path) = OPENED.get(&(file.st_dev, file.st_ino))
+        {
+            return Self::resize(&path, length);
+        }
+        Self::fail(Errno::NOSYS, -1)
     }
 
     unsafe fn readlink(
@@ -915,7 +936,7 @@ impl Vfs {
     }
 
     unsafe fn rename(from: *const c_char, to: *const c_char, mut next: RenameContext<'_>) -> c_int {
-        match Self::rename_routes(Self::route(from), Self::route(to)) {
+        match Self::rename_routes(Self::route(from), Self::route(to), true) {
             Ok((from, to)) => polymer_hook::next!(next, from.as_ptr(), to.as_ptr()),
             Err(result) => result,
         }
@@ -931,6 +952,7 @@ impl Vfs {
         match Self::rename_routes(
             Self::route_at(from_directory, from),
             Self::route_at(to_directory, to),
+            true,
         ) {
             Ok((from, to)) => polymer_hook::next!(
                 next,
@@ -940,6 +962,33 @@ impl Vfs {
                 to.as_ptr()
             ),
             Err(result) => result,
+        }
+    }
+
+    /// Sends `renameat2`, which a guest can only reach this way before Android 11, through its hook.
+    #[allow(clippy::too_many_arguments)]
+    unsafe fn syscall(
+        number: c_long,
+        a: usize,
+        b: usize,
+        c: usize,
+        d: usize,
+        e: usize,
+        f: usize,
+        mut next: SyscallContext<'_>,
+    ) -> c_long {
+        match number {
+            libc::SYS_renameat2 => unsafe {
+                renameat2(
+                    a as c_int,
+                    b as *const c_char,
+                    c as c_int,
+                    d as *const c_char,
+                    e as c_uint,
+                )
+            }
+            .into(),
+            _ => polymer_hook::next!(next, number, a, b, c, d, e, f),
         }
     }
 
@@ -954,6 +1003,7 @@ impl Vfs {
         match Self::rename_routes(
             Self::route_at(from_directory, from),
             Self::route_at(to_directory, to),
+            flags & libc::RENAME_NOREPLACE as c_uint == 0,
         ) {
             Ok((from, to)) => polymer_hook::next!(
                 next,

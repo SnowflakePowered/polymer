@@ -1,6 +1,6 @@
 use crate::Logcat;
 use dashmap::DashMap;
-use libc::{c_char, c_int, mode_t};
+use libc::{c_char, c_int, mode_t, off_t};
 use polymer_vfs_server::wire::{Request, Response};
 use rustix::io::Errno;
 use std::{
@@ -50,8 +50,8 @@ impl Path {
 /// The remote path of each descriptor that stands for a VFS directory, which `*at` calls resolve against.
 static DIRECTORIES: LazyLock<DashMap<c_int, String>> = LazyLock::new(DashMap::new);
 
-/// The inode `stat` reports for each opened VFS file, by the device and inode of the file behind it.
-static INODES: LazyLock<DashMap<(u64, u64), u64>> = LazyLock::new(DashMap::new);
+/// The remote path of each opened VFS file, by the device and inode of the file behind it.
+static OPENED: LazyLock<DashMap<(u64, u64), String>> = LazyLock::new(DashMap::new);
 
 impl Vfs {
     pub(crate) fn configure(
@@ -208,6 +208,14 @@ impl Vfs {
         flags
     }
 
+    fn resize(rest: &str, length: off_t) -> c_int {
+        Self::status(Remote::change(&Request::SetAttributes {
+            path: Remote::units(rest),
+            size: Some(length as u64),
+            readonly: None,
+        }))
+    }
+
     fn stat_remote(rest: &str, out: *mut libc::stat) -> c_int {
         match Remote::stat(rest) {
             Ok(attributes) => {
@@ -272,11 +280,11 @@ impl Vfs {
         CString::new(text).expect("paths hold no NUL")
     }
 
-    fn rename_routes(from: Route, to: Route) -> Result<(Path, Path), c_int> {
+    fn rename_routes(from: Route, to: Route, replace: bool) -> Result<(Path, Path), c_int> {
         match (from, to) {
             (Route::Local(from), Route::Local(to)) => Ok((from, to)),
             (Route::Remote(from), Route::Remote(to)) => {
-                Err(Self::status(Remote::rename(&from, &to)))
+                Err(Self::status(Remote::rename(&from, &to, replace)))
             }
             _ => Err(Self::fail(Errno::XDEV, -1)),
         }
