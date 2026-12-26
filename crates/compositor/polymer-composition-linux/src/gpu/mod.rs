@@ -18,7 +18,7 @@ const PACING_EXTENSIONS: [&CStr; 2] = [ash::khr::present_id::NAME, ash::khr::pre
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 pub(crate) struct Vertex {
-    pub position: [f32; 2],
+    pub position: [f32; 3],
     pub uv: [f32; 2],
     pub color: [f32; 4],
     pub premultiply: f32,

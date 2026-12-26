@@ -55,6 +55,7 @@ pub struct SurfaceGroupMember {
 #[derive(Clone)]
 pub struct ShellRasterChunk {
     pub id: RasterChunkId,
+    pub projection: Option<RasterProjection>,
     pub scene: anyrender::Scene,
     pub bounds: Rect,
     pub z_order: i32,
@@ -102,8 +103,12 @@ impl RasterChunkId {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RasterProjection(pub [[f64; 3]; 3]);
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct RasterChunkLayout {
+    pub projection: Option<RasterProjection>,
     pub id: RasterChunkId,
     pub bounds: Rect,
     pub z_order: i32,

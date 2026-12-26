@@ -70,7 +70,8 @@ impl Rasterizer {
                 .is_some_and(|layer| layer.extent == extent && layer.scene == chunk.scene)
                 && !self.animates(&chunk.scene);
             if !unchanged {
-                let layer = self.rasterize(gpu, &chunk.scene, extent)?;
+                let layer =
+                    self.rasterize(gpu, &chunk.scene, extent, chunk.projection.is_some())?;
                 layers.insert(chunk.id, layer);
             }
         }
@@ -93,11 +94,12 @@ impl Rasterizer {
         gpu: &Gpu,
         scene: &anyrender::Scene,
         extent: Extent,
+        projected: bool,
     ) -> Result<RasterLayer, Box<dyn Error>> {
         let texture = Self::target(gpu, extent.width, extent.height, "Polymer shell fragment");
         self.paint(gpu, scene, &texture)?;
         Ok(RasterLayer {
-            bind: gpu.bind(&texture, &gpu.nearest),
+            bind: gpu.bind(&texture, if projected { &gpu.linear } else { &gpu.nearest }),
             extent,
             _texture: texture,
             scene: scene.clone(),

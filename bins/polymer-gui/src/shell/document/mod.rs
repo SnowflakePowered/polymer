@@ -447,7 +447,7 @@ impl ShellDocumentFactory {
         // Scripts run after parsing, with a complete DOM just like deferred
         // document scripts. Resolve once first so geometry APIs have useful
         // values during initialisation.
-        document.document.as_mut().resolve(0.0);
+        document.document.as_mut().resolve_at_time_origin();
         document
     }
 }
@@ -605,8 +605,8 @@ impl ShellDocument {
             && self.last_animation_frame.elapsed() >= ANIMATION_FRAME_INTERVAL
     }
 
-    fn animation_time(&self) -> f64 {
-        self.animation_epoch.elapsed().as_secs_f64()
+    fn animation_time(&self) -> blitz_traits::time::Timestamp {
+        blitz_traits::time::Timestamp::from_duration(self.animation_epoch.elapsed())
     }
 
     pub(super) fn script_target(&self, start: NodeId) -> Option<NodeId> {
@@ -686,7 +686,7 @@ impl ShellDocument {
         }
         let animation_time = self.animation_time();
         let cursor = self.document.as_ref().get_cursor();
-        self.document.as_mut().resolve(animation_time);
+        self.document.as_mut().resolve_frame(animation_time);
         let resolved = self.document.as_ref().get_cursor();
         if resolved != cursor {
             self.document.as_ref().shell_provider.set_cursor(resolved);
@@ -770,14 +770,18 @@ impl ShellDocument {
         let started = std::time::Instant::now();
         let (logical_width, logical_height) = self.logical_size();
         let (used, output) = {
-            let mut scene =
-                BandedScene::new(&mut self.bands, &mut self.placements, &mut self.images);
+            let mut scene = BandedScene::new(
+                &mut self.bands,
+                &mut self.placements,
+                &mut self.images,
+                f64::from(self.scale_factor),
+            );
             // blitz-paint 0.3 deliberately leaves scene lifetime to its
             // caller. Reusing our retained Vello scenes without resetting
             // them accumulates every prior drawer position, border and shadow
             // across resize/drag animation frames.
             scene.reset();
-            blitz_paint::paint_scene(
+            blitz_paint::paint_scene_with_projections(
                 &mut scene,
                 self.document.as_mut(),
                 1.0,
@@ -785,6 +789,7 @@ impl ShellDocument {
                 logical_height,
                 0,
                 0,
+                BandedScene::project,
             );
             let used = scene.bands_used();
             let output = scene.take_compositing_output();
@@ -831,10 +836,11 @@ impl ShellDocument {
                     viewport,
                 );
                 let mut local_scene = anyrender::Scene::with_tolerance(fragment.scene.tolerance);
-                local_scene.append_scene(
-                    fragment.scene,
-                    kurbo::Affine::new([scale, 0.0, 0.0, scale, -bounds.x0, -bounds.y0]),
-                );
+                let local = kurbo::Affine::new([scale, 0.0, 0.0, scale, -bounds.x0, -bounds.y0]);
+                local_scene.append_scene(fragment.scene, local);
+                let projection = fragment.projection.map(|matrix| {
+                    polymer_composition::RasterProjection((local * matrix * local.inverse()).rows)
+                });
                 if let Some(group) = fragment.group {
                     group_first_z.entry(group).or_insert(z_order);
                 }
@@ -847,6 +853,7 @@ impl ShellDocument {
                 raster_chunks.push(ShellRasterChunk {
                     id,
                     scene: local_scene,
+                    projection,
                     bounds,
                     z_order,
                     group: fragment.group,

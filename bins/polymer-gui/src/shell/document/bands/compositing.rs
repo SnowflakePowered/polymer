@@ -4,7 +4,7 @@ use kurbo::{Rect, Shape};
 use polymer_composition::CompositionShadowStyle;
 use std::collections::HashMap;
 
-struct FragmentBuilder {
+pub(super) struct FragmentBuilder {
     group: Option<u64>,
     bounds: Option<Rect>,
     scene: anyrender::Scene,
@@ -29,6 +29,7 @@ impl FragmentBuilder {
             group: self.group,
             bounds: self.bounds,
             scene: self.scene,
+            projection: None,
         };
         match self.slot {
             Some(slot) => output[slot] = fragment,
@@ -44,12 +45,13 @@ impl FragmentBuilder {
                 group: None,
                 bounds: None,
                 scene: anyrender::Scene::with_tolerance(self.scene.tolerance),
+                projection: None,
             });
         }
         self
     }
 
-    fn draw_bounds(command: &RenderCommand) -> Option<Rect> {
+    pub(super) fn draw_bounds(command: &RenderCommand) -> Option<Rect> {
         match command {
             RenderCommand::Fill(fill) => Some(
                 fill.transform
@@ -148,6 +150,10 @@ impl BandedScene<'_, anyrender::Scene> {
                 &ownership,
                 &mut fragments,
             );
+            if let Some((fragment, group)) = self.projected.remove(&band) {
+                fragments.push(fragment);
+                groups.insert(group.id, group);
+            }
         }
         let mut groups = groups.into_values().collect::<Vec<_>>();
         groups.sort_by_key(|group| group.id);

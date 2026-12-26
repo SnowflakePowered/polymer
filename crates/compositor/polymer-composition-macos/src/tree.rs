@@ -15,7 +15,7 @@ use objc2_foundation::{
     NSArray, NSNumber, NSObjectNSKeyValueCoding, NSObjectProtocol, NSPoint as CGPoint,
     NSRect as CGRect, NSSize as CGSize, ns_string,
 };
-use objc2_quartz_core::{CALayer, CATransaction};
+use objc2_quartz_core::{CALayer, CATransaction, CATransform3D};
 use polymer_composition::overlay::OverlayBackdrop;
 use polymer_composition::{
     CompositionScene, GlassStyle, NativeControl, NativeControlEvent, NativeGlass, NativeWidget,
@@ -592,6 +592,27 @@ impl LayerTree {
                 chunk.z_order,
                 scale,
             );
+            if let Some(projection) = chunk.projection {
+                let [[a, c, e], [b, d, f], [g, h, w]] = projection.0;
+                raster.renderer.layer().setTransform(CATransform3D {
+                    m11: a,
+                    m12: b,
+                    m13: 0.,
+                    m14: g * scale,
+                    m21: c,
+                    m22: d,
+                    m23: 0.,
+                    m24: h * scale,
+                    m31: 0.,
+                    m32: 0.,
+                    m33: 1.,
+                    m34: 0.,
+                    m41: e / scale,
+                    m42: f / scale,
+                    m43: 0.,
+                    m44: w,
+                });
+            }
         }
     }
     fn update_surfaces(

@@ -802,6 +802,7 @@ impl ShellRasterWorker {
                         .iter()
                         .map(|chunk| RasterChunkLayout {
                             id: chunk.id,
+                            projection: chunk.projection,
                             bounds: chunk.bounds,
                             z_order: chunk.z_order,
                             group: chunk.group,

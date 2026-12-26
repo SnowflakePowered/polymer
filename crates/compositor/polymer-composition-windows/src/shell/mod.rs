@@ -33,7 +33,7 @@ use windows::{
     Win32::System::WinRT::Composition::ICompositorInterop,
     core::{IUnknown, Interface},
 };
-use windows_numerics::{Vector2, Vector3};
+use windows_numerics::{Matrix4x4, Vector2, Vector3};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 enum CompositionLayerId {
@@ -67,6 +67,7 @@ struct CompositionLayer {
     parent: Option<u64>,
     z_order: i32,
     content: CompositionLayerContent,
+    projection: Option<polymer_composition::RasterProjection>,
     x: f32,
     y: f32,
     width: f32,
@@ -415,6 +416,7 @@ impl ShellCompositor {
                 parent: chunk.group,
                 z_order: chunk.z_order,
                 content: CompositionLayerContent::Surface(surface),
+                projection: chunk.projection,
                 x: chunk.bounds.x0 as f32 - origin.0 as f32,
                 y: chunk.bounds.y0 as f32 - origin.1 as f32,
                 width: chunk.bounds.width() as f32,
@@ -451,6 +453,7 @@ impl ShellCompositor {
                 parent: surface.parent,
                 z_order: surface.z_order,
                 content: CompositionLayerContent::Swapchain(content),
+                projection: None,
                 x: fitted.destination[0] - origin.0 as f32,
                 y: fitted.destination[1] - origin.1 as f32,
                 width: (fitted.destination[2] - fitted.destination[0]).max(0.0),
@@ -666,6 +669,22 @@ impl ShellCompositor {
         retained
             .brush
             .SetVerticalAlignmentRatio(layer.vertical_alignment)?;
+        if let Some(projection) = layer.projection {
+            let [[a, c, e], [b, d, f], [g, h, w]] = projection.0;
+            retained.visual.SetTransformMatrix(Matrix4x4 {
+                M11: a as f32,
+                M12: b as f32,
+                M14: g as f32,
+                M21: c as f32,
+                M22: d as f32,
+                M24: h as f32,
+                M33: 1.0,
+                M41: e as f32,
+                M42: f as f32,
+                M44: w as f32,
+                ..Default::default()
+            })?;
+        }
         retained.visual.SetOffset(Vector3 {
             X: layer.x,
             Y: layer.y,
