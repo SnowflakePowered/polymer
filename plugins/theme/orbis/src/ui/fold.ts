@@ -1,27 +1,33 @@
-type Point = readonly [number, number];
+import { span } from "../home/motion";
+
+export type Point = readonly [number, number];
 
 const WIDTH = 840, HEIGHT = 504, REST = 72, TURN = 487, TURNED = 0.69, SLANT = 0.967;
 const LEAVING: Point = [-312, 821];
 
 /** A LiveArea sheet with its top right corner turned over, creased halfway between that corner and where it now lies. */
 export class Fold {
+  static readonly height = HEIGHT;
+  /** Where the corner lies while nobody touches it. */
+  static readonly rest: Point = [REST * SLANT, REST];
   private static readonly corners: readonly Point[] = [[0, 0], [WIDTH, 0], [WIDTH, HEIGHT], [0, HEIGHT]];
   private readonly reach: number;
   /** The direction the corner was carried in. */
   private readonly along: Point;
 
-  constructor(private readonly unit: number, peeled: number) {
-    const turned = REST * (TURN / REST) ** Math.min(1, peeled / TURNED), left = Math.max(0, (peeled - TURNED) / (1 - TURNED));
-    const x = turned * SLANT + LEAVING[0] * left, y = turned + LEAVING[1] * left;
+  constructor(private readonly unit: number, [x, y]: Point) {
     this.reach = Math.hypot(x, y);
     this.along = [-x / this.reach, y / this.reach];
   }
 
-  /** How far a drag of `travel` screen pixels away from the corner peels the sheet. */
-  progress(travel: number) {
-    const turned = REST + Math.max(0, travel / 2 / this.unit);
-    return turned < TURN ? TURNED * Math.log(turned / REST) / Math.log(TURN / REST) : Math.min(1, TURNED + (1 - TURNED) * (turned - TURN) / LEAVING[1]);
+  /** Where the corner is when a sheet closed without dragging it is turned over by `peeled`. */
+  static path(peeled: number): Point {
+    const turned = REST * (TURN / REST) ** Math.min(1, peeled / TURNED), left = Math.max(0, (peeled - TURNED) / (1 - TURNED));
+    return [turned * SLANT + LEAVING[0] * left, turned + LEAVING[1] * left];
   }
+
+  /** How much of what stands on the sheet still shows. */
+  get shown() { return 1 - span(this.reach, 286, 962); }
 
   /** How far a point lies from the crease, away from the corner. */
   private distance([x, y]: Point) { return (x - WIDTH) * this.along[0] + y * this.along[1] - this.reach / 2; }

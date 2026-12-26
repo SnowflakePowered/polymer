@@ -1,11 +1,11 @@
 import { createContext, createEffect, onCleanup, untrack, useContext, type ParentProps } from "solid-js";
-import { produce, unwrap } from "solid-js/store";
+import { produce, reconcile, unwrap } from "solid-js/store";
 import { useNavigate } from "@solidjs/router";
 import type { LibraryActivity, LibraryEntry } from "@polymer-fe/frontend/library-state";
 import type { Notification } from "@polymer-fe/frontend/notifications";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
 import { ShellCore } from "@polymer-fe/solid/shell";
-import type { LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
+import type { EmulatorConfiguration, LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
 import { LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
 import { PlatformShaders, type PlatformShader } from "@polymer-fe/frontend/shaders";
 import { HomeControl } from "../home/control";
@@ -37,8 +37,9 @@ export type ShellState = {
   notifications: Record<string, Notification>;
   menu: "pause" | "states" | "shader" | "order" | "exit" | null;
   shader: PlatformShader;
-  searching: boolean;
+  covered: boolean;
 };
+export type OptionValue = boolean | number | string | null;
 export type Title = Pick<LibraryEntry, "path" | "name" | "emulator" | "platform">;
 
 const startup = new StartupRequests(window.Polymer.scraping);
@@ -57,7 +58,7 @@ export class Shell extends ShellCore<ShellState> {
     super({
       phase: { kind: "idle" }, games: [], total: 0, activities: [], recent: [], prepared: {},
       launchableId: null, draft: null, request: null, launch: window.Polymer.emulator.activeLaunch, closing: null, splash: null,
-      audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null, shader: { preset: null, enabled: true }, searching: false,
+      audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null, shader: { preset: null, enabled: true }, covered: false,
     }, { key: RECENT_KEY, limit: RECENT_LIMIT });
   }
 
@@ -146,6 +147,22 @@ export class Shell extends ShellCore<ShellState> {
     const automatic = value === (draft.candidates.find(item => item.id === draft.platformEmulator)?.id ?? draft.candidates[0]?.id);
     this.set("prepared", path, "draft", { gameEmulator: automatic ? null : value, selectedEmulator: value });
     void window.Polymer.configuration.select(launchableId, automatic ? null : value).catch(this.fail);
+  }
+
+  /** Saves one option of the emulator chosen for a game, which may change what else it offers. */
+  configure(path: string, group: string, option: string, value: OptionValue) {
+    const prepared = this.state.prepared[path];
+    const emulator = prepared?.draft.candidates.find(item => item.id === prepared.draft.selectedEmulator);
+    if (!prepared || !emulator) return;
+    const values = structuredClone(unwrap(emulator.userConfiguration)) as Record<string, Record<string, OptionValue>>;
+    (values[group] ||= {})[option] = value;
+    const chosen = (candidate: EmulatorConfiguration) => candidate.id === emulator.id;
+    this.set("prepared", path, "draft", "candidates", chosen, "userConfiguration", reconcile(values));
+    void window.Polymer.configuration.configure(prepared.launchableId, emulator.id, values).then(result => {
+      if (!result || !this.state.prepared[path]) return;
+      this.set("prepared", path, "draft", "candidates", chosen, "configuration", reconcile(result.configuration, { key: "key" }));
+      this.set("prepared", path, "draft", "candidates", chosen, "userConfiguration", reconcile(result.userConfiguration));
+    }).catch(this.fail);
   }
 
   readonly accept = (request: StartupRequest) => {

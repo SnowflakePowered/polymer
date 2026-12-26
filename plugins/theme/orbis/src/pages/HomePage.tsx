@@ -3,12 +3,12 @@ import { useInputScope, useNavigation, type Direction, type InputAction } from "
 import { useShell } from "../app/shell";
 import { ActionButton, CornerButton, Icon } from "../ui/controls";
 import { useSounds } from "../ui/sounds";
-import { BubbleFace, MiniIcon, useItem } from "../ui/bubble";
+import { BubbleFace, useItem } from "../ui/bubble";
 import { FOLDER, FOLDER_SCALE, ROWS, SLOT_POSITIONS, nearestIn, neighbor } from "../home/control";
 import { HomeLayout, SLOTS, type Place } from "../home/layout";
 import { WaveWallpaper, wallpaper } from "../home/wallpaper";
 import { PagePicture } from "../home/picture";
-import { ease, span } from "../home/motion";
+import { span } from "../home/motion";
 import { LiveArea } from "./LiveArea";
 import { BubbleMenu, FolderName, WallpaperDialog } from "./HomeDialogs";
 import { SearchButton, SearchPage } from "./SearchPage";
@@ -27,13 +27,22 @@ function Slot(props: { container: string; slot: number; host: SlotHost }) {
   const reachable = () => home.container() === props.container && !home.view();
   const target = () => { const drop = home.drop(); return drop?.container === props.container && drop.slot === props.slot ? drop.onto && present() ? "onto" : "into" : undefined; };
   const lifted = () => home.held()?.item === item() && home.held()?.pointer;
-  const state = () => item() && home.held()?.item === item() ? lifted() ? "lifted" : "held" : item() && (home.opened() === item() || home.unfolded() === item()) ? "lifted" : game() && shell.state.closing === item() ? "closing" : undefined;
+  const state = () => item() && home.held()?.item === item() ? lifted() ? "lifted" : "held" : item() && home.opened() === item() ? "lifted" : game() && shell.state.closing === item() ? "closing" : undefined;
+  const unfolding = () => { const at = home.unfolded() && present() && home.layout.find(home.unfolded()!); return at && at.container === props.container ? at : undefined; };
+  const unfold = (at: Place) => {
+    const grown = home.unfold.value(), scale = home.scale(), [x, y] = SLOT_POSITIONS[props.slot], [fromX, fromY] = SLOT_POSITIONS[at.slot];
+    if (at.slot === props.slot) return `translate(${home.origin().map(value => `${(-value * grown / scale / 16).toFixed(3)}rem`).join(", ")}) scale(${(1 + (FOLDER.radius / FOLDER.bubble / scale - 1) * grown).toFixed(4)})`;
+    const push = FOLDER.push * grown / scale / Math.hypot(x - fromX, y - fromY) / 16;
+    return `translate(${((x - fromX) * push).toFixed(3)}rem, ${((y - fromY) * push).toFixed(3)}rem)`;
+  };
   const shift = () => {
+    const at = unfolding();
+    if (at) return unfold(at);
     const from = home.held()?.from;
     if (target() !== "into" || !present() || from?.container !== props.container) return "translate(0rem, 0rem)";
     return `translate(${(SLOT_POSITIONS[from.slot][0] - SLOT_POSITIONS[props.slot][0]) / 16}rem, ${(SLOT_POSITIONS[from.slot][1] - SLOT_POSITIONS[props.slot][1]) / 16}rem)`;
   };
-  const position = () => ({ left: `${SLOT_POSITIONS[props.slot][0] / 16}rem`, top: `${SLOT_POSITIONS[props.slot][1] / 16}rem`, transform: shift(), transition: home.held()?.pointer ? "transform .22s ease-out" : "none" });
+  const position = () => ({ left: `${SLOT_POSITIONS[props.slot][0] / 16}rem`, top: `${SLOT_POSITIONS[props.slot][1] / 16}rem`, transform: shift(), transition: home.held()?.pointer && !unfolding() ? "transform .22s ease-out" : "none" });
   const turn = () => {
     const reach = SLOT_POSITIONS[props.slot][0] / 336, start = 0.35 * Math.abs(reach);
     return home.container() === props.container ? 48 * reach * Math.sin(Math.PI * span(home.settling.value(), start, start + 0.65)) : 0;
@@ -101,18 +110,15 @@ function Dots() {
 
 function FolderView(props: { folder: string; host: SlotHost }) {
   const home = useShell().home, sounds = useSounds();
-  const grown = () => ease(home.unfold.value());
-  const transform = () => `translate(${home.origin().map(value => `${(value * (1 - grown()) / 16).toFixed(3)}rem`).join(", ")}) scale(${(0.22 + 0.78 * grown()).toFixed(4)})`;
-  return <div class="ob-folder" onClick={event => { if (event.target === event.currentTarget) { sounds.play("cancel"); home.enter(null); } }}><div class="ob-folder-body" style={{ transform: transform() }}>
+  const grown = home.unfold.value, closed = home.scale() * FOLDER.bubble / FOLDER.radius;
+  const transform = () => `translate(${home.origin().map(value => `${(value * (1 - grown()) / 16).toFixed(3)}rem`).join(", ")}) scale(${(closed + (1 - closed) * grown()).toFixed(4)})`;
+  return <div class="ob-folder" style={{ opacity: grown().toFixed(3) }} onClick={event => { if (event.target === event.currentTarget) { sounds.play("cancel"); home.enter(null); } }}><div class="ob-folder-body" style={{ transform: transform() }}>
     <div class="ob-folder-ring" />
     <button type="button" class="ob-folder-name" tabIndex={-1} data-still="" onClick={() => props.host.show({ kind: "rename", folder: props.folder })}>{home.layout.state.folders[props.folder]?.name}</button>
-    <Show when={home.settled()} fallback={<For each={SLOT_INDICES}>{slot => <Show when={home.layout.slots(props.folder)[slot]}>{item =>
-      <MiniIcon item={item()} x={SLOT_POSITIONS[slot][0] * FOLDER_SCALE} y={SLOT_POSITIONS[slot][1] * FOLDER_SCALE + FOLDER.drop * grown()} size={164 - 52 * grown()} />}</Show>}</For>}>
-      <div class="ob-homepage ob-folder-page" data-container={props.folder}>
-        <Slots container={props.folder} host={props.host} />
-        <Show when={props.host.cursor().container === props.folder}><Halo cursor={props.host.cursor()} /></Show>
-      </div>
-    </Show>
+    <div class="ob-homepage ob-folder-page" data-container={props.folder}>
+      <Slots container={props.folder} host={props.host} />
+      <Show when={props.host.cursor().container === props.folder}><Halo cursor={props.host.cursor()} /></Show>
+    </div>
   </div></div>;
 }
 
@@ -170,7 +176,7 @@ export function HomePage() {
     else focusSlot(cursor().slot);
   });
   const arrived = createMemo(() => Math.abs(home.camera.value() - home.view()) < 1);
-  createEffect(on([arrived, home.held, home.container, home.settled, home.view, home.editing, home.opened, () => home.pages.length, () => navigation.hasOverlay(), () => shell.state.games.length], refocus));
+  createEffect(on([arrived, home.held, home.container, home.view, home.editing, home.opened, () => home.pages.length, () => navigation.hasOverlay(), () => shell.state.games.length], refocus));
 
   const flip = (direction: number) => {
     if (home.folder() || !home.go(home.page() + direction)) return;

@@ -57,9 +57,9 @@ function SearchBody(props: { onClose(): void; onOpen(path: string): void }) {
   const type = () => navigation.fields.open(field);
   onMount(() => requestAnimationFrame(() => { field.focus(); type(); }));
   const choose = (game: LibraryEntry) => { search.remember(game.path); props.onOpen(game.path); };
-  shell.update("searching", true);
+  shell.update("covered", true);
   sounds.play("dialog");
-  onCleanup(() => shell.update("searching", false));
+  onCleanup(() => shell.update("covered", false));
   onMount(() => { const scroll = new TouchScroll(list.parentElement!, shell.home.unit); createEffect(on(results, () => scroll.halt())); });
   useInputScope(() => ({ root, overlay: true, navigation: true, handle: action => {
     if (action.type === "back") props.onClose();

@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createSignal, onMount, type JSX, type ParentProps } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, createUniqueId, onMount, type JSX, type ParentProps } from "solid-js";
 import { useSounds } from "./sounds";
 import { useShell } from "../app/shell";
 import { TouchScroll } from "./scroll";
@@ -48,13 +48,20 @@ const ICONS = {
   close: "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
   library: "M4 8h4V4H4v4zm6 12h4v-4h-4v4zm-6 0h4v-4H4v4zm0-6h4v-4H4v4zm6 0h4v-4h-4v4zm6-10v4h4V4h-4zm-6 4h4V4h-4v4zm6 6h4v-4h-4v4zm0 6h4v-4h-4v4z",
   search: "M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z",
-  left: "M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z",
-  right: "M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z",
 };
 export type IconName = keyof typeof ICONS;
 
 export function Icon(props: { name: IconName; color?: string }) {
   return <svg class="ob-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[props.name]} fill={props.color ?? "currentColor"} /></svg>;
+}
+
+/** The fading triangle at the end of a row which leads somewhere. */
+export function Arrow() {
+  const id = createUniqueId();
+  return <svg class="ob-arrow" viewBox="0 0 46 46" aria-hidden="true">
+    <defs><linearGradient id={id} gradientUnits="userSpaceOnUse" x1="22" y1="0" x2="36" y2="0"><stop offset="0" stop-color="#e4e4e4" stop-opacity="0" /><stop offset="1" stop-color="#e4e4e4" stop-opacity="0.75" /></linearGradient></defs>
+    <path d="M23 10 45 23 23 36Z" fill={`url(#${id})`} />
+  </svg>;
 }
 
 export function CloseButton(props: { onClick(): void }) {
@@ -130,6 +137,15 @@ export function Row(props: ParentProps<{ label: string; caption?: string; icon?:
   </div>;
 }
 
+/** A row which turns a setting on or off. */
+export function CheckRow(props: { label: string; caption?: string; icon: IconName; checked: boolean; onChange(checked: boolean): void }) {
+  const sounds = useSounds();
+  return <button type="button" class="ob-row" role="checkbox" aria-checked={props.checked} onClick={() => { sounds.play("decide"); props.onChange(!props.checked); }}>
+    <Icon name={props.icon} /><span class="ob-row-text"><span>{props.label}</span><Show when={props.caption}><small>{props.caption}</small></Show></span>
+    <span class="ob-check"><Show when={props.checked}><svg viewBox="0 0 56 56" aria-hidden="true"><path fill="#ffffff" d={TICK} /></svg></Show></span>
+  </button>;
+}
+
 export type Detail = { id: string; title: string; content(props: DetailProps): JSX.Element };
 /** What a page can do with the pages under it: open one, and know which one the user just came back from. */
 export type DetailProps = { last?: string; onOpen(detail: Detail): void };
@@ -137,7 +153,7 @@ export type DetailProps = { last?: string; onOpen(detail: Detail): void };
 /** A row which opens a page of its own. */
 export function LinkRow(props: { label: string; caption?: string; value?: string; icon: IconName; autofocus?: boolean; onClick(): void }) {
   return <button type="button" class="ob-row" data-autofocus={props.autofocus || undefined} onClick={props.onClick}>
-    <Icon name={props.icon} /><span class="ob-row-text"><Show when={props.caption}><small>{props.caption}</small></Show><span>{props.label}</span></span><span>{props.value}</span><Icon name="right" />
+    <Icon name={props.icon} /><span class="ob-row-text"><Show when={props.caption}><small>{props.caption}</small></Show><span>{props.label}</span></span><span>{props.value}</span><Arrow />
   </button>;
 }
 
@@ -170,7 +186,7 @@ export function Slider(props: { value: number; label: string; onChange(value: nu
 const TICK = "M17 20L27 30.5Q37 15 52 9V19.5Q37 26 27 40.5L17 28Z";
 
 /** Shows the chosen option; activating it lists the others, and left and right step through them. */
-export function OptionStrip<T extends string>(props: { label: string; value: T; options: readonly { value: T; label: string }[]; onChange(value: T): void }) {
+export function OptionStrip<T extends string>(props: { label: string; icon?: IconName; value: T; options: readonly { value: T; label: string }[]; onChange(value: T): void }) {
   const index = () => Math.max(0, props.options.findIndex(option => option.value === props.value));
   const sounds = useSounds();
   const [listing, setListing] = createSignal(false);
@@ -188,7 +204,7 @@ export function OptionStrip<T extends string>(props: { label: string; value: T; 
   } }));
   return <>
     <button ref={root} type="button" class="ob-strip" onClick={() => { sounds.play("decide"); setListing(props.options.length > 1); }}>
-      <span class="ob-strip-label">{props.label}</span><span class="ob-strip-value">{props.options[index()]?.label ?? "None"}</span><Icon name="right" />
+      <Show when={props.icon}>{icon => <Icon name={icon()} />}</Show><span class="ob-strip-label">{props.label}</span><span class="ob-strip-value">{props.options[index()]?.label ?? "None"}</span><Arrow />
     </button>
     <Dialog open={listing()} title={props.label} class="ob-choices" side onClose={() => { setListing(false); root.focus(); }}>
       <For each={props.options}>{(option, position) => <button type="button" class="ob-choice" aria-current={position() === index() || undefined} data-autofocus={position() === index() || undefined}
