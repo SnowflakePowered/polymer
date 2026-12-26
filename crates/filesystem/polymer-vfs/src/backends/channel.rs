@@ -1,4 +1,7 @@
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
 use dashmap::DashMap;
 use polymer_consolestorage::MemoryFile as StorageMemoryFile;
@@ -17,7 +20,7 @@ const REPLY: &str = "reply-";
 type Receiver = dyn Fn(u64, Vec<u8>) + Send + Sync;
 
 /// A flat mailbox directory. Guest code writes `request-<id>` files; each one is delivered to the
-/// receiver when its writer closes it, and the host answers by publishing `reply-<id>`.
+/// receiver when an opener that wrote to it closes it, and the host answers by publishing `reply-<id>`.
 #[derive(Clone)]
 pub struct ChannelVolume(Arc<Inbox>);
 
@@ -181,6 +184,7 @@ impl FileNode for InboxFile {
             submit: options
                 .write
                 .then(|| (self.inbox.clone(), self.name.clone())),
+            written: AtomicBool::new(false),
         }))
     }
 }
@@ -188,11 +192,14 @@ impl FileNode for InboxFile {
 struct InboxOpen {
     inner: Box<dyn OpenFile>,
     submit: Option<(Arc<Inbox>, String)>,
+    written: AtomicBool,
 }
 
 impl Drop for InboxOpen {
     fn drop(&mut self) {
-        if let Some((inbox, name)) = self.submit.take() {
+        if let Some((inbox, name)) = self.submit.take()
+            && *self.written.get_mut()
+        {
             inbox.submit(&name);
         }
     }
@@ -208,6 +215,7 @@ impl OpenFile for InboxOpen {
     }
 
     fn write(&self, offset: u64, buffer: &[u8]) -> VfsResult<usize> {
+        self.written.store(true, Ordering::Relaxed);
         self.inner.write(offset, buffer)
     }
 

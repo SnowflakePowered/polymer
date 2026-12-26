@@ -652,14 +652,20 @@ impl PreparedFilesystem {
         mut relative: VfsPathBuf,
         components: Vec<VfsComponent>,
     ) -> VfsResult<(Option<Node>, VfsPathBuf)> {
-        for component in components {
+        let mut components = components.into_iter();
+        while let Some(component) = components.next() {
             relative = relative.as_path().join(&component);
             let Node::Directory(directory) = node else {
                 return Err(VfsError::NotDirectory(path.clone()));
             };
             match directory.lookup(&component)? {
                 Some(found) => node = found,
-                None if self.compiled.has_descendant(path) => return Ok((None, relative)),
+                None if self.compiled.has_descendant(path) => {
+                    let relative = components.fold(relative, |parent, component| {
+                        parent.as_path().join(&component)
+                    });
+                    return Ok((None, relative));
+                }
                 None => return Err(VfsError::NotFound(path.clone())),
             }
         }
