@@ -1,4 +1,4 @@
-use super::{DIRECTORIES, Route, Vfs, listing::LISTINGS, remote::Remote};
+use super::{DIRECTORIES, INODES, Route, Vfs, listing::LISTINGS, remote::Remote};
 use libc::{
     DIR, FILE, c_char, c_int, c_long, c_uint, dirent, gid_t, mode_t, off_t, timespec, timeval,
     uid_t,
@@ -68,6 +68,11 @@ polymer_hook::chain_hooks! {
     #[terminal(installed(target = unsafe { ImportDetour::<Lstat64TerminalFn>::symbol(c"lstat64") }), fallback = -1)]
     #[infix(Vfs::lstat64)]
     pub(crate) unsafe extern "C" fn lstat64(path: *const c_char, out: *mut libc::stat) -> c_int;
+
+    #[trampoline]
+    #[terminal(installed(target = unsafe { ImportDetour::<FstatTerminalFn>::symbol(c"fstat") }), fallback = -1)]
+    #[infix(Vfs::fstat)]
+    pub(crate) unsafe extern "C" fn fstat(descriptor: c_int, out: *mut libc::stat) -> c_int;
 
     #[trampoline]
     #[terminal(installed(target = unsafe { ImportDetour::<FstatatTerminalFn>::symbol(c"fstatat") }), fallback = -1)]
@@ -436,6 +441,19 @@ impl Vfs {
             Route::Remote(rest) => Self::stat_remote(&rest, out),
             Route::Local(path) => polymer_hook::next!(next, path.as_ptr(), out),
         }
+    }
+
+    /// Gives a VFS file the identity `stat` gives its path, which SQLite compares to detect a moved database.
+    unsafe fn fstat(descriptor: c_int, out: *mut libc::stat, mut next: FstatContext<'_>) -> c_int {
+        let status = polymer_hook::next!(next, descriptor, out);
+        if status == 0
+            && let Some(out) = unsafe { out.as_mut() }
+            && let Some(inode) = INODES.get(&(out.st_dev, out.st_ino))
+        {
+            out.st_dev = Remote::DEVICE;
+            out.st_ino = *inode;
+        }
+        status
     }
 
     unsafe fn fstatat(

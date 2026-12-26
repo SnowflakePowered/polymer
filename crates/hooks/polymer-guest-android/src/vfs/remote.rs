@@ -1,4 +1,4 @@
-use super::{DIRECTORIES, VFS, Vfs};
+use super::{DIRECTORIES, INODES, VFS, Vfs};
 use libc::{c_char, c_int, dirent};
 use polymer_vfs_server::{
     UnixClient,
@@ -18,7 +18,7 @@ thread_local! {
 pub(super) struct Remote;
 
 impl Remote {
-    const DEVICE: u64 = 0x706f_6c79;
+    pub(super) const DEVICE: u64 = 0x706f_6c79;
 
     pub(super) fn call(request: &Request) -> Result<(Response, Option<OwnedFd>), Errno> {
         let vfs = VFS
@@ -122,6 +122,9 @@ impl Remote {
         let (Response::Direct, Some(descriptor)) = Self::call(&request)? else {
             return Err(Errno::IO);
         };
+        if let Ok(file) = rustix::fs::fstat(&descriptor) {
+            INODES.insert((file.st_dev, file.st_ino), Self::inode(path));
+        }
         let descriptor = descriptor.into_raw_fd();
         DIRECTORIES.remove(&descriptor);
         let status = flags & (libc::O_APPEND | libc::O_NONBLOCK);

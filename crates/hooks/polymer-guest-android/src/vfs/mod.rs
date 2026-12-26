@@ -10,10 +10,12 @@ use std::{
 };
 
 mod hooks;
+mod library;
 mod listing;
 mod remote;
 
 use hooks::VfsInstallation;
+use library::Library;
 use remote::Remote;
 
 /// Maps the hosted emulator's own identity directories to per-guest
@@ -48,6 +50,9 @@ impl Path {
 /// The remote path of each descriptor that stands for a VFS directory, which `*at` calls resolve against.
 static DIRECTORIES: LazyLock<DashMap<c_int, String>> = LazyLock::new(DashMap::new);
 
+/// The inode `stat` reports for each opened VFS file, by the device and inode of the file behind it.
+static INODES: LazyLock<DashMap<(u64, u64), u64>> = LazyLock::new(DashMap::new);
+
 impl Vfs {
     pub(crate) fn configure(
         identities: Vec<(String, String)>,
@@ -68,6 +73,7 @@ impl Vfs {
         if let Err(error) = VfsInstallation::install() {
             Logcat::info(&format!("filesystem hooks failed to install: {error:?}"));
         }
+        Library::install();
     }
 
     fn under<'a>(path: &'a str, prefix: &str) -> Option<&'a str> {

@@ -39,7 +39,7 @@ impl Detour {
                 }
             }
         }
-        code.extend(Self::jump(LOAD_X16, BRANCH_X16, target + PATCHED * 4));
+        code.extend(Self::jump(LOAD_X17, BRANCH_X17, target + PATCHED * 4));
         Self {
             target,
             replacement: replacement as usize,

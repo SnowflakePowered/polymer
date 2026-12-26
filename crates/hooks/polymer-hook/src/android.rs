@@ -2,7 +2,7 @@
 use crate::{TerminalCallable, TerminalDetour, TerminalLifecycle};
 use parking_lot::Mutex;
 use std::{
-    ffi::{CStr, c_char, c_int, c_void},
+    ffi::{CStr, CString, c_char, c_int, c_void},
     mem,
     ops::Range,
     ptr::NonNull,
@@ -70,6 +70,9 @@ impl<F: Copy + Send + Sync + 'static> TerminalDetour<F> for ImportDetour<F> {
 
 type DlopenExt = unsafe extern "C" fn(*const c_char, c_int, *const c_void) -> *mut c_void;
 
+/// Names the file to load in place of a library path, or `None` to load the path itself.
+pub type LoadResolver = fn(*const c_char) -> Option<CString>;
+
 /// Process-wide set of redirected functions and of the objects whose imports
 /// are rewritten. Passes over the loaded objects run on a copy, outside the
 /// lock: the linker holds its own lock while it runs a library's constructors,
@@ -79,6 +82,7 @@ pub struct ImportTable {
     redirects: Vec<(usize, usize)>,
     objects: Vec<String>,
     loader: Option<DlopenExt>,
+    resolver: Option<LoadResolver>,
     loaded: Vec<(String, usize)>,
 }
 
@@ -86,6 +90,7 @@ static TABLE: Mutex<ImportTable> = Mutex::new(ImportTable {
     redirects: Vec::new(),
     objects: Vec::new(),
     loader: None,
+    resolver: None,
     loaded: Vec::new(),
 });
 
@@ -102,6 +107,11 @@ impl ImportTable {
             table.clone()
         };
         table.apply(Self::redirected);
+    }
+
+    /// Loads libraries from the paths `resolver` names, and targets each one it names.
+    pub fn resolve_loads(resolver: LoadResolver) {
+        TABLE.lock().resolver = Some(resolver);
     }
 
     fn redirected(slot: usize, redirects: &[(usize, usize)]) -> Option<usize> {
@@ -151,14 +161,22 @@ impl ImportTable {
         flags: c_int,
         info: *const c_void,
     ) -> *mut c_void {
-        let loader = TABLE
-            .lock()
-            .loader
-            .expect("loads are followed once redirected");
+        let (loader, resolver) = {
+            let table = TABLE.lock();
+            (
+                table.loader.expect("loads are followed once redirected"),
+                table.resolver,
+            )
+        };
+        let resolved = resolver.and_then(|resolver| resolver(path));
+        let path = resolved.as_ref().map_or(path, |file| file.as_ptr());
         let handle = unsafe { loader(path, flags, info) };
         if !handle.is_null() {
             let table = {
                 let mut table = TABLE.lock();
+                if let Some(file) = &resolved {
+                    table.objects.push(file.to_string_lossy().into_owned());
+                }
                 if !path.is_null() {
                     table.loaded.push((
                         unsafe { CStr::from_ptr(path) }
@@ -256,7 +274,7 @@ impl Pass<'_> {
         let Some(object) = Object::parse(bias, headers) else {
             return 0;
         };
-        for (slot, _) in object.imports() {
+        for slot in object.slots() {
             let Some(value) = (pass.rebind)(unsafe { slot.read() }, &pass.table.redirects) else {
                 continue;
             };
@@ -315,6 +333,8 @@ struct Object {
     bias: usize,
     relro: Option<Range<usize>>,
     relocations: [&'static [Relocation]; 2],
+    packed: &'static [u8],
+    table: usize,
     symbols: *const Symbol,
     strings: *const c_char,
 }
@@ -333,15 +353,19 @@ impl Object {
         let mut entry = (bias + dynamic.p_vaddr as usize) as *const Dynamic;
         let (mut jmprel, mut jmprel_size, mut rela, mut rela_size) = (0, 0, 0, 0);
         let (mut symbols, mut strings) = (0, 0);
+        let (mut packed, mut packed_size, mut table) = (0, 0, 0);
         loop {
             let dynamic = unsafe { &*entry };
             let value = dynamic.value as usize;
             match dynamic.tag {
                 DT_NULL => break,
+                DT_PLTGOT => table = bias + value,
                 DT_JMPREL => jmprel = bias + value,
                 DT_PLTRELSZ => jmprel_size = value,
                 DT_RELA => rela = bias + value,
                 DT_RELASZ => rela_size = value,
+                DT_ANDROID_RELA => packed = bias + value,
+                DT_ANDROID_RELASZ => packed_size = value,
                 DT_SYMTAB => symbols = bias + value,
                 DT_STRTAB => strings = bias + value,
                 _ => {}
@@ -359,13 +383,34 @@ impl Object {
                 )
             }
         });
+        let packed = match packed {
+            0 => &[][..],
+            table => unsafe { std::slice::from_raw_parts(table as *const u8, packed_size) },
+        };
         Some(Self {
             bias,
             relro,
             relocations,
+            packed,
+            table,
             symbols: symbols as *const Symbol,
             strings: strings as *const c_char,
         })
+    }
+
+    /// Every slot that may hold an imported address: those the object names, and the rest of its import table once
+    /// that is bound, where a packer binds imports whose relocations it stripped.
+    fn slots(&self) -> impl Iterator<Item = *mut usize> {
+        let bound = self
+            .relro
+            .clone()
+            .filter(|relro| relro.contains(&self.table))
+            .map_or(0..0, |relro| self.table..relro.end);
+        self.imports().map(|(slot, _)| slot).chain(
+            bound
+                .step_by(mem::size_of::<usize>())
+                .map(|slot| slot as *mut usize),
+        )
     }
 
     /// Every slot the object binds to an address, with the index of its symbol.
@@ -374,22 +419,122 @@ impl Object {
             .iter()
             .copied()
             .flatten()
-            .filter(|relocation| {
+            .map(|relocation| (relocation.offset, relocation.info))
+            .chain(PackedRelocations::new(self.packed))
+            .filter(|(_, info)| {
                 matches!(
-                    (relocation.info & 0xffff_ffff) as u32,
+                    (info & 0xffff_ffff) as u32,
                     R_AARCH64_ABS64 | R_AARCH64_GLOB_DAT | R_AARCH64_JUMP_SLOT
                 )
             })
-            .map(|relocation| {
+            .map(|(offset, info)| {
                 (
-                    (self.bias + relocation.offset as usize) as *mut usize,
-                    (relocation.info >> 32) as usize,
+                    (self.bias + offset as usize) as *mut usize,
+                    (info >> 32) as usize,
                 )
             })
     }
 
     unsafe fn name(&self, symbol: usize) -> &CStr {
         unsafe { CStr::from_ptr(self.strings.add((*self.symbols.add(symbol)).name as usize)) }
+    }
+}
+
+/// The offset and info of each relocation in an Android `APS2` table, which the
+/// system's libraries use in place of `DT_RELA`.
+struct PackedRelocations<'a> {
+    bytes: std::slice::Iter<'a, u8>,
+    remaining: i64,
+    in_group: i64,
+    flags: i64,
+    delta: i64,
+    offset: i64,
+    info: i64,
+}
+
+impl<'a> PackedRelocations<'a> {
+    const GROUPED_BY_INFO: i64 = 1;
+    const GROUPED_BY_OFFSET_DELTA: i64 = 2;
+    const GROUPED_BY_ADDEND: i64 = 4;
+    const HAS_ADDEND: i64 = 8;
+
+    fn new(table: &'a [u8]) -> Self {
+        let mut relocations = Self {
+            bytes: table.strip_prefix(b"APS2").unwrap_or_default().iter(),
+            remaining: 0,
+            in_group: 0,
+            flags: 0,
+            delta: 0,
+            offset: 0,
+            info: 0,
+        };
+        relocations.remaining = relocations.number().unwrap_or(0);
+        relocations.offset = relocations.number().unwrap_or(0);
+        relocations
+    }
+
+    /// The next signed LEB128 number.
+    fn number(&mut self) -> Option<i64> {
+        let (mut value, mut shift) = (0, 0);
+        loop {
+            let byte = *self.bytes.next()?;
+            value |= i64::from(byte & 0x7f).checked_shl(shift)?;
+            shift += 7;
+            if byte & 0x80 == 0 {
+                let negative = byte & 0x40 != 0 && shift < i64::BITS;
+                return Some(if negative {
+                    value | (-1 << shift)
+                } else {
+                    value
+                });
+            }
+        }
+    }
+
+    fn has(&self, flag: i64) -> bool {
+        self.flags & flag != 0
+    }
+
+    fn begin_group(&mut self) -> Option<()> {
+        self.in_group = self.number()?;
+        self.flags = self.number()?;
+        if self.has(Self::GROUPED_BY_OFFSET_DELTA) {
+            self.delta = self.number()?;
+        }
+        if self.has(Self::GROUPED_BY_INFO) {
+            self.info = self.number()?;
+        }
+        if self.has(Self::HAS_ADDEND) && self.has(Self::GROUPED_BY_ADDEND) {
+            self.number()?;
+        }
+        Some(())
+    }
+}
+
+impl Iterator for PackedRelocations<'_> {
+    type Item = (u64, u64);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.remaining <= 0 {
+            return None;
+        }
+        if self.in_group <= 0 {
+            self.begin_group()?;
+        }
+        let delta = match self.has(Self::GROUPED_BY_OFFSET_DELTA) {
+            true => self.delta,
+            false => self.number()?,
+        };
+        self.offset += delta;
+        if !self.has(Self::GROUPED_BY_INFO) {
+            self.info = self.number()?;
+        }
+        if self.has(Self::HAS_ADDEND) && !self.has(Self::GROUPED_BY_ADDEND) {
+            self.number()?;
+        }
+        self.remaining -= 1;
+        self.in_group -= 1;
+        Some((self.offset as u64, self.info as u64))
     }
 }
 
@@ -422,7 +567,10 @@ const DT_STRTAB: i64 = 5;
 const DT_SYMTAB: i64 = 6;
 const DT_RELA: i64 = 7;
 const DT_RELASZ: i64 = 8;
+const DT_PLTGOT: i64 = 3;
 const DT_JMPREL: i64 = 23;
+const DT_ANDROID_RELA: i64 = 0x6000_0011;
+const DT_ANDROID_RELASZ: i64 = 0x6000_0012;
 
 const R_AARCH64_ABS64: u32 = 257;
 const R_AARCH64_GLOB_DAT: u32 = 1025;
