@@ -62,6 +62,9 @@ impl PackageManager {
         release: Release,
         file: Vec<u8>,
     ) -> Result<PreparedRelease, PackageManagerError> {
+        if !listing.targets.supports(&polymer_deno::OS_IDENTIFIER) {
+            return Err(PackageManagerError::Unavailable(listing.id));
+        }
         let index = Index::read(&self.state.index)?;
         let header = SignedArchive::split(&file)?.verify(&index.keys(&listing.id))?;
         listing.matches(&release, &header)?;

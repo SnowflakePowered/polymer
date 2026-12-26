@@ -10,6 +10,18 @@ use crate::{
     PlatformBlock, PluginConfig, ScraperBlock, SecretDeclaration, ServiceBlock, ThemeBlock,
 };
 
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(transparent)]
+pub struct PluginTargets(Option<Vec<String>>);
+
+impl PluginTargets {
+    pub fn supports(&self, target: &str) -> bool {
+        self.0
+            .as_ref()
+            .is_none_or(|targets| targets.iter().any(|item| item == target))
+    }
+}
+
 /// Keys owned by the generic `[plugin]` block.
 #[derive(Debug, Deserialize)]
 struct PluginBlock {
@@ -312,6 +324,13 @@ pub enum AnyPluginManifest {
 impl AnyPluginManifest {
     /// Reads and validates the package's `plugin.toml` as the class it declares.
     pub fn load(source: PackageSource) -> Result<Self, PackageError> {
+        Self::load_for_target(source, None)
+    }
+
+    pub fn load_for_target(
+        source: PackageSource,
+        target: Option<&str>,
+    ) -> Result<Self, PackageError> {
         #[derive(Deserialize)]
         struct Header {
             plugin: HeaderPlugin,
@@ -319,6 +338,8 @@ impl AnyPluginManifest {
         #[derive(Deserialize)]
         struct HeaderPlugin {
             class: String,
+            #[serde(default)]
+            targets: PluginTargets,
         }
         let text = source.read_to_string("plugin.toml")?;
         let table = text.parse::<toml::Table>()?;
@@ -331,6 +352,11 @@ impl AnyPluginManifest {
                     .into());
             }
         };
+        if let Some(target) = target
+            && !header.plugin.targets.supports(target)
+        {
+            return Err(PackageError::UnsupportedTarget(target.to_owned()));
+        }
         Ok(match header.plugin.class.as_str() {
             EmulatorBlock::CLASS => Self::Emulator(PluginManifest::from_table(source, table)?),
             MigrationBlock::CLASS => Self::Migration(PluginManifest::from_table(source, table)?),
@@ -413,6 +439,8 @@ pub enum PackageError {
     MissingBlock(String),
     #[error("plugin class '{0}' is not known")]
     UnknownClass(String),
+    #[error("plugin does not support host '{0}'")]
+    UnsupportedTarget(String),
     #[error("plugin class '{actual}' does not match expected class '{expected}'")]
     UnexpectedClass {
         expected: &'static str,

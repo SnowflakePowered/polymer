@@ -1,5 +1,5 @@
 use polymer_distribution::{
-    Index, PluginListing, RepositoryManifest, SignedArchive, TrustedComment,
+    Index, PluginListing, PublishedIndex, RepositoryManifest, SignedArchive, TrustedComment,
 };
 use polymer_library::Directories;
 use polymer_pluginhost::{
@@ -156,6 +156,58 @@ async fn a_plugin_installs_updates_and_unloads_without_a_restart() {
     assert!(archives(&directories).is_empty());
     assert!(registry.plugin::<dyn PluginInstance>(id).is_none());
     assert!(manager.remove(id).await.is_err());
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn discovery_and_updates_keep_the_newest_compatible_plugin() {
+    let author = keypair();
+    let storage = tempfile::tempdir().unwrap();
+    let directories = Directories::rooted(storage.path(), storage.path());
+    let index = adopt(
+        &directories,
+        checkout(&[("polymer/plugins", &author, "official = true")]).path(),
+    );
+    let root = directories.packages();
+    let unpacked = root.join("local");
+    std::fs::create_dir_all(&unpacked).unwrap();
+    std::fs::write(
+        unpacked.join("plugin.toml"),
+        "[plugin]\nid = 'fixture'\nversion = '3.0.0'\nclass = 'service'\napi = '^0.1'\nmain = 'missing.js'\ntargets = []",
+    )
+    .unwrap();
+    let first = signed(&author, "fixture", "1.0.0");
+    let next = signed_with(
+        &author,
+        "fixture",
+        "2.0.0",
+        "targets = ['other-os']",
+        "export {};",
+    );
+    std::fs::write(root.join("first.asar"), &first).unwrap();
+    std::fs::write(root.join("next.asar"), &next).unwrap();
+
+    let registry = PluginRegistry::new();
+    assert!(registry.discover(&[root], &index).is_empty());
+    let manager = PackageManager::new(&directories, registry);
+    let active = package(&manager, "fixture").await.unwrap();
+    assert_eq!(active.loaded, Some("1.0.0".parse().unwrap()));
+    assert_eq!(active.installed, active.loaded);
+    let release = listing("fixture", &["2.0.0"]);
+    assert!(install(&manager, &release, 0, next).await.is_err());
+
+    let published = PublishedIndex::parse(br#"{"repositories":[{"entry":{}, "manifest":{"plugin":[{
+        "id":"fixture", "class":"service", "path":"p", "name":"Fixture", "description":"",
+        "targets":[], "release":[{"version":"1.0.0","api":"^0.1","url":"https://example.com/a.asar"}]
+    }]}}]}"#).unwrap();
+    let listing = published.repositories[0]
+        .manifest()
+        .unwrap()
+        .plugin
+        .remove(0);
+    assert!(matches!(
+        install(&manager, &listing, 0, first).await,
+        Err(PackageManagerError::Unavailable(_))
+    ));
 }
 
 #[tokio::test(flavor = "current_thread")]

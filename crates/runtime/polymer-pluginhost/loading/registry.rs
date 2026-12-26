@@ -116,7 +116,12 @@ impl PluginRegistry {
         });
         unpacked
             .chain(archives)
-            .filter_map(|(path, result)| result.err().map(|error| (path, error)))
+            .filter_map(|(path, result)| match result {
+                Ok(_) | Err(PluginRegistryError::Package(PackageError::UnsupportedTarget(_))) => {
+                    None
+                }
+                Err(error) => Some((path, error)),
+            })
             .collect()
     }
 
@@ -221,7 +226,8 @@ impl PluginRegistry {
         source: PackageSource,
         replace: bool,
     ) -> Result<Arc<dyn PluginInstance>, PluginRegistryError> {
-        let manifest = AnyPluginManifest::load(source)?;
+        let manifest =
+            AnyPluginManifest::load_for_target(source, Some(&polymer_deno::OS_IDENTIFIER))?;
         let host = crate::plugin::HostApi::for_class(manifest.class());
         if !manifest.api().matches(host) {
             return Err(PluginRegistryError::IncompatibleApi {

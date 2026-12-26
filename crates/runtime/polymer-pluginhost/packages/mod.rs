@@ -225,6 +225,9 @@ impl PackageManager {
             .collect::<BTreeMap<_, _>>();
         let index = Index::read(&self.state.index)?;
         for (_, header) in self.installed(Some(&index)) {
+            if !header.targets.supports(&polymer_deno::OS_IDENTIFIER) {
+                continue;
+            }
             let package = packages
                 .entry(header.id.clone())
                 .or_insert_with(|| PackageListing::from_installed(&header));
