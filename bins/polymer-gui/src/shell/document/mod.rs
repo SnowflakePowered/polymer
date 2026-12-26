@@ -128,6 +128,9 @@ impl DomTreeExt for blitz_dom::BaseDocument {
 const ASSET_ROUNDS: usize = 4;
 const ANIMATION_FRAME_INTERVAL: std::time::Duration = std::time::Duration::from_micros(16_667);
 
+/// The widest texture every backend can allocate, which a layer turned towards the viewer outgrows.
+const MAX_RASTER_EXTENT: f64 = 16_000.0;
+
 fn chrome_fragment_bounds(bounds: Option<kurbo::Rect>, viewport: kurbo::Rect) -> kurbo::Rect {
     // The desktop visual tree clips at the window. Keeping a promoted group's
     // full viewport-space bounds here is essential: clamping its origin at an
@@ -136,6 +139,11 @@ fn chrome_fragment_bounds(bounds: Option<kurbo::Rect>, viewport: kurbo::Rect) ->
     let bounds = bounds
         .map(|bounds| bounds.inflate(1.0, 1.0))
         .unwrap_or(viewport);
+    let bounds = if bounds.width().max(bounds.height()) > MAX_RASTER_EXTENT {
+        bounds.intersect(viewport)
+    } else {
+        bounds
+    };
     kurbo::Rect::new(
         bounds.x0.floor(),
         bounds.y0.floor(),

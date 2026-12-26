@@ -23,14 +23,8 @@ impl ShellDocument {
         let mut current = node;
         loop {
             let location = current.final_layout().location;
-            let transform = current
-                .transform()
-                .as_deref()
-                .copied()
-                .unwrap_or(kurbo::Affine::IDENTITY);
-            rect = (kurbo::Affine::translate((f64::from(location.x), f64::from(location.y)))
-                * transform)
-                .transform_rect_bbox(rect);
+            rect = current.transform_rect_bbox(rect)
+                + kurbo::Vec2::new(f64::from(location.x), f64::from(location.y));
             let Some(parent) = current
                 .containing_block()
                 .and_then(|parent| document.get_node(parent))
