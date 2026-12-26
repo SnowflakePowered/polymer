@@ -132,6 +132,8 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ hdd?
     fs.mount("/android/data", caches.android, { mode: "rwx" });
     fs.mount("/android/data/shared_prefs");
     fs.mount(`${data}/config`);
+    fs.mount(`${data}/cache`);
+    fs.mount(`${data}/cache/cache`, caches.cache, { mode: "rwx" });
     fs.mount(`${data}/Storage/hdd`, args.storage.hdd, { mode: "rwx" });
     if (args.storage.flash) fs.mount(`${data}/Storage/flash`, args.storage.flash, { mode: "rwx" });
     fs.mount(`${data}/config/savestates`, args.saveStates.directory, { mode: "rwx" });

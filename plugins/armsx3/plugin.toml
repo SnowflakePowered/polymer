@@ -20,6 +20,10 @@ key = "runtime"
 label = "ARMSX3 Runtime"
 
 [[plugin.caches]]
+key = "cache"
+label = "Shader and executable cache"
+
+[[plugin.caches]]
 key = "android"
 label = "ARMSX3 Android Data"
 
