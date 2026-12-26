@@ -1,10 +1,11 @@
-import type { PluginCacheDirectory, Resource, ResourceUpdate, UpdateQuery } from "polymer:api";
+import type { OnImportResource, PluginCacheDirectory, Resource, ResourceUpdate, UpdateQuery } from "polymer:api";
 import { caches, manifest } from "polymer:plugin";
-import { resources } from "polymer:resources";
+import { importFiles, resources } from "polymer:resources";
 import { download } from "polymer:download";
 import { unarchive } from "polymer:unarchive";
 
 const pegasus = manifest.plugin.id === "sleipnir";
+const markers = pegasus ? ["theme.qml"] : ["capabilities.xml", "theme.xml"];
 const receipt = ".polymer-theme.json";
 type Repository = { host: string; path: string };
 type Theme = ResourceUpdate<Repository>;
@@ -96,7 +97,6 @@ export async function onFetchUpdate(theme: Theme, { directory }: { directory: Pl
   const archive = caches.downloads.open(id + ".zip", { read: false });
   await download(url, archive, { maxByteLength: 2 * 1024 ** 3 });
   await unarchive(archive, directory, { stripRoot: true });
-  const markers = pegasus ? ["theme.qml"] : ["capabilities.xml", "theme.xml"];
   const valid = markers.some(name => {
     try { return directory.open(name, { read: false }).size > 0; } catch { return false; }
   });
@@ -105,3 +105,23 @@ export async function onFetchUpdate(theme: Theme, { directory }: { directory: Pl
   await writer.write(JSON.stringify({ label, category, version }));
   await writer.close();
 }
+
+export const onImportResource: OnImportResource = async (source, { name, directory }) => {
+  const files = await importFiles(source);
+  const paths = [...files.keys()].sort((a, b) => a.split("/").length - b.split("/").length);
+  const entry = markers.map(marker => paths.find(path => path.split("/").at(-1)?.toLowerCase() === marker)).find(Boolean);
+  if (!entry) throw new Error("Expected " + markers.join(" or ") + " in the selected theme");
+  const root = entry.slice(0, entry.lastIndexOf("/") + 1);
+  const id = name.toLowerCase().replace(/\.zip$/, "").replace(/-(master|main)$/, "").replace(/^es-theme-/, "")
+    .replace(/[^a-z0-9 _.-]+/g, "-").slice(0, 180).replace(/^[.\s-]+|[.\s-]+$/g, "") || "theme";
+  for (const [path, handle] of files) {
+    if (!path.startsWith(root)) continue;
+    const relative = path.slice(root.length);
+    if ([receipt, ".longhorn-index.json", ".sleipnir-index.json"].includes(relative.toLowerCase())) continue;
+    const file = await handle.getFile();
+    if (path === entry && !file.size) throw new Error("Empty theme entry point");
+    const target = directory.open(path === entry ? relative.toLowerCase() : relative, { read: false, write: true });
+    await file.stream().pipeTo(target.writable!);
+  }
+  return { id, label: id, version: "Local", category: pegasus ? "Pegasus" : "Local themes", managed: false };
+};

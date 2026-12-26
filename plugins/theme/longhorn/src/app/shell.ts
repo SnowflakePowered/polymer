@@ -1,5 +1,4 @@
 import type { InputAction } from "@polymer-fe/frontend/navigation";
-import type { ThemeInstaller } from "@polymer-fe/theme-shell/installer";
 import { MenuStyle, type MenuEntry, type MenuPage } from "@polymer-fe/theme-shell/menu";
 import { ThemeShell } from "@polymer-fe/theme-shell/shell";
 import type { InstalledTheme } from "@polymer-fe/theme-shell/themes";
@@ -55,8 +54,8 @@ export class Shell extends ThemeShell<ThemeScreen, View | EsdeView> {
     this.view?.refreshed(games.find(Boolean) ?? null);
   }
 
-  protected installDefault(installer: ThemeInstaller) {
-    return installer.bundled("theme:///esde", "linear-es-de");
+  protected installDefault() {
+    return window.Polymer.plugin.packages.import("longhorn", { bundled: "dist/esde/linear-es-de" });
   }
 
   protected async loaded(theme: InstalledTheme | undefined) {

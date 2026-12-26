@@ -115,6 +115,40 @@ fn adopt(directories: &Directories, checkout: &Path) -> Index {
 }
 
 #[tokio::test(flavor = "current_thread")]
+async fn local_import_installs_only_the_signed_archive_reviewed_for_permissions() {
+    let author = keypair();
+    let storage = tempfile::tempdir().unwrap();
+    let directories = Directories::rooted(storage.path(), storage.path());
+    adopt(
+        &directories,
+        checkout(&[("author/plugins", &author, "scopes = [\"author\"]")]).path(),
+    );
+    let manager = PackageManager::new(&directories, PluginRegistry::new());
+    let id = "@author/fixture";
+    let path = storage.path().join("local.asar");
+    let file = signed_with(
+        &author,
+        id,
+        "1.0.0",
+        "[plugin.permissions.net]\nallowed-hosts = [\"a.example\"]\n",
+        "export {};",
+    );
+    std::fs::write(&path, file).unwrap();
+    let reviewed = manager.prepare_archive(path.clone()).await.unwrap();
+    assert_eq!(
+        reviewed.new_permissions,
+        [PluginPermission::Network("a.example".into())]
+    );
+    std::fs::write(&path, signed(&keypair(), id, "2.0.0")).unwrap();
+    assert!(manager.prepare_archive(path).await.is_err());
+    manager.install(reviewed).await.unwrap();
+    assert_eq!(
+        package(&manager, id).await.unwrap().installed.as_deref(),
+        Some("1.0.0")
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
 async fn a_plugin_installs_updates_and_unloads_without_a_restart() {
     let author = keypair();
     let storage = tempfile::tempdir().unwrap();

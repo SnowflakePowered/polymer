@@ -1,7 +1,7 @@
-import type { DirectoryEntry, PluginCacheDirectory, Resource, ResourceUpdate } from "polymer:api";
+import type { OnImportResource, DirectoryEntry, PluginCacheDirectory, Resource, ResourceUpdate } from "polymer:api";
 import { machines } from "polymer:consolespec";
 import { caches, config } from "polymer:plugin";
-import { resources } from "polymer:resources";
+import { importFiles, resources } from "polymer:resources";
 import { osIdentifier } from "polymer:sys";
 import { download } from "polymer:download";
 import { unarchive } from "polymer:unarchive";
@@ -74,6 +74,50 @@ export class Cores {
         return available.sort((a, b) => Number(b.id === preferred) - Number(a.id === preferred) || a.label.localeCompare(b.label));
     }
 
+    static describe(info: string) {
+        const fields = Object.fromEntries([...info.matchAll(/^(\w+)\s*=\s*"([^"]*)"/gm)].map(match => [match[1], match[2]]));
+        const additional = (fields.database ?? "").split("|").map(name => databases[name]).filter(Boolean);
+        const platforms = [...new Set([...(systems[fields.systemid] ?? []), ...additional])];
+        return { fields, platforms };
+    }
+
+    static compatible(bytes: ArrayBuffer) {
+        const view = new DataView(bytes);
+        if (view.byteLength < 64) return false;
+        if (osIdentifier === "win-x64") {
+            const offset = view.getUint32(60, true);
+            return view.getUint16(0) === 0x4d5a && offset + 24 <= view.byteLength
+                && view.getUint32(offset, true) === 0x4550 && view.getUint16(offset + 4, true) === 0x8664
+                && (view.getUint16(offset + 22, true) & 0x2000) !== 0;
+        }
+        return view.getUint32(0) === 0x7f454c46 && view.getUint16(4) === 0x0201
+            && view.getUint16(16, true) === 3 && view.getUint16(18, true) === (osIdentifier === "linux-arm64" ? 183 : 62);
+    }
+
+    static import: OnImportResource = async (source, { directory }) => {
+        const files = [...(await importFiles(source)).values()];
+        const cores = files.filter(file => file.name.endsWith("_libretro" + suffix));
+        if (cores.length !== 1) throw new Error("Select exactly one libretro core for " + osIdentifier);
+        const file = cores[0].name;
+        const id = file.slice(0, -("_libretro" + suffix).length).toLowerCase();
+        const bytes = await (await cores[0].getFile()).arrayBuffer();
+        if (!Cores.compatible(bytes)) throw new Error("Incompatible core for " + osIdentifier);
+        const info = id + "_libretro.info";
+        const local = files.find(file => file.name.toLowerCase() === info);
+        const metadata = local ? await (await local.getFile()).text()
+            : await caches.downloads.directory("info").open(info, { read: false }).text().catch(() => "");
+        const { fields, platforms } = Cores.describe(metadata);
+        const core = { id, file, label: fields.display_name || id, version: "Local", category: "Cores",
+            executable: true, managed: false as const, target: osIdentifier, platforms };
+        const binary = directory.open(file, { read: false, write: true }).writable!.getWriter();
+        await binary.write(new Uint8Array(bytes));
+        await binary.close();
+        const writer = directory.open("core.json", { read: false, write: true }).writable!.getWriter();
+        await writer.write(JSON.stringify(core));
+        await writer.close();
+        return core;
+    };
+
     static async *index(): AsyncGenerator<CoreUpdate> {
         if (!targets[osIdentifier]) return;
         const response = await fetch(base + ".index-extended");
@@ -90,9 +134,7 @@ export class Cores {
             const file = zip.slice(0, -4);
             const id = file.split("_libretro")[0].toLowerCase();
             const info = await metadata.open(id + "_libretro.info", { read: false }).text().catch(() => "");
-            const fields = Object.fromEntries([...info.matchAll(/^(\w+)\s*=\s*"([^"]*)"/gm)].map(match => [match[1], match[2]]));
-            const additional = (fields.database ?? "").split("|").map(name => databases[name]).filter(Boolean);
-            const platforms = [...new Set([...(systems[fields.systemid] ?? []), ...additional])];
+            const { fields, platforms } = this.describe(info);
             yield {
                 kind: "resource", id, category: "Cores", label: fields.display_name || id,
                 authors: fields.authors?.split("|") ?? [], executable: true, version: date + "-" + checksum,

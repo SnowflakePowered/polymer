@@ -43,6 +43,11 @@ async function invoke(entrypoint, path, args, job) {
     throw new TypeError(`plugin export '${path.join(".")}' is not a function`);
   }
   const name = path.at(-1);
+  if (name === "onImportResource") {
+    const [source, { stage, name }] = args;
+    const directory = __polymerResources.directory(stage);
+    return hosted(job, () => value.call(receiver, source, { directory, name }));
+  }
   if (name === "onCheckUpdates" || name === "onFetchUpdate") {
     const [item, descriptor] = args;
     let context = {};

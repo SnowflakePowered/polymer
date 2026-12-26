@@ -571,10 +571,12 @@ impl PluginRuntimeHandle {
                 controller_session: None,
             });
         }
-        if export_path
-            .last()
-            .is_some_and(|name| matches!(name.as_str(), "onCheckUpdates" | "onFetchUpdate"))
-        {
+        if export_path.last().is_some_and(|name| {
+            matches!(
+                name.as_str(),
+                "onCheckUpdates" | "onFetchUpdate" | "onImportResource"
+            )
+        }) {
             return Err(PluginInvocationError::worker("use the host update API"));
         }
         match ExportInvocation::parse(export_path)? {

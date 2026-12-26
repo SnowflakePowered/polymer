@@ -37,6 +37,3 @@ for (const theme of themes) {
   if (!existsSync(target)) await download(theme, target);
 }
 if (!existsSync(bundled)) cpSync(join(storage, "linear-es-de"), bundled, { recursive: true });
-const files = readdirSync(bundled, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile())
-  .map(entry => join(entry.parentPath, entry.name).slice(bundled.length + 1).replaceAll("\\", "/"));
-writeFileSync(`${bundled}.json`, JSON.stringify(files));

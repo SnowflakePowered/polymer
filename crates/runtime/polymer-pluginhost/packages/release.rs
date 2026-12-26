@@ -5,8 +5,8 @@ use std::{collections::BTreeSet, path::PathBuf, sync::Arc};
 
 /// A downloaded and verified release that is ready to install.
 pub struct PreparedRelease {
-    pub listing: PluginListing,
-    pub release: Release,
+    pub listing: PackageListing,
+    pub version: semver::Version,
     /// What the release asks for that the installed version does not, or everything it asks for
     /// when the plugin is not installed.
     pub new_permissions: Vec<PluginPermission>,
@@ -19,10 +19,18 @@ pub struct PreparedRelease {
 impl PreparedRelease {
     /// Asks the user to allow the new permissions.
     pub fn permission_request(&self) -> String {
+        if self.new_permissions.is_empty() {
+            let action = if self.update {
+                "Replace the installed version with"
+            } else {
+                "Install"
+            };
+            return format!("{action} {} v{}?", self.listing.name, self.version);
+        }
         format!(
             "\u{26a0} {} v{} {} permission to:\n{}",
             self.listing.name,
-            self.release.version,
+            self.version,
             if self.update {
                 "now also asks for"
             } else {
@@ -68,13 +76,42 @@ impl PackageManager {
         let index = Index::read(&self.state.index)?;
         let header = SignedArchive::split(&file)?.verify(&index.keys(&listing.id))?;
         listing.matches(&release, &header)?;
+        let mut prepared = self.verified(file, header, &index)?;
+        prepared.listing.name = listing.name;
+        Ok(prepared)
+    }
+
+    pub async fn prepare_archive(
+        &self,
+        path: PathBuf,
+    ) -> Result<PreparedRelease, PackageManagerError> {
+        let manager = self.clone();
+        tokio::task::spawn_blocking(move || {
+            let file = std::fs::read(path)?;
+            let archive = SignedArchive::split(&file)?;
+            let index = Index::read(&manager.state.index)?;
+            let header = archive.verify(&index.keys(&archive.trusted_comment()?.id))?;
+            manager.require_managed(&header.id)?;
+            manager.verified(file, header, &index)
+        })
+        .await?
+    }
+
+    fn verified(
+        &self,
+        file: Vec<u8>,
+        header: polymer_distribution::PluginHeader,
+        index: &Index,
+    ) -> Result<PreparedRelease, PackageManagerError> {
         let file: Arc<[u8]> = file.into();
         let path = self
             .state
             .packages
             .join(format!("{}-{}.asar", header.id, header.version));
-        let incoming = PluginRegistry::new().load_signed(&path, file.clone(), &index, false)?;
-        let granted = self.granted(&listing.id, &index);
+        let incoming = PluginRegistry::new().load_signed(&path, file.clone(), index, false)?;
+        let mut listing = PackageListing::from_loaded(incoming.as_ref(), &self.state.packages);
+        listing.latest = listing.loaded.take();
+        let granted = self.granted(&listing.id, index);
         let update = granted.is_some();
         Ok(PreparedRelease {
             new_permissions: PluginPermission::declared(incoming.manifest())
@@ -83,7 +120,7 @@ impl PackageManager {
                 .collect(),
             update,
             path,
-            release,
+            version: header.version,
             listing,
             file,
         })

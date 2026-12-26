@@ -42,7 +42,5 @@ class EsThemeFiles extends ThemeStorage {
 
 export const ThemeFiles = new EsThemeFiles({
   owner: "longhorn", index: ".longhorn-index.json",
-  markers: ["capabilities.xml", "theme.xml"],
-  invalid: "This is not an EmulationStation theme: it has no theme.xml.",
   preload: [".xml"],
 });
