@@ -1,5 +1,6 @@
 import { For, Show, createMemo, createResource, createSignal, onCleanup } from "solid-js";
 import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
+import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { platformName, useShell } from "../app/shell";
 import { ActionButton, OptionStrip, Page, Row, Swatches } from "../ui/controls";
 import { CartStage } from "../ui/cart";
@@ -37,7 +38,7 @@ export function InspectPage() {
   const finishes = () => [{ value: "", label: "Original" }, ...(model().disc ? CartStage.discFinishes : CartStage.finishes.map(finish => finish.id)).map(id => ({ value: id, label: title(id) }))];
   const restyle = (change: { finish?: string; color?: string }) => { const path = draft()?.path; if (path) CartStage.setLook(path, { ...look(), ...change }); };
   const lastPlayed = () => { const at = draft() && shell.lastPlayed(draft()!.path); return at ? new Date(at).toLocaleString() : "Never"; };
-  const emulators = () => (draft()?.candidates ?? []).map(candidate => ({ value: candidate.id, label: candidate.id }));
+  const emulators = () => (draft()?.candidates ?? []).map(candidate => ({ value: candidate.id, label: emulatorName(candidate.id) }));
   return <Page onAction={action => {
     if (action.type === "back") { shell.closeInspect(); return true; }
     if (action.type === "confirm") { void shell.launch(); return true; }

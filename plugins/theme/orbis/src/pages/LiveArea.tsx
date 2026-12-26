@@ -1,5 +1,6 @@
 import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup } from "solid-js";
 import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
+import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { platformName, useShell } from "../app/shell";
 import { ActionButton, Dialog, Icon, Row, type IconName } from "../ui/controls";
 import { gameImage, tint } from "../ui/bubble";
@@ -92,14 +93,14 @@ export function LiveArea(props: { path: string; index: number; onClose(): void }
         <div class="ob-area-frames">
           <AreaFrame caption="Last played" value={played() ? new Date(played()).toLocaleDateString() : "Never"} image={showcase()?.cover} onClick={() => setPanel("info")} />
           <Show when={achievements()}>{set => <AreaFrame caption="Achievements" value={`${set().completion.unlocked} of ${set().completion.total} earned`} image={set().achievements.find(item => item.unlocked)?.badgeUrl} onClick={() => setPanel("achievements")} />}</Show>
-          <AreaFrame caption={platformName(game()!.platform)} value={emulator() || (prepared() || unprepared() ? "Choose an emulator" : "")} image={EMULATOR_ICONS[`../../../../${emulator()}/icon.png`]} onClick={() => setPanel("settings")} />
+          <AreaFrame caption={platformName(game()!.platform)} value={emulatorName(emulator()) || (prepared() || unprepared() ? "Choose an emulator" : "")} image={EMULATOR_ICONS[`../../../../${emulator()}/icon.png`]} onClick={() => setPanel("settings")} />
         </div>
       </div>
       <button type="button" class="ob-corner" tabIndex={-1} data-still="" aria-label="Close" on:pointerdown={grab} on:pointermove={event => home.peel.pull(event)} on:pointerup={drop} on:pointercancel={() => home.peel.release()} />
       <Dialog open={panel() === "info"} title={game()!.name} onClose={() => setPanel(null)} buttons={<ActionButton action="back" label="Close" focusable data-autofocus onClick={() => setPanel(null)} />}>
         <Row icon="gamepad" caption="Platform" label={platformName(game()!.platform)} />
         <Row icon="refresh" caption="Last played" label={played() ? new Date(played()).toLocaleString() : "Never"} />
-        <Show when={game()!.suspended}>{suspended => <Row icon="pause" caption="Suspended in" label={`${suspended().emulator} ${suspended().version}`} />}</Show>
+        <Show when={game()!.suspended}>{suspended => <Row icon="pause" caption="Suspended in" label={`${emulatorName(suspended().emulator)} ${suspended().version}`} />}</Show>
         <Row icon="folder" caption="File" label={props.path} />
       </Dialog>
       <Show when={panel() === "settings"}><GameSettings path={props.path} unprepared={unprepared()} onClose={() => setPanel(null)} /></Show>

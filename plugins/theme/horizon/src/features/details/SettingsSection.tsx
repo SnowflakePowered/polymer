@@ -1,6 +1,7 @@
 import { For, Show, createMemo, createResource, createSignal, onCleanup } from "solid-js";
 import type { EmulatorConfiguration, PackageConfiguration } from "@polymer-fe/frontend";
 import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
+import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { CategoryNavigation, Select, SettingRow } from "../../ui";
 import { useInputScope, useNavigation } from "../../ui/input";
 import { useShell } from "../../app/shell-context";
@@ -44,7 +45,7 @@ export function SettingsSection(props: {
       <h2 id="horizon-settings-title">{active().title}</h2>
       <Show when={active().key === "emulation"}>
         <SettingRow>
-          <Select label="Emulator" value={props.game.gameEmulator ?? ""} items={[{ value: "", label: `Platform default (${platformDefault()})` }, ...props.game.candidates.map((item) => ({ value: item.id, label: item.id }))]} onValueChange={value => props.selectEmulator(value || null)} />
+          <Select label="Emulator" value={props.game.gameEmulator ?? ""} items={[{ value: "", label: `Platform default (${emulatorName(platformDefault())})` }, ...props.game.candidates.map((item) => ({ value: item.id, label: emulatorName(item.id) }))]} onValueChange={value => props.selectEmulator(value || null)} />
         </SettingRow>
       </Show>
       <Show when={active().key === "controllers"}>

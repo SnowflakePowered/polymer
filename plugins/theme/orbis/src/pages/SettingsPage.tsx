@@ -1,6 +1,7 @@
 import { For, Index, Show, createSignal, type JSX } from "solid-js";
 import { useControllerDevices, useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
 import type { LibrarySource, ManagedControllerDevice } from "@polymer-fe/frontend";
+import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { platformName, useShell } from "../app/shell";
 import { ActionButton, Arrow, Dialog, Icon, LinkRow, OptionStrip, Page, Row, type IconName } from "../ui/controls";
 import { FONTS, Font } from "../app/font";
@@ -42,7 +43,7 @@ function Platforms() {
   const shell = useShell();
   const { platforms, choose } = usePlatformConfigurations(shell.fail);
   return <Index each={platforms()}>{platform => <OptionStrip label={platformName(platform().platform)} value={platform().settings.emulator ?? ""}
-    options={[{ value: "", label: `Automatic (${platform().emulators[0] ?? "none"})` }, ...platform().emulators.map(id => ({ value: id, label: id }))]} onChange={value => choose(platform(), value)} />}</Index>;
+    options={[{ value: "", label: `Automatic (${platform().emulators[0] ? emulatorName(platform().emulators[0]) : "none"})` }, ...platform().emulators.map(id => ({ value: id, label: emulatorName(id) }))]} onChange={value => choose(platform(), value)} />}</Index>;
 }
 
 function Controllers(props: DetailProps) {

@@ -1,6 +1,7 @@
 import { For, Index, Show, createEffect, createSignal, type JSX } from "solid-js";
 import { importSystemFiles, useControllerDevices, useLibrarySources, usePlatformConfigurations, useSystemFiles } from "@polymer-fe/solid/settings";
 import type { LibrarySource } from "@polymer-fe/frontend";
+import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { platformName, useShell } from "../app/shell";
 import { ACCENT, Button, Dropdown, Glass, Icon, Row, TrafficLights, dragArea, type IconName } from "../ui/controls";
 import { ControlsPane } from "./controls/ControlsPane";
@@ -50,7 +51,7 @@ function Cores() {
   const shell = useShell();
   const { platforms, choose } = usePlatformConfigurations(shell.fail);
   return <Index each={platforms()}>{platform => <Row label={platformName(platform().platform)}><Dropdown label={platformName(platform().platform)} value={platform().settings.emulator ?? ""}
-    options={[{ value: "", label: `Automatic (${platform().emulators[0] ?? "none"})` }, ...platform().emulators.map(id => ({ value: id, label: id }))]} onChange={value => choose(platform(), value)} /></Row>}</Index>;
+    options={[{ value: "", label: `Automatic (${platform().emulators[0] ? emulatorName(platform().emulators[0]) : "none"})` }, ...platform().emulators.map(id => ({ value: id, label: emulatorName(id) }))]} onChange={value => choose(platform(), value)} /></Row>}</Index>;
 }
 
 function Controls() {
@@ -79,7 +80,7 @@ function Plugins() {
     <Row icon="extension" label="Manage plugins" caption="Install, update or remove plugins.">
       <Button label="Manage…" onClick={() => void window.Polymer.plugin.manage(shell.settingsWindow()).catch(shell.fail)} />
     </Row>
-    <For each={window.Polymer.plugin.list()}>{plugin => <Row icon="extension" caption={`${plugin.class} plugin`} label={plugin.id}><span class="gl-value">{plugin.version}</span></Row>}</For>
+    <For each={window.Polymer.plugin.list()}>{plugin => <Row icon="extension" caption={`${plugin.class} plugin`} label={plugin.name}><span class="gl-value">{plugin.version}</span></Row>}</For>
   </>;
 }
 

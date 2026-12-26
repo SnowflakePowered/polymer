@@ -1,5 +1,6 @@
 import "../../components/CoverArt.css";
 import { For, Show, createEffect, createSignal, onCleanup } from "solid-js";
+import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { CoverArt, Tile, ScrollingText, PlayerBadge, Icon } from "../../ui";
 import { Progress as ProgressIndicator } from "../../ui";
 import type { RecentGame } from "../../app/models";
@@ -44,7 +45,7 @@ export function GameTile(props: {
     <Show when={props.game.missingKey}>{key => <span class="horizon-game-missing-key" title={`Missing key: ${key().id}`} role="img" aria-label="Missing key">
       <Icon name="key" tone="onBrand" strokeWidth={2.2} />
     </span>}</Show>
-    <Show when={props.game.suspended}>{suspended => <span class="horizon-game-suspended" title={`Suspended in ${suspended().emulator} ${suspended().version}`} role="img" aria-label="Suspended">
+    <Show when={props.game.suspended}>{suspended => <span class="horizon-game-suspended" title={`Suspended in ${emulatorName(suspended().emulator)} ${suspended().version}`} role="img" aria-label="Suspended">
       <Icon name="pause" tone="onBrand" strokeWidth={3} />
     </span>}</Show>
     <Show when={props.game.scraping}>{progress => <div class="horizon-game-scraping">

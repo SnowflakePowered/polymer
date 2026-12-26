@@ -1,6 +1,7 @@
 import { For, Index, Show, createSignal, type JSX } from "solid-js";
 import { importSystemFiles, useControllerDevices, useLibrarySources, usePlatformConfigurations, useSystemFiles } from "@polymer-fe/solid/settings";
 import type { ImportedKey, LibrarySource } from "@polymer-fe/frontend";
+import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { FONTS, platformName, useShell, type FontName } from "../app/shell";
 import { PALETTES, PATTERNS, type GradientSource, type PaletteName } from "../ui/appearance";
 import { ActionButton, Dialog, Icon, OptionStrip, Page, Row, Slider, type IconName } from "../ui/controls";
@@ -67,7 +68,7 @@ function Platforms() {
   const shell = useShell();
   const { platforms, choose } = usePlatformConfigurations(shell.fail);
   return <Index each={platforms()}>{platform => <OptionStrip label={platformName(platform().platform)} value={platform().settings.emulator ?? ""}
-    options={[{ value: "", label: `Automatic (${platform().emulators[0] ?? "none"})` }, ...platform().emulators.map(id => ({ value: id, label: id }))]} onChange={value => choose(platform(), value)} />}</Index>;
+    options={[{ value: "", label: `Automatic (${platform().emulators[0] ? emulatorName(platform().emulators[0]) : "none"})` }, ...platform().emulators.map(id => ({ value: id, label: emulatorName(id) }))]} onChange={value => choose(platform(), value)} />}</Index>;
 }
 
 function Controllers() {
@@ -117,7 +118,7 @@ function Plugins() {
     <Row icon="extension" caption="Plugins" label="Install, update or remove plugins">
       <ActionButton tone="cyan" label="Manage" focusable onClick={() => void window.Polymer.plugin.manage().catch(shell.fail)} />
     </Row>
-    <For each={window.Polymer.plugin.list()}>{plugin => <Row icon="extension" caption={`${plugin.class} plugin`} label={plugin.id}><span>{plugin.version}</span></Row>}</For>
+    <For each={window.Polymer.plugin.list()}>{plugin => <Row icon="extension" caption={`${plugin.class} plugin`} label={plugin.name}><span>{plugin.version}</span></Row>}</For>
   </>;
 }
 

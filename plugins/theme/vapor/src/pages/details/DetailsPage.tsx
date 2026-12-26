@@ -1,6 +1,7 @@
 import { For, Match, Show, Switch, createMemo, createResource, createSignal, onCleanup } from "solid-js";
 import type { ConfigurationLayoutOption } from "@polymer-fe/frontend";
 import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
+import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { useShell } from "../../app/shell";
 import { DropdownField, Field, Hero, NumberField, Page, PlayBar, PlayButton, SliderField, Tabs, TextField, ToggleField } from "../../ui";
 import { platformName } from "../library/platform";
@@ -73,14 +74,14 @@ export function DetailsPage() {
   }}>
     <Hero title={entry()?.name ?? draft.name} art={showcase()?.background} logo={showcase()?.logo} banner={banner()}>
       <PlayBar action={<PlayButton data-autofocus state={shell.state.phase.kind === "idle" ? "play" : "launching"} onClick={() => void shell.launch()} />}
-        stats={[{ label: "Platform", value: platformName(draft.platform) }, { label: "Last played", value: lastPlayed() }, { label: "Emulator", value: emulator()?.id ?? "None" }]} />
+        stats={[{ label: "Platform", value: platformName(draft.platform) }, { label: "Last played", value: lastPlayed() }, { label: "Emulator", value: emulatorName(emulator()?.id ?? "None") }]} />
     </Hero>
     <section class="vp-details-body">
       <Tabs tabs={tabs()} active={tab()} onChange={setTab} />
       <div class="vp-details-panel">
         <Show when={tab() === "emulation"}>
           <DropdownField label="Emulator" description="The emulator used to play this game." value={draft.gameEmulator ?? ""}
-            options={[{ value: "", label: `Platform default (${platformDefault()})` }, ...draft.candidates.map(item => ({ value: item.id, label: item.id }))]}
+            options={[{ value: "", label: `Platform default (${emulatorName(platformDefault())})` }, ...draft.candidates.map(item => ({ value: item.id, label: emulatorName(item.id) }))]}
             onChange={value => shell.selectEmulator(value || null)} />
           <Field label="Location" description={decodeURI(draft.path.replace(/^file:\/\/\//, ""))} />
         </Show>

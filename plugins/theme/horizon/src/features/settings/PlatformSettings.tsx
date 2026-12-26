@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 import { usePlatformConfigurations } from "@polymer-fe/solid/settings";
+import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { Section, Select, SettingRow } from "../../ui";
 import { useShell } from "../../app/shell-context";
 
@@ -12,7 +13,7 @@ export function PlatformSettings() {
         <Select
           label={window.Polymer.machine(platform.platform)?.name ?? platform.platform}
           value={platform.settings.emulator ?? ""}
-          items={[{ value: "", label: `Automatic (${platform.emulators[0]})` }, ...platform.emulators.map((emulator) => ({ value: emulator, label: emulator }))]}
+          items={[{ value: "", label: `Automatic (${emulatorName(platform.emulators[0])})` }, ...platform.emulators.map((emulator) => ({ value: emulator, label: emulatorName(emulator) }))]}
           onValueChange={(value) => update(platform, value || null)}
         />
       </SettingRow>}</For>

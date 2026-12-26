@@ -1,4 +1,5 @@
 import { For, Show, createSignal } from "solid-js";
+import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { useShell, type LibrarySort } from "../../app/shell";
 import { Capsule, CapsuleGrid, ContextMenu, EmptyState, Icon, Page, Tabs } from "../../ui";
 import { platformName } from "./platform";
@@ -34,7 +35,7 @@ export function LibraryPage() {
     <div class="mc-library-scroll" onScroll={loadMore}>
       <Show when={shell.state.games.length} fallback={<EmptyState title={shell.state.filtered ? "No games match" : "Your library is empty"} />}>
         <CapsuleGrid><For each={shell.state.games}>{(game, index) =>
-          <Capsule title={game.name} subtitle={platformName(game.platform)} art={game.artwork} data-autofocus={index() === 0} badge={game.missingKey ? "Missing key" : undefined} suspended={game.suspended && `Suspended in ${game.suspended.emulator} ${game.suspended.version}`}
+          <Capsule title={game.name} subtitle={platformName(game.platform)} art={game.artwork} data-autofocus={index() === 0} badge={game.missingKey ? "Missing key" : undefined} suspended={game.suspended && `Suspended in ${emulatorName(game.suspended.emulator)} ${game.suspended.version}`}
             progress={game.scraping ? game.scraping.completed / Math.max(1, game.scraping.total) : undefined} onClick={() => void shell.open(game, "details")} />
         }</For></CapsuleGrid>
       </Show>

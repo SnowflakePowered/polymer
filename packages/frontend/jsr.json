@@ -6,6 +6,7 @@
     ".": "./src/polymer.ts",
     "./achievements": "./src/achievements.ts",
     "./controller-order": "./src/controller-order.ts",
+    "./emulators": "./src/emulators.ts",
     "./input-actions": "./src/input-actions.ts",
     "./launch": "./src/launch.ts",
     "./library-state": "./src/library-state.ts",

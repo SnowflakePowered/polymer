@@ -2,6 +2,7 @@ import { For, Match, Show, Switch, createSignal, onCleanup } from "solid-js";
 import { Portal } from "solid-js/web";
 import type { EmulatorConfiguration } from "@polymer-fe/frontend";
 import { useInputScope } from "@polymer-fe/solid/navigation";
+import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { useShell, type OptionValue } from "../app/shell";
 import { ActionButton, CheckRow, CloseButton, Dialog, LinkRow, OptionStrip, Row } from "../ui/controls";
 import { useSounds } from "../ui/sounds";
@@ -66,7 +67,7 @@ function SettingsBody(props: { path: string; unprepared: boolean; onClose(): voi
   </> });
   const pages = new Pages({ id: "settings", title: "Settings", content: stack => <>
     <Show when={candidates().length} fallback={<Row icon="gamepad" busy={waiting()} label={waiting() ? "Loading settings…" : "No installed emulator can run this game."} />}>
-      <OptionStrip icon="gamepad" label="Emulator" value={draft()!.selectedEmulator} options={candidates().map(({ id }) => ({ value: id, label: id }))} onChange={value => shell.selectEmulator(props.path, value)} />
+      <OptionStrip icon="gamepad" label="Emulator" value={draft()!.selectedEmulator} options={candidates().map(({ id }) => ({ value: id, label: emulatorName(id) }))} onChange={value => shell.selectEmulator(props.path, value)} />
     </Show>
     <For each={groups()}>{group => <LinkRow icon="settings" label={group.title} onClick={() => stack.onOpen(options(group))} />}</For>
   </> });

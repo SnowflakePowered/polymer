@@ -1,6 +1,7 @@
 import { For, Match, Show, Switch, createResource, createSignal } from "solid-js";
 import { importSystemFiles, useControllerDevices, useLibrarySources, usePlatformConfigurations, useSystemFiles } from "@polymer-fe/solid/settings";
 import type { ImportedKey, LibrarySource, Plugin, PluginOption } from "@polymer-fe/frontend";
+import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { useShell } from "../../app/shell";
 import { Button, ConfirmModal, DropdownField, Field, Page, PagedSettings, ProgressBar, Throbber, ToggleField } from "../../ui";
 import { platformName } from "../library/platform";
@@ -11,7 +12,7 @@ function Platforms() {
   const { platforms, choose } = usePlatformConfigurations(shell.fail);
   return <Show when={!platforms.loading} fallback={<Throbber />}>
     <For each={platforms()}>{platform => <DropdownField label={platformName(platform.platform)} value={platform.settings.emulator ?? ""}
-      options={[{ value: "", label: `Automatic (${platform.emulators[0] ?? "none"})` }, ...platform.emulators.map(id => ({ value: id, label: id }))]} onChange={value => choose(platform, value)} />}</For>
+      options={[{ value: "", label: `Automatic (${platform.emulators[0] ? emulatorName(platform.emulators[0]) : "none"})` }, ...platform.emulators.map(id => ({ value: id, label: emulatorName(id) }))]} onChange={value => choose(platform, value)} />}</For>
   </Show>;
 }
 

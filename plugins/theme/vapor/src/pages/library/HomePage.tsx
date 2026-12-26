@@ -1,6 +1,7 @@
 import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import { createStore } from "solid-js/store";
 import type { LibraryEntry, LibraryShowcase } from "@polymer-fe/frontend/library-state";
+import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { useShell } from "../../app/shell";
 import { Capsule, CapsuleGrid, EmptyState, Icon, Page, Shelf } from "../../ui";
 import { platformName } from "./platform";
@@ -41,7 +42,7 @@ export function HomePage() {
         <Show when={current()}>{game => <div class="vp-recent-label"><strong>{game().name}</strong><span><Icon name="play" size={12} color="#59bf40" />{played(game())}</span></div>}</Show>
       </section>
       <Show when={rest().length}><h2 class="vp-shelf-title">Library</h2><CapsuleGrid><For each={rest()}>{game =>
-        <Capsule title={game.name} subtitle={platformName(game.platform)} art={game.artwork} ratio={game.artworkRatio} badge={game.missingKey ? "Missing key" : undefined} suspended={game.suspended && `Suspended in ${game.suspended.emulator} ${game.suspended.version}`}
+        <Capsule title={game.name} subtitle={platformName(game.platform)} art={game.artwork} ratio={game.artworkRatio} badge={game.missingKey ? "Missing key" : undefined} suspended={game.suspended && `Suspended in ${emulatorName(game.suspended.emulator)} ${game.suspended.version}`}
           progress={game.scraping ? game.scraping.completed / Math.max(1, game.scraping.total) : undefined} onFocus={() => setFocused(game.path)} onClick={() => open(game)} />
       }</For></CapsuleGrid></Show>
     </Show>
