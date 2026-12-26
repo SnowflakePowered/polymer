@@ -619,6 +619,20 @@ impl<'a> Tree<'a> {
             })
             .reduce(|bounds, other| bounds.union(other))
             .unwrap_or(group.bounds);
+        let screen = Rect::new(0., 0., f64::from(self.scene.width), f64::from(self.scene.height));
+        let bounds = match transform.determinant().abs() > f64::EPSILON {
+            true => {
+                let seen = transform.inverse().transform_rect_bbox(screen);
+                let (width, height) = (screen.width().max(1.), screen.height().max(1.));
+                bounds.intersect(Rect::new(
+                    (seen.x0 / width).floor() * width - width,
+                    (seen.y0 / height).floor() * height - height,
+                    (seen.x1 / width).ceil() * width + width,
+                    (seen.y1 / height).ceil() * height + height,
+                ))
+            }
+            false => bounds,
+        };
         let bounds = Rect::new(
             (bounds.x0 / RUN_GRID).floor() * RUN_GRID,
             (bounds.y0 / RUN_GRID).floor() * RUN_GRID,
