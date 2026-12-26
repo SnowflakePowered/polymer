@@ -45,6 +45,8 @@ pub struct PluginHeader {
     pub version: semver::Version,
     pub class: String,
     pub api: semver::VersionReq,
+    #[serde(default)]
+    pub targets: polymer_pluginmanifest::PluginTargets,
 }
 
 impl PluginHeader {

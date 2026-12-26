@@ -19,6 +19,7 @@ mod sys;
 pub mod webstorage;
 
 pub use deno_inspector_server::{InspectPublishUid, InspectorServerError, create_inspector_server};
+pub use sys::OS_IDENTIFIER;
 
 struct UserAgent(String);
 

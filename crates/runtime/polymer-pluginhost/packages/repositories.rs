@@ -52,7 +52,9 @@ impl PackageManager {
                         .plugin
                         .into_iter()
                         .filter(|listing| {
-                            entry.publishes(&listing.id) && !index.keys(&listing.id).is_empty()
+                            listing.targets.supports(&polymer_deno::OS_IDENTIFIER)
+                                && entry.publishes(&listing.id)
+                                && !index.keys(&listing.id).is_empty()
                         })
                         .map(|listing| (entry.clone(), listing)),
                 ),

@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use polymer_pluginmanifest::PluginId;
+use polymer_pluginmanifest::{PluginId, PluginTargets};
 use serde::Deserialize;
 
 use crate::{Error, PluginHeader};
@@ -22,6 +22,8 @@ pub struct RepositoryManifest {
 pub struct PluginListing {
     pub id: String,
     pub class: String,
+    #[serde(default)]
+    pub targets: PluginTargets,
     /// Directory holding the plugin's `plugin.toml`, relative to `Polymer.toml`.
     pub path: PathBuf,
     pub name: String,

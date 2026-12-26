@@ -1,7 +1,8 @@
 [plugin]
 id = "ymir"
-version = "0.0.4"
+version = "0.0.5"
 class = "emulator"
+targets = ["win-x64", "win-arm64"]
 api = "^0.1"
 main = "ymir.ts"
 

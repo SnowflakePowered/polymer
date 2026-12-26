@@ -1,7 +1,8 @@
 [plugin]
 id = "mgba"
-version = "0.0.4"
+version = "0.0.5"
 class = "emulator"
+targets = ["win-x64", "linux-x64", "linux-arm64"]
 api = "^0.1"
 main = "mgba.ts"
 

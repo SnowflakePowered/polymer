@@ -1,25 +1,30 @@
 use deno_core::op2;
 use polymer_protocol::{BatteryStatus, GraphicsHook, NetworkStatus};
+use std::sync::LazyLock;
+
+pub static OS_IDENTIFIER: LazyLock<String> = LazyLock::new(|| {
+    let os = match std::env::consts::OS {
+        "windows" => "win",
+        os => os,
+    };
+    let architecture = match std::env::consts::ARCH {
+        "x86_64" => "x64",
+        "aarch64" => "arm64",
+        architecture => architecture,
+    };
+    format!("{os}-{architecture}")
+});
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SystemInfo {
-    os_identifier: String,
+    os_identifier: &'static str,
     graphics_apis: &'static [GraphicsHook],
     pid: u32,
 }
 
 impl SystemInfo {
     fn current() -> Self {
-        let os = match std::env::consts::OS {
-            "windows" => "win",
-            os => os,
-        };
-        let architecture = match std::env::consts::ARCH {
-            "x86_64" => "x64",
-            "aarch64" => "arm64",
-            architecture => architecture,
-        };
         #[cfg(windows)]
         let graphics_apis = polymer_os_windows::GraphicsSupport::available();
         #[cfg(target_os = "macos")]
@@ -29,7 +34,7 @@ impl SystemInfo {
         #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
         let graphics_apis: &[GraphicsHook] = &[];
         Self {
-            os_identifier: format!("{os}-{architecture}"),
+            os_identifier: &OS_IDENTIFIER,
             graphics_apis,
             pid: std::process::id(),
         }

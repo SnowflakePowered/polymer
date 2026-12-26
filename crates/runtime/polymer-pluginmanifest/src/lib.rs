@@ -21,6 +21,7 @@ pub use emulator::{EmulatorBlock, SaveStateConfig};
 pub use id::PluginId;
 pub use manifest::{
     AnyPluginManifest, PackageError, PluginCache, PluginClass, PluginManifest, PluginMeta,
+    PluginTargets,
 };
 pub use migration::MigrationBlock;
 pub use permission::PluginPermission;
