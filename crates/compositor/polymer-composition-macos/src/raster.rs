@@ -30,7 +30,7 @@ pub(crate) struct Rasterizer {
 pub(crate) struct RasterLayer {
     pub renderer: MetalCompositor,
     texture: wgpu::Texture,
-    scene: anyrender::Scene,
+    scene: std::sync::Arc<anyrender::Scene>,
     extent: Extent,
 }
 impl Rasterizer {

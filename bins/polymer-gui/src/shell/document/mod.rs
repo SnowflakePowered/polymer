@@ -860,8 +860,8 @@ impl ShellDocument {
                 *ordinal += 1;
                 raster_chunks.push(ShellRasterChunk {
                     id,
-                    scene: local_scene,
                     projection,
+                    scene: std::sync::Arc::new(local_scene),
                     bounds,
                     z_order,
                     group: fragment.group,

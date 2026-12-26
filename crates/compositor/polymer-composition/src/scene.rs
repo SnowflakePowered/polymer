@@ -56,7 +56,7 @@ pub struct SurfaceGroupMember {
 pub struct ShellRasterChunk {
     pub id: RasterChunkId,
     pub projection: Option<RasterProjection>,
-    pub scene: anyrender::Scene,
+    pub scene: std::sync::Arc<anyrender::Scene>,
     pub bounds: Rect,
     pub z_order: i32,
     pub group: Option<u64>,

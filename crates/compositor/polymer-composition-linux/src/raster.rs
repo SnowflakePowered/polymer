@@ -23,7 +23,7 @@ pub(crate) struct RasterLayer {
     pub bind: wgpu::BindGroup,
     pub extent: Extent,
     _texture: wgpu::Texture,
-    scene: anyrender::Scene,
+    scene: std::sync::Arc<anyrender::Scene>,
 }
 
 impl Rasterizer {
@@ -92,7 +92,7 @@ impl Rasterizer {
     fn rasterize(
         &mut self,
         gpu: &Gpu,
-        scene: &anyrender::Scene,
+        scene: &std::sync::Arc<anyrender::Scene>,
         extent: Extent,
         projected: bool,
     ) -> Result<RasterLayer, Box<dyn Error>> {
