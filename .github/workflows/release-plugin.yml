@@ -12,7 +12,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Cache polymer-pack
+        id: polymer-pack
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/polymer-pack
+          key: >-
+            polymer-pack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(
+              'Cargo.toml', 'Cargo.lock', '.cargo/config.toml',
+              'bins/polymer-pack/**', 'crates/polymer-config/**',
+              'crates/runtime/polymer-distribution/**', 'crates/runtime/polymer-pluginmanifest/**'
+            ) }}
+
       - name: Install polymer-pack
+        if: steps.polymer-pack.outputs.cache-hit != 'true'
         run: cargo install --locked --path bins/polymer-pack
 
       - name: Find unreleased plugins
