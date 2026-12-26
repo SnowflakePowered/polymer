@@ -18,7 +18,7 @@ export class Shell extends ThemeShell<SleipnirScreen, PegasusRuntime> {
 
   constructor(host: HTMLElement) {
     super(host, new SleipnirScreen(), new ThemeStorage({
-      index: ".sleipnir-index.json", markers: ["theme.qml"], invalid: "This is not a Pegasus theme: it has no theme.qml.",
+      owner: "sleipnir", index: ".sleipnir-index.json", markers: ["theme.qml"], invalid: "This is not a Pegasus theme: it has no theme.qml.",
       preload: [".qml", ".js", ".mjs", "qmldir", "theme.cfg", ".json", ".txt"],
     }), new Preferences());
     window.addEventListener("resize", () => this.view?.resize(window.innerWidth, window.innerHeight));
@@ -55,7 +55,7 @@ export class Shell extends ThemeShell<SleipnirScreen, PegasusRuntime> {
   protected async loaded(theme: InstalledTheme | undefined) {
     this.api = null;
     if (!theme) return;
-    const api = new PegasusApi(theme.id, game => void this.launchPath(game.path, String(game.property("title")!.peek())));
+    const api = new PegasusApi(theme.resourceId, game => void this.launchPath(game.path, String(game.property("title")!.peek())));
     await api.load();
     this.api = api;
   }

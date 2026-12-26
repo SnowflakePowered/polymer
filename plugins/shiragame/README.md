@@ -72,7 +72,7 @@ has no hash/serial lookup indexes, so the plugin builds them in its staged copy.
 
 Only after indexing, checkpointing, and closing the staged database does one
 SQLite statement publish its generation in the plugin's persistent database.
-The host serializes `onUpdateContents` calls per plugin. Existing readers retain
+The host deduplicates content refresh jobs per plugin. Existing readers retain
 an immutable generation, so a failed or cancelled update cannot replace the
 active database. Older and failed staging files remain in the managed cache;
 clearing that cache reclaims them and causes a rebuild on the next plugin load.

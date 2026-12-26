@@ -35,7 +35,7 @@ export interface Plugin {
   /** Options declared with a `display` name in `[plugin.config]`, with the user's current values. */
   config(): Promise<readonly PluginOption[]>;
   readonly exports: PluginExport;
-  /** Starts a refresh job that runs the plugin's onUpdateContents, or returns the one already running. */
+  /** Starts a refresh job that checks and fetches plugin contents, or returns the one already running. */
   updateContents(): Promise<Job>;
   /** Saves the user's value for an option in the plugin's database. It applies from the plugin's next invocation. */
   configure(key: string, value: unknown): Promise<void>;
@@ -48,8 +48,16 @@ export type PluginPermission = Readonly<{
   value: string;
 }>;
 
-/** A plugin that is installed, running, or published by a repository in the plugin index. */
+/** A plugin or a resource supplied by a plugin. Use its opaque id for update operations. */
 export type PluginPackage = Readonly<{
+  kind: "plugin" | "resource";
+  owner: string | null;
+  category: string | null;
+  resourceId: string | null;
+  updateAvailable: boolean;
+  executable: boolean;
+  hasResources: boolean;
+  managed: boolean;
   id: string;
   name: string;
   class: string;
@@ -72,15 +80,15 @@ export type PluginPackage = Readonly<{
   newPermissions: readonly PluginPermission[];
 }>;
 
-/** Fires `change` when a plugin is installed, updated or removed, including in the background, when its automatic updates are turned on or off, and when an update is held back for the permissions it adds. */
-export interface PluginPackages extends EventTarget {
-  /** Running and installed plugins, and those published as of the last refresh. */
-  list(): Promise<readonly PluginPackage[]>;
-  /** Fetches the plugin index and every repository in it, then lists. */
-  refresh(): Promise<readonly PluginPackage[]>;
+/** Fires `change` when a plugin or resource is installed, updated or removed, including in the background, when its automatic updates are turned on or off, and when an update is held back for the permissions it adds. */
+export interface PluginUpdates extends EventTarget {
+  /** Installed items and those published as of the last refresh. */
+  list(filter?: { owner?: string; category?: string }): Promise<readonly PluginPackage[]>;
+  /** Refreshes plugin repositories and resource catalogs, then lists matching items. */
+  refresh(filter?: { owner?: string; category?: string }): Promise<readonly PluginPackage[]>;
   /** Installs the newest compatible release, or updates to it, allowing everything it asks for: show the user `permissions` first. It is used from the plugin's next call, and by themes the next time they load. */
   install(id: string): Promise<void>;
-  /** Deletes and unloads an installed plugin. Its settings and saved data are kept. */
+  /** Removes the selected resource or plugin. Plugin settings and saved data are kept. */
   remove(id: string): Promise<void>;
   /** Downloads the newest compatible release and resolves with what it asks for that the installed version does not, or with everything it asks for when none is installed. */
   permissions(id: string): Promise<readonly PluginPermission[]>;
@@ -95,9 +103,9 @@ export interface PluginApi extends EventTarget {
   events(): readonly PluginEvent[];
   get(id: string): Plugin | undefined;
   list(): readonly Plugin[];
-  readonly packages: PluginPackages;
+  readonly updates: PluginUpdates;
   /** Opens the plugin manager over `window`, a window from `window.open`, or the main window. Resolves when it is dismissed. */
-  manage(window?: Window | null): Promise<void>;
+  manage(window?: Window | null, owner?: string): Promise<void>;
   /** Opens the theme picker over `window`, a window from `window.open`, or the main window. Resolves with the chosen theme's plugin ID right before the shell reloads into it, or `null` when dismissed. */
   pickTheme(window?: Window | null): Promise<string | null>;
 }

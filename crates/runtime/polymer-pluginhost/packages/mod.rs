@@ -3,6 +3,7 @@
 mod listing;
 mod release;
 mod repositories;
+mod resources;
 mod updates;
 
 pub use listing::{PackageAction, PackageIcon, PackageListing};
@@ -24,9 +25,12 @@ use tokio::{
 #[derive(Clone)]
 pub struct PackageManager {
     state: Arc<ManagerState>,
+    runtime: Option<crate::runtime::PluginRuntimeHandle>,
 }
 
 struct ManagerState {
+    directories: polymer_library::Directories,
+    resource_work: Mutex<()>,
     packages: PathBuf,
     index: PathBuf,
     registry: PluginRegistry,
@@ -43,6 +47,10 @@ struct ManagerState {
 pub enum PackageManagerError {
     #[error(transparent)]
     Io(#[from] std::io::Error),
+    #[error("invalid resource index: {0}")]
+    ResourceIndex(#[from] serde_json::Error),
+    #[error(transparent)]
+    Resource(#[from] crate::runtime::PluginInvocationError),
     #[error("could not reach the plugin repositories: {0}")]
     Http(#[from] reqwest::Error),
     #[error(transparent)]
@@ -66,7 +74,10 @@ impl PackageManager {
 
     pub fn new(directories: &polymer_library::Directories, registry: PluginRegistry) -> Self {
         Self {
+            runtime: None,
             state: Arc::new(ManagerState {
+                directories: directories.clone(),
+                resource_work: Mutex::new(()),
                 packages: directories.packages(),
                 index: directories.plugin_index(),
                 registry,
@@ -95,7 +106,8 @@ impl PackageManager {
     /// Fetches the plugin index and the releases it lists.
     pub async fn refresh(&self) -> Result<(), PackageManagerError> {
         let _work = self.state.work.lock().await;
-        *self.state.published.lock() = self.fetch().await?;
+        let (published, ()) = tokio::join!(self.fetch(), self.refresh_resources());
+        *self.state.published.lock() = published?;
         Ok(())
     }
 
@@ -103,7 +115,10 @@ impl PackageManager {
     pub async fn list(&self) -> Result<Vec<PackageListing>, PackageManagerError> {
         let published = self.state.published.lock().clone();
         let manager = self.clone();
-        tokio::task::spawn_blocking(move || manager.collect(&published)).await?
+        let mut packages =
+            tokio::task::spawn_blocking(move || manager.collect(&published)).await??;
+        self.list_resources(&mut packages).await?;
+        Ok(packages)
     }
 
     /// Installs a release in place of any installed version. Calls already running keep the
@@ -115,6 +130,9 @@ impl PackageManager {
 
     /// Deletes every installed version of a plugin and unloads it.
     pub async fn remove(&self, id: &str) -> Result<(), PackageManagerError> {
+        if id.starts_with("resource:") {
+            return self.change_resource(id, true).await;
+        }
         let id = id.to_owned();
         self.exclusively(move |manager| {
             manager.require_managed(&id)?;
@@ -156,6 +174,10 @@ impl PackageManager {
     ) -> Result<Option<PreparedRelease>, PackageManagerError> {
         match action {
             PackageAction::Install | PackageAction::Update => {
+                if id.starts_with("resource:") {
+                    self.change_resource(id, false).await?;
+                    return Ok(None);
+                }
                 let release = self.prepare(id).await?;
                 if !release.new_permissions.is_empty() {
                     return Ok(Some(release));
@@ -231,7 +253,14 @@ impl PackageManager {
             let package = packages
                 .entry(header.id.clone())
                 .or_insert_with(|| PackageListing::from_installed(&header));
-            package.installed = package.installed.take().max(Some(header.version));
+            if package
+                .installed
+                .as_deref()
+                .and_then(|v| semver::Version::parse(v).ok())
+                .is_none_or(|v| v < header.version)
+            {
+                package.installed = Some(header.version.to_string());
+            }
         }
         for (entry, listing) in published {
             packages
@@ -244,9 +273,22 @@ impl PackageManager {
                 package.auto_update = false;
             }
         }
-        for package in packages.values_mut().filter(|package| package.updatable()) {
+        for package in packages.values_mut() {
+            let latest = package
+                .latest
+                .as_deref()
+                .and_then(|v| semver::Version::parse(v).ok());
+            let installed = package
+                .installed
+                .as_deref()
+                .and_then(|v| semver::Version::parse(v).ok());
+            package.update_available =
+                !package.external && installed.is_some() && latest > installed;
+            if !package.updatable() {
+                continue;
+            }
             if let Some(held) = self.state.held.get(&package.id)
-                && package.latest.as_ref() == Some(&held.0)
+                && latest.as_ref() == Some(&held.0)
             {
                 package.new_permissions.clone_from(&held.1);
             }

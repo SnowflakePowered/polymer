@@ -28,6 +28,59 @@ pub struct SaveStateConfig {
 #[derive(Debug, Deserialize)]
 struct ConfigurationBlock {
     definitions: Vec<PathBuf>,
+    #[serde(default, rename = "default-input-target")]
+    default_input_target: Option<String>,
+}
+
+impl ConfigurationBlock {
+    fn add_default_ports(
+        &self,
+        definition: &mut ConfigurationDefinition,
+    ) -> Result<(), PackageError> {
+        use polymer_config::ast::{LayoutDefinition, OwnedTargetPath, PortDefinition};
+        let Some(target) = &self.default_input_target else {
+            return Ok(());
+        };
+        let input = definition
+            .input
+            .as_mut()
+            .ok_or(PackageError::NoInputDefinition)?;
+        let target = OwnedTargetPath::new(target.as_str())?;
+        for machine in consolespec::MachineSpec::all() {
+            if input.platforms.contains_key(machine.id()) {
+                continue;
+            }
+            let mut ports = polymer_config::ast::PlatformDefinition::new();
+            for group in machine
+                .input_groups()
+                .filter(|g| g.ports() > 0 && g.inputs().len() > 0)
+            {
+                let layouts: Box<[Box<str>]> = group.inputs().map(Into::into).collect();
+                for layout in &layouts {
+                    input
+                        .layouts
+                        .entry(layout.clone())
+                        .or_insert_with(|| LayoutDefinition {
+                            mapping: Default::default(),
+                            options: Box::default(),
+                        });
+                }
+                ports.insert(
+                    group.name().into(),
+                    (0..usize::from(group.ports()))
+                        .map(|index| PortDefinition {
+                            index,
+                            target: target.clone(),
+                            layouts: layouts.clone(),
+                            emit: Default::default(),
+                        })
+                        .collect(),
+                );
+            }
+            input.platforms.insert(machine.id().into(), ports);
+        }
+        Ok(())
+    }
 }
 
 impl PluginClass for EmulatorBlock {
@@ -57,7 +110,9 @@ impl PluginClass for EmulatorBlock {
         }
         let arena = Arena::new();
         let parsed = ConfigurationToml::try_from_tomls(&arena, sources.iter().map(String::as_str))?;
-        manifest.block_mut().definition = Some(Arc::new(ConfigurationDefinition::from(parsed)));
+        let mut definition = ConfigurationDefinition::from(parsed);
+        emulator.configuration.add_default_ports(&mut definition)?;
+        manifest.block_mut().definition = Some(Arc::new(definition));
         Ok(())
     }
 }

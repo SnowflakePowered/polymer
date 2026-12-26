@@ -1,7 +1,6 @@
 use crate::plugin::{HostApi, PluginInstance};
 use polymer_distribution::{IndexEntry, PluginHeader, PluginListing, Release};
 use polymer_pluginmanifest::{PackageSource, PluginPermission};
-use semver::Version;
 use std::path::Path;
 
 /// What a user can do with a plugin.
@@ -49,6 +48,14 @@ pub enum PackageIcon {
 #[derive(Clone, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PackageListing {
+    pub kind: &'static str,
+    pub owner: Option<String>,
+    pub category: Option<String>,
+    pub resource_id: Option<String>,
+    pub update_available: bool,
+    pub executable: bool,
+    pub has_resources: bool,
+    pub managed: bool,
     pub id: String,
     pub name: String,
     pub class: String,
@@ -61,10 +68,10 @@ pub struct PackageListing {
     pub repository: Option<String>,
     pub official: bool,
     /// The newest release this version of Polymer can load.
-    pub latest: Option<Version>,
-    pub installed: Option<Version>,
+    pub latest: Option<String>,
+    pub installed: Option<String>,
     /// The version running now, or `None` when the installed one could not be loaded.
-    pub loaded: Option<Version>,
+    pub loaded: Option<String>,
     /// Loaded from outside the package directory, so never installed, updated or removed.
     pub external: bool,
     /// Whether new releases install by themselves.
@@ -75,8 +82,16 @@ pub struct PackageListing {
 }
 
 impl PackageListing {
-    fn new(id: &str, class: &str) -> Self {
+    pub(super) fn new(id: &str, class: &str) -> Self {
         Self {
+            kind: "plugin",
+            owner: None,
+            category: None,
+            resource_id: None,
+            update_available: false,
+            executable: false,
+            has_resources: false,
+            managed: true,
             id: id.to_owned(),
             name: id.to_owned(),
             class: class.to_owned(),
@@ -111,8 +126,10 @@ impl PackageListing {
                 .as_deref()
                 .and_then(|icon| PackageSource::relative(icon).ok())
                 .map(|icon| PackageIcon::Packaged(source.clone(), icon)),
-            loaded: Version::parse(plugin.version()).ok(),
+            loaded: Some(plugin.version().to_owned()),
             external: !managed,
+            managed,
+            has_resources: plugin.manifest()["plugin"]["resources"] == true,
             ..Self::new(plugin.id(), plugin.class())
         }
     }
@@ -137,7 +154,7 @@ impl PackageListing {
         }
         self.repository = Some(entry.repo.clone());
         self.official = entry.official;
-        self.latest = Self::newest(listing).map(|release| release.version.clone());
+        self.latest = Self::newest(listing).map(|release| release.version.to_string());
     }
 
     pub(super) fn newest(listing: &PluginListing) -> Option<&Release> {
@@ -150,7 +167,7 @@ impl PackageListing {
     }
 
     pub fn updatable(&self) -> bool {
-        !self.external && self.installed.is_some() && self.latest > self.installed
+        self.update_available
     }
 
     /// Whether an update is available that is not known to ask for new permissions.
@@ -162,6 +179,9 @@ impl PackageListing {
     pub fn actions(&self) -> Vec<PackageAction> {
         if self.external {
             return Vec::new();
+        }
+        if self.owner.is_some() && self.latest.is_none() {
+            return vec![PackageAction::Remove];
         }
         let toggle = if self.auto_update {
             PackageAction::DisableAutoUpdate
@@ -177,6 +197,20 @@ impl PackageListing {
     }
 
     pub fn status(&self) -> String {
+        if let Some(owner) = &self.owner {
+            let state = match (&self.installed, &self.latest) {
+                (Some(_), Some(version)) if self.updatable() => format!("{version} available"),
+                (Some(version), _) => format!("{version} installed"),
+                (_, Some(version)) => version.clone(),
+                _ => "Unavailable".into(),
+            };
+            let executable = if self.executable {
+                " · Native code"
+            } else {
+                ""
+            };
+            return format!("{owner} · {state}{executable}");
+        }
         match (&self.installed, &self.latest) {
             _ if self.external => "Loaded from a plugin folder".to_owned(),
             (Some(installed), Some(latest))

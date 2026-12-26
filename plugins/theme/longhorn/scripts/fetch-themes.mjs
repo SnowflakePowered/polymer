@@ -13,7 +13,7 @@ const themes = [
 const data = process.platform === "win32" ? process.env.APPDATA
   : process.platform === "darwin" ? join(homedir(), "Library", "Application Support")
   : process.env.XDG_DATA_HOME ?? join(homedir(), ".local", "share");
-const storage = join(data, ".polymer", "storage", "themes", "longhorn", "themes");
+const storage = join(data, ".polymer", "storage", "plugins", "longhorn", "resources");
 const bundled = join(import.meta.dirname, "..", "public", "esde", "linear-es-de");
 
 async function download(theme, target) {

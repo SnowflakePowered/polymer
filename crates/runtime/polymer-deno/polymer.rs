@@ -150,7 +150,7 @@ pub trait PolymerHost: Send + Sync {
     fn credentials_logout(&self, id: String) -> ApiFuture<Result<(), String>>;
     fn credentials_user_info(&self, id: String) -> ApiFuture<Result<Value, String>>;
     fn pick_theme(&self, window: u8) -> ApiFuture<Result<Option<String>, String>>;
-    fn plugin_packages(&self, refresh: bool) -> ApiFuture<Result<Value, String>>;
+    fn plugin_packages(&self, refresh: bool, owner: String) -> ApiFuture<Result<Value, String>>;
     fn install_plugin(&self, plugin: String) -> ApiFuture<Result<(), String>>;
     fn remove_plugin(&self, plugin: String) -> ApiFuture<Result<(), String>>;
     fn plugin_permissions(&self, plugin: String) -> ApiFuture<Result<Value, String>>;
@@ -160,7 +160,7 @@ pub trait PolymerHost: Send + Sync {
         plugin: String,
         enabled: bool,
     ) -> ApiFuture<Result<(), String>>;
-    fn manage_plugins(&self, window: u8) -> ApiFuture<Result<(), String>>;
+    fn manage_plugins(&self, window: u8, owner: String) -> ApiFuture<Result<(), String>>;
     fn set_overlay_style(&self, style: overlay::OverlayStyle) -> ApiFuture<Result<(), String>>;
     fn control_window(&self, control: overlay::WindowControl) -> ApiFuture<Result<(), String>>;
     fn plugin_options(&self, plugin: String) -> ApiFuture<Result<Value, String>>;
@@ -348,7 +348,7 @@ host_ops! {
     async fn op_plugin_pick_theme(window: u8) -> [Option<String>] = pick_theme(window);
     #[op2]
     #[serde]
-    async fn op_plugin_packages(refresh: bool) -> [serde_json::Value] = plugin_packages(refresh);
+    async fn op_plugin_packages(refresh: bool, #[string] owner: String) -> [serde_json::Value] = plugin_packages(refresh, owner);
     #[op2]
     async fn op_plugin_install(#[string] plugin: String) -> [()] = install_plugin(plugin);
     #[op2]
@@ -364,7 +364,7 @@ host_ops! {
     async fn op_plugin_set_auto_update(#[string] plugin: String, enabled: bool) -> [()] =
         set_plugin_auto_update(plugin, enabled);
     #[op2]
-    async fn op_plugin_manage(window: u8) -> [()] = manage_plugins(window);
+    async fn op_plugin_manage(window: u8, #[string] owner: String) -> [()] = manage_plugins(window, owner);
     #[op2]
     async fn op_credentials_logout(#[string] id: String) -> [()] = credentials_logout(id);
     #[op2]

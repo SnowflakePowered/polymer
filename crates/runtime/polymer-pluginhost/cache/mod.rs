@@ -27,6 +27,10 @@ impl CacheOptions {
                         directories.plugin_cache(plugin.id()).join(&cache.key),
                     )
                 })
+                .chain([(
+                    ":resources".to_owned(),
+                    directories.plugin_resources(plugin.id()),
+                )])
                 .collect(),
         }
     }

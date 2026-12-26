@@ -1,3 +1,4 @@
+import { runtimeUpdates } from "polymer:updates";
 import { caches, config } from "polymer:plugin";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
@@ -20,7 +21,7 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const onUpdateContents = async () => runtime.update([await runtime.release("ymir")]);
+export const { onCheckUpdates, onFetchUpdate } = runtimeUpdates(runtime, "ymir");
 
 const GRAPHICS_APIS = ([
     { hook: "d3d11", label: "Direct3D 11", value: "direct3d11" },
@@ -79,4 +80,4 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
     };
 };
 
-export default { onPluginLoad, onUpdateContents, onConfigure, onLaunch };
+export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch };

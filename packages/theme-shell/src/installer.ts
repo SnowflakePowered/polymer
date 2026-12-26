@@ -1,5 +1,5 @@
 import { Unzip, UnzipInflate } from "fflate";
-import type { InstalledTheme, ThemeStorage } from "./themes";
+import type { ThemeStorage } from "./themes";
 
 type Entries = Map<string, Uint8Array<ArrayBuffer>>;
 
@@ -11,7 +11,7 @@ export class ThemeInstaller {
 
   private static themeName(source: string) {
     const stem = source.replace(/\.zip$/i, "").replace(/-(master|main)$/i, "").replace(/^es-theme-/i, "");
-    return stem.toLowerCase().replace(/[^a-z0-9 _.-]+/g, "-").replace(/^[.\s-]+|[.\s-]+$/g, "") || "theme";
+    return stem.toLowerCase().replace(/[^a-z0-9 _.-]+/g, "-").slice(0, 180).replace(/^[.\s-]+|[.\s-]+$/g, "") || "theme";
   }
 
   /** The shallowest folder holding the first marker file found, or throws when there is none. */
@@ -25,10 +25,11 @@ export class ThemeInstaller {
     throw new Error(this.storage.format.invalid);
   }
 
-  private async write(name: string, entries: Entries): Promise<InstalledTheme> {
+  private async write(name: string, entries: Entries): Promise<string> {
     const root = this.root([...entries.keys()]);
     const themes = await this.storage.folder();
-    await themes.removeEntry(name, { recursive: true }).catch(() => {});
+    const existing = (await this.storage.installed()).find(theme => theme.resourceId === name);
+    if (existing) await window.Polymer.plugin.updates.remove(existing.id);
     const directory = await themes.getDirectoryHandle(name, { create: true });
     const folders = new Map<string, FileSystemDirectoryHandle>([["", directory]]);
     const folder = async (path: string): Promise<FileSystemDirectoryHandle> => {
@@ -42,6 +43,7 @@ export class ThemeInstaller {
     const files = [...entries].filter(([path]) => path.startsWith(root) && !path.endsWith("/"));
     for (const [index, [path, bytes]] of files.entries()) {
       const relative = path.slice(root.length);
+      if (relative.toLowerCase() === ".polymer-theme.json") continue;
       if (index % 50 === 0) this.progress(`Installing ${name}: ${index} of ${files.length} files`);
       const parent = await folder(relative.replace(/\/?[^/]*$/, ""));
       const writable = await (await parent.getFileHandle(relative.split("/").pop()!, { create: true })).createWritable();
@@ -49,7 +51,7 @@ export class ThemeInstaller {
       await writable.close();
     }
     await this.storage.reindex(directory);
-    return { id: name, name };
+    return name;
   }
 
   async zip(handle: FileSystemFileHandle) {
@@ -98,10 +100,6 @@ export class ThemeInstaller {
     };
     await read(directory, "");
     return this.write(ThemeInstaller.themeName(directory.name), entries);
-  }
-
-  async remove(theme: InstalledTheme) {
-    await (await this.storage.folder()).removeEntry(theme.id, { recursive: true });
   }
 
   private static join(chunks: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {

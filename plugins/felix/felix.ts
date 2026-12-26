@@ -1,3 +1,4 @@
+import { runtimeUpdates } from "polymer:updates";
 import { caches, config } from "polymer:plugin";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
@@ -20,7 +21,7 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const onUpdateContents = async () => runtime.update([await runtime.release("felix")]);
+export const { onCheckUpdates, onFetchUpdate } = runtimeUpdates(runtime, "felix");
 
 export const onLaunch = async (args: EmulatorLaunchArgs) => {
     const fs = args.filesystem;
@@ -42,4 +43,4 @@ export const onLaunch = async (args: EmulatorLaunchArgs) => {
     };
 };
 
-export default { onPluginLoad, onUpdateContents, onLaunch };
+export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onLaunch };

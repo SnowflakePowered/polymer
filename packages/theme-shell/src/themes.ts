@@ -1,13 +1,14 @@
-export type InstalledTheme = Readonly<{ id: string; name: string }>;
+export type InstalledTheme = Readonly<{ id: string; resourceId: string; name: string }>;
 
 export type ThemeFormat = Readonly<{
+  owner: string;
   index: string;
   markers: readonly string[];
   invalid: string;
   preload: readonly string[];
 }>;
 
-/** The files of the theme set being rendered, kept in the theme's own storage under `themes/<id>/`. */
+/** The files of the theme set being rendered, kept in the theme's own storage under `<id>/`. */
 export class ThemeStorage {
   private active: InstalledTheme | null = null;
   private index = new Set<string>();
@@ -26,16 +27,14 @@ export class ThemeStorage {
   }
 
   async folder() {
-    const storage = await navigator.storage.getDirectory();
-    return storage.getDirectoryHandle("themes", { create: true });
+    return navigator.storage.getDirectory();
   }
 
   async installed(): Promise<InstalledTheme[]> {
-    const themes: InstalledTheme[] = [];
-    for await (const [id, handle] of (await this.folder()).entries()) {
-      if (handle.kind === "directory") themes.push({ id, name: id });
-    }
-    return themes.sort((a, b) => a.name.localeCompare(b.name));
+    const rows = await window.Polymer.plugin.updates.list({ owner: this.format.owner });
+    return rows.flatMap(({ id, resourceId, name, installed }) =>
+      installed !== null && resourceId !== null ? [{ id, resourceId, name }] : []
+    ).sort((a, b) => a.name.localeCompare(b.name));
   }
 
   private async walk(directory: FileSystemDirectoryHandle, prefix = ""): Promise<string[]> {
@@ -65,7 +64,7 @@ export class ThemeStorage {
   }
 
   async load(theme: InstalledTheme) {
-    const directory = await (await this.folder()).getDirectoryHandle(theme.id);
+    const directory = await (await this.folder()).getDirectoryHandle(theme.resourceId);
     const files = await this.file(directory, this.format.index)
       .then(async file => JSON.parse(await file.text()) as string[])
       .catch(() => this.reindex(directory));
@@ -107,6 +106,6 @@ export class ThemeStorage {
   url(path: string) {
     if (/^[a-z]+:/i.test(path)) return path;
     const file = this.normalize(path).split("/").map(encodeURIComponent).join("/");
-    return `theme-data:///themes/${encodeURIComponent(this.active?.id ?? "")}/${file}`;
+    return `theme-data:///${encodeURIComponent(this.active?.resourceId ?? "")}/${file}`;
   }
 }

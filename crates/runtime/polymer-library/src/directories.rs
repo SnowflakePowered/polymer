@@ -44,6 +44,10 @@ impl Directories {
         self.storage.join("themes").join(theme)
     }
 
+    pub fn plugin_resources(&self, plugin: &str) -> PathBuf {
+        self.storage.join("plugins").join(plugin).join("resources")
+    }
+
     pub fn plugin_cache(&self, plugin: &str) -> PathBuf {
         self.cache.join("plugins").join(plugin)
     }

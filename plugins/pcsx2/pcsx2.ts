@@ -1,3 +1,4 @@
+import { runtimeUpdates } from "polymer:updates";
 import { credentials } from "polymer:credentials";
 import { caches, config } from "polymer:plugin";
 import { connect } from "polymer:database";
@@ -140,7 +141,7 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const onUpdateContents = async () => runtime.update([await runtime.release("pcsx2")]);
+export const { onCheckUpdates, onFetchUpdate } = runtimeUpdates(runtime, "pcsx2");
 
 const ACHIEVEMENTS_GROUP = {
     key: "achievements",
@@ -372,4 +373,4 @@ export const onStateResume = (context: StateContext) => {
 
 export const onQuit = (context: QuitContext) => StateSlots.save(context.actions, context.directory, QUICK_RESUME_SLOT);
 
-export default { onPluginLoad, onUpdateContents, onConfigure, onLaunch, onParseHotkey, onPauseResume, onStateSave, onStateResume, onQuit };
+export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch, onParseHotkey, onPauseResume, onStateSave, onStateResume, onQuit };

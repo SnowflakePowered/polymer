@@ -1,6 +1,8 @@
 pub(crate) mod events;
 pub(crate) mod jobs;
 mod platform;
+mod platforms;
+mod updates;
 pub use events::{EventEmitter, PluginEvent};
 pub use platform::UpdateTarget;
 pub use polymer_pluginmanifest::ServiceEventName;
@@ -67,7 +69,7 @@ struct PluginLifecycle {
     /// The functions the plugin exports, discovered when it first loads in this process.
     loaded: OnceCell<BTreeSet<String>>,
     /// Whether the plugin's contents are usable: false when `onPluginLoad` returned false,
-    /// until `onUpdateContents` succeeds.
+    /// until a content refresh succeeds.
     ready: AtomicBool,
     /// Serializes the plugin's bootstraps.
     bootstrap: Arc<tokio::sync::Mutex<()>>,
@@ -336,7 +338,7 @@ impl PluginRuntimeHandle {
 
     /// Installs, updates and removes the plugins in this runtime's registry.
     pub fn packages(&self) -> crate::packages::PackageManager {
-        self.state.packages.clone()
+        self.state.packages.clone().with_runtime(self.clone())
     }
 
     pub fn cancellation_token(&self) -> PluginCancellationToken {
@@ -514,23 +516,8 @@ impl PluginRuntimeHandle {
         .await
     }
 
-    /// Runs a plugin's `onUpdateContents` with `job` as the parent of the jobs it starts.
-    pub async fn update_contents(
-        &self,
-        plugin_id: &str,
-        job: Option<Arc<polymer_library::jobs::JobHandle>>,
-        cancellation: PluginCancellationToken,
-    ) -> Result<(), PluginInvocationError> {
-        let plugin = self.instance(plugin_id)?;
-        let path = ["onUpdateContents".to_owned()];
-        self.invoke_generic(plugin.clone(), &path, Vec::new(), cancellation, job)
-            .await?;
-        self.lifecycle(plugin).ready.store(true, Ordering::Release);
-        Ok(())
-    }
-
     /// Whether a scraper's contents are ready, loading the plugin first when nothing has
-    /// run it yet in this process. Contents that are not ready need `onUpdateContents`.
+    /// run it yet in this process. Contents that are not ready need a content refresh.
     pub async fn contents_ready(&self, plugin_id: &str) -> Result<bool, PluginInvocationError> {
         let plugin = self.scraper(plugin_id)?;
         self.exports(plugin_id).await?;
@@ -574,6 +561,22 @@ impl PluginRuntimeHandle {
                     format!("unknown plugin '{plugin_id}'"),
                 )
             })?;
+        if export_path
+            .last()
+            .is_some_and(|name| name == "onListPlatforms")
+        {
+            return Ok(PluginInvocationResult {
+                value: serde_json::json!(self.list_platforms(plugin_id).await?),
+                prepared_filesystem: None,
+                controller_session: None,
+            });
+        }
+        if export_path
+            .last()
+            .is_some_and(|name| matches!(name.as_str(), "onCheckUpdates" | "onFetchUpdate"))
+        {
+            return Err(PluginInvocationError::worker("use the host update API"));
+        }
         match ExportInvocation::parse(export_path)? {
             ExportInvocation::EmulatorLaunch { explicit_default } => {
                 let emulator = self
@@ -630,7 +633,7 @@ impl PluginRuntimeHandle {
         })
     }
 
-    async fn invoke_generic(
+    pub(crate) async fn invoke_generic(
         &self,
         plugin: Arc<dyn PluginInstance>,
         export_path: &[String],

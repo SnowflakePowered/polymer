@@ -1,3 +1,4 @@
+import { runtimeUpdates } from "polymer:updates";
 import { caches, config } from "polymer:plugin";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
@@ -36,7 +37,7 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const onUpdateContents = async () => runtime.update([await runtime.release("ares")]);
+export const { onCheckUpdates, onFetchUpdate } = runtimeUpdates(runtime, "ares");
 
 const N64_PLATFORMS = ["NINTENDO_N64", "NINTENDO_N64DD"];
 const N64_RESOLUTIONS = [
@@ -164,4 +165,4 @@ class AresFirmware {
     }
 }
 
-export default { onPluginLoad, onUpdateContents, onConfigure, onLaunch };
+export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch };

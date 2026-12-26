@@ -12,7 +12,7 @@ const themes = [
 const data = process.platform === "win32" ? process.env.APPDATA
   : process.platform === "darwin" ? join(homedir(), "Library", "Application Support")
   : process.env.XDG_DATA_HOME ?? join(homedir(), ".local", "share");
-const storage = join(data, ".polymer", "storage", "themes", "sleipnir", "themes");
+const storage = join(data, ".polymer", "storage", "plugins", "sleipnir", "resources");
 
 for (const theme of themes) {
   const target = join(storage, theme.name);

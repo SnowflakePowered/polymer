@@ -64,7 +64,7 @@ export class XmlHttpRequest {
         return this.finish(response.status, response.statusText, await response.text());
       }
       await Promise.resolve();
-      const text = this.read(decodeURIComponent(this.url.replace(/^(file|qrc):\/*/i, "").replace(/^theme-data:\/*themes\/[^/]+\//i, "")));
+      const text = this.read(decodeURIComponent(this.url.replace(/^(file|qrc):\/*/i, "").replace(/^theme-data:\/*[^/]+\//i, "")));
       this.finish(text === null ? 404 : 200, text === null ? "Not Found" : "OK", text ?? "");
     } catch (error) {
       this.finish(0, String(error), "");

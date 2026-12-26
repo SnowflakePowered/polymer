@@ -83,8 +83,9 @@ function directory(key, path) {
 const caches = Object.create(null);
 for (const key of op_cache_keys()) {
   let cache;
-  Object.defineProperty(caches, key, {
-    enumerable: true,
+  const resources = key === ":resources";
+  Object.defineProperty(resources ? globalThis : caches, resources ? "__polymerResources" : key, {
+    enumerable: !resources,
     get() {
       return cache ??= globalThis.__polymerFilesystem.cacheResource(key, {
         open(path, options = {}) { return file(key, plainPath(path), options); },

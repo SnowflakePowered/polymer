@@ -9,9 +9,7 @@ use polymer_library::{
 };
 use polymer_pluginhost::{
     credentials::CredentialState,
-    emulator::EmulatorPluginInstance,
     loading::PluginRegistry,
-    plugin::PluginInstance,
     runtime::{PluginInvocationError, PluginRuntime, PluginRuntimeHandle, PluginRuntimeOptions},
     scraper::{ScrapeCandidate, ScrapeInput, ScraperPluginInstance},
 };
@@ -158,10 +156,11 @@ impl ScrapingEngine {
                 events,
             }),
         };
-        engine.inner.jobs.register(
-            &[JobKind::Scrape, JobKind::Refresh],
-            Arc::new(engine.clone()),
-        );
+        engine.inner.handle.register_updates();
+        engine
+            .inner
+            .jobs
+            .register(&[JobKind::Scrape], Arc::new(engine.clone()));
         engine
     }
 
@@ -243,35 +242,10 @@ impl ScrapingEngine {
         Ok(job)
     }
 
-    /// Load every scraper, resume jobs interrupted by the previous process, and refresh every
-    /// emulator that updates its own contents.
     pub async fn resume(&self) -> Result<(), ScrapingError> {
         self.inner.handle.load::<dyn ScraperPluginInstance>();
-        self.inner
-            .jobs
-            .resume(&[JobKind::Scrape, JobKind::Refresh])
-            .await?;
-        for plugin in self
-            .inner
-            .handle
-            .registry()
-            .plugins::<dyn EmulatorPluginInstance>()
-        {
-            let engine = self.clone();
-            let id = plugin.id().to_owned();
-            tokio::spawn(async move {
-                let refreshed = match engine.inner.handle.exports(&id).await {
-                    Ok(exports) if exports.contains("onUpdateContents") => {
-                        engine.refresh(&id).await.map(|_| ())
-                    }
-                    Ok(_) => Ok(()),
-                    Err(error) => Err(error.into()),
-                };
-                if let Err(error) = refreshed {
-                    tracing::warn!(plugin = %id, %error, "could not refresh emulator");
-                }
-            });
-        }
+        self.inner.jobs.resume(&[JobKind::Scrape]).await?;
+        self.inner.handle.resume_updates().await?;
         Ok(())
     }
 
@@ -286,37 +260,8 @@ impl ScrapingEngine {
         Ok((binary("rootBinaryId")?, binary("triggerBinaryId")?))
     }
 
-    /// Starts an in-memory `refresh` job that runs the plugin's `onUpdateContents`, or
-    /// returns the one already refreshing it.
     pub async fn refresh(&self, plugin_id: &str) -> Result<Job, ScrapingError> {
-        if self
-            .inner
-            .handle
-            .registry()
-            .plugin::<dyn PluginInstance>(plugin_id)
-            .is_none()
-        {
-            return Err(PluginInvocationError::new(
-                "NotFoundError",
-                "UNKNOWN_PLUGIN",
-                format!("unknown plugin '{plugin_id}'"),
-            )
-            .into());
-        }
-        let spec = JobSpec {
-            kind: JobKind::Refresh,
-            parent: None,
-            title: format!("Updating {plugin_id}"),
-            subject: JobSubject {
-                plugin_id: Some(plugin_id.to_owned()),
-                ..Default::default()
-            },
-            params: serde_json::Value::Null,
-            dedupe: Some(plugin_id.to_owned()),
-            steps: Vec::new(),
-            persistent: false,
-        };
-        Ok(self.inner.jobs.submit(spec).await?)
+        Ok(self.inner.handle.refresh_contents(plugin_id).await?)
     }
 
     async fn run_job(&self, id: Uuid) -> Result<(), ScrapingError> {
@@ -324,19 +269,7 @@ impl ScrapingEngine {
             return Ok(());
         };
         let handle = Arc::new(handle);
-        let job = handle.job().await?;
-        let outcome = match (job.kind, job.subject.plugin_id) {
-            (JobKind::Refresh, Some(plugin)) => {
-                let cancellation = self.inner.handle.cancellation_token();
-                self.inner
-                    .handle
-                    .update_contents(&plugin, Some(handle.clone()), cancellation)
-                    .await
-                    .map(|()| JobState::Completed)
-                    .map_err(ScrapingError::from)
-            }
-            _ => self.execute_job(&handle).await,
-        };
+        let outcome = self.execute_job(&handle).await;
         if let Err(error) = &outcome {
             tracing::warn!(%error, job = %id, "scraping job failed");
         }

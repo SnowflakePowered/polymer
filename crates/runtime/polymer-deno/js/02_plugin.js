@@ -117,14 +117,19 @@ export function createPlugin() {
 
   const list = () => Object.freeze(op_plugin_list().map(plugin));
 
-  const packages = Object.assign(new EventTarget(), {
-    list: () => op_plugin_packages(false),
-    refresh: () => op_plugin_packages(true),
-    install: async (id) => await op_plugin_install(pluginId(id)),
-    remove: async (id) => await op_plugin_remove(pluginId(id)),
-    permissions: async (id) => await op_plugin_permissions(pluginId(id)),
+  const updateId = id => typeof id === "string" && id.startsWith("resource:") ? id : pluginId(id);
+  const listed = async (refresh, filter) => {
+    const rows = await op_plugin_packages(refresh, filter?.owner ? pluginId(filter.owner) : "");
+    return filter?.category ? rows.filter(row => row.category === filter.category) : rows;
+  };
+  const updates = Object.assign(new EventTarget(), {
+    list: filter => listed(false, filter),
+    refresh: filter => listed(true, filter),
+    install: async (id) => await op_plugin_install(updateId(id)),
+    remove: async (id) => await op_plugin_remove(updateId(id)),
+    permissions: async (id) => await op_plugin_permissions(updateId(id)),
     update: () => op_plugin_update(),
-    setAutoUpdate: async (id, enabled) => await op_plugin_set_auto_update(pluginId(id), Boolean(enabled)),
+    setAutoUpdate: async (id, enabled) => await op_plugin_set_auto_update(updateId(id), Boolean(enabled)),
   });
 
   const target = new EventTarget();
@@ -132,9 +137,9 @@ export function createPlugin() {
   const api = Object.assign(target, {
     events: () => Object.freeze([...latest.values()]),
     list,
-    packages,
-    async manage(window) {
-      await op_plugin_manage(window?.__slot ?? 0);
+    updates,
+    async manage(window, owner) {
+      await op_plugin_manage(window?.__slot ?? 0, owner ? pluginId(owner) : "");
     },
     async pickTheme(window) {
       return await op_plugin_pick_theme(window?.__slot ?? 0);
@@ -146,7 +151,7 @@ export function createPlugin() {
   });
   return Object.freeze({
     Plugin: api,
-    packagesChanged: () => packages.dispatchEvent(new Event("change")),
+    updatesChanged: () => updates.dispatchEvent(new Event("change")),
     dispatch(event) {
       const value = Object.freeze({ ...event });
       const key = `${value.sourceId}:${value.name}`;

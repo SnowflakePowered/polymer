@@ -1,3 +1,4 @@
+import { runtimeUpdates } from "polymer:updates";
 import { credentials } from "polymer:credentials";
 import { caches, config } from "polymer:plugin";
 import { connect } from "polymer:database";
@@ -30,7 +31,7 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const onUpdateContents = async () => runtime.update([await runtime.release("flycast")]);
+export const { onCheckUpdates, onFetchUpdate } = runtimeUpdates(runtime, "flycast");
 
 const ACHIEVEMENTS_GROUP = {
     key: "achievements",
@@ -187,4 +188,4 @@ export const onDiscChange = (context: DiscChangeContext) => {
     context.filesystem.flush();
 };
 
-export default { onPluginLoad, onUpdateContents, onConfigure, onLaunch, onDiscChange };
+export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch, onDiscChange };

@@ -12,6 +12,7 @@ pub struct PickTheme {
 #[derive(actix::Message)]
 #[rtype(result = "Result<(), String>")]
 pub struct ManagePlugins {
+    pub owner: String,
     pub window: u8,
     pub packages: polymer_pluginhost::packages::PackageManager,
 }

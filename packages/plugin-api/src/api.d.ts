@@ -33,7 +33,40 @@ export type PluginStorage = Readonly<{
     setItem(key: string, value: unknown): void,
 }>;
 
-export type OnUpdateContents = () => void | Promise<void>;
+export type OnListPlatforms = () => readonly string[] | Promise<readonly string[]>;
+export type Resource = Readonly<{
+    id: string;
+    version: string;
+    label: string;
+    category: string;
+    description?: string;
+    authors?: readonly string[];
+    homepage?: string;
+    executable?: boolean;
+    managed?: boolean;
+}>;
+export type OnListResources = () => AsyncIterable<Resource>;
+export type ContentUpdate<T = unknown> = Readonly<{
+    kind: "contents";
+    id: string;
+    label: string;
+    version: string;
+    source: T;
+    byteLength?: number;
+}>;
+export type ResourceUpdate<T = unknown> = Resource & Readonly<{
+    kind: "resource";
+    source: T;
+    byteLength?: number;
+    updateAvailable?: boolean;
+}>;
+export type UpdateQuery = TitleUpdateQuery | { kind: "contents" } | { kind: "resource"; installed: readonly Resource[] };
+export type UpdateCandidate = TitleUpdate | ContentUpdate | ResourceUpdate;
+export type CheckUpdates<Q extends UpdateQuery = UpdateQuery, C extends UpdateCandidate = UpdateCandidate> =
+    (query: Q, context: Q extends TitleUpdateQuery ? UpdateContext & { device: PlatformDevice } : {}) => AsyncIterable<C>;
+export type FetchUpdate<C extends UpdateCandidate = UpdateCandidate> =
+    (candidate: C, context: C extends TitleUpdate ? UpdateContext : C extends ResourceUpdate ? { directory: PluginCacheDirectory } : {}) =>
+    Promise<C extends TitleUpdate ? PluginCacheFile | PluginCacheDirectory : void>;
 
 /**
  * Metadata another frontend kept for a file. `user.favorite`, `user.hidden`, `user.rating` and
@@ -307,14 +340,15 @@ export interface PlatformDevice {
 }
 export interface BootstrapContext extends FirmwareContext, KeyWriterContext { readonly settings: Record<string, unknown> }
 
-export interface UpdateQuery {
+export interface TitleUpdateQuery {
+    readonly kind: "title";
     readonly titleId: string;
     /** Version of the base package in the library, if known. */
     readonly version: string | null;
     /** Installed NAND artifact backing the launchable, when the launchable is an artifact. */
     readonly artifactId: string | null;
 }
-export type UpdateCandidate = import("@polymer-fe/types").UpdateCandidate;
+export type TitleUpdate = import("@polymer-fe/types").UpdateCandidate & { kind: "title"; id: string };
 
 export interface DownloadOptions {
     /** Expected size of the complete file. */
@@ -328,13 +362,6 @@ export interface DownloadOptions {
     readonly maxByteLength?: number;
 }
 export interface UpdateContext extends FirmwareContext, KeyWriterContext {}
-export type CheckUpdates = (title: UpdateQuery, device: PlatformDevice, context: UpdateContext) => AsyncGenerator<UpdateCandidate, void, void>;
-/**
- * Downloads one candidate into a plugin cache and returns the depot the host installs: a
- * single file, or a cache directory holding every file of the depot.
- */
-export type FetchUpdate = (candidate: UpdateCandidate, context: UpdateContext) => Promise<PluginCacheFile | PluginCacheDirectory>;
-
 /** User-supplied BIOS files recognized by consolespec, separate from system software and keys. */
 export type FirmwareLookup = { readonly name: string } | {
     readonly md5?: string;

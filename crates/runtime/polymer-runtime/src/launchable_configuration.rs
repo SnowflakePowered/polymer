@@ -174,28 +174,40 @@ impl LaunchableConfigurations {
         Ok(())
     }
 
-    fn emulators(&self, platform: &str) -> Vec<String> {
+    async fn emulators(&self, platform: &str) -> Vec<String> {
         self.plugins
-            .registry()
-            .plugins::<dyn EmulatorPluginInstance>()
+            .emulators_for(platform)
+            .await
             .iter()
-            .filter(|plugin| plugin.platforms().iter().any(|value| value == platform))
             .map(|plugin| plugin.id().to_owned())
             .collect()
     }
 
-    fn validate_emulator(&self, platform: &str, emulator: Option<&str>) -> Result<(), String> {
+    async fn validate_emulator(
+        &self,
+        platform: &str,
+        emulator: Option<&str>,
+    ) -> Result<(), String> {
         match emulator {
-            Some(emulator) if !self.emulators(platform).iter().any(|id| id == emulator) => Err(
-                format!("Emulator plugin '{emulator}' does not support platform {platform}."),
-            ),
+            Some(emulator)
+                if !self
+                    .emulators(platform)
+                    .await
+                    .iter()
+                    .any(|id| id == emulator) =>
+            {
+                Err(format!(
+                    "Emulator plugin '{emulator}' does not support platform {platform}."
+                ))
+            }
             _ => Ok(()),
         }
     }
 
     pub(crate) async fn select(&self, id: &str, emulator: Option<String>) -> Result<(), String> {
         let package = self.package(id).await?;
-        self.validate_emulator(&package.platform, emulator.as_deref())?;
+        self.validate_emulator(&package.platform, emulator.as_deref())
+            .await?;
         let key = Self::emulator_key(Uuid::parse_str(id).map_err(|error| error.to_string())?);
         match emulator.filter(|emulator| !emulator.is_empty()) {
             Some(emulator) => self.save(&key, &emulator).await,
@@ -215,7 +227,12 @@ impl LaunchableConfigurations {
             .registry()
             .plugins::<dyn EmulatorPluginInstance>()
         {
-            for platform in plugin.platforms() {
+            for platform in self
+                .plugins
+                .list_platforms(plugin.id())
+                .await
+                .unwrap_or_default()
+            {
                 platforms
                     .entry(platform.clone())
                     .or_default()
@@ -236,14 +253,15 @@ impl LaunchableConfigurations {
         platform: &str,
         settings: PlatformSettings,
     ) -> Result<Value, String> {
-        let emulators = self.emulators(platform);
+        let emulators = self.emulators(platform).await;
         if emulators.is_empty() {
             return Err(format!("No loaded emulator plugin supports {platform}."));
         }
         if settings.emulator.as_deref() == Some("") {
             return Err("emulator must be nonempty".into());
         }
-        self.validate_emulator(platform, settings.emulator.as_deref())?;
+        self.validate_emulator(platform, settings.emulator.as_deref())
+            .await?;
         let mut stored = self.platform_settings().await?;
         stored.insert(platform.to_owned(), settings.clone());
         self.save(PLATFORM_SETTINGS_KEY, &stored).await?;
