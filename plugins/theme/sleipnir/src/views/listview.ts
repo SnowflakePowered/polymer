@@ -76,8 +76,26 @@ export class ListView extends ItemView implements FlickHost {
   }
 
   flickTo(x: number, y: number) {
+    const offset = this.vertical ? y : x;
+    this.syncHeaderSelection(offset, false);
     this.tween.stop();
-    this.scroll.write(this.vertical ? y : x);
+    this.scroll.write(offset);
+  }
+
+  private syncHeaderSelection(offset: number, release: boolean) {
+    if (this.property("snapMode")!.peek() !== 1 || this.rangeMode() || !(this.property("model")!.peek() instanceof ItemModel)) return;
+    const header = this.decoration("header").size, viewport = this.viewport();
+    if (!header || header >= viewport || this.extents.length < 2) return;
+    let index = 0, target = 0;
+    for (let i = 1; i < this.extents.length; i++) {
+      const [start, size] = this.extents[i], next = Math.max(0, start + size - viewport);
+      const threshold = !release && i === 1 ? Math.max(0, start - viewport) : (target + next) / 2;
+      if (offset <= threshold) break;
+      index = i;
+      target = next;
+    }
+    if (index !== this.currentIndex) this.currentIndex = index;
+    return target;
   }
 
   flickRelease(velocityX: number, velocityY: number) {
@@ -86,6 +104,11 @@ export class ListView extends ItemView implements FlickHost {
     if (!snap && mode !== 2 || !count) return false;
     const velocity = this.vertical ? velocityY : velocityX, current = this.scroll.peek();
     const projected = current + Math.sign(velocity) * velocity * velocity / (2 * this.flickDecay());
+    const destination = this.syncHeaderSelection(projected, true);
+    if (destination !== undefined) {
+      this.tween.to(current, destination, 250);
+      return true;
+    }
     const origin = mode === 2 ? Math.max(0, this.currentIndex) : this.nearest(current), step = this.perLine();
     const index = Math.max(0, Math.min(count - 1, snap === 2 ? Math.max(origin - step, Math.min(origin + step, this.nearest(projected))) : this.nearest(projected)));
     if (mode === 2) {
@@ -128,8 +151,7 @@ export class ListView extends ItemView implements FlickHost {
     const current = this.scroll.peek(), next = Math.max(0, Math.min(this.flickLimit()[vertical ? 1 : 0], current + delta));
     if (!Number.isFinite(next) || next === current) return false;
     this.flicker.cancel();
-    this.tween.stop();
-    this.scroll.write(next);
+    this.flickTo(vertical ? 0 : next, vertical ? next : 0);
     return true;
   }
 

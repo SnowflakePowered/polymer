@@ -110,7 +110,7 @@ export class Text extends Item {
       if (high < this.font.size) this.fit = { low, high: Math.max(low, high), size: Math.max(low, high) };
     }
     this.repaint();
-    if (!this.read<number>("implicitHeight")) this.property("implicitHeight")!.store(this.lineHeight);
+    if (!this.read<number>("implicitHeight")) this.property("implicitHeight")!.store(this.lineHeightPx);
     if (!this.read<number>("implicitWidth") && !this.wraps) this.property("implicitWidth")!.store(this.plain.length * this.font.size * 0.55);
     Text.pending.add(this);
     if (!Text.frame) Text.frame = requestAnimationFrame(() => Text.measureAll());
@@ -173,14 +173,14 @@ export class Text extends Item {
     return ["left", "right", "top", "bottom"].map(side => this.read<number>(`${side}Padding`));
   }
 
-  private get lineHeight() {
+  private get lineHeightPx() {
     const height = this.read<number>("lineHeight");
     return this.read<number>("lineHeightMode") === 1 ? height : (this.fit?.size ?? this.font.size) * 1.36 * height;
   }
 
   private typeset(style: CSSStyleDeclaration) {
     this.font.apply(style, this.fit?.size ?? this.font.size);
-    style.setProperty("line-height", `${this.lineHeight}px`);
+    style.setProperty("line-height", `${this.lineHeightPx}px`);
     style.setProperty("white-space", this.wraps && this.explicitWidth ? "pre-wrap" : "pre");
     style.setProperty("overflow-wrap", this.read<number>("wrapMode") >= 3 ? "anywhere" : "normal");
   }
@@ -198,7 +198,7 @@ export class Text extends Item {
     style.setProperty("overflow", elide || this.wraps ? "hidden" : "visible");
     const limit = this.read<number>("maximumLineCount");
     this.content.style.setProperty("flex", "none");
-    this.content.style.setProperty("max-height", limit > 0 ? `${limit * this.lineHeight}px` : "none");
+    this.content.style.setProperty("max-height", limit > 0 ? `${limit * this.lineHeightPx}px` : "none");
     this.content.style.setProperty("overflow", limit > 0 || elide ? "hidden" : "visible");
     this.content.style.setProperty("text-overflow", elide && !this.wraps ? "ellipsis" : "clip");
     const shown = `${this.rich}:${this.read("linkColor")}:${this.read<string>("text")}`;
@@ -241,12 +241,12 @@ export class Text extends Item {
     if (this.destroyed || !this.measurer || Text.pending.has(this)) return;
     const [left, right, top, bottom] = this.paddings(), empty = !this.plain;
     const bounds = this.measurer.getBoundingClientRect(), width = empty ? 0 : Math.ceil(bounds.width);
-    const limit = this.read<number>("maximumLineCount"), lines = Math.max(1, Math.round(bounds.height / (this.lineHeight || 1)));
+    const limit = this.read<number>("maximumLineCount"), lines = Math.max(1, Math.round(bounds.height / (this.lineHeightPx || 1)));
     const clipped = limit > 0 && lines > limit;
     const tooWide = this.explicitWidth && Math.max(bounds.width, this.measurer.scrollWidth) > this.width - left - right + 0.5;
     const tooTall = this.explicit("height") && bounds.height > this.height - top - bottom + 0.5;
     if (this.fitSize(tooWide, tooTall || clipped)) return;
-    const height = Math.ceil(clipped ? limit * this.lineHeight : bounds.height);
+    const height = Math.ceil(clipped ? limit * this.lineHeightPx : bounds.height);
     this.property("lineCount")!.store(clipped ? limit : lines);
     this.property("truncated")!.store(clipped || this.read<number>("elide") !== 3 && (tooWide || tooTall));
     for (const name of ["contentWidth", "paintedWidth"]) this.property(name)!.store(width);

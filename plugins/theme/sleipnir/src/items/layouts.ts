@@ -89,7 +89,7 @@ export class GridLayout extends Item {
     };
   }
 
-  private axis(hints: Hint[], gap: number, available: number): Axis {
+  private axis(hints: Hint[], gap: number, dimension: "width" | "height"): Axis {
     const count = Math.max(0, ...hints.map(hint => hint.start + hint.span));
     const minimum = new Array<number>(count).fill(0), preferred = new Array<number>(count).fill(0);
     const maximum = new Array<number>(count).fill(0), fill = new Array<boolean>(count).fill(false);
@@ -107,10 +107,11 @@ export class GridLayout extends Item {
     }
     const used = (sizes: number[]) => sizes.reduce((sum, size) => sum + size, 0) + gap * Math.max(0, count - 1);
     const sizes = [...preferred];
-    const extra = this.distribute(sizes, available - used(sizes), fill.map((grows, index) => grows ? maximum[index] : preferred[index]), minimum);
+    const available = this.real(dimension), implicit = used(preferred);
+    const extra = this.distribute(sizes, this.explicit(dimension) ? available - implicit : 0, fill.map((grows, index) => grows ? maximum[index] : preferred[index]), minimum);
     if (extra > 0) this.distribute(sizes, extra, sizes.map(() => Infinity), minimum);
     const offsets = sizes.map((_, index) => sizes.slice(0, index).reduce((sum, size) => sum + size + gap, 0));
-    return { sizes, offsets, implicit: used(preferred) };
+    return { sizes, offsets, implicit };
   }
 
   private distribute(sizes: number[], extra: number, limits: number[], floors: number[]) {
@@ -135,8 +136,8 @@ export class GridLayout extends Item {
     const hints = cells.map(cell => [this.hint(cell, true), this.hint(cell, false)]);
     const alignments = cells.map(cell => Number(cell.layout?.read("alignment") ?? 0));
     const mirror = this.real("layoutDirection") === 1 ? this.real("width") : null;
-    const columns = this.axis(hints.map(([hint]) => hint), columnGap, this.real("width"));
-    const rows = this.axis(hints.map(([, hint]) => hint), rowGap, this.real("height"));
+    const columns = this.axis(hints.map(([hint]) => hint), columnGap, "width");
+    const rows = this.axis(hints.map(([, hint]) => hint), rowGap, "height");
     Cell.untracked(() => {
       cells.forEach((cell, index) => this.fit(cell.item, hints[index], alignments[index], [columns, rows], [columnGap, rowGap], mirror));
       this.property("implicitWidth")!.store(columns.implicit);
