@@ -4,7 +4,7 @@ use eframe::egui::{self, Align, Layout, RichText, ScrollArea, Sense, UiBuilder, 
 use parking_lot::Mutex;
 use polymer_composition::overlay::{OverlayBackdrop, OverlayPanel, OverlayStyle, PromptAction};
 use polymer_pluginhost::packages::{
-    PackageAction, PackageListing, PackageManager, PreparedRelease,
+    PackageAction, PackageListing, PackageManager, PackageProgress, PreparedRelease,
 };
 use std::sync::Arc;
 
@@ -12,6 +12,7 @@ use std::sync::Arc;
 struct PluginListState {
     packages: Arc<Vec<PackageListing>>,
     working: Option<String>,
+    progress: Option<PackageProgress>,
     message: Option<String>,
     /// A release waiting for the user to allow the permissions it adds.
     pending: Option<PreparedRelease>,
@@ -299,6 +300,12 @@ impl PluginList {
         let outcome = change.outcome();
         let (manager, state, ctx) = (self.manager.clone(), self.state.clone(), ctx.clone());
         self.runtime.spawn(async move {
+            let progress_state = state.clone();
+            let repaint = ctx.clone();
+            let manager = manager.with_progress(move |progress| {
+                progress_state.lock().progress = progress;
+                repaint.request_repaint();
+            });
             let result = match change {
                 Change::Refresh => manager.refresh().await.map(|()| None),
                 Change::Tool(tool, owner) => tool.run(&manager, owner).await,
@@ -324,6 +331,7 @@ impl PluginList {
             }
             state.changed |= changed;
             state.working = None;
+            state.progress = None;
             drop(state);
             ctx.request_repaint();
         });
@@ -693,10 +701,10 @@ impl PluginList {
     }
 
     fn draw_status(&self, ui: &mut egui::Ui, style: &OverlayStyle) {
-        let (busy, status) = {
+        let (busy, status, progress) = {
             let state = self.state.lock();
             let status = state.working.clone().or_else(|| state.message.clone());
-            (state.working.is_some(), status)
+            (state.working.is_some(), status, state.progress.clone())
         };
         let Some(status) = status else { return };
         let text = style.paragraph(&status).size(style.body.size - 1.0);
@@ -711,6 +719,25 @@ impl PluginList {
             }
             ui.add(egui::Label::new(text).wrap());
         });
+        if let Some(progress) = progress {
+            let stage = progress.stage;
+            let done = progress.completed as f64 / 1048576.0;
+            if let Some(total) = progress.total.filter(|size| *size > 0) {
+                let fraction = (progress.completed as f32 / total as f32).min(1.0);
+                let label = format!("{stage}  {}%  ·  {done:.2} MiB", (fraction * 100.0) as u32);
+                ui.add(
+                    egui::ProgressBar::new(fraction)
+                        .fill(style.accent)
+                        .desired_height(style.body.size * 0.4)
+                        .desired_width(ui.available_width()),
+                );
+                ui.add(
+                    egui::Label::new(style.paragraph(&label).size(style.body.size - 1.0)).wrap(),
+                );
+            } else {
+                ui.label(style.paragraph(&format!("{stage}  {done:.2} MiB")));
+            }
+        }
         ui.add_space(style.body.size * 0.6);
     }
 

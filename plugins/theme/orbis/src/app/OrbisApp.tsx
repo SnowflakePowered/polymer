@@ -29,7 +29,12 @@ function CaptionButtons() {
 
 function Toasts() {
   const shell = useShell();
-  const latest = createMemo(() => Object.values(shell.state.notifications).filter(item => !item.dismissed).at(-1));
+  const latest = createMemo(() => {
+    const items = Object.values(shell.state.notifications);
+    return items.filter(item => !item.dismissed).at(-1) ?? items.filter(item =>
+      item.state === "running" && (item.kind === "download" || item.kind === "extract" || item.kind === "update")
+    ).at(-1);
+  });
   const [shown, setShown] = createSignal<Notification>();
   createEffect(() => {
     const item = latest();
