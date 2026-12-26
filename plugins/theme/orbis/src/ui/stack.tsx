@@ -33,10 +33,10 @@ class Layer {
 
   private static alpha(depth: number) { return depth === 0 ? 1 : depth === 1 ? GHOST : 0; }
 
-  sink(depth: number) {
+  sink(depth: number, finished?: () => void) {
     if (this.turn.goal === depth) return;
     this.turn.run(depth, TURN_MS, undefined, settle);
-    this.fade.run(Layer.alpha(depth), FADE_MS);
+    this.fade.run(Layer.alpha(depth), FADE_MS, finished);
   }
 
   readonly transform = () => {
@@ -81,8 +81,11 @@ export class Pages {
     batch(() => {
       this.closing[1](layers => [...layers, layer]);
       this.show(this.layers().slice(0, -1));
+      layer.sink(-1, () => {
+        layer.turn.stop();
+        this.closing[1](layers => layers.filter(other => other !== layer));
+      });
     });
-    layer.fade.run(0, FADE_MS, () => this.closing[1](layers => layers.filter(other => other !== layer)));
     return true;
   }
 
