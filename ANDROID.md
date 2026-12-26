@@ -173,7 +173,7 @@ Windows, applied to ELF.
 | Hook | Imports | Purpose |
 | --- | --- | --- |
 | VFS client | libc path calls, in the emulator's libraries and in `libjavacore`/`libopenjdk` (Java file I/O) | [Filesystem](#filesystem) |
-| Window substitution | `ANativeWindow_fromSurface`, `ANativeWindow_setBuffersGeometry` | [Graphics IPC](#graphics-ipc) |
+| Window substitution | `ANativeWindow_fromSurface`, `ANativeWindow_setBuffersGeometry`, `android_view_Surface_getNativeWindow` in the framework | [Graphics IPC](#graphics-ipc) |
 | Audio | AAudio and OpenSL ES stream creation | Volume and mute for `Guest::set_volume`/`set_muted` |
 | Input listeners | SDL, when an emulator bundles it | [Input IPC](#input-ipc) |
 | Scripts | — | `polymer-hook-script` (QuickJS) |
@@ -271,8 +271,9 @@ end. Polymer needs no producer crate: it hands the emulator the producer end of 
 * The emulator's EGL or Vulkan swapchain (`eglCreateWindowSurface`, `vkCreateAndroidSurfaceKHR`)
   renders straight into Polymer's buffers. That means zero copies for GLES as well; the desktop GL
   exception does not apply.
-* `NativeActivity`/`GameActivity` emulators get their window from framework code, not their own
-  library. Their stub hands over Polymer's window in `onNativeWindowCreated` **[reasoned]**.
+* `NativeActivity` and Java EGL (`GLSurfaceView`) emulators get their window from framework code, not
+  their own library. The guest hooks `android_view_Surface_getNativeWindow`, through which the
+  framework converts every `Surface` **[device: Snes9x EX+]**.
 
 ### Synchronization
 
@@ -413,7 +414,8 @@ matter **[device]**. `GuestStorageContext` stays: it is what makes the guest's o
 directories carry the emulator's package name, which DuckStation checks.
 
 SharedPreferences are XML files, so they become **configuration targets** with an Android
-SharedPreferences XML output format alongside INI and JSON.
+SharedPreferences XML output format alongside INI and JSON. The `preferences` format writes numbers
+as `<int>` and `<float>`. An option's `int_style` or `float_style` makes it a `<string>` instead.
 
 ### Content URIs
 

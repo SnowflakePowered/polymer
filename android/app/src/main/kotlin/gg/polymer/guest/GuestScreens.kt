@@ -3,6 +3,7 @@ package gg.polymer.guest
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ColorSpace
+import android.graphics.Picture
 import android.hardware.HardwareBuffer
 import android.view.Surface
 import android.view.WindowManager
@@ -39,7 +40,10 @@ object GuestScreens {
     fun snapshot(buffer: HardwareBuffer): ByteArray? {
         val shown = buffer.use { Bitmap.wrapHardwareBuffer(it, ColorSpace.get(ColorSpace.Named.SRGB)) } ?: return null
         val copy = try {
-            shown.copy(Bitmap.Config.ARGB_8888, false)
+            val picture = Picture()
+            picture.beginRecording(shown.width, shown.height).drawBitmap(shown, 0f, 0f, null)
+            picture.endRecording()
+            Bitmap.createBitmap(picture, shown.width, shown.height, Bitmap.Config.ARGB_8888)
         } finally {
             shown.recycle()
         }

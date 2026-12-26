@@ -1,9 +1,11 @@
 package gg.polymer.guest
 
 import android.app.Activity
+import android.app.NativeActivity
 import android.content.Context
 import android.os.Bundle
 import android.view.Surface
+import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
@@ -14,12 +16,14 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Stands the session's screens in for the surfaces the guest renders to. A surface of a [SurfaceView] in one
- * of the guest's activities is screen 0; any other surface the guest renders to, such as a presentation on a display
+ * of the guest's activities, or the window of a [NativeActivity], is screen 0; any other surface the guest renders to, such as a presentation on a display
  * it made, takes the next screen, while the launch has one.
  */
 internal object GuestSurface {
     /** The surfaces of the [SurfaceView]s in each of the guest's activities, as their last layout left them. */
     private val ACTIVITIES = ConcurrentHashMap<Activity, List<Surface>>()
+    /** The window surface each of the guest's native activities took. */
+    private val WINDOWS = ConcurrentHashMap<Activity, Surface>()
     private val ASSIGNED = WeakHashMap<Surface, Int>()
     private val SCREENS = HashMap<Int, Surface>()
     private lateinit var context: Context
@@ -42,17 +46,26 @@ internal object GuestSurface {
                 ACTIVITIES[activity] = root.surfaces()
             }
         }
+        if (activity is NativeActivity) {
+            activity.window.takeSurface(object : SurfaceHolder.Callback2 by activity {
+                override fun surfaceCreated(holder: SurfaceHolder) {
+                    WINDOWS[activity] = holder.surface
+                    activity.surfaceCreated(holder)
+                }
+            })
+        }
     }
 
     fun detach(activity: Activity) {
         ACTIVITIES -= activity
+        WINDOWS -= activity
     }
 
     /** The index of the screen that stands in for [surface], or -1 when none does. */
     @JvmStatic
     @Synchronized
     fun screen(surface: Surface): Int {
-        if (ACTIVITIES.values.any { surfaces -> surfaces.any { it === surface } }) {
+        if ((ACTIVITIES.values.flatten() + WINDOWS.values).any { it === surface }) {
             return if (window(0) == null) -1 else 0
         }
         ASSIGNED[surface]?.let { return it }

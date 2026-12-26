@@ -6,7 +6,10 @@ use jni::{
     sys::{jobject, jvalue},
 };
 use ndk_sys::ANativeWindow;
-use polymer_hook::android::ImportDetour;
+use polymer_hook::{
+    TerminalDetour, TerminalLifecycle,
+    android::{ImportDetour, ImportTable},
+};
 use polymer_ipc::{LocalSocket, Message, StreamReady};
 use polymer_protocol::{
     AdapterLuid, DmaBufLayout, ExternalImageKind, GraphicsHook, MAX_IMAGE_SLOTS, SurfaceId,
@@ -14,7 +17,10 @@ use polymer_protocol::{
 use std::{
     collections::HashSet,
     io,
-    sync::{Mutex, OnceLock},
+    sync::{
+        Mutex, OnceLock,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 
 pub(crate) struct Surface;
@@ -152,6 +158,78 @@ polymer_hook::chain_hooks! {
     pub(crate) unsafe extern "C" fn native_window_set_buffers_geometry(window: *mut ANativeWindow, width: i32, height: i32, format: i32) -> i32;
 }
 
+/// The framework's own conversion of a `Surface` to its window, which Java EGL and `NativeActivity` call.
+struct FrameworkWindow;
+
+static FRAMEWORK_WINDOW: AtomicUsize = AtomicUsize::new(0);
+
+impl FrameworkWindow {
+    const LIBRARY: &str = "/libandroid_runtime.so";
+    const SYMBOL: &std::ffi::CStr =
+        c"_ZN7android36android_view_Surface_getNativeWindowEP7_JNIEnvP8_jobject";
+
+    fn install() {
+        let Some(original) = ImportTable::bound(Self::LIBRARY, Self::SYMBOL) else {
+            Logcat::info("the framework does not import its surface windows");
+            return;
+        };
+        FRAMEWORK_WINDOW.store(original.as_ptr() as usize, Ordering::Release);
+        ImportTable::target(Self::LIBRARY);
+        let _ = ImportDetour::create(
+            original.as_ptr() as usize,
+            Self::native_window as *const () as usize,
+        )
+        .enable();
+    }
+
+    /// Runs the original on the surface [`Self::substitute`] gives. The window returns through `x8`, which it keeps.
+    #[unsafe(naked)]
+    unsafe extern "C" fn native_window() {
+        core::arch::naked_asm!(
+            "stp x29, x30, [sp, #-32]!",
+            "mov x29, sp",
+            "stp x0, x8, [sp, #16]",
+            "bl {substitute}",
+            "mov x1, x0",
+            "ldp x0, x8, [sp, #16]",
+            "ldp x29, x30, [sp], #32",
+            "adrp x16, {original}",
+            "ldr x16, [x16, :lo12:{original}]",
+            "br x16",
+            substitute = sym Self::substitute,
+            original = sym FRAMEWORK_WINDOW,
+        );
+    }
+
+    unsafe extern "C" fn substitute(raw: *mut jni::sys::JNIEnv, surface: jobject) -> jobject {
+        let Some(screens) = SCREENS.get().filter(|_| !surface.is_null()) else {
+            return surface;
+        };
+        // SAFETY: the framework passes its thread's `JNIEnv` and a reference to a surface.
+        let (mut env, object) = unsafe {
+            (
+                JNIEnv::from_raw(raw).expect("the framework passes its JNIEnv"),
+                JObject::from_raw(surface),
+            )
+        };
+        let Some((index, substitute)) = screens.substitute(&mut env, &object) else {
+            return surface;
+        };
+        let (width, height) = unsafe {
+            let window = ndk_sys::ANativeWindow_fromSurface(raw.cast(), substitute.as_raw().cast());
+            let size = (
+                ndk_sys::ANativeWindow_getWidth(window),
+                ndk_sys::ANativeWindow_getHeight(window),
+            );
+            ndk_sys::ANativeWindow_release(window);
+            size
+        };
+        Logcat::info(&format!("framework window of screen {index} {width}x{height}"));
+        screens.announce(index, width, height);
+        substitute.into_raw()
+    }
+}
+
 impl Surface {
     pub(crate) fn substitute(
         class: GlobalRef,
@@ -174,6 +252,7 @@ impl Surface {
         if let Err(error) = SurfaceInstallation::install() {
             Logcat::info(&format!("surface hooks failed to install: {error:?}"));
         }
+        FrameworkWindow::install();
     }
 
     unsafe fn from_surface(

@@ -161,7 +161,7 @@ internal class GuestRuntime(private val slot: GuestSlot) : Application.ActivityL
             override fun surfaceDestroyed(holder: SurfaceHolder) {
             }
         })
-        activity.addContentView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        (activity.window.decorView as ViewGroup).addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
     override fun onActivityStarted(activity: Activity) {
