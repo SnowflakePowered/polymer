@@ -26,7 +26,7 @@ export function WallpaperDialog(props: { page: number; onClose(): void }) {
 }
 
 export function BubbleMenu(props: { item: string; onClose(): void; onOpen(item: string): void; onRename(folder: string): void }) {
-  const home = useShell().home, { name } = useItem(() => props.item), item = props.item;
+  const shell = useShell(), home = shell.home, { game, name } = useItem(() => props.item), item = props.item;
   const place = home.layout.find(item);
   if (!place) return null;
   const { at, reach } = home.options(place);
@@ -36,7 +36,8 @@ export function BubbleMenu(props: { item: string; onClose(): void; onOpen(item: 
     : HomeLayout.isFolder(place.container) ? act("Move out of folder", eject)
     : { label: "Create folder", run: () => props.onRename(home.layout.wrap(place, "New folder")) };
   return <Balloon title={name()} at={at} reach={reach} onClose={props.onClose}
-    items={[act("Open", () => { home.edit(false); props.onOpen(item); }), act("Move", () => home.carry(item)), folder]} />;
+    items={[act("Open", () => { home.edit(false); props.onOpen(item); }), act("Move", () => home.carry(item)), folder,
+      ...(game() ? [act("Remove", () => void shell.removeGame(item).catch(shell.fail))] : [])]} />;
 }
 
 export function FolderName(props: { folder: string; onClose(): void }) {

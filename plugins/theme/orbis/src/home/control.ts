@@ -133,6 +133,14 @@ export class HomeControl {
     return target === view;
   }
 
+  remove(paths: ReadonlySet<string>) {
+    const current = this.area();
+    this.signals.areas[1](areas => areas.filter(path => !paths.has(path)));
+    const view = current ? this.areas().indexOf(current) + 1 : 0;
+    this.signals.view[1](view);
+    this.camera.jump(view);
+  }
+
   /** Opens a game's LiveArea to the right of the home screen, or returns to it. */
   open(path: string) {
     const index = this.areas().indexOf(path);
