@@ -198,7 +198,13 @@ fn run(
         application.set_native_turn(|inner| {
             #[cfg(target_os = "android")]
             for event in keyboard.turn() {
-                inner.handle_window_event(event, false);
+                let consumed = inner.compositor_handle().is_some_and(|compositor| {
+                    compositor
+                        .borrow_mut()
+                        .overlay_state_mut()
+                        .is_some_and(|overlay| overlay.on_system_keyboard(&event))
+                });
+                inner.handle_window_event(event, consumed);
             }
             system.block_on(async { tokio::task::yield_now().await });
             runtime.block_on(inner.run_async_tasks());

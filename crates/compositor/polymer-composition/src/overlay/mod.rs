@@ -1,4 +1,5 @@
 //! Shared egui input, diagnostics and repaint policy; GPU painting stays in backends.
+use crate::{ShellImeEvent, ShellWindowEvent};
 use polymer_renderer::egui::{
     DebugOverlayModel, InputDiagnostics, RenderTargetExtent, draw_debug_overlay,
 };
@@ -219,6 +220,40 @@ impl OverlayState {
         event: &WindowEvent,
     ) -> egui_winit::EventResponse {
         self.state.on_window_event(window, event)
+    }
+    /// Types what a system keyboard outside of winit reports into the open
+    /// prompt, and returns whether one took it. egui drops a commit that
+    /// follows a cleared preedit, so committed text arrives as plain text.
+    pub fn on_system_keyboard(&mut self, event: &ShellWindowEvent) -> bool {
+        if !self.prompt_open() {
+            return false;
+        }
+        let event = match event {
+            ShellWindowEvent::Ime(ShellImeEvent::Preedit(text, _)) => {
+                egui::Event::Ime(egui::ImeEvent::Preedit(text.clone()))
+            }
+            ShellWindowEvent::Ime(ShellImeEvent::Commit(text)) => egui::Event::Text(text.clone()),
+            ShellWindowEvent::Keyboard {
+                logical_key,
+                pressed,
+                repeat,
+                ..
+            } => {
+                let Some(key) = egui::Key::from_name(logical_key) else {
+                    return true;
+                };
+                egui::Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed: *pressed,
+                    repeat: *repeat,
+                    modifiers: egui::Modifiers::NONE,
+                }
+            }
+            _ => return true,
+        };
+        self.state.egui_input_mut().events.push(event);
+        true
     }
     pub fn note_interaction(&mut self, now: Instant) {
         self.interactive_until = Some(now + EGUI_INTERACTION_GRACE);
