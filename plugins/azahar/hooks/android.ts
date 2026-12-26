@@ -11,7 +11,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
     const NATIVE = "org.citra.citra_emu.NativeLibrary";
     const DEVICE = "Polymer";
     const BUTTONS: Record<number, number> = {
-        96: 700, 97: 701, 99: 702, 100: 703, 108: 704, 109: 705, 104: 707, 105: 708,
+        96: 701, 97: 700, 99: 702, 100: 703, 108: 704, 109: 705, 104: 707, 105: 708,
         19: 709, 20: 710, 21: 711, 22: 712, 102: 773, 103: 774,
     };
     /** Each stick's 3DS control, by the Android axis of its horizontal then vertical half. */
