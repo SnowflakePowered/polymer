@@ -115,7 +115,13 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const { onCheckUpdates, onFetchUpdate } = runtime.callbacks("flycast");
+const updates = runtime.callbacks("flycast");
+
+export const onCheckUpdates: typeof updates.onCheckUpdates = async function* (query) {
+    if (!installed) yield* updates.onCheckUpdates(query);
+};
+
+export const onFetchUpdate = updates.onFetchUpdate;
 
 const ACHIEVEMENTS_GROUP = {
     key: "achievements",

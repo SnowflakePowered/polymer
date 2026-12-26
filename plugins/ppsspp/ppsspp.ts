@@ -96,7 +96,13 @@ const runtime = new EmulatorUpdates({
 
 export const onPluginLoad = () => runtime.ready();
 
-export const { onCheckUpdates, onFetchUpdate } = runtime.callbacks("ppsspp");
+const updates = runtime.callbacks("ppsspp");
+
+export const onCheckUpdates: typeof updates.onCheckUpdates = async function* (query) {
+    if (!installed) yield* updates.onCheckUpdates(query);
+};
+
+export const onFetchUpdate = updates.onFetchUpdate;
 
 const GRAPHICS_APIS = ([
     { hook: "d3d11", label: "Direct3D 11", value: "DIRECT3D11" },
