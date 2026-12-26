@@ -5,7 +5,6 @@ use crate::{PackageError, PluginClass, PluginManifest};
 /// The optional `[migration]` block of a plugin that reads another frontend's library through
 /// its `onDiscover` export.
 #[derive(Default, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct MigrationBlock {}
 
 impl PluginClass for MigrationBlock {

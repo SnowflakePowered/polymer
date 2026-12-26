@@ -34,7 +34,6 @@ struct PluginBlock {
 
 /// Human-facing description of a package from `[plugin.meta]`.
 #[derive(Debug, Default, Clone, Deserialize, Eq, PartialEq)]
-#[serde(deny_unknown_fields)]
 pub struct PluginMeta {
     #[serde(default)]
     pub name: Option<String>,
@@ -48,7 +47,6 @@ pub struct PluginMeta {
 }
 
 #[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub(crate) struct PluginPermissions {
     #[serde(default)]
     pub(crate) net: NetworkPermissions,
@@ -57,7 +55,6 @@ pub(crate) struct PluginPermissions {
 }
 
 #[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub(crate) struct IpcPermissions {
     /// Glob patterns of the local pipe names the plugin may connect to through `polymer:ipc`.
     #[serde(default)]
@@ -82,7 +79,7 @@ impl IpcPermissions {
 }
 
 #[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+#[serde(rename_all = "kebab-case")]
 pub(crate) struct NetworkPermissions {
     #[serde(default)]
     pub(crate) allowed_hosts: Vec<String>,

@@ -10,7 +10,6 @@ use crate::{PackageError, PackageSource};
 /// A `[[credentials]]` entry: an external account the user logs in to through the host's
 /// login window.
 #[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct CredentialDeclaration {
     pub id: String,
     pub display: String,
@@ -27,7 +26,6 @@ pub struct CredentialDeclaration {
 
 /// The `[plugin.credentials]` table: the credentials a plugin reads.
 #[derive(Clone, Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct CredentialUses {
     #[serde(default)]
     pub uses: Vec<String>,

@@ -7,7 +7,6 @@ use crate::PackageError;
 
 /// A `[plugin.config]` option shown to the user.
 #[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct PluginOption {
     pub display: String,
     pub default: toml::Value,
