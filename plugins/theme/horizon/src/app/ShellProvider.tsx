@@ -8,7 +8,7 @@ import type { ControllerDevice } from "@polymer-fe/frontend";
 import { NotificationProvider } from "../components/notifications/NotificationProvider";
 import { ToastRegion } from "../components/notifications/ToastRegion";
 import { InputNavigation } from "../components/InputNavigation";
-import { ColorModeProvider, useNavigation, type ColorMode } from "../ui";
+import { ColorModeProvider, useNavigation } from "../ui";
 import { GameLauncher, LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
 import { PlayerAssignments } from "@polymer-fe/frontend/players";
 import { PlatformShaders } from "@polymer-fe/frontend/shaders";
@@ -18,6 +18,7 @@ import "./ShellProvider.css";
 
 const RECENT_KEY = "polymer.recentGames.v2";
 const COLOR_MODE_KEY = "polymer.horizon.colorMode";
+const CURSOR_STYLE_KEY = "polymer.horizon.cursorStyle";
 const MOIRE_KEY = "polymer.horizon.moireBackground";
 const RECENT_LIMIT = 100;
 const DEFAULT_AUDIO = { available: false, volume: 1, muted: false };
@@ -36,19 +37,11 @@ async function readRecent(): Promise<RecentGame[]> {
   }
 }
 
-async function readColorMode(): Promise<ColorMode> {
+async function readAppearance(key: string) {
   try {
-    return await localStorage.getItem(COLOR_MODE_KEY) === "dark" ? "dark" : "light";
+    return await localStorage.getItem(key);
   } catch {
-    return "light";
-  }
-}
-
-async function readMoireBackground(): Promise<boolean> {
-  try {
-    return await localStorage.getItem(MOIRE_KEY) !== "off";
-  } catch {
-    return true;
+    return null;
   }
 }
 
@@ -82,20 +75,26 @@ export function ShellProvider(props: ParentProps) {
     shader: { preset: null, enabled: true },
     controllerToast: null,
     colorMode: "light",
+    cursorStyle: "switch2",
     moireBackground: true,
   });
   const setModel = (...path: any[]) => (updateModel as (...args: any[]) => void)(...path);
   let recentLoaded = false;
   let colorModeLoaded = false;
+  let cursorStyleLoaded = false;
   let moireLoaded = false;
   onMount(() => {
-    void readColorMode().then((mode) => {
+    void readAppearance(COLOR_MODE_KEY).then(mode => {
       colorModeLoaded = true;
-      setModel("colorMode", mode);
+      setModel("colorMode", mode === "dark" ? "dark" : "light");
     });
-    void readMoireBackground().then((enabled) => {
+    void readAppearance(CURSOR_STYLE_KEY).then(style => {
+      cursorStyleLoaded = true;
+      setModel("cursorStyle", style === "switch1" ? "switch1" : "switch2");
+    });
+    void readAppearance(MOIRE_KEY).then(enabled => {
       moireLoaded = true;
-      setModel("moireBackground", enabled);
+      setModel("moireBackground", enabled !== "off");
     });
     if (model.launch) navigate(gamePath("play"), { replace: true });
     void readRecent().then((recent) => {
@@ -285,6 +284,13 @@ export function ShellProvider(props: ParentProps) {
     const mode = model.colorMode;
     if (colorModeLoaded) {
       void Promise.resolve(localStorage.setItem(COLOR_MODE_KEY, mode)).catch(() => {});
+    }
+  });
+  createEffect(() => {
+    const style = model.cursorStyle;
+    document.documentElement.setAttribute("data-cursor-style", style);
+    if (cursorStyleLoaded) {
+      void Promise.resolve(localStorage.setItem(CURSOR_STYLE_KEY, style)).catch(() => {});
     }
   });
   createEffect(() => {

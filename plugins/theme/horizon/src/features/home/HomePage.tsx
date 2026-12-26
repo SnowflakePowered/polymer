@@ -1,7 +1,7 @@
-import { For, Show, createEffect, createResource } from "solid-js";
+import { For, Show, createEffect, createResource, createSignal, onCleanup } from "solid-js";
 import { useShell } from "../../app/shell-context";
 import { AvatarButton } from "../../components/AvatarButton";
-import { ActionHints, Icon, useInputScope, useNavigation, type IconName, type Tone } from "../../ui";
+import { ActionHints, Icon, ScrollingText, useInputScope, useNavigation, type Direction, type IconName, type Tone } from "../../ui";
 import { StatusBar } from "./StatusBar";
 import { platformArt } from "./platform-art";
 import "./HomePage.css";
@@ -21,35 +21,54 @@ export function HomePage() {
   let root!: HTMLElement, track!: HTMLDivElement;
   const [platforms] = createResource(() => window.Polymer.library.games.platforms(), { initialValue: [] });
   const current = () => shell.model.libraryQuery.platforms[0] ?? null;
-  const choose = (platform: string | null) => {
-    shell.queryLibrary({ platforms: platform ? [platform] : [] });
-    shell.navigate("/");
+  const [focused, setFocused] = createSignal<string>();
+  const [closing, setClosing] = createSignal<"select" | "back">();
+  const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  let exitTimer: ReturnType<typeof setTimeout>;
+  onCleanup(() => clearTimeout(exitTimer));
+  const openLibrary = (platform?: string | null) => {
+    if (closing()) return;
+    setClosing(platform === undefined ? "back" : "select");
+    if (platform !== undefined) shell.queryLibrary({ platforms: platform ? [platform] : [] });
+    if (reducedMotion()) shell.navigate("/");
+    else exitTimer = setTimeout(() => shell.navigate("/"), 200);
   };
   const reveal = (tile: HTMLElement) => requestAnimationFrame(() => {
     const view = track.getBoundingClientRect(), rect = tile.getBoundingClientRect();
     const margin = track.firstElementChild!.getBoundingClientRect().left - view.left + track.scrollLeft;
     const before = rect.left - view.left - margin, after = rect.right - view.right + margin;
     const offset = before < 0 ? before : after > 0 ? after : 0;
-    if (offset) track.scrollTo({ left: track.scrollLeft + offset, behavior: "smooth" });
+    if (offset) track.scrollTo({ left: track.scrollLeft + offset, behavior: reducedMotion() ? "auto" : "smooth" });
   });
   const center = (element: Element) => { const rect = element.getBoundingClientRect(); return rect.left + rect.width / 2; };
+  const move = (active: Element, row: Element, direction: Direction) => {
+    const step = direction === "left" || direction === "up" ? -1 : 1;
+    let next: HTMLElement | undefined;
+    if (direction === "left" || direction === "right") {
+      const items = [...row.querySelectorAll<HTMLElement>("button")];
+      next = items[items.indexOf(active as HTMLElement) + step];
+    } else {
+      const rows = [...root.querySelectorAll("[data-home-row]")], x = center(active);
+      next = [...rows[rows.indexOf(row) + step]?.querySelectorAll<HTMLElement>("button") ?? []]
+        .sort((a, b) => Math.abs(center(a) - x) - Math.abs(center(b) - x))[0];
+    }
+    if (next) next.focus();
+    else {
+      navigation.sounds.play("blocked");
+      active.removeAttribute("data-bump");
+      requestAnimationFrame(() => {
+        if (active === document.activeElement) active.setAttribute("data-bump", direction);
+      });
+    }
+  };
   useInputScope(() => ({ root, navigation: true,
     hints: () => [{ action: "back", label: "Library" }, { action: "activate", label: "OK" }],
     handle: action => {
-      if (action.type === "back") { shell.navigate("/"); return true; }
+      if (closing()) return true;
+      if (action.type === "back") { openLibrary(); return true; }
       const active = document.activeElement, row = active?.closest("[data-home-row]");
       if (action.type !== "move" || !active || !row) return false;
-      const step = action.direction === "left" || action.direction === "up" ? -1 : 1;
-      let next: HTMLElement | undefined;
-      if (action.direction === "left" || action.direction === "right") {
-        const items = [...row.querySelectorAll<HTMLElement>("button")];
-        next = items[items.indexOf(active as HTMLElement) + step];
-      } else {
-        const rows = [...root.querySelectorAll("[data-home-row]")], x = center(active);
-        next = [...rows[rows.indexOf(row) + step]?.querySelectorAll<HTMLElement>("button") ?? []]
-          .sort((a, b) => Math.abs(center(a) - x) - Math.abs(center(b) - x))[0];
-      }
-      if (next) next.focus(); else navigation.sounds.play("blocked");
+      if (action.direction) move(active, row, action.direction);
       return true;
     },
   }));
@@ -57,20 +76,20 @@ export function HomePage() {
     if (platforms.loading) return;
     requestAnimationFrame(() => (track.querySelector<HTMLElement>("[aria-pressed='true']") ?? track.querySelector<HTMLElement>("button"))?.focus());
   });
-  return <main ref={root} class="horizon-home">
+  return <main ref={root} class="horizon-home" data-closing={closing()}
+    onFocusOut={event => event.target.removeAttribute("data-bump")}>
     <header class="horizon-home-header" data-home-row><AvatarButton /><StatusBar /></header>
     <div ref={track} class="horizon-home-track" data-home-row role="group" aria-label="Systems" onWheel={event => { track.scrollLeft += event.deltaY || event.deltaX; }}>
-      <button type="button" class="horizon-home-tile" aria-pressed={current() === null} onFocus={event => reveal(event.currentTarget)} onClick={() => choose(null)}>
+      <button type="button" class="horizon-home-tile" aria-pressed={current() === null} onFocus={event => reveal(event.currentTarget)} onClick={() => openLibrary(null)}>
         <span class="horizon-home-name">All systems</span>
         <span class="horizon-home-square" data-all data-select-ring="outer" aria-hidden="true">
-          <span class="horizon-home-photo"><For each={platforms().map(platform => platformArt(platform).photo).filter(Boolean).slice(0, 4)} fallback={<Icon name="library" tone="onBrand" strokeWidth={1.2} />}>{src => <img src={src} alt="" />}</For></span>
-          <span class="horizon-home-logo">All systems</span>
+          <Icon name="library" tone="onBrand" />
         </span>
       </button>
       <For each={platforms()}>{platform => {
         const name = window.Polymer.machine(platform)?.name ?? platform, art = platformArt(platform);
-        return <button type="button" class="horizon-home-tile" aria-label={name} aria-pressed={current() === platform} onFocus={event => reveal(event.currentTarget)} onClick={() => choose(platform)}>
-          <span class="horizon-home-name">{name}</span>
+        return <button type="button" class="horizon-home-tile" aria-label={name} aria-pressed={current() === platform} onFocus={event => { setFocused(platform); reveal(event.currentTarget); }} onBlur={() => setFocused(undefined)} onClick={() => openLibrary(platform)}>
+          <span class="horizon-home-name"><ScrollingText active={focused() === platform}>{name}</ScrollingText></span>
           <span class="horizon-home-square" style={{ "background-color": art.color }} data-select-ring="outer" aria-hidden="true">
             <span class="horizon-home-photo"><Show when={art.photo} fallback={<Icon name="gamepad" tone="onBrand" strokeWidth={1.2} />}>{src => <img src={src()} alt="" />}</Show></span>
             <span class="horizon-home-logo"><Show when={art.logo} fallback={name}>{src => <img src={src()} alt="" />}</Show></span>
@@ -81,7 +100,7 @@ export function HomePage() {
     </div>
     <nav class="horizon-home-dock" data-home-row aria-label="Library sections">
       <For each={DOCK}>{item =>
-        <button type="button" class="horizon-home-dock-button" data-brand={item.tone === "onBrand" || undefined} data-select-ring="outer" aria-label={item.label} onClick={() => shell.navigate(item.path)}>
+        <button type="button" class="horizon-home-dock-button" data-brand={item.tone === "onBrand" || undefined} data-select-ring="outer" aria-label={item.label} onClick={() => item.path === "/" ? openLibrary() : shell.navigate(item.path)}>
           <Icon name={item.icon} tone={item.tone} strokeWidth={1.6} />
           <span class="horizon-home-name">{item.label}</span>
         </button>
