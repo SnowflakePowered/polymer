@@ -92,6 +92,25 @@ export class Shell extends ShellCore<ShellState> {
     this.set("prepared", produce((prepared: Record<string, Prepared>) => { delete prepared[path]; }));
   }
 
+  async removeGame(path: string) {
+    const launchable = await window.Polymer.library.launchables.find(path);
+    const game = launchable && await window.Polymer.library.games.get(launchable.parentBinaryId ?? launchable.binaryId);
+    if (!game) throw new Error("This game is no longer in the library.");
+    await window.Polymer.library.games.delete(game.id);
+    const paths = new Set(game.launchables.map(item => item.uri));
+    this.set(produce((state: ShellState) => {
+      if (state.games.some(entry => paths.has(entry.path))) state.total = Math.max(0, state.total - 1);
+      state.games = state.games.filter(entry => !paths.has(entry.path));
+      state.recent = state.recent.filter(entry => !paths.has(entry.path));
+      for (const path of paths) delete state.prepared[path];
+    }));
+    this.home.remove(paths);
+    this.home.layout.reconcile(this.state.games);
+    this.home.layout.removeEmptyPages();
+    if (this.home.folder() && !this.home.layout.state.folders[this.home.folder()!]) this.home.enter(null);
+    this.home.go(this.home.page());
+  }
+
   /** Shows a game's splash screen and starts it. */
   async start(game: Title) {
     if (this.state.splash) return;
