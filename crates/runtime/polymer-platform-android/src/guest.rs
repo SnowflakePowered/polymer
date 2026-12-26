@@ -99,7 +99,7 @@ impl GuestPlatform {
             scripts.as_ref().map(tempfile::TempDir::path),
         )?;
         Ok(Box::new(AndroidGuest {
-            process: Process::watch(hello.wait(Self::START_TIMEOUT)?)?,
+            process: Process::watch(Self::SLOT, hello.wait(Self::START_TIMEOUT)?)?,
             input,
             _scripts: scripts,
         }))

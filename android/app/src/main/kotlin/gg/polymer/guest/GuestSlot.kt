@@ -37,11 +37,17 @@ class GuestSlot private constructor(private val index: Int, filesDir: File) {
     }
 
     fun route(intent: Intent, target: ActivityInfo): Intent =
-        intent.setClassName(HOST_PACKAGE, "gg.polymer.guest.Stub$index${STUBS[target.launchMode]}")
+        intent.setClassName(HOST_PACKAGE, "$STUB$index${STUBS[target.launchMode]}")
             .putExtra(EXTRA_ACTIVITY, target.name)
             .putExtra(EXTRA_THEME, target.themeResource)
 
+    /** Finishes the slot's activities, for one of which Android would start its killed process again. */
+    fun finish(context: Context) = context.getSystemService(ActivityManager::class.java).appTasks
+        .filter { it.taskInfo.baseIntent.component?.className?.startsWith("$STUB$index") == true }
+        .forEach { it.finishAndRemoveTask() }
+
     fun stop(context: Context) {
+        finish(context)
         val process = context.packageName + PROCESS_SUFFIX + index
         context.getSystemService(ActivityManager::class.java).runningAppProcesses.orEmpty()
             .filter { it.processName == process }
@@ -63,6 +69,7 @@ class GuestSlot private constructor(private val index: Int, filesDir: File) {
         const val EXTRA_ACTIVITY = "gg.polymer.guest.ACTIVITY"
         const val EXTRA_THEME = "gg.polymer.guest.THEME"
 
+        private const val STUB = "gg.polymer.guest.Stub"
         private const val PROCESS_SUFFIX = ":guest"
         private val STUBS = arrayOf("Standard", "SingleTop", "SingleTask", "SingleInstance")
 
