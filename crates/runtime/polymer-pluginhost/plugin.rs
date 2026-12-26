@@ -41,13 +41,8 @@ pub trait PluginInstance: Send + Sync + 'static {
         &[]
     }
 
-    /// Whether an Android host answers requests for its own package's signing certificates with the plugin's.
-    fn adopt_package_id(&self) -> bool {
-        false
-    }
-
-    /// Whether an Android host keeps the plugin's Google Play licence check from running.
-    fn bypass_license_check(&self) -> bool {
+    /// Whether the plugin's emulator is a paid app on Android.
+    fn paid(&self) -> bool {
         false
     }
 

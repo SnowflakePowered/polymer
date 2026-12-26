@@ -29,10 +29,8 @@ pub struct GuestLaunchRequest {
     pub render_configuration: polymer_protocol::RenderConfiguration,
     /// The activity an Android guest starts with; desktop guests ignore it.
     pub intent: Option<AndroidIntent>,
-    /// Android only; whether the guest answers requests for the host's signing certificates with the emulator's.
-    pub adopt_package_id: bool,
-    /// Android only; whether the guest keeps the emulator's Google Play licence check from running.
-    pub bypass_license_check: bool,
+    /// Android only; whether the guest adopts the emulator's signing certificate and skips its licence check.
+    pub paid: bool,
 }
 
 impl GuestLaunchRequest {

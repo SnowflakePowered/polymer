@@ -113,6 +113,7 @@ struct PreparedConfiguration {
     arguments: serde_json::Value,
     controller_topology: ControllerTopology,
     machine: String,
+    paid: bool,
 }
 
 pub async fn describe_api(
@@ -251,6 +252,7 @@ pub(crate) async fn prepare_api_with_sources(
             serde_json::to_value(storage).expect("string storage selections are JSON-compatible");
     }
     serde_json::to_value(PreparedConfiguration {
+        paid: plugin.paid(),
         plugin: emulator,
         arguments,
         controller_topology: topology,

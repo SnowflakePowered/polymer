@@ -43,8 +43,7 @@ internal object GuestLauncher {
             launched.getString("hello"),
             launched.getInt("graphics"),
             launched.text("scripts"),
-            launched.getBoolean("adoptPackageId"),
-            launched.getBoolean("bypassLicenseCheck"),
+            launched.getBoolean("paid"),
         )
         GuestSlot.of(context, slot).launch(context, assignment, target, request)
     }

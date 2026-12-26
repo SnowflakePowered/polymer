@@ -2,6 +2,8 @@ package gg.polymer.guest
 
 import android.app.Activity
 import android.app.Application
+import android.app.Instrumentation
+import android.content.ContentProvider
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -9,9 +11,11 @@ import android.content.res.loader.ResourcesLoader
 import android.content.res.loader.ResourcesProvider
 import android.graphics.PixelFormat
 import android.os.Binder
+import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
+import android.view.SurfaceControl
 import android.view.SurfaceControlViewHost
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -50,26 +54,42 @@ internal class GuestRuntime(private val slot: GuestSlot) : Application.ActivityL
         return PathClassLoader(plugin.classPath, plugin.libraryPath, polymer)
     }
 
-    fun attach(application: Application) {
+    fun attach(application: Application, instrumentation: Instrumentation) {
         application.registerActivityLifecycleCallbacks(this)
-        GuestInstrumentation.install(this)
+        GuestInstrumentation.install(instrumentation, this)
     }
 
     fun bypassLicenseCheck(cl: ClassLoader) {
-        if (assignment.bypassLicenseCheck) GuestLicense.bypass(cl)
+        if (assignment.paid) GuestLicense.bypass(cl)
     }
 
-    fun adoptSignature() {
-        if (!assignment.adoptPackageId) return
+    /** Must run before the application exists, whose context keeps the package manager it first sees. */
+    fun shimPackageManager() {
         try {
             val thread = Class.forName("android.app.ActivityThread")
             val current = thread.getMethod("currentActivityThread").invoke(null)
             val context = thread.getMethod("getSystemContext").invoke(current) as Context
-            val packageName = manifest(context).packageName
-            android.util.Log.i("PolymerGuest", "adopt signature: guest package $packageName")
-            packageName?.let { GuestPackageManager.install(context.packageManager, GuestSlot.HOST_PACKAGE, it) }
+            val declared = manifest(context)
+            val signer = declared.packageName.takeIf { assignment.paid }
+            val startup = declared.provider(INITIALIZATION_PROVIDER)
+            if (signer != null || startup != null) {
+                GuestPackageManager.install(context.packageManager, GuestSlot.HOST_PACKAGE, signer, startup)
+            }
         } catch (e: ReflectiveOperationException) {
             throw IllegalStateException("cannot install guest package manager", e)
+        }
+    }
+
+    /** Creates the emulator's library startup providers, which Android never does for an APK it has not installed. */
+    fun installStartupProviders(application: Application) {
+        for (info in STARTUP_PROVIDERS.mapNotNull(manifest(application)::provider)) {
+            info.applicationInfo = application.applicationInfo
+            try {
+                val provider = application.classLoader.loadClass(info.name).getDeclaredConstructor().newInstance() as ContentProvider
+                provider.attachInfo(application, info)
+            } catch (e: ReflectiveOperationException) {
+                throw IllegalStateException("cannot create ${info.name}", e)
+            }
         }
     }
 
@@ -107,7 +127,6 @@ internal class GuestRuntime(private val slot: GuestSlot) : Application.ActivityL
         }
         GuestFilesystem.install(library, assignment.endpoint, assignment.socket, plugin.directory)
         join(assignment.ipc, assignment.hello)
-        assignment.scripts?.let { GuestScripts.start(assignment.session, it, application.classLoader) }
         dataDir = File(application.dataDir, "guests/$packageName")
         cacheDir = File(application.cacheDir, "guests/$packageName")
         GuestStorageContext.install(application, dataDir, cacheDir)
@@ -119,6 +138,7 @@ internal class GuestRuntime(private val slot: GuestSlot) : Application.ActivityL
         info.splitPublicSourceDirs = info.splitSourceDirs
         info.nativeLibraryDir = plugin.nativeLibraryDir
         application.resources.addLoaders(resources)
+        assignment.scripts?.let { GuestScripts.start(assignment.session, it, application.classLoader) }
     }
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
@@ -163,11 +183,17 @@ internal class GuestRuntime(private val slot: GuestSlot) : Application.ActivityL
                 val reply = activity.contentResolver.call(OverlayProvider.AUTHORITY, OverlayProvider.METHOD_ATTACH, null, request)
                 val overlay = reply?.let { BundleCompat.getParcelable(it, OverlayProvider.KEY_PACKAGE, SurfaceControlViewHost.SurfacePackage::class.java) }
                 view.setChildSurfacePackage(checkNotNull(overlay) { "the shell gave the session window no overlay" })
-                view.viewTreeObserver.registerFrameCommitCallback {
+                val focus = {
                     if (view.hasWindowFocus()) {
                         view.clearFocus()
                         view.requestFocus()
                     }
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val attached = SurfaceControl.Transaction().addTransactionCommittedListener(activity.mainExecutor) { focus() }
+                    checkNotNull(view.rootSurfaceControl).applyTransactionOnDraw(attached)
+                } else {
+                    view.viewTreeObserver.registerFrameCommitCallback(focus)
                 }
                 view.invalidate()
             }
@@ -202,6 +228,8 @@ internal class GuestRuntime(private val slot: GuestSlot) : Application.ActivityL
     }
 
     companion object {
+        private const val INITIALIZATION_PROVIDER = "androidx.startup.InitializationProvider"
+        private val STARTUP_PROVIDERS = listOf(INITIALIZATION_PROVIDER, "org.jetbrains.compose.resources.AndroidContextProvider")
         private val PACKAGE_NAME = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)*")
 
         /** Opens this process's sockets in the host's [ipc] directory, and connects to the launcher's [hello] socket, which tells it this process's PID. */

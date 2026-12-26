@@ -33,8 +33,10 @@ class PluginPackage private constructor(
         .put("nativeLibraryDir", nativeLibraryDir)
         .put("libraryPath", libraryPath)
 
-    fun manifest(pm: PackageManager): PluginManifest =
-        PluginManifest(pm.getPackageArchiveInfo(apkPath, PackageManager.GET_ACTIVITIES) ?: throw IOException("cannot parse $apkPath"))
+    fun manifest(pm: PackageManager): PluginManifest {
+        val flags = PackageManager.GET_ACTIVITIES or PackageManager.GET_PROVIDERS or PackageManager.GET_META_DATA
+        return PluginManifest(pm.getPackageArchiveInfo(apkPath, flags) ?: throw IOException("cannot parse $apkPath"))
+    }
 
     companion object {
         private const val APK = "base.apk"

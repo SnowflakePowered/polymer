@@ -13,8 +13,7 @@ description = "Game Boy, Game Boy Color, and Game Boy Advance emulation on Andro
 icon = "icon.png"
 
 [plugin.android]
-adopt-package-id = true
-bypass-license-check = true
+paid = true
 
 [[plugin.caches]]
 key = "data"

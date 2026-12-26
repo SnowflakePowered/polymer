@@ -15,10 +15,8 @@ pub struct EmulatorLaunchConfig {
     pub tracking_enabled: bool,
     pub skip_surfaces: u32,
     pub intent: Option<polymer_platform::AndroidIntent>,
-    /// Android only; whether the guest adopts the emulator's signing certificate.
-    pub adopt_package_id: bool,
-    /// Android only; whether the guest keeps the emulator's Google Play licence check from running.
-    pub bypass_license_check: bool,
+    /// Android only; whether the guest adopts the emulator's signing certificate and skips its licence check.
+    pub paid: bool,
 }
 
 impl EmulatorLaunchConfig {

@@ -24,12 +24,9 @@ pub struct EmulatorLaunchArguments {
     /// On Android, the activity in `command`'s APK that starts the emulator.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub intent: Option<polymer_protocol::AndroidIntent>,
-    /// From `[plugin.android] adopt-package-id`; Android guests ignore it otherwise.
+    /// From `[plugin.android] paid`; Android guests ignore it otherwise.
     #[serde(default, skip_deserializing)]
-    pub adopt_package_id: bool,
-    /// From `[plugin.android] bypass-license-check`; Android guests ignore it otherwise.
-    #[serde(default, skip_deserializing)]
-    pub bypass_license_check: bool,
+    pub paid: bool,
     pub hooks: Hooks,
     #[serde(default)]
     pub surfaces: Vec<TrackedSurface>,

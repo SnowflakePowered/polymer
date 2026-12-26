@@ -48,8 +48,7 @@ impl EmulatorLaunchConfig {
             isolate: self.isolate,
             render_configuration: self.render_configuration(),
             intent: self.intent.clone(),
-            adopt_package_id: self.adopt_package_id,
-            bypass_license_check: self.bypass_license_check,
+            paid: self.paid,
         })
     }
 }

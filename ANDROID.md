@@ -101,8 +101,8 @@ The sequence for `GuestPlatform::launch`:
    * `instantiateClassLoader`: return the emulator's class loader **[device: class loader]**.
    * `instantiateApplication`: return the emulator's `Application` **[device]**.
    * `GuestInstrumentation.callApplicationOnCreate`: load `libpolymer_guest.so`, install the VFS
-     hooks, join the host (its IPC directory and hello socket), start the hook scripts, and adopt
-     identity and resources before the emulator's `onCreate` **[device]**.
+     hooks, join the host (its IPC directory and hello socket), adopt identity
+     and resources, and start the hook scripts before the emulator's `onCreate` **[device]**.
 4. Accept the guest's hello. Once created, the activity embeds Polymer's session UI
    ([Activity placement](#activity-placement)), and the guest asks `OverlayProvider` for the windows of
    its screens as it renders to them.
@@ -225,8 +225,10 @@ and need no permission; the `SurfaceControlViewHost` constructor without a host 
   * **Embedded focus (preferred).** The guest calls `requestFocus()` on the `SurfaceView` that holds
     Polymer's `SurfacePackage`, which hands key focus to the main process's embedded window. The
     request must be repeated each time the stub's window gains window focus (an
-    `OnWindowFocusChangeListener` that clears and requests focus). The system ignores an embedded focus
-    request made while the host window is not yet focused ("focusedToken … is not focused")
+    `OnWindowFocusChangeListener` that clears and requests focus), and once the transaction that
+    attaches the package has committed: before then the embedded window does not exist to the input
+    system, which drops the request ("reason: NO_WINDOW") **[device]**. The system also ignores an
+    embedded focus request made while the host window is not yet focused ("focusedToken … is not focused")
     **[device]**. Like any `ViewRootImpl`, the embedded window drops the first navigation key that
     takes it out of touch mode, so the first DPAD press after a touch is lost **[device]**. The
     production input HAL must avoid this, either with `FLAG_KEEP_TOUCH_MODE` semantics or by reading
@@ -401,7 +403,9 @@ directory becomes `/android/external/files`; Dolphin's `sysDirectoryVersion` bec
 disappear, and two guests no longer share a directory. The main process is not hooked, so Polymer's
 own data under the same paths is not visible to guests through these calls. Reserved guest-runtime
 paths (boot records, staged APKs) are excluded from the mapping. ART opens dex and native libraries
-through the linker and its own I/O, not through the hooked imports.
+through the linker and its own I/O, not through the hooked imports. A library the emulator itself
+opens from the VFS with `dlopen`, `android_dlopen_ext` or `System.load` is loaded from the file
+behind it, and its imports are then hooked like the emulator's own.
 
 The hooks cover the emulator's libraries plus `libjavacore.so`, `libopenjdk.so` and `libsqlite.so`.
 Together these carry `java.io`, `java.nio` and `Libcore.os`, SharedPreferences and SQLite
@@ -641,7 +645,9 @@ Gaps found:
 * Emulator activities started by the emulator itself (`DocumentResultProxyActivity`,
   `ImageResultProxyActivity`) resolve to `gg.polymer/<emulator class>` and are not declared. Solved for
   Dolphin below. System intents (SAF pickers) are unaffected.
-* androidx startup providers (`InitializationProvider`) are not hosted; PPSSPP did not need them.
+* androidx startup's `InitializationProvider` and Compose resources' `AndroidContextProvider` are
+  created in-process before `Application.onCreate`, and the package manager proxy answers the
+  former's manifest lookup; other manifest providers are not hosted.
 * PPSSPP's data lands in Polymer's own `files/` and external files directory until the VFS
   separates guests.
 

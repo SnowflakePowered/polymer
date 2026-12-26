@@ -1,7 +1,9 @@
 package gg.polymer.guest
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import java.io.File
 import java.nio.file.Files
 
@@ -19,6 +21,10 @@ internal class GuestStorageContext private constructor(
     override fun getPackageName(): String = guestData.name
 
     override fun getSystemService(name: String): Any? = services.getSystemService(name)
+
+    /** An installed emulator's services belong to its own uid, so they are absent here, as they are for one Android has not installed. */
+    override fun startService(service: Intent): ComponentName? =
+        if (service.component?.packageName == packageName) null else super.startService(service)
 
     override fun getDataDir(): File = guestData.created()
 

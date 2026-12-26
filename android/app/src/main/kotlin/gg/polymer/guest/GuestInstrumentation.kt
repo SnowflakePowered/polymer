@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.os.IBinder
+import java.lang.reflect.Field
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 
@@ -20,6 +21,7 @@ internal class GuestInstrumentation private constructor(
 
     override fun callApplicationOnCreate(app: Application) {
         runtime.adoptIdentity(app)
+        runtime.installStartupProviders(app)
         base.callApplicationOnCreate(app)
     }
 
@@ -76,15 +78,19 @@ internal class GuestInstrumentation private constructor(
             Bundle::class.java,
         )
 
-        fun install(runtime: GuestRuntime) {
+        /** The process's instrumentation, to be read before guest code can replace it. */
+        fun current(): Instrumentation = activityThread { thread, field -> field.get(thread) as Instrumentation }
+
+        fun install(base: Instrumentation, runtime: GuestRuntime) =
+            activityThread { thread, field -> field.set(thread, GuestInstrumentation(base, runtime)) }
+
+        private fun <T> activityThread(use: (Any?, Field) -> T): T =
             try {
                 val threadClass = Class.forName("android.app.ActivityThread")
                 val thread = threadClass.getMethod("currentActivityThread").invoke(null)
-                val field = threadClass.getDeclaredField("mInstrumentation").apply { isAccessible = true }
-                field.set(thread, GuestInstrumentation(field.get(thread) as Instrumentation, runtime))
+                use(thread, threadClass.getDeclaredField("mInstrumentation").apply { isAccessible = true })
             } catch (e: ReflectiveOperationException) {
                 throw IllegalStateException("cannot install guest instrumentation", e)
             }
-        }
     }
 }

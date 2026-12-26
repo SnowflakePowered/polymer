@@ -98,12 +98,8 @@ impl<B: PluginClass> crate::plugin::PluginInstance for PluginPackage<B> {
         self.manifest.block().android_packages()
     }
 
-    fn adopt_package_id(&self) -> bool {
-        self.manifest.adopt_package_id()
-    }
-
-    fn bypass_license_check(&self) -> bool {
-        self.manifest.bypass_license_check()
+    fn paid(&self) -> bool {
+        self.manifest.paid()
     }
 
     fn secrets(

@@ -28,13 +28,11 @@ impl<'runtime> EmulatorWorker<'runtime> {
         invocation: EmulatorLaunchInvocation,
     ) -> Result<RetainedEmulator, EmulatorHostError> {
         let save_states = invocation.plugin.save_states().cloned();
-        let adopt_package_id = invocation.plugin.adopt_package_id();
-        let bypass_license_check = invocation.plugin.bypass_license_check();
+        let paid = invocation.plugin.paid();
         async {
             let pending = self.launch(invocation).await?;
             let mut retained = self.finish(pending, save_states)?;
-            retained.launch.adopt_package_id = adopt_package_id;
-            retained.launch.bypass_license_check = bypass_license_check;
+            retained.launch.paid = paid;
             Ok::<_, DenoPluginError>(retained)
         }
         .await
