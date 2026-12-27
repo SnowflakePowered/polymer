@@ -14,9 +14,8 @@
     "@polymer-fe/solid": "file:../../../packages/solid",
     "@polymer-fe/types": "file:../../../packages/types",
     "@solidjs/router": "2.0.1",
-    "solid-js": "2.0.6",
-    "@solidjs/signals": "2.0.6",
-    "@solidjs/web": "2.0.6"
+    "@solidjs/web": "2.0.6",
+    "solid-js": "2.0.6"
   },
   "devDependencies": {
     "@solidjs/vite-plugin": "3.0.1",

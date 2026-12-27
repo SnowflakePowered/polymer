@@ -16,7 +16,6 @@
   "imports": {
     "@polymer-fe/frontend": "jsr:@polymer-fe/frontend@^0.1.0",
     "solid-js": "npm:solid-js@^2.0.6",
-    "@solidjs/signals": "npm:@solidjs/signals@^2.0.6",
     "@solidjs/web": "npm:@solidjs/web@^2.0.6"
   }
 }
