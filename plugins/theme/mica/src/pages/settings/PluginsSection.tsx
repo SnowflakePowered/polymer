@@ -2,7 +2,7 @@ import { For, Match, Show, Switch, createEffect, createSignal, onMount } from "s
 import type { Plugin, PluginOption } from "@polymer-fe/frontend";
 import { usePluginOptions, usePlugins } from "@polymer-fe/solid/settings";
 import { useShell } from "../../app/shell";
-import { Button, DropdownField, Field, Icon, PluginIcon, Throbber, ToggleField, useInputScope } from "../../ui";
+import { Button, IconButton, DropdownField, Field, Icon, PluginIcon, Throbber, ToggleField, useInputScope } from "../../ui";
 
 function ValueOption(props: { option: PluginOption; disabled: boolean; save(value: unknown): void }) {
   const [value, setValue] = createSignal("");
@@ -27,8 +27,7 @@ function PluginPage(props: { plugin: Plugin; options: readonly PluginOption[]; b
   } }));
   onMount(() => requestAnimationFrame(() => root.querySelector<HTMLElement>("button")?.focus()));
   return <section ref={root} class="mc-plugin-settings">
-    <Button onClick={props.back}>Back to plugins</Button>
-    <h3 class="mc-section-title">{props.plugin.name}</h3>
+    <header class="mc-plugin-heading"><IconButton icon="back" label="Back to plugins" onClick={props.back} /><h3 class="mc-section-title">{props.plugin.name}</h3></header>
     <Field label="Version" description={`${props.plugin.class} plugin`}><span class="mc-settings-version">{props.plugin.version}</span></Field>
     <Show when={!settings.loading()} fallback={<Throbber />}>
       <For each={settings.options} fallback={<Field label="No settings available" />}>{option => <Switch fallback={<Field label={option.display} description={String(option.value)} />}>
