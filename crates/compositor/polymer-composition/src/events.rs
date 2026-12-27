@@ -40,7 +40,7 @@ pub enum ShellWindowEvent {
         height: u32,
     },
     ScaleFactorChanged,
-    FocusLost,
+    Focused(bool),
     Keyboard {
         physical_key: Option<String>,
         logical_key: String,
@@ -112,8 +112,7 @@ pub fn translate_window_event(event: WindowEvent) -> ShellWindowEvent {
             height: size.height,
         },
         WindowEvent::ScaleFactorChanged { .. } => ShellWindowEvent::ScaleFactorChanged,
-        WindowEvent::Focused(false) => ShellWindowEvent::FocusLost,
-        WindowEvent::Focused(true) => ShellWindowEvent::Other,
+        WindowEvent::Focused(focused) => ShellWindowEvent::Focused(focused),
         WindowEvent::KeyboardInput { event, .. } => {
             let physical_key = match event.physical_key {
                 PhysicalKey::Code(code) => Some(format!("{code:?}")),

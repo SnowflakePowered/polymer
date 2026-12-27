@@ -108,6 +108,17 @@ impl ShellRuntime {
         self.dispatch_dom(kind, target, event_class, &init, bubbles, cancelable)
     }
 
+    pub fn dispatch_window_focus(&mut self, slot: u8, focused: bool) {
+        self.dispatch_dom(
+            if focused { "focus" } else { "blur" },
+            usize::from(slot),
+            "window",
+            &serde_json::json!({}),
+            false,
+            false,
+        );
+    }
+
     pub fn dispatch_change(&mut self, target: usize, value: &str) {
         self.dispatch_dom(
             "change",

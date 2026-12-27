@@ -209,6 +209,10 @@ pub(crate) enum ShellCommand {
         window: Option<u8>,
         input: ShellInput,
     },
+    Focus {
+        window: u8,
+        focused: bool,
+    },
     Resize {
         window: u8,
         width: u32,

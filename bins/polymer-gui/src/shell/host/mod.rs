@@ -222,6 +222,9 @@ impl ShellHost {
 
     fn handle(&mut self, command: ShellCommand) {
         match command {
+            ShellCommand::Focus { window, focused } => {
+                self.runtime.dispatch_window_focus(window, focused);
+            }
             ShellCommand::Resize {
                 window,
                 width,
