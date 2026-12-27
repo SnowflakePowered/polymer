@@ -1,3 +1,5 @@
+import type { ChromeStyle } from "@polymer-fe/frontend";
+import { Color } from "@polymer-fe/theme-shell/color";
 import { MenuStyle, type MenuFrame, type ShellScreen } from "@polymer-fe/theme-shell/menu";
 import { Icons } from "./icons";
 import type { Cocoon } from "./theme";
@@ -32,6 +34,30 @@ export class SilkMenu extends MenuStyle {
   }
 
   private get unit() { return Math.min(this.display.width, this.display.height) / 480; }
+
+  override chrome(): ChromeStyle {
+    const c = this.theme.palette;
+    const font = "theme:///resources/fonts/Roboto.ttf";
+    const selection = Color.hex(Color.lerp(this.selector, this.selectorEnd, 0.5));
+    const selectionText = Color.hex(this.selected);
+    const glass = String(this.theme.settings.surface_material).toUpperCase() === "GLASS";
+    const button = {
+      fill: c.tile_background, text: c.text_primary, stroke: c.tile_border,
+      focusFill: selection, focusText: selectionText, glow: c.accent_glow, gloss: "#ffffff18",
+    };
+    return {
+      scrim: "#080b1990", surface: c.card_gradient_start, footer: c.card_gradient_end,
+      border: c.tile_border, borderWidth: 1, divider: c.divider, shadow: c.drop_shadow,
+      rounding: 22, padding: 22, width: 526, align: "start",
+      title: { font, size: 22, color: c.text_primary, uppercase: false },
+      body: { font, size: 16, color: c.text_primary },
+      accent: c.accent_gradient_start, selection, selectionText, focusRing: c.accent_gradient_end,
+      button, primary: { ...button, fill: selection, text: selectionText, strong: true },
+      buttons: "inset", buttonRounding: 12, buttonOrder: "cancel-first",
+      choice: { rounding: 12, marker: false, glow: c.accent_glow, height: 4.5 },
+      glass: glass ? { tint: c.card_gradient_start } : undefined,
+    };
+  }
 
   override panel(width: number) {
     const node = super.panel(width);

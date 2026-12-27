@@ -37,8 +37,6 @@ export class Cocoon {
     const colors: Record<string, string> = {
       background_gradient_start: oled ? "#000000" : light ? "#f4f7ff" : "#24293f",
       background_gradient_end: oled ? "#000000" : light ? "#dce6f7" : "#10111e",
-      card_gradient_start: light ? "#ffffff" : "#383c55",
-      card_gradient_end: light ? "#ecf0fc" : "#24273b",
       text_primary: light ? "#20233d" : "#f8f8ff",
       text_secondary: light ? "#535d79" : "#b7bed8",
       tile_background: light ? "#ffffff" : "#353950",
@@ -52,6 +50,10 @@ export class Cocoon {
       if (typeof value !== "string" || !/^#[\da-f]{6}([\da-f]{2})?$/i.test(value)) continue;
       colors[key] = value.length === 9 ? "#" + value.slice(3) + value.slice(1, 3) : value;
     }
+    const tile = themed && this.data.color_scheme?.tile_background && Color.alpha(Color.parse(colors.tile_background)) === 1
+      ? colors.tile_background : undefined;
+    colors.card_gradient_start ??= tile ?? (light ? "#ffffff" : "#383c55");
+    colors.card_gradient_end ??= tile ?? (light ? "#ecf0fc" : "#24273b");
     colors.selection_gradient_start ??= colors.accent_gradient_start;
     colors.selection_gradient_end ??= colors.accent_gradient_end;
     return colors;

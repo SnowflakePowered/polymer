@@ -43,7 +43,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
   private textInput = new TextInputQueue();
   private displayedRequest?: number;
   private stopTextInput = () => {};
-  private useSystemKeyboard = android;
+  protected useSystemKeyboard = android;
   protected themes: InstalledTheme[] = [];
   protected view: V | null = null;
   protected game: GameView | null = null;
@@ -77,8 +77,8 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     return [];
   }
 
-  protected mainEntries(themes: MenuEntry, volume: MenuEntry, system: MenuEntry[]): MenuEntry[] {
-    return [themes, volume, ...this.menuEntries(), ...system];
+  protected mainEntries(appearance: MenuEntry, volume: MenuEntry, system: MenuEntry[]): MenuEntry[] {
+    return [appearance, volume, ...this.menuEntries(), ...system];
   }
 
   protected gameMenuEntries(): MenuEntry[] {
@@ -272,8 +272,8 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
           shell.browse();
           void shell.preferences.save();
         } });
-        if (!shell.storage.format.localOnly) entries.push({ kind: "action", label: "Download themes", run: () => void shell.managePlugins(shell.storage.format.owner) });
         entries.push(
+          { kind: "action", label: "Download themes", run: () => void shell.managePlugins(shell.storage.format.owner) },
           { kind: "action", label: "Install theme from zip", run: () => void shell.install(false) },
           { kind: "action", label: "Install theme from folder", run: () => void shell.install(true) },
         );

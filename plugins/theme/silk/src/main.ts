@@ -32,7 +32,7 @@ class Silk extends ThemeShell<Screen, Home> {
 
   constructor(host: HTMLElement) {
     super(host, new Screen(host), new ThemeStorage({
-      owner: "silk", localOnly: true, builtIn: "Silk", index: ".silk-index.json", preload: ["theme.json"],
+      owner: "silk", builtIn: "Silk", index: ".silk-index.json", preload: ["theme.json"],
     }), new Preferences());
     this.settings = new Settings(this.preferences, () => this.library.theme, (change, cue) => {
       if (cue) this.screen.play(cue);
@@ -84,6 +84,7 @@ class Silk extends ThemeShell<Screen, Home> {
     if (this.library) this.library.theme = theme;
     else this.library = new Library(this.preferences, theme);
     this.style = new SilkMenu(this.screen, theme, () => this.playing()?.title);
+    window.Polymer.chrome.setStyle(this.style.chrome()).catch(error => console.warn("silk: chrome style", error));
     this.editor = new Editor(this.preferences, this.library, {
       play: name => this.screen.play(name),
       change: () => this.change("library"), refresh: () => this.refresh(), close: () => this.overlay?.close(),
@@ -184,12 +185,19 @@ class Silk extends ThemeShell<Screen, Home> {
   protected override keyboard(title: string, text: string, maxLength: number | null, finish: (result: EntryResult, text: string) => void) {
     const previous = this.overlay;
     const game = this.game;
-    this.overlay = new Flutterkey(this.screen, this.style, this.router, this.host, this.library.theme,
-      this.preferences.keyboardLayout, title, text, maxLength, finish, () => {
-        this.overlay = previous;
-        if (game && !this.game) previous?.close();
-        this.syncMedia();
+    const restore = () => {
+      this.overlay = previous;
+      if (game && !this.game) previous?.close();
+      this.syncMedia();
+    };
+    if (this.useSystemKeyboard) {
+      return super.keyboard(title, text, maxLength, (result, value) => {
+        restore();
+        finish(result, value);
       });
+    }
+    this.overlay = new Flutterkey(this.screen, this.style, this.router, this.host, this.library.theme,
+      this.preferences.keyboardLayout, title, text, maxLength, finish, restore);
     this.syncMedia();
   }
 
@@ -298,14 +306,15 @@ class Silk extends ThemeShell<Screen, Home> {
     }).catch(error => this.message("Artwork unavailable", error));
   }
 
-  protected mainEntries(themes: MenuEntry, volume: MenuEntry, system: MenuEntry[]): MenuEntry[] {
+  protected mainEntries(appearance: MenuEntry, volume: MenuEntry, system: MenuEntry[]): MenuEntry[] {
     return [
       { kind: "action", label: "Search games", run: () => this.search() },
       { kind: "submenu", label: "Sort by", open: () => this.settings.sort(this.parent) },
       { kind: "action", label: "Edit selected tile", run: () => { this.overlay?.close(); this.edit(); } },
       Settings.section("Folders", () => this.editor.folders()),
-      ...this.displayEntries(), themes, volume,
-      Settings.section("Polymer settings", () => system),
+      ...this.displayEntries(),
+      { kind: "submenu", label: "Themes", open: () => this.themesPage() },
+      volume, Settings.section("Polymer settings", () => [appearance, ...system]),
     ];
   }
 

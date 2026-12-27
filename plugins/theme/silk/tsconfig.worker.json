@@ -1,0 +1,4 @@
+{
+  "extends": "../../../packages/theme-shell/tsconfig.resources.json",
+  "include": ["resources.ts"]
+}

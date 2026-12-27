@@ -192,7 +192,8 @@ export class Library {
       selected: path ? { game, path } : undefined, favorite: !!data["user.favorite"], hidden: !!data["user.hidden"],
       rating: Number(data["user.rating"] ?? 0), last: Number(data["play.last"] ?? 0),
       plays: Number(data["play.count"] ?? 0), seconds: Number(data["play.time"] ?? 0),
-      mask: this.theme.asset(base + "mask", ["png"]), overlay: this.theme.asset(base + "overlay", ["png"]),
+      mask: this.theme.asset(base + "mask", ["png"]) ?? this.theme.asset("icon_overlays/global/mask", ["png"]),
+      overlay: this.theme.asset(base + "overlay", ["png"]) ?? this.theme.asset("icon_overlays/global/overlay", ["png"]),
     };
     for (const launch of game.launchables) {
       this.launchables.set(launch.id, tile);
