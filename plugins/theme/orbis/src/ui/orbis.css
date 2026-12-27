@@ -128,7 +128,7 @@ img.ob-wallpaper { width: 100%; height: 100%; object-fit: cover; }
 @keyframes ob-pulse { 0% { opacity: .06; } 10% { opacity: .31; } 20% { opacity: .59; } 30% { opacity: .81; } 40% { opacity: .95; } 50% { opacity: 1; } 60% { opacity: .95; } 70% { opacity: .81; } 80% { opacity: .59; } 90% { opacity: .31; } 100% { opacity: .06; } }
 .ob-halo[data-hidden] { opacity: 0; }
 
-.ob-frame { position: absolute; left: -30.1rem; top: -15.9rem; width: 60.2rem; height: 31.8rem; border: 0.15rem solid rgba(190, 212, 255, .55); border-radius: 0.6rem; box-shadow: 0 0 0.5rem rgba(200, 220, 255, .25); }
+.ob-frame { position: absolute; left: -30.1rem; top: -15.9rem; width: 60.2rem; height: 31.8rem; border: 0.15rem solid rgba(190, 212, 255, .55); border-radius: 0.6rem; box-shadow: 0 0 0.5rem rgba(200, 220, 255, .25); will-change: transform, opacity; }
 .ob-frame-wallpaper { position: absolute; left: 23.9rem; top: 10.9rem; width: 4.25rem; height: 3rem; border-radius: 0.5rem; }
 .ob-frame-wallpaper svg, .ob-frame-add svg { display: block; width: 100%; height: 100%; }
 .ob-frame-wallpaper:focus { box-shadow: 0 0 0 0.16rem var(--ob-focus), 0 0 0.9rem 0.1rem rgba(53, 220, 255, .65); }
@@ -137,7 +137,7 @@ img.ob-wallpaper { width: 100%; height: 100%; object-fit: cover; }
 .ob-more i { width: 0.44rem; height: 0.44rem; border-radius: 50%; background: #86878c; }
 .ob-gap { position: absolute; left: -4rem; top: -4rem; width: 8rem; height: 8rem; border-radius: 50%; background: radial-gradient(circle closest-side, rgba(170, 240, 255, .9) 0%, rgba(53, 220, 255, .5) 7%, rgba(53, 220, 255, 0) 14%); }
 .ob-slot[data-drop="into"] .ob-gap, .ob-slot[data-drop="onto"] .ob-gap { background: rgba(120, 235, 255, .35); }
-.ob-editbar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; align-items: flex-end; gap: 1.6rem; height: 4.2rem; padding: 0 1.4rem 0.7rem 6.4rem; background: linear-gradient(180deg, rgba(0, 40, 72, 0) 0%, rgba(0, 40, 72, .55) 45%, rgba(0, 24, 46, .85) 100%); animation: ob-fade .3s ease-out; }
+.ob-editbar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; align-items: flex-end; gap: 1.6rem; height: 4.2rem; padding: 0 1.4rem 0.7rem 6.4rem; background: linear-gradient(180deg, rgba(0, 40, 72, 0) 0%, rgba(0, 40, 72, .55) 45%, rgba(0, 24, 46, .85) 100%); animation: ob-fade .3s ease-out; will-change: transform, opacity; }
 .ob-editbar .ob-button { min-width: 0; height: 2rem; padding: 0; border: 0; background: transparent; box-shadow: none; font-size: 1.25rem; font-weight: 400; }
 .ob-back { position: absolute; left: 0; bottom: 0; z-index: 7; width: 5.625rem; height: 5.625rem; overflow: hidden; }
 .ob-back::before { content: ""; position: absolute; left: -2.47rem; top: 1rem; width: 7.7rem; height: 7.7rem; border-radius: 50%; background: rgba(41, 38, 56, .8); box-shadow: 0 0 0.1rem rgba(0, 0, 0, .5); }
