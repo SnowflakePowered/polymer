@@ -14,6 +14,10 @@ class Preferences implements ShellPreferences {
   screens: ScreenLayout = "stacked";
   volume = 1;
   rows = 3;
+  columns = 0;
+  view = "grid";
+  paging = "scroll";
+  labels = "show";
   presentation = "auto";
   splitPercent = 0;
 
@@ -22,8 +26,7 @@ class Preferences implements ShellPreferences {
   }
 
   async save() {
-    const { theme, screens, volume, rows, presentation, splitPercent } = this;
-    await localStorage.setItem("silk.settings", JSON.stringify({ theme, screens, volume, rows, presentation, splitPercent }));
+    await localStorage.setItem("silk.settings", JSON.stringify(this));
   }
 }
 
@@ -88,7 +91,7 @@ class Silk extends ThemeShell<Screen, Home> {
         this.screen.play("folder_close");
         this.page(this.homeIndex, null);
       },
-      activate: tile => this.activate(tile),
+      activate: (tile, index) => this.activate(tile, index),
       move: index => {
         this.screen.play("navigate");
         if (home.range(index, false).offset === home.offset) {
@@ -116,16 +119,39 @@ class Silk extends ThemeShell<Screen, Home> {
   }
 
   protected menuEntries(): MenuEntry[] {
+    const shell = this;
     const update = () => {
       this.view?.resize();
       this.page(this.view?.cursor ?? 0);
       void this.preferences.save();
     };
     return [
+      { kind: "choice", label: "Home view", value: this.preferences.view,
+        choices: [{ value: "grid", label: "Grid" }, { value: "cover", label: "Cover Flow" },
+          { value: "carousel", label: "Carousel" }, { value: "docket", label: "Docket" }],
+        change: value => { this.preferences.view = value; update(); } },
+      { kind: "submenu", label: "Layout settings", open: () => ({
+        title: "Layout settings", get entries() { return shell.layouts(update); },
+      }) },
+    ];
+  }
+
+  private layouts(update: () => void): MenuEntry[] {
+    return [
       { kind: "slider", label: "Grid rows", value: this.preferences.rows, min: 1, max: 5, step: 1, format: String,
         change: value => { this.preferences.rows = value; update(); } },
-      { kind: "choice", label: "Home layout", value: this.preferences.presentation,
-        choices: [{ value: "auto", label: "Automatic" }, { value: "split", label: "Split hero" }, { value: "wallpaper", label: "Wallpaper" }],
+      { kind: "slider", label: "Grid columns", value: this.preferences.columns, min: 0, max: 12, step: 1,
+        format: value => value ? String(value) : "Automatic", change: value => { this.preferences.columns = value; update(); } },
+      { kind: "choice", label: "Grid navigation", value: this.preferences.paging,
+        choices: [{ value: "scroll", label: "Continuous" }, { value: "page", label: "Pages" }],
+        change: value => { this.preferences.paging = value; update(); } },
+      { kind: "choice", label: "One-row labels", value: this.preferences.labels,
+        choices: [{ value: "show", label: "Show" }, { value: "hide", label: "Hide" }],
+        change: value => { this.preferences.labels = value; update(); } },
+      { kind: "choice", label: "Screen layout", value: this.preferences.presentation,
+        choices: [{ value: "auto", label: "Automatic" }, { value: "split", label: "Split hero" }, { value: "wallpaper", label: "Wallpaper" },
+          { value: "hero", label: "Hero as wallpaper" }, { value: "stacked", label: "Dual · Stacked" },
+          { value: "beside", label: "Dual · Side by side" }],
         change: value => { this.preferences.presentation = value; update(); } },
       { kind: "choice", label: "Hero split", value: String(this.preferences.splitPercent),
         choices: [0, 35, 40, 45, 50, 55, 60, 65, 70].map(value => ({ value: String(value), label: value ? value + "%" : "Automatic" })),
@@ -133,9 +159,9 @@ class Silk extends ThemeShell<Screen, Home> {
     ];
   }
 
-  private activate(tile: Tile) {
+  private activate(tile: Tile, index: number) {
     if (tile.folder) {
-      this.homeIndex = this.view!.cursor;
+      this.homeIndex = index;
       this.screen.play("folder_open");
       this.page(0, tile);
     } else if (tile.selected) {
@@ -148,15 +174,16 @@ class Silk extends ThemeShell<Screen, Home> {
     const home = this.view;
     if (!home) return;
     const revision = ++this.revision;
-    const { offset, limit } = home.range(index, folder !== this.folder);
+    const { offset, limit } = home.range(index, folder !== this.folder, !!folder);
+    const roots = folder && this.preferences.view === "docket" ? this.library.folders() : [];
     const result = folder?.folder
       ? this.library.games(folder.folder, offset, limit)
       : this.library.folders().then(rows => ({ total: rows.length, tiles: rows.slice(offset, offset + limit) }));
-    void result.then(({ total, tiles }) => {
+    void Promise.all([result, roots]).then(([{ total, tiles }, folders]) => {
       if (this.view !== home || revision !== this.revision) return;
       if (offset && offset >= total) return this.page(0, folder);
       this.folder = folder;
-      home.show(folder?.title ?? "", tiles, offset, total, Math.max(0, Math.min(index, total - 1)));
+      home.show(folder?.title ?? "", tiles, offset, total, Math.max(0, Math.min(index, total - 1)), folders, this.homeIndex);
     }).catch(error => {
       if (this.view === home && revision === this.revision) this.message("Library unavailable", error);
     });
@@ -176,7 +203,9 @@ class Silk extends ThemeShell<Screen, Home> {
     this.browse();
   }
 
-  protected suspend() {}
+  protected suspend(suspended: boolean) {
+    if (this.view) this.view.effects.suspended = suspended;
+  }
 
   protected async selected() {
     return this.view?.current?.selected ?? null;

@@ -13,6 +13,7 @@ type Manifest = {
   theme_mode?: string;
   color_scheme?: Record<string, unknown>;
   wallpaper_main?: string;
+  wallpaper_external?: string;
   settings?: Record<string, unknown>;
   sfx_volume?: number;
 };
@@ -101,10 +102,10 @@ export class Cocoon {
     return path && this.storage.url(path);
   }
 
-  wallpaper() {
-    const ref = this.data.wallpaper_main;
+  wallpaper(external = false) {
+    const ref = external ? this.data.wallpaper_external : this.data.wallpaper_main;
     const paths = typeof ref === "string" && !/[:\\]|^\/|\.\./.test(ref) ? [ref.replace(/^\.\//, "")] : [];
-    for (const path of [...paths, "main", "bottom"]) {
+    for (const path of [...paths, ...(external ? ["external", "top"] : ["main", "bottom"])]) {
       for (const file of ["wallpapers/" + path, path]) {
         if (/\.(webp|png|jpe?g|gif)$/i.test(file) && this.storage.exists(file)) return this.storage.url(file);
         const url = this.asset(file);

@@ -17,7 +17,7 @@ export class Dock {
   private buttons: HTMLElement[];
   private top: boolean;
 
-  constructor(theme: Cocoon, private run: (name: Shortcut) => void, private changed: (name?: Shortcut) => void) {
+  constructor(theme: Cocoon, private run: (name: Shortcut) => void, private changed: (name: Shortcut | undefined, index: number) => void) {
     this.node.className = "dock surface";
     this.top = theme.settings.dock_on_top === true;
     if (this.top) this.node.setAttribute("data-top", "");
@@ -49,7 +49,7 @@ export class Dock {
     if (index === this.cursor) return;
     this.buttons[this.cursor]?.removeAttribute("data-active");
     this.cursor = index;
-    this.changed(shortcuts[index]?.[0]);
+    this.changed(shortcuts[index]?.[0], index);
     this.buttons[index]?.setAttribute("data-active", "");
   }
 

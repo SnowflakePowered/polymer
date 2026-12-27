@@ -5,6 +5,7 @@ import { Cocoon } from "./theme";
 export type Tile = {
   title: string;
   subtitle: string;
+  description?: string;
   folder?: LibraryGameQuery;
   selected?: SelectedGame;
   art?: string;
@@ -43,7 +44,7 @@ export class Library {
 
   async games(query: LibraryGameQuery, offset: number, limit: number) {
     const result = await window.Polymer.library.games.list({
-      ...query, sort: "title", offset, limit, metadataKeys: [...icons, ...heroes, ...logos],
+      ...query, sort: "title", offset, limit, metadataKeys: [...icons, ...heroes, ...logos, "meta.description"],
     });
     return { total: result.total, tiles: await Promise.all(result.games.map(game => this.game(game))) };
   }
@@ -52,8 +53,10 @@ export class Library {
     const path = (game.launchables.find(item => !item.parentBinaryId) ?? game.launchables[0])?.uri;
     const base = "icon_overlays/" + Cocoon.platform(game.platform) + "/";
     const [art, hero, logo] = await Promise.all([icons, heroes, logos].map(keys => this.media(game, keys)));
+    const description = game.metadata.find(row => row.key === "meta.description")?.data;
     return {
       title: game.title, subtitle: window.Polymer.machine(game.platform)?.name ?? game.platform,
+      description: description?.kind === "scalar" ? String(description.value) : undefined,
       selected: path ? { game, path } : undefined, art, hero, logo,
       mask: art && this.theme.asset(base + "mask", ["png"]), overlay: art && this.theme.asset(base + "overlay", ["png"]),
     };
