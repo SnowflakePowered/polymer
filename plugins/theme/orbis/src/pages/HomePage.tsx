@@ -58,7 +58,7 @@ function Slot(props: { container: string; slot: number; host: SlotHost }) {
       <span class="ob-label">{name()}</span>
       <Show when={game()?.suspended && !home.editing()}><span class="ob-mark ob-suspended"><Icon name="pause" /></span></Show>
       <Show when={game()?.missingKey}><span class="ob-mark"><Icon name="info" /></span></Show>
-      <Show when={home.editing()}><button type="button" class="ob-more" tabIndex={-1} aria-label={`Options for ${name()}`} data-still="" onClick={() => props.host.show({ kind: "menu", item: item()! })}><i /><i /><i /></button></Show>
+      <Show when={home.editing() && home.zoom.value() > 0.15}><button type="button" class="ob-more" tabIndex={-1} aria-label={`Options for ${name()}`} data-still="" onClick={() => props.host.show({ kind: "menu", item: item()! })}><i /><i /><i /></button></Show>
     </Show>
   </div>;
 }
@@ -275,7 +275,7 @@ export function HomePage() {
       <Show when={home.view() > 0}><TurnButton side="left" label="Previous" onClick={() => home.look(home.view() - 1)} /></Show>
       <Show when={home.view() < home.areas().length}><TurnButton side="right" label="Next" onClick={() => home.look(home.view() + 1)} /></Show>
     </Show>
-    <Show when={home.editing()}><div class="ob-editbar" data-still="">
+    <Show when={home.editing() && home.zoom.value() > 0.3}><div class="ob-editbar" data-still="">
       <CornerButton onClick={() => back()} />
       <Show when={home.held() && !home.held()!.pointer} fallback={<>
         <ActionButton action="back" label="Back" onClick={() => home.edit(false)} />
