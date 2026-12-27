@@ -341,6 +341,18 @@ export class TextMetrics extends Text {
 }
 QObject.install(TextMetrics);
 
+export class IntValidator extends QObject {
+  static override readonly properties: typeof QObject.properties = {
+    bottom: { type: "int", value: -2147483648 }, top: { type: "int", value: 2147483647 },
+  };
+
+  accepts(text: string) {
+    const value = Number(text);
+    return /^[+-]?\d+$/.test(text) && value >= (this.property("bottom")!.get() as number) && value <= (this.property("top")!.get() as number);
+  }
+}
+QObject.install(IntValidator);
+
 /** QtQuick `TextInput`: a single line of text edited by typed keys while it has focus. */
 export class TextInput extends Text {
   static override readonly properties: typeof QObject.properties = {
@@ -351,12 +363,21 @@ export class TextInput extends Text {
   static override readonly signals: typeof QObject.signals = { accepted: [], editingFinished: [], textEdited: [] };
   static override readonly methods: typeof QObject.methods = ["selectAll", "clear", "insert", "remove"];
 
+  constructor() {
+    super();
+    this.property("acceptableInput")!.bind(() => {
+      const validator = this.property("validator")!.get();
+      return !(validator instanceof IntValidator) || validator.accepts(this.property("text")!.get() as string);
+    }, "acceptableInput");
+  }
+
   override keyPressed(event: KeyEvent) {
     if (this.read<boolean>("readOnly")) return;
     const text = this.read<string>("text");
     if (event.key === KEYS.Backspace) this.edit(text.slice(0, -1));
-    else if (event.key === KEYS.Return || event.key === KEYS.Enter) this.signal("accepted")!.emit();
-    else if (event.text && event.text >= " " && text.length < this.read<number>("maximumLength")) this.edit(text + event.text);
+    else if (event.key === KEYS.Return || event.key === KEYS.Enter) {
+      if (this.read<boolean>("acceptableInput")) this.signal("accepted")!.emit();
+    } else if (event.text && event.text >= " " && text.length < this.read<number>("maximumLength")) this.edit(text + event.text);
     else return;
     event.accepted = true;
   }

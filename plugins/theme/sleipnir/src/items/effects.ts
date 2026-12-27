@@ -57,7 +57,7 @@ export class GraphicalEffect extends Item {
     }
     if (item instanceof Rectangle && !(prefix === "background" && this.mirrored(item))) {
       const gradient = item.property("gradient")!.get(), radius = `${item.property("radius")!.get()}px`;
-      if (prefix === "mask") return { "border-radius": radius };
+      if (prefix === "mask") return { "border-radius": radius, "mask-image": this.rectangleMask(item) };
       return gradient instanceof Gradient ? { background: gradient.css(), "border-radius": radius } : { "background-color": Color.css(item.property("color")!.get()), "border-radius": radius };
     }
     if (prefix !== "mask" || !item) return {};
@@ -67,10 +67,19 @@ export class GraphicalEffect extends Item {
     return { "mask-image": layers.map(layer => layer[0]).join(", "), "mask-position": layers.map(layer => layer[1]).join(", "), "mask-size": layers.map(layer => layer[2]).join(", "), "mask-repeat": "no-repeat" };
   }
 
+  private rectangleMask(item: Rectangle) {
+    const gradient = item.property("gradient")!.get();
+    if (gradient instanceof Gradient) return gradient.css();
+    const color = Color.css(item.property("color")!.get());
+    return `linear-gradient(${color}, ${color})`;
+  }
+
   private masks(parent: Item, x: number, y: number, layers: [string, string, string][]) {
     for (const child of parent.property("children")!.get() as Item[]) {
       const left = x + child.x, top = y + child.y, url = child instanceof Image ? child.property("source")!.get() as string : "";
-      if (url) {
+      if (child instanceof Rectangle) {
+        layers.push([this.rectangleMask(child), `${left}px ${top}px`, `${child.width}px ${child.height}px`]);
+      } else if (url) {
         const width = child.property("paintedWidth")!.get() as number || child.width, height = child.property("paintedHeight")!.get() as number || child.height;
         layers.push([`url("${url}")`, `${left + (child.width - width) / 2}px ${top + (child.height - height) / 2}px`, `${width}px ${height}px`]);
       }
