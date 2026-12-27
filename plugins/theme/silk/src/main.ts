@@ -1,8 +1,9 @@
 import "@polymer-fe/frontend";
 import type { InputAction } from "@polymer-fe/frontend/navigation";
-import { MenuOverlay, type MenuEntry, type ShellScreen } from "@polymer-fe/theme-shell/menu";
+import { MenuOverlay, type MenuEntry } from "@polymer-fe/theme-shell/menu";
 import { ThemeShell } from "@polymer-fe/theme-shell/shell";
 import { ThemeStorage, type InstalledTheme } from "@polymer-fe/theme-shell/themes";
+import { Screen } from "./screen";
 import { Home } from "./home";
 import type { Shortcut } from "./dock";
 import { Library, type Tile } from "./library";
@@ -11,24 +12,6 @@ import { Editor } from "./editor";
 import { Preferences, sorting } from "./preferences";
 import { SilkMenu } from "./menu";
 import { Settings, type Change } from "./settings";
-
-class Screen implements ShellScreen {
-  get width() { return window.innerWidth; }
-  get height() { return window.innerHeight; }
-  volume = 1;
-  theme?: Cocoon;
-  private sound = document.createElement("audio");
-
-  font() { return "Roboto"; }
-
-  play(name: string) {
-    const url = this.theme?.asset("sounds/" + name, ["ogg", "wav", "mp3", "m4a", "flac"]);
-    if (!url) return;
-    this.sound.setAttribute("src", url);
-    this.sound.volume = this.volume * this.theme!.number("sfx_volume", 1);
-    void this.sound.play().catch(error => console.warn("silk: sound", error));
-  }
-}
 
 class Silk extends ThemeShell<Screen, Home> {
   declare protected preferences: Preferences;
@@ -45,10 +28,13 @@ class Silk extends ThemeShell<Screen, Home> {
   private dirty = false;
 
   constructor(host: HTMLElement) {
-    super(host, new Screen(), new ThemeStorage({
+    super(host, new Screen(host), new ThemeStorage({
       owner: "silk", localOnly: true, builtIn: "Silk", index: ".silk-index.json", preload: ["theme.json"],
     }), new Preferences());
-    this.settings = new Settings(this.preferences, () => this.library.theme, change => this.change(change));
+    this.settings = new Settings(this.preferences, () => this.library.theme, (change, cue) => {
+      if (cue) this.screen.play(cue);
+      this.change(change);
+    });
     const refresh = () => {
       clearTimeout(this.refreshTimer);
       this.refreshTimer = setTimeout(() => void this.reload(), 150);
@@ -74,22 +60,25 @@ class Silk extends ThemeShell<Screen, Home> {
     if (this.view && this.preferences.theme === (this.storage.current?.id ?? "")) return;
     this.preferences.theme = this.storage.current?.id ?? "";
     this.mount();
+    this.screen.load(this.library.theme);
     this.view?.show("", [], 0, 0, 0);
     void this.reload();
   }
 
   private mount() {
-    const theme = this.screen.theme = new Cocoon(this.storage, this.preferences.appearance, this.preferences.mode);
+    const theme = new Cocoon(this.storage, this.preferences.appearance, this.preferences.mode);
     if (this.library) this.library.theme = theme;
     else this.library = new Library(this.preferences, theme);
     this.style = new SilkMenu(this.screen, theme, () => this.playing()?.title);
     this.editor = new Editor(this.preferences, this.library, {
+      play: name => this.screen.play(name),
       change: () => this.change("library"), refresh: () => this.refresh(), close: () => this.overlay?.close(),
       message: (title, error) => this.message(title, error),
       prompt: (title, value, save) => this.prompt(title, value, save),
       move: tile => this.arrange(tile), open: folder => this.enter(folder), launch: tile => this.activate(tile),
     });
     const home = new Home(theme, {
+      navigate: () => this.screen.play("navigate"),
       back: () => this.back(), activate: (tile, index) => this.activate(tile, index),
       move: index => this.move(index), shortcut: name => this.shortcut(name),
       edit: () => this.edit(), sort: () => this.sort(), search: () => this.search(),
@@ -100,6 +89,7 @@ class Silk extends ThemeShell<Screen, Home> {
   }
 
   override message(title: string, error: unknown) {
+    this.screen.play("error");
     if (!(this.overlay instanceof MenuOverlay)) return super.message(title, error);
     this.overlay.replace({ title, text: String(error), entries: [{ kind: "action", label: "OK", run: () => this.overlay?.close() }] });
   }
@@ -164,8 +154,11 @@ class Silk extends ThemeShell<Screen, Home> {
   private shortcut(name: Shortcut) {
     if (this.moving) return this.finishMove(false);
     switch (name) {
-      case "Home": this.parent = "home"; return this.rebuild("", 0);
-      case "Themes": return this.open(this.themesPage());
+      case "Home":
+        this.screen.play(this.parent === "home" ? "select" : "folder_close");
+        this.parent = "home";
+        return this.rebuild("", 0);
+      case "Themes": this.screen.play("select"); return this.open(this.themesPage());
       case "Main menu": return this.router.dispatch({ type: "pause", origin: "controller", sourceId: null, event: new Event("pause") });
       default: {
         const folder = this.library.get(name === "Favorites" ? "favorites" : "all");
@@ -182,17 +175,22 @@ class Silk extends ThemeShell<Screen, Home> {
   }
 
   private search() {
-    if (!this.moving && this.library.get("all")) this.prompt("Search games", this.library.search, text => this.enter(this.library.find(text)));
+    if (this.moving || !this.library.get("all")) return;
+    this.screen.play("silk_open_search");
+    this.prompt("Search games", this.library.search, text => this.enter(this.library.find(text)));
   }
 
   private sort() {
-    if (!this.moving) this.open(this.settings.sort(this.parent));
+    if (this.moving) return;
+    this.screen.play("context_menu");
+    this.open(this.settings.sort(this.parent));
   }
 
   private edit() {
     const tile = this.view?.current;
-    if (this.moving) this.finishMove(true);
-    else if (tile?.id === "setup") this.open(this.libraryFolders());
+    if (this.moving) return this.finishMove(true);
+    this.screen.play("open_edit");
+    if (tile?.id === "setup") this.open(this.libraryFolders());
     else if (tile) this.open(this.editor.page(tile, this.parent));
     else this.open({ title: "Folders", entries: this.editor.folders() });
   }
@@ -200,11 +198,13 @@ class Silk extends ThemeShell<Screen, Home> {
   private arrange(tile: Tile) {
     const original = this.items.findIndex(item => item.id === tile.id);
     if (original < 0) return;
+    this.screen.play("reorder_pickup");
     this.moving = { tile, original };
     this.view?.arrange(tile.title);
   }
 
   private finishMove(save: boolean) {
+    this.screen.play(save ? "reorder_place" : "back");
     const moving = this.moving!;
     this.moving = undefined;
     this.view?.arrange();
@@ -224,12 +224,15 @@ class Silk extends ThemeShell<Screen, Home> {
   }
 
   private move(index: number) {
-    this.screen.play("navigate");
+    const { paging, view } = this.preferences;
+    const shifted = this.view?.range(index, false).offset !== this.view?.offset;
+    const page = view === "grid" && paging === "page" && shifted;
+    this.screen.play(page ? "page_change" : view === "carousel" ? "silk_carousel_move" : "navigate");
     if (this.moving) {
       const from = this.items.findIndex(tile => tile.id === this.moving!.tile.id);
       this.items.splice(index, 0, ...this.items.splice(from, 1));
       this.page(index);
-    } else if (this.view && this.view.range(index, false).offset === this.view.offset) {
+    } else if (this.view && !shifted) {
       this.revision++;
       this.view.select(index);
     } else this.page(index);
@@ -239,8 +242,10 @@ class Silk extends ThemeShell<Screen, Home> {
     if (this.moving) {
       if (index !== undefined && this.items[index]?.id === tile.id) this.move(index);
       this.finishMove(true);
-    } else if (tile.id === "setup") this.open(this.libraryFolders());
-    else if (tile.folder) this.enter(tile);
+    } else if (tile.id === "setup") {
+      this.screen.play("select");
+      this.open(this.libraryFolders());
+    } else if (tile.folder) this.enter(tile);
     else if (tile.selected) {
       this.screen.play("launch");
       void this.launchPath(tile.selected.path, tile.title);

@@ -4,6 +4,7 @@ import type { Collection, Preferences } from "./preferences";
 import { Settings } from "./settings";
 
 type Actions = {
+  play(name: string): void;
   change(): void;
   refresh(): void;
   close(): void;
@@ -94,7 +95,10 @@ export class Editor {
   quick(tile: Tile): MenuEntry[] {
     return [
       { kind: "submenu", label: "Game details", open: () => this.details(tile) },
-      Settings.toggle("Favorite", !!tile.favorite, value => this.set(tile, "user.favorite", value || null)),
+      Settings.toggle("Favorite", !!tile.favorite, value => {
+        if (value) this.actions.play("favorite");
+        this.set(tile, "user.favorite", value || null);
+      }),
       this.membership("Pin to Home", this.prefs.pins, tile.id),
       { kind: "slider", label: "My rating", min: 0, max: 5, step: 1, value: Math.round((tile.rating ?? 0) * 5),
         format: value => value ? value + " / 5" : "—", change: value => this.set(tile, "user.rating", value ? value / 5 : null) },

@@ -3,11 +3,15 @@ import type { NavigationRouter, InputAction } from "@polymer-fe/frontend/navigat
 import { TextEntry, type KeyboardLayout, type KeyDefinition } from "@polymer-fe/frontend/text-input";
 import { Color } from "./color";
 
+export type MenuCue = "navigate" | "select" | "back" | "increase" | "decrease" | "enable" | "disable"
+  | "menu" | "pause" | "resume" | "suspend" | "quit" | "key" | "delete" | "submit";
+
 export interface ShellScreen {
   readonly width: number;
   readonly height: number;
   font(url: string): string;
   play(url: string): void;
+  feedback?(cue: MenuCue): void;
   volume: number;
 }
 
@@ -169,6 +173,7 @@ export class MenuOverlay extends Overlay {
   }
 
   private back(close: boolean) {
+    this.screen.feedback?.("back");
     this.stack.pop()?.page.closed?.();
     if (this.stack.length && !close) this.render();
     else this.close();
@@ -177,7 +182,10 @@ export class MenuOverlay extends Overlay {
   private step(delta: number) {
     const count = this.top.page.entries.length;
     this.top.pinned = false;
-    if (count && delta) this.top.cursor = (this.top.cursor + delta + count) % count;
+    if (count > 1 && delta) {
+      this.top.cursor = (this.top.cursor + delta + count) % count;
+      this.screen.feedback?.("navigate");
+    }
   }
 
   private pointed(change: () => void) {
@@ -191,7 +199,14 @@ export class MenuOverlay extends Overlay {
     if (!drag || entry?.kind !== "slider") return;
     const fraction = Math.max(0, Math.min(1, (x - drag.left) / Math.max(1, drag.width)));
     const value = entry.min + Math.round(fraction * (entry.max - entry.min) / entry.step) * entry.step;
-    if (value !== entry.value) this.pointed(() => entry.change(Math.max(entry.min, Math.min(entry.max, value))));
+    if (value !== entry.value) this.pointed(() => this.adjust(entry, value));
+  }
+
+  private adjust(entry: SliderEntry, value: number) {
+    const next = Math.max(entry.min, Math.min(entry.max, value));
+    if (next === entry.value) return;
+    this.screen.feedback?.(next > entry.value ? "increase" : "decrease");
+    entry.change(next);
   }
 
   protected handle(action: InputAction) {
@@ -205,7 +220,7 @@ export class MenuOverlay extends Overlay {
     else if (action.type === "move" && entry?.kind === "choice") this.cycle(entry, action.direction === "left" ? -1 : 1);
     else if (action.type === "move" && entry?.kind === "slider") {
       const next = entry.value + (action.direction === "left" ? -entry.step : entry.step);
-      entry.change(Math.max(entry.min, Math.min(entry.max, next)));
+      this.adjust(entry, next);
     }
     else if (action.type === "activate" && entry) this.activate(entry);
     else return true;
@@ -216,10 +231,17 @@ export class MenuOverlay extends Overlay {
   private cycle(entry: Extract<MenuEntry, { kind: "choice" }>, delta: number) {
     const index = entry.choices.findIndex(choice => choice.value === entry.value);
     const next = entry.choices[(index + delta + entry.choices.length) % entry.choices.length];
-    if (next) entry.change(next.value);
+    if (!next) return;
+    if (next.value !== entry.value) {
+      const enabled = next.value === "true" || next.value === "on";
+      const disabled = next.value === "false" || next.value === "off";
+      this.screen.feedback?.(enabled ? "enable" : disabled ? "disable" : "select");
+    }
+    entry.change(next.value);
   }
 
   private activate(entry: MenuEntry) {
+    if (entry.kind === "action" || entry.kind === "submenu") this.screen.feedback?.("select");
     if (entry.kind === "action") entry.run();
     else if (entry.kind === "submenu") this.stack.push({ page: entry.open(), cursor: 0 });
     else if (entry.kind === "choice") this.cycle(entry, 1);
@@ -368,6 +390,7 @@ export class KeyboardOverlay extends Overlay {
   }
 
   private done(result: "submit" | "cancel") {
+    this.screen.feedback?.(result === "submit" ? "submit" : "back");
     this.stopListening();
     this.close();
     this.finish(result, this.entry.text);
@@ -381,9 +404,12 @@ export class KeyboardOverlay extends Overlay {
       return true;
     }
     const rows = this.rows;
-    if (action.type === "back") this.entry.press({ command: "backspace" });
-    else if (action.type === "pause" || action.type === "confirm") return this.done("submit"), true;
+    if (action.type === "back") {
+      this.screen.feedback?.("delete");
+      this.entry.press({ command: "backspace" });
+    } else if (action.type === "pause" || action.type === "confirm") return this.done("submit"), true;
     else if (action.type === "move") {
+      this.screen.feedback?.("navigate");
       const vertical = action.direction === "up" ? -1 : action.direction === "down" ? 1 : 0;
       this.row = (this.row + vertical + rows.length) % rows.length;
       const width = rows[this.row].length;
@@ -394,8 +420,10 @@ export class KeyboardOverlay extends Overlay {
   }
 
   private press() {
-    const result = this.entry.press(this.rows[this.row][this.column]);
+    const key = this.rows[this.row][this.column];
+    const result = this.entry.press(key);
     if (result) this.done(result);
+    else this.screen.feedback?.("command" in key && key.command === "backspace" ? "delete" : "key");
     return !!result;
   }
 

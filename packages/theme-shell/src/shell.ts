@@ -179,6 +179,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
       game = selected;
       if (this.overlay === menu) menu.refresh();
     }).catch(error => console.warn("shell: achievements", error));
+    this.screen.feedback?.("menu");
     const menu = this.open({
       title: "Main menu",
       get entries(): MenuEntry[] {
@@ -459,7 +460,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     const page: MenuPage = {
       title: "Game options",
       get entries(): MenuEntry[] {
-        const entries: MenuEntry[] = [{ kind: "action", label: "Resume game", run: close }];
+        const entries: MenuEntry[] = [{ kind: "action", label: "Resume game", run: () => { shell.screen.feedback?.("resume"); close(); } }];
         if (launch.audio.available) entries.push({ kind: "slider", label: "Volume", value: Math.round(launch.audio.volume * 100), min: 0, max: 100, step: 5, format: value => `${value}%`, change: value => { launch.setVolume(value / 100); shell.refresh(); } });
         if (game.dual) entries.push({ kind: "choice", label: "Screen layout", value: game.screenLayout, choices: Object.entries(SCREEN_LAYOUTS).map(([value, label]) => ({ value, label })), change: value => { game.screenLayout = shell.preferences.screens = value as ScreenLayout; void shell.preferences.save(); } });
         if (store) entries.push({ kind: "submenu", label: "Save state", open: () => slots(false) }, { kind: "submenu", label: "Load state", open: () => slots(true) });
@@ -471,10 +472,12 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
         return entries;
       },
     };
+    this.screen.feedback?.("pause");
     this.open(page, () => void release());
   }
 
   private quit(launch: LaunchInstance, resumable = false) {
+    this.screen.feedback?.(resumable ? "suspend" : "quit");
     this.shaders.stop();
     launch.close({ resumable });
   }

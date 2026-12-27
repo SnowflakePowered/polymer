@@ -10,6 +10,7 @@ import type { Cocoon } from "./theme";
 import "./silk.css";
 
 type Actions = {
+  navigate(): void;
   activate(tile: Tile, index: number): void;
   back(): void;
   move(index: number): void;
@@ -65,6 +66,7 @@ export class Home {
       this.node.toggleAttribute("data-docked", !!name);
       this.dockName.textContent = name ?? "";
       if (name) {
+        actions.navigate();
         const shape = this.dock.node.getAttribute("data-shape")!;
         const radius = ({ SQUARE: 0, ROUNDED_SQUARE: 0.18, SQUIRCLE: 0.32 } as Record<string, number>)[shape] ?? 0.5;
         const { width, height, unit } = this.layout;

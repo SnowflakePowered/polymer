@@ -5,7 +5,7 @@ import type { Cocoon } from "./theme";
 export type Change = "layout" | "appearance" | "library" | "sort" | "save";
 
 export class Settings {
-  constructor(private prefs: Preferences, private theme: () => Cocoon, private changed: (change: Change) => void) {}
+  constructor(private prefs: Preferences, private theme: () => Cocoon, private changed: (change: Change, cue?: string) => void) {}
 
   static choice(label: string, value: string, options: Record<string, string>, change: (value: string) => void): MenuEntry {
     return { kind: "choice", label, value, choices: Object.entries(options).map(([value, label]) => ({ value, label })), change };
@@ -60,7 +60,11 @@ export class Settings {
     const p = this.prefs;
     return [
       { kind: "slider", label: "Grid rows", value: p.rows, min: 1, max: 5, step: 1, format: String,
-        change: value => { p.rows = value; this.changed("layout"); } },
+        change: value => {
+          const cue = value < p.rows ? "grid_zoom_in" : "grid_zoom_out";
+          p.rows = value;
+          this.changed("layout", cue);
+        } },
       { kind: "slider", label: "Grid columns", value: p.columns, min: 0, max: 12, step: 1,
         format: value => value ? String(value) : "Auto", change: value => { p.columns = value; this.changed("layout"); } },
       Settings.choice("Grid navigation", p.paging, { scroll: "Continuous", page: "Pages" },
