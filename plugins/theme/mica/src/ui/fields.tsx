@@ -7,17 +7,18 @@ import { OverlayPortal, useClickOutside } from "./overlays";
 
 export type FieldProps = { label: JSX.Element; description?: JSX.Element; disabled?: boolean; bottomSeparator?: "standard" | "thick" | "none"; childrenBelow?: boolean };
 
-export function Field(props: ParentProps<FieldProps & { icon?: JSX.Element; onActivate?: () => void }>) {
+export function Field(props: ParentProps<FieldProps & { icon?: JSX.Element; onActivate?: () => void; focusable?: boolean }>) {
   const navigation = useNavigation();
   let row!: HTMLElement;
-  const target = (element: HTMLElement) => element.tagName === "BUTTON" ? element : navigation.items(element)[0];
-  useFocusRing(() => row, () => document.activeElement?.closest(".mc-slider") ? null : row);
+  const target = (element: HTMLElement) => element.hasAttribute("disabled") || element.hasAttribute("data-disabled") ? undefined : element.tagName === "BUTTON" || element.getAttribute("tabindex") === "0" ? element : navigation.items(element)[0];
   useInputScope(() => ({ root: row, handle: action => {
+    if (action.type === "move" && action.direction === "right" && props.onActivate && !props.disabled) { props.onActivate(); return true; }
     if (action.type !== "move" || (action.direction !== "up" && action.direction !== "down")) return false;
     let sibling = action.direction === "up" ? row.previousElementSibling : row.nextElementSibling;
     while (sibling && !(sibling instanceof HTMLElement && sibling.classList.contains("mc-field") && target(sibling))) sibling = action.direction === "up" ? sibling.previousElementSibling : sibling.nextElementSibling;
     if (!(sibling instanceof HTMLElement)) return false;
     const next = target(sibling);
+    if (!next) return false;
     next.focus();
     next.scrollIntoView?.({ block: "nearest" });
     return true;
@@ -32,10 +33,11 @@ export function Field(props: ParentProps<FieldProps & { icon?: JSX.Element; onAc
   });
   return <Dynamic component={props.onActivate ? "button" : "div"} ref={(element: HTMLElement) => { row = element; }} type={props.onActivate ? "button" : undefined} class="mc-field" data-nav-group
     data-separator={props.bottomSeparator ?? "standard"} data-below={props.childrenBelow || undefined} data-icon={props.icon ? "" : undefined} data-disabled={props.disabled || undefined}
-    disabled={props.onActivate ? props.disabled : undefined} onClick={() => props.onActivate?.()}>
+    disabled={props.onActivate ? props.disabled : undefined} tabIndex={props.focusable && !props.disabled ? 0 : undefined} onClick={() => props.onActivate?.()}>
     <Show when={props.icon}><div class="mc-field-icon">{props.icon}</div></Show>
     <div class="mc-field-label">{props.label}</div>
     <Show when={props.children}><div class="mc-field-children">{props.children}</div></Show>
+    <Show when={props.onActivate}><svg class="mc-field-next" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></Show>
     <Show when={props.description}><div class="mc-field-description">{props.description}</div></Show>
   </Dynamic>;
 }
@@ -46,6 +48,7 @@ const nativeInput = (disabled: () => boolean | undefined, set: (checked: boolean
 
 export function Toggle(props: { checked: boolean; disabled?: boolean; label: string; onChange(checked: boolean): void }) {
   let root!: HTMLLabelElement;
+  useFocusRing(() => root, () => root);
   const api = useSwitch(() => ({ checked: props.checked, disabled: props.disabled, onCheckedChange: details => props.onChange(details.checked) }));
   useInputScope(() => ({ root, handle: action => {
     if (action.origin !== "controller" || action.type !== "activate") return false;

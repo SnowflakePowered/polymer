@@ -98,7 +98,7 @@ export class FirmwareMenu {
     return {
       title: "Firmware and keys",
       closed: () => window.Polymer.jobs.removeEventListener("jobchange", menu.jobChanged),
-      get text() { return menu.importing.size ? "Importing…" : "BIOS, firmware and key files are recognized and kept for the emulators that need them."; },
+      get text() { return menu.importing.size ? "Importing…" : undefined; },
       get entries(): MenuEntry[] {
         return [
           { kind: "action", label: "Import files", run: () => void menu.import() },

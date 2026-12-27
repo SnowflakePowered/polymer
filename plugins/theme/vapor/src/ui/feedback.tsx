@@ -1,5 +1,6 @@
 import { Show, type ParentProps } from "solid-js";
 import { Icon, type IconName } from "./icons";
+import { PluginIcon } from "./media";
 
 export function Throbber(props: { size?: "small" | "medium" | "large"; label?: string }) {
   return <span class={`vp-throbber vp-throbber-${props.size ?? "medium"}`} role="status" aria-label={props.label ?? "Loading"} />;
@@ -12,9 +13,9 @@ export function ProgressBar(props: { value?: number; label?: string; detail?: st
   </div>;
 }
 
-export function Toast(props: ParentProps<{ title: string; body?: string; icon?: IconName; image?: string; tone?: "info" | "error" | "success"; onClick?: () => void }>) {
+export function Toast(props: ParentProps<{ title: string; body?: string; icon?: IconName; image?: string; pluginId?: string; tone?: "info" | "error" | "success"; onClick?: () => void }>) {
   return <button type="button" tabIndex={-1} class="vp-toast" data-tone={props.tone ?? "info"} role={props.tone === "error" ? "alert" : "status"} onClick={() => props.onClick?.()}>
-    <span class="vp-toast-icon"><Show when={props.image} fallback={<Icon name={props.icon ?? "notification"} size={28} />}>{image => <img src={image()} alt="" />}</Show></span>
+    <span class="vp-toast-icon"><PluginIcon image={props.image} pluginId={props.pluginId} fallback={<Icon name={props.icon ?? "notification"} size={28} />} /></span>
     <span class="vp-toast-text"><strong>{props.title}</strong><Show when={props.body}><span>{props.body}</span></Show>{props.children}</span>
   </button>;
 }

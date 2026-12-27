@@ -26,7 +26,7 @@ function Toasts() {
   const shell = useShell();
   const visible = createMemo(() => Object.values(shell.state.notifications).filter(item => !item.dismissed));
   return <div class="mc-toasts"><For each={visible()}>{item =>
-    <Toast title={item.title} body={item.message} image={item.icon} tone={item.state === "error" ? "error" : item.state === "complete" ? "success" : "info"} onClick={() => shell.notifications.dismiss(item.id)} />
+    <Toast title={item.title} body={item.message} image={item.icon} pluginId={item.pluginId} tone={item.state === "error" ? "error" : item.state === "complete" ? "success" : "info"} onClick={() => shell.notifications.dismiss(item.id)} />
   }</For></div>;
 }
 

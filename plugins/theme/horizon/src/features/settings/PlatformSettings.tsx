@@ -7,7 +7,7 @@ import { useShell } from "../../app/shell-context";
 export function PlatformSettings() {
   const shell = useShell();
   const { platforms, choose: update } = usePlatformConfigurations(error => shell.setModel("error", error instanceof Error ? error.message : String(error)));
-  return <Section title="Platforms" description="Choose the emulator each platform uses. A game can still choose its own emulator in Game Settings.">
+  return <Section title="Platforms">
     <Show when={platforms()} fallback={<p role="status">Loading…</p>}>
       <For each={platforms()}>{(platform) => <SettingRow>
         <Select

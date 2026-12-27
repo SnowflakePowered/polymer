@@ -140,6 +140,7 @@ button.mc-field:hover { background: var(--mc-surface-hover); }
 .mc-modal .mc-field { background: var(--mc-surface); }
 
 .mc-toggle { position: relative; display: inline-flex; flex: none; cursor: pointer; }
+.mc-toggle[data-focus-ring] .mc-toggle-track { box-shadow: var(--mc-focus-ring); }
 .mc-toggle-track { position: relative; display: block; width: 40px; height: 20px; border: 1px solid var(--mc-secondary); border-radius: 10px; background: rgba(0, 0, 0, .2); transition: background-color .15s ease-out, border-color .15s ease-out; }
 .mc-toggle-track[data-state="checked"] { border-color: var(--mc-accent); background: var(--mc-accent); }
 .mc-toggle-thumb { position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--mc-secondary); transition: transform .2s var(--mc-ease-focus), background-color .15s; }
@@ -428,3 +429,6 @@ button.mc-field:hover { background: var(--mc-surface-hover); }
   .mc-checkpoint { width: 120px; }
   .mc-checkpoint img, .mc-checkpoint .mc-checkpoint-art { height: 68px; }
 }
+
+.mc-field-next { justify-self: end; flex: none; }
+.mc-paged-content > * { flex-shrink: 0; }

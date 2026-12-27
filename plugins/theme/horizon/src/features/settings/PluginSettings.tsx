@@ -1,47 +1,73 @@
-import { For, Match, Show, Switch, createResource } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createSignal, onMount } from "solid-js";
 import type { Plugin, PluginOption } from "@polymer-fe/frontend";
-import { Section, Select, SettingRow, Toggle } from "../../ui";
+import { usePluginOptions, usePlugins } from "@polymer-fe/solid/settings";
+import { ActionRow, Button, Section, Select, SettingRow, TextField, Toggle, useInputScope } from "../../ui";
 import { useShell } from "../../app/shell-context";
 import "./PluginSettings.css";
 
-const classes = ["service", "scraper", "platform", "migration", "emulator"];
+type Entry = { plugin: Plugin; options: readonly PluginOption[] };
+
+function ValueOption(props: { option: PluginOption; disabled: boolean; save(value: unknown): void }) {
+  const [value, setValue] = createSignal("");
+  createEffect(() => setValue(String(props.option.value ?? "")));
+  const numeric = () => typeof props.option.default === "number";
+  const parsed = () => numeric() ? Number(value()) : value();
+  const invalid = () => numeric() && (!value().trim() || !Number.isFinite(parsed()));
+  return <div class="horizon-plugin-value">
+    <TextField label={props.option.display} value={value()} disabled={props.disabled} error={invalid() ? "Enter a number" : undefined} onValueChange={setValue} />
+    <Button disabled={props.disabled || invalid() || parsed() === props.option.value} onClick={() => props.save(parsed())}>Save</Button>
+  </div>;
+}
+
+function PluginPage(props: { entry: Entry; back(): void; failed(error: unknown): void }) {
+  const settings = usePluginOptions(props.entry.plugin, props.failed, props.entry.options);
+  let root!: HTMLElement;
+  useInputScope(() => ({ root, navigation: true, handle: action => {
+    if (action.type !== "back") return false;
+    props.back();
+    return true;
+  } }));
+  onMount(() => requestAnimationFrame(() => root.querySelector<HTMLElement>("button")?.focus()));
+  return <section ref={root} class="horizon-plugin-settings">
+    <ActionRow onClick={props.back}>Back to plugins</ActionRow>
+    <Section title={props.entry.plugin.name} description={props.entry.plugin.version}>
+      <Show when={!settings.loading()} fallback={<p role="status">Loading…</p>}>
+        <For each={settings.options} fallback={<p>No settings available</p>}>{option => <SettingRow>
+          <Switch fallback={<p>{option.display}: {String(option.value)}</p>}>
+            <Match when={option.choices.length}>
+              <Select label={option.display} value={String(option.value)} disabled={settings.saving() !== null} items={option.choices.map(choice => ({ value: String(choice.value), label: choice.label }))}
+                onValueChange={value => void settings.configure(option, option.choices.find(choice => String(choice.value) === value)?.value)} />
+            </Match>
+            <Match when={typeof option.default === "boolean"}>
+              <Toggle label={option.display} checked={option.value === true} disabled={settings.saving() !== null} onCheckedChange={checked => void settings.configure(option, checked)} />
+            </Match>
+            <Match when={typeof option.default === "string" || typeof option.default === "number"}>
+              <ValueOption option={option} disabled={settings.saving() !== null} save={value => void settings.configure(option, value)} />
+            </Match>
+          </Switch>
+        </SettingRow>}</For>
+      </Show>
+    </Section>
+  </section>;
+}
 
 export function PluginSettings() {
   const shell = useShell();
-  const [plugins, { refetch }] = createResource(async () => {
-    const entries = await Promise.all(window.Polymer.plugin.list().map(async (plugin) => ({ plugin, options: await plugin.config() })));
-    const configurable = entries.filter((entry) => entry.options.length);
-    const order = [...new Set([...classes, ...configurable.map((entry) => entry.plugin.class)])];
-    return order
-      .map((name) => ({ name, entries: configurable.filter((entry) => entry.plugin.class === name).sort((a, b) => a.plugin.name.localeCompare(b.plugin.name)) }))
-      .filter((group) => group.entries.length);
-  });
-  const configure = (plugin: Plugin, option: PluginOption, value: unknown) => {
-    void plugin.configure(option.key, value)
-      .then(() => refetch())
-      .catch((error) => shell.setModel("error", error instanceof Error ? error.message : String(error)));
+  const failed = (error: unknown) => shell.setModel("error", error instanceof Error ? error.message : String(error));
+  const plugins = usePlugins(failed);
+  const [selected, setSelected] = createSignal<Entry | null>(null);
+  let root!: HTMLDivElement;
+  const back = () => {
+    const name = selected()?.plugin.name;
+    setSelected(null);
+    requestAnimationFrame(() => [...root.querySelectorAll<HTMLButtonElement>("button[data-plugin]")].find(button => button.textContent === name)?.focus());
   };
-  return <Show when={plugins()} fallback={<p role="status">Loading…</p>}>
-    <For each={plugins()} fallback={<Section title="Plugins" description="No plugin has settings." />}>{(group) =>
-      <Section title={`${group.name[0].toUpperCase()}${group.name.slice(1)} plugins`}>
-        <For each={group.entries}>{({ plugin, options }) => <div class="horizon-plugin-settings">
-          <h3>{plugin.name} <span>{plugin.version}</span></h3>
-          <div><For each={options}>{(option) => <SettingRow>
-            <Switch fallback={<p>{option.display}: {String(option.value)}</p>}>
-              <Match when={option.choices.length}>
-                <Select
-                  label={option.display}
-                  value={String(option.value)}
-                  items={option.choices.map((choice) => ({ value: String(choice.value), label: choice.label }))}
-                  onValueChange={(value) => configure(plugin, option, option.choices.find((choice) => String(choice.value) === value)?.value)}
-                />
-              </Match>
-              <Match when={typeof option.default === "boolean"}>
-                <Toggle label={option.display} checked={option.value === true} onCheckedChange={(checked) => configure(plugin, option, checked)} />
-              </Match>
-            </Switch>
-          </SettingRow>}</For></div>
-        </div>}</For>
-      </Section>}</For>
-  </Show>;
+  return <div ref={root}><Show when={selected()} keyed fallback={<Section title="Plugins">
+    <ActionRow next onClick={() => void window.Polymer.plugin.manage().catch(failed)}>Manage plugins</ActionRow>
+    <Show when={plugins()} fallback={<p role="status">Loading…</p>}><For each={plugins()}>{entry =>
+      <Show when={entry.options.length} fallback={<p class="horizon-plugin-name">{entry.plugin.name}</p>}>
+        <ActionRow next data-plugin={entry.plugin.id} onClick={() => setSelected(entry)}>{entry.plugin.name}</ActionRow>
+      </Show>
+    }</For></Show>
+  </Section>}>{entry => <PluginPage entry={entry} back={back} failed={failed} />}</Show></div>;
 }

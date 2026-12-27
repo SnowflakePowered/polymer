@@ -204,3 +204,4 @@ h1, h2, h3, p { margin: 0; font-weight: normal; }
 @keyframes sk-rise { from { opacity: 0; transform: translateY(3rem); } to { opacity: 1; transform: translateY(0); } }
 @keyframes sk-scroll { from { mask-position: 0 0; } to { mask-position: var(--sk-tile) var(--sk-tile); } }
 @keyframes sk-blink { 50% { opacity: 0; } }
+button.sk-row { width: 100%; color: inherit; font: inherit; text-align: left; border: 0; cursor: pointer; }

@@ -183,12 +183,14 @@ export class NavigationRouter extends EventTarget {
     const current = items.find(item => item === document.activeElement);
     if (!current) { items[0]?.focus(); return !!items.length; }
     const rect = current.getBoundingClientRect();
+    const currentGroup = current.closest<HTMLElement>("[data-nav-group]");
     const [vx, vy] = vector[direction];
     const candidates = items.filter(item => item !== current).map(item => {
       const group = item.closest<HTMLElement>("[data-nav-group]");
+      const from = currentGroup && !currentGroup.contains(item) ? currentGroup.getBoundingClientRect() : rect;
       const next = (group && !group.contains(current) ? group : item).getBoundingClientRect();
-      const dx = (next.left + next.right - rect.left - rect.right) / 2;
-      const dy = (next.top + next.bottom - rect.top - rect.bottom) / 2;
+      const dx = (next.left + next.right - from.left - from.right) / 2;
+      const dy = (next.top + next.bottom - from.top - from.bottom) / 2;
       return { item, distance: dx * vx + dy * vy, offset: Math.abs(dx * vy - dy * vx) };
     }).filter(item => item.distance > 2).sort((a, b) => a.distance + a.offset * 2.25 - b.distance - b.offset * 2.25);
     const next = candidates[0]?.item;

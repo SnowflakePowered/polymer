@@ -6,7 +6,11 @@ export function MainMenu() {
   const shell = useShell();
   const location = useLocation();
   const go = (path: string) => { shell.update("menu", null); shell.navigate(path); };
-  return <SidePanel side="left" open={shell.state.menu === "main"} onClose={() => shell.update("menu", null)} class="vp-main-menu">
+  return <SidePanel side="left" open={shell.state.menu === "main"} onClose={() => shell.update("menu", null)} class="vp-main-menu" onAction={action => {
+    if (action.type !== "move" || action.direction !== "right") return false;
+    shell.update("menu", null);
+    return true;
+  }}>
     <MenuItem icon="home" label="Home" active={location.pathname === "/"} data-autofocus={location.pathname === "/"} onClick={() => go("/")} />
     <MenuItem icon="library" label="Library" active={location.pathname === "/library"} data-autofocus={location.pathname === "/library"} onClick={() => go("/library")} />
     <MenuItem icon="disc" label="Saves" active={location.pathname === "/saves"} data-autofocus={location.pathname === "/saves"} onClick={() => go("/saves")} />
