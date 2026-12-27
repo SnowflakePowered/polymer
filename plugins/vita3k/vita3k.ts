@@ -7,7 +7,8 @@ import { graphicsApis, osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.2";
 import type { ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, GraphicsHook, Package, PauseResumeContext, Storage, UserConfiguration } from "polymer:api";
-import { android } from "pkg:hooks/android.ts";
+import { android } from "pkg:hooks/android/android.ts";
+import androidInput from "pkg:hooks/android/input.toml";
 import { IME_SUPRX } from "pkg:ime.ts";
 
 const isMacos = osIdentifier.startsWith("macos-");
@@ -126,7 +127,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
         return {
             command: fs.path("/Vita3K.apk"),
             intent: { activity: "org.vita3k.emulator.Emulator", extras: { title_id: titleId } },
-            hooks: { graphics: [api.hook], input: [], scripts: [{ script: android, channel: script }] },
+            hooks: { graphics: [api.hook], input: [], scripts: [{ script: android, input: androidInput, channel: script }] },
             surfaces: [{ index: 0 }],
         };
     }

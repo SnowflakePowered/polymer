@@ -12,7 +12,8 @@ import { Job } from "polymer:jobs";
 import { osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates, type RuntimeUpdate } from "jsr:@polymer-fe/emulator-updates@0.1.2";
-import { android } from "pkg:hooks/android.ts";
+import { android } from "pkg:hooks/android/android.ts";
+import androidInput from "pkg:hooks/android/input.toml";
 
 type LaunchArgs = EmulatorLaunchArgs<{
     retroarch: {
@@ -92,7 +93,7 @@ const launchAndroid = async (args: LaunchArgs, options: LaunchOptions, core: Cor
     const channel = script = new Channel();
     const start = async () => {
         const deadline = Date.now() + BOOT_DEADLINE_MS;
-        while (!await send(channel, { paused: false, swapped: args.console === "NINTENDO_N64" })) {
+        while (!await send(channel, { paused: false })) {
             if (Date.now() >= deadline) throw new Error("the game did not start");
             await new Promise(resolve => setTimeout(resolve, 100));
         }
@@ -107,7 +108,7 @@ const launchAndroid = async (args: LaunchArgs, options: LaunchOptions, core: Cor
                 DATADIR: user, SDCARD: user, EXTERNAL: user, APK: fs.path("/RetroArch.apk"),
             },
         },
-        hooks: { graphics: ["vulkan" as const], input: [], scripts: [{ script: android, channel }] },
+        hooks: { graphics: ["vulkan" as const], input: [], scripts: [{ script: android, input: androidInput, channel }] },
         surfaces: [{ index: 0 }],
     };
 };

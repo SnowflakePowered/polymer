@@ -1,0 +1,39 @@
+[mapping.wii]
+"button.a" = 18
+"button.b" = 19
+"button.x" = 20
+"button.y" = 21
+"button.start" = 22
+"button.select" = 23
+"directional.n" = 25
+"directional.s" = 26
+"directional.w" = 27
+"directional.e" = 28
+"analog.stick.left.x+" = { id = 29, signed = true }
+"analog.stick.left.y+" = { id = 30, signed = true, scale = -1 }
+
+[mapping.gamecube]
+"button.a" = 0
+"button.x" = 1
+"button.b" = 2
+"button.y" = 3
+"button.r" = 4
+"button.start" = 5
+"directional.n" = 6
+"directional.s" = 7
+"directional.w" = 8
+"directional.e" = 9
+"analog.stick.left.x+" = { id = 14, signed = true }
+"analog.stick.left.y+" = { id = 15, signed = true, scale = -1 }
+"analog.stick.right.x+" = { id = 16, signed = true }
+"analog.stick.right.y+" = { id = 17, signed = true, scale = -1 }
+"trigger.left" = 12
+"trigger.right" = 13
+
+[mapping.click]
+"trigger.left" = { id = 10, threshold = 1.0 }
+"trigger.right" = { id = 11, threshold = 1.0 }
+
+[mapping.wiiPointer]
+"pointer.x+" = { id = 29, signed = true }
+"pointer.y+" = { id = 30, signed = true }

@@ -4,7 +4,8 @@ import type {
     BatteryStorage, ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, Package, PauseResumeContext, QuitContext,
     StateContext, UserConfiguration,
 } from "polymer:api";
-import { android } from "pkg:hooks/android.ts";
+import { android } from "pkg:hooks/android/android.ts";
+import androidInput from "pkg:hooks/android/input.toml";
 
 type Options = {
     system: { path: string },
@@ -109,7 +110,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, BatteryStorage>
     return {
         command: fs.path("/DraStic.apk"),
         intent: { activity: "com.dsemu.drastic.DraSticActivity", extras: { GAMEPATH: `/sf${game}` } },
-        hooks: { graphics: ["opengl" as const], input: [], scripts: [{ script: android, channel: script }] },
+        hooks: { graphics: ["opengl" as const], input: [], scripts: [{ script: android, input: androidInput, channel: script }] },
         surfaces: [{ index: 0 }],
         quickResume,
     };

@@ -1,4 +1,5 @@
 mod host;
+pub mod script;
 mod state;
 mod subscriber;
 mod topology;
@@ -134,5 +135,6 @@ impl HookInput {
 
     pub(crate) fn set_connected(&self, connected: bool) {
         self.connected.store(connected, Ordering::Release);
+        self.change();
     }
 }

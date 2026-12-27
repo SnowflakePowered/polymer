@@ -7,7 +7,8 @@ import { graphicsApis, osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.2";
 import type { ConfigurationResult, DirEntry, DirectoryResource, EmulatorLaunchArgs, FileEntry, GraphicsHook, Package, PauseResumeContext, QuitContext, SaveCheckpointContext, Storage, UserConfiguration } from "polymer:api";
-import { android } from "pkg:hooks/android.ts";
+import { android } from "pkg:hooks/android/android.ts";
+import androidInput from "pkg:hooks/android/input.toml";
 import { osk } from "pkg:hooks/osk.ts";
 
 type Options = {
@@ -165,7 +166,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ hdd?
     return {
         command: fs.path("/ARMSX3.apk"),
         intent: { activity: "com.armsx2.Main", extras: { path } },
-        hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: [], scripts: [osk, { script: android, channel: script }] },
+        hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: [], scripts: [osk, { script: android, input: androidInput, channel: script }] },
         surfaces: [{ index: 0 }],
         quickResume,
     };

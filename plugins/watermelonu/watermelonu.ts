@@ -10,7 +10,8 @@ import type {
     ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, Package, PauseResumeContext, SaveCheckpointContext,
     Storage, UserConfiguration,
 } from "polymer:api";
-import { android } from "pkg:hooks/android.ts";
+import { android } from "pkg:hooks/android/android.ts";
+import androidInput from "pkg:hooks/android/input.toml";
 import { SWKBD_RPL } from "pkg:swkbd.ts";
 
 const PACKAGE = "info.cemu.cemu.watermelonu";
@@ -141,7 +142,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<
             activity: "info.cemu.cemu.emulation.EmulationActivity",
             extras: { [`${PACKAGE}.LaunchPath`]: game },
         },
-        hooks: { graphics: ["vulkan"], input: [], scripts: [{ script: android, channel }] },
+        hooks: { graphics: ["vulkan"], input: [], scripts: [{ script: android, input: androidInput, channel }] },
         surfaces: [{ index: 0 }, { index: 1 }],
     };
 };

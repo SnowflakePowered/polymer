@@ -1,0 +1,30 @@
+[mapping.digital1]
+"directional.n" = 16
+"directional.s" = 64
+"directional.w" = 128
+"directional.e" = 32
+"button.clickl" = 2
+"button.clickr" = 4
+"button.start" = 8
+"button.select" = 1
+"button.guide" = 256
+
+[mapping.digital2]
+"button.a" = 64
+"button.b" = 32
+"button.x" = 128
+"button.y" = 16
+"button.l" = 4
+"button.r" = 8
+"trigger.left" = { id = 1, threshold = 0.0 }
+"trigger.right" = { id = 2, threshold = 0.0 }
+
+[mapping.stick]
+"analog.stick.left.x+" = { id = 0, signed = true }
+"analog.stick.left.y+" = { id = 1, signed = true }
+"analog.stick.right.x+" = { id = 2, signed = true }
+"analog.stick.right.y+" = { id = 3, signed = true }
+
+[mapping.pressure]
+"trigger.left" = 10
+"trigger.right" = 11

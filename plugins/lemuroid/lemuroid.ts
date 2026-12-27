@@ -5,7 +5,8 @@ import type {
     BatteryStorage, ConfigurationResult, EmulatorLaunchArgs, FileEntry, Package, PauseResumeContext, PluginCacheDirectory, QuitContext,
     StateContext, UpdateQuery, UserConfiguration,
 } from "polymer:api";
-import { android } from "pkg:hooks/android.ts";
+import { android } from "pkg:hooks/android/android.ts";
+import androidInput from "pkg:hooks/android/input.toml";
 import { Cores, type Core, type CoreUpdate } from "pkg:cores.ts";
 import { CORE_OPTIONS, GENERAL, Settings, type ConfigurationGroup, type Options } from "pkg:settings.ts";
 import { SYSTEMS, type System } from "pkg:systems.ts";
@@ -175,7 +176,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, BatteryStorage>
     script = new Channel();
     const quickResume = args.saveStates.quickResume?.state.name.startsWith(`${core}.`) ? args.saveStates.quickResume : null;
     const state = quickResume && fs.mount("/QuickResume/state", quickResume.state, { mode: "r" });
-    Lemuroid.start({ keys: system.keys, memory: fs.path(memory) })
+    Lemuroid.start({ memory: fs.path(memory) })
         .then(() => state ? Lemuroid.load(state) : undefined)
         .catch(error => console.error(`polymer lemuroid: ${error}`));
     return {
@@ -185,7 +186,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, BatteryStorage>
             action: "android.intent.action.VIEW",
             data: `lemuroid://com.swordfish.lemuroid/play-game/id/${GAME_ID}`,
         },
-        hooks: { graphics: ["opengl" as const], input: [], scripts: [{ script: android, channel: script }] },
+        hooks: { graphics: ["opengl" as const], input: [], scripts: [{ script: android, input: androidInput, channel: script }] },
         surfaces: [{ index: 0 }],
         quickResume,
     };

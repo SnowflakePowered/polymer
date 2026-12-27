@@ -1,0 +1,13 @@
+[mapping.button]
+"directional.n" = 19
+"directional.s" = 20
+"directional.w" = 21
+"directional.e" = 22
+"button.a" = 54
+"button.b" = 52
+"button.x" = 29
+"button.y" = 47
+"button.l" = 45
+"button.r" = 51
+"button.start" = 66
+"button.select" = 62

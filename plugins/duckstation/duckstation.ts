@@ -14,7 +14,8 @@ import type {
     QuitContext, StateContext, Storage, GraphicsHook, UserConfiguration,
 } from "polymer:api";
 import { HotkeyParser } from "pkg:hotkeys.ts";
-import { android } from "pkg:hooks/android.ts";
+import { android } from "pkg:hooks/android/android.ts";
+import androidInput from "pkg:hooks/android/input.toml";
 import { actions as actionHooks } from "pkg:hooks/actions.ts";
 import { Channel } from "polymer:channel";
 
@@ -385,7 +386,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
                 activity: "com.github.stenzek.duckstation.EmulationActivity",
                 extras: state ? { ...extras, saveStatePath: state } : extras,
             },
-            hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: [], scripts: [{ script: android, channel }] },
+            hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: [], scripts: [{ script: android, input: androidInput, channel }] },
             surfaces: [{ index: 0 }],
             quickResume,
         };

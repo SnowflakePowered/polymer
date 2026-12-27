@@ -2,7 +2,8 @@ import { caches, installed, EmulatorNotInstalledError } from "polymer:plugin";
 import { Channel } from "polymer:channel";
 import { connect } from "polymer:database";
 import type { BatteryStorage, ConfigurationResult, EmulatorLaunchArgs, Package, UserConfiguration } from "polymer:api";
-import { android } from "pkg:hooks/android.ts";
+import { android } from "pkg:hooks/android/android.ts";
+import androidInput from "pkg:hooks/android/input.toml";
 import { GROUPS, Settings, type ConfigurationGroup, type Options } from "pkg:settings.ts";
 
 const GAME_TYPES: Record<string, number> = { NINTENDO_GBA: 0, NINTENDO_GBC: 1, NINTENDO_GB: 2 };
@@ -79,7 +80,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, BatteryStorage>
             action: "android.intent.action.VIEW",
             data: `content://gg.polymer.frontend.documents/document/${encodeURIComponent(game)}`,
         },
-        hooks: { graphics: ["opengl" as const], input: [], scripts: [{ script: android, channel: script }] },
+        hooks: { graphics: ["opengl" as const], input: [], scripts: [{ script: android, input: androidInput, channel: script }] },
         surfaces: [{ index: 0 }],
     };
 };

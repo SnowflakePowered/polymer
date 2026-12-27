@@ -10,7 +10,8 @@ import type {
     ConfigurationResult, DirectoryResource, DiscChangeContext, EmulatorLaunchArgs, FileEntry, GraphicsHook, Package, PauseResumeContext,
     QuitContext, StateContext, Storage, UserConfiguration,
 } from "polymer:api";
-import { android } from "pkg:hooks/android.ts";
+import { android } from "pkg:hooks/android/android.ts";
+import androidInput from "pkg:hooks/android/input.toml";
 
 type Options = {
     cpu: { overclock: number },
@@ -203,7 +204,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
     return {
         command: fs.path("/ARMSX1.apk"),
         intent: { activity: "com.armsx2.Main", extras: { path: discPaths[args.initialDiscIndex] } },
-        hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: [], scripts: [{ script: android, channel }] },
+        hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: [], scripts: [{ script: android, input: androidInput, channel }] },
         surfaces: [{ index: 0 }],
         quickResume,
     };

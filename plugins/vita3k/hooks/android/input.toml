@@ -1,0 +1,21 @@
+[mapping.button]
+"button.a" = 0
+"button.b" = 1
+"button.x" = 2
+"button.y" = 3
+"button.select" = 4
+"button.start" = 6
+"button.clickl" = 7
+"button.clickr" = 8
+"button.l" = 9
+"button.r" = 10
+"directional.n" = 11
+"directional.s" = 12
+"directional.w" = 13
+"directional.e" = 14
+
+[mapping.axis]
+"analog.stick.left.x+" = { id = 0, signed = true }
+"analog.stick.left.y+" = { id = 1, signed = true }
+"analog.stick.right.x+" = { id = 2, signed = true }
+"analog.stick.right.y+" = { id = 3, signed = true }
