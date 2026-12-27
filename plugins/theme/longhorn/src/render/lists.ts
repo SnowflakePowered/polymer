@@ -3,6 +3,7 @@ import { ThemeFiles } from "../theme/files";
 import { ThemeElement } from "../theme/model";
 import type { Binder } from "./binding";
 import { Component, type Screen } from "./component";
+import { ImageComponent } from "./image";
 
 export type ListEntry = { name: string; folder: boolean; binder: Binder; load?: () => Promise<void> };
 
@@ -96,10 +97,12 @@ export abstract class ListComponent extends Component {
 export class TextListComponent extends ListComponent {
   private rows: HTMLElement[] = [];
   private selector = document.createElement("div");
+  private texture = this.selector.appendChild(document.createElement("div"));
 
   constructor(screen: Screen, type: string, name: string) {
     super(screen, type, name);
     this.selector.style.position = "absolute";
+    this.texture.style.cssText = "position:absolute;inset:0";
     this.node.appendChild(this.selector);
     this.node.style.overflow = "hidden";
   }
@@ -135,13 +138,15 @@ export class TextListComponent extends ListComponent {
   private paintSelector(row: number, y: number) {
     const style = this.selector.style;
     const height = this.state.has("selectorHeight") ? this.number("selectorHeight", 0) * this.screen.height : row;
-    const color = this.number("selectorColor", 0x000000ff);
-    const end = this.number("selectorColorEnd", color);
     const image = this.string("selectorImagePath");
+    const color = this.number("selectorColor", image ? 0xffffffff : 0x000000ff);
+    const end = this.number("selectorColorEnd", color);
     style.left = "0"; style.width = `${this.box.w}px`;
     style.top = `${y + this.number("selectorOffsetY", 0) * row + (row - height) / 2}px`; style.height = `${height}px`;
     style.display = this.entries.length && !this.template ? "" : "none";
-    style.background = image ? `url("${ThemeFiles.url(image)}") center / 100% 100% no-repeat` : end === color ? Color.css(color) : `linear-gradient(${this.string("selectorGradientType") === "horizontal" ? "to right" : "to bottom"}, ${Color.css(color)}, ${Color.css(end)})`;
+    ImageComponent.paintTexture(style, this.texture.style, {
+      source: image ? ThemeFiles.url(image) : undefined, color, end, horizontal: this.string("selectorGradientType") === "horizontal",
+    });
   }
 
   private paintRows(visible: Set<number>, row: number, camera: number) {

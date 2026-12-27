@@ -39,7 +39,7 @@ export class TextComponent extends Component {
     style.textAlign = this.string("alignment", "left");
     style.whiteSpace = single ? "nowrap" : "pre-wrap";
     style.textOverflow = single && !autoWidth ? "ellipsis" : "";
-    style.overflow = autoWidth && autoHeight ? "" : "hidden";
+    style.overflow = autoWidth && autoHeight ? "" : single ? "clip visible" : "hidden";
     style.display = this.bool("visible", true) ? "flex" : "none";
     style.flexDirection = "column";
     style.justifyContent = { top: "flex-start", bottom: "flex-end" }[this.string("verticalAlignment")] ?? "center";

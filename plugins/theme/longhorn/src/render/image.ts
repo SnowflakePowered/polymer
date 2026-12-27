@@ -4,6 +4,11 @@ import type { PropertyValue } from "../theme/model";
 import { Component, type Rect, type Screen } from "./component";
 import { GlslEffect } from "./glsl";
 
+type Texture = {
+  source?: string; color: number; end: number; horizontal: boolean;
+  fill?: string; position?: string; repeat?: string;
+};
+
 export class ImageInfo {
   private static sizes = new Map<string, Promise<readonly [number, number]>>();
   private static known = new Map<string, readonly [number, number]>();
@@ -132,31 +137,39 @@ export class ImageComponent extends Component {
     return "100% 100%";
   }
 
-  protected paint(autoWidth: boolean, autoHeight: boolean) {
-    super.paint(autoWidth, autoHeight);
-    const url = this.url ? `url("${this.url}")` : "none";
-    const [cx, cy] = this.pair("cropPos") ?? [0.5, 0.5];
-    const position = `${cx * 100}% ${cy * 100}%`;
-    const color = this.number("color", 0xffffffff);
-    const colorEnd = this.state.has("colorEnd") ? this.number("colorEnd", color) : color;
-    const shaded = this.drawGlsl(color, colorEnd);
-    const plain = shaded || (Color.rgb(color) === 0xffffff && colorEnd === color);
-    const fill = this.fill(), repeat = this.bool("tile", false) ? "repeat" : "no-repeat";
-    const tint = this.tint.style, texture = this.texture.style;
-    const gradient = this.string("gradientType") === "horizontal" ? "to right" : "to bottom";
-    tint.opacity = plain && !shaded ? String(Color.alpha(color)) : "1";
-    tint.background = plain ? "" : colorEnd === color ? Color.css(color) : `linear-gradient(${gradient}, ${Color.css(color)}, ${Color.css(colorEnd)})`;
-    for (const style of [tint, texture]) {
-      style.setProperty("mask-image", style === tint && !plain ? url : "none");
-      style.setProperty("mask-size", fill);
-      style.setProperty("mask-repeat", repeat);
-      style.setProperty("mask-position", position);
-    }
-    texture.backgroundImage = shaded ? "none" : url;
+  static paintTexture(tint: CSSStyleDeclaration, texture: CSSStyleDeclaration, options: Texture) {
+    const { source, color, end, horizontal, fill = "100% 100%", position = "center", repeat = "no-repeat" } = options;
+    const url = source ? `url("${source}")` : "none";
+    const plain = source !== undefined && Color.rgb(color) === 0xffffff && end === color;
+    const gradient = horizontal ? "to right" : "to bottom";
+    const multiply = !!source && !plain && Color.alpha(color) === Color.alpha(end);
+    tint.opacity = plain || multiply ? String(Color.alpha(color)) : "1";
+    const startColor = Color.css(multiply ? color | 0xff : color);
+    const endColor = Color.css(multiply ? end | 0xff : end);
+    tint.background = plain ? "" : end === color ? startColor : `linear-gradient(${gradient}, ${startColor}, ${endColor})`;
+    tint.setProperty("mask-image", plain ? "none" : url);
+    tint.setProperty("mask-size", fill);
+    tint.setProperty("mask-repeat", repeat);
+    tint.setProperty("mask-position", position);
+    texture.backgroundImage = url;
     texture.backgroundSize = fill;
     texture.backgroundRepeat = repeat;
     texture.backgroundPosition = position;
-    texture.display = plain ? "" : "none";
+    texture.setProperty("mix-blend-mode", multiply ? "multiply" : "normal");
+    texture.display = plain || multiply ? "" : "none";
+  }
+
+  protected paint(autoWidth: boolean, autoHeight: boolean) {
+    super.paint(autoWidth, autoHeight);
+    const [cx, cy] = this.pair("cropPos") ?? [0.5, 0.5];
+    const color = this.number("color", 0xffffffff), end = this.number("colorEnd", color);
+    const shaded = this.drawGlsl(color, end);
+    const tint = this.tint.style, texture = this.texture.style;
+    ImageComponent.paintTexture(tint, texture, {
+      source: shaded ? "" : this.url, color: shaded ? 0xffffffff : color, end: shaded ? 0xffffffff : end,
+      horizontal: this.string("gradientType") === "horizontal", fill: this.fill(),
+      position: `${cx * 100}% ${cy * 100}%`, repeat: this.bool("tile", false) ? "repeat" : "no-repeat",
+    });
     const radius = this.number("roundCorners", 0);
     tint.borderRadius = texture.borderRadius = radius ? `${radius < 1 ? radius * Math.min(this.box.w, this.box.h) : radius}px` : "";
     const flip = `scale(${this.bool("flipX", false) ? -1 : 1}, ${this.bool("flipY", false) ? -1 : 1})`;
