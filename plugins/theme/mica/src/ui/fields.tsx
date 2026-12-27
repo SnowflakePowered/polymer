@@ -20,7 +20,7 @@ export function Field(props: ParentProps<FieldProps & { icon?: JSX.Element; onAc
     const next = target(sibling);
     if (!next) return false;
     next.focus();
-    next.scrollIntoView?.({ block: "nearest" });
+    sibling.scrollIntoView?.({ block: "nearest" });
     return true;
   } }));
   onMount(() => {
