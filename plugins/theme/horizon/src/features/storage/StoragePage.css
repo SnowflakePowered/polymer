@@ -30,8 +30,12 @@
 .horizon-profile > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .horizon-title-dialog .hz-dialog-title { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .horizon-title-dialog .hz-actions .hz-button { padding-inline: .5em; white-space: normal; }
-.horizon-title-dialog .hz-details dt { flex: none; }
-.horizon-title-dialog .hz-details dd { text-align: right; }
+.horizon-title-page { display: grid; grid-template-columns: 32% minmax(0, 1fr); flex: 1; min-height: 0; overflow: auto; overflow-wrap: anywhere; }
+.horizon-title-art { display: flex; flex-direction: column; align-items: center; gap: 1em; padding: 4vh 8%; text-align: center; border-right: 1px solid var(--hz-divider); }
+.horizon-title-art .horizon-entry-icon { width: min(100%, 36vh); height: auto; }
+.horizon-title-info { padding: 3vh 5%; }
+.horizon-title-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1em; margin-top: 1em; }
+.horizon-title-actions .hz-button { padding-inline: .5em; }
 .horizon-title-dialog .hz-dialog-body { overflow-wrap: anywhere; }
 .horizon-management-preview { display: block; margin: 0 auto 1em; max-width: 100%; max-height: 24vh; object-fit: contain; }
 @media (max-width: 850px), (max-height: 540px) {
@@ -47,6 +51,11 @@
   .horizon-storage .horizon-settings-section { grid-template-columns: 35% minmax(0, 1fr); }
   .horizon-entry { padding: .6em .4em; gap: .5em; }
   .horizon-entry-icon { width: 2.5em; }
+  .horizon-title-page { grid-template-columns: minmax(0, 1fr); }
+  .horizon-title-art { flex-direction: row; padding: 1em 5%; border: 0; }
+  .horizon-title-art .horizon-entry-icon { width: 4em; }
+  .horizon-title-info { padding-top: 0; }
+  .horizon-storage .horizon-title-info .hz-details > div { padding-block: .45em; }
   .horizon-storage .hz-details > div { flex-direction: column; gap: .2em; }
   .horizon-storage .hz-details dt { max-width: none; }
   .horizon-storage .hz-details dd { text-align: left; }

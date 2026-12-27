@@ -68,7 +68,15 @@ export function StoragePage() {
     page.querySelector<HTMLElement>(".hz-categories [aria-current=true]")?.focus();
   };
   const systemItems = () => [...new Set([...systems(), ...platform() ? [platform()] : []])].map(value => ({ value, label: window.Polymer.machine(value)?.name ?? value }));
-  return <div ref={page} class="horizon-storage-shell"><Screen class="horizon-storage" hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]}
+  const closeTitle = (item: InstalledTitle, removed = false) => {
+    setTitle(undefined);
+    if (removed) void refresh();
+    queueMicrotask(() => {
+      const row = !removed && page.querySelector<HTMLElement>(`[data-entry="${CSS.escape(item.volume.id + ":" + item.artifact.id)}"]`);
+      (row || page.querySelector<HTMLElement>(".hz-categories [aria-current=true]"))?.focus();
+    });
+  };
+  return <><div ref={page} hidden={!!title()} class="horizon-storage-shell"><Screen class="horizon-storage" hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]}
     onAction={action => { if (action.type !== "back") return false; if (!busy()) back(); return true; }}>
     <ScreenHeader title="System Storage" />
     <Show when={shell.model.draft && shell.model.launcher.kind === "error"}><ErrorState message={shell.model.error} /></Show>
@@ -109,11 +117,11 @@ export function StoragePage() {
         </SettingsLayout>
       </Show>
     </Show>
-    <Show when={title()} keyed>{item => <TitleDetails title={item} onClose={() => setTitle(undefined)}
-      onRemoved={() => { setTitle(undefined); void refresh(); }} />}</Show>
     <Show when={recover()}>{volume => <ConfirmDialog open pending={busy()} title="Recover NAND?"
       description={`Discard uncommitted changes to ${volume().label || "this NAND"}? Successfully installed contents and separate save profiles are kept.`}
       confirmLabel="Discard changes and recover" onClose={() => setRecover(undefined)}
       onConfirm={() => void run(async () => { await volume().recover(); setRecover(undefined); })} />}</Show>
-  </Screen></div>;
+  </Screen></div>
+    <Show when={title()} keyed>{item => <TitleDetails title={item} onClose={() => closeTitle(item)} onRemoved={() => closeTitle(item, true)} />}</Show>
+  </>;
 }

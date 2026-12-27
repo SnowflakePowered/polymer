@@ -54,8 +54,8 @@ export function ProfilePicker(props: {
   ];
   return <DialogParts.Root open initialFocusEl={initial} restoreFocus={false} onOpenChange={event => { if (!event.open) props.onBack(); }}>
     <OverlayPortal>
-      <DialogParts.Backdrop class="hz-scrim horizon-profile-backdrop" />
       <DialogParts.Positioner class="hz-dialog-positioner horizon-profile-positioner">
+        <DialogParts.Backdrop class="horizon-profile-backdrop" />
         <DialogParts.Content class="horizon-profile-picker" hints={hints} onAction={action => {
           if (action.type === "confirm" && props.canAdd) { props.onAdd(); return true; }
           const profile = options();

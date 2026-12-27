@@ -32,7 +32,10 @@ export function SavesPage() {
   const systems = createMemo(() => [...new Set(current()?.volumes.map(item => item.platform))].map(value => ({ value, label: platformName(value) })));
   const system = () => systems().find(item => item.value === platform()) ?? systems()[0];
   const sources = createMemo(() => opened() && current()?.volumes.filter(item => item.platform === system()?.value));
-  const [saves, { refetch: relist }] = createResource(sources, source => SaveLibrary.entries(source));
+  const [saves, { refetch: relist }] = createResource(sources, async source => {
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    return source === sources() ? SaveLibrary.entries(source) : [];
+  });
   const entry = () => saveKey() && !saves.error ? saves()?.find(item => item.key === saveKey()) : undefined;
   const editable = createMemo(() => all().filter(item => item.kind !== "battery"));
   const targets = () => current()?.volumes ?? [];
