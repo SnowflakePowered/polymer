@@ -1,11 +1,12 @@
 import { useSystemKeyboard } from "@polymer-fe/solid/settings";
-import { Match, Switch, createSignal } from "solid-js";
+import { Match, Show, Switch, createSignal } from "solid-js";
 import { css } from "../../../styled-system/css";
 import { Screen, ScreenHeader, Section, SettingRow, Select, Toggle, Icon, ActionRow } from "../../ui";
 import { useShell } from "../../app/shell-context";
 import { SettingsLayout } from "./SettingsLayout";
 import { KeySettings } from "./KeySettings";
 import { PlatformSettings } from "./PlatformSettings";
+import { PluginManager } from "../plugins/PluginManager";
 import { PluginSettings } from "./PluginSettings";
 import { SourceSettings } from "./SourceSettings";
 
@@ -15,7 +16,12 @@ export function SettingsPage() {
   const shell = useShell();
   const keyboard = useSystemKeyboard(error => shell.setModel("error", String(error)));
   const [category, setCategory] = createSignal("themes");
-  return <Screen class="horizon-settings" hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]} onAction={action => { if (action.type !== "back") return false; shell.leavePage(); return true; }}>
+  const [managing, setManaging] = createSignal(false);
+  const closeManager = () => {
+    setManaging(false);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-manage-plugins]")?.focus());
+  };
+  return <Show when={!managing()} fallback={<PluginManager onClose={closeManager} />}><Screen class="horizon-settings" hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]} onAction={action => { if (action.type !== "back") return false; shell.leavePage(); return true; }}>
     <ScreenHeader title="Settings" icon={<Icon name="settings" class={headerIcon} strokeWidth={1.4} />} />
     <SettingsLayout label="Settings categories" value={category()} items={[{ value: "themes", label: "Appearance" }, { value: "platforms", label: "Platforms" }, { value: "sources", label: "Library folders" }, { value: "firmware", label: "Firmware" }, { value: "keys", label: "Keys" }, { value: "plugins", label: "Plugins" }]} onValueChange={setCategory} autoFocus>
       <Switch>
@@ -40,9 +46,9 @@ export function SettingsPage() {
         <Match when={category() === "firmware"}><KeySettings kind="firmware" /></Match>
         <Match when={category() === "keys"}><KeySettings kind="keys" /></Match>
         <Match when={category() === "plugins"}>
-          <PluginSettings />
+          <PluginSettings manage={() => setManaging(true)} />
         </Match>
       </Switch>
     </SettingsLayout>
-  </Screen>;
+  </Screen></Show>;
 }

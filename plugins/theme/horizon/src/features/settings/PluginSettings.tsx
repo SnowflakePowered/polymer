@@ -54,7 +54,7 @@ function PluginPage(props: { entry: Entry; back(): void; failed(error: unknown):
   </section>;
 }
 
-export function PluginSettings() {
+export function PluginSettings(props: { manage(): void }) {
   const shell = useShell();
   const failed = (error: unknown) => shell.setModel("error", error instanceof Error ? error.message : String(error));
   const plugins = usePlugins(failed);
@@ -66,7 +66,7 @@ export function PluginSettings() {
     requestAnimationFrame(() => [...root.querySelectorAll<HTMLButtonElement>("button[data-plugin]")].find(button => button.textContent === name)?.focus());
   };
   return <div ref={root}><Show when={selected()} keyed fallback={<Section title="Plugins">
-    <ActionRow next onClick={() => void window.Polymer.plugin.manage().catch(failed)}>Manage plugins</ActionRow>
+    <ActionRow next data-manage-plugins onClick={props.manage}>Manage plugins</ActionRow>
     <Show when={plugins()} fallback={<p role="status">Loading…</p>}><For each={plugins()}>{entry =>
       <Show when={entry.options.length} fallback={<SettingRow>{entry.plugin.name}</SettingRow>}>
         <ActionRow next data-plugin={entry.plugin.id} onClick={() => setSelected(entry)}>{entry.plugin.name}</ActionRow>
