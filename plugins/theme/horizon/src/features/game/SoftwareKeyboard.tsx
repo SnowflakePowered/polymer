@@ -58,7 +58,7 @@ export function SoftwareKeyboard(props: { request: TextInputRequest; onFinish(re
       <Show when={props.request.title}><p class="hz-osk-title">{props.request.title}</p></Show>
       <div class="hz-osk-line" data-error={props.request.error ? "" : undefined}>
         <div class="hz-osk-field">
-          <Show when={!systemKeyboard} fallback={<input ref={field} class="hz-osk-input" aria-label={props.request.title || "Text"} placeholder={props.request.text} />}>
+          <Show when={!systemKeyboard()} fallback={<input ref={field} class="hz-osk-input" aria-label={props.request.title || "Text"} placeholder={props.request.text} />}>
             <Show when={state().text} fallback={<><span class="hz-osk-caret" /><span class="hz-osk-guide">{props.request.text}</span></>}>
               <span>{state().text.slice(0, state().caret)}</span><span class="hz-osk-caret" /><span>{state().text.slice(state().caret)}</span>
             </Show>
@@ -69,7 +69,7 @@ export function SoftwareKeyboard(props: { request: TextInputRequest; onFinish(re
       <Show when={props.request.error}>{error => <p class="hz-osk-error">{error()}</p>}</Show>
     </section>
     <section class="hz-osk-board">
-      <Show when={!systemKeyboard}><div class="hz-osk-keys">
+      <Show when={!systemKeyboard()}><div class="hz-osk-keys">
         <div class="hz-osk-grid">
           <Index each={state().symbols ? LAYOUT.symbols : LAYOUT.letters}>{row => <div class="hz-osk-row"><Index each={row()}>{key => <Key key={key()} />}</Index></div>}</Index>
         </div>

@@ -2,6 +2,18 @@ import { createResource, createSignal, onCleanup, onMount } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import type { FirmwareDescription, ImportedKey, Job, LibrarySource, ManagedControllerDevice, PlatformConfiguration, Plugin, PluginOption } from "@polymer-fe/frontend";
 import { UserInfoProvider } from "@polymer-fe/frontend/user-info";
+import { android, systemKeyboard, setSystemKeyboard } from "@polymer-fe/frontend/platform";
+
+export function useSystemKeyboard(failed: (error: unknown) => void) {
+  const [enabled, { mutate }] = createResource(systemKeyboard, { initialValue: android });
+  const change = async (value: boolean) => {
+    const previous = enabled();
+    mutate(value);
+    try { await setSystemKeyboard(value); }
+    catch (error) { if (enabled() === value) mutate(previous); failed(error); }
+  };
+  return { enabled, change };
+}
 
 export function usePlugins(failed: (error: unknown) => void) {
   const [plugins] = createResource(() => Promise.all([...window.Polymer.plugin.list()]

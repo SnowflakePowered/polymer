@@ -1,10 +1,10 @@
 import { For, Show, createSignal } from "solid-js";
-import { importSystemFiles, useControllerDevices, useLibrarySources, usePlatformConfigurations, useSystemFiles } from "@polymer-fe/solid/settings";
+import { importSystemFiles, useControllerDevices, useLibrarySources, usePlatformConfigurations, useSystemFiles, useSystemKeyboard } from "@polymer-fe/solid/settings";
 import type { ImportedKey, LibrarySource } from "@polymer-fe/frontend";
 import { formatBytes } from "@polymer-fe/frontend/format";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { useShell } from "../../app/shell";
-import { Button, ConfirmModal, ContextMenu, DropdownField, Field, Page, PagedSettings, ProgressBar, Throbber } from "../../ui";
+import { Button, ConfirmModal, ContextMenu, DropdownField, Field, Page, PagedSettings, ProgressBar, Throbber, ToggleField } from "../../ui";
 import { platformName } from "../library/platform";
 import { PluginsSection } from "./PluginsSection";
 import "./settings.css";
@@ -87,9 +87,10 @@ function SystemFiles(props: { kind: "firmware" | "keys" }) {
   </>;
 }
 
-function Themes() {
+function Appearance() {
   const shell = useShell();
-  return <Field label="Switch theme" onActivate={() => void window.Polymer.plugin.pickTheme().catch(shell.fail)} />;
+  const keyboard = useSystemKeyboard(shell.fail);
+  return <><ToggleField label="System keyboard" checked={keyboard.enabled()} onChange={keyboard.change} /><Field label="Switch theme" onActivate={() => void window.Polymer.plugin.pickTheme().catch(shell.fail)} /></>;
 }
 
 export function SettingsPage() {
@@ -106,7 +107,7 @@ export function SettingsPage() {
       { id: "sources", title: "Library folders", icon: "library", content: () => <Sources /> },
       { id: "firmware", title: "Firmware", icon: "storage", content: () => <SystemFiles kind="firmware" /> },
       { id: "keys", title: "Keys", icon: "key", content: () => <SystemFiles kind="keys" /> },
-      { id: "themes", title: "Themes", icon: "theme", content: () => <Themes /> },
+      { id: "themes", title: "Appearance", icon: "theme", content: () => <Appearance /> },
       { id: "about", title: "Plugins", icon: "info", separatorBefore: true, content: () => <PluginsSection /> },
     ]} />
   </Page>;

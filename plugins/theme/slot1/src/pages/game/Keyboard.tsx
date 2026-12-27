@@ -39,7 +39,7 @@ function Keyboard(props: { request: TextInputRequest; onFinish(result: EntryResu
       <div class="sk-osk-preview">
         <Show when={props.request.title}><small>{props.request.title}</small></Show>
         <p data-error={props.request.error ? "" : undefined}>
-          <Show when={!systemKeyboard} fallback={<input ref={field} class="sk-osk-input" aria-label={props.request.title || "Text"} placeholder={props.request.text} />}>
+          <Show when={!systemKeyboard()} fallback={<input ref={field} class="sk-osk-input" aria-label={props.request.title || "Text"} placeholder={props.request.text} />}>
             <Show when={state().text} fallback={<><span class="sk-osk-caret">|</span><span class="sk-osk-placeholder">{props.request.text}</span></>}>
               <span>{state().text.slice(0, state().caret)}</span><span class="sk-osk-caret">|</span><span>{state().text.slice(state().caret)}</span>
             </Show>
@@ -51,10 +51,10 @@ function Keyboard(props: { request: TextInputRequest; onFinish(result: EntryResu
       <div class="sk-osk-hints"><For each={navigation.origin() === "controller" ? PAD_HINTS : KEY_HINTS}>{([action, label]) =>
         <span class="sk-osk-hint"><Glyph action={action} />{label}</span>}</For></div>
     </div>
-    <Index each={systemKeyboard ? [] : state().symbols ? SYMBOLS : LETTERS}>{row =>
+    <Index each={systemKeyboard() ? [] : state().symbols ? SYMBOLS : LETTERS}>{row =>
       <div class="sk-osk-row"><Index each={row()}>{key =>
         <button type="button" class="sk-key" onClick={() => press(key())}>{charLabel(key())}</button>}</Index></div>}</Index>
-    <Show when={!systemKeyboard}><div class="sk-osk-row"><For each={BOTTOM}>{key =>
+    <Show when={!systemKeyboard()}><div class="sk-osk-row"><For each={BOTTOM}>{key =>
       <button type="button" class="sk-key" data-command={key.command} style={{ "flex-grow": key.span }}
         data-active={key.command === "shift" && state().shift !== "off" || key.command === "symbols" && state().symbols || undefined}
         onClick={() => press({ command: key.command })}>{bottomLabel(key.command)}</button>}</For></div></Show>

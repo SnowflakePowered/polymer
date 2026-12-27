@@ -1,3 +1,4 @@
+import { useSystemKeyboard } from "@polymer-fe/solid/settings";
 import { Match, Switch, createSignal } from "solid-js";
 import { css } from "../../../styled-system/css";
 import { Screen, ScreenHeader, MasterDetail, CategoryNavigation, Section, SettingRow, Select, Toggle, Icon, ActionRow, useNavigation } from "../../ui";
@@ -13,6 +14,7 @@ const headerIcon = css({ width: "2.4rem", height: "2.4rem", flex: "none" });
 
 export function SettingsPage() {
   const shell = useShell();
+  const keyboard = useSystemKeyboard(error => shell.setModel("error", String(error)));
   const navigation = useNavigation();
   const [category, setCategory] = createSignal("themes");
   let panel!: HTMLElement;
@@ -23,6 +25,7 @@ export function SettingsPage() {
         <Switch>
           <Match when={category() === "themes"}>
             <Section title="Appearance">
+              <SettingRow><Toggle label="System keyboard" checked={keyboard.enabled()} onCheckedChange={keyboard.change} /></SettingRow>
               <SettingRow>
                 <Toggle label="Dark mode" checked={shell.model.colorMode === "dark"} onCheckedChange={checked => shell.setModel("colorMode", checked ? "dark" : "light")} />
               </SettingRow>

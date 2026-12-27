@@ -1,6 +1,6 @@
 import { formatBytes } from "@polymer-fe/frontend/format";
 import { For, Index, Show, createSignal, type JSX } from "solid-js";
-import { importSystemFiles, useControllerDevices, useLibrarySources, usePlatformConfigurations, useSystemFiles } from "@polymer-fe/solid/settings";
+import { importSystemFiles, useControllerDevices, useLibrarySources, usePlatformConfigurations, useSystemFiles, useSystemKeyboard } from "@polymer-fe/solid/settings";
 import type { ImportedKey, LibrarySource } from "@polymer-fe/frontend";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { FONTS, platformName, useShell, type FontName } from "../app/shell";
@@ -87,7 +87,9 @@ const SWITCH = (on: boolean) => on ? "on" : "off";
 
 function Appearance() {
   const shell = useShell();
+  const keyboard = useSystemKeyboard(shell.fail);
   return <>
+    <OptionStrip label="System keyboard" value={SWITCH(keyboard.enabled())} options={TOGGLE} onChange={value => void keyboard.change(value === "on")} />
     <OptionStrip label="Mode" value={shell.state.mode} options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} onChange={mode => shell.setMode(mode)} />
     <OptionStrip label="Font" value={shell.state.font} options={(Object.keys(FONTS) as FontName[]).map(font => ({ value: font, label: font }))} onChange={font => shell.setFont(font)} />
     <OptionStrip label="Palette" value={shell.state.appearance.palette} options={(Object.keys(PALETTES) as PaletteName[]).map(palette => ({ value: palette, label: palette }))} onChange={palette => shell.setAppearance("palette", palette)} />

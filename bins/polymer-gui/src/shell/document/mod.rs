@@ -338,16 +338,21 @@ impl ShellDocuments {
 pub struct ShellDocumentFactory {
     event_proxy: crate::window_manager::EventLoopProxy<crate::app::UserEvent>,
     directories: polymer_library::Directories,
+    #[cfg(target_os = "android")]
+    local_storage: Option<polymer_deno::webstorage::LocalStorage>,
 }
 
 impl ShellDocumentFactory {
     pub fn new(
         event_proxy: crate::window_manager::EventLoopProxy<crate::app::UserEvent>,
         directories: polymer_library::Directories,
+        #[cfg(target_os = "android")] local_storage: Option<polymer_deno::webstorage::LocalStorage>,
     ) -> Self {
         Self {
             event_proxy,
             directories,
+            #[cfg(target_os = "android")]
+            local_storage,
         }
     }
 
@@ -386,7 +391,12 @@ impl ShellDocumentFactory {
         let animated_images = animated_images::AnimatedImages::new(animated_sources, &base_url);
         let media_shell = shell.clone();
         let shell_provider: Arc<dyn blitz_traits::shell::ShellProvider> =
-            Arc::new(NativeShellProvider::new(self.event_proxy.clone(), shell));
+            Arc::new(NativeShellProvider::new(
+                self.event_proxy.clone(),
+                shell,
+                #[cfg(target_os = "android")]
+                self.local_storage.clone(),
+            ));
         let mut document = blitz_html::HtmlDocument::from_html(
             &source.html,
             blitz_dom::DocumentConfig {

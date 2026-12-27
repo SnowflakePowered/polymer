@@ -1,6 +1,6 @@
-import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import { createEffect, createResource, createSignal, onCleanup, onMount } from "solid-js";
 import { TextEntry, TextInputQueue, type EntryResult, type KeyDefinition, type TextInputSource } from "@polymer-fe/frontend/text-input";
-import { systemKeyboard } from "@polymer-fe/frontend/platform";
+import { systemKeyboard as getSystemKeyboard } from "@polymer-fe/frontend/platform";
 import type { TextInputRequest } from "@polymer-fe/frontend";
 
 /**
@@ -8,6 +8,7 @@ import type { TextInputRequest } from "@polymer-fe/frontend";
  * of its keys: the system keyboard types into the field, and the field and the entry follow each other.
  */
 export function useTextEntry(request: () => TextInputRequest, finished: (result: EntryResult, text: string) => void) {
+  const [systemKeyboard] = createResource(getSystemKeyboard, { initialValue: false });
   const entry = new TextEntry();
   const snapshot = () => ({ text: entry.text, caret: entry.caret, shift: entry.shift, symbols: entry.symbols });
   const [state, setState] = createSignal(snapshot());
@@ -17,6 +18,7 @@ export function useTextEntry(request: () => TextInputRequest, finished: (result:
   const press = (key: KeyDefinition) => { const result = entry.press(key); if (result) finish(result); };
   onMount(() => onCleanup(entry.listen(window, finish)));
   const field = (input: HTMLInputElement) => {
+    input.setAttribute("data-system-keyboard", "");
     input.value = entry.text;
     input.addEventListener("input", () => entry.reset(input.value, request().maxLength ?? null));
     entry.addEventListener("change", () => { if (input.value !== entry.text) input.value = entry.text; });

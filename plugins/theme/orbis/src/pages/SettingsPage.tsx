@@ -1,5 +1,5 @@
 import { For, Index, Show, createSignal, type JSX } from "solid-js";
-import { useControllerDevices, useLibrarySources, usePlatformConfigurations } from "@polymer-fe/solid/settings";
+import { useControllerDevices, useLibrarySources, usePlatformConfigurations, useSystemKeyboard } from "@polymer-fe/solid/settings";
 import type { LibrarySource, ManagedControllerDevice } from "@polymer-fe/frontend";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { platformName, useShell } from "../app/shell";
@@ -84,7 +84,9 @@ function HomeScreen() {
 
 function Appearance() {
   const shell = useShell();
+  const keyboard = useSystemKeyboard(shell.fail);
   return <>
+    <OptionStrip label="System keyboard" value={keyboard.enabled() ? "on" : "off"} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} onChange={value => void keyboard.change(value === "on")} />
     <OptionStrip label="Font" value={Font.current()} options={FONTS} onChange={Font.choose} />
     <LinkRow icon="palette" label="Switch theme" onClick={() => void window.Polymer.plugin.pickTheme().catch(shell.fail)} />
   </>;

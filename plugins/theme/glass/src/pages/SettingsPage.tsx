@@ -1,10 +1,10 @@
 import { formatBytes } from "@polymer-fe/frontend/format";
 import { For, Index, Show, createEffect, createSignal, type JSX } from "solid-js";
-import { importSystemFiles, useControllerDevices, useLibrarySources, usePlatformConfigurations, useSystemFiles } from "@polymer-fe/solid/settings";
+import { importSystemFiles, useControllerDevices, useLibrarySources, usePlatformConfigurations, useSystemFiles, useSystemKeyboard } from "@polymer-fe/solid/settings";
 import type { ImportedKey, LibrarySource } from "@polymer-fe/frontend";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { platformName, useShell } from "../app/shell";
-import { ACCENT, Alert, Button, Dropdown, Glass, Icon, Row, Sheet, TrafficLights, dragArea, type IconName } from "../ui/controls";
+import { ACCENT, Alert, Button, Toggle, Dropdown, Glass, Icon, Row, Sheet, TrafficLights, dragArea, type IconName } from "../ui/controls";
 import { ControlsPane } from "./controls/ControlsPane";
 import { StoragePage } from "./StoragePage";
 import { OrderSheet } from "./controls/OrderSheet";
@@ -69,7 +69,8 @@ function Controls() {
 
 function Appearance() {
   const shell = useShell();
-  return <Row icon="palette" label="Switch theme" onActivate={() => void window.Polymer.plugin.pickTheme(shell.settingsWindow()).catch(shell.fail)} />;
+  const keyboard = useSystemKeyboard(shell.fail);
+  return <><Row label="System keyboard"><Toggle label="System keyboard" checked={keyboard.enabled()} onChange={keyboard.change} /></Row><Row icon="palette" label="Switch theme" onActivate={() => void window.Polymer.plugin.pickTheme(shell.settingsWindow()).catch(shell.fail)} /></>;
 }
 
 function Plugins() {

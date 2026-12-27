@@ -213,7 +213,12 @@ impl ShellSessionFactory {
         credentials: std::sync::Arc<polymer_pluginhost::credentials::CredentialState>,
         event_proxy: EventLoopProxy<UserEvent>,
     ) -> Self {
-        let document = ShellDocumentFactory::new(event_proxy.clone(), directories.clone());
+        let document = ShellDocumentFactory::new(
+            event_proxy.clone(),
+            directories.clone(),
+            #[cfg(target_os = "android")]
+            local_storage.clone(),
+        );
         let plugin_runtime = polymer_pluginhost::runtime::PluginRuntime::new(
             plugin_registry,
             directories,

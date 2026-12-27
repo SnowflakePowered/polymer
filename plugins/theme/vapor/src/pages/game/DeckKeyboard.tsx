@@ -39,14 +39,14 @@ export function DeckKeyboard(props: { request: TextInputRequest; onFinish(result
         <Show when={props.request.maxLength}>{max => <span class="vp-osk-count">{state().text.length} / {max()}</span>}</Show>
       </div>
       <div class="vp-osk-field" data-error={props.request.error ? "" : undefined}>
-        <Show when={!systemKeyboard} fallback={<input ref={field} class="vp-osk-input" aria-label={props.request.title || "Text"} />}>
+        <Show when={!systemKeyboard()} fallback={<input ref={field} class="vp-osk-input" aria-label={props.request.title || "Text"} />}>
           <span>{state().text.slice(0, state().caret)}</span><span class="vp-osk-caret" /><span>{state().text.slice(state().caret)}</span>
         </Show>
       </div>
       <Show when={props.request.error}>{error => <p class="vp-osk-error">{error()}</p>}</Show>
     </div>
     <div class="vp-osk-board">
-      <Index each={systemKeyboard ? [] : state().symbols ? LAYOUT.symbols : LAYOUT.letters}>{row => <div class="vp-osk-row">
+      <Index each={systemKeyboard() ? [] : state().symbols ? LAYOUT.symbols : LAYOUT.letters}>{row => <div class="vp-osk-row">
         <Index each={row()}>{key => {
           const command = () => { const current = key(); return "command" in current ? current.command : undefined; };
           const symbol = () => command() && (key() as { label?: string }).label === undefined ? KEY_SYMBOLS[command()!] : undefined;

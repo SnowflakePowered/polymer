@@ -144,6 +144,10 @@ impl NetProvider for ShellNetProvider {
 pub(super) struct NativeShellProvider {
     proxy: crate::window_manager::EventLoopProxy<crate::app::UserEvent>,
     shell: crate::shell::protocol::ShellInbox,
+    #[cfg(target_os = "android")]
+    local_storage: Option<polymer_deno::webstorage::LocalStorage>,
+    #[cfg(target_os = "android")]
+    ime_revision: Arc<std::sync::atomic::AtomicU64>,
     #[cfg(not(target_os = "android"))]
     clipboard: Mutex<Option<arboard::Clipboard>>,
 }
@@ -152,10 +156,15 @@ impl NativeShellProvider {
     pub(super) fn new(
         proxy: crate::window_manager::EventLoopProxy<crate::app::UserEvent>,
         shell: crate::shell::protocol::ShellInbox,
+        #[cfg(target_os = "android")] local_storage: Option<polymer_deno::webstorage::LocalStorage>,
     ) -> Self {
         Self {
             proxy,
             shell,
+            #[cfg(target_os = "android")]
+            local_storage,
+            #[cfg(target_os = "android")]
+            ime_revision: Arc::default(),
             #[cfg(not(target_os = "android"))]
             clipboard: Mutex::new(arboard::Clipboard::new().ok()),
         }
@@ -182,6 +191,32 @@ impl ShellProvider for NativeShellProvider {
     }
 
     fn set_ime_enabled(&self, is_enabled: bool) {
+        #[cfg(target_os = "android")]
+        {
+            use std::sync::atomic::Ordering;
+            let revision = self.ime_revision.fetch_add(1, Ordering::SeqCst) + 1;
+            if is_enabled && let Some(storage) = self.local_storage.clone() {
+                let current = self.ime_revision.clone();
+                let proxy = self.proxy.clone();
+                tokio::spawn(async move {
+                    let enabled = !matches!(
+                        storage
+                            .get_item("Polymer.systemKeyboard")
+                            .await
+                            .ok()
+                            .flatten()
+                            .as_deref(),
+                        Some("false" | "off")
+                    );
+                    if current.load(Ordering::SeqCst) == revision {
+                        let _ = proxy.send_event(crate::commands::UserEvent::Window(
+                            crate::window_manager::WindowCommand::SetImeEnabled(enabled),
+                        ));
+                    }
+                });
+                return;
+            }
+        }
         self.send(crate::window_manager::WindowCommand::SetImeEnabled(
             is_enabled,
         ));

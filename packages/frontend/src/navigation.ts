@@ -21,7 +21,7 @@ export type NavigationChange = "revision" | "origin" | "active";
 
 export const embeddedRuntime = "__polymerDom" in globalThis;
 const focusable = "button, a[href], input, textarea, select, [tabindex]";
-const typed = ":is(input:not([type]), input[type='text'], input[type='search'], input[type='email'], input[type='url'], input[type='password'], textarea):not([readonly], [role='combobox'])";
+const typed = ":is(input:not([type]), input[type='text'], input[type='search'], input[type='email'], input[type='url'], input[type='password'], textarea):not([readonly], [disabled], [role='combobox'], [data-system-keyboard])";
 const vector: Record<Direction, readonly [number, number]> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 
 /**
@@ -38,6 +38,12 @@ export class NavigationRouter extends EventTarget {
   readonly fields = new FieldTextInput();
 
   private change(kind: NavigationChange) { this.dispatchEvent(new Event(kind)); }
+
+  readonly fieldClicked = (event: Event) => {
+    if (event.target instanceof HTMLElement && event.target.matches(typed)) {
+      void this.fields.open(event.target as HTMLInputElement | HTMLTextAreaElement).catch(console.warn);
+    }
+  };
 
   readonly focusChanged = () => {
     const active = document.activeElement;
@@ -124,7 +130,7 @@ export class NavigationRouter extends EventTarget {
     this.useModality(action.origin);
     this.focusChanged();
     if (action.origin === "controller" && action.type === "activate" && this.active?.matches(typed)) {
-      this.fields.open(this.active as HTMLInputElement | HTMLTextAreaElement);
+      void this.fields.open(this.active as HTMLInputElement | HTMLTextAreaElement).catch(console.warn);
       action.event.preventDefault();
       return true;
     }

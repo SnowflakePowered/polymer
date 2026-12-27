@@ -106,10 +106,10 @@ export abstract class Overlay {
   readonly node = document.createElement("div");
   private unregister: () => void;
 
-  constructor(protected screen: ShellScreen, protected style: MenuStyle, router: NavigationRouter, host: HTMLElement, protected closed: () => void) {
+  constructor(protected screen: ShellScreen, protected style: MenuStyle, router: NavigationRouter, host: HTMLElement, protected closed: () => void, navigation = false) {
     this.node.style.cssText = "position:absolute;inset:0;background:rgba(0,0,0,0.5)";
     host.appendChild(this.node);
-    this.unregister = router.register({ root: this.node, overlay: true, handle: action => this.handle(action) });
+    this.unregister = router.register({ root: this.node, overlay: true, navigation, handle: action => this.handle(action) });
   }
 
   protected abstract handle(action: InputAction): boolean;
@@ -346,11 +346,12 @@ export class KeyboardOverlay extends Overlay {
   private column = 0;
   private stopListening: () => void;
 
-  constructor(screen: ShellScreen, style: MenuStyle, router: NavigationRouter, host: HTMLElement, private title: string, text: string, maxLength: number | null, private finish: (result: "submit" | "cancel", text: string) => void) {
-    super(screen, style, router, host, () => {});
+  constructor(screen: ShellScreen, style: MenuStyle, router: NavigationRouter, host: HTMLElement, private title: string, text: string, private maxLength: number | null, private systemKeyboard: boolean, private finish: (result: "submit" | "cancel", text: string) => void) {
+    super(screen, style, router, host, () => {}, systemKeyboard);
     this.entry.reset(text, maxLength);
     this.stopListening = this.entry.listen(window, result => this.done(result));
     this.render();
+    if (systemKeyboard) queueMicrotask(() => this.node.querySelector("input")?.focus());
   }
 
   private get rows() {
@@ -364,6 +365,12 @@ export class KeyboardOverlay extends Overlay {
   }
 
   protected handle(action: InputAction) {
+    if (this.systemKeyboard) {
+      if (action.type === "back") this.done("cancel");
+      else if (action.type === "pause" || action.type === "confirm") this.done("submit");
+      else return false;
+      return true;
+    }
     const rows = this.rows;
     if (action.type === "back") this.entry.press({ command: "backspace" });
     else if (action.type === "pause" || action.type === "confirm") return this.done("submit"), true;
@@ -389,6 +396,25 @@ export class KeyboardOverlay extends Overlay {
     this.render();
   }
 
+  private systemField(panel: HTMLElement) {
+    const field = document.createElement("input");
+    field.setAttribute("data-system-keyboard", "");
+    field.setAttribute("aria-label", this.title || "Text");
+    field.value = this.entry.text;
+    if (this.maxLength !== null) field.maxLength = this.maxLength;
+    field.style.cssText = `margin:0.5em 0;padding:0.3em;${this.style.font(this.style.text)}`;
+    field.addEventListener("input", () => this.entry.reset(field.value, this.maxLength));
+    this.entry.addEventListener("change", () => { if (field.value !== this.entry.text) field.value = this.entry.text; });
+    panel.appendChild(field);
+    for (const result of ["submit", "cancel"] as const) {
+      const button = document.createElement("button");
+      button.textContent = result === "submit" ? "OK" : "Cancel";
+      button.style.cssText = `padding:0.3em;${this.style.font(this.style.text)}`;
+      button.addEventListener("click", () => this.done(result));
+      panel.appendChild(button);
+    }
+  }
+
   private render() {
     const { style, screen } = this;
     const width = Math.min(screen.height * 1.4, screen.width * 0.95);
@@ -397,6 +423,12 @@ export class KeyboardOverlay extends Overlay {
     const title = document.createElement("div");
     title.style.cssText = `text-align:center;${style.font(style.title)}`;
     title.textContent = this.title.toUpperCase();
+    if (this.systemKeyboard) {
+      panel.appendChild(title);
+      this.systemField(panel);
+      this.node.replaceChildren(panel);
+      return;
+    }
     const field = document.createElement("div");
     field.style.cssText = `margin:${style.text.size * 0.4}px 0;padding:${style.text.size * 0.3}px;border:2px solid ${Color.css(style.selector)};white-space:pre;${style.font(style.text)}`;
     field.textContent = `${this.entry.text.slice(0, this.entry.caret)}|${this.entry.text.slice(this.entry.caret)}`;
