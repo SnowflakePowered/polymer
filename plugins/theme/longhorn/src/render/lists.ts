@@ -3,6 +3,7 @@ import { ThemeFiles } from "../theme/files";
 import { ThemeElement } from "../theme/model";
 import type { Binder } from "./binding";
 import { Component, type Screen } from "./component";
+import { ImageComponent } from "./image";
 
 export type ListEntry = { name: string; folder: boolean; binder: Binder; load?: () => Promise<void> };
 
@@ -32,6 +33,7 @@ export class ItemComponent extends Component {
 }
 
 export abstract class ListComponent extends Component {
+  abstract step(action: string, direction?: string): boolean;
   protected entries: ListEntry[] = [];
   protected items = new Map<number, ItemComponent>();
   protected template: ThemeElement | undefined;
@@ -52,6 +54,11 @@ export abstract class ListComponent extends Component {
 
   get selected(): ListEntry | undefined {
     return this.entries[this.cursor];
+  }
+
+  stop(restore: boolean) {
+    this.items.forEach(item => item.stop(restore));
+    super.stop(restore);
   }
 
   move(delta: number, wrap: boolean) {
@@ -94,14 +101,23 @@ export abstract class ListComponent extends Component {
 }
 
 export class TextListComponent extends ListComponent {
+  readonly vertical = true;
   private rows: HTMLElement[] = [];
   private selector = document.createElement("div");
+  private texture = this.selector.appendChild(document.createElement("div"));
 
   constructor(screen: Screen, type: string, name: string) {
     super(screen, type, name);
     this.selector.style.position = "absolute";
+    this.texture.style.cssText = "position:absolute;inset:0";
     this.node.appendChild(this.selector);
     this.node.style.overflow = "hidden";
+  }
+
+  step(action: string, direction = "") {
+    const steps: Record<string, number> = { up: -1, down: 1, left: -10, right: 10 };
+    const delta = action === "move" ? steps[direction] : action === "previous" ? -10 : action === "next" ? 10 : 0;
+    return !!delta && this.move(delta, Math.abs(delta) === 1);
   }
 
   private fontSize() {
@@ -135,13 +151,17 @@ export class TextListComponent extends ListComponent {
   private paintSelector(row: number, y: number) {
     const style = this.selector.style;
     const height = this.state.has("selectorHeight") ? this.number("selectorHeight", 0) * this.screen.height : row;
-    const color = this.number("selectorColor", 0x000000ff);
-    const end = this.number("selectorColorEnd", color);
     const image = this.string("selectorImagePath");
+    const color = this.number("selectorColor", image ? 0xffffffff : 0x000000ff);
+    const end = this.number("selectorColorEnd", color);
     style.left = "0"; style.width = `${this.box.w}px`;
-    style.top = `${y + this.number("selectorOffsetY", 0) * row + (row - height) / 2}px`; style.height = `${height}px`;
+    style.top = `${y + this.number("selectorOffsetY", 0) * (this.parent?.size[1] ?? this.screen.height)}px`; style.height = `${height}px`;
     style.display = this.entries.length && !this.template ? "" : "none";
-    style.background = image ? `url("${ThemeFiles.url(image)}") center / 100% 100% no-repeat` : end === color ? Color.css(color) : `linear-gradient(${this.string("selectorGradientType") === "horizontal" ? "to right" : "to bottom"}, ${Color.css(color)}, ${Color.css(end)})`;
+    const tile = this.bool("selectorImageTile", false);
+    ImageComponent.paintTexture(style, this.texture.style, {
+      source: image ? ThemeFiles.url(image) : undefined, color, end, horizontal: this.string("selectorGradientType") === "horizontal",
+      fill: tile ? "auto" : "100% 100%", repeat: tile ? "repeat" : "no-repeat", position: "0 0",
+    });
   }
 
   private paintRows(visible: Set<number>, row: number, camera: number) {
@@ -186,6 +206,16 @@ export class CarouselComponent extends ListComponent {
   private started = 0;
   private animating = false;
 
+  get vertical() {
+    return this.string("type", this.name === "systemcarousel" ? "horizontal" : "vertical").startsWith("vertical");
+  }
+
+  step(action: string, direction = "") {
+    if (action !== "move") return false;
+    const delta = this.vertical ? { up: -1, down: 1 }[direction] : { left: -1, right: 1 }[direction];
+    return !!delta && this.move(delta, true);
+  }
+
   setEntries(entries: ListEntry[], cursor = 0) {
     super.setEntries(entries, cursor);
     this.camera = this.target = this.from = this.cursor;
@@ -225,7 +255,7 @@ export class CarouselComponent extends ListComponent {
     const size: [number, number] = [logo[0] * this.screen.width, logo[1] * this.screen.height];
     const type = this.string("type", this.name === "systemcarousel" ? "horizontal" : "vertical");
     const count = Math.round(this.number("maxLogoCount", 3));
-    const vertical = type.startsWith("vertical");
+    const vertical = this.vertical;
     const spacing = type.endsWith("wheel") ? 0 : vertical ? (this.box.h - size[1] * count) / count + size[1] : (this.box.w - size[0] * count) / count + size[0];
     return { size, type, count, vertical, spacing, scale: this.number("logoScale", 1.2) };
   }
@@ -305,18 +335,16 @@ export class ImageGridComponent extends ListComponent {
     return { columns, rows, mx, my, width, height };
   }
 
-  moveDirection(direction: string) {
+  step(action: string, direction = "") {
     const { columns, rows } = this.grid();
+    if (action === "previous") return this.move(-columns * rows, false);
+    if (action === "next") return this.move(columns * rows, false);
+    if (action !== "move") return false;
     const across = this.vertical ? columns : rows;
     const steps: Record<string, number> = this.vertical
       ? { left: -1, right: 1, up: -across, down: across }
       : { up: -1, down: 1, left: -across, right: across };
     return this.move(steps[direction] ?? 0, false);
-  }
-
-  page(delta: number) {
-    const { columns, rows } = this.grid();
-    return this.move(delta * columns * rows, false);
   }
 
   protected paint(autoWidth: boolean, autoHeight: boolean) {

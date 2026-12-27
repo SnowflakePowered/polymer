@@ -77,13 +77,15 @@ export class FontLoader extends QObject {
   }
 
   private async load(source: string) {
+    this.property("name")!.store("");
     this.property("status")!.store(source ? 2 : 0);
     if (!source) return;
-    const fallback = decodeURIComponent(source.split("/").pop() ?? "").replace(/\.[^.]+$/, "");
-    const face = await fetch(source).then(response => response.arrayBuffer()).then(bytes => FontLoader.describe(new DataView(bytes))).catch(() => null);
-    const family = face?.family || fallback;
+    const face = await fetch(source).then(async response => response.ok ? FontLoader.describe(new DataView(await response.arrayBuffer())) : null).catch(() => null);
+    if (this.destroyed || this.property("source")!.peek() !== source) return;
+    if (!face?.family) return this.property("status")!.store(3);
+    const { family, weight, italic } = face;
     FontLoader.faces ??= document.head.appendChild(document.createElement("style"));
-    FontLoader.faces.textContent += `@font-face { font-family: "${family}"; src: url("${source}"); font-weight: ${face?.weight ?? 400}; font-style: ${face?.italic ? "italic" : "normal"}; }\n`;
+    FontLoader.faces.textContent += `@font-face { font-family: "${family}"; src: url("${source}"); font-weight: ${weight}; font-style: ${italic ? "italic" : "normal"}; }\n`;
     this.property("name")!.store(family);
     this.property("status")!.store(1);
     for (const delay of [100, 500]) setTimeout(() => Text.refresh(), delay);

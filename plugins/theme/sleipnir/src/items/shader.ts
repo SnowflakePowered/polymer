@@ -151,7 +151,7 @@ export class ShaderEffect extends Item {
 
   private send(shader: GlslShader, type: string, name: string, value: unknown) {
     if (typeof value === "number" || typeof value === "boolean") return shader.setUniform(name, value);
-    if (type.endsWith("vec4") && typeof value === "string") {
+    if (type.endsWith("vec4") && (typeof value === "string" || value instanceof Color)) {
       const [r, g, b, a] = Color.parse(value);
       return shader.setUniform(name, [r / 255, g / 255, b / 255, a]);
     }

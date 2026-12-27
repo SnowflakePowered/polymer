@@ -11,7 +11,7 @@ export interface FlickHost extends Item {
   flickDecay(): number;
   flickMaximum(): number;
   flickTo(x: number, y: number): void;
-  flickRelease?(velocityX: number, velocityY: number): boolean;
+  flickRelease?(velocityX: number, velocityY: number, origin: readonly [number, number]): boolean;
 }
 
 type Press = { id: number; x: number; y: number; origin: readonly [number, number]; target: EventTarget | null };
@@ -72,6 +72,8 @@ export class Flick {
     );
     this.samples.push([event.timeStamp, event.clientX, event.clientY]);
     while (this.samples.length > 2 && event.timeStamp - this.samples[0][0] > SAMPLE_WINDOW) this.samples.shift();
+    const [start, x, y] = this.samples[0], elapsed = (event.timeStamp - start) / 1000;
+    if (elapsed > 0) this.publishVelocity(horizontal ? (x - event.clientX) / elapsed : 0, vertical ? (y - event.clientY) / elapsed : 0);
   }
 
   private claim(press: Press, dx: number, dy: number) {
@@ -100,7 +102,7 @@ export class Flick {
     this.dragging = false;
     this.suppress = true;
     Flick.owners.delete(press.id);
-    this.release();
+    this.release(press.origin);
   }
 
   private canceled() {
@@ -112,14 +114,15 @@ export class Flick {
     if (dragged) this.phase("idle");
   }
 
-  private release() {
+  private release(origin: readonly [number, number]) {
     const first = this.samples[0], last = this.samples[this.samples.length - 1], elapsed = (last[0] - first[0]) / 1000;
     const [horizontal, vertical] = this.host.flickAxes(), maximum = this.host.flickMaximum();
     const speed = (delta: number, enabled: boolean) => enabled && elapsed > 0 ? Math.max(-maximum, Math.min(maximum, -delta / elapsed)) : 0;
     const velocityX = speed(last[1] - first[1], horizontal), velocityY = speed(last[2] - first[2], vertical);
-    if (this.host.flickRelease?.(velocityX, velocityY)) return this.phase("idle");
+    if (this.host.flickRelease?.(velocityX, velocityY, origin)) return this.phase("idle");
     if (Math.hypot(velocityX, velocityY) < 50) return this.phase("idle");
     this.velocity = [velocityX, velocityY];
+    this.publishVelocity(velocityX, velocityY);
     this.last = performance.now();
     this.phase("flick");
     Animator.add(this);
@@ -136,16 +139,24 @@ export class Flick {
     };
     const [nextX, velocityX] = step(x, this.velocity[0], maxX), [nextY, velocityY] = step(y, this.velocity[1], maxY);
     this.velocity = [velocityX, velocityY];
+    this.publishVelocity(velocityX, velocityY);
     this.host.flickTo(nextX, nextY);
     if (velocityX || velocityY) return;
     Animator.remove(this);
     this.phase("idle");
   }
 
+  private publishVelocity(x: number, y: number) {
+    const max = this.host.flickMaximum();
+    this.host.property("horizontalVelocity")?.store(Math.max(-max, Math.min(max, x)));
+    this.host.property("verticalVelocity")?.store(Math.max(-max, Math.min(max, y)));
+  }
+
   private phase(next: FlickPhase) {
     const previous = this.current, host = this.host;
     if (previous === next) return;
     this.current = next;
+    if (next === "idle") this.publishVelocity(0, 0);
     const set = (name: string, value: boolean) => host.property(name)?.store(value);
     const emit = (name: string) => host.signal(name)?.emit();
     set("dragging", next === "drag");

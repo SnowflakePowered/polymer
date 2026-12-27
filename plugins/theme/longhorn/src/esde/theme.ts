@@ -7,7 +7,7 @@ import { aspectRatios, esdeElements, fontSizes, qualifiedProperties, type EsdePr
 export type Choice = { name: string; labels: Readonly<Record<string, string>>; selectable: boolean };
 export type Override = { trigger: string; mediaTypes: string[]; variant: string };
 export type Variant = Choice & { overrides: Override[] };
-export type Selection = { variant?: string; colorScheme?: string; fontSize?: string; aspectRatio?: string; language?: string };
+export type Selection = { variant?: string; colorScheme?: string; fontSize?: string; aspectRatio?: string; language?: string; selectionContrast?: string };
 
 export type EsdeContext = {
   root: string;
@@ -68,7 +68,7 @@ export class Capabilities {
     if (!this.aspectRatios.length) return "";
     if (selected && this.aspectRatios.includes(selected)) return selected;
     const actual = screen.width / screen.height;
-    let best = "16:9", difference = Math.abs(aspectRatios["16:9"] - actual);
+    let best = this.aspectRatios[0], difference = Infinity;
     for (const ratio of this.aspectRatios) {
       const value = aspectRatios[ratio];
       if (value !== undefined && Math.abs(value - actual) < difference) [best, difference] = [ratio, Math.abs(value - actual)];
@@ -220,6 +220,7 @@ export class EsdeTheme {
         let element = view.elements.get(key);
         if (!element) view.elements.set(key, element = new ThemeElement());
         element.type = node.name;
+        if (node.name === "textlist") element.properties.set("enhanceContrast", this.context.selection.selectionContrast === "enhanced");
         this.parseElement(node, types, element);
       }
     }

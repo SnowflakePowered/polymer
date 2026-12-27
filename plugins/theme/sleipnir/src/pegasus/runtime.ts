@@ -32,7 +32,7 @@ import { AngleDirection, Emitter, ImageParticle, ItemParticle, ParticleSystem, P
 import { GraphicsInfo, Screen, Window } from "../items/window";
 import { DelegateChoice, DelegateChooser } from "../views/chooser";
 import { Matrix4x4, Rotation, Scale, Translate } from "../items/transforms";
-import { Font, Text, TextEdit, TextInput, TextMetrics } from "../items/text";
+import { Font, IntValidator, Text, TextEdit, TextInput, TextMetrics } from "../items/text";
 import { ListView } from "../views/listview";
 import { ViewSection } from "../views/section";
 import { Path, PathAttribute, PathLine, PathPercent, PathQuad, PathView } from "../views/pathview";
@@ -52,7 +52,7 @@ const BUILTINS: Readonly<Record<string, QObjectType>> = {
   SortFilterProxyModel, ValueFilter, RegExpFilter, RangeFilter, IndexFilter, ExpressionFilter, AllOf, AnyOf, RoleSorter, StringSorter,
   ColorOverlay, OpacityMask, DropShadow, Glow, RectangularGlow, FastBlur, GaussianBlur, Desaturate, BrightnessContrast, BorderImage,
   RowLayout, ColumnLayout, GridLayout, Layout: LayoutAttached, ViewSection, Matrix4x4, Rotation, Scale, Translate, TextMetrics, PlaylistItem, ExpressionSorter, Connections,
-  Video, Audio: MediaPlayer, MediaPlayer, SoundEffect, VideoOutput, TextInput, Playlist, KeyNavigation,
+  Video, Audio: MediaPlayer, MediaPlayer, SoundEffect, VideoOutput, TextInput, IntValidator, Playlist, KeyNavigation,
   SmoothedAnimation, SpringAnimation, RotationAnimation, PropertyAction, ScriptAction, Blend, RadialGradient, ConicalGradient, ShaderEffectSource, ShaderEffect, Canvas,
   AnimatedSprite, TextEdit, Binding, ExpressionRole, DelegateChooser, DelegateChoice, Window, Screen, GraphicsInfo, HoverHandler,
   ParticleSystem, Emitter, ImageParticle, ItemParticle, AngleDirection, PointDirection, Wander,
@@ -64,6 +64,7 @@ export class PegasusRuntime {
   readonly root = new Item();
   private theme: Item | null = null;
   private internal: PegasusInternal | null = null;
+  private batteryTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(host: HTMLElement, private source: ThemeSource, private api: PegasusApi) {
     QtGlobal.install();
@@ -96,9 +97,11 @@ export class PegasusRuntime {
     this.theme = theme;
     builder.finish();
     theme.focus = true;
+    this.batteryTimer = setInterval(() => void this.api.refreshBattery(), 30000);
   }
 
   dispose() {
+    clearInterval(this.batteryTimer);
     this.theme?.destroy();
     this.theme = null;
     this.internal?.dispose();

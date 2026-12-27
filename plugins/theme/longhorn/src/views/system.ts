@@ -2,12 +2,11 @@ import type { SystemData } from "../data/library";
 import { Binder, GlobalBinding } from "../render/binding";
 import type { Screen } from "../render/component";
 import type { HelpPrompt } from "../render/help";
-import { CarouselComponent, type ListEntry } from "../render/lists";
+import { CarouselComponent, ImageGridComponent, type ListEntry, TextListComponent } from "../render/lists";
 import { ThemeElement } from "../theme/model";
 import { View } from "./view";
 
 export class SystemView extends View {
-  private carousel: CarouselComponent | null = null;
   private info: ReturnType<typeof setTimeout> | undefined;
 
   constructor(screen: Screen, host: HTMLElement, private systems: SystemData[], cursor: number, private open: (system: SystemData) => void) {
@@ -17,6 +16,11 @@ export class SystemView extends View {
 
   private get global() {
     return new Binder([new GlobalBinding(this.screen)]);
+  }
+
+  private get list() {
+    const component = this.components.get("textlist") ?? this.components.get("imagegrid") ?? this.components.get("systemcarousel");
+    return component instanceof TextListComponent || component instanceof ImageGridComponent || component instanceof CarouselComponent ? component : null;
   }
 
   private static fallbackTemplate() {
@@ -35,12 +39,11 @@ export class SystemView extends View {
     const system = this.systems[cursor];
     const view = system.theme().view("system");
     if (!view) return;
-    const carouselElement = view.element("systemcarousel", "carousel");
-    if (carouselElement && !carouselElement.child("itemTemplate")) carouselElement.children.push(["itemTemplate", SystemView.fallbackTemplate()]);
-    this.build(view, (name, element) => element.extra > 0 || name === "systemcarousel" || name === "systemInfo" || name === "help", system.theme().view("screen"));
-    this.carousel = this.components.get("systemcarousel") as CarouselComponent | undefined ?? null;
+    const primary = view.element("textlist", "textlist") ?? view.element("imagegrid", "imagegrid") ?? view.element("systemcarousel", "carousel");
+    if (primary && primary.type !== "textlist" && !primary.child("itemTemplate")) primary.children.push(["itemTemplate", SystemView.fallbackTemplate()]);
+    this.build(view, (name, element) => element.extra > 0 || element === primary || name === "systemInfo" || name === "help", system.theme().view("screen"));
     const entries: ListEntry[] = this.systems.map(item => ({ name: item.fullName, folder: false, binder: this.global.with(item) }));
-    this.carousel?.setEntries(entries, cursor);
+    this.list?.setEntries(entries, cursor);
     this.refresh(system);
   }
 
@@ -52,16 +55,17 @@ export class SystemView extends View {
     if (!info.get("alignment")) info.set("alignment", "center");
     info.set("text", `${system.count} GAMES AVAILABLE`);
     info.set("opacity", 0);
-    this.info = setTimeout(() => info.set("opacity", 1), this.carousel?.number("systemInfoDelay", 1500) ?? 0);
+    this.info = setTimeout(() => info.set("opacity", 1), this.list?.number("systemInfoDelay", 1500) ?? 0);
   }
 
   get cursor() {
-    return this.carousel?.cursor ?? 0;
+    return this.list?.cursor ?? 0;
   }
 
   protected prompts(): readonly HelpPrompt[] {
-    const vertical = this.carousel?.string("type", "horizontal").startsWith("vertical");
-    return [[vertical ? "up/down" : "left/right", "system"], ["a", "select"], ["start", "menu"]];
+    const list = this.list;
+    const directions = list instanceof ImageGridComponent ? "up/down/left/right" : list?.vertical ? "up/down" : "left/right";
+    return [[directions, "system"], ["a", "select"], ["start", "menu"]];
   }
 
   handle(action: string, direction?: string) {
@@ -69,27 +73,27 @@ export class SystemView extends View {
       this.open(this.systems[this.cursor]);
       return true;
     }
-    if (action !== "move" || !this.carousel) return false;
-    const vertical = this.carousel.string("type", "horizontal").startsWith("vertical");
-    const delta = vertical ? { up: -1, down: 1 }[direction ?? ""] : { left: -1, right: 1 }[direction ?? ""];
-    if (delta && this.carousel.move(delta, true)) this.swap(this.carousel.cursor);
-    return true;
+    const list = this.list;
+    if (!list) return false;
+    const moved = list.step(action, direction);
+    if (moved) this.swap(list.cursor);
+    return moved || action === "move";
   }
 
   private swap(cursor: number) {
-    const carousel = this.carousel;
+    const list = this.list;
     const system = this.systems[cursor];
     const view = system.theme().view("system");
-    if (!view || !carousel) return;
+    if (!view || !list) return;
     for (const [name, component] of this.components) {
-      if (component === carousel || name === "help") continue;
+      if (component === list || name === "help" || name.startsWith("screen:")) continue;
       component.stop(false);
       component.node.remove();
       this.components.delete(name);
       this.root.children.splice(this.root.children.indexOf(component), 1);
     }
     for (const [name, element] of view.elements) {
-      if (!(element.extra > 0 || name === "systemInfo") || name === "help") continue;
+      if (!(element.extra > 0 || name === "systemInfo") || this.components.has(name)) continue;
       const component = this.screen.create(name, element);
       component.defaultZIndex = element.extra > 0 ? 10 : 50;
       this.components.set(name, component);

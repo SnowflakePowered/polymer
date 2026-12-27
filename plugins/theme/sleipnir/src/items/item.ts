@@ -165,7 +165,7 @@ export class Item extends QObject {
   }
 
   protected paint() {
-    const scale = this.read<number>("scale"), rotation = this.read<number>("rotation");
+    const scale = Object.hasOwn(this, "scale") ? 1 : this.read<number>("scale"), rotation = this.read<number>("rotation");
     this.css("left", `${this.read<number>("x")}px`);
     this.css("top", `${this.read<number>("y")}px`);
     this.css("width", `${Math.max(0, this.read<number>("width"))}px`);

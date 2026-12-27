@@ -82,14 +82,20 @@ export class Assets extends QObject {
     return super.property(name);
   }
 
-  fill(urls: ReadonlyMap<string, string>) {
-    for (const [key, names] of Object.entries(MEDIA)) {
-      const url = urls.get(key);
+  fill(urls: Iterable<readonly [string, string]>) {
+    const lists = new Map<string, string[]>();
+    for (const [key, url] of urls) {
       if (!url) continue;
-      for (const name of names) {
-        super.property(name)!.store(url);
-        super.property(`${name}List`)!.store([url]);
+      for (const name of MEDIA[key]) {
+        const list = lists.get(name) ?? [];
+        list.push(url);
+        lists.set(name, list);
       }
+    }
+    for (const name of ASSET_NAMES) {
+      const list = lists.get(name) ?? [];
+      super.property(name)!.store(list[0] ?? "");
+      super.property(`${name}List`)!.store(list);
     }
     super.property("screenshots")!.store(super.property("screenshotList")!.peek());
     super.property("videos")!.store(super.property("videoList")!.peek());
@@ -153,10 +159,12 @@ export class Game extends QObject {
   }
 
   private loadMedia() {
-    this.media ??= Promise.all(Object.keys(MEDIA).map(async key => {
-      const entry = this.game.metadata.find(item => item.key === key && item.data.kind === "media");
-      return [key, entry ? await window.Polymer.library.metadata.url(entry.id) : ""] as const;
-    })).then(entries => (this.property("assets")!.peek() as Assets).fill(new Map(entries.filter(([, url]) => url))));
+    if (this.media) return;
+    const media = this.game.metadata.filter(item => item.data.kind === "media" && Object.hasOwn(MEDIA, item.key));
+    const pending = Promise.all(media.map(async entry => [entry.key, await window.Polymer.library.metadata.url(entry.id)] as const)).then(entries => {
+      if (this.media === pending) (this.property("assets")!.peek() as Assets).fill(entries);
+    });
+    this.media = pending;
   }
 
   override changed(name: string) {

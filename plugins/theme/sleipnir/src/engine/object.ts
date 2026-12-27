@@ -1,4 +1,5 @@
 import { Cell, Effect } from "./reactive";
+import { Color } from "./color";
 import type { Context } from "./context";
 
 export type PropertySpec = Readonly<{ type: string; value?: unknown }>;
@@ -48,6 +49,7 @@ export class Signal {
 }
 
 export class Property extends Cell {
+  private color?: Color;
   binding: Effect | null = null;
   source: (() => unknown) | null = null;
   interceptor: ((value: unknown) => void) | null = null;
@@ -57,7 +59,10 @@ export class Property extends Cell {
   }
 
   get() {
-    return this.read();
+    const value = this.read();
+    if (this.type !== "color") return value;
+    if (this.color?.valueOf() !== value) this.color = new Color(String(value));
+    return this.color;
   }
 
   set(value: unknown) {

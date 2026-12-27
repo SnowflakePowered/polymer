@@ -1,4 +1,5 @@
 import { themeFolders } from "@polymer-fe/theme-shell/systems";
+import { Cell } from "../engine/reactive";
 import type { KeyEvent } from "../input/keys";
 import { KEYS } from "../input/keys";
 import { Collection, Game, METADATA_KEYS, ObjectModel, type Launcher } from "./library";
@@ -14,6 +15,7 @@ const BINDINGS: Readonly<Record<string, readonly number[]>> = {
 /** The theme's persistent `api.memory`, kept per theme in local storage. */
 class Memory {
   private values: Record<string, unknown> = {};
+  private changes = new Map<string, Cell>();
 
   constructor(private key: string) {}
 
@@ -30,20 +32,33 @@ class Memory {
   }
 
   get(name: string) {
+    this.watch(name);
     return this.values[name];
   }
 
   has(name: string) {
+    this.watch(name);
     return name in this.values;
   }
 
+  private watch(name: string) {
+    if (!Cell.active) return;
+    let change = this.changes.get(name);
+    if (!change) this.changes.set(name, change = new Cell(undefined));
+    change.read();
+  }
+
   set(name: string, value: unknown) {
+    if (typeof value !== "object" && name in this.values && Object.is(this.values[name], value)) return;
     this.values[name] = value;
+    this.changes.get(name)?.notify();
     this.save();
   }
 
   unset(name: string) {
+    if (!(name in this.values)) return;
     delete this.values[name];
+    this.changes.get(name)?.notify();
     this.save();
   }
 }
@@ -54,7 +69,7 @@ export class PegasusApi {
   readonly allGames = new ObjectModel();
   readonly memory: Memory;
   readonly tr = "";
-  readonly device = { battery: false, batteryStatus: 0, batteryPercent: Number.NaN, batteryCharging: false, batterySeconds: -1, batteryLifeSec: Number.NaN };
+  private readonly status = new Cell({ battery: false, batteryStatus: 0, batteryPercent: Number.NaN, batteryCharging: false, batterySeconds: -1, batteryLifeSec: Number.NaN });
   readonly internal = { meta: { loading: false, loadingProgress: 1, log: [] }, settings: {}, system: {} };
   readonly keys = {
     ...Object.fromEntries(Object.entries(BINDINGS).map(([name, keys]) => [name, [
@@ -69,8 +84,19 @@ export class PegasusApi {
     this.memory = new Memory(`sleipnir.memory.${theme}`);
   }
 
+  get device() {
+    return this.status.read();
+  }
+
+  async refreshBattery() {
+    const battery = await window.Polymer.sys.battery().catch(() => null);
+    const previous = this.status.peek(), level = battery?.level ?? Number.NaN, charging = battery?.charging ?? false;
+    if (previous.battery === !!battery && Object.is(previous.batteryPercent, level) && previous.batteryCharging === charging) return;
+    this.status.write({ ...previous, battery: !!battery, batteryPercent: level, batteryCharging: charging });
+  }
+
   async load() {
-    await this.memory.load();
+    await Promise.all([this.memory.load(), this.refreshBattery()]);
     const platforms = await window.Polymer.library.games.platforms();
     const collections = await Promise.all(platforms.map(async platform => {
       const result = await window.Polymer.library.games.list({ platforms: [platform], sort: "title", limit: 10000, metadataKeys: METADATA_KEYS });

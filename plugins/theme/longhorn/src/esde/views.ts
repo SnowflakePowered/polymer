@@ -43,6 +43,7 @@ export abstract class EsdeView {
 
   private static included(element: ThemeElement) {
     if (!classes[element.type] || !element.bool("visible", true)) return false;
+    if (["none", "menu"].includes(element.string("scope"))) return false;
     return element.type !== "animation" || /\.gif$/i.test(element.string("path"));
   }
 
@@ -74,13 +75,13 @@ export abstract class EsdeView {
       this.primary = this.create(this.defaultPrimary, "primary", new ThemeElement()) as EsdePrimary;
       this.root.add(this.primary);
     }
-    if (!this.help) {
+    if (!elements.some(([, element]) => element.type === "helpsystem")) {
       this.help = this.create("helpsystem", "help", new ThemeElement()) as EsdeHelp;
       this.components.push(this.help);
       this.root.add(this.help);
     }
-    this.help.prompt(this.prompts());
-    if (!this.components.some(component => component instanceof EsdeSystemStatus) && !view?.elements.has("systemstatus_systemstatus")) {
+    this.help?.prompt(this.prompts());
+    if (!elements.some(([, element]) => element.type === "systemstatus")) {
       const status = this.create("systemstatus", "systemstatus", new ThemeElement());
       this.components.push(status);
       this.root.add(status);
@@ -220,6 +221,12 @@ export class EsdeGamelistView extends EsdeView {
 
   private apply(theme: EsdeTheme) {
     this.build(theme.view("gamelist"), theme.view("all"), false);
+    const byName = new Map(this.components.map(component => [component.name, component]));
+    for (const field of this.components) {
+      if (!(field instanceof EsdeText) || !field.string("metadata")) continue;
+      const label = byName.get(`text_md_lbl_${field.string("metadata")}`);
+      if (label instanceof EsdeText) field.followLabel(label);
+    }
   }
 
   private trigger(theme: EsdeTheme) {

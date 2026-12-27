@@ -57,7 +57,7 @@ export class GraphicalEffect extends Item {
     }
     if (item instanceof Rectangle && !(prefix === "background" && this.mirrored(item))) {
       const gradient = item.property("gradient")!.get(), radius = `${item.property("radius")!.get()}px`;
-      if (prefix === "mask") return { "border-radius": radius };
+      if (prefix === "mask") return { "border-radius": radius, "mask-image": this.rectangleMask(item) };
       return gradient instanceof Gradient ? { background: gradient.css(), "border-radius": radius } : { "background-color": Color.css(item.property("color")!.get()), "border-radius": radius };
     }
     if (prefix !== "mask" || !item) return {};
@@ -67,10 +67,19 @@ export class GraphicalEffect extends Item {
     return { "mask-image": layers.map(layer => layer[0]).join(", "), "mask-position": layers.map(layer => layer[1]).join(", "), "mask-size": layers.map(layer => layer[2]).join(", "), "mask-repeat": "no-repeat" };
   }
 
+  private rectangleMask(item: Rectangle) {
+    const gradient = item.property("gradient")!.get();
+    if (gradient instanceof Gradient) return gradient.css();
+    const color = Color.css(item.property("color")!.get());
+    return `linear-gradient(${color}, ${color})`;
+  }
+
   private masks(parent: Item, x: number, y: number, layers: [string, string, string][]) {
     for (const child of parent.property("children")!.get() as Item[]) {
       const left = x + child.x, top = y + child.y, url = child instanceof Image ? child.property("source")!.get() as string : "";
-      if (url) {
+      if (child instanceof Rectangle) {
+        layers.push([this.rectangleMask(child), `${left}px ${top}px`, `${child.width}px ${child.height}px`]);
+      } else if (url) {
         const width = child.property("paintedWidth")!.get() as number || child.width, height = child.property("paintedHeight")!.get() as number || child.height;
         layers.push([`url("${url}")`, `${left + (child.width - width) / 2}px ${top + (child.height - height) / 2}px`, `${width}px ${height}px`]);
       }
@@ -114,11 +123,27 @@ QObject.install(ColorOverlay);
 export class OpacityMask extends GraphicalEffect {
   static override readonly properties: typeof QObject.properties = { maskSource: { type: "var", value: null }, invert: { type: "bool" } };
 
+  private inverted(frame: Paint): Paint {
+    if (!frame["mask-image"]) return {};
+    const radius = Number.parseFloat(frame["border-radius"]);
+    const positions = frame["mask-position"] ?? "center", sizes = frame["mask-size"] ?? "100% 100%";
+    const layers = positions.split(",").length;
+    const shape = radius > 0 ? `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" rx="${radius}"/></svg>`)}"), ` : "";
+    return {
+      "mask-image": `linear-gradient(black, black), ${shape}${frame["mask-image"]}`,
+      "mask-size": "100% 100%, ".repeat(shape ? 2 : 1) + sizes,
+      "mask-position": "center, ".repeat(shape ? 2 : 1) + positions,
+      "mask-repeat": "no-repeat",
+      "mask-composite": (shape ? "subtract, intersect" : "subtract") + ", add".repeat(layers),
+    };
+  }
+
   protected override render() {
     const mask = this.item("maskSource");
     const frame = mask instanceof BorderImage ? mask.frame() : this.layers(mask, "mask");
     const clip: Paint = this.layerHost && mask instanceof Rectangle ? { overflow: "hidden" } : {};
-    return { ...this.layers(this.item(), "background"), ...frame, ...clip };
+    const paint = this.property("invert")!.get() ? this.inverted(frame) : frame;
+    return { ...this.layers(this.item(), "background"), ...paint, ...clip };
   }
 }
 QObject.install(OpacityMask);
