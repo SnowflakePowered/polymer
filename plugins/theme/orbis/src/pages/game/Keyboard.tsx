@@ -27,12 +27,12 @@ function KeyboardPrompt(props: { request: TextInputRequest; onFinish(result: Ent
   return <Portal><div class="ob-ime" role="dialog" aria-label={props.request.title || "Keyboard"}>
     <div class="ob-ime-text">
       <Show when={props.request.title}><h2>{props.request.title}</h2></Show>
-      <Show when={!typing.systemKeyboard} fallback={<SystemField typing={typing} label={props.request.title || "Text"} placeholder={props.request.text} />}>
+      <Show when={!typing.systemKeyboard()} fallback={<SystemField typing={typing} label={props.request.title || "Text"} placeholder={props.request.text} />}>
         <TextWell typing={typing} placeholder={props.request.text} />
       </Show>
       <div class="ob-ime-notes"><span data-error="">{props.request.error}</span><Show when={props.request.maxLength}>{max => <span>{typing.state().text.length}/{max()}</span>}</Show></div>
     </div>
-    <Show when={!typing.systemKeyboard}><Keyboard typing={typing} /></Show>
+    <Show when={!typing.systemKeyboard()}><Keyboard typing={typing} /></Show>
   </div></Portal>;
 }
 

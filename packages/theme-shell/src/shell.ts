@@ -8,6 +8,7 @@ import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
 import { PlatformShaders, type PlatformShader } from "@polymer-fe/frontend/shaders";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
 import { TextInputQueue } from "@polymer-fe/frontend/text-input";
+import { android, systemKeyboard, setSystemKeyboard } from "@polymer-fe/frontend/platform";
 import { AchievementsOverlay } from "./achievements";
 import { FolderMenu } from "./folders";
 import { GameView, SCREEN_LAYOUTS, type ScreenLayout } from "./game";
@@ -39,6 +40,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
   private pauses = new PauseRegistry();
   private textInput = new TextInputQueue();
   private stopTextInput = () => {};
+  private useSystemKeyboard = android;
   protected themes: InstalledTheme[] = [];
   protected view: V | null = null;
   protected game: GameView | null = null;
@@ -78,6 +80,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
 
   async start() {
     await this.preferences.load();
+    this.useSystemKeyboard = await systemKeyboard();
     this.screen.volume = this.preferences.volume;
     this.themes = await this.storage.installed();
     if (!this.themes.length) {
@@ -135,7 +138,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
   }
 
   protected keyboard(title: string, text: string, maxLength: number | null, finish: (result: "submit" | "cancel", text: string) => void) {
-    this.overlay = new KeyboardOverlay(this.screen, this.style, this.router, this.host, title, text, maxLength, (result, value) => {
+    this.overlay = new KeyboardOverlay(this.screen, this.style, this.router, this.host, title, text, maxLength, this.useSystemKeyboard, (result, value) => {
       this.overlay = null;
       this.syncMedia();
       finish(result, value);
@@ -164,7 +167,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
       get entries(): MenuEntry[] {
         const failed = (title: string, error: unknown) => shell.message(title, error);
         const entries: MenuEntry[] = [
-          { kind: "submenu", label: "Themes", open: () => shell.themesPage() },
+          { kind: "submenu", label: "Appearance", open: () => shell.appearancePage() },
           { kind: "slider", label: "Interface volume", value: Math.round(shell.screen.volume * 100), min: 0, max: 100, step: 5, format: value => `${value}%`, change: value => { shell.screen.volume = shell.preferences.volume = value / 100; void shell.preferences.save(); } },
           ...shell.menuEntries(),
           { kind: "submenu", label: "Library folders", open: () => new FolderMenu({ refresh: () => shell.refresh(), failed }).page() },
@@ -173,7 +176,6 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
           { kind: "submenu", label: "System storage", open: () => shell.storageMenu().page() },
           { kind: "submenu", label: "Controller order", open: () => shell.orderMenu([]) },
           { kind: "submenu", label: "Controller mapping", open: () => shell.mappingMenu() },
-          { kind: "action", label: "Switch Polymer theme", run: () => { shell.overlay?.close(); window.Polymer.plugin.pickTheme().catch(error => shell.message("Switch Polymer theme", error)); } },
           { kind: "submenu", label: "Plugins", open: () => ({
             title: "Plugins",
             entries: [
@@ -189,6 +191,22 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
       },
     }, this.achievements.onChange(load));
     load();
+  }
+
+  private appearancePage(): MenuPage {
+    const shell = this;
+    return {
+      title: "Appearance",
+      get entries(): MenuEntry[] {
+        return [
+          { kind: "choice", label: "System keyboard", choices: [{ value: "on", label: "On" }, { value: "off", label: "Off" }], value: shell.useSystemKeyboard ? "on" : "off", change: value => {
+            void setSystemKeyboard(value === "on").then(() => { shell.useSystemKeyboard = value === "on"; shell.refresh(); }).catch(error => shell.message("System keyboard", error));
+          } },
+          { kind: "submenu", label: "Themes", open: () => shell.themesPage() },
+          { kind: "action", label: "Switch Polymer theme", run: () => { shell.overlay?.close(); window.Polymer.plugin.pickTheme().catch(error => shell.message("Switch Polymer theme", error)); } },
+        ];
+      },
+    };
   }
 
   private showAchievements(menu: MenuOverlay, path: string) {

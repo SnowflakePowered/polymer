@@ -33,8 +33,10 @@ export class FieldTextInput extends EventTarget implements TextInputSource {
   #id = 0;
   #fields = new Map<number, HTMLInputElement | HTMLTextAreaElement>();
 
-  open(field: HTMLInputElement | HTMLTextAreaElement) {
-    if (systemKeyboard) { field.focus(); return; }
+  async open(field: HTMLInputElement | HTMLTextAreaElement) {
+    const system = await systemKeyboard();
+    if (!field.isConnected || [...this.#fields.values()].includes(field)) return;
+    if (system) { field.focus(); return; }
     const id = ++this.#id, maxLength = Number(field.getAttribute("maxlength"));
     this.#fields.set(id, field);
     const request: TextInputRequest = {
