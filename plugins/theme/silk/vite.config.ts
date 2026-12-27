@@ -11,7 +11,11 @@ export default defineConfig({
       if (this.meta.watchMode) {
         mkdirSync("dist", { recursive: true });
         writeFileSync("dist/resources.ts", source);
-      } else this.emitFile({ type: "asset", fileName: "resources.ts", source });
+      } else {
+        const credits = readFileSync(new URL("../horizon/src/assets/platforms/CREDITS.md", import.meta.url), "utf8");
+        this.emitFile({ type: "asset", fileName: "CREDITS.md", source: credits.split("\nLogos from")[0] });
+        this.emitFile({ type: "asset", fileName: "resources.ts", source });
+      }
     },
   }],
   resolve: { dedupe: ["@polymer-fe/frontend"] },

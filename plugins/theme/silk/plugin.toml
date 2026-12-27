@@ -9,7 +9,7 @@ resources = true
 [plugin.meta]
 name = "Silk"
 author = "chyyran"
-description = "Renders local Cocoon Shell themes."
+description = "A Cocoon-inspired library and in-game overlay with support for local Cocoon Shell themes."
 
 [theme]
 worker = "dist/resources.ts"

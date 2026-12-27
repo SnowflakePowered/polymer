@@ -2,7 +2,9 @@ import type { InputAction } from "@polymer-fe/frontend/navigation";
 import type { Tile } from "./library";
 import { Dock, type Shortcut } from "./dock";
 import { Effects } from "./effects";
-import { Layout, type GridSettings } from "./layout";
+import { Layout } from "./layout";
+import { Icons } from "./icons";
+import type { Preferences } from "./preferences";
 import type { Cocoon } from "./theme";
 import "./silk.css";
 
@@ -11,6 +13,9 @@ type Actions = {
   back(): void;
   move(index: number): void;
   shortcut(name: Shortcut): void;
+  edit(): void;
+  sort(): void;
+  search(): void;
 };
 
 export class Home {
@@ -24,6 +29,11 @@ export class Home {
   private strip = this.element("strip");
   private card = this.element("card surface");
   private pages = this.element("pages");
+  private tools = this.element("tools surface");
+  private sortLabel = this.element("sort-label");
+  private moving = this.element("moving surface");
+  private stage = this.element("stage");
+  private panel = this.element("panel");
   readonly effects: Effects;
   private positions: number[][] = [];
   private expanded = false;
@@ -41,11 +51,11 @@ export class Home {
   private total = 0;
   private buttons: HTMLElement[] = [];
 
-  constructor(private theme: Cocoon, private actions: Actions, private settings: GridSettings) {
+  constructor(private theme: Cocoon, private actions: Actions, private settings: Preferences) {
     this.node.className = "silk";
     theme.apply(this.node);
     this.layout = new Layout(settings, window.innerWidth, window.innerHeight);
-    const panel = this.element("panel");
+    const panel = this.panel;
     const wallpaper = theme.wallpaper();
     if (wallpaper) this.paper.append(this.image(wallpaper, "wallpaper"));
     panel.append(this.paper);
@@ -62,7 +72,7 @@ export class Home {
         this.effects.select([x, y, 15 * unit], unit, radius);
       } else this.focus();
     });
-    const stage = this.element("stage");
+    const stage = this.stage;
     const external = theme.wallpaper(true);
     if (external) stage.append(this.image(external, "wallpaper external"));
     const bar = this.element("bar");
@@ -70,7 +80,8 @@ export class Home {
     this.clock.addEventListener("click", () => actions.shortcut("Main menu"));
     const tick = () => {
       const now = new Date();
-      this.clock.textContent = (now.getHours() % 12 || 12) + ":" + String(now.getMinutes()).padStart(2, "0") + (now.getHours() < 12 ? " AM" : " PM");
+      const hour = settings.clock24 ? String(now.getHours()).padStart(2, "0") : now.getHours() % 12 || 12;
+      this.clock.textContent = hour + ":" + String(now.getMinutes()).padStart(2, "0") + (settings.clock24 ? "" : now.getHours() < 12 ? " AM" : " PM");
     };
     tick();
     this.timer = setInterval(tick, 15000);
@@ -79,7 +90,16 @@ export class Home {
     caption.append(this.subtitle, this.title, this.dockName);
     stage.append(this.hero, bar, caption);
     panel.append(this.card, this.strip, this.grid, this.pages, this.dock.node);
-    this.node.append(panel, stage);
+    for (const [icon, title, run] of [["search", "Search", actions.search], ["edit", "X  Edit", actions.edit], ["sort", "Y  Sort", actions.sort]] as const) {
+      const button = this.element("tool");
+      button.setAttribute("aria-label", title);
+      button.append(Icons.symbol(icon));
+      if (icon === "sort") button.append(this.sortLabel);
+      if (icon === "edit") button.append(this.element("edit-label", title));
+      button.addEventListener("click", run);
+      this.tools.append(button);
+    }
+    this.node.append(panel, stage, this.moving);
     if (theme.settings.dock_on_top === true) this.node.setAttribute("data-dock-top", "");
     if (theme.settings.corner_hints !== false) {
       const back = this.element("back surface", "B  Back");
@@ -117,9 +137,17 @@ export class Home {
     return this.layout.range(index, reset ? 0 : this.offset, reset ? Infinity : this.total, expanded);
   }
 
-  show(heading: string, tiles: Tile[], offset: number, total: number, cursor: number, roots: Tile[] = [], parent = 0) {
+  arrange(title?: string) {
+    this.node.toggleAttribute("data-moving", !!title);
+    this.moving.textContent = title ? title + "    ·    A  Place      B  Cancel" : "";
+  }
+
+  show(heading: string, tiles: Tile[], offset: number, total: number, cursor: number, roots: Tile[] = [], parent = 0, order = "Manual") {
     this.heading.textContent = heading || this.theme.name;
     this.layout.apply(this.node);
+    this.sortLabel.textContent = "Y  " + order;
+    const tools = this.layout.docket && !this.layout.dual ? this.panel : this.stage;
+    if (this.tools.parentElement !== tools) tools.append(this.tools);
     this.tiles = tiles;
     this.offset = offset;
     this.total = total;
@@ -154,6 +182,14 @@ export class Home {
   private tile(tile: Tile, index: number, root = false) {
     const button = this.element("tile");
     button.setAttribute("aria-label", tile.title);
+    button.addEventListener("contextmenu", event => {
+      event.preventDefault();
+      if (!root) {
+        this.dock.focus(-1);
+        this.select(index);
+        this.actions.edit();
+      }
+    });
     button.addEventListener("click", () => {
       this.dock.focus(-1);
       if (!root) this.select(index);
@@ -164,11 +200,27 @@ export class Home {
       const art = this.image(tile.art, tile.folder ? "art folder-art" : "art");
       if (tile.mask) art.style.setProperty("mask-image", 'url("' + tile.mask + '")');
       face.append(art);
+      if (tile.platform && tile.folder && this.settings.showTitles && !this.layout.labels) {
+        face.setAttribute("data-named", "");
+        face.append(this.element("label", tile.title));
+      }
+    } else if (tile.folder && tile.platform && Icons.outline(tile.platform)) {
+      const art = this.element("outline");
+      art.innerHTML = Icons.outline(tile.platform);
+      face.append(art, this.element("label", tile.title));
     } else {
-      if (tile.folder) face.append(this.element("folder"));
+      const symbol = this.element("symbol");
+      symbol.setAttribute("data-icon", tile.symbol);
+      symbol.append(Icons.symbol(tile.symbol));
+      face.append(symbol);
       face.append(this.element("label", tile.title));
     }
     if (tile.overlay) face.append(this.image(tile.overlay, "overlay"));
+    if (tile.favorite) {
+      const badge = this.element("badge");
+      badge.append(Icons.symbol("favorites"));
+      face.append(badge);
+    }
     button.append(face);
     if (this.layout.labels && tile.art) button.append(this.element("legend", tile.title));
     return button;
@@ -199,8 +251,8 @@ export class Home {
     const art = preview && item?.hero;
     this.hero.toggleAttribute("data-text", !item?.logo);
     this.hero.replaceChildren(...(art ? [this.image(art, "backdrop"), this.element("shade")] : []));
-    this.subtitle.textContent = item?.subtitle ?? "Empty collection";
-    this.title.textContent = item?.title ?? "No games";
+    this.subtitle.textContent = item?.subtitle ?? (this.expanded ? "Empty collection" : "");
+    this.title.textContent = item?.title ?? (this.expanded ? "No games" : "Loading library…");
     if (preview && item?.logo) {
       const logo = this.image(item.logo, "logo");
       logo.style.width = this.theme.number(item.folder ? "hero_folder_logo_scale" : "hero_logo_scale", 0.6, 0.1) * 100 + "%";
@@ -221,8 +273,13 @@ export class Home {
 
   private navigate(direction: string) {
     const { docket } = this.layout;
+    if (this.node.hasAttribute("data-moving")) {
+      const index = this.layout.move(this.cursor, this.total, direction, this.expanded);
+      if (index !== this.cursor) this.actions.move(index);
+      return;
+    }
     if (docket && this.expanded && direction === "up" && !this.cursor) return this.actions.back();
-    if (docket && !this.expanded && direction === "down" && this.current) return this.actions.activate(this.current, this.cursor);
+    if (docket && !this.expanded && direction === "down" && this.current?.folder) return this.actions.activate(this.current, this.cursor);
     if (docket && this.expanded && (direction === "left" || direction === "right")) {
       const index = this.parentIndex + (direction === "left" ? -1 : 1);
       if (this.roots[index]) this.actions.activate(this.roots[index], index);
@@ -236,9 +293,10 @@ export class Home {
     const { rows, docket } = this.layout;
     const row = this.cursor % rows;
     const end = row === rows - 1 || this.cursor === this.total - 1;
-    const edge = docket ? (action.direction === "up" ? !this.expanded : this.expanded && this.cursor >= this.total - 1)
+    const dockBelow = this.expanded ? this.cursor >= this.total - 1 : !this.current?.folder;
+    const edge = docket ? (action.direction === "up" ? !this.expanded : dockBelow)
       : !this.total || (action.direction === "up" ? row === 0 : end);
-    if (this.dock.handle(action, edge)) return true;
+    if (!this.node.hasAttribute("data-moving") && this.dock.handle(action, edge)) return true;
     if (action.type === "back") this.actions.back();
     else if (action.type === "activate" || action.type === "confirm") {
       if (this.current) this.actions.activate(this.current, this.cursor);

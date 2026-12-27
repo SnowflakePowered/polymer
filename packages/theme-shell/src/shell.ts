@@ -76,6 +76,14 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     return [];
   }
 
+  protected mainEntries(themes: MenuEntry, volume: MenuEntry, system: MenuEntry[]): MenuEntry[] {
+    return [themes, volume, ...this.menuEntries(), ...system];
+  }
+
+  protected gameMenuEntries(): MenuEntry[] {
+    return [];
+  }
+
   protected installDefault(): Promise<unknown> {
     return Promise.resolve();
   }
@@ -90,7 +98,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
       this.notice.textContent = "";
       this.themes = await this.storage.installed();
     }
-    const selected = this.themes.find(item => item.id === this.preferences.theme) ?? this.themes[0];
+    const selected = this.themes.find(item => item.id === this.preferences.theme) ?? (this.storage.format.builtIn ? undefined : this.themes[0]);
     if (selected) await this.storage.load(selected);
     await this.loaded(selected);
     const active = window.Polymer.emulator.activeLaunch;
@@ -149,7 +157,14 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
   }
 
   protected refresh() {
-    if (this.overlay instanceof MenuOverlay) this.overlay.refresh();
+    if (this.overlay instanceof MenuOverlay) this.overlay.refresh(this.style);
+  }
+
+  protected libraryFolders() {
+    return new FolderMenu({
+      refresh: () => this.refresh(),
+      failed: (title, error) => this.message(title, error),
+    }).page();
   }
 
   message(title: string, error: unknown) {
@@ -168,23 +183,24 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
       title: "Main menu",
       get entries(): MenuEntry[] {
         const failed = (title: string, error: unknown) => shell.message(title, error);
-        const entries: MenuEntry[] = [
+        const entries = shell.mainEntries(
           { kind: "submenu", label: "Appearance", open: () => shell.appearancePage() },
           { kind: "slider", label: "Interface volume", value: Math.round(shell.screen.volume * 100), min: 0, max: 100, step: 5, format: value => `${value}%`, change: value => { shell.screen.volume = shell.preferences.volume = value / 100; void shell.preferences.save(); } },
-          ...shell.menuEntries(),
-          { kind: "submenu", label: "Library folders", open: () => new FolderMenu({ refresh: () => shell.refresh(), failed }).page() },
-          { kind: "submenu", label: "Firmware and keys", open: () => new FirmwareMenu({ refresh: () => shell.refresh(), failed }).page() },
-          { kind: "submenu", label: "Saves", open: () => new SaveMenu({ refresh: () => shell.refresh(), failed }).page() },
-          { kind: "submenu", label: "System storage", open: () => shell.storageMenu().page() },
-          { kind: "submenu", label: "Controller order", open: () => shell.orderMenu([]) },
-          { kind: "submenu", label: "Controller mapping", open: () => shell.mappingMenu() },
-          { kind: "submenu", label: "Plugins", open: () => ({
-            title: "Plugins",
-            entries: [
-              { kind: "action", label: "Manage plugins", run: () => void shell.managePlugins() },
-            ],
-          }) },
-        ];
+          [
+            { kind: "submenu", label: "Library folders", open: () => shell.libraryFolders() },
+            { kind: "submenu", label: "Firmware and keys", open: () => new FirmwareMenu({ refresh: () => shell.refresh(), failed }).page() },
+            { kind: "submenu", label: "Saves", open: () => new SaveMenu({ refresh: () => shell.refresh(), failed }).page() },
+            { kind: "submenu", label: "System storage", open: () => shell.storageMenu().page() },
+            { kind: "submenu", label: "Controller order", open: () => shell.orderMenu([]) },
+            { kind: "submenu", label: "Controller mapping", open: () => shell.mappingMenu() },
+            { kind: "submenu", label: "Plugins", open: () => ({
+              title: "Plugins",
+              entries: [
+                { kind: "action", label: "Manage plugins", run: () => void shell.managePlugins() },
+              ],
+            }) },
+          ],
+        );
         if (game && shell.achievements.signedIn() && game.game.launchables.some(launchable => launchable.retroAchievements?.gameId)) {
           const path = game.path;
           entries.push({ kind: "action", label: "Achievements", run: () => shell.showAchievements(menu, path) });
@@ -247,6 +263,13 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
       get entries(): MenuEntry[] {
         const current = shell.storage.current?.id;
         const entries: MenuEntry[] = shell.themes.map(theme => ({ kind: "action", label: theme.id === current ? `${theme.name} (current)` : theme.name, run: () => void shell.useTheme(theme) }));
+        const builtIn = shell.storage.format.builtIn;
+        if (builtIn) entries.unshift({ kind: "action", label: current ? builtIn : builtIn + " (current)", run: () => {
+          shell.storage.unload();
+          shell.overlay?.close();
+          shell.browse();
+          void shell.preferences.save();
+        } });
         if (!shell.storage.format.localOnly) entries.push({ kind: "action", label: "Download themes", run: () => void shell.managePlugins(shell.storage.format.owner) });
         entries.push(
           { kind: "action", label: "Install theme from zip", run: () => void shell.install(false) },
@@ -442,6 +465,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
         if (store) entries.push({ kind: "submenu", label: "Save state", open: () => slots(false) }, { kind: "submenu", label: "Load state", open: () => slots(true) });
         entries.push({ kind: "submenu", label: "Controller order", open: () => shell.orderMenu(launch.request.controllerTopology.mappings) });
         entries.push({ kind: "submenu", label: "Shader", open: shaders });
+        entries.push(...shell.gameMenuEntries());
         if (launch.resumable) entries.push({ kind: "action", label: "Suspend game", run: () => { close(); shell.quit(launch, true); } });
         entries.push({ kind: "action", label: "Quit game", run: () => { close(); shell.quit(launch); } });
         return entries;

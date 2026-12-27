@@ -24,16 +24,16 @@ export class Cocoon {
   readonly settings: Record<string, unknown>;
   readonly name: string;
 
-  constructor(private storage: ThemeStorage) {
+  constructor(private storage: ThemeStorage, overrides: Record<string, unknown> = {}, appearance = "theme") {
     this.data = JSON.parse(storage.source("theme.json") ?? "{}");
     this.name = this.data.name || "Silk";
-    this.settings = this.data.settings ?? {};
-    const mode = String(this.data.theme_mode).toUpperCase();
+    this.settings = { ...this.data.settings, ...overrides };
+    const mode = String(appearance === "theme" ? this.data.theme_mode : appearance).toUpperCase();
     const light = mode === "LIGHT" || (mode === "SYSTEM" && window.matchMedia?.("(prefers-color-scheme: light)").matches);
-    this.palette = this.colors(!!light, mode === "OLED");
+    this.palette = this.colors(!!light, mode === "OLED", appearance === "theme");
   }
 
-  private colors(light: boolean, oled: boolean) {
+  private colors(light: boolean, oled: boolean, themed: boolean) {
     const colors: Record<string, string> = {
       background_gradient_start: oled ? "#000000" : light ? "#f4f7ff" : "#24293f",
       background_gradient_end: oled ? "#000000" : light ? "#dce6f7" : "#10111e",
@@ -48,7 +48,7 @@ export class Cocoon {
       accent_gradient_end: light ? "#9754bc" : "#b1a2ff",
       accent_glow: "#8bafff55",
     };
-    for (const [key, value] of Object.entries(this.data.color_scheme ?? {})) {
+    for (const [key, value] of Object.entries(themed ? this.data.color_scheme ?? {} : {})) {
       if (typeof value !== "string" || !/^#[\da-f]{6}([\da-f]{2})?$/i.test(value)) continue;
       colors[key] = value.length === 9 ? "#" + value.slice(3) + value.slice(1, 3) : value;
     }
@@ -59,10 +59,12 @@ export class Cocoon {
 
   menu(): MenuLook {
     const c = this.palette;
+    const brightness = [c.selection_gradient_start, c.selection_gradient_end].map(color =>
+      color.slice(1, 7).match(/../g)!.reduce((total, pair, i) => total + parseInt(pair, 16) * [0.299, 0.587, 0.114][i], 0));
     return {
       background: Color.parse(c.card_gradient_start), separator: Color.parse(c.divider),
       title: { color: Color.parse(c.text_primary) }, text: { color: Color.parse(c.text_primary) },
-      footer: { color: Color.parse(c.text_secondary) }, selected: Color.parse(c.background_gradient_end),
+      footer: { color: Color.parse(c.text_secondary) }, selected: brightness[0] + brightness[1] > 280 ? 0x10111eff : 0xffffffff,
       selector: Color.parse(c.selection_gradient_start), selectorEnd: Color.parse(c.selection_gradient_end),
     };
   }

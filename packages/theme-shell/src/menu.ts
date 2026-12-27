@@ -19,6 +19,11 @@ export type MenuEntry =
   | Readonly<{ kind: "submenu"; label: string; open: () => MenuPage }>;
 export type MenuPage = Readonly<{ title: string; text?: string; entries: readonly MenuEntry[]; closed?: () => void }>;
 
+export type MenuFrame = {
+  panel: HTMLElement; title: HTMLElement; list: HTMLElement; page: MenuPage;
+  entries: readonly MenuEntry[]; cursor: number; first: number;
+};
+
 export type MenuText = { font: string; size: number; color: number };
 export type MenuLook = Partial<Readonly<{
   background: number;
@@ -39,6 +44,7 @@ const FONT = "theme:///resources/ubuntu_condensed.ttf";
 
 /** The look of Batocera's menus. Colors are 0xRRGGBBAA, fonts and icons are URLs and sizes are in pixels. */
 export class MenuStyle {
+  decorate?(frame: MenuFrame): void;
   background = 0xffffffff;
   corner: readonly [number, number] = [16, 16];
   title: MenuText;
@@ -146,7 +152,8 @@ export class MenuOverlay extends Overlay {
     return this.stack[this.stack.length - 1];
   }
 
-  refresh() {
+  refresh(style = this.style) {
+    this.style = style;
     this.render();
   }
 
@@ -233,7 +240,7 @@ export class MenuOverlay extends Overlay {
     row.style.cssText = `display:flex;align-items:center;flex:none;height:${height}px;padding:0 ${height * 0.4}px;border-bottom:1px solid ${Color.css(style.separator)};background:${background};${style.font(style.text)};color:${Color.css(color)}`;
     const label = document.createElement("span");
     label.style.cssText = "flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
-    label.textContent = entry.label.toUpperCase();
+    label.textContent = style.decorate ? entry.label : entry.label.toUpperCase();
     row.appendChild(label);
     if (entry.kind === "choice") {
       const value = document.createElement("span");
@@ -252,7 +259,7 @@ export class MenuOverlay extends Overlay {
         });
       }
       const text = document.createElement("span");
-      text.textContent = current.toUpperCase();
+      text.textContent = style.decorate ? current : current.toUpperCase();
       value.append(left, text, right);
       row.appendChild(value);
     } else if (entry.kind === "slider") {
@@ -291,7 +298,8 @@ export class MenuOverlay extends Overlay {
 
   private render() {
     const { page } = this.top;
-    const cursor = this.top.cursor = Math.max(0, Math.min(this.top.cursor, page.entries.length - 1));
+    const entries = page.entries;
+    const cursor = this.top.cursor = Math.max(0, Math.min(this.top.cursor, entries.length - 1));
     const { style, screen } = this;
     const width = Math.min(screen.height * 1.125, screen.width * 0.9);
     const panel = style.panel(width);
@@ -308,11 +316,12 @@ export class MenuOverlay extends Overlay {
     const rowHeight = style.text.size * 2;
     const visible = Math.max(1, Math.floor((screen.height * 0.9 - style.title.size * 1.6) / rowHeight) - 1);
     const centered = cursor - Math.floor(visible / 2), pinned = this.top.pinned && this.top.first !== undefined ? Math.max(cursor - visible + 1, Math.min(cursor, this.top.first)) : centered;
-    const first = this.top.first = Math.max(0, Math.min(pinned, page.entries.length - visible));
+    const first = this.top.first = Math.max(0, Math.min(pinned, entries.length - visible));
     const list = document.createElement("div");
     list.style.cssText = `display:flex;flex-direction:column;border-top:1px solid ${Color.css(style.separator)}`;
-    page.entries.slice(first, first + visible).forEach((entry, index) => list.appendChild(this.row(entry, first + index, first + index === cursor, rowHeight)));
+    entries.slice(first, first + visible).forEach((entry, index) => list.appendChild(this.row(entry, first + index, first + index === cursor, rowHeight)));
     panel.appendChild(list);
+    style.decorate?.({ panel, title, list, page, entries, cursor, first });
     this.node.textContent = "";
     this.node.appendChild(panel);
   }
