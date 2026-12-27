@@ -1,4 +1,4 @@
-import type { HookApi, HookChannel, JavaObject } from "polymer:hook";
+import type { HookApi, HookChannel, HookInputDefinition, JavaObject } from "polymer:hook";
 
 /**
  * Drives DraStic through its `DraSticJNI`: Polymer's first pad and touches on the bottom screen become its input, and
@@ -6,7 +6,7 @@ import type { HookApi, HookChannel, JavaObject } from "polymer:hook";
  * `{ load, native, stored }`. States pass through DraStic's own directory at `native`, and are kept at `stored`. The
  * reply is `[1]` once done, or `[0]` while no game runs or a state is still being written.
  */
-export function android(hook: HookApi, channel?: HookChannel) {
+export function android(hook: HookApi, channel: HookChannel | undefined, { input }: { input: HookInputDefinition }) {
     const java = hook.java!;
     const NATIVE = "com.dsemu.drastic.DraSticJNI";
     const TOUCHED = 1 << 31;
@@ -34,7 +34,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
             return;
         }
         java.call(NATIVE, "updateInput", "(III)V", buttons, touch, 0);
-    });
+    }, input);
 
     const path = (name: string): JavaObject => java.call(
         java.call("java.nio.file.Paths", "get", "(Ljava/net/URI;)Ljava/nio/file/Path;",

@@ -1,4 +1,4 @@
-import type { HookApi, HookChannel, JavaObject } from "polymer:hook";
+import type { HookApi, HookChannel, HookInputDefinition, JavaObject } from "polymer:hook";
 
 /**
  * Drives Dolphin's Android build: Polymer's pads reach its `InputOverrider`, and the plugin's requests on
@@ -6,7 +6,7 @@ import type { HookApi, HookChannel, JavaObject } from "polymer:hook";
  * the state `pause` sets, `{ save }` or `{ load }`, the path of a save state, or `{ resume }`, a save state to load
  * once the game runs; its reply is `[1]` once done, or `[0]` while Dolphin is not running yet.
  */
-export function android(hook: HookApi, channel?: HookChannel) {
+export function android(hook: HookApi, channel: HookChannel | undefined, { input }: { input: HookInputDefinition }) {
     const java = hook.java!;
     const NATIVE = "org.dolphinemu.dolphinemu.NativeLibrary";
     const OVERRIDER = "org.dolphinemu.dolphinemu.features.input.model.InputOverrider";
@@ -35,7 +35,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
         if (event.kind !== "control" || !ready()) return;
         const remote = event.group === "wii" || event.group === "wiiPointer";
         if (remote ? event.player === 0 : event.player < PORTS) control(event.player, event.id, event.value);
-    });
+    }, input);
 
     channel?.handle((request) => {
         const message = JSON.parse(decodeURIComponent(escape(String.fromCharCode(...request))));

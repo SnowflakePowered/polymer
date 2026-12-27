@@ -1,4 +1,4 @@
-import type { HookApi, HookChannel, JavaObject } from "polymer:hook";
+import type { HookApi, HookChannel, HookInputDefinition, JavaObject } from "polymer:hook";
 
 /**
  * Drives RetroArch as its Android joypad driver: Polymer's pads answer the reads of its buttons and axes, bound by
@@ -8,7 +8,7 @@ import type { HookApi, HookChannel, JavaObject } from "polymer:hook";
  * pausing writes it first, on RetroArch's own thread, which only runs with focus. The reply is `[1]` once done, or
  * `[0]` while no game runs.
  */
-export function android(hook: HookApi, channel?: HookChannel) {
+export function android(hook: HookApi, channel: HookChannel | undefined, { input }: { input: HookInputDefinition }) {
     const java = hook.java!;
     const PLAYERS = 4;
     const ON_WINDOW_FOCUS_CHANGED = 48n;
@@ -110,7 +110,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
                 buttons[event.player] = event.down ? buttons[event.player] | mask : buttons[event.player] & ~mask;
             } else press(event.player, event.id, event.down);
         }
-    });
+    }, input);
 
     channel?.handle((request) => {
         const { paused } = JSON.parse(String.fromCharCode(...request));

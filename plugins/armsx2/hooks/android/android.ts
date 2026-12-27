@@ -1,4 +1,4 @@
-import type { HookApi, HookChannel } from "polymer:hook";
+import type { HookApi, HookChannel, HookInputDefinition } from "polymer:hook";
 
 /**
  * Drives ARMSX2 through its `NativeApp`: Polymer's pads become its pad buttons, and a request on `channel`
@@ -6,7 +6,7 @@ import type { HookApi, HookChannel } from "polymer:hook";
  * is `[1]` once done, or `[0]` when ARMSX2 refused, as it does until the game runs and while the game writes to a
  * memory card.
  */
-export function android(hook: HookApi, channel?: HookChannel) {
+export function android(hook: HookApi, channel: HookChannel | undefined, { input }: { input: HookInputDefinition }) {
     const java = hook.java!;
     const NATIVE = "kr.co.iefriends.pcsx2.NativeApp";
     const FULL = 32767;
@@ -23,7 +23,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
             hook.thread(() => java.call(NATIVE, "enablePad2", "()V"));
         }
         pad(event.player, event.id, event.value);
-    });
+    }, input);
 
     /** Loads the state at `path` from a copy named for the running game, since ARMSX2 refuses any other name. */
     const resume = (path: string) => {

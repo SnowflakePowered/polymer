@@ -1,4 +1,4 @@
-import type { HookApi, HookChannel } from "polymer:hook";
+import type { HookApi, HookChannel, HookInputDefinition } from "polymer:hook";
 
 /**
  * Drives DuckStation's Android build through its `NativeLibrary`: Polymer's pads become its pad binds, and
@@ -6,7 +6,7 @@ import type { HookApi, HookChannel } from "polymer:hook";
  * the state `pause` sets, or `disc_N` with the path of the disc to insert, run its pause, reset, save-state and
  * disc calls.
  */
-export function android(hook: HookApi, channel?: HookChannel) {
+export function android(hook: HookApi, channel: HookChannel | undefined, { input }: { input: HookInputDefinition }) {
     const java = hook.java!;
     const NATIVE = "com.github.stenzek.duckstation.NativeLibrary";
 
@@ -16,7 +16,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
         if (event.kind !== "control") return;
         if (!java.call(NATIVE, "isSystemValid", "()Z")) return;
         pad(event.player, event.id, event.value);
-    });
+    }, input);
 
     channel?.handle((request) => {
         const { action, paused, path } = JSON.parse(String.fromCharCode(...request));

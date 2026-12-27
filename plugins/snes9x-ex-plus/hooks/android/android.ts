@@ -1,4 +1,4 @@
-import type { HookApi, HookChannel, JavaObject } from "polymer:hook";
+import type { HookApi, HookChannel, HookInputDefinition, JavaObject } from "polymer:hook";
 
 /**
  * Drives Snes9x EX+ through its window's input queue: Polymer's first pad becomes the keys its virtual keyboard binds,
@@ -8,7 +8,7 @@ import type { HookApi, HookChannel, JavaObject } from "polymer:hook";
  * which Polymer's overlay holds, so it is told of focus by `paused` instead. The reply is `[1]` once done, or `[0]`
  * while no game runs or a state is still being written.
  */
-export function android(hook: HookApi, channel?: HookChannel) {
+export function android(hook: HookApi, channel: HookChannel | undefined, { input }: { input: HookInputDefinition }) {
     const java = hook.java!;
     const ON_WINDOW_FOCUS_CHANGED = 48n;
     const CONTROL = 113;
@@ -55,7 +55,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
 
     hook.input!((event) => {
         if (event.kind === "control" && event.player === 0 && attached()) key(event.id, event.down);
-    });
+    }, input);
 
     const file = (name: string): JavaObject => java.call(
         java.call(java.call("java.nio.file.Paths", "get", "(Ljava/net/URI;)Ljava/nio/file/Path;",

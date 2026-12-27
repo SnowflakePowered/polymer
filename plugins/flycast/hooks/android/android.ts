@@ -1,4 +1,4 @@
-import type { HookApi, HookChannel, JavaObject } from "polymer:hook";
+import type { HookApi, HookChannel, HookInputDefinition, JavaObject } from "polymer:hook";
 
 /**
  * Drives Flycast's Android build: Polymer's pads join as Flycast gamepads through its `InputDeviceManager`, and
@@ -6,7 +6,7 @@ import type { HookApi, HookChannel, JavaObject } from "polymer:hook";
  * once Flycast has initialised, answered `[1]` when started and `[0]` before; or `{ action, paused?, path? }`,
  * naming `save_state_N`, `load_state_N`, `pause` with the state it sets, or `disc_N` with the disc to insert.
  */
-export function android(hook: HookApi, channel?: HookChannel) {
+export function android(hook: HookApi, channel: HookChannel | undefined, { input }: { input: HookInputDefinition }) {
     const java = hook.java!;
     const JNIDC = "com.reicast.emulator.emu.JNIdc";
     const INPUT = "com.reicast.emulator.periph.InputDeviceManager";
@@ -81,7 +81,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
         } else {
             java.call(devices, "joystickAxisEvent", "(III)Z", id, event.id, Math.round(event.value * 32767));
         }
-    });
+    }, input);
 
     channel?.handle((request) => {
         const message = JSON.parse(String.fromCharCode(...request));

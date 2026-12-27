@@ -1,4 +1,4 @@
-import type { HookApi, HookChannel } from "polymer:hook";
+import type { HookApi, HookChannel, HookInputDefinition } from "polymer:hook";
 
 /**
  * Drives Vita3K through the virtual controller behind its touch controls: Polymer's first pad becomes its buttons
@@ -8,7 +8,7 @@ import type { HookApi, HookChannel } from "polymer:hook";
  * and opens the session in a directory of its own: Vita3K takes a directory with a dot in its name, as Polymer names
  * the guest's, for a configuration file.
  */
-export function android(hook: HookApi, channel?: HookChannel) {
+export function android(hook: HookApi, channel: HookChannel | undefined, { input }: { input: HookInputDefinition }) {
     const java = hook.java!;
     const SDL = "org.libsdl.app.SDLActivity";
     const TOUCH_DEVICE = 1;
@@ -43,7 +43,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
         } else if (event.kind === "control" && event.group === "axis" && event.player === 0) {
             java.native(setAxis, "(IS)V", event.id, Math.round(event.value * FULL));
         }
-    });
+    }, input);
 
     channel?.handle((request) => {
         const { paused } = JSON.parse(String.fromCharCode(...request));

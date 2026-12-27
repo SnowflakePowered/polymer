@@ -118,7 +118,7 @@ export type HookApi = {
     /** Android only. */
     java?: HookJava,
     /** Delivers each input event to `handler`, on the input thread. Android only. */
-    input?(handler: (event: HookInputEvent) => void): void,
+    input?(handler: (event: HookInputEvent) => void, definition?: HookInputDefinition): void,
     /**
      * Replaces the motion the guest reads from the device's accelerometer and gyroscope with `player`'s,
      * as its port maps it. The readings follow the display's rotation, for a guest that turns them back itself;
@@ -136,7 +136,8 @@ export type HookChannel = {
     handle(handler: (request: Uint8Array) => Uint8Array | void | Promise<Uint8Array | void>): void,
 };
 
-export type HookScript = (hook: HookApi, channel?: HookChannel) => void;
+export type HookScript<Kwargs extends Record<string, unknown> = Record<string, unknown>> =
+    (hook: HookApi, channel: HookChannel | undefined, kwargs: Kwargs) => void;
 
 export type HookInputTarget = number | {
     id: number,
@@ -151,8 +152,7 @@ export type HookInputDefinition = {
     layouts?: Record<string, Record<string, Record<string, HookInputTarget>>>,
 };
 
-export type HookRegistration = {
-    script: HookScript,
+export type HookRegistration<Kwargs extends Record<string, unknown> = Record<string, unknown>> = {
+    script: HookScript<Kwargs>,
     channel?: import("./channel.d.ts").Channel,
-    input?: HookInputDefinition,
-};
+} & Kwargs;
