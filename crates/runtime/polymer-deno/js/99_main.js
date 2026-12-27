@@ -12,6 +12,7 @@ import { createShaders } from "./11_shaders.js";
 import { createCredentials } from "./12_credentials.js";
 import { createChrome } from "./13_chrome.js";
 import { createGlsl, glslModuleId } from "./14_glsl.js";
+import { android, sys } from "./15_system.js";
 import { op_controller_api_snapshot, op_machine, op_polymer_next_notification, op_window_control } from "ext:core/ops";
 
 const scraping = createScraping();
@@ -44,12 +45,16 @@ const Polymer = Object.freeze({
   glsl,
   credentials: credentials.Credentials,
   chrome,
-  sys: Object.freeze({ ...globalThis.__polymerSys, quit: () => op_window_control("close") }),
+  sys,
+  ...(android ? { android } : {}),
   machine: (id) => op_machine(String(id)),
 });
 
 function dispatch(event) {
   switch (event?.type) {
+    case "android":
+      android.dispatch(event.detail);
+      break;
     case "openRequested":
       scraping.request(event.detail);
       break;

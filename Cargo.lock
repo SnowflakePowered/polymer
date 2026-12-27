@@ -1748,6 +1748,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "brightness"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "96cbd6161e57989ea8b90d5adc0faf20eda8c0995a14cdbc63a8855ab7e4149e"
+dependencies = [
+ "cfg-if",
+ "itertools 0.14.0",
+ "thiserror 2.0.20",
+ "windows 0.61.3",
+ "zbus",
+]
+
+[[package]]
 name = "brotli"
 version = "8.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11798,6 +11811,7 @@ name = "polymer-deno"
 version = "0.1.0"
 dependencies = [
  "actix",
+ "brightness",
  "consolespec",
  "deno_ast",
  "deno_core",
@@ -11813,10 +11827,13 @@ dependencies = [
  "deno_webidl",
  "deno_websocket",
  "http",
+ "libloading",
  "polymer-jni",
  "polymer-library",
  "polymer-os-macos",
  "polymer-os-windows",
+ "polymer-platform",
+ "polymer-platform-macos",
  "polymer-protocol",
  "polymer-shader",
  "serde",
@@ -11825,6 +11842,7 @@ dependencies = [
  "thiserror 2.0.20",
  "tokio",
  "turso",
+ "windows 0.62.2",
 ]
 
 [[package]]

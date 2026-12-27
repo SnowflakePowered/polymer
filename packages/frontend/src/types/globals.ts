@@ -2,6 +2,7 @@ import type { MachineSpec } from "@polymer-fe/types";
 import type { HTMLTrackedSurfaceElement, HTMLTrackedSurfaceGroupElement } from "./surfaces";
 import type { FilterChain, ShaderPreset, ShaderPresetConstructor, ShadersApi } from "./shaders";
 import type { SystemApi } from "./system";
+import type { AndroidApi } from "./android";
 import type { GlslApi, GlslShader, GlslShaderModule } from "./glsl";
 import type { ControllersApi, InputApi } from "./controllers";
 import type { EmulatorApi } from "./emulator";
@@ -68,6 +69,7 @@ declare global {
       readonly credentials: CredentialsApi;
       readonly chrome: ChromeApi;
       readonly sys: SystemApi;
+      readonly android?: AndroidApi;
       machine(id: string): MachineSpec | null;
     }>;
   }

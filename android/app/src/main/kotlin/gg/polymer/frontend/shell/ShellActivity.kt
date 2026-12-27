@@ -95,7 +95,7 @@ open class ShellActivity : GameActivity() {
     /** The home screen opens the shell's window, which a running game's own window covers. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        GuestSlot.of(this, 0).show(this)
+        if (!intent.hasCategory(Intent.CATEGORY_HOME)) GuestSlot.of(this, 0).show(this)
     }
 
     /** The system shows its bars again when focus returns, so hide them each time. */
