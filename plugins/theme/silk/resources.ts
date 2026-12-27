@@ -6,11 +6,12 @@ import { ThemeFiles } from "pkg:dist/files.ts";
 
 type Listing = {
   id: string; name: string; status: string; version: string; dateUpdated: string;
+  likes?: number; galleryCount?: number; dateAdded?: string; downloads?: number; featured?: boolean; tags?: string[];
   author?: string; description?: string; assetRefs?: string[]; previewImage?: string;
 };
 type Asset = Listing & { category: string };
 type Pack = Pick<Asset, "id" | "category">;
-type Theme = ResourceUpdate<{ id: string; packs: Pack[] }>;
+type Theme = ResourceUpdate<{ id: string; category?: string; packs: Pack[] }>;
 
 class SilkPod {
   static readonly api = "https://silk-pod-api.smokingteargas.workers.dev";
@@ -31,22 +32,35 @@ class SilkPod {
     const { assets }: { assets: Asset[] } = await library.json();
     const packs = new Map(assets.filter(item => this.approved(item) && this.categories.has(item.category)).map(item => [item.id, item]));
     const seen = new Set<string>();
-    for (const item of themes) {
+    for (const [rank, item] of themes.entries()) {
       if (!this.approved(item) || seen.has(item.id)) continue;
       seen.add(item.id);
       const refs = Array.isArray(item.assetRefs) ? [...new Set(item.assetRefs)] : [];
       const dependencies = refs.flatMap(id => packs.get(id) ?? []);
-      const updated = [item, ...dependencies].map(row => row.dateUpdated).filter(Boolean).sort().at(-1);
-      yield {
-        kind: "resource", id: "cocoon-" + item.id, label: item.name.trim(), category: "Cocoon",
-        version: [item.version, updated].filter(Boolean).join(" · ") || "1.0",
-        authors: typeof item.author === "string" ? [item.author] : [],
-        description: typeof item.description === "string" ? item.description : undefined,
-        homepage: "https://cocoon-shell.com/themes/?type=theme&id=" + item.id,
-        images: item.previewImage ? [this.api + "/themes/" + item.id + "/preview"] : [],
-        source: { id: item.id, packs: dependencies.map(({ id, category }) => ({ id, category })) },
-      } satisfies Theme;
+      yield this.listing(item, dependencies, undefined, rank);
     }
+    for (const pack of packs.values()) yield this.listing(pack, [], pack.category);
+  }
+
+  private static listing(item: Listing, dependencies: Asset[], category?: string, rank?: number) {
+    const updated = [item, ...dependencies].map(row => row.dateUpdated).filter(Boolean).sort().at(-1);
+    const endpoint = this.api + (category ? "/assets/" : "/themes/") + item.id;
+    const images = item.previewImage ? [endpoint + "/preview"] : [];
+    for (let i = 1; i <= Math.min(16, item.galleryCount ?? 0); i++) images.push(endpoint + "/gallery/" + i);
+    return {
+      kind: "resource", id: (category ? "asset-" : "cocoon-") + item.id, label: item.name.trim(), category: "Cocoon",
+      version: [item.version, updated].filter(Boolean).join(" · ") || "1.0",
+      authors: typeof item.author === "string" ? [item.author] : [],
+      description: typeof item.description === "string" ? item.description : undefined,
+      homepage: "https://cocoon-shell.com/themes/?type=" + (category ? "asset" : "theme") + "&id=" + item.id,
+      images,
+      metadata: {
+        added: item.dateAdded, downloads: item.downloads, likes: item.likes, featured: item.featured,
+        tags: item.tags, rank, category, linked: dependencies.map(pack => pack.id),
+        features: category ? [category] : ["colour_scheme", ...(item.previewImage ? ["wallpapers"] : []), ...dependencies.map(pack => pack.category)],
+      },
+      source: { id: item.id, category, packs: dependencies.map(({ id, category }) => ({ id, category })) },
+    } satisfies Theme;
   }
 
   private static approved(item: Listing) {
@@ -77,7 +91,7 @@ class SilkPod {
     if (!this.slug.test(id) || (category !== undefined && !this.categories.has(category))) throw new Error("Invalid Cocoon package");
     const kind = category ? "assets" : "themes";
     const archive = caches.downloads.open(kind + "-" + id + ".zip", { read: false });
-    await download(this.api + "/" + kind + "/" + id + "/download", archive, { maxByteLength: 2 * 1024 ** 3 });
+    await download(this.api + "/" + kind + "/" + id + "/download", archive, { transient: true, maxByteLength: 2 * 1024 ** 3 });
     const scratch = caches.downloads.directory("unpack-" + directory.name);
     try {
       await unarchive(archive, scratch);
@@ -100,10 +114,10 @@ export async function* onCheckUpdates(query: UpdateQuery) {
 }
 
 export async function onFetchUpdate(theme: Theme, { directory }: { directory: PluginCacheDirectory }) {
-  const { id, packs } = theme.source;
-  if (theme.id !== "cocoon-" + id) throw new Error("Invalid Cocoon theme identifier");
-  await SilkPod.extract(directory, id);
-  await SilkPod.local(theme.id, directory);
+  const { id, packs, category } = theme.source;
+  if (theme.id !== (category ? "asset-" : "cocoon-") + id) throw new Error("Invalid Cocoon theme identifier");
+  await SilkPod.extract(directory, id, category);
+  if (!category) await SilkPod.local(theme.id, directory);
   for (const pack of packs) await SilkPod.extract(directory, pack.id, pack.category);
   await ThemeFiles.record(directory, theme);
 }
