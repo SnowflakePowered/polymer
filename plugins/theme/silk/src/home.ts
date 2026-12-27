@@ -4,6 +4,7 @@ import { Dock, type Shortcut } from "./dock";
 import { Effects } from "./effects";
 import { Layout } from "./layout";
 import { Icons } from "./icons";
+import { ConsoleFolder } from "./platforms";
 import type { Preferences } from "./preferences";
 import type { Cocoon } from "./theme";
 import "./silk.css";
@@ -196,18 +197,15 @@ export class Home {
       this.actions.activate(tile, index);
     });
     const face = this.element("face");
-    if (tile.art) {
-      const art = this.image(tile.art, tile.folder ? "art folder-art" : "art");
+    const art = this.artwork(tile, tile.folder ? "art folder-art" : "art");
+    if (art) {
+      if (!tile.art) face.setAttribute("data-console", "");
       if (tile.mask) art.style.setProperty("mask-image", 'url("' + tile.mask + '")');
       face.append(art);
       if (tile.platform && tile.folder && this.settings.showTitles && !this.layout.labels) {
         face.setAttribute("data-named", "");
         face.append(this.element("label", tile.title));
       }
-    } else if (tile.folder && tile.platform && Icons.outline(tile.platform)) {
-      const art = this.element("outline");
-      art.innerHTML = Icons.outline(tile.platform);
-      face.append(art, this.element("label", tile.title));
     } else {
       const symbol = this.element("symbol");
       symbol.setAttribute("data-icon", tile.symbol);
@@ -222,8 +220,13 @@ export class Home {
       face.append(badge);
     }
     button.append(face);
-    if (this.layout.labels && tile.art) button.append(this.element("legend", tile.title));
+    if (this.layout.labels && art) button.append(this.element("legend", tile.title));
     return button;
+  }
+
+  private artwork(tile: Tile, style: string) {
+    if (tile.art) return this.image(tile.art, style);
+    if (tile.folder && tile.platform) return ConsoleFolder.render(tile.platform, style);
   }
 
   private focus() {
@@ -262,13 +265,13 @@ export class Home {
 
   private showCard(item?: Tile) {
     const hero = this.node.getAttribute("data-hero") !== "NONE" && item?.hero;
-    const art = hero || item?.art;
+    const art = hero ? this.image(hero, "cover") : item && this.artwork(item, "icon");
     const info = this.element("info");
     info.append(this.element("category", item?.subtitle ?? this.heading.textContent ?? ""),
       this.element("name", item?.title ?? "No games"));
     if (item?.description) info.append(this.element("description", item.description));
     if (item?.folder) info.append(this.element("prompt", "↓  Open folder"));
-    this.card.replaceChildren(...(art ? [this.image(art, hero ? "cover" : "icon")] : []), info);
+    this.card.replaceChildren(...(art ? [art] : []), info);
   }
 
   private navigate(direction: string) {

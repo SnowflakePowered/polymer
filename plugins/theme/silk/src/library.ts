@@ -120,7 +120,7 @@ export class Library {
     const tile: Tile = {
       id, title: this.prefs.names[id] || title, folder: items, platform,
       subtitle: (platform ? "Platform" : "Collection") + " · " + items.length + (items.length === 1 ? " game" : " games"),
-      art: picture ?? this.theme.asset(base + "icon") ?? (platform ? Icons.photo(platform) : undefined),
+      art: picture ?? this.theme.asset(base + "icon"),
       hero: this.prefs.covers[id + "/hero"] ?? this.theme.asset(base + "hero"), logo: this.theme.asset(base + "logo"),
       symbol: platform ? Icons.platform(platform) : id, plays: 0, seconds: 0, last: 0, added: 0,
     };

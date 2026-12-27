@@ -12,8 +12,8 @@ export default defineConfig({
         mkdirSync("dist", { recursive: true });
         writeFileSync("dist/resources.ts", source);
       } else {
-        const credits = readFileSync(new URL("../horizon/src/assets/platforms/CREDITS.md", import.meta.url), "utf8");
-        this.emitFile({ type: "asset", fileName: "CREDITS.md", source: credits.split("\nLogos from")[0] });
+        const credits = readFileSync(new URL("./CREDITS.md", import.meta.url));
+        this.emitFile({ type: "asset", fileName: "CREDITS.md", source: credits });
         this.emitFile({ type: "asset", fileName: "resources.ts", source });
       }
     },

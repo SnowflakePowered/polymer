@@ -1,14 +1,3 @@
-const photos = import.meta.glob<string>("../../horizon/src/assets/platforms/photos/*.webp", {
-  eager: true, import: "default", query: "?url&no-inline",
-});
-const outlines = import.meta.glob<string>("../../../../packages/controller-assets/assets/outlines/{switch-joycons,switch2-joycons,dualsense,dualshock4,xbox-one,virtual-boy}.svg", {
-  eager: true, import: "default", query: "?raw",
-});
-const controllers: Record<string, string> = {
-  NINTENDO_NSW: "switch-joycons", NINTENDO_NS2: "switch2-joycons", NINTENDO_VB: "virtual-boy",
-  SONY_PS4: "dualshock4", SONY_PS5: "dualsense", MICROSOFT_XBO: "xbox-one", MICROSOFT_XBS: "xbox-one",
-};
-
 const paths: Record<string, string> = {
   volume: "M2 9h4l6-5v16l-6-5H2ZM15 8q4 4 0 8l-1.5-1.5q2.5-2.5 0-5ZM18 4q8 8 0 16l-1.5-1.5q6.5-6.5 0-13Z",
   save: "M3 3h15l3 3v15H3ZM7 4v6h9V4Zm0 10v5h10v-5Z",
@@ -36,11 +25,6 @@ const paths: Record<string, string> = {
 };
 
 export class Icons {
-  static photo(id: string) {
-    const key = ({ NINTENDO_N3DS: "NINTENDO_3DS", NINTENDO_DSI: "NINTENDO_NDS" } as Record<string, string>)[id] ?? id;
-    return photos["../../horizon/src/assets/platforms/photos/" + key + ".webp"];
-  }
-
   static symbol(key: string) {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 24 24");
@@ -55,9 +39,5 @@ export class Icons {
   static platform(id: string) {
     if (id.startsWith("ARCADE")) return "arcade";
     return /_(NSW|NS2|PSV|VB|SV)$/.test(id) ? "handheld" : "controller";
-  }
-
-  static outline(id: string) {
-    return outlines["../../../../packages/controller-assets/assets/outlines/" + controllers[id] + ".svg"];
   }
 }

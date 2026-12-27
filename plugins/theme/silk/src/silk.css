@@ -144,9 +144,22 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   box-shadow: 0 3em 6em var(--drop_shadow), inset 0 1em 2em #ffffff40;
 }
 .silk .tile[data-selected] { transform: scale(1); }
-.silk .outline { width: 76%; height: 62%; color: var(--text_primary); }
-.silk .outline svg { width: 100%; height: 100%; }
-.silk .outline svg * { stroke-width: 5px; }
+.silk .face[data-console] { background: none; border: none; box-shadow: none; overflow: visible; }
+.silk .console-folder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  filter: drop-shadow(0 2em 2em var(--drop_shadow));
+}
+.silk .console-folder svg {
+  width: 92%;
+  height: 92%;
+  transform: translateY(5%);
+  filter: drop-shadow(0 1em 1.5em #0005);
+}
 .silk:not([data-docked]):not([data-focus-shader]) .tile[data-selected]::before {
   content: "";
   position: absolute;
