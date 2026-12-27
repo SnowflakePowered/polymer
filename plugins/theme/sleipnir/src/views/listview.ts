@@ -3,6 +3,7 @@ import { QObject } from "../engine/object";
 import { Cell, Effect } from "../engine/reactive";
 import { Flick, type FlickHost } from "../items/flick";
 import type { Item } from "../items/item";
+import { GridLayout } from "../items/layouts";
 import { KEYS, type KeyEvent } from "../input/keys";
 import { QmlComponent } from "../engine/builder";
 import { ItemModel } from "../models/listmodel";
@@ -28,6 +29,7 @@ export class ListView extends ItemView implements FlickHost {
   private followed = -1;
   private sizes = new Map<number, number>();
   private extents: [number, number][] = [];
+  private readonly selectedStart = new Cell<number | null>(null);
   private readonly flicker = new Flick(this);
   private sections: ViewSection | null = null;
 
@@ -164,6 +166,9 @@ export class ListView extends ItemView implements FlickHost {
   }
 
   protected place(item: Item, index: number, offset: number) {
+    if (this.vertical && !item.explicit("width") && !item.implicitWidth && item.children.some(child => child instanceof GridLayout && child.anchors.fill === item)) {
+      item.property("width")!.bind(() => item.implicitWidth || this.width, "delegate width");
+    }
     const mirrored = !this.vertical && this.property("layoutDirection")!.peek() === 1;
     item.property(this.vertical ? "y" : "x")!.store(mirrored ? this.width - offset - item.width : offset);
   }
@@ -227,6 +232,7 @@ export class ListView extends ItemView implements FlickHost {
   private row(count: number, scroll: number, viewport: number) {
     const keep = new Set<number>(), extents = this.measure(count, scroll, viewport, keep), last = extents[extents.length - 1];
     this.extents = extents;
+    if (this.rangeMode() === 2) this.selectedStart.write(extents[this.currentIndex]?.[0] ?? null);
     Cell.untracked(() => {
       for (const index of keep) this.place(this.pool.get(index)!, index, extents[index][0] - scroll);
     });
@@ -238,6 +244,7 @@ export class ListView extends ItemView implements FlickHost {
     const count = this.property("count")!.get() as number;
     this.property("delegate")!.get();
     if (!count) return Cell.untracked(() => {
+      this.selectedStart.write(null);
       this.release(new Set());
       this.sections?.clear();
     });
@@ -277,9 +284,11 @@ export class ListView extends ItemView implements FlickHost {
   }
 
   private track() {
-    const index = this.property("currentIndex")!.get() as number;
+    const strict = this.rangeMode() === 2 && this.perLine() === 1;
+    const start = strict ? this.selectedStart.read() : null;
+    const index = start === null ? this.currentIndex : this.property("currentIndex")!.peek() as number;
     if (index < 0) return;
-    const current = this.scroll.peek(), target = this.target(index, this.tween.destination === current ? current : this.tween.destination);
+    const current = this.scroll.peek(), target = start === null ? this.target(index, this.tween.destination) : start - this.align();
     const duration = this.property("highlightMoveDuration")!.get() as number, distance = Math.abs(target - current);
     const animate = this.completed && this.followed >= 0 && this.followed !== index;
     this.followed = index;

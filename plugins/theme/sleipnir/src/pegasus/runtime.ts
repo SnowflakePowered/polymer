@@ -64,6 +64,7 @@ export class PegasusRuntime {
   readonly root = new Item();
   private theme: Item | null = null;
   private internal: PegasusInternal | null = null;
+  private batteryTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(host: HTMLElement, private source: ThemeSource, private api: PegasusApi) {
     QtGlobal.install();
@@ -96,9 +97,11 @@ export class PegasusRuntime {
     this.theme = theme;
     builder.finish();
     theme.focus = true;
+    this.batteryTimer = setInterval(() => void this.api.refreshBattery(), 30000);
   }
 
   dispose() {
+    clearInterval(this.batteryTimer);
     this.theme?.destroy();
     this.theme = null;
     this.internal?.dispose();
