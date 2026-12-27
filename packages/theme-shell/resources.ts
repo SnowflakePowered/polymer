@@ -5,12 +5,20 @@ import { download } from "polymer:download";
 import { unarchive } from "polymer:unarchive";
 
 const pegasus = manifest.plugin.id === "sleipnir";
-const markers = pegasus ? ["theme.qml"] : ["capabilities.xml", "theme.xml"];
+const cocoon = manifest.plugin.id === "silk";
+const markers = cocoon ? ["theme.json"] : pegasus ? ["theme.qml"] : ["capabilities.xml", "theme.xml"];
 const receipt = ".polymer-theme.json";
 type Repository = { host: string; path: string };
 type Theme = ResourceUpdate<Repository>;
 
 class Catalog {
+  static cocoonTheme(id: string, text: string) {
+    const data: { name?: unknown; version?: unknown } = JSON.parse(text);
+    if (typeof data?.name !== "string" || !data.name.trim()) throw new Error("Missing Cocoon theme name in theme.json");
+    const version = typeof data.version === "string" && data.version.trim() || "Local";
+    return { id, label: data.name.trim(), category: "Cocoon", version, managed: false } as const;
+  }
+
   static async request(url: string) {
     const response = await fetch(url);
     if (!response.ok) throw new Error('Theme catalog request failed (' + response.status + ') ' + url);
@@ -86,18 +94,22 @@ export async function* onListResources(): AsyncGenerator<Resource> {
     if (entry.kind !== "directory" || entry.name.startsWith(".")) continue;
     const directory = resources.directory(entry.name);
     try {
+      if (cocoon) {
+        yield Catalog.cocoonTheme(entry.name, await directory.open("theme.json", { read: false }).text());
+        continue;
+      }
       const metadata = JSON.parse(await directory.open(receipt, { read: false }).text());
       const { label, category, version } = metadata;
       if (![label, category, version].every(value => typeof value === "string" && value)) throw new Error("Invalid theme receipt");
       yield { id: entry.name, label, category, version };
     } catch {
-      yield { id: entry.name, label: entry.name, version: "Local", category: pegasus ? "Pegasus" : "Local themes", managed: false };
+      if (!cocoon) yield { id: entry.name, label: entry.name, version: "Local", category: pegasus ? "Pegasus" : "Local themes", managed: false };
     }
   }
 }
 
 export async function* onCheckUpdates(query: UpdateQuery) {
-  if (query.kind === "resource") yield* Catalog.updates(query.installed);
+  if (!cocoon && query.kind === "resource") yield* Catalog.updates(query.installed);
 }
 
 export async function onFetchUpdate(theme: Theme, { directory }: { directory: PluginCacheDirectory }) {
@@ -126,14 +138,15 @@ export const onImportResource: OnImportResource = async (source, { name, directo
   const root = entry.slice(0, entry.lastIndexOf("/") + 1);
   const id = name.toLowerCase().replace(/\.zip$/, "").replace(/-(master|main)$/, "").replace(/^es-theme-/, "")
     .replace(/[^a-z0-9 _.-]+/g, "-").slice(0, 180).replace(/^[.\s-]+|[.\s-]+$/g, "") || "theme";
+  const theme = cocoon ? Catalog.cocoonTheme(id, await (await files.get(entry)!.getFile()).text()) : null;
   for (const [path, handle] of files) {
     if (!path.startsWith(root)) continue;
     const relative = path.slice(root.length);
-    if ([receipt, ".longhorn-index.json", ".sleipnir-index.json"].includes(relative.toLowerCase())) continue;
+    if ([receipt, ".longhorn-index.json", ".sleipnir-index.json", ".silk-index.json"].includes(relative.toLowerCase())) continue;
     const file = await handle.getFile();
     if (path === entry && !file.size) throw new Error("Empty theme entry point");
     const target = directory.open(path === entry ? relative.toLowerCase() : relative, { read: false, write: true });
     await file.stream().pipeTo(target.writable!);
   }
-  return { id, label: id, version: "Local", category: pegasus ? "Pegasus" : "Local themes", managed: false };
+  return theme ?? { id, label: id, version: "Local", category: pegasus ? "Pegasus" : "Local themes", managed: false };
 };

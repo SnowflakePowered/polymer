@@ -2,6 +2,7 @@ export type InstalledTheme = Readonly<{ id: string; resourceId: string; name: st
 
 export type ThemeFormat = Readonly<{
   owner: string;
+  localOnly?: boolean;
   index: string;
   preload: readonly string[];
 }>;

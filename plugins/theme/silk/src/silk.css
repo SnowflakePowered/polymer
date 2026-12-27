@@ -1,0 +1,128 @@
+html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; font-family: Roboto, sans-serif; }
+#screen { position: relative; background: #16182a; color: white; }
+.silk {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: var(--text_primary);
+  background-image: linear-gradient(155deg, var(--background_gradient_start), var(--background_gradient_end));
+  font-size: 2.5vmin;
+}
+.silk .wallpaper, .silk .hero, .silk .shade, .silk .backdrop, .silk .overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.silk .hero { overflow: hidden; }
+.silk[data-hero="NONE"] .hero { display: none; }
+.silk[data-hero="VIGNETTE"] .hero {
+  left: auto;
+  width: var(--vignette);
+  height: 66%;
+  mask-image: radial-gradient(ellipse at 65% 25%, black 8%, transparent 72%);
+}
+.silk[data-shade] .shade { background-image: linear-gradient(0deg, #000b, transparent); }
+.silk .bar, .silk .footer {
+  position: absolute;
+  left: 4vw;
+  right: 4vw;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.silk .bar { top: 4vh; font-size: 3vmin; font-weight: 600; }
+.silk .heading, .silk .picker, .silk .title, .silk .subtitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.silk .picker {
+  max-width: 50%;
+  padding: 1.15vmin 2.4vmin;
+  border-radius: 4vmin;
+  font-size: 2.2vmin;
+  background-image: linear-gradient(160deg, var(--card_gradient_start), var(--card_gradient_end));
+  box-shadow: 0 0.45vmin 1.5vmin var(--drop_shadow);
+}
+.silk .caption { position: absolute; left: 4vw; top: 18vh; right: 6vw; }
+.silk .title { height: 15vh; font-size: 6.2vmin; font-weight: 700; display: block; }
+.silk .subtitle { color: var(--text_secondary); margin-bottom: 1vh; }
+.silk .logo { height: 100%; object-fit: contain; object-position: left center; }
+.silk .grid {
+  position: absolute;
+  top: 40vh;
+  left: 4vw;
+  right: 4vw;
+  height: 46vh;
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  align-items: center;
+  justify-items: center;
+}
+.silk .tile {
+  position: relative;
+  width: 96%;
+  max-width: 21vh;
+  aspect-ratio: 1;
+  border-radius: var(--radius);
+  transform: scale(var(--scale));
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.silk .face {
+  position: absolute;
+  inset: var(--stroke);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+  background-color: var(--tile_background);
+  border: 1px solid var(--tile_border);
+  border-radius: var(--radius);
+  box-shadow: 0 0.6vmin 1.4vmin var(--drop_shadow);
+}
+.silk .tile[data-selected] {
+  transform: scale(1);
+  background-image: linear-gradient(135deg, var(--selection_gradient_start), var(--selection_gradient_end));
+  box-shadow: 0 0 2.4vmin var(--accent_glow);
+}
+.silk[data-cursor$="ANIMATED"] .tile[data-selected] { animation: silk-pulse 1.25s ease-in-out infinite alternate; }
+@keyframes silk-pulse { from { transform: scale(0.97); } to { transform: scale(1.02); } }
+.silk .art { width: var(--art); height: var(--art); object-fit: cover; mask-size: 100% 100%; }
+.silk .folder-art { object-fit: contain; }
+.silk .folder {
+  position: relative;
+  width: 46%;
+  height: 32%;
+  border-radius: 10%;
+  background-image: linear-gradient(150deg, var(--accent_gradient_start), var(--accent_gradient_end));
+  margin: 6% 0 10%;
+}
+.silk .folder::before {
+  content: "";
+  position: absolute;
+  top: -14%;
+  width: 44%;
+  height: 24%;
+  background-color: var(--accent_gradient_start);
+  border-radius: 0.9vmin 0.9vmin 0 0;
+}
+.silk .label {
+  width: 86%;
+  max-height: 40%;
+  overflow: hidden;
+  text-align: center;
+  font-weight: 600;
+  font-size: 2.1vmin;
+}
+.silk[data-glass] .picker, .silk[data-glass="tiles"] .face {
+  background-image: none;
+  background-color: color-mix(in srgb, var(--card_gradient_start) calc(100% * var(--tint)), transparent);
+  backdrop-filter: blur(var(--blur));
+}
+.silk .footer { bottom: 4vh; color: var(--text_secondary); font-size: 2.1vmin; }
+.silk .hints { white-space: pre; }

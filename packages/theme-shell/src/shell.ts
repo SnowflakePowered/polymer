@@ -247,8 +247,8 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
       get entries(): MenuEntry[] {
         const current = shell.storage.current?.id;
         const entries: MenuEntry[] = shell.themes.map(theme => ({ kind: "action", label: theme.id === current ? `${theme.name} (current)` : theme.name, run: () => void shell.useTheme(theme) }));
+        if (!shell.storage.format.localOnly) entries.push({ kind: "action", label: "Download themes", run: () => void shell.managePlugins(shell.storage.format.owner) });
         entries.push(
-          { kind: "action", label: "Download themes", run: () => void shell.managePlugins(shell.storage.format.owner) },
           { kind: "action", label: "Install theme from zip", run: () => void shell.install(false) },
           { kind: "action", label: "Install theme from folder", run: () => void shell.install(true) },
         );
