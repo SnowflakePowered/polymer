@@ -3,8 +3,9 @@
   "compilerOptions": {
     "paths": {
       "polymer:*": ["../plugin-api/src/*"],
-      "@polymer-fe/types": ["../types/src/index.ts"]
+      "@polymer-fe/types": ["../types/src/index.ts"],
+      "pkg:dist/*": ["./*"]
     }
   },
-  "include": ["resources.ts", "../plugin-api/src/ambient.d.ts"]
+  "include": ["files.ts", "repositories.ts"]
 }

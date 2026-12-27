@@ -280,7 +280,10 @@
     follow(type, pointerId, target) {
       if (type === "pointerdown") {
         this.pressed.set(pointerId, target);
-        this.released.clear();
+        this.released.delete(pointerId);
+      } else if (type === "pointercancel") {
+        this.pressed.delete(pointerId);
+        this.released.delete(pointerId);
       } else if (type === "pointerup") {
         this.released.set(pointerId, pointerCaptureTarget(pointerId) || this.shared(this.pressed.get(pointerId), target));
         this.pressed.delete(pointerId);
@@ -712,4 +715,3 @@
       return "#comment";
     }
   }
-

@@ -26,6 +26,7 @@ struct Resource {
     authors: Vec<String>,
     #[serde(default)]
     images: Vec<String>,
+    metadata: Option<Value>,
     #[serde(default)]
     executable: bool,
     managed: Option<bool>,
@@ -77,6 +78,7 @@ impl Resource {
         row.homepage = self.homepage;
         row.description = self.description;
         row.images = self.images;
+        row.metadata = self.metadata;
         row.executable = self.executable;
         row.auto_update = row.managed && !pinned.contains(&id);
         row.installed = installed.map(|local| local.version.clone());

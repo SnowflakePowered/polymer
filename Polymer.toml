@@ -1236,6 +1236,15 @@ url = "https://github.com/SnowflakePowered/polymer/releases/download/plugins-202
 yanked = false
 
 [[plugin]]
+id = "silk"
+class = "theme"
+path = "plugins/theme/silk"
+name = "Silk"
+description = "A Cocoon-inspired library and in-game overlay with downloadable and local Cocoon Shell themes."
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
 id = "sleipnir"
 class = "theme"
 path = "plugins/theme/sleipnir"

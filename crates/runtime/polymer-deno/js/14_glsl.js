@@ -8,7 +8,9 @@ class GlslShaderModule {
 
   constructor(descriptor) {
     this.label = String(descriptor.label ?? "");
-    const compiling = op_glsl_compile(String(descriptor.vertex), String(descriptor.fragment));
+    const compiling = "code" in descriptor
+      ? op_glsl_compile(String(descriptor.code), null)
+      : op_glsl_compile(String(descriptor.vertex), String(descriptor.fragment));
     modules.set(this, compiling.then(({ id }) => {
       if (id != null) compiled.register(this, id);
       return id;

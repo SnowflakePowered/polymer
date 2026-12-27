@@ -201,15 +201,11 @@ impl ShellCoordinator {
                 self.input_window = slot;
                 self.handle_mouse_button(button, pressed, consumed);
             }
-            ShellWindowEvent::Touch { x, y, pressed } if allow_pointer => {
+            ShellWindowEvent::Touch { id, x, y, phase }
+                if !consumed || self.fingers.contains_key(&(slot, id)) =>
+            {
                 self.input_window = slot;
-                self.handle_cursor_moved(x, y, consumed);
-                if let Some(pressed) = pressed {
-                    self.handle_mouse_button(Some(1), pressed, consumed);
-                }
-                if pressed == Some(false) {
-                    self.shell.input(None, slot, ShellInput::PointerLeft);
-                }
+                self.handle_finger(id, x, y, phase);
             }
             ShellWindowEvent::MouseWheel {
                 horizontal,

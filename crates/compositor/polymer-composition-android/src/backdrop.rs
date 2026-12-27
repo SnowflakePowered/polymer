@@ -25,6 +25,7 @@ struct Params {
 #[derive(PartialEq)]
 pub(crate) enum Beneath {
     Mips(u64),
+    Video(u64),
     Blur(f32),
     Chunk(kurbo::Rect, std::sync::Arc<anyrender::Scene>),
     Group(u64, f32, kurbo::Rect, Affine),
@@ -215,6 +216,7 @@ impl Backdrops {
                 aspect: wgpu::TextureAspect::All,
             }),
         );
+        renderer.mark_override_image_dirty(&blurred.image);
     }
 
     fn allocate(device: &wgpu::Device, (width, height): (u32, u32)) -> Blurred {

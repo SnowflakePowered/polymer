@@ -9,7 +9,7 @@ use peniko::{ImageData, Mix};
 use polymer_banner::BannerImages;
 use polymer_composition::{
     CompositionProjection, CompositionScene, RasterChunkId, ShellCompositionGroup,
-    ShellRasterChunk, window_of,
+    ShellRasterChunk, VideoImages, window_of,
 };
 use std::collections::HashMap;
 use vello::wgpu::{self, util::DeviceExt};
@@ -285,14 +285,32 @@ impl Layers {
         let Paint::Image(brush) = &fill.brush else {
             return None;
         };
-        let shape = fill.shape.bounding_box();
-        let drawn = fill.transform.transform_rect_bbox(shape);
-        let clipped = chunk.scene.commands.iter().any(|command| {
-            matches!(command, RenderCommand::PushClipLayer(clip)
-                if !clip.transform.transform_rect_bbox(clip.clip.bounding_box()).inflate(0.5, 0.5).contains_rect(drawn))
-        });
-        let rectangular = (fill.shape.area().abs() - shape.area()).abs() < 1e-3;
-        if clipped || !rectangular || !BannerImages::is_placeholder(&brush.image) {
+        if !BannerImages::is_placeholder(&brush.image) && VideoImages::video(&brush.image).is_none()
+        {
+            return None;
+        }
+        let mut shape = fill.shape.bounding_box();
+        if (fill.shape.area().abs() - shape.area()).abs() >= 1e-3
+            || fill.transform.determinant() == 0.
+        {
+            return None;
+        }
+        let inverse = fill.transform.inverse();
+        for command in &chunk.scene.commands {
+            let clip = match command {
+                RenderCommand::Fill(_) => break,
+                RenderCommand::PushClipLayer(clip) => clip,
+                _ => return None,
+            };
+            let bounds = clip.clip.bounding_box();
+            let relative = inverse * clip.transform;
+            let [_, b, c, ..] = relative.as_coeffs();
+            if b != 0. || c != 0. || (clip.clip.area().abs() - bounds.area()).abs() >= 1e-3 {
+                return None;
+            }
+            shape = shape.intersect(relative.transform_rect_bbox(bounds));
+        }
+        if shape.is_zero_area() {
             return None;
         }
         let image = brush.image.clone();

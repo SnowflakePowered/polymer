@@ -2,6 +2,7 @@ export type InstalledTheme = Readonly<{ id: string; resourceId: string; name: st
 
 export type ThemeFormat = Readonly<{
   owner: string;
+  builtIn?: string;
   index: string;
   preload: readonly string[];
 }>;
@@ -75,6 +76,10 @@ export class ThemeStorage {
 
   source(path: string) {
     return this.sources.get(path);
+  }
+
+  paths() {
+    return this.index.values();
   }
 
   exists(path: string) {

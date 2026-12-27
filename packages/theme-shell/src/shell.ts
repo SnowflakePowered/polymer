@@ -14,7 +14,7 @@ import { FolderMenu } from "./folders";
 import { DownloadOverlay, GameView, SCREEN_LAYOUTS, type ScreenLayout } from "./game";
 import { FirmwareMenu } from "./firmware";
 import { MappingMenu } from "./mapping";
-import { CaptureOverlay, KeyboardOverlay, MenuOverlay, MenuStyle, type MenuEntry, type MenuPage, type ShellScreen } from "./menu";
+import { CaptureOverlay, KeyboardOverlay, MenuOverlay, MenuStyle, type MenuEntry, type MenuPage, type Overlay, type ShellScreen } from "./menu";
 import { OrderMenu } from "./order";
 import { SaveMenu } from "./saves";
 import { StorageMenu } from "./storage";
@@ -41,12 +41,13 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
   readonly shaders = new PlatformShaders();
   private pauses = new PauseRegistry();
   private textInput = new TextInputQueue();
+  private displayedRequest?: number;
   private stopTextInput = () => {};
-  private useSystemKeyboard = android;
+  protected useSystemKeyboard = android;
   protected themes: InstalledTheme[] = [];
   protected view: V | null = null;
   protected game: GameView | null = null;
-  protected overlay: MenuOverlay | KeyboardOverlay | AchievementsOverlay | null = null;
+  protected overlay: Overlay | null = null;
   private achievements = new LibraryAchievements(window.Polymer);
   private presets: Promise<ShaderPresetEntry[]> | null = null;
   style: MenuStyle;
@@ -76,6 +77,14 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     return [];
   }
 
+  protected mainEntries(appearance: MenuEntry, volume: MenuEntry, system: MenuEntry[], _title?: string): MenuEntry[] {
+    return [appearance, volume, ...this.menuEntries(), ...system];
+  }
+
+  protected gameMenuEntries(resume: MenuEntry, options: () => MenuEntry[], shader: MenuEntry, quit: MenuEntry, suspend?: MenuEntry): MenuEntry[] {
+    return [resume, ...options(), shader, ...(suspend ? [suspend] : []), quit];
+  }
+
   protected installDefault(): Promise<unknown> {
     return Promise.resolve();
   }
@@ -90,7 +99,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
       this.notice.textContent = "";
       this.themes = await this.storage.installed();
     }
-    const selected = this.themes.find(item => item.id === this.preferences.theme) ?? this.themes[0];
+    const selected = this.themes.find(item => item.id === this.preferences.theme) ?? (this.storage.format.builtIn ? undefined : this.themes[0]);
     if (selected) await this.storage.load(selected);
     await this.loaded(selected);
     const active = window.Polymer.emulator.activeLaunch;
@@ -149,7 +158,14 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
   }
 
   protected refresh() {
-    if (this.overlay instanceof MenuOverlay) this.overlay.refresh();
+    if (this.overlay instanceof MenuOverlay) this.overlay.refresh(this.style);
+  }
+
+  protected libraryFolders() {
+    return new FolderMenu({
+      refresh: () => this.refresh(),
+      failed: (title, error) => this.message(title, error),
+    }).page();
   }
 
   message(title: string, error: unknown) {
@@ -157,34 +173,36 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     const box = this.open({ title, text, entries: [{ kind: "action", label: "OK", run: () => box.close() }] });
   }
 
-  private mainMenu() {
+  protected mainMenu(title = "Main menu", initial = 0) {
     const shell = this;
     let game: SelectedGame | null = null;
     const load = () => void this.selected().then(selected => {
       game = selected;
       if (this.overlay === menu) menu.refresh();
     }).catch(error => console.warn("shell: achievements", error));
+    this.screen.feedback?.("menu");
     const menu = this.open({
-      title: "Main menu",
+      title, initial,
       get entries(): MenuEntry[] {
         const failed = (title: string, error: unknown) => shell.message(title, error);
-        const entries: MenuEntry[] = [
+        const entries = shell.mainEntries(
           { kind: "submenu", label: "Appearance", open: () => shell.appearancePage() },
           { kind: "slider", label: "Interface volume", value: Math.round(shell.screen.volume * 100), min: 0, max: 100, step: 5, format: value => `${value}%`, change: value => { shell.screen.volume = shell.preferences.volume = value / 100; void shell.preferences.save(); } },
-          ...shell.menuEntries(),
-          { kind: "submenu", label: "Library folders", open: () => new FolderMenu({ refresh: () => shell.refresh(), failed }).page() },
-          { kind: "submenu", label: "Firmware and keys", open: () => new FirmwareMenu({ refresh: () => shell.refresh(), failed }).page() },
-          { kind: "submenu", label: "Saves", open: () => new SaveMenu({ refresh: () => shell.refresh(), failed }).page() },
-          { kind: "submenu", label: "System storage", open: () => shell.storageMenu().page() },
-          { kind: "submenu", label: "Controller order", open: () => shell.orderMenu([]) },
-          { kind: "submenu", label: "Controller mapping", open: () => shell.mappingMenu() },
-          { kind: "submenu", label: "Plugins", open: () => ({
-            title: "Plugins",
-            entries: [
-              { kind: "action", label: "Manage plugins", run: () => void shell.managePlugins() },
-            ],
-          }) },
-        ];
+          [
+            { kind: "submenu", label: "Library folders", open: () => shell.libraryFolders() },
+            { kind: "submenu", label: "Firmware and keys", open: () => new FirmwareMenu({ refresh: () => shell.refresh(), failed }).page() },
+            { kind: "submenu", label: "Saves", open: () => new SaveMenu({ refresh: () => shell.refresh(), failed }).page() },
+            { kind: "submenu", label: "System storage", open: () => shell.storageMenu().page() },
+            { kind: "submenu", label: "Controller order", open: () => shell.orderMenu([]) },
+            { kind: "submenu", label: "Controller mapping", open: () => shell.mappingMenu() },
+            { kind: "submenu", label: "Plugins", open: () => ({
+              title: "Plugins",
+              entries: [
+                { kind: "action", label: "Manage plugins", run: () => void shell.managePlugins() },
+              ],
+            }) },
+          ], title,
+        );
         if (game && shell.achievements.signedIn() && game.game.launchables.some(launchable => launchable.retroAchievements?.gameId)) {
           const path = game.path;
           entries.push({ kind: "action", label: "Achievements", run: () => shell.showAchievements(menu, path) });
@@ -247,8 +265,15 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
       get entries(): MenuEntry[] {
         const current = shell.storage.current?.id;
         const entries: MenuEntry[] = shell.themes.map(theme => ({ kind: "action", label: theme.id === current ? `${theme.name} (current)` : theme.name, run: () => void shell.useTheme(theme) }));
+        const builtIn = shell.storage.format.builtIn;
+        if (builtIn) entries.unshift({ kind: "action", label: current ? builtIn : builtIn + " (current)", run: () => {
+          shell.storage.unload();
+          shell.overlay?.close();
+          shell.browse();
+          void shell.preferences.save();
+        } });
         entries.push(
-          { kind: "action", label: "Download themes", run: () => void shell.managePlugins(shell.storage.format.owner) },
+          { kind: "action", label: "Download themes", run: () => shell.downloadThemes() },
           { kind: "action", label: "Install theme from zip", run: () => void shell.install(false) },
           { kind: "action", label: "Install theme from folder", run: () => void shell.install(true) },
         );
@@ -256,6 +281,10 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
         return entries;
       },
     };
+  }
+
+  protected downloadThemes() {
+    void this.managePlugins(this.storage.format.owner);
   }
 
   private removePage(): MenuPage {
@@ -329,7 +358,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     this.refresh();
   }
 
-  private async useTheme(theme: InstalledTheme) {
+  protected async useTheme(theme: InstalledTheme) {
     await this.storage.load(theme);
     this.overlay?.close();
     this.replace(null);
@@ -385,6 +414,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
 
   finished(error?: string) {
     this.stopTextInput();
+    this.textInput.watch(null);
     this.game?.dispose();
     this.game = null;
     this.overlay?.close();
@@ -398,7 +428,11 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     if (!game || !launch || this.overlay) return;
     const release = this.pauses.acquire(launch);
     const platform = launch.request.machine ?? game.platform;
-    const [presets, initial] = await Promise.all([this.presets ??= window.Polymer.shaders.list(), this.shaders.setting(platform)]);
+    const [presets, initial] = await Promise.all([(this.presets ??= window.Polymer.shaders.list()).catch(error => {
+      this.presets = null;
+      console.warn("shell: shader list", error);
+      return [];
+    }), this.shaders.setting(platform)]);
     if (this.overlay || this.game !== game) {
       void release();
       return;
@@ -433,33 +467,38 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
       },
     });
     const shell = this;
-    const page: MenuPage = {
-      title: "Game options",
-      get entries(): MenuEntry[] {
-        const entries: MenuEntry[] = [{ kind: "action", label: "Resume game", run: close }];
-        if (launch.audio.available) entries.push({ kind: "slider", label: "Volume", value: Math.round(launch.audio.volume * 100), min: 0, max: 100, step: 5, format: value => `${value}%`, change: value => { launch.setVolume(value / 100); shell.refresh(); } });
-        if (game.dual) entries.push({ kind: "choice", label: "Screen layout", value: game.screenLayout, choices: Object.entries(SCREEN_LAYOUTS).map(([value, label]) => ({ value, label })), change: value => { game.screenLayout = shell.preferences.screens = value as ScreenLayout; void shell.preferences.save(); } });
-        if (store) entries.push({ kind: "submenu", label: "Save state", open: () => slots(false) }, { kind: "submenu", label: "Load state", open: () => slots(true) });
-        entries.push({ kind: "submenu", label: "Controller order", open: () => shell.orderMenu(launch.request.controllerTopology.mappings) });
-        entries.push({ kind: "submenu", label: "Shader", open: shaders });
-        if (launch.resumable) entries.push({ kind: "action", label: "Suspend game", run: () => { close(); shell.quit(launch, true); } });
-        entries.push({ kind: "action", label: "Quit game", run: () => { close(); shell.quit(launch); } });
-        return entries;
-      },
+    const options = (): MenuEntry[] => {
+      const entries: MenuEntry[] = [];
+      if (launch.audio.available) entries.push({ kind: "slider", label: "Volume", value: Math.round(launch.audio.volume * 100), min: 0, max: 100, step: 5, format: value => `${value}%`, change: value => { launch.setVolume(value / 100); shell.refresh(); } });
+      if (game.dual) entries.push({ kind: "choice", label: "Screen layout", value: game.screenLayout, choices: Object.entries(SCREEN_LAYOUTS).map(([value, label]) => ({ value, label })), change: value => { game.screenLayout = shell.preferences.screens = value as ScreenLayout; void shell.preferences.save(); } });
+      if (store) entries.push({ kind: "submenu", label: "Save state", open: () => slots(false) }, { kind: "submenu", label: "Load state", open: () => slots(true) });
+      entries.push({ kind: "submenu", label: "Controller order", open: () => shell.orderMenu(launch.request.controllerTopology.mappings) });
+      return entries;
     };
-    this.open(page, () => void release());
+    const entries = () => this.gameMenuEntries(
+      { kind: "action", label: "Resume game", run: () => { shell.screen.feedback?.("resume"); close(); } },
+      options, { kind: "submenu", label: "Shader", open: shaders },
+      { kind: "action", label: "Quit game", run: () => { close(); shell.quit(launch); } },
+      launch.resumable ? { kind: "action", label: "Suspend game", run: () => { close(); shell.quit(launch, true); } } : undefined,
+    );
+    this.screen.feedback?.("pause");
+    this.open({ title: "Game options", get entries() { return entries(); } }, () => void release());
   }
 
   private quit(launch: LaunchInstance, resumable = false) {
+    this.screen.feedback?.(resumable ? "suspend" : "quit");
     this.shaders.stop();
     launch.close({ resumable });
   }
 
   private textRequested() {
     const request = this.textInput.current;
+    if (request?.id === this.displayedRequest) return;
+    this.displayedRequest = request?.id;
     if (!request) return;
     if (request.kind === "keyboard") {
-      this.keyboard(request.title || "Enter text", request.initialText ?? "", request.maxLength ?? null, (result, text) => this.textInput.finish(result, text, true));
+      this.keyboard(request.title || request.text || "Enter text", request.initialText ?? "", request.maxLength ?? null,
+        (result, text) => this.textInput.finish(result, text, !this.overlay));
       return;
     }
     const box = this.open({

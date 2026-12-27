@@ -3,11 +3,15 @@ import type { NavigationRouter, InputAction } from "@polymer-fe/frontend/navigat
 import { TextEntry, type KeyboardLayout, type KeyDefinition } from "@polymer-fe/frontend/text-input";
 import { Color } from "./color";
 
+export type MenuCue = "navigate" | "select" | "back" | "increase" | "decrease" | "enable" | "disable"
+  | "menu" | "pause" | "resume" | "suspend" | "quit" | "key" | "delete" | "submit";
+
 export interface ShellScreen {
   readonly width: number;
   readonly height: number;
   font(url: string): string;
   play(url: string): void;
+  feedback?(cue: MenuCue): void;
   volume: number;
 }
 
@@ -17,7 +21,13 @@ export type MenuEntry =
   | Readonly<{ kind: "choice"; label: string; choices: readonly MenuChoice[]; value: string; change: (value: string) => void }>
   | Readonly<{ kind: "slider"; label: string; value: number; min: number; max: number; step: number; format: (value: number) => string; change: (value: number) => void }>
   | Readonly<{ kind: "submenu"; label: string; open: () => MenuPage }>;
-export type MenuPage = Readonly<{ title: string; text?: string; entries: readonly MenuEntry[]; closed?: () => void }>;
+export type MenuPage = Readonly<{ title: string; text?: string; initial?: number; horizontal?: boolean; entries: readonly MenuEntry[]; closed?: () => void }>;
+
+export type MenuFrame = {
+  panel: HTMLElement; title: HTMLElement; list: HTMLElement; page: MenuPage;
+  entries: readonly MenuEntry[]; cursor: number; first: number;
+  back(): void; step(delta: number): void; adjust(index: number, delta: number): void; choose(index: number, value: string): void;
+};
 
 export type MenuText = { font: string; size: number; color: number };
 export type MenuLook = Partial<Readonly<{
@@ -39,6 +49,12 @@ const FONT = "theme:///resources/ubuntu_condensed.ttf";
 
 /** The look of Batocera's menus. Colors are 0xRRGGBBAA, fonts and icons are URLs and sizes are in pixels. */
 export class MenuStyle {
+  visibleRows?(page: MenuPage): number;
+  previewRows = 0;
+  hover = true;
+  decorate?(frame: MenuFrame): void;
+  openChoice?(index: number): boolean;
+  shortcut?(page: MenuPage, action: InputAction): boolean;
   background = 0xffffffff;
   corner: readonly [number, number] = [16, 16];
   title: MenuText;
@@ -125,20 +141,28 @@ type SliderEntry = Extract<MenuEntry, { kind: "slider" }>;
 
 export class MenuOverlay extends Overlay {
   private stack: { page: MenuPage; cursor: number; first?: number; pinned?: boolean }[];
-  private drag: { index: number; left: number; width: number } | null = null;
+  private drag: { id: number; entry: SliderEntry; left: number; width: number; value: number; paint(value: number): void } | null = null;
 
   constructor(screen: ShellScreen, style: MenuStyle, router: NavigationRouter, host: HTMLElement, page: MenuPage, closed: () => void = () => {}) {
     super(screen, style, router, host, closed);
-    this.stack = [{ page, cursor: 0 }];
+    this.stack = [{ page, cursor: page.initial ?? 0 }];
     this.node.addEventListener("click", event => {
       if (event.target === this.node) this.back(false);
     });
     this.node.addEventListener("wheel", event => this.pointed(() => this.step(Math.sign((event as WheelEvent).deltaY))));
-    this.node.addEventListener("pointermove", event => {
-      if (this.drag) this.slide((event as PointerEvent).clientX);
+    this.node.addEventListener("pointermove", event => this.slide(event as PointerEvent));
+    this.node.addEventListener("pointerup", event => {
+      if (this.drag?.id !== (event as PointerEvent).pointerId) return;
+      this.slide(event as PointerEvent);
+      const { entry, value } = this.drag;
+      this.drag = null;
+      this.pointed(() => this.adjust(entry, value));
     });
-    this.node.addEventListener("pointerup", () => this.drag = null);
-    this.node.addEventListener("pointercancel", () => this.drag = null);
+    this.node.addEventListener("pointercancel", event => {
+      if (this.drag?.id !== (event as PointerEvent).pointerId) return;
+      this.drag = null;
+      this.render();
+    });
     this.render();
   }
 
@@ -146,7 +170,8 @@ export class MenuOverlay extends Overlay {
     return this.stack[this.stack.length - 1];
   }
 
-  refresh() {
+  refresh(style = this.style) {
+    this.style = style;
     this.render();
   }
 
@@ -157,11 +182,12 @@ export class MenuOverlay extends Overlay {
 
   replace(page: MenuPage) {
     this.top.page = page;
-    this.top.cursor = Math.min(this.top.cursor, page.entries.length - 1);
+    this.top.cursor = page.initial ?? Math.min(this.top.cursor, page.entries.length - 1);
     this.render();
   }
 
-  private back(close: boolean) {
+  back(close = false) {
+    this.screen.feedback?.("back");
     this.stack.pop()?.page.closed?.();
     if (this.stack.length && !close) this.render();
     else this.close();
@@ -170,7 +196,10 @@ export class MenuOverlay extends Overlay {
   private step(delta: number) {
     const count = this.top.page.entries.length;
     this.top.pinned = false;
-    if (count && delta) this.top.cursor = (this.top.cursor + delta + count) % count;
+    if (count > 1 && delta) {
+      this.top.cursor = (this.top.cursor + delta + count) % count;
+      this.screen.feedback?.("navigate");
+    }
   }
 
   private pointed(change: () => void) {
@@ -179,26 +208,37 @@ export class MenuOverlay extends Overlay {
     if (this.stack.length) this.render();
   }
 
-  private slide(x: number) {
-    const drag = this.drag, entry = drag && this.top.page.entries[drag.index] as SliderEntry | undefined;
-    if (!drag || entry?.kind !== "slider") return;
-    const fraction = Math.max(0, Math.min(1, (x - drag.left) / Math.max(1, drag.width)));
-    const value = entry.min + Math.round(fraction * (entry.max - entry.min) / entry.step) * entry.step;
-    if (value !== entry.value) this.pointed(() => entry.change(Math.max(entry.min, Math.min(entry.max, value))));
+  private slide(pointer: PointerEvent) {
+    const drag = this.drag;
+    if (!drag || pointer.pointerId !== drag.id) return;
+    const { min, max, step } = drag.entry;
+    const fraction = Math.max(0, Math.min(1, (pointer.clientX - drag.left) / drag.width));
+    const value = min + Math.round(fraction * (max - min) / step) * step;
+    drag.value = Math.min(max, Number(value.toFixed(8)));
+    drag.paint(drag.value);
+  }
+
+  private adjust(entry: SliderEntry, value: number) {
+    const next = Math.max(entry.min, Math.min(entry.max, Number(value.toFixed(8))));
+    if (next === entry.value) return;
+    this.screen.feedback?.(next > entry.value ? "increase" : "decrease");
+    entry.change(next);
   }
 
   protected handle(action: InputAction) {
     const { page } = this.top;
+    if (this.style.shortcut?.(page, action)) return true;
     const entry = page.entries[this.top.cursor];
     if (action.type === "back" || action.type === "pause" || action.type === "confirm") {
       this.back(action.type !== "back");
       return true;
     }
-    if (action.type === "move" && (action.direction === "up" || action.direction === "down")) this.step(action.direction === "up" ? -1 : 1);
+    if (action.type === "move" && page.horizontal && (action.direction === "left" || action.direction === "right")) this.step(action.direction === "left" ? -1 : 1);
+    else if (action.type === "move" && (action.direction === "up" || action.direction === "down")) this.step(action.direction === "up" ? -1 : 1);
     else if (action.type === "move" && entry?.kind === "choice") this.cycle(entry, action.direction === "left" ? -1 : 1);
     else if (action.type === "move" && entry?.kind === "slider") {
       const next = entry.value + (action.direction === "left" ? -entry.step : entry.step);
-      entry.change(Math.max(entry.min, Math.min(entry.max, next)));
+      this.adjust(entry, next);
     }
     else if (action.type === "activate" && entry) this.activate(entry);
     else return true;
@@ -209,23 +249,40 @@ export class MenuOverlay extends Overlay {
   private cycle(entry: Extract<MenuEntry, { kind: "choice" }>, delta: number) {
     const index = entry.choices.findIndex(choice => choice.value === entry.value);
     const next = entry.choices[(index + delta + entry.choices.length) % entry.choices.length];
-    if (next) entry.change(next.value);
+    if (!next) return;
+    if (next.value !== entry.value) {
+      const enabled = next.value === "true" || next.value === "on";
+      const disabled = next.value === "false" || next.value === "off";
+      this.screen.feedback?.(enabled ? "enable" : disabled ? "disable" : "select");
+    }
+    entry.change(next.value);
+  }
+
+  push(page: MenuPage) {
+    this.stack.push({ page, cursor: page.initial ?? 0 });
+    this.render();
   }
 
   private activate(entry: MenuEntry) {
+    if (entry.kind === "action" || entry.kind === "submenu") this.screen.feedback?.("select");
     if (entry.kind === "action") entry.run();
-    else if (entry.kind === "submenu") this.stack.push({ page: entry.open(), cursor: 0 });
-    else if (entry.kind === "choice") this.cycle(entry, 1);
+    else if (entry.kind === "submenu") {
+      const page = entry.open();
+      this.stack.push({ page, cursor: page.initial ?? 0 });
+    }
+    else if (entry.kind === "choice" && !this.style.openChoice?.(this.top.cursor)) this.cycle(entry, 1);
   }
 
   private row(entry: MenuEntry, index: number, selected: boolean, height: number) {
     const { style } = this;
     const row = document.createElement("div");
-    row.addEventListener("pointerenter", () => {
+    if (style.hover) row.addEventListener("pointerenter", event => {
+      if (event.pointerType === "touch") return;
       if (!this.drag && this.top.cursor !== index) this.pointed(() => Object.assign(this.top, { cursor: index, pinned: true }));
     });
     row.addEventListener("click", () => this.pointed(() => {
       this.top.cursor = index;
+      if (entry.kind === "choice" && this.style.openChoice) this.top.pinned = true;
       if (entry.kind !== "slider") this.activate(entry);
     }));
     const color = selected ? style.selected : style.text.color;
@@ -233,7 +290,7 @@ export class MenuOverlay extends Overlay {
     row.style.cssText = `display:flex;align-items:center;flex:none;height:${height}px;padding:0 ${height * 0.4}px;border-bottom:1px solid ${Color.css(style.separator)};background:${background};${style.font(style.text)};color:${Color.css(color)}`;
     const label = document.createElement("span");
     label.style.cssText = "flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
-    label.textContent = entry.label.toUpperCase();
+    label.textContent = style.decorate ? entry.label : entry.label.toUpperCase();
     row.appendChild(label);
     if (entry.kind === "choice") {
       const value = document.createElement("span");
@@ -252,7 +309,7 @@ export class MenuOverlay extends Overlay {
         });
       }
       const text = document.createElement("span");
-      text.textContent = current.toUpperCase();
+      text.textContent = style.decorate ? current : current.toUpperCase();
       value.append(left, text, right);
       row.appendChild(value);
     } else if (entry.kind === "slider") {
@@ -263,21 +320,28 @@ export class MenuOverlay extends Overlay {
       track.style.cssText = `position:relative;display:inline-block;width:${width}px;height:${Math.max(2, height * 0.06)}px;background:${Color.css(color)}`;
       const knob = document.createElement("span");
       const size = style.text.size * 0.8;
-      const fraction = (entry.value - entry.min) / Math.max(1, entry.max - entry.min);
-      knob.style.cssText = `position:absolute;top:50%;left:${fraction * width}px;width:${size}px;height:${size}px;transform:translate(-50%,-50%)`;
+      knob.style.cssText = `position:absolute;top:50%;left:var(--progress);width:${size}px;height:${size}px;transform:translate(-50%,-50%)`;
       style.mask(knob, style.knob, color);
       track.appendChild(knob);
       value.style.cursor = "pointer";
-      value.addEventListener("pointerdown", event => {
-        const pointer = event as PointerEvent, bounds = track.getBoundingClientRect();
-        this.top.cursor = index;
-        this.drag = { index, left: bounds.left, width: bounds.width };
-        this.node.setPointerCapture(pointer.pointerId);
-        this.slide(pointer.clientX);
-      });
+
       const text = document.createElement("span");
       text.style.cssText = `min-width:${style.text.size * 2.5}px;text-align:right`;
-      text.textContent = entry.format(entry.value);
+      const paint = (current: number) => {
+        const fraction = (current - entry.min) / (entry.max - entry.min || 1);
+        track.style.setProperty("--progress", fraction * 100 + "%");
+        text.textContent = entry.format(current);
+      };
+      paint(entry.value);
+      value.addEventListener("pointerdown", event => {
+        const pointer = event as PointerEvent, bounds = track.getBoundingClientRect();
+        if (this.drag || !bounds.width) return;
+        this.top.cursor = index;
+        this.top.pinned = true;
+        this.drag = { id: pointer.pointerId, entry, left: bounds.left, width: bounds.width, value: entry.value, paint };
+        value.setPointerCapture(pointer.pointerId);
+        this.slide(pointer);
+      });
       value.append(track, text);
       row.appendChild(value);
     } else if (entry.kind === "submenu") {
@@ -290,8 +354,10 @@ export class MenuOverlay extends Overlay {
   }
 
   private render() {
+    if (this.drag) return;
     const { page } = this.top;
-    const cursor = this.top.cursor = Math.max(0, Math.min(this.top.cursor, page.entries.length - 1));
+    const entries = page.entries;
+    const cursor = this.top.cursor = Math.max(0, Math.min(this.top.cursor, entries.length - 1));
     const { style, screen } = this;
     const width = Math.min(screen.height * 1.125, screen.width * 0.9);
     const panel = style.panel(width);
@@ -306,15 +372,33 @@ export class MenuOverlay extends Overlay {
       panel.appendChild(text);
     }
     const rowHeight = style.text.size * 2;
-    const visible = Math.max(1, Math.floor((screen.height * 0.9 - style.title.size * 1.6) / rowHeight) - 1);
+    const visible = style.visibleRows?.(page) ?? Math.max(1, Math.floor((screen.height * 0.9 - style.title.size * 1.6) / rowHeight) - 1);
     const centered = cursor - Math.floor(visible / 2), pinned = this.top.pinned && this.top.first !== undefined ? Math.max(cursor - visible + 1, Math.min(cursor, this.top.first)) : centered;
-    const first = this.top.first = Math.max(0, Math.min(pinned, page.entries.length - visible));
+    const first = this.top.first = Math.max(0, Math.min(pinned, entries.length - visible));
     const list = document.createElement("div");
     list.style.cssText = `display:flex;flex-direction:column;border-top:1px solid ${Color.css(style.separator)}`;
-    page.entries.slice(first, first + visible).forEach((entry, index) => list.appendChild(this.row(entry, first + index, first + index === cursor, rowHeight)));
+    entries.slice(first, first + visible + style.previewRows).forEach((entry, index) => list.appendChild(this.row(entry, first + index, first + index === cursor, rowHeight)));
     panel.appendChild(list);
-    this.node.textContent = "";
-    this.node.appendChild(panel);
+    style.decorate?.({
+      panel, title, list, page, entries, cursor, first,
+      back: () => this.back(false),
+      step: delta => this.pointed(() => this.step(delta)),
+      adjust: (index, delta) => this.pointed(() => {
+        const entry = entries[index];
+        if (entry.kind !== "slider") return;
+        this.top.cursor = index;
+        this.top.pinned = true;
+        this.adjust(entry, entry.value + entry.step * delta);
+      }),
+      choose: (index, value) => this.pointed(() => {
+        const entry = entries[index];
+        if (entry.kind !== "choice") return;
+        this.top.cursor = index;
+        const position = (key: string) => entry.choices.findIndex(choice => choice.value === key);
+        this.cycle(entry, position(value) - position(entry.value));
+      }),
+    });
+    this.node.replaceChildren(panel);
   }
 }
 
@@ -359,6 +443,7 @@ export class KeyboardOverlay extends Overlay {
   }
 
   private done(result: "submit" | "cancel") {
+    this.screen.feedback?.(result === "submit" ? "submit" : "back");
     this.stopListening();
     this.close();
     this.finish(result, this.entry.text);
@@ -372,9 +457,12 @@ export class KeyboardOverlay extends Overlay {
       return true;
     }
     const rows = this.rows;
-    if (action.type === "back") this.entry.press({ command: "backspace" });
-    else if (action.type === "pause" || action.type === "confirm") return this.done("submit"), true;
+    if (action.type === "back") {
+      this.screen.feedback?.("delete");
+      this.entry.press({ command: "backspace" });
+    } else if (action.type === "pause" || action.type === "confirm") return this.done("submit"), true;
     else if (action.type === "move") {
+      this.screen.feedback?.("navigate");
       const vertical = action.direction === "up" ? -1 : action.direction === "down" ? 1 : 0;
       this.row = (this.row + vertical + rows.length) % rows.length;
       const width = rows[this.row].length;
@@ -385,8 +473,10 @@ export class KeyboardOverlay extends Overlay {
   }
 
   private press() {
-    const result = this.entry.press(this.rows[this.row][this.column]);
+    const key = this.rows[this.row][this.column];
+    const result = this.entry.press(key);
     if (result) this.done(result);
+    else this.screen.feedback?.("command" in key && key.command === "backspace" ? "delete" : "key");
     return !!result;
   }
 

@@ -1,4 +1,13 @@
 use super::*;
+use winit::event::TouchPhase;
+
+#[derive(Clone, Copy)]
+pub(in crate::app) struct Finger {
+    index: u64,
+    primary: bool,
+    x: f64,
+    y: f64,
+}
 
 impl ShellCoordinator {
     pub(in crate::app) fn open_inspector(&mut self) {
@@ -68,6 +77,7 @@ impl ShellCoordinator {
     fn pointer_input(&self, kind: PointerKind, button: u16) -> ShellInput {
         let (x, y) = self.input.cursor();
         ShellInput::Pointer {
+            finger: None,
             kind,
             sample: PointerSample {
                 x,
@@ -139,10 +149,10 @@ impl ShellCoordinator {
                     self.route_keyboard_to_game(physical_key, true);
                 }
                 HeldInput::Pointer {
-                    phase: PointerPhase::ButtonUp,
+                    phase: phase @ (PointerPhase::ButtonUp | PointerPhase::Cancel),
                     button,
                 } if self.input.captured_connection().is_some() => {
-                    self.route_pointer(PointerPhase::ButtonUp, button, 0, 0);
+                    self.route_pointer(phase, button, 0, 0);
                 }
                 HeldInput::Pointer { phase, button }
                     if !outcome.claimed && outcome.over_tracked_surface =>
@@ -255,7 +265,70 @@ impl ShellCoordinator {
         self.compositor.borrow_mut().request_redraw();
     }
 
+    pub(super) fn handle_finger(&mut self, id: u64, x: f64, y: f64, phase: TouchPhase) {
+        let key = (self.input_window, id);
+        let (kind, route) = match phase {
+            TouchPhase::Started => {
+                let index = (0..)
+                    .find(|i| self.fingers.values().all(|f| f.index != *i))
+                    .unwrap();
+                let primary = !self.fingers.keys().any(|(slot, _)| *slot == key.0);
+                self.fingers.insert(
+                    key,
+                    Finger {
+                        index,
+                        primary,
+                        x,
+                        y,
+                    },
+                );
+                (PointerKind::Down, PointerPhase::ButtonDown)
+            }
+            TouchPhase::Moved => (PointerKind::Move, PointerPhase::Move),
+            TouchPhase::Ended => (PointerKind::Up, PointerPhase::ButtonUp),
+            TouchPhase::Cancelled => (PointerKind::Cancel, PointerPhase::Cancel),
+        };
+        let Some(finger) = self.fingers.get_mut(&key) else {
+            return;
+        };
+        (finger.x, finger.y) = (x, y);
+        let active = matches!(phase, TouchPhase::Started | TouchPhase::Moved);
+        let sequence = finger.primary.then(|| {
+            self.input.set_cursor(x, y);
+            self.held.hold(HeldInput::Pointer {
+                phase: route,
+                button: u32::from(phase != TouchPhase::Moved),
+            })
+        });
+        self.shell.input(
+            sequence,
+            key.0,
+            ShellInput::Pointer {
+                finger: Some((finger.index, finger.primary)),
+                kind,
+                sample: PointerSample {
+                    x,
+                    y,
+                    at: Instant::now(),
+                },
+                button: 0,
+                buttons: u8::from(active),
+                ctrl_key: self.input.dom_control_key(),
+                shift_key: self.input.dom_shift_key(),
+            },
+        );
+        if !active {
+            self.fingers.remove(&key);
+        }
+    }
+
     pub(in crate::app) fn handle_focus_lost(&mut self) {
+        let window = self.input_window;
+        for ((slot, id), finger) in self.fingers.clone() {
+            self.input_window = slot;
+            self.handle_finger(id, finger.x, finger.y, TouchPhase::Cancelled);
+        }
+        self.input_window = window;
         if let Some(connection) = self.input.captured_connection() {
             self.cancel_pointer_connection(connection);
         }

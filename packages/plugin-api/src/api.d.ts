@@ -44,6 +44,7 @@ export type Resource = Readonly<{
     homepage?: string;
     /** Addresses of screenshots, over HTTPS on hosts in `allowed-hosts`. */
     images?: readonly string[];
+    metadata?: unknown;
     executable?: boolean;
     managed?: boolean;
 }>;
