@@ -153,6 +153,7 @@ export class Shell extends ThemeShell<ThemeScreen, View | EsdeView> {
     return [
       ...choice("Theme variant", "variant", theme?.variant ?? "", labelled(capabilities.variants)),
       ...choice("Color scheme", "colorScheme", theme?.colorScheme ?? "", labelled(capabilities.colorSchemes)),
+      ...choice("List selection contrast", "selectionContrast", selection.selectionContrast ?? "theme", [{ value: "theme", label: "Theme default" }, { value: "enhanced", label: "Enhanced" }]),
       ...choice("Font size", "fontSize", theme?.fontSize ?? "", capabilities.fontSizes.map(size => ({ value: size, label: size }))),
       ...choice("Aspect ratio", "aspectRatio", selection.aspectRatio ?? "automatic", automatic(capabilities.aspectRatios)),
       ...choice("Theme language", "language", selection.language ?? "automatic", automatic(capabilities.languages)),

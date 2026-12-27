@@ -80,15 +80,6 @@ export class GamelistView extends View {
     });
   }
 
-  private step(action: string, direction?: string) {
-    const list = this.list;
-    if (!list) return false;
-    if (list instanceof ImageGridComponent) return list.step(action, direction);
-    const steps: Record<string, number> = { up: -1, down: 1, left: -10, right: 10 };
-    const delta = action === "move" ? steps[direction ?? ""] : action === "previous" ? -10 : action === "next" ? 10 : 0;
-    return !!delta && list.move(delta, Math.abs(delta) === 1);
-  }
-
   refreshed(game: GameData | null) {
     if (game && game === this.games[this.cursor]) this.apply(game);
   }
@@ -97,7 +88,7 @@ export class GamelistView extends View {
     if (action === "back") this.actions.back();
     else if (action === "option" && this.games[this.cursor]) void this.games[this.cursor].toggleFavorite();
     else if (action === "activate" && this.games[this.cursor]) this.actions.launch(this.games[this.cursor]);
-    else if (this.step(action, direction)) void this.select();
+    else if (this.list?.step(action, direction)) void this.select();
     else return action === "move";
     return true;
   }

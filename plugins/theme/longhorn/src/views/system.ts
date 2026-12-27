@@ -2,7 +2,7 @@ import type { SystemData } from "../data/library";
 import { Binder, GlobalBinding } from "../render/binding";
 import type { Screen } from "../render/component";
 import type { HelpPrompt } from "../render/help";
-import { CarouselComponent, ImageGridComponent, type ListEntry } from "../render/lists";
+import { CarouselComponent, ImageGridComponent, type ListEntry, TextListComponent } from "../render/lists";
 import { ThemeElement } from "../theme/model";
 import { View } from "./view";
 
@@ -19,8 +19,8 @@ export class SystemView extends View {
   }
 
   private get list() {
-    const component = this.components.get("imagegrid") ?? this.components.get("systemcarousel");
-    return component instanceof ImageGridComponent || component instanceof CarouselComponent ? component : null;
+    const component = this.components.get("textlist") ?? this.components.get("imagegrid") ?? this.components.get("systemcarousel");
+    return component instanceof TextListComponent || component instanceof ImageGridComponent || component instanceof CarouselComponent ? component : null;
   }
 
   private static fallbackTemplate() {
@@ -39,8 +39,8 @@ export class SystemView extends View {
     const system = this.systems[cursor];
     const view = system.theme().view("system");
     if (!view) return;
-    const primary = view.element("imagegrid", "imagegrid") ?? view.element("systemcarousel", "carousel");
-    if (primary && !primary.child("itemTemplate")) primary.children.push(["itemTemplate", SystemView.fallbackTemplate()]);
+    const primary = view.element("textlist", "textlist") ?? view.element("imagegrid", "imagegrid") ?? view.element("systemcarousel", "carousel");
+    if (primary && primary.type !== "textlist" && !primary.child("itemTemplate")) primary.children.push(["itemTemplate", SystemView.fallbackTemplate()]);
     this.build(view, (name, element) => element.extra > 0 || element === primary || name === "systemInfo" || name === "help", system.theme().view("screen"));
     const entries: ListEntry[] = this.systems.map(item => ({ name: item.fullName, folder: false, binder: this.global.with(item) }));
     this.list?.setEntries(entries, cursor);

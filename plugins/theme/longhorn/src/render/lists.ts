@@ -33,6 +33,7 @@ export class ItemComponent extends Component {
 }
 
 export abstract class ListComponent extends Component {
+  abstract step(action: string, direction?: string): boolean;
   protected entries: ListEntry[] = [];
   protected items = new Map<number, ItemComponent>();
   protected template: ThemeElement | undefined;
@@ -100,6 +101,7 @@ export abstract class ListComponent extends Component {
 }
 
 export class TextListComponent extends ListComponent {
+  readonly vertical = true;
   private rows: HTMLElement[] = [];
   private selector = document.createElement("div");
   private texture = this.selector.appendChild(document.createElement("div"));
@@ -110,6 +112,12 @@ export class TextListComponent extends ListComponent {
     this.texture.style.cssText = "position:absolute;inset:0";
     this.node.appendChild(this.selector);
     this.node.style.overflow = "hidden";
+  }
+
+  step(action: string, direction = "") {
+    const steps: Record<string, number> = { up: -1, down: 1, left: -10, right: 10 };
+    const delta = action === "move" ? steps[direction] : action === "previous" ? -10 : action === "next" ? 10 : 0;
+    return !!delta && this.move(delta, Math.abs(delta) === 1);
   }
 
   private fontSize() {
@@ -147,10 +155,12 @@ export class TextListComponent extends ListComponent {
     const color = this.number("selectorColor", image ? 0xffffffff : 0x000000ff);
     const end = this.number("selectorColorEnd", color);
     style.left = "0"; style.width = `${this.box.w}px`;
-    style.top = `${y + this.number("selectorOffsetY", 0) * row + (row - height) / 2}px`; style.height = `${height}px`;
+    style.top = `${y + this.number("selectorOffsetY", 0) * (this.parent?.size[1] ?? this.screen.height)}px`; style.height = `${height}px`;
     style.display = this.entries.length && !this.template ? "" : "none";
+    const tile = this.bool("selectorImageTile", false);
     ImageComponent.paintTexture(style, this.texture.style, {
       source: image ? ThemeFiles.url(image) : undefined, color, end, horizontal: this.string("selectorGradientType") === "horizontal",
+      fill: tile ? "auto" : "100% 100%", repeat: tile ? "repeat" : "no-repeat", position: "0 0",
     });
   }
 

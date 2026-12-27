@@ -2,7 +2,7 @@ import { Color } from "@polymer-fe/theme-shell/color";
 import { ThemeFiles } from "../../theme/files";
 import type { ThemeElement } from "../../theme/model";
 import { Component } from "../../render/component";
-import { ImageInfo } from "../../render/image";
+import { ImageComponent, ImageInfo } from "../../render/image";
 import type { Updatable } from "../data";
 import { ESDE_FONT, EsdeMarquee, EsdeText } from "./elements";
 
@@ -360,6 +360,7 @@ export class EsdeGrid extends EsdePrimary {
 export class EsdeTextList extends EsdePrimary {
   private rows: HTMLElement[] = [];
   private selector = document.createElement("div");
+  private texture = this.selector.appendChild(document.createElement("div"));
   private readonly marquee = new EsdeMarquee();
 
   private static luminance(color: number) {
@@ -393,6 +394,7 @@ export class EsdeTextList extends EsdePrimary {
     if (!element.has("pos")) this.set("pos", [0, 0.1]);
     if (!element.has("size")) this.set("size", [1, 0.8]);
     this.selector.style.cssText = "position:absolute";
+    this.texture.style.cssText = "position:absolute;inset:0";
     this.node.appendChild(this.selector);
   }
 
@@ -414,6 +416,24 @@ export class EsdeTextList extends EsdePrimary {
     super.stop(restore);
   }
 
+  private paintSelector(y: number, font: number) {
+    const color = this.number("selectorColor", 0x333333ff), end = this.number("selectorColorEnd", color);
+    const image = this.string("selectorImagePath"), tile = this.bool("selectorImageTile", false);
+    const fraction = (key: string, min = 0) => Math.max(min, Math.min(1, this.number(key, 0)));
+    const height = this.state.has("selectorHeight") ? fraction("selectorHeight") * this.screen.height : font * 1.5;
+    const width = this.state.has("selectorWidth") ? fraction("selectorWidth") * this.screen.width : this.box.w;
+    const dx = fraction("selectorHorizontalOffset", -1) * (this.parent?.size[0] ?? this.screen.width);
+    const dy = fraction("selectorVerticalOffset", -1) * (this.parent?.size[1] ?? this.screen.height);
+    Object.assign(this.selector.style, {
+      display: this.entries.length ? "" : "none", top: `${y + dy}px`, left: `${dx}px`, width: `${width}px`, height: `${height}px`,
+    });
+    ImageComponent.paintTexture(this.selector.style, this.texture.style, {
+      source: image ? ThemeFiles.url(image) : undefined, color, end, horizontal: this.string("selectorGradientType", "horizontal") === "horizontal",
+      fill: tile ? "auto" : "100% 100%", repeat: tile ? "repeat" : "no-repeat", position: "0 0",
+    });
+    return !image && color === end && width >= this.box.w && height >= font && !dx && !dy ? color : 0;
+  }
+
   protected paint(autoWidth: boolean, autoHeight: boolean) {
     super.paint(autoWidth, autoHeight);
     const font = this.number("fontSize", 0.045) * Math.min(this.screen.width, this.screen.height);
@@ -423,21 +443,12 @@ export class EsdeTextList extends EsdePrimary {
     const start = Math.max(0, Math.min(this.cursor - Math.floor(visible / 2), count - visible));
     const margin = this.number("horizontalMargin", 0) * this.screen.width;
     const primary = this.number("primaryColor", 0x0000ffff);
-    const selector = this.number("selectorColor", 0x333333ff);
+    const selector = this.paintSelector((this.cursor - start) * entry, font);
     const background = this.number("selectedBackgroundColor", 0);
     const align = this.string("horizontalAlignment", "left");
     const family = `"${this.screen.font(this.string("fontPath") || ESDE_FONT)}"`;
-    const selectorHeight = this.number("selectorHeight", 0) * this.screen.height || entry;
-    const selectorWidth = this.number("selectorWidth", 0) * this.screen.width || this.box.w;
-    const coversText = selectorWidth >= this.box.w && selectorHeight >= font && !this.number("selectorHorizontalOffset", 0) && !this.number("selectorVerticalOffset", 0);
-    const backdrop = Color.alpha(background) ? background : coversText ? selector : 0;
-    const selectedColor = EsdeTextList.readableColor(this.number("selectedColor", primary), backdrop);
-    const selected = (this.cursor - start) * entry;
-    Object.assign(this.selector.style, {
-      display: count ? "" : "none", top: `${selected + (entry - selectorHeight) / 2 + this.number("selectorVerticalOffset", 0) * this.screen.height}px`,
-      left: `${this.number("selectorHorizontalOffset", 0) * this.screen.width}px`, width: `${selectorWidth}px`, height: `${selectorHeight}px`,
-      backgroundColor: Color.css(selector),
-    });
+    const selected = this.number("selectedColor", primary);
+    const selectedColor = this.bool("enhanceContrast", false) ? EsdeTextList.readableColor(selected, Color.alpha(background) ? background : selector) : selected;
     while (this.rows.length < visible) {
       const row = document.createElement("div");
       row.style.cssText = "position:absolute;left:0;right:0;display:flex;align-items:center;white-space:nowrap;overflow:hidden;box-sizing:border-box";

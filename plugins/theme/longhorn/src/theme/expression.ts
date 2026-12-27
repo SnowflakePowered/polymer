@@ -3,7 +3,7 @@ export type Variables = ReadonlyMap<string, Value>;
 
 type Token = { kind: "number" | "string" | "word" | "operator"; text: string; value?: Value };
 
-const operators = ["||", "&&", "==", "!=", "<=", ">=", "<", ">", "+", "-", "*", "/", "%", "!", "?", ":", "(", ")", ","];
+const operators = ["||", "&&", "==", "!=", "<=", ">=", "<", ">", "+", "-", "*", "/", "%", "!", "?", ":", "(", ")", ",", "."];
 
 export class Expression {
   private tokens: Token[];
@@ -139,7 +139,13 @@ export class Expression {
   private unary(): Value {
     if (this.take("!")) return Expression.truthy(this.unary()) ? 0 : 1;
     if (this.take("-")) return -Expression.operand(this.unary());
-    return this.primary();
+    let value = this.primary();
+    while (this.take(".")) {
+      const method = this.tokens[this.index++];
+      if (method?.kind !== "word" || !this.take("(")) throw new Error("Expected method call");
+      value = this.call(method.text.toLowerCase(), [value]);
+    }
+    return value;
   }
 
   private primary(): Value {
@@ -157,8 +163,7 @@ export class Expression {
     return word === "true" ? 1 : word === "false" ? 0 : token.text;
   }
 
-  private call(name: string): Value {
-    const args: Value[] = [];
+  private call(name: string, args: Value[] = []): Value {
     if (!this.take(")")) {
       do args.push(this.ternary()); while (this.take(","));
       if (!this.take(")")) throw new Error("Expected ')'");
