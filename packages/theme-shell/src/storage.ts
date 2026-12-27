@@ -118,8 +118,8 @@ export class StorageMenu {
     const inspection = () => menu.inspections.get(volume.id);
     return {
       title: artifact.label,
-      text: [DEPOTS[artifact.depotType], artifact.version && `Version ${artifact.version}`, `${artifact.fileCount.toLocaleString()} files`, StorageMenu.size(artifact.byteLength),
-        Date.parse(artifact.installed) > 0 && `Installed ${new Date(artifact.installed).toLocaleDateString()}`].filter(Boolean).join("\n"),
+      text: [DEPOTS[artifact.depotType], artifact.version, StorageMenu.size(artifact.byteLength),
+        Date.parse(artifact.installed) > 0 && new Date(artifact.installed).toLocaleDateString()].filter(Boolean).join("\n"),
       get entries(): MenuEntry[] {
         const current = inspection();
         return current && !current.dirty && current.artifacts.some(item => item.id === artifact.id) ? [{ kind: "submenu", label: "Uninstall", open: () => menu.uninstallPage(volume, [artifact.id]) }] : [];

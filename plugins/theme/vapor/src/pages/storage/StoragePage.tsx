@@ -24,8 +24,8 @@ function Volume(props: { volume: ConsoleStorageVolume; installs: Job[]; bootstra
   const total = () => (checked()?.artifacts ?? []).reduce((sum, artifact) => sum + artifact.byteLength, 0);
   const run = (action: () => Promise<unknown>) => props.run(async () => { await action(); await refetch(); });
   const remove = () => run(async () => { const removal = plan(); if (removal && !removal.affected.length) await props.volume.artifacts.uninstall(removal); setPlan(undefined); });
-  const describe = (artifact: StorageArtifact) => [DEPOTS[artifact.depotType], artifact.version && `Version ${artifact.version}`, `${artifact.fileCount.toLocaleString()} files`,
-    Date.parse(artifact.installed) > 0 && `Installed ${new Date(artifact.installed).toLocaleDateString()}`].filter(Boolean).join(" · ");
+  const describe = (artifact: StorageArtifact) => [DEPOTS[artifact.depotType], artifact.version,
+    Date.parse(artifact.installed) > 0 && new Date(artifact.installed).toLocaleDateString()].filter(Boolean).join(" · ");
   return <>
     <Show when={checked()?.dirty}><div class="vp-notice"><p>This NAND has uncommitted changes. Recover it before launching or installing content.</p><Button disabled={props.busy} onClick={() => setRecovering(true)}>Recover NAND</Button></div></Show>
     <Field label={props.volume.label ?? "Internal NAND"} description={inspection.error ? message(inspection.error) : `${checked()?.artifacts.length ?? "…"} titles · ${size(total())}`} icon={<Icon name="storage" />}>
