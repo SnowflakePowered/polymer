@@ -31,7 +31,7 @@ fn directories_created_beside_a_nested_mount_keep_their_whole_path() {
     filesystem.materialize().unwrap();
 
     for name in ["shaderlog", "texturelog"] {
-        let path = VfsPathBuf::new(&format!("/android/external/files/{name}")).unwrap();
+        let path = VfsPathBuf::new(format!("/android/external/files/{name}")).unwrap();
         filesystem.create_dir(&path).unwrap();
         assert!(filesystem.metadata(&path).is_ok());
         assert!(
