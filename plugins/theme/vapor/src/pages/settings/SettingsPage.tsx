@@ -4,7 +4,7 @@ import type { ImportedKey, LibrarySource } from "@polymer-fe/frontend";
 import { formatBytes } from "@polymer-fe/frontend/format";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { useShell } from "../../app/shell";
-import { ConfirmModal, ContextMenu, DropdownField, Field, Page, PagedSettings, ProgressBar, Throbber } from "../../ui";
+import { Button, ConfirmModal, ContextMenu, DropdownField, Field, Page, PagedSettings, ProgressBar, Throbber } from "../../ui";
 import { platformName } from "../library/platform";
 import { PluginsSection } from "./PluginsSection";
 import "./settings.css";
@@ -77,7 +77,7 @@ function SystemFiles(props: { kind: "firmware" | "keys" }) {
       <For each={entries()}>{entry => <>
         <h3 class="vp-section-title">{platformName(entry.platform)}</h3>
         <Show when={props.kind === "firmware"}><For each={entry.firmware}>{file => <Field label={file.names[0] ?? file.label} description={formatBytes(file.byteLength)} focusable />}</For></Show>
-        <Show when={props.kind === "keys"}><For each={entry.keys.slice(0, visible())}>{key => <Field label={key.id} description={[key.namespace === "content" ? "Content key" : "System key", key.titleId, formatBytes(key.byteLength)].filter(Boolean).join(" · ")} onActivate={() => setRemoving({ platform: entry.platform, key })} />}</For>
+        <Show when={props.kind === "keys"}><For each={entry.keys.slice(0, visible())}>{key => <Field label={key.id} description={[key.namespace === "content" ? "Content key" : "System key", key.titleId, formatBytes(key.byteLength)].filter(Boolean).join(" · ")}><Button danger onClick={() => setRemoving({ platform: entry.platform, key })}>Delete</Button></Field>}</For>
         <Show when={entry.keys.length > visible()}><Field label="Show more keys" onActivate={() => setVisible(count => count + VISIBLE_KEYS)} /></Show></Show>
       </>}</For>
     </Show>}</Show>

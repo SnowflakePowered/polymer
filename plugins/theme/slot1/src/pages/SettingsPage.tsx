@@ -48,7 +48,7 @@ function SystemFiles() {
     <For each={files()}>{entry => <>
       <h2 class="sk-heading">{platformName(entry.platform)}</h2>
       <For each={entry.firmware}>{file => <Row icon="storage" caption={`Firmware · ${formatBytes(file.byteLength)}`} label={file.names[0] ?? file.label} />}</For>
-      <For each={entry.keys.slice(0, VISIBLE_KEYS)}>{key => <Row icon="key" caption={[key.namespace === "content" ? "Content key" : "System key", key.titleId].filter(Boolean).join(" · ")} label={key.id} onActivate={() => setRemoving({ platform: entry.platform, key })} />}</For>
+      <For each={entry.keys.slice(0, VISIBLE_KEYS)}>{key => <Row icon="key" caption={[key.namespace === "content" ? "Content key" : "System key", key.titleId].filter(Boolean).join(" · ")} label={key.id}><ActionButton tone="red" icon="delete" label="Delete" focusable onClick={() => setRemoving({ platform: entry.platform, key })} /></Row>}</For>
       <Show when={entry.keys.length > VISIBLE_KEYS}><Row icon="key" label={`${entry.keys.length - VISIBLE_KEYS} more keys`} /></Show>
     </>}</For>
     <Show when={files() && !files()!.length}><Row icon="key" label="Nothing imported" /></Show>

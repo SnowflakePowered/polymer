@@ -1,6 +1,6 @@
 import { formatBytes } from "@polymer-fe/frontend/format";
 import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup } from "solid-js";
-import { ActionRow, Section, DetailList, ListRow, Select, TextField, ConfirmDialog } from "../../ui";
+import { ActionRow, Button, Section, DetailList, ListRow, Select, TextField, ConfirmDialog } from "../../ui";
 import { importSystemFiles } from "@polymer-fe/solid/settings";
 import type { ImportedKey, Job } from "@polymer-fe/frontend";
 import { useShell } from "../../app/shell-context";
@@ -85,7 +85,7 @@ export function KeySettings(props: { kind: "firmware" | "keys" }) {
         <Show when={matching().length} fallback={<p class="hz-description">{keys()?.length ? "No keys match the filter." : "No keys have been imported for this platform."}</p>}>
           <ul class="horizon-key-list">
             <For each={matching().slice(0, visible())}>{key => <li>
-              <ActionRow next description={[key.namespace === "content" ? "Content key" : "System key", key.titleId, formatBytes(key.byteLength)].filter(Boolean).join(" · ")} onClick={() => setRemoving(key)}>{key.id}</ActionRow>
+              <ListRow label={key.id} description={[key.namespace === "content" ? "Content key" : "System key", key.titleId, formatBytes(key.byteLength)].filter(Boolean).join(" · ")}><Button appearance="danger" onClick={() => setRemoving(key)}>Delete</Button></ListRow>
             </li>}</For>
           </ul>
           <Show when={matching().length > visible()}>

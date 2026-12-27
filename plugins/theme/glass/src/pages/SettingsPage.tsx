@@ -4,7 +4,7 @@ import { importSystemFiles, useControllerDevices, useLibrarySources, usePlatform
 import type { ImportedKey, LibrarySource } from "@polymer-fe/frontend";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { platformName, useShell } from "../app/shell";
-import { ACCENT, Alert, Dropdown, Glass, Icon, Row, Sheet, TrafficLights, dragArea, type IconName } from "../ui/controls";
+import { ACCENT, Alert, Button, Dropdown, Glass, Icon, Row, Sheet, TrafficLights, dragArea, type IconName } from "../ui/controls";
 import { ControlsPane } from "./controls/ControlsPane";
 import { StoragePage } from "./StoragePage";
 import { OrderSheet } from "./controls/OrderSheet";
@@ -37,7 +37,7 @@ function SystemFiles() {
     <Row icon="key" label="Import firmware and keys" onActivate={() => void importSystemFiles(shell.library, shell.fail)} />
     <For each={files()}>{entry => <>
       <For each={entry.firmware}>{file => <Row icon="storage" label={file.names[0] ?? file.label} caption={`${platformName(entry.platform)} firmware · ${formatBytes(file.byteLength)}`} />}</For>
-      <For each={entry.keys.slice(0, VISIBLE_KEYS)}>{key => <Row icon="key" label={key.id} caption={[platformName(entry.platform), key.namespace === "content" ? "content key" : "system key", key.titleId].filter(Boolean).join(" · ")} onActivate={() => setRemoving({ platform: entry.platform, key })} />}</For>
+      <For each={entry.keys.slice(0, VISIBLE_KEYS)}>{key => <Row icon="key" label={key.id} caption={[platformName(entry.platform), key.namespace === "content" ? "content key" : "system key", key.titleId].filter(Boolean).join(" · ")}><Button icon="delete" label="Delete" onClick={() => setRemoving({ platform: entry.platform, key })} /></Row>}</For>
       <Show when={entry.keys.length > VISIBLE_KEYS}><Row label={`${entry.keys.length - VISIBLE_KEYS} more ${platformName(entry.platform)} keys`} /></Show>
     </>}</For>
     <Alert open={!!removing()} title="Remove key?" message={removing()?.key.id} onClose={() => setRemoving(null)} actions={[
