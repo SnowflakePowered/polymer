@@ -11,6 +11,7 @@ export type * from "./types/surfaces";
 export type * from "./types/shaders";
 export type * from "./types/glsl";
 export type * from "./types/system";
+export type * from "./types/android";
 export type * from "./types/controllers";
 export type * from "./types/emulator";
 export type * from "./types/plugins";

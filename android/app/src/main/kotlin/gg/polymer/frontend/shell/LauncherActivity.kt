@@ -23,7 +23,9 @@ class LauncherActivity : AppCompatActivity() {
     }
 
     private fun openShell() {
-        startActivity(Intent(this, ShellActivity::class.java))
+        val shell = Intent(this, ShellActivity::class.java)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) shell.addCategory(Intent.CATEGORY_HOME)
+        startActivity(shell)
         finish()
     }
 }
