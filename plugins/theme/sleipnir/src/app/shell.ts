@@ -29,7 +29,7 @@ export class Shell extends ThemeShell<SleipnirScreen, PegasusRuntime> {
     if (!this.storage.current || !this.api) {
       this.replace(null);
       this.notice.textContent = "No Pegasus theme is installed. Press Start or F1 to install one.";
-      this.open(this.themesPage());
+      if (!this.overlay) this.open(this.themesPage());
       return;
     }
     if (this.view) return;
