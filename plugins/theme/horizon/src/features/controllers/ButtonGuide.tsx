@@ -36,12 +36,11 @@ function OutlineGuide(props: GuideProps & { outline: Outline }) {
   const changed = (callout: Callout) => callout.keys.some(key => key in props.overrides);
   const placed = createMemo(() => (["left", "right"] as const).flatMap(side => columns()[side].map((callout, index, all) => ({
     callout,
-    x: side === "left" ? chipWidth() / 2 : width() - chipWidth() / 2,
     y: (height() - all.length * pitch()) / 2 + (index + 0.5) * pitch(),
   }))));
   const points = (item: ReturnType<typeof placed>[number]) => {
     const direction = item.callout.side === "left" ? 1 : -1;
-    const edge = item.x + direction * chipWidth() / 2;
+    const edge = item.callout.side === "left" ? chipWidth() : width() - chipWidth();
     return `${edge},${item.y} ${edge + direction * ELBOW},${item.y} ${originX() + item.callout.at[0] * scale()},${originY() + item.callout.at[1] * scale()}`;
   };
 
@@ -51,7 +50,7 @@ function OutlineGuide(props: GuideProps & { outline: Outline }) {
       <For each={placed()}>{item => <polyline points={points(item)} fill="none" stroke="currentColor" stroke-width="1" style={{ color: changed(item.callout) ? "var(--hz-action)" : "var(--hz-muted)" }} />}</For>
     </svg>
     <Index each={placed()}>{item => <button type="button" data-select-ring="frame" class="horizon-callout" onClick={() => props.onSelect(item().callout.keys)} data-changed={changed(item().callout) || undefined}
-      style={{ left: `${item().x}px`, top: `${item().y}px`, width: `${chipWidth()}px`, height: `${chipHeight()}px` }}>
+      style={{ [item().callout.side]: "0", top: `${item().y - chipHeight() / 2}px`, width: `${chipWidth()}px`, height: `${chipHeight()}px` }}>
       <SourceChip family={props.family} sources={item().callout.keys.map(key => props.bindings[key] ?? "none")} />
     </button>}</Index>
   </div>;

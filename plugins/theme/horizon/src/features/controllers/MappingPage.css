@@ -27,7 +27,7 @@
 .horizon-guide-outline { position: absolute; pointer-events: none; color: var(--hz-text); }
 .horizon-guide-outline svg { width: 100%; height: 100%; }
 .horizon-guide-lines { position: absolute; inset: 0; pointer-events: none; }
-.horizon-callout { font: inherit; cursor: pointer; position: absolute; transform: translate(-50%, -50%); display: inline-flex; align-items: center; justify-content: center; gap: .3rem; padding: 0 .35rem; box-sizing: border-box; border-radius: .2rem; background: #111; color: #fff; border: 2px solid var(--hz-text); }
+.horizon-callout { font: inherit; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: .3rem; padding: 0 .35rem; box-sizing: border-box; border-radius: .2rem; background: #111; color: #fff; border: 2px solid var(--hz-text); }
 .horizon-callout[data-changed] { border-color: var(--hz-action); }
 .horizon-callout .hz-button-glyph { width: auto; height: calc(var(--chip-height, 2.6rem) * .7); }
 .horizon-callout kbd { font: inherit; font-size: min(.9em, calc(var(--chip-height, 2.6rem) * .58)); min-width: 1.4em; padding: .1em .3em; border: 1.5px solid #fff; border-radius: .35em; text-align: center; }
@@ -40,9 +40,9 @@
 .horizon-binding-group h3 { margin: .5rem 1rem; color: var(--hz-muted); font-size: .8em; font-weight: 500; }
 .horizon-binding-row { font: inherit; color: inherit; background: none; border: 0; width: 100%; cursor: pointer; display: flex; align-items: center; justify-content: space-between; padding: .4rem 1rem; }
 .horizon-binding-row[data-changed] > span:first-child { color: var(--hz-action); }
-.horizon-binding-row .horizon-callout { position: static; transform: none; min-width: 2.6rem; height: 2.6rem; }
+.horizon-binding-row .horizon-callout { min-width: 2.6rem; height: 2.6rem; }
 .horizon-capture-current, .horizon-capture-cancel { display: flex; align-items: center; gap: .75rem; margin: .75rem 0 0; }
-.horizon-capture-chip { position: static; transform: none; min-width: 3rem; height: 3rem; cursor: default; }
+.horizon-capture-chip { min-width: 3rem; height: 3rem; cursor: default; }
 .horizon-capture-target { width: 1.2em; height: 1.2em; vertical-align: -.2em; }
 .horizon-capture-cancel .hz-button-glyph { width: 2rem; height: 2rem; }
 .horizon-layout-picker { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 2vh 4% 0; }
