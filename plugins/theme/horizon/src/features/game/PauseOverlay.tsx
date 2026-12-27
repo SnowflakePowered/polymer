@@ -73,7 +73,7 @@ export function PauseOverlay() {
               <Show when={panel() === "shader"}><ShaderPanel /></Show>
               <Show when={(panel() === "load" || panel() === "save") && shell.model.launch?.saveStates} keyed>{store => <SuspendPoints store={store} mode={panel() === "save" ? "save" : "load"} onRestored={resume} />}</Show>
             </section>
-            <ActionHints floating />
+            <ActionHints />
           </Dialog.Content>
         </Dialog.Positioner>
       </OverlayPortal>

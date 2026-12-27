@@ -1,5 +1,49 @@
 @layer horizon {
 .horizon-storage-shell { display: flex; min-width: 0; flex: 1; }
-.horizon-storage { min-width: 0; flex: 1; }
-.horizon-storage .hz-screen-header .hz-button { flex: none; }
+.hz-screen.horizon-storage { min-width: 0; flex: 1; padding: 0 3.6%; font-size: clamp(1rem, 1.8vw, 1.625rem); }
+.horizon-storage .hz-screen-header { min-height: clamp(4.25rem, 11.7vh, 7rem); padding: .5em 2.6%; }
+.horizon-storage .hz-screen-header > div { min-width: 0; }
+.horizon-storage .hz-screen-header h1 { font-size: 1.25em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.horizon-storage .hz-screen-header .horizon-entry-icon { width: 2.25em; }
+.horizon-storage .horizon-settings-section { grid-template-columns: 32% minmax(0, 1fr); }
+.horizon-storage .horizon-settings-categories { border-right: 1px solid var(--hz-divider); padding: 1em 5.5% 1em 10%; }
+.horizon-storage .hz-categories { padding: 0; }
+.horizon-storage .hz-categories button { min-height: 3.5em; padding: .5em .7em .5em 1.95em; }
+.horizon-storage .hz-categories button::before { left: .9em; width: .2em; top: .55em; bottom: .55em; }
+.horizon-storage .horizon-settings-panel { padding: 3.6% 7% 3.6% 5%; overflow-wrap: anywhere; }
+.horizon-storage .hz-hints { height: auto; min-height: clamp(3.5rem, 10vh, 6.5rem); flex-wrap: wrap; gap: .25em 1.75em; padding: .5em; font-size: 1em; }
+.horizon-storage .hz-details { margin: 0; color: inherit; font-size: .95em; }
+.horizon-storage .hz-details > div { border-top: 1px solid var(--hz-divider); padding: .7em; }
+.horizon-storage .hz-details dd { min-width: 0; text-align: right; }
+.horizon-storage .hz-details dt { flex: none; max-width: 45%; }
+.horizon-storage .hz-button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.horizon-storage .hz-actions { flex-direction: column; align-items: stretch; }
+.horizon-storage .hz-empty-state { padding: .75em; }
+.horizon-entry { display: flex; width: 100%; gap: .875em; align-items: center; text-align: left; font: inherit; cursor: pointer; padding: .65em; color: inherit; background: transparent; border: 0; border-top: 1px solid var(--hz-divider); --hz-ring-radius: var(--hz-radius-card); --hz-ring-fill: var(--hz-panel); }
+.horizon-entry:last-child { border-bottom: 1px solid var(--hz-divider); }
+.horizon-entry > span:last-child { flex: 1; min-width: 0; }
+.horizon-entry small, .horizon-storage .hz-categories small { display: block; color: var(--hz-muted); font-size: .8em; margin-top: .45em; }
+.horizon-entry .hz-scrolling-text:not([data-active]) > span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.horizon-entry-icon { display: grid; place-items: center; flex: none; width: 3.65em; aspect-ratio: 1; object-fit: contain; background: var(--hz-panel); }
+.horizon-entry-icon svg { width: 55%; height: 55%; }
+.horizon-profile { display: flex; align-items: center; gap: .5em; min-width: 0; max-width: 45%; padding: .25em .5em; font: inherit; color: inherit; background: none; border: none; border-radius: var(--hz-radius-card); }
+.horizon-profile > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.horizon-management-preview { display: block; margin: 0 auto 1em; max-width: 100%; max-height: 24vh; object-fit: contain; }
+@media (max-width: 850px), (max-height: 540px) {
+  .hz-screen.horizon-storage { padding: 0 2.25%; }
+  .horizon-storage .horizon-settings-categories { padding: .75em 4% .75em 0; }
+  .horizon-storage .hz-categories button { padding-inline: 1.2em .4em; }
+  .horizon-storage .hz-categories button::before { left: .5em; }
+  .horizon-storage .horizon-settings-panel { padding: 1em 1% 1em 3%; }
+  .horizon-storage .hz-hints { font-size: .9em; gap: .25em 1em; }
+}
+@media (max-width: 540px) {
+  .hz-screen.horizon-storage { font-size: .875rem; }
+  .horizon-storage .horizon-settings-section { grid-template-columns: 35% minmax(0, 1fr); }
+  .horizon-entry { padding: .6em .4em; gap: .5em; }
+  .horizon-entry-icon { width: 2.5em; }
+  .horizon-storage .hz-details > div { flex-direction: column; gap: .2em; }
+  .horizon-storage .hz-details dt { max-width: none; }
+  .horizon-storage .hz-details dd { text-align: left; }
+}
 }

@@ -1,6 +1,6 @@
 import { Show, createSignal, onCleanup, onMount, type ParentProps } from "solid-js";
 import { useLocation } from "@solidjs/router";
-import { EmptyState } from "../../ui";
+import { ActionHints, EmptyState } from "../../ui";
 import { useShell } from "../../app/shell-context";
 import { EmptyLibrary } from "./EmptyLibrary";
 import { GameWall } from "./GameWall";
@@ -26,5 +26,6 @@ export function LibraryPage(props: ParentProps) {
         <GameWall games={games()} onEnd={shell.loadMoreGames} />
       </Show>
     </section>
+    <ActionHints />
   </main>{props.children}</>;
 }

@@ -23,7 +23,7 @@
 .horizon-home-tile .horizon-home-name { max-width: calc(var(--home-tile) + 2 * var(--home-margin) - 1rem); }
 [data-focus-ring] > .horizon-home-name, .horizon-home-dock-button:hover > .horizon-home-name { opacity: 1; }
 .horizon-home-dock { display: flex; flex: none; align-self: center; gap: 2.4vh; margin-top: 5vh; padding: 2vh 2.4vh; border-radius: 999px; background: var(--hz-raised); }
-.horizon-home-dock-button { --hz-focus-width: 5px; --hz-ring-gap: 8px; display: flex; width: var(--home-dock); height: var(--home-dock); flex: none; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+.horizon-home-dock-button { --hz-focus-width: 3px; --hz-ring-gap: 6px; display: flex; width: var(--home-dock); height: var(--home-dock); flex: none; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
 .horizon-home-dock-button[data-brand] { background: var(--hz-brand); }
 .horizon-home-dock-button svg { width: 58%; height: 58%; }
 .horizon-home-dock-button > .horizon-home-name { position: absolute; top: calc(100% + 2vh); left: 50%; width: 16rem; height: auto; margin-left: -8rem; padding-top: 1vh; }

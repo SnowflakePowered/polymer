@@ -1,8 +1,8 @@
 import { Show } from "solid-js";
-import { MemoryRouter, Route, createMemoryHistory, useLocation, type RouteSectionProps } from "@solidjs/router";
+import { MemoryRouter, Route, createMemoryHistory, type RouteSectionProps } from "@solidjs/router";
 import { css } from "../../styled-system/css";
 import { AppSidebar } from "../components/AppSidebar";
-import { ActionHints, useNavigation } from "../ui";
+import { useNavigation } from "../ui";
 import { ShellProvider } from "./ShellProvider";
 import { StoragePage } from "../features/storage/StoragePage";
 import { SavesPage } from "../features/saves/SavesPage";
@@ -37,7 +37,7 @@ function NotFound() {
 }
 
 export function ShellRouter() {
-  return <MemoryRouter history={history} root={(props) => <InputProvider><ShellProvider>{props.children}<TextInputPrompt source={useNavigation().fields} /><Show when={!/^\/(game|home|settings)/.test(useLocation().pathname)}><ActionHints floating /></Show></ShellProvider></InputProvider>}>
+  return <MemoryRouter history={history} root={(props) => <InputProvider><ShellProvider>{props.children}<TextInputPrompt source={useNavigation().fields} /></ShellProvider></InputProvider>}>
     <Route path="/" component={SidebarLayout}>
       <Route path="/" component={LibraryPage}>
         <Route path="/" component={() => null} />

@@ -38,7 +38,11 @@ const nativeCheckedInput = (props: FieldProps, setChecked: (checked: boolean) =>
 export function Toggle(props: FieldProps & { checked: boolean; onCheckedChange(checked: boolean): void }) {
   const field = fieldAccessibility(props);
   let root!: HTMLLabelElement;
-  const api = useSwitch(() => ({ ids: { hiddenInput: `${field.id}-control` }, checked: props.checked, disabled: props.disabled, readOnly: props.readOnly, required: props.required, invalid: !!props.error, name: props.name, onCheckedChange: details => props.onCheckedChange(details.checked) }));
+  const navigation = useNavigation();
+  const api = useSwitch(() => ({ ids: { hiddenInput: `${field.id}-control` }, checked: props.checked, disabled: props.disabled, readOnly: props.readOnly, required: props.required, invalid: !!props.error, name: props.name, onCheckedChange: details => {
+    navigation.sounds.play(details.checked ? "toggleOn" : "toggleOff");
+    props.onCheckedChange(details.checked);
+  } }));
   useInputScope(() => ({ root, handle: action => {
     if (action.type !== "activate" || action.origin === "keyboard" && (action.event as KeyboardEvent).key !== "Enter") return false;
     if (!props.disabled && !props.readOnly) api().toggleChecked();

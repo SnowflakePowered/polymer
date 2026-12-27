@@ -1,7 +1,7 @@
 import { useSystemKeyboard } from "@polymer-fe/solid/settings";
 import { Match, Switch, createSignal } from "solid-js";
 import { css } from "../../../styled-system/css";
-import { Screen, ScreenHeader, ActionHints, Section, SettingRow, Select, Toggle, Icon, ActionRow } from "../../ui";
+import { Screen, ScreenHeader, Section, SettingRow, Select, Toggle, Icon, ActionRow } from "../../ui";
 import { useShell } from "../../app/shell-context";
 import { SettingsLayout } from "./SettingsLayout";
 import { KeySettings } from "./KeySettings";
@@ -44,6 +44,5 @@ export function SettingsPage() {
         </Match>
       </Switch>
     </SettingsLayout>
-    <ActionHints />
   </Screen>;
 }

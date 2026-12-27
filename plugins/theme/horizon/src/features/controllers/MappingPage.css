@@ -2,7 +2,7 @@
 .horizon-mapping-shell { display: flex; min-width: 0; flex: 1; }
 .horizon-mapping-screen { min-width: 0; flex: 1; }
 .horizon-mapping-icon { width: 2.4rem; height: 2.4rem; flex: none; }
-.horizon-mapping-layout { display: grid; grid-template-columns: 20rem minmax(0, 1fr); gap: 0; align-items: stretch; }
+.horizon-mapping-layout { display: grid; min-height: 0; overflow: auto; grid-template-columns: 20rem minmax(0, 1fr); gap: 0; align-items: stretch; }
 .horizon-mapping-sources { background: var(--hz-panel); padding: 1rem 0; min-height: 24rem; }
 .horizon-mapping-overview { display: flex; flex-direction: column; gap: 1.5rem; padding: 1rem 3rem; min-width: 0; }
 .horizon-outline-preview { width: min(22rem, 100%); aspect-ratio: 500 / 370; margin: 0 auto; color: var(--hz-text); }

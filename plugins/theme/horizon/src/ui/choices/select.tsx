@@ -24,6 +24,23 @@ function ChoiceSelect(props: Props) {
     queueMicrotask(() => { if (active) api().setHighlightValue(items().find(item => !item.disabled && session.value().includes(item.value))?.value ?? items().find(item => !item.disabled)?.value ?? ""); });
   });
   createEffect(() => {
+    if (!session.open() || document.documentElement.getAttribute("data-cursor-style") !== "switch2") return;
+    const anchor = trigger.closest(".hz-setting-row") ?? trigger;
+    const position = () => {
+      const bounds = document.body.getBoundingClientRect();
+      const rect = anchor.getBoundingClientRect();
+      const top = (rect.top + rect.bottom - popup.offsetHeight) / 2 - bounds.top;
+      const right = bounds.right - rect.right - 6;
+      popup.style.setProperty("--hz-picker-top", `${Math.max(12, Math.min(top, bounds.height - popup.offsetHeight - 12))}px`);
+      popup.style.setProperty("--hz-picker-right", `${Math.max(12, Math.min(right, bounds.width - popup.offsetWidth - 12))}px`);
+    };
+    const observer = new ResizeObserver(position);
+    observer.observe(popup);
+    observer.observe(document.body);
+    const frame = requestAnimationFrame(position);
+    onCleanup(() => { cancelAnimationFrame(frame); observer.disconnect(); });
+  });
+  createEffect(() => {
     api().highlightedValue;
     let active = true; onCleanup(() => { active = false; });
     queueMicrotask(() => { if (active) list?.querySelector<HTMLElement>("[data-highlighted]")?.scrollIntoView?.({ block: "nearest" }); });
@@ -35,7 +52,7 @@ function ChoiceSelect(props: Props) {
     return true;
   } }));
   useInputScope(() => ({ root: popup, enabled: session.open(), overlay: true, navigation: true, initialFocus: () => list, returnFocus: () => trigger,
-    hints: () => [{ action: "activate", label: props.multiple ? "Toggle" : "Select" }, { action: "back", label: "Cancel" }],
+    hints: () => [{ action: "back", label: "Back" }, { action: "activate", label: props.multiple ? "Toggle" : "OK" }],
     handle: action => {
       if (action.origin === "keyboard" && action.type !== "back") return false;
       const wasFooter = !!footer?.contains(document.activeElement);

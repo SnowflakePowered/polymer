@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js";
-import { NavigationRail } from "../ui";
+import { NavigationRail, useNavigation } from "../ui";
 import { useNavigate, useLocation } from "@solidjs/router";
 import { css } from "../../styled-system/css";
 import { SidebarJobs } from "./notifications/SidebarJobs";
@@ -28,9 +28,22 @@ const nav = css({
 
 export function AppSidebar() {
   const navigate = useNavigate();
+  const navigation = useNavigation();
   const location = useLocation();
   const [expanded, setExpanded] = createSignal(false);
   let root!: HTMLElement, pointer = false;
+  const open = (path: string) => {
+    setExpanded(false);
+    if (root.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+    navigate(path);
+    requestAnimationFrame(() => {
+      if (location.pathname !== path || navigation.hasOverlay()) return;
+      const page = root.parentElement?.querySelector<HTMLElement>("main");
+      if (!page || page.contains(document.activeElement)) return;
+      const preferred = page.querySelector<HTMLElement>("[data-input-default], .horizon-game-tile[aria-current='true'], .hz-categories [aria-current='true']");
+      (preferred ?? navigation.items(page)[0])?.focus();
+    });
+  };
   return <NavigationRail ref={root} class={rail} aria-label="Horizon navigation" data-expanded={expanded() || undefined}
     inert={location.pathname === "/details"} aria-hidden={location.pathname === "/details" ? "true" : undefined}
     onMouseDown={() => { pointer = true; setTimeout(() => pointer = false); }}
@@ -42,15 +55,15 @@ export function AppSidebar() {
     }} onFocusOut={() => queueMicrotask(() => setExpanded(root.contains(document.activeElement)))}>
     <div class={scrim} />
     <div class={panel}>
-      <AvatarButton />
+      <AvatarButton onOpen={() => open("/accounts")} />
       <div class={spacer}><SidebarJobs /></div>
       <nav class={nav} aria-label="Library sections">
-        <SidebarButton icon="library" iconSize={42} label="Library" active={location.pathname === "/"} onClick={() => navigate("/")} />
-        <SidebarButton icon="saves" iconSize={42} label="Saves" active={location.pathname === "/saves"} onClick={() => navigate("/saves")} />
-        <SidebarButton icon="storage" iconSize={42} label="System Storage" active={location.pathname === "/storage"} onClick={() => navigate("/storage")} />
-        <SidebarButton icon="gamepad" iconSize={42} label="Controllers" active={location.pathname === "/controllers"} onClick={() => navigate("/controllers")} />
-        <SidebarButton icon="user" iconSize={42} label="Accounts" active={location.pathname === "/accounts"} onClick={() => navigate("/accounts")} />
-        <SidebarButton icon="settings" iconSize={44} label="Settings" active={location.pathname === "/settings"} onClick={() => navigate("/settings")} />
+        <SidebarButton icon="library" iconSize={42} label="Library" active={location.pathname === "/"} onClick={() => open("/")} />
+        <SidebarButton icon="saves" iconSize={42} label="Saves" active={location.pathname === "/saves"} onClick={() => open("/saves")} />
+        <SidebarButton icon="storage" iconSize={42} label="System Storage" active={location.pathname === "/storage"} onClick={() => open("/storage")} />
+        <SidebarButton icon="gamepad" iconSize={42} label="Controllers" active={location.pathname === "/controllers"} onClick={() => open("/controllers")} />
+        <SidebarButton icon="user" iconSize={42} label="Accounts" active={location.pathname === "/accounts"} onClick={() => open("/accounts")} />
+        <SidebarButton icon="settings" iconSize={44} label="Settings" active={location.pathname === "/settings"} onClick={() => open("/settings")} />
       </nav>
     </div>
   </NavigationRail>;

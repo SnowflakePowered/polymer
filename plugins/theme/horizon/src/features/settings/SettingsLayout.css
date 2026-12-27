@@ -2,8 +2,6 @@
 .hz-screen.horizon-settings { flex: 1; padding: 0 min(2.35vw, 2.5rem); }
 .horizon-settings .hz-screen-header { min-height: 6.75rem; padding: .75rem 1.25rem; }
 .horizon-settings .hz-hints { height: 4.5rem; }
-:root:not([data-color-mode=dark]) :is(.horizon-settings, .hz-choice-sheet) .hz-hints .hz-button-glyph { filter: brightness(.2); }
-:is(.horizon-settings, .hz-choice-sheet) .hz-hints .hz-button-glyph { width: 1.875em; height: 1.875em; }
 .horizon-settings-section { display: grid; min-height: 0; min-width: 0; flex: 1; grid-template-columns: 31% minmax(0, 1fr); }
 .horizon-settings-categories, .horizon-settings-panel { min-width: 0; min-height: 0; overflow: auto; padding: .75rem 0; }
 .horizon-settings-categories .hz-categories { padding: 0 10%; gap: 0; }
@@ -18,6 +16,7 @@
 .horizon-settings-panel .hz-action-row, .horizon-settings-list .hz-list-row { min-height: var(--hz-row-height); padding: .375rem var(--hz-row-inset); border-top: 1px solid var(--hz-divider); border-radius: 0; overflow-wrap: anywhere; }
 .horizon-settings-panel .hz-action-row > span { min-width: 0; line-height: 1.3; }
 .horizon-settings-panel .hz-action-row > svg { margin-left: auto; }
+.horizon-settings-panel .hz-action-row::after, .horizon-settings-list .hz-list-row::after,
 .horizon-settings-panel .hz-action-row[data-focus-ring], .horizon-settings-list .hz-list-row[data-focus-ring] { border-radius: var(--hz-radius-card); }
 .horizon-settings-panel .hz-section > .hz-action-row:last-child, .horizon-settings-list:last-child li:last-child { border-bottom: 1px solid var(--hz-divider); }
 .horizon-settings-panel > * { animation: horizon-settings-in 50ms linear; }

@@ -21,6 +21,10 @@ export function CategoryNavigation(props: { label: string; value: string; items:
   let root!: HTMLElement;
   const navigation = useNavigation();
   useInputScope(() => ({ root, navigation: true, handle: action => {
+    if (action.type === "move" && action.direction === "left" && (root.closest(".hz-dialog") || !document.querySelector(".hz-navigation-rail"))) {
+      navigation.bump("left");
+      return true;
+    }
     if (props.onEnter && (action.type === "activate" || action.type === "move" && action.direction === "right")) { props.onEnter(); return true; }
     const step = action.type === "previous" ? -5 : action.type === "next" ? 5 : action.type === "move" && action.direction === "up" ? -1 : action.type === "move" && action.direction === "down" ? 1 : 0;
     if (!step) return false;
@@ -30,7 +34,7 @@ export function CategoryNavigation(props: { label: string; value: string; items:
     else { item?.focus(); item?.scrollIntoView?.({ block: "nearest" }); }
     return true;
   } }));
-  return <nav ref={root} class="hz-categories" aria-label={props.label}><Index each={props.items}>{item => <button type="button" disabled={item().disabled} aria-current={props.value === item().value ? "true" : undefined} onFocus={() => props.onValueChange(item().value)} onClick={() => props.onValueChange(item().value)}>{item().label}</button>}</Index></nav>;
+  return <nav ref={root} class="hz-categories" aria-label={props.label}><Index each={props.items}>{item => <button type="button" disabled={item().disabled} aria-current={props.value === item().value ? "true" : undefined} onFocus={() => props.onValueChange(item().value)} onClick={() => props.onValueChange(item().value)}><Show when={item().description} fallback={item().label}><span>{item().label}<small>{item().description}</small></span></Show></button>}</Index></nav>;
 }
 export function ListRow(props: ParentProps<{ label: string; description?: string; focused?: boolean; focusable?: boolean }>) {
   const [focused, setFocused] = createSignal(false);
