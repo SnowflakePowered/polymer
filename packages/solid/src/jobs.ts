@@ -1,8 +1,24 @@
-import { createSignal, onCleanup, onMount } from "solid-js";
+import { createResource, createSignal, onCleanup, onMount, type Accessor } from "solid-js";
 import type { Job } from "@polymer-fe/frontend";
 
 export const active = (job: Job) => job.state === "running";
 export const pending = (job: Job) => job.state === "queued" || job.state === "paused";
+
+const pluginIcons = new Map<string, Promise<string | null>>();
+
+export function usePluginIcon(id: Accessor<string | undefined>) {
+  const [icon] = createResource(id, id => {
+    let pending = pluginIcons.get(id);
+    if (!pending) {
+      const plugin = window.Polymer.plugin.get(id);
+      if (!plugin) return null;
+      pending = plugin.icon().catch(() => { pluginIcons.delete(id); return null; });
+      pluginIcons.set(id, pending);
+    }
+    return pending;
+  });
+  return icon;
+}
 
 export function useJobs() {
   const [jobs, setJobs] = createSignal<Job[]>([]);

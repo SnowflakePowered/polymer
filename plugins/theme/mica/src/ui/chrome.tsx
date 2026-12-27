@@ -1,6 +1,6 @@
 import { For, Show, type JSX, type ParentProps } from "solid-js";
 import { Icon, type IconName } from "./icons";
-import { useNavigation, type ActionHint, type ActionName } from "@polymer-fe/solid/navigation";
+import { useInputScope, useNavigation, type ActionHint, type ActionName } from "@polymer-fe/solid/navigation";
 import { useUserInfo } from "@polymer-fe/solid/settings";
 import button_a from "@polymer-fe/controller-assets/prompts/pads/xbox_button_a.svg";
 import button_b from "@polymer-fe/controller-assets/prompts/pads/xbox_button_b.svg";
@@ -64,11 +64,13 @@ export function TopBar(props: ParentProps<{ title?: JSX.Element; search?: Chrome
 export type RailItem = ChromeAction & { active?: boolean; badge?: boolean };
 
 export function NavRail(props: { items: readonly RailItem[]; footer?: readonly RailItem[] }) {
+  let root!: HTMLElement;
+  useInputScope(() => ({ root, navigation: true }));
   const item = (entry: RailItem) => <button type="button" class="mc-rail-item" data-active={entry.active || undefined} aria-label={entry.label} title={entry.label} onClick={entry.run}>
     <Icon name={entry.icon} filled={entry.active} size={24} color={entry.active ? "#ffffff" : "#d0d0d0"} />
     <Show when={entry.badge}><span class="mc-rail-badge" /></Show>
   </button>;
-  return <nav class="mc-rail" aria-label="Navigation">
+  return <nav ref={root} class="mc-rail" aria-label="Navigation">
     <span class="mc-rail-mark" aria-hidden="true">P</span>
     <For each={props.items}>{item}</For>
     <div class="mc-rail-spacer" />

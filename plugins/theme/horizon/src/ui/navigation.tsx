@@ -31,8 +31,8 @@ export function CategoryNavigation(props: { label: string; value: string; items:
   } }));
   return <nav ref={root} class="hz-categories" aria-label={props.label}><Index each={props.items}>{item => <button type="button" disabled={item().disabled} aria-current={props.value === item().value ? "true" : undefined} onFocus={() => props.onValueChange(item().value)} onClick={() => props.onValueChange(item().value)}>{item().label}</button>}</Index></nav>;
 }
-export function ListRow(props: ParentProps<{ label: string; description?: string; focused?: boolean }>) {
-  return <div class="hz-list-row"><span><ScrollingText active={props.focused}>{props.label}</ScrollingText><Show when={props.description}><small>{props.description}</small></Show></span>{props.children}</div>;
+export function ListRow(props: ParentProps<{ label: string; description?: string; focused?: boolean; focusable?: boolean }>) {
+  return <div class="hz-list-row" tabIndex={props.focusable ? 0 : undefined}><span><ScrollingText active={props.focused}>{props.label}</ScrollingText><Show when={props.description}><small>{props.description}</small></Show></span>{props.children}</div>;
 }
 export function SelectableList(props: { label: string; value: string | null; items: readonly NavigationItem[]; onValueChange(value: string): void; onActivate?: (value: string) => void }) {
   let root!: HTMLDivElement;

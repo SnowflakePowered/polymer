@@ -21,17 +21,15 @@ function Library() {
   const shell = useShell();
   const { list, migrators, migrating, migrate, add, remove, scan } = useLibrarySources(shell.fail);
   const [removing, setRemoving] = createSignal<LibrarySource | null>(null);
+  const [selected, setSelected] = createSignal<LibrarySource | null>(null);
   return <>
-    <Row icon="folder" caption="Library folder" label="Add a folder of games">
-      <ActionButton tone="cyan" label="Browse" focusable onClick={add} />
-    </Row>
-    <For each={migrators}>{plugin => <Row icon="folder" caption="Import from another frontend" label={`Bring over your ${plugin.name} library`}>
-      <ActionButton tone="cyan" label={migrating() === plugin.id ? "Importing…" : "Choose folder"} focusable onClick={() => migrate(plugin)} />
-    </Row>}</For>
-    <For each={list()}>{source => <Row icon="folder" caption={SOURCE_STATES[source.state]} label={source.root}>
-      <ActionButton tone="cyan" label="Scan" focusable onClick={() => scan(source)} />
-      <ActionButton tone="red" label="Remove" focusable onClick={() => setRemoving(source)} />
-    </Row>}</For>
+    <LinkRow icon="folder" label="Add folder" onClick={add} />
+    <For each={migrators}>{plugin => <LinkRow icon="folder" label={migrating() === plugin.id ? "Importing…" : `Import from ${plugin.name}`} onClick={() => { if (migrating() === null) void migrate(plugin); }} />}</For>
+    <For each={list()}>{source => <LinkRow icon="folder" caption={SOURCE_STATES[source.state]} label={source.root} onClick={() => setSelected(source)} />}</For>
+    <Dialog open={!!selected()} title={selected()?.root ?? ""} onClose={() => setSelected(null)}>
+      <LinkRow icon="folder" label="Rescan" onClick={() => { const source = selected(); setSelected(null); if (source) void scan(source); }} />
+      <LinkRow icon="delete" label="Remove" onClick={() => { setRemoving(selected()); setSelected(null); }} />
+    </Dialog>
     <Dialog open={!!removing()} title="Remove folder?" onClose={() => setRemoving(null)} buttons={<>
       <ActionButton tone="red" label="Cancel" focusable onClick={() => setRemoving(null)} />
       <ActionButton tone="green" label="Remove" focusable data-autofocus onClick={() => { const source = removing(); setRemoving(null); if (source) remove(source); }} />
@@ -53,7 +51,7 @@ function Controllers(props: DetailProps) {
   const caption = (device: ManagedControllerDevice) => !device.connected ? "Not connected" : device.index === null ? "Connected" : `Player ${device.index + 1}`;
   const battery = (device: ManagedControllerDevice) => device.battery && device.battery.level !== null ? `${device.battery.level}%` : undefined;
   return <>
-    <LinkRow icon="account" caption="Controller order" label="Choose which player each controller is" onClick={() => setOrdering(true)} />
+    <LinkRow icon="account" label="Controller order" onClick={() => setOrdering(true)} />
     <Show when={ordering()}><ControllerOrderDialog mappings={[]} onDone={() => setOrdering(false)} /></Show>
     <LinkRow icon="gamepad" label="Keyboard and mouse" {...link(KEYBOARD, "Keyboard and mouse")} />
     <For each={devices()} fallback={<Row icon="gamepad" label="Connect a controller to see it here." />}>{device =>
@@ -76,9 +74,7 @@ function HomeScreen() {
     shell.home.go(0);
   };
   return <>
-    <For each={ARRANGEMENTS}>{item => <Row icon="library" label={item.label}>
-      <ActionButton tone="cyan" label="Arrange" focusable onClick={() => setChoice(item)} />
-    </Row>}</For>
+    <For each={ARRANGEMENTS}>{item => <LinkRow icon="library" label={item.label} onClick={() => setChoice(item)} />}</For>
     <Dialog open={!!choice()} title="Arrange the home screen?" onClose={() => setChoice(null)} buttons={<>
       <ActionButton tone="gray" label="Cancel" focusable onClick={() => setChoice(null)} />
       <ActionButton tone="cyan" label="Arrange" focusable data-autofocus onClick={arrange} />
@@ -90,9 +86,7 @@ function Appearance() {
   const shell = useShell();
   return <>
     <OptionStrip label="Font" value={Font.current()} options={FONTS} onChange={Font.choose} />
-    <Row icon="palette" caption="Polymer theme" label="Reload Polymer in another theme">
-      <ActionButton tone="cyan" label="Switch" focusable onClick={() => void window.Polymer.plugin.pickTheme().catch(shell.fail)} />
-    </Row>
+    <LinkRow icon="palette" label="Switch theme" onClick={() => void window.Polymer.plugin.pickTheme().catch(shell.fail)} />
   </>;
 }
 

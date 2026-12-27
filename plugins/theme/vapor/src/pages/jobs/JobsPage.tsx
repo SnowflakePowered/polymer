@@ -1,7 +1,7 @@
 import { For, Show, createMemo, createSignal } from "solid-js";
 import type { Job, JobKind } from "@polymer-fe/frontend";
 import { useShell } from "../../app/shell";
-import { Button, EmptyState, Field, Icon, Page, ProgressBar, type IconName } from "../../ui";
+import { Button, EmptyState, Field, Icon, Page, PluginIcon, ProgressBar, type IconName } from "../../ui";
 import { active, pending, useJobs } from "@polymer-fe/solid/jobs";
 import "./jobs.css";
 
@@ -16,7 +16,7 @@ const percent = (job: Job) => job.total ? Math.min(1, (job.completed ?? 0) / job
 const when = (time: number) => new Date(time).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 function JobIcon(props: { job: Job }) {
-  return <Show when={props.job.icon} fallback={<Icon name={KINDS[props.job.kind].icon} color="#8b929a" />}>{icon => <img src={icon()} alt="" />}</Show>;
+  return <PluginIcon image={props.job.icon} pluginId={props.job.subject.pluginId} fallback={<Icon name={KINDS[props.job.kind].icon} color="#8b929a" />} />;
 }
 
 export function JobsPage() {

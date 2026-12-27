@@ -1,5 +1,5 @@
 import { For, Show, createContext, createEffect, createMemo, createSignal, onCleanup, useContext, type JSX, type ParentProps } from "solid-js";
-import { Portal } from "solid-js/web";
+import { Dynamic, Portal } from "solid-js/web";
 import { windowCaption } from "@polymer-fe/frontend/platform";
 import { useInputScope, useNavigation, type ActionName, type InputAction } from "./input";
 import button_a from "@polymer-fe/controller-assets/prompts/pads/xbox_button_a.svg";
@@ -146,12 +146,17 @@ export function Alert(props: { open: boolean; title: string; message?: string; a
   </Sheet>;
 }
 
-export function Row(props: ParentProps<{ label: string; caption?: string; icon?: IconName; image?: string }>) {
-  return <div class="gl-row">
+export function Row(props: ParentProps<{ label: string; caption?: string; icon?: IconName; image?: string; onActivate?: () => void; disabled?: boolean }>) {
+  let root!: HTMLElement;
+  useInputScope(() => ({ root, handle: action => {
+    if (action.type !== "move" || action.direction !== "right" || !props.onActivate || props.disabled) return false;
+    props.onActivate(); return true;
+  } }));
+  return <Dynamic component={props.onActivate ? "button" : "div"} ref={(element: HTMLElement) => { root = element; }} type={props.onActivate ? "button" : undefined} class="gl-row" disabled={props.onActivate ? props.disabled : undefined} onClick={() => props.onActivate?.()}>
     <Show when={props.image} fallback={<Show when={props.icon}>{icon => <Icon name={icon()} />}</Show>}>{src => <img class="gl-row-image" src={src()} alt="" />}</Show>
     <div class="gl-row-text"><span>{props.label}</span><Show when={props.caption}><small>{props.caption}</small></Show></div>
-    <div class="gl-row-actions">{props.children}</div>
-  </div>;
+    <div class="gl-row-actions">{props.children}<Show when={props.onActivate}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></Show></div>
+  </Dynamic>;
 }
 
 export function Picker<T extends string>(props: { label: string; value: T; options: readonly { value: T; label: string }[]; onChange(value: T): void }) {

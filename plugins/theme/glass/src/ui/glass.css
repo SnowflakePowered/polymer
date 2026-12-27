@@ -351,3 +351,4 @@ body.gl-settings-window > div { position: absolute; inset: 0; }
 .gl-dropdown-option:hover, .gl-dropdown-option[data-focus-ring] { background: var(--gl-accent); color: #ffffff; outline: none; }
 .gl-dropdown-check { display: flex; width: 14px; flex: none; }
 .gl-dropdown-check .gl-icon { width: 12px; height: 12px; }
+button.gl-row { width: 100%; color: inherit; font: inherit; text-align: left; border: 0; cursor: pointer; }

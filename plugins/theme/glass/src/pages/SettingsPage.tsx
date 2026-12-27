@@ -1,9 +1,10 @@
+import { formatBytes } from "@polymer-fe/frontend/format";
 import { For, Index, Show, createEffect, createSignal, type JSX } from "solid-js";
 import { importSystemFiles, useControllerDevices, useLibrarySources, usePlatformConfigurations, useSystemFiles } from "@polymer-fe/solid/settings";
-import type { LibrarySource } from "@polymer-fe/frontend";
+import type { ImportedKey, LibrarySource } from "@polymer-fe/frontend";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { platformName, useShell } from "../app/shell";
-import { ACCENT, Button, Dropdown, Glass, Icon, Row, TrafficLights, dragArea, type IconName } from "../ui/controls";
+import { ACCENT, Alert, Dropdown, Glass, Icon, Row, Sheet, TrafficLights, dragArea, type IconName } from "../ui/controls";
 import { ControlsPane } from "./controls/ControlsPane";
 import { StoragePage } from "./StoragePage";
 import { OrderSheet } from "./controls/OrderSheet";
@@ -14,17 +15,15 @@ const SOURCE_STATES: Record<LibrarySource["state"], string> = { watching: "Watch
 function Library() {
   const shell = useShell();
   const { list, migrators, migrating, migrate, add, remove, scan } = useLibrarySources(shell.fail);
+  const [selected, setSelected] = createSignal<LibrarySource | null>(null);
   return <>
-    <Row icon="folder" label="Add a folder of games" caption="Polymer watches library folders for new games.">
-      <Button tone="prominent" icon="plus" iconColor="#ffffff" label="Add Folder" onClick={add} />
-    </Row>
-    <For each={migrators}>{plugin => <Row icon="folder" label={`Import from ${plugin.name}`} caption={`Choose your ${plugin.name} folder. Favourites, ratings, categories and play history carry over.`}>
-      <Button label={migrating() === plugin.id ? "Importing…" : "Choose Folder…"} onClick={() => migrate(plugin)} />
-    </Row>}</For>
-    <For each={list()}>{source => <Row icon="folder" caption={SOURCE_STATES[source.state]} label={source.root}>
-      <Button icon="refresh" title="Scan" onClick={() => scan(source)} />
-      <Button icon="delete" title="Remove" onClick={() => remove(source)} />
-    </Row>}</For>
+    <Row icon="folder" label="Add folder" onActivate={add} />
+    <For each={migrators}>{plugin => <Row icon="folder" label={migrating() === plugin.id ? "Importing…" : `Import from ${plugin.name}`} disabled={migrating() !== null} onActivate={() => void migrate(plugin)} />}</For>
+    <For each={list()}>{source => <Row icon="folder" caption={SOURCE_STATES[source.state]} label={source.root} onActivate={() => setSelected(source)} />}</For>
+    <Sheet open={!!selected()} title={selected()?.root ?? ""} onClose={() => setSelected(null)}>
+      <Row icon="refresh" label="Rescan" onActivate={() => { const source = selected(); setSelected(null); if (source) void scan(source); }} />
+      <Row icon="delete" label="Remove" onActivate={() => { const source = selected(); setSelected(null); if (source) void remove(source); }} />
+    </Sheet>
   </>;
 }
 
@@ -33,17 +32,18 @@ const VISIBLE_KEYS = 50;
 function SystemFiles() {
   const shell = useShell();
   const { files, remove } = useSystemFiles(shell.fail);
+  const [removing, setRemoving] = createSignal<{ platform: string; key: ImportedKey } | null>(null);
   return <>
-    <Row icon="key" label="Import firmware and keys" caption="BIOS, firmware and key files are recognized and kept for the emulators that need them.">
-      <Button tone="prominent" icon="plus" iconColor="#ffffff" label="Choose Files…" onClick={() => void importSystemFiles(shell.library, shell.fail)} />
-    </Row>
+    <Row icon="key" label="Import firmware and keys" onActivate={() => void importSystemFiles(shell.library, shell.fail)} />
     <For each={files()}>{entry => <>
-      <For each={entry.firmware}>{file => <Row icon="storage" label={file.names[0] ?? file.label} caption={`${platformName(entry.platform)} firmware · ${file.byteLength.toLocaleString()} bytes`} />}</For>
-      <For each={entry.keys.slice(0, VISIBLE_KEYS)}>{key => <Row icon="key" label={key.id} caption={[platformName(entry.platform), key.namespace === "content" ? "content key" : "system key", key.titleId].filter(Boolean).join(" · ")}>
-        <Button icon="delete" title="Remove" onClick={() => remove(entry.platform, key)} />
-      </Row>}</For>
+      <For each={entry.firmware}>{file => <Row icon="storage" label={file.names[0] ?? file.label} caption={`${platformName(entry.platform)} firmware · ${formatBytes(file.byteLength)}`} />}</For>
+      <For each={entry.keys.slice(0, VISIBLE_KEYS)}>{key => <Row icon="key" label={key.id} caption={[platformName(entry.platform), key.namespace === "content" ? "content key" : "system key", key.titleId].filter(Boolean).join(" · ")} onActivate={() => setRemoving({ platform: entry.platform, key })} />}</For>
       <Show when={entry.keys.length > VISIBLE_KEYS}><Row label={`${entry.keys.length - VISIBLE_KEYS} more ${platformName(entry.platform)} keys`} /></Show>
     </>}</For>
+    <Alert open={!!removing()} title="Remove key?" message={removing()?.key.id} onClose={() => setRemoving(null)} actions={[
+      { label: "Cancel", role: "cancel", onClick: () => setRemoving(null) },
+      { label: "Remove", role: "destructive", onClick: () => { const item = removing(); setRemoving(null); if (item) void remove(item.platform, item.key); } },
+    ]} />
   </>;
 }
 
@@ -58,9 +58,9 @@ function Controls() {
   const devices = useControllerDevices();
   const [ordering, setOrdering] = createSignal(false);
   return <><ControlsPane /><div class="gl-devices gl-surface"><Glass />
-    <Row icon="gamepad" label="Player Order" caption="Connect controllers and choose which player each one is."><Button label="Change Order…" onClick={() => setOrdering(true)} /></Row>
+    <Row icon="gamepad" label="Controller order" onActivate={() => setOrdering(true)} />
     <Show when={ordering()}><OrderSheet mappings={[]} onDone={() => setOrdering(false)} /></Show>
-    <Show when={devices().length} fallback={<Row icon="gamepad" label="No controllers" caption="Connect a controller to see it here." />}>
+    <Show when={devices().length} fallback={<Row icon="gamepad" label="No controllers" />}>
     <For each={devices()}>{device => <Row icon="gamepad" caption={device.connected ? device.index === null ? "Connected" : `Player ${device.index + 1}` : "Not connected"} label={device.name}>
       <Show when={device.battery?.level !== null && device.battery}>{battery => <span class="gl-value">{battery().level}%</span>}</Show>
     </Row>}</For>
@@ -69,17 +69,13 @@ function Controls() {
 
 function Appearance() {
   const shell = useShell();
-  return <Row icon="palette" label="Polymer theme" caption="Reload Polymer in another theme.">
-    <Button label="Switch Theme…" onClick={() => void window.Polymer.plugin.pickTheme(shell.settingsWindow()).catch(shell.fail)} />
-  </Row>;
+  return <Row icon="palette" label="Switch theme" onActivate={() => void window.Polymer.plugin.pickTheme(shell.settingsWindow()).catch(shell.fail)} />;
 }
 
 function Plugins() {
   const shell = useShell();
   return <>
-    <Row icon="extension" label="Manage plugins" caption="Install, update or remove plugins.">
-      <Button label="Manage…" onClick={() => void window.Polymer.plugin.manage(shell.settingsWindow()).catch(shell.fail)} />
-    </Row>
+    <Row icon="extension" label="Manage plugins" onActivate={() => void window.Polymer.plugin.manage(shell.settingsWindow()).catch(shell.fail)} />
     <For each={window.Polymer.plugin.list()}>{plugin => <Row icon="extension" caption={`${plugin.class} plugin`} label={plugin.name}><span class="gl-value">{plugin.version}</span></Row>}</For>
   </>;
 }

@@ -1,6 +1,32 @@
 import { createResource, createSignal, onCleanup, onMount } from "solid-js";
-import type { FirmwareDescription, ImportedKey, Job, LibrarySource, ManagedControllerDevice, PlatformConfiguration, Plugin } from "@polymer-fe/frontend";
+import { createStore, reconcile } from "solid-js/store";
+import type { FirmwareDescription, ImportedKey, Job, LibrarySource, ManagedControllerDevice, PlatformConfiguration, Plugin, PluginOption } from "@polymer-fe/frontend";
 import { UserInfoProvider } from "@polymer-fe/frontend/user-info";
+
+export function usePlugins(failed: (error: unknown) => void) {
+  const [plugins] = createResource(() => Promise.all([...window.Polymer.plugin.list()]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(async plugin => ({ plugin, options: await plugin.config() })))
+    .catch(error => { failed(error); return []; }));
+  return plugins;
+}
+
+export function usePluginOptions(plugin: Plugin, failed: (error: unknown) => void, initial?: readonly PluginOption[]) {
+  const [options, setOptions] = createStore<{ -readonly [Key in keyof PluginOption]: PluginOption[Key] }[]>([...(initial ?? [])]);
+  const [loading, setLoading] = createSignal(!initial);
+  const [saving, setSaving] = createSignal<string | null>(null);
+  onMount(() => { if (!initial) void plugin.config().then(values => setOptions(reconcile([...values], { key: "key" })), failed).finally(() => setLoading(false)); });
+  const configure = async (option: PluginOption, value: unknown) => {
+    if (saving() !== null) return;
+    setSaving(option.key);
+    try {
+      await plugin.configure(option.key, value);
+      setOptions(item => item.key === option.key, "value", () => value);
+    } catch (error) { failed(error); }
+    finally { setSaving(null); }
+  };
+  return { options, loading, saving, configure };
+}
 
 export function useLibrarySources(failed: (error: unknown) => void) {
   const sources = window.Polymer.library.sources;

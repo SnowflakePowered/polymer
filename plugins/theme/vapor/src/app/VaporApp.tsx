@@ -26,7 +26,7 @@ function Toasts() {
   const shell = useShell();
   const visible = createMemo(() => Object.values(shell.state.notifications).filter(item => !item.dismissed));
   return <div class="vp-toasts"><For each={visible()}>{item =>
-    <Toast title={item.title} body={item.message} image={item.icon} tone={item.state === "error" ? "error" : item.state === "complete" ? "success" : "info"} onClick={() => shell.notifications.dismiss(item.id)} />
+    <Toast title={item.title} body={item.message} image={item.icon} pluginId={item.pluginId} tone={item.state === "error" ? "error" : item.state === "complete" ? "success" : "info"} onClick={() => shell.notifications.dismiss(item.id)} />
   }</For></div>;
 }
 
@@ -39,7 +39,12 @@ function Frame(props: ParentProps) {
   createEffect(() => { navigation.quiet = playing() && !shell.state.menu; });
   const toggleMenu = () => shell.update("menu", (menu: string | null) => menu === "order" ? menu : menu ? null : playing() ? "quick" : "main");
   useInputScope(() => ({ root: document.body, handle: action => {
-    if (action.type !== "pause" || playing()) return false;
+    if (playing()) return false;
+    if (action.type === "move" && action.direction === "left" && !document.activeElement?.matches("input, textarea")) {
+      shell.update("menu", "main");
+      return true;
+    }
+    if (action.type !== "pause") return false;
     toggleMenu();
     return true;
   } }));

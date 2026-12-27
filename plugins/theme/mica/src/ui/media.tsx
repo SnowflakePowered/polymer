@@ -1,5 +1,11 @@
 import { For, Show, createSignal, splitProps, type JSX, type ParentProps } from "solid-js";
+import { usePluginIcon } from "@polymer-fe/solid/jobs";
 import { Icon } from "./icons";
+
+export function PluginIcon(props: { image?: string | null; pluginId?: string; fallback: JSX.Element }) {
+  const icon = usePluginIcon(() => props.image ? undefined : props.pluginId);
+  return <Artwork src={props.image || icon() || undefined} fallback={props.fallback} />;
+}
 
 export function Artwork(props: { src?: string; alt?: string; class?: string; fallback?: JSX.Element }) {
   const [failed, setFailed] = createSignal<string>();
