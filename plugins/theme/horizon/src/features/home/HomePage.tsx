@@ -20,6 +20,7 @@ export function HomePage() {
   const profiles = useSaveProfiles();
   const navigation = useNavigation();
   let root!: HTMLElement, track!: HTMLDivElement;
+  let previousTile: Element | null = null;
   const platforms = createMemo(() => window.Polymer.library.games.platforms().catch(() => []), { loadingValue: undefined });
   const current = () => shell.model.libraryQuery.platforms[0] ?? null;
   const [focused, setFocused] = createSignal<string>();
@@ -73,6 +74,11 @@ export function HomePage() {
     return () => cancelAnimationFrame(frame);
   });
   return <main ref={root} class="horizon-home" data-closing={closing()}
+    onFocusIn={event => {
+      const tile = track.contains(event.target) ? event.target : null;
+      if (tile && previousTile && tile !== previousTile) navigator.vibrate?.(10);
+      previousTile = tile;
+    }}
     onFocusOut={event => event.target.removeAttribute("data-bump")}>
     <header class="horizon-home-header" data-home-row><AvatarButton /><StatusBar /></header>
     <div ref={track} class="horizon-home-track" data-home-row role="group" aria-label="Systems" onWheel={event => { track.scrollLeft += event.deltaY || event.deltaX; }}>

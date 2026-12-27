@@ -1,8 +1,9 @@
-import { For, Show, createTrackedEffect, createMemo, createSignal, onSettled } from "solid-js";
+import { For, Show, createTrackedEffect, createSignal, onSettled } from "solid-js";
 import type { RecentGame } from "../../app/models";
 import { useShell } from "../../app/shell-context";
 import { useInputScope, useNavigation } from "../../ui";
 import { CoverLayout } from "./cover-layout";
+import { useWallZoom } from "./wall-zoom";
 import { GameTile } from "./GameTile";
 import { GameContextMenu } from "./GameContextMenu";
 import { GameInfoCard } from "./GameInfoCard";
@@ -14,13 +15,12 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void }) {
   const navigation = useNavigation();
   const [context, setContext] = createSignal<{ game: RecentGame }>();
   const [info, setInfo] = createSignal<RecentGame>();
-  const [zoom, setZoom] = createSignal(1);
   const [viewport, setViewport] = createSignal({ width: 1, height: 800 });
   const [ratios, setRatios] = createSignal<Record<string, number>>({});
   let wall!: HTMLElement;
-  const layout = createMemo(() => CoverLayout.arrange(
+  const { layout, zoomWall } = useWallZoom(() => wall, zoom => CoverLayout.arrange(
     props.games.map(game => ratios()[game.artwork || gameId(game)] ?? game.artworkRatio ?? 0.72),
-    viewport().width, Math.min(240, Math.max(144, viewport().height * .3)) * zoom(),
+    viewport().width, Math.min(240, Math.max(144, viewport().height * .3)) * zoom,
   ));
   const [controllerSelections, setControllerSelections] = createSignal<Record<string, string>>({});
   const elements = new Map<string, HTMLButtonElement>();
@@ -37,9 +37,13 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void }) {
     requestAnimationFrame(() => { if (document.activeElement === document.body || !document.activeElement?.isConnected) elements.get(selected() || "")?.focus(); });
   });
 
-  const choose = (id: string) => {
-    shell.setModel(state => { state.selectedGame = id; });
-    requestAnimationFrame(() => elements.get(id)?.focus());
+  const choose = (id: string, current = selected(), sourceId?: string | null) => {
+    if (id !== current) navigator.vibrate?.(10);
+    if (sourceId) setControllerSelections(values => ({ ...values, [sourceId]: id }));
+    else {
+      shell.setModel(state => { state.selectedGame = id; });
+      requestAnimationFrame(() => elements.get(id)?.focus());
+    }
   };
   const reveal = (id: string) => requestAnimationFrame(() => {
     const element = elements.get(id);
@@ -65,13 +69,6 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void }) {
     .filter(([, game]) => game === id)
     .map(([sourceId]) => playerIndex(sourceId))
     .filter((index): index is number => index !== undefined))];
-  const zoomWall = (event: WheelEvent) => {
-    if (!event.ctrlKey || !event.deltaY) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const direction = event.deltaY > 0 ? -1 : 1;
-    setZoom((value) => Math.min(1.8, Math.max(0.65, Math.round((value + direction * 0.1) * 10) / 10)));
-  };
 
   onSettled(() => {
     const observer = new ResizeObserver(([entry]) => setViewport({ width: Math.max(1, entry.contentRect.width), height: wall.parentElement!.clientHeight - wall.offsetHeight + entry.contentRect.height }));
@@ -101,7 +98,7 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void }) {
         const index = entries.findIndex(([id]) => id === current);
         const page = Math.max(1, entries.filter(([, element]) => Math.abs(element.offsetTop - (elements.get(current)?.offsetTop ?? 0)) < wall.clientHeight).length);
         const next = entries[Math.max(0, Math.min(entries.length - 1, index + (action.type === "previous" ? -page : page)))]?.[0];
-        if (next) { if (sourceId) setControllerSelections(values => ({ ...values, [sourceId]: next })); else choose(next); reveal(next); }
+        if (next) { choose(next, current, sourceId); reveal(next); }
         return true;
       }
       if (action.type === "move") {
@@ -112,8 +109,7 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void }) {
           bump(current, action.direction as Direction);
           return true;
         }
-        if (sourceId) setControllerSelections(values => ({ ...values, [sourceId]: next }));
-        else choose(next);
+        choose(next, current, sourceId);
         reveal(next);
         return true;
       }
