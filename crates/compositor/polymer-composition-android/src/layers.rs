@@ -84,6 +84,10 @@ pub(crate) struct Quad {
 }
 
 impl Direct {
+    pub(crate) fn bounds(&self, space: Affine) -> Rect {
+        (space * self.transform).transform_rect_bbox(self.shape)
+    }
+
     /// The source composited for this banner bound as `bind`, and the transform from its
     /// space to the group's.
     pub(crate) fn source(&self, bind: wgpu::BindGroup) -> (Source, Affine) {

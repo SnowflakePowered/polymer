@@ -371,19 +371,38 @@
     return response;
   };
   let nextAnimationFrame = 0;
+  let animationFrameTimer = null;
+  let animationFrameTime = 0;
+  const animationFrameInterval = 1000 / 60;
   const animationFrames = new Map();
-  globalThis.requestAnimationFrame = (callback) => {
-    const id = ++nextAnimationFrame;
-    animationFrames.set(id, setTimeout(() => {
+  const runAnimationFrames = () => {
+    animationFrameTimer = null;
+    const now = performance.now();
+    animationFrameTime += Math.max(1, Math.floor((now - animationFrameTime) / animationFrameInterval) + 1) * animationFrameInterval;
+    for (const id of [...animationFrames.keys()]) {
+      const callback = animationFrames.get(id);
+      if (!callback) continue;
       animationFrames.delete(id);
-      callback(performance.now());
-    }, 16));
+      try { callback(now); } catch (error) { reportError(error); }
+    }
+  };
+  globalThis.requestAnimationFrame = (callback) => {
+    if (typeof callback !== "function") throw new TypeError("Animation frame callback must be a function");
+    const id = ++nextAnimationFrame;
+    animationFrames.set(id, callback);
+    if (animationFrameTimer === null) {
+      const now = performance.now();
+      animationFrameTime = Math.max(animationFrameTime, now);
+      animationFrameTimer = setTimeout(runAnimationFrames, animationFrameTime - now);
+    }
     return id;
   };
   globalThis.cancelAnimationFrame = (id) => {
-    const timer = animationFrames.get(id);
-    if (timer !== undefined) clearTimeout(timer);
     animationFrames.delete(id);
+    if (!animationFrames.size && animationFrameTimer !== null) {
+      clearTimeout(animationFrameTimer);
+      animationFrameTimer = null;
+    }
   };
 
   globalThis.__polymerDom = Object.freeze({
