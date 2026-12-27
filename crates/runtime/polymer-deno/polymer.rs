@@ -194,6 +194,7 @@ pub trait PolymerHost: Send + Sync {
     fn library(&self) -> Result<Library, String>;
     fn jobs(&self) -> Result<Jobs, String>;
     fn shaders(&self) -> Result<polymer_library::ShaderLibrary, String>;
+    fn emulator_confirm_launch(&self) -> ApiFuture<Result<bool, String>>;
     fn emulator_launch(
         &self,
         token: InstanceToken,
@@ -411,6 +412,8 @@ host_ops! {
     fn op_prepared_filesystem_release(#[string] token: String) -> [bool] =
         release_prepared_filesystem(token);
     #[op2]
+    async fn op_emulator_confirm_launch() -> [bool] = emulator_confirm_launch();
+    #[op2]
     async fn op_emulator_launch(token: u32, #[serde] options: serde_json::Value) -> [()] =
         emulator_launch(InstanceToken(token), options);
     #[op2(fast)]
@@ -590,6 +593,7 @@ deno_core::extension!(
         op_scraping_start, op_scraping_scrapers, op_contents_refresh,
         op_library_sources_list, op_library_sources_add, op_library_sources_remove, op_library_sources_scan,
         op_jobs_list, op_jobs_get, op_jobs_wait, op_jobs_cancel, op_jobs_retry, op_jobs_dismiss, op_jobs_import, op_jobs_check_updates, op_jobs_fetch_update,
+        op_emulator_confirm_launch,
         op_emulator_launch,
         op_emulator_close,
         op_emulator_set_volume,

@@ -248,13 +248,20 @@ impl GameHost {
     }
 
     pub fn finish_active_game(&mut self, wake: impl Fn() + Send + 'static) -> Option<FinishedGame> {
-        let mut active = self.active.take()?;
+        let token = self.active_token()?;
+        let controller = self
+            .active
+            .take()
+            .and_then(|active| active.controller_session);
         let connections = self.clear_captured_surfaces(true);
         self.capture.detach();
         self.pending_offer = None;
-        let token = active.token;
-        drop(active.controller_session.take());
-        self.retire(token, polymer_vfs::FinalizationReason::ProcessExited, wake);
+        self.retire(
+            token,
+            polymer_vfs::FinalizationReason::ProcessExited,
+            controller,
+            wake,
+        );
         Some(FinishedGame { token, connections })
     }
 

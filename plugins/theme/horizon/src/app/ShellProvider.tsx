@@ -137,10 +137,7 @@ export function ShellProvider(props: ParentProps) {
   window.Polymer.controllers.addEventListener("playerchange", playersChanged);
 
   const prepare = async (path: string, emulator: string | undefined, destination: "details" | "launch") => {
-    if (window.Polymer.emulator.activeLaunch) {
-      setModel(state => { state.error = "Close the active game before opening another one"; });
-      return;
-    }
+    if (destination === "launch" && !await window.Polymer.emulator.confirmLaunch()) return;
     detection?.abort();
     const preparation = new AbortController();
     detection = preparation;
@@ -174,6 +171,7 @@ export function ShellProvider(props: ParentProps) {
   };
 
   const beginLaunch = async (launchableId: NonNullable<ShellModel["launchableId"]>, draft: PackageConfiguration, signal?: AbortSignal) => {
+    if (!signal && !await window.Polymer.emulator.confirmLaunch()) return;
     setModel(state => {
       state.request = null;
       reconcile({ kind: "launching", name: draft.name } satisfies LauncherState)(state.launcher);
@@ -181,7 +179,7 @@ export function ShellProvider(props: ParentProps) {
     go(gamePath("launching", null, draft, launchableId), true);
     try {
       const request = await games.launch(launchableId, draft);
-      if (signal?.aborted) return;
+      if (signal?.aborted) return window.Polymer.emulator.discard(request);
       setModel(state => {
         state.surfaces = structuredClone(request.surfaces);
         state.request = request;

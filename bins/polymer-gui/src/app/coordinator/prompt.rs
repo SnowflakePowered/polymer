@@ -57,6 +57,44 @@ impl InputListener for PromptControllers {
 }
 
 impl ShellCoordinator {
+    pub(in crate::app) fn confirm_game_close(
+        &mut self,
+        prepared: bool,
+    ) -> tokio::sync::oneshot::Receiver<bool> {
+        let (reply, confirmed) = tokio::sync::oneshot::channel();
+        let (title, message, confirm, cancel) = if prepared {
+            (
+                "Cancel the pending launch?",
+                "Another game is waiting to start. Cancel that launch and start this game instead?",
+                "Cancel launch",
+                "Keep launch",
+            )
+        } else {
+            (
+                "Force close the current game?",
+                "Starting another game will close the current game. Any unsaved progress will be lost.",
+                "Force close",
+                "Cancel",
+            )
+        };
+        self.show_prompt(
+            0,
+            OverlayPrompt {
+                title: title.into(),
+                message: message.into(),
+                choices: Vec::new(),
+                selected: 0,
+                confirm: confirm.into(),
+                cancel: cancel.into(),
+                panel: None,
+                reply: Box::new(move |choice| {
+                    let _ = reply.send(choice.is_some());
+                }),
+            },
+        );
+        confirmed
+    }
+
     pub(in crate::app) fn show_grant(&mut self, request: GrantRequest) {
         let GrantRequest {
             plugin,

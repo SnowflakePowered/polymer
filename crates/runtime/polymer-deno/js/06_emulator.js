@@ -1,5 +1,6 @@
 import {
   op_emulator_close,
+  op_emulator_confirm_launch,
   op_emulator_input,
   op_emulator_launch,
   op_emulator_message,
@@ -410,9 +411,10 @@ export function createEmulator() {
     if (activeLaunch) throw new DOMException("another emulator launch is active", "InvalidStateError");
     validate(options);
     const id = nextLaunchId = (nextLaunchId + 1) >>> 0 || 1;
+    const wire = wireOptions(options);
     const instance = new LaunchInstance(id, options);
     publishActiveLaunch(instance);
-    void instance.__start(wireOptions(options));
+    void instance.__start(wire);
     return instance;
   }
 
@@ -423,6 +425,13 @@ export function createEmulator() {
   Object.defineProperties(Emulator, {
     LaunchInstance: { value: LaunchInstance },
     activeLaunch: { get: () => activeLaunch },
+    confirmLaunch: { value: async () => {
+      const previous = activeLaunch;
+      if (previous?.state === "closing") await previous.closed;
+      if (!await op_emulator_confirm_launch()) return false;
+      if (previous && activeLaunch === previous) await previous.closed;
+      return !activeLaunch;
+    } },
     launch: { value: launch },
     discard: { value: discard },
   });

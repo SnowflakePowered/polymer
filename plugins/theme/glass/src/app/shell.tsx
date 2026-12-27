@@ -113,7 +113,7 @@ export class Shell extends ShellCore<ShellState> {
   }
 
   async open(game: Pick<LibraryEntry, "path" | "name" | "emulator">, then: "details" | "launch") {
-    if (window.Polymer.emulator.activeLaunch) return this.fail(new Error("Close the running game before opening another one"));
+    if (then === "launch" && !await window.Polymer.emulator.confirmLaunch()) return;
     this.preparation?.abort();
     const preparation = this.preparation = new AbortController();
     this.update(state => {
@@ -127,15 +127,16 @@ export class Shell extends ShellCore<ShellState> {
       const resolved = await this.games.resolve(game.path, game.emulator || undefined, preparation.signal);
       if (preparation.signal.aborted) return;
       this.update(state => { state.launchableId = resolved.launchableId; state.draft = resolved.draft; state.phase = { kind: "idle" }; });
-      if (then === "launch") await this.launch(resolved);
+      if (then === "launch") await this.launch(resolved, preparation.signal);
     } catch (error) {
       if (preparation.signal.aborted) return;
       this.fail(error);
     }
   }
 
-  async launch({ launchableId, draft }: Pick<ShellState, "launchableId" | "draft"> = this.state) {
+  async launch({ launchableId, draft }: Pick<ShellState, "launchableId" | "draft"> = this.state, signal?: AbortSignal) {
     if (!launchableId || !draft) return;
+    if (!signal && !await window.Polymer.emulator.confirmLaunch()) return;
     const title = this.state.title ?? draft.name;
     this.update(state => { state.phase = { kind: "launching", name: title }; state.cover = true; });
     try {
@@ -143,6 +144,7 @@ export class Shell extends ShellCore<ShellState> {
         this.games.launch(launchableId, structuredClone(snapshot(draft))),
         new Promise(resolve => setTimeout(resolve, FADE_MS)),
       ]);
+      if (signal?.aborted) return window.Polymer.emulator.discard(request);
       this.update(state => { state.details = null; });
       this.showGame(title);
       this.update(state => { state.request = request; });

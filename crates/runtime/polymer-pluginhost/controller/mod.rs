@@ -25,12 +25,17 @@ impl ControllerSession {
     }
 
     /// Wait for the actor, isolate, and owning thread to finish cleanup.
-    pub async fn shutdown(mut self) -> Result<(), String> {
+    pub async fn shutdown(self) -> Result<(), String> {
+        tokio::task::spawn_blocking(move || self.shutdown_blocking())
+            .await
+            .map_err(|error| error.to_string())?
+    }
+
+    pub fn shutdown_blocking(mut self) -> Result<(), String> {
         self.close();
         if let Some(thread) = self.thread.take() {
-            tokio::task::spawn_blocking(move || thread.join())
-                .await
-                .map_err(|error| error.to_string())?
+            thread
+                .join()
                 .map_err(|_| "controller actor thread panicked".to_owned())??;
         }
         Ok(())

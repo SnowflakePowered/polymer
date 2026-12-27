@@ -187,6 +187,7 @@ pub(crate) struct GameSurfaceTarget {
 }
 
 struct PendingLaunch {
+    permit: polymer_runtime::frontend::emulator::LaunchPermit,
     token: crate::shell::runtime::InstanceToken,
     cancelled: bool,
 }
@@ -196,6 +197,7 @@ pub(crate) struct GameHost {
     launching: Option<PendingLaunch>,
     closing: Option<ClosingGame>,
     session: polymer_runtime::SessionController,
+    permit: Option<polymer_runtime::frontend::emulator::LaunchPermit>,
     capture: SurfaceCapture,
     pointer: SurfacePointerSender,
     wake_pending: Arc<AtomicBool>,
@@ -238,6 +240,7 @@ impl GameHost {
             launching: None,
             closing: None,
             session: polymer_runtime::SessionController::default(),
+            permit: None,
             capture,
             pointer,
             wake_pending: Arc::new(AtomicBool::new(false)),

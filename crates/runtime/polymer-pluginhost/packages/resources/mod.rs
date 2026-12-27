@@ -391,8 +391,8 @@ impl PackageManager {
         refresh: bool,
     ) -> Result<Vec<PackageListing>, Error> {
         let provider = self.provider(owner)?;
+        let _lock = self.state.resource_work.lock().await;
         if refresh {
-            let _lock = self.state.resource_work.lock().await;
             provider.refresh().await?;
         }
         provider.list(&self.pinned()?).await
@@ -411,6 +411,7 @@ impl PackageManager {
         &self,
         packages: &mut Vec<PackageListing>,
     ) -> Result<(), Error> {
+        let _lock = self.state.resource_work.lock().await;
         let pinned = self.pinned()?;
         for provider in self.providers() {
             if let Some(row) = packages

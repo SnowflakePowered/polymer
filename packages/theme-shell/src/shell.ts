@@ -377,10 +377,10 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
 
   protected async launchPath(path: string, title: string, emulator?: string) {
     if (this.launching) return;
-    if (window.Polymer.emulator.activeLaunch) return this.message("Game running", "Close the running game before starting another one.");
     this.launching = true;
     let platform = "";
     try {
+      if (!await window.Polymer.emulator.confirmLaunch()) return;
       const { launchableId, draft } = await this.launcher.resolve(path, emulator);
       platform = draft.platform;
       this.play(await this.launcher.launch(launchableId, draft), title || draft.name, draft.platform);
