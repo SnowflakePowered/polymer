@@ -44,6 +44,15 @@ pub enum PackageIcon {
     Published(String),
 }
 
+impl serde::Serialize for PackageIcon {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Published(url) if url.starts_with("https://") => serializer.serialize_str(url),
+            _ => serializer.serialize_none(),
+        }
+    }
+}
+
 /// A plugin that is installed, loaded, or published by a repository in the plugin index.
 #[derive(Clone, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -63,7 +72,6 @@ pub struct PackageListing {
     pub description: Option<String>,
     pub authors: Vec<String>,
     pub homepage: Option<String>,
-    #[serde(skip)]
     pub icon: Option<PackageIcon>,
     /// Addresses of screenshots, on hosts the owner may reach.
     #[serde(skip)]
