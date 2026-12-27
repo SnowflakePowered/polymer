@@ -78,7 +78,7 @@ export class ThemeStorage {
   }
 
   exists(path: string) {
-    return this.index.has(path) || path.startsWith("theme:");
+    return path.startsWith("theme:") || this.index.has(this.normalize(path));
   }
 
   parent(path: string) {

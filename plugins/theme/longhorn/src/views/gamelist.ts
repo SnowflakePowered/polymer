@@ -83,10 +83,7 @@ export class GamelistView extends View {
   private step(action: string, direction?: string) {
     const list = this.list;
     if (!list) return false;
-    if (list instanceof ImageGridComponent) {
-      if (action === "move") return list.moveDirection(direction ?? "");
-      return action === "previous" ? list.page(-1) : action === "next" ? list.page(1) : false;
-    }
+    if (list instanceof ImageGridComponent) return list.step(action, direction);
     const steps: Record<string, number> = { up: -1, down: 1, left: -10, right: 10 };
     const delta = action === "move" ? steps[direction ?? ""] : action === "previous" ? -10 : action === "next" ? 10 : 0;
     return !!delta && list.move(delta, Math.abs(delta) === 1);

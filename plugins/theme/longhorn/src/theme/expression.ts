@@ -167,6 +167,7 @@ export class Expression {
     const path = text[0] ?? "";
     const functions: Record<string, () => Value> = {
       exists: () => this.exists(path) ? 1 : 0,
+      firstfile: () => text.find(file => this.exists(file)) ?? "",
       isdirectory: () => 0,
       empty: () => path === "" ? 1 : 0,
       lower: () => path.toLowerCase(),

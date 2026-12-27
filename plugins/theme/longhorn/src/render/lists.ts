@@ -55,6 +55,11 @@ export abstract class ListComponent extends Component {
     return this.entries[this.cursor];
   }
 
+  stop(restore: boolean) {
+    this.items.forEach(item => item.stop(restore));
+    super.stop(restore);
+  }
+
   move(delta: number, wrap: boolean) {
     if (this.entries.length === 0) return false;
     const count = this.entries.length;
@@ -191,6 +196,16 @@ export class CarouselComponent extends ListComponent {
   private started = 0;
   private animating = false;
 
+  get vertical() {
+    return this.string("type", this.name === "systemcarousel" ? "horizontal" : "vertical").startsWith("vertical");
+  }
+
+  step(action: string, direction = "") {
+    if (action !== "move") return false;
+    const delta = this.vertical ? { up: -1, down: 1 }[direction] : { left: -1, right: 1 }[direction];
+    return !!delta && this.move(delta, true);
+  }
+
   setEntries(entries: ListEntry[], cursor = 0) {
     super.setEntries(entries, cursor);
     this.camera = this.target = this.from = this.cursor;
@@ -230,7 +245,7 @@ export class CarouselComponent extends ListComponent {
     const size: [number, number] = [logo[0] * this.screen.width, logo[1] * this.screen.height];
     const type = this.string("type", this.name === "systemcarousel" ? "horizontal" : "vertical");
     const count = Math.round(this.number("maxLogoCount", 3));
-    const vertical = type.startsWith("vertical");
+    const vertical = this.vertical;
     const spacing = type.endsWith("wheel") ? 0 : vertical ? (this.box.h - size[1] * count) / count + size[1] : (this.box.w - size[0] * count) / count + size[0];
     return { size, type, count, vertical, spacing, scale: this.number("logoScale", 1.2) };
   }
@@ -310,18 +325,16 @@ export class ImageGridComponent extends ListComponent {
     return { columns, rows, mx, my, width, height };
   }
 
-  moveDirection(direction: string) {
+  step(action: string, direction = "") {
     const { columns, rows } = this.grid();
+    if (action === "previous") return this.move(-columns * rows, false);
+    if (action === "next") return this.move(columns * rows, false);
+    if (action !== "move") return false;
     const across = this.vertical ? columns : rows;
     const steps: Record<string, number> = this.vertical
       ? { left: -1, right: 1, up: -across, down: across }
       : { up: -1, down: 1, left: -across, right: across };
     return this.move(steps[direction] ?? 0, false);
-  }
-
-  page(delta: number) {
-    const { columns, rows } = this.grid();
-    return this.move(delta * columns * rows, false);
   }
 
   protected paint(autoWidth: boolean, autoHeight: boolean) {
