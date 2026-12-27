@@ -18,6 +18,7 @@ export type GameHost = Readonly<{
   launcher: GameLauncher;
   shaders: PlatformShaders;
   style: MenuStyle;
+  launchCover?(node: HTMLElement, title: string): Promise<() => void>;
   started(instance: LaunchInstance): void;
   achievement?(unlock: AchievementUnlock): void;
   issue?(kind: LaunchIssueKind, message: string): void;
@@ -60,11 +61,12 @@ export class GameView {
   private screens: ScreenLayout;
   private fit = () => this.layout();
   private loading = document.createElement("div");
+  private reveal = () => this.loading.remove();
   private unwatch = () => {};
   private cancelled = false;
   instance: LaunchInstance | null = null;
 
-  constructor(private host: GameHost, parent: HTMLElement, title: string, readonly platform: string, screens: ScreenLayout = "stacked") {
+  constructor(private host: GameHost, parent: HTMLElement, private title: string, readonly platform: string, screens: ScreenLayout = "stacked") {
     this.screens = screens in LAYOUTS ? screens : "stacked";
     this.node.style.cssText = "position:absolute;inset:0;background:#000";
     if (DUAL_SCREEN_PLATFORMS.includes(platform)) this.dualScreen();
@@ -131,6 +133,13 @@ export class GameView {
 
   async launch(request: LaunchRequest) {
     try {
+      if (this.host.launchCover) {
+        this.node.style.background = "transparent";
+        this.loading.style.cssText = "position:absolute;inset:0";
+        this.loading.replaceChildren();
+        this.reveal = await this.host.launchCover(this.loading, this.title);
+        this.node.style.background = "#000";
+      }
       const instance = await this.host.launcher.start(request, index => this.surfaces.get(index), () => this.cancelled);
       if (instance) this.attach(instance);
     } catch (error) {
@@ -142,7 +151,7 @@ export class GameView {
     this.instance = instance;
     this.unwatch = this.host.launcher.watch(instance, {
       ready: () => {
-        this.loading.remove();
+        this.reveal();
         this.host.started(instance);
         const platform = instance.request.machine ?? this.platform;
         void this.host.shaders.start(platform, () => this.target as unknown as ShaderTarget | undefined).catch(error => console.warn("es: shader failed", error));

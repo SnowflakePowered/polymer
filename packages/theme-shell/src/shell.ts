@@ -70,7 +70,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     this.style = new MenuStyle(screen);
     this.notice.style.cssText = "position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#ccc;font-size:24px";
     host.appendChild(this.notice);
-    this.router.register({ root: document.body, handle: action => this.handle(action) });
+    this.router.register({ root: document.body, navigation: true, handle: action => this.handle(action) });
     new InputActionSource(window.Polymer, this.router).start();
     window.addEventListener("keydown", event => {
       if (event.key === "F1" && !event.repeat) this.router.dispatch({ type: "pause", origin: "keyboard", sourceId: null, event });
@@ -141,7 +141,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
   private handle(action: InputAction) {
     if (this.game) {
       if (action.type !== "pause" && !(action.type === "back" && action.origin === "keyboard")) return false;
-      void this.gameMenu();
+      this.gameMenu();
       return true;
     }
     if (action.type === "pause" || action.type === "confirm") {
@@ -448,24 +448,51 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     if (error) this.message("Game error", error);
   }
 
-  private async gameMenu() {
+  private shaderMenu(platform: string): MenuPage {
+    const shell = this;
+    let shader: PlatformShader | undefined;
+    let presets: ShaderPresetEntry[] = [];
+    let categories: string[] = [];
+    let closed = false;
+    const list = this.presets ??= PlatformShaders.list().catch(error => {
+      this.presets = null;
+      console.warn("shell: shader list", error);
+      return [];
+    });
+    void Promise.all([list, this.shaders.setting(platform)]).then(([entries, initial]) => {
+      if (closed) return;
+      presets = entries;
+      categories = [...new Set(entries.map(entry => entry.category))].sort();
+      shader = initial;
+      this.refresh();
+    }, error => { if (!closed) this.message("Shader failed", error); });
+    const refresh = (setting: Promise<PlatformShader>) => void setting.then(value => { shader = value; this.refresh(); }, error => this.message("Shader failed", error));
+    return {
+      title: "Shader",
+      closed: () => { closed = true; },
+      get text() { return shader ? undefined : "Loading shaders…"; },
+      get entries(): MenuEntry[] {
+        if (!shader) return [];
+        const name = PlatformShaders.presetName(shader.preset);
+        return [
+          { kind: "choice", label: `Shader (${name})`, value: shader.enabled && shader.preset ? "on" : "off", choices: [{ value: "on", label: "On" }, { value: "off", label: "Off" }], change: value => shader?.preset && refresh(shell.shaders.setEnabled(value === "on")) },
+          { kind: "action", label: "No shader", run: () => refresh(shell.shaders.clear()) },
+          ...categories.map((category): MenuEntry => ({
+            kind: "submenu", label: category || "Presets",
+            open: () => ({ title: category || "Presets", entries: presets.filter(entry => entry.category === category).map((entry): MenuEntry => ({ kind: "action", label: entry.name, run: () => refresh(shell.shaders.apply(entry)) })) }),
+          })),
+        ];
+      },
+    };
+  }
+
+  private gameMenu() {
     const game = this.game, launch = game?.instance;
     if (!game || !launch || this.overlay) return;
     const release = this.pauses.acquire(launch);
     const platform = launch.request.machine ?? game.platform;
-    const [presets, initial] = await Promise.all([(this.presets ??= PlatformShaders.list()).catch(error => {
-      this.presets = null;
-      console.warn("shell: shader list", error);
-      return [];
-    }), this.shaders.setting(platform)]);
-    if (this.overlay || this.game !== game) {
-      void release();
-      return;
-    }
-    let shader = initial;
     const store = launch.saveStates;
     const close = () => this.overlay?.close();
-    const refresh = (setting: Promise<PlatformShader>) => void setting.then(value => { shader = value; this.refresh(); }, error => this.message("Shader failed", error));
     const slots = (load: boolean): MenuPage => ({
       title: load ? "Load state" : "Save state",
       entries: store ? SaveStateSlots.slots(store).filter(({ entry }) => !load || entry).map(({ slot, entry }) => ({
@@ -475,21 +502,6 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
           void (load ? store.restore(slot) : SaveStateSlots.save(store, slot)).catch(error => this.message("Save state failed", error));
         },
       })) : [],
-    });
-    const categories = [...new Set(presets.map(entry => entry.category))].sort();
-    const shaders = (): MenuPage => ({
-      title: "Shader",
-      get entries(): MenuEntry[] {
-        const name = PlatformShaders.presetName(shader.preset);
-        return [
-          { kind: "choice", label: `Shader (${name})`, value: shader.enabled && shader.preset ? "on" : "off", choices: [{ value: "on", label: "On" }, { value: "off", label: "Off" }], change: value => shader.preset && refresh(shell.shaders.setEnabled(value === "on")) },
-          { kind: "action", label: "No shader", run: () => refresh(shell.shaders.clear()) },
-          ...categories.map((category): MenuEntry => ({
-            kind: "submenu", label: category || "Presets",
-            open: () => ({ title: category || "Presets", entries: presets.filter(entry => entry.category === category).map((entry): MenuEntry => ({ kind: "action", label: entry.name, run: () => refresh(shell.shaders.apply(entry)) })) }),
-          })),
-        ];
-      },
     });
     const shell = this;
     const options = (): MenuEntry[] => {
@@ -502,7 +514,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     };
     const entries = () => this.gameMenuEntries(
       { kind: "action", label: "Resume game", run: () => { shell.screen.feedback?.("resume"); close(); } },
-      options, { kind: "submenu", label: "Shader", open: shaders },
+      options, { kind: "submenu", label: "Shader", open: () => this.shaderMenu(platform) },
       { kind: "action", label: "Quit game", run: () => { close(); shell.quit(launch); } },
       launch.resumable ? { kind: "action", label: "Suspend game", run: () => { close(); shell.quit(launch, true); } } : undefined,
     );
