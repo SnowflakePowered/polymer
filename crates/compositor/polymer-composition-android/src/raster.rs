@@ -1,4 +1,5 @@
 use crate::backdrop::{Backdrops, Beneath, REDUCTION};
+use crate::batch::RasterBatch;
 use crate::damage::{Cull, Damage};
 use crate::layers::{Layers, Quad, Slot, Source, Step};
 use crate::overlay::{Overlay, OverlayPainter};
@@ -101,6 +102,7 @@ pub(crate) struct Presenter {
     backdrops: Backdrops,
     damage: Damage,
     layers: Layers,
+    batch: RasterBatch,
     /// The shell as last drawn, and the texture its damaged region is redrawn in.
     target: Option<[(wgpu::Texture, wgpu::TextureView); 2]>,
 }
@@ -166,6 +168,7 @@ impl Presenter {
             backdrops,
             damage: Damage::default(),
             layers,
+            batch: RasterBatch::default(),
             target: None,
         })
     }
@@ -311,7 +314,7 @@ impl Presenter {
             .map(|group| group.bounds)
             .collect::<Vec<_>>();
         let quads = match surfaces.is_empty().then(|| Layers::steps(scene)).flatten() {
-            Some(steps) => Some(self.layer(steps, &reblurred, (&scratch, &view))?),
+            Some(steps) => Some(self.layer(steps, &reblurred)?),
             None => None,
         };
         let banners = &self.gpu.banners;
@@ -401,22 +404,7 @@ impl Presenter {
             beneath: RefCell::new(vec![Beneath::Mips(scene.mip_generation)]),
             region,
         };
-        let mut encoded = vello::Scene::new();
-        let mut painter = VelloScenePainter::new(&mut encoded);
-        for segment in 0.. {
-            let mut seen = Vec::new();
-            if painting
-                .paint(&mut painter, None, Affine::IDENTITY, segment, &mut seen)
-                .is_break()
-            {
-                break;
-            }
-            let Some(surface) = seen.get(segment) else {
-                break;
-            };
-            Self::clear(&mut painter, surface);
-        }
-        drop(painter);
+        let encoded = painting.encode();
         if let Some(group) = stop
             && !self.backdrops.stale(group, painting.beneath.into_inner())
         {
@@ -444,13 +432,10 @@ impl Presenter {
         Ok(true)
     }
 
-    /// Brings each of `steps` up to date, the planes through `scratch`, and returns what
-    /// the frame composites from them.
     fn layer(
         &mut self,
         steps: Vec<Step>,
         reblurred: &[kurbo::Rect],
-        scratch: (&wgpu::Texture, &wgpu::TextureView),
     ) -> Result<Vec<Quad>, Box<dyn Error>> {
         let planes = steps
             .iter()
@@ -469,7 +454,9 @@ impl Presenter {
         for step in &steps {
             match step {
                 Step::Plane(scene) => {
-                    if self.plane(Slot::Root(plane), scene, reblurred, scratch)? {
+                    let visible =
+                        kurbo::Rect::new(0., 0., f64::from(scene.width), f64::from(scene.height));
+                    if self.plane(Slot::Root(plane), scene, reblurred, visible) {
                         quads.push(Quad {
                             source: Source::Plane(plane),
                             transform: Affine::IDENTITY,
@@ -501,7 +488,24 @@ impl Presenter {
                     });
                 }
                 Step::Group(key, group, scene, None) => {
-                    if !self.plane(Slot::Group(*key), scene, &[], scratch)? {
+                    let viewport = kurbo::Rect::new(
+                        0.,
+                        0.,
+                        f64::from(self.config.width),
+                        f64::from(self.config.height),
+                    );
+                    let visible = if group.projection.is_none()
+                        && group.transform.determinant().abs() > f64::EPSILON
+                    {
+                        group
+                            .transform
+                            .inverse()
+                            .transform_rect_bbox(viewport)
+                            .inflate(2., 2.)
+                    } else {
+                        kurbo::Rect::new(0., 0., f64::from(scene.width), f64::from(scene.height))
+                    };
+                    if !self.plane(Slot::Group(*key), scene, &[], visible) {
                         continue;
                     }
                     quads.push(Quad {
@@ -514,22 +518,37 @@ impl Presenter {
                 }
             }
         }
+        self.batch
+            .render(&self.gpu.device, &self.gpu.queue, &mut self.gpu.renderer)?;
         Ok(quads)
     }
 
-    /// Redraws what changed of the plane in `slot`, `scene`, through `scratch`. Returns
-    /// whether the plane holds anything.
     fn plane(
         &mut self,
         slot: Slot,
         scene: &CompositionScene,
         reblurred: &[kurbo::Rect],
-        (scratch, view): (&wgpu::Texture, &wgpu::TextureView),
-    ) -> Result<bool, Box<dyn Error>> {
+        visible: kurbo::Rect,
+    ) -> bool {
         if scene.raster_chunks.is_empty() && scene.composition_groups.is_empty() {
-            return Ok(false);
+            return false;
         }
         let size = (scene.width.max(1), scene.height.max(1));
+        let visible = kurbo::Rect::new(
+            (visible.x0 / 128.).floor() * 128.,
+            (visible.y0 / 128.).floor() * 128.,
+            (visible.x1 / 128.).ceil() * 128.,
+            (visible.y1 / 128.).ceil() * 128.,
+        )
+        .intersect(kurbo::Rect::new(
+            0.,
+            0.,
+            f64::from(size.0),
+            f64::from(size.1),
+        ));
+        if visible.area() <= 0. {
+            return false;
+        }
         let plane = self.layers.plane(slot);
         if plane
             .target
@@ -540,6 +559,7 @@ impl Presenter {
             let plane = self.layers.plane(slot);
             plane.target = Some(target);
             plane.damage.invalidate();
+            plane.filled = kurbo::Rect::ZERO;
         }
         let banners = &self.gpu.banners;
         let regions =
@@ -549,50 +569,26 @@ impl Presenter {
                 .update(scene, &[], reblurred.iter().copied(), |image| {
                     banners.is_animated(image)
                 });
-        let capacity = scratch.size();
-        if size.0 > capacity.width || size.1 > capacity.height {
-            if !regions.is_empty()
-                && let Some(target) = &self.layers.plane(slot).target
-            {
-                let view = target.texture.create_view(&Default::default());
-                let region = kurbo::Rect::new(0., 0., f64::from(size.0), f64::from(size.1));
-                self.render(scene, &[], None, &view, region, 1)?;
-            }
-            return Ok(true);
-        }
-        let size = capacity;
-        let scratched = kurbo::Rect::new(0., 0., f64::from(size.width), f64::from(size.height));
-        for region in regions
-            .into_iter()
-            .map(|region| region.intersect(scratched))
-        {
+        for region in self.layers.plane(slot).regions(regions, visible) {
             if region.area() <= 0. {
                 continue;
             }
-            self.render(scene, &[], None, view, region, 1)?;
+            let encoded = Painting {
+                scene,
+                surfaces: &[],
+                backdrops: &self.backdrops,
+                stop: None,
+                beneath: RefCell::new(Vec::new()),
+                region,
+            }
+            .encode();
+            self.gpu.draw_banners(&encoded);
             let Some(target) = &self.layers.plane(slot).target else {
-                return Ok(true);
+                return true;
             };
-            let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
-            encoder.copy_texture_to_texture(
-                scratch.as_image_copy(),
-                wgpu::TexelCopyTextureInfo {
-                    origin: wgpu::Origin3d {
-                        x: region.x0 as u32,
-                        y: region.y0 as u32,
-                        z: 0,
-                    },
-                    ..target.texture.as_image_copy()
-                },
-                wgpu::Extent3d {
-                    width: region.width() as u32,
-                    height: region.height() as u32,
-                    depth_or_array_layers: 1,
-                },
-            );
-            self.gpu.queue.submit([encoder.finish()]);
+            self.batch.push(encoded, region, target.texture.clone());
         }
-        Ok(true)
+        true
     }
 
     /// Clears everything painted so far where `surface` shows through.
@@ -621,6 +617,26 @@ impl Presenter {
 }
 
 impl Painting<'_> {
+    fn encode(&self) -> vello::Scene {
+        let mut encoded = vello::Scene::new();
+        let mut painter = VelloScenePainter::new(&mut encoded);
+        for segment in 0.. {
+            let mut seen = Vec::new();
+            if self
+                .paint(&mut painter, None, Affine::IDENTITY, segment, &mut seen)
+                .is_break()
+            {
+                break;
+            }
+            let Some(surface) = seen.get(segment) else {
+                break;
+            };
+            Presenter::clear(&mut painter, surface);
+        }
+        drop(painter);
+        encoded
+    }
+
     /// Paints the content between the `segment`th surface in paint order and
     /// the next, recording the surfaces it passes in `seen`. Breaks at `stop`. `space`
     /// maps `parent`'s space to the scene's.

@@ -83,7 +83,7 @@ img.ob-wallpaper { width: 100%; height: 100%; object-fit: cover; }
 .ob-minis { position: absolute; inset: 0; display: block; overflow: hidden; border-radius: 50%; }
 .ob-mini { position: absolute; display: block; overflow: hidden; border-radius: 50%; }
 .ob-mini img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.ob-label { position: absolute; left: -6.5rem; top: 3.85rem; width: 13rem; max-height: 2.5rem; overflow: hidden; color: #ffffff; font-size: 1.12rem; font-weight: 400; line-height: 1.25rem; text-align: center; text-shadow: 0 0.08rem 0.12rem rgba(0, 0, 0, .75); pointer-events: none; }
+.ob-label { position: absolute; left: -6.5rem; top: 3.85rem; width: 13rem; max-height: 2.5rem; overflow: hidden; color: #ffffff; font-size: 1.12rem; font-weight: 400; line-height: 1.25rem; text-align: center; text-shadow: 0 0.08rem 0.12rem rgba(0, 0, 0, .75); pointer-events: none; will-change: transform; }
 .ob-notices { position: absolute; inset: 0; z-index: 10; background: rgba(0, 0, 0, .3); animation: ob-fade .2s ease-out; }
 .ob-notices-tail { position: absolute; right: -1.95rem; top: 0.1rem; width: 2rem; height: 2.85rem; background: #ebebeb; clip-path: polygon(0% 50%, 100% 0%, 0% 100%); }
 .ob-notices-sheet { position: absolute; right: 7.1rem; top: 2.9rem; width: 48.9rem; padding: 0.5rem; border-radius: 0.95rem; background: #e3e3e3; box-shadow: inset 0 0 0.6rem #f8f8f8, 0 0.25rem 0.5rem rgba(0, 0, 0, .5); transform-origin: 104% 0%; animation: ob-unfold .2s ease-out; }
