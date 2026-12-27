@@ -109,6 +109,7 @@
 .sorting .radio { width: 17em; height: 17em; margin-right: 10em; border: 0; background: var(--text_primary); color: var(--card_gradient_start); }
 .sorting .radio .glyph { width: 14em; height: 14em; }
 .drawer > .glyph { position: absolute; left: 62%; bottom: -10em; width: 120em; height: 120em; pointer-events: none; }
+.context .face, .context .page-title, .silk-menu.modal, .modal .sheet-row { will-change: transform; }
 .context .sheet-title {
   position: absolute;
   left: 0;
