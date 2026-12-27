@@ -8,7 +8,7 @@ export const megabytes = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MB`
 
 export function TitleDetails(props: { title: InstalledTitle; onClose(): void; onRemoved(): void }) {
   const { volume, artifact, dirty, nand } = props.title;
-  const icon = { src: artifact.icons.at(-1), fallback: artifact.depotType === "system" ? "settings" : "gamepad" } as const;
+  const fallback = artifact.depotType === "system" ? "settings" : "gamepad";
   const [plan, setPlan] = createSignal<StorageRemovalPlan>();
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
@@ -38,18 +38,17 @@ export function TitleDetails(props: { title: InstalledTitle; onClose(): void; on
   };
   return <Screen class="horizon-storage" hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]}
     onAction={action => { if (action.type !== "back") return false; close(); return true; }}>
-    <ScreenHeader title={artifact.label} icon={<ManagementIcon {...icon} />} />
+    <ScreenHeader title={artifact.label} icon={<ManagementIcon src={artifact.icons[0]} fallback={fallback} />} />
     <div class="horizon-title-page">
       <div class="horizon-title-art">
-        <ManagementIcon {...icon} />
+        <ManagementIcon src={artifact.icons.at(-1)} fallback={fallback} />
         <span>{window.Polymer.machine(volume.platform)?.name ?? volume.platform}</span>
       </div>
       <section class="horizon-title-info" aria-label="Title details">
+        <p>{[depotTypes[artifact.depotType], artifact.version, Date.parse(artifact.installed) > 0 ? new Date(artifact.installed).toLocaleDateString() : ""].filter(Boolean).join(" · ")}</p>
         <DetailList items={[
           { label: "NAND", value: nand }, { label: "Title ID", value: artifact.id },
-          { label: "Type", value: depotTypes[artifact.depotType] }, { label: "Version", value: artifact.version || "—" },
-          { label: "Installed size", value: megabytes(artifact.byteLength) }, { label: "Files", value: String(artifact.fileCount) },
-          { label: "Installed", value: Date.parse(artifact.installed) > 0 ? new Date(artifact.installed).toLocaleDateString() : "Unknown" },
+          { label: "Size", value: megabytes(artifact.byteLength) },
         ]} />
         <Show when={dirty}><ErrorState message="Recover this NAND before uninstalling titles." /></Show>
         <Show when={error() && !plan()}><ErrorState message={error()} /></Show>
