@@ -54,7 +54,7 @@ pub mod jobs;
 pub use jobs::Jobs;
 use jobs::{
     op_jobs_cancel, op_jobs_check_updates, op_jobs_dismiss, op_jobs_fetch_update, op_jobs_get,
-    op_jobs_import, op_jobs_list, op_jobs_retry,
+    op_jobs_import, op_jobs_list, op_jobs_retry, op_jobs_wait,
 };
 
 #[path = "library/mod.rs"]
@@ -589,7 +589,7 @@ deno_core::extension!(
         op_library_metadata_url,
         op_scraping_start, op_scraping_scrapers, op_contents_refresh,
         op_library_sources_list, op_library_sources_add, op_library_sources_remove, op_library_sources_scan,
-        op_jobs_list, op_jobs_get, op_jobs_cancel, op_jobs_retry, op_jobs_dismiss, op_jobs_import, op_jobs_check_updates, op_jobs_fetch_update,
+        op_jobs_list, op_jobs_get, op_jobs_wait, op_jobs_cancel, op_jobs_retry, op_jobs_dismiss, op_jobs_import, op_jobs_check_updates, op_jobs_fetch_update,
         op_emulator_launch,
         op_emulator_close,
         op_emulator_set_volume,

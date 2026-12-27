@@ -5,4 +5,18 @@
 .horizon-launching-title { position: relative; margin: 0; padding: 0 2rem; font-size: 2.5rem; text-align: center; animation: horizon-launching-pulse 2s ease-in-out infinite; }
 @keyframes horizon-launching-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 .horizon-launching-spinner { position: absolute; right: 2.5rem; bottom: 2.5rem; }
+.horizon-launch-download { position: absolute; inset: 0; display: grid; place-items: center; background: var(--hz-scrim); }
+.horizon-launch-download .hz-dialog { font-size: clamp(.75rem, min(1.5625vw, 2.78vh), 1.5rem); width: min(38.5em, 92vw); align-items: center; padding: 2.5em 3em; gap: 1.7em; text-align: center; }
+.horizon-download-icon { width: 4.8em; height: 4.8em; object-fit: contain; }
+.horizon-launch-download h1 { margin: 0; font-size: 1.3em; font-weight: 400; overflow-wrap: anywhere; }
+.horizon-download-meter { display: grid; grid-template-columns: 3.6em minmax(0, 1fr) 3.6em; gap: .4em; align-items: center; width: min(28em, 100%); text-align: left; font-variant-numeric: tabular-nums; }
+.horizon-download-meter .hz-spinner { justify-self: end; width: 1.6em; height: 1.6em; }
+.horizon-download-meter .hz-progress [data-part='track'] { height: .6em; border-radius: .3em; }
+@keyframes horizon-download-fade { from { opacity: 0; } }
+@keyframes horizon-download-in { from { transform: scale(.98); } }
+@media (prefers-reduced-motion: no-preference) {
+  .horizon-launch-download { --download-ease: cubic-bezier(.333, .333, .667, 1); animation: horizon-download-fade 133ms var(--download-ease) backwards; }
+  .horizon-launch-download .hz-dialog { animation: horizon-download-in 133ms var(--download-ease) backwards; }
+  .horizon-launch-download .hz-dialog > * { animation: horizon-download-fade 267ms var(--download-ease) backwards; }
+}
 }

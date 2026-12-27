@@ -1,8 +1,25 @@
 import { Show, createMemo, createResource } from "solid-js";
+import type { LaunchDownload } from "@polymer-fe/frontend/launch";
 import type { LibraryShowcase } from "@polymer-fe/frontend/library-state";
-import { Spinner } from "../../ui";
+import { BannerImage, Icon, Progress, Spinner } from "../../ui";
 import { useShell } from "../../app/shell-context";
 import "./LaunchingPage.css";
+
+function DownloadProgress(props: { download: LaunchDownload }) {
+  return <div class="horizon-launch-download">
+    <div class="hz-dialog">
+      <Show when={props.download.icon} fallback={<Icon name="gamepad" class="horizon-download-icon" />}>
+        {icon => <BannerImage class="horizon-download-icon" src={icon()} />}
+      </Show>
+      <h1>{props.download.label}…</h1>
+      <div class="horizon-download-meter" aria-live="off">
+        <Spinner label={props.download.label} />
+        <Progress label={props.download.label} completed={props.download.percent ?? undefined} total={100} />
+        <span aria-hidden="true">{props.download.percent === null ? "" : `${props.download.percent}%`}</span>
+      </div>
+    </div>
+  </div>;
+}
 
 export function LaunchingScreen() {
   const shell = useShell();
@@ -19,8 +36,10 @@ export function LaunchingScreen() {
   return <Show when={loading()}>
     <section class="horizon-launching" aria-live="polite">
       <Show when={art()?.background}>{image => <img class="horizon-launching-backdrop" src={image()} alt="" />}</Show>
-      <Show when={art()?.logo} fallback={<h1 class="horizon-launching-title">{name()}</h1>}>{logo => <img class="horizon-launching-logo" src={logo()} alt={name()} />}</Show>
-      <span class="horizon-launching-spinner"><Spinner label={status()} /></span>
+      <Show when={shell.launchDownload()} fallback={<>
+        <Show when={art()?.logo} fallback={<h1 class="horizon-launching-title">{name()}</h1>}>{logo => <img class="horizon-launching-logo" src={logo()} alt={name()} />}</Show>
+        <span class="horizon-launching-spinner"><Spinner label={status()} /></span>
+      </>}>{download => <DownloadProgress download={download()} />}</Show>
     </section>
   </Show>;
 }

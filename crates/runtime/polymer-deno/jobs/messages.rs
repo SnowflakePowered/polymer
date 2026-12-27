@@ -15,6 +15,7 @@ service_messages! {
     pub struct Jobs(JobsError) {
         list: JobsList -> Vec<Job>,
         get: JobsGet { id: String } -> Option<Job>,
+        wait: JobsWait { id: String } -> Job,
         cancel: JobsCancel { id: String } -> Job,
         retry: JobsRetry { id: String } -> Job,
         dismiss: JobsDismiss { id: String } -> (),

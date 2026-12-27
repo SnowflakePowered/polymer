@@ -42,6 +42,22 @@ function Toasts() {
   }</For></div>;
 }
 
+function DownloadStatus() {
+  const shell = useShell();
+  let root!: HTMLDivElement;
+  useInputScope(() => ({ root, overlay: true, handle: () => true }));
+  return <div ref={root} class="sk-download">
+    <Show when={shell.download()}>{progress =>
+      <div class="sk-download-panel" role="progressbar" aria-label={progress().label} aria-valuenow={progress().percent ?? undefined}>
+        <div>{progress().label}<Show when={progress().percent !== null}><span>{progress().percent}%</span></Show></div>
+        <div class="sk-progress" data-indeterminate={progress().percent === null || undefined}>
+          <span style={{ width: progress().percent === null ? undefined : `${progress().percent}%` }} />
+        </div>
+      </div>
+    }</Show>
+  </div>;
+}
+
 function Iris() {
   const shell = useShell();
   const [progress, setProgress] = createSignal(0);
@@ -130,6 +146,7 @@ function Frame(props: ParentProps) {
   return <><Show when={windowCaption}><CaptionButtons reveal={(inset() - EDGE) / (CAPTION - EDGE)} /></Show><div class="sk-screen" data-playing={playing() || undefined} data-inserting={shell.state.inserting ? "" : undefined}>
     {props.children}
     <Iris />
+    <Show when={shell.download()}><DownloadStatus /></Show>
     <TextInputPrompt source={useNavigation().fields} />
     <Toasts />
   </div></>;

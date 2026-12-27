@@ -19,6 +19,8 @@ service_ops! {
     #[serde]
     fn op_jobs_get(#[string] id: String) -> [Option<Job>] = get(JobsGet { id });
     #[serde]
+    fn op_jobs_wait(#[string] id: String) -> [Job] = wait(JobsWait { id });
+    #[serde]
     fn op_jobs_cancel(#[string] id: String) -> [Job] = cancel(JobsCancel { id });
     #[serde]
     fn op_jobs_retry(#[string] id: String) -> [Job] = retry(JobsRetry { id });

@@ -11,6 +11,8 @@
 .mc-launching::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, .35) 0%, rgba(0, 0, 0, .9) 100%); }
 .mc-launching-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .6; animation: mc-fade .8s ease-out both; }
 .mc-launching-content { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 1.5rem; }
+.mc-launching-content .mc-progress { width: min(24rem, 76vw); }
+.mc-launching-content .mc-progress-track i { transition-duration: .2s; }
 .mc-launching-cover { height: min(50vh, 420px); max-width: 60vw; object-fit: contain; border-radius: var(--mc-radius-card); box-shadow: 0 16px 48px rgba(0, 0, 0, .6); animation: mc-rise .4s var(--mc-ease-snap) both; }
 @keyframes mc-fade-out { from { opacity: 1; } to { opacity: 0; } }
 

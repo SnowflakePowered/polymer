@@ -176,6 +176,12 @@ export class CartStage {
     return Math.max(...Object.values(CartStage.insert(platform)).flat().map(([start, duration]) => start + duration));
   }
 
+  static downloading(platform: string, time: number): CartPose {
+    const disc = DISCS.has(platform);
+    const rotation: Vector = disc ? [-90, 0, 0] : [-82, 18 * Math.sin(time * 1.5), 0];
+    return CartStage.place(SELECTED_POSITION, rotation, SELECTED_SCALE, disc ? time * 180 : 0);
+  }
+
   /**
    * The selected cart `elapsed` seconds into Socket's insert: a hop while it turns square to the
    * camera (carts spin a full turn, discs spin twice in their own plane), then a drop out of frame.

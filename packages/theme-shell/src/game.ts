@@ -1,7 +1,8 @@
 import type { LaunchInstance, LaunchRequest } from "@polymer-fe/frontend";
-import { DUAL_SCREEN_PLATFORMS, type GameLauncher } from "@polymer-fe/frontend/launch";
+import { DUAL_SCREEN_PLATFORMS, type GameLauncher, type LaunchDownload } from "@polymer-fe/frontend/launch";
+import type { NavigationRouter } from "@polymer-fe/frontend/navigation";
 import type { PlatformShaders, ShaderTarget } from "@polymer-fe/frontend/shaders";
-import type { MenuStyle } from "./menu";
+import { Overlay, type MenuStyle, type ShellScreen } from "./menu";
 
 
 export const SCREEN_LAYOUTS = { stacked: "Stacked", "side-by-side": "Side by side", hybrid: "Hybrid" } as const;
@@ -21,6 +22,33 @@ export type GameHost = Readonly<{
   started(instance: LaunchInstance): void;
   finished(error?: string): void;
 }>;
+
+export class DownloadOverlay extends Overlay {
+  private label = document.createElement("div");
+  private frame = 0;
+
+  constructor(screen: ShellScreen, style: MenuStyle, router: NavigationRouter, host: HTMLElement) {
+    super(screen, style, router, host, () => cancelAnimationFrame(this.frame));
+    const panel = style.panel(Math.min(screen.width * 0.85, style.text.size * 16));
+    panel.style.cssText += `;align-items:center;gap:0.8em;padding:1.25em;text-align:center;${style.font(style.text)}`;
+    panel.setAttribute("role", "status");
+    const spinner = document.createElement("div");
+    spinner.style.cssText = "width:1.5em;height:1.5em;border:0.15em solid currentColor;border-right-color:transparent;border-radius:50%";
+    panel.append(spinner, this.label);
+    this.node.appendChild(panel);
+    const spin = (time: number) => {
+      spinner.style.transform = `rotate(${time * 0.4}deg)`;
+      this.frame = requestAnimationFrame(spin);
+    };
+    this.frame = requestAnimationFrame(spin);
+  }
+
+  protected handle() { return true; }
+
+  update(progress: LaunchDownload) {
+    this.label.textContent = `${progress.label}${progress.percent === null ? "…" : ` · ${progress.percent}%`}`;
+  }
+}
 
 export class GameView {
   readonly node = document.createElement("div");

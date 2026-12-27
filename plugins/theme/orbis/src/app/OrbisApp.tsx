@@ -4,7 +4,7 @@ import { InputActionSource } from "@polymer-fe/frontend/input-actions";
 import { NavigationProvider, useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
 import { OrbisNavigation, useSounds } from "../ui/sounds";
 import { NoticeView, Notifications, StatusBar } from "../ui/status";
-import { Splash } from "../ui/splash";
+import { DownloadDialog, Splash } from "../ui/splash";
 import { TextInputPrompt } from "../pages/game/Keyboard";
 import { HomePage } from "../pages/HomePage";
 import { SettingsPage } from "../pages/SettingsPage";
@@ -85,6 +85,7 @@ function Frame(props: ParentProps) {
       <Show when={!captioned() && !shell.state.covered}><Notifications /></Show>
     </Show>
     <Splash />
+    <DownloadDialog />
     <TextInputPrompt source={useNavigation().fields} />
     <Toasts />
     <Show when={captioned()}><CaptionButtons /></Show>
