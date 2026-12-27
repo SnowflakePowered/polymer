@@ -6,6 +6,7 @@ import { DeviceStatusMonitor } from "@polymer-fe/frontend/device-status";
 import type { Tile } from "./library";
 import { Dock, type Shortcut } from "./dock";
 import { Effects } from "./effects";
+import { HomeMotion } from "./home-motion";
 import { Layout } from "./layout";
 import { Icons } from "./icons";
 import { ConsoleFolder } from "./platforms";
@@ -30,6 +31,7 @@ export class Home {
   private hero = this.element("hero");
   private paper = this.element("paper");
   private heading = this.element("heading surface");
+  private caption = this.element("caption");
   private title = this.element("title");
   private subtitle = this.element("subtitle");
   private grid = this.element("grid");
@@ -54,15 +56,18 @@ export class Home {
   private onStatus: () => void;
   private dock: Dock;
   private layout: Layout;
+  private motion: HomeMotion;
   private tiles: Tile[] = [];
   cursor = 0;
-  offset = 0;
+  private offset = 0;
+  first = 0;
   private total = 0;
   private buttons: HTMLElement[] = [];
 
   constructor(private theme: Cocoon, private actions: Actions, private settings: Preferences) {
     this.node.className = "silk";
     theme.apply(this.node);
+    this.motion = new HomeMotion(theme);
     let lastStep = 1;
     this.releasePinch = bindPinch(this.node, {
       change(scale) {
@@ -81,8 +86,11 @@ export class Home {
     panel.append(this.paper);
     this.effects = new Effects(theme, this.node, this.paper);
     this.dock = new Dock(theme, settings.dock, actions.shortcut, (name, index) => {
+      const selected = this.buttons[this.cursor - this.offset];
+      if (!!name !== this.node.hasAttribute("data-docked")) this.motion.select(name ? selected : undefined, name ? undefined : selected);
       this.node.toggleAttribute("data-docked", !!name);
       this.dockName.textContent = name ?? "";
+      this.motion.caption(this.caption, name ?? this.current?.id ?? "");
       if (name) {
         actions.navigate();
         const shape = this.dock.node.getAttribute("data-shape")!;
@@ -124,9 +132,8 @@ export class Home {
     tick();
     this.timer = setInterval(tick, 15000);
     bar.append(this.heading, this.clock);
-    const caption = this.element("caption");
-    caption.append(this.subtitle, this.title, this.dockName);
-    stage.append(this.hero, bar, caption);
+    this.caption.append(this.subtitle, this.title, this.dockName);
+    stage.append(this.hero, bar, this.caption);
     panel.append(this.card, this.strip, this.grid, this.pages, this.dock.node);
     this.node.append(panel, stage, this.moving);
     if (theme.settings.dock_on_top === true) this.node.setAttribute("data-dock-top", "");
@@ -193,7 +200,11 @@ export class Home {
   }
 
   range(index: number, reset: boolean, expanded = this.expanded) {
-    return this.layout.range(index, reset ? 0 : this.offset, reset ? Infinity : this.total, expanded);
+    const { offset: first, limit } = this.layout.range(index, reset ? 0 : this.first, reset ? Infinity : this.total, expanded);
+    const { rows, pages, flow, docket, settings } = this.layout;
+    const buffer = pages || flow || docket || settings.columns ? 0 : rows * 2;
+    const offset = Math.max(0, first - buffer);
+    return { first, offset, limit: first - offset + limit + buffer };
   }
 
   arrange(title?: string) {
@@ -201,11 +212,22 @@ export class Home {
     this.moving.textContent = title ? title + "    ·    A  Place      B  Cancel" : "";
   }
 
-  show(heading: string, tiles: Tile[], offset: number, total: number, cursor: number, roots: Tile[] = [], parent = 0) {
+  show(heading: string, tiles: Tile[], offset: number, total: number, cursor: number, roots: Tile[] = [], parent = 0, first = offset, scroll = false) {
     this.heading.replaceChildren(Glyph.hint("B"), Glyph.icon("back"), this.element("folder-name", heading));
     this.layout.apply(this.node);
+    const single = this.layout.rows === 1 && !this.layout.dual && !this.layout.docket && this.settings.presentation !== "split";
+    this.caption.className = single && this.layout.labels ? "caption surface" : "caption";
+    this.caption.style.display = single && !this.layout.labels ? "none" : "";
+    const buttons = tiles.map((tile, i) => {
+      const index = offset + i;
+      const old = index - this.offset;
+      return scroll && this.tiles[old]?.id === tile.id ? this.buttons[old] : this.tile(tile, index);
+    });
+    this.buttons[this.cursor - this.offset]?.removeAttribute("data-selected");
+    this.first = first;
     this.tiles = tiles;
     this.offset = offset;
+    this.grid.style.left = first === offset ? "" : this.gutter + "px";
     this.total = total;
     this.expanded = !!heading;
     this.roots = roots;
@@ -214,9 +236,15 @@ export class Home {
     this.showRoots();
     const size = this.layout.rows * this.layout.columns;
     this.pages.textContent = this.layout.pages && total > size ? (offset / size + 1) + " / " + Math.ceil(total / size) : "";
-    this.buttons = tiles.map((tile, i) => this.tile(tile, offset + i));
-    this.grid.replaceChildren(...this.buttons);
-    this.select(cursor);
+    if (scroll) {
+      const keep = new Set(buttons);
+      for (const button of this.buttons) if (!keep.has(button)) button.remove();
+      buttons.forEach((button, i) => {
+        if (this.grid.children[i] !== button) this.grid.insertBefore(button, this.grid.children[i] ?? null);
+      });
+    } else this.grid.replaceChildren(...buttons);
+    this.buttons = buttons;
+    this.select(cursor, true, !scroll);
   }
 
   private showRoots() {
@@ -267,7 +295,7 @@ export class Home {
         frame.append(art, this.image(tile.overlay, "overlay"));
         face.append(frame);
       } else face.append(art);
-      if (!tile.art && tile.platform && tile.folder && this.settings.showTitles && !this.layout.labels) {
+      if (!tile.art && tile.platform && tile.folder && this.settings.showTitles) {
         face.setAttribute("data-named", "");
         face.append(this.element("label", tile.title));
       }
@@ -284,13 +312,17 @@ export class Home {
       face.append(badge);
     }
     button.append(face);
-    if (this.layout.labels && art) button.append(this.element("legend", tile.title));
     return button;
   }
 
   private artwork(tile: Tile, style: string) {
     if (tile.art) return this.image(tile.art, style);
     if (tile.folder && tile.platform) return ConsoleFolder.render(tile.platform, style);
+  }
+
+  private get gutter() {
+    const { gutter, rows, cell } = this.layout;
+    return gutter - (this.first - this.offset) / rows * cell;
   }
 
   private focus() {
@@ -301,26 +333,43 @@ export class Home {
     this.effects.select(this.current ? [x, y + shift, r] : undefined, unit);
   }
 
-  select(index: number) {
-    this.buttons[this.cursor - this.offset]?.removeAttribute("data-selected");
+  select(index: number, rebuild = false, immediate = false) {
+    const previous = this.buttons[this.cursor - this.offset];
+    previous?.removeAttribute("data-selected");
     this.cursor = index;
-    this.buttons[index - this.offset]?.setAttribute("data-selected", "");
-    const { docket, flow, dual, hero } = this.layout;
+    const next = this.buttons[index - this.offset];
+    next?.setAttribute("data-selected", "");
+    if (!immediate) this.motion.select(previous, next);
+    const { docket, flow } = this.layout;
     const list = !!docket && this.expanded;
-    this.positions = docket || flow ? this.buttons.map((button, i) =>
-      this.layout.place(button, list ? i : i + this.offset - index, list)) : [];
-    const wallpaper = this.settings.presentation === "hero" ? this.current?.hero : undefined;
-    this.effects.backdrop(this.layout, this.tiles.concat(this.visibleRoots), this.positions.concat(this.rootPositions), wallpaper);
+    if (rebuild || docket || flow) {
+      const { rows, top, cell, tile } = this.layout;
+      const gutter = this.gutter;
+      this.positions = this.buttons.map((button, i) => docket || flow
+        ? this.layout.place(button, list ? i : i + this.offset - index, list)
+        : [gutter + (Math.floor(i / rows) + 0.5) * cell, top + (i % rows + 0.5) * cell, tile / 2, Math.abs(i + this.offset - index)]);
+      const tiles = this.tiles.concat(this.visibleRoots);
+      this.motion.place(this.layout, this.tiles, this.buttons, this.positions, this.first, (points, moving) => {
+        this.effects.backdrop(this.layout, tiles, this.rootPositions.length ? points.concat(this.rootPositions) : points, moving || this.offset !== this.first);
+      });
+    }
     if (!this.node.hasAttribute("data-docked")) this.focus();
+    this.motion.settle(() => this.showSelection(), immediate);
+  }
+
+  private showSelection() {
     const item = this.current;
+    const { docket, dual, hero } = this.layout;
+    this.effects.wallpaper(this.settings.presentation === "hero" ? item?.hero : undefined);
     if (docket) this.showCard(item);
     const preview = (dual || hero > 0) && this.node.getAttribute("data-hero") !== "NONE";
     const art = preview && item?.hero;
-    this.hero.toggleAttribute("data-text", !item?.logo);
+    this.hero.toggleAttribute("data-text", !item?.logo && !this.caption.classList.contains("surface"));
     this.hero.replaceChildren(...(art ? [this.image(art, "backdrop"), this.element("shade")] : []));
     this.subtitle.textContent = item?.subtitle ?? (this.expanded ? "Empty collection" : "");
     this.title.textContent = item?.title ?? (this.expanded ? "No games" : "Loading library…");
-    if (preview && item?.logo) {
+    this.motion.caption(this.caption, item?.id ?? "");
+    if (preview && item?.logo && !this.caption.classList.contains("surface")) {
       const logo = this.image(item.logo, "logo");
       logo.style.width = this.theme.number(item.folder ? "hero_folder_logo_scale" : "hero_logo_scale", 0.6, 0.1) * 100 + "%";
       this.title.replaceChildren(logo);
@@ -353,7 +402,10 @@ export class Home {
       return;
     }
     const index = this.layout.move(this.cursor, this.total, direction, this.expanded);
-    if (this.total && index !== this.cursor) this.actions.move(index);
+    if (this.total && index !== this.cursor) {
+      this.motion.settle();
+      this.actions.move(index);
+    }
   }
 
   preview() {
@@ -392,6 +444,7 @@ export class Home {
     DeviceStatusMonitor.shared().removeEventListener("change", this.onStatus);
     this.releaseStatus();
     this.releasePinch();
+    this.motion.dispose();
     this.effects.dispose();
     this.node.remove();
   }

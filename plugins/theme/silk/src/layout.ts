@@ -39,7 +39,7 @@ export class Layout {
     const ratio = splitPercent ? splitPercent / 100 : rows === 1 ? 0.6 : 0.5;
     this.hero = split ? content * (ratio - 0.1) : 0;
     const header = this.dual ? 8 * this.unit : this.hero ? this.hero + 8 * this.unit : 76 * this.unit;
-    const available = Math.max(1, content - header - (this.labels ? 36 : 20) * this.unit);
+    const available = Math.max(1, content - header - 20 * this.unit);
     const usable = width - 32 * this.unit;
     const fixed = view === "grid" && settings.columns > 0;
     const cap = rows === 1 ? height * (this.labels ? 0.35 : 0.4) : available;
@@ -95,7 +95,7 @@ export class Layout {
     const y = cover ? 0 : (1 - scale) * this.tile / 2;
     button.style.visibility = !cover && distance < 0 ? "hidden" : "visible";
     button.style.zIndex = String(1000 - Math.abs(distance));
-    button.style.transform = "translate(" + x + "px," + y + "px) scale(" + scale + ")";
+    button.style.transform = "translateX(" + x + "px) translateY(" + y + "px) scale(" + scale + ")";
     return [x + this.cell / 2, this.top + y + this.cell / 2, !cover && distance < 0 ? 0 : this.tile * scale / 2, Math.abs(distance)];
   }
 

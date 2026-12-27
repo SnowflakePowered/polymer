@@ -127,7 +127,8 @@ class Plugins {
   private list(filter: (item: PluginPackage) => boolean): MenuEntry[] {
     const rows = this.rows.filter(filter).sort((a, b) => a.name.localeCompare(b.name));
     if (!rows.length) return [{ kind: "action", label: this.busy || "Refresh catalog", run: () => this.run("Refreshing…", () => this.load(true)) }];
-    return rows.map(item => ({ kind: "submenu" as const, pluginId: item.kind === "plugin" ? item.id : undefined, label: item.name + "  ·  " + (item.installed ?? item.loaded ?? item.latest ?? item.class),
+    return rows.map(item => ({ kind: "submenu" as const, package: item,
+      label: item.name + "  ·  " + (item.installed ?? item.loaded ?? item.latest ?? item.class),
       open: () => this.detail(item) }));
   }
 
@@ -229,7 +230,7 @@ class Plugins {
         void this.run("Installing " + name, async () => {
           if (typeof source === "string") await this.packages.install(source);
           else await this.packages.import(source, { allow: permissions });
-          this.host.report(name, "Installed");
+          if (typeof source !== "string") this.host.report(name, "Installed");
         });
       } });
       this.host.refresh();

@@ -42,7 +42,7 @@ export class Docket {
     button.style.setProperty("--inset", "0px");
     button.style.setProperty("--label", size * 0.12 + "px");
     const scale = list || distance ? 1 : this.scale;
-    button.style.transform = "translate(" + x + "px," + y + "px) scale(" + scale + ")";
+    button.style.transform = "translateX(" + x + "px) translateY(" + y + "px) scale(" + scale + ")";
     return [x + size / 2, y + size / 2, size * scale / 2, 0];
   }
 }

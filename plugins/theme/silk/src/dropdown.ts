@@ -1,6 +1,7 @@
 import type { InputAction } from "@polymer-fe/frontend/navigation";
 import type { MenuEntry } from "@polymer-fe/theme-shell/menu";
 import { Panel, type PanelHost } from "./panels";
+import { FocusMotion, Transition } from "./motion";
 import { Swipe } from "./swipe";
 
 type Choice = Extract<MenuEntry, { kind: "choice" }>;
@@ -10,11 +11,19 @@ export class Dropdown extends Panel {
   private cursor: number;
   private count: number;
   private first = 0;
+  private motion: FocusMotion;
+  private selection = new Transition();
+  private picking = false;
 
   constructor(context: PanelHost, anchor: DOMRect, private entry: Choice, private choose: (value: string) => void) {
     super({ ...context, closed: () => {} }, "picker");
     this.cursor = Math.max(0, entry.choices.findIndex(item => item.value === entry.value));
     const unit = parseFloat(this.node.style.fontSize);
+    this.motion = new FocusMotion(String(context.theme.settings.animation_speed ?? "FAST"), ([y]) => {
+      const offset = this.cursor - this.first;
+      const row = this.list.children[offset] as HTMLElement;
+      row.style.setProperty("--travel", y - offset * unit * 40 + "px");
+    });
     const above = anchor.top - 12 * unit;
     const below = this.screen.height - anchor.bottom - 12 * unit;
     const up = below < Math.min(4, entry.choices.length) * 40 * unit && above > below;
@@ -42,6 +51,7 @@ export class Dropdown extends Panel {
   }
 
   private move(delta: number) {
+    if (this.picking) return;
     const size = this.entry.choices.length;
     this.cursor = (this.cursor + delta % size + size) % size;
     this.screen.feedback?.("navigate");
@@ -49,8 +59,32 @@ export class Dropdown extends Panel {
   }
 
   private pick(index: number) {
-    this.close();
-    this.choose(this.entry.choices[index].value);
+    if (this.picking) return;
+    if (this.cursor !== index) this.move(index - this.cursor);
+    this.motion.afterFocus(() => {
+      if (this.cursor !== index) return;
+      const value = this.entry.choices[index].value;
+      this.picking = true;
+      const animate = value !== this.entry.value && this.context.theme.settings.animation_speed !== "NONE";
+      const rows = Array.from(this.list.children) as HTMLElement[];
+      const old = rows.find(row => row.getAttribute("aria-checked") === "true");
+      const next = rows[index - this.first];
+      old?.setAttribute("aria-checked", "false");
+      next.setAttribute("aria-checked", "true");
+      this.selection.run(animate ? 1500 : 0, 1, (t, elapsed) => {
+        old?.style.setProperty("--dot", String(1 - t));
+        next.style.setProperty("--dot", String(t));
+        if (elapsed < 150) return;
+        this.close();
+        this.choose(value);
+      });
+    });
+  }
+
+  override close() {
+    this.motion.clear();
+    this.selection.stop();
+    super.close();
   }
 
   private draw() {
@@ -64,5 +98,7 @@ export class Dropdown extends Panel {
       row.append(this.element("primary", item.label), this.element("radio"));
       return row;
     }));
+    this.motion.select([(this.cursor - this.first) * 40 * parseFloat(this.node.style.fontSize)]);
+    this.motion.redraw();
   }
 }

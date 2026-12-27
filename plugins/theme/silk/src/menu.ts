@@ -4,12 +4,13 @@ import { Dropdown } from "./dropdown";
 import type { PanelHost } from "./panels";
 import { android } from "@polymer-fe/frontend/platform";
 import { PluginIconCache } from "@polymer-fe/frontend/plugins";
-import type { ChromeStyle } from "@polymer-fe/frontend";
+import type { ChromeStyle, PluginPackage } from "@polymer-fe/frontend";
 import { Color } from "@polymer-fe/theme-shell/color";
 import { MenuStyle, type MenuEntry, type MenuPage, type MenuFrame, type ShellScreen } from "@polymer-fe/theme-shell/menu";
 import type { Home } from "./home";
 import { Glyph } from "./glyph";
 import { FocusMotion } from "./motion";
+import { MenuMotion } from "./menu-motion";
 import { Swipe } from "./swipe";
 import { Pods } from "./pods";
 import font from "./ui/nunito_extrabold.ttf?url";
@@ -34,6 +35,8 @@ const sections: Record<string, [string, string?]> = {
   "Smart folder heroes": ["hero"], "Background music": ["music"], "Sound effects": ["volume"],
   "Main wallpaper": ["wallpaper"], "External wallpaper": ["wallpaper"], "Colors": ["palette"],
   "Accounts": ["people"], "Plugins": ["settings"],
+  "Manual": ["grid"], "A–Z": ["keyboard"], "Recently played": ["clock"], "Most played": ["play"],
+  "Date added": ["add"], "Platform": ["gamepad"],
   "Accent color": ["bucket"],
   "Surface material": ["surface_material", "Choose between solid and glass"],
   "Icon style": ["shapes", "Choose how accent icons are rendered"],
@@ -51,7 +54,6 @@ const symbols: [RegExp, string][] = [
 ];
 
 export class SilkMenu extends MenuStyle {
-  private opened?: MenuPage;
   private frame?: MenuFrame;
   private marker?: { page: MenuPage; node: HTMLElement; motion: FocusMotion; target: number };
 
@@ -100,8 +102,9 @@ export class SilkMenu extends MenuStyle {
 
   private layout(page: MenuPage) {
     if (page.horizontal) return "pods";
-    if (page.title === "Main menu" || page.title === "Game options") return "drawer";
+    if (page.title === "Main menu" || page.title === "Game options" || page.title === "Sort by") return "drawer";
     if (page.title === "Settings") return "settings";
+    if ("modal" in page) return "modal";
     if ("tile" in page) return "context";
     return page.text ? "dialog" : "detail";
   }
@@ -110,7 +113,7 @@ export class SilkMenu extends MenuStyle {
     const h = this.display.height / this.unit;
     switch (this.layout(page)) {
       case "pods": return 7;
-      case "drawer": return Math.floor(h / 74);
+      case "drawer": return Math.floor(h / (page.title === "Sort by" ? 66 : 74));
       case "context": {
         const sliders = page.entries.filter(row => row.kind === "slider").length;
         return Math.max(1, Math.floor((h - 60 - Math.min(sliders, Math.floor((h - 60) / 86)) * 36) / 50));
@@ -119,7 +122,7 @@ export class SilkMenu extends MenuStyle {
       case "dialog": return Math.max(1, Math.floor((h - 180) / 58));
       default: {
         const icons = page.title === "Icon settings" || page.title === "Icons & focus";
-        const available = h - 56 - (icons ? 84 : page.title === "Look & feel" ? 38 : 0);
+        const available = ("modal" in page ? h * 0.88 - 12 : h) - 56 - (icons ? 84 : page.title === "Look & feel" ? 38 : 0);
         const sliders = page.entries.filter(entry => entry.kind === "slider").length;
         if (sliders * 86 > available) return Math.max(1, Math.floor(available / 86));
         return Math.max(1, Math.floor((available - 28 * sliders) / 58));
@@ -135,9 +138,26 @@ export class SilkMenu extends MenuStyle {
   }
 
   override shortcut(page: MenuPage, action: InputAction) {
-    if (!(page instanceof ThemeMix) || action.type !== "option") return false;
-    page.commit();
+    if (action.type !== "option") return false;
+    if (page instanceof ThemeMix) page.commit();
+    else if ("modal" in page) this.frame?.back();
+    else if ("tile" in page) {
+      const edit = this.frame?.entries.find(entry => entry.label === "Edit");
+      if (edit?.kind !== "submenu") return false;
+      this.display.feedback?.("select");
+      this.frame?.push(edit.open());
+    } else return false;
     return true;
+  }
+
+  override select(entry: MenuEntry, focus: () => void, commit: () => void) {
+    if (entry.kind !== "choice" && !("checked" in entry)) return commit();
+    focus();
+    const frame = this.frame;
+    if (!this.marker || !frame) return commit();
+    this.marker.motion.afterFocus(() => {
+      if (frame.panel.isConnected) commit();
+    });
   }
 
   override openChoice(index: number) {
@@ -154,9 +174,14 @@ export class SilkMenu extends MenuStyle {
     const { panel, title, list, page, entries, cursor, first } = frame;
     const layout = this.layout(page);
     panel.classList.add(layout);
+    if (page.title === "Sort by") panel.classList.add("sorting");
     const home = this.home();
-    if ("emulator" in page) panel.classList.add("emulator");
-    if (home) this.backdrop(home.node, ["context", "drawer", "pods"].includes(layout));
+    const animate = this.theme.settings.animation_speed !== "NONE";
+    const returning = home?.node.hasAttribute("data-blur");
+    if (home) {
+      home.node.toggleAttribute("data-blur", ["context", "modal", "drawer", "pods", "dialog"].includes(layout));
+      home.node.toggleAttribute("data-lift", layout === "context");
+    }
     title.style.cssText = list.style.cssText = "";
     title.className = "sheet-title";
     list.className = "sheet-list";
@@ -167,14 +192,21 @@ export class SilkMenu extends MenuStyle {
     if (layout === "drawer" || layout === "context" || layout === "pods") {
       panel.addEventListener("click", event => { if (event.target === panel) frame.back(); });
     }
+    if (layout === "modal") {
+      panel.setAttribute("role", "dialog");
+      panel.setAttribute("aria-modal", "true");
+      panel.setAttribute("aria-label", page.title);
+      const done = this.label("mix-apply");
+      done.append(Glyph.hint("Y"), Glyph.icon("check"));
+      done.addEventListener("click", frame.back);
+      title.append(done);
+    }
     if (layout === "drawer") panel.append(Glyph.icon("grub", this.theme));
     if (layout === "context") {
       const preview = home?.preview();
       if (preview) {
         title.insertBefore(preview.icon, title.firstChild);
-        if (this.opened !== page && this.theme.settings.animation_speed !== "NONE") {
-          this.lift(preview.icon, preview.origin, title, list);
-        }
+        if (animate && !frame.previous) MenuMotion.lift(preview.icon, preview.origin, frame, this.display, this.unit, !!returning);
       }
     }
     if (page.title === "Icon settings" || page.title === "Icons & focus") {
@@ -189,9 +221,8 @@ export class SilkMenu extends MenuStyle {
       panel.insertBefore(samples, list);
     }
     if (page instanceof ThemeMix) page.decorate(panel, title);
-    this.opened = page;
     const visible = this.visibleRows(page);
-    if (layout === "context" && list.children.length > visible) list.lastElementChild?.remove();
+    if ((layout === "context" || layout === "modal") && list.children.length > visible) list.lastElementChild?.remove();
     if (entries.length > visible) new Swipe(list, (_, dy) => {
       const distance = Math.max(1, Math.round(Math.abs(dy) / (this.unit * 60)));
       const next = Math.max(0, Math.min(entries.length - 1, cursor - Math.sign(dy) * distance));
@@ -200,7 +231,10 @@ export class SilkMenu extends MenuStyle {
     for (const [i, row] of Array.from(list.children).entries()) {
       const index = first + i;
       this.row(row as HTMLElement, entries[index], layout, index === cursor, value => frame.choose(index, value), delta => frame.adjust(index, delta));
+      const prev = frame.previous?.[index];
+      if (animate && prev?.label === entries[index].label) MenuMotion.transition(row, prev, entries[index]);
     }
+    if (animate && layout === "modal" && !frame.previous) MenuMotion.showModal(frame);
     const selected = list.children[cursor - first] as HTMLElement | undefined;
     if (selected) {
       if (panel.getAttribute("data-cursor")?.endsWith("ANIMATED")) this.animate(selected);
@@ -220,55 +254,9 @@ export class SilkMenu extends MenuStyle {
     }
   }
 
-  private backdrop(node: HTMLElement, visible: boolean) {
-    if (visible === node.hasAttribute("data-blur")) return;
-    node.toggleAttribute("data-blur", visible);
-    if (!visible) return;
-    const animate = this.theme.settings.animation_speed !== "NONE";
-    const start = performance.now();
-    node.style.setProperty("--menu-blur", animate ? "1em" : "5em");
-    const fade = (now: number) => {
-      if (!node.hasAttribute("data-blur")) return;
-      const t = animate ? Math.max(0, Math.min(1, (now - start) / 200)) : 1;
-      node.style.setProperty("--menu-blur", (1 + t * 5) + "em");
-      if (t < 1) requestAnimationFrame(fade);
-    };
-    requestAnimationFrame(fade);
-  }
-
-  private lift(icon: HTMLElement, origin: DOMRect, title: HTMLElement, list: HTMLElement) {
-    const label = title.lastElementChild as HTMLElement;
-    list.style.opacity = label.style.opacity = icon.style.opacity = "0";
-    requestAnimationFrame(start => {
-      if (!icon.isConnected) return;
-      const rect = icon.getBoundingClientRect();
-      const dx = origin.left - rect.left + (origin.width - rect.width) / 2;
-      const dy = origin.top - rect.top + (origin.height - rect.height) / 2;
-      const scale = origin.width / (rect.width || 1);
-      const frame = (now: number) => {
-        if (!icon.isConnected) return;
-        const t = Math.min(1, (now - start) / 410);
-        const progress = Math.min(1, t * 1.55);
-        const remaining = (1 - progress) ** 3 * (1 + 3 * progress);
-        const arc = Math.sin(progress * Math.PI);
-        const angle = 11 * arc * Math.cos(progress * Math.PI * 1.5);
-        icon.style.opacity = "1";
-        icon.style.transform = "translate(" + dx * remaining + "px," + (dy * remaining - arc * 33 * this.unit) +
-          "px) rotate(" + angle + "deg) scale(" + (1 + (scale - 1) * remaining) + ")";
-        label.style.opacity = String(Math.max(0, Math.min(1, 4 * t - 0.6)));
-        const reveal = Math.min(1, Math.max(0, (t - 0.52) / 0.23));
-        list.style.opacity = String(reveal);
-        list.style.setProperty("--reveal", String(Math.min(1, Math.max(0, (t - 0.52) / 0.48))));
-        if (t < 1) requestAnimationFrame(frame);
-        else icon.style.removeProperty("transform");
-      };
-      frame(start);
-    });
-  }
-
   private moveMarker({ page, cursor, first, list }: MenuFrame, node: HTMLElement, layout: string) {
     if (layout === "pods") return;
-    const heights: Record<string, number> = { drawer: 74, settings: 62, context: 50 };
+    const heights: Record<string, number> = { drawer: page.title === "Sort by" ? 66 : 74, settings: 62, context: 50 };
     const offset = Array.from(list.children).slice(0, cursor - first).reduce((sum, row) => {
       if (row.classList.contains("slider-row")) return sum + 86;
       if (row.classList.contains("palette")) return sum + 96;
@@ -291,21 +279,24 @@ export class SilkMenu extends MenuStyle {
     marker.motion.redraw();
   }
 
-  private pluginIcon(id: string, glyph: HTMLElement) {
-    void PluginIconCache.load(id).then(url => {
-      if (!url || !glyph.isConnected) return;
-      glyph.replaceChildren();
-      glyph.style.background = 'url("' + url + '") center / contain no-repeat';
-    });
+  private async pluginIcon(item: PluginPackage, glyph: HTMLElement) {
+    const url = item.icon ?? item.images?.[0] ?? (item.loaded ? await PluginIconCache.load(item.id) : null);
+    if (!url || !glyph.parentElement) return;
+    const image = document.createElement("img");
+    image.className = "glyph";
+    image.style.objectFit = "contain";
+    image.addEventListener("error", () => image.replaceWith(glyph));
+    image.setAttribute("src", url);
+    glyph.replaceWith(image);
   }
 
   private animate(row: HTMLElement) {
     const now = performance.now();
     FocusMotion.sweep(row, FocusMotion.phase(now));
-    setTimeout(() => { if (row.isConnected) this.animate(row); }, Math.ceil(50 - now % 50));
+    requestAnimationFrame(() => { if (row.isConnected) this.animate(row); });
   }
 
-  private row(row: HTMLElement, entry: MenuEntry, layout: string, current: boolean, choose: (value: string) => void, adjust: (delta: number) => void) {
+  private row(row: HTMLElement, entry: MenuEntry & { package?: PluginPackage }, layout: string, current: boolean, choose: (value: string) => void, adjust: (delta: number) => void) {
     const slider = entry.kind === "slider" ? row.lastElementChild : null;
     row.style.cssText = "";
     row.className = "sheet-row";
@@ -323,16 +314,20 @@ export class SilkMenu extends MenuStyle {
     const text = this.label("sheet-copy");
     text.append(this.label("primary", entry.label));
     if (subtitle) text.append(this.label("secondary", subtitle));
-    const glyph = Glyph.icon(icon, sticker ? this.theme : undefined);
+    const fallback = entry.package?.class === "emulator" ? "gamepad" : entry.package ? "grid" : icon;
+    const glyph = Glyph.icon(fallback, sticker ? this.theme : undefined);
     row.replaceChildren(glyph, text);
-    if ("pluginId" in entry && typeof entry.pluginId === "string") this.pluginIcon(entry.pluginId, glyph);
+    if (entry.package) void this.pluginIcon(entry.package, glyph);
     if ("checked" in entry) {
       row.setAttribute("role", "radio");
       row.setAttribute("aria-checked", String(entry.checked));
-      row.append(this.label("radio"));
+      const radio = this.label("radio");
+      if (layout === "drawer") radio.append(Glyph.icon("check"));
+      row.append(radio);
     }
     if (layout === "settings" && entry.label === "Search") row.classList.add("search");
-    if (entry.kind === "submenu" && layout !== "settings") row.append(Glyph.icon("arrow_right"));
+    if (layout === "context" && entry.label === "Edit") row.append(Glyph.hint("Y"));
+    else if (entry.kind === "submenu" && layout !== "settings") row.append(Glyph.icon("arrow_right"));
     if (entry.kind === "choice") this.choices(row, text, entry, choose);
     if (slider) {
       row.classList.add("slider-row");
@@ -368,6 +363,7 @@ export class SilkMenu extends MenuStyle {
       const active = option.value === entry.value;
       if (compact && !active) continue;
       const item = this.label("option", colors ? "" : option.label);
+      if (!colors && !compact && active) item.replaceChildren(this.label("pill"), this.label("option-label", option.label));
       if (colors && active) item.append(Glyph.icon("check"));
       item.toggleAttribute("data-active", active);
       if (colors) item.style.backgroundImage = "linear-gradient(180deg," + accents[option.value].join(",") + ")";

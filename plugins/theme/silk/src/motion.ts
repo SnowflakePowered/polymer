@@ -1,6 +1,44 @@
-const stiffness: Record<string, number> = { NONE: 0, SNAPPY: 1000, FAST: 600, NORMAL: 200 };
+import type { Home } from "./home";
+
+export const stiffness: Record<string, number> = { NONE: 0, SNAPPY: 1000, FAST: 600, NORMAL: 200 };
+
+export class Transition {
+  private frame = 0;
+
+  stop() {
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+  }
+
+  static spring(force: number, damping: number) {
+    const rate = Math.sqrt(force) * damping;
+    const frequency = Math.sqrt(force * (1 - damping * damping));
+    return (elapsed: number) => {
+      const time = Math.max(0, elapsed) / 1000;
+      const decay = Math.exp(-time * rate);
+      const wave = frequency ? Math.cos(time * frequency) + rate / frequency * Math.sin(time * frequency) : 1 + rate * time;
+      return decay < 0.0005 ? 1 : 1 - decay * wave;
+    };
+  }
+
+  run(force: number, damping: number, draw: (progress: number, elapsed: number) => void) {
+    this.stop();
+    if (!force) return draw(1, Infinity);
+    const start = performance.now();
+    const progress = Transition.spring(force, damping);
+    const tick = (now: number) => {
+      const elapsed = Math.max(0, now - start);
+      const value = progress(elapsed);
+      if (value === 1) return draw(1, Infinity);
+      this.frame = requestAnimationFrame(tick);
+      draw(value, elapsed);
+    };
+    tick(start);
+  }
+}
 
 export class FocusMotion {
+  private pending?: () => void;
   private frame = 0;
   private last = 0;
   private position: number[] = [];
@@ -12,9 +50,22 @@ export class FocusMotion {
     this.spring = stiffness[speed] ?? stiffness.FAST;
   }
 
-  static phase(now: number, fps = 20) {
-    const steps = Math.ceil(1.8 * fps);
-    return Math.round(Math.floor(now % 1800 * steps / 1800) * 45 / steps) % 45 / 45;
+  static smoothstep(t: number) {
+    const x = Math.min(1, Math.max(0, t));
+    return x * x * (3 - 2 * x);
+  }
+
+  static standard(x: number) {
+    if (x <= 0 || x >= 1) return x <= 0 ? 0 : 1;
+    let t = x;
+    for (let i = 0; i < 5; i++) {
+      t -= (t * (1.2 + t * (1.6 * t - 1.8)) - x) / (1.2 + t * (4.8 * t - 3.6));
+    }
+    return this.smoothstep(t);
+  }
+
+  static phase(now: number) {
+    return now % 1800 / 1800;
   }
 
   static sweep(node: HTMLElement, phase: number) {
@@ -23,6 +74,7 @@ export class FocusMotion {
 
   select(target: number[]) {
     if (target.every((v, i) => v === this.target[i])) return;
+    this.pending = undefined;
     this.target = target;
     if (!this.position.length || !this.spring) {
       this.position = target.slice();
@@ -53,6 +105,16 @@ export class FocusMotion {
     }
     this.draw(this.position);
     this.frame = moving ? requestAnimationFrame(time => this.tick(time)) : 0;
+    if (this.pending && (!moving || Math.abs(this.position[0] - this.target[0]) < 2)) {
+      const select = this.pending;
+      this.pending = undefined;
+      select();
+    }
+  }
+
+  afterFocus(select: () => void) {
+    if (this.frame) this.pending = select;
+    else select();
   }
 
   redraw() {
@@ -60,9 +122,71 @@ export class FocusMotion {
   }
 
   clear() {
+    this.pending = undefined;
     cancelAnimationFrame(this.frame);
     this.frame = 0;
     this.position = [];
     this.target = [];
+  }
+}
+
+export class LaunchCover {
+  private layers: { art: HTMLElement; echo: HTMLElement }[] = [];
+
+  constructor(private node: HTMLElement, home: Home) {
+    const stage = home.node.cloneNode(false) as HTMLElement;
+    stage.style.background = "transparent";
+    stage.removeAttribute("data-blur");
+    const tile = home.preview();
+    if (tile) this.capture(stage, tile.icon, tile.origin);
+    const logo = home.node.querySelector(".logo");
+    if (logo) this.capture(stage, logo.cloneNode(true) as HTMLElement, logo.getBoundingClientRect());
+    node.append(stage);
+  }
+
+  private capture(stage: HTMLElement, artwork: HTMLElement, rect: DOMRect) {
+    if (!rect.width || !rect.height) return;
+    const art = document.createElement("div");
+    art.className = "tile";
+    art.setAttribute("data-selected", "");
+    art.style.cssText = `position:absolute;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;--inset:0px`;
+    artwork.style.width = artwork.style.height = "100%";
+    art.append(artwork);
+    const echo = art.cloneNode(true) as HTMLElement;
+    echo.style.opacity = "0";
+    stage.append(art, echo);
+    this.layers.push({ art, echo });
+  }
+
+  play() {
+    return new Promise<void>(resolve => {
+      const start = performance.now();
+      const frame = (now: number) => {
+        const elapsed = now - start;
+        this.node.style.backgroundColor = "rgba(0,0,0," + FocusMotion.smoothstep(elapsed / 240) + ")";
+        const t = Math.max(0, Math.min(1, (elapsed - 240) / 460));
+        for (const { art, echo } of this.layers) {
+          art.style.opacity = String(1 - FocusMotion.smoothstep((elapsed - 470) / 230));
+          echo.style.opacity = String(elapsed < 240 ? 0 : 0.7 * (1 - t));
+          echo.style.transform = "scale(" + (1 + 0.55 * t * (2 - t)) + ")";
+        }
+        if (elapsed < 700 && this.node.isConnected) return requestAnimationFrame(frame);
+        this.node.replaceChildren();
+        this.layers = [];
+        resolve();
+      };
+      requestAnimationFrame(frame);
+    });
+  }
+
+  reveal() {
+    const start = performance.now();
+    const frame = (now: number) => {
+      const t = (now - start) / 360;
+      this.node.style.opacity = String(1 - FocusMotion.smoothstep(t));
+      if (t < 1 && this.node.isConnected) requestAnimationFrame(frame);
+      else this.node.remove();
+    };
+    requestAnimationFrame(frame);
   }
 }

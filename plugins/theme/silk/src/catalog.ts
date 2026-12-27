@@ -100,9 +100,8 @@ export class Downloads extends EventTarget {
         await this.packages.install(item.id);
         await this.updated();
         this.dispatchEvent(new Event("installed"));
-        this.notice(item.id, item.name, item.installed ? "Updated" : "Installed");
       } catch (error) {
-        this.notice(item.id, item.name, String(error), true);
+        if (!root) this.notice(item.id, item.name, String(error), true);
       } finally {
         window.Polymer.jobs.removeEventListener("jobchange", progress);
         this.pending.delete(item.id);

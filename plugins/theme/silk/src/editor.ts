@@ -5,6 +5,8 @@ import { EmulatorSettings } from "./emulator";
 import { Pods } from "./pods";
 import { Settings } from "./settings";
 
+export type EditPage = MenuPage & { modal: true };
+
 export type EditorActions = {
   input(label: string, value: string, save: (value: string) => void): void;
   play(name: string): void;
@@ -31,13 +33,32 @@ export class Editor {
   }
 
   private entries(tile: Tile, parent: string): MenuEntry[] {
-    const custom = this.prefs.folders.find(group => group.id === tile.id);
+    const editor = this;
     const actions: MenuEntry[] = [
       { kind: "action", label: tile.folder ? "Open folder" : "Launch", run: () => {
         this.actions.close();
         if (tile.folder) this.actions.open(tile);
         else this.actions.launch(tile);
       } },
+      { kind: "submenu", label: "Edit", open: (): EditPage => ({
+        modal: true, title: tile.folder ? "Edit folder" : tile.game ? "Edit game" : "Edit shortcut",
+        get entries() { return editor.fields(editor.library.get(tile.id) ?? tile); },
+      }) },
+    ];
+    if (tile.selected) actions.push(this.emulator(tile));
+    if (tile.game) actions.push(...this.game(tile, parent));
+    if ((tile.folder || tile.id.startsWith("pod:")) && tile.id !== "all" && !this.prefs.hiddenFolders.includes(tile.id)) actions.push({ kind: "action", label: "Hide from Home", run: () => {
+      this.actions.close();
+      this.prefs.hiddenFolders.push(tile.id);
+      this.actions.change();
+    } });
+    return actions;
+  }
+
+  private fields(tile: Tile): MenuEntry[] {
+    const custom = this.prefs.folders.find(group => group.id === tile.id);
+    const editor = this;
+    const actions: MenuEntry[] = [
       ...(tile.folder ? [{ kind: "submenu" as const, label: "Folder details", open: () => this.details(tile) }] : []),
       { kind: "action", label: "Move tile", run: () => { this.actions.close(); this.actions.move(tile); } },
       { kind: "action", label: "Rename", run: () => this.actions.prompt("Display name", tile.title, name => {
@@ -45,20 +66,15 @@ export class Editor {
         else this.prefs.names[tile.id] = name;
         this.actions.change();
       }) },
-      Settings.section("Edit artwork", () => this.artwork(tile)),
+      { kind: "submenu", label: "Edit artwork", open: (): EditPage => ({
+        modal: true, title: "Edit artwork", get entries() { return editor.artwork(tile); },
+      }) },
     ];
-    if (tile.selected) actions.splice(1, 0, this.emulator(tile));
     if (this.prefs.names[tile.id]) actions.push({ kind: "action", label: "Restore original name", run: () => {
       delete this.prefs.names[tile.id];
       this.actions.change();
     } });
-    if (tile.game) actions.push(...this.game(tile, parent));
     if (custom) actions.push(...this.custom(custom));
-    if ((tile.folder || tile.id.startsWith("pod:")) && tile.id !== "all" && !this.prefs.hiddenFolders.includes(tile.id)) actions.push({ kind: "action", label: "Hide from Home", run: () => {
-      this.actions.close();
-      this.prefs.hiddenFolders.push(tile.id);
-      this.actions.change();
-    } });
     return actions;
   }
 

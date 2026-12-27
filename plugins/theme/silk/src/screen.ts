@@ -1,4 +1,5 @@
 import type { MenuCue, ShellScreen } from "@polymer-fe/theme-shell/menu";
+import type { Preferences } from "./preferences";
 import type { Cocoon } from "./theme";
 
 const effects = import.meta.glob<string>("./sounds/*.ogg", { eager: true, import: "default", query: "?url&no-inline" });
@@ -23,11 +24,19 @@ export class Screen implements ShellScreen {
   private tracks: string[] = [];
   private track = 0;
   private suspended = false;
+  private focused = true;
   private musicLevel = 0;
 
-  constructor(parent: HTMLElement) {
+  constructor(parent: HTMLElement, private preferences: Preferences) {
     this.host.hidden = true;
     parent.append(this.host);
+    const onFocus = (event: Event) => {
+      if (event.target !== window) return;
+      this.focused = event.type === "focus";
+      this.background(this.suspended, this.musicLevel);
+    };
+    window.addEventListener("blur", onFocus);
+    window.addEventListener("focus", onFocus);
   }
 
   get width() { return window.innerWidth; }
@@ -60,7 +69,7 @@ export class Screen implements ShellScreen {
     const music = this.music;
     if (!music) return;
     music.volume = level * (this.theme?.number("music_volume", 1) ?? 1);
-    if (suspended || !music.volume) music.pause();
+    if (!this.focused || suspended || !music.volume) music.pause();
     else if (music.paused) void music.play().catch(error => console.warn("silk: music", error));
   }
 
@@ -117,6 +126,10 @@ export class Screen implements ShellScreen {
     if (!this.pending) queueMicrotask(() => {
       const cue = this.pending!;
       this.pending = undefined;
+      if (this.focused && this.preferences.navigationHaptics
+          && (cue === "navigate" || cue === "page_change" || cue === "silk_carousel_move")) {
+        navigator.vibrate?.(10);
+      }
       if (!this.gain) return;
       const voices = this.pool(cue);
       if (!voices) return;

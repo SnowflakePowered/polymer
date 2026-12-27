@@ -15,6 +15,7 @@ export class Preferences implements ShellPreferences {
   screens: ScreenLayout = "stacked";
   volume = 1;
   musicVolume = 0.5;
+  navigationHaptics = true;
   packs: Record<string, string> = {};
   rows = 2;
   pods = true;

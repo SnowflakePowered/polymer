@@ -1,15 +1,17 @@
-.silk-menu.info-view, .silk-menu.store {
+.info-background, .silk-menu.store {
   background-image: linear-gradient(180deg, var(--background_gradient_start), var(--background_gradient_end));
 }
-.info-view[data-pattern] { background: url("./ui/bg.png") center / cover; }
-.info-view { align-items: center; gap: 8em; padding-bottom: 8em; }
+.info-background { position: absolute; inset: 0; will-change: opacity; }
+.info-footer, .info-hero { will-change: transform; }
+.info-view[data-pattern] .info-background { background: url("./ui/bg.png") center / cover; }
+.info-footer { position: relative; z-index: 1; display: flex; flex: none; flex-direction: column; align-items: center; gap: 8em; padding: 8em 0; }
 .info-hero, .info-card, .info-tabs, .notice-panel, .job {
   background-image: var(--surface);
   box-shadow: var(--shadow);
   border-radius: 24em;
 }
 .info-hero {
-  position: relative; width: 100%; flex: 1; min-height: 0; overflow: hidden;
+  position: relative; z-index: 1; width: 100%; flex: 1; min-height: 0; overflow: hidden;
   border-radius: 0 0 24em 24em;
 }
 .info-pattern {
@@ -33,7 +35,7 @@
 .info-head .page-title { flex: 1; color: var(--accent_gradient_end); }
 .info-play { width: 58em; height: 32em; justify-content: center; border-radius: 20em; background: var(--accent); box-shadow: var(--shadow); color: white; }
 .info-play .glyph { width: 20em; height: 20em; }
-.info-copy { height: 77em; overflow: auto; display: flex; flex-direction: column; gap: 6em; padding-top: 8em; }
+.info-copy { height: var(--info-height, 0em); opacity: var(--info-alpha, 0); box-sizing: border-box; overflow: auto; display: flex; flex-direction: column; gap: 6em; padding-top: min(8em, var(--info-height, 0em)); }
 .info-sub, .info-text { font-size: 12em; flex: none; }
 .info-sub { color: var(--text_secondary); }
 .info-tabs { padding: 4em 8em; align-self: flex-end; margin-right: 15.75%; }
@@ -47,10 +49,15 @@
   display: flex; flex-direction: column; gap: 8em; padding: 0 8em 8em; box-sizing: border-box;
 }
 .notice-panel .clock { justify-content: flex-end; height: 48em; padding-right: 4em; flex: none; }
+.notice-header, .notice-clear { display: flex; align-items: center; }
+.notice-header { justify-content: space-between; min-height: 30em; }
+.notice-clear { gap: 6em; border-radius: 15em; padding: 5em 10em; background: var(--track); }
+.notice-clear .primary { font-size: 13em; }
 .notice-title { font-size: 14em; margin: 0 0.4em; color: var(--text_secondary); }
 .notice-empty { display: flex; flex: 1; align-items: center; justify-content: center; flex-direction: column; gap: 10em; }
 .notice-empty .glyph { width: 72em; height: 72em; }
 .job { display: flex; flex-direction: column; gap: 4em; padding: 8em 12em; border-radius: 16em; }
+.notice-panel .job .primary, .notice-panel .job .secondary { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .job[data-active] { box-shadow: 0 0 0 4em var(--selection_gradient_end), 0 0 10em var(--accent_glow); }
 
 .silk-menu.notices {
@@ -61,6 +68,13 @@
 .notices .job { pointer-events: auto; box-shadow: var(--shadow); }
 .notices .job[data-state="error"] { border-left: 5em solid #ff6565; }
 .meter { min-width: 0; display: flex; flex-direction: column; gap: 3em; }
+.silk .clock { position: relative; }
+.clock-count {
+  position: absolute; right: -0.35em; top: -0.35em; min-width: 1.7em; height: 1.7em; padding: 0 0.36em;
+  box-sizing: border-box; border-radius: 1em; display: flex; align-items: center; justify-content: center;
+  font-size: 12em; color: white; background: #e74150; box-shadow: 0 0.12em 0.24em #0004; pointer-events: none;
+}
+.clock-count:empty { display: none; }
 .meter-track { height: 5em; background: var(--track); border-radius: 4em; overflow: hidden; }
 .meter-track > div { width: var(--done); height: 100%; background-image: var(--accent); border-radius: 4em; }
 .meter[data-wait] .meter-track > div { animation: waiting 1.3s ease-in-out infinite alternate; }

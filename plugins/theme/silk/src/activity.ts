@@ -26,10 +26,24 @@ export class Meter {
 }
 
 export class Activity {
+  readonly indicator = document.createElement("div");
   private center = new NotificationCenter(window.Polymer, items => this.render(items));
   private stack = document.createElement("div");
   private visible = new Map<string, HTMLElement>();
   private launchJob?: string;
+  private unread = new Set<string>();
+  private active = new Set<string>();
+
+  read() {
+    this.unread.clear();
+    this.badge();
+  }
+
+  private badge() {
+    const count = this.unread.size + this.active.size;
+    const text = count > 99 ? "99+" : count ? String(count) : "";
+    if (this.indicator.textContent !== text) this.indicator.textContent = text;
+  }
 
   set launching(job: Job | undefined) {
     const id = job && "job:" + job.id;
@@ -37,12 +51,31 @@ export class Activity {
     this.launchJob = id;
     if (id) this.center.dismiss(id);
   }
+  private jobsChanged = (event: Event) => {
+    const job = (event as CustomEvent<Job>).detail;
+    if (job.parent || job.kind === "extract") return;
+    const download = job.kind === "download" || job.kind === "update" || job.kind === "refresh" && job.state === "failed"
+      || job.kind === "plugin" && job.title.startsWith("Installing ");
+    if (!download) return;
+    if (["running", "queued", "paused"].includes(job.state)) this.active.add(job.id);
+    else {
+      this.active.delete(job.id);
+      if (job.state === "failed" || job.state === "completed" && !(job.params as { transient?: boolean } | null)?.transient) this.unread.add(job.id);
+    }
+    this.badge();
+  };
 
   constructor(host: HTMLElement, private sound: () => void) {
+    this.indicator.className = "clock-count";
+    this.indicator.setAttribute("role", "status");
     this.stack.className = "silk-menu notices";
     host.append(this.stack);
+    window.Polymer.jobs.addEventListener("jobchange", this.jobsChanged);
     this.center.start();
-    window.addEventListener("pagehide", () => this.center.dispose(), { once: true });
+    window.addEventListener("pagehide", () => {
+      window.Polymer.jobs.removeEventListener("jobchange", this.jobsChanged);
+      this.center.dispose();
+    }, { once: true });
   }
 
   theme(theme: Cocoon) {
@@ -65,16 +98,15 @@ export class Activity {
   }
 
   private render(items: Notification[]) {
-    const byId = new Map(items.map(item => [item.id, item]));
     const shown = items.filter(item => {
-      if (item.dismissed || item.id === this.launchJob || item.kind === "plugin" && item.pluginId === "silk") return false;
-      return !item.parent || item.state === "running" && (item.kind === "download" || item.kind === "extract");
+      if (item.dismissed || item.id === this.launchJob || item.parent) return false;
+      return !item.kind || !["download", "extract", "plugin", "update", "refresh"].includes(item.kind);
     }).slice(-3);
     const next = new Map<string, HTMLElement>();
     const nodes = shown.map(item => {
       const existing = this.visible.get(item.id);
       if (existing && item.state === "running" && existing.lastElementChild?.classList.contains("meter")) {
-        Meter.draw(existing.lastElementChild as HTMLElement, this.progress(item));
+        Meter.draw(existing.lastElementChild as HTMLElement, item);
         next.set(item.id, existing);
         return existing;
       }
@@ -85,11 +117,10 @@ export class Activity {
       node.setAttribute("data-state", item.state);
       const title = document.createElement("div");
       title.className = "primary";
-      const task = item.parent ? byId.get("job:" + item.parent) : undefined;
-      title.textContent = task ? task.title.replace(/^Installing /, "") : item.title;
+      title.textContent = item.title;
       const body = document.createElement("div");
-      if (item.state === "running" && (item.total || item.kind === "download" || item.kind === "extract")) {
-        Meter.draw(body, this.progress(item));
+      if (item.state === "running" && item.total) {
+        Meter.draw(body, item);
       } else {
         body.className = "secondary";
         body.textContent = item.message.split("\n")[0].replace(/^(Error: )+/, "");
@@ -101,9 +132,5 @@ export class Activity {
     if (shown.some(item => item.state !== "running" && this.visible.get(item.id)?.getAttribute("data-state") !== item.state)) this.sound();
     this.visible = next;
     if (nodes.length !== this.stack.children.length || nodes.some((node, i) => node !== this.stack.children[i])) this.stack.replaceChildren(...nodes);
-  }
-
-  private progress(item: Notification): Progress {
-    return { ...item, message: item.kind === "download" ? "Downloading" : item.kind === "extract" ? "Extracting" : item.message };
   }
 }
