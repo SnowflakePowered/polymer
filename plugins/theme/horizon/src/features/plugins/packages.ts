@@ -1,5 +1,5 @@
-import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
-import { createStore, reconcile } from "solid-js/store";
+import { createTrackedEffect, createSignal, onSettled } from "solid-js";
+import { createStore, reconcile } from "@polymer-fe/solid/solid2";
 import type { Job, PluginPackage, PluginPermission } from "@polymer-fe/frontend";
 
 export type Review = {
@@ -20,10 +20,10 @@ export function usePackages() {
   const [review, setReview] = createSignal<Review>();
   const [progress, setProgress] = createSignal<Job>();
   let revision = 0, disposed = false, changedDuringAction = false;
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!notice()) return;
     const timer = setTimeout(() => setNotice(""), 4000);
-    onCleanup(() => clearTimeout(timer));
+    return () => clearTimeout(timer);
   });
   const fail = (reason: unknown) => {
     if ((reason as Error)?.name !== "AbortError") setError(reason instanceof Error ? reason.message : String(reason));
@@ -50,14 +50,14 @@ export function usePackages() {
     await load(true, owner);
     return owner ? "Resources refreshed." : "Catalog refreshed.";
   }, false);
-  onMount(() => {
+  onSettled(() => {
     const changed = () => {
       if (busy()) changedDuringAction = true;
       else void load().catch(fail);
     };
     api.addEventListener("change", changed);
-    onCleanup(() => { disposed = true; ++revision; api.removeEventListener("change", changed); });
     void run("Loading plugins…", load, false).then(() => refresh());
+    return () => { disposed = true; ++revision; api.removeEventListener("change", changed); };
   });
 
   const updateAll = () => setReview({

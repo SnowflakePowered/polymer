@@ -15,8 +15,9 @@
     "isolatedModules": true,
     "noEmit": true,
     "jsx": "preserve",
-    "jsxImportSource": "solid-js",
-    "types": ["vite/client", "@polymer-fe/solid"]
+    "jsxImportSource": "@solidjs/web",
+    "customConditions": ["solid2"],
+    "types": ["vite/client", "@polymer-fe/solid/web"]
   },
   "include": ["src", "styled-system"]
 }

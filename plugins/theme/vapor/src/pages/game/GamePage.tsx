@@ -1,4 +1,5 @@
-import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup } from "solid-js";
+import { For, Show, createTrackedEffect, createMemo, createSignal } from "solid-js";
+import { createResource } from "@polymer-fe/solid/solid2";
 import type { LibraryShowcase } from "@polymer-fe/frontend/library-state";
 import type { ShaderTarget } from "@polymer-fe/frontend/shaders";
 import { DUAL_SCREEN_PLATFORMS } from "@polymer-fe/frontend/launch";
@@ -43,10 +44,10 @@ export function GamePage() {
   });
   const [art] = createResource(path, path => shell.library.showcase(path).catch(() => ({} as LibraryShowcase)));
   const [shown, setShown] = createSignal(loading());
-  createEffect(() => {
-    if (loading()) return setShown(true);
+  createTrackedEffect(() => {
+    if (loading()) { setShown(true); return; }
     const timer = setTimeout(() => setShown(false), 600);
-    onCleanup(() => clearTimeout(timer));
+    return () => clearTimeout(timer);
   });
 
   const register = (index: number) => (element: HTMLElement) => { element.setAttribute("src", String(index)); elements.set(index, element); };
@@ -57,11 +58,11 @@ export function GamePage() {
       }</For>
     }>
       <section class="vp-dual-screen">
-        <tracked-surface-group ref={element => { group = element; }} class="vp-dual-screen-frame" attr:data-layout={shell.state.screenLayout}>
-          <tracked-surface ref={register(0)} src="0" data-index="0" class="vp-dual-screen-surface" attr:data-screen="top" />
-          <tracked-surface ref={register(1)} src="1" data-index="1" class="vp-dual-screen-surface" attr:data-screen="bottom" />
+        <tracked-surface-group ref={element => { group = element; }} class="vp-dual-screen-frame" data-layout={shell.state.screenLayout}>
+          <tracked-surface ref={register(0)} src="0" data-index="0" class="vp-dual-screen-surface" data-screen="top" />
+          <tracked-surface ref={register(1)} src="1" data-index="1" class="vp-dual-screen-surface" data-screen="bottom" />
           <Show when={shell.state.screenLayout === "hybrid"}>
-            <tracked-surface attr:src="0" class="vp-dual-screen-surface" attr:data-screen="mirror" />
+            <tracked-surface src="0" class="vp-dual-screen-surface" data-screen="mirror" />
           </Show>
         </tracked-surface-group>
       </section>

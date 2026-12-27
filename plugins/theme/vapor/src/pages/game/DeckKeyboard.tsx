@@ -1,4 +1,4 @@
-import { Index, Show } from "solid-js";
+import { For, Show } from "solid-js";
 import { useTextEntry } from "@polymer-fe/solid/text-input";
 import type { TextInputRequest } from "@polymer-fe/frontend";
 import { KEY_SYMBOLS, type EntryResult, type KeyCommand, type KeyDefinition, type KeyboardLayout } from "@polymer-fe/frontend/text-input";
@@ -46,8 +46,8 @@ export function DeckKeyboard(props: { request: TextInputRequest; onFinish(result
       <Show when={props.request.error}>{error => <p class="vp-osk-error">{error()}</p>}</Show>
     </div>
     <div class="vp-osk-board">
-      <Index each={systemKeyboard() ? [] : state().symbols ? LAYOUT.symbols : LAYOUT.letters}>{row => <div class="vp-osk-row">
-        <Index each={row()}>{key => {
+      <For keyed={false} each={systemKeyboard() ? [] : state().symbols ? LAYOUT.symbols : LAYOUT.letters}>{row => <div class="vp-osk-row">
+        <For keyed={false} each={row()}>{key => {
           const command = () => { const current = key(); return "command" in current ? current.command : undefined; };
           const symbol = () => command() && (key() as { label?: string }).label === undefined ? KEY_SYMBOLS[command()!] : undefined;
           const hint = () => { const current = key(); return "char" in current && state().shift === "off" ? current.shifted : undefined; };
@@ -59,8 +59,8 @@ export function DeckKeyboard(props: { request: TextInputRequest; onFinish(result
             <Show when={hint()}>{text => <span class="vp-osk-hint">{text()}</span>}</Show>
             <Show when={symbol()} fallback={<span class="vp-osk-label">{label(key())}</span>}>{path => <svg width="22" height="22" viewBox="0 0 24 24" fill={command() === "left" || command() === "right" ? "currentColor" : "none"} stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={path()} /></svg>}</Show>
           </button>;
-        }}</Index>
-      </div>}</Index>
+        }}</For>
+      </div>}</For>
     </div>
     <FooterLegend hints={HINTS} />
   </div></div></OverlayPortal>;

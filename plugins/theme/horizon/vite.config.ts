@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import solid from "vite-plugin-solid";
+import solid from "@solidjs/vite-plugin";
 import { defineConfig } from "vite";
 
 const switchFont = "Nintendo_Switch_UI_Font.ttf";
@@ -17,6 +17,6 @@ export default defineConfig({
 ${css}`;
     },
   }],
-  resolve: { dedupe: ["solid-js", "@polymer-fe/frontend"] },
+  resolve: { conditions: ["solid2", "module", "browser", "development|production"], dedupe: ["solid-js", "@solidjs/web", "@polymer-fe/frontend"] },
   build: { modulePreload: { polyfill: false } },
 });

@@ -1,4 +1,4 @@
-import { createEffect, onCleanup, type ParentProps } from "solid-js";
+import { createTrackedEffect, type ParentProps } from "solid-js";
 import { PauseRegistry, type PauseRelease } from "@polymer-fe/frontend/pause";
 import { useShell } from "../../app/shell-context";
 
@@ -10,16 +10,16 @@ export function PauseDecorator(props: ParentProps<{
 }>) {
   const shell = useShell();
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const launch = shell.model.launch;
     if (!launch) return;
     const release = pauseRegistry.acquire(launch);
     props.releaseRef?.(release);
-    onCleanup(() => {
+    return () => {
       void release().catch((error) => {
         console.error("Failed to resume emulator", error);
       });
-    });
+    };
   });
 
   return <>{props.children}</>;

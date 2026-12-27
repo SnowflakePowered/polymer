@@ -1,4 +1,4 @@
-import { createEffect, on, onMount, type ParentProps } from "solid-js";
+import { createEffect, onSettled, type ParentProps } from "solid-js";
 import { CategoryNavigation, useInputScope, useNavigation, type NavigationItem } from "../../ui";
 import "./SettingsLayout.css";
 
@@ -13,8 +13,8 @@ export function SettingsLayout(props: ParentProps<{
   let categories!: HTMLElement, panel!: HTMLElement;
   const navigation = useNavigation();
   const current = () => categories.querySelector<HTMLElement>('[aria-current="true"]');
-  onMount(() => { if (props.autoFocus) queueMicrotask(() => current()?.focus()); });
-  createEffect(on(() => props.value, () => { panel.scrollTop = 0; }, { defer: true }));
+  onSettled(() => { if (props.autoFocus) queueMicrotask(() => current()?.focus()); });
+  createEffect(() => props.value, () => { panel.scrollTop = 0; }, { defer: true });
   useInputScope(() => ({ root: panel, handle: action => {
     if (action.type !== "move" || !action.direction) return false;
     const group = document.activeElement?.closest<HTMLElement>("[data-nav-group]");

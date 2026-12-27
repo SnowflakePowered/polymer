@@ -1,4 +1,5 @@
-import { For, Show, createSignal, splitProps, type JSX, type ParentProps } from "solid-js";
+import { For, Show, createSignal, omit, type ParentProps } from "solid-js";
+import { type JSX } from "@solidjs/web";
 import { usePluginIcon } from "@polymer-fe/solid/jobs";
 import { Icon } from "./icons";
 
@@ -19,27 +20,27 @@ export type CapsuleProps = JSX.ButtonHTMLAttributes<HTMLButtonElement> & { title
 
 /** A library capsule sized to its cover art that grows and gains a light frame on focus. */
 export function Capsule(props: CapsuleProps) {
-  const [local, rest] = splitProps(props, ["title", "subtitle", "art", "logo", "ratio", "badge", "suspended", "progress", "wide", "class", "style"]);
+  const rest = omit(props, "title", "subtitle", "art", "logo", "ratio", "badge", "suspended", "progress", "wide", "class", "style");
   const [measured, setMeasured] = createSignal<number>();
-  const ratio = () => local.wide ? undefined : local.ratio ?? measured();
-  return <button type="button" {...rest} class={`vp-capsule ${local.class ?? ""}`} data-wide={local.wide || undefined} aria-label={local.subtitle ? `${local.title}, ${local.subtitle}` : local.title}
+  const ratio = () => props.wide ? undefined : props.ratio ?? measured();
+  return <button type="button" {...rest} class={["vp-capsule", props.class]} data-wide={props.wide || undefined} aria-label={props.subtitle ? `${props.title}, ${props.subtitle}` : props.title}
     style={ratio() ? { width: `calc(var(--vp-capsule) * ${Math.min(2.4, Math.max(.5, ratio()!))})` } : undefined}>
     <span class="vp-capsule-art">
-      <Artwork src={local.art} onRatio={setMeasured} fallback={<span class="vp-capsule-fallback"><span>{local.title}</span></span>} />
-      <Show when={local.logo}>{logo => <span class="vp-capsule-logo"><img src={logo()} alt="" /></span>}</Show>
-      <Show when={local.badge}><span class="vp-capsule-badge">{local.badge}</span></Show>
-      <Show when={local.suspended}>{suspended => <span class="vp-capsule-suspended" title={suspended()}><Icon name="pause" size={16} /></span>}</Show>
-      <Show when={local.progress !== undefined}><span class="vp-capsule-progress"><i style={{ width: `${Math.round((local.progress ?? 0) * 100)}%` }} /></span></Show>
+      <Artwork src={props.art} onRatio={setMeasured} fallback={<span class="vp-capsule-fallback"><span>{props.title}</span></span>} />
+      <Show when={props.logo}>{logo => <span class="vp-capsule-logo"><img src={logo()} alt="" /></span>}</Show>
+      <Show when={props.badge}><span class="vp-capsule-badge">{props.badge}</span></Show>
+      <Show when={props.suspended}>{suspended => <span class="vp-capsule-suspended" title={suspended()}><Icon name="pause" size={16} /></span>}</Show>
+      <Show when={props.progress !== undefined}><span class="vp-capsule-progress"><i style={{ width: `${Math.round((props.progress ?? 0) * 100)}%` }} /></span></Show>
     </span>
   </button>;
 }
 
 export function Shelf(props: ParentProps<{ title?: string; class?: string }>) {
-  return <section class={`vp-shelf ${props.class ?? ""}`}><Show when={props.title}><h2 class="vp-shelf-title">{props.title}</h2></Show><div class="vp-shelf-row">{props.children}</div></section>;
+  return <section class={["vp-shelf", props.class]}><Show when={props.title}><h2 class="vp-shelf-title">{props.title}</h2></Show><div class="vp-shelf-row">{props.children}</div></section>;
 }
 
 export function CapsuleGrid(props: ParentProps<{ class?: string }>) {
-  return <div class={`vp-grid ${props.class ?? ""}`}>{props.children}</div>;
+  return <div class={["vp-grid", props.class]}>{props.children}</div>;
 }
 
 /** Game details header: blurred backdrop, hero art and a logo or title over a gradient. */

@@ -1,10 +1,10 @@
-import { createEffect, on } from "solid-js";
+import { createEffect } from "solid-js";
 import { useShell } from "../../app/shell";
 import { Button, Icon, Modal } from "../../ui";
 
 export function AddGameModal(props: { open: boolean; onClose(): void }) {
   const shell = useShell();
-  createEffect(on(() => shell.state.activities.length, (count, previous) => { if (props.open && previous !== undefined && count > previous) props.onClose(); }));
+  createEffect(() => shell.state.activities.length, (count, previous) => { if (props.open && previous !== undefined && count > previous) props.onClose(); });
   const pick = (picker: () => Promise<readonly FileSystemHandle[]>) => void picker()
     .then(handles => { for (const handle of handles) void shell.library.import(handle); if (handles.length) props.onClose(); })
     .catch(error => { if (!(error instanceof DOMException && error.name === "AbortError")) shell.fail(error); });

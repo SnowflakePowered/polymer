@@ -1,5 +1,5 @@
-import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
-import { createStore, reconcile } from "solid-js/store";
+import { createTrackedEffect, onSettled, createStore, reconcile } from "#runtime";
+import { createSignal } from "solid-js";
 import { LibraryState, type LibraryActivity, type LibraryEntry, type LibrarySnapshot } from "@polymer-fe/frontend/library-state";
 import { GameLauncher, type LaunchDownload } from "@polymer-fe/frontend/launch";
 import { NotificationCenter, type Notification } from "@polymer-fe/frontend/notifications";
@@ -82,21 +82,22 @@ export abstract class ShellCore<S extends ShellCoreState> {
   };
 
   mount(startup: StartupRequests, ready?: () => void) {
-    onMount(() => {
+    onSettled(() => {
       this.library.start();
       this.notifications.start();
       void this.recents.load().then(recent => { if (recent) this.set("recent", recent); });
       window.Polymer.controllers.addEventListener("playerchange", this.playerChanged);
       ready?.();
-      onCleanup(startup.accept(this.accept));
-      onCleanup(() => {
+      const stop = startup.accept(this.accept);
+      return () => {
+        stop();
         this.library.dispose();
         this.notifications.dispose();
         window.Polymer.controllers.removeEventListener("playerchange", this.playerChanged);
-      });
+      };
     });
-    createEffect(() => this.recents.save(this.state.recent));
-    createEffect(() => {
+    createTrackedEffect(() => this.recents.save(this.state.recent));
+    createTrackedEffect(() => {
       for (const activity of this.state.activities.map(activity => ({ ...activity }))) this.notifications.upsert({ ...activity, id: `library:${activity.id}` });
     });
   }

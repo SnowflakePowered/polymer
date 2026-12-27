@@ -1,4 +1,5 @@
-import { For, Match, Show, Switch, createMemo, createResource, createSignal, onCleanup } from "solid-js";
+import { For, Match, Show, Switch, createMemo, createSignal, onCleanup } from "solid-js";
+import { createResource } from "@polymer-fe/solid/solid2";
 import type { ConfigurationLayoutOption } from "@polymer-fe/frontend";
 import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
@@ -29,7 +30,7 @@ function Achievements(props: { path: string }) {
   const [game] = createResource(() => ({ path: props.path, version: version() }), ({ path }) => library.load(path));
   return <Show when={game()}>{set => <section class="mc-achievements">
     <h2 class="mc-achievements-title">Achievements <span>{set().completion.unlocked} of {set().completion.total} earned</span></h2>
-    <For each={set().achievements}>{achievement => <div class="mc-achievement" tabIndex={0} data-locked={achievement.unlocked ? undefined : ""}>
+    <For each={set().achievements}>{achievement => <div class="mc-achievement" tabindex={0} data-locked={achievement.unlocked ? undefined : ""}>
       <img src={achievement.unlocked ? achievement.badgeUrl : achievement.badgeLockedUrl} alt="" />
       <div class="mc-achievement-text">
         <strong>{achievement.title}</strong>

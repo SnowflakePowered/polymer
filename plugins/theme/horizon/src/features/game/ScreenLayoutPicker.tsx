@@ -19,7 +19,7 @@ export function ScreenLayoutPicker() {
   return <Show when={dualScreen()}>
     <div class="horizon-layout-picker" role="radiogroup" aria-label="Screen layout">
       <For each={DUAL_SCREEN_LAYOUTS}>{(layout) =>
-        <button type="button" role="radio" class="horizon-layout-choice" data-select-ring aria-checked={current() === layout} aria-label={LABELS[layout]} title={LABELS[layout]}
+        <button type="button" role="radio" class="horizon-layout-choice" data-select-ring aria-checked={current() === layout ? "true" : "false"} aria-label={LABELS[layout]} title={LABELS[layout]}
           onClick={() => shell.navigate(`${shell.gamePath("play")}/${layout}`, true)}>
           <span class="horizon-layout-glyph" data-layout={layout}>
             <span data-screen="top" />

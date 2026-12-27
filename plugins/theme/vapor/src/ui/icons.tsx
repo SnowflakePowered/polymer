@@ -1,4 +1,5 @@
-import { createSignal, type JSX } from "solid-js";
+import { createSignal } from "solid-js";
+import { type JSX } from "@solidjs/web";
 
 export type IconName = "play" | "pause" | "stop" | "home" | "library" | "settings" | "power" | "search" | "controller" | "volume" | "close" | "back" | "storage" | "info" | "more" | "display" | "notification" | "user" | "key" | "disc" | "check" | "download" | "theme";
 
@@ -31,7 +32,7 @@ const shapes: Record<IconName, () => JSX.Element> = {
 export function Icon(props: { name: IconName; color?: string; size?: number; class?: string }) {
   return <>{(() => {
     const paint = props.color ?? "#ffffff";
-    return <svg class={`vp-icon ${props.class ?? ""}`} width={props.size ?? 24} height={props.size ?? 24} viewBox="0 0 24 24" fill={paint} aria-hidden="true">{shapes[props.name]()}</svg>;
+    return <svg class={["vp-icon", props.class]} width={props.size ?? 24} height={props.size ?? 24} viewBox="0 0 24 24" fill={paint} aria-hidden="true">{shapes[props.name]()}</svg>;
   })()}</>;
 }
 

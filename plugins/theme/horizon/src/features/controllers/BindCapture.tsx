@@ -1,4 +1,4 @@
-import { Show, createEffect, onCleanup } from "solid-js";
+import { Show, createTrackedEffect } from "solid-js";
 import type { ManagedControllerDevice } from "@polymer-fe/frontend";
 import { InputCapture, capturePrompt } from "@polymer-fe/frontend/mapping";
 import { Button, Dialog } from "../../ui";
@@ -9,10 +9,10 @@ import { SourceChip } from "./SourceChip";
 export function BindCapture(props: { open: boolean; target: string; label: string; glyph?: string; current: string; family: PadFamily; device?: ManagedControllerDevice; onCapture(source: string): void; onClose(): void }) {
   const player = () => props.device ? InputCapture.player(props.device) : undefined;
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     props.target;
     if (!props.open) return;
-    onCleanup(new InputCapture({ device: props.device, control: props.target, ignore: ".hz-actions", onCapture: props.onCapture, onClose: props.onClose }).dispose);
+    return new InputCapture({ device: props.device, control: props.target, ignore: ".hz-actions", onCapture: props.onCapture, onClose: props.onClose }).dispose;
   });
 
   const description = () => props.device

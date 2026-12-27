@@ -1,5 +1,5 @@
-import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
-import { createStore } from "solid-js/store";
+import { For, Show, createTrackedEffect, createMemo, createSignal } from "solid-js";
+import { createStore } from "@polymer-fe/solid/solid2";
 import type { LibraryEntry, LibraryShowcase } from "@polymer-fe/frontend/library-state";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { useShell } from "../../app/shell";
@@ -18,7 +18,7 @@ export function HomePage() {
   const rest = createMemo(() => shell.state.games.filter(game => !recent().some(entry => entry.path === game.path)));
   const current = () => recent().find(game => game.path === focused()) ?? rest().find(game => game.path === focused()) ?? recent()[0];
   const [showcases, setShowcases] = createStore<Record<string, LibraryShowcase>>({});
-  createEffect(() => {
+  createTrackedEffect(() => {
     for (const { path } of [...recent(), ...rest().filter(game => game.path === focused())]) {
       if (path in showcases) continue;
       setShowcases(path, {});
@@ -31,7 +31,7 @@ export function HomePage() {
   return <Page class="mc-home" focusWhen={() => recent().length} hints={[{ action: "activate", label: "Select" }]}>
     <Show when={recent().length} fallback={<EmptyState title="Your library is empty" body="Drop a game, folder or archive onto this window to add it." />}>
       <section class="mc-recent">
-        <div class="mc-recent-backdrop"><Show when={background(current()) ?? current()?.artwork}>{art => <img src={art()} classList={{ "mc-recent-cover": !background(current()) }} alt="" />}</Show><span /></div>
+        <div class="mc-recent-backdrop"><Show when={background(current()) ?? current()?.artwork}>{art => <img src={art()} class={{ "mc-recent-cover": !background(current()) }} alt="" />}</Show><span /></div>
         <Shelf title="Jump back in">
           <For each={recent()}>{(game, index) =>
             <Capsule wide={index() === 0 && !!background(game)} compact={!(index() === 0 && background(game))} title={game.name} subtitle={played(game)} data-autofocus={index() === 0}

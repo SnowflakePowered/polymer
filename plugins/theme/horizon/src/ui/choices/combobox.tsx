@@ -1,5 +1,5 @@
+import { For, Show, createTrackedEffect, createMemo } from "solid-js";
 import { Combobox as Ark, createListCollection, useCombobox } from "@ark-ui/solid";
-import { For, Show, createEffect, createMemo, onCleanup } from "solid-js";
 import { Button } from "../actions";
 import { Field, fieldAccessibility } from "../forms";
 import { useFocusRing, useInputScope } from "../input";
@@ -14,7 +14,7 @@ export function Combobox(props: ComboboxProps) {
   const session = new ChoiceSession(values, () => !!props.multiple, selected => { if (props.multiple) props.onValueChange(selected); else props.onValueChange(selected[0] ?? null); });
   const filtered = createMemo(() => props.items.filter(item => item.label.toLocaleLowerCase().includes(session.query().toLocaleLowerCase())));
   const collection = createMemo(() => createListCollection({ items: filtered(), groupBy: item => item.group ?? "" }));
-  const api = useCombobox<ChoiceItem>(() => ({ scrollToIndexFn: details => details.getElement()?.scrollIntoView?.({ block: "nearest" }), ids: { input: `${field.id}-control` }, collection: collection(), value: session.value(), multiple: !!props.multiple, composite: false, open: session.open(), inputValue: session.query(), inputBehavior: "none", selectionBehavior: "clear", closeOnSelect: !props.multiple, disabled: props.disabled, readOnly: props.readOnly, required: props.required, invalid: !!props.error, name: props.name,
+  const api = useCombobox<ChoiceItem>(() => ({ scrollToIndexFn: details => details.getElement()?.scrollIntoView?.({ block: "nearest" }), ids: { input: `${field.id}-control` }, collection: collection(), value: session.value(), multiple: !!props.multiple, popupType: "dialog", open: session.open(), inputValue: session.query(), selectionBehavior: "clear", closeOnSelect: !props.multiple, disabled: props.disabled, readOnly: props.readOnly, required: props.required, invalid: !!props.error, name: props.name,
     onOpenChange: details => details.open ? session.begin() : session.close(), onValueChange: details => session.change(details.value), onInputValueChange: details => session.setQuery(details.inputValue), positioning: { placement: "bottom-end", gutter: 8 } }));
   const summary = () => values().map(value => props.items.find(item => item.value === value)?.label ?? value).join(", ") || props.placeholder || "Choose…";
   const compactSummary = () => {
@@ -23,19 +23,21 @@ export function Combobox(props: ComboboxProps) {
     const first = props.items.find(item => item.value === selected[0])?.label ?? selected[0];
     return `${first} +${selected.length - 1}`;
   };
-  createEffect(() => {
+  createTrackedEffect(() => {
     const open = session.open(), options = filtered();
-    let active = true; onCleanup(() => { active = false; });
+    let active = true;
     if (open) queueMicrotask(() => {
       if (!active) return;
       const selected = options.find(item => !item.disabled && session.value().includes(item.value));
-      api().setHighlightValue(selected?.value ?? options.find(item => !item.disabled)?.value ?? "");
+      api().setHighlightedValue(selected?.value ?? options.find(item => !item.disabled)?.value ?? "");
     });
+    return () => { active = false; };
   });
-  createEffect(() => {
+  createTrackedEffect(() => {
     api().highlightedValue;
-    let active = true; onCleanup(() => { active = false; });
+    let active = true;
     queueMicrotask(() => { if (active) popup?.querySelector<HTMLElement>("[data-highlighted]")?.scrollIntoView?.({ block: "nearest" }); });
+    return () => { active = false; };
   });
   useFocusRing(() => input, () => { api().highlightedValue; return session.open() ? popup?.querySelector("[data-highlighted]") : null; });
   useInputScope(() => ({ root, enabled: !session.open(), handle: action => {

@@ -1,4 +1,4 @@
-import { Index, Show } from "solid-js";
+import { For, Show } from "solid-js";
 import { useTextEntry } from "@polymer-fe/solid/text-input";
 import type { TextInputRequest } from "@polymer-fe/frontend";
 import { KEY_SYMBOLS, type EntryResult, type KeyCommand, type KeyDefinition, type KeyboardLayout } from "@polymer-fe/frontend/text-input";
@@ -47,7 +47,7 @@ export function TouchKeyboard(props: { request: TextInputRequest; onFinish(resul
     <div class="mc-osk-bar">
       <span class="mc-osk-title">{props.request.title || props.request.text || "Enter text"}</span>
       <Show when={props.request.maxLength}>{max => <span class="mc-osk-count">{state().text.length}/{max()}</span>}</Show>
-      <button type="button" class="mc-osk-close" tabIndex={-1} aria-label="Close" onClick={() => finish("cancel")}>
+      <button type="button" class="mc-osk-close" tabindex={-1} aria-label="Close" onClick={() => finish("cancel")}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14 M19 5L5 19" /></svg>
       </button>
     </div>
@@ -60,8 +60,8 @@ export function TouchKeyboard(props: { request: TextInputRequest; onFinish(resul
         </Show>
       </div>
       <Show when={props.request.error}>{error => <p class="mc-osk-error">{error()}</p>}</Show>
-      <Index each={systemKeyboard() ? [] : state().symbols ? LAYOUT.symbols : LAYOUT.letters}>{row => <div class="mc-osk-row">
-        <Index each={row()}>{key => {
+      <For keyed={false} each={systemKeyboard() ? [] : state().symbols ? LAYOUT.symbols : LAYOUT.letters}>{row => <div class="mc-osk-row">
+        <For keyed={false} each={row()}>{key => {
           const command = () => { const current = key(); return "command" in current ? current.command : undefined; };
           const symbol = () => command() && !(key() as { label?: string }).label ? KEY_SYMBOLS[command()!] : undefined;
           const hint = () => { const current = key(); return "char" in current ? current.hint ?? current.shifted : undefined; };
@@ -72,8 +72,8 @@ export function TouchKeyboard(props: { request: TextInputRequest; onFinish(resul
             <Show when={hint()}>{text => <span class="mc-osk-hint">{text()}</span>}</Show>
             <Show when={symbol()} fallback={label(key())}>{path => <svg width="20" height="20" viewBox="0 0 24 24" fill={locked() ? "#1a1b1e" : "none"} stroke={locked() ? "#1a1b1e" : "#ffffff"} stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={path()} /></svg>}</Show>
           </button>;
-        }}</Index>
-      </div>}</Index>
+        }}</For>
+      </div>}</For>
     </div>
     <FooterLegend hints={hints()} />
   </div></div></OverlayPortal>;

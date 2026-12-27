@@ -1,4 +1,4 @@
-import { Show, batch, createMemo, createSignal, type ParentProps } from "solid-js";
+import { Show, createMemo, createSignal, type ParentProps } from "solid-js";
 import { useMatch } from "@solidjs/router";
 import { GameLauncher } from "@polymer-fe/frontend/launch";
 import type { ShaderTarget } from "@polymer-fe/frontend/shaders";
@@ -29,15 +29,13 @@ export function GameLayout(props: ParentProps) {
 
   const finish = (message?: string) => {
     shell.shaders.stop();
-    batch(() => {
-      if (message) shell.setModel("error", message);
-      shell.setModel("request", null);
-      shell.setModel("launch", null);
-      shell.setModel("surfaces", []);
-      shell.setModel("pauseOpen", false);
-      shell.setModel("gamepadOpen", false);
-      shell.setModel("launcher", { kind: "idle" });
-    });
+    if (message) shell.setModel("error", message);
+    shell.setModel("request", null);
+    shell.setModel("launch", null);
+    shell.setModel("surfaces", []);
+    shell.setModel("pauseOpen", false);
+    shell.setModel("gamepadOpen", false);
+    shell.setModel("launcher", { kind: "idle" });
     shell.navigate("/", true);
   };
   const elements = useGameSession({

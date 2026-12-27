@@ -7,7 +7,7 @@ export function SidebarJobs() {
   const jobs = createMemo(() => notifications.items().filter(item => item.dismissed && item.state === "running"));
   const [selectedId, setSelectedId] = createSignal<string>();
   const selected = createMemo(() => jobs().find(item => item.id === selectedId()) ?? jobs()[0]);
-  createEffect(() => setSelectedId(selected()?.id));
+  createEffect(() => selected()?.id, id => { setSelectedId(id); });
   // Keep the dot strip within one icon even when many jobs are running.
   const pages = createMemo(() => {
     const index = jobs().findIndex(item => item.id === selected()?.id);
@@ -22,7 +22,7 @@ export function SidebarJobs() {
           <For each={pages()}>{page =>
             <button type="button" class="horizon-sidebar-job-page"
               aria-label={`${page.title}: job ${jobs().indexOf(page) + 1} of ${jobs().length}`}
-              aria-pressed={page.id === item().id} title={`${page.title}: ${page.message}`}
+              aria-pressed={page.id === item().id ? "true" : "false"} title={`${page.title}: ${page.message}`}
               onClick={() => setSelectedId(page.id)} />
           }</For>
         </div>

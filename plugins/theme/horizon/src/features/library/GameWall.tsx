@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createTrackedEffect, createMemo, createSignal, onSettled } from "solid-js";
 import type { RecentGame } from "../../app/models";
 import { useShell } from "../../app/shell-context";
 import { useInputScope, useNavigation } from "../../ui";
@@ -27,12 +27,12 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void }) {
   const selected = () => shell.model.selectedGame || (props.games[0] ? gameId(props.games[0]) : null);
   const gameFor = (id: string | null) => props.games.find((game) => gameId(game) === id);
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!shell.model.selectedGame && props.games[0]) shell.setModel("selectedGame", gameId(props.games[0]));
     if (shell.model.selectedGame && !gameFor(shell.model.selectedGame) && props.games[0]) shell.setModel("selectedGame", gameId(props.games[0]));
   });
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     props.games;
     requestAnimationFrame(() => { if (document.activeElement === document.body || !document.activeElement?.isConnected) elements.get(selected() || "")?.focus(); });
   });
@@ -73,10 +73,9 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void }) {
     setZoom((value) => Math.min(1.8, Math.max(0.65, Math.round((value + direction * 0.1) * 10) / 10)));
   };
 
-  onMount(() => {
+  onSettled(() => {
     const observer = new ResizeObserver(([entry]) => setViewport({ width: Math.max(1, entry.contentRect.width), height: wall.parentElement!.clientHeight - wall.offsetHeight + entry.contentRect.height }));
     observer.observe(wall);
-    onCleanup(() => observer.disconnect());
     const keydown = (event: KeyboardEvent) => {
       const focused = [...elements].find(([, element]) => element === event.target)?.[0];
       const game = event.key === "Tab" && !event.shiftKey && !navigation.hasOverlay() && gameFor(focused ?? null);
@@ -85,8 +84,8 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void }) {
       setInfo(game);
     };
     wall.addEventListener("keydown", keydown);
-    onCleanup(() => wall.removeEventListener("keydown", keydown));
     requestAnimationFrame(() => { if ((document.activeElement === document.body || document.activeElement === document.documentElement)) elements.get(selected() || "")?.focus(); });
+    return () => { observer.disconnect(); wall.removeEventListener("keydown", keydown); };
   });
   useInputScope(() => ({ root: wall, navigation: true,
     hints: () => navigation.origin() === "keyboard"

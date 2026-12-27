@@ -1,5 +1,5 @@
-import { For, Show, createMemo, onCleanup, onMount, type ParentProps } from "solid-js";
-import { MemoryRouter, Route, createMemoryHistory, useLocation } from "@solidjs/router";
+import { For, Show, createMemo, onSettled, type ParentProps } from "solid-js";
+import { createRouter, memoryHistory, useLocation } from "@solidjs/router";
 import { InputActionSource } from "@polymer-fe/frontend/input-actions";
 import { NavRail, NavigationController, NavigationProvider, Toast, TopBar, useInputScope, useNavigation } from "../ui";
 import { HomePage } from "../pages/library/HomePage";
@@ -20,7 +20,7 @@ import { AccountsPage } from "../pages/accounts/AccountsPage";
 import { active, useJobs } from "@polymer-fe/solid/jobs";
 import { ShellProvider, useShell } from "./shell";
 
-const history = createMemoryHistory();
+const history = memoryHistory();
 
 function Toasts() {
   const shell = useShell();
@@ -76,21 +76,26 @@ function Frame(props: ParentProps) {
 function Root(props: ParentProps) {
   const navigation = new NavigationController();
   const source = new InputActionSource(window.Polymer, navigation);
-  onMount(() => { source.start(); onCleanup(() => source.dispose()); });
+  onSettled(() => { source.start(); return () => source.dispose(); });
   return <NavigationProvider controller={navigation}><ShellProvider><Frame>{props.children}</Frame></ShellProvider></NavigationProvider>;
 }
 
+const Router = createRouter({
+  history,
+  routes: [
+    { path: "/", component: HomePage },
+    { path: "/library", component: LibraryPage },
+    { path: "/details", component: DetailsPage },
+    { path: "/settings", component: SettingsPage },
+    { path: "/mapping", component: MappingPage },
+    { path: "/storage", component: StoragePage },
+    { path: "/saves", component: SavesPage },
+    { path: "/downloads", component: JobsPage },
+    { path: "/accounts", component: AccountsPage },
+    { path: "/game", component: GamePage },
+  ],
+});
+
 export function MicaApp() {
-  return <MemoryRouter history={history} root={Root}>
-    <Route path="/" component={HomePage} />
-    <Route path="/library" component={LibraryPage} />
-    <Route path="/details" component={DetailsPage} />
-    <Route path="/settings" component={SettingsPage} />
-    <Route path="/mapping" component={MappingPage} />
-    <Route path="/storage" component={StoragePage} />
-    <Route path="/saves" component={SavesPage} />
-    <Route path="/downloads" component={JobsPage} />
-    <Route path="/accounts" component={AccountsPage} />
-    <Route path="/game" component={GamePage} />
-  </MemoryRouter>;
+  return <Router>{Root}</Router>;
 }

@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createSignal, onMount } from "solid-js";
+import { For, Show, createMemo, createSignal, onSettled } from "solid-js";
 import type { InputLayout } from "@polymer-fe/frontend";
 import { Icon, ScrollingText, SettingRow, TextField, useNavigation } from "../../ui";
 import { outlines } from "@polymer-fe/controller-assets/outlines";
@@ -11,7 +11,7 @@ export function LayoutPicker(props: {
   const navigation = useNavigation();
   const [focused, setFocused] = createSignal<string>();
   let root!: HTMLElement, results!: HTMLElement;
-  onMount(() => { results.scrollTop = props.scrollTop; });
+  onSettled(() => { results.scrollTop = props.scrollTop; });
   const leave = (event: KeyboardEvent) => {
     const direction = event.key === "ArrowUp" ? "up" : event.key === "ArrowDown" ? "down" : undefined;
     if (!direction || !(event.target instanceof HTMLInputElement) || !navigation.move(root, direction)) return;
@@ -35,7 +35,7 @@ export function LayoutPicker(props: {
       <nav ref={results} class="horizon-layout-results" aria-label="Layouts">
         <For each={matches()} fallback={<p class="hz-description">{props.query.trim() ? `No layouts match “${props.query.trim()}”.` : "No layouts available."}</p>}>{layout =>
           <button type="button" class="horizon-layout-result" data-select-ring data-input-default={layout === current() ? "" : undefined}
-            aria-current={layout === current() || undefined} onFocus={() => { setFocused(layout.id); props.onValueChange(layout.id); }}
+            aria-current={layout === current() ? "true" : undefined} onFocus={() => { setFocused(layout.id); props.onValueChange(layout.id); }}
             onBlur={() => setFocused(undefined)} onClick={() => props.onSelect(layout.id, results.scrollTop)}>
             <ScrollingText active={focused() === layout.id}>{layout.consoles.join(", ") || layout.name}</ScrollingText>
             <Show when={layout.consoles.length}><span class="horizon-layout-controller"><ScrollingText active={focused() === layout.id}>{layout.name}</ScrollingText></span></Show>

@@ -1,4 +1,5 @@
-import { For, Show, createResource, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createSignal, onSettled } from "solid-js";
+import { createResource } from "@polymer-fe/solid/solid2";
 import { usePauseLease } from "@polymer-fe/solid/game";
 import type { ShaderPresetEntry } from "@polymer-fe/frontend";
 import type { PlatformShader } from "@polymer-fe/frontend/shaders";
@@ -24,7 +25,7 @@ function Shaders(props: { onDone(): void }) {
   const update = (pending: Promise<PlatformShader>) => pending.then(setting => shell.update("shader", setting), shell.fail);
   const current = () => shell.state.shader.preset?.split("/").pop()?.replace(/\.slangp$/i, "");
   const apply = (entry: ShaderPresetEntry) => update(shell.shaders.apply(entry));
-  onMount(() => {
+  onSettled(() => {
     const keydown = (event: KeyboardEvent) => {
       const direction = VERTICAL[event.key as keyof typeof VERTICAL];
       const modal = event.target instanceof Element && event.target.closest(".mc-shader input") ? event.target.closest<HTMLElement>(".mc-shader") : null;
@@ -33,7 +34,7 @@ function Shaders(props: { onDone(): void }) {
       navigation.focusChanged();
     };
     window.addEventListener("keydown", keydown);
-    onCleanup(() => window.removeEventListener("keydown", keydown));
+    return () => window.removeEventListener("keydown", keydown);
   });
   return <Modal open class="mc-shader" onClose={props.onDone} title="Shader" initialFocus={() => document.querySelector<HTMLElement>(".mc-shader input")}
     buttons={<Button primary onClick={props.onDone}>Done</Button>}>

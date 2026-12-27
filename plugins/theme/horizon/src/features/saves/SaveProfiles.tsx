@@ -1,4 +1,5 @@
-import { For, Show, createContext, createEffect, createMemo, createResource, createSignal, on, useContext, type ParentProps } from "solid-js";
+import { For, Show, createContext, createEffect, createMemo, createSignal, useContext, type ParentProps } from "solid-js";
+import { createResource } from "@polymer-fe/solid/solid2";
 import { useLocation, useNavigate } from "@solidjs/router";
 import type { ConsoleStorageVolume } from "@polymer-fe/frontend";
 import { SaveLibrary, type SaveEntry } from "@polymer-fe/frontend/saves";
@@ -19,12 +20,12 @@ function createSaveProfiles() {
   const [error, setError] = createSignal("");
   const active = () => !!picking() || location.pathname === "/saves";
   const [volumes, { refetch: reload, mutate }] = createResource(active, () => SaveLibrary.volumes());
-  createEffect(on(active, enabled => {
+  createEffect(active, enabled => {
     if (enabled) return;
     mutate(undefined);
     setProfileId("");
     setError("");
-  }));
+  });
   const pick = (mode: "open" | "back" = "open") => {
     if (!active()) setPlatform(shell.model.draft?.platform);
     setPicking(mode);
@@ -39,7 +40,7 @@ function createSaveProfiles() {
     setPicking(false);
     queueMicrotask(() => document.querySelector<HTMLElement>(".horizon-storage .hz-categories [aria-current=true]")?.focus());
   };
-  createEffect(on(() => location.pathname, () => setPicking(false), { defer: true }));
+  createEffect(() => location.pathname, () => { setPicking(false); }, { defer: true });
   const all = () => volumes.error ? [] : volumes() ?? [];
   const profiles = createMemo(() => SaveProfile.list(all()));
   const current = createMemo(() => profiles().find(profile => profile.volumes.some(item => item.id === profileId())) ?? profiles()[0]);
@@ -91,7 +92,7 @@ export function SaveProfilesProvider(props: ParentProps) {
     { label: "Delete…", danger: true, disabled: editable().filter(item => item.platform === volume.platform && item.kind === volume.kind).length < 2, run: () => setMenu("deleteProfile") },
   ];
 
-  return <SaveProfilesContext.Provider value={state}>
+  return <SaveProfilesContext value={state}>
     {props.children}
     <Show when={picking()}>
       <ProfilePicker profiles={profiles()} selected={current()} error={error() || (volumes.error ? String(volumes.error) : "")}
@@ -111,5 +112,5 @@ export function SaveProfilesProvider(props: ParentProps) {
       <ConfirmDialog open={menu() === "deleteProfile"} pending={busy()} title={`Delete ${profileName(volume())}?`} description={`All saves and checkpoints in this profile on ${platformName(volume().platform)} are permanently removed.`} confirmLabel="Delete profile" returnFocus={focusTarget} onClose={() => setMenu(null)} onConfirm={() => void run(async () => { await volume().delete(); setMenu(null); await refresh(""); })} />
     </>}</Show>
     <Show when={naming()}><ProfileNameDialog request={naming()} pending={busy()} returnFocus={focusTarget} onClose={() => setNaming(null)} /></Show>
-  </SaveProfilesContext.Provider>;
+  </SaveProfilesContext>;
 }

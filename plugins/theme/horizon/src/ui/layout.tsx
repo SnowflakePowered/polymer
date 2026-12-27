@@ -1,18 +1,19 @@
-import { For, Show, splitProps, type JSX, type ParentProps } from "solid-js";
+import { For, Show, omit, type ParentProps } from "solid-js";
+import { type JSX } from "@solidjs/web";
 import { useFocusRing, useInputScope, useNavigation, type ActionHint, type InputAction } from "./input";
 import { ButtonGlyph, KeyGlyph, type KeyName } from "./media";
 
 export function Screen(props: ParentProps<{ class?: string; hints?: readonly ActionHint[]; onAction?: (action: InputAction) => boolean }>) {
   let root!: HTMLElement;
   useInputScope(() => ({ root, navigation: true, hints: () => props.hints ?? [], handle: action => props.onAction?.(action) ?? false }));
-  return <main ref={root} class={`hz-screen ${props.class ?? ""}`}>{props.children}<Show when={props.hints?.length}><ActionHints /></Show></main>;
+  return <main ref={root} class={["hz-screen", props.class]}>{props.children}<Show when={props.hints?.length}><ActionHints /></Show></main>;
 }
 export function ScreenHeader(props: ParentProps<{ title: string; description?: string; icon?: JSX.Element }>) {
   return <header class="hz-screen-header">{props.icon}<div><h1>{props.title}</h1><Show when={props.description}><p>{props.description}</p></Show></div>{props.children}</header>;
 }
 export function NavigationRail(props: JSX.HTMLAttributes<HTMLElement>) {
-  const [local, rest] = splitProps(props, ["class"]);
-  return <aside {...rest} class={`hz-navigation-rail ${local.class ?? ""}`} />;
+  const rest = omit(props, "class");
+  return <aside {...rest} class={["hz-navigation-rail", props.class]} />;
 }
 export function MasterDetail(props: ParentProps<{ navigation: JSX.Element; detail?: JSX.Element }>) {
   return <div class="hz-master-detail" data-detail={props.detail ? "" : undefined}><aside class="hz-master-pane">{props.navigation}</aside><section class="hz-content-pane">{props.children}</section><Show when={props.detail}><aside class="hz-detail-pane">{props.detail}</aside></Show></div>;
@@ -46,5 +47,5 @@ const glyphs = { move: "dpad", activate: "a", back: "b", details: "x", option: "
 export function ActionHints(props: { hints?: readonly ActionHint[] }) {
   const navigation = useNavigation();
   const hints = () => props.hints ?? navigation.hints();
-  return <footer class="hz-hints"><For each={hints()}>{hint => <span><Show when={navigation.origin() === "controller"} fallback={<KeyGlyph name={(hint.keyboard ?? keys[hint.action]) as KeyName} />}><ButtonGlyph button={glyphs[hint.action]} /></Show>{hint.label}</span>}</For></footer>;
+  return <footer class="hz-hints"><For keyed={false} each={hints()}>{hint => <span><Show when={navigation.origin() === "controller"} fallback={<KeyGlyph name={(hint().keyboard ?? keys[hint().action]) as KeyName} />}><ButtonGlyph button={glyphs[hint().action]} /></Show>{hint().label}</span>}</For></footer>;
 }

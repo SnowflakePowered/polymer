@@ -1,4 +1,5 @@
-import { For, Show, createEffect, createMemo, createResource, createSignal, on } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
+import { createResource } from "@polymer-fe/solid/solid2";
 import { SaveLibrary, type SaveEntry } from "@polymer-fe/frontend/saves";
 import { Screen, ScreenHeader, ActionDialog, ConfirmDialog, EmptyState, ErrorState, Spinner, type MenuAction } from "../../ui";
 import { SettingsLayout } from "../settings/SettingsLayout";
@@ -12,7 +13,7 @@ export function SavesPage() {
   const [saveKey, setSaveKey] = createSignal("");
   const [menu, setMenu] = createSignal<"fork" | "deleteSave" | null>(null);
   let page!: HTMLDivElement;
-  createEffect(on(current, () => setSaveKey(""), { defer: true }));
+  createEffect(current, () => { setSaveKey(""); }, { defer: true });
   const systems = createMemo(() => [...new Set(current()?.volumes.map(item => item.platform))].map(value => ({ value, label: platformName(value) })));
   const system = () => systems().find(item => item.value === platform()) ?? systems()[0];
   const sources = createMemo(() => current()?.volumes.filter(item => item.platform === system()?.value));

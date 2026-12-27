@@ -1,4 +1,3 @@
-import { onCleanup } from "solid-js";
 import { NavigationController as BaseNavigationController, useNavigation as useBaseNavigation, type Direction, type InputAction } from "@polymer-fe/solid/navigation";
 import { SoundBoard } from "./sounds";
 export * from "@polymer-fe/solid/navigation";
@@ -27,11 +26,6 @@ export class NavigationController extends BaseNavigationController {
     const routed = super.dispatch(action);
     this.sounds.routed(action.type, action.event.defaultPrevented);
     return routed;
-  }
-
-  override attach(target: Document) {
-    super.attach(target);
-    onCleanup(this.sounds.mount(target.body));
   }
 }
 

@@ -1,4 +1,5 @@
-import { Show, createResource, createSignal } from "solid-js";
+import { Show, createSignal } from "solid-js";
+import { createResource } from "@polymer-fe/solid/solid2";
 import { SaveLibrary, SAVE_OPERATIONS, type SaveEntry } from "@polymer-fe/frontend/saves";
 import { ActionGroup, Button, ConfirmDialog, DetailList, ErrorState, ScreenHeader, Spinner } from "../../ui";
 import { SettingsLayout } from "../settings/SettingsLayout";

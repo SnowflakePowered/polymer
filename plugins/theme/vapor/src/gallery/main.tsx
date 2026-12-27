@@ -1,8 +1,8 @@
+import { onSettled } from "solid-js";
 import "../ui/vapor.css";
 import "./gallery.css";
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 import { EnvironmentProvider } from "@ark-ui/solid";
-import { onCleanup, onMount } from "solid-js";
 import { NavigationController, NavigationProvider, type ActionName, type Direction } from "../ui";
 import { Gallery } from "./Gallery";
 
@@ -11,7 +11,7 @@ const actions: Record<string, ActionName> = { Enter: "activate", " ": "activate"
 
 function GalleryInput(props: { navigation: NavigationController }) {
   let controller = false;
-  onMount(() => {
+  onSettled(() => {
     const keyboard = (event: KeyboardEvent) => {
       if (event.key === "F2") { controller = !controller; event.preventDefault(); return; }
       if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
@@ -21,7 +21,7 @@ function GalleryInput(props: { navigation: NavigationController }) {
     };
     window.addEventListener("keydown", keyboard);
     document.addEventListener("focusin", props.navigation.focusChanged);
-    onCleanup(() => { window.removeEventListener("keydown", keyboard); document.removeEventListener("focusin", props.navigation.focusChanged); });
+    return () => { window.removeEventListener("keydown", keyboard); document.removeEventListener("focusin", props.navigation.focusChanged); };
   });
   return <Gallery />;
 }

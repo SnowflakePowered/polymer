@@ -1,6 +1,6 @@
-import { DialogParts as Dialog, Button, ActionHints } from "../../ui";
 import { Show, createMemo } from "solid-js";
-import { produce, unwrap } from "solid-js/store";
+import { unwrap } from "@polymer-fe/solid/solid2";
+import { DialogParts as Dialog, Button, ActionHints } from "../../ui";
 import { Icon } from "../../ui";
 import { OverlayPortal } from "../../ui";
 import { useShell } from "../../app/shell-context";
@@ -11,14 +11,14 @@ import "./GameDetailsPage.css";
 export function GameDetailsPage() {
   const shell = useShell();
   let panel: HTMLDivElement | undefined, start!: HTMLButtonElement;
-  const game = createMemo<PackageConfiguration | null>((previous) => shell.model.draft ?? previous, null);
+  const game = createMemo<PackageConfiguration | null>((previous) => shell.model.draft ?? previous ?? null);
   const emulator = () => game()?.candidates.find((item) => item.id === game()?.selectedEmulator) || game()?.candidates[0];
   const updateEmulatorById = (id: string, change: (emulator: EmulatorConfiguration) => void) => {
     const current = game();
     if (!current) return;
     const index = current.candidates.findIndex((item) => item.id === id);
     if (index < 0) return;
-    shell.setModel("draft", "candidates", index, produce(change));
+    shell.setModel("draft", "candidates", index, (draft: EmulatorConfiguration) => { change(draft); return draft; });
   };
   const updateEmulator = (change: (emulator: EmulatorConfiguration) => void) => {
     const current = emulator();

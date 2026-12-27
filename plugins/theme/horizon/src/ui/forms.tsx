@@ -1,17 +1,17 @@
+import { For, Show, createUniqueId, onSettled, type ParentProps } from "solid-js";
 import { Field as ArkField, NumberInput, Switch, Checkbox as ArkCheckbox, RadioGroup as ArkRadio, Slider as ArkSlider, useNumberInput, useSwitch, useCheckbox, useSlider, useRadioGroup } from "@ark-ui/solid";
-import { For, Show, createUniqueId, onCleanup, onMount, type ParentProps } from "solid-js";
 import { useInputScope, useNavigation, type Direction } from "./input";
 
 export type FieldProps = { id?: string; label: string; description?: string; error?: string; disabled?: boolean; readOnly?: boolean; required?: boolean; name?: string };
 /** Stable label and error associations also cover hooks created outside Field's context. */
 export function fieldAccessibility(props: FieldProps) {
   const id = props.id ?? createUniqueId();
-  return { id, attributes: () => ({ id: `${id}-control`, "aria-label": props.label, "aria-invalid": !!props.error, "aria-describedby": [props.description && `${id}-help`, props.error && `${id}-error`].filter(Boolean).join(" ") || undefined }) };
+  return { id, attributes: () => ({ id: `${id}-control`, "aria-label": props.label, "aria-invalid": props.error ? "true" as const : "false" as const, "aria-describedby": [props.description && `${id}-help`, props.error && `${id}-error`].filter(Boolean).join(" ") || undefined }) };
 }
 export function Field(props: ParentProps<FieldProps>) {
   const id = props.id ?? createUniqueId();
   return <ArkField.Root class="hz-field" disabled={props.disabled} readOnly={props.readOnly} invalid={!!props.error} required={props.required}>
-    <ArkField.Label for={`${id}-control`}>{props.label}<ArkField.RequiredIndicator /></ArkField.Label>{props.children}
+    <ArkField.Label for={`${id}-control`}>{props.label}<ArkField.Indicator type="required">*</ArkField.Indicator></ArkField.Label>{props.children}
     <Show when={props.description}><ArkField.HelperText id={`${id}-help`}>{props.description}</ArkField.HelperText></Show>
     <Show when={props.error}><ArkField.ErrorText id={`${id}-error`}>{props.error}</ArkField.ErrorText></Show>
   </ArkField.Root>;
@@ -23,7 +23,7 @@ export function TextField(props: FieldProps & { value: string; placeholder?: str
 export function NumberField(props: FieldProps & { value: number; min?: number; max?: number; step?: number; onValueChange(value: number): void }) {
   const field = fieldAccessibility(props);
   let root!: HTMLDivElement;
-  const api = useNumberInput(() => ({ ids: { input: `${field.id}-control` }, value: String(props.value), min: props.min, max: props.max, step: props.step ?? 1, disabled: props.disabled, readOnly: props.readOnly, required: props.required, invalid: !!props.error, name: props.name, onValueChange: details => { if (Number.isFinite(details.valueAsNumber)) props.onValueChange(details.valueAsNumber); } }));
+  const api = useNumberInput(() => ({ ids: { input: `${field.id}-control` }, value: props.value, min: props.min, max: props.max, step: props.step ?? 1, disabled: props.disabled, readOnly: props.readOnly, required: props.required, invalid: !!props.error, name: props.name, onValueChange: details => { if (details.value !== null && Number.isFinite(details.value)) props.onValueChange(details.value); } }));
   useInputScope(() => ({ root, handle: action => {
     if (action.origin !== "controller" || action.type !== "move" || props.disabled || props.readOnly) return false;
     if (action.direction === "left") { api().decrement(); return true; }
@@ -59,7 +59,7 @@ export function Checkbox(props: FieldProps & { checked: boolean | "indeterminate
     if (!props.disabled && !props.readOnly) api().toggleChecked();
     return true;
   } }));
-  return <Field {...props} id={field.id}><ArkCheckbox.RootProvider ref={root} value={api} class="hz-checkbox"><ArkCheckbox.Control><ArkCheckbox.Indicator><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 9 3 3 7-7" /></svg></ArkCheckbox.Indicator><ArkCheckbox.Indicator indeterminate><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h10" /></svg></ArkCheckbox.Indicator></ArkCheckbox.Control><ArkCheckbox.HiddenInput {...field.attributes()} class="hz-hidden-input" onInput={nativeCheckedInput(props, checked => api().setChecked(checked))} aria-checked={props.checked === "indeterminate" ? "mixed" : props.checked} /></ArkCheckbox.RootProvider></Field>;
+  return <Field {...props} id={field.id}><ArkCheckbox.RootProvider ref={root} value={api} class="hz-checkbox"><ArkCheckbox.Control><ArkCheckbox.Indicator><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 9 3 3 7-7" /></svg></ArkCheckbox.Indicator><ArkCheckbox.Indicator indeterminate><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h10" /></svg></ArkCheckbox.Indicator></ArkCheckbox.Control><ArkCheckbox.HiddenInput {...field.attributes()} class="hz-hidden-input" onInput={nativeCheckedInput(props, checked => api().setChecked(checked))} aria-checked={props.checked === "indeterminate" ? "mixed" : props.checked ? "true" : "false"} /></ArkCheckbox.RootProvider></Field>;
 }
 export function RadioGroup(props: FieldProps & { value: string | null; items: readonly { value: string; label: string; disabled?: boolean }[]; onValueChange(value: string): void }) {
   const field = fieldAccessibility(props);
@@ -80,14 +80,14 @@ export function Slider(props: FieldProps & { value: number; min?: number; max?: 
   const field = fieldAccessibility(props);
   const navigation = useNavigation();
   let root!: HTMLDivElement;
-  const api = useSlider(() => ({ ids: { thumb: () => `${field.id}-control` }, thumbAlignment: "center", value: [props.value], min: props.min ?? 0, max: props.max ?? 100, step: props.step ?? 1, disabled: props.disabled, readOnly: props.readOnly, required: props.required, invalid: !!props.error, name: props.name, onValueChange: details => props.onValueChange(details.value[0]) }));
+  const api = useSlider(() => ({ getAriaLabel: () => props.label, ids: { thumb: () => `${field.id}-control` }, thumbAlignment: "center", value: [props.value], min: props.min ?? 0, max: props.max ?? 100, step: props.step ?? 1, disabled: props.disabled, readOnly: props.readOnly, required: props.required, invalid: !!props.error, name: props.name, onValueChange: details => props.onValueChange(details.value[0]) }));
   useInputScope(() => ({ root, handle: action => {
     if (action.type !== "move" || props.disabled || props.readOnly) return false;
     if (action.direction === "left") { api().decrement(0); return true; }
     if (action.direction === "right") { api().increment(0); return true; }
     return false;
   } }));
-  onMount(() => {
+  onSettled(() => {
     const directions: Record<string, Direction> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
     const keydown = (event: KeyboardEvent) => {
       if (!directions[event.key]) return;
@@ -100,7 +100,7 @@ export function Slider(props: FieldProps & { value: number; min?: number; max?: 
     };
     root.addEventListener("keydown", keydown, true);
     root.addEventListener("focusin", focusin, true);
-    onCleanup(() => { root.removeEventListener("keydown", keydown, true); root.removeEventListener("focusin", focusin, true); });
+    return () => { root.removeEventListener("keydown", keydown, true); root.removeEventListener("focusin", focusin, true); };
   });
   return <Field {...props} id={field.id}><ArkSlider.RootProvider ref={root} value={api} class="hz-slider"><ArkSlider.Control><ArkSlider.Track><ArkSlider.Range /></ArkSlider.Track><ArkSlider.Thumb index={0} data-select-ring {...field.attributes()}><ArkSlider.HiddenInput class="hz-hidden-input" /></ArkSlider.Thumb></ArkSlider.Control><ArkSlider.ValueText>{props.format ? props.format(props.value) : props.value}</ArkSlider.ValueText></ArkSlider.RootProvider></Field>;
 }

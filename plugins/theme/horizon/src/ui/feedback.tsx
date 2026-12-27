@@ -1,5 +1,5 @@
-import { Progress as ArkProgress } from "@ark-ui/solid";
 import { Show, type ParentProps } from "solid-js";
+import { Progress as ArkProgress } from "@ark-ui/solid";
 import { IconButton } from "./actions";
 import { BannerImage, Icon, type IconName } from "./media";
 

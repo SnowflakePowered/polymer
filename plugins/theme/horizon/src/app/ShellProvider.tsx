@@ -1,8 +1,8 @@
+import { createTrackedEffect, createSignal, onCleanup, onSettled, type ParentProps } from "solid-js";
+import { createStore, reconcile } from "@polymer-fe/solid/solid2";
 import { ShellContext } from "./shell-context";
 import { LibraryState } from "@polymer-fe/frontend/library-state";
 import { useLocation, useNavigate } from "@solidjs/router";
-import { batch, createEffect, createSignal, onCleanup, onMount, type ParentProps } from "solid-js";
-import { createStore, reconcile } from "solid-js/store";
 import type { LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
 import type { ControllerDevice } from "@polymer-fe/frontend";
 import { NotificationProvider } from "../components/notifications/NotificationProvider";
@@ -49,9 +49,9 @@ export function ShellProvider(props: ParentProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const [returnPath, setReturnPath] = createSignal("/");
-  createEffect(() => { if (location.pathname === "/" || location.pathname === "/home") setReturnPath(location.pathname); });
+  createTrackedEffect(() => { if (location.pathname === "/" || location.pathname === "/home") setReturnPath(location.pathname); });
   const navigation = useNavigation();
-  const [model, updateModel] = createStore<ShellModel>({
+  const [model, setModel] = createStore<ShellModel>({
     launcher: { kind: "idle" },
     launchableId: null,
     draft: null,
@@ -77,12 +77,11 @@ export function ShellProvider(props: ParentProps) {
     cursorStyle: "switch2",
     moireBackground: true,
   });
-  const setModel = (...path: any[]) => (updateModel as (...args: any[]) => void)(...path);
   let recentLoaded = false;
   let colorModeLoaded = false;
   let cursorStyleLoaded = false;
   let moireLoaded = false;
-  onMount(() => {
+  onSettled(() => {
     void readAppearance(COLOR_MODE_KEY).then(mode => {
       colorModeLoaded = true;
       setModel("colorMode", mode === "dark" ? "dark" : "light");
@@ -108,10 +107,9 @@ export function ShellProvider(props: ParentProps) {
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
   const go = (path: string, replace = false) => navigate(path, { replace });
-  const gamePath = (page: "launching" | "play" | "reorder") => {
-    const request = model.request ?? model.launch?.request;
-    const platform = request?.machine ?? model.draft?.platform ?? "";
-    const game = (request ? request.launchSet?.[request.initialDiscIndex ?? 0]?.id : model.launchableId) ?? "external";
+  const gamePath = (page: "launching" | "play" | "reorder", request: LaunchRequest | null | undefined = model.request ?? model.launch?.request, draft = model.draft, id = model.launchableId) => {
+    const platform = request?.machine ?? draft?.platform ?? "";
+    const game = (request ? request.launchSet?.[request.initialDiscIndex ?? 0]?.id : id) ?? "external";
     return `/game/${encodeURIComponent(platform)}/${encodeURIComponent(game)}/${page}`;
   };
   const fail = (error: unknown) => {
@@ -169,7 +167,7 @@ export function ShellProvider(props: ParentProps) {
   const beginLaunch = async (launchableId: NonNullable<ShellModel["launchableId"]>, draft: PackageConfiguration, signal?: AbortSignal) => {
     setModel("request", null);
     setModel("launcher", { kind: "launching", name: draft.name });
-    go(gamePath("launching"), true);
+    go(gamePath("launching", null, draft, launchableId), true);
     try {
       const request = await games.launch(launchableId, draft);
       if (signal?.aborted) return;
@@ -200,11 +198,9 @@ export function ShellProvider(props: ParentProps) {
     const launch = model.launch;
     if (!launch) return;
     shaders.stop();
-    batch(() => {
-      setModel("pauseOpen", false);
-      setModel("gamepadOpen", false);
-      setModel("launcher", { kind: "closing", name: model.draft?.name ?? "", resumable });
-    });
+    setModel("pauseOpen", false);
+    setModel("gamepadOpen", false);
+    setModel("launcher", { kind: "closing", name: model.draft?.name ?? "", resumable });
     launch.close({ resumable });
   };
   const rememberGame = () => {
@@ -256,31 +252,31 @@ export function ShellProvider(props: ParentProps) {
     setModel("request", request.options);
     setModel("surfaces", structuredClone(request.options.surfaces));
     setModel("launcher", { kind: "launching", name: request.options.command });
-    go(gamePath("launching"), true);
+    go(gamePath("launching", request.options), true);
   };
-  onCleanup(startup.accept(acceptStartup));
+  onSettled(() => startup.accept(acceptStartup));
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     const entries = model.recent;
     if (recentLoaded) {
       void Promise.resolve(localStorage.setItem(RECENT_KEY, JSON.stringify({ version: 2, entries })))
         .catch(() => {});
     }
   });
-  createEffect(() => {
+  createTrackedEffect(() => {
     const mode = model.colorMode;
     if (colorModeLoaded) {
       void Promise.resolve(localStorage.setItem(COLOR_MODE_KEY, mode)).catch(() => {});
     }
   });
-  createEffect(() => {
+  createTrackedEffect(() => {
     const style = model.cursorStyle;
     document.documentElement.setAttribute("data-cursor-style", style);
     if (cursorStyleLoaded) {
       void Promise.resolve(localStorage.setItem(CURSOR_STYLE_KEY, style)).catch(() => {});
     }
   });
-  createEffect(() => {
+  createTrackedEffect(() => {
     const enabled = model.moireBackground;
     if (moireLoaded) {
       void Promise.resolve(localStorage.setItem(MOIRE_KEY, enabled ? "on" : "off")).catch(() => {});
@@ -294,7 +290,7 @@ export function ShellProvider(props: ParentProps) {
   });
 
   return (
-    <ShellContext.Provider value={{
+    <ShellContext value={{
       shaders,
       launchDownload,
       model,
@@ -319,6 +315,6 @@ export function ShellProvider(props: ParentProps) {
         <InputNavigation />
         <ToastRegion />
       </div></NotificationProvider></ColorModeProvider>
-    </ShellContext.Provider>
+    </ShellContext>
   );
 }

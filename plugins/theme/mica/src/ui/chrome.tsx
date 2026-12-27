@@ -1,4 +1,5 @@
-import { For, Show, type JSX, type ParentProps } from "solid-js";
+import { For, Show, type ParentProps } from "solid-js";
+import { type JSX } from "@solidjs/web";
 import { Icon, type IconName } from "./icons";
 import { useInputScope, useNavigation, type ActionHint, type ActionName } from "@polymer-fe/solid/navigation";
 import { useUserInfo } from "@polymer-fe/solid/settings";
@@ -35,7 +36,7 @@ export function FooterLegend(props: { hints?: readonly ActionHint[]; menuLabel?:
   const hints = () => (props.hints ?? navigation.hints()).filter(hint => hint.action !== "move");
   const controller = () => navigation.origin() === "controller";
   return <footer class="mc-footer">
-    <Show when={props.menuLabel}><button type="button" tabIndex={-1} class="mc-footer-hint mc-footer-menu" onClick={() => props.onMenu?.()}><Glyph name="polymer" /><span>{props.menuLabel}</span></button></Show>
+    <Show when={props.menuLabel}><button type="button" tabindex={-1} class="mc-footer-hint mc-footer-menu" onClick={() => props.onMenu?.()}><Glyph name="polymer" /><span>{props.menuLabel}</span></button></Show>
     <div class="mc-footer-spacer" />
     <For each={hints()}>{hint => <span class="mc-footer-hint"><Show when={controller()} fallback={<Show when={hint.keyboard} fallback={<img class="mc-glyph" data-glyph="key" src={keyboard[KEYS[hint.action]]} alt={KEYS[hint.action]} />}><KeyCap>{hint.keyboard}</KeyCap></Show>}><Glyph name={GLYPHS[hint.action]} /></Show><span>{hint.label}</span></span>}</For>
   </footer>;
@@ -55,7 +56,7 @@ export function TopBar(props: ParentProps<{ title?: JSX.Element; search?: Chrome
     </label>}</Show>
     <div class="mc-topbar-actions">
       {props.children}
-      <For each={props.actions}>{action => <button type="button" tabIndex={-1} class="mc-topbar-icon" aria-label={action.label} title={action.label} onClick={action.run}><Icon name={action.icon} size={20} /></button>}</For>
+      <For each={props.actions}>{action => <button type="button" tabindex={-1} class="mc-topbar-icon" aria-label={action.label} title={action.label} onClick={action.run}><Icon name={action.icon} size={20} /></button>}</For>
       <Show when={account()?.avatarUrl}>{avatar => <img class="mc-topbar-avatar" src={avatar()} alt={account()!.username} title={account()!.username} />}</Show>
     </div>
   </header>;

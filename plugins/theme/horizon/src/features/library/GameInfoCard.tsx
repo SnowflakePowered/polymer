@@ -1,4 +1,5 @@
-import { Show, createResource, createSignal, onCleanup, onMount } from "solid-js";
+import { Show, createSignal, onSettled } from "solid-js";
+import { createResource } from "@polymer-fe/solid/solid2";
 import type { RecentGame } from "../../app/models";
 import { useShell } from "../../app/shell-context";
 import { CoverArt, DialogParts as Dialog, OverlayPortal, type ActionHint } from "../../ui";
@@ -28,11 +29,11 @@ export function GameInfoCard(props: { game: RecentGame; returnFocus(): HTMLEleme
     const height = Math.max(line, Math.floor(frame.getBoundingClientRect().height / line) * line);
     setLayout({ height, pages: Math.max(1, Math.ceil(text.getBoundingClientRect().height / height - .01)) });
   };
-  onMount(() => {
+  onSettled(() => {
     const observer = new ResizeObserver(measure);
     observer.observe(frame);
     observer.observe(text);
-    onCleanup(() => observer.disconnect());
+    return () => observer.disconnect();
   });
   const hints = (): ActionHint[] => [
     ...(layout().pages > 1 ? [{ action: current() < layout().pages - 1 ? "next" : "previous", label: current() < layout().pages - 1 ? "Next" : "Previous" } as const] : []),
@@ -62,7 +63,7 @@ export function GameInfoCard(props: { game: RecentGame; returnFocus(): HTMLEleme
               <p><Show when={info()?.publisher}>{publisher => <span>{publisher()}</span>}</Show><span>{platform()}</span><Show when={info()?.released}>{year => <span>Released in: {year()}</span>}</Show></p>
               <Show when={info()?.genres.length}><p><span>Genre: {info()!.genres.join(", ")}</span><Show when={info()?.rating}>{rating => <span>Rating: {rating()}</span>}</Show></p></Show>
             </div>
-            <div ref={frame} class="horizon-info-frame" tabIndex={-1} data-input-default>
+            <div ref={frame} class="horizon-info-frame" tabindex={-1} data-input-default>
               <span ref={probe} class="horizon-info-probe" aria-hidden="true">M</span>
               <div class="horizon-info-window" style={{ height: `${layout().height}px` }}>
                 <div ref={text} class="horizon-info-description" data-empty={!info()?.description || undefined} style={{ transform: `translateY(${-current() * layout().height}px)` }}>

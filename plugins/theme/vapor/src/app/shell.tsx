@@ -1,5 +1,5 @@
 import { createContext, useContext, type ParentProps } from "solid-js";
-import { produce, reconcile, unwrap } from "solid-js/store";
+import { reconcile, unwrap } from "@polymer-fe/solid/solid2";
 import { useNavigate } from "@solidjs/router";
 import type { LibraryActivity, LibraryEntry, LibrarySnapshot } from "@polymer-fe/frontend/library-state";
 import { LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
@@ -80,7 +80,7 @@ export class Shell extends ShellCore<ShellState> {
       this.set("launchableId", resolved.launchableId);
       this.set("draft", resolved.draft);
       this.set("phase", { kind: "idle" });
-      if (then === "launch") await this.launch();
+      if (then === "launch") await this.launch(resolved);
       else this.navigate("/details");
     } catch (error) {
       if (preparation.signal.aborted) return;
@@ -89,8 +89,7 @@ export class Shell extends ShellCore<ShellState> {
     }
   }
 
-  async launch() {
-    const { launchableId, draft } = this.state;
+  async launch({ launchableId, draft }: Pick<ShellState, "launchableId" | "draft"> = this.state) {
     if (!launchableId || !draft) return;
     this.sounds.play("launch");
     this.set("phase", { kind: "launching", name: draft.name });
@@ -118,7 +117,7 @@ export class Shell extends ShellCore<ShellState> {
 
   finished(error?: string) {
     if (error) this.fail(new Error(error));
-    this.set(produce((state: ShellState) => { state.request = null; state.launch = null; state.menu = null; state.phase = { kind: "idle" }; }));
+    this.set((state: ShellState) => { state.request = null; state.launch = null; state.menu = null; state.phase = { kind: "idle" }; });
     this.navigate("/", true);
   }
 
@@ -126,13 +125,13 @@ export class Shell extends ShellCore<ShellState> {
     const launch = this.state.launch;
     if (!launch) return;
     this.shaders.stop();
-    this.set(produce((state: ShellState) => { state.menu = null; state.phase = { kind: "closing", name: state.draft?.name ?? "", resumable }; }));
+    this.set((state: ShellState) => { state.menu = null; state.phase = { kind: "closing", name: state.draft?.name ?? "", resumable }; });
     launch.close({ resumable });
   }
 
   closeDetails() {
     this.preparation?.abort();
-    this.set(produce((state: ShellState) => { state.launchableId = null; state.draft = null; state.phase = { kind: "idle" }; }));
+    this.set((state: ShellState) => { state.launchableId = null; state.draft = null; state.phase = { kind: "idle" }; });
     this.navigate("/", true);
   }
 
@@ -143,7 +142,7 @@ export class Shell extends ShellCore<ShellState> {
 
   private editEmulator(id: string, change: (emulator: EmulatorConfiguration) => void) {
     const index = this.state.draft?.candidates.findIndex(item => item.id === id) ?? -1;
-    if (index >= 0) this.set("draft", "candidates", index, produce(change));
+    if (index >= 0) this.set("draft", "candidates", index, (draft: EmulatorConfiguration) => { change(draft); return draft; });
   }
 
   selectEmulator(value: string | null) {
@@ -201,7 +200,7 @@ export function ShellProvider(props: ParentProps) {
     void window.Polymer.library.games.platforms().then(platforms => shell.update("platforms", platforms)).catch(() => {});
     if (shell.state.launch) navigate("/game", { replace: true });
   });
-  return <ShellContext.Provider value={shell}>{props.children}</ShellContext.Provider>;
+  return <ShellContext value={shell}>{props.children}</ShellContext>;
 }
 
 export function useShell() {

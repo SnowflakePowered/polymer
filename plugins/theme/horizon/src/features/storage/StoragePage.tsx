@@ -1,4 +1,5 @@
-import { For, Show, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createMemo, createSignal, onSettled } from "solid-js";
+import { createResource } from "@polymer-fe/solid/solid2";
 import { useSearchParams } from "@solidjs/router";
 import type { ConsoleStorageVolume, Job } from "@polymer-fe/frontend";
 import { SettingsLayout } from "../settings/SettingsLayout";
@@ -13,7 +14,7 @@ export function StoragePage() {
   const shell = useShell();
   const [query] = useSearchParams();
   const [platforms, setPlatforms] = createSignal<string[]>([]);
-  const [platform, setPlatform] = createSignal(query.platform || "");
+  const [platform, setPlatform] = createSignal(typeof query.platform === "string" ? query.platform : "");
   const [loaded, setLoaded] = createSignal(false);
   const [volumes, setVolumes] = createSignal<ConsoleStorageVolume[]>([]);
   let page!: HTMLDivElement;
@@ -44,7 +45,7 @@ export function StoragePage() {
     catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
     finally { await refresh(); setBusy(false); }
   };
-  onMount(() => {
+  onSettled(() => {
     const listener = (event: Event) => {
       const install = (event as CustomEvent<Job>).detail;
       if (install.kind !== "install") return;
@@ -53,13 +54,13 @@ export function StoragePage() {
       if (started || !installing(install)) void refresh();
     };
     window.Polymer.jobs.addEventListener("jobchange", listener);
-    onCleanup(() => window.Polymer.jobs.removeEventListener("jobchange", listener));
     void api.platforms().then(items => setPlatforms(items.map(item => item.platform))).catch(reason => setError(String(reason)));
     void (async () => {
       await window.Polymer.jobs.list().then(jobs => setInstalls(jobs.filter(installing))).catch(reason => setError(String(reason)));
       if (platform() && !await api.Storage.supports("nand", platform())) setPlatform("");
       await loadVolumes();
     })().catch(reason => setError(String(reason)));
+    return () => window.Polymer.jobs.removeEventListener("jobchange", listener);
   });
 
   const pending = () => installs().filter(install => install.subject.platform === platform() || available().some(volume => volume.id === install.subject.storage));

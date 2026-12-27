@@ -1,5 +1,5 @@
-import { useSystemKeyboard } from "@polymer-fe/solid/settings";
 import { Match, Show, Switch, createSignal } from "solid-js";
+import { useSystemKeyboard } from "@polymer-fe/solid/settings";
 import { css } from "../../../styled-system/css";
 import { Screen, ScreenHeader, Section, SettingRow, Select, Toggle, Icon, ActionRow } from "../../ui";
 import { useShell } from "../../app/shell-context";

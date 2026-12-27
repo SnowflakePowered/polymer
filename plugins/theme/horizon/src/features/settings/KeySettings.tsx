@@ -1,5 +1,6 @@
+import { For, Show, createTrackedEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { createResource } from "@polymer-fe/solid/solid2";
 import { formatBytes } from "@polymer-fe/frontend/format";
-import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup } from "solid-js";
 import { ActionRow, Button, SettingRow, Section, DetailList, ListRow, Select, TextField, ConfirmDialog } from "../../ui";
 import { importSystemFiles } from "@polymer-fe/solid/settings";
 import type { ImportedKey, Job } from "@polymer-fe/frontend";
@@ -19,7 +20,7 @@ export function KeySettings(props: { kind: "firmware" | "keys" }) {
     ...(stored() ?? []),
     ...props.kind === "keys" ? shell.model.libraryGames.filter(game => game.missingKey).map(game => game.platform) : [],
   ])].sort().map(value => ({ value, label: window.Polymer.machine(value)?.name ?? value })));
-  createEffect(() => {
+  createTrackedEffect(() => {
     const items = platforms();
     if (!items.some(item => item.value === platform())) setPlatform(items[0]?.value ?? null);
   });
@@ -29,7 +30,7 @@ export function KeySettings(props: { kind: "firmware" | "keys" }) {
     const query = filter().trim().toLowerCase();
     return (keys() ?? []).filter(key => !query || key.id.toLowerCase().includes(query) || key.titleId?.toLowerCase().includes(query));
   });
-  createEffect(() => { platform(); filter(); setVisible(VISIBLE_KEYS); });
+  createTrackedEffect(() => { platform(); filter(); setVisible(VISIBLE_KEYS); });
   const missing = () => shell.model.libraryGames.flatMap(game => game.platform === platform() && game.missingKey
     ? [{ label: game.name, value: game.missingKey.id }] : []);
 

@@ -1,4 +1,4 @@
-import { For, Match, Show, Switch, createEffect, createSignal, onMount } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createSignal, onSettled } from "solid-js";
 import type { Plugin, PluginOption } from "@polymer-fe/frontend";
 import { usePluginOptions, usePlugins } from "@polymer-fe/solid/settings";
 import { useShell } from "../../app/shell";
@@ -6,12 +6,12 @@ import { Button, IconButton, DropdownField, Field, Icon, PluginIcon, Throbber, T
 
 function ValueOption(props: { option: PluginOption; disabled: boolean; save(value: unknown): void }) {
   const [value, setValue] = createSignal("");
-  createEffect(() => setValue(String(props.option.value ?? "")));
+  createEffect(() => props.option.value, current => { setValue(String(current ?? "")); });
   const numeric = () => typeof props.option.default === "number";
   const parsed = () => numeric() ? Number(value()) : value();
   const invalid = () => numeric() && (!value().trim() || !Number.isFinite(parsed()));
   return <Field label={props.option.display} childrenBelow>
-    <input class="mc-text-input" aria-label={props.option.display} inputMode={numeric() ? "decimal" : "text"} value={value()} aria-invalid={invalid()} disabled={props.disabled} onInput={event => setValue(event.currentTarget.value)} />
+    <input class="mc-text-input" aria-label={props.option.display} inputmode={numeric() ? "decimal" : "text"} value={value()} aria-invalid={invalid() ? "true" : "false"} disabled={props.disabled} onInput={event => setValue(event.currentTarget.value)} />
     <Button disabled={props.disabled || invalid() || parsed() === props.option.value} onClick={() => props.save(parsed())}>Save</Button>
   </Field>;
 }
@@ -25,7 +25,7 @@ function PluginPage(props: { plugin: Plugin; options: readonly PluginOption[]; b
     props.back();
     return true;
   } }));
-  onMount(() => requestAnimationFrame(() => root.querySelector<HTMLElement>("button")?.focus()));
+  onSettled(() => void requestAnimationFrame(() => root.querySelector<HTMLElement>("button")?.focus()));
   return <section ref={root} class="mc-plugin-settings">
     <header class="mc-plugin-heading"><IconButton icon="back" label="Back to plugins" onClick={props.back} /><h3 class="mc-section-title">{props.plugin.name}</h3></header>
     <Field label="Version" description={`${props.plugin.class} plugin`}><span class="mc-settings-version">{props.plugin.version}</span></Field>

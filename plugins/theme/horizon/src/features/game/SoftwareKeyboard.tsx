@@ -1,4 +1,4 @@
-import { Index, Show } from "solid-js";
+import { For, Show } from "solid-js";
 import { useTextEntry } from "@polymer-fe/solid/text-input";
 import type { TextInputRequest } from "@polymer-fe/frontend";
 import { KEY_SYMBOLS, type EntryResult, type KeyCommand, type KeyDefinition, type KeyboardLayout } from "@polymer-fe/frontend/text-input";
@@ -71,9 +71,9 @@ export function SoftwareKeyboard(props: { request: TextInputRequest; onFinish(re
     <section class="hz-osk-board">
       <Show when={!systemKeyboard()}><div class="hz-osk-keys">
         <div class="hz-osk-grid">
-          <Index each={state().symbols ? LAYOUT.symbols : LAYOUT.letters}>{row => <div class="hz-osk-row"><Index each={row()}>{key => <Key key={key()} />}</Index></div>}</Index>
+          <For keyed={false} each={state().symbols ? LAYOUT.symbols : LAYOUT.letters}>{row => <div class="hz-osk-row"><For keyed={false} each={row()}>{key => <Key key={key()} />}</For></div>}</For>
         </div>
-        <div class="hz-osk-side"><Index each={SIDE}>{key => <Key key={key()} />}</Index></div>
+        <div class="hz-osk-side"><For keyed={false} each={SIDE}>{key => <Key key={key()} />}</For></div>
       </div></Show>
       <ActionHints hints={hints()} />
     </section>

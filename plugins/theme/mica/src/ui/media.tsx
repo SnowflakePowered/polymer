@@ -1,4 +1,5 @@
-import { For, Show, createSignal, splitProps, type JSX, type ParentProps } from "solid-js";
+import { For, Show, createSignal, omit, type ParentProps } from "solid-js";
+import { type JSX } from "@solidjs/web";
 import { usePluginIcon } from "@polymer-fe/solid/jobs";
 import { Icon } from "./icons";
 
@@ -17,19 +18,19 @@ export function Artwork(props: { src?: string; alt?: string; class?: string; fal
 export type CapsuleProps = JSX.ButtonHTMLAttributes<HTMLButtonElement> & { title: string; subtitle?: string; art?: string; logo?: string; badge?: string; suspended?: string; progress?: number; wide?: boolean; compact?: boolean };
 
 export function Capsule(props: CapsuleProps) {
-  const [local, rest] = splitProps(props, ["title", "subtitle", "art", "logo", "badge", "suspended", "progress", "wide", "compact", "class"]);
-  return <button type="button" {...rest} class={`mc-capsule ${local.class ?? ""}`} data-wide={local.wide || undefined} data-compact={local.compact || undefined} aria-label={local.subtitle ? `${local.title}, ${local.subtitle}` : local.title}>
+  const rest = omit(props, "title", "subtitle", "art", "logo", "badge", "suspended", "progress", "wide", "compact", "class");
+  return <button type="button" {...rest} class={["mc-capsule", props.class]} data-wide={props.wide || undefined} data-compact={props.compact || undefined} aria-label={props.subtitle ? `${props.title}, ${props.subtitle}` : props.title}>
     <span class="mc-capsule-art">
-      <Artwork src={local.art} fallback={<span class="mc-capsule-fallback"><Icon name="controller" size={40} color="#9aa0a8" /><Show when={local.compact}><span>{local.title}</span></Show></span>} />
-      <Show when={local.logo}>{logo => <span class="mc-capsule-logo"><img src={logo()} alt="" /></span>}</Show>
-      <Show when={local.suspended}>{suspended => <span class="mc-capsule-suspended" title={suspended()}><Icon name="pause" size={16} filled color="#ffffff" /></span>}</Show>
-      <Show when={local.progress !== undefined}><span class="mc-capsule-progress"><i style={{ width: `${Math.round((local.progress ?? 0) * 100)}%` }} /></span></Show>
-      <Show when={local.compact || local.wide}><span class="mc-capsule-caption"><strong>{local.title}</strong><Show when={local.subtitle}><span>{local.subtitle}</span></Show></span></Show>
+      <Artwork src={props.art} fallback={<span class="mc-capsule-fallback"><Icon name="controller" size={40} color="#9aa0a8" /><Show when={props.compact}><span>{props.title}</span></Show></span>} />
+      <Show when={props.logo}>{logo => <span class="mc-capsule-logo"><img src={logo()} alt="" /></span>}</Show>
+      <Show when={props.suspended}>{suspended => <span class="mc-capsule-suspended" title={suspended()}><Icon name="pause" size={16} filled color="#ffffff" /></span>}</Show>
+      <Show when={props.progress !== undefined}><span class="mc-capsule-progress"><i style={{ width: `${Math.round((props.progress ?? 0) * 100)}%` }} /></span></Show>
+      <Show when={props.compact || props.wide}><span class="mc-capsule-caption"><strong>{props.title}</strong><Show when={props.subtitle}><span>{props.subtitle}</span></Show></span></Show>
     </span>
-    <Show when={!local.compact && !local.wide}><span class="mc-capsule-info">
-      <strong>{local.title}</strong>
-      <Show when={local.subtitle}><span>{local.subtitle}</span></Show>
-      <Show when={local.badge}><span class="mc-capsule-status" data-warning><Icon name="error" size={16} color="#fce100" />{local.badge}</span></Show>
+    <Show when={!props.compact && !props.wide}><span class="mc-capsule-info">
+      <strong>{props.title}</strong>
+      <Show when={props.subtitle}><span>{props.subtitle}</span></Show>
+      <Show when={props.badge}><span class="mc-capsule-status" data-warning><Icon name="error" size={16} color="#fce100" />{props.badge}</span></Show>
     </span></Show>
   </button>;
 }
@@ -41,11 +42,11 @@ export function Shelf(props: ParentProps<{ title?: string; class?: string }>) {
     row.scrollLeft = before + event.deltaY;
     if (row.scrollLeft !== before) event.preventDefault();
   };
-  return <section class={`mc-shelf ${props.class ?? ""}`}><Show when={props.title}><h2 class="mc-shelf-title">{props.title}</h2></Show><div class="mc-shelf-row" onWheel={scroll}>{props.children}</div></section>;
+  return <section class={["mc-shelf", props.class]}><Show when={props.title}><h2 class="mc-shelf-title">{props.title}</h2></Show><div class="mc-shelf-row" onWheel={scroll}>{props.children}</div></section>;
 }
 
 export function CapsuleGrid(props: ParentProps<{ class?: string }>) {
-  return <div class={`mc-grid ${props.class ?? ""}`}>{props.children}</div>;
+  return <div class={["mc-grid", props.class]}>{props.children}</div>;
 }
 
 export function Hero(props: ParentProps<{ title: string; subtitle?: string; art?: string; logo?: string; banner?: string; cover?: string }>) {

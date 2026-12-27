@@ -32,9 +32,9 @@ export function PauseOverlay() {
     return true;
   };
   const enter = (next: Panel) => { setPanel(next); requestAnimationFrame(() => options.querySelector<HTMLElement>(".hz-field > input, .horizon-suspend-slot:not(:disabled)")?.focus()); };
-  const tab = (next: Panel, label: string) => <button ref={element => tabs[next] = element} type="button" class="horizon-pause-item" aria-selected={panel() === next} onFocus={() => setPanel(next)} onClick={() => enter(next)}>{label}</button>;
+  const tab = (next: Panel, label: string) => <button ref={element => tabs[next] = element} type="button" class="horizon-pause-item" aria-selected={panel() === next ? "true" : "false"} onFocus={() => setPanel(next)} onClick={() => enter(next)}>{label}</button>;
   return <Show when={shell.model.pauseOpen}><PauseDecorator>
-    <Dialog.Root open closeOnEscape={false} onInteractOutside={event => { if (event.detail.target instanceof Element && event.detail.target.closest(".hz-osk")) event.preventDefault(); }} onEscapeKeyDown={() => { if (!back()) resume(); }} initialFocusEl={() => menu.querySelector<HTMLButtonElement>("button")} onOpenChange={details => { if (!details.open) resume(); }}>
+    <Dialog.Root open dismissable={({ reason, target }) => reason === "escape-key" ? !back() : !(target instanceof Element && target.closest(".hz-osk"))} initialFocusEl={() => menu.querySelector<HTMLButtonElement>("button")} onOpenChange={details => { if (!details.open) resume(); }}>
       <OverlayPortal>
         <Dialog.Backdrop class="horizon-pause-backdrop" />
         <Dialog.Positioner class="horizon-pause-shell">

@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createSignal, on } from "solid-js";
+import { For, Show, createEffect, createSignal } from "solid-js";
 import type { ConsoleStorageVolume } from "@polymer-fe/frontend";
 import { ActionHints, Button, DialogParts, OverlayPortal, Spinner, useNavigation } from "../../ui";
 import "./ProfilePicker.css";
@@ -46,18 +46,18 @@ export function ProfilePicker(props: {
   const [focused, setFocused] = createSignal<SaveProfile | null>(props.selected ?? null);
   let list!: HTMLDivElement;
   const initial = () => list?.querySelector<HTMLButtonElement>("[data-input-default]") ?? null;
-  createEffect(on(() => props.loading ? undefined : props.selected ?? null, profile => {
+  createEffect(() => props.loading ? undefined : props.selected ?? null, profile => {
     if (profile === undefined) return;
     setFocused(profile);
     queueMicrotask(() => initial()?.focus());
-  }, { defer: true }));
+  }, { defer: true });
   const options = () => focused()?.volumes[0].kind !== "battery" && focused();
   const hints = () => [
     ...props.canAdd && navigation.origin() === "controller" ? [{ action: "confirm" as const, label: "Add profile" }] : [],
     ...options() ? [{ action: "details" as const, label: "Options" }] : [],
     { action: "back" as const, label: "Back" }, { action: "activate" as const, label: "OK" },
   ];
-  return <DialogParts.Root open initialFocusEl={initial} restoreFocus={false} onOpenChange={event => { if (!event.open) props.onBack(); }}>
+  return <DialogParts.Root open initialFocusEl={initial} finalFocusEl={false} onOpenChange={event => { if (!event.open) props.onBack(); }}>
     <OverlayPortal>
       <DialogParts.Positioner class="hz-dialog-positioner horizon-profile-positioner">
         <DialogParts.Backdrop class="horizon-profile-backdrop" />

@@ -1,4 +1,5 @@
-import { createResource, createSignal, onCleanup, onMount, type Accessor } from "solid-js";
+import { createResource, onSettled } from "#runtime";
+import { createSignal, type Accessor } from "solid-js";
 import type { Job } from "@polymer-fe/frontend";
 
 export const active = (job: Job) => job.state === "running";
@@ -22,17 +23,17 @@ export function usePluginIcon(id: Accessor<string | undefined>) {
 
 export function useJobs() {
   const [jobs, setJobs] = createSignal<Job[]>([]);
-  onMount(() => {
+  onSettled(() => {
     const changed = (event: Event) => {
       const job = (event as CustomEvent<Job>).detail;
       setJobs(list => [job, ...list.filter(item => item.id !== job.id)].sort((a, b) => b.createdAt - a.createdAt));
     };
     window.Polymer.jobs.addEventListener("jobchange", changed);
-    onCleanup(() => window.Polymer.jobs.removeEventListener("jobchange", changed));
     void window.Polymer.jobs.list().then(listed => setJobs(current => {
       const known = new Map(current.map(job => [job.id, job]));
       return [...listed.filter(job => !known.has(job.id)), ...current].sort((a, b) => b.createdAt - a.createdAt);
     })).catch(() => {});
+    return () => window.Polymer.jobs.removeEventListener("jobchange", changed);
   });
   return jobs;
 }

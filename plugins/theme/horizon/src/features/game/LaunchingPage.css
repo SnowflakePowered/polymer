@@ -11,7 +11,7 @@
 .horizon-launch-download h1 { margin: 0; font-size: 1.3em; font-weight: 400; overflow-wrap: anywhere; }
 .horizon-download-meter { display: grid; grid-template-columns: 3.6em minmax(0, 1fr) 3.6em; gap: .4em; align-items: center; width: min(28em, 100%); text-align: left; font-variant-numeric: tabular-nums; }
 .horizon-download-meter .hz-spinner { justify-self: end; width: 1.6em; height: 1.6em; }
-.horizon-download-meter .hz-progress [data-part='track'] { height: .6em; border-radius: .3em; }
+.horizon-download-meter .hz-progress [data-progress-track] { height: .6em; border-radius: .3em; }
 @keyframes horizon-download-fade { from { opacity: 0; } }
 @keyframes horizon-download-in { from { transform: scale(.98); } }
 @media (prefers-reduced-motion: no-preference) {

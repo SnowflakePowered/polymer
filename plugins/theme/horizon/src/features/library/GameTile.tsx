@@ -1,5 +1,5 @@
+import { For, Show, createTrackedEffect, createSignal, onCleanup } from "solid-js";
 import "../../components/CoverArt.css";
-import { For, Show, createEffect, createSignal, onCleanup } from "solid-js";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { CoverArt, Tile, ScrollingText, PlayerBadge, Icon } from "../../ui";
 import { Progress as ProgressIndicator } from "../../ui";
@@ -20,16 +20,15 @@ export function GameTile(props: {
 }) {
   const [focused, setFocused] = createSignal(false);
   const [ready, setReady] = createSignal(false);
-  createEffect(() => { props.game.artwork; setReady(false); });
+  createTrackedEffect(() => { props.game.artwork; setReady(false); });
   const id = () => gameId(props.game);
   onCleanup(() => props.register(id(), null));
 
   return <Tile
     ref={(element) => props.register(id(), element)}
     type="button"
-    class="horizon-game-tile"
+    class={["horizon-game-tile", { "has-artwork-ratio": ready() || !!props.game.artworkBlurhash, scraping: !!props.game.scraping }]}
     data-select-ring="frame"
-    classList={{ "has-artwork-ratio": ready() || !!props.game.artworkBlurhash, scraping: !!props.game.scraping }}
     data-controller={props.players.length ? props.players[0] % 8 : undefined}
     style={{ left: `${props.placement.x}px`, top: `${props.placement.y}px`, width: `${props.placement.width}px`, height: `${props.placement.height}px`, "--tile-color": tileColor(id()) }}
     aria-label={`${props.game.name}, ${window.Polymer.machine(props.game.platform)?.name ?? props.game.platform}${props.game.missingKey ? ", missing key" : ""}${props.game.suspended ? ", suspended" : ""}`}

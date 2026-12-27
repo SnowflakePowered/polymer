@@ -1,4 +1,4 @@
-import { Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { Show, createMemo, createSignal, onSettled } from "solid-js";
 import type { InputSourceSelector, ProjectionMode } from "@polymer-fe/frontend";
 import { useShell } from "../../app/shell";
 import { Button, DropdownField, Page, PagedSettings } from "../../ui";
@@ -21,10 +21,10 @@ export function MappingPage() {
   const [layoutId, setLayoutId] = createSignal(layouts.find(layout => layout.id in outlines)?.id ?? layouts[0]?.id ?? "");
   const [editing, setEditing] = createSignal(false);
   const [viewport, setViewport] = createSignal(window.innerHeight);
-  onMount(() => {
+  onSettled(() => {
     const resize = () => setViewport(window.innerHeight);
     window.addEventListener("resize", resize);
-    onCleanup(() => window.removeEventListener("resize", resize));
+    return () => window.removeEventListener("resize", resize);
   });
   const layout = createMemo(() => layouts.find(candidate => candidate.id === layoutId()));
   const device = () => controllers.devices.find(candidate => candidate.id === source());

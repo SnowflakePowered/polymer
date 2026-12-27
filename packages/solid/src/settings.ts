@@ -1,5 +1,5 @@
-import { createResource, createSignal, onCleanup, onMount } from "solid-js";
-import { createStore, reconcile } from "solid-js/store";
+import { createResource, onSettled, createStore, reconcile } from "#runtime";
+import { createSignal, onCleanup } from "solid-js";
 import type { FirmwareDescription, ImportedKey, Job, LibrarySource, ManagedControllerDevice, PlatformConfiguration, Plugin, PluginOption } from "@polymer-fe/frontend";
 import { UserInfoProvider } from "@polymer-fe/frontend/user-info";
 import { android, systemKeyboard, setSystemKeyboard } from "@polymer-fe/frontend/platform";
@@ -27,13 +27,13 @@ export function usePluginOptions(plugin: Plugin, failed: (error: unknown) => voi
   const [options, setOptions] = createStore<{ -readonly [Key in keyof PluginOption]: PluginOption[Key] }[]>([...(initial ?? [])]);
   const [loading, setLoading] = createSignal(!initial);
   const [saving, setSaving] = createSignal<string | null>(null);
-  onMount(() => { if (!initial) void plugin.config().then(values => setOptions(reconcile([...values], { key: "key" })), failed).finally(() => setLoading(false)); });
+  onSettled(() => { if (!initial) void plugin.config().then(values => setOptions(reconcile([...values], { key: "key" })), failed).finally(() => setLoading(false)); });
   const configure = async (option: PluginOption, value: unknown) => {
     if (saving() !== null) return;
     setSaving(option.key);
     try {
       await plugin.configure(option.key, value);
-      setOptions(item => item.key === option.key, "value", () => value);
+      setOptions((item: PluginOption) => item.key === option.key, "value", () => value);
     } catch (error) { failed(error); }
     finally { setSaving(null); }
   };
@@ -45,11 +45,11 @@ export function useLibrarySources(failed: (error: unknown) => void) {
   const [list, setList] = createSignal<readonly LibrarySource[]>([]);
   const [migrating, setMigrating] = createSignal<string | null>(null);
   const migrators = window.Polymer.plugin.list().filter(plugin => plugin.class === "migration");
-  onMount(() => {
+  onSettled(() => {
     void sources.list().then(setList, failed);
     const changed = (event: Event) => setList((event as CustomEvent<readonly LibrarySource[]>).detail);
     sources.addEventListener("change", changed);
-    onCleanup(() => sources.removeEventListener("change", changed));
+    return () => sources.removeEventListener("change", changed);
   });
   const settle = (work: Promise<unknown>) => work
     .then(() => sources.list())
@@ -100,13 +100,13 @@ export function useSystemFiles(failed: (error: unknown) => void) {
     const job = (event as CustomEvent<Job>).detail;
     if (job.kind === "import" && job.state === "completed") refresh();
   };
-  onMount(() => {
+  onSettled(() => {
     library.addEventListener("contentchange", refresh);
     window.Polymer.jobs.addEventListener("jobchange", jobChanged);
-    onCleanup(() => {
+    return () => {
       library.removeEventListener("contentchange", refresh);
       window.Polymer.jobs.removeEventListener("jobchange", jobChanged);
-    });
+    };
   });
   return {
     files,
@@ -125,10 +125,10 @@ export function usePlatformConfigurations(failed: (error: unknown) => void) {
 export function useControllerDevices() {
   const controllers = window.Polymer.controllers;
   const [devices, setDevices] = createSignal<readonly ManagedControllerDevice[]>(controllers.devices);
-  onMount(() => {
+  onSettled(() => {
     const changed = () => setDevices([...controllers.devices]);
     for (const event of ["statechange", "playerchange"]) controllers.addEventListener(event, changed);
-    onCleanup(() => { for (const event of ["statechange", "playerchange"]) controllers.removeEventListener(event, changed); });
+    return () => { for (const event of ["statechange", "playerchange"]) controllers.removeEventListener(event, changed); };
   });
   return devices;
 }
@@ -161,9 +161,9 @@ export function useCredentials(failed: (error: unknown) => void) {
   const [accounts, setAccounts] = createSignal(credentials.list());
   const [busy, setBusy] = createSignal<string | null>(null);
   const refresh = () => setAccounts(credentials.list());
-  onMount(() => {
+  onSettled(() => {
     credentials.addEventListener("change", refresh);
-    onCleanup(() => credentials.removeEventListener("change", refresh));
+    return () => credentials.removeEventListener("change", refresh);
   });
   const run = (id: string, action: (id: string) => Promise<void>) => {
     setBusy(id);

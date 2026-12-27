@@ -4,7 +4,15 @@
   "private": true,
   "type": "module",
   "types": "./index.d.ts",
+  "imports": {
+    "#runtime": {
+      "solid2": "./src/solid2.ts",
+      "default": "./src/solid1.ts"
+    }
+  },
   "exports": {
+    "./solid2": "./src/solid2.ts",
+    "./web": "./web.d.ts",
     ".": {
       "types": "./index.d.ts"
     },

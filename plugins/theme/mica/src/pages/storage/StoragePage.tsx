@@ -1,4 +1,5 @@
-import { For, Show, createResource, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createSignal, onSettled } from "solid-js";
+import { createResource } from "@polymer-fe/solid/solid2";
 import { useSearchParams } from "@solidjs/router";
 import type { ConsoleStorageVolume, DepotType, Job, StorageArtifact, StorageInspection, StorageRemovalPlan } from "@polymer-fe/frontend";
 import { useShell } from "../../app/shell";
@@ -75,7 +76,7 @@ export function StoragePage() {
     try { await action(); } catch (reason) { shell.fail(reason); } finally { setBusy(false); await load().catch(shell.fail); }
   };
   const systems = () => [...new Set([...(volumes() ?? []).map(volume => volume.platform), ...installs().flatMap(job => job.subject.platform ?? []), ...platform() ? [platform()] : []])];
-  onMount(() => {
+  onSettled(() => {
     const changed = (event: Event) => {
       const job = (event as CustomEvent<Job>).detail;
       if (job.kind !== "install") return;
@@ -83,10 +84,10 @@ export function StoragePage() {
       if (!installing(job)) { setRevision(value => value + 1); void load().catch(shell.fail); }
     };
     window.Polymer.jobs.addEventListener("jobchange", changed);
-    onCleanup(() => window.Polymer.jobs.removeEventListener("jobchange", changed));
     void window.Polymer.jobs.list().then(jobs => setInstalls(jobs.filter(installing))).catch(shell.fail);
     void window.Polymer.consolestorage.platforms().then(items => setBootstrappable(items.map(item => item.platform))).catch(shell.fail);
     void load().catch(shell.fail);
+    return () => window.Polymer.jobs.removeEventListener("jobchange", changed);
   });
   return <Page class="mc-settings" hints={[{ action: "activate", label: "Select" }, { action: "back", label: "Back" }]} onAction={action => {
     if (action.type !== "back") return false;

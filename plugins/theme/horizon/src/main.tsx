@@ -1,6 +1,6 @@
 import { EnvironmentProvider } from "@ark-ui/solid";
 import "./index.css";
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 import "@polymer-fe/frontend";
 import { ShellRouter } from "./app/ShellRouter";
 

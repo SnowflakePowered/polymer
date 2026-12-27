@@ -1,5 +1,5 @@
+import { For, Show, createTrackedEffect, createMemo, onSettled } from "solid-js";
 import { Select as Ark, createListCollection, useSelect } from "@ark-ui/solid";
-import { For, Show, createEffect, createMemo, onCleanup, onMount } from "solid-js";
 import { Button } from "../actions";
 import { Field, fieldAccessibility } from "../forms";
 import { useFocusRing, useInputScope, useNavigation, type Direction } from "../input";
@@ -15,15 +15,16 @@ function ChoiceSelect(props: Props) {
   const session = new ChoiceSession(() => props.values, () => props.multiple, values => props.onValuesChange(values));
   const items = () => [...props.items];
   const collection = createMemo(() => createListCollection({ items: items(), groupBy: item => item.group ?? "" }));
-  const api = useSelect<ChoiceItem>(() => ({ scrollToIndexFn: details => details.getElement()?.scrollIntoView?.({ block: "nearest" }), ids: { trigger: `${field.id}-control` }, collection: collection(), value: session.value(), multiple: props.multiple, composite: false, open: session.open(), closeOnSelect: !props.multiple, disabled: props.disabled, readOnly: props.readOnly, required: props.required, invalid: !!props.error, name: props.name,
+  const api = useSelect<ChoiceItem>(() => ({ scrollToIndexFn: details => details.getElement()?.scrollIntoView?.({ block: "nearest" }), ids: { trigger: `${field.id}-control` }, collection: collection(), value: session.value(), multiple: props.multiple, popupType: "dialog", open: session.open(), closeOnSelect: !props.multiple, disabled: props.disabled, readOnly: props.readOnly, required: props.required, invalid: !!props.error, name: props.name,
     onOpenChange: details => details.open ? session.begin() : session.close(), onValueChange: details => session.change(details.value) }));
   const summary = () => props.values.map(value => props.items.find(item => item.value === value)?.label ?? value).join(", ") || props.placeholder || "Choose…";
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!session.open()) return;
-    let active = true; onCleanup(() => { active = false; });
-    queueMicrotask(() => { if (active) api().setHighlightValue(items().find(item => !item.disabled && session.value().includes(item.value))?.value ?? items().find(item => !item.disabled)?.value ?? ""); });
+    let active = true;
+    queueMicrotask(() => { if (active) api().setHighlightedValue(items().find(item => !item.disabled && session.value().includes(item.value))?.value ?? items().find(item => !item.disabled)?.value ?? ""); });
+    return () => { active = false; };
   });
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!session.open() || document.documentElement.getAttribute("data-cursor-style") !== "switch2") return;
     const anchor = trigger.closest(".hz-setting-row") ?? trigger;
     const position = () => {
@@ -41,12 +42,13 @@ function ChoiceSelect(props: Props) {
     observer.observe(popup);
     observer.observe(document.body);
     const frame = requestAnimationFrame(position);
-    onCleanup(() => { cancelAnimationFrame(frame); observer.disconnect(); popup.removeAttribute("data-positioned"); });
+    return () => { cancelAnimationFrame(frame); observer.disconnect(); popup.removeAttribute("data-positioned"); };
   });
-  createEffect(() => {
+  createTrackedEffect(() => {
     api().highlightedValue;
-    let active = true; onCleanup(() => { active = false; });
+    let active = true;
     queueMicrotask(() => { if (active) list?.querySelector<HTMLElement>("[data-highlighted]")?.scrollIntoView?.({ block: "nearest" }); });
+    return () => { active = false; };
   });
   useFocusRing(() => popup, () => { api().highlightedValue; return session.open() && !footer?.contains(document.activeElement) ? list?.querySelector("[data-highlighted]") : null; });
   useInputScope(() => ({ root, handle: action => {
@@ -63,7 +65,7 @@ function ChoiceSelect(props: Props) {
       if (handled && wasFooter && action.type === "move" && action.direction === "up") list.focus();
       return handled;
     } }));
-  onMount(() => {
+  onSettled(() => {
     const navigateClosedPicker = (event: KeyboardEvent) => {
       if (session.open() || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
       const directions: Record<string, Direction> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
@@ -75,7 +77,7 @@ function ChoiceSelect(props: Props) {
       event.preventDefault();
     };
     trigger.addEventListener("keydown", navigateClosedPicker, true);
-    onCleanup(() => trigger.removeEventListener("keydown", navigateClosedPicker, true));
+    return () => trigger.removeEventListener("keydown", navigateClosedPicker, true);
   });
   return <Field {...props} id={field.id}><Ark.RootProvider ref={root} value={api} class="hz-choice"><Ark.Control><Ark.Trigger {...field.attributes()} ref={trigger} class="hz-choice-trigger" title={summary()}><span>{summary()}</span></Ark.Trigger></Ark.Control><Ark.HiddenSelect class="hz-hidden-input" ref={element => {
       // The embedded DOM implements select values but not HTMLOptionsCollection.
@@ -84,7 +86,7 @@ function ChoiceSelect(props: Props) {
     }} />
     <OverlayPortal>
       <Show when={session.open()}><div class="hz-scrim hz-choice-backdrop" onClick={session.close} /></Show>
-      <Ark.Content ref={popup} class="hz-popup hz-choice-sheet" tabIndex={-1} aria-label={props.label}>
+      <Ark.Content ref={popup} class="hz-popup hz-choice-sheet" tabindex={-1} aria-label={props.label}>
         <header>{props.label}</header>
         <Show when={props.loading}><p role="status">Loading…</p></Show><Show when={props.loadError}><p role="alert">{props.loadError}</p></Show>
         <Ark.List ref={list} class="hz-choice-list"><For each={collection().group()}>{([group, entries]) => <Ark.ItemGroup><Show when={group}><Ark.ItemGroupLabel class="hz-option-group">{group}</Ark.ItemGroupLabel></Show><For each={entries}>{item => <Ark.Item item={item} class="hz-option" title={item.label}><span><Ark.ItemText>{item.label}</Ark.ItemText><Show when={item.description}><small>{item.description}</small></Show></span><span class="hz-option-mark" data-multiple={props.multiple || undefined}><Ark.ItemIndicator>✓</Ark.ItemIndicator></span></Ark.Item>}</For></Ark.ItemGroup>}</For></Ark.List>

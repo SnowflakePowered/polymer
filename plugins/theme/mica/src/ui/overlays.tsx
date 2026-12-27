@@ -1,6 +1,6 @@
+import { For, Show, createTrackedEffect, createSignal, type ParentProps } from "solid-js";
+import { Portal, type JSX } from "@solidjs/web";
 import { Dialog as ArkDialog, Menu, useDialogContext, useMenu } from "@ark-ui/solid";
-import { For, Show, createComputed, createEffect, createSignal, onCleanup, type JSX, type ParentProps } from "solid-js";
-import { Portal } from "solid-js/web";
 import { Button } from "./actions";
 import { embeddedRuntime, useInputScope, useNavigation, type InputAction } from "@polymer-fe/solid/navigation";
 
@@ -16,20 +16,20 @@ const dismissOnClick = (event: Event) => {
 };
 
 export function useClickOutside(content: () => HTMLElement | undefined, open: () => boolean, close: () => void) {
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!open()) return;
     const dismisser = { content, close };
     if (!dismissers.length) for (const type of ["click", ...PRESS_EVENTS]) document.addEventListener(type, dismissOnClick, true);
     dismissers.push(dismisser);
-    onCleanup(() => {
+    return () => {
       dismissers.splice(dismissers.indexOf(dismisser), 1);
       if (!dismissers.length) for (const type of ["click", ...PRESS_EVENTS]) document.removeEventListener(type, dismissOnClick, true);
-    });
+    };
   });
 }
 
 export function OverlayPortal(props: ParentProps) {
-  return <Portal ref={container => { container.style.display = "contents"; }}>{props.children}</Portal>;
+  return <Portal>{props.children}</Portal>;
 }
 
 function ScopedContent(props: ParentProps<{ class: string; onAction?: (action: InputAction) => boolean; initialFocus?: () => HTMLElement | null | undefined; returnFocus: () => HTMLElement | null }>) {
@@ -51,8 +51,8 @@ type OverlayProps = ParentProps<{ open: boolean; onClose(): void; class?: string
 function Overlay(props: OverlayProps & { kind: "modal" | "left" | "right" }) {
   const navigation = useNavigation();
   let opener: HTMLElement | null = null;
-  createComputed(() => { if (props.open) opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null; });
-  return <ArkDialog.Root open={props.open} trapFocus={!embeddedRuntime} closeOnInteractOutside={false} closeOnEscape={false} onEscapeKeyDown={() => navigation.dispatch({ type: "back", origin: "keyboard", sourceId: null, event: new Event("keyboard-action", { cancelable: true }) })} finalFocusEl={() => opener} onOpenChange={details => { if (!details.open) props.onClose(); }}>
+  createTrackedEffect(() => { if (props.open) opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null; });
+  return <ArkDialog.Root open={props.open} modal={!embeddedRuntime} dismissable={details => { if (details.reason === "escape-key") navigation.dispatch({ type: "back", origin: "keyboard", sourceId: null, event: new Event("keyboard-action", { cancelable: true }) }); return false; }} finalFocusEl={() => opener} onOpenChange={details => { if (!details.open) props.onClose(); }}>
     <OverlayPortal><ArkDialog.Backdrop class="mc-backdrop" data-kind={props.kind} /><ArkDialog.Positioner class="mc-overlay-position" data-kind={props.kind}>
       <ScopedContent class={`mc-overlay mc-${props.kind} ${props.class ?? ""}`} onAction={props.onAction} initialFocus={props.initialFocus} returnFocus={() => opener}>{props.children}</ScopedContent>
     </ArkDialog.Positioner></OverlayPortal>
@@ -82,11 +82,11 @@ export type MenuAction = { label: string; danger?: boolean; disabled?: boolean; 
 export function ContextMenu(props: { open: boolean; onClose(): void; title?: string; actions: readonly MenuAction[]; anchor?: () => HTMLElement | undefined }) {
   let content!: HTMLDivElement;
   const values = () => props.actions.map((action, index) => ({ ...action, value: String(index) })).filter(action => !action.disabled);
-  const api = useMenu(() => ({ open: props.open, onOpenChange: details => { if (!details.open) props.onClose(); }, onInteractOutside: event => event.preventDefault(),
+  const api = useMenu(() => ({ open: props.open, onOpenChange: details => { if (!details.open) props.onClose(); }, dismissable: details => details.reason !== "interact-outside" && details.reason !== "focus-outside",
     onSelect: details => { props.actions[Number(details.value)]?.run(); props.onClose(); } }));
   const [ready, setReady] = createSignal(false);
   const [place, setPlace] = createSignal<{ top: number; left: number }>();
-  createEffect(() => {
+  createTrackedEffect(() => {
     const anchor = props.open ? props.anchor?.() : undefined;
     if (!anchor) return setPlace(undefined);
     const frame = requestAnimationFrame(() => {
@@ -94,10 +94,10 @@ export function ContextMenu(props: { open: boolean; onClose(): void; title?: str
       const top = box.bottom + menu.height + 12 > window.innerHeight ? box.top - menu.height - 4 : box.bottom + 4;
       setPlace({ top: Math.max(8, top), left: Math.max(8, Math.min(box.left, window.innerWidth - menu.width - 8)) });
     });
-    onCleanup(() => { cancelAnimationFrame(frame); setPlace(undefined); });
+    return () => { cancelAnimationFrame(frame); setPlace(undefined); };
   });
   useClickOutside(() => content, () => props.open, () => props.onClose());
-  createEffect(() => { if (props.open) queueMicrotask(() => { api.api().setHighlightedValue(values()[0]?.value ?? ""); setReady(true); }); else setReady(false); });
+  createTrackedEffect(() => { if (props.open) queueMicrotask(() => { api.api().setHighlightedValue(values()[0]?.value ?? ""); setReady(true); }); else setReady(false); });
   useInputScope(() => ({ root: content, enabled: props.open && ready(), overlay: true, navigation: true, handle: action => {
     if (action.type === "back") { props.onClose(); return true; }
     if (action.origin !== "controller") return false;
@@ -111,6 +111,6 @@ export function ContextMenu(props: { open: boolean; onClose(): void; title?: str
   return <Menu.RootProvider value={api}><OverlayPortal><div class="mc-menu-layer" data-anchored={props.anchor ? "" : undefined} data-open={props.open || undefined}><Menu.Content ref={content} class="mc-menu mc-context-menu"
     style={!props.anchor ? undefined : place() ? { top: `${place()!.top}px`, left: `${place()!.left}px` } : { visibility: "hidden" }}>
     <Show when={props.title && !props.anchor}><div class="mc-menu-title">{props.title}</div></Show>
-    <For each={props.actions}>{(action, index) => <Menu.Item value={String(index())} disabled={action.disabled} class="mc-menu-item" data-danger={action.danger || undefined}><span>{action.label}</span></Menu.Item>}</For>
+    <Menu.List class="mc-menu-list"><For each={props.actions}>{(action, index) => <Menu.Item value={String(index())} disabled={action.disabled} class="mc-menu-item" data-danger={action.danger || undefined}><span>{action.label}</span></Menu.Item>}</For></Menu.List>
   </Menu.Content></div></OverlayPortal></Menu.RootProvider>;
 }

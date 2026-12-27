@@ -1,4 +1,4 @@
-import { onMount } from "solid-js";
+import { onSettled } from "solid-js";
 import { Icon, IconButton, TextField, useInputScope, useNavigation } from "../../ui";
 import { useShell } from "../../app/shell-context";
 import { css } from "../../../styled-system/css";
@@ -22,7 +22,7 @@ export function LibrarySearch() {
     shell.setModel("librarySearchOpen", false);
     shell.queryLibrary({ text: "" });
   };
-  onMount(() => requestAnimationFrame(() => {
+  onSettled(() => void requestAnimationFrame(() => {
     const input = root.querySelector("input");
     input?.focus();
     if (input && navigation.origin() === "controller") navigation.fields.open(input);
