@@ -68,6 +68,8 @@ export type PluginPackage = Readonly<{
   authors: readonly string[];
   homepage: string | null;
   icon: string | null;
+  images: readonly string[];
+  metadata: unknown;
   /** The `owner/name` repository publishing the plugin, once the index has been fetched. */
   repository: string | null;
   official: boolean;

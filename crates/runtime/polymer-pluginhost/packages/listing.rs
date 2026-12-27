@@ -74,8 +74,8 @@ pub struct PackageListing {
     pub homepage: Option<String>,
     pub icon: Option<PackageIcon>,
     /// Addresses of screenshots, on hosts the owner may reach.
-    #[serde(skip)]
     pub images: Vec<String>,
+    pub metadata: Option<serde_json::Value>,
     /// The `owner/name` repository publishing the plugin, once the index has been fetched.
     pub repository: Option<String>,
     pub official: bool,
@@ -113,6 +113,7 @@ impl PackageListing {
             homepage: None,
             icon: None,
             images: Vec::new(),
+            metadata: None,
             repository: None,
             official: false,
             latest: None,
