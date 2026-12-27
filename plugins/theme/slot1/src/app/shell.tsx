@@ -117,7 +117,7 @@ export class Shell extends ShellCore<ShellState> {
   }
 
   async open(game: Pick<LibraryEntry, "path" | "name" | "emulator" | "platform">, then: "inspect" | "launch") {
-    if (window.Polymer.emulator.activeLaunch) return this.fail(new Error("Close the running game before opening another one"));
+    if (then === "launch" && !await this.games.confirmLaunch()) return;
     this.preparation?.abort();
     const preparation = this.preparation = new AbortController();
     this.update(state => { state.phase = { kind: "preparing", name: game.name, path: game.path, platform: game.platform }; });
@@ -130,7 +130,7 @@ export class Shell extends ShellCore<ShellState> {
         state.draft = resolved.draft;
         state.phase = { kind: "idle" };
       });
-      if (then === "launch") await this.launch(inserted, resolved);
+      if (then === "launch") await this.launch(inserted, resolved, preparation.signal);
       else this.navigate("/inspect");
     } catch (error) {
       if (preparation.signal.aborted) return;
@@ -139,13 +139,15 @@ export class Shell extends ShellCore<ShellState> {
     }
   }
 
-  async launch(inserted?: Promise<void>, { launchableId, draft }: Pick<ShellState, "launchableId" | "draft"> = this.state) {
+  async launch(inserted?: Promise<void>, { launchableId, draft }: Pick<ShellState, "launchableId" | "draft"> = this.state, signal?: AbortSignal) {
     if (!launchableId || !draft) return;
+    if (!signal && !await this.games.confirmLaunch()) return;
     this.update(state => { state.phase = { kind: "launching", name: draft.name }; });
     try {
       const [request] = await Promise.all([this.games.launch(launchableId, structuredClone(snapshot(draft))), inserted]);
       this.update(state => { state.cover = true; });
       await new Promise(resolve => setTimeout(resolve, WIPE_MS));
+      if (signal?.aborted) return window.Polymer.emulator.discard(request);
       this.navigate("/game", true);
       this.update(state => { state.request = request; });
     } catch (error) {

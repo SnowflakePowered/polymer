@@ -4,6 +4,25 @@ use actix::{Context, Handler, ResponseActFuture, WrapFuture};
 use polymer_runtime::frontend::emulator::*;
 use std::time::Instant;
 
+impl Handler<CloseActive> for GuiActor {
+    type Result = Result<bool, String>;
+
+    fn handle(&mut self, message: CloseActive, _: &mut Context<Self>) -> Self::Result {
+        self.state.with(|state| {
+            if !state.game_host.owns_launch(&message.owner) {
+                return Ok(message.owner.has_changed().is_err());
+            }
+            if !state.quitting
+                && !state.game_host.has_exited()
+                && let Some(token) = state.game_host.launch_token()
+            {
+                state.begin_quit(token, false);
+            }
+            Ok(true)
+        })
+    }
+}
+
 impl Handler<Launch> for GuiActor {
     type Result = ResponseActFuture<Self, Result<(), String>>;
     fn handle(&mut self, message: Launch, _: &mut Context<Self>) -> Self::Result {
@@ -19,6 +38,7 @@ impl Handler<Launch> for GuiActor {
                         message.token,
                         message.options,
                         message.prepared_filesystem,
+                        message.permit,
                         surface_groups,
                     )
                 })?;

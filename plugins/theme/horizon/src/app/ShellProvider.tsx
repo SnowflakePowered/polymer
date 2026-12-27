@@ -1,4 +1,4 @@
-import { createStore, reconcile, createEffect, createMemo, createSignal, onCleanup, onSettled, type ParentProps } from "solid-js";
+import { Show, createStore, reconcile, createEffect, createMemo, createSignal, onCleanup, onSettled, type ParentProps } from "solid-js";
 import { ShellContext } from "./shell-context";
 import { LibraryState } from "@polymer-fe/frontend/library-state";
 import { useLocation, useNavigate } from "@solidjs/router";
@@ -7,8 +7,9 @@ import type { ControllerDevice } from "@polymer-fe/frontend";
 import { NotificationProvider } from "../components/notifications/NotificationProvider";
 import { ToastRegion } from "../components/notifications/ToastRegion";
 import { InputNavigation } from "../components/InputNavigation";
-import { ColorModeProvider, useNavigation } from "../ui";
-import { GameLauncher, LAUNCH_BLOCKED_CODES, type LaunchDownload } from "@polymer-fe/frontend/launch";
+import { PauseDecorator } from "../features/game/PauseDecorator";
+import { ConfirmDialog, ColorModeProvider, useNavigation } from "../ui";
+import { GameLauncher, LaunchCancelled, LAUNCH_BLOCKED_CODES, type LaunchConfirmation, type LaunchDownload } from "@polymer-fe/frontend/launch";
 import { PlayerAssignments } from "@polymer-fe/frontend/players";
 import { PlatformShaders } from "@polymer-fe/frontend/shaders";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
@@ -102,7 +103,8 @@ export function ShellProvider(props: ParentProps) {
     });
   });
   const [launchDownload, setLaunchDownload] = createSignal<LaunchDownload | null>(null);
-  const games = new GameLauncher(window.Polymer, setLaunchDownload);
+  const [confirmation, setConfirmation] = createSignal<LaunchConfirmation | null>(null);
+  const games = new GameLauncher(window.Polymer, setLaunchDownload, setConfirmation);
   const shaders = new PlatformShaders();
   let detection: AbortController | null = null;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -114,6 +116,10 @@ export function ShellProvider(props: ParentProps) {
     return `/game/${encodeURIComponent(platform)}/${encodeURIComponent(game)}/${page}`;
   };
   const fail = (error: unknown) => {
+    if (error instanceof LaunchCancelled) {
+      setModel(state => { state.launcher = { kind: "idle" }; });
+      return go("/", true);
+    }
     const message = error instanceof Error ? error.message : String(error);
     setModel(state => {
       state.error = message;
@@ -137,10 +143,7 @@ export function ShellProvider(props: ParentProps) {
   window.Polymer.controllers.addEventListener("playerchange", playersChanged);
 
   const prepare = async (path: string, emulator: string | undefined, destination: "details" | "launch") => {
-    if (window.Polymer.emulator.activeLaunch) {
-      setModel(state => { state.error = "Close the active game before opening another one"; });
-      return;
-    }
+    if (destination === "launch" && !await games.confirmLaunch()) return;
     detection?.abort();
     const preparation = new AbortController();
     detection = preparation;
@@ -174,6 +177,7 @@ export function ShellProvider(props: ParentProps) {
   };
 
   const beginLaunch = async (launchableId: NonNullable<ShellModel["launchableId"]>, draft: PackageConfiguration, signal?: AbortSignal) => {
+    if (!signal && !await games.confirmLaunch()) return;
     setModel(state => {
       state.request = null;
       reconcile({ kind: "launching", name: draft.name } satisfies LauncherState)(state.launcher);
@@ -181,7 +185,7 @@ export function ShellProvider(props: ParentProps) {
     go(gamePath("launching", null, draft, launchableId), true);
     try {
       const request = await games.launch(launchableId, draft);
-      if (signal?.aborted) return;
+      if (signal?.aborted) return window.Polymer.emulator.discard(request);
       setModel(state => {
         state.surfaces = structuredClone(request.surfaces);
         state.request = request;
@@ -334,6 +338,10 @@ export function ShellProvider(props: ParentProps) {
       <ColorModeProvider mode={model.colorMode}><NotificationProvider><div class="horizon-shell-root">
         <div class="horizon-shell-content">{props.children}</div>
         <InputNavigation />
+        <Show when={confirmation()}>{prompt => <PauseDecorator>
+          <ConfirmDialog open title={prompt().title} description={prompt().description} confirmLabel={prompt().confirm}
+            onClose={() => prompt().answer(false)} onConfirm={() => prompt().answer(true)} />
+        </PauseDecorator>}</Show>
         <ToastRegion />
       </div></NotificationProvider></ColorModeProvider>
     </ShellContext>

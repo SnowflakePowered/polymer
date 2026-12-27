@@ -7,6 +7,18 @@ import {
   op_plugin_set_option,
 } from "ext:core/ops";
 
+export const errorFrom = (wire) => {
+  const error = new Error(String(wire?.message ?? "plugin invocation failed"));
+  error.name = String(wire?.name ?? "Error");
+  if (wire?.details) Object.defineProperty(error, "details", { value: wire.details, enumerable: true });
+  if (wire?.stack) error.stack = String(wire.stack);
+  Object.defineProperty(error, "code", {
+    value: String(wire?.code ?? "PLUGIN_WORKER_FAILED"),
+    enumerable: true,
+  });
+  return error;
+};
+
 // Same-realm plugin facade. Calls cross only the Deno op boundary; pluginhost
 // keeps each package invocation in its own fresh worker isolate.
 export function createPlugin() {
@@ -15,18 +27,6 @@ export function createPlugin() {
       throw new TypeError("plugin ID must be 'name' or '@scope/name' in lowercase letters, digits, '-' or '_'");
     }
     return id;
-  };
-
-  const errorFrom = (wire) => {
-    const error = new Error(String(wire?.message ?? "plugin invocation failed"));
-    error.name = String(wire?.name ?? "Error");
-    if (wire?.details) Object.defineProperty(error, "details", { value: wire.details, enumerable: true });
-    if (wire?.stack) error.stack = String(wire.stack);
-    Object.defineProperty(error, "code", {
-      value: String(wire?.code ?? "PLUGIN_WORKER_FAILED"),
-      enumerable: true,
-    });
-    return error;
   };
 
   const assertJson = (value, ancestors = new Set()) => {

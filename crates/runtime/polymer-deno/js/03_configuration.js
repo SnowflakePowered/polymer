@@ -1,5 +1,7 @@
+import { errorFrom } from "./02_plugin.js";
 import { Package } from "./00_package.js";
 import {
+  op_launch_conflict,
   op_configuration_configure,
   op_configuration_describe,
   op_configuration_platforms,
@@ -77,7 +79,7 @@ export function createConfiguration(pluginApi) {
     return state;
   }
 
-  const Configuration = Object.freeze(Object.assign(new EventTarget(), {
+  const Configuration = Object.assign(new EventTarget(), {
     async describe(launchableId, options = undefined) {
       for (const state of sessions.get(String(launchableId))?.values() ?? []) {
         await state.settled();
@@ -115,7 +117,14 @@ export function createConfiguration(pluginApi) {
       }));
       return prepared;
     },
-    async onLaunch(launchableId, selection, onEmulatorNotReady) {
+    checkLaunch() {
+      const conflict = op_launch_conflict();
+      if (!conflict) return;
+      const error = errorFrom(conflict);
+      Configuration.dispatchEvent(new CustomEvent(error.name, { detail: error.details }));
+      throw error;
+    },
+    async onLaunch(launchableId, selection, onEmulatorNotReady, onGameActive) {
       const launchSet = Array.isArray(launchableId) ? [...launchableId] : [launchableId];
       if (launchSet.length === 0 || launchSet.some(id => typeof id !== "string" || !id)) {
         throw new TypeError("launch requires a nonempty list of launchable IDs");
@@ -123,15 +132,22 @@ export function createConfiguration(pluginApi) {
       const prepared = await Configuration.prepare(launchSet[0], { ...selection, launchSet });
       const emulator = pluginApi.get(prepared.plugin);
       if (!emulator) throw new TypeError(`emulator plugin '${prepared.plugin}' is not loaded`);
-      const launchEmulator = () => emulator.exports.onLaunch(prepared.arguments);
-      const plugin = await launchEmulator().catch(async error => {
-        if (error.name !== "emulatornotready") throw error;
-        const event = new CustomEvent(error.name, { detail: error.details });
-        Configuration.dispatchEvent(event);
-        if (!onEmulatorNotReady) throw error;
-        await onEmulatorNotReady(event);
-        return launchEmulator();
-      });
+      const handlers = new Map([["emulatornotready", onEmulatorNotReady], ["gameactive", onGameActive]]);
+      const launchEmulator = async () => {
+        try {
+          return await emulator.exports.onLaunch(prepared.arguments);
+        } catch (error) {
+          if (!handlers.has(error.name)) throw error;
+          const handle = handlers.get(error.name);
+          handlers.delete(error.name);
+          const event = new CustomEvent(error.name, { detail: error.details });
+          Configuration.dispatchEvent(event);
+          if (!handle) throw error;
+          await handle(event);
+          return launchEmulator();
+        }
+      };
+      const plugin = await launchEmulator();
       const launch = Object.freeze({
         command: plugin.command,
         workingDirectory: plugin.workingDirectory,
@@ -172,6 +188,6 @@ export function createConfiguration(pluginApi) {
       });
       return launch;
     },
-  }));
+  });
   return Configuration;
 }

@@ -4,6 +4,7 @@ import { InputActionSource } from "@polymer-fe/frontend/input-actions";
 import { windowCaption } from "@polymer-fe/frontend/platform";
 import { NavigationProvider, useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
 import { Slot1Navigation, useSounds } from "../ui/sounds";
+import { ActionButton, Dialog } from "../ui/controls";
 import { TextInputPrompt } from "../pages/game/Keyboard";
 import { CarouselPage } from "../pages/CarouselPage";
 import { InspectPage } from "../pages/InspectPage";
@@ -148,6 +149,10 @@ function Frame(props: ParentProps) {
     <Iris />
     <Show when={shell.download()}><DownloadStatus /></Show>
     <TextInputPrompt source={useNavigation().fields} />
+    <Show when={shell.launchConfirmation()}>{prompt => <Dialog open title={prompt().title} onClose={() => prompt().answer(false)} buttons={<>
+      <ActionButton action="back" tone="gray" label="Cancel" focusable data-autofocus onClick={() => prompt().answer(false)} />
+      <ActionButton tone="red" label={prompt().confirm} focusable onClick={() => prompt().answer(true)} />
+    </>}><p>{prompt().description}</p></Dialog>}</Show>
     <Toasts />
   </div></>;
 }

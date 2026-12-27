@@ -1,6 +1,7 @@
 import type { ControllerTopology, GraphicsHook, InputHook } from "@polymer-fe/types";
 import type { HTMLTrackedSurfaceElement } from "./surfaces";
 import type { SaveStateStore } from "./saves";
+import type { GameActive } from "./configuration";
 import type { LibraryLaunchable } from "./library";
 
 export type TrackedSurface = {
@@ -154,6 +155,7 @@ export type AchievementUnlock = Readonly<{
 export interface EmulatorApi extends EventTarget {
   readonly activeLaunch: LaunchInstance | null;
   readonly LaunchInstance: { prototype: LaunchInstance };
+  closeActive(conflict: GameActive): Promise<boolean>;
   launch(options: LaunchOptions): LaunchInstance;
   /** Releases what `configuration.onLaunch` prepared for a request that will not be launched. */
   discard(request: LaunchRequest): void;

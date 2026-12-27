@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
+import android.os.Process
 import android.view.SurfaceControl
 import android.view.SurfaceControlViewHost
 import android.view.SurfaceHolder
@@ -36,6 +37,7 @@ internal class GuestRuntime(private val slot: GuestSlot) : Application.ActivityL
     private lateinit var dataDir: File
     private lateinit var cacheDir: File
     private var substituted = false
+    private val activities = mutableSetOf<Activity>()
 
     /** The class of the activity created last. */
     var activity: String? = null
@@ -145,6 +147,7 @@ internal class GuestRuntime(private val slot: GuestSlot) : Application.ActivityL
     }
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+        activities.add(activity)
     }
 
     override fun onActivityPostCreated(activity: Activity, savedInstanceState: Bundle?) {
@@ -228,6 +231,12 @@ internal class GuestRuntime(private val slot: GuestSlot) : Application.ActivityL
 
     override fun onActivityDestroyed(activity: Activity) {
         GuestSurface.detach(activity)
+        activities.remove(activity)
+        if (activity.isFinishing && !activity.isChangingConfigurations && activities.isEmpty()) {
+            activity.mainExecutor.execute {
+                if (activities.isEmpty()) Process.killProcess(Process.myPid())
+            }
+        }
     }
 
     companion object {

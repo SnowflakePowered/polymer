@@ -145,6 +145,7 @@ impl GuiActors {
         FrontendCommands::new(
             frontend::FrontendRecipients {
                 emulator: frontend::EmulatorRecipients {
+                    close_active: self.control.clone().recipient(),
                     launch: self.control.clone().recipient(),
                     close: self.state.clone().recipient(),
                     set_volume: self.control.clone().recipient(),

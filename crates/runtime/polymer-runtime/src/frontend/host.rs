@@ -531,13 +531,18 @@ impl PolymerHost for FrontendServices {
             .map(|library| library.scraping.plugins().clone());
         let storage = self.storage.clone();
         let catalog = self.library.as_ref().map(LibraryService::catalog);
-        let prepared_filesystems = self.prepared_filesystems.clone();
-        let controller_sessions = self.controller_sessions.clone();
-        let achievements = self.achievements.clone();
+        let prepared = self.prepared.clone();
         let notifications = self.notifications.clone();
         Box::pin(async move {
             let launch = polymer_pluginhost::runtime::ExportInvocation::is_emulator_launch(&path);
-            if launch {
+            let permit = if launch {
+                let permit = match emulator::LaunchPermit::acquire() {
+                    Ok(permit) => permit,
+                    Err(owner) => {
+                        let error = PreparedLaunch::conflict(&owner, prepared.lock().as_ref());
+                        return serde_json::json!({ "ok": false, "error": error });
+                    }
+                };
                 if let Some(updates) = updates
                     && let Err(error) = updates.require_emulator_ready(&plugin).await
                 {
@@ -554,7 +559,10 @@ impl PolymerHost for FrontendServices {
                         return serde_json::json!({ "ok": false, "error": error });
                     }
                 };
-            }
+                Some(permit)
+            } else {
+                None
+            };
             let prepared_achievements = achievements::PreparedAchievements::prepare(
                 &handle,
                 &plugin,
@@ -608,34 +616,20 @@ impl PolymerHost for FrontendServices {
                 .await
             {
                 Ok(mut result) => {
-                    if let Some(filesystem) = result.prepared_filesystem.take() {
-                        let token = prepared_filesystems.insert(filesystem);
-                        if let Some(object) = result.value.as_object_mut() {
-                            object.insert("preparedFilesystem".to_owned(), Value::String(token));
-                        }
-                    }
-                    if let Some(session) = result.controller_session.take() {
-                        checkpoints.attach(session.client());
-                        let token = controller_sessions.insert(session);
-                        if let Some(object) = result.value.as_object_mut() {
-                            object.insert("controllerSession".to_owned(), Value::String(token));
-                        }
-                    }
-                    if let Some(cache) = quick_resume_cache
-                        && let Some(object) = result.value.as_object_mut()
-                    {
-                        object.insert("quickResumeCache".to_owned(), cache);
-                    }
-                    if let Some(prepared) = prepared_achievements
-                        && let Some(object) = result.value.as_object_mut()
-                    {
-                        if hardcore {
-                            object.insert("saveStates".to_owned(), Value::Null);
-                        }
-                        object.insert(
-                            "achievements".to_owned(),
-                            Value::String(achievements.insert(prepared)),
-                        );
+                    if let (Some(permit), Some(filesystem), Some(object)) = (
+                        permit,
+                        result.prepared_filesystem.take(),
+                        result.value.as_object_mut(),
+                    ) {
+                        let request = PreparedLaunch {
+                            token: uuid::Uuid::new_v4().to_string(),
+                            filesystem,
+                            controller: result.controller_session,
+                            achievements: prepared_achievements,
+                            permit,
+                        };
+                        request.register(object, &checkpoints, quick_resume_cache);
+                        *prepared.lock() = Some(request);
                     }
                     serde_json::json!({ "ok": true, "value": result.value })
                 }
@@ -645,7 +639,15 @@ impl PolymerHost for FrontendServices {
     }
 
     fn release_prepared_filesystem(&self, token: String) -> bool {
-        self.prepared_filesystems.take(&token).is_some()
+        let request = self
+            .prepared
+            .lock()
+            .take_if(|request| request.token == token);
+        if let Some(request) = request {
+            request.discard();
+            return true;
+        }
+        false
     }
 
     fn consolestorage(&self) -> Result<ConsoleStorage, String> {
@@ -673,11 +675,62 @@ impl PolymerHost for FrontendServices {
             .ok_or_else(|| "library service is unavailable".to_owned())
     }
 
+    fn launch_conflict(&self) -> Value {
+        emulator::LaunchPermit::current().map_or(Value::Null, |owner| {
+            PreparedLaunch::conflict(&owner, self.prepared.lock().as_ref())
+        })
+    }
+
+    fn emulator_close_active(&self, id: String, prepared: bool) -> ApiFuture<Result<bool, String>> {
+        let Some(mut owner) = emulator::LaunchPermit::current() else {
+            return Box::pin(async { Ok(true) });
+        };
+        if *owner.borrow() != id {
+            return Box::pin(async { Ok(false) });
+        }
+        if prepared {
+            let request = self
+                .prepared
+                .lock()
+                .take_if(|request| request.permit.owns(&owner));
+            return Box::pin(async move {
+                if let Some(request) = request {
+                    tokio::task::spawn_blocking(move || request.discard())
+                        .await
+                        .map_err(|error| error.to_string())?;
+                }
+                Ok(emulator::LaunchPermit::current().is_none())
+            });
+        }
+        let close = self.commands.request(
+            |recipients| &recipients.emulator.close_active,
+            emulator::CloseActive {
+                owner: owner.clone(),
+            },
+            "emulator host is unavailable",
+        );
+        Box::pin(async move {
+            if !close.await? {
+                return Ok(false);
+            }
+            let _ = owner.changed().await;
+            Ok(emulator::LaunchPermit::current().is_none())
+        })
+    }
+
     fn emulator_launch(
         &self,
         token: InstanceToken,
         options: Value,
     ) -> ApiFuture<Result<(), String>> {
+        let prepared = self.prepared.lock().take_if(|request| {
+            options["preparedFilesystem"].as_str() == Some(request.token.as_str())
+        });
+        let Some(prepared) = prepared else {
+            return Box::pin(async {
+                Err("The launch request has expired or was already used.".into())
+            });
+        };
         self.launches
             .insert(token.0, options["launchable"].as_str().map(str::to_owned));
         if !options["quickResumeCache"].is_null() {
@@ -689,56 +742,25 @@ impl PolymerHost for FrontendServices {
                 &Value::Null,
             );
         }
-        let relay = options
-            .get("achievements")
-            .and_then(Value::as_str)
-            .and_then(|handle| self.achievements.take(handle))
-            .map(|prepared| {
-                let launchable = options["launchable"]
-                    .as_str()
-                    .and_then(|id| uuid::Uuid::parse_str(id).ok());
-                prepared.forward(
-                    token,
-                    launchable,
-                    self.library.as_ref().map(LibraryService::catalog),
-                    self.notifications.clone(),
-                )
-            });
-        let prepared = match options.get("preparedFilesystem").and_then(Value::as_str) {
-            Some(handle) => match self.prepared_filesystems.take(handle) {
-                Some(filesystem) => Some(filesystem),
-                None => {
-                    return Box::pin(async {
-                        Err(
-                            "prepared filesystem handle is unknown or was already consumed"
-                                .to_owned(),
-                        )
-                    });
-                }
-            },
-            None => None,
-        };
-        let controller_session = match options.get("controllerSession").and_then(Value::as_str) {
-            Some(handle) => match self.controller_sessions.take(handle) {
-                Some(session) => Some(session),
-                None => {
-                    return Box::pin(async {
-                        Err(
-                            "controller session handle is unknown or was already consumed"
-                                .to_owned(),
-                        )
-                    });
-                }
-            },
-            None => None,
-        };
+        let relay = prepared.achievements.map(|prepared| {
+            let launchable = options["launchable"]
+                .as_str()
+                .and_then(|id| uuid::Uuid::parse_str(id).ok());
+            prepared.forward(
+                token,
+                launchable,
+                self.library.as_ref().map(LibraryService::catalog),
+                self.notifications.clone(),
+            )
+        });
         self.commands.request(
             |recipients| &recipients.emulator.launch,
             emulator::Launch {
                 token,
                 options,
-                prepared_filesystem: prepared,
-                controller_session,
+                prepared_filesystem: prepared.filesystem,
+                controller_session: prepared.controller,
+                permit: prepared.permit,
                 relay,
             },
             "emulator host is unavailable",

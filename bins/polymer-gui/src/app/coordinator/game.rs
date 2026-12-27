@@ -5,16 +5,13 @@ impl ShellCoordinator {
         &mut self,
         token: InstanceToken,
         options: serde_json::Value,
-        prepared_filesystem: Option<polymer_vfs::PreparedFilesystemLaunch>,
+        prepared_filesystem: polymer_vfs::PreparedFilesystemLaunch,
+        permit: polymer_runtime::frontend::emulator::LaunchPermit,
         surface_groups: Result<LaunchSurfaceGroups, u32>,
     ) -> Result<(AttachedLaunchPlan, polymer_runtime::SessionStart), String> {
         let mut options = serde_json::from_value::<AttachedLaunchPlan>(options)
             .map_err(|error| format!("invalid emulator launch options: {error}"))?;
         options.validate()?;
-        let Some(prepared_filesystem) = prepared_filesystem else {
-            let error = "guest launch requires a prepared virtual filesystem".to_owned();
-            return Err(self.abort_launch(token, error));
-        };
         if self.game_host.has_active_game() {
             let error = "another emulator instance is active".to_owned();
             return Err(self.abort_launch(token, error));
@@ -48,6 +45,7 @@ impl ShellCoordinator {
             token,
             &options,
             prepared_filesystem,
+            permit,
             self.session.clone(),
             move || {
                 wake_proxy
@@ -91,6 +89,9 @@ impl ShellCoordinator {
         controller_session: Option<polymer_pluginhost::controller::ControllerSession>,
         relay: Option<polymer_retroachievements::RelayLaunch>,
     ) -> Result<(), String> {
+        if !self.game_host.is_active(token) {
+            return Ok(());
+        }
         if let Err(error) = attached {
             self.game_host
                 .fail_adopted_launch(token, self.session_wake());

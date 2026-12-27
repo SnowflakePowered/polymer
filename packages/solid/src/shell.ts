@@ -1,6 +1,7 @@
 import { createStore, reconcile, type NoFn, type StoreSetter, createSignal, createEffect, onSettled, snapshot } from "solid-js";
+import { usePauseLease } from "./game";
 import { LibraryState, type LibraryActivity, type LibraryEntry, type LibrarySnapshot } from "@polymer-fe/frontend/library-state";
-import { GameLauncher, type LaunchDownload } from "@polymer-fe/frontend/launch";
+import { GameLauncher, LaunchCancelled, type LaunchConfirmation, type LaunchDownload } from "@polymer-fe/frontend/launch";
 import { NotificationCenter, type Notification } from "@polymer-fe/frontend/notifications";
 import { PauseRegistry } from "@polymer-fe/frontend/pause";
 import { PlayerAssignments } from "@polymer-fe/frontend/players";
@@ -29,7 +30,9 @@ export abstract class ShellCore<S extends ShellCoreState> {
   readonly update: StoreSetter<S>;
   private readonly progress = createSignal<LaunchDownload | null>(null);
   readonly download = this.progress[0];
-  readonly games = new GameLauncher(window.Polymer, this.progress[1]);
+  private readonly confirmation = createSignal<LaunchConfirmation | null>(null);
+  readonly launchConfirmation = this.confirmation[0];
+  readonly games = new GameLauncher(window.Polymer, this.progress[1], this.confirmation[1]);
   readonly pauses = new PauseRegistry();
   readonly recents: RecentGames;
   readonly library: LibraryState;
@@ -61,6 +64,7 @@ export abstract class ShellCore<S extends ShellCoreState> {
 
   readonly fail = (error: unknown) => {
     this.update(state => { state.phase = { kind: "idle" }; });
+    if (error instanceof LaunchCancelled) return;
     this.notifications.upsert({ id: "error", title: "Something went wrong", message: message(error), state: "error" });
   };
 
@@ -89,6 +93,7 @@ export abstract class ShellCore<S extends ShellCoreState> {
   };
 
   mount(startup: StartupRequests, ready?: () => void | (() => void)) {
+    usePauseLease(this.pauses, () => this.state.launch, this.launchConfirmation);
     onSettled(() => {
       this.library.start();
       this.notifications.start();

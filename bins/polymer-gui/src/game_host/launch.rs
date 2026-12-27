@@ -6,6 +6,7 @@ impl GameHost {
         token: crate::shell::runtime::InstanceToken,
         options: &AttachedLaunchPlan,
         filesystem: polymer_vfs::PreparedFilesystemLaunch,
+        permit: polymer_runtime::frontend::emulator::LaunchPermit,
         session: String,
         wake_window: impl Fn() -> bool + Send + Sync + 'static,
     ) -> Result<polymer_runtime::SessionStart, String> {
@@ -41,6 +42,7 @@ impl GameHost {
         let dirty = self.dirty.clone();
         let wake_pending = self.wake_pending.clone();
         self.launching = Some(PendingLaunch {
+            permit,
             token,
             cancelled: false,
         });
@@ -80,8 +82,14 @@ impl GameHost {
             .take_if(|pending| pending.token == token)
             .ok_or_else(|| "the launch is no longer pending".to_owned())?;
         self.session.adopt(token.0, started?)?;
+        self.permit = Some(pending.permit);
         if pending.cancelled {
-            self.retire(token, polymer_vfs::FinalizationReason::Cancelled, wake);
+            self.retire(
+                token,
+                polymer_vfs::FinalizationReason::Cancelled,
+                None,
+                wake,
+            );
             return Ok(None);
         }
         let endpoint = self
@@ -106,7 +114,12 @@ impl GameHost {
         token: crate::shell::runtime::InstanceToken,
         wake: impl Fn() + Send + 'static,
     ) {
-        self.retire(token, polymer_vfs::FinalizationReason::LaunchFailed, wake);
+        self.retire(
+            token,
+            polymer_vfs::FinalizationReason::LaunchFailed,
+            None,
+            wake,
+        );
     }
 
     pub fn activate_launch(
@@ -142,6 +155,7 @@ impl GameHost {
         &mut self,
         token: crate::shell::runtime::InstanceToken,
         reason: polymer_vfs::FinalizationReason,
+        controller: Option<polymer_pluginhost::controller::ControllerSession>,
         wake: impl Fn() + Send + 'static,
     ) {
         let Some(session) = self.session.take() else {
@@ -150,6 +164,11 @@ impl GameHost {
         let thread = std::thread::Builder::new()
             .name("polymer-session-finish".to_owned())
             .spawn(move || {
+                if let Some(controller) = controller
+                    && let Err(error) = controller.shutdown_blocking()
+                {
+                    tracing::warn!(%error, "could not stop the emulator plugin");
+                }
                 let finished = session.finish(reason);
                 wake();
                 finished
@@ -175,7 +194,24 @@ impl GameHost {
             return None;
         }
         let mut closing = self.closing.take()?;
-        Some((closing.token, closing.join()))
+        let error = closing.join();
+        self.permit = None;
+        Some((closing.token, error))
+    }
+
+    pub fn launch_token(&self) -> Option<crate::shell::runtime::InstanceToken> {
+        self.launching
+            .as_ref()
+            .map(|pending| pending.token)
+            .or_else(|| self.active_token())
+    }
+
+    pub fn owns_launch(&self, owner: &tokio::sync::watch::Receiver<String>) -> bool {
+        self.launching
+            .as_ref()
+            .map(|pending| &pending.permit)
+            .or(self.permit.as_ref())
+            .is_some_and(|permit| permit.owns(owner))
     }
 
     pub fn request_close(&mut self, token: crate::shell::runtime::InstanceToken) -> bool {

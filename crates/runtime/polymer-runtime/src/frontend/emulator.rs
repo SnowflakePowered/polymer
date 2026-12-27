@@ -1,13 +1,47 @@
 use polymer_deno::polymer::InstanceToken;
 use serde_json::Value;
 use std::time::Duration;
+use tokio::sync::watch;
+
+static GAME: parking_lot::Mutex<Option<watch::Receiver<String>>> = parking_lot::Mutex::new(None);
+
+pub struct LaunchPermit(watch::Sender<String>);
+
+impl LaunchPermit {
+    pub(super) fn acquire() -> Result<Self, watch::Receiver<String>> {
+        let mut current = GAME.lock();
+        if let Some(owner) = current.as_ref().filter(|owner| owner.has_changed().is_ok()) {
+            return Err(owner.clone());
+        }
+        let (permit, owner) = watch::channel(uuid::Uuid::new_v4().to_string());
+        *current = Some(owner);
+        Ok(Self(permit))
+    }
+
+    pub(super) fn current() -> Option<watch::Receiver<String>> {
+        GAME.lock()
+            .clone()
+            .filter(|owner| owner.has_changed().is_ok())
+    }
+
+    pub fn owns(&self, owner: &watch::Receiver<String>) -> bool {
+        self.0.subscribe().same_channel(owner)
+    }
+}
+
+#[derive(actix::Message)]
+#[rtype(result = "Result<bool, String>")]
+pub struct CloseActive {
+    pub owner: watch::Receiver<String>,
+}
 
 #[derive(actix::Message)]
 #[rtype(result = "Result<(), String>")]
 pub struct Launch {
     pub token: InstanceToken,
     pub options: Value,
-    pub prepared_filesystem: Option<polymer_vfs::PreparedFilesystemLaunch>,
+    pub prepared_filesystem: polymer_vfs::PreparedFilesystemLaunch,
+    pub permit: LaunchPermit,
     pub controller_session: Option<polymer_pluginhost::controller::ControllerSession>,
     pub relay: Option<polymer_retroachievements::RelayLaunch>,
 }

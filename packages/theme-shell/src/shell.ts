@@ -1,7 +1,7 @@
 import type { ControllerMapping, LaunchInstance, LaunchRequest, LibraryGame, ShaderPresetEntry } from "@polymer-fe/frontend";
 import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
 import { InputActionSource } from "@polymer-fe/frontend/input-actions";
-import { GameLauncher, LAUNCH_BLOCKED_CODES, type LaunchDownload } from "@polymer-fe/frontend/launch";
+import { GameLauncher, LaunchCancelled, LAUNCH_BLOCKED_CODES, type LaunchDownload } from "@polymer-fe/frontend/launch";
 import { NavigationRouter, type InputAction } from "@polymer-fe/frontend/navigation";
 import { PauseRegistry } from "@polymer-fe/frontend/pause";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
@@ -35,7 +35,19 @@ export type SelectedGame = Readonly<{ path: string; game: LibraryGame }>;
 export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends ShellView = ShellView> {
   protected router = new NavigationRouter();
   private startup = new StartupRequests(window.Polymer.scraping);
-  readonly launcher = new GameLauncher(window.Polymer, progress => this.showLaunchDownload(progress));
+  readonly launcher = new GameLauncher(window.Polymer, progress => this.showLaunchDownload(progress), prompt => {
+    if (!prompt) return;
+    this.overlay?.close();
+    const release = this.game?.instance && this.pauses.acquire(this.game.instance);
+    let approved = false;
+    const box = this.open({ title: prompt.title, text: prompt.description, entries: [
+      { kind: "action", label: "Cancel", run: () => box.close() },
+      { kind: "action", label: prompt.confirm, run: () => { approved = true; box.close(); } },
+    ] }, () => {
+      prompt.answer(approved);
+      void release?.().catch(error => console.error("Failed to resume emulator", error));
+    });
+  });
   private downloadOverlay?: DownloadOverlay;
   private launching = false;
   readonly shaders = new PlatformShaders();
@@ -377,14 +389,15 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
 
   protected async launchPath(path: string, title: string, emulator?: string) {
     if (this.launching) return;
-    if (window.Polymer.emulator.activeLaunch) return this.message("Game running", "Close the running game before starting another one.");
     this.launching = true;
     let platform = "";
     try {
+      if (!await this.launcher.confirmLaunch()) return;
       const { launchableId, draft } = await this.launcher.resolve(path, emulator);
       platform = draft.platform;
       this.play(await this.launcher.launch(launchableId, draft), title || draft.name, draft.platform);
     } catch (error) {
+      if (error instanceof LaunchCancelled) return;
       const code = (error as { code?: string })?.code ?? "";
       if (!platform || !LAUNCH_BLOCKED_CODES.includes(code)) return this.message(LAUNCH_BLOCKED_CODES.includes(code) ? "Missing system files" : "Launch failed", error);
       const box = this.open({ title: "Missing system files", text: error instanceof Error ? error.message : String(error), entries: [

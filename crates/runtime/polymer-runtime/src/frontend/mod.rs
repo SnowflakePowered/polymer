@@ -11,9 +11,9 @@ pub mod emulator;
 mod host;
 pub mod input;
 mod packages;
+mod prepared;
 mod quickresume;
 pub mod themes;
-mod token_store;
 pub use commands::{
     CredentialRecipients, EmulatorRecipients, FrontendCommands, FrontendRecipients,
     InputRecipients, ThemeRecipients,
@@ -31,6 +31,7 @@ use polymer_input::{
     CalibrationCapture, DeviceId, InputEvent, InputHub, InputListener, ListenerHandle,
 };
 use polymer_library::StorageManager;
+use prepared::PreparedLaunch;
 use serde_json::Value;
 use std::{
     sync::{
@@ -39,7 +40,6 @@ use std::{
     },
     time::Duration,
 };
-use token_store::TokenStore;
 
 const CONTROLLER_API_RESPONSE_ATTEMPTS: usize = 3;
 const CONTROLLER_API_RESPONSE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -182,9 +182,7 @@ pub struct FrontendServices {
     storage: Option<Arc<StorageManager>>,
     storage_service: Result<crate::StorageService, String>,
     job_service: Result<crate::JobService, String>,
-    prepared_filesystems: TokenStore<polymer_vfs::PreparedFilesystemLaunch>,
-    controller_sessions: TokenStore<polymer_pluginhost::controller::ControllerSession>,
-    achievements: TokenStore<achievements::PreparedAchievements>,
+    prepared: Arc<parking_lot::Mutex<Option<PreparedLaunch>>>,
     /// The launchable of each launch, for the events published to service plugins.
     launches: dashmap::DashMap<u32, Option<String>>,
     played: dashmap::DashMap<u32, u64>,
@@ -378,9 +376,7 @@ impl FrontendServices {
             storage,
             storage_service,
             job_service,
-            prepared_filesystems: TokenStore::default(),
-            controller_sessions: TokenStore::default(),
-            achievements: TokenStore::default(),
+            prepared: Arc::default(),
             launches: dashmap::DashMap::new(),
             played: dashmap::DashMap::new(),
             input_sources,
