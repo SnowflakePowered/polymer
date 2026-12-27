@@ -3,7 +3,8 @@ import { Channel } from "polymer:channel";
 import type {
     BatteryStorage, DirectoryResource, EmulatorLaunchArgs, FileEntry, PauseResumeContext, QuitContext, StateContext,
 } from "polymer:api";
-import { android } from "pkg:hooks/android.ts";
+import { android } from "pkg:hooks/android/android.ts";
+import androidInput from "pkg:hooks/android/input.toml";
 
 const MAX_SLOTS = 9;
 const QUICK_RESUME_SLOT = 9;
@@ -74,7 +75,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<unknown, BatteryStorage>
             action: "android.intent.action.VIEW",
             data: `file://${encodeURI(rom).replaceAll("#", "%23").replaceAll("?", "%3F")}`,
         },
-        hooks: { graphics: ["opengl" as const], input: [], scripts: [{ script: android, channel }] },
+        hooks: { graphics: ["opengl" as const], input: [], scripts: [{ script: android, input: androidInput, channel }] },
         surfaces: [{ index: 0 }],
         quickResume,
     };

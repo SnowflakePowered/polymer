@@ -1,0 +1,13 @@
+[mapping.button]
+"directional.n" = 1
+"directional.s" = 2
+"directional.w" = 4
+"directional.e" = 8
+"button.a" = 32
+"button.b" = 16
+"button.x" = 128
+"button.y" = 64
+"button.l" = 256
+"button.r" = 512
+"button.start" = 1024
+"button.select" = 2048

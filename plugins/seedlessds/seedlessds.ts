@@ -10,7 +10,8 @@ import type {
     BatteryStorage, ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, Package, PauseResumeContext, QuitContext,
     StateContext, UserConfiguration,
 } from "polymer:api";
-import { android } from "pkg:hooks/android.ts";
+import { android } from "pkg:hooks/android/android.ts";
+import androidInput from "pkg:hooks/android/input.toml";
 
 type Options = {
     settings: { internal_resolution: number },
@@ -136,7 +137,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, BatteryStorage>
             activity: "com.seedlessds.app.emu.GameActivity",
             extras: { rom_path: game, load_slot: quickResume ? RESUME_SLOT : -1 },
         },
-        hooks: { graphics: ["opengl" as const], input: [], scripts: [{ script: android, channel: script }] },
+        hooks: { graphics: ["opengl" as const], input: [], scripts: [{ script: android, input: androidInput, channel: script }] },
         surfaces: [{ index: 0 }],
         quickResume,
     };

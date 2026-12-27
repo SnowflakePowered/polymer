@@ -9,7 +9,8 @@ import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.2.0";
 import type { Actions, ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, Package, PauseResumeContext, QuitContext, StateContext, Storage, GraphicsHook, UserConfiguration } from "polymer:api";
 import { Channel } from "polymer:channel";
 import { HotkeyParser } from "pkg:hotkeys.ts";
-import { android } from "pkg:hooks/android.ts";
+import { android } from "pkg:hooks/android/android.ts";
+import androidInput from "pkg:hooks/android/input.toml";
 import { actions as actionHooks } from "pkg:hooks/actions.ts";
 
 const isAndroid = osIdentifier.startsWith("android-");
@@ -269,7 +270,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<
                     "gg.polymer.frontend.guest.GRANTS": [tree],
                 },
             },
-            hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: [], scripts: [{ script: android, channel }] },
+            hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: [], scripts: [{ script: android, input: androidInput, channel }] },
             surfaces: [{ index: 0 }, { index: 1 }],
             quickResume,
         };

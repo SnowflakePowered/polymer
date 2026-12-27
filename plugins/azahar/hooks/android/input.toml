@@ -1,0 +1,21 @@
+[mapping.button]
+"button.a" = 701
+"button.b" = 700
+"button.x" = 702
+"button.y" = 703
+"button.start" = 704
+"button.select" = 705
+"directional.n" = 709
+"directional.s" = 710
+"directional.w" = 711
+"directional.e" = 712
+"button.l" = 773
+"button.r" = 774
+"trigger.left" = { id = 707, threshold = 0.5 }
+"trigger.right" = { id = 708, threshold = 0.5 }
+
+[mapping.stick]
+"analog.stick.left.x+" = { id = 713, component = "x", signed = true, scale = 1 }
+"analog.stick.left.y+" = { id = 713, component = "y", signed = true, scale = -1 }
+"analog.stick.right.x+" = { id = 714, component = "x", signed = true, scale = 1 }
+"analog.stick.right.y+" = { id = 714, component = "y", signed = true, scale = -1 }

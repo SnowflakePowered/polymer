@@ -130,10 +130,12 @@ async function launch(entrypoint, args, configurationId, explicitDefault) {
   const scripts = (result?.hooks?.scripts ?? []).map((entry) => {
     if (typeof entry === "function") return `(${entry})(Hook);`;
     const channel = __polymerChannels.id(entry?.channel);
-    if (typeof entry?.script !== "function" || channel === undefined) {
-      throw new TypeError("a hook script must be a function or { script, channel }");
+    if (typeof entry?.script !== "function" || (entry.channel !== undefined && channel === undefined)) {
+      throw new TypeError("a hook script must be a function or { script, channel?, input? }");
     }
-    return `(${entry.script})(Hook, Hook.channel(${channel}));`;
+    const hook = entry.input === undefined ? "Hook"
+      : `{ ...Hook, input: handler => Hook.input(handler, ${JSON.stringify(JSON.stringify(entry.input))}) }`;
+    return `(${entry.script})(${hook}, ${channel === undefined ? "undefined" : `Hook.channel(${channel})`});`;
   });
   return {
     result: result?.hooks ? { ...result, hooks: { ...result.hooks, scripts } } : result,

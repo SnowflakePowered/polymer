@@ -4,7 +4,8 @@ import type {
     BatteryStorage, ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, Package, PauseResumeContext, QuitContext,
     StateContext, UserConfiguration,
 } from "polymer:api";
-import { android } from "pkg:hooks/android.ts";
+import { android } from "pkg:hooks/android/android.ts";
+import androidInput from "pkg:hooks/android/input.toml";
 import { GROUPS, Settings, type Options } from "pkg:settings.ts";
 
 const QUICK_RESUME_SLOT = 9;
@@ -88,7 +89,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, BatteryStorage>
     return {
         command,
         intent: { activity: "it.dbtecno.pizzaboygba.MainActivity", extras: { rom_uri: `content://gg.polymer.frontend.documents/document/${encodeURIComponent(game)}` } },
-        hooks: { graphics: ["opengl" as const], input: [], scripts: [{ script: android, channel: script }] },
+        hooks: { graphics: ["opengl" as const], input: [], scripts: [{ script: android, input: androidInput, channel: script }] },
         surfaces: [{ index: 0 }],
         quickResume,
     };

@@ -8,7 +8,8 @@ import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.2";
 import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.2.0";
 import { controllers } from "pkg:hooks/controllers.ts";
-import { android } from "pkg:hooks/android.ts";
+import { android } from "pkg:hooks/android/android.ts";
+import androidInput from "pkg:hooks/android/input.toml";
 import { actions as actionHooks } from "pkg:hooks/actions.ts";
 import dolphinCodec from "pkg:codecs/dolphin.ts";
 import { Channel } from "polymer:channel";
@@ -612,7 +613,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
                 activity: "org.dolphinemu.dolphinemu.activities.EmulationActivity",
                 extras: { SelectedGames: [gamePath!] },
             },
-            hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: [], scripts: [{ script: android, channel }] },
+            hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: [], scripts: [{ script: android, input: androidInput, channel }] },
             controllerTopology,
             surfaces: [{ index: 0, pattern: "Dolphin" }],
             quickResume,

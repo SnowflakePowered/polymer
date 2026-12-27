@@ -12,6 +12,11 @@ polymer-config.workspace = true
 polymer-protocol.workspace = true
 polymer-controllers.workspace = true
 polymer-ipc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+toml.workspace = true
 
 [lints]
 workspace = true

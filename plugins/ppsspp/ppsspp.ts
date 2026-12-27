@@ -11,7 +11,8 @@ import type {
     QuitContext, StateContext, Storage, UserConfiguration,
 } from "polymer:api";
 import { HotkeyParser } from "pkg:hotkeys.ts";
-import { android } from "pkg:hooks/android.ts";
+import { android } from "pkg:hooks/android/android.ts";
+import androidInput from "pkg:hooks/android/input.toml";
 import { actions as actionHooks } from "pkg:hooks/actions.ts";
 import { Channel } from "polymer:channel";
 
@@ -252,7 +253,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
                 data: game,
                 extras: state ? { "org.ppsspp.ppsspp.Args": `--state=${state}` } : {},
             },
-            hooks: { graphics: [api.hook], input: [], scripts: [{ script: android, channel: StateSlots.script! }] },
+            hooks: { graphics: [api.hook], input: [], scripts: [{ script: android, input: androidInput, channel: StateSlots.script! }] },
             surfaces: [{ index: 0, pattern: "^PPSSPP" }],
             quickResume,
         };

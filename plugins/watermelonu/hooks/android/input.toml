@@ -1,0 +1,92 @@
+[layouts."WIIU_DRC_CONTROLLER".button]
+"button.a" = 1
+"button.b" = 2
+"button.x" = 3
+"button.y" = 4
+"button.l" = 5
+"button.r" = 6
+"button.start" = 9
+"button.select" = 10
+"directional.n" = 11
+"directional.s" = 12
+"directional.w" = 13
+"directional.e" = 14
+"button.clickl" = 15
+"button.clickr" = 16
+"button.guide" = 27
+"trigger.left" = { id = 7, threshold = 0.5 }
+"trigger.right" = { id = 8, threshold = 0.5 }
+
+[layouts."WIIU_DRC_CONTROLLER".axis]
+"analog.stick.left.x-" = 19
+"analog.stick.left.x+" = 20
+"analog.stick.left.y-" = 17
+"analog.stick.left.y+" = 18
+"analog.stick.right.x-" = 23
+"analog.stick.right.x+" = 24
+"analog.stick.right.y-" = 21
+"analog.stick.right.y+" = 22
+
+[layouts."WIIU_PRO_CONTROLLER".button]
+"button.a" = 1
+"button.b" = 2
+"button.x" = 3
+"button.y" = 4
+"button.l" = 5
+"button.r" = 6
+"button.start" = 9
+"button.select" = 10
+"button.guide" = 11
+"directional.n" = 12
+"directional.s" = 13
+"directional.w" = 14
+"directional.e" = 15
+"button.clickl" = 16
+"button.clickr" = 17
+"trigger.left" = { id = 7, threshold = 0.5 }
+"trigger.right" = { id = 8, threshold = 0.5 }
+
+[layouts."WIIU_PRO_CONTROLLER".axis]
+"analog.stick.left.x-" = 20
+"analog.stick.left.x+" = 21
+"analog.stick.left.y-" = 18
+"analog.stick.left.y+" = 19
+"analog.stick.right.x-" = 24
+"analog.stick.right.x+" = 25
+"analog.stick.right.y-" = 22
+"analog.stick.right.y+" = 23
+
+[layouts."WII_REMOTE_CONTROLLER".button]
+"button.a" = 1
+"button.b" = 2
+"button.start" = 7
+"button.select" = 8
+"directional.n" = 9
+"directional.s" = 10
+"directional.w" = 11
+"directional.e" = 12
+"button.0" = 3
+"button.1" = 4
+
+[layouts."WII_REMOTE_CONTROLLER".axis]
+
+
+[layouts."WII_REMOTE_NUNCHUCK_CONTROLLER".button]
+"button.a" = 1
+"button.b" = 2
+"button.start" = 7
+"button.select" = 8
+"directional.n" = 9
+"directional.s" = 10
+"directional.w" = 11
+"directional.e" = 12
+"button.0" = 3
+"button.1" = 4
+"button.z" = 5
+"button.c" = 6
+
+[layouts."WII_REMOTE_NUNCHUCK_CONTROLLER".axis]
+"analog.stick.left.x-" = 15
+"analog.stick.left.x+" = 16
+"analog.stick.left.y-" = 13
+"analog.stick.left.y+" = 14

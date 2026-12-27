@@ -1,0 +1,25 @@
+[mapping.pad]
+"button.select" = 0
+"button.clickl" = 1
+"button.clickr" = 2
+"button.start" = 3
+"directional.n" = 4
+"directional.e" = 5
+"directional.s" = 6
+"directional.w" = 7
+"button.l" = 10
+"button.r" = 11
+"button.y" = 12
+"button.b" = 13
+"button.a" = 14
+"button.x" = 15
+"analog.stick.left.x-" = 17
+"analog.stick.left.x+" = 18
+"analog.stick.left.y-" = 20
+"analog.stick.left.y+" = 19
+"analog.stick.right.x-" = 21
+"analog.stick.right.x+" = 22
+"analog.stick.right.y-" = 24
+"analog.stick.right.y+" = 23
+"trigger.left" = 8
+"trigger.right" = 9

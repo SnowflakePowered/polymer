@@ -1,0 +1,58 @@
+[mapping.button]
+"button.a" = 96
+"button.b" = 97
+"button.x" = 99
+"button.y" = 100
+"button.select" = 109
+"button.guide" = 110
+"button.start" = 108
+"button.clickl" = 106
+"button.clickr" = 107
+"button.l" = 102
+"button.r" = 103
+"directional.n" = 19
+"directional.s" = 20
+"directional.w" = 21
+"directional.e" = 22
+
+[mapping.axis]
+"analog.stick.left.x+" = { id = 0, signed = true }
+"analog.stick.left.y+" = { id = 1, signed = true }
+"analog.stick.right.x+" = { id = 2, signed = true }
+"analog.stick.right.y+" = { id = 3, signed = true }
+"trigger.left" = 6
+"trigger.right" = 7
+
+[mapping.trigger]
+"trigger.left" = { id = 104, threshold = 0.5 }
+"trigger.right" = { id = 105, threshold = 0.5 }
+
+[mapping.retropad]
+"button.a" = 0
+"button.x" = 1
+"button.select" = 2
+"button.start" = 3
+"directional.n" = 4
+"directional.s" = 5
+"directional.w" = 6
+"directional.e" = 7
+"button.b" = 8
+"button.y" = 9
+"button.l" = 10
+"button.r" = 11
+"trigger.left" = { id = 12, threshold = 0.5 }
+"trigger.right" = { id = 13, threshold = 0.5 }
+"button.clickl" = 14
+"button.clickr" = 15
+
+[layouts.N64_CONTROLLER.axis]
+"trigger.left" = 7
+"button.z" = 6
+
+[layouts.N64_CONTROLLER.trigger]
+"trigger.left" = { id = 105, threshold = 0.5 }
+"button.z" = { id = 104, threshold = 0.5 }
+
+[layouts.N64_CONTROLLER.retropad]
+"trigger.left" = { id = 13, threshold = 0.5 }
+"button.z" = { id = 12, threshold = 0.5 }

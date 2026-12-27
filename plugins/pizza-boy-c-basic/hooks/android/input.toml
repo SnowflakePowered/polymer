@@ -1,0 +1,16 @@
+[mapping.button]
+"button.a" = 97
+"button.b" = 96
+"button.x" = 99
+"button.y" = 100
+"button.select" = 109
+"button.guide" = 110
+"button.start" = 108
+"button.clickl" = 106
+"button.clickr" = 107
+"button.l" = 102
+"button.r" = 103
+"directional.n" = 19
+"directional.s" = 20
+"directional.w" = 21
+"directional.e" = 22

@@ -11,7 +11,8 @@ import type {
     ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, GraphicsHook, Package, PauseResumeContext,
     QuitContext, StateContext, Storage, UserConfiguration,
 } from "polymer:api";
-import { android } from "pkg:hooks/android.ts";
+import { android } from "pkg:hooks/android/android.ts";
+import androidInput from "pkg:hooks/android/input.toml";
 import pcsx2Codec from "pkg:codecs/pcsx2.ts";
 
 type Options = {
@@ -238,7 +239,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ mem1
     return {
         command: fs.path("/ARMSX2.apk"),
         intent: { activity: "com.armsx2.Main", extras: { path: game } },
-        hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: [], scripts: [{ script: android, channel }] },
+        hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: [], scripts: [{ script: android, input: androidInput, channel }] },
         surfaces: [{ index: 0 }],
         quickResume,
     };

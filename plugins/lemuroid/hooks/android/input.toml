@@ -1,0 +1,139 @@
+[mapping.button]
+"button.a" = 97
+"button.b" = 96
+"button.x" = 100
+"button.y" = 99
+"button.select" = 109
+"button.guide" = 110
+"button.start" = 108
+"button.clickl" = 106
+"button.clickr" = 107
+"button.l" = 102
+"button.r" = 103
+"directional.n" = 19
+"directional.s" = 20
+"directional.w" = 21
+"directional.e" = 22
+"trigger.left" = { id = 104, threshold = 0.5 }
+"trigger.right" = { id = 105, threshold = 0.5 }
+
+[mapping.stick]
+"analog.stick.left.x+" = { id = 1, component = "x", signed = true }
+"analog.stick.left.y+" = { id = 1, component = "y", signed = true }
+"analog.stick.right.x+" = { id = 2, component = "x", signed = true }
+"analog.stick.right.y+" = { id = 2, component = "y", signed = true }
+
+[layouts.A2600_JOYSTICK_CONTROLLER.button]
+"button.a" = 97
+"button.b" = 96
+"button.x" = 100
+"button.y" = 99
+
+[layouts.A7800_JOYPAD_CONTROLLER.button]
+"button.a" = 97
+"button.b" = 96
+"button.x" = 100
+"button.y" = 99
+
+[layouts.A7800_PROLINE_CONTROLLER.button]
+"button.a" = 97
+"button.b" = 96
+"button.x" = 100
+"button.y" = 99
+
+[layouts.LYNX_LAYOUT.button]
+"button.a" = 96
+"button.b" = 97
+"button.0" = 109
+"button.y" = 100
+"button.start" = 102
+"button.select" = 103
+
+[layouts.WS_LAYOUT.button]
+"button.a" = 96
+"button.b" = 97
+"button.0" = 19
+"button.1" = 22
+"button.2" = 20
+"button.3" = 21
+"button.4" = { id = 105, threshold = 0.5 }
+"button.5" = { id = 103, threshold = 0.5 }
+
+[layouts.TG16_CONTROLLER.button]
+"button.a" = 96
+"button.b" = 97
+"button.x" = 99
+"button.y" = 100
+
+[layouts.GB_LAYOUT.button]
+"button.b" = 96
+"button.a" = 97
+"button.x" = 99
+"button.y" = 100
+
+[layouts.GBA_LAYOUT.button]
+"button.b" = 96
+"button.a" = 97
+"button.x" = 99
+"button.y" = 100
+
+[layouts.N64_CONTROLLER.button]
+"button.a" = 97
+"button.b" = 100
+"button.y" = 99
+"button.z" = { id = 104, threshold = 0.5 }
+
+[layouts.NDS_LAYOUT.button]
+"button.b" = 96
+"button.a" = 97
+"button.y" = 99
+"button.x" = 100
+
+[layouts.NES_CONTROLLER.button]
+"button.b" = 96
+"button.a" = 97
+"button.x" = 99
+"button.y" = 100
+
+[layouts.SNES_CONTROLLER.button]
+"button.b" = 96
+"button.a" = 97
+"button.y" = 99
+"button.x" = 100
+
+[layouts.GEN6_CONTROLLER.button]
+"button.a" = 100
+"button.b" = 97
+"button.x" = 102
+"button.y" = 99
+"button.c" = 96
+
+[layouts.SMS_CONTROLLER.button]
+"button.a" = 97
+"button.b" = 96
+"button.x" = 100
+"button.y" = 99
+
+[layouts.NGP_LAYOUT.button]
+"button.a" = 97
+"button.b" = 96
+"button.x" = 100
+"button.y" = 99
+
+[layouts.PSP_LAYOUT.button]
+"button.a" = 97
+"button.b" = 96
+"button.x" = 100
+"button.y" = 99
+
+[layouts.DUALSHOCK_CONTROLLER.button]
+"button.a" = 97
+"button.b" = 96
+"button.x" = 100
+"button.y" = 99
+
+[layouts.PSX_CONTROLLER.button]
+"button.a" = 97
+"button.b" = 96
+"button.x" = 100
+"button.y" = 99
