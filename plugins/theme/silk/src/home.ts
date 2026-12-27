@@ -1,5 +1,5 @@
 import { android } from "@polymer-fe/frontend/platform";
-import { Pinch } from "./pinch";
+import { bindPinch } from "@polymer-fe/frontend/pinch";
 import { Glyph } from "./glyph";
 import type { InputAction } from "@polymer-fe/frontend/navigation";
 import { DeviceStatusMonitor } from "@polymer-fe/frontend/device-status";
@@ -50,6 +50,7 @@ export class Home {
   private dockName = this.element("dock-name");
   private timer: number;
   private releaseStatus: () => void;
+  private releasePinch: () => void;
   private onStatus: () => void;
   private dock: Dock;
   private layout: Layout;
@@ -62,7 +63,17 @@ export class Home {
   constructor(private theme: Cocoon, private actions: Actions, private settings: Preferences) {
     this.node.className = "silk";
     theme.apply(this.node);
-    new Pinch(this.node, actions.zoom);
+    let lastStep = 1;
+    this.releasePinch = bindPinch(this.node, {
+      change(scale) {
+        const ratio = scale / lastStep;
+        if (ratio < 0.7 || ratio > 1.3) {
+          actions.zoom(ratio < 0.7 ? 1 : -1);
+          lastStep = scale;
+        }
+      },
+      end() { lastStep = 1; },
+    });
     this.layout = new Layout(settings, window.innerWidth, window.innerHeight);
     const panel = this.panel;
     const wallpaper = theme.wallpaper();
@@ -380,6 +391,7 @@ export class Home {
     clearInterval(this.timer);
     DeviceStatusMonitor.shared(window.Polymer.sys, 15000).removeEventListener("change", this.onStatus);
     this.releaseStatus();
+    this.releasePinch();
     this.effects.dispose();
     this.node.remove();
   }
