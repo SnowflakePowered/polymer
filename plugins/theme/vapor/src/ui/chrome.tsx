@@ -39,7 +39,7 @@ export function FooterLegend(props: { hints?: readonly ActionHint[]; menuLabel?:
   return <footer class="vp-footer">
     <Show when={props.menuLabel}><button type="button" tabindex={-1} class="vp-footer-hint vp-footer-menu" onClick={() => props.onMenu?.()}><Glyph name="polymer" /><span>{props.menuLabel}</span></button></Show>
     <div class="vp-footer-spacer" />
-    <For each={hints()}>{hint => <span class="vp-footer-hint"><Show when={controller()} fallback={<Show when={hint.keyboard} fallback={<img class="vp-glyph" data-glyph="key" src={keyboard[KEYS[hint.action]]} alt={KEYS[hint.action]} />}><KeyCap>{hint.keyboard}</KeyCap></Show>}><Glyph name={GLYPHS[hint.action]} /></Show><span>{hint.label}</span></span>}</For>
+    <For keyed={false} each={hints()}>{hint => <span class="vp-footer-hint"><Show when={controller()} fallback={<Show when={hint().keyboard} fallback={<img class="vp-glyph" data-glyph="key" src={keyboard[KEYS[hint().action]]} alt={KEYS[hint().action]} />}><KeyCap>{hint().keyboard}</KeyCap></Show>}><Glyph name={GLYPHS[hint().action]} /></Show><span>{hint().label}</span></span>}</For>
   </footer>;
 }
 

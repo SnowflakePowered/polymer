@@ -1,12 +1,11 @@
-import { For, Match, Show, Switch, createEffect, createSignal, onSettled } from "solid-js";
+import { For, Match, Show, Switch, createSignal, onSettled } from "solid-js";
 import type { Plugin, PluginOption } from "@polymer-fe/frontend";
 import { usePluginOptions, usePlugins } from "@polymer-fe/solid/settings";
 import { useShell } from "../../app/shell";
 import { Button, IconButton, DropdownField, Field, Icon, PluginIcon, Throbber, ToggleField, useInputScope } from "../../ui";
 
 function ValueOption(props: { option: PluginOption; disabled: boolean; save(value: unknown): void }) {
-  const [value, setValue] = createSignal("");
-  createEffect(() => props.option.value, current => { setValue(String(current ?? "")); });
+  const [value, setValue] = createSignal(() => String(props.option.value ?? ""));
   const numeric = () => typeof props.option.default === "number";
   const parsed = () => numeric() ? Number(value()) : value();
   const invalid = () => numeric() && (!value().trim() || !Number.isFinite(parsed()));

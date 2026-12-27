@@ -214,10 +214,14 @@ export function ShellProvider(props: ParentProps) {
       emulator,
       playedAt: Date.now(),
     };
-    setModel("recent", (entries: RecentGame[]) => [
-      recent,
-      ...entries.filter((entry) => entry.path !== recent.path || entry.emulator !== recent.emulator),
-    ].slice(0, RECENT_LIMIT));
+    setModel((state: ShellModel) => {
+      const index = state.recent.findIndex(entry => entry.path === recent.path && entry.emulator === recent.emulator);
+      const entry = index < 0 ? recent : Object.assign(state.recent[index], recent);
+      if (index === 0) return;
+      if (index > 0) state.recent.splice(index, 1);
+      state.recent.unshift(entry);
+      state.recent.splice(RECENT_LIMIT);
+    });
   };
 
   const libraryState = new LibraryState(window.Polymer.library, window.Polymer.jobs, snapshot => {

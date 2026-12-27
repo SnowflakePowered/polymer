@@ -33,10 +33,10 @@ export function HomePage() {
       <section class="mc-recent">
         <div class="mc-recent-backdrop"><Show when={background(current()) ?? current()?.artwork}>{art => <img src={art()} class={{ "mc-recent-cover": !background(current()) }} alt="" />}</Show><span /></div>
         <Shelf title="Jump back in">
-          <For each={recent()}>{(game, index) =>
-            <Capsule wide={index() === 0 && !!background(game)} compact={!(index() === 0 && background(game))} title={game.name} subtitle={played(game)} data-autofocus={index() === 0}
-              art={index() === 0 && background(game) || game.artwork} logo={index() === 0 && background(game) ? showcases[game.path]?.logo : undefined}
-              onFocus={() => setFocused(game.path)} onClick={() => open(game)} />
+          <For each={recent()} keyed={game => game.path}>{(game, index) =>
+            <Capsule wide={index() === 0 && !!background(game())} compact={!(index() === 0 && background(game()))} title={game().name} subtitle={played(game())} data-autofocus={index() === 0}
+              art={index() === 0 && background(game()) || game().artwork} logo={index() === 0 && background(game()) ? showcases[game().path]?.logo : undefined}
+              onFocus={() => setFocused(game().path)} onClick={() => open(game())} />
           }</For>
         </Shelf>
       </section>

@@ -18,7 +18,7 @@ export function PauseOverlay() {
   const shell = useShell();
   const [confirmClose, setConfirmClose] = createSignal(false);
   const game = createMemo(() => shell.model.libraryGames.find(entry => entry.path === shell.model.draft?.path));
-  const resume = () => shell.setModel("pauseOpen", false);
+  const resume = () => { setConfirmClose(false); shell.setModel("pauseOpen", false); };
   const dualScreen = useMatch(() => "/game/:platform/*", { platform: DUAL_SCREEN_PLATFORMS });
   const pointer = useMatch(() => "/game/:platform/*", { platform: [...POINTER_PLATFORMS] });
   const setVolume = (value: number) => { shell.setModel("audio", "volume", value); shell.model.launch?.setVolume(value); };
@@ -34,7 +34,7 @@ export function PauseOverlay() {
   const enter = (next: Panel) => { setPanel(next); requestAnimationFrame(() => options.querySelector<HTMLElement>(".hz-field > input, .horizon-suspend-slot:not(:disabled)")?.focus()); };
   const tab = (next: Panel, label: string) => <button ref={element => tabs[next] = element} type="button" class="horizon-pause-item" aria-selected={panel() === next ? "true" : "false"} onFocus={() => setPanel(next)} onClick={() => enter(next)}>{label}</button>;
   return <Show when={shell.model.pauseOpen}><PauseDecorator>
-    <Dialog.Root open dismissable={({ reason, target }) => reason === "escape-key" ? !back() : !(target instanceof Element && target.closest(".hz-osk"))} initialFocusEl={() => menu.querySelector<HTMLButtonElement>("button")} onOpenChange={details => { if (!details.open) resume(); }}>
+    <Dialog.Root open dismissable={({ reason, target }) => !confirmClose() && (reason === "escape-key" ? !back() : !(target instanceof Element && target.closest(".hz-osk")))} initialFocusEl={() => menu.querySelector<HTMLButtonElement>("button")} onOpenChange={details => { if (!details.open) resume(); }}>
       <OverlayPortal>
         <Dialog.Backdrop class="horizon-pause-backdrop" />
         <Dialog.Positioner class="horizon-pause-shell">
@@ -77,7 +77,7 @@ export function PauseOverlay() {
           </Dialog.Content>
         </Dialog.Positioner>
       </OverlayPortal>
+      <ConfirmDialog open={confirmClose()} onClose={() => setConfirmClose(false)} title="Close this game?" description="Unsaved progress in the game will be lost." confirmLabel="Close game" onConfirm={() => shell.closeGame()} />
     </Dialog.Root>
-    <ConfirmDialog open={confirmClose()} onClose={() => setConfirmClose(false)} title="Close this game?" description="Unsaved progress in the game will be lost." confirmLabel="Close game" onConfirm={() => shell.closeGame()} />
   </PauseDecorator></Show>;
 }

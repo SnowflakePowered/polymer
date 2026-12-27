@@ -1,4 +1,4 @@
-import { createSignal, type Accessor } from "solid-js";
+import { createSignal, untrack, type Accessor } from "solid-js";
 
 const REST = 0.0008;
 
@@ -36,7 +36,7 @@ export class Glide {
     this.curve = curve;
     this.target = target;
     this.duration = duration;
-    this.from = this.value();
+    this.from = untrack(this.value);
     this.started = performance.now();
     this.begin(finished);
   }

@@ -1,4 +1,4 @@
-import { For, Show, createMemo } from "solid-js";
+import { For, Show } from "solid-js";
 import { DUAL_SCREEN_PLATFORMS } from "@polymer-fe/frontend/launch";
 import { useGameSession } from "@polymer-fe/solid/game";
 import { useShell } from "../../app/shell";
@@ -8,9 +8,8 @@ import { TextInputPrompt } from "./Keyboard";
 
 export function GamePage() {
   const shell = useShell();
-  const surfaces = createMemo(() => shell.state.request?.surfaces ?? shell.state.launch?.request.surfaces ?? []);
   const dualScreen = () => DUAL_SCREEN_PLATFORMS.includes(shell.state.draft?.platform ?? "");
-  const elements = useGameSession({
+  const { indices, register } = useGameSession({
     games: shell.games,
     request: () => shell.state.request,
     launch: () => shell.state.launch,
@@ -27,11 +26,10 @@ export function GamePage() {
     return true;
   } }));
 
-  const register = (index: number) => (element: HTMLElement) => { element.setAttribute("src", String(index)); elements.set(index, element); };
   return <main class="sk-game">
     <Show when={dualScreen()} fallback={
-      <For each={surfaces().length ? surfaces().slice(0, 1) : [{ index: 0 }]}>{surface =>
-        <tracked-surface ref={register(surface.index)} src={String(surface.index)} class="sk-game-surface" data-index={String(surface.index)} />
+      <For each={indices().slice(0, 1)}>{index =>
+        <tracked-surface ref={register(index)} src={String(index)} class="sk-game-surface" data-index={String(index)} />
       }</For>
     }>
       <section class="sk-dual">

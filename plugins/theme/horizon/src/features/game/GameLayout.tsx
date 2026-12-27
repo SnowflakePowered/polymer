@@ -38,7 +38,7 @@ export function GameLayout(props: ParentProps) {
     shell.setModel("launcher", { kind: "idle" });
     shell.navigate("/", true);
   };
-  const elements = useGameSession({
+  const { elements } = useGameSession({
     games,
     request: () => shell.model.request,
     launch: () => shell.model.launch,

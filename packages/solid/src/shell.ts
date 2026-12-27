@@ -1,4 +1,4 @@
-import { createTrackedEffect, onSettled, createSignal } from "solid-js";
+import { createSignal, createTrackedEffect, onSettled, snapshot } from "solid-js";
 import { createStore, reconcile } from "./state";
 import { LibraryState, type LibraryActivity, type LibraryEntry, type LibrarySnapshot } from "@polymer-fe/frontend/library-state";
 import { GameLauncher, type LaunchDownload } from "@polymer-fe/frontend/launch";
@@ -69,7 +69,8 @@ export abstract class ShellCore<S extends ShellCoreState> {
     const draft = this.state.draft;
     if (!draft) return;
     const known = this.state.games.find(game => game.path === draft.path) ?? this.state.recent.find(game => game.path === draft.path);
-    this.set("recent", (recent: LibraryEntry[]) => this.recents.add(recent, draft, known?.name));
+    const entries = this.recents.add(snapshot(this.state.recent), draft, known?.name);
+    this.set("recent", reconcile(entries, { key: "path" }));
   }
 
   setVolume(volume: number) {

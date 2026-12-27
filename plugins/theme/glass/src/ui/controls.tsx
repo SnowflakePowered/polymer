@@ -1,6 +1,6 @@
 import { For, Show, createContext, createTrackedEffect, createMemo, createSignal, onCleanup, useContext, type ParentProps } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { Dynamic, Portal } from "@solidjs/web";
+import { Dynamic, insert, Portal } from "@solidjs/web";
 import { windowCaption } from "@polymer-fe/frontend/platform";
 import { useInputScope, useNavigation, type ActionName, type InputAction } from "./input";
 import button_a from "@polymer-fe/controller-assets/prompts/pads/xbox_button_a.svg";
@@ -13,6 +13,15 @@ import key_escape from "@polymer-fe/controller-assets/prompts/keyboard/escape.sv
 import key_shift from "@polymer-fe/controller-assets/prompts/keyboard/shift.svg";
 
 export const OverlayMount = createContext<HTMLElement>();
+
+export function OverlayPortal(props: ParentProps) {
+  const mount = useContext(OverlayMount);
+  if (!mount) return <Portal>{props.children}</Portal>;
+  const layer = mount.appendChild(mount.ownerDocument.createElement("div"));
+  onCleanup(() => layer.remove());
+  insert(layer, () => props.children);
+  return null;
+}
 
 const PADS: Partial<Record<ActionName, string>> = { activate: button_a, back: button_b, details: button_x, option: button_y, confirm: button_menu, pause: button_menu };
 const KEYS: Partial<Record<ActionName, string>> = { activate: key_enter, back: key_escape, details: key_shift };
@@ -116,7 +125,7 @@ export function Page(props: ParentProps<{ class?: string; focusWhen?: () => unkn
 }
 
 export function Sheet(props: ParentProps<{ open: boolean; title: string; class?: string; buttons?: JSX.Element; onClose(): void; onAction?: (action: InputAction) => boolean }>) {
-  return <Show when={props.open}><Portal mount={useContext(OverlayMount)}><SheetBody {...props} /></Portal></Show>;
+  return <Show when={props.open}><OverlayPortal><SheetBody {...props} /></OverlayPortal></Show>;
 }
 
 function SheetBody(props: ParentProps<{ title: string; class?: string; buttons?: JSX.Element; onClose(): void; onAction?: (action: InputAction) => boolean }>) {
@@ -290,7 +299,7 @@ export function ContextMenu(props: { x: number; y: number; label: string; items:
   const outside = (event: MouseEvent) => { if (!menu.contains(event.target as Node)) props.onClose(); };
   document.addEventListener("mousedown", outside, true);
   onCleanup(() => document.removeEventListener("mousedown", outside, true));
-  return <Portal mount={useContext(OverlayMount)}>
+  return <OverlayPortal>
     <div ref={menu} class="gl-dropdown-menu gl-context gl-surface" role="menu" aria-label={props.label} style={{ left: `${props.x}px`, top: `${props.y}px` }}>
       <Glass />
       <div class="gl-dropdown-list">
@@ -300,7 +309,7 @@ export function ContextMenu(props: { x: number; y: number; label: string; items:
         </button>}</For>
       </div>
     </div>
-  </Portal>;
+  </OverlayPortal>;
 }
 
 export function TrafficLights(props: { window: Window }) {

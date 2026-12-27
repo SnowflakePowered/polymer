@@ -1,4 +1,4 @@
-import { For, Show, createTrackedEffect, createMemo, createSignal } from "solid-js";
+import { For, Show, createMemo, createTrackedEffect, createSignal, untrack } from "solid-js";
 import { createResource } from "@polymer-fe/solid/state";
 import type { LibraryShowcase } from "@polymer-fe/frontend/library-state";
 import type { ShaderTarget } from "@polymer-fe/frontend/shaders";
@@ -11,11 +11,10 @@ import "./game.css";
 
 export function GamePage() {
   const shell = useShell();
-  const surfaces = createMemo(() => shell.state.request?.surfaces ?? shell.state.launch?.request.surfaces ?? []);
   const dualScreen = () => DUAL_SCREEN_PLATFORMS.includes(shell.state.draft?.platform ?? "");
   let group: HTMLElement | undefined;
-  const shaderTarget = () => (dualScreen() ? group : elements.get(surfaces()[0]?.index ?? 0)) as unknown as ShaderTarget | undefined;
-  const elements = useGameSession({
+  const shaderTarget = () => (dualScreen() ? group : elements.get(indices()[0])) as unknown as ShaderTarget | undefined;
+  const { elements, indices, register } = useGameSession({
     games: shell.games,
     request: () => shell.state.request,
     launch: () => shell.state.launch,
@@ -43,18 +42,17 @@ export function GamePage() {
     return `${verb} ${phase.name}`;
   });
   const [art] = createResource(path, path => shell.library.showcase(path).catch(() => ({} as LibraryShowcase)));
-  const [shown, setShown] = createSignal(loading());
+  const [shown, setShown] = createSignal(untrack(loading));
   createTrackedEffect(() => {
     if (loading()) { setShown(true); return; }
     const timer = setTimeout(() => setShown(false), 600);
     return () => clearTimeout(timer);
   });
 
-  const register = (index: number) => (element: HTMLElement) => { element.setAttribute("src", String(index)); elements.set(index, element); };
   return <main class="vp-game">
     <Show when={dualScreen()} fallback={
-      <For each={surfaces().length ? surfaces() : [{ index: 0 }]}>{surface =>
-        <tracked-surface ref={register(surface.index)} src={String(surface.index)} class="vp-game-surface" data-index={String(surface.index)} />
+      <For each={indices()}>{index =>
+        <tracked-surface ref={register(index)} src={String(index)} class="vp-game-surface" data-index={String(index)} />
       }</For>
     }>
       <section class="vp-dual-screen">

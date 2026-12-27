@@ -32,8 +32,8 @@ export function Splash() {
   const shell = useShell();
   const fade = new Glide(0);
   const [shown, setShown] = createSignal<ShellState["splash"]>(null);
-  createEffect(() => shell.state.splash?.path, path => {
-    if (path) { setShown({ ...shell.state.splash! }); fade.run(1, FADE_IN_MS); }
+  createEffect(() => shell.state.splash && { ...shell.state.splash }, splash => {
+    if (splash) { setShown(splash); fade.run(1, FADE_IN_MS); }
     else fade.run(0, FADE_OUT_MS, () => setShown(null));
   }, { defer: true });
   const [showcase] = createResource(() => shown()?.path, path => shell.library.showcase(path).catch(() => undefined));

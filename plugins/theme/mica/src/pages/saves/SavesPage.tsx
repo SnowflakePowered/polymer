@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { createResource } from "@polymer-fe/solid/state";
 import type { ConsoleStorageVolume, StorageSave } from "@polymer-fe/frontend";
 import { SaveLibrary, SAVE_OPERATIONS, type SaveEntry as Entry } from "@polymer-fe/frontend/saves";
@@ -21,8 +21,7 @@ function SaveIcon(props: { save: StorageSave }) {
 }
 
 function NameModal(props: { request: Naming | null; busy: boolean; onClose(): void }) {
-  const [label, setLabel] = createSignal("");
-  createEffect(() => props.request?.label, label => { setLabel(label ?? ""); });
+  const [label, setLabel] = createSignal(() => props.request?.label ?? "");
   const submit = async () => { if (label().trim()) { await props.request!.submit(label().trim()); props.onClose(); } };
   return <Modal open={!!props.request} onClose={props.onClose} title={props.request?.title ?? ""}
     buttons={<><Button primary disabled={props.busy || !label().trim()} onClick={() => void submit()}>{props.request?.confirm}</Button><Button disabled={props.busy} onClick={props.onClose}>Cancel</Button></>}>
@@ -121,7 +120,7 @@ function Saves(props: { platform: string; volumes: ConsoleStorageVolume[]; busy:
 export function SavesPage() {
   const shell = useShell();
   const [volumes, { refetch }] = createResource(() => SaveLibrary.volumes());
-  const [platform, setPlatform] = createSignal(shell.state.draft?.platform ?? "");
+  const [platform, setPlatform] = createSignal(untrack(() => shell.state.draft?.platform ?? ""));
   const [busy, setBusy] = createSignal(false);
   const platforms = createMemo(() => [...new Set((volumes() ?? []).map(volume => volume.platform))]);
   const run = async (action: () => Promise<unknown>) => {

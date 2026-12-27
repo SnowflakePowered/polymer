@@ -99,7 +99,7 @@ export function CarouselPage() {
   const count = () => games().length;
   const selected = () => count() ? games()[wrap(target(), count())] : undefined;
   createEffect(() => shell.state.platform, platform => {
-    const index = platform ? shell.state.selected[platform] ?? 0 : 0;
+    const index = platform ? untrack(() => shell.state.selected[platform] ?? 0) : 0;
     setTarget(index);
     setPosition(index);
   });
@@ -123,7 +123,7 @@ export function CarouselPage() {
     const next = setTarget(value => value + step);
     shell.select(wrap(next, count()));
   };
-  const [searching, setSearching] = createSignal(!!shell.state.search);
+  const [searching, setSearching] = createSignal(untrack(() => !!shell.state.search));
   const closeSearch = () => { setSearching(false); shell.search(""); };
   createEffect(() => shell.state.search, () => { setTarget(0); setPosition(0); }, { defer: true });
   const play = () => { const game = selected(); if (game) void shell.open(game, "launch"); };

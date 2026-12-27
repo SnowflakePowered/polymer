@@ -1,4 +1,4 @@
-import { For, Show, createTrackedEffect, createMemo, createSignal, createUniqueId, onSettled, omit, type ParentProps } from "solid-js";
+import { For, Show, createTrackedEffect, createMemo, createSignal, createUniqueId, onSettled, omit, untrack, type ParentProps } from "solid-js";
 import { Dynamic, type JSX } from "@solidjs/web";
 import { Select as ArkSelect, Slider as ArkSlider, Switch, createListCollection, useSelect, useSlider, useSwitch } from "@ark-ui/solid";
 import { useFocusRing, useInputScope, useNavigation, type Direction } from "@polymer-fe/solid/navigation";
@@ -67,7 +67,7 @@ export function ToggleField(props: FieldProps & { checked: boolean; label: strin
 export function Slider(props: { label: string; value: number; min?: number; max?: number; step?: number; notches?: readonly string[]; disabled?: boolean; format?: (value: number) => string; onChange(value: number): void }) {
   const navigation = useNavigation();
   let root!: HTMLDivElement;
-  const [value, setValue] = createSignal(props.value);
+  const [value, setValue] = createSignal(untrack(() => props.value));
   const api = useSlider(() => ({ getAriaLabel: () => props.label, thumbAlignment: "contain", thumbSize: { width: 24, height: 24 }, value: [value()], min: props.min ?? 0, max: props.max ?? 100, step: props.step ?? 1, disabled: props.disabled,
     onValueChange: details => { setValue(details.value[0]); props.onChange(details.value[0]); } }));
   createTrackedEffect(() => { const next = props.value; if (!api().dragging) setValue(next); });

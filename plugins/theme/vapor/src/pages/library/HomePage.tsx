@@ -33,10 +33,10 @@ export function HomePage() {
       <section class="vp-recent">
         <div class="vp-recent-backdrop"><Show when={background(current()) ?? current()?.artwork}>{art => <img src={art()} class={{ "vp-recent-cover": !background(current()) }} alt="" />}</Show><span /></div>
         <Shelf title="Recent games">
-          <For each={recent()}>{(game, index) =>
-            <Capsule wide={index() === 0 && !!background(game)} title={game.name} subtitle={platformName(game.platform)} data-autofocus={index() === 0}
-              art={index() === 0 && background(game) || game.artwork} logo={index() === 0 && background(game) ? showcases[game.path]?.logo : undefined} ratio={game.artworkRatio}
-              onFocus={() => setFocused(game.path)} onClick={() => open(game)} />
+          <For each={recent()} keyed={game => game.path}>{(game, index) =>
+            <Capsule wide={index() === 0 && !!background(game())} title={game().name} subtitle={platformName(game().platform)} data-autofocus={index() === 0}
+              art={index() === 0 && background(game()) || game().artwork} logo={index() === 0 && background(game()) ? showcases[game().path]?.logo : undefined} ratio={game().artworkRatio}
+              onFocus={() => setFocused(game().path)} onClick={() => open(game())} />
           }</For>
         </Shelf>
         <Show when={current()}>{game => <div class="vp-recent-label"><strong>{game().name}</strong><span><Icon name="play" size={12} color="#59bf40" />{played(game())}</span></div>}</Show>

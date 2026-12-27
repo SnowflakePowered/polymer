@@ -1,4 +1,4 @@
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { createResource } from "@polymer-fe/solid/state";
 import type { JSX } from "@solidjs/web";
 import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
@@ -307,9 +307,9 @@ function Details() {
 export function LibraryPage() {
   const shell = useShell();
   const games = createMemo(() => shell.visible());
-  const [scale, setScale] = createSignal(shell.state.scale);
+  const [scale, setScale] = createSignal(untrack(() => shell.state.scale));
   createEffect(() => shell.state.scale, target => {
-    const from = scale();
+    const from = untrack(scale);
     const started = performance.now();
     let frame = 0;
     const step = () => {

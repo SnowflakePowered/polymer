@@ -1,15 +1,11 @@
-import { Show, createTrackedEffect, createSignal } from "solid-js";
+import { Show, createSignal } from "solid-js";
 import { Button, Dialog, Select, TextField } from "../../ui";
 
 export type NameRequest = { title: string; label: string; confirm: string; platforms?: { value: string; label: string }[]; submit(label: string, platform: string): Promise<unknown> };
 
 export function ProfileNameDialog(props: { request: NameRequest | null; pending: boolean; returnFocus(): HTMLElement | null; onClose(): void }) {
-  const [label, setLabel] = createSignal("");
-  const [platform, setPlatform] = createSignal("");
-  createTrackedEffect(() => {
-    setLabel(props.request?.label ?? "");
-    setPlatform(props.request?.platforms?.[0]?.value ?? "");
-  });
+  const [label, setLabel] = createSignal(() => props.request?.label ?? "");
+  const [platform, setPlatform] = createSignal(() => props.request?.platforms?.[0]?.value ?? "");
   const submit = async () => {
     if (!label().trim()) return;
     await props.request!.submit(label().trim(), platform());

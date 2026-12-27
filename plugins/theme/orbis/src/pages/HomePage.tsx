@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup, onSettled, type ParentProps } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, onCleanup, onSettled, untrack, type ParentProps } from "solid-js";
 import { useInputScope, useNavigation, type Direction, type InputAction } from "@polymer-fe/solid/navigation";
 import { useShell } from "../app/shell";
 import { ActionButton, CornerButton, Icon, TurnButton } from "../ui/controls";
@@ -249,7 +249,7 @@ export function HomePage() {
 
   createEffect(home.folder, (folder, left) => { const place = !folder && left && home.layout.find(left); if (place) setCursor(place); }, { defer: true });
   createEffect(home.editing, editing => sounds.play(editing ? "edit" : "settle"), { defer: true });
-  createEffect(() => [home.page(), home.view()], () => { if (!home.opened() && !home.peeled()) sounds.play("page"); }, { defer: true });
+  createEffect(() => [home.page(), home.view()], () => { if (untrack(() => !home.opened() && !home.peeled())) sounds.play("page"); }, { defer: true });
 
   let wheeled = 0;
   const wheel = (event: WheelEvent) => {

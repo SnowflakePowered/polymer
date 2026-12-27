@@ -1,4 +1,4 @@
-import { createTrackedEffect, snapshot, createSignal, onCleanup } from "solid-js";
+import { createMemo, createSignal, createTrackedEffect, onCleanup, snapshot } from "solid-js";
 import type { AudioState, GameLauncher } from "@polymer-fe/frontend/launch";
 import type { PauseRegistry } from "@polymer-fe/frontend/pause";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
@@ -41,7 +41,15 @@ export function useGameSession(options: GameSessionOptions) {
       .then(instance => { if (instance) { options.launched(instance); bind(instance); } }, options.failed);
   });
 
-  return elements;
+  const indices = createMemo(() => {
+    const surfaces = options.request()?.surfaces ?? options.launch()?.request.surfaces;
+    return surfaces?.length ? surfaces.map(surface => surface.index) : [0];
+  });
+  const register = (index: number) => (element: HTMLElement) => {
+    element.setAttribute("src", String(index));
+    elements.set(index, element);
+  };
+  return { elements, indices, register };
 }
 
 export function usePauseLease(pauses: PauseRegistry, launch: () => LaunchInstance | null, active: () => unknown) {

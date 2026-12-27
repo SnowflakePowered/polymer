@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createSignal } from "solid-js";
+import { For, Show, createEffect, createSignal, untrack } from "solid-js";
 import type { ConsoleStorageVolume } from "@polymer-fe/frontend";
 import { ActionHints, Button, DialogParts, OverlayPortal, Spinner, useNavigation } from "../../ui";
 import "./ProfilePicker.css";
@@ -43,7 +43,7 @@ export function ProfilePicker(props: {
   onSelect(profile: SaveProfile): void; onOptions(profile: SaveProfile): void; onAdd(): void; onBack(): void;
 }) {
   const navigation = useNavigation();
-  const [focused, setFocused] = createSignal<SaveProfile | null>(props.selected ?? null);
+  const [focused, setFocused] = createSignal<SaveProfile | null>(untrack(() => props.selected ?? null));
   let list!: HTMLDivElement;
   const initial = () => list?.querySelector<HTMLButtonElement>("[data-input-default]") ?? null;
   createEffect(() => props.loading ? undefined : props.selected ?? null, profile => {

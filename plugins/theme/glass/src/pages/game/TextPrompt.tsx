@@ -1,11 +1,10 @@
-import { For, Show, useContext } from "solid-js";
+import { For, Show } from "solid-js";
 import { useTextEntry, useTextInputQueue } from "@polymer-fe/solid/text-input";
-import { Portal } from "@solidjs/web";
 import type { TextInputRequest } from "@polymer-fe/frontend";
 import { KEY_SYMBOLS, type TextInputSource, type EntryResult, type KeyCommand, type KeyDefinition, type KeyboardLayout } from "@polymer-fe/frontend/text-input";
 import { useShell } from "../../app/shell";
 import { useInputScope, type ActionName } from "../../ui/input";
-import { Button, ControlGlass, Glass, INK, OverlayMount, Sheet, controlGlass } from "../../ui/controls";
+import { Button, ControlGlass, Glass, INK, OverlayPortal, Sheet, controlGlass } from "../../ui/controls";
 
 const keys = (chars: string): KeyDefinition[] => [...chars].map(char => ({ char }));
 const BACKSPACE: KeyDefinition = { command: "backspace", span: 1.6 };
@@ -37,7 +36,7 @@ function Keyboard(props: { request: TextInputRequest; onFinish(result: EntryResu
       return !!command;
     } }));
   const label = (key: KeyDefinition) => { state(); return entry.label(key); };
-  return <Portal mount={useContext(OverlayMount)}><div class="gl-scrim gl-osk-layer"><div ref={root} class="gl-osk gl-surface" role="dialog" aria-label={props.request.title || "Keyboard"}>
+  return <OverlayPortal><div class="gl-scrim gl-osk-layer"><div ref={root} class="gl-osk gl-surface" role="dialog" aria-label={props.request.title || "Keyboard"}>
     <Glass />
     <span class="gl-osk-title">{props.request.title || props.request.text || "Enter Text"}</span>
     <div class="gl-osk-field" data-error={props.request.error ? "" : undefined}>
@@ -58,7 +57,7 @@ function Keyboard(props: { request: TextInputRequest; onFinish(result: EntryResu
         </button>;
       }}</For>
     </div>}</For>
-  </div></div></Portal>;
+  </div></div></OverlayPortal>;
 }
 
 export function TextPrompt(props: { source?: TextInputSource }) {

@@ -1,5 +1,5 @@
-import { For, Show, createTrackedEffect, createMemo, onSettled, type ParentProps } from "solid-js";
-import { Portal } from "@solidjs/web";
+import { For, Show, createTrackedEffect, createMemo, onCleanup, onSettled, type ParentProps } from "solid-js";
+import { insert, registerDelegatedRoot, unregisterDelegatedRoot } from "@solidjs/web";
 import { createRouter, memoryHistory, useLocation } from "@solidjs/router";
 import { InputActionSource } from "@polymer-fe/frontend/input-actions";
 import { NavigationController, NavigationProvider, useNavigation } from "../ui/input";
@@ -31,7 +31,8 @@ function Toasts() {
   }</For></div>;
 }
 
-function adopt(target: Document, className: string) {
+function WindowPortal(props: ParentProps<{ window: Window; class: string }>) {
+  const target = props.window.document;
   for (const source of document.head.querySelectorAll("style")) {
     const style = target.createElement("style");
     style.textContent = source.textContent;
@@ -43,20 +44,13 @@ function adopt(target: Document, className: string) {
     link.setAttribute("href", source.getAttribute("href") ?? "");
     target.head.appendChild(link);
   }
-  target.body.className = className;
+  target.body.className = props.class;
   useNavigation().track(target);
-}
-
-function GameWindow(props: { window: Window }) {
-  const target = props.window.document;
-  adopt(target, "gl-game-window");
-  return <Portal mount={target.body}><OverlayMount value={target.body}><GamePage /></OverlayMount></Portal>;
-}
-
-function SettingsHost(props: { window: Window }) {
-  const target = props.window.document;
-  adopt(target, "gl-settings-window");
-  return <Portal mount={target.body}><OverlayMount value={target.body}><SettingsWindow window={props.window} /></OverlayMount></Portal>;
+  const mount = target.body.appendChild(target.createElement("div"));
+  registerDelegatedRoot(mount);
+  onCleanup(() => unregisterDelegatedRoot(mount));
+  insert(mount, () => <OverlayMount value={mount}>{props.children}</OverlayMount>);
+  return null;
 }
 
 function Frame(props: ParentProps) {
@@ -70,8 +64,8 @@ function Frame(props: ParentProps) {
   const drag = dragArea(() => window, HEADER);
   return <div class="gl-window" onMouseDown={drag.onMouseDown} onDblClick={drag.onDblClick} data-playing={location.pathname === "/game" || undefined} data-vibrant={MACOS || undefined}>
     {props.children}
-    <Show when={shell.gameWindow()} keyed>{opened => <GameWindow window={opened} />}</Show>
-    <Show when={shell.settingsWindow()} keyed>{opened => <SettingsHost window={opened} />}</Show>
+    <Show when={shell.gameWindow()} keyed>{opened => <WindowPortal window={opened} class="gl-game-window"><GamePage /></WindowPortal>}</Show>
+    <Show when={shell.settingsWindow()} keyed>{opened => <WindowPortal window={opened} class="gl-settings-window"><SettingsWindow window={opened} /></WindowPortal>}</Show>
     <div class="gl-fade" data-on={shell.state.cover || undefined}>
       <Show when={shell.download()} fallback={<Show when={shell.state.cover && loading()}>{label => <p>{label()}…</p>}</Show>}>{download =>
         <div class="gl-download" role="progressbar" aria-label={download().label} aria-valuenow={download().percent ?? undefined}>

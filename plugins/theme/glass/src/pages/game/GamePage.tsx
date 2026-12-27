@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createSignal, onCleanup, useContext } from "solid-js";
+import { For, Show, createSignal, onCleanup, useContext } from "solid-js";
 import { createResource } from "@polymer-fe/solid/state";
 import type { HTMLTrackedSurfaceGroupElement, SaveState, SaveStateStore, ShaderPresetEntry } from "@polymer-fe/frontend";
 import type { PlatformShader } from "@polymer-fe/frontend/shaders";
@@ -94,13 +94,12 @@ function Hud(props: { modal: boolean }) {
 
 export function GamePage() {
   const shell = useShell();
-  const surfaces = createMemo(() => shell.state.request?.surfaces ?? shell.state.launch?.request.surfaces ?? []);
   const dualScreen = () => DUAL_SCREEN_PLATFORMS.includes(shell.state.draft?.platform ?? "");
   const [peek, setPeek] = createSignal(false);
   let frame: HTMLTrackedSurfaceGroupElement | undefined;
   let timer = 0;
   onCleanup(() => clearTimeout(timer));
-  const elements = useGameSession({
+  const { indices, register } = useGameSession({
     games: shell.games,
     request: () => shell.state.request,
     launch: () => shell.state.launch,
@@ -128,12 +127,11 @@ export function GamePage() {
     clearTimeout(timer);
     timer = setTimeout(() => setPeek(false), PEEK_MS) as unknown as number;
   };
-  const register = (index: number) => (element: HTMLElement) => { element.setAttribute("src", String(index)); elements.set(index, element); };
   return <main class="gl-game" onMouseMove={moved}>
     <Show when={dualScreen()} fallback={
-      <For each={surfaces().length ? surfaces().slice(0, 1) : [{ index: 0 }]}>{surface =>
+      <For each={indices().slice(0, 1)}>{index =>
         <tracked-surface-group ref={frame} class="gl-game-frame">
-          <tracked-surface ref={register(surface.index)} src={String(surface.index)} class="gl-game-surface" data-index={String(surface.index)} />
+          <tracked-surface ref={register(index)} src={String(index)} class="gl-game-surface" data-index={String(index)} />
         </tracked-surface-group>
       }</For>
     }>

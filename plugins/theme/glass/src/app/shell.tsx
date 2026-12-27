@@ -190,7 +190,7 @@ export class Shell extends ShellCore<ShellState> {
     const opened = this.gameWindow();
     if (!opened) return void this.navigate("/", true);
     this.window[1](null);
-    opened.close();
+    queueMicrotask(() => opened.close());
   }
 
   started(instance: LaunchInstance) {
