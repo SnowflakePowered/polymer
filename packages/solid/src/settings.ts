@@ -1,4 +1,4 @@
-import { createStore, reconcile, onSettled, createSignal, onCleanup } from "solid-js";
+import { createMemo, refresh, createStore, reconcile, onSettled, createSignal, onCleanup } from "solid-js";
 import { createResource } from "./state";
 import type { FirmwareDescription, ImportedKey, Job, LibrarySource, ManagedControllerDevice, PlatformConfiguration, Plugin, PluginOption } from "@polymer-fe/frontend";
 import { UserInfoProvider } from "@polymer-fe/frontend/user-info";
@@ -16,11 +16,10 @@ export function useSystemKeyboard(failed: (error: unknown) => void) {
 }
 
 export function usePlugins(failed: (error: unknown) => void) {
-  const [plugins] = createResource(() => Promise.all([...window.Polymer.plugin.list()]
+  return createMemo(() => Promise.all([...window.Polymer.plugin.list()]
     .sort((a, b) => a.name.localeCompare(b.name))
     .map(async plugin => ({ plugin, options: await plugin.config() })))
-    .catch(error => { failed(error); return []; }));
-  return plugins;
+    .catch(error => { failed(error); return []; }), { loadingValue: undefined });
 }
 
 export function usePluginOptions(plugin: Plugin, failed: (error: unknown) => void, initial?: readonly PluginOption[]) {
@@ -136,19 +135,17 @@ export function useControllerDevices() {
 /** The account themes show as the user, refreshed when the user signs in or out or picks another account. */
 export function useUserInfo() {
   const provider = new UserInfoProvider(window.Polymer.credentials);
-  const [version, setVersion] = createSignal(0);
-  onCleanup(provider.onChange(() => setVersion(value => value + 1)));
-  const [profile] = createResource(version, () => provider.current());
+  const profile = createMemo(() => provider.current().catch(() => null), { loadingValue: null });
+  onCleanup(provider.onChange(() => refresh(profile)));
   return profile;
 }
 
 /** Signed-in accounts that provide user info, the one themes show, and a way to pick another. */
 export function useUserInfoProviders(failed: (error: unknown) => void) {
   const provider = new UserInfoProvider(window.Polymer.credentials);
-  const [version, setVersion] = createSignal(0);
-  onCleanup(provider.onChange(() => setVersion(value => value + 1)));
-  const [available] = createResource(version, () => provider.available());
-  const [current] = createResource(version, () => provider.current());
+  const available = createMemo(() => provider.available().catch(() => []), { loadingValue: [] });
+  const current = createMemo(() => provider.current().catch(() => null), { loadingValue: null });
+  onCleanup(provider.onChange(() => { refresh(available); refresh(current); }));
   return {
     provides: (id: string) => available()?.some(profile => profile.credential === id) ?? false,
     shown: (id: string) => current()?.credential === id,

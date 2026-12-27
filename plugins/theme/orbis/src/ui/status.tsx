@@ -1,5 +1,4 @@
-import { For, Show, createSignal, onCleanup } from "solid-js";
-import { createResource } from "@polymer-fe/solid/state";
+import { For, Show, createMemo, refresh, createSignal, onCleanup } from "solid-js";
 import { useShell } from "../app/shell";
 import { gameImage, tint } from "./bubble";
 import type { Notification } from "@polymer-fe/frontend/notifications";
@@ -33,8 +32,8 @@ const CHARGES = [
 ];
 
 function useStatus<T>(read: () => Promise<T | null>) {
-  const [status, { refetch }] = createResource(() => read().catch(() => null));
-  const timer = setInterval(() => void refetch(), STATUS_MS);
+  const status = createMemo(() => read().catch(() => null), { loadingValue: null });
+  const timer = setInterval(() => refresh(status), STATUS_MS);
   onCleanup(() => clearInterval(timer));
   return status;
 }

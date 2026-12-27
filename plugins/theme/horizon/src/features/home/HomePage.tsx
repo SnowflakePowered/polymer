@@ -1,5 +1,4 @@
-import { For, Show, createTrackedEffect, createSignal, onCleanup } from "solid-js";
-import { createResource } from "@polymer-fe/solid/state";
+import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { useShell } from "../../app/shell-context";
 import { AvatarButton } from "../../components/AvatarButton";
 import { ActionHints, Icon, ScrollingText, useInputScope, useNavigation, type Direction, type IconName, type Tone } from "../../ui";
@@ -21,7 +20,7 @@ export function HomePage() {
   const profiles = useSaveProfiles();
   const navigation = useNavigation();
   let root!: HTMLElement, track!: HTMLDivElement;
-  const [platforms] = createResource(() => window.Polymer.library.games.platforms(), { initialValue: [] });
+  const platforms = createMemo(() => window.Polymer.library.games.platforms().catch(() => []), { loadingValue: undefined });
   const current = () => shell.model.libraryQuery.platforms[0] ?? null;
   const [focused, setFocused] = createSignal<string>();
   const [closing, setClosing] = createSignal<"select" | "back">();
@@ -68,9 +67,10 @@ export function HomePage() {
       return true;
     },
   }));
-  createTrackedEffect(() => {
-    if (platforms.loading) return;
-    requestAnimationFrame(() => (track.querySelector<HTMLElement>("[aria-pressed='true']") ?? track.querySelector<HTMLElement>("button"))?.focus());
+  createEffect(platforms, items => {
+    if (!items) return;
+    const frame = requestAnimationFrame(() => (track.querySelector<HTMLElement>("[aria-pressed='true']") ?? track.querySelector<HTMLElement>("button"))?.focus());
+    return () => cancelAnimationFrame(frame);
   });
   return <main ref={root} class="horizon-home" data-closing={closing()}
     onFocusOut={event => event.target.removeAttribute("data-bump")}>
