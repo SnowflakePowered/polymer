@@ -102,6 +102,31 @@ pub(crate) struct Target {
 pub(crate) struct Plane {
     pub(crate) damage: Damage,
     pub(crate) target: Option<Target>,
+    pub(crate) filled: Rect,
+}
+
+impl Plane {
+    pub(crate) fn regions(&mut self, changed: Vec<Rect>, visible: Rect) -> Vec<Rect> {
+        if self.filled.area() <= 0. {
+            self.filled = visible;
+            return vec![visible];
+        }
+        let old = self.filled;
+        let next = old.union(visible);
+        let mut regions = changed
+            .into_iter()
+            .map(|area| area.intersect(old))
+            .collect::<Vec<_>>();
+        regions.extend([
+            Rect::new(next.x0, next.y0, next.x1, old.y0),
+            Rect::new(next.x0, old.y1, next.x1, next.y1),
+            Rect::new(next.x0, old.y0, old.x0, old.y1),
+            Rect::new(old.x1, old.y0, next.x1, old.y1),
+        ]);
+        self.filled = next;
+        regions.retain(|area| area.area() > 0.);
+        regions
+    }
 }
 
 /// Where a plane is drawn: the root's by its index, or a group's by its key.

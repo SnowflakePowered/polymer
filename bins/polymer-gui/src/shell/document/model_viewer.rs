@@ -284,12 +284,12 @@ impl Widget for ModelViewerWidget {
         _styles: &ComputedStyles,
         width: u32,
         height: u32,
-        scale: f64,
+        _scale: f64,
     ) -> anyrender::Scene {
         if self.view.scene.get().is_none() {
             return anyrender::Scene::new();
         }
         self.placeholder
-            .paint_filled(width, height, scale, Banner::Model(self.view.clone()))
+            .paint_filled(width, height, 1.0, Banner::Model(self.view.clone()))
     }
 }

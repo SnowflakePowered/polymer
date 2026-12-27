@@ -3,6 +3,7 @@
 //! While a session runs, that window is the one embedded in the guest's.
 #![cfg(target_os = "android")]
 mod backdrop;
+mod batch;
 mod damage;
 mod layers;
 mod overlay;
