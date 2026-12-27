@@ -7,7 +7,7 @@
   background-image: linear-gradient(180deg, var(--background_gradient_start), var(--background_gradient_end));
   border-top: 1px solid var(--tile_border);
   box-shadow: 0 -8em 34em #0003;
-  font-family: Roboto, sans-serif;
+  font-family: Nunito, Roboto, sans-serif;
 }
 .flutterkey .fk-body {
   max-width: 840em;

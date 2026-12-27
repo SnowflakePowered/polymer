@@ -1,9 +1,12 @@
 import type { MenuEntry, MenuPage } from "@polymer-fe/theme-shell/menu";
 import type { Library, Tile } from "./library";
 import type { Collection, Preferences } from "./preferences";
+import { EmulatorSettings } from "./emulator";
+import { Pods } from "./pods";
 import { Settings } from "./settings";
 
-type Actions = {
+export type EditorActions = {
+  input(label: string, value: string, save: (value: string) => void): void;
   play(name: string): void;
   change(): void;
   refresh(): void;
@@ -16,11 +19,12 @@ type Actions = {
 };
 
 export class Editor {
-  constructor(private prefs: Preferences, private library: Library, private actions: Actions) {}
+  constructor(private prefs: Preferences, private library: Library, private actions: EditorActions) {}
 
-  page(tile: Tile, parent: string): MenuPage {
+  page(tile: Tile, parent: string): MenuPage & { tile: Tile } {
     const editor = this;
     return {
+      tile,
       get title() { return editor.library.get(tile.id)?.title ?? tile.title; },
       get entries() { return editor.entries(editor.library.get(tile.id) ?? tile, parent); },
     };
@@ -29,7 +33,7 @@ export class Editor {
   private entries(tile: Tile, parent: string): MenuEntry[] {
     const custom = this.prefs.folders.find(group => group.id === tile.id);
     const actions: MenuEntry[] = [
-      { kind: "action", label: tile.folder ? "Open folder" : "Play game", run: () => {
+      { kind: "action", label: tile.folder ? "Open folder" : "Launch", run: () => {
         this.actions.close();
         if (tile.folder) this.actions.open(tile);
         else this.actions.launch(tile);
@@ -43,13 +47,14 @@ export class Editor {
       }) },
       Settings.section("Edit artwork", () => this.artwork(tile)),
     ];
+    if (tile.selected) actions.splice(1, 0, this.emulator(tile));
     if (this.prefs.names[tile.id]) actions.push({ kind: "action", label: "Restore original name", run: () => {
       delete this.prefs.names[tile.id];
       this.actions.change();
     } });
     if (tile.game) actions.push(...this.game(tile, parent));
     if (custom) actions.push(...this.custom(custom));
-    if (tile.folder && tile.id !== "all" && !this.prefs.hiddenFolders.includes(tile.id)) actions.push({ kind: "action", label: "Hide from Home", run: () => {
+    if ((tile.folder || tile.id.startsWith("pod:")) && tile.id !== "all" && !this.prefs.hiddenFolders.includes(tile.id)) actions.push({ kind: "action", label: "Hide from Home", run: () => {
       this.actions.close();
       this.prefs.hiddenFolders.push(tile.id);
       this.actions.change();
@@ -82,7 +87,6 @@ export class Editor {
         this.set(tile, "user.hidden", value || null);
       }),
     ];
-    if (tile.selected) actions.push({ kind: "submenu", label: "Emulator", open: () => this.emulators(tile) });
     const group = this.prefs.folders.find(group => group.id === parent && !group.rule);
     if (group) actions.push({ kind: "action", label: "Remove from this folder", run: () => {
       this.actions.close();
@@ -117,24 +121,8 @@ export class Editor {
       });
   }
 
-  private emulators(tile: Tile): MenuPage {
-    const launch = tile.game!.launchables.find(item => item.uri === tile.selected!.path)!;
-    const api = window.Polymer.configuration;
-    const entries: MenuEntry[] = [];
-    void api.describe(launch.id).then(draft => {
-      const options = { default: "Platform default", ...Object.fromEntries(draft.candidates.map(c => [c.id, c.id])) };
-      let chosen = draft.gameEmulator ?? "default";
-      const choice = (): MenuEntry => Settings.choice("Use", chosen, options, value => {
-        void api.select(launch.id, value === "default" ? null : value).then(() => {
-          chosen = value;
-          entries[0] = choice();
-          this.actions.refresh();
-        }).catch(error => this.actions.message("Emulator", error));
-      });
-      entries.push(choice());
-      this.actions.refresh();
-    }).catch(error => this.actions.message("Emulator", error));
-    return { title: "Emulator", get text() { return entries.length ? undefined : "Loading emulators…" }, entries };
+  emulator(tile: Tile): MenuEntry {
+    return { kind: "submenu", label: "Emulator settings", open: () => new EmulatorSettings(tile, this.actions).page() };
   }
 
   private artwork(tile: Tile): MenuEntry[] {
@@ -214,7 +202,7 @@ export class Editor {
           };
         } };
       })),
-      Settings.section("Show on Home", () => this.library.folders.filter(tile => tile.id !== "all")
+      Settings.section("Show on Home", () => [...Pods.tiles(), ...this.library.folders].filter(tile => tile.id !== "all")
         .map(tile => this.membership(tile.title, this.prefs.hiddenFolders, tile.id, true))),
       ...this.library.folders.map((folder): MenuEntry => ({ kind: "action", label: folder.title, run: () => {
         this.actions.close();

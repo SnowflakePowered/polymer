@@ -1,4 +1,7 @@
+import { FocusMotion } from "./motion";
+import { android } from "@polymer-fe/frontend/platform";
 import type { GlslShader } from "@polymer-fe/frontend/types/glsl";
+import type { Tile } from "./library";
 import type { Layout } from "./layout";
 import type { Cocoon } from "./theme";
 import surface from "./surface.wgsl?raw";
@@ -13,6 +16,10 @@ export class Effects {
   private cursor?: GlslShader;
   private material?: GlslShader;
   private timer?: number;
+  private fullRateUntil = 0;
+  private motion: FocusMotion;
+  private outline = document.createElement("div");
+  private lastShape = "";
   private roundness: number;
   private thickness: number;
 
@@ -23,28 +30,28 @@ export class Effects {
     hero.className = "wallpaper hero-paper";
     this.wallpapers.push(hero);
     paper.append(hero);
-    if (!window.Polymer?.glsl || !this.ring.attachShader) return;
+    this.motion = new FocusMotion(String(theme.settings.animation_speed ?? "FAST"), point => this.place(point));
+    this.outline.className = "focus outline";
+    paper.parentElement!.append(this.outline);
+    const style = host.getAttribute("data-cursor")!;
+    if (style.endsWith("ANIMATED") && theme.palette.selection_gradient_start !== theme.palette.selection_gradient_end) this.animate();
+    if (android || !window.Polymer?.glsl || !this.ring.attachShader) return;
     paper.parentElement!.append(this.ring);
     const cursor = this.cursor = this.attach(this.ring, "focus", focus);
-    const style = host.getAttribute("data-cursor")!;
     for (const key of ["start", "end"]) {
       const color = theme.palette["selection_gradient_" + key];
       cursor.setUniform(key, color.slice(1, 7).match(/../g)!.map(pair => parseInt(pair, 16) / 255)
         .concat(color.length === 9 ? parseInt(color.slice(7), 16) / 255 : 1));
     }
     cursor.setUniform("corners", style.startsWith("ALTERNATIVE"));
-    if (style.endsWith("ANIMATED")) {
-      this.timer = setInterval(() => {
-        if (!this.suspended && this.ring.style.width) cursor.setUniform("phase", Math.floor(performance.now() / 40) % 45 / 45);
-      }, 40);
-    } else cursor.setUniform("phase", -1);
-    if (host.getAttribute("data-glass") !== "tiles") return;
+    cursor.setUniform("phase", style.endsWith("ANIMATED") ? FocusMotion.phase(performance.now()) : -1);
+    if (host.getAttribute("data-glass") !== "tiles" || paper.querySelector("video")) return;
     const layer = document.createElement("img");
     paper.parentElement!.append(layer);
     const material = this.material = this.attach(layer, "glass", glass);
     const capture = this.capture = paper.cloneNode(true) as HTMLElement;
     this.wallpapers.push(capture.querySelector<HTMLImageElement>(".hero-paper")!);
-    capture.className = "silk";
+    capture.className = "silk paper";
     capture.style.cssText = "position:absolute;left:-20000px;top:-20000px;right:auto;bottom:auto;overflow:hidden;pointer-events:none";
     theme.apply(capture);
     document.body.append(capture);
@@ -61,36 +68,74 @@ export class Effects {
     const shader = image.attachShader(module);
     shader.setAttribute("point", [0, 0, 1, 0, 0, 1, 1, 1], 2);
     void shader.ready.then(() => {
-      if (shader.attached) this.host.setAttribute("data-" + name + "-shader", "");
+      if (!shader.attached) return;
+      this.host.setAttribute("data-" + name + "-shader", "");
+      if (name === "focus") this.motion.redraw();
     }).catch(async error => {
       console.warn("silk:", name, error, (await module.getCompilationInfo()).messages);
     });
     return shader;
   }
 
-  select(position: number[] | undefined, unit: number, radius = this.roundness) {
-    if (!position) {
-      this.ring.style.width = "";
-      this.ring.style.display = "none";
-      return;
+  private animate() {
+    const now = performance.now();
+    const fps = now < this.fullRateUntil ? 20 : 10;
+    const interval = 1000 / fps;
+    if (!this.suspended && (this.outline.style.width || this.ring.style.width)) {
+      const phase = FocusMotion.phase(now, fps);
+      if (this.cursor?.attached) this.cursor.setUniform("phase", phase);
+      else FocusMotion.sweep(this.outline, phase);
     }
-    const [x, y, r] = position;
-    const size = 2 * r;
-    const width = Math.min(unit * 24, Math.max(unit * 5, size * 0.12), size * 0.17) * this.thickness;
-    this.host.style.setProperty("--stroke", width + "px");
-    const style = this.ring.style;
-    style.display = "block";
-    style.width = style.height = size * 1.7 + "px";
-    style.left = x + "px";
-    style.top = y + "px";
-    if (!this.cursor) return;
-    this.cursor.setUniform("size", size);
-    this.cursor.setUniform("roundness", radius);
-    this.cursor.setUniform("thickness", width);
-    this.cursor.setUniform("unit", unit);
+    this.timer = setTimeout(() => this.animate(), Math.ceil(interval - now % interval));
   }
 
-  backdrop(layout: Layout, count: number, positions: number[][], selected: number, wallpaper?: string) {
+  select(position: number[] | undefined, unit: number, radius = this.roundness) {
+    if (!position) {
+      this.motion.clear();
+      this.outline.style.width = this.ring.style.width = "";
+      this.outline.style.display = this.ring.style.display = "none";
+      return;
+    }
+    this.fullRateUntil = performance.now() + 800;
+    this.motion.select([position[0], position[1], position[2] * 2, radius, unit]);
+  }
+
+  private place([x, y, size, radius, unit]: number[]) {
+    const width = Math.min(unit * 24, Math.max(unit * 5, size * 0.12), size * 0.17) * this.thickness;
+    const shader = this.cursor;
+    const node = shader?.attached ? this.ring : this.outline;
+    const style = node.style;
+    style.display = "block";
+    style.left = x + "px";
+    style.top = y + "px";
+    style.width = style.height = (shader?.attached ? size * 1.7 : size + 2 * width) + "px";
+    if (node === this.outline) this.shape(width / (size + width * 2), radius);
+    if (!shader) return;
+    shader.setUniform("size", size);
+    shader.setUniform("roundness", radius);
+    shader.setUniform("thickness", width);
+    shader.setUniform("unit", unit);
+  }
+
+  private shape(inset: number, radius: number) {
+    const line = Math.round(inset * 1000);
+    const corner = Math.round((1000 - line * 2) * radius + line);
+    const key = line + "/" + corner;
+    if (this.lastShape === key) return;
+    this.lastShape = key;
+    const corners = this.host.getAttribute("data-cursor")?.startsWith("ALTERNATIVE");
+    const dash = corners ? ' stroke-dasharray="15 10" stroke-dashoffset="7.5" stroke-linecap="round" pathLength="100"' : "";
+    const mask = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000"><rect x="' + line / 2 + '" y="' + line / 2 +
+      '" width="' + (1000 - line) + '" height="' + (1000 - line) + '" rx="' + (corner - line / 2) +
+      '" stroke="white" stroke-width="' + line + '" fill="none"' + dash + '/></svg>';
+    const style = this.outline.style;
+    style.borderRadius = corner / 10 + "%";
+    style.setProperty("--opening", 'url("data:image/svg+xml,' + encodeURIComponent(mask) + '")');
+    style.setProperty("--inset", line / 10 + "%");
+    style.setProperty("--inside", radius * 100 + "%");
+  }
+
+  backdrop(layout: Layout, tiles: Tile[], positions: number[][], wallpaper?: string) {
     for (const image of this.wallpapers) {
       if (wallpaper) image.setAttribute("src", wallpaper);
       else image.removeAttribute("src");
@@ -104,20 +149,21 @@ export class Effects {
     shader.setUniform("screen", [width, height]);
     shader.setUniform("unit", unit);
     if (layout.docket || layout.flow) {
-      const cells = positions.filter(([x, , r]) => r > 0 && x + r > 0 && x - r < width)
+      const cells = positions.filter(([x, , r], i) => !tiles[i]?.standalone && r > 0 && x + r > 0 && x - r < width)
         .sort((a, b) => a[3] - b[3]).slice(0, 64);
       shader.setUniform("count", cells.length);
       shader.setUniform("grid", [0, 0, 0, 0]);
       shader.setUniform("cells", cells.flatMap(([x, y, r]) => [x, y + shift, r, 0]));
     } else {
-      shader.setUniform("count", count);
+      shader.setUniform("count", tiles.length);
       shader.setUniform("grid", [gutter, top + shift, cell, tile / 2]);
-      shader.setUniform("cells", [rows, selected, this.theme.number("hover_scale", 1, 0.5), 0]);
+      shader.setUniform("cells", [rows, 0, 0, 0, ...tiles.slice(0, 252).map(tile => tile.standalone ? 1 : 0)]);
     }
   }
 
   dispose() {
-    clearInterval(this.timer);
+    clearTimeout(this.timer);
+    this.motion.clear();
     this.cursor?.detach();
     this.material?.detach();
     this.capture?.remove();

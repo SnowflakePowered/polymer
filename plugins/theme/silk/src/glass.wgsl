@@ -22,8 +22,9 @@ fn footprint(coord: vec2f) -> vec3f {
         if any(cell < vec2f(0)) || cell.y >= rows || index >= glass.count {
             return vec3f(0);
         }
-        let scale = select(glass.cells[0].z, 1.0, index == glass.cells[0].y);
-        return vec3f(glass.grid.xy + (cell + 0.5) * glass.grid.z, glass.grid.w * scale);
+        let i = u32(index);
+        if i < 252u && glass.cells[1u + i / 4u][i % 4u] > 0.0 { return vec3f(0); }
+        return vec3f(glass.grid.xy + (cell + 0.5) * glass.grid.z, glass.grid.w);
     }
     for (var i = 0u; i < u32(glass.count); i++) {
         let tile = glass.cells[i];

@@ -19,6 +19,11 @@ export class Screen implements ShellScreen {
   private level = 1;
   private theme?: Cocoon;
   private pending?: string;
+  private music?: HTMLAudioElement;
+  private tracks: string[] = [];
+  private track = 0;
+  private suspended = false;
+  private musicLevel = 0;
 
   constructor(parent: HTMLElement) {
     this.host.hidden = true;
@@ -27,7 +32,7 @@ export class Screen implements ShellScreen {
 
   get width() { return window.innerWidth; }
   get height() { return window.innerHeight; }
-  font() { return "Roboto"; }
+  font() { return "Nunito"; }
 
   get volume() { return this.level; }
   set volume(value: number) {
@@ -41,10 +46,46 @@ export class Screen implements ShellScreen {
     return this.level * (this.theme?.number("sfx_volume", 1) ?? 1);
   }
 
+  get playing() {
+    const music = this.music;
+    if (!music || music.paused || !music.readyState) return "";
+    const seconds = Math.floor(music.currentTime);
+    const name = decodeURIComponent(this.tracks[this.track].split("/").at(-1)!).replace(/\.[^.]+$/, "");
+    return name + "  ·  " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  }
+
+  background(suspended: boolean, level: number) {
+    this.suspended = suspended;
+    this.musicLevel = level;
+    const music = this.music;
+    if (!music) return;
+    music.volume = level * (this.theme?.number("music_volume", 1) ?? 1);
+    if (suspended || !music.volume) music.pause();
+    else if (music.paused) void music.play().catch(error => console.warn("silk: music", error));
+  }
+
   load(theme: Cocoon) {
+    this.music?.pause();
+    this.music = undefined;
     this.theme = theme;
     this.voices.clear();
     this.host.replaceChildren();
+    this.tracks = theme.music();
+    this.track = 0;
+    if (this.tracks.length) {
+      const music = this.music = document.createElement("audio");
+      if (this.tracks.length === 1) music.setAttribute("loop", "");
+      music.addEventListener("error", () => console.warn("silk: unable to play music", music.currentSrc));
+      music.setAttribute("src", this.tracks[0]);
+      music.addEventListener("ended", () => {
+        if (music !== this.music) return;
+        this.track = (this.track + 1) % this.tracks.length;
+        music.setAttribute("src", this.tracks[this.track]);
+        this.background(this.suspended, this.musicLevel);
+      });
+      this.host.append(music);
+      this.background(this.suspended, this.musicLevel);
+    }
     for (const name of ["navigate", "select", "back", "folder_open"]) this.pool(name);
   }
 

@@ -1,6 +1,6 @@
 import type { MenuEntry, MenuPage } from "@polymer-fe/theme-shell/menu";
 import { Preferences, sorting } from "./preferences";
-import type { Cocoon } from "./theme";
+import { accents, type Cocoon } from "./theme";
 
 export type Change = "layout" | "appearance" | "library" | "sort" | "save";
 
@@ -26,8 +26,8 @@ export class Settings {
       title: "Sort by",
       get entries(): MenuEntry[] {
         return [
-          ...sorting.map(({ value, label }): MenuEntry => ({
-            kind: "action", label: (order.by === value ? "✓  " : "") + label,
+          ...sorting.map(({ value, label }): MenuEntry & { checked: boolean } => ({
+            kind: "action", label, checked: order.by === value,
             run: () => { order.by = value; order.reverse = false; apply(); },
           })),
           Settings.toggle("Reverse order", order.reverse, value => { order.reverse = value; apply(); }),
@@ -44,6 +44,7 @@ export class Settings {
       this.changed("layout");
     };
     return [
+      Settings.toggle("Show Pods on Home", p.pods, value => { p.pods = value; this.changed("library"); }),
       Settings.choice("Home view", p.view, { grid: "Grid", cover: "Cover Flow", carousel: "Carousel", docket: "Docket" }, set("view")),
       ...(p.view === "grid" ? this.grid() : []),
       Settings.choice("One-row labels", p.labels, { show: "Show", hide: "Hide" }, set("labels")),
@@ -56,15 +57,19 @@ export class Settings {
     ];
   }
 
+  zoom(delta: number) {
+    if (this.prefs.view !== "grid") return;
+    const rows = Math.max(1, Math.min(5, this.prefs.rows + delta));
+    if (rows === this.prefs.rows) return;
+    this.prefs.rows = rows;
+    this.changed("layout", delta > 0 ? "grid_zoom_in" : "grid_zoom_out");
+  }
+
   private grid(): MenuEntry[] {
     const p = this.prefs;
     return [
       { kind: "slider", label: "Grid rows", value: p.rows, min: 1, max: 5, step: 1, format: String,
-        change: value => {
-          const cue = value < p.rows ? "grid_zoom_in" : "grid_zoom_out";
-          p.rows = value;
-          this.changed("layout", cue);
-        } },
+        change: value => this.zoom(value - p.rows) },
       { kind: "slider", label: "Grid columns", value: p.columns, min: 0, max: 12, step: 1,
         format: value => value ? String(value) : "Auto", change: value => { p.columns = value; this.changed("layout"); } },
       Settings.choice("Grid navigation", p.paging, { scroll: "Continuous", page: "Pages" },
@@ -78,13 +83,23 @@ export class Settings {
   }
 
   private percent(label: string, key: string, fallback: number, min = 0, max = 100): MenuEntry {
-    return { kind: "slider", label, min, max, step: 5, format: v => v + "%",
-      value: Math.round(this.theme().number(key, fallback, min / 100, max / 100) * 100),
-      change: value => this.set(key, value / 100) };
+    const ratio = this.theme().number(key, fallback, min / 100, max / 100);
+    const normalized = (ratio * 100 - min) / (max - min);
+    const step = key === "highlight_thickness" ? 10 : 1;
+    return { kind: "slider", label, min: 0, max: 100, step, format: v => v + "%",
+      value: Math.round(normalized * 100 / step) * step,
+      change: value => this.set(key, (min + value * (max - min) / 100) / 100) };
   }
 
   appearance(): MenuEntry[] {
+    const settings = this.theme().settings;
     return [
+      Settings.choice("Accent color", String(settings.accent ?? "Mint"), Object.fromEntries(Object.keys(accents).map(key => [key, key])),
+        value => this.set("accent", value)),
+      Settings.choice("Surface material", String(settings.surface_material ?? "SOLID"), { SOLID: "Solid", GLASS: "Glass" },
+        value => this.set("surface_material", value)),
+      Settings.choice("Icon style", String(settings.icon_style ?? "COLORED"), { COLORED: "Colored", ACCENT: "Accent", FLAT: "Flat" },
+        value => this.set("icon_style", value)),
       Settings.choice("Color mode", this.prefs.mode, { theme: "Theme", light: "Light", dark: "Dark", oled: "OLED", system: "System" },
         value => { this.prefs.mode = value; this.changed("appearance"); }),
       Settings.section("Icons & focus", () => this.icons()),
@@ -104,32 +119,44 @@ export class Settings {
     ];
   }
 
-  private icons(): MenuEntry[] {
+  animation(): MenuEntry[] {
     return [
+      Settings.choice("Animation speed", String(this.theme().settings.animation_speed ?? "FAST"),
+        { NONE: "None (Instant)", SNAPPY: "Fast", FAST: "Default", NORMAL: "Slow" },
+        value => this.set("animation_speed", value)),
       Settings.choice("Focus ring", String(this.theme().settings.cursor_style ?? "ANIMATED"),
         { ANIMATED: "Animated", OUTLINED: "Outline", ALTERNATIVE_ANIMATED: "Animated corners", ALTERNATIVE: "Corners" },
         value => this.set("cursor_style", value)),
       this.percent("Ring thickness", "highlight_thickness", 1, 50),
-      this.percent("Icon size", "icon_scale", 0.87, 50),
-      this.percent("Corner radius", "icon_roundness", 4 / 23, 0, 50),
-      this.percent("Unfocused size", "hover_scale", 1, 50),
+    ];
+  }
+
+  icons(): MenuEntry[] {
+    return [
+      this.percent("Icon art size", "icon_scale", 0.87, 50),
+      this.percent("Hovered icon art size", "hover_scale", 1, 50),
+      this.percent("Border radius", "icon_roundness", 4 / 23, 0, 50),
+      this.percent("Ring thickness", "highlight_thickness", 1, 50),
+      { kind: "action", label: "Reset icon settings", run: () => {
+        for (const key of ["icon_scale", "hover_scale", "icon_roundness", "highlight_thickness"]) delete this.prefs.appearance[key];
+        this.changed("appearance");
+      } },
     ];
   }
 
   private glass(): MenuEntry[] {
     const s = this.theme().settings;
     return [
-      Settings.toggle("Glass surfaces", s.surface_material === "GLASS", value => this.set("surface_material", value ? "GLASS" : "SOLID")),
       Settings.toggle("Glass tiles", s.glass_on_tiles !== false, value => this.set("glass_on_tiles", value)),
       Settings.toggle("Highlights", s.glass_highlight !== false, value => this.set("glass_highlight", value)),
-      { kind: "slider", label: "Blur", min: 0, max: 10, step: 1, value: this.theme().number("glass_blur", 8, 0, 10),
-        format: String, change: value => this.set("glass_blur", value) },
+      { kind: "slider", label: "Blur", min: 0, max: 10, step: 0.1, value: this.theme().number("glass_blur", 8, 0, 10),
+        format: value => value.toFixed(1), change: value => this.set("glass_blur", value) },
       this.percent("Refraction", "glass_refraction", 0.7), this.percent("Rim light", "glass_rim_strength", 0.55),
       this.percent("Tint", "glass_tint", 0.25),
     ];
   }
 
-  private hero(): MenuEntry[] {
+  hero(): MenuEntry[] {
     const s = this.theme().settings;
     return [
       Settings.choice("Display", String(s.hero_display_style ?? "FULLSCREEN"), { FULLSCREEN: "Full", VIGNETTE: "Vignette", NONE: "Off" },
@@ -141,7 +168,7 @@ export class Settings {
     ];
   }
 
-  private dock(): MenuEntry[] {
+  dock(): MenuEntry[] {
     const s = this.theme().settings;
     return [
       Settings.toggle("Dock on top", s.dock_on_top === true, value => this.set("dock_on_top", value)),

@@ -32,15 +32,15 @@ export class Layout {
     this.flow = view === "cover" || view === "carousel";
     this.pages = view === "grid" && settings.paging === "page";
     this.labels = rows === 1 && settings.labels === "show" && view !== "docket";
-    this.unit = Math.max(1, Math.min(width, height)) / 480;
+    this.unit = Math.max(0.5, Math.min(width / 640, height / 360));
     const content = height - 52 * this.unit;
     if (view === "docket") this.docket = new Docket(width, content, this.unit);
-    const split = !this.docket && (presentation === "split" || (presentation === "auto" && rows < 3));
+    const split = !this.docket && (presentation === "split" || (presentation === "auto" && rows === 1));
     const ratio = splitPercent ? splitPercent / 100 : rows === 1 ? 0.6 : 0.5;
     this.hero = split ? content * (ratio - 0.1) : 0;
     const header = this.dual ? 8 * this.unit : this.hero ? this.hero + 8 * this.unit : 76 * this.unit;
     const available = Math.max(1, content - header - (this.labels ? 36 : 20) * this.unit);
-    const usable = width - 60 * this.unit;
+    const usable = width - 32 * this.unit;
     const fixed = view === "grid" && settings.columns > 0;
     const cap = rows === 1 ? height * (this.labels ? 0.35 : 0.4) : available;
     this.cell = Math.min(available / rows, cap, fixed ? usable / settings.columns : usable);
@@ -48,7 +48,7 @@ export class Layout {
     this.tile = this.cell * (rows === 1 && !this.labels ? 0.9 : 0.8);
     this.stride = this.cell * (view === "cover" ? 0.44 : view === "carousel" ? 0.38 : 1);
     this.columns = fixed ? settings.columns : Math.max(1, Math.floor(usable / this.stride));
-    this.gutter = fixed || this.pages ? (width - this.columns * this.cell) / 2 : 30 * this.unit;
+    this.gutter = fixed || this.pages ? (width - this.columns * this.cell) / 2 : 16 * this.unit;
   }
 
   range(index: number, offset: number, total: number, expanded: boolean) {

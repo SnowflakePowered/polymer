@@ -14,7 +14,11 @@ export class Preferences implements ShellPreferences {
   theme = "";
   screens: ScreenLayout = "stacked";
   volume = 1;
-  rows = 3;
+  musicVolume = 0.5;
+  packs: Record<string, string> = {};
+  rows = 2;
+  pods = true;
+  dock: string[] = [];
   columns = 0;
   view = "grid";
   paging = "scroll";
@@ -23,6 +27,16 @@ export class Preferences implements ShellPreferences {
   splitPercent = 0;
   mode = "theme";
   appearance: Record<string, string | number | boolean> = {};
+  private appearances: Record<string, { mode: string; values: Preferences["appearance"] }> = {};
+
+  selectTheme(id: string) {
+    if (id === this.theme) return;
+    this.appearances[this.theme] = { mode: this.mode, values: this.appearance };
+    this.theme = id;
+    this.appearance = this.appearances[id]?.values ?? {};
+    this.mode = this.appearances[id]?.mode ?? "theme";
+  }
+
   orders: Record<string, Order> = {};
   names: Record<string, string> = {};
   covers: Record<string, string> = {};

@@ -1,3 +1,4 @@
+import { Pods } from "./pods";
 import type { LibraryGame } from "@polymer-fe/frontend";
 import type { SelectedGame } from "@polymer-fe/theme-shell/shell";
 import { Icons } from "./icons";
@@ -17,6 +18,8 @@ export type Tile = {
   art?: string;
   mask?: string;
   overlay?: string;
+  standalone?: boolean;
+  banner?: boolean;
   hero?: string;
   logo?: string;
   favorite?: boolean;
@@ -88,7 +91,14 @@ export class Library {
       ...platforms,
     ];
     const folders = this.folders.filter(tile => !this.prefs.hiddenFolders.includes(tile.id) || tile.id === "all");
-    this.roots = this.sorted("home", [...folders, ...this.members(this.prefs.pins)]);
+    const pods = this.prefs.pods ? Pods.tiles().filter(tile => !this.prefs.hiddenFolders.includes(tile.id)) : [];
+    for (const pod of pods) {
+      pod.title = this.prefs.names[pod.id] ?? pod.title;
+      pod.art = this.prefs.covers[pod.id] ?? pod.art;
+      this.index.set(pod.id, pod);
+    }
+    this.roots = this.sorted("home", [...pods, ...folders.filter(tile =>
+      !pods.some(pod => pod.id === (tile.id === "all" ? "pod:picnic" : tile.id === "recent" ? "pod:log" : ""))), ...this.members(this.prefs.pins)]);
     if (!games.length) this.roots.unshift({
       id: "setup", title: "Add games", subtitle: "Choose a library folder", symbol: "newly_added",
       plays: 0, seconds: 0, last: 0, added: 0,
@@ -117,10 +127,11 @@ export class Library {
   private folder(id: string, title: string, items: Tile[], platform?: string) {
     const base = "smart_folders/" + (platform ? "by_platform/" + Cocoon.platform(platform) : id) + "/";
     const picture = this.prefs.covers[id];
+    const icon = picture ?? this.theme.asset(base + "icon");
     const tile: Tile = {
       id, title: this.prefs.names[id] || title, folder: items, platform,
       subtitle: (platform ? "Platform" : "Collection") + " · " + items.length + (items.length === 1 ? " game" : " games"),
-      art: picture ?? this.theme.asset(base + "icon"),
+      art: icon, standalone: !picture && !!(icon || platform),
       hero: this.prefs.covers[id + "/hero"] ?? this.theme.asset(base + "hero"), logo: this.theme.asset(base + "logo"),
       symbol: platform ? Icons.platform(platform) : id, plays: 0, seconds: 0, last: 0, added: 0,
     };
@@ -206,7 +217,12 @@ export class Library {
   async artwork(tile: Tile) {
     if (!tile.game) return tile;
     const [art, hero, logo] = await Promise.all([icons, heroes, logos].map(keys => this.url(tile.game!, keys)));
-    return { ...tile, art: this.prefs.covers[tile.id] ?? art, hero: this.prefs.covers[tile.id + "/hero"] ?? hero, logo };
+    const icon = this.prefs.covers[tile.id] ?? art?.url;
+    return {
+      ...tile, art: icon, standalone: !!(icon && (tile.overlay || tile.mask)),
+      banner: !this.prefs.covers[tile.id] && art?.key === "banner.banner",
+      hero: this.prefs.covers[tile.id + "/hero"] ?? hero?.url, logo: logo?.url,
+    };
   }
 
   private async url(game: LibraryGame, keys: string[]) {
@@ -215,7 +231,7 @@ export class Library {
       if (!row) continue;
       if (!this.media.has(row.id)) this.media.set(row.id, window.Polymer.library.metadata.url(row.id).catch(() => undefined));
       const url = await this.media.get(row.id);
-      if (url) return url;
+      if (url) return { key, url };
     }
   }
 }

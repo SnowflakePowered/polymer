@@ -1,4 +1,21 @@
-html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; font-family: Roboto, sans-serif; }
+@font-face { font-family: Nunito; src: url("./ui/nunito_extrabold.ttf"); }
+.glyph { display: flex; flex: none; width: 36em; height: 36em; }
+.glyph svg { width: 100%; height: 100%; }
+.sticker { filter: drop-shadow(0 1em 2em #0005); }
+.button-hint {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.8em;
+  height: 1.8em;
+  font-size: 10em;
+  color: #ffffffe0;
+  background: #21212166;
+  border-radius: 50%;
+}
+.silk[data-pattern] .paper, .silk[data-pattern].paper { background-image: url("./ui/bg.png"); background-size: cover; background-position: center; }
+html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; font-family: Nunito, sans-serif; }
 #screen { position: relative; background: #16182a; color: white; }
 .silk {
   position: absolute;
@@ -8,6 +25,8 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   color: var(--text_primary);
   background-image: linear-gradient(180deg, var(--background_gradient_start), var(--background_gradient_end));
   --shift: 0px;
+  letter-spacing: 0.4px;
+  touch-action: none;
 }
 .silk[data-dock-top] { --shift: 52em; }
 .silk .panel, .silk .stage, .silk .paper, .silk .glass {
@@ -56,41 +75,34 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
 .silk .hero[data-text] .backdrop { mask-image: linear-gradient(90deg, transparent, #0001 24%, black 68%); }
 .silk .surface {
   background-image: linear-gradient(180deg, var(--card_gradient_start), var(--card_gradient_end));
-  box-shadow: 0 2px 5px var(--drop_shadow), inset 0 1px 2px #ffffff45;
+  box-shadow: 0 2em 4em var(--drop_shadow), inset 0 -2em 4em #0001;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 .silk .bar {
   position: absolute;
-  top: calc(var(--shift) + 8em);
-  left: 8em;
-  right: 8em;
+  top: calc(var(--shift) + 10em);
+  left: 13em;
+  right: 13em;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
 }
-.silk .heading, .silk .clock, .silk .back, .silk .menu {
-  font-size: 15em;
-  font-weight: 600;
-  height: 2.8em;
-  min-width: 5em;
-  max-width: 23vw;
-  padding: 0 0.9em;
-  border-radius: 0.92em;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.silk .heading, .silk .clock {
+  flex: none;
+  height: 48em;
+  padding: 0 12em;
+  gap: 8em;
+  border-radius: 16em;
   white-space: nowrap;
 }
-.silk .heading::before {
-  content: "";
-  width: 1.3em;
-  height: 1.3em;
-  border: 2px solid #ffffffbd;
-  border-radius: 50%;
-  margin-right: 0.6em;
-  background-image: linear-gradient(145deg, var(--accent_gradient_start), var(--accent_gradient_end));
-}
+.silk .heading { margin-right: auto; max-width: 51%; }
+.silk:not([data-expanded]) .heading, .silk[data-layout="wallpaper"] .caption { display: none; }
+.silk .folder-name, .silk .time { font-size: 16em; overflow: hidden; text-overflow: ellipsis; }
+.silk .bar .glyph { width: 24em; height: 24em; }
+.silk .clock .button-hint { font-size: 9em; border-radius: 45% 45% 25% 25%; margin: 0 0.65em 0 0.45em; }
+.silk .signal, .silk .power { display: flex; }
 .silk .caption {
   position: absolute;
   top: calc(var(--shift) + 8em);
@@ -113,7 +125,8 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   text-align: left;
 }
 .silk[data-layout="split"] .title, .silk[data-dual] .title { font-size: 28em; }
-.silk .title:has(.logo) { height: 100%; }
+.silk .title:has(.logo) { flex: 1; min-height: 0; }
+.silk .subtitle { flex-shrink: 0; }
 .silk .logo { height: 100%; object-fit: contain; object-position: left center; }
 .silk .grid {
   position: absolute;
@@ -128,7 +141,6 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   position: relative;
   width: var(--cell);
   height: var(--cell);
-  transform: scale(var(--scale));
 }
 .silk .face {
   position: absolute;
@@ -139,12 +151,28 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   align-items: center;
   overflow: hidden;
   background-color: var(--tile_background);
-  border: 1px solid var(--tile_border);
+  background-image: linear-gradient(180deg, var(--card_gradient_start), var(--card_gradient_end));
   border-radius: var(--radius);
-  box-shadow: 0 3em 6em var(--drop_shadow), inset 0 1em 2em #ffffff40;
+  box-shadow: 0 4em 5em var(--drop_shadow), 0 8em 16em #0002, inset 0 -2em 4em #0001;
 }
-.silk .tile[data-selected] { transform: scale(1); }
-.silk .face[data-console] { background: none; border: none; box-shadow: none; overflow: visible; }
+.silk[data-tile-color] .face:not([data-standalone]) { background-image: none; box-shadow: inset 0 0 0 1em var(--tile_border), 0 4em 5em var(--drop_shadow); }
+.silk:not([data-docked]) .tile[data-selected] .face .art { width: var(--hover-art); height: var(--hover-art); border-radius: var(--hover-radius-art); }
+.silk:not([data-docked]) .tile[data-selected] .face[data-named] .art { height: 68%; }
+
+.silk:not([data-docked]) .tile[data-selected] .face { box-shadow: none; }
+.silk, .silk-menu { --banner-inset: calc((100% - var(--art)) / 2); }
+.face[data-standalone] {
+  --art: 100%;
+  --hover-art: 100%;
+  --radius-art: 0;
+  --hover-radius-art: 0;
+}
+.silk .face[data-standalone], .silk-menu .face[data-standalone], .info-hero .face[data-standalone] {
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
 .silk .console-folder {
   display: flex;
   align-items: center;
@@ -160,13 +188,35 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   transform: translateY(5%);
   filter: drop-shadow(0 1em 1.5em #0005);
 }
-.silk:not([data-docked]):not([data-focus-shader]) .tile[data-selected]::before {
+.silk[data-focus-shader] .outline { display: none !important; }
+.silk .outline {
+  --a: var(--selection_gradient_start);
+  --b: var(--selection_gradient_end);
+  --mid: color-mix(in srgb, var(--a), var(--b));
+  --lo: color-mix(in srgb, var(--a) 85%, var(--b));
+  --hi: color-mix(in srgb, var(--b) 85%, var(--a));
+  box-shadow: 0 0 12em var(--accent_glow);
+}
+.silk .outline::before, .silk .outline::after {
   content: "";
   position: absolute;
-  inset: calc(var(--inset) - var(--stroke));
-  border-radius: var(--radius);
-  background-image: linear-gradient(165deg, var(--selection_gradient_start), var(--selection_gradient_end));
-  box-shadow: 0 0 9em var(--accent_glow);
+  pointer-events: none;
+}
+.silk .outline::before {
+  inset: 0;
+  border-radius: inherit;
+  background-image: linear-gradient(180deg, var(--a), var(--b));
+  mask-image: var(--opening);
+  mask-size: 100% 100%;
+  box-shadow: inset 0 0 0 2.5em #ffffff55;
+}
+.silk[data-cursor$="ANIMATED"] .outline::before {
+  background-image: conic-gradient(from var(--sweep, 0deg), var(--a), var(--lo), var(--mid), var(--hi), var(--b), var(--hi), var(--mid), var(--lo), var(--a));
+}
+.silk .outline::after {
+  inset: var(--inset);
+  border-radius: var(--inside);
+  box-shadow: inset 0 0 14em var(--accent_glow), 0 0 0 2.5em #ffffff55;
 }
 .silk .focus {
   position: absolute;
@@ -224,9 +274,20 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
 .silk .strip .tile:not([data-parent]) { opacity: 0.7; }
 .silk[data-narrow] .card { flex-direction: column; }
 .silk[data-narrow] .card .cover, .silk[data-narrow] .card .icon { width: 100%; height: 52%; margin: 0; }
-.silk .art { width: var(--art); height: var(--art); object-fit: cover; mask-size: 100% 100%; }
+.silk .art { width: var(--art); height: var(--art); border-radius: var(--radius-art); object-fit: cover; }
+.face .frame { position: relative; }
+.face .framed { display: block; width: 100%; height: 100%; object-fit: cover; }
+.face .art, .face .framed { mask-size: 100% 100%; mask-mode: alpha; mask-repeat: no-repeat; }
 .silk .folder-art { object-fit: contain; }
-.silk .symbol, .silk .badge, .silk .tool {
+.face[data-banner] img.art, .face[data-banner] .framed {
+  object-fit: contain;
+  background-color: var(--tile_background);
+}
+.face[data-standalone][data-banner] img:not(.overlay) {
+  box-sizing: border-box;
+  padding: var(--banner-inset);
+}
+.silk .symbol, .silk .badge {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -255,29 +316,8 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   color: white;
   border-radius: 50%;
 }
-.silk .tools {
-  position: absolute;
-  pointer-events: auto;
-  top: calc(var(--shift) + 52em);
-  right: 9em;
-  height: 25em;
-  padding: 0 4em;
-  border-radius: 13em;
-}
-.silk .tool { height: 100%; padding: 0 6em; gap: 4em; }
-.silk .tool + .tool { border-left: 1px solid var(--divider); }
-.silk .tool svg { width: 14em; height: 14em; }
-.silk .tool div { font-size: 11em; font-weight: 600; }
-.silk .tool:hover { color: var(--accent_gradient_start); }
-.silk[data-layout="split"] .tools { top: calc(var(--shift) + var(--hero) - 33em); }
-.silk[data-dual] .tools { top: auto; bottom: 10em; }
-.silk[data-view="docket"]:not([data-dual]) .tools {
-  top: calc(var(--card-top) + var(--shift) + 8em);
-  right: calc(100% - var(--card-width) - var(--card-left) + 8em);
-}
-.silk[data-narrow] .edit-label { display: none; }
 .silk .moving { display: none; }
-.silk[data-moving] .tools, .silk[data-moving] .dock { display: none; }
+.silk[data-moving] .dock { display: none; }
 .silk[data-moving] .moving {
   display: flex;
   max-width: 90%;
@@ -306,45 +346,55 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
 }
 .silk .dock {
   position: absolute;
-  bottom: 6em;
+  bottom: 8em;
   left: 50%;
   transform: translateX(-50%);
-  border-radius: 14em;
-  height: 48em;
-  gap: 14em;
-  padding: 0 16em;
+  border-radius: 16em;
+  height: 56em;
+  gap: 12em;
+  padding: 0 12em;
 }
-.silk .dock[data-top] { bottom: auto; top: 6em; }
+.silk .dock[data-top] { bottom: auto; top: 8em; }
 .silk .shortcut {
   position: relative;
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  width: 30em;
-  height: 30em;
+  width: 32em;
+  height: 32em;
   border-radius: 50%;
-  box-shadow: 0 2em 4em var(--drop_shadow);
+  background-size: cover;
+  background-color: #ffffff48;
 }
-.silk .shortcut svg { width: 72%; height: 72%; }
+.silk .shortcut .glyph { width: 32em; height: 32em; }
 .silk .dock[data-shape="SQUIRCLE"] .shortcut { border-radius: 32%; }
 .silk .dock[data-shape="ROUNDED_SQUARE"] .shortcut { border-radius: 18%; }
 .silk .dock[data-shape="SQUARE"] .shortcut { border-radius: 0; }
-.silk:not([data-focus-shader]) .shortcut[data-active] { outline: 3em solid var(--selection_gradient_start); }
+
 .silk .dock-name, .silk[data-docked] .title, .silk[data-docked] .subtitle { display: none; }
 .silk[data-docked] .dock-name { display: block; font-size: 21em; font-weight: 700; line-height: 2em; }
-.silk .back, .silk .menu { position: absolute; bottom: 0.6em; font-size: 13em; }
-.silk .back { left: 0.6em; }
-.silk .menu { right: 0.6em; }
-.silk[data-dock-top] .back, .silk[data-dock-top] .menu { top: 0.6em; bottom: auto; }
-.silk[data-glass] .surface, .silk[data-glass="tiles"] .face {
+.silk .back, .silk .menu { position: absolute; bottom: 22em; display: flex; align-items: center; gap: 9em; }
+.silk .back { left: 19em; }
+.silk .menu { right: 14em; }
+.silk .back .glyph, .silk .menu .glyph { width: 32em; height: 32em; }
+.silk[data-dock-top] .back, .silk[data-dock-top] .menu { top: 22em; bottom: auto; }
+.silk[data-glass] .surface, .silk[data-glass="tiles"] .face:not([data-standalone]) {
   background-image: none;
-  background-color: color-mix(in srgb, var(--card_gradient_start) calc(100% * var(--tint)), transparent);
+  background-color: var(--tint);
   backdrop-filter: blur(var(--blur));
 }
-.silk .dock[data-transparent] { background: none; box-shadow: none; backdrop-filter: none; }
+.silk[data-video][data-glass="tiles"] .face:not([data-standalone]) {
+  background-image: linear-gradient(180deg, #00000008, #0000001c);
+  box-shadow: 0 3em 14em #0002, inset 0 1em 2em #ffffff88;
+}
+.silk[data-video][data-glass] .surface, .silk[data-video][data-glass="tiles"] .face {
+  backdrop-filter: none;
+}
+.silk .dock[data-transparent], .silk[data-glass] .dock[data-transparent] { background: none; box-shadow: none; backdrop-filter: none; }
 .silk[data-glass-shader] .face { backdrop-filter: none; border: none; box-shadow: none; }
-.silk[data-glass="tiles"][data-view="carousel"] .face {
-  background-color: color-mix(in srgb, var(--card_gradient_start) calc(100% * var(--tint, 0.7)), var(--background_gradient_end));
+.silk[data-glass="tiles"][data-view="carousel"] .face:not([data-standalone]) {
+  background-color: var(--tint);
   box-shadow: 0 3em 6em var(--drop_shadow), inset 0 1em 2em #ffffff40;
 }
 .silk[data-narrow] .back, .silk[data-narrow] .menu { display: none; }
