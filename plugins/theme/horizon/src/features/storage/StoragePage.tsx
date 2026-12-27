@@ -8,7 +8,7 @@ import "./StoragePage.css";
 
 const depotTypes: Record<DepotType, string> = { system: "System title", app: "Application", appcontent: "Downloadable content", appupdate: "Update" };
 const megabytes = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MB`;
-const installedOn = (artifact: StorageArtifact) => Date.parse(artifact.installed) > 0 ? new Date(artifact.installed).toLocaleDateString() : "Unknown";
+const installedOn = (artifact: StorageArtifact) => Date.parse(artifact.installed) > 0 ? new Date(artifact.installed).toLocaleDateString() : "";
 
 const titleGrid = css({ gridTemplateColumns: "repeat(auto-fill, minmax(8.5rem, 1fr))", gap: "1rem" });
 const titleTile = css({ display: "flex", flexDirection: "column", gap: ".4rem", padding: "var(--hz-focus-width)", bg: "transparent", borderRadius: "card", aspectRatio: "var(--title-aspect, 1)", "&[data-selected]": { boxShadow: "none" } });
@@ -101,7 +101,8 @@ export function StoragePage() {
     <MasterDetail navigation={<CategoryNavigation label="Systems" value={platform()} items={systemItems()} onValueChange={value => { if (value !== platform()) changePlatform(value); }} />}
       detail={<Show when={artifact()}>{item => <Section title={item().label}>
         <TitleIcon artifact={item()} icon={item().icons.at(-1)} class={item().icons.at(-1)?.startsWith("data:application/x-3ds-banner") || titleAspects[platform()] ? detailBanner : detailIcon} />
-        <DetailList items={[{ label: "Title ID", value: item().id }, { label: "Type", value: depotTypes[item().depotType] }, { label: "Version", value: item().version || "—" }, { label: "Installed size", value: megabytes(item().byteLength) }, { label: "Files", value: String(item().fileCount) }, { label: "Installed", value: installedOn(item()) }]} />
+        <p>{[depotTypes[item().depotType], item().version, installedOn(item())].filter(Boolean).join(" · ")}</p>
+        <DetailList items={[{ label: "Title ID", value: item().id }, { label: "Size", value: megabytes(item().byteLength) }]} />
         <Button appearance="danger" disabled={busy() || checked()?.dirty} onClick={() => void run(async () => setPlan(await current()!.artifacts.planRemoval([item().id])))}>Uninstall</Button>
       </Section>}</Show>}>
 

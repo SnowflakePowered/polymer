@@ -7,7 +7,7 @@ import { ActionButton, Dialog, OptionStrip, Row } from "../ui/controls";
 const DEPOTS: Record<DepotType, string> = { system: "System title", app: "Application", appcontent: "Downloadable content", appupdate: "Update" };
 const size = (bytes: number) => bytes >= 1073741824 ? `${(bytes / 1073741824).toFixed(2)} GB` : `${(bytes / 1048576).toFixed(1)} MB`;
 const installing = (job: Job) => job.kind === "install" && (job.state === "queued" || job.state === "running");
-const describe = (artifact: StorageArtifact) => [DEPOTS[artifact.depotType], artifact.version && `Version ${artifact.version}`, `${artifact.fileCount.toLocaleString()} files`, size(artifact.byteLength)].filter(Boolean).join(" · ");
+const describe = (artifact: StorageArtifact) => [DEPOTS[artifact.depotType], artifact.version, size(artifact.byteLength)].filter(Boolean).join(" · ");
 
 function Volume(props: { volume: ConsoleStorageVolume; installs: Job[]; bootstrap: boolean; busy: boolean; revision: number; run(action: () => Promise<unknown>): Promise<void> }) {
   const shell = useShell();

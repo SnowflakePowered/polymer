@@ -20,8 +20,8 @@ function Volume(props: { volume: ConsoleStorageVolume; installs: Job[]; bootstra
   const run = (action: () => Promise<unknown>) => props.run(async () => { await action(); await refetch(); });
   const remove = () => run(async () => { const removal = plan(); if (removal && !removal.affected.length) await props.volume.artifacts.uninstall(removal); setPlan(undefined); });
   const include = () => run(async () => { const current = plan(); if (current) setPlan(await props.volume.artifacts.planRemoval([...current.requested, ...current.affected])); });
-  const describe = (artifact: StorageArtifact) => [DEPOTS[artifact.depotType], artifact.version && `Version ${artifact.version}`, `${artifact.fileCount.toLocaleString()} files`,
-    Date.parse(artifact.installed) > 0 && `Installed ${new Date(artifact.installed).toLocaleDateString()}`].filter(Boolean).join(" · ");
+  const describe = (artifact: StorageArtifact) => [DEPOTS[artifact.depotType], artifact.version,
+    Date.parse(artifact.installed) > 0 && new Date(artifact.installed).toLocaleDateString()].filter(Boolean).join(" · ");
   const removal = () => {
     const current = plan();
     if (!current) return "";
