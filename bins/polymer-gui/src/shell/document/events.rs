@@ -444,8 +444,7 @@ impl SharedShellDocument {
         if next_focus != previous_focus {
             if let Some(node) = next_focus {
                 use crate::shell::runtime::deno::{ScrollAlignment, ScrollCommand};
-                super::scrolling::Scroller::apply(
-                    shell.document.as_mut(),
+                shell.scroll(
                     node,
                     ScrollCommand::IntoView {
                         block: ScrollAlignment::Nearest,

@@ -26,10 +26,10 @@ url = "2"
 mime_guess = "2.0.5"
 base64.workspace = true
 data-url = "0.3.1"
-blitz-dom = { git = "https://github.com/SnowflakePowered/blitz", rev = "311fe0fdd48c5dd9cf8cc3adf90ee7ef79292a14", features = ["custom-widget"] }
-blitz-html = { git = "https://github.com/SnowflakePowered/blitz", rev = "311fe0fdd48c5dd9cf8cc3adf90ee7ef79292a14" }
-blitz-paint = { git = "https://github.com/SnowflakePowered/blitz", rev = "311fe0fdd48c5dd9cf8cc3adf90ee7ef79292a14", features = ["custom-widget"] }
-blitz-traits = { git = "https://github.com/SnowflakePowered/blitz", rev = "311fe0fdd48c5dd9cf8cc3adf90ee7ef79292a14" }
+blitz-dom = { git = "https://github.com/SnowflakePowered/blitz", rev = "be7a971b8ae27c879e617c9b69cf77a2352c0d37", features = ["custom-widget"] }
+blitz-html = { git = "https://github.com/SnowflakePowered/blitz", rev = "be7a971b8ae27c879e617c9b69cf77a2352c0d37" }
+blitz-paint = { git = "https://github.com/SnowflakePowered/blitz", rev = "be7a971b8ae27c879e617c9b69cf77a2352c0d37", features = ["custom-widget"] }
+blitz-traits = { git = "https://github.com/SnowflakePowered/blitz", rev = "be7a971b8ae27c879e617c9b69cf77a2352c0d37" }
 clap = "4.6.1"
 dotenvy = "0.15.7"
 kurbo = "0.13.1"
