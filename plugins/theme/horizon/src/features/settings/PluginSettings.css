@@ -1,6 +1,8 @@
 @layer horizon {
-.horizon-plugin-value { display: flex; align-items: flex-end; gap: 1rem; width: 100%; }
+.horizon-plugin-value { display: flex; align-items: center; gap: .625rem; width: 100%; }
 .horizon-plugin-value .hz-field { flex: 1; min-width: 0; }
-.horizon-plugin-name { padding: 1rem; }
-.hz-action-row > svg { flex: none; margin-left: auto; }
+@media (max-width: 600px) {
+  .horizon-plugin-value { flex-wrap: wrap; justify-content: flex-end; }
+  .horizon-plugin-value .hz-field { flex-basis: 100%; }
+}
 }

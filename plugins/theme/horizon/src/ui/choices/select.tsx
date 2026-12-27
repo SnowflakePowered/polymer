@@ -3,6 +3,7 @@ import { For, Show, createEffect, createMemo, onCleanup, onMount } from "solid-j
 import { Button } from "../actions";
 import { Field, fieldAccessibility } from "../forms";
 import { useFocusRing, useInputScope, useNavigation, type Direction } from "../input";
+import { ActionHints } from "../layout";
 import { OverlayPortal } from "../portal";
 import { ChoiceSession, type ChoiceItem, type ChoiceProps, type SingleChoiceProps, type MultipleChoiceProps } from "./state";
 
@@ -15,7 +16,7 @@ function ChoiceSelect(props: Props) {
   const items = () => [...props.items];
   const collection = createMemo(() => createListCollection({ items: items(), groupBy: item => item.group ?? "" }));
   const api = useSelect<ChoiceItem>(() => ({ scrollToIndexFn: details => details.getElement()?.scrollIntoView?.({ block: "nearest" }), ids: { trigger: `${field.id}-control` }, collection: collection(), value: session.value(), multiple: props.multiple, composite: false, open: session.open(), closeOnSelect: !props.multiple, disabled: props.disabled, readOnly: props.readOnly, required: props.required, invalid: !!props.error, name: props.name,
-    onOpenChange: details => details.open ? session.begin() : session.close(), onValueChange: details => session.change(details.value), positioning: { placement: "bottom-end", gutter: 8 } }));
+    onOpenChange: details => details.open ? session.begin() : session.close(), onValueChange: details => session.change(details.value) }));
   const summary = () => props.values.map(value => props.items.find(item => item.value === value)?.label ?? value).join(", ") || props.placeholder || "Choose…";
   createEffect(() => {
     if (!session.open()) return;
@@ -27,7 +28,7 @@ function ChoiceSelect(props: Props) {
     let active = true; onCleanup(() => { active = false; });
     queueMicrotask(() => { if (active) list?.querySelector<HTMLElement>("[data-highlighted]")?.scrollIntoView?.({ block: "nearest" }); });
   });
-  useFocusRing(() => list, () => { api().highlightedValue; return session.open() ? list?.querySelector("[data-highlighted]") : null; });
+  useFocusRing(() => popup, () => { api().highlightedValue; return session.open() && !footer?.contains(document.activeElement) ? list?.querySelector("[data-highlighted]") : null; });
   useInputScope(() => ({ root, handle: action => {
     if (action.origin !== "controller" || action.type !== "activate") return false;
     if (!props.disabled && !props.readOnly) session.begin();
@@ -61,12 +62,17 @@ function ChoiceSelect(props: Props) {
       const select = element as HTMLElement;
       if (!("options" in select)) Object.defineProperty(select, "options", { get: () => [...select.children].filter(child => child.tagName === "OPTION") });
     }} />
-    <OverlayPortal><Ark.Positioner class="hz-picker-positioner"><Ark.Content ref={popup} class="hz-popup" tabIndex={-1}>
-      <Show when={props.loading}><p role="status">Loading…</p></Show><Show when={props.loadError}><p role="alert">{props.loadError}</p></Show>
-      <Ark.List ref={list} class="hz-choice-list"><For each={collection().group()}>{([group, entries]) => <Ark.ItemGroup><Show when={group}><Ark.ItemGroupLabel class="hz-option-group">{group}</Ark.ItemGroupLabel></Show><For each={entries}>{item => <Ark.Item item={item} class="hz-option" title={item.label}><span><Ark.ItemText>{item.label}</Ark.ItemText><Show when={item.description}><small>{item.description}</small></Show></span><span class="hz-option-mark" data-multiple={props.multiple || undefined}><Ark.ItemIndicator>{props.multiple ? "✓" : "●"}</Ark.ItemIndicator></span></Ark.Item>}</For></Ark.ItemGroup>}</For></Ark.List>
-      <Show when={!props.loading && !props.loadError && !props.items.length}><p role="status">No options available</p></Show>
-      <Show when={props.multiple}><div ref={footer} class="hz-picker-actions" onKeyDown={event => { if (event.key !== "Escape") event.stopPropagation(); }}><Button appearance="primary" onClick={session.apply}>Done</Button><Button onClick={session.close}>Cancel</Button></div></Show>
-    </Ark.Content></Ark.Positioner></OverlayPortal>
+    <OverlayPortal>
+      <Show when={session.open()}><div class="hz-scrim hz-choice-backdrop" onClick={session.close} /></Show>
+      <Ark.Content ref={popup} class="hz-popup hz-choice-sheet" tabIndex={-1} aria-label={props.label}>
+        <header>{props.label}</header>
+        <Show when={props.loading}><p role="status">Loading…</p></Show><Show when={props.loadError}><p role="alert">{props.loadError}</p></Show>
+        <Ark.List ref={list} class="hz-choice-list"><For each={collection().group()}>{([group, entries]) => <Ark.ItemGroup><Show when={group}><Ark.ItemGroupLabel class="hz-option-group">{group}</Ark.ItemGroupLabel></Show><For each={entries}>{item => <Ark.Item item={item} class="hz-option" title={item.label}><span><Ark.ItemText>{item.label}</Ark.ItemText><Show when={item.description}><small>{item.description}</small></Show></span><span class="hz-option-mark" data-multiple={props.multiple || undefined}><Ark.ItemIndicator>✓</Ark.ItemIndicator></span></Ark.Item>}</For></Ark.ItemGroup>}</For></Ark.List>
+        <Show when={!props.loading && !props.loadError && !props.items.length}><p role="status">No options available</p></Show>
+        <Show when={props.multiple}><div ref={footer} class="hz-picker-actions" onKeyDown={event => { if (event.key !== "Escape") event.stopPropagation(); }}><Button appearance="primary" onClick={session.apply}>Done</Button><Button onClick={session.close}>Cancel</Button></div></Show>
+        <Show when={session.open()}><ActionHints /></Show>
+      </Ark.Content>
+    </OverlayPortal>
   </Ark.RootProvider></Field>;
 }
 export function Select(props: SingleChoiceProps) { return <ChoiceSelect {...props} multiple={false} values={props.value === null ? [] : [props.value]} onValuesChange={values => props.onValueChange(values[0] ?? null)} />; }

@@ -43,7 +43,7 @@ export class ChoiceSession {
     if (action.type === "back") { this.close(); return true; }
     const inFooter = !!footer?.contains(document.activeElement);
     if (action.type === "activate" && !inFooter) {
-      if (api.highlightedValue) api.selectValue(api.highlightedValue);
+      if (api.highlightedValue !== null) api.selectValue(api.highlightedValue);
       return true;
     }
     const movement = action.type === "move" && (action.direction === "up" || action.direction === "down");

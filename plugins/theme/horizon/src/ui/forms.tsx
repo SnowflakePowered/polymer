@@ -40,7 +40,7 @@ export function Toggle(props: FieldProps & { checked: boolean; onCheckedChange(c
   let root!: HTMLLabelElement;
   const api = useSwitch(() => ({ ids: { hiddenInput: `${field.id}-control` }, checked: props.checked, disabled: props.disabled, readOnly: props.readOnly, required: props.required, invalid: !!props.error, name: props.name, onCheckedChange: details => props.onCheckedChange(details.checked) }));
   useInputScope(() => ({ root, handle: action => {
-    if (action.origin !== "controller" || action.type !== "activate") return false;
+    if (action.type !== "activate" || action.origin === "keyboard" && (action.event as KeyboardEvent).key !== "Enter") return false;
     if (!props.disabled && !props.readOnly) api().toggleChecked();
     return true;
   } }));
@@ -51,7 +51,7 @@ export function Checkbox(props: FieldProps & { checked: boolean | "indeterminate
   let root!: HTMLLabelElement;
   const api = useCheckbox(() => ({ ids: { hiddenInput: `${field.id}-control` }, checked: props.checked, disabled: props.disabled, readOnly: props.readOnly, required: props.required, invalid: !!props.error, name: props.name, onCheckedChange: details => props.onCheckedChange(details.checked) }));
   useInputScope(() => ({ root, handle: action => {
-    if (action.origin !== "controller" || action.type !== "activate") return false;
+    if (action.type !== "activate" || action.origin === "keyboard" && (action.event as KeyboardEvent).key !== "Enter") return false;
     if (!props.disabled && !props.readOnly) api().toggleChecked();
     return true;
   } }));

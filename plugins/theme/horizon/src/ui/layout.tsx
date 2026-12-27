@@ -22,8 +22,14 @@ export function Section(props: ParentProps<{ title: string; description?: string
 }
 export function SettingRow(props: ParentProps<{ description?: string }>) {
   let row!: HTMLDivElement;
-  useFocusRing(() => row, () => document.activeElement?.closest(".hz-slider") ? null : row);
-  return <div ref={row} class="hz-setting-row">
+  useFocusRing(() => row, () => document.activeElement?.closest(".hz-slider, .hz-button") ? null : row);
+  return <div ref={row} class="hz-setting-row" data-nav-group onClick={event => {
+    if (!row.contains(event.target) || event.target.closest("button, input, label, a, .hz-slider")) return;
+    const control = row.querySelector<HTMLElement>(".hz-choice-trigger, input[type=checkbox]");
+    if (!control || control.hasAttribute("disabled")) return;
+    control.focus();
+    control.click();
+  }}>
     {props.children}<Show when={props.description}><p class="hz-description">{props.description}</p></Show>
   </div>;
 }

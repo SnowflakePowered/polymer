@@ -26,13 +26,16 @@ export function CategoryNavigation(props: { label: string; value: string; items:
     if (!step) return false;
     const items = navigation.items(root), index = items.indexOf(document.activeElement as HTMLElement);
     const item = items[Math.max(0, Math.min(items.length - 1, index + step))];
-    item?.focus(); item?.scrollIntoView?.({ block: "nearest" });
+    if (item === document.activeElement && action.direction) navigation.bump(action.direction);
+    else { item?.focus(); item?.scrollIntoView?.({ block: "nearest" }); }
     return true;
   } }));
   return <nav ref={root} class="hz-categories" aria-label={props.label}><Index each={props.items}>{item => <button type="button" disabled={item().disabled} aria-current={props.value === item().value ? "true" : undefined} onFocus={() => props.onValueChange(item().value)} onClick={() => props.onValueChange(item().value)}>{item().label}</button>}</Index></nav>;
 }
 export function ListRow(props: ParentProps<{ label: string; description?: string; focused?: boolean; focusable?: boolean }>) {
-  return <div class="hz-list-row" tabIndex={props.focusable ? 0 : undefined}><span><ScrollingText active={props.focused}>{props.label}</ScrollingText><Show when={props.description}><small>{props.description}</small></Show></span>{props.children}</div>;
+  const [focused, setFocused] = createSignal(false);
+  return <div class="hz-list-row" tabIndex={props.focusable ? 0 : undefined} data-select-ring={props.focusable ? "" : undefined}
+    onFocusIn={() => setFocused(true)} onFocusOut={() => setFocused(false)}><span><ScrollingText active={props.focused ?? focused()}>{props.label}</ScrollingText><Show when={props.description}><small>{props.description}</small></Show></span>{props.children}</div>;
 }
 export function SelectableList(props: { label: string; value: string | null; items: readonly NavigationItem[]; onValueChange(value: string): void; onActivate?: (value: string) => void }) {
   let root!: HTMLDivElement;

@@ -1,10 +1,9 @@
 import { formatBytes } from "@polymer-fe/frontend/format";
 import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup } from "solid-js";
-import { ActionRow, Button, Section, DetailList, ListRow, Select, TextField, ConfirmDialog } from "../../ui";
+import { ActionRow, Button, SettingRow, Section, DetailList, ListRow, Select, TextField, ConfirmDialog } from "../../ui";
 import { importSystemFiles } from "@polymer-fe/solid/settings";
 import type { ImportedKey, Job } from "@polymer-fe/frontend";
 import { useShell } from "../../app/shell-context";
-import "./KeySettings.css";
 
 const VISIBLE_KEYS = 100;
 
@@ -63,9 +62,9 @@ export function KeySettings(props: { kind: "firmware" | "keys" }) {
   return <>
     <ActionRow next onClick={() => void importSystemFiles({ import: shell.importFile }, error => shell.setModel("error", error instanceof Error ? error.message : String(error)))}>Import {props.kind}</ActionRow>
     <Show when={platforms().length} fallback={<p class="hz-description">Nothing has been imported.</p>}>
-      <Section title="Platform">
+      <SettingRow>
         <Select label="Platform" items={platforms()} value={platform()} onValueChange={setPlatform} />
-      </Section>
+      </SettingRow>
       <Show when={props.kind === "keys" && missing().length}>
         <Section title="Missing keys">
           <DetailList items={missing()} />
@@ -73,18 +72,18 @@ export function KeySettings(props: { kind: "firmware" | "keys" }) {
       </Show>
       <Show when={props.kind === "firmware"}><Section title="Firmware">
         <Show when={firmware()?.length} fallback={<p class="hz-description">No firmware has been installed for this platform.</p>}>
-          <ul class="horizon-key-list">
+          <ul class="horizon-settings-list">
             <For each={firmware()}>{file => <li><ListRow label={file.names[0] ?? file.label} description={formatBytes(file.byteLength)} focusable /></li>}</For>
           </ul>
         </Show>
       </Section></Show>
       <Show when={props.kind === "keys"}><Section title="Keys">
         <Show when={(keys()?.length ?? 0) > VISIBLE_KEYS}>
-          <TextField label="Filter" placeholder="Key or title ID" value={filter()} onValueChange={setFilter} />
+          <SettingRow><TextField label="Filter" placeholder="Key or title ID" value={filter()} onValueChange={setFilter} /></SettingRow>
         </Show>
         <Show when={matching().length} fallback={<p class="hz-description">{keys()?.length ? "No keys match the filter." : "No keys have been imported for this platform."}</p>}>
-          <ul class="horizon-key-list">
-            <For each={matching().slice(0, visible())}>{key => <li>
+          <ul class="horizon-settings-list">
+            <For each={matching().slice(0, visible())}>{key => <li data-nav-group>
               <ListRow label={key.id} description={[key.namespace === "content" ? "Content key" : "System key", key.titleId, formatBytes(key.byteLength)].filter(Boolean).join(" · ")}><Button appearance="danger" onClick={() => setRemoving(key)}>Delete</Button></ListRow>
             </li>}</For>
           </ul>

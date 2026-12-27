@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js";
+import { Index, Show } from "solid-js";
 import { usePlatformConfigurations } from "@polymer-fe/solid/settings";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { Section, Select, SettingRow } from "../../ui";
@@ -9,14 +9,14 @@ export function PlatformSettings() {
   const { platforms, choose: update } = usePlatformConfigurations(error => shell.setModel("error", error instanceof Error ? error.message : String(error)));
   return <Section title="Platforms">
     <Show when={platforms()} fallback={<p role="status">Loading…</p>}>
-      <For each={platforms()}>{(platform) => <SettingRow>
+      <Index each={platforms()}>{(platform) => <SettingRow>
         <Select
-          label={window.Polymer.machine(platform.platform)?.name ?? platform.platform}
-          value={platform.settings.emulator ?? ""}
-          items={[{ value: "", label: `Automatic (${emulatorName(platform.emulators[0])})` }, ...platform.emulators.map((emulator) => ({ value: emulator, label: emulatorName(emulator) }))]}
-          onValueChange={(value) => update(platform, value || null)}
+          label={window.Polymer.machine(platform().platform)?.name ?? platform().platform}
+          value={platform().settings.emulator ?? ""}
+          items={[{ value: "", label: `Automatic (${emulatorName(platform().emulators[0])})` }, ...platform().emulators.map((emulator) => ({ value: emulator, label: emulatorName(emulator) }))]}
+          onValueChange={(value) => update(platform(), value || null)}
         />
-      </SettingRow>}</For>
+      </SettingRow>}</Index>
     </Show>
   </Section>;
 }

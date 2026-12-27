@@ -14,7 +14,7 @@
 .hz-detail-pane { width: 25%; overflow: auto; border-left: 1px solid var(--hz-divider); padding-left: 1.5rem; }
 .hz-section { margin-bottom: 1.5rem; }
 .hz-section h2 { margin: 1rem 0; font-weight: 400; font-size: 1.25em; }
-.hz-setting-row { padding: 1rem .75rem; border-top: 1px solid var(--hz-divider); }
+.hz-setting-row { display: flex; flex-direction: column; justify-content: center; min-width: 0; min-height: var(--hz-row-height); padding: .375rem var(--hz-row-inset); overflow-wrap: anywhere; border-top: 1px solid var(--hz-divider); }
 .hz-setting-row:last-child { border-bottom: 1px solid var(--hz-divider); }
 .hz-description { color: var(--hz-muted); font-size: .875em; margin: .5rem 0; }
 .hz-details { margin: 1rem 0; }
@@ -131,8 +131,18 @@
 .hz-option { --hz-ring-fill: var(--hz-raised); }
 .hz-job { --hz-ring-fill: var(--hz-brand); }
 .hz-categories button:focus { background: var(--hz-panel); }
-.hz-option, .hz-list [data-part='item'] { --hz-ring-inset: calc(-1 * var(--hz-focus-width)); }
+.hz-list [data-part='item'] { --hz-ring-inset: calc(-1 * var(--hz-focus-width)); }
 .hz-toggle [data-part='control'][data-focus], .hz-checkbox [data-part='control'][data-focus], .hz-radio [data-part='item-control'][data-focus] { outline: var(--hz-focus-width) solid var(--hz-focus); outline-offset: 3px; }
+[data-bump] { --hz-ring-bump: hz-limit 200ms linear; --hz-limit-x: 1; --hz-limit-y: 0; }
+[data-bump="left"] { --hz-limit-x: -1; }
+[data-bump="down"] { --hz-limit-x: 0; --hz-limit-y: 1; }
+[data-bump="up"] { --hz-limit-x: 0; --hz-limit-y: -1; }
+@keyframes hz-limit {
+  8.33% { transform: translate(calc(.625rem * var(--hz-limit-x)), calc(.5rem * var(--hz-limit-y))); }
+  25% { transform: translate(calc(-.1875rem * var(--hz-limit-x)), calc(-.1875rem * var(--hz-limit-y))); }
+  58.33% { transform: translate(calc(.125rem * var(--hz-limit-x)), calc(.125rem * var(--hz-limit-y))); }
+  83.33% { transform: translate(calc(-.0625rem * var(--hz-limit-x)), calc(-.0625rem * var(--hz-limit-y))); }
+}
 @keyframes hz-select-spin { to { --hz-select-angle: 270deg; } }
 @keyframes hz-select-glint { to { --hz-glint-angle: 270deg; } }
 @keyframes hz-select-corners { to { --hz-corner-angle: 180deg; } }

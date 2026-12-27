@@ -37,7 +37,7 @@ function NotFound() {
 }
 
 export function ShellRouter() {
-  return <MemoryRouter history={history} root={(props) => <InputProvider><ShellProvider>{props.children}<TextInputPrompt source={useNavigation().fields} /><Show when={!/^\/(game|home)/.test(useLocation().pathname)}><ActionHints floating /></Show></ShellProvider></InputProvider>}>
+  return <MemoryRouter history={history} root={(props) => <InputProvider><ShellProvider>{props.children}<TextInputPrompt source={useNavigation().fields} /><Show when={!/^\/(game|home|settings)/.test(useLocation().pathname)}><ActionHints floating /></Show></ShellProvider></InputProvider>}>
     <Route path="/" component={SidebarLayout}>
       <Route path="/" component={LibraryPage}>
         <Route path="/" component={() => null} />

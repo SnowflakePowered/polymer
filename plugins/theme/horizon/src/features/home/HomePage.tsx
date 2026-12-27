@@ -52,13 +52,7 @@ export function HomePage() {
         .sort((a, b) => Math.abs(center(a) - x) - Math.abs(center(b) - x))[0];
     }
     if (next) next.focus();
-    else {
-      navigation.sounds.play("blocked");
-      active.removeAttribute("data-bump");
-      requestAnimationFrame(() => {
-        if (active === document.activeElement) active.setAttribute("data-bump", direction);
-      });
-    }
+    else navigation.bump(direction);
   };
   useInputScope(() => ({ root, navigation: true,
     hints: () => [{ action: "back", label: "Library" }, { action: "activate", label: "OK" }],
