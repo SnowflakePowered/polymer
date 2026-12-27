@@ -78,6 +78,10 @@ export class ThemeStorage {
     return this.sources.get(path);
   }
 
+  paths() {
+    return this.index.values();
+  }
+
   exists(path: string) {
     return path.startsWith("theme:") || this.index.has(this.normalize(path));
   }

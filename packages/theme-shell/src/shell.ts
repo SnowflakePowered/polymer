@@ -77,12 +77,12 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     return [];
   }
 
-  protected mainEntries(appearance: MenuEntry, volume: MenuEntry, system: MenuEntry[]): MenuEntry[] {
+  protected mainEntries(appearance: MenuEntry, volume: MenuEntry, system: MenuEntry[], _title?: string): MenuEntry[] {
     return [appearance, volume, ...this.menuEntries(), ...system];
   }
 
-  protected gameMenuEntries(): MenuEntry[] {
-    return [];
+  protected gameMenuEntries(resume: MenuEntry, options: () => MenuEntry[], shader: MenuEntry, quit: MenuEntry, suspend?: MenuEntry): MenuEntry[] {
+    return [resume, ...options(), shader, ...(suspend ? [suspend] : []), quit];
   }
 
   protected installDefault(): Promise<unknown> {
@@ -173,7 +173,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     const box = this.open({ title, text, entries: [{ kind: "action", label: "OK", run: () => box.close() }] });
   }
 
-  private mainMenu() {
+  protected mainMenu(title = "Main menu", initial = 0) {
     const shell = this;
     let game: SelectedGame | null = null;
     const load = () => void this.selected().then(selected => {
@@ -182,7 +182,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     }).catch(error => console.warn("shell: achievements", error));
     this.screen.feedback?.("menu");
     const menu = this.open({
-      title: "Main menu",
+      title, initial,
       get entries(): MenuEntry[] {
         const failed = (title: string, error: unknown) => shell.message(title, error);
         const entries = shell.mainEntries(
@@ -201,7 +201,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
                 { kind: "action", label: "Manage plugins", run: () => void shell.managePlugins() },
               ],
             }) },
-          ],
+          ], title,
         );
         if (game && shell.achievements.signedIn() && game.game.launchables.some(launchable => launchable.retroAchievements?.gameId)) {
           const path = game.path;
@@ -273,7 +273,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
           void shell.preferences.save();
         } });
         entries.push(
-          { kind: "action", label: "Download themes", run: () => void shell.managePlugins(shell.storage.format.owner) },
+          { kind: "action", label: "Download themes", run: () => shell.downloadThemes() },
           { kind: "action", label: "Install theme from zip", run: () => void shell.install(false) },
           { kind: "action", label: "Install theme from folder", run: () => void shell.install(true) },
         );
@@ -281,6 +281,10 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
         return entries;
       },
     };
+  }
+
+  protected downloadThemes() {
+    void this.managePlugins(this.storage.format.owner);
   }
 
   private removePage(): MenuPage {
@@ -354,7 +358,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     this.refresh();
   }
 
-  private async useTheme(theme: InstalledTheme) {
+  protected async useTheme(theme: InstalledTheme) {
     await this.storage.load(theme);
     this.overlay?.close();
     this.replace(null);
@@ -424,7 +428,11 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     if (!game || !launch || this.overlay) return;
     const release = this.pauses.acquire(launch);
     const platform = launch.request.machine ?? game.platform;
-    const [presets, initial] = await Promise.all([this.presets ??= window.Polymer.shaders.list(), this.shaders.setting(platform)]);
+    const [presets, initial] = await Promise.all([(this.presets ??= window.Polymer.shaders.list()).catch(error => {
+      this.presets = null;
+      console.warn("shell: shader list", error);
+      return [];
+    }), this.shaders.setting(platform)]);
     if (this.overlay || this.game !== game) {
       void release();
       return;
@@ -459,23 +467,22 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
       },
     });
     const shell = this;
-    const page: MenuPage = {
-      title: "Game options",
-      get entries(): MenuEntry[] {
-        const entries: MenuEntry[] = [{ kind: "action", label: "Resume game", run: () => { shell.screen.feedback?.("resume"); close(); } }];
-        if (launch.audio.available) entries.push({ kind: "slider", label: "Volume", value: Math.round(launch.audio.volume * 100), min: 0, max: 100, step: 5, format: value => `${value}%`, change: value => { launch.setVolume(value / 100); shell.refresh(); } });
-        if (game.dual) entries.push({ kind: "choice", label: "Screen layout", value: game.screenLayout, choices: Object.entries(SCREEN_LAYOUTS).map(([value, label]) => ({ value, label })), change: value => { game.screenLayout = shell.preferences.screens = value as ScreenLayout; void shell.preferences.save(); } });
-        if (store) entries.push({ kind: "submenu", label: "Save state", open: () => slots(false) }, { kind: "submenu", label: "Load state", open: () => slots(true) });
-        entries.push({ kind: "submenu", label: "Controller order", open: () => shell.orderMenu(launch.request.controllerTopology.mappings) });
-        entries.push({ kind: "submenu", label: "Shader", open: shaders });
-        entries.push(...shell.gameMenuEntries());
-        if (launch.resumable) entries.push({ kind: "action", label: "Suspend game", run: () => { close(); shell.quit(launch, true); } });
-        entries.push({ kind: "action", label: "Quit game", run: () => { close(); shell.quit(launch); } });
-        return entries;
-      },
+    const options = (): MenuEntry[] => {
+      const entries: MenuEntry[] = [];
+      if (launch.audio.available) entries.push({ kind: "slider", label: "Volume", value: Math.round(launch.audio.volume * 100), min: 0, max: 100, step: 5, format: value => `${value}%`, change: value => { launch.setVolume(value / 100); shell.refresh(); } });
+      if (game.dual) entries.push({ kind: "choice", label: "Screen layout", value: game.screenLayout, choices: Object.entries(SCREEN_LAYOUTS).map(([value, label]) => ({ value, label })), change: value => { game.screenLayout = shell.preferences.screens = value as ScreenLayout; void shell.preferences.save(); } });
+      if (store) entries.push({ kind: "submenu", label: "Save state", open: () => slots(false) }, { kind: "submenu", label: "Load state", open: () => slots(true) });
+      entries.push({ kind: "submenu", label: "Controller order", open: () => shell.orderMenu(launch.request.controllerTopology.mappings) });
+      return entries;
     };
+    const entries = () => this.gameMenuEntries(
+      { kind: "action", label: "Resume game", run: () => { shell.screen.feedback?.("resume"); close(); } },
+      options, { kind: "submenu", label: "Shader", open: shaders },
+      { kind: "action", label: "Quit game", run: () => { close(); shell.quit(launch); } },
+      launch.resumable ? { kind: "action", label: "Suspend game", run: () => { close(); shell.quit(launch, true); } } : undefined,
+    );
     this.screen.feedback?.("pause");
-    this.open(page, () => void release());
+    this.open({ title: "Game options", get entries() { return entries(); } }, () => void release());
   }
 
   private quit(launch: LaunchInstance, resumable = false) {
