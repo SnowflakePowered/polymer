@@ -14,7 +14,7 @@ import { FolderMenu } from "./folders";
 import { DownloadOverlay, GameView, SCREEN_LAYOUTS, type ScreenLayout } from "./game";
 import { FirmwareMenu } from "./firmware";
 import { MappingMenu } from "./mapping";
-import { CaptureOverlay, KeyboardOverlay, MenuOverlay, MenuStyle, type MenuEntry, type MenuPage, type ShellScreen } from "./menu";
+import { CaptureOverlay, KeyboardOverlay, MenuOverlay, MenuStyle, type MenuEntry, type MenuPage, type Overlay, type ShellScreen } from "./menu";
 import { OrderMenu } from "./order";
 import { SaveMenu } from "./saves";
 import { StorageMenu } from "./storage";
@@ -41,12 +41,13 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
   readonly shaders = new PlatformShaders();
   private pauses = new PauseRegistry();
   private textInput = new TextInputQueue();
+  private displayedRequest?: number;
   private stopTextInput = () => {};
   private useSystemKeyboard = android;
   protected themes: InstalledTheme[] = [];
   protected view: V | null = null;
   protected game: GameView | null = null;
-  protected overlay: MenuOverlay | KeyboardOverlay | AchievementsOverlay | null = null;
+  protected overlay: Overlay | null = null;
   private achievements = new LibraryAchievements(window.Polymer);
   private presets: Promise<ShaderPresetEntry[]> | null = null;
   style: MenuStyle;
@@ -409,6 +410,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
 
   finished(error?: string) {
     this.stopTextInput();
+    this.textInput.watch(null);
     this.game?.dispose();
     this.game = null;
     this.overlay?.close();
@@ -484,9 +486,12 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
 
   private textRequested() {
     const request = this.textInput.current;
+    if (request?.id === this.displayedRequest) return;
+    this.displayedRequest = request?.id;
     if (!request) return;
     if (request.kind === "keyboard") {
-      this.keyboard(request.title || "Enter text", request.initialText ?? "", request.maxLength ?? null, (result, text) => this.textInput.finish(result, text, true));
+      this.keyboard(request.title || request.text || "Enter text", request.initialText ?? "", request.maxLength ?? null,
+        (result, text) => this.textInput.finish(result, text, !this.overlay));
       return;
     }
     const box = this.open({

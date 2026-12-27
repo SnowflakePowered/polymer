@@ -1,9 +1,12 @@
 import "@polymer-fe/frontend";
 import type { InputAction } from "@polymer-fe/frontend/navigation";
+import type { EntryResult } from "@polymer-fe/frontend/text-input";
+import type { TextInputRequest } from "@polymer-fe/frontend";
 import { MenuOverlay, type MenuEntry } from "@polymer-fe/theme-shell/menu";
 import { ThemeShell } from "@polymer-fe/theme-shell/shell";
 import { ThemeStorage, type InstalledTheme } from "@polymer-fe/theme-shell/themes";
 import { Screen } from "./screen";
+import { Flutterkey } from "./keyboard";
 import { Home } from "./home";
 import type { Shortcut } from "./dock";
 import { Library, type Tile } from "./library";
@@ -50,6 +53,17 @@ class Silk extends ThemeShell<Screen, Home> {
     });
     window.Polymer.library.addEventListener("contentchange", refresh);
     window.Polymer.library.addEventListener("metadatachange", refresh);
+    this.router.fields.addEventListener("textinput", event => {
+      const request = (event as CustomEvent<TextInputRequest>).detail;
+      if (this.overlay instanceof Flutterkey) {
+        this.router.fields.answerTextInput(request.id, { button: 1, text: null });
+        this.overlay.node.focus();
+        return;
+      }
+      this.keyboard(request.title || "Enter text", request.initialText ?? "", request.maxLength ?? null, (result, text) => {
+        this.router.fields.answerTextInput(request.id, { button: result === "submit" ? 0 : 1, text: result === "submit" ? text : null });
+      });
+    });
   }
 
   protected async loaded() {
@@ -165,6 +179,18 @@ class Silk extends ThemeShell<Screen, Home> {
         if (folder) this.enter(folder);
       }
     }
+  }
+
+  protected override keyboard(title: string, text: string, maxLength: number | null, finish: (result: EntryResult, text: string) => void) {
+    const previous = this.overlay;
+    const game = this.game;
+    this.overlay = new Flutterkey(this.screen, this.style, this.router, this.host, this.library.theme,
+      this.preferences.keyboardLayout, title, text, maxLength, finish, () => {
+        this.overlay = previous;
+        if (game && !this.game) previous?.close();
+        this.syncMedia();
+      });
+    this.syncMedia();
   }
 
   private prompt(title: string, value: string, save: (text: string) => void) {

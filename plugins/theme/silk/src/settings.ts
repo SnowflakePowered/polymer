@@ -91,6 +91,9 @@ export class Settings {
       Settings.section("Glass & surfaces", () => this.glass()),
       Settings.section("Hero artwork", () => this.hero()),
       Settings.section("Dock & hints", () => this.dock()),
+      Settings.choice("Keyboard layout", this.prefs.keyboardLayout,
+        { auto: "Auto", qwerty: "QWERTY", qwertz: "QWERTZ", azerty: "AZERTY" },
+        value => { this.prefs.keyboardLayout = value; this.changed("save"); }),
       Settings.toggle("24-hour clock", this.prefs.clock24, value => { this.prefs.clock24 = value; this.changed("appearance"); }),
       { kind: "action", label: "Restore theme appearance", run: () => {
         this.prefs.mode = "theme";

@@ -31,6 +31,7 @@ export class Preferences implements ShellPreferences {
   hiddenFolders: string[] = ["hidden", "unplayed", "most_played", "newly_added", "random"];
   showTitles = false;
   clock24 = false;
+  keyboardLayout = "auto";
   private writes = Promise.resolve();
   private stale = new Set<string>();
 
