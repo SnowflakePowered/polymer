@@ -1,4 +1,4 @@
-import { DialogParts as Dialog, Button, ButtonGlyph } from "../../ui";
+import { DialogParts as Dialog, Button, ActionHints } from "../../ui";
 import { Show, createMemo } from "solid-js";
 import { produce, unwrap } from "solid-js/store";
 import { Icon } from "../../ui";
@@ -10,7 +10,7 @@ import "./GameDetailsPage.css";
 
 export function GameDetailsPage() {
   const shell = useShell();
-  let panel: HTMLDivElement | undefined;
+  let panel: HTMLDivElement | undefined, start!: HTMLButtonElement;
   const game = createMemo<PackageConfiguration | null>((previous) => shell.model.draft ?? previous, null);
   const emulator = () => game()?.candidates.find((item) => item.id === game()?.selectedEmulator) || game()?.candidates[0];
   const updateEmulatorById = (id: string, change: (emulator: EmulatorConfiguration) => void) => {
@@ -63,10 +63,11 @@ export function GameDetailsPage() {
           <Dialog.Title class="horizon-details-title">Game Settings</Dialog.Title>
           <p>{game()!.name} <span>· {window.Polymer.machine(game()!.platform)?.name ?? game()!.platform}</span></p>
         </header>
-        <SettingsSection game={game()!} emulator={emulator()!} selectEmulator={selectEmulator} updateEmulator={updateEmulator} updateConfiguration={updateConfiguration} />
+        <SettingsSection onDown={() => start.focus()} game={game()!} emulator={emulator()!} selectEmulator={selectEmulator} updateEmulator={updateEmulator} updateConfiguration={updateConfiguration} />
         <div class="horizon-details-footer">
-          <Button class="horizon-details-start" type="button" onClick={() => shell.launchDraft()}><Icon name="play" tone="action" />Start game</Button>
+          <Button ref={start} class="horizon-details-start" type="button" onClick={() => shell.launchDraft()}><Icon name="play" tone="action" />Start game</Button>
           <Button type="button" title="Escape" onClick={shell.cancelDetails}>Back</Button>
+          <ActionHints />
         </div>
       </Dialog.Content>
       </Dialog.Positioner>

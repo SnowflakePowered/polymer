@@ -16,7 +16,7 @@ export function BindingList(props: { onSelect(keys: readonly string[]): void; fa
       const elements = () => props.layout.elements.filter(element => kinds.includes(element.kind));
       return <Show when={elements().length}><section class="horizon-binding-group">
         <h3>{title}</h3>
-        <For each={elements()}>{element => <button type="button" class="horizon-binding-row" onClick={() => props.onSelect([element.key])} data-changed={element.key in props.overrides || undefined}>
+        <For each={elements()}>{element => <button type="button" data-select-ring class="horizon-binding-row" onClick={() => props.onSelect([element.key])} data-changed={element.key in props.overrides || undefined}>
           <span>{element.label}</span>
           <span class="horizon-callout"><SourceChip family={props.family} sources={[props.bindings[element.key] ?? "none"]} /></span>
         </button>}</For>

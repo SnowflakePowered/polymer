@@ -3,6 +3,9 @@
 .hz-field > [data-part='label'] { font-size: inherit; }
 .hz-field > [data-part='helper-text'], .hz-field > [data-part='error-text'] { grid-column: 1 / -1; font-size: .8em; color: var(--hz-muted); }
 .hz-field > [data-part='error-text'] { color: var(--hz-danger); }
+.hz-textbox { display: block; flex: 1; min-width: 0; border-radius: var(--hz-radius); --hz-ring-inset: 0; }
+.hz-textbox[data-focus-ring]::after { z-index: 1; }
+.hz-field .hz-textbox[data-focus-ring] input:focus { outline: none; }
 .hz-field input:not(.hz-hidden-input) { width: 100%; min-width: 0; min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid var(--hz-divider); border-radius: var(--hz-radius); color: var(--hz-text); background: var(--hz-panel); font: inherit; }
 /* Ark's clip-based hiding is insufficient in Blitz. Keep native form/focus behavior
    while removing UA input paint and keeping the hidden box inside its control. */
@@ -30,23 +33,61 @@
 .hz-slider [data-part='thumb']::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--hz-action); }
 .hz-choice { position: relative; min-width: 0; }
 .hz-choice-trigger { display: flex; justify-content: flex-start; align-items: center; width: 100%; min-height: 2.75rem; padding: .5rem .75rem; border: 0; border-radius: var(--hz-radius); background: transparent; color: var(--hz-action); font: inherit; text-align: left; cursor: pointer; }
-.hz-choice-trigger > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hz-choice-trigger > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hz-picker-positioner { z-index: calc(var(--hz-overlay-layer) + 30); }
-.hz-popup { width: max-content; min-width: min(16rem, calc(100vw - 2rem)); max-width: min(30rem, calc(100vw - 2rem)); max-height: min(34rem, var(--available-height, calc(100vh - 5rem)), calc(100vh - 5rem)); z-index: calc(var(--hz-overlay-layer) + 30); overflow: hidden; display: flex; flex-direction: column; padding: .25rem; background: var(--hz-overlay); border: 1px solid var(--hz-divider); border-radius: var(--hz-radius); box-shadow: 0 .5rem 1.5rem var(--hz-shadow); }
+.hz-popup { width: max-content; min-width: min(16rem, calc(100vw - 2rem)); max-width: min(30rem, calc(100vw - 2rem)); max-height: min(34rem, var(--available-height, calc(100vh - 5rem)), calc(100vh - 5rem)); z-index: calc(var(--hz-overlay-layer) + 30); overflow: hidden; display: flex; flex-direction: column; background: var(--hz-overlay); border: 1px solid var(--hz-divider); border-radius: var(--hz-radius); box-shadow: 0 .5rem 1.5rem var(--hz-shadow); }
 .hz-popup[hidden], .hz-popup[data-state='closed'] { display: none !important; }
-.hz-choice-list { flex: 1; min-height: 0; overflow: auto; padding: .25rem; outline: none; }
-.hz-option { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; min-height: 3rem; padding: .6rem .75rem; border: var(--hz-focus-width) solid transparent; border-radius: .25rem; cursor: pointer; }
+.hz-choice-list { flex: 1; min-height: 0; overflow: auto; outline: none; }
+.hz-choice-backdrop { z-index: 1001; }
+.hz-popup.hz-choice-sheet { position: fixed; inset: auto 0 0; z-index: 1002; width: 100%; max-width: none; max-height: min(37rem, 100%); padding: 0 min(2.35vw, 2.5rem); border: 0; border-radius: 0; background: var(--hz-surface); }
+.hz-choice-sheet > header { display: flex; flex: none; align-items: center; justify-content: center; min-height: 4.5rem; padding: .5rem 1rem; border-bottom: 1px solid var(--hz-divider); text-align: center; overflow-wrap: anywhere; font-size: 1.2em; }
+.hz-choice-sheet .hz-choice-list { flex: 0 1 auto; width: min(47.5rem, 100%); scroll-padding-block: 1rem; margin: 0 auto; padding: 2.5rem min(1.25rem, 2vw); }
+.hz-choice-sheet .hz-option { --hz-ring-radius: var(--hz-radius); border-top: 1px solid var(--hz-divider); border-radius: 0; }
+.hz-choice-sheet .hz-option[data-highlighted] { border-radius: var(--hz-radius); }
+[data-cursor-style="switch1"] .hz-choice-sheet [data-part='item-group']:last-child .hz-option:last-child { border-bottom: 1px solid var(--hz-divider); }
+.hz-choice-sheet .hz-hints { height: 4.5rem; }
+@media (max-height: 540px) {
+  .hz-choice-sheet > header { min-height: 3.5rem; }
+  .hz-choice-sheet .hz-hints { height: 3.5rem; }
+  .hz-choice-sheet .hz-choice-list { padding-block: 1rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hz-choice-sheet[data-state='open'] { animation: hz-sheet-in 100ms ease-out; }
+  .hz-choice-backdrop { animation: hz-scrim-in 100ms linear; }
+}
+@keyframes hz-sheet-in { from { opacity: 0; transform: translateY(.625rem); } to { opacity: 1; transform: translateY(0); } }
+@keyframes hz-scrim-in { from { opacity: 0; } to { opacity: 1; } }
+.hz-option { display: flex; align-items: center; justify-content: space-between; gap: .625rem; min-height: var(--hz-row-height); padding: .375rem var(--hz-row-inset); border-radius: var(--hz-radius); cursor: pointer; }
 .hz-option > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .hz-option small { display: block; font-size: .8em; color: var(--hz-muted); }
 .hz-option[data-highlighted] { background: var(--hz-raised); }
 .hz-option:not([data-disabled]):hover { background: var(--hz-raised); }
 .hz-option:not([data-disabled]):active { background: var(--hz-panel); }
 .hz-option[data-state='checked'] { color: var(--hz-action); }
-.hz-option-mark { display: inline-grid; place-content: center; width: 1.15em; height: 1.15em; flex: none; border: 2px solid var(--hz-divider); border-radius: 50%; font-size: 1em; }
-.hz-option[data-state='checked'] .hz-option-mark { border-color: var(--hz-action); background: var(--hz-action); color: var(--hz-raised); }
-.hz-option-mark:not([data-multiple]) [data-part='item-indicator'] { width: .35em; height: .35em; border-radius: 50%; background: currentColor; font-size: inherit; color: var(--hz-raised); overflow: hidden; text-indent: -9999px; }
-.hz-option-mark[data-multiple] { border-radius: .15rem; }
-.hz-option-mark[data-multiple] [data-part='item-indicator'] { font-size: .8em; line-height: 1; }
+.hz-option-mark { display: inline-grid; place-content: center; width: 1.875rem; height: 1.875rem; flex: none; color: var(--hz-action); font-size: 1.25em; line-height: 1; }
+.hz-option-mark[data-multiple] { border: 2px solid var(--hz-divider); border-radius: var(--hz-radius); }
+.hz-option[data-state='checked'] .hz-option-mark[data-multiple] { border-color: var(--hz-action); }
+.hz-option-mark [data-part='item-indicator'] { animation: hz-check-in 33ms linear; }
+@keyframes hz-check-in { from { opacity: 0; transform: scale(.3); } to { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .hz-option-mark [data-part='item-indicator'] { animation: none; } }
+[data-cursor-style="switch2"] .hz-choice-backdrop { background: transparent; animation: none; }
+[data-cursor-style="switch2"] .hz-setting-row:has(.hz-choice-trigger[data-state='open']) { border-radius: var(--hz-radius-card); box-shadow: inset 0 0 0 var(--hz-focus-width) #398de8; }
+[data-cursor-style="switch2"] .hz-choice-sheet:not([data-positioned]) { opacity: 0; pointer-events: none; }
+[data-cursor-style="switch2"] .hz-choice-sheet {
+  inset: var(--hz-picker-top, 12px) var(--hz-picker-right, 12px) auto auto;
+  width: max-content; min-width: min(14em, calc(100% - 1.5rem)); max-width: min(26em, calc(100% - 1.5rem)); max-height: calc(100% - 1.5rem);
+  padding: 0; border: 1px solid var(--hz-track); border-radius: .85em; background: var(--hz-overlay); animation: none;
+}
+[data-color-mode="dark"][data-cursor-style="switch2"] .hz-choice-sheet { --hz-overlay: #45464b; --hz-raised: #505157; --hz-track: #a9a9ae; }
+[data-cursor-style="switch2"] .hz-choice-sheet > header, [data-cursor-style="switch2"] .hz-choice-sheet .hz-hints { display: none; }
+[data-cursor-style="switch2"] .hz-choice-sheet .hz-choice-list { width: 100%; padding: .4em; scroll-padding-block: .4em; }
+[data-cursor-style="switch2"] .hz-choice-sheet .hz-option {
+  min-height: 2.8em; padding: .4em 1em; gap: 1.25em; border: 0; border-radius: .45em;
+  --hz-ring-radius: .45em; --hz-ring-start: #086cfe; --hz-ring-middle: #f4fcff; --hz-ring-end: #53bfff;
+}
+[data-cursor-style="switch2"] .hz-option-mark { width: 1.25em; height: 1.25em; border: 2px solid var(--hz-track); border-radius: 50%; font-size: 1em; }
+[data-cursor-style="switch2"] .hz-option[data-state='checked'] .hz-option-mark { border-color: var(--hz-action); background: var(--hz-action); }
+[data-cursor-style="switch2"] .hz-option-mark [data-part='item-indicator'] { width: .42em; height: .42em; border-radius: 50%; background: white; overflow: hidden; text-indent: -9999px; animation: none; }
 .hz-option-group { color: var(--hz-muted); font-size: .8em; padding: .5rem .75rem; }
 .hz-picker-actions { display: flex; justify-content: flex-end; gap: .5rem; padding: .5rem; border-top: 1px solid var(--hz-divider); flex: none; }
 .hz-combobox-control { display: flex; min-width: 0; border-radius: var(--hz-radius); }
@@ -58,7 +99,15 @@
 .hz-choice-announcement { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; opacity: 0; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 650px) { .hz-field { grid-template-columns: 1fr; } .hz-choice-trigger { text-align: left; } }
 
-/* Focus belongs to the whole setting, including its label and help text. */
+.hz-setting-row .hz-field { min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .375rem .625rem; }
+.hz-setting-row .hz-field:has(> .hz-toggle, > .hz-checkbox) { grid-template-columns: minmax(0, 1fr) auto; }
+.hz-setting-row .hz-choice-trigger { justify-content: flex-end; text-align: right; padding: 0; }
+.hz-setting-row .hz-choice-trigger > span { white-space: normal; overflow-wrap: anywhere; }
+.hz-setting-row .hz-field > [data-part='helper-text'] { line-height: 1.35; }
+@media (max-width: 600px) {
+  .hz-setting-row .hz-field { grid-template-columns: minmax(0, 1fr); }
+  .hz-setting-row .hz-choice-trigger { min-height: 1.75rem; justify-content: flex-start; text-align: left; }
+}
 .hz-setting-row[data-focus-ring] { border-radius: var(--hz-radius-card); background: var(--hz-panel); }
 .hz-setting-row[data-focus-ring] :focus, .hz-setting-row[data-focus-ring] [data-part][data-focus] { outline: none; }
 }

@@ -1,7 +1,7 @@
 import { createContext, createEffect, useContext, type Accessor, type ParentProps } from "solid-js";
 import { palette, type ColorMode, type Tone } from "./palette";
 
-const gothic = new URL(`${import.meta.env.BASE_URL}fonts/BIZUDPGothic-Regular.ttf`, location.href).href;
+const gothic = new URL(`${import.meta.env.BASE_URL}fonts/${import.meta.env.HORIZON_FONT}`, location.href).href;
 const CHROME_TONES = { light: { scrim: "#0000005c", shadow: "#00000029" }, dark: { scrim: "#0000008c", shadow: "#00000073" } } as const;
 
 export { palette, type ColorMode, type Tone } from "./palette";

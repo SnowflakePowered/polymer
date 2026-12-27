@@ -2,6 +2,7 @@ import { For, Show, createEffect, createResource, createSignal, onCleanup } from
 import { useShell } from "../../app/shell-context";
 import { AvatarButton } from "../../components/AvatarButton";
 import { ActionHints, Icon, ScrollingText, useInputScope, useNavigation, type Direction, type IconName, type Tone } from "../../ui";
+import { useSaveProfiles } from "../saves/SaveProfiles";
 import { StatusBar } from "./StatusBar";
 import { platformArt } from "./platform-art";
 import "./HomePage.css";
@@ -16,6 +17,7 @@ const DOCK: readonly { path: string; icon: IconName; label: string; tone: Tone }
 
 export function HomePage() {
   const shell = useShell();
+  const profiles = useSaveProfiles();
   const navigation = useNavigation();
   let root!: HTMLElement, track!: HTMLDivElement;
   const [platforms] = createResource(() => window.Polymer.library.games.platforms(), { initialValue: [] });
@@ -52,13 +54,7 @@ export function HomePage() {
         .sort((a, b) => Math.abs(center(a) - x) - Math.abs(center(b) - x))[0];
     }
     if (next) next.focus();
-    else {
-      navigation.sounds.play("blocked");
-      active.removeAttribute("data-bump");
-      requestAnimationFrame(() => {
-        if (active === document.activeElement) active.setAttribute("data-bump", direction);
-      });
-    }
+    else navigation.bump(direction);
   };
   useInputScope(() => ({ root, navigation: true,
     hints: () => [{ action: "back", label: "Library" }, { action: "activate", label: "OK" }],
@@ -99,7 +95,7 @@ export function HomePage() {
     </div>
     <nav class="horizon-home-dock" data-home-row aria-label="Library sections">
       <For each={DOCK}>{item =>
-        <button type="button" class="horizon-home-dock-button" data-brand={item.tone === "onBrand" || undefined} data-select-ring="outer" aria-label={item.label} onClick={() => item.path === "/" ? openLibrary() : shell.navigate(item.path)}>
+        <button type="button" class="horizon-home-dock-button" data-brand={item.tone === "onBrand" || undefined} data-select-ring="outer" aria-label={item.label} onClick={() => item.path === "/saves" ? profiles.pick() : shell.navigate(item.path)}>
           <Icon name={item.icon} tone={item.tone} strokeWidth={1.6} />
           <span class="horizon-home-name">{item.label}</span>
         </button>

@@ -12,6 +12,7 @@
   --hz-brand: var(--hz-colors-brand); --hz-on-brand: var(--hz-colors-on-brand); --hz-scrim: var(--hz-colors-scrim); --hz-shadow: var(--hz-colors-shadow);
   --hz-font: var(--hz-fonts-body);
   --hz-space-1: .25rem; --hz-space-2: .5rem; --hz-space-3: .75rem; --hz-space-4: 1rem; --hz-space-6: 1.5rem; --hz-space-8: 2rem;
+  --hz-row-height: 3.75rem; --hz-row-inset: .9375rem;
   --hz-small: .875rem; --hz-body: clamp(1rem, 1.45vw, 1.5rem); --hz-title: clamp(1.6rem, 2.5vw, 2.25rem);
   --hz-radius: var(--hz-radii-control); --hz-radius-card: var(--hz-radii-card); --hz-radius-panel: var(--hz-radii-panel);
   --hz-focus-width: 3px; --hz-ring-gap: calc(var(--hz-focus-width) + 4px); --hz-ring-turn: 6.7s; --hz-ring-direction: normal; --hz-glint-direction: reverse;

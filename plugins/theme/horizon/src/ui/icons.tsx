@@ -10,7 +10,10 @@ const paths: Record<IconName, () => JSX.Element> = {
   library: () => <><rect x="3.5" y="3.5" width="7" height="7" rx=".57" /><rect x="13.5" y="3.5" width="7" height="7" rx=".57" /><rect x="3.5" y="13.5" width="7" height="7" rx=".57" /><rect x="13.5" y="13.5" width="7" height="7" rx=".57" /></>,
   saves: () => <><path d="M4 2.5h13l3.5 3.5v15h-17V3Z" /><path d="M7 2.5V9h9.5V2.5M7 21v-7.5h10V21M13.5 4v3.5" /></>,
   storage: () => <><path d="M5 4h14l3 11v5.5H2V15Z" /><path d="M2 15h20M6 17.5h7.5" /><circle cx="18" cy="17.75" r=".65" fill="currentColor" stroke="none" /></>,
-  settings: () => <><path d="M10 2.5 9.5 5 7 6 5 5l-2.5 4 2 1.5v3l-2 1.5L5 19l2-1 2.5 1 .5 2.5h4.5L15 19l2.5-1 2 1 2.5-4-2-1.5v-3L22 9l-2.5-4-2 1L15 5l-.5-2.5Z" /><circle cx="12.25" cy="12" r="4" /></>,
+  settings: () => <g stroke-width="1.8" stroke-linecap="butt">
+    <circle cx="12" cy="12" r="5.5" />
+    <path d="M12 2.6v3.9M12 17.5v3.9M2.6 12h3.9M17.5 12h3.9M5.35 5.35l2.76 2.76M15.89 15.89l2.76 2.76M5.35 18.65l2.76-2.76M15.89 8.11l2.76-2.76" />
+  </g>,
   back: () => <path d="m15 5-7 7 7 7" />,
   play: () => <path d="m9 5 10 7-10 7Z" />,
   info: () => <><path d="M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18Z" /><path d="M12 11v6M12 7h.01" /></>,

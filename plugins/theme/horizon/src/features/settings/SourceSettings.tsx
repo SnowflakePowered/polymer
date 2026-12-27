@@ -3,7 +3,6 @@ import { useLibrarySources } from "@polymer-fe/solid/settings";
 import type { LibrarySource } from "@polymer-fe/frontend";
 import { ActionDialog, ActionRow, ConfirmDialog, Section } from "../../ui";
 import { useShell } from "../../app/shell-context";
-import "./SourceSettings.css";
 
 const STATES: Record<LibrarySource["state"], string> = {
   watching: "Watching for changes",
@@ -37,7 +36,7 @@ export function SourceSettings() {
     <ActionRow next pending={adding()} onClick={() => void add()}>Add folder</ActionRow>
     <Show when={migrators.length}>
       <Section title="Import from another frontend">
-        <ul class="horizon-source-list">
+        <ul class="horizon-settings-list">
           <For each={migrators}>{plugin => <li>
             <ActionRow next pending={migrating() === plugin.id} disabled={migrating() !== null} onClick={() => void migrate(plugin)}>{plugin.name}</ActionRow>
           </li>}</For>
@@ -46,7 +45,7 @@ export function SourceSettings() {
     </Show>
     <Section title="Library folders">
       <Show when={list().length} fallback={<p class="hz-description">No folders have been added.</p>}>
-        <ul class="horizon-source-list">
+        <ul class="horizon-settings-list">
           <For each={list()}>{source => <li>
             <ActionRow next description={STATES[source.state]} onClick={() => setSelected(source)}>{source.root}</ActionRow>
           </li>}</For>

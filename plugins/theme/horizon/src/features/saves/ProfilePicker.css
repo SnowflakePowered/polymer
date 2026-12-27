@@ -1,0 +1,29 @@
+@layer horizon {
+.horizon-profile-form { display: grid; gap: 1rem; }
+.hz-dialog-positioner.horizon-profile-positioner { display: flex; flex-direction: column; align-items: stretch; padding: 0; z-index: calc(var(--hz-overlay-layer) - 1); }
+.horizon-profile-backdrop { flex: 1; min-height: 0; background: var(--hz-scrim); pointer-events: auto; }
+.hz-dialog.horizon-profile-picker {
+  position: relative; width: 100%; max-height: 100%; padding: 0 3.6%; background: var(--hz-overlay);
+  border-radius: var(--hz-radius-panel) var(--hz-radius-panel) 0 0;
+  --portrait: clamp(4.5rem, min(13.28vw, 23.6vh), 12rem);
+  font-size: clamp(1rem, 1.85vw, 1.625rem);
+}
+.horizon-profile-picker [data-part=title] { margin: 0; padding: 5vh 2.5% 0; font-size: 1.1em; font-weight: 400; }
+.horizon-profile-picker [role=alert] { margin: .5em 2.5% 0; color: var(--hz-danger); }
+.horizon-profile-list { display: flex; align-items: center; gap: max(1em, var(--hz-ring-gap)); overflow: auto; padding: 7vh 1em; scroll-padding-inline: 1em; }
+.horizon-profile-list button { display: flex; flex-direction: column; align-items: center; width: var(--portrait); flex: none; color: inherit; font: inherit; background: none; border: 0; padding: 0; }
+.horizon-profile-list button:first-child { margin-left: auto; }
+.horizon-profile-list button:last-child { margin-right: auto; }
+.horizon-profile-list button:focus { outline: none; }
+.horizon-profile-list [data-select-ring] { width: 100%; aspect-ratio: 1; border-radius: var(--hz-radius); box-shadow: 0 .12em .35em var(--hz-shadow); }
+.horizon-profile-icon, .horizon-add-profile > span:first-child { display: grid; place-items: center; width: 100%; height: 100%; font-size: calc(var(--portrait) * .48); color: white; line-height: 1; border-radius: var(--hz-radius); }
+.horizon-profile-name { width: 100%; padding-top: .8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.horizon-add-profile > span:first-child { color: var(--hz-muted); background: var(--hz-raised); height: auto; }
+.horizon-profile .horizon-profile-icon { width: 2em; height: 2em; font-size: 1em; flex: none; }
+.horizon-profile-picker .hz-hints { min-height: 10vh; height: auto; padding-block: .5em; gap: .25em 1.25em; font-size: 1em; flex-wrap: wrap; }
+:root:not([data-color-mode=dark]) .horizon-profile-picker .hz-button-glyph { filter: brightness(.2); }
+@media (prefers-reduced-motion: no-preference) {
+  .horizon-profile-picker[data-state=open] { animation: horizon-profile-in 125ms ease-out; }
+}
+@keyframes horizon-profile-in { from { transform: translateY(100%); } }
+}

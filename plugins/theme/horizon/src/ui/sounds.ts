@@ -5,9 +5,21 @@ import blocked from "../assets/sounds/blocked.wav";
 import launch from "../assets/sounds/launch.wav";
 import type { ActionName } from "@polymer-fe/frontend/navigation";
 
-export type SoundName = "move" | "select" | "back" | "blocked" | "launch";
-
-const SOURCES: Record<SoundName, string> = { move, select, back, blocked, launch };
+const effects = import.meta.glob<string>("../assets/qlaunch/*.wav", { eager: true, import: "default" });
+const SOURCES = {
+  move: effects["../assets/qlaunch/SeBtnFocus.wav"] ?? move,
+  select: effects["../assets/qlaunch/SeBtnDecide.wav"] ?? select,
+  back: effects["../assets/qlaunch/SeFooterDecideBack.wav"] ?? back,
+  blocked: effects["../assets/qlaunch/SeKeyErrorCursor.wav"] ?? blocked,
+  launch: effects["../assets/qlaunch/SeGameIconDecide.wav"] ?? launch,
+  category: effects["../assets/qlaunch/SeSetNaviFocus.wav"] ?? move,
+  dock: effects["../assets/qlaunch/SeAppletGrayBtnFocus.wav"] ?? move,
+  tile: effects["../assets/qlaunch/SeGameIconFocus.wav"] ?? move,
+  tileLimit: effects["../assets/qlaunch/SeGameIconLimit.wav"] ?? blocked,
+  toggleOn: effects["../assets/qlaunch/SeToggleBtnOn.wav"] ?? select,
+  toggleOff: effects["../assets/qlaunch/SeToggleBtnOff.wav"] ?? select,
+};
+export type SoundName = keyof typeof SOURCES;
 const VOICES = 3;
 const HANDLED: Partial<Record<ActionName, SoundName>> = { move: "move", activate: "select", back: "back", details: "select", previous: "move", next: "move" };
 
@@ -35,6 +47,13 @@ export class SoundBoard {
   }
 
   play(name: SoundName) {
+    if (name === "move") {
+      const active = document.activeElement;
+      if (active?.closest(".hz-categories")) name = "category";
+      else if (active?.closest(".horizon-home-dock")) name = "dock";
+      else if (active?.closest(".horizon-home-track, .horizon-game-wall")) name = "tile";
+    }
+    if (name === "blocked" && document.activeElement?.closest(".horizon-home-track, .horizon-game-wall")) name = "tileLimit";
     this.played = true;
     const voice = this.voices.get(name);
     if (!voice) return;

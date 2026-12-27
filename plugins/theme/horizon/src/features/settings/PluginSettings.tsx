@@ -14,15 +14,18 @@ function ValueOption(props: { option: PluginOption; disabled: boolean; save(valu
   const parsed = () => numeric() ? Number(value()) : value();
   const invalid = () => numeric() && (!value().trim() || !Number.isFinite(parsed()));
   return <div class="horizon-plugin-value">
-    <TextField label={props.option.display} value={value()} disabled={props.disabled} error={invalid() ? "Enter a number" : undefined} onValueChange={setValue} />
-    <Button disabled={props.disabled || invalid() || parsed() === props.option.value} onClick={() => props.save(parsed())}>Save</Button>
+    <TextField label={props.option.display} value={value()} readOnly={props.disabled} error={invalid() ? "Enter a number" : undefined} onValueChange={setValue} />
+    <Button disabled={props.disabled || invalid() || parsed() === props.option.value} onClick={event => {
+      event.currentTarget.parentElement?.querySelector("input")?.focus();
+      props.save(parsed());
+    }}>Save</Button>
   </div>;
 }
 
 function PluginPage(props: { entry: Entry; back(): void; failed(error: unknown): void }) {
   const settings = usePluginOptions(props.entry.plugin, props.failed, props.entry.options);
   let root!: HTMLElement;
-  useInputScope(() => ({ root, navigation: true, handle: action => {
+  useInputScope(() => ({ root, handle: action => {
     if (action.type !== "back") return false;
     props.back();
     return true;
@@ -35,11 +38,11 @@ function PluginPage(props: { entry: Entry; back(): void; failed(error: unknown):
         <For each={settings.options} fallback={<p>No settings available</p>}>{option => <SettingRow>
           <Switch fallback={<p>{option.display}: {String(option.value)}</p>}>
             <Match when={option.choices.length}>
-              <Select label={option.display} value={String(option.value)} disabled={settings.saving() !== null} items={option.choices.map(choice => ({ value: String(choice.value), label: choice.label }))}
+              <Select label={option.display} value={String(option.value)} readOnly={settings.saving() !== null} items={option.choices.map(choice => ({ value: String(choice.value), label: choice.label }))}
                 onValueChange={value => void settings.configure(option, option.choices.find(choice => String(choice.value) === value)?.value)} />
             </Match>
             <Match when={typeof option.default === "boolean"}>
-              <Toggle label={option.display} checked={option.value === true} disabled={settings.saving() !== null} onCheckedChange={checked => void settings.configure(option, checked)} />
+              <Toggle label={option.display} checked={option.value === true} readOnly={settings.saving() !== null} onCheckedChange={checked => void settings.configure(option, checked)} />
             </Match>
             <Match when={typeof option.default === "string" || typeof option.default === "number"}>
               <ValueOption option={option} disabled={settings.saving() !== null} save={value => void settings.configure(option, value)} />
@@ -51,7 +54,7 @@ function PluginPage(props: { entry: Entry; back(): void; failed(error: unknown):
   </section>;
 }
 
-export function PluginSettings() {
+export function PluginSettings(props: { manage(): void }) {
   const shell = useShell();
   const failed = (error: unknown) => shell.setModel("error", error instanceof Error ? error.message : String(error));
   const plugins = usePlugins(failed);
@@ -63,9 +66,9 @@ export function PluginSettings() {
     requestAnimationFrame(() => [...root.querySelectorAll<HTMLButtonElement>("button[data-plugin]")].find(button => button.textContent === name)?.focus());
   };
   return <div ref={root}><Show when={selected()} keyed fallback={<Section title="Plugins">
-    <ActionRow next onClick={() => void window.Polymer.plugin.manage().catch(failed)}>Manage plugins</ActionRow>
+    <ActionRow next data-manage-plugins onClick={props.manage}>Manage plugins</ActionRow>
     <Show when={plugins()} fallback={<p role="status">Loading…</p>}><For each={plugins()}>{entry =>
-      <Show when={entry.options.length} fallback={<p class="horizon-plugin-name">{entry.plugin.name}</p>}>
+      <Show when={entry.options.length} fallback={<SettingRow>{entry.plugin.name}</SettingRow>}>
         <ActionRow next data-plugin={entry.plugin.id} onClick={() => setSelected(entry)}>{entry.plugin.name}</ActionRow>
       </Show>
     }</For></Show>

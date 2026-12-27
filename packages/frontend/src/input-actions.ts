@@ -9,10 +9,6 @@ const BUTTONS = [
 const DIRECTIONS: Record<string, Direction> = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
 const KEYS: Record<string, InputAction["type"]> = { Enter: "activate", " ": "activate", Escape: "back", Shift: "details", PageUp: "previous", PageDown: "next" };
 
-/**
- * Translates keyboard and controller state into semantic actions for a router.
- * Directional input repeats after 350 ms and then every 90 ms until released or the scopes change.
- */
 export class InputActionSource {
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   private axes = new Map<string, number>();
@@ -28,11 +24,11 @@ export class InputActionSource {
   start() {
     if (this.polymer.controllers.connected.length > 0) this.router.useModality("controller");
     this.polymer.controllers.addEventListener("controllerconnected", this.connected);
-    this.polymer.controllers.addEventListener("statechange", this.clear);
+    this.polymer.controllers.addEventListener("controllerdisconnected", this.clear);
     this.polymer.controllers.addEventListener("playerchange", this.clear);
     this.polymer.input.addEventListener("input", this.input);
-    this.router.addEventListener("revision", this.clear);
     window.addEventListener("keydown", this.keyboard);
+    window.addEventListener("keyup", this.keyup, true);
     window.addEventListener("blur", this.clear);
     document.addEventListener("focusin", this.router.focusChanged);
     if (android) document.addEventListener("click", this.router.fieldClicked);
@@ -40,12 +36,12 @@ export class InputActionSource {
 
   dispose() {
     this.clear();
-    this.polymer.controllers.removeEventListener("statechange", this.clear);
+    this.polymer.controllers.removeEventListener("controllerdisconnected", this.clear);
     this.polymer.controllers.removeEventListener("playerchange", this.clear);
     this.polymer.controllers.removeEventListener("controllerconnected", this.connected);
     this.polymer.input.removeEventListener("input", this.input);
-    this.router.removeEventListener("revision", this.clear);
     window.removeEventListener("keydown", this.keyboard);
+    window.removeEventListener("keyup", this.keyup, true);
     window.removeEventListener("blur", this.clear);
     document.removeEventListener("focusin", this.router.focusChanged);
     if (android) document.removeEventListener("click", this.router.fieldClicked);
@@ -64,15 +60,18 @@ export class InputActionSource {
   }
 
   private emit(key: string, action: InputAction) {
-    const revision = this.router.revision;
+    const root = action.type === "move" && this.router.navigationRoot;
     this.router.dispatch(action);
-    if (action.type !== "move" || this.router.revision !== revision) return;
+    if (!root || !action.event.defaultPrevented) return;
     this.stop(key);
+    const started = performance.now();
     const repeat = () => {
-      this.router.dispatch({ ...action, event: new Event("controller-repeat", { cancelable: true }) });
-      if (this.timers.has(key)) this.timers.set(key, setTimeout(repeat, 90));
+      if (!root.isConnected || root !== this.router.navigationRoot) return this.stop(key);
+      this.router.dispatch({ ...action, event: new Event("direction-repeat", { cancelable: true }) });
+      const delay = performance.now() - started < 1000 ? 85 : 50;
+      if (this.timers.has(key)) this.timers.set(key, setTimeout(repeat, delay));
     };
-    this.timers.set(key, setTimeout(repeat, 350));
+    this.timers.set(key, setTimeout(repeat, 320));
   }
 
   private readonly input = (event: Event) => {
@@ -101,12 +100,17 @@ export class InputActionSource {
     }));
   };
 
+  private readonly keyup = (event: KeyboardEvent) => this.stop(event.key);
+
   private readonly keyboard = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
     const target = event.target;
     if (event.key !== "Escape" && target instanceof Element && target.closest("input:not([type='checkbox']), textarea, select, [contenteditable='true']")) return;
-    if (event.repeat && !DIRECTIONS[event.key]) return;
+    if (event.repeat) {
+      if (this.timers.has(event.key)) event.preventDefault();
+      return;
+    }
     const type = DIRECTIONS[event.key] ? "move" : KEYS[event.key];
-    if (type) this.router.dispatch({ type, direction: DIRECTIONS[event.key], origin: "keyboard", sourceId: null, event });
+    if (type) this.emit(event.key, { type, direction: DIRECTIONS[event.key], origin: "keyboard", sourceId: null, event });
   };
 }

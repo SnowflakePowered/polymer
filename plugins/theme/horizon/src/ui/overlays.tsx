@@ -10,7 +10,7 @@ function DialogContent(props: ArkDialog.ContentProps & { onAction?: (action: Inp
   let root!: HTMLDivElement;
   useInputScope(() => ({ root, enabled: api().open, overlay: true, navigation: true, returnFocus: local.returnFocus,
     initialFocus: () => root.contains(document.activeElement) ? document.activeElement as HTMLElement : root.querySelector<HTMLElement>("[data-input-default], [autofocus]"),
-    hints: () => local.hints?.() ?? [{ action: "activate", label: "Select" }, { action: "back", label: "Back" }],
+    hints: () => local.hints?.() ?? [{ action: "back", label: "Back" }, { action: "activate", label: "OK" }],
     handle: action => { if (local.onAction?.(action)) return true; if (action.type !== "back") return false; api().setOpen(false); return true; } }));
   return <ArkDialog.Content {...rest} class={`hz-dialog ${local.class ?? ""}`} ref={element => { root = element; if (typeof local.ref === "function") local.ref(element); }} />;
 }

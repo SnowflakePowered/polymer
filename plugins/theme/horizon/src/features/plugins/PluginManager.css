@@ -1,0 +1,27 @@
+@layer horizon {
+.horizon-packages .hz-screen-header p { font-size: .8em; margin: .2em 0 0; overflow-wrap: anywhere; }
+.horizon-packages .hz-screen-header .hz-button { flex: none; padding: .35em .8em; min-height: 2.25em; font-size: .85em; }
+.horizon-packages .horizon-settings-panel > .hz-setting-row .hz-field { grid-template-columns: auto minmax(0, 1fr); }
+.horizon-packages .hz-categories small { font-size: .75em; margin-top: .25em; }
+.horizon-packages .horizon-entry .horizon-package-update { color: var(--hz-action); }
+.horizon-package-status { display: flex; align-items: center; gap: 1em; margin: 0; padding: .55em 2.6%; font-size: .85em; overflow-wrap: anywhere; }
+.horizon-package-status .hz-progress { flex: 1; }
+.horizon-packages > .hz-error { max-height: 18vh; overflow: auto; font-size: .85em; overflow-wrap: anywhere; }
+.horizon-package-title { display: flex; gap: .9em; align-items: center; padding: 1em var(--hz-row-inset); }
+.horizon-package-title > div { min-width: 0; }
+.horizon-package-title h2 { padding: 0; font-size: 1.15em; color: var(--hz-text); }
+.horizon-package-title small { display: block; margin-top: .3em; color: var(--hz-muted); }
+.horizon-package-info .hz-description { margin: 0 var(--hz-row-inset) 1em; line-height: 1.4; }
+.horizon-package-info .hz-details { font-size: .85em; }
+.horizon-package-info .hz-action-row[data-appearance=danger] { color: var(--hz-danger); }
+.horizon-package-review { overflow-wrap: anywhere; }
+.horizon-package-review p { margin: 0; }
+.horizon-package-review h3 { font-size: 1em; font-weight: 400; color: var(--hz-muted); }
+.horizon-package-review .hz-list-row { padding: .65em; border-top: 1px solid var(--hz-divider); }
+.horizon-package-review .hz-actions .hz-button { white-space: normal; }
+@media (max-width: 540px) {
+  .horizon-packages .hz-screen-header { gap: .5em; }
+  .horizon-packages .hz-screen-header .hz-button { max-width: 47%; }
+  .horizon-packages .hz-categories button { font-size: .95em; }
+}
+}

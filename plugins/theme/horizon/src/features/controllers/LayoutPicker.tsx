@@ -1,32 +1,47 @@
-import { For, Show, createSignal } from "solid-js";
+import { For, Show, createMemo, createSignal, onMount } from "solid-js";
 import type { InputLayout } from "@polymer-fe/frontend";
-import { SettingRow, TextField, useNavigation } from "../../ui";
+import { Icon, ScrollingText, SettingRow, TextField, useNavigation } from "../../ui";
+import { outlines } from "@polymer-fe/controller-assets/outlines";
+import { OutlinePreview } from "./ButtonGuide";
 
-export function LayoutPicker(props: { layouts: readonly InputLayout[]; value: string; onValueChange(id: string): void }) {
+export function LayoutPicker(props: {
+  layouts: readonly InputLayout[]; value: string; query: string; scrollTop: number;
+  onQuery(text: string): void; onValueChange(id: string): void; onSelect(id: string, scrollTop: number): void;
+}) {
   const navigation = useNavigation();
-  const [query, setQuery] = createSignal("");
+  const [focused, setFocused] = createSignal<string>();
+  let root!: HTMLElement, results!: HTMLElement;
+  onMount(() => { results.scrollTop = props.scrollTop; });
   const leave = (event: KeyboardEvent) => {
     const direction = event.key === "ArrowUp" ? "up" : event.key === "ArrowDown" ? "down" : undefined;
-    const root = (event.currentTarget as HTMLElement).closest<HTMLElement>(".horizon-mapping-overview");
-    if (!direction || !root || !(event.target instanceof HTMLInputElement) || !navigation.move(root, direction)) return;
+    if (!direction || !(event.target instanceof HTMLInputElement) || !navigation.move(root, direction)) return;
     event.preventDefault();
     navigation.focusChanged();
   };
-  const consoleOf = (layout: InputLayout) => layout.consoles.join(", ");
-  const controllerOf = (layout: InputLayout) => layout.name === layout.id ? "Layout" : layout.name;
-  const matches = () => {
-    const text = query().trim().toLowerCase();
-    return props.layouts.filter(layout => !text || `${consoleOf(layout)} ${controllerOf(layout)} ${layout.id}`.toLowerCase().includes(text));
-  };
-  return <aside class="horizon-layout-picker" aria-label="Layout" onKeyDown={leave}>
-    <SettingRow><TextField label="Find a layout" value={query()} placeholder="switch, playstation, ds" onValueChange={setQuery} /></SettingRow>
-    <div class="horizon-layout-results" role="list" aria-label="Layouts">
-      <Show when={matches().length} fallback={<p class="hz-description">No layouts match “{query().trim()}”.</p>}>
-        <For each={matches()}>{layout =>
-          <button type="button" role="listitem" class="horizon-layout-result" data-select-ring aria-current={layout.id === props.value || undefined} onClick={() => props.onValueChange(layout.id)}><span>{consoleOf(layout)}</span><span class="horizon-layout-controller">{controllerOf(layout)}</span></button>
-        }</For>
-      </Show>
-    </div>
-  </aside>;
+  const matches = createMemo(() => {
+    const text = props.query.trim().toLowerCase();
+    return props.layouts.filter(layout => !text || [...layout.consoles, layout.name, layout.id].join(" ").toLowerCase().includes(text));
+  });
+  const current = createMemo(() => matches().find(layout => layout.id === props.value) ?? matches()[0]);
+  return <div class="horizon-mapping-layout">
+    <aside class="horizon-mapping-overview">
+      <Show when={current()}>{layout => <>
+        <Show when={outlines[layout().id]} fallback={<Icon name="gamepad" />}><OutlinePreview layoutId={layout().id} /></Show>
+        <ScrollingText active={focused() === layout().id}>{layout().name}</ScrollingText>
+      </>}</Show>
+    </aside>
+    <section ref={root} class="horizon-layout-picker" aria-label="Layout" onKeyDown={leave}>
+      <SettingRow><TextField label="Find a layout" value={props.query} placeholder="switch, playstation, ds" onValueChange={props.onQuery} /></SettingRow>
+      <nav ref={results} class="horizon-layout-results" aria-label="Layouts">
+        <For each={matches()} fallback={<p class="hz-description">{props.query.trim() ? `No layouts match “${props.query.trim()}”.` : "No layouts available."}</p>}>{layout =>
+          <button type="button" class="horizon-layout-result" data-select-ring data-input-default={layout === current() ? "" : undefined}
+            aria-current={layout === current() || undefined} onFocus={() => { setFocused(layout.id); props.onValueChange(layout.id); }}
+            onBlur={() => setFocused(undefined)} onClick={() => props.onSelect(layout.id, results.scrollTop)}>
+            <ScrollingText active={focused() === layout.id}>{layout.consoles.join(", ") || layout.name}</ScrollingText>
+            <Show when={layout.consoles.length}><span class="horizon-layout-controller"><ScrollingText active={focused() === layout.id}>{layout.name}</ScrollingText></span></Show>
+          </button>}
+        </For>
+      </nav>
+    </section>
+  </div>;
 }
-
