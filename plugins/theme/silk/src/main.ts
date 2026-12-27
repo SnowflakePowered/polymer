@@ -5,7 +5,7 @@ import { Activity } from "./activity";
 import "@polymer-fe/frontend";
 import type { InputAction } from "@polymer-fe/frontend/navigation";
 import type { EntryResult } from "@polymer-fe/frontend/text-input";
-import type { TextInputRequest } from "@polymer-fe/frontend";
+import type { AchievementUnlock, TextInputRequest } from "@polymer-fe/frontend";
 import { MenuOverlay, type MenuEntry } from "@polymer-fe/theme-shell/menu";
 import { ThemeShell } from "@polymer-fe/theme-shell/shell";
 import type { InstalledTheme } from "@polymer-fe/theme-shell/themes";
@@ -350,12 +350,16 @@ class Silk extends ThemeShell<Screen, Home> {
     this.syncMedia();
   }
 
+  override achievement(unlock: AchievementUnlock) {
+    this.activity.achievement(unlock);
+  }
+
   private info() {
     const tile = this.view?.current;
     const icon = this.view?.preview()?.icon;
     if (this.overlay || this.moving || !tile || !icon) return;
     this.screen.play("select");
-    this.overlay = new Info(this.panelHost(), tile, icon, () => this.activate(tile));
+    this.overlay = new Info(this.panelHost(), tile, icon, this.achievements, () => this.activate(tile));
     this.syncMedia();
   }
 

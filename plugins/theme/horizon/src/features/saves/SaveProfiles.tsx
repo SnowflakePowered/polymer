@@ -2,6 +2,8 @@ import { For, Show, createContext, createEffect, createMemo, createSignal, useCo
 import { createResource } from "@polymer-fe/solid/state";
 import { useLocation, useNavigate } from "@solidjs/router";
 import type { ConsoleStorageVolume } from "@polymer-fe/frontend";
+import { errorMessage } from "@polymer-fe/frontend/format";
+import { platformName } from "@polymer-fe/frontend/platform";
 import { SaveLibrary, type SaveEntry } from "@polymer-fe/frontend/saves";
 import { ActionRow, ConfirmDialog, Dialog, Select, type MenuAction } from "../../ui";
 import { useShell } from "../../app/shell-context";
@@ -44,13 +46,12 @@ function createSaveProfiles() {
   const all = () => volumes.error ? [] : volumes() ?? [];
   const profiles = createMemo(() => SaveProfile.list(all()));
   const current = createMemo(() => profiles().find(profile => profile.volumes.some(item => item.id === profileId())) ?? profiles()[0]);
-  const platformName = (value: string) => window.Polymer.machine(value)?.name ?? value;
   const editable = createMemo(() => all().filter(item => item.kind !== "battery"));
   const run = async (action: () => Promise<unknown>) => {
     if (busy()) return false;
     setBusy(true); setError("");
     try { await action(); return true; }
-    catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); return false; }
+    catch (reason) { setError(errorMessage(reason)); return false; }
     finally { setBusy(false); }
   };
   const refresh = async (id: string) => {
@@ -63,7 +64,7 @@ function createSaveProfiles() {
     submit: (label, value) => run(async () => {
       const source = copy?.volume ?? editable().find(volume => volume.platform === value);
       if (!source || (source.kind !== "memoryCard" && source.kind !== "saveRepo")) return;
-      const volume = await window.Polymer.consolestorage.Storage.create(source.kind, source.platform, { label });
+      const volume = await SaveLibrary.create(source.kind, source.platform, label);
       if (copy) await copy.volume.saves.copyTo(copy.save.id, volume);
       setPlatform(source.platform);
       await refresh(volume.id);

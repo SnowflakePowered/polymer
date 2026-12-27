@@ -1,7 +1,10 @@
-import type { ConfigurationApi, ConfigurationSelection, EmulatorApi, EmulatorNotReady, GameActive, Job, JobsApi, LaunchInstance, LaunchOptions, LaunchRequest, LibraryApi, PackageConfiguration } from "./polymer";
+import type { AchievementSession, AchievementUnlock, ConfigurationApi, ConfigurationSelection, EmulatorApi, EmulatorNotReady, GameActive, Job, JobsApi, LaunchInstance, LaunchOptions, LaunchRequest, LibraryApi, PackageConfiguration } from "./polymer";
 
 export const DUAL_SCREEN_PLATFORMS = ["NINTENDO_3DS", "NINTENDO_N3DS"];
+export const POINTER_PLATFORMS = ["NINTENDO_WII", "NINTENDO_WIIU"];
 export const LAUNCH_BLOCKED_CODES = ["PREFLIGHT_BLOCKED", "PLATFORM_UNAVAILABLE", "NAND_REQUIRED"];
+export const SCREEN_LAYOUTS = { stacked: "Stacked", "side-by-side": "Side by side", hybrid: "Hybrid" } as const;
+export type ScreenLayout = keyof typeof SCREEN_LAYOUTS;
 
 const WII = "NINTENDO_WII";
 const WII_REMOTE = "WII_REMOTE_CONTROLLER";
@@ -24,18 +27,30 @@ export type LaunchDownload = Readonly<{
   notification: Job;
 }>;
 export type AudioState = Readonly<{ available: boolean; volume: number; muted: boolean }>;
+export type LaunchMessage = Readonly<{ name: string; args: unknown }>;
+export type LaunchSuspend = Readonly<{ emulator: string; version: string }>;
+export type LaunchIssueKind = "quickresume" | "pauseresume" | "controllerchange";
 export type LaunchHandlers = {
   ready(): void;
   audio(state: AudioState): void;
   surfaces(): void;
-  /** The instance closed, with an error message when it failed. */
   finished(error?: string): void;
+  disc?(index: number): void;
+  achievements?(session: AchievementSession | null): void;
+  achievement?(unlock: AchievementUnlock): void;
+  message?(message: LaunchMessage): void;
+  suspend?(info: LaunchSuspend): void;
+  issue?(kind: LaunchIssueKind, message: string): void;
 };
 
 const ATTACH_FRAMES = 180;
 const DOWNLOAD_STAGES = { preparing: "Preparing", downloading: "Downloading", extracting: "Extracting" };
+const ISSUE_EVENTS: readonly (readonly [string, LaunchIssueKind])[] = [
+  ["quickresumeerror", "quickresume"],
+  ["pauseresumeerror", "pauseresume"],
+  ["controllerchangeerror", "controllerchange"],
+];
 
-/** Resolves library paths into editable launch configurations and launch requests. */
 export class GameLauncher {
   private confirming = false;
 
@@ -44,6 +59,16 @@ export class GameLauncher {
     private onDownload?: (progress: LaunchDownload | null) => void,
     private onConflict?: (confirmation: LaunchConfirmation | null) => void,
   ) {}
+
+  static isBlocked(error: unknown): boolean {
+    const code = (error as { code?: string } | null)?.code;
+    return typeof code === "string" && LAUNCH_BLOCKED_CODES.includes(code);
+  }
+
+  static isDualScreen(launch: LaunchInstance | null, draft: PackageConfiguration | null, request?: LaunchRequest | null): boolean {
+    const platform = launch?.request.machine ?? request?.machine ?? draft?.platform ?? "";
+    return DUAL_SCREEN_PLATFORMS.includes(platform);
+  }
 
   async confirmLaunch(): Promise<boolean> {
     if (this.confirming) return false;
@@ -147,10 +172,6 @@ export class GameLauncher {
     }
   }
 
-  /**
-   * Launches once every requested surface has a connected tracked-surface element, retrying each
-   * frame. Resolves null when cancelled before launch. A request that is not launched is discarded.
-   */
   start(request: LaunchRequest, find: (index: number) => HTMLElement | undefined, cancelled: () => boolean): Promise<LaunchInstance | null> {
     return new Promise((resolve, reject) => {
       const attempt = (remaining: number) => requestAnimationFrame(() => {
@@ -178,17 +199,33 @@ export class GameLauncher {
     });
   }
 
-  /** Subscribes to an instance's lifecycle, replaying a state it already reached. */
   watch(instance: LaunchInstance, handlers: LaunchHandlers) {
     void instance.ready.catch(() => {});
     const audio = (event: Event) => handlers.audio((event as CustomEvent<AudioState>).detail);
     const failed = (event: Event) => handlers.finished((event as CustomEvent<Error>).detail?.message || "Game launch failed");
     const closed = () => handlers.finished();
+    const disc = (event: Event) => handlers.disc?.((event as CustomEvent<{ index: number }>).detail.index);
+    const achievements = (event: Event) => handlers.achievements?.((event as CustomEvent<AchievementSession | null>).detail);
+    const achievement = (event: Event) => handlers.achievement?.((event as CustomEvent<AchievementUnlock>).detail);
+    const message = (event: Event) => handlers.message?.((event as CustomEvent<LaunchMessage>).detail);
+    const suspend = (event: Event) => handlers.suspend?.((event as CustomEvent<LaunchSuspend>).detail);
+    const issues = ISSUE_EVENTS.map(([name, kind]) => {
+      const listener = (event: Event) => handlers.issue?.(kind, (event as CustomEvent<{ message?: string }>).detail?.message || "");
+      instance.addEventListener(name, listener);
+      return [name, listener] as const;
+    });
     instance.addEventListener("ready", handlers.ready);
     instance.addEventListener("audioChanged", audio);
     instance.addEventListener("surfacesChanged", handlers.surfaces);
     instance.addEventListener("error", failed);
     instance.addEventListener("closed", closed);
+    instance.addEventListener("discchange", disc);
+    instance.addEventListener("achievementsessionchange", achievements);
+    instance.addEventListener("achievement", achievement);
+    instance.addEventListener("message", message);
+    instance.addEventListener("suspend", suspend);
+    handlers.disc?.(instance.currentDiscIndex);
+    if (instance.achievements) handlers.achievements?.(instance.achievements);
     if (instance.state === "ready") handlers.ready();
     else if (instance.state === "error") handlers.finished(instance.error?.message || "Game launch failed");
     else if (instance.state === "closed") closed();
@@ -198,6 +235,12 @@ export class GameLauncher {
       instance.removeEventListener("surfacesChanged", handlers.surfaces);
       instance.removeEventListener("error", failed);
       instance.removeEventListener("closed", closed);
+      instance.removeEventListener("discchange", disc);
+      instance.removeEventListener("achievementsessionchange", achievements);
+      instance.removeEventListener("achievement", achievement);
+      instance.removeEventListener("message", message);
+      instance.removeEventListener("suspend", suspend);
+      for (const [name, listener] of issues) instance.removeEventListener(name, listener);
     };
   }
 }

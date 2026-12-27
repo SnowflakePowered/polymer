@@ -1,4 +1,4 @@
-import { createStore, reconcile, createTrackedEffect, onCleanup, onSettled, untrack, type ParentProps } from "solid-js";
+import { createEffect, createStore, reconcile, createTrackedEffect, onCleanup, onSettled, untrack, type ParentProps } from "solid-js";
 import { NotificationCenter, type Notification } from "@polymer-fe/frontend/notifications";
 import { useShell } from "../../app/shell-context";
 import { NotificationContext } from "./notification-context";
@@ -24,6 +24,7 @@ export function NotificationProvider(props: ParentProps) {
     const name = toast?.name, index = toast?.index;
     untrack(() => name !== undefined ? notifications.upsert({ id: "controller", title: name, message: `Connected as player ${index! + 1}`, state: "info" }) : notifications.remove("controller"));
   });
+  createEffect(() => shell.model.launch, launch => launch ? notifications.watchLaunch(launch) : undefined);
   onSettled(() => notifications.start());
   return <NotificationContext value={{
     items: () => Object.values(items),

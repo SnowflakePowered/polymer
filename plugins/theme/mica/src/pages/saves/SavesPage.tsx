@@ -1,6 +1,7 @@
 import { For, Show, createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { createResource } from "@polymer-fe/solid/state";
 import type { ConsoleStorageVolume, StorageSave } from "@polymer-fe/frontend";
+import { formatBytes } from "@polymer-fe/frontend/format";
 import { SaveLibrary, SAVE_OPERATIONS, type SaveEntry as Entry } from "@polymer-fe/frontend/saves";
 import { useShell } from "../../app/shell";
 import { Button, ConfirmModal, ContextMenu, EmptyState, Field, Icon, Modal, Page, PagedSettings, Tabs, TextField, Throbber, type MenuAction } from "../../ui";
@@ -8,13 +9,12 @@ import { platformName } from "../library/platform";
 
 type Naming = { title: string; label: string; confirm: string; submit(label: string): Promise<unknown> };
 
-const size = (bytes: number) => `${Math.max(1, Math.ceil(bytes / 1024)).toLocaleString()} KB`;
 const when = (timestamp: string) => {
   const date = new Date(timestamp), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(timestamp).setHours(0, 0, 0, 0)) / 86400000);
   const time = date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   return days === 0 ? `Today, ${time}` : days === 1 ? `Yesterday, ${time}` : `${date.toLocaleDateString()}, ${time}`;
 };
-const profileName = (volume?: ConsoleStorageVolume) => volume?.label || "Default";
+const profileName = (volume?: ConsoleStorageVolume) => volume ? SaveLibrary.profileName(volume) : "Default";
 
 function SaveIcon(props: { save: StorageSave }) {
   return <Show when={props.save.icon} fallback={<Icon name="disc" color="#9aa0a8" />}>{icon => <img src={icon()} alt="" />}</Show>;
@@ -51,7 +51,7 @@ function SaveModal(props: { entry: Entry | null; subtitle: string; busy: boolean
       </>}>
       <div class="mc-save-overview"><div class="mc-field-icon"><SaveIcon save={entry().save} /></div>
         <dl class="mc-detail-grid">
-          <dt>Size</dt><dd>{size(entry().save.byteLength)}{entry().save.blocks === null ? "" : ` · ${entry().save.blocks!.toLocaleString()} blocks`}</dd>
+          <dt>Size</dt><dd>{formatBytes(entry().save.byteLength)}{entry().save.blocks === null ? "" : ` · ${entry().save.blocks!.toLocaleString()} blocks`}</dd>
           <dt>Modified</dt><dd>{when(entry().save.modified)}</dd>
           <dt>Checkpoints</dt><dd>{(history()?.length ?? entry().save.versions).toLocaleString()}</dd>
         </dl>
@@ -82,7 +82,7 @@ function Saves(props: { platform: string; volumes: ConsoleStorageVolume[]; busy:
   const [saves, { refetch }] = createResource<Entry[], ConsoleStorageVolume | ConsoleStorageVolume[]>(() => profile() ?? batteries(), source => SaveLibrary.entries(Array.isArray(source) ? source : [source]));
   const refresh = async (next?: string) => { await Promise.resolve(props.reload()); if (next) setProfileId(next); await refetch(); };
   const create = (then?: (volume: ConsoleStorageVolume) => Promise<unknown>) => setNaming({ title: "New profile", label: "", confirm: "Create", submit: label => props.run(async () => {
-    const volume = await window.Polymer.consolestorage.Storage.create(profile()!.kind as "saveRepo" | "memoryCard", props.platform, { label });
+    const volume = await SaveLibrary.create(profile()!.kind as "saveRepo" | "memoryCard", props.platform, label);
     await then?.(volume);
     await refresh(volume.id);
   }) });
@@ -96,7 +96,7 @@ function Saves(props: { platform: string; volumes: ConsoleStorageVolume[]; busy:
     ...profiles().filter(volume => volume.id !== entry.volume.id).map(volume => ({ label: profileName(volume), run: () => void props.run(async () => { await entry.volume.saves.copyTo(entry.save.id, volume); setOpen(null); await refresh(volume.id); }) })),
     { label: "New profile", run: () => queueMicrotask(() => create(volume => entry.volume.saves.copyTo(entry.save.id, volume))) },
   ];
-  const describe = (entry: Entry) => [entry.save.description, size(entry.save.byteLength), when(entry.save.modified), `${entry.save.versions} checkpoint${entry.save.versions === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
+  const describe = (entry: Entry) => [entry.save.description, formatBytes(entry.save.byteLength), when(entry.save.modified), `${entry.save.versions} checkpoint${entry.save.versions === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
   return <div class="mc-saves" data-saves-platform={props.platform}>
     <Show when={profiles().length > 1}><Tabs tabs={profiles().map(volume => ({ id: volume.id, title: profileName(volume) }))} active={profile()!.id} onChange={setProfileId} /></Show>
     <Show when={profile()}><div class="mc-actions"><Button onClick={() => setMenu("profile")}>{profileName(profile())} · Profile options</Button></div></Show>

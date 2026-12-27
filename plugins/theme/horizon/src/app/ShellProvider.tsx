@@ -9,7 +9,9 @@ import { ToastRegion } from "../components/notifications/ToastRegion";
 import { InputNavigation } from "../components/InputNavigation";
 import { PauseDecorator } from "../features/game/PauseDecorator";
 import { ConfirmDialog, ColorModeProvider, useNavigation } from "../ui";
-import { GameLauncher, LaunchCancelled, LAUNCH_BLOCKED_CODES, type LaunchConfirmation, type LaunchDownload } from "@polymer-fe/frontend/launch";
+import { errorMessage } from "@polymer-fe/frontend/format";
+import { GameLauncher, LaunchCancelled, type LaunchConfirmation, type LaunchDownload } from "@polymer-fe/frontend/launch";
+import { PauseRegistry } from "@polymer-fe/frontend/pause";
 import { PlayerAssignments } from "@polymer-fe/frontend/players";
 import { PlatformShaders } from "@polymer-fe/frontend/shaders";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
@@ -105,6 +107,7 @@ export function ShellProvider(props: ParentProps) {
   const [launchDownload, setLaunchDownload] = createSignal<LaunchDownload | null>(null);
   const [confirmation, setConfirmation] = createSignal<LaunchConfirmation | null>(null);
   const games = new GameLauncher(window.Polymer, setLaunchDownload, setConfirmation);
+  const pauses = new PauseRegistry();
   const shaders = new PlatformShaders();
   let detection: AbortController | null = null;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -120,13 +123,12 @@ export function ShellProvider(props: ParentProps) {
       setModel(state => { state.launcher = { kind: "idle" }; });
       return go("/", true);
     }
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     setModel(state => {
       state.error = message;
       state.launcher = { kind: "error", message };
     });
-    const code = (error as { code?: string })?.code;
-    if (LAUNCH_BLOCKED_CODES.includes(code || "") && model.draft) {
+    if (GameLauncher.isBlocked(error) && model.draft) {
       go(`/storage?platform=${encodeURIComponent(model.draft.platform)}`, true);
     } else go("/", true);
   };
@@ -316,6 +318,8 @@ export function ShellProvider(props: ParentProps) {
 
   return (
     <ShellContext value={{
+      games,
+      pauses,
       shaders,
       launchDownload,
       model,

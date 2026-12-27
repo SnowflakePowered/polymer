@@ -1,5 +1,6 @@
-import { For, Show, createSignal, onSettled } from "solid-js";
+import { For, Show, onSettled } from "solid-js";
 import type { ManagedControllerDevice } from "@polymer-fe/frontend";
+import { usePlayers } from "@polymer-fe/solid/controllers";
 import { css } from "../../../styled-system/css";
 import { Button, ControllerIllustration, Icon, Screen, ScreenHeader } from "../../ui";
 import { useShell } from "../../app/shell-context";
@@ -26,22 +27,12 @@ function BatteryMeter(props: { device: ManagedControllerDevice }) {
 
 export function ControllersPage() {
   const shell = useShell();
-  const [revision, setRevision] = createSignal(0);
-  const players = () => {
-    revision();
-    return window.Polymer.controllers.players.filter(player => player.controller);
-  };
+  const allPlayers = usePlayers();
+  const players = () => allPlayers().filter(player => player.controller);
 
   let first!: HTMLButtonElement;
   onSettled(() => {
     queueMicrotask(() => first.focus());
-    const changed = () => setRevision(value => value + 1);
-    window.Polymer.controllers.addEventListener("statechange", changed);
-    window.Polymer.controllers.addEventListener("playerchange", changed);
-    return () => {
-      window.Polymer.controllers.removeEventListener("statechange", changed);
-      window.Polymer.controllers.removeEventListener("playerchange", changed);
-    };
   });
 
   return <div class={shellLayout}><Screen class={screen} hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]} onAction={action => { if (action.type !== "back") return false; shell.leavePage(); return true; }}>

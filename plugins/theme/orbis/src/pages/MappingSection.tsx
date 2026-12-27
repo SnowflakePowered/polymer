@@ -1,4 +1,5 @@
-import { For, Show, createTrackedEffect, createMemo } from "solid-js";
+import { For, Show, createMemo } from "solid-js";
+import { useInputCapture } from "@polymer-fe/solid/controllers";
 import { useControllerDevices } from "@polymer-fe/solid/settings";
 import type { InputLayout, InputSourceSelector, ManagedControllerDevice, ProjectionMode } from "@polymer-fe/frontend";
 import { InputCapture, capturePrompt, isMotion } from "@polymer-fe/frontend/mapping";
@@ -16,10 +17,7 @@ const selectorOf = (value: string): InputSourceSelector => value === KEYBOARD ? 
 function Capture(props: { editor: MappingEditor; device?: ManagedControllerDevice }) {
   const player = () => props.device ? InputCapture.player(props.device) : undefined;
   const target = () => { const rebind = props.editor.rebind(); return rebind && rebind.keys[rebind.step]; };
-  createTrackedEffect(() => {
-    if (!target()) return;
-    return new InputCapture({ device: props.device, control: target(), ignore: ".ob-dialog-buttons", onCapture: source => void props.editor.capture(source), onClose: props.editor.close }).dispose;
-  });
+  useInputCapture(() => target() ? { device: props.device, control: target(), ignore: ".ob-dialog-buttons", onCapture: source => void props.editor.capture(source), onClose: props.editor.close } : null);
   const step = () => { const rebind = props.editor.rebind(); return rebind && rebind.keys.length > 1 ? ` (${rebind.step + 1} of ${rebind.keys.length})` : ""; };
   const prompt = () => props.device
     ? player() === undefined ? `${props.device.name} is not assigned to a player. Connect it first.` : `${capturePrompt(target() ?? "", props.device.name)}.`

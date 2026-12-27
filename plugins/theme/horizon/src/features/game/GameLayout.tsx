@@ -1,10 +1,10 @@
 import { Show, createMemo, createSignal, type ParentProps } from "solid-js";
 import { useMatch } from "@solidjs/router";
-import { GameLauncher } from "@polymer-fe/frontend/launch";
+import { errorMessage } from "@polymer-fe/frontend/format";
+import { DUAL_SCREEN_PLATFORMS } from "@polymer-fe/frontend/launch";
 import type { ShaderTarget } from "@polymer-fe/frontend/shaders";
 import { useGameSession } from "@polymer-fe/solid/game";
 import { useShell } from "../../app/shell-context";
-import { DUAL_SCREEN_PLATFORMS } from "@polymer-fe/frontend/launch";
 import { DUAL_SCREEN_LAYOUTS, DualScreenStage, type DualScreenLayout } from "./DualScreenStage";
 import { SurfaceStage } from "./SurfaceStage";
 import { LaunchingScreen } from "./LaunchingPage";
@@ -14,7 +14,6 @@ import "./GameLayout.css";
 export function GameLayout(props: ParentProps) {
   const shell = useShell();
   const [revision, setRevision] = createSignal(0);
-  const games = new GameLauncher(window.Polymer);
   let group: HTMLElement | undefined;
   const surfaces = createMemo(() => shell.model.surfaces.length ? shell.model.surfaces : [{ index: 0, rotation: 0 }]);
   const dualScreen = useMatch(() => "/game/:platform/*", { platform: DUAL_SCREEN_PLATFORMS });
@@ -41,7 +40,7 @@ export function GameLayout(props: ParentProps) {
     shell.navigate("/", true);
   };
   const { elements } = useGameSession({
-    games,
+    games: shell.games,
     request: () => shell.model.request,
     launch: () => shell.model.launch,
     launched: instance => shell.setModel(state => { state.launch = instance; }),
@@ -62,7 +61,7 @@ export function GameLayout(props: ParentProps) {
       shell.setModel(state => {
         state.request = null;
         state.launcher = { kind: "idle" };
-        state.error = error instanceof Error ? error.message : String(error);
+        state.error = errorMessage(error);
       });
       shell.navigate("/", true);
     },

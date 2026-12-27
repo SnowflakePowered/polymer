@@ -1,17 +1,25 @@
 import { createMemo, createSignal, createEffect, onCleanup, snapshot } from "solid-js";
-import type { AudioState, GameLauncher } from "@polymer-fe/frontend/launch";
+import { GameLauncher, type AudioState, type LaunchIssueKind, type LaunchMessage, type LaunchSuspend } from "@polymer-fe/frontend/launch";
+import type { NotificationCenter } from "@polymer-fe/frontend/notifications";
 import type { PauseRegistry } from "@polymer-fe/frontend/pause";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
-import type { LaunchInstance, LaunchRequest, SaveState, SaveStateStore } from "@polymer-fe/frontend";
+import type { AchievementSession, AchievementUnlock, LaunchInstance, LaunchRequest, PackageConfiguration, SaveState, SaveStateStore } from "@polymer-fe/frontend";
 
 export type GameSessionOptions = Readonly<{
   games: GameLauncher;
+  notifications?: NotificationCenter;
   request(): LaunchRequest | null;
   launch(): LaunchInstance | null;
   launched(instance: LaunchInstance): void;
   ready(instance: LaunchInstance): void;
   audio(state: AudioState): void;
   surfaces?(): void;
+  disc?(index: number): void;
+  achievements?(session: AchievementSession | null): void;
+  achievement?(unlock: AchievementUnlock): void;
+  message?(message: LaunchMessage): void;
+  suspend?(info: LaunchSuspend): void;
+  issue?(kind: LaunchIssueKind, message: string): void;
   finished(error?: string): void;
   failed(error: unknown): void;
 }>;
@@ -25,12 +33,23 @@ export function useGameSession(options: GameSessionOptions) {
     if (bound === instance.id) return;
     unbind();
     bound = instance.id;
-    unbind = options.games.watch(instance, {
+    const stopWatch = options.games.watch(instance, {
       ready: () => options.ready(instance),
       audio: options.audio,
       surfaces: () => options.surfaces?.(),
+      disc: options.disc,
+      achievements: options.achievements,
+      achievement: options.achievement,
+      message: options.message,
+      suspend: options.suspend,
+      issue: options.issue,
       finished: options.finished,
     });
+    const stopNotify = options.notifications?.watchLaunch(instance);
+    unbind = () => {
+      stopNotify?.();
+      stopWatch();
+    };
   };
 
   createEffect(options.launch, launch => { if (launch) bind(launch); });
@@ -52,15 +71,34 @@ export function useGameSession(options: GameSessionOptions) {
   return { elements, indices, register };
 }
 
-export function usePauseLease(pauses: PauseRegistry, launch: () => LaunchInstance | null, active: () => unknown) {
+export function useDualScreen(
+  launch: () => LaunchInstance | null,
+  draft: () => PackageConfiguration | null,
+  request?: () => LaunchRequest | null,
+) {
+  return createMemo(() => GameLauncher.isDualScreen(launch(), draft(), request?.()));
+}
+
+export function usePauseLease(
+  pauses: PauseRegistry,
+  launch: () => LaunchInstance | null,
+  active: () => unknown,
+  releaseRef?: (release: (() => Promise<void>) | null) => void,
+) {
   createEffect(() => active() ? launch() : null, instance => {
-    if (!instance) return;
+    if (!instance) {
+      releaseRef?.(null);
+      return;
+    }
     const release = pauses.acquire(instance);
-    return () => void release().catch(error => console.error("Failed to resume emulator", error));
+    releaseRef?.(release);
+    return () => {
+      releaseRef?.(null);
+      void release().catch(error => console.error("Failed to resume emulator", error));
+    };
   });
 }
 
-/** The index of the disc `launch` plays, following its disc changes. */
 export function useCurrentDisc(launch: () => LaunchInstance | null) {
   const [current, setCurrent] = createSignal(0);
   createEffect(launch, instance => {
@@ -71,6 +109,24 @@ export function useCurrentDisc(launch: () => LaunchInstance | null) {
     return () => instance.removeEventListener("discchange", changed);
   });
   return current;
+}
+
+export function useDiscSwitcher(launch: () => LaunchInstance | null, failed: (error: unknown) => void) {
+  const current = useCurrentDisc(launch);
+  const [changing, setChanging] = createSignal(false);
+  const discs = () => launch()?.getLaunchSet() ?? [];
+  const canChange = () => discs().length > 1 && !!launch()?.canChangeDisc;
+  const change = (index: number) => {
+    const active = launch();
+    if (!active || changing() || index === current()) return;
+    setChanging(true);
+    void active.changeDisc(index).catch(failed).finally(() => setChanging(false));
+  };
+  const next = () => {
+    const total = discs().length;
+    if (total > 1) change((current() + 1) % total);
+  };
+  return { discs, current, canChange, changing, change, next };
 }
 
 export function useSaveStateSlots(store: SaveStateStore, failed: (error: unknown) => void) {

@@ -1,17 +1,22 @@
 import type { BatteryStatus, NetworkStatus } from "@polymer-fe/frontend";
+import { DeviceStatusMonitor } from "@polymer-fe/frontend/device-status";
 
 const POLL_INTERVAL = 2500;
 
-/** The host's battery and network state, polled for the lifetime of the shell. */
 export class DeviceStatus {
   static readonly shared = new DeviceStatus();
-  battery: BatteryStatus | null = null;
-  network: NetworkStatus | null = null;
-  private listeners = new Set<() => void>();
+  private readonly monitor = DeviceStatusMonitor.shared(window.Polymer.sys, POLL_INTERVAL);
 
   private constructor() {
-    void this.poll();
-    setInterval(() => void this.poll(), POLL_INTERVAL);
+    this.monitor.retain();
+  }
+
+  get battery(): BatteryStatus | null {
+    return this.monitor.status.battery;
+  }
+
+  get network(): NetworkStatus | null {
+    return this.monitor.status.network;
   }
 
   get percent() {
@@ -20,14 +25,7 @@ export class DeviceStatus {
   }
 
   watch(listener: () => void) {
-    this.listeners.add(listener);
-    return () => void this.listeners.delete(listener);
-  }
-
-  private async poll() {
-    const [battery, network] = await Promise.all([window.Polymer.sys.battery(), window.Polymer.sys.network()]);
-    if (JSON.stringify([battery, network]) === JSON.stringify([this.battery, this.network])) return;
-    [this.battery, this.network] = [battery, network];
-    this.listeners.forEach(listener => listener());
+    this.monitor.addEventListener("change", listener);
+    return () => this.monitor.removeEventListener("change", listener);
   }
 }

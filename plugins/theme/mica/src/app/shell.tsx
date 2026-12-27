@@ -1,7 +1,7 @@
 import { reconcile, snapshot, createContext, useContext, type ParentProps } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import type { LibraryActivity, LibraryEntry, LibrarySnapshot } from "@polymer-fe/frontend/library-state";
-import { LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
+import { GameLauncher } from "@polymer-fe/frontend/launch";
 import type { Notification } from "@polymer-fe/frontend/notifications";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
 import { ShellCore } from "@polymer-fe/solid/shell";
@@ -106,9 +106,8 @@ export class Shell extends ShellCore<ShellState> {
   }
 
   private leave(error: unknown) {
-    const code = (error as { code?: string })?.code ?? "";
     const platform = this.state.draft?.platform;
-    if (platform && LAUNCH_BLOCKED_CODES.includes(code)) this.navigate(`/storage?platform=${encodeURIComponent(platform)}`, true);
+    if (platform && GameLauncher.isBlocked(error)) this.navigate(`/storage?platform=${encodeURIComponent(platform)}`, true);
     else this.navigate("/", true);
   }
 

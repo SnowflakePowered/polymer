@@ -1,11 +1,12 @@
 import { Show, createSignal } from "solid-js";
 import { createResource } from "@polymer-fe/solid/state";
+import { formatBytes } from "@polymer-fe/frontend/format";
 import { SaveLibrary, SAVE_OPERATIONS, type SaveEntry } from "@polymer-fe/frontend/saves";
 import { ActionGroup, Button, ConfirmDialog, DetailList, ErrorState, ScreenHeader, Spinner } from "../../ui";
 import { SettingsLayout } from "../settings/SettingsLayout";
 import { ManagementIcon } from "../storage/ManagementRow";
 
-export const saveSize = (length: number) => `${Math.max(1, Math.ceil(length / 1024)).toLocaleString()} KB`;
+export const saveSize = formatBytes;
 export const saveTime = (timestamp: string) => new Date(timestamp).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 export function Checkpoints(props: {

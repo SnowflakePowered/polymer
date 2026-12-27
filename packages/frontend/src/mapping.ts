@@ -1,4 +1,5 @@
-import type { InputState, ManagedControllerDevice } from "./polymer";
+import type { ControllersApi, InputLayout, InputMapping, InputState, ManagedControllerDevice, MappingScope, ProjectionMode, ResolvedInputMapping } from "./polymer";
+import { errorMessage } from "./format";
 
 const THRESHOLD = 0.6;
 const IDLE_MS = 10000;
@@ -16,10 +17,8 @@ const MOTION_LABELS: Readonly<Record<string, string>> = {
   "analog.gyroscope.z-": "Yaw left", "analog.gyroscope.z+": "Yaw right",
 };
 
-/** Whether `key` names a direction of an accelerometer or gyroscope, which only one of the same kind can drive. */
 export const isMotion = (key: string) => key in MOTION_LABELS;
 
-/** What to ask of a controller, by name, to capture an input for `key`. */
 export const capturePrompt = (key: string, name: string) =>
   isMotion(key) ? `${key.includes("gyroscope") ? "Turn" : "Tilt"} ${name}` : `Press a button or move a stick on ${name}`;
 
@@ -42,9 +41,8 @@ export function sourceLabel(source: string) {
 
 export type InputCaptureOptions = {
   device?: ManagedControllerDevice;
-  /** The control to capture an input for. */
   control?: string;
-  ignore: string;
+  ignore?: string;
   target?: EventTarget;
   onCapture(source: string): void;
   onClose(): void;
@@ -53,15 +51,15 @@ export type InputCaptureOptions = {
 export class InputCapture {
   private readonly armedAt = performance.now() + ARM_MS;
   private readonly idle: ReturnType<typeof setTimeout>;
-  private readonly poll?: ReturnType<typeof setInterval>;
   private released = false;
   private rest?: InputState["accelerometer"];
+  private done = false;
 
   constructor(private readonly options: InputCaptureOptions) {
-    this.idle = setTimeout(() => options.onClose(), IDLE_MS);
+    this.idle = setTimeout(() => this.finish(), IDLE_MS);
     if (options.device) {
-      this.poll = setInterval(this.sample, 30);
-      return;
+      this.check(InputCapture.player(options.device));
+      window.Polymer.input.addEventListener("input", this.onInput);
     }
     this.target.addEventListener("keydown", this.key as EventListener, true);
     this.target.addEventListener("mousedown", this.mouse as EventListener, true);
@@ -88,7 +86,6 @@ export class InputCapture {
     return undefined;
   }
 
-  /** The direction a controller is turned in, or was tilted in since `rest`, for a control of that kind. */
   static motionSource(state: InputState, control: string, rest: InputState["accelerometer"]) {
     const gyroscope = control.includes("gyroscope");
     const [x, y, z] = gyroscope ? state.gyroscope : state.accelerometer.map((value, index) => value - rest[index]);
@@ -98,23 +95,15 @@ export class InputCapture {
     return `analog.${gyroscope ? "gyroscope" : "accelerometer"}.${axis}${value > 0 ? "+" : "-"}`;
   }
 
-  private readonly key = (event: KeyboardEvent) => {
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    if (event.repeat || performance.now() < this.armedAt) return;
-    if (event.code === "Escape") this.options.onClose();
-    else this.options.onCapture(`key.${event.code}`);
-  };
+  private finish(source?: string) {
+    if (this.done) return;
+    this.done = true;
+    this.dispose();
+    if (source !== undefined) this.options.onCapture(source);
+    else this.options.onClose();
+  }
 
-  private readonly mouse = (event: MouseEvent) => {
-    if ((event.target as Element | null)?.closest?.(this.options.ignore) || performance.now() < this.armedAt) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    this.options.onCapture(`mouse.button.${event.button}`);
-  };
-
-  private readonly sample = () => {
-    const index = InputCapture.player(this.options.device!);
+  private check(index: number | undefined) {
     const state = index === undefined ? null : window.Polymer.input.get(index);
     if (!state) return;
     const { control } = this.options;
@@ -122,13 +111,146 @@ export class InputCapture {
       ? InputCapture.motionSource(state, control, this.rest ??= state.accelerometer)
       : InputCapture.padSource(state, window.Polymer.controllers.pad);
     if (!source) this.released = true;
-    else if (this.released) this.options.onCapture(source);
+    else if (this.released) this.finish(source);
+  }
+
+  private readonly onInput = (event: Event) => {
+    const index = InputCapture.player(this.options.device!);
+    if (index === undefined || (event as CustomEvent<{ index: number }>).detail.index !== index) return;
+    this.check(index);
+  };
+
+  private readonly key = (event: KeyboardEvent) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (this.options.device || event.repeat || !event.code || performance.now() < this.armedAt) return;
+    if (event.code === "Escape") this.finish();
+    else this.finish(`key.${event.code}`);
+  };
+
+  private readonly mouse = (event: MouseEvent) => {
+    if (this.options.device || (this.options.ignore && (event.target as Element | null)?.closest?.(this.options.ignore)) || performance.now() < this.armedAt) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    this.finish(`mouse.button.${event.button}`);
   };
 
   readonly dispose = () => {
+    this.done = true;
     clearTimeout(this.idle);
-    clearInterval(this.poll);
+    window.Polymer.input.removeEventListener("input", this.onInput);
     this.target.removeEventListener("keydown", this.key as EventListener, true);
     this.target.removeEventListener("mousedown", this.mouse as EventListener, true);
   };
+}
+
+export class MappingController extends EventTarget {
+  mapping: ResolvedInputMapping | undefined;
+  error: string | undefined;
+  rebind: { keys: readonly string[]; step: number } | undefined;
+  private scope?: MappingScope;
+  private layout?: InputLayout;
+  private revision = 0;
+  private busy = false;
+
+  constructor(private readonly controllers: ControllersApi = window.Polymer.controllers) {
+    super();
+  }
+
+  get customized(): boolean {
+    return this.mapping !== undefined && this.mapping.inherited !== "default";
+  }
+
+  label(key: string): string {
+    return this.layout?.elements.find(element => element.key === key)?.label ?? key;
+  }
+
+  select(keys: readonly string[]) {
+    this.rebind = { keys, step: 0 };
+    this.changed();
+  }
+
+  close() {
+    this.rebind = undefined;
+    this.changed();
+  }
+
+  async load(scope: MappingScope, layout: InputLayout | undefined): Promise<void> {
+    this.scope = scope;
+    this.layout = layout;
+    this.mapping = undefined;
+    this.error = undefined;
+    const current = ++this.revision;
+    this.changed();
+    if (!layout) return;
+    try {
+      const resolved = await this.controllers.getMapping(scope, layout.id);
+      if (current !== this.revision) return;
+      this.mapping = resolved;
+      this.changed();
+    } catch (reason) {
+      if (current !== this.revision) return;
+      this.error = errorMessage(reason);
+      this.changed();
+    }
+  }
+
+  write(change: Partial<InputMapping>): Promise<boolean | undefined> {
+    const { scope, layout, mapping } = this;
+    if (!scope || !layout || !mapping) return Promise.resolve(false);
+    return this.apply(this.controllers.setMapping(scope, layout.id, {
+      mode: mapping.mode,
+      orientation: mapping.orientation,
+      overrides: mapping.overrides,
+      ...change,
+    }));
+  }
+
+  setMode(mode: ProjectionMode | null): Promise<boolean | undefined> {
+    return this.write({ mode });
+  }
+
+  reset(): Promise<boolean | undefined> {
+    const { scope, layout } = this;
+    if (!scope || !layout) return Promise.resolve(false);
+    return this.apply(this.controllers.resetMapping(scope, layout.id));
+  }
+
+  restore(mapping: ResolvedInputMapping): Promise<boolean | undefined> {
+    if (mapping.inherited === "default") return this.reset();
+    return this.write({ mode: mapping.mode, orientation: mapping.orientation, overrides: mapping.overrides });
+  }
+
+  async capture(bound: string): Promise<void> {
+    const current = this.rebind, mapping = this.mapping;
+    if (!current || !mapping || this.busy) return;
+    this.busy = true;
+    try {
+      const ok = await this.write({ overrides: { ...mapping.overrides, [current.keys[current.step]]: bound } });
+      if (ok === undefined) return;
+      this.rebind = ok && current.step + 1 < current.keys.length ? { keys: current.keys, step: current.step + 1 } : undefined;
+      this.changed();
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async apply(change: Promise<ResolvedInputMapping>): Promise<boolean | undefined> {
+    try {
+      this.mapping = await change;
+      this.error = undefined;
+      this.changed();
+      return true;
+    } catch (reason) {
+      const message = errorMessage(reason);
+      if (message.startsWith("unknown keyboard code")) return undefined;
+      this.error = message;
+      this.changed();
+      return false;
+    }
+  }
+
+  private changed() {
+    this.dispatchEvent(new Event("change"));
+  }
 }

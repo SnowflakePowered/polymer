@@ -1,13 +1,13 @@
 import { For, Show, createMemo, createSignal } from "solid-js";
 import { createResource } from "@polymer-fe/solid/state";
-import type { ConsoleStorageVolume, StorageSave } from "@polymer-fe/frontend";
+import type { StorageSave } from "@polymer-fe/frontend";
+import { formatBytes } from "@polymer-fe/frontend/format";
 import { SaveLibrary, SAVE_OPERATIONS, type SaveEntry as Entry } from "@polymer-fe/frontend/saves";
 import { platformName, useShell } from "../app/shell";
 import { ActionButton, Dialog, OptionStrip, Row } from "../ui/controls";
 
 
 const when = (timestamp: string) => new Date(timestamp).toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-const profileName = (volume: ConsoleStorageVolume) => volume.label || "Default";
 
 function Checkpoints(props: { entry: Entry | null; run(action: () => Promise<unknown>): Promise<void>; onClose(): void }) {
   const [history, { refetch }] = createResource(() => props.entry ?? false, entry => SaveLibrary.history(entry.volume, entry.save.id));
@@ -40,11 +40,11 @@ export function SavesSection() {
     try { await action(); await refetch(); } catch (error) { shell.fail(error); } finally { setBusy(false); }
   };
   const targets = (entry: Entry) => profiles().filter(volume => volume.id !== entry.volume.id);
-  const describe = (save: StorageSave) => [`${Math.max(1, Math.ceil(save.byteLength / 1024)).toLocaleString()} KB`, when(save.modified), `${save.versions} checkpoint${save.versions === 1 ? "" : "s"}`].join(" · ");
+  const describe = (save: StorageSave) => [formatBytes(save.byteLength), when(save.modified), `${save.versions} checkpoint${save.versions === 1 ? "" : "s"}`].join(" · ");
   return <Show when={volumes()} fallback={<Row icon="save" busy label="Loading saves…" />}>
     <Show when={platforms().length} fallback={<Row icon="save" label="Saves appear here after you play a game." />}>
       <OptionStrip label="System" value={platform()} options={platforms().map(value => ({ value, label: platformName(value) }))} onChange={setPlatform} />
-      <Show when={profiles().length > 1}><OptionStrip label="Profile" value={profile()!.id} options={profiles().map(volume => ({ value: volume.id, label: profileName(volume) }))} onChange={setProfile} /></Show>
+      <Show when={profiles().length > 1}><OptionStrip label="Profile" value={profile()!.id} options={profiles().map(volume => ({ value: volume.id, label: SaveLibrary.profileName(volume) }))} onChange={setProfile} /></Show>
       <Show when={saves()?.length} fallback={<Row icon="save" busy={!saves()} label={saves() ? "No saves yet." : "Loading saves…"} />}>
         <For each={saves()}>{entry => <Row icon="save" image={entry.save.icon} caption={describe(entry.save)} label={entry.save.title}>
           <ActionButton tone="cyan" label="Checkpoints" focusable onClick={() => setCheckpoints(entry)} />
@@ -54,7 +54,7 @@ export function SavesSection() {
       </Show>
       <Checkpoints entry={checkpoints()} run={run} onClose={() => setCheckpoints(null)} />
       <Dialog open={!!copying()} title={`Copy ${copying()?.save.title ?? ""} to`} onClose={() => setCopying(null)} buttons={<ActionButton tone="gray" label="Cancel" focusable onClick={() => setCopying(null)} />}>
-        <For each={copying() ? targets(copying()!) : []}>{(volume, index) => <Row icon="save" label={profileName(volume)}>
+        <For each={copying() ? targets(copying()!) : []}>{(volume, index) => <Row icon="save" label={SaveLibrary.profileName(volume)}>
           <ActionButton tone="cyan" label="Copy here" focusable data-autofocus={index() === 0} onClick={() => { const entry = copying()!; setCopying(null); void run(() => entry.volume.saves.copyTo(entry.save.id, volume)); }} />
         </Row>}</For>
       </Dialog>

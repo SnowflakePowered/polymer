@@ -2,18 +2,15 @@ import type { ConnectionSession, ControllerMapping, ControllersApi, InputSourceS
 
 const DISCOVERED_LIMIT = 8;
 const PLAYER_LIMIT = 8;
+const NAVIGATION_KEYS = new Set(["Escape", "Enter", "Tab", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Shift", "PageUp", "PageDown", "F1"]);
 
-/**
- * A controller connection session ordered by an emulator's controller topology. Joining controllers
- * fill the first free port of the selected group. Fires `change` whenever players or candidates change.
- */
 export class ControllerOrder extends EventTarget {
   session: ConnectionSession | null = null;
-  /** The non-primary group that joins go to, or null for the primary group. */
   lesserGroup: string | null = null;
   readonly groups: ControllerMapping[][];
   private disposed = false;
   private committed = false;
+  private keyboardTarget: EventTarget | null = null;
 
   constructor(private controllers: ControllersApi, mappings: readonly ControllerMapping[]) {
     super();
@@ -35,8 +32,12 @@ export class ControllerOrder extends EventTarget {
     return this.players.find(player => player.index === index)?.controller ?? null;
   }
 
-  async start() {
+  async start(keyboardTarget: EventTarget | null = window) {
     this.controllers.addEventListener("statechange", this.changed);
+    if (keyboardTarget) {
+      this.keyboardTarget = keyboardTarget;
+      keyboardTarget.addEventListener("keydown", this.keydown);
+    }
     const session = this.controllers.activeConnectionSession ?? await this.controllers.startConnectionSession();
     if (this.disposed) {
       if (session.active) await session.commit();
@@ -78,6 +79,8 @@ export class ControllerOrder extends EventTarget {
   dispose() {
     this.disposed = true;
     this.controllers.removeEventListener("statechange", this.changed);
+    this.keyboardTarget?.removeEventListener("keydown", this.keydown);
+    this.keyboardTarget = null;
     this.session?.removeEventListener("change", this.changed);
     this.session?.removeEventListener("joinrequest", this.requested);
     if (!this.committed && this.session?.active) void this.session.commit();
@@ -86,6 +89,13 @@ export class ControllerOrder extends EventTarget {
   private readonly changed = () => { this.dispatchEvent(new Event("change")); };
   private readonly requested = (event: Event) => {
     void this.join({ kind: "device", deviceId: (event as CustomEvent<ManagedControllerDevice>).detail.id })
+      .catch(error => this.dispatchEvent(new CustomEvent("error", { detail: error })));
+  };
+  private readonly keydown = (event: Event) => {
+    const key = event as KeyboardEvent;
+    if (this.availability.keyboardMouse !== "available" || NAVIGATION_KEYS.has(key.key) || key.repeat || !this.session) return;
+    if (this.players.some(player => player.controller?.id === "keyboardMouse")) return;
+    void this.join({ kind: "keyboardMouse" })
       .catch(error => this.dispatchEvent(new CustomEvent("error", { detail: error })));
   };
 }

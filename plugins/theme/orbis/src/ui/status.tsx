@@ -1,4 +1,7 @@
-import { For, Show, createMemo, refresh, createSignal, onCleanup } from "solid-js";
+import { For, Show, createSignal, onCleanup } from "solid-js";
+import { formatBytes } from "@polymer-fe/frontend/format";
+import { usePlayers } from "@polymer-fe/solid/controllers";
+import { useDeviceStatus } from "@polymer-fe/solid/device-status";
 import { useShell } from "../app/shell";
 import { gameImage, tint } from "./bubble";
 import type { Notification } from "@polymer-fe/frontend/notifications";
@@ -15,12 +18,9 @@ function Clock() {
 }
 
 function Controllers() {
-  const connected = () => window.Polymer.controllers.players.filter(player => player.controller).length;
-  const [players, setPlayers] = createSignal(connected());
-  const changed = () => setPlayers(connected());
-  window.Polymer.controllers.addEventListener("playerchange", changed);
-  onCleanup(() => window.Polymer.controllers.removeEventListener("playerchange", changed));
-  return <Show when={players()}><span class="ob-status-pads"><Icon name="gamepad" />{players()}</span></Show>;
+  const players = usePlayers();
+  const count = () => players().filter(player => player.controller).length;
+  return <Show when={count()}><span class="ob-status-pads"><Icon name="gamepad" />{count()}</span></Show>;
 }
 
 const STATUS_MS = 10000;
@@ -31,15 +31,9 @@ const CHARGES = [
   { bright: ["M5 10 9 9 13 12M4 16 10 17.5 17 16", "M13 12 17 16 23 12.5 28 15 35 14.5 38 18"], faint: "M15 9 20 11 27 10 33 12 37 9" },
 ];
 
-function useStatus<T>(read: () => Promise<T | null>) {
-  const status = createMemo(() => read().catch(() => null), { loadingValue: null });
-  const timer = setInterval(() => refresh(status), STATUS_MS);
-  onCleanup(() => clearInterval(timer));
-  return status;
-}
-
 function Network() {
-  const network = useStatus(() => window.Polymer.sys.network());
+  const status = useDeviceStatus(STATUS_MS);
+  const network = () => status().network;
   const waves = () => Math.ceil((network()?.strength ?? 1) * WAVES.length);
   return <Show when={network()?.connected}>
     <Show when={network()!.kind === "wifi"}><svg class="ob-wifi" viewBox="0 0 23 24" role="img" aria-label={`Wi-Fi, ${waves()} of ${WAVES.length} bars`}>
@@ -71,7 +65,8 @@ function Charge(props: { frame: number }) {
 }
 
 function Battery() {
-  const battery = useStatus(() => window.Polymer.sys.battery());
+  const status = useDeviceStatus(STATUS_MS);
+  const battery = () => status().battery;
   const level = () => battery()?.level ?? 1;
   return <Show when={battery()}>
     <span class="ob-battery" role="img" aria-label={`Battery ${Math.round(level() * 100)}%`} data-level={Math.max(0, Math.ceil(level() * 4 - 0.4))} data-charging={battery()!.charging ? "" : undefined}>
@@ -105,7 +100,7 @@ export function NoticeView(props: { item: Notification; seen?: boolean; onDismis
     const stage = kind === "download" ? "Downloading" : kind === "extract" ? "Extracting" : undefined;
     if (total) return `${stage ?? message} · ${Math.floor(fraction() * 100)}%`;
     if (!stage || completed == null) return message;
-    return `${stage} · ${(completed / 1048576).toFixed(2)} MiB`;
+    return `${stage} · ${formatBytes(completed)}`;
   };
   return <div class="ob-notice" data-state={props.item.state} data-seen={props.seen ? "" : undefined}>
     <span class="ob-notice-icon"><Show when={props.item.icon} fallback={<Icon name={NOTICE_ICONS[props.item.state]} />}>{src => <img src={src()} alt="" />}</Show></span>

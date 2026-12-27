@@ -1,4 +1,6 @@
 import type { CredentialSummary, Plugin, PluginOption, PluginPackage } from "@polymer-fe/frontend";
+import { CredentialsController } from "@polymer-fe/frontend/credentials";
+import { errorMessage } from "@polymer-fe/frontend/format";
 import type { MenuEntry, MenuPage } from "@polymer-fe/theme-shell/menu";
 import { Settings } from "./settings";
 
@@ -10,9 +12,6 @@ export type IntegrationHost = {
 };
 
 export class Integrations {
-  private credentials = window.Polymer.credentials;
-  private busy = "";
-
   constructor(private host: IntegrationHost) {}
 
   entries(): MenuEntry[] {
@@ -23,43 +22,44 @@ export class Integrations {
   }
 
   private accounts(): MenuPage {
+    const controller = new CredentialsController();
+    let activeDisplay = "Account";
     const refresh = () => this.host.refresh();
-    this.credentials.addEventListener("change", refresh);
+    const errored = (event: Event) => this.host.report(activeDisplay, errorMessage((event as CustomEvent<unknown>).detail), true);
+    controller.addEventListener("change", refresh);
+    controller.addEventListener("error", errored);
+    controller.start();
     const service = this;
     return {
       title: "Accounts",
       get entries() {
-        const items = service.credentials.list();
+        const items = controller.accounts;
         if (!items.length) return [{ kind: "action" as const, label: "No accounts available", run: refresh }];
-        return items.map(account => service.account(account));
+        return items.map(account => service.account(controller, account, display => { activeDisplay = display; }));
       },
-      closed: () => this.credentials.removeEventListener("change", refresh),
+      closed: () => {
+        controller.removeEventListener("change", refresh);
+        controller.removeEventListener("error", errored);
+        controller.dispose();
+      },
     };
   }
 
-  private account(account: CredentialSummary): MenuEntry {
+  private account(controller: CredentialsController, account: CredentialSummary, setDisplay: (display: string) => void): MenuEntry {
     const { id, status, display, username } = account;
     const signedIn = status === "active";
     const action = signedIn ? "Sign out" : status === "expired" ? "Sign in again" : "Sign in";
     const run = async () => {
-      if (this.busy) return;
-      this.busy = id;
-      this.host.refresh();
-      try {
-        if (signedIn) await this.credentials.logout(id);
-        else await this.credentials.login(id);
-        this.host.back();
-      } catch (error) {
-        if (!String(error).includes("closed before logging in")) this.host.report(display, String(error), true);
-      } finally {
-        this.busy = "";
-        this.host.refresh();
-      }
+      if (controller.busy) return;
+      setDisplay(display);
+      const before = controller.accounts.find(item => item.id === id)?.status;
+      if (signedIn) await controller.logout(id);
+      else await controller.login(id);
+      if (controller.accounts.find(item => item.id === id)?.status !== before) this.host.back();
     };
-    const service = this;
     return { kind: "submenu", label: display + "  ·  " + (signedIn ? username || "Signed in" : action), open: () => ({
       title: display, text: signedIn ? "Signed in" + (username ? " as " + username : "") : "Connect your " + display + " account.",
-      get entries() { return [{ kind: "action" as const, label: service.busy === id ? "Please wait…" : action, run }]; },
+      get entries() { return [{ kind: "action" as const, label: controller.busy === id ? "Please wait…" : action, run }]; },
     }) };
   }
 }

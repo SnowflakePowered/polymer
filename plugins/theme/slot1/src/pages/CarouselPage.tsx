@@ -4,6 +4,8 @@ import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { platformName, useShell } from "../app/shell";
 import { ActionButton, Glyph, Icon, Page } from "../ui/controls";
 import { CartStage } from "../ui/cart";
+import { usePlayers } from "@polymer-fe/solid/controllers";
+import { useDeviceStatus } from "@polymer-fe/solid/device-status";
 import { useNavigation } from "@polymer-fe/solid/navigation";
 import { useUserInfo } from "@polymer-fe/solid/settings";
 
@@ -21,11 +23,8 @@ function Clock() {
 }
 
 function Battery() {
-  const [level, setLevel] = createSignal<number | null>(null);
-  const read = () => void window.Polymer.sys.battery().then(battery => setLevel(battery?.level ?? null), () => setLevel(null));
-  read();
-  const timer = setInterval(read, 60000);
-  onCleanup(() => clearInterval(timer));
+  const status = useDeviceStatus();
+  const level = () => status().battery?.level ?? null;
   return <Show when={level() !== null}><span>{Math.round(level()! * 100)}%</span></Show>;
 }
 
@@ -36,11 +35,9 @@ function Account() {
 
 function Status() {
   const shell = useShell();
-  const [players, setPlayers] = createSignal(window.Polymer.controllers.players.filter(player => player.controller).length);
-  const changed = () => setPlayers(window.Polymer.controllers.players.filter(player => player.controller).length);
-  window.Polymer.controllers.addEventListener("playerchange", changed);
-  onCleanup(() => window.Polymer.controllers.removeEventListener("playerchange", changed));
-  return <div class="sk-pill"><Show when={shell.state.appearance.battery}><Battery /></Show><span>{shell.state.total}</span><Icon name="library" /><span>{players()}</span><Icon name="gamepad" /></div>;
+  const players = usePlayers();
+  const connected = () => players().filter(player => player.controller).length;
+  return <div class="sk-pill"><Show when={shell.state.appearance.battery}><Battery /></Show><span>{shell.state.total}</span><Icon name="library" /><span>{connected()}</span><Icon name="gamepad" /></div>;
 }
 
 function PlatformSelect() {

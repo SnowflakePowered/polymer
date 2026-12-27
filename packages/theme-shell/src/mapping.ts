@@ -1,10 +1,8 @@
-import type { InputLayout, InputMapping, InputState, MappingScope, ResolvedInputMapping } from "@polymer-fe/frontend";
-import { InputCapture, capturePrompt, isMotion, sourceLabel } from "@polymer-fe/frontend/mapping";
+import type { InputLayout, MappingScope } from "@polymer-fe/frontend";
+import { InputCapture, MappingController, capturePrompt, isMotion, sourceLabel } from "@polymer-fe/frontend/mapping";
 import type { CaptureOverlay, MenuEntry, MenuPage } from "./menu";
 
 const KEYBOARD = "keyboardMouse";
-const ARM_MS = 150;
-const IDLE_MS = 10000;
 
 export type MappingHost = Readonly<{
   capture(page: MenuPage): CaptureOverlay;
@@ -13,16 +11,22 @@ export type MappingHost = Readonly<{
 }>;
 
 export class MappingMenu {
-  private controllers = window.Polymer.controllers;
+  private readonly controllers = window.Polymer.controllers;
+  private readonly editor = new MappingController(this.controllers);
   private source = window.Polymer.controllers.availability.keyboardMouse === "available" ? KEYBOARD : window.Polymer.controllers.devices[0]?.id ?? KEYBOARD;
   private layout: InputLayout | undefined;
-  private mapping: ResolvedInputMapping | null = null;
 
   constructor(private host: MappingHost, console?: string) {
     const layouts = this.controllers.layouts;
     this.layout = layouts.find(layout => console && layout.consoles.includes(console)) ?? layouts[0];
+    this.editor.addEventListener("change", this.changed);
     void this.load();
   }
+
+  private readonly changed = () => {
+    if (this.editor.error) this.host.failed("Controller mapping", this.editor.error);
+    this.host.refresh();
+  };
 
   private get scope(): MappingScope {
     return { kind: "source", source: this.source === KEYBOARD ? { kind: "keyboardMouse" } : { kind: "device", deviceId: this.source } };
@@ -32,107 +36,57 @@ export class MappingMenu {
     return this.controllers.devices.find(device => device.id === this.source);
   }
 
-  private async load() {
-    this.mapping = null;
-    await this.apply(this.layout && this.controllers.getMapping(this.scope, this.layout.id));
-  }
-
-  private async apply(change: Promise<ResolvedInputMapping> | undefined) {
-    if (!change) return false;
-    try {
-      this.mapping = await change;
-      return true;
-    } catch (error) {
-      this.host.failed("Controller mapping", error);
-      return false;
-    } finally {
-      this.host.refresh();
-    }
-  }
-
-  private write(change: Partial<InputMapping>) {
-    const { mapping, layout } = this;
-    if (!mapping || !layout) return Promise.resolve(false);
-    return this.apply(this.controllers.setMapping(this.scope, layout.id, { mode: mapping.mode, orientation: mapping.orientation, overrides: mapping.overrides, ...change }));
+  private load() {
+    return this.editor.load(this.scope, this.layout);
   }
 
   page(): MenuPage {
     const menu = this;
     return {
       title: "Controller mapping",
+      closed: () => menu.editor.removeEventListener("change", menu.changed),
       get entries(): MenuEntry[] {
-        const { controllers, layout, mapping } = menu;
+        const { controllers, layout } = menu;
+        const mapping = menu.editor.mapping;
         const entries: MenuEntry[] = [
-          { kind: "choice", label: "Controller", value: menu.source, choices: [...(window.Polymer.controllers.availability.keyboardMouse === "available" ? [{ value: KEYBOARD, label: "Keyboard and mouse" }] : []), ...controllers.devices.map(device => ({ value: device.id, label: device.name }))], change: value => { menu.source = value; void menu.load(); } },
+          { kind: "choice", label: "Controller", value: menu.source, choices: [...(controllers.availability.keyboardMouse === "available" ? [{ value: KEYBOARD, label: "Keyboard and mouse" }] : []), ...controllers.devices.map(device => ({ value: device.id, label: device.name }))], change: value => { menu.source = value; void menu.load(); } },
           { kind: "choice", label: "Layout", value: layout?.id ?? "", choices: controllers.layouts.map(candidate => ({ value: candidate.id, label: candidate.name })), change: value => { menu.layout = controllers.layouts.find(candidate => candidate.id === value); void menu.load(); } },
         ];
         if (!layout || !mapping) return entries;
-        if (menu.device) entries.push({ kind: "choice", label: "Button layout", value: mapping.mode ?? "name", choices: [{ value: "name", label: "Match names" }, { value: "position", label: "Match positions" }], change: value => void menu.write({ mode: value as "name" | "position" }) });
+        if (menu.device) entries.push({ kind: "choice", label: "Button layout", value: mapping.mode ?? "name", choices: [{ value: "name", label: "Match names" }, { value: "position", label: "Match positions" }], change: value => void menu.editor.setMode(value as "name" | "position") });
         entries.push({ kind: "action", label: "Configure all", run: () => menu.capture(layout.elements.map(element => element.key).filter(key => !isMotion(key)), 0) });
-        for (const element of layout.elements) entries.push({ kind: "action", label: `${element.label}: ${menu.describe(mapping.bindings[element.key])}`, run: () => menu.capture([element.key], 0) });
-        if (mapping.inherited !== "default") entries.push({ kind: "action", label: "Reset to default", run: () => void menu.apply(controllers.resetMapping(menu.scope, layout.id).then(() => controllers.getMapping(menu.scope, layout.id))) });
+        for (const element of layout.elements) entries.push({ kind: "action", label: `${element.label}: ${sourceLabel(mapping.bindings[element.key] ?? "none")}`, run: () => menu.capture([element.key], 0) });
+        if (menu.editor.customized) entries.push({ kind: "action", label: "Reset to default", run: () => void menu.editor.reset() });
         return entries;
       },
     };
   }
 
-  private describe(source: string | undefined) {
-    if (!source || source === "none") return "None";
-    if (isMotion(source)) return sourceLabel(source);
-    return source.replace(/^key\.(Key|Digit)?/, "").replace(/^mouse\.button\./, "Mouse ").replace(/^button\./, "").replace(/^directional\./, "D-pad ").replace(/^analog\.stick\./, "Stick ").replaceAll(".", " ").toUpperCase();
-  }
-
   private capture(keys: readonly string[], step: number) {
-    const { layout, mapping } = this;
+    const { layout } = this, mapping = this.editor.mapping;
     const key = keys[step], device = this.device;
     if (!layout || !mapping || key === undefined) return;
-    const label = layout.elements.find(element => element.key === key)?.label ?? key;
-    const player = device && this.controllers.players.find(candidate => candidate.controller?.id === device.id)?.index;
-    if (device && player === undefined) {
+    if (device && InputCapture.player(device) === undefined) {
       this.host.failed("Controller mapping", `${device.name} is not assigned to a player. Connect it first.`);
       return;
     }
+    const label = this.editor.label(key);
+    let active: InputCapture | undefined;
     const overlay = this.host.capture({
       title: keys.length > 1 ? `Configure ${step + 1} / ${keys.length}` : "Configure input",
-      text: `${device ? capturePrompt(key, device.name) : "Press a key or mouse button"} for\n${label}\n\nCurrently ${this.describe(mapping.bindings[key])}\n${device ? "Wait 10 seconds" : "Press Escape or wait 10 seconds"} to cancel`,
+      text: `${device ? capturePrompt(key, device.name) : "Press a key or mouse button"} for\n${label}\n\nCurrently ${sourceLabel(mapping.bindings[key] ?? "none")}\n${device ? "Wait 10 seconds" : "Press Escape or wait 10 seconds"} to cancel`,
       entries: [],
+      closed: () => active?.dispose(),
     });
-    const armed = performance.now() + ARM_MS;
-    let released = false, done = false, rest: InputState["accelerometer"] | undefined;
-    const finish = (source?: string) => {
-      if (done) return;
-      done = true;
-      clearTimeout(idle);
-      window.removeEventListener("keydown", keyboard, true);
-      window.removeEventListener("mousedown", mouse, true);
-      window.Polymer.input.removeEventListener("input", pad);
-      setTimeout(() => {
+    active = new InputCapture({
+      device,
+      control: key,
+      onCapture: source => setTimeout(() => {
         overlay.close();
-        if (source) void this.write({ overrides: { ...this.mapping?.overrides, [key]: source } }).then(ok => ok && step + 1 < keys.length && this.capture(keys, step + 1));
-      });
-    };
-    const idle = setTimeout(() => finish(), IDLE_MS);
-    const keyboard = (event: KeyboardEvent) => {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (device || event.repeat || !event.code || performance.now() < armed) return;
-      finish(event.code === "Escape" ? undefined : `key.${event.code}`);
-    };
-    const mouse = (event: MouseEvent) => {
-      if (device || performance.now() < armed) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      finish(`mouse.button.${event.button}`);
-    };
-    const pad = (event: Event) => {
-      if ((event as CustomEvent<{ index: number }>).detail.index !== player) return;
-      const state = window.Polymer.input.get(player);
-      const source = state && (isMotion(key) ? InputCapture.motionSource(state, key, rest ??= state.accelerometer) : InputCapture.padSource(state, this.controllers.pad));
-      if (!source) released = true;
-      else if (released) finish(source);
-    };
-    window.addEventListener("keydown", keyboard, true);
-    window.addEventListener("mousedown", mouse, true);
-    if (device) window.Polymer.input.addEventListener("input", pad);
+        void this.editor.write({ overrides: { ...this.editor.mapping?.overrides, [key]: source } })
+          .then(ok => ok && step + 1 < keys.length && this.capture(keys, step + 1));
+      }),
+      onClose: () => setTimeout(() => overlay.close()),
+    });
   }
 }

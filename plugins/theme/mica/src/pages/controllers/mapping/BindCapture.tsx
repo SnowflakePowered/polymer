@@ -1,6 +1,7 @@
-import { Show, createTrackedEffect } from "solid-js";
+import { Show } from "solid-js";
 import type { ManagedControllerDevice } from "@polymer-fe/frontend";
 import { InputCapture, capturePrompt } from "@polymer-fe/frontend/mapping";
+import { useInputCapture } from "@polymer-fe/solid/controllers";
 import { Button, Modal } from "../../../ui";
 import { keyGlyph } from "@polymer-fe/controller-assets/keys";
 import type { PadFamily } from "@polymer-fe/controller-assets/pads";
@@ -9,11 +10,7 @@ import { SourceChip } from "./SourceChip";
 export function BindCapture(props: { open: boolean; target: string; label: string; glyph?: string; current: string; family: PadFamily; device?: ManagedControllerDevice; onCapture(source: string): void; onClose(): void }) {
   const player = () => props.device ? InputCapture.player(props.device) : undefined;
 
-  createTrackedEffect(() => {
-    props.target;
-    if (!props.open) return;
-    return new InputCapture({ device: props.device, control: props.target, ignore: ".mc-modal-buttons", onCapture: props.onCapture, onClose: props.onClose }).dispose;
-  });
+  useInputCapture(() => props.open ? { device: props.device, control: props.target, ignore: ".mc-modal-buttons", onCapture: props.onCapture, onClose: props.onClose } : null);
 
   const description = () => props.device
     ? player() === undefined ? `${props.device.name} is not assigned to a player. Connect it first.` : `${capturePrompt(props.target, props.device.name)}.`

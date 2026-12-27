@@ -1,7 +1,7 @@
 import { For, Show, createContext, createTrackedEffect, createMemo, createSignal, onCleanup, useContext, type ParentProps } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { dynamic, insert, Portal } from "@solidjs/web";
-import { windowCaption } from "@polymer-fe/frontend/platform";
+import { macos, windowCaption } from "@polymer-fe/frontend/platform";
 import { useInputScope, useNavigation, type ActionName, type InputAction } from "./input";
 import button_a from "@polymer-fe/controller-assets/prompts/pads/xbox_button_a.svg";
 import button_b from "@polymer-fe/controller-assets/prompts/pads/xbox_button_b.svg";
@@ -85,7 +85,7 @@ export function Icon(props: { name: IconName; color?: string; class?: string }) 
   return <svg class={["gl-icon", props.class]} viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[props.name]} fill={props.color ?? INK} /></svg>;
 }
 
-export const MACOS = window.Polymer.sys.osIdentifier.startsWith("macos-");
+export const MACOS = macos;
 
 export type Tone = "plain" | "prominent" | "destructive" | "bare";
 

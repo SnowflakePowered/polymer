@@ -1,7 +1,8 @@
-import { For, Show, createTrackedEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { For, Show, createTrackedEffect, createMemo, createSignal } from "solid-js";
 import { createResource } from "@polymer-fe/solid/state";
-import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
+import { useAchievements } from "@polymer-fe/solid/achievements";
+import { usePluginIcon } from "@polymer-fe/solid/jobs";
 import { platformName, useShell } from "../app/shell";
 import { ActionButton, Dialog, Icon, Row, type IconName } from "../ui/controls";
 import { gameImage, tint } from "../ui/bubble";
@@ -11,16 +12,7 @@ import { span } from "../home/motion";
 import { GameSettings } from "./GameSettings";
 import { ControllerOrderDialog } from "./ControllerOrderDialog";
 
-const EMULATOR_ICONS = import.meta.glob<string>("../../../../*/icon.png", { eager: true, query: "?url", import: "default" });
-
 type Panel = "info" | "settings" | "achievements" | "order" | null;
-
-function useAchievements(path: string) {
-  const library = new LibraryAchievements(window.Polymer);
-  const [version, setVersion] = createSignal(0);
-  onCleanup(library.onChange(() => setVersion(value => value + 1)));
-  return createResource(version, () => library.load(path))[0];
-}
 
 function HeaderButton(props: { icon: IconName; label: string; color: string; onClick(): void }) {
   return <button type="button" class="ob-link" aria-label={props.label} style={{ color: props.color }} onClick={props.onClick}><Icon name={props.icon} /></button>;
@@ -44,7 +36,7 @@ export function LiveArea(props: { path: string; index: number; onClose(): void }
   const shell = useShell(), home = shell.home, sounds = useSounds();
   const game = createMemo(() => shell.game(props.path));
   const [showcase] = createResource(() => props.path, path => shell.library.showcase(path).catch(() => undefined));
-  const achievements = useAchievements(props.path);
+  const achievements = useAchievements(() => props.path);
   const [panel, setPanel] = createSignal<Panel>(null);
   const [unprepared, setUnprepared] = createSignal(false);
   const current = () => home.view() === props.index + 1;
@@ -58,7 +50,8 @@ export function LiveArea(props: { path: string; index: number; onClose(): void }
     const entry = game();
     if (current() && entry && !prepared()) void shell.prepare(entry).catch(error => { setUnprepared(true); shell.fail(error); });
   });
-  const emulator = () => prepared()?.draft.selectedEmulator || game()!.emulator;
+  const emulator = () => prepared()?.draft.selectedEmulator || game()?.emulator || "";
+  const emulatorIcon = usePluginIcon(() => emulator() || undefined);
   const start = () => { const entry = game(); if (!entry) return; sounds.play("launch"); void shell.start(prepared() ? { ...entry, emulator: prepared()!.draft.selectedEmulator } : entry); };
   const image = () => gameImage(game()) ?? showcase()?.cover;
 
@@ -94,7 +87,7 @@ export function LiveArea(props: { path: string; index: number; onClose(): void }
         <div class="ob-area-frames">
           <AreaFrame caption="Last played" value={played() ? new Date(played()).toLocaleDateString() : "Never"} image={showcase()?.cover} onClick={() => setPanel("info")} />
           <Show when={achievements()}>{set => <AreaFrame caption="Achievements" value={`${set().completion.unlocked} of ${set().completion.total} earned`} image={set().achievements.find(item => item.unlocked)?.badgeUrl} onClick={() => setPanel("achievements")} />}</Show>
-          <AreaFrame caption={platformName(game()!.platform)} value={emulatorName(emulator()) || (prepared() || unprepared() ? "Choose an emulator" : "")} image={EMULATOR_ICONS[`../../../../${emulator()}/icon.png`]} onClick={() => setPanel("settings")} />
+          <AreaFrame caption={platformName(game()!.platform)} value={emulatorName(emulator()) || (prepared() || unprepared() ? "Choose an emulator" : "")} image={emulatorIcon() ?? undefined} onClick={() => setPanel("settings")} />
         </div>
       </div>
       <button type="button" class="ob-corner" tabindex={-1} data-still="" aria-label="Close" onPointerDown={grab} onPointerMove={event => home.peel.pull(event)} onPointerUp={drop} onPointerCancel={() => home.peel.release()} />

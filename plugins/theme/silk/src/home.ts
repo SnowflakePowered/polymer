@@ -2,6 +2,7 @@ import { android } from "@polymer-fe/frontend/platform";
 import { Pinch } from "./pinch";
 import { Glyph } from "./glyph";
 import type { InputAction } from "@polymer-fe/frontend/navigation";
+import { DeviceStatusMonitor } from "@polymer-fe/frontend/device-status";
 import type { Tile } from "./library";
 import { Dock, type Shortcut } from "./dock";
 import { Effects } from "./effects";
@@ -48,6 +49,8 @@ export class Home {
   readonly clock = this.element("clock surface");
   private dockName = this.element("dock-name");
   private timer: number;
+  private releaseStatus: () => void;
+  private onStatus: () => void;
   private dock: Dock;
   private layout: Layout;
   private tiles: Tile[] = [];
@@ -88,18 +91,24 @@ export class Home {
     const power = this.element("power");
     const time = this.element("time");
     this.clock.append(Glyph.hint("R1"), signal, power, time);
+    const status = DeviceStatusMonitor.shared(window.Polymer.sys, 15000);
+    const renderStatus = () => {
+      const { network, battery } = status.status;
+      if (network) signal.replaceChildren(Glyph.icon(network.connected ? "wifi" : "no_internet", theme, network.connected));
+      else signal.replaceChildren();
+      if (battery) {
+        const percent = 25 * Math.max(1, Math.ceil((battery.level ?? 1) * 4));
+        power.replaceChildren(Glyph.icon(battery.charging ? "battery_charging" : "battery_" + percent, theme));
+      } else power.replaceChildren();
+    };
+    this.onStatus = renderStatus;
+    status.addEventListener("change", renderStatus);
+    this.releaseStatus = status.retain();
+    renderStatus();
     const tick = () => {
       const now = new Date();
       const hour = settings.clock24 ? String(now.getHours()).padStart(2, "0") : now.getHours() % 12 || 12;
       time.textContent = hour + ":" + String(now.getMinutes()).padStart(2, "0") + (settings.clock24 ? "" : now.getHours() < 12 ? " AM" : " PM");
-      void window.Polymer.sys.network().then(state => {
-        if (state) signal.replaceChildren(Glyph.icon(state.connected ? "wifi" : "no_internet", theme, state.connected));
-      }).catch(() => signal.replaceChildren());
-      void window.Polymer.sys.battery().then(state => {
-        if (!state) return;
-        const percent = 25 * Math.max(1, Math.ceil((state.level ?? 1) * 4));
-        power.replaceChildren(Glyph.icon(state.charging ? "battery_charging" : "battery_" + percent, theme));
-      }).catch(() => power.replaceChildren());
     };
     tick();
     this.timer = setInterval(tick, 15000);
@@ -369,6 +378,8 @@ export class Home {
 
   dispose() {
     clearInterval(this.timer);
+    DeviceStatusMonitor.shared(window.Polymer.sys, 15000).removeEventListener("change", this.onStatus);
+    this.releaseStatus();
     this.effects.dispose();
     this.node.remove();
   }

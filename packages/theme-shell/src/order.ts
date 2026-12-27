@@ -1,8 +1,7 @@
 import type { ControllerMapping } from "@polymer-fe/frontend";
 import { ControllerOrder } from "@polymer-fe/frontend/controller-order";
+import { errorMessage } from "@polymer-fe/frontend/format";
 import type { MenuEntry, MenuPage } from "./menu";
-
-const NAVIGATION_KEYS = new Set(["Escape", "Enter", "Tab", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Shift", "PageUp", "PageDown", "F1"]);
 
 export type OrderHost = Readonly<{
   refresh(): void;
@@ -19,19 +18,12 @@ export class OrderMenu {
   }
 
   private readonly fail = (error: unknown) => {
-    this.error = error instanceof Error ? error.message : String(error);
+    this.error = errorMessage(error);
     this.host.refresh();
   };
 
   private readonly changed = () => this.host.refresh();
-
   private readonly failed = (event: Event) => this.fail((event as CustomEvent<unknown>).detail);
-
-  private readonly keyboard = (event: KeyboardEvent) => {
-    const { order } = this;
-    if (window.Polymer.controllers.availability.keyboardMouse !== "available" || NAVIGATION_KEYS.has(event.key) || event.repeat || !order.session || order.players.some(player => player.controller?.id === "keyboardMouse")) return;
-    void order.join({ kind: "keyboardMouse" }).catch(this.fail);
-  };
 
   private get text() {
     const { order } = this;
@@ -54,7 +46,6 @@ export class OrderMenu {
   }
 
   private finish() {
-    window.removeEventListener("keydown", this.keyboard);
     this.order.removeEventListener("change", this.changed);
     this.order.removeEventListener("error", this.failed);
     void this.order.commit().catch(error => this.host.failed("Controller order", error)).finally(() => this.order.dispose());
@@ -64,7 +55,6 @@ export class OrderMenu {
     const menu = this;
     this.order.addEventListener("change", this.changed);
     this.order.addEventListener("error", this.failed);
-    window.addEventListener("keydown", this.keyboard);
     void this.order.start().catch(this.fail);
     return {
       title: "Controller order",

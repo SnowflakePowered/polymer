@@ -1,4 +1,4 @@
-import type { Job } from "@polymer-fe/frontend";
+import type { AchievementUnlock, Job } from "@polymer-fe/frontend";
 import { NotificationCenter, type Notification } from "@polymer-fe/frontend/notifications";
 import type { Cocoon } from "./theme";
 
@@ -28,7 +28,6 @@ export class Meter {
 export class Activity {
   private center = new NotificationCenter(window.Polymer, items => this.render(items));
   private stack = document.createElement("div");
-  private jobs = new Map<string, Job>();
   private visible = new Map<string, HTMLElement>();
   private launchJob?: string;
 
@@ -38,20 +37,12 @@ export class Activity {
     this.launchJob = id;
     if (id) this.center.dismiss(id);
   }
-  private jobsChanged = (event: Event) => {
-    const job = (event as CustomEvent<Job>).detail;
-    this.jobs.set("job:" + job.id, job);
-  };
 
   constructor(host: HTMLElement, private sound: () => void) {
     this.stack.className = "silk-menu notices";
     host.append(this.stack);
-    window.Polymer.jobs.addEventListener("jobchange", this.jobsChanged);
     this.center.start();
-    window.addEventListener("pagehide", () => {
-      window.Polymer.jobs.removeEventListener("jobchange", this.jobsChanged);
-      this.center.dispose();
-    }, { once: true });
+    window.addEventListener("pagehide", () => this.center.dispose(), { once: true });
   }
 
   theme(theme: Cocoon) {
@@ -62,13 +53,22 @@ export class Activity {
     this.center.upsert({ id, title, message, state: failed ? "error" : "complete" });
   }
 
+  achievement(unlock: AchievementUnlock) {
+    const suffix = unlock.hardcore ? " · Hardcore" : "";
+    this.center.upsert({
+      id: `achievement:${unlock.achievement.id}`,
+      title: unlock.achievement.title,
+      message: `${unlock.achievement.description} (${unlock.achievement.points} pts${suffix})`,
+      icon: unlock.achievement.badgeUrl,
+      state: "info",
+    });
+  }
+
   private render(items: Notification[]) {
-    const live = new Set(items.map(item => item.id));
-    for (const id of this.jobs.keys()) if (!live.has(id)) this.jobs.delete(id);
+    const byId = new Map(items.map(item => [item.id, item]));
     const shown = items.filter(item => {
-      const job = this.jobs.get(item.id);
-      if (item.dismissed || item.id === this.launchJob || job?.kind === "plugin" && job.subject.pluginId === "silk") return false;
-      return !job?.parent || item.state === "running" && (job.kind === "download" || job.kind === "extract");
+      if (item.dismissed || item.id === this.launchJob || item.kind === "plugin" && item.pluginId === "silk") return false;
+      return !item.parent || item.state === "running" && (item.kind === "download" || item.kind === "extract");
     }).slice(-3);
     const next = new Map<string, HTMLElement>();
     const nodes = shown.map(item => {
@@ -85,8 +85,7 @@ export class Activity {
       node.setAttribute("data-state", item.state);
       const title = document.createElement("div");
       title.className = "primary";
-      const parent = this.jobs.get(item.id)?.parent;
-      const task = parent && this.jobs.get("job:" + parent);
+      const task = item.parent ? byId.get("job:" + item.parent) : undefined;
       title.textContent = task ? task.title.replace(/^Installing /, "") : item.title;
       const body = document.createElement("div");
       if (item.state === "running" && (item.total || item.kind === "download" || item.kind === "extract")) {

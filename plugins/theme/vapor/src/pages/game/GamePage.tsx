@@ -1,9 +1,9 @@
 import { For, Show, createMemo, createTrackedEffect, createSignal, untrack } from "solid-js";
 import { createResource } from "@polymer-fe/solid/state";
+import { errorMessage } from "@polymer-fe/frontend/format";
 import type { LibraryShowcase } from "@polymer-fe/frontend/library-state";
 import type { ShaderTarget } from "@polymer-fe/frontend/shaders";
-import { DUAL_SCREEN_PLATFORMS } from "@polymer-fe/frontend/launch";
-import { useGameSession } from "@polymer-fe/solid/game";
+import { useDualScreen, useGameSession } from "@polymer-fe/solid/game";
 import { useShell } from "../../app/shell";
 import { ProgressBar, Throbber, useInputScope } from "../../ui";
 import { QuickAccess } from "./QuickAccess";
@@ -11,7 +11,7 @@ import "./game.css";
 
 export function GamePage() {
   const shell = useShell();
-  const dualScreen = () => DUAL_SCREEN_PLATFORMS.includes(shell.state.draft?.platform ?? "");
+  const dualScreen = useDualScreen(() => shell.state.launch, () => shell.state.draft, () => shell.state.request);
   let group: HTMLElement | undefined;
   const shaderTarget = () => (dualScreen() ? group : elements.get(indices()[0])) as unknown as ShaderTarget | undefined;
   const { elements, indices, register } = useGameSession({
@@ -20,7 +20,7 @@ export function GamePage() {
     launch: () => shell.state.launch,
     launched: instance => shell.update(state => { state.launch = instance; }),
     audio: state => shell.update(draft => { Object.assign(draft.audio, state); }),
-    failed: error => shell.finished(error instanceof Error ? error.message : String(error)),
+    failed: error => shell.finished(errorMessage(error)),
     ready: instance => {
       shell.started(instance);
       const platform = instance.request.machine ?? shell.state.draft?.platform;

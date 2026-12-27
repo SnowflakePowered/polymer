@@ -1,7 +1,8 @@
-import type { ControllerMapping, LaunchInstance, LaunchRequest, LibraryGame, ShaderPresetEntry } from "@polymer-fe/frontend";
+import type { AchievementUnlock, ControllerMapping, LaunchInstance, LaunchRequest, LibraryGame, ShaderPresetEntry } from "@polymer-fe/frontend";
 import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
+import { errorMessage } from "@polymer-fe/frontend/format";
 import { InputActionSource } from "@polymer-fe/frontend/input-actions";
-import { GameLauncher, LaunchCancelled, LAUNCH_BLOCKED_CODES, type LaunchDownload } from "@polymer-fe/frontend/launch";
+import { GameLauncher, LaunchCancelled, type LaunchDownload, type LaunchIssueKind } from "@polymer-fe/frontend/launch";
 import { NavigationRouter, type InputAction } from "@polymer-fe/frontend/navigation";
 import { PauseRegistry } from "@polymer-fe/frontend/pause";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
@@ -60,7 +61,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
   protected view: V | null = null;
   protected game: GameView | null = null;
   protected overlay: Overlay | null = null;
-  private achievements = new LibraryAchievements(window.Polymer);
+  protected achievements = new LibraryAchievements(window.Polymer);
   private presets: Promise<ShaderPresetEntry[]> | null = null;
   style: MenuStyle;
   protected notice = document.createElement("div");
@@ -181,7 +182,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
   }
 
   message(title: string, error: unknown) {
-    const text = error instanceof Error ? error.message : String(error);
+    const text = errorMessage(error);
     const box = this.open({ title, text, entries: [{ kind: "action", label: "OK", run: () => box.close() }] });
   }
 
@@ -398,9 +399,9 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
       this.play(await this.launcher.launch(launchableId, draft), title || draft.name, draft.platform);
     } catch (error) {
       if (error instanceof LaunchCancelled) return;
-      const code = (error as { code?: string })?.code ?? "";
-      if (!platform || !LAUNCH_BLOCKED_CODES.includes(code)) return this.message(LAUNCH_BLOCKED_CODES.includes(code) ? "Missing system files" : "Launch failed", error);
-      const box = this.open({ title: "Missing system files", text: error instanceof Error ? error.message : String(error), entries: [
+      const blocked = GameLauncher.isBlocked(error);
+      if (!platform || !blocked) return this.message(blocked ? "Missing system files" : "Launch failed", error);
+      const box = this.open({ title: "Missing system files", text: errorMessage(error), entries: [
         { kind: "submenu", label: "System storage", open: () => this.storageMenu().page(platform) },
         { kind: "action", label: "OK", run: () => box.close() },
       ] });
@@ -425,6 +426,17 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     this.stopTextInput = this.textInput.watch(instance);
   }
 
+  achievement(_unlock: AchievementUnlock) {}
+
+  issue(kind: LaunchIssueKind, message: string) {
+    const titles: Record<LaunchIssueKind, string> = {
+      quickresume: "Suspend failed",
+      pauseresume: "Pause failed",
+      controllerchange: "Controller update failed",
+    };
+    this.message(titles[kind], message || titles[kind]);
+  }
+
   finished(error?: string) {
     this.stopTextInput();
     this.textInput.watch(null);
@@ -441,7 +453,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     if (!game || !launch || this.overlay) return;
     const release = this.pauses.acquire(launch);
     const platform = launch.request.machine ?? game.platform;
-    const [presets, initial] = await Promise.all([(this.presets ??= window.Polymer.shaders.list()).catch(error => {
+    const [presets, initial] = await Promise.all([(this.presets ??= PlatformShaders.list()).catch(error => {
       this.presets = null;
       console.warn("shell: shader list", error);
       return [];
@@ -468,7 +480,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     const shaders = (): MenuPage => ({
       title: "Shader",
       get entries(): MenuEntry[] {
-        const name = shader.preset?.split("/").pop()?.replace(/\.slangp$/i, "") ?? "None";
+        const name = PlatformShaders.presetName(shader.preset);
         return [
           { kind: "choice", label: `Shader (${name})`, value: shader.enabled && shader.preset ? "on" : "off", choices: [{ value: "on", label: "On" }, { value: "off", label: "Off" }], change: value => shader.preset && refresh(shell.shaders.setEnabled(value === "on")) },
           { kind: "action", label: "No shader", run: () => refresh(shell.shaders.clear()) },

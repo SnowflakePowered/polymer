@@ -1,1 +1,1 @@
-export const platformName = (platform: string) => window.Polymer.machine(platform)?.name ?? platform;
+export { platformName } from "@polymer-fe/frontend/platform";

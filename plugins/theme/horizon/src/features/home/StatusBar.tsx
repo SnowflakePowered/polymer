@@ -1,9 +1,9 @@
 import { Show, createSignal, onCleanup } from "solid-js";
 import type { BatteryStatus, NetworkStatus } from "@polymer-fe/frontend";
+import { useDeviceStatus } from "@polymer-fe/solid/device-status";
 import { useTone } from "../../ui/theme";
 
 const CHARGING = "#3fbf3f";
-const same = <T,>(a: T, b: T) => JSON.stringify(a) === JSON.stringify(b);
 const clock = () => new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
 function NetworkIcon(props: { network: NetworkStatus }) {
@@ -39,18 +39,12 @@ function BatteryIcon(props: { battery: BatteryStatus }) {
 
 export function StatusBar() {
   const [now, setNow] = createSignal(clock());
-  const [network, setNetwork] = createSignal<NetworkStatus | null>(null, { equals: same });
-  const [battery, setBattery] = createSignal<BatteryStatus | null>(null, { equals: same });
-  const poll = () => {
-    void window.Polymer.sys.network().then(setNetwork, () => setNetwork(null));
-    void window.Polymer.sys.battery().then(setBattery, () => setBattery(null));
-  };
-  poll();
-  const timers = [setInterval(() => setNow(clock()), 1000), setInterval(poll, 2500)];
-  onCleanup(() => timers.forEach(clearInterval));
+  const status = useDeviceStatus(2500);
+  const timer = setInterval(() => setNow(clock()), 1000);
+  onCleanup(() => clearInterval(timer));
   return <div class="horizon-home-status">
     <time>{now()}</time>
-    <Show when={network()}>{value => <NetworkIcon network={value()} />}</Show>
-    <Show when={battery()}>{value => <BatteryIcon battery={value()} />}</Show>
+    <Show when={status().network}>{value => <NetworkIcon network={value()} />}</Show>
+    <Show when={status().battery}>{value => <BatteryIcon battery={value()} />}</Show>
   </div>;
 }

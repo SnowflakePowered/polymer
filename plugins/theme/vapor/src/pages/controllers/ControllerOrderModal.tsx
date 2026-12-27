@@ -1,12 +1,10 @@
-import { For, Show, createSignal, onSettled } from "solid-js";
+import { For, Show } from "solid-js";
+import { useControllerOrder } from "@polymer-fe/solid/controllers";
 import { usePauseLease } from "@polymer-fe/solid/game";
-import { ControllerOrder } from "@polymer-fe/frontend/controller-order";
 import type { ManagedControllerDevice } from "@polymer-fe/frontend";
 import { useShell } from "../../app/shell";
 import { Button, Icon, Modal, ProgressBar, Throbber } from "../../ui";
 import "./controllers.css";
-
-const NAVIGATION_KEYS = new Set(["Escape", "Enter", "Tab", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Shift", "PageUp", "PageDown"]);
 
 function Battery(props: { device: ManagedControllerDevice }) {
   return <Show when={props.device.battery?.level != null ? props.device.battery : null}>{battery =>
@@ -16,66 +14,35 @@ function Battery(props: { device: ManagedControllerDevice }) {
 
 function Order(props: { onDone(): void }) {
   const shell = useShell();
-  const order = new ControllerOrder(window.Polymer.controllers, (shell.state.request ?? shell.state.launch?.request)?.controllerTopology.mappings ?? []);
-  const [revision, setRevision] = createSignal(0);
-  const [error, setError] = createSignal("");
-  const [busy, setBusy] = createSignal(false);
-  const read = <T,>(value: () => T) => () => { revision(); return value(); };
-  const slots = read(() => order.slots), candidates = read(() => order.candidates), ready = read(() => !!order.session);
-  const availability = read(() => order.availability), discovering = read(() => order.discovering), lesser = read(() => order.lesserGroup);
-  const at = (index: number) => { revision(); return order.controllerAt(index); };
-  const fail = (reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason));
-  const done = async () => {
-    if (busy()) return;
-    setBusy(true);
-    try { await order.commit(); props.onDone(); } catch (reason) { fail(reason); setBusy(false); }
-  };
-  onSettled(() => {
-    const changed = () => setRevision(value => value + 1);
-    const failed = (event: Event) => fail((event as CustomEvent<unknown>).detail);
-    const keyboard = (event: KeyboardEvent) => {
-      if (window.Polymer.controllers.availability.keyboardMouse !== "available" || NAVIGATION_KEYS.has(event.key) || event.repeat || !order.session || order.players.some(player => player.controller?.id === "keyboardMouse")) return;
-      void order.join({ kind: "keyboardMouse" }).catch(fail);
-    };
-    order.addEventListener("change", changed);
-    order.addEventListener("error", failed);
-    window.addEventListener("keydown", keyboard);
-    void order.start().catch(fail);
-    return () => {
-      window.removeEventListener("keydown", keyboard);
-      order.removeEventListener("change", changed);
-      order.removeEventListener("error", failed);
-      order.dispose();
-    };
-  });
-  return <Modal open class="vp-order" onClose={() => void done()} title="Controller order" initialFocus={() => document.querySelector<HTMLElement>(".vp-order [data-autofocus]")}
-    onAction={action => { if (action.type !== "activate" || document.activeElement?.closest(".vp-order-candidates, .vp-order-groups")) return false; void done(); return true; }}
+  const order = useControllerOrder(() => (shell.state.request ?? shell.state.launch?.request)?.controllerTopology.mappings ?? [], { onDone: props.onDone });
+  return <Modal open class="vp-order" onClose={() => void order.commit()} title="Controller order" initialFocus={() => document.querySelector<HTMLElement>(".vp-order [data-autofocus]")}
+    onAction={action => { if (action.type !== "activate" || document.activeElement?.closest(".vp-order-candidates, .vp-order-groups")) return false; void order.commit(); return true; }}
     description="Press a button on each controller in the order players should join. Press any key to join with the keyboard."
-    buttons={<Button primary data-autofocus disabled={busy() || !ready()} onClick={() => void done()}>{busy() ? "Applying…" : "Done"}</Button>}>
-    <Show when={order.groups.length > 1}><div class="vp-order-groups vp-actions">
-      <Button aria-pressed={lesser() === null ? "true" : "false"} onClick={() => order.setLesserGroup(null)}>{order.groups[0][0].target.group}</Button>
-      <For each={order.groups.slice(1)}>{group => <Button aria-pressed={lesser() === group[0].target.group ? "true" : "false"} onClick={() => order.setLesserGroup(group[0].target.group)}>{group[0].target.group}</Button>}</For>
+    buttons={<Button primary data-autofocus disabled={order.busy() || !order.ready()} onClick={() => void order.commit()}>{order.busy() ? "Applying…" : "Done"}</Button>}>
+    <Show when={order.groups().length > 1}><div class="vp-order-groups vp-actions">
+      <Button aria-pressed={order.lesserGroup() === null ? "true" : "false"} onClick={() => order.setLesserGroup(null)}>{order.groups()[0][0].target.group}</Button>
+      <For each={order.groups().slice(1)}>{group => <Button aria-pressed={order.lesserGroup() === group[0].target.group ? "true" : "false"} onClick={() => order.setLesserGroup(group[0].target.group)}>{group[0].target.group}</Button>}</For>
     </div></Show>
-    <div class="vp-order-players" role="list" aria-label="Player order"><For each={slots()}>{(index, position) => <div class="vp-order-player" role="listitem" data-connected={!!at(index) || undefined}>
+    <div class="vp-order-players" role="list" aria-label="Player order"><For each={order.slots()}>{(index, position) => <div class="vp-order-player" role="listitem" data-connected={!!order.controllerAt(index) || undefined}>
       <small>Player {position() + 1}</small>
-      <Show when={at(index)} fallback={<span class="vp-order-empty"><Icon name="controller" size={40} color="#3d4450" /><span>Waiting</span></span>}>{device => <>
+      <Show when={order.controllerAt(index)} fallback={<span class="vp-order-empty"><Icon name="controller" size={40} color="#3d4450" /><span>Waiting</span></span>}>{device => <>
         <Icon name={device().id === "keyboardMouse" ? "key" : "controller"} size={40} />
         <strong title={device().name}>{device().name}</strong>
         <Battery device={device()} />
       </>}</Show>
     </div>}</For></div>
-    <Show when={candidates().length}><h3 class="vp-section-title">Discovered controllers</h3><div class="vp-order-candidates"><For each={candidates()}>{candidate =>
+    <Show when={order.candidates().length}><h3 class="vp-section-title">Discovered controllers</h3><div class="vp-order-candidates"><For each={order.candidates()}>{candidate =>
       <div class="vp-field" data-icon=""><div class="vp-field-icon"><Icon name="controller" /></div><div class="vp-field-label">{candidate.name}</div>
-        <div class="vp-field-children"><Show when={candidate.pairing} fallback={<Button disabled={busy()} onClick={() => void order.connect(candidate.id).catch(fail)}>Connect</Button>}><Throbber size="small" label="Pairing" /></Show></div>
+        <div class="vp-field-children"><Show when={candidate.pairing} fallback={<Button disabled={order.busy()} onClick={() => order.connect(candidate.id)}>Connect</Button>}><Throbber size="small" label="Pairing" /></Show></div>
       </div>
     }</For></div></Show>
     <div class="vp-order-status">
-      <span data-unavailable={availability().edr === "unavailable" || undefined}>Bluetooth</span>
-      <span data-unavailable={availability().ble === "unavailable" || undefined}>Bluetooth LE</span>
-      <Show when={discovering()}><span class="vp-order-searching"><Throbber size="small" /> Searching</span></Show>
-      <Show when={!ready() && !error()}><span>Preparing controllers…</span></Show>
+      <span data-unavailable={order.availability().edr === "unavailable" || undefined}>Bluetooth</span>
+      <span data-unavailable={order.availability().ble === "unavailable" || undefined}>Bluetooth LE</span>
+      <Show when={order.discovering()}><span class="vp-order-searching"><Throbber size="small" /> Searching</span></Show>
+      <Show when={!order.ready() && !order.error()}><span>Preparing controllers…</span></Show>
     </div>
-    <Show when={error()}><p class="vp-order-error" role="alert">{error()}</p></Show>
+    <Show when={order.error()}><p class="vp-order-error" role="alert">{order.error()}</p></Show>
   </Modal>;
 }
 
