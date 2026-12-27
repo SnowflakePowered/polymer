@@ -3,11 +3,13 @@ use crate::batch::RasterBatch;
 use crate::damage::{Cull, Damage};
 use crate::layers::{Layers, Quad, Slot, Source, Step};
 use crate::overlay::{Overlay, OverlayPainter};
+use crate::video::Videos;
 use anyrender::{AntiAliasing, PaintScene};
 use anyrender_vello::VelloScenePainter;
 use kurbo::{Affine, Shape};
 use ndk::native_window::NativeWindow;
 use polymer_banner::BannerTextures;
+use polymer_composition::VideoImages;
 use polymer_composition::{
     CompositionScene, ShellCompositionGroup, ShellRasterChunk, SurfaceLayer, window_of,
 };
@@ -24,6 +26,7 @@ pub(crate) struct Device {
     renderer: Renderer,
     banners: BannerTextures,
     mips: MipTextures,
+    pub(crate) videos: Videos,
 }
 
 impl Device {
@@ -54,6 +57,7 @@ impl Device {
             renderer,
             banners: BannerTextures::default(),
             mips: MipTextures::default(),
+            videos: Videos::default(),
         })
     }
 
@@ -64,10 +68,13 @@ impl Device {
             let vello_encoding::Patch::Image { image, .. } = patch else {
                 continue;
             };
-            let prepared = self
-                .banners
-                .prepare(&self.device, &self.queue, image)
-                .or_else(|| self.mips.prepare(&self.device, &self.queue, image));
+            let video = self.videos.texture(image);
+            let playing = video.is_some();
+            let prepared = video.or_else(|| {
+                self.banners
+                    .prepare(&self.device, &self.queue, image)
+                    .or_else(|| self.mips.prepare(&self.device, &self.queue, image))
+            });
             if let Some(texture) = prepared {
                 self.renderer.override_image(
                     image,
@@ -79,7 +86,7 @@ impl Device {
                     }),
                 );
             }
-            if self.banners.is_rendered(image) || self.mips.texture(image).is_some() {
+            if playing || self.banners.is_rendered(image) || self.mips.texture(image).is_some() {
                 self.renderer.mark_override_image_dirty(image);
             }
         }
@@ -96,7 +103,7 @@ enum Item<'a> {
 pub(crate) struct Presenter {
     surface: Option<wgpu::Surface<'static>>,
     config: wgpu::SurfaceConfiguration,
-    gpu: Device,
+    pub(crate) gpu: Device,
     blitter: wgpu::util::TextureBlitter,
     overlay: OverlayPainter,
     backdrops: Backdrops,
@@ -272,6 +279,9 @@ impl Presenter {
             return Ok(());
         };
         let viewport = kurbo::Rect::new(0., 0., f64::from(width), f64::from(height));
+        self.gpu
+            .videos
+            .begin(&self.gpu.device, &self.gpu.queue, &mut self.gpu.renderer);
         for image in self.gpu.mips.begin_frame(scene.mip_generation) {
             self.gpu.renderer.override_image(&image, None);
         }
@@ -326,7 +336,7 @@ impl Presenter {
             None => self
                 .damage
                 .update(scene, surfaces, reblurred, |image| {
-                    banners.is_animated(image)
+                    banners.is_animated(image) || self.gpu.videos.updated(image)
                 })
                 .into_iter()
                 .reduce(|region, other| region.union(other)),
@@ -401,7 +411,10 @@ impl Presenter {
             surfaces,
             backdrops: &self.backdrops,
             stop,
-            beneath: RefCell::new(vec![Beneath::Mips(scene.mip_generation)]),
+            beneath: RefCell::new(vec![
+                Beneath::Mips(scene.mip_generation),
+                Beneath::Video(self.gpu.videos.revision()),
+            ]),
             region,
         };
         let encoded = painting.encode();
@@ -485,12 +498,17 @@ impl Presenter {
                         continue;
                     }
                     let gpu = &mut self.gpu;
-                    if !gpu.banners.is_rendered(&direct.image)
-                        || gpu.banners.is_animated(&direct.image)
-                    {
-                        gpu.banners.prepare(&gpu.device, &gpu.queue, &direct.image);
-                    }
-                    let Some(texture) = gpu.banners.texture(&direct.image).cloned() else {
+                    let texture = if VideoImages::video(&direct.image).is_some() {
+                        gpu.videos.direct(&direct.image)
+                    } else {
+                        if !gpu.banners.is_rendered(&direct.image)
+                            || gpu.banners.is_animated(&direct.image)
+                        {
+                            gpu.banners.prepare(&gpu.device, &gpu.queue, &direct.image);
+                        }
+                        gpu.banners.texture(&direct.image).cloned()
+                    };
+                    let Some(texture) = texture else {
                         continue;
                     };
                     let (source, transform) =
@@ -580,7 +598,7 @@ impl Presenter {
                 .plane(slot)
                 .damage
                 .update(scene, &[], reblurred.iter().copied(), |image| {
-                    banners.is_animated(image)
+                    banners.is_animated(image) || self.gpu.videos.updated(image)
                 });
         for region in self.layers.plane(slot).regions(regions, visible) {
             if region.area() <= 0. {
@@ -743,7 +761,9 @@ impl Painting<'_> {
             .composition_groups
             .iter()
             .filter(|group| group.parent.is_none() && window_of(group.id) == 0)
-            .filter(|group| group.opacity >= 1. && group.backdrop_blur.is_some())
+            .filter(|group| {
+                group.opacity >= 1. && group.backdrop_blur.is_some_and(|blur| blur.glass.is_some())
+            })
             .filter(|group| group.transform == Affine::IDENTITY)
             .filter(|group| self.backdrops.brush(group.id, size).is_some())
             .min_by_key(|group| group.z_order)?;

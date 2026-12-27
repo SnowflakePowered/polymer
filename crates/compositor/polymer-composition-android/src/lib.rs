@@ -10,6 +10,7 @@ mod overlay;
 mod raster;
 mod shading;
 mod surfaces;
+mod video;
 use jni::{JNIEnv, objects::JObject};
 use ndk::native_window::NativeWindow;
 use overlay::Overlay;
@@ -437,14 +438,18 @@ impl Compositor for AndroidCompositor {
     }
     fn open_video(
         &mut self,
-        _id: u64,
-        _source: VideoSource,
-        _sink: VideoSink,
+        id: u64,
+        source: VideoSource,
+        sink: VideoSink,
     ) -> Result<(), Box<dyn Error>> {
-        Err("video is not available on Android yet".into())
+        self.presenter.gpu.videos.open(id, source, sink)
     }
-    fn control_video(&mut self, _id: u64, _control: VideoControl) {}
-    fn close_video(&mut self, _id: u64) {}
+    fn control_video(&mut self, id: u64, control: VideoControl) {
+        self.presenter.gpu.videos.control(id, control);
+    }
+    fn close_video(&mut self, id: u64) {
+        self.presenter.gpu.videos.close(id);
+    }
     fn control_shader(&mut self, target: u64, control: ShaderControl) -> bool {
         self.surfaces.control_shader(target, control)
     }

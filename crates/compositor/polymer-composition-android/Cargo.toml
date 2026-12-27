@@ -11,6 +11,7 @@ workspace = true
 bytemuck = { version = "1", features = ["derive"] }
 egui = "0.29.1"
 jni.workspace = true
+polymer-jni.workspace = true
 polymer-banner = { workspace = true, features = ["render"] }
 polymer-mipmap = { workspace = true, features = ["render"] }
 polymer-composition.workspace = true
