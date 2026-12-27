@@ -362,6 +362,32 @@ export class EsdeTextList extends EsdePrimary {
   private selector = document.createElement("div");
   private readonly marquee = new EsdeMarquee();
 
+  private static luminance(color: number) {
+    const channel = (shift: number) => {
+      const value = ((color >>> shift) & 255) / 255;
+      return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * channel(24) + 0.7152 * channel(16) + 0.0722 * channel(8);
+  }
+
+  private static readableColor(color: number, background: number) {
+    if (Color.alpha(color) !== 1 || Color.alpha(background) !== 1) return color;
+    const base = EsdeTextList.luminance(background) + 0.05;
+    const readable = (candidate: number) => {
+      const light = EsdeTextList.luminance(candidate) + 0.05;
+      return Math.max(light, base) >= 4.5 * Math.min(light, base);
+    };
+    if (readable(color)) return color;
+    const target = base * 4.5 <= 1.05 ? 0xffffffff : 0x000000ff;
+    let low = 0, high = 1;
+    for (let i = 0; i < 8; i++) {
+      const mid = (low + high) / 2;
+      if (readable(Color.lerp(color, target, mid))) high = mid;
+      else low = mid;
+    }
+    return Color.lerp(color, target, high);
+  }
+
   applyTheme(element: ThemeElement) {
     super.applyTheme(element);
     if (!element.has("pos")) this.set("pos", [0, 0.1]);
@@ -397,16 +423,20 @@ export class EsdeTextList extends EsdePrimary {
     const start = Math.max(0, Math.min(this.cursor - Math.floor(visible / 2), count - visible));
     const margin = this.number("horizontalMargin", 0) * this.screen.width;
     const primary = this.number("primaryColor", 0x0000ffff);
-    const selectedColor = this.number("selectedColor", primary);
+    const selector = this.number("selectorColor", 0x333333ff);
+    const background = this.number("selectedBackgroundColor", 0);
     const align = this.string("horizontalAlignment", "left");
     const family = `"${this.screen.font(this.string("fontPath") || ESDE_FONT)}"`;
     const selectorHeight = this.number("selectorHeight", 0) * this.screen.height || entry;
     const selectorWidth = this.number("selectorWidth", 0) * this.screen.width || this.box.w;
+    const coversText = selectorWidth >= this.box.w && selectorHeight >= font && !this.number("selectorHorizontalOffset", 0) && !this.number("selectorVerticalOffset", 0);
+    const backdrop = Color.alpha(background) ? background : coversText ? selector : 0;
+    const selectedColor = EsdeTextList.readableColor(this.number("selectedColor", primary), backdrop);
     const selected = (this.cursor - start) * entry;
     Object.assign(this.selector.style, {
       display: count ? "" : "none", top: `${selected + (entry - selectorHeight) / 2 + this.number("selectorVerticalOffset", 0) * this.screen.height}px`,
       left: `${this.number("selectorHorizontalOffset", 0) * this.screen.width}px`, width: `${selectorWidth}px`, height: `${selectorHeight}px`,
-      backgroundColor: Color.css(this.number("selectorColor", 0x333333ff)),
+      backgroundColor: Color.css(selector),
     });
     while (this.rows.length < visible) {
       const row = document.createElement("div");
@@ -417,7 +447,6 @@ export class EsdeTextList extends EsdePrimary {
       this.node.appendChild(row);
       this.rows.push(row);
     }
-    const background = this.number("selectedBackgroundColor", 0);
     const [left, right] = this.pair("selectedBackgroundMargins") ?? [0, 0];
     const scrolling = count && this.bool("textHorizontalScrolling", true);
     if (!scrolling) this.marquee.stop();

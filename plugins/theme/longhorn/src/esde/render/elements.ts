@@ -282,6 +282,7 @@ export class EsdeVideo extends EsdeImage {
 
 export class EsdeText extends TextComponent implements Updatable {
   private scroller: ReturnType<typeof setTimeout> | undefined;
+  private labelObserver?: ResizeObserver;
   private offset = 0;
   private readonly marquee = new EsdeMarquee();
 
@@ -303,6 +304,17 @@ export class EsdeText extends TextComponent implements Updatable {
 
   protected content() {
     return EsdeText.letterCase(this.string("text"), this.string("letterCase"));
+  }
+
+  followLabel(label: EsdeText) {
+    const start = label.pair("pos"), end = this.pair("pos");
+    if (!start || !end || start[1] !== end[1] || start[0] >= end[0]) return;
+    if ([this, label].some(item => item.pair("size")?.[0] || item.pair("origin")?.[0])) return;
+    const gap = (end[0] - start[0]) * 100;
+    this.labelObserver = new ResizeObserver(([entry]) => {
+      this.node.style.marginLeft = `max(0px, ${entry.contentRect.width}px + 0.25em - ${gap}%)`;
+    });
+    this.labelObserver.observe(label.node);
   }
 
   private get container() {
@@ -331,6 +343,7 @@ export class EsdeText extends TextComponent implements Updatable {
 
   stop(restore: boolean) {
     clearTimeout(this.scroller);
+    this.labelObserver?.disconnect();
     this.marquee.stop();
     super.stop(restore);
   }
