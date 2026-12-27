@@ -449,6 +449,12 @@ impl Presenter {
             })
             .collect::<Vec<_>>();
         self.layers.retain(&alone, planes);
+        let viewport = kurbo::Rect::new(
+            0.,
+            0.,
+            f64::from(self.config.width),
+            f64::from(self.config.height),
+        );
         let mut quads = Vec::new();
         let mut plane = 0;
         for step in &steps {
@@ -468,6 +474,16 @@ impl Presenter {
                     plane += 1;
                 }
                 Step::Group(_, group, _, Some(direct)) => {
+                    if group.opacity <= 0.
+                        || direct
+                            .bounds(group.transform)
+                            .inflate(1., 1.)
+                            .intersect(viewport)
+                            .area()
+                            <= 0.
+                    {
+                        continue;
+                    }
                     let gpu = &mut self.gpu;
                     if !gpu.banners.is_rendered(&direct.image)
                         || gpu.banners.is_animated(&direct.image)
@@ -488,12 +504,9 @@ impl Presenter {
                     });
                 }
                 Step::Group(key, group, scene, None) => {
-                    let viewport = kurbo::Rect::new(
-                        0.,
-                        0.,
-                        f64::from(self.config.width),
-                        f64::from(self.config.height),
-                    );
+                    if group.opacity <= 0. {
+                        continue;
+                    }
                     let visible = if group.projection.is_none()
                         && group.transform.determinant().abs() > f64::EPSILON
                     {
