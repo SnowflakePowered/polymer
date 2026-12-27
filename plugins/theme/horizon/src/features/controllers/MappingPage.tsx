@@ -20,10 +20,10 @@ function Configuration(props: { layout: InputLayout; device?: ManagedControllerD
       <Show when={!editor.mapping() && !editor.error()}><Spinner label="Loading mapping" /></Show>
       <MappingGuide editor={editor} layout={props.layout} device={props.device} />
     </div>
+    <Show when={props.device}>
+      <SettingRow><Select label="Button layout" placeholder="Default" disabled={!editor.mapping()} value={editor.mapping()?.mode ?? null} items={[{ value: "name", label: "Match names" }, { value: "position", label: "Match positions" }]} onValueChange={mode => editor.setMode(mode as ProjectionMode | null)} /></SettingRow>
+    </Show>
     <div class="horizon-mapping-editing-actions">
-      <Show when={props.device}>
-        <SettingRow><Select label="Button layout" placeholder="Default" disabled={!editor.mapping()} value={editor.mapping()?.mode ?? null} items={[{ value: "name", label: "Match names" }, { value: "position", label: "Match positions" }]} onValueChange={mode => editor.setMode(mode as ProjectionMode | null)} /></SettingRow>
-      </Show>
       <Button disabled={!editor.customized()} onClick={editor.reset}>Reset to default</Button>
       <Button data-input-default onClick={props.onDone}>Done</Button>
     </div>

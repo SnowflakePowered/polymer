@@ -16,13 +16,15 @@
 .horizon-outline-preview { min-height: 0; width: min(22rem, 100%); aspect-ratio: 500 / 370; }
 .horizon-outline-preview svg { width: 100%; height: 100%; }
 .horizon-mapping-overview > svg { width: 45%; min-height: 0; height: auto; }
-.horizon-mapping-overview > span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.horizon-mapping-overview > span { max-width: 100%; flex: none; }
 .horizon-mapping-editing { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 1.5vh; padding: 2vh 2.6%; }
 .horizon-mapping-guide { flex: 1; min-height: 0; overflow: auto; }
 .horizon-mapping-editing-actions { display: flex; flex: none; align-items: center; justify-content: center; gap: .75rem; }
-.horizon-mapping-editing-actions .hz-setting-row { flex: 1; min-width: 0; min-height: 0; padding: .25rem .6rem; border: 0; }
+.horizon-mapping-editing > .hz-setting-row { flex: none; min-height: 0; padding: .25rem .6rem; }
+.horizon-mapping-editing > .hz-setting-row .hz-field { grid-template-columns: auto minmax(0, 1fr); }
+.horizon-mapping-editing > .hz-setting-row .hz-choice-trigger { justify-content: flex-end; text-align: right; }
 .horizon-mapping-editing-actions .hz-button { flex: 0 1 12em; padding-inline: .75em; min-height: 3rem; }
-.horizon-button-guide { position: relative; width: 100%; height: 100%; min-height: calc(var(--guide-rows) * 16px); }
+.horizon-button-guide { position: relative; width: 100%; height: 100%; min-height: calc(var(--guide-rows) * clamp(14px, 4.35vh, 16px)); }
 .horizon-mapping-dialog .horizon-button-guide { height: min(54vh, 32rem); }
 .horizon-guide-outline { position: absolute; pointer-events: none; color: var(--hz-text); }
 .horizon-guide-outline svg { width: 100%; height: 100%; }
@@ -49,7 +51,9 @@
 .horizon-layout-picker > .hz-setting-row { flex: none; border: 0; }
 .horizon-layout-picker .hz-field { grid-template-columns: 1fr; }
 .horizon-layout-results { flex: 1; min-height: 0; overflow: auto; padding-block: .5rem 2vh; }
-.horizon-layout-result > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.horizon-layout-result > span { min-width: 0; }
+.horizon-mapping-layout .hz-scrolling-text { text-align: left; text-overflow: clip; }
+.horizon-mapping-layout .hz-scrolling-text:not([data-active]) > span { display: block; overflow: hidden; text-overflow: ellipsis; }
 .horizon-layout-controller { flex-shrink: 0; max-width: 48%; }
 .horizon-layout-result[aria-current="true"], .horizon-layout-result[aria-current="true"] .horizon-layout-controller { color: var(--hz-action); }
 button.horizon-callout { position: absolute; --hz-ring-inset: -2px; }
@@ -67,14 +71,10 @@ button.horizon-callout[data-focus-ring] { border-color: transparent; }
   .horizon-mapping-layout { grid-template-columns: minmax(0, 1fr); }
   .horizon-mapping-overview { display: none; }
   .horizon-layout-picker { padding-inline: 0; }
-  .horizon-mapping-editing-actions .hz-setting-row .hz-field { grid-template-columns: auto minmax(0, 1fr); }
-  .horizon-mapping-editing-actions .hz-button { flex-basis: auto; min-width: 5rem; }
   .horizon-binding-list { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 520px) {
   .horizon-mapping-editing-actions { gap: .5rem; }
-  .horizon-mapping-editing-actions .hz-setting-row .hz-field { grid-template-columns: minmax(0, 1fr); }
-  .horizon-mapping-editing-actions .hz-field > label { display: none; }
   .horizon-mapping-editing-actions .hz-button { min-width: 0; padding-inline: .5em; white-space: normal; }
 }
 @media (max-height: 420px) {
@@ -83,6 +83,7 @@ button.horizon-callout[data-focus-ring] { border-color: transparent; }
   .horizon-mapping-screen .hz-screen-header h1 { flex: none; font-size: 1.15em; }
   .horizon-mapping-screen .hz-hints { height: 3rem; }
   .horizon-mapping-editing { gap: 1vh; padding-block: 1vh; }
+  .horizon-mapping-editing > .hz-setting-row .hz-choice-trigger { min-height: 1.75rem; }
 }
 .horizon-port-mapping-actions { display: flex; gap: 1rem; margin-top: .75rem; }
 .horizon-mapping-dialog { width: min(72rem, 92vw); }
