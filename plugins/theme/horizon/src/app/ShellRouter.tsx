@@ -5,6 +5,7 @@ import { AppSidebar } from "../components/AppSidebar";
 import { useNavigation } from "../ui";
 import { ShellProvider } from "./ShellProvider";
 import { StoragePage } from "../features/storage/StoragePage";
+import { SaveProfilesProvider } from "../features/saves/SaveProfiles";
 import { SavesPage } from "../features/saves/SavesPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { AccountsPage } from "../features/accounts/AccountsPage";
@@ -37,7 +38,7 @@ function NotFound() {
 }
 
 export function ShellRouter() {
-  return <MemoryRouter history={history} root={(props) => <InputProvider><ShellProvider>{props.children}<TextInputPrompt source={useNavigation().fields} /></ShellProvider></InputProvider>}>
+  return <MemoryRouter history={history} root={(props) => <InputProvider><ShellProvider><SaveProfilesProvider>{props.children}</SaveProfilesProvider><TextInputPrompt source={useNavigation().fields} /></ShellProvider></InputProvider>}>
     <Route path="/" component={SidebarLayout}>
       <Route path="/" component={LibraryPage}>
         <Route path="/" component={() => null} />

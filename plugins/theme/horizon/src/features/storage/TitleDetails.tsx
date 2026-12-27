@@ -8,6 +8,7 @@ export const megabytes = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MB`
 
 export function TitleDetails(props: { title: InstalledTitle; onClose(): void; onRemoved(): void }) {
   const { volume, artifact, dirty, nand } = props.title;
+  const icon = { src: artifact.icons.at(-1), fallback: artifact.depotType === "system" ? "settings" : "gamepad" } as const;
   const [plan, setPlan] = createSignal<StorageRemovalPlan>();
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
@@ -37,10 +38,10 @@ export function TitleDetails(props: { title: InstalledTitle; onClose(): void; on
   };
   return <Screen class="horizon-storage" hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]}
     onAction={action => { if (action.type !== "back") return false; close(); return true; }}>
-    <ScreenHeader title={artifact.label} />
+    <ScreenHeader title={artifact.label} icon={<ManagementIcon {...icon} />} />
     <div class="horizon-title-page">
       <div class="horizon-title-art">
-        <ManagementIcon src={artifact.icons.at(-1)} fallback={artifact.depotType === "system" ? "settings" : "gamepad"} />
+        <ManagementIcon {...icon} />
         <span>{window.Polymer.machine(volume.platform)?.name ?? volume.platform}</span>
       </div>
       <section class="horizon-title-info" aria-label="Title details">
@@ -54,7 +55,7 @@ export function TitleDetails(props: { title: InstalledTitle; onClose(): void; on
         <Show when={error() && !plan()}><ErrorState message={error()} /></Show>
         <div class="horizon-title-actions">
           <Button ref={back} disabled={busy()} onClick={close}>Back</Button>
-          <Button ref={remove} appearance="danger" disabled={dirty} pending={busy() && !plan()} onClick={() => void uninstall()}>Uninstall…</Button>
+          <Button ref={remove} appearance="danger" disabled={dirty} pending={busy() && !plan()} onClick={() => void uninstall()}>Uninstall...</Button>
         </div>
       </section>
     </div>

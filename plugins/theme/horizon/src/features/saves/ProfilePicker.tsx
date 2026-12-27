@@ -1,6 +1,6 @@
-import { For, Show, createSignal } from "solid-js";
+import { For, Show, createEffect, createSignal, on } from "solid-js";
 import type { ConsoleStorageVolume } from "@polymer-fe/frontend";
-import { ActionHints, DialogParts, OverlayPortal, useNavigation } from "../../ui";
+import { ActionHints, Button, DialogParts, OverlayPortal, Spinner, useNavigation } from "../../ui";
 import "./ProfilePicker.css";
 
 const colors = ["#c83a4b", "#276ec3", "#158555", "#b5660c", "#8541ac", "#097e86", "#b92d6a", "#705348"];
@@ -39,13 +39,18 @@ export function ProfileAvatar(props: { profile: SaveProfile }) {
 }
 
 export function ProfilePicker(props: {
-  profiles: SaveProfile[]; selected: SaveProfile; canAdd: boolean; error: string;
+  profiles: SaveProfile[]; selected?: SaveProfile; loading: boolean; canAdd: boolean; error: string;
   onSelect(profile: SaveProfile): void; onOptions(profile: SaveProfile): void; onAdd(): void; onBack(): void;
 }) {
   const navigation = useNavigation();
-  const [focused, setFocused] = createSignal<SaveProfile | null>(props.selected);
+  const [focused, setFocused] = createSignal<SaveProfile | null>(props.selected ?? null);
   let list!: HTMLDivElement;
   const initial = () => list?.querySelector<HTMLButtonElement>("[data-input-default]") ?? null;
+  createEffect(on(() => props.loading ? undefined : props.selected ?? null, profile => {
+    if (profile === undefined) return;
+    setFocused(profile);
+    queueMicrotask(() => initial()?.focus());
+  }, { defer: true }));
   const options = () => focused()?.volumes[0].kind !== "battery" && focused();
   const hints = () => [
     ...props.canAdd && navigation.origin() === "controller" ? [{ action: "confirm" as const, label: "Add profile" }] : [],
@@ -67,6 +72,12 @@ export function ProfilePicker(props: {
           <DialogParts.Title>Which profile do you want to use?</DialogParts.Title>
           <Show when={props.error}><p role="alert">{props.error}</p></Show>
           <div ref={list} class="horizon-profile-list">
+            <Show when={!props.profiles.length}>
+              <Show when={!props.loading} fallback={<Spinner label="Loading profiles" />}>
+                <Show when={!props.error}><p>No profiles yet. Play a game to create save data.</p></Show>
+                <Button data-input-default onClick={props.onBack}>Back</Button>
+              </Show>
+            </Show>
             <For each={props.profiles}>{profile => <button type="button" data-profile={profile.volumes[0].id}
               data-input-default={profile === props.selected ? "" : undefined} title={profile.name}
               onFocus={() => setFocused(profile)} onClick={() => props.onSelect(profile)}>
