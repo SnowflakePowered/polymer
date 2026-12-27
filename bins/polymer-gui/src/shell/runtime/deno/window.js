@@ -350,7 +350,32 @@
     get: () => shellLocation,
     configurable: false,
   });
+  let activated = false;
+  const activateFromController = (event) => {
+    const pad = Polymer.input.get(event.detail.index);
+    if (pad && (pad.buttons || pad.leftStick.some(axis => Math.abs(axis) >= 12000)
+        || pad.rightStick.some(axis => Math.abs(axis) >= 12000))) {
+      activated = true;
+      Polymer.input.removeEventListener("input", activateFromController);
+    }
+  };
+  Polymer.input.addEventListener("input", activateFromController);
+  function vibrate(pattern) {
+    if (!arguments.length) throw new TypeError("vibrate requires a pattern");
+    const timings = [];
+    if (pattern != null && typeof pattern === "object" && pattern[Symbol.iterator] != null) {
+      for (const duration of pattern) {
+        timings.push(Math.min(duration >>> 0, 10000));
+        if (timings.length === 10) break;
+      }
+      if (timings.length % 2 === 0) timings.pop();
+    } else {
+      timings.push(Math.min(pattern >>> 0, 10000));
+    }
+    return activated && ops.op_navigator_vibrate(timings);
+  }
   const shellNavigator = Object.freeze(Object.create(globalThis.navigator, {
+    vibrate: { value: vibrate, enumerable: true },
     clearImageMipChains: { value: function clearImageMipChains() { ops.op_dom_clear_image_mip_chains(); }, enumerable: true },
     storage: { value: storage, enumerable: true },
   }));
@@ -438,6 +463,10 @@
     },
     dispatchDom(type, targetId, eventClass, init, bubbles, cancelable) {
       let target = nodeFor(targetId) || documentNode;
+      if (!activated && (type === "keydown" || type === "mousedown" || type === "pointerdown" || type === "pointerup")) {
+        activated = true;
+        Polymer.input.removeEventListener("input", activateFromController);
+      }
       if (type === "scroll" && target instanceof Element) {
         target.__notifiedScroll = [init.scrollLeft, init.scrollTop];
         if (target === target.ownerDocument?.documentElement) {
