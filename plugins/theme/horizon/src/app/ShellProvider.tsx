@@ -1,4 +1,4 @@
-import { createStore, reconcile, createEffect, createSignal, onCleanup, onSettled, type ParentProps } from "solid-js";
+import { createStore, reconcile, createEffect, createMemo, createSignal, onCleanup, onSettled, type ParentProps } from "solid-js";
 import { ShellContext } from "./shell-context";
 import { LibraryState } from "@polymer-fe/frontend/library-state";
 import { useLocation, useNavigate } from "@solidjs/router";
@@ -12,7 +12,7 @@ import { GameLauncher, LAUNCH_BLOCKED_CODES, type LaunchDownload } from "@polyme
 import { PlayerAssignments } from "@polymer-fe/frontend/players";
 import { PlatformShaders } from "@polymer-fe/frontend/shaders";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
-import type { LibraryQueryState, RecentGame, ShellModel } from "./models";
+import type { LauncherState, LibraryQueryState, RecentGame, ShellModel } from "./models";
 import "./ShellProvider.css";
 
 const RECENT_KEY = "polymer.recentGames.v2";
@@ -47,8 +47,10 @@ async function readAppearance(key: string) {
 export function ShellProvider(props: ParentProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  const [returnPath, setReturnPath] = createSignal("/");
-  createEffect(() => location.pathname, path => { if (path === "/" || path === "/home") setReturnPath(path); });
+  const returnPath = createMemo<string>((previous = "/") => {
+    const path = location.pathname;
+    return path === "/" || path === "/home" ? path : previous;
+  });
   const navigation = useNavigation();
   const [model, setModel] = createStore<ShellModel>({
     launcher: { kind: "idle" },
@@ -161,7 +163,7 @@ export function ShellProvider(props: ParentProps) {
         state.draft = resolved.draft;
       });
       if (destination === "details") {
-        setModel(state => { state.launcher = { kind: "details", path }; });
+        setModel(state => { reconcile({ kind: "details", path } satisfies LauncherState)(state.launcher); });
         go("/details");
       } else {
         await beginLaunch(resolved.launchableId, resolved.draft, preparation.signal);
@@ -174,7 +176,7 @@ export function ShellProvider(props: ParentProps) {
   const beginLaunch = async (launchableId: NonNullable<ShellModel["launchableId"]>, draft: PackageConfiguration, signal?: AbortSignal) => {
     setModel(state => {
       state.request = null;
-      state.launcher = { kind: "launching", name: draft.name };
+      reconcile({ kind: "launching", name: draft.name } satisfies LauncherState)(state.launcher);
     });
     go(gamePath("launching", null, draft, launchableId), true);
     try {

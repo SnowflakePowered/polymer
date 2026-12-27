@@ -1,4 +1,4 @@
-import { createStore, For, Show, createTrackedEffect, createMemo, createSignal } from "solid-js";
+import { createStore, For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import type { LibraryEntry, LibraryShowcase } from "@polymer-fe/frontend/library-state";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { useShell } from "../../app/shell";
@@ -17,10 +17,11 @@ export function HomePage() {
   const rest = createMemo(() => shell.state.games.filter(game => !recent().some(entry => entry.path === game.path)));
   const current = () => recent().find(game => game.path === focused()) ?? rest().find(game => game.path === focused()) ?? recent()[0];
   const [showcases, setShowcases] = createStore<Record<string, LibraryShowcase>>({});
-  createTrackedEffect(() => {
-    for (const { path } of [...recent(), ...rest().filter(game => game.path === focused())]) {
-      if (path in showcases) continue;
-      setShowcases(state => { state[path] = {}; });
+  const requested = new Set<string>();
+  createEffect(() => [...recent(), ...rest().filter(game => game.path === focused())].map(game => game.path), paths => {
+    for (const path of paths) {
+      if (requested.has(path)) continue;
+      requested.add(path);
       void shell.library.showcase(path).then(showcase => setShowcases(state => { state[path] = showcase; })).catch(() => {});
     }
   });

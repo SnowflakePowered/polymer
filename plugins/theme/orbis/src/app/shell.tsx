@@ -125,7 +125,11 @@ export class Shell extends ShellCore<ShellState> {
       const prepared = await this.prepare(game);
       if (!prepared) { this.update(state => { state.splash = null; state.phase = { kind: "idle" }; }); return; }
       const draft = structuredClone(snapshot(prepared.draft));
-      this.update(state => { state.launchableId = prepared.launchableId; state.draft = draft; state.phase = { kind: "launching", name: game.name }; });
+      this.update(state => {
+        state.launchableId = prepared.launchableId;
+        state.draft = draft;
+        reconcile({ kind: "launching", name: game.name } satisfies Phase)(state.phase);
+      });
       const request = this.games.launch(prepared.launchableId, structuredClone(draft));
       request.catch(() => {});
       await shown;
