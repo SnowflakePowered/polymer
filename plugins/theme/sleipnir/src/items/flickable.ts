@@ -6,6 +6,7 @@ import { Item } from "./item";
 /** QtQuick `Flickable`: children live in a `contentItem` offset by `contentX`/`contentY`, scrolled by script, wheel or drag. */
 export class Flickable extends Item implements FlickHost {
   static override readonly properties: typeof QObject.properties = {
+    horizontalVelocity: { type: "real" }, verticalVelocity: { type: "real" },
     contentX: { type: "real" }, contentY: { type: "real" }, contentWidth: { type: "real", value: -1 }, contentHeight: { type: "real", value: -1 },
     contentItem: { type: "var", value: null }, flickableDirection: { type: "int" }, interactive: { type: "bool", value: true },
     boundsBehavior: { type: "int" }, moving: { type: "bool" }, flicking: { type: "bool" }, dragging: { type: "bool" }, originX: { type: "real" }, originY: { type: "real" },

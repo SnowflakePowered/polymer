@@ -4,7 +4,7 @@ import { Cell, Effect } from "../engine/reactive";
 import { Flick, type FlickHost } from "../items/flick";
 import type { Item } from "../items/item";
 import { GridLayout } from "../items/layouts";
-import { KEYS, type KeyEvent } from "../input/keys";
+import { KEYS, KeyEvent, Keys } from "../input/keys";
 import { QmlComponent } from "../engine/builder";
 import { ItemModel } from "../models/listmodel";
 import { ViewSection } from "./section";
@@ -14,7 +14,8 @@ import { ItemView, ViewAttached } from "./view";
 export class ListView extends ItemView implements FlickHost {
   static override readonly properties: typeof QObject.properties = {
     orientation: { type: "int", value: 2 }, spacing: { type: "real" }, contentX: { type: "real" }, contentY: { type: "real" },
-    contentWidth: { type: "real" }, contentHeight: { type: "real" }, highlightMoveVelocity: { type: "real", value: 400 },
+    horizontalVelocity: { type: "real" }, verticalVelocity: { type: "real" },
+    contentWidth: { type: "real" }, contentHeight: { type: "real" }, originX: { type: "real" }, originY: { type: "real" }, highlightMoveVelocity: { type: "real", value: 400 },
     header: { type: "Component", value: null }, footer: { type: "Component", value: null }, headerItem: { type: "var", value: null }, footerItem: { type: "var", value: null }, highlightFollowsCurrentItem: { type: "bool", value: true }, highlightResizeDuration: { type: "real", value: -1 }, highlightResizeVelocity: { type: "real", value: 400 },
     displayMarginBeginning: { type: "real" }, displayMarginEnd: { type: "real" }, boundsBehavior: { type: "int" }, layoutDirection: { type: "int" },
     verticalLayoutDirection: { type: "int" }, dragging: { type: "bool" }, flickDeceleration: { type: "real", value: 1500 }, maximumFlickVelocity: { type: "real", value: 2500 }, atYBeginning: { type: "bool", value: true }, atYEnd: { type: "bool" }, atXBeginning: { type: "bool", value: true }, atXEnd: { type: "bool" },
@@ -78,39 +79,29 @@ export class ListView extends ItemView implements FlickHost {
   }
 
   flickTo(x: number, y: number) {
-    const offset = this.vertical ? y : x;
-    this.syncHeaderSelection(offset, false);
     this.tween.stop();
-    this.scroll.write(offset);
+    this.scroll.write(this.vertical ? y : x);
   }
 
-  private syncHeaderSelection(offset: number, release: boolean) {
-    if (this.property("snapMode")!.peek() !== 1 || this.rangeMode() || !(this.property("model")!.peek() instanceof ItemModel)) return;
-    const header = this.decoration("header").size, viewport = this.viewport();
-    if (!header || header >= viewport || this.extents.length < 2) return;
-    let index = 0, target = 0;
-    for (let i = 1; i < this.extents.length; i++) {
-      const [start, size] = this.extents[i], next = Math.max(0, start + size - viewport);
-      const threshold = !release && i === 1 ? Math.max(0, start - viewport) : (target + next) / 2;
-      if (offset <= threshold) break;
-      index = i;
-      target = next;
-    }
-    if (index !== this.currentIndex) this.currentIndex = index;
-    return target;
+  override changed(name: string) {
+    if (name === "contentX" || name === "contentY") Cell.untracked(() => {
+      if (name !== (this.vertical ? "contentY" : "contentX")) return;
+      const value = this.read<number>(name), origin = this.read<number>(this.vertical ? "originY" : "originX");
+      const leading = this.margins()[0];
+      if (!Number.isFinite(value) || value === this.scroll.peek() - leading + origin) return;
+      const offset = value - origin + leading;
+      this.tween.to(offset, offset, 0);
+    });
+    super.changed(name);
   }
 
-  flickRelease(velocityX: number, velocityY: number) {
+  flickRelease(velocityX: number, velocityY: number, start: readonly [number, number]) {
     const snap = this.property("snapMode")!.peek() as number, mode = this.rangeMode();
     const count = this.property("count")!.peek() as number;
     if (!snap && mode !== 2 || !count) return false;
     const velocity = this.vertical ? velocityY : velocityX, current = this.scroll.peek();
+    if (this.navigateHeader(current - start[1])) return true;
     const projected = current + Math.sign(velocity) * velocity * velocity / (2 * this.flickDecay());
-    const destination = this.syncHeaderSelection(projected, true);
-    if (destination !== undefined) {
-      this.tween.to(current, destination, 250);
-      return true;
-    }
     const origin = mode === 2 ? Math.max(0, this.currentIndex) : this.nearest(current), step = this.perLine();
     const index = Math.max(0, Math.min(count - 1, snap === 2 ? Math.max(origin - step, Math.min(origin + step, this.nearest(projected))) : this.nearest(projected)));
     if (mode === 2) {
@@ -150,11 +141,21 @@ export class ListView extends ItemView implements FlickHost {
   private wheel(event: WheelEvent) {
     if (!this.flickEnabled()) return false;
     const vertical = this.vertical, scale = event.deltaMode === 1 ? 40 : 1, delta = (vertical ? event.deltaY || event.deltaX : event.deltaX || event.deltaY) * scale;
+    if (this.navigateHeader(delta)) return true;
     const current = this.scroll.peek(), next = Math.max(0, Math.min(this.flickLimit()[vertical ? 1 : 0], current + delta));
     if (!Number.isFinite(next) || next === current) return false;
     this.flicker.cancel();
     this.flickTo(vertical ? 0 : next, vertical ? next : 0);
     return true;
+  }
+
+  private navigateHeader(delta: number) {
+    if (!delta || !this.vertical || !this.read("header") || this.read<number>("snapMode") !== 1 || this.rangeMode()) return false;
+    const keys = this.attachments.get("Keys") as Keys | undefined;
+    if (!keys?.signal(delta > 0 ? "downPressed" : "upPressed")?.connected) return false;
+    const event = new KeyEvent(delta > 0 ? KEYS.Down : KEYS.Up, "", false);
+    keys.deliver(event, "pressed");
+    return event.accepted;
   }
 
   protected get vertical() {
@@ -256,7 +257,9 @@ export class ListView extends ItemView implements FlickHost {
       if (footer.item) footer.item.property(this.vertical ? "y" : "x")!.store(length - scroll);
       this.release(keep);
       this.property(this.vertical ? "contentHeight" : "contentWidth")!.store(length + footer.size);
-      this.property(this.vertical ? "contentY" : "contentX")!.store(scroll);
+      const origin = header.size ? -header.size : 0;
+      this.property(this.vertical ? "originY" : "originX")!.store(origin);
+      this.property(this.vertical ? "contentY" : "contentX")!.store(scroll + origin);
     });
   }
 
@@ -296,7 +299,7 @@ export class ListView extends ItemView implements FlickHost {
   }
 
   protected moveTo(index: number, animate: boolean) {
-    if (!animate) this.scroll.write(this.target(index, this.scroll.peek()));
+    if (!animate) this.tween.to(this.scroll.peek(), this.target(index, this.scroll.peek()), 0);
   }
 
   override componentComplete() {
