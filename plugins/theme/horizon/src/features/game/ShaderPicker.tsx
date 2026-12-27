@@ -1,6 +1,6 @@
 import { For, Show, createSignal, onSettled } from "solid-js";
 import { createResource } from "@polymer-fe/solid/state";
-import type { PlatformShader } from "@polymer-fe/frontend/shaders";
+import { PlatformShaders, type PlatformShader } from "@polymer-fe/frontend/shaders";
 import { useShell } from "../../app/shell-context";
 import { SettingRow, TextField, Toggle, useInputScope, useNavigation } from "../../ui";
 import { SoftwareKeyboard } from "./SoftwareKeyboard";
@@ -9,18 +9,14 @@ import "./ShaderPicker.css";
 const RESULT_LIMIT = 30;
 const VERTICAL = { ArrowUp: "up", ArrowDown: "down" } as const;
 
-function currentShader(preset: string | null) {
-  return preset?.split("/").pop()?.replace(/\.slangp$/i, "");
-}
-
 export function ShaderPanel() {
   const shell = useShell();
   const [query, setQuery] = createSignal("");
   const [typing, setTyping] = createSignal(false);
   const search = () => query().trim();
-  const [results] = createResource(search, text => window.Polymer.shaders.search(text, { limit: RESULT_LIMIT }), { initialValue: [] });
+  const [results] = createResource(search, text => PlatformShaders.search(text, RESULT_LIMIT), { initialValue: [] });
   const update = (pending: Promise<PlatformShader>) => pending.then(setting => shell.setModel(state => { Object.assign(state.shader, setting); }), error => console.error("Failed to change shader", error));
-  const current = () => currentShader(shell.model.shader.preset);
+  const current = () => shell.model.shader.preset ? PlatformShaders.presetName(shell.model.shader.preset) : undefined;
   const navigation = useNavigation();
   let panel!: HTMLDivElement;
   useInputScope(() => ({ root: panel, handle: action => {

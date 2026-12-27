@@ -1,7 +1,6 @@
 import { For, Match, Show, Switch } from "solid-js";
-import { createResource } from "@polymer-fe/solid/state";
 import type { Plugin, PluginOption } from "@polymer-fe/frontend";
-import { usePlugins } from "@polymer-fe/solid/settings";
+import { usePluginOptions, usePlugins } from "@polymer-fe/solid/settings";
 import { useShell } from "../app/shell";
 import { LinkRow, OptionStrip, Row } from "../ui/controls";
 import type { DetailProps } from "../ui/stack";
@@ -21,20 +20,17 @@ function Option(props: { option: PluginOption; onChange(value: unknown): void })
   </Switch>;
 }
 
-/** The page of one plugin: what it is, then the options it declares. */
-function PluginPage(props: { plugin: Plugin }) {
+function PluginPage(props: { plugin: Plugin; initial: readonly PluginOption[] }) {
   const shell = useShell();
-  const [options, { refetch }] = createResource(() => props.plugin, plugin => plugin.config());
-  const configure = (option: PluginOption, value: unknown) => void props.plugin.configure(option.key, value).then(() => refetch()).catch(shell.fail);
+  const { options, loading, configure } = usePluginOptions(props.plugin, shell.fail, props.initial);
   return <>
     <Row icon="extension" caption={`${props.plugin.class} plugin · ${props.plugin.id}`} label={`Version ${props.plugin.version}`} focusable />
-    <Show when={options()} fallback={<Row icon="settings" busy={!options.error} label={options.error ? String(options.error) : "Loading settings…"} />}>
-      <For keyed={false} each={options()} fallback={<Row icon="settings" label="This plugin has no settings." />}>{option => <Option option={option()} onChange={value => configure(option(), value)} />}</For>
+    <Show when={!loading()} fallback={<Row icon="settings" busy label="Loading settings…" />}>
+      <For each={options} fallback={<Row icon="settings" label="This plugin has no settings." />}>{option => <Option option={option} onChange={value => void configure(option, value)} />}</For>
     </Show>
   </>;
 }
 
-/** Every loaded plugin, each opening its own page. */
 export function PluginsSection(props: DetailProps) {
   const shell = useShell();
   const plugins = usePlugins(shell.fail);
@@ -42,7 +38,7 @@ export function PluginsSection(props: DetailProps) {
     <LinkRow icon="extension" label="Manage plugins"
       onClick={() => void window.Polymer.plugin.manage().catch(shell.fail)} />
     <For each={plugins()}>{entry => <Show when={entry.options.length} fallback={<Row icon="extension" label={entry.plugin.name} />}>
-      <LinkRow icon="extension" label={entry.plugin.name} onClick={() => props.onOpen({ id: entry.plugin.id, title: entry.plugin.name, content: () => <PluginPage plugin={entry.plugin} /> })} />
+      <LinkRow icon="extension" label={entry.plugin.name} onClick={() => props.onOpen({ id: entry.plugin.id, title: entry.plugin.name, content: () => <PluginPage plugin={entry.plugin} initial={entry.options} /> })} />
     </Show>}</For>
   </>;
 }

@@ -1,16 +1,12 @@
-import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
-import { createResource } from "@polymer-fe/solid/state";
-import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
+import { For, Show, createMemo } from "solid-js";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
+import { useAchievements } from "@polymer-fe/solid/achievements";
 import { platformName, useShell } from "../app/shell";
 import { ActionButton, OptionStrip, Page, Row, Swatches } from "../ui/controls";
 import { CartStage } from "../ui/cart";
 
 function Achievements(props: { path: string }) {
-  const library = new LibraryAchievements(window.Polymer);
-  const [version, setVersion] = createSignal(0);
-  onCleanup(library.onChange(() => setVersion(value => value + 1)));
-  const [game] = createResource(() => ({ path: props.path, version: version() }), ({ path }) => library.load(path));
+  const game = useAchievements(() => props.path);
   return <Show when={game()}>{set => <>
     <h2 class="sk-heading">Achievements · {set().completion.unlocked} of {set().completion.total} earned</h2>
     <For each={set().achievements}>{achievement => <div class={["sk-row sk-achievement", { "sk-achievement-locked": !achievement.unlocked }]} tabindex={0}>

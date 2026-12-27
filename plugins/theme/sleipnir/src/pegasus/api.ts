@@ -1,3 +1,5 @@
+import { DeviceStatusMonitor } from "@polymer-fe/frontend/device-status";
+import { platformName } from "@polymer-fe/frontend/platform";
 import { themeFolders } from "@polymer-fe/theme-shell/systems";
 import { Cell } from "../engine/reactive";
 import type { KeyEvent } from "../input/keys";
@@ -89,7 +91,7 @@ export class PegasusApi {
   }
 
   async refreshBattery() {
-    const battery = await window.Polymer.sys.battery().catch(() => null);
+    const { battery } = await DeviceStatusMonitor.shared().poll();
     const previous = this.status.peek(), level = battery?.level ?? Number.NaN, charging = battery?.charging ?? false;
     if (previous.battery === !!battery && Object.is(previous.batteryPercent, level) && previous.batteryCharging === charging) return;
     this.status.write({ ...previous, battery: !!battery, batteryPercent: level, batteryCharging: charging });
@@ -102,8 +104,7 @@ export class PegasusApi {
       const result = await window.Polymer.library.games.list({ platforms: [platform], sort: "title", limit: 10000, metadataKeys: METADATA_KEYS });
       const games = result.games.map(game => new Game(game, this.launcher));
       for (const game of games) this.games.set(game.game.id, game);
-      const spec = window.Polymer.machine(platform);
-      return new Collection(spec?.name ?? platform, themeFolders[platform] ?? platform.toLowerCase(), games);
+      return new Collection(platformName(platform), themeFolders[platform] ?? platform.toLowerCase(), games);
     }));
     const filled = collections.filter(collection => (collection.property("games")!.peek() as ObjectModel).count > 0)
       .sort((a, b) => String(a.property("name")!.peek()).localeCompare(String(b.property("name")!.peek())));

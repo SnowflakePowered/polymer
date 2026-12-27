@@ -1,8 +1,7 @@
-import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
-import { createResource } from "@polymer-fe/solid/state";
+import { For, Show, createMemo, createSignal } from "solid-js";
 import type { EmulatorConfiguration, PackageConfiguration } from "@polymer-fe/frontend";
-import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
+import { useAchievements } from "@polymer-fe/solid/achievements";
 import { Select, SettingRow } from "../../ui";
 import { SettingsLayout } from "../settings/SettingsLayout";
 import { useShell } from "../../app/shell-context";
@@ -19,10 +18,7 @@ export function SettingsSection(props: {
   updateConfiguration(group: string, option: string, value: boolean | number | string | null): void;
 }) {
   const shell = useShell();
-  const library = new LibraryAchievements(window.Polymer);
-  const [version, setVersion] = createSignal(0);
-  onCleanup(library.onChange(() => setVersion(value => value + 1)));
-  const [achievements] = createResource(() => shell.model.launcher.kind === "details" && { path: shell.model.launcher.path, version: version() }, ({ path }) => library.load(path));
+  const achievements = useAchievements(() => shell.model.launcher.kind === "details" ? shell.model.launcher.path : false);
   const [selected, setSelected] = createSignal("emulation");
   const categories = createMemo(() => [
     { key: "emulation", title: "Emulation" },

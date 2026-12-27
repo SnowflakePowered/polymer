@@ -1,6 +1,7 @@
 import { For, Show, createTrackedEffect, createMemo, createSignal } from "solid-js";
 import type { InputLayout, InputSourceSelector } from "@polymer-fe/frontend";
 import { InputCapture, isMotion, sourceLabel } from "@polymer-fe/frontend/mapping";
+import { useInputCapture } from "@polymer-fe/solid/controllers";
 import { MappingEditor } from "@polymer-fe/solid/mapping";
 import { useControllerDevices } from "@polymer-fe/solid/settings";
 import { useShell } from "../../app/shell";
@@ -77,10 +78,7 @@ export function ControlsPane() {
     return true;
   } }));
   createTrackedEffect(() => { const error = editor.error(); if (error) shell.fail(error); });
-  createTrackedEffect(() => {
-    if (!selected()) return;
-    return new InputCapture({ device: device(), control: selected(), target: root.ownerDocument, ignore: ".gl-prefs", onCapture: editor.capture, onClose: editor.close }).dispose;
-  });
+  useInputCapture(() => selected() ? { device: device(), control: selected(), target: root.ownerDocument, ignore: ".gl-prefs", onCapture: editor.capture, onClose: editor.close } : null);
 
   const pick = (event: MouseEvent) => {
     const current = art();

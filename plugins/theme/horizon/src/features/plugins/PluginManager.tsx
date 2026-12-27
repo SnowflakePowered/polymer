@@ -1,6 +1,7 @@
 import { For, Show, createTrackedEffect, createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import { createResource } from "@polymer-fe/solid/state";
 import type { PluginPackage } from "@polymer-fe/frontend";
+import { PluginIconCache } from "@polymer-fe/frontend/plugins";
 import { ActionDialog, ActionRow, Button, EmptyState, ErrorState, Progress, Screen, ScreenHeader, Select, SettingRow, TextField, useNavigation } from "../../ui";
 import { SettingsLayout } from "../settings/SettingsLayout";
 import { ManagementRow } from "../storage/ManagementRow";
@@ -41,7 +42,7 @@ export function PluginManager(props: { onClose(): void }) {
   const current = createMemo(() => manager.items.find(item => item.id === selected()));
   const [icons] = createResource(plugins, async rows => Object.fromEntries(await Promise.all(rows
     .filter(row => row.loaded && !row.icon)
-    .map(async row => [row.id, await window.Polymer.plugin.get(row.id)?.icon().catch(() => null)] as const))));
+    .map(async row => [row.id, await PluginIconCache.load(row.id)] as const))));
   const icon = (item: PluginPackage) => item.icon || icons()?.[item.owner ?? item.id];
   const categories = createMemo(() => [
     { value: "installed", label: "Installed" }, { value: "available", label: "Available" },

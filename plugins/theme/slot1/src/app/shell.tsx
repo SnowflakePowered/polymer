@@ -5,7 +5,8 @@ import type { Notification } from "@polymer-fe/frontend/notifications";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
 import { ShellCore } from "@polymer-fe/solid/shell";
 import type { LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
-import { LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
+import { GameLauncher } from "@polymer-fe/frontend/launch";
+import { platformName } from "@polymer-fe/frontend/platform";
 import { CartStage } from "../ui/cart";
 import { Appearance, type AppearanceSettings } from "../ui/appearance";
 
@@ -54,7 +55,7 @@ import.meta.hot?.dispose(() => startup.dispose());
 
 export const WIPE_MS = 300;
 
-export const platformName = (platform: string) => window.Polymer.machine(platform)?.name ?? platform;
+export { platformName };
 
 export class Shell extends ShellCore<ShellState> {
   private preparation: AbortController | null = null;
@@ -164,7 +165,7 @@ export class Shell extends ShellCore<ShellState> {
   private uncover(error: unknown) {
     this.update(state => { state.inserting = null; state.cover = false; });
     const platform = this.state.draft?.platform ?? (this.state.phase.kind === "preparing" ? this.state.phase.platform : undefined);
-    const blocked = platform && LAUNCH_BLOCKED_CODES.includes((error as { code?: string })?.code ?? "");
+    const blocked = platform && GameLauncher.isBlocked(error);
     this.navigate(blocked ? `/settings?section=storage&platform=${encodeURIComponent(platform)}` : "/", true);
   }
 

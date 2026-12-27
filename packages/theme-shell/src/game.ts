@@ -1,12 +1,11 @@
-import type { LaunchInstance, LaunchRequest } from "@polymer-fe/frontend";
-import { DUAL_SCREEN_PLATFORMS, type GameLauncher, type LaunchDownload } from "@polymer-fe/frontend/launch";
+import type { AchievementUnlock, LaunchInstance, LaunchRequest } from "@polymer-fe/frontend";
+import { errorMessage } from "@polymer-fe/frontend/format";
+import { DUAL_SCREEN_PLATFORMS, SCREEN_LAYOUTS, type GameLauncher, type LaunchDownload, type LaunchIssueKind, type ScreenLayout } from "@polymer-fe/frontend/launch";
 import type { NavigationRouter } from "@polymer-fe/frontend/navigation";
 import type { PlatformShaders, ShaderTarget } from "@polymer-fe/frontend/shaders";
 import { Overlay, type MenuStyle, type ShellScreen } from "./menu";
 
-
-export const SCREEN_LAYOUTS = { stacked: "Stacked", "side-by-side": "Side by side", hybrid: "Hybrid" } as const;
-export type ScreenLayout = keyof typeof SCREEN_LAYOUTS;
+export { SCREEN_LAYOUTS, type ScreenLayout };
 
 const LAYOUTS: Record<ScreenLayout, Readonly<{ aspect: number; frame: string; top: string; bottom: string; mirror?: string }>> = {
   stacked: { aspect: 5 / 6, frame: "grid-template-rows:1fr 1fr;grid-template-columns:1fr", top: "grid-row:1;grid-column:1", bottom: "grid-row:2;grid-column:1;width:80%;justify-self:center" },
@@ -20,6 +19,8 @@ export type GameHost = Readonly<{
   shaders: PlatformShaders;
   style: MenuStyle;
   started(instance: LaunchInstance): void;
+  achievement?(unlock: AchievementUnlock): void;
+  issue?(kind: LaunchIssueKind, message: string): void;
   finished(error?: string): void;
 }>;
 
@@ -133,7 +134,7 @@ export class GameView {
       const instance = await this.host.launcher.start(request, index => this.surfaces.get(index), () => this.cancelled);
       if (instance) this.attach(instance);
     } catch (error) {
-      this.host.finished(error instanceof Error ? error.message : String(error));
+      this.host.finished(errorMessage(error));
     }
   }
 
@@ -148,6 +149,8 @@ export class GameView {
       },
       audio: () => {},
       surfaces: () => {},
+      achievement: unlock => this.host.achievement?.(unlock),
+      issue: (kind, message) => this.host.issue?.(kind, message),
       finished: error => {
         this.host.shaders.stop();
         this.host.finished(error);

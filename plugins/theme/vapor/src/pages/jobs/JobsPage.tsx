@@ -1,8 +1,9 @@
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createMemo } from "solid-js";
 import type { Job, JobKind } from "@polymer-fe/frontend";
 import { useShell } from "../../app/shell";
 import { Button, EmptyState, Field, Icon, Page, PluginIcon, ProgressBar, type IconName } from "../../ui";
-import { active, pending, useJobs } from "@polymer-fe/solid/jobs";
+import { active, pending, useJobActions, useJobs } from "@polymer-fe/solid/jobs";
+import { platformName } from "../library/platform";
 import "./jobs.css";
 
 const KINDS: Record<JobKind, { label: string; icon: IconName }> = {
@@ -22,15 +23,11 @@ function JobIcon(props: { job: Job }) {
 export function JobsPage() {
   const shell = useShell();
   const jobs = useJobs();
-  const [busy, setBusy] = createSignal<string | null>(null);
+  const actions = useJobActions(shell.fail);
   const top = createMemo(() => jobs().filter(job => !job.parent));
   const children = (job: Job) => jobs().filter(child => child.parent === job.id);
   const running = () => top().filter(active), queued = () => top().filter(pending), finished = () => top().filter(job => !active(job) && !pending(job));
-  const act = (job: Job, action: (id: string) => Promise<unknown>) => {
-    setBusy(job.id);
-    void action(job.id).catch(shell.fail).finally(() => setBusy(null));
-  };
-  const describe = (job: Job) => [KINDS[job.kind].label, job.error ?? job.message, job.subject.platform && window.Polymer.machine(job.subject.platform)?.name,
+  const describe = (job: Job) => [KINDS[job.kind].label, job.error ?? job.message, job.subject.platform && platformName(job.subject.platform),
     children(job).length ? `${children(job).filter(child => !active(child) && !pending(child)).length} of ${children(job).length} steps` : null].filter(Boolean).join(" · ");
   return <Page class="vp-jobs" focusWhen={() => top().length} hints={[{ action: "activate", label: "Select" }, { action: "back", label: "Back" }]} onAction={action => {
     if (action.type !== "back") return false;
@@ -49,14 +46,14 @@ export function JobsPage() {
         <Show when={queued().length}>
           <h2 class="vp-section-title">Up next</h2>
           <For each={queued()}>{job => <Field label={job.title} description={`${STATES[job.state]} · ${describe(job)}`} icon={<JobIcon job={job} />}>
-            <Button disabled={busy() === job.id} onClick={() => act(job, id => window.Polymer.jobs.cancel(id))}>Cancel</Button>
+            <Button disabled={actions.busy() === job.id} onClick={() => actions.cancel(job.id)}>Cancel</Button>
           </Field>}</For>
         </Show>
         <Show when={finished().length}>
           <h2 class="vp-section-title">Completed</h2>
           <For each={finished()}>{job => <Field label={job.title} description={`${STATES[job.state]} ${when(job.updatedAt)} · ${describe(job)}`} icon={<JobIcon job={job} />}>
-            <Show when={job.state !== "completed"}><Button disabled={busy() === job.id} onClick={() => act(job, id => window.Polymer.jobs.retry(id))}>Retry</Button></Show>
-            <Button disabled={busy() === job.id} onClick={() => act(job, id => window.Polymer.jobs.dismiss(id))}>Clear</Button>
+            <Show when={job.state !== "completed"}><Button disabled={actions.busy() === job.id} onClick={() => actions.retry(job.id)}>Retry</Button></Show>
+            <Button disabled={actions.busy() === job.id} onClick={() => actions.dismiss(job.id)}>Clear</Button>
           </Field>}</For>
         </Show>
       </Show>

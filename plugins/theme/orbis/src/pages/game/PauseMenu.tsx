@@ -1,7 +1,8 @@
-import { createSignal, For, Show, type ParentProps } from "solid-js";
-import { useCurrentDisc, usePauseLease, useSaveStateSlots } from "@polymer-fe/solid/game";
-import type { LaunchInstance, SaveState, SaveStateStore } from "@polymer-fe/frontend";
+import { For, Show, type ParentProps } from "solid-js";
+import { useDiscSwitcher, usePauseLease, useSaveStateSlots } from "@polymer-fe/solid/game";
+import type { SaveState, SaveStateStore } from "@polymer-fe/frontend";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
+import { PlatformShaders } from "@polymer-fe/frontend/shaders";
 import { useShell } from "../../app/shell";
 import { CloseButton, ActionButton, Dialog, Icon, Slider, type IconName } from "../../ui/controls";
 import { gameImage } from "../../ui/bubble";
@@ -40,32 +41,18 @@ export function PauseMenu() {
   const close = () => shell.update(state => { state.menu = null; });
   const game = () => shell.game(shell.state.draft?.path);
   const title = () => game()?.name ?? shell.state.draft?.name ?? "Paused";
-  const discs = () => shell.state.launch?.getLaunchSet() ?? [];
-  const currentDisc = useCurrentDisc(() => shell.state.launch);
-  const [changingDisc, setChangingDisc] = createSignal<LaunchInstance | null>(null);
+  const disc = useDiscSwitcher(() => shell.state.launch, shell.fail);
   const shader = () => shell.state.shader;
   const toggleShader = () => void shell.shaders.setEnabled(!shader().enabled).then(setting => shell.update(state => { Object.assign(state.shader, setting); }), shell.fail);
-  const nextDisc = async () => {
-    const launch = shell.state.launch;
-    if (!launch?.canChangeDisc || changingDisc() === launch) return;
-    setChangingDisc(launch);
-    try {
-      await launch.changeDisc((launch.currentDiscIndex + 1) % launch.getLaunchSet().length);
-    } catch (error) {
-      shell.fail(error);
-    } finally {
-      if (changingDisc() === launch) setChangingDisc(null);
-    }
-  };
   return <>
     <Dialog open={menu() === "pause"} title={title()} class="ob-quick" onClose={close}>
       <CloseButton onClick={close} />
       <QuickRow icon="play" image={gameImage(game())} label={title()}><ActionButton tone="green" label="Resume" focusable data-autofocus onClick={close} /></QuickRow>
       <Show when={shell.state.launch?.saveStates}><QuickRow icon="save" label="Save states"><ActionButton label="Open" focusable onClick={() => shell.update(state => { state.menu = "states"; })} /></QuickRow></Show>
-      <Show when={discs().length > 1 && shell.state.launch?.canChangeDisc}><QuickRow icon="disc" label={`Disc ${currentDisc() + 1} of ${discs().length}`}><ActionButton label={changingDisc() === shell.state.launch ? "Changing disc…" : "Next disc"} focusable onClick={nextDisc} /></QuickRow></Show>
+      <Show when={disc.canChange()}><QuickRow icon="disc" label={`Disc ${disc.current() + 1} of ${disc.discs().length}`}><ActionButton label={disc.changing() ? "Changing disc…" : "Next disc"} focusable onClick={disc.next} /></QuickRow></Show>
       <QuickRow icon="volume" label="Volume"><Icon name="quiet" /><Slider label="Volume" value={shell.state.audio.volume} onChange={value => shell.setVolume(value)} /><Icon name="volume" /></QuickRow>
       <QuickRow icon="gamepad" label="Controller order"><ActionButton label="Change" focusable onClick={() => shell.update(state => { state.menu = "order"; })} /></QuickRow>
-      <QuickRow icon="palette" label={shader().preset?.split("/").pop()?.replace(/\.slangp$/i, "") ?? "Shader"}>
+      <QuickRow icon="palette" label={shader().preset ? PlatformShaders.presetName(shader().preset) : "Shader"}>
         <Show when={shader().preset}><ActionButton class="ob-quick-half" tone={shader().enabled ? "red" : "green"} label={shader().enabled ? "Turn off" : "Turn on"} focusable onClick={toggleShader} /></Show>
         <ActionButton class={shader().preset ? "ob-quick-half" : ""} label="Change" focusable onClick={() => shell.update(state => { state.menu = "shader"; })} />
       </QuickRow>

@@ -1,8 +1,13 @@
 import { createMemo, refresh, createStore, reconcile, onSettled, createSignal, onCleanup } from "solid-js";
 import { createResource } from "./state";
-import type { FirmwareDescription, ImportedKey, Job, LibrarySource, ManagedControllerDevice, PlatformConfiguration, Plugin, PluginOption } from "@polymer-fe/frontend";
+import type { ImportedKey, LibrarySource, ManagedControllerDevice, PlatformConfiguration, Plugin, PluginOption } from "@polymer-fe/frontend";
+import { CredentialsController } from "@polymer-fe/frontend/credentials";
+import { LibrarySourcesController } from "@polymer-fe/frontend/library-sources";
+import { SystemFilesController, type PlatformSystemFiles } from "@polymer-fe/frontend/system-files";
 import { UserInfoProvider } from "@polymer-fe/frontend/user-info";
 import { android, systemKeyboard, setSystemKeyboard } from "@polymer-fe/frontend/platform";
+
+export type { PlatformSystemFiles };
 
 export function useSystemKeyboard(failed: (error: unknown) => void) {
   const [enabled, { mutate }] = createResource(systemKeyboard, { initialValue: android });
@@ -40,76 +45,57 @@ export function usePluginOptions(plugin: Plugin, failed: (error: unknown) => voi
 }
 
 export function useLibrarySources(failed: (error: unknown) => void) {
-  const sources = window.Polymer.library.sources;
-  const [list, setList] = createSignal<readonly LibrarySource[]>([]);
-  const [migrating, setMigrating] = createSignal<string | null>(null);
-  const migrators = window.Polymer.plugin.list().filter(plugin => plugin.class === "migration");
+  const controller = new LibrarySourcesController();
+  const [revision, setRevision] = createSignal(0);
+  const bump = () => setRevision(value => value + 1);
+  const onError = (event: Event) => failed((event as CustomEvent<unknown>).detail);
   onSettled(() => {
-    void sources.list().then(setList, failed);
-    const changed = (event: Event) => setList((event as CustomEvent<readonly LibrarySource[]>).detail);
-    sources.addEventListener("change", changed);
-    return () => sources.removeEventListener("change", changed);
+    controller.addEventListener("change", bump);
+    controller.addEventListener("error", onError);
+    void controller.start();
+    return () => {
+      controller.removeEventListener("change", bump);
+      controller.removeEventListener("error", onError);
+      controller.dispose();
+    };
   });
-  const settle = (work: Promise<unknown>) => work
-    .then(() => sources.list())
-    .then(next => { setList(next); return true; }, error => {
-      if (!(error instanceof DOMException && error.name === "AbortError")) failed(error);
-      return false;
-    });
-  const migrate = async (plugin: Plugin) => {
-    if (migrating() !== null) return false;
-    return settle(showDirectoryPicker().then(folder => { setMigrating(plugin.id); return window.Polymer.library.migrate(plugin.id, folder); }))
-      .finally(() => setMigrating(null));
-  };
   return {
-    list,
-    migrators,
-    migrating,
-    migrate,
-    add: () => settle(showDirectoryPicker().then(folder => sources.add(folder))),
-    remove: (source: LibrarySource) => settle(sources.remove(source.id)),
-    scan: (source: LibrarySource) => void sources.scan(source.id).catch(failed),
+    list: () => { revision(); return controller.sources; },
+    migrators: controller.migrators,
+    migrating: () => { revision(); return controller.migrating; },
+    migrate: (plugin: Plugin) => controller.migrate(plugin),
+    add: () => controller.add(),
+    remove: (source: LibrarySource) => controller.remove(source.id),
+    scan: (source: LibrarySource) => void controller.scan(source.id),
   };
 }
 
-/** Imports the BIOS, firmware and key files the user picks through `library`, which tells each kind apart. */
 export function importSystemFiles(library: { import(path: FileSystemHandle): Promise<void> }, failed: (error: unknown) => void): Promise<void> {
   return showOpenFilePicker({ multiple: true })
     .then(handles => Promise.all(handles.map(handle => library.import(handle))))
     .then(() => undefined, error => { if (!(error instanceof DOMException && error.name === "AbortError")) failed(error); });
 }
 
-export type PlatformSystemFiles = Readonly<{ platform: string; firmware: readonly FirmwareDescription[]; keys: readonly ImportedKey[] }>;
-
-/** The BIOS, firmware and keys installed for each platform, refreshed as imports complete and keys change. */
 export function useSystemFiles(failed: (error: unknown) => void) {
-  const library = window.Polymer.library;
-  const load = async (): Promise<PlatformSystemFiles[]> => {
-    const [firmware, keys] = await Promise.all([library.firmware.platforms(), library.keys.platforms()]);
-    const platforms = [...new Set([...firmware, ...keys])].sort();
-    return Promise.all(platforms.map(async platform => ({
-      platform,
-      firmware: firmware.includes(platform) ? await library.firmware.list(platform) : [],
-      keys: keys.includes(platform) ? await library.keys.list(platform) : [],
-    })));
-  };
-  const [files, { refetch }] = createResource(() => load().catch(error => { failed(error); return []; }));
-  const refresh = () => void refetch();
-  const jobChanged = (event: Event) => {
-    const job = (event as CustomEvent<Job>).detail;
-    if (job.kind === "import" && job.state === "completed") refresh();
-  };
+  const controller = new SystemFilesController();
+  const [revision, setRevision] = createSignal(0);
+  const bump = () => setRevision(value => value + 1);
+  const onError = (event: Event) => failed((event as CustomEvent<unknown>).detail);
   onSettled(() => {
-    library.addEventListener("contentchange", refresh);
-    window.Polymer.jobs.addEventListener("jobchange", jobChanged);
+    controller.addEventListener("change", bump);
+    controller.addEventListener("error", onError);
+    void controller.start();
     return () => {
-      library.removeEventListener("contentchange", refresh);
-      window.Polymer.jobs.removeEventListener("jobchange", jobChanged);
+      controller.removeEventListener("change", bump);
+      controller.removeEventListener("error", onError);
+      controller.dispose();
     };
   });
   return {
-    files,
-    remove: (platform: string, key: ImportedKey) => void library.keys.remove(platform, key.namespace, key.id).catch(failed),
+    files: () => { revision(); return controller.files; },
+    importing: () => { revision(); return controller.importing; },
+    importFiles: () => controller.importFiles(),
+    remove: (platform: string, key: ImportedKey) => void controller.removeKey(platform, key),
   };
 }
 
@@ -132,7 +118,6 @@ export function useControllerDevices() {
   return devices;
 }
 
-/** The account themes show as the user, refreshed when the user signs in or out or picks another account. */
 export function useUserInfo() {
   const provider = new UserInfoProvider(window.Polymer.credentials);
   const profile = createMemo(() => provider.current().catch(() => null), { loadingValue: null });
@@ -140,7 +125,6 @@ export function useUserInfo() {
   return profile;
 }
 
-/** Signed-in accounts that provide user info, the one themes show, and a way to pick another. */
 export function useUserInfoProviders(failed: (error: unknown) => void) {
   const provider = new UserInfoProvider(window.Polymer.credentials);
   const available = createMemo(() => provider.available().catch(() => []), { loadingValue: [] });
@@ -154,19 +138,24 @@ export function useUserInfoProviders(failed: (error: unknown) => void) {
 }
 
 export function useCredentials(failed: (error: unknown) => void) {
-  const credentials = window.Polymer.credentials;
-  const [accounts, setAccounts] = createSignal(credentials.list());
-  const [busy, setBusy] = createSignal<string | null>(null);
-  const refresh = () => setAccounts(credentials.list());
+  const controller = new CredentialsController();
+  const [revision, setRevision] = createSignal(0);
+  const bump = () => setRevision(value => value + 1);
+  const onError = (event: Event) => failed((event as CustomEvent<unknown>).detail);
   onSettled(() => {
-    credentials.addEventListener("change", refresh);
-    return () => credentials.removeEventListener("change", refresh);
+    controller.addEventListener("change", bump);
+    controller.addEventListener("error", onError);
+    controller.start();
+    return () => {
+      controller.removeEventListener("change", bump);
+      controller.removeEventListener("error", onError);
+      controller.dispose();
+    };
   });
-  const run = (id: string, action: (id: string) => Promise<void>) => {
-    setBusy(id);
-    void action(id)
-      .catch(error => { if (!String(error instanceof Error ? error.message : error).includes("closed before logging in")) failed(error); })
-      .finally(() => { setBusy(null); refresh(); });
+  return {
+    accounts: () => { revision(); return controller.accounts; },
+    busy: () => { revision(); return controller.busy; },
+    login: (id: string) => void controller.login(id),
+    logout: (id: string) => void controller.logout(id),
   };
-  return { accounts, busy, login: (id: string) => run(id, id => credentials.login(id)), logout: (id: string) => run(id, id => credentials.logout(id)) };
 }

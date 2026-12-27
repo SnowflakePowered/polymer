@@ -4,11 +4,16 @@
   "license": "MIT",
   "exports": {
     ".": "./index.d.ts",
+    "./achievements": "./src/achievements.ts",
+    "./controllers": "./src/controllers.ts",
+    "./device-status": "./src/device-status.ts",
     "./navigation": "./src/navigation.tsx",
     "./jobs": "./src/jobs.ts",
     "./mapping": "./src/mapping.ts",
+    "./plugins": "./src/plugins.ts",
     "./shell": "./src/shell.ts",
     "./game": "./src/game.ts",
+    "./storage": "./src/storage.ts",
     "./text-input": "./src/text-input.ts",
     "./settings": "./src/settings.ts",
     "./state": "./src/state.ts"

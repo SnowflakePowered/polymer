@@ -24,6 +24,18 @@ export class PlatformShaders {
   #chain?: FilterChain;
   #version = 0;
 
+  static search(query: string, limit = 20): Promise<ShaderPresetEntry[]> {
+    return window.Polymer.shaders.search(query, { limit });
+  }
+
+  static list(): Promise<ShaderPresetEntry[]> {
+    return window.Polymer.shaders.list();
+  }
+
+  static presetName(preset: string | null | undefined): string {
+    return preset?.split("/").pop()?.replace(/\.slangp$/i, "") ?? "None";
+  }
+
   async setting(platform: string): Promise<PlatformShader> {
     return (await PlatformShaders.#settings())[platform] ?? DEFAULT_SHADER;
   }

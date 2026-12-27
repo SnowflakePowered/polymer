@@ -1,10 +1,10 @@
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { createResource } from "@polymer-fe/solid/state";
 import type { JSX } from "@solidjs/web";
-import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
 import type { LibraryEntry } from "@polymer-fe/frontend/library-state";
 import type { Job } from "@polymer-fe/frontend";
-import { active, pending, useJobs } from "@polymer-fe/solid/jobs";
+import { useAchievements } from "@polymer-fe/solid/achievements";
+import { active, pending, useJobActions, useJobs } from "@polymer-fe/solid/jobs";
 import { useUserInfo } from "@polymer-fe/solid/settings";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { platformName, useShell, type Section } from "../app/shell";
@@ -76,6 +76,7 @@ function Progress(props: { job: Job }) {
 function Activity() {
   const shell = useShell();
   const jobs = useJobs();
+  const actions = useJobActions(shell.fail);
   const working = () => jobs().filter(job => active(job) || pending(job));
   return <div class="gl-activity">
     <Show when={working().length} fallback={<p class="gl-activity-empty">Nothing is in progress.</p>}>
@@ -86,7 +87,7 @@ function Activity() {
             <small>{job.message ?? JOB_STATES[job.state]}</small>
             <Progress job={job} />
           </span>
-          <Show when={pending(job)}><Button label="Cancel" onClick={() => void window.Polymer.jobs.cancel(job.id).catch(shell.fail)} /></Show>
+          <Show when={pending(job)}><Button label="Cancel" disabled={actions.busy() === job.id} onClick={() => actions.cancel(job.id)} /></Show>
         </div>}
       </For>
     </Show>
@@ -236,10 +237,7 @@ function OptionRow(props: { option: ConfigurationLayoutOption; value: OptionValu
 }
 
 function Achievements(props: { path: string }) {
-  const library = new LibraryAchievements(window.Polymer);
-  const [version, setVersion] = createSignal(0);
-  onCleanup(library.onChange(() => setVersion(value => value + 1)));
-  const [game] = createResource(() => ({ path: props.path, version: version() }), ({ path }) => library.load(path));
+  const game = useAchievements(() => props.path);
   return <Show when={game()}>{set => <section class="gl-achievements">
     <h2>Achievements <span>{set().completion.unlocked} of {set().completion.total} earned</span></h2>
     <For each={set().achievements}>{achievement => <div class={["gl-achievement", { "gl-achievement-locked": !achievement.unlocked }]} tabindex={0}>

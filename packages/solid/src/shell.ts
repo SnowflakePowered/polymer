@@ -1,5 +1,6 @@
 import { createStore, reconcile, type NoFn, type StoreSetter, createSignal, createEffect, onSettled, snapshot } from "solid-js";
 import { usePauseLease } from "./game";
+import { errorMessage } from "@polymer-fe/frontend/format";
 import { LibraryState, type LibraryActivity, type LibraryEntry, type LibrarySnapshot } from "@polymer-fe/frontend/library-state";
 import { GameLauncher, LaunchCancelled, type LaunchConfirmation, type LaunchDownload } from "@polymer-fe/frontend/launch";
 import { NotificationCenter, type Notification } from "@polymer-fe/frontend/notifications";
@@ -22,8 +23,6 @@ export type ShellCoreState = {
 };
 
 export type RecentOptions = Readonly<{ key: string; limit: number }>;
-
-const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 export abstract class ShellCore<S extends ShellCoreState> {
   readonly state: S;
@@ -65,7 +64,7 @@ export abstract class ShellCore<S extends ShellCoreState> {
   readonly fail = (error: unknown) => {
     this.update(state => { state.phase = { kind: "idle" }; });
     if (error instanceof LaunchCancelled) return;
-    this.notifications.upsert({ id: "error", title: "Something went wrong", message: message(error), state: "error" });
+    this.notifications.upsert({ id: "error", title: "Something went wrong", message: errorMessage(error), state: "error" });
   };
 
   protected editEmulator(id: string, change: (emulator: EmulatorConfiguration) => void) {
@@ -109,6 +108,7 @@ export abstract class ShellCore<S extends ShellCoreState> {
         window.Polymer.controllers.removeEventListener("playerchange", this.playerChanged);
       };
     });
+    createEffect(() => this.state.launch, launch => launch ? this.notifications.watchLaunch(launch) : undefined);
     createEffect(() => this.state.recent.map(entry => ({ ...entry })), entries => this.recents.save(entries));
     createEffect(() => this.state.activities.map(activity => ({ ...activity })), activities => {
       for (const activity of activities) this.notifications.upsert({ ...activity, id: `library:${activity.id}` });

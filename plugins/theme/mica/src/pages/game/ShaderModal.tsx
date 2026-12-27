@@ -2,7 +2,7 @@ import { For, Show, createSignal, onSettled } from "solid-js";
 import { createResource } from "@polymer-fe/solid/state";
 import { usePauseLease } from "@polymer-fe/solid/game";
 import type { ShaderPresetEntry } from "@polymer-fe/frontend";
-import type { PlatformShader } from "@polymer-fe/frontend/shaders";
+import { PlatformShaders, type PlatformShader } from "@polymer-fe/frontend/shaders";
 import { useShell } from "../../app/shell";
 import { Button, Modal, TextField, ToggleField, useInputScope, useNavigation } from "../../ui";
 import { TouchKeyboard } from "./TouchKeyboard";
@@ -21,9 +21,9 @@ function Shaders(props: { onDone(): void }) {
     setTyping(true);
     return true;
   } }));
-  const [results] = createResource(() => query().trim(), text => text ? window.Polymer.shaders.search(text, { limit: RESULT_LIMIT }) : [], { initialValue: [] });
+  const [results] = createResource(() => query().trim(), text => text ? PlatformShaders.search(text, RESULT_LIMIT) : [], { initialValue: [] });
   const update = (pending: Promise<PlatformShader>) => pending.then(setting => shell.update(state => { Object.assign(state.shader, setting); }), shell.fail);
-  const current = () => shell.state.shader.preset?.split("/").pop()?.replace(/\.slangp$/i, "");
+  const current = () => shell.state.shader.preset ? PlatformShaders.presetName(shell.state.shader.preset) : undefined;
   const apply = (entry: ShaderPresetEntry) => update(shell.shaders.apply(entry));
   onSettled(() => {
     const keydown = (event: KeyboardEvent) => {

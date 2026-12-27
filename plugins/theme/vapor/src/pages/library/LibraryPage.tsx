@@ -1,5 +1,6 @@
 import { For, Show, createSignal } from "solid-js";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
+import { platformShortName } from "@polymer-fe/frontend/platform";
 import { useShell, type LibrarySort } from "../../app/shell";
 import { Capsule, CapsuleGrid, ContextMenu, EmptyState, Page, Tabs } from "../../ui";
 import { platformName } from "./platform";
@@ -10,7 +11,7 @@ const SORTS: Record<LibrarySort, string> = { title: "Alphabetical", platform: "B
 export function LibraryPage() {
   const shell = useShell();
   const [sortOpen, setSortOpen] = createSignal(false);
-  const tabs = () => [{ id: "", title: "All games" }, ...shell.state.platforms.map(platform => ({ id: platform, title: window.Polymer.machine(platform)?.shortName ?? platformName(platform) }))];
+  const tabs = () => [{ id: "", title: "All games" }, ...shell.state.platforms.map(platform => ({ id: platform, title: platformShortName(platform) }))];
   const loadMore = (event: Event) => {
     const element = event.currentTarget as HTMLElement;
     if (element.scrollTop + element.clientHeight > element.scrollHeight - 600) shell.library.loadMore();

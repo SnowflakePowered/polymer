@@ -1,7 +1,8 @@
-import { For, Show, createSignal, onSettled } from "solid-js";
+import { For, Show, createEffect, createSignal } from "solid-js";
 import { Button, Spinner, ControllerIllustration, Screen, type InputAction } from "../../ui";
-import type { InputSourceSelector, ManagedControllerDevice } from "@polymer-fe/frontend";
-import { ControllerOrder } from "@polymer-fe/frontend/controller-order";
+import type { ManagedControllerDevice } from "@polymer-fe/frontend";
+import { errorMessage } from "@polymer-fe/frontend/format";
+import { useControllerOrder } from "@polymer-fe/solid/controllers";
 import buttonA from "../../assets/prompts/switch/a.svg";
 import buttonB from "../../assets/prompts/switch/b.svg";
 import buttonL from "../../assets/prompts/switch/l.svg";
@@ -22,32 +23,38 @@ const GLYPHS = {
   r: { art: buttonR, pad: "button.r" },
 } as const;
 
-const NAVIGATION_KEYS = new Set(["Escape", "Enter", "Tab", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
-
 export function ControllerReorder(props: { onClose?: () => void }) {
   const shell = useShell();
-  const order = new ControllerOrder(window.Polymer.controllers, (shell.model.request ?? shell.model.launch?.request)?.controllerTopology.mappings ?? []);
-  const [revision, setRevision] = createSignal(0);
+  const order = useControllerOrder(() => (shell.model.request ?? shell.model.launch?.request)?.controllerTopology.mappings ?? []);
   const [pending, setPending] = createSignal(false);
   const [configuring, setConfiguring] = createSignal(false);
-  const [error, setError] = createSignal("");
   const [latest, setLatest] = createSignal<ManagedControllerDevice>();
   let leaving = false;
   let releasePause: PauseRelease | undefined;
   let content: HTMLDivElement | undefined;
+  let known = new Set<string>();
 
-  const session = () => { revision(); return order.session; };
-  const players = () => { revision(); return order.players; };
-  const candidates = () => { revision(); return order.candidates; };
-  const availability = () => { revision(); return order.availability; };
-  const discoveryActive = () => { revision(); return order.discovering; };
-  const lesserGroup = () => { revision(); return order.lesserGroup; };
-  const groups = () => order.groups;
-  const controllerAt = (index: number) => { revision(); return order.controllerAt(index); };
-  const slots = () => { revision(); return order.slots; };
+  const session = () => order.ready();
+  const candidates = order.candidates;
+  const availability = order.availability;
+  const discoveryActive = order.discovering;
+  const lesserGroup = order.lesserGroup;
+  const groups = order.groups;
+  const controllerAt = order.controllerAt;
+  const slots = order.slots;
+  const error = () => order.error() ?? "";
   const isPairing = (candidate: ManagedControllerDevice) => candidate.pairing === true;
-  const fail = (reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason));
-  const join = (source: InputSourceSelector) => order.join(source).catch(fail);
+  const fail = (reason: unknown) => order.setError(errorMessage(reason));
+
+  createEffect(order.players, current => {
+    const connected = current.flatMap((player) => player.controller ? [player.controller] : []);
+    const joined = connected.filter((controller) => !known.has(controller.id)).at(-1);
+    if (joined) setLatest(joined);
+    known = new Set(connected.map((controller) => controller.id));
+  });
+  createEffect(session, ready => {
+    if (ready) requestAnimationFrame(() => content?.querySelector<HTMLElement>(".horizon-order-main")?.focus());
+  });
 
   const closeOverlay = () => {
     if (props.onClose) props.onClose();
@@ -66,7 +73,7 @@ export function ControllerReorder(props: { onClose?: () => void }) {
       await new Promise<void>((resolve) => {
         requestAnimationFrame(() => setTimeout(resolve, 0));
       });
-      await order.commit();
+      if (!await order.commit()) throw new Error(error() || "Failed to apply controller order");
       await releasePause?.();
       closeOverlay();
     } catch (reason) {
@@ -79,35 +86,15 @@ export function ControllerReorder(props: { onClose?: () => void }) {
 
   const connect = async (candidate: ManagedControllerDevice) => {
     setPending(true);
-    setError("");
+    order.setError(null);
     try {
-      await order.connect(candidate.id);
+      await order.order.connect(candidate.id);
     } catch (reason) {
       fail(reason);
     } finally {
       setPending(false);
     }
   };
-
-  onSettled(() => {
-    let known = new Set<string>();
-    const changed = () => {
-      const connected = order.players.flatMap((player) => player.controller ? [player.controller] : []);
-      const joined = connected.filter((controller) => !known.has(controller.id)).at(-1);
-      if (joined) setLatest(joined);
-      known = new Set(connected.map((controller) => controller.id));
-      setRevision((value) => value + 1);
-    };
-    const failed = (event: Event) => fail((event as CustomEvent<unknown>).detail);
-    order.addEventListener("change", changed);
-    order.addEventListener("error", failed);
-    void order.start().then(() => requestAnimationFrame(() => content?.querySelector<HTMLElement>(".horizon-order-main")?.focus()), fail);
-    return () => {
-      order.removeEventListener("change", changed);
-      order.removeEventListener("error", failed);
-      order.dispose();
-    };
-  });
 
   const Glyph = (props: { button: keyof typeof GLYPHS }) => {
     const glyph: { art: string; pad: string; key?: string } = GLYPHS[props.button];
@@ -133,12 +120,7 @@ export function ControllerReorder(props: { onClose?: () => void }) {
       void commit();
       return true;
     }}>
-      <div ref={content} class="horizon-order-content" onKeyDown={(event: KeyboardEvent) => {
-        if (window.Polymer.controllers.availability.keyboardMouse === "available" && !NAVIGATION_KEYS.has(event.key) && !event.repeat && session() && !pending()
-          && !players().some((player) => player.controller?.id === "keyboardMouse")) {
-          void join({ kind: "keyboardMouse" });
-        }
-      }}>
+      <div ref={content} class="horizon-order-content">
         <h1 class="horizon-order-visually-hidden">Change Grip/Order</h1>
         <Show when={!configuring()} fallback={
           <section class="horizon-order-configuring" role="status" aria-live="polite">

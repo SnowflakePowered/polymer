@@ -2,7 +2,8 @@ import type { LaunchDownload } from "@polymer-fe/frontend/launch";
 import { Meter } from "./activity";
 import type { InputAction, NavigationRouter } from "@polymer-fe/frontend/navigation";
 import type { Job } from "@polymer-fe/frontend";
-import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
+import type { LibraryAchievements } from "@polymer-fe/frontend/achievements";
+import { JobRegistry } from "@polymer-fe/frontend/jobs";
 import { Overlay, type MenuStyle, type ShellScreen } from "@polymer-fe/theme-shell/menu";
 import type { Cocoon } from "./theme";
 import type { Tile } from "./library";
@@ -83,11 +84,11 @@ export class Info extends Panel {
   private gallery: string[];
   private image = 0;
 
-  constructor(context: PanelHost, private tile: Tile, private icon: HTMLElement, private launch: () => void) {
+  constructor(context: PanelHost, private tile: Tile, private icon: HTMLElement, achievements: LibraryAchievements, private launch: () => void) {
     super(context, "info-view");
     this.gallery = [...new Set([tile.hero, tile.art, tile.logo].filter((src): src is string => !!src))];
     this.render();
-    if (tile.selected) void new LibraryAchievements(window.Polymer).load(tile.selected.path).then(set => {
+    if (tile.selected) void achievements.load(tile.selected.path).then(set => {
       if (!set || !this.node.isConnected) return;
       this.achievements = set.completion.unlocked + " of " + set.completion.total + " unlocked";
       if (this.tab === 3) this.render();
@@ -156,23 +157,25 @@ export class Info extends Panel {
 }
 
 export class Notifications extends Panel {
+  private readonly registry = JobRegistry.shared();
   private items: Job[] = [];
   private cursor = 0;
   private message = "Loading notifications…";
-  private jobs = new Map<string, Job>();
-  private changed = (event: Event) => {
-    const job = (event as CustomEvent<Job>).detail;
-    this.jobs.set(job.id, job);
+  private release: () => void;
+  private changed = () => {
+    this.message = "No notifications";
     this.update();
   };
 
   private update() {
     const selected = this.items[this.cursor]?.id;
+    const all = this.registry.list;
+    const byId = new Set(all.map(job => job.id));
     const children = new Map<string, Job>();
     const rows: Job[] = [];
-    for (const job of this.jobs.values()) {
+    for (const job of all) {
       const active = ["running", "queued", "paused"].includes(job.state);
-      if (job.parent && (this.jobs.has(job.parent) || !active && job.state === "completed")) {
+      if (job.parent && (byId.has(job.parent) || !active && job.state === "completed")) {
         if (active) children.set(job.parent, job);
         continue;
       }
@@ -195,18 +198,14 @@ export class Notifications extends Panel {
     this.node.addEventListener("click", event => { if (event.target === this.node) this.close(); });
     this.node.addEventListener("wheel", event => this.move(Math.sign((event as WheelEvent).deltaY)));
     this.clock.addEventListener("click", () => this.close());
-    window.Polymer.jobs.addEventListener("jobchange", this.changed);
-    this.render();
-    void window.Polymer.jobs.list().then(jobs => {
-      if (!this.node.isConnected) return;
-      for (const job of jobs) if (!this.jobs.has(job.id)) this.jobs.set(job.id, job);
-      this.message = "No notifications";
-      this.update();
-    }).catch(error => { this.message = String(error); this.render(); });
+    this.registry.addEventListener("change", this.changed);
+    this.release = this.registry.retain();
+    this.update();
   }
 
   override close() {
-    window.Polymer.jobs.removeEventListener("jobchange", this.changed);
+    this.registry.removeEventListener("change", this.changed);
+    this.release();
     super.close();
   }
 
@@ -224,7 +223,7 @@ export class Notifications extends Panel {
 
   private dismiss(job?: Job) {
     if (!job || !["completed", "cancelled", "partial", "failed"].includes(job.state)) return;
-    void window.Polymer.jobs.dismiss(job.id).then(() => { this.jobs.delete(job.id); this.update(); }).catch(error => {
+    void this.registry.dismiss(job.id).catch(error => {
       this.message = String(error);
       this.render();
     });

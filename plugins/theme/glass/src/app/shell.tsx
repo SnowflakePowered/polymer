@@ -2,7 +2,8 @@ import { reconcile, createContext, createTrackedEffect, createSignal, useContext
 import { useNavigate } from "@solidjs/router";
 import type { LibraryActivity, LibraryEntry, LibraryQuery } from "@polymer-fe/frontend/library-state";
 import type { Notification } from "@polymer-fe/frontend/notifications";
-import { LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
+import { GameLauncher } from "@polymer-fe/frontend/launch";
+import { platformName } from "@polymer-fe/frontend/platform";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
 import { ShellCore } from "@polymer-fe/solid/shell";
 import { PlatformShaders, type PlatformShader } from "@polymer-fe/frontend/shaders";
@@ -53,8 +54,7 @@ export type ShellState = {
 const startup = new StartupRequests(window.Polymer.scraping);
 import.meta.hot?.dispose(() => startup.dispose());
 
-const message = (error: unknown) => error instanceof Error ? error.message : String(error);
-export const platformName = (platform: string) => window.Polymer.machine(platform)?.name ?? platform;
+export { platformName };
 
 export class Shell extends ShellCore<ShellState> {
   readonly shaders = new PlatformShaders();
@@ -153,7 +153,7 @@ export class Shell extends ShellCore<ShellState> {
       this.update(state => { state.cover = false; });
       this.hideGame();
       const platform = this.state.draft?.platform;
-      if (platform && LAUNCH_BLOCKED_CODES.includes((error as { code?: string })?.code ?? "")) this.update(state => { state.details = null; state.settings = true; state.storage = platform; });
+      if (platform && GameLauncher.isBlocked(error)) this.update(state => { state.details = null; state.settings = true; state.storage = platform; });
     }
   }
 

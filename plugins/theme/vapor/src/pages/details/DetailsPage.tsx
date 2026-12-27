@@ -1,8 +1,9 @@
-import { For, Match, Show, Switch, createMemo, createSignal, onCleanup } from "solid-js";
+import { For, Match, Show, Switch, createMemo, createSignal } from "solid-js";
 import { createResource } from "@polymer-fe/solid/state";
 import type { ConfigurationLayoutOption } from "@polymer-fe/frontend";
-import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
+import { NandStorageController } from "@polymer-fe/frontend/storage";
+import { useAchievements } from "@polymer-fe/solid/achievements";
 import { useShell } from "../../app/shell";
 import { DropdownField, Field, Hero, NumberField, Page, PlayBar, PlayButton, SliderField, Tabs, TextField, ToggleField } from "../../ui";
 import { platformName } from "../library/platform";
@@ -24,10 +25,7 @@ function OptionField(props: { option: ConfigurationLayoutOption; value: Value; o
 }
 
 function Achievements(props: { path: string }) {
-  const library = new LibraryAchievements(window.Polymer);
-  const [version, setVersion] = createSignal(0);
-  onCleanup(library.onChange(() => setVersion(value => value + 1)));
-  const [game] = createResource(() => ({ path: props.path, version: version() }), ({ path }) => library.load(path));
+  const game = useAchievements(() => props.path);
   return <Show when={game()}>{set => <section class="vp-details-panel vp-achievements">
     <h2 class="vp-section-title">Achievements <span>{set().completion.unlocked} of {set().completion.total} earned</span></h2>
     <For each={set().achievements}>{achievement => <div class="vp-achievement" tabindex={0} data-locked={achievement.unlocked ? undefined : ""}>
@@ -49,13 +47,7 @@ export function DetailsPage() {
   const emulator = () => shell.emulator();
   const entry = createMemo(() => shell.state.games.find(item => item.path === game()?.path) ?? shell.state.recent.find(item => item.path === game()?.path));
   const [showcase] = createResource(() => game()?.path, path => shell.library.showcase(path));
-  const [banner] = createResource(() => game()?.path, async path => {
-    const [, storage, title] = /^artifact:\/\/[^/]+\/([^/]+)\/(.+)$/.exec(path) ?? [];
-    if (!title) return undefined;
-    const volume = (await window.Polymer.consolestorage.Storage.list({ kind: "nand" })).find(item => item.id === storage);
-    const artifact = (await volume?.artifacts.list())?.find(item => item.id === title);
-    return artifact?.icons.find(icon => /^data:application\/x-(3ds|wii)-banner/.test(icon));
-  });
+  const [banner] = createResource(() => game()?.path, path => NandStorageController.artifactBanner(path));
   const layouts = new Map(window.Polymer.controllers.layouts.map(layout => [layout.id, layout.name === layout.id ? "Layout" : layout.name]));
   const tabs = createMemo(() => [
     { id: "emulation", title: "Emulation" },

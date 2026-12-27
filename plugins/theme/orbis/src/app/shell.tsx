@@ -5,7 +5,8 @@ import type { Notification } from "@polymer-fe/frontend/notifications";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
 import { ShellCore } from "@polymer-fe/solid/shell";
 import type { EmulatorConfiguration, LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
-import { LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
+import { GameLauncher } from "@polymer-fe/frontend/launch";
+import { platformName } from "@polymer-fe/frontend/platform";
 import { PlatformShaders, type PlatformShader } from "@polymer-fe/frontend/shaders";
 import { HomeControl } from "../home/control";
 import { NoticeLog } from "./notices";
@@ -44,7 +45,7 @@ export type Title = Pick<LibraryEntry, "path" | "name" | "emulator" | "platform"
 const startup = new StartupRequests(window.Polymer.scraping);
 import.meta.hot?.dispose(() => startup.dispose());
 
-export const platformName = (platform: string) => window.Polymer.machine(platform)?.name ?? platform;
+export { platformName };
 
 export class Shell extends ShellCore<ShellState> {
   readonly home = new HomeControl();
@@ -139,7 +140,7 @@ export class Shell extends ShellCore<ShellState> {
     } catch (error) {
       this.fail(error);
       this.update(state => { state.splash = null; });
-      const blocked = LAUNCH_BLOCKED_CODES.includes((error as { code?: string })?.code ?? "");
+      const blocked = GameLauncher.isBlocked(error);
       const platform = this.state.prepared[game.path]?.draft.platform ?? game.platform;
       this.navigate(blocked && platform ? `/settings?section=storage&platform=${encodeURIComponent(platform)}` : "/", true);
     }

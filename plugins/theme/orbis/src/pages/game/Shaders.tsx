@@ -2,6 +2,7 @@ import { createResource } from "@polymer-fe/solid/state";
 import { createSignal } from "solid-js";
 import { Portal } from "@solidjs/web";
 import type { ShaderPresetEntry } from "@polymer-fe/frontend";
+import { PlatformShaders } from "@polymer-fe/frontend/shaders";
 import { useShell } from "../../app/shell";
 import { Icon } from "../../ui/controls";
 import { SearchPanel } from "../../ui/search";
@@ -12,7 +13,7 @@ const SUGGESTED = "crt", EVERY = 0xffffffff;
 export function Shaders() {
   const shell = useShell();
   const [query, setQuery] = createSignal("");
-  const [results] = createResource(() => query().trim() || SUGGESTED, text => window.Polymer.shaders.search(text, { limit: EVERY }), { initialValue: [] });
+  const [results] = createResource(() => query().trim() || SUGGESTED, text => PlatformShaders.search(text, EVERY), { initialValue: [] });
   const back = () => shell.update(state => { state.menu = "pause"; });
   const choose = (entry: ShaderPresetEntry) => {
     void shell.shaders.apply(entry).then(setting => shell.update(state => { Object.assign(state.shader, setting); }), shell.fail);

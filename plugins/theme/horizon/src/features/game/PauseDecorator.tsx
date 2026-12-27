@@ -1,26 +1,14 @@
-import { createTrackedEffect, type ParentProps } from "solid-js";
-import { PauseRegistry, type PauseRelease } from "@polymer-fe/frontend/pause";
+import type { ParentProps } from "solid-js";
+import type { PauseRelease } from "@polymer-fe/frontend/pause";
+import { usePauseLease } from "@polymer-fe/solid/game";
 import { useShell } from "../../app/shell-context";
 
-const pauseRegistry = new PauseRegistry();
-
-/** Marks UI that takes exclusive control while a game is running. */
 export function PauseDecorator(props: ParentProps<{
   releaseRef?: (release: PauseRelease) => void;
 }>) {
   const shell = useShell();
-
-  createTrackedEffect(() => {
-    const launch = shell.model.launch;
-    if (!launch) return;
-    const release = pauseRegistry.acquire(launch);
-    props.releaseRef?.(release);
-    return () => {
-      void release().catch((error) => {
-        console.error("Failed to resume emulator", error);
-      });
-    };
+  usePauseLease(shell.pauses, () => shell.model.launch, () => true, release => {
+    if (release) props.releaseRef?.(release);
   });
-
   return <>{props.children}</>;
 }

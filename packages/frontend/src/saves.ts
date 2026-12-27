@@ -1,10 +1,18 @@
-import type { ConsoleStorageVolume, SaveCommitOperation, StorageSave, StorageSaveCommit } from "./polymer";
+import type { ConsoleStorageVolume, CreatableConsoleStorageKind, SaveCommitOperation, StorageSave, StorageSaveCommit } from "./polymer";
 
 export const SAVE_OPERATIONS: Readonly<Record<SaveCommitOperation, string>> = { initialImport: "Imported", autosave: "Autosave", manual: "Manual", restore: "Restored" };
 
 export type SaveEntry = Readonly<{ key: string; volume: ConsoleStorageVolume; save: StorageSave }>;
 
 export class SaveLibrary {
+  static profileName(volume: ConsoleStorageVolume): string {
+    return volume.label || (volume.kind === "battery" ? "Battery saves" : "Default");
+  }
+
+  static create(kind: CreatableConsoleStorageKind, platform: string, label?: string): Promise<ConsoleStorageVolume> {
+    return window.Polymer.consolestorage.Storage.create(kind, platform, label ? { label } : undefined);
+  }
+
   static async volumes(): Promise<ConsoleStorageVolume[]> {
     return (await window.Polymer.consolestorage.Storage.list()).filter(volume => volume.kind !== "nand");
   }

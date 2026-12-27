@@ -3,6 +3,7 @@ import { ThemeMix } from "./mix";
 import { Dropdown } from "./dropdown";
 import type { PanelHost } from "./panels";
 import { android } from "@polymer-fe/frontend/platform";
+import { PluginIconCache } from "@polymer-fe/frontend/plugins";
 import type { ChromeStyle } from "@polymer-fe/frontend";
 import { Color } from "@polymer-fe/theme-shell/color";
 import { MenuStyle, type MenuEntry, type MenuPage, type MenuFrame, type ShellScreen } from "@polymer-fe/theme-shell/menu";
@@ -52,7 +53,6 @@ const symbols: [RegExp, string][] = [
 export class SilkMenu extends MenuStyle {
   private opened?: MenuPage;
   private frame?: MenuFrame;
-  private pluginIcons = new Map<string, Promise<string | null>>();
   private marker?: { page: MenuPage; node: HTMLElement; motion: FocusMotion; target: number };
 
   constructor(private display: ShellScreen, private theme: Cocoon, private home: () => Home | null, private context: () => PanelHost) {
@@ -292,14 +292,7 @@ export class SilkMenu extends MenuStyle {
   }
 
   private pluginIcon(id: string, glyph: HTMLElement) {
-    let icon = this.pluginIcons.get(id);
-    if (!icon) {
-      const plugin = window.Polymer.plugin.get(id);
-      if (!plugin) return;
-      icon = plugin.icon().catch(() => null);
-      this.pluginIcons.set(id, icon);
-    }
-    void icon.then(url => {
+    void PluginIconCache.load(id).then(url => {
       if (!url || !glyph.isConnected) return;
       glyph.replaceChildren();
       glyph.style.background = 'url("' + url + '") center / contain no-repeat';

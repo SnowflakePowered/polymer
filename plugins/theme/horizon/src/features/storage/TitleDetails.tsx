@@ -1,10 +1,12 @@
 import { Show, createSignal, onSettled } from "solid-js";
 import type { ConsoleStorageVolume, StorageArtifact, StorageRemovalPlan } from "@polymer-fe/frontend";
+import { errorMessage, formatBytes } from "@polymer-fe/frontend/format";
+import { platformName } from "@polymer-fe/frontend/platform";
+import { DEPOTS } from "@polymer-fe/frontend/storage";
 import { Button, DetailList, Dialog, ErrorState, Screen, ScreenHeader } from "../../ui";
 import { ManagementIcon } from "./ManagementRow";
 
 export type InstalledTitle = { volume: ConsoleStorageVolume; artifact: StorageArtifact; dirty: boolean; nand: string };
-export const megabytes = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MB`;
 
 export function TitleDetails(props: { title: InstalledTitle; onClose(): void; onRemoved(): void }) {
   const { volume, artifact, dirty, nand } = props.title;
@@ -33,7 +35,7 @@ export function TitleDetails(props: { title: InstalledTitle; onClose(): void; on
         setPlan(await volume.artifacts.planRemoval(ids));
         requestAnimationFrame(() => cancel?.focus());
       }
-    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
+    } catch (reason) { setError(errorMessage(reason)); }
     finally { setBusy(false); }
   };
   return <Screen class="horizon-storage" hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]}
@@ -42,13 +44,13 @@ export function TitleDetails(props: { title: InstalledTitle; onClose(): void; on
     <div class="horizon-title-page">
       <div class="horizon-title-art">
         <ManagementIcon src={artifact.icons.at(-1)} fallback={fallback} />
-        <span>{window.Polymer.machine(volume.platform)?.name ?? volume.platform}</span>
+        <span>{platformName(volume.platform)}</span>
       </div>
       <section class="horizon-title-info" aria-label="Title details">
-        <p>{[depotTypes[artifact.depotType], artifact.version, Date.parse(artifact.installed) > 0 ? new Date(artifact.installed).toLocaleDateString() : ""].filter(Boolean).join(" · ")}</p>
+        <p>{[DEPOTS[artifact.depotType], artifact.version, Date.parse(artifact.installed) > 0 ? new Date(artifact.installed).toLocaleDateString() : ""].filter(Boolean).join(" · ")}</p>
         <DetailList items={[
           { label: "NAND", value: nand }, { label: "Title ID", value: artifact.id },
-          { label: "Size", value: megabytes(artifact.byteLength) },
+          { label: "Size", value: formatBytes(artifact.byteLength) },
         ]} />
         <Show when={dirty}><ErrorState message="Recover this NAND before uninstalling titles." /></Show>
         <Show when={error() && !plan()}><ErrorState message={error()} /></Show>
@@ -73,5 +75,3 @@ export function TitleDetails(props: { title: InstalledTitle; onClose(): void; on
     }</Show>
   </Screen>;
 }
-
-export const depotTypes = { system: "System title", app: "Application", appcontent: "Downloadable content", appupdate: "Update" };

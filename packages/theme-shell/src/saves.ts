@@ -1,4 +1,6 @@
 import type { ConsoleStorageVolume, StorageSave, StorageSaveCommit } from "@polymer-fe/frontend";
+import { formatBytes } from "@polymer-fe/frontend/format";
+import { platformName } from "@polymer-fe/frontend/platform";
 import { SaveLibrary, SAVE_OPERATIONS } from "@polymer-fe/frontend/saves";
 import type { MenuEntry, MenuPage } from "./menu";
 
@@ -19,10 +21,6 @@ export class SaveMenu {
 
   private static when(timestamp: string) {
     return new Date(timestamp).toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-  }
-
-  private static profile(volume: ConsoleStorageVolume) {
-    return volume.label || (volume.kind === "battery" ? "Battery saves" : "Default");
   }
 
   private async run(title: string, work: () => Promise<unknown>) {
@@ -68,14 +66,14 @@ export class SaveMenu {
       get text() {
         const latest = current();
         if (!latest) return "Deleted. Its checkpoints are kept.";
-        return [latest.description, `${Math.max(1, Math.ceil(latest.byteLength / 1024)).toLocaleString()} KB`, `Modified ${SaveMenu.when(latest.modified)}`, `${latest.versions} checkpoint${latest.versions === 1 ? "" : "s"}`].filter(Boolean).join("\n");
+        return [latest.description, formatBytes(latest.byteLength), `Modified ${SaveMenu.when(latest.modified)}`, `${latest.versions} checkpoint${latest.versions === 1 ? "" : "s"}`].filter(Boolean).join("\n");
       },
       get entries(): MenuEntry[] {
         if (!current()) return [];
         const targets = volume.kind === "battery" ? [] : (menu.volumes ?? []).filter(other => other.platform === volume.platform && other.kind === volume.kind && other.id !== volume.id);
         return [
           { kind: "submenu", label: "Restore checkpoint", open: () => menu.checkpointPage(volume, save) },
-          ...targets.map((target): MenuEntry => ({ kind: "action", label: `Copy to ${SaveMenu.profile(target)}`, run: () => void menu.run("Copy save", () => volume.saves.copyTo(save.id, target).then(() => menu.load(target))) })),
+          ...targets.map((target): MenuEntry => ({ kind: "action", label: `Copy to ${SaveLibrary.profileName(target)}`, run: () => void menu.run("Copy save", () => volume.saves.copyTo(save.id, target).then(() => menu.load(target))) })),
           { kind: "submenu", label: "Delete", open: () => ({ title: `Delete ${save.title}?`, get text() { return current() ? "The save is removed from this profile. Its checkpoints are kept." : "Deleted."; }, get entries(): MenuEntry[] { return current() ? [{ kind: "action", label: "Delete", run: () => void menu.run("Delete save", () => volume.saves.delete(save.id).then(() => menu.load(volume))) }] : []; } }) },
         ];
       },
@@ -86,7 +84,7 @@ export class SaveMenu {
     const menu = this;
     this.load(volume);
     return {
-      title: SaveMenu.profile(volume),
+      title: SaveLibrary.profileName(volume),
       get text() {
         const saves = menu.saves.get(volume.id);
         return !saves ? "Loading…" : saves.length ? undefined : "No saves yet.";
@@ -100,9 +98,9 @@ export class SaveMenu {
   private platformPage(platform: string): MenuPage {
     const menu = this;
     return {
-      title: window.Polymer.machine(platform)?.name ?? platform,
+      title: platformName(platform),
       get entries(): MenuEntry[] {
-        return (menu.volumes ?? []).filter(volume => volume.platform === platform).map((volume): MenuEntry => ({ kind: "submenu", label: SaveMenu.profile(volume), open: () => menu.volumePage(volume) }));
+        return (menu.volumes ?? []).filter(volume => volume.platform === platform).map((volume): MenuEntry => ({ kind: "submenu", label: SaveLibrary.profileName(volume), open: () => menu.volumePage(volume) }));
       },
     };
   }
@@ -113,7 +111,7 @@ export class SaveMenu {
       title: "Saves",
       get text() { return !menu.volumes ? "Loading…" : menu.volumes.length ? undefined : "Saves appear here after you play a game."; },
       get entries(): MenuEntry[] {
-        return [...new Set((menu.volumes ?? []).map(volume => volume.platform))].map((platform): MenuEntry => ({ kind: "submenu", label: window.Polymer.machine(platform)?.name ?? platform, open: () => menu.platformPage(platform) }));
+        return [...new Set((menu.volumes ?? []).map(volume => volume.platform))].map((platform): MenuEntry => ({ kind: "submenu", label: platformName(platform), open: () => menu.platformPage(platform) }));
       },
     };
   }

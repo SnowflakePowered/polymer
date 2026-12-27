@@ -1,12 +1,15 @@
-import type { Job, JobsApi, MachineSpec, PluginApi } from "./polymer";
+import type { AchievementUnlock, Job, JobsApi, LaunchInstance, MachineSpec, PluginApi } from "./polymer";
+import { PluginIconCache } from "./plugins";
 
 export type NotificationState = "running" | "complete" | "error" | "info";
-export type Notification = { id: string; title: string; message: string; state: NotificationState; icon?: string; completed?: number; total?: number; dismissed: boolean; transient?: boolean; kind?: Job["kind"]; pluginId?: string };
+export type Notification = { id: string; title: string; message: string; state: NotificationState; icon?: string; completed?: number; total?: number; dismissed: boolean; transient?: boolean; kind?: Job["kind"]; pluginId?: string; parent?: string | null };
 
-/**
- * Background job notices with toast expiry. Job state is kept after its toast expires, and
- * progress updates do not restart expiry. Scrape, import and check jobs are left to the library state.
- */
+const ISSUE_TITLES = {
+  quickresumeerror: "Suspend failed",
+  pauseresumeerror: "Pause failed",
+  controllerchangeerror: "Controller update failed",
+} as const;
+
 export class NotificationCenter {
   private items = new Map<string, Notification>();
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -19,7 +22,6 @@ export class NotificationCenter {
 
   start() {
     this.polymer.jobs.addEventListener("jobchange", this.jobChanged);
-    // Late listeners restore running work, not historical completion notices.
     void this.polymer.jobs.list().then(jobs => jobs.filter(job => job.state === "queued" || job.state === "running").forEach(this.receive));
   }
 
@@ -27,6 +29,33 @@ export class NotificationCenter {
     this.polymer.jobs.removeEventListener("jobchange", this.jobChanged);
     for (const timer of this.timers.values()) clearTimeout(timer);
     this.timers.clear();
+  }
+
+  watchLaunch(instance: LaunchInstance): () => void {
+    const achievement = (event: Event) => {
+      const unlock = (event as CustomEvent<AchievementUnlock>).detail;
+      const suffix = unlock.hardcore ? " · Hardcore" : "";
+      this.upsert({
+        id: `achievement:${unlock.achievement.id}`,
+        title: unlock.achievement.title,
+        message: `${unlock.achievement.description} (${unlock.achievement.points} pts${suffix})`,
+        icon: unlock.achievement.badgeUrl,
+        state: "info",
+      });
+    };
+    const issueListeners = (Object.entries(ISSUE_TITLES) as [keyof typeof ISSUE_TITLES, string][]).map(([name, title]) => {
+      const listener = (event: Event) => {
+        const message = (event as CustomEvent<{ message?: string }>).detail?.message || title;
+        this.upsert({ id: `launch:${name}`, title, message, state: "error" });
+      };
+      instance.addEventListener(name, listener);
+      return [name, listener] as const;
+    });
+    instance.addEventListener("achievement", achievement);
+    return () => {
+      instance.removeEventListener("achievement", achievement);
+      for (const [name, listener] of issueListeners) instance.removeEventListener(name, listener);
+    };
   }
 
   upsert(next: Omit<Notification, "dismissed">) {
@@ -72,20 +101,17 @@ export class NotificationCenter {
     this.timers.set(id, setTimeout(() => this.dismiss(id), duration));
   }
 
-  /** The icon of the plugin a job belongs to, applied to its notices once it is loaded. */
   private pluginIcon(id: string) {
     if (this.icons.has(id)) return this.icons.get(id);
-    const plugin = this.polymer.plugin.get(id);
-    if (!plugin) return undefined;
     this.icons.set(id, undefined);
-    void plugin.icon().then(icon => {
+    void PluginIconCache.load(id, this.polymer.plugin).then(icon => {
       if (!icon) return;
       this.icons.set(id, icon);
       for (const [key, item] of this.items) {
         if (item.pluginId === id && !item.icon) this.items.set(key, { ...item, icon });
       }
       this.publish();
-    }, () => this.icons.delete(id));
+    });
     return undefined;
   }
 
@@ -100,7 +126,7 @@ export class NotificationCenter {
     const active = job.state === "queued" || job.state === "running" || job.state === "paused";
     const plugin = job.subject.pluginId;
     this.upsert({
-      id, kind: job.kind, transient, title: plugin ? this.polymer.machine(plugin)?.name ?? job.title : job.title, pluginId: plugin,
+      id, kind: job.kind, transient, parent: job.parent, title: plugin ? this.polymer.machine(plugin)?.name ?? job.title : job.title, pluginId: plugin,
       icon: job.icon ?? (plugin ? this.pluginIcon(plugin) : undefined),
       message: job.kind === "download" && job.state === "completed" ? `Downloaded ${job.title}` : job.error ?? job.message ?? "Waiting",
       state: active ? "running" : job.state === "completed" ? "complete" : "error",

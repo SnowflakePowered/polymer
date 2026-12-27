@@ -1,12 +1,15 @@
 import { createContext, useContext, type StoreSetter, type Accessor, type Context } from "solid-js";
 import type { PackageConfiguration } from "@polymer-fe/frontend";
-import type { LaunchDownload } from "@polymer-fe/frontend/launch";
+import type { GameLauncher, LaunchDownload } from "@polymer-fe/frontend/launch";
+import type { PauseRegistry } from "@polymer-fe/frontend/pause";
 import type { PlatformShaders } from "@polymer-fe/frontend/shaders";
 import type { LibraryShowcase } from "@polymer-fe/frontend/library-state";
 import type { LibraryQueryState, RecentGame, ShellModel } from "./models";
 
 export type ShellContextValue = {
   model: ShellModel;
+  games: GameLauncher;
+  pauses: PauseRegistry;
   launchDownload: Accessor<LaunchDownload | null>;
   shaders: PlatformShaders;
   setModel: StoreSetter<ShellModel>;

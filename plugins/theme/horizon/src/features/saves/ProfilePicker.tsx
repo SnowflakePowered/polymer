@@ -1,10 +1,12 @@
 import { For, Show, createEffect, createSignal, untrack } from "solid-js";
 import type { ConsoleStorageVolume } from "@polymer-fe/frontend";
+import { platformName } from "@polymer-fe/frontend/platform";
+import { SaveLibrary } from "@polymer-fe/frontend/saves";
 import { ActionHints, Button, DialogParts, OverlayPortal, Spinner, useNavigation } from "../../ui";
 import "./ProfilePicker.css";
 
 const colors = ["#c83a4b", "#276ec3", "#158555", "#b5660c", "#8541ac", "#097e86", "#b92d6a", "#705348"];
-export const profileName = (volume: ConsoleStorageVolume) => volume.kind === "battery" ? "Battery saves" : volume.label?.trim() || "Default";
+export const profileName = (volume: ConsoleStorageVolume) => SaveLibrary.profileName(volume);
 
 export class SaveProfile {
   readonly volumes: ConsoleStorageVolume[] = [];
@@ -24,7 +26,7 @@ export class SaveProfile {
         named.set(key, profile);
         profiles.push(profile);
       } else if (!battery && profile.volumes.some(item => item.platform === volume.platform)) {
-        profile = new SaveProfile(`${name} · ${window.Polymer.machine(volume.platform)?.name ?? volume.platform}`);
+        profile = new SaveProfile(`${name} · ${platformName(volume.platform)}`);
         profiles.push(profile);
       }
       profile.volumes.push(volume);

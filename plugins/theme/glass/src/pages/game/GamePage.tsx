@@ -1,10 +1,10 @@
 import { For, Show, createSignal, onCleanup, useContext } from "solid-js";
 import { createResource } from "@polymer-fe/solid/state";
 import type { HTMLTrackedSurfaceGroupElement, SaveState, SaveStateStore, ShaderPresetEntry } from "@polymer-fe/frontend";
-import type { PlatformShader } from "@polymer-fe/frontend/shaders";
+import { errorMessage } from "@polymer-fe/frontend/format";
+import { PlatformShaders, type PlatformShader } from "@polymer-fe/frontend/shaders";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
-import { DUAL_SCREEN_PLATFORMS } from "@polymer-fe/frontend/launch";
-import { useCurrentDisc, useGameSession, usePauseLease, useSaveStateSlots } from "@polymer-fe/solid/game";
+import { useDiscSwitcher, useDualScreen, useGameSession, usePauseLease, useSaveStateSlots } from "@polymer-fe/solid/game";
 import { useShell } from "../../app/shell";
 import { useInputScope } from "../../ui/input";
 import { Alert, Button, ControlGlass, Glass, MACOS, OverlayMount, Row, Sheet, Slider, TrafficLights, controlGlass, dragArea } from "../../ui/controls";
@@ -38,9 +38,9 @@ function SaveStates(props: { store: SaveStateStore }) {
 function Shaders() {
   const shell = useShell();
   const [query, setQuery] = createSignal("");
-  const [results] = createResource(() => query().trim(), text => text ? window.Polymer.shaders.search(text, { limit: SHADER_RESULTS }) : [], { initialValue: [] });
+  const [results] = createResource(() => query().trim(), text => text ? PlatformShaders.search(text, SHADER_RESULTS) : [], { initialValue: [] });
   const update = (pending: Promise<PlatformShader>) => void pending.then(setting => shell.update(state => { Object.assign(state.shader, setting); }), shell.fail);
-  const current = () => shell.state.shader.preset?.split("/").pop()?.replace(/\.slangp$/i, "");
+  const current = () => shell.state.shader.preset ? PlatformShaders.presetName(shell.state.shader.preset) : undefined;
   const enabled = () => shell.state.shader.enabled && !!shell.state.shader.preset;
   const back = () => shell.update(state => { state.menu = "hud"; });
   return <Sheet open title="Shader" class="gl-shaders" onClose={back} buttons={<><div class="gl-spacer" /><Button label="Done" onClick={back} /></>}>
@@ -71,9 +71,7 @@ function Hud(props: { modal: boolean }) {
     return true;
   } }));
   const volume = (step: number) => shell.setVolume(Math.max(0, Math.min(1, Math.round((shell.state.audio.volume + step) * 10) / 10)));
-  const discs = () => shell.state.launch?.getLaunchSet() ?? [];
-  const disc = useCurrentDisc(() => shell.state.launch);
-  const nextDisc = () => { const launch = shell.state.launch!; void launch.changeDisc((disc() + 1) % discs().length).catch(shell.fail); };
+  const disc = useDiscSwitcher(() => shell.state.launch, shell.fail);
   return <div ref={root} class="gl-hud gl-surface" role="toolbar" aria-label="Game controls">
     <Glass variant="clear" />
     <Button tone="bare" icon="power" iconColor="#ff453a" title="Stop Emulation" onClick={() => shell.update(state => { state.menu = "exit"; })} />
@@ -81,8 +79,8 @@ function Hud(props: { modal: boolean }) {
     <Show when={shell.state.launch?.saveStates}><Button tone="bare" icon="save" title="Save States" onClick={() => shell.update(state => { state.menu = "states"; })} /></Show>
     <Button tone="bare" icon="display" title="Shader" onClick={() => shell.update(state => { state.menu = "shader"; })} />
     <Button tone="bare" icon="gamepad" title="Controllers" onClick={() => shell.update(state => { state.menu = "order"; })} />
-    <Show when={discs().length > 1 && shell.state.launch?.canChangeDisc}>
-      <Button tone="bare" icon="disc" title={`Disc ${disc() + 1} of ${discs().length}`} onClick={nextDisc} />
+    <Show when={disc.canChange()}>
+      <Button tone="bare" icon="disc" title={`Disc ${disc.current() + 1} of ${disc.discs().length}`} onClick={disc.next} />
     </Show>
     <div class="gl-divider" />
     <Button tone="bare" icon="quieter" title="Volume Down" onClick={() => volume(-0.1)} />
@@ -94,7 +92,7 @@ function Hud(props: { modal: boolean }) {
 
 export function GamePage() {
   const shell = useShell();
-  const dualScreen = () => DUAL_SCREEN_PLATFORMS.includes(shell.state.draft?.platform ?? "");
+  const dualScreen = useDualScreen(() => shell.state.launch, () => shell.state.draft, () => shell.state.request);
   const [peek, setPeek] = createSignal(false);
   let frame: HTMLTrackedSurfaceGroupElement | undefined;
   let timer = 0;
@@ -105,7 +103,7 @@ export function GamePage() {
     launch: () => shell.state.launch,
     launched: instance => shell.update(state => { state.launch = instance; }),
     audio: state => shell.update(draft => { Object.assign(draft.audio, state); }),
-    failed: error => shell.finished(error instanceof Error ? error.message : String(error)),
+    failed: error => shell.finished(errorMessage(error)),
     ready: instance => {
       shell.started(instance);
       const platform = instance.request.machine ?? shell.state.draft?.platform;
