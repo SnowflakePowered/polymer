@@ -76,6 +76,7 @@ export class NavigationRouter extends EventTarget {
     this.ring = owner;
   };
 
+  get navigationRoot() { return this.path().find(scope => scope.overlay || scope.navigation)?.root; }
   overlayOpen() { return this.scopes.some(scope => scope.overlay); }
   activeHints() { return this.path().find(scope => scope.hints)?.hints?.() ?? []; }
 
