@@ -23,6 +23,7 @@ impl ShellHost {
         };
         match input {
             ShellInput::Pointer {
+                finger,
                 kind,
                 sample,
                 button,
@@ -39,6 +40,7 @@ impl ShellHost {
                     &mut self.runtime,
                     hit,
                     DomMouseEvent {
+                        finger,
                         kind,
                         x,
                         y,
@@ -50,7 +52,9 @@ impl ShellHost {
                     &samples,
                 );
                 match (kind, button) {
-                    (PointerKind::Down, 0) => document.0.borrow().open_native_menu(hit.node_id),
+                    (PointerKind::Down, 0) if !matches!(finger, Some((_, false))) => {
+                        document.0.borrow().open_native_menu(hit.node_id)
+                    }
                     (PointerKind::Down, 2) => {
                         document.0.borrow().open_context_menu(hit.node_id, x, y)
                     }

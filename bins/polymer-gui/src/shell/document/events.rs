@@ -109,6 +109,7 @@ impl DenoEventHandler<'_> {
 }
 
 pub struct DomMouseEvent {
+    pub finger: Option<(u64, bool)>,
     pub kind: PointerKind,
     pub x: f32,
     pub y: f32,
@@ -253,6 +254,7 @@ impl SharedShellDocument {
         samples: &[CoalescedPointer],
     ) -> bool {
         let DomMouseEvent {
+            finger,
             kind,
             x,
             y,
@@ -262,8 +264,8 @@ impl SharedShellDocument {
             shift_key,
         } = event;
         let data = BlitzPointerEvent {
-            id: BlitzPointerId::MOUSE,
-            is_primary: true,
+            id: finger.map_or(BlitzPointerId::MOUSE, |(id, _)| BlitzPointerId::finger(id)),
+            is_primary: finger.is_none_or(|(_, primary)| primary),
             coords: PointerCoords {
                 page_x: x,
                 page_y: y,
@@ -293,6 +295,7 @@ impl SharedShellDocument {
         let data = match kind {
             PointerKind::Down => UiEventData::PointerDown(data),
             PointerKind::Up => UiEventData::PointerUp(data),
+            PointerKind::Cancel => UiEventData::PointerCancel(data),
             PointerKind::Move => UiEventData::PointerMove(data),
         };
         let event = UiEvent::new(data, self.0.borrow().now());

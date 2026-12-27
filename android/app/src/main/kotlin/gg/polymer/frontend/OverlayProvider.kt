@@ -107,12 +107,12 @@ class OverlayProvider : ContentProvider() {
             }
 
             override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-                val pressed = when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> 1
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> 0
-                    else -> -1
+                val action = event.actionMasked
+                val all = action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_CANCEL
+                val indices = if (all) 0 until event.pointerCount else event.actionIndex..event.actionIndex
+                for (index in indices) {
+                    touched(event.getPointerId(index), event.getX(index), event.getY(index), action)
                 }
-                touched(event.x, event.y, pressed)
                 return true
             }
         }
@@ -169,7 +169,7 @@ class OverlayProvider : ContentProvider() {
 
         /** Hands the shell a touch on the session window: pressed is 1 as the finger lands, 0 as it lifts, -1 while it moves. */
         @JvmStatic
-        private external fun touched(x: Float, y: Float, pressed: Int)
+        private external fun touched(id: Int, x: Float, y: Float, action: Int)
 
         /** Gives the shell the session window's new size. */
         @JvmStatic

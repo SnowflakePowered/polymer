@@ -140,12 +140,14 @@ pub(crate) struct PointerSample {
 pub(crate) enum PointerKind {
     Down,
     Up,
+    Cancel,
     Move,
 }
 
 /// Window input in physical pixels, dispatched to the document in order.
 pub(crate) enum ShellInput {
     Pointer {
+        finger: Option<(u64, bool)>,
         kind: PointerKind,
         sample: PointerSample,
         button: u8,
@@ -181,6 +183,7 @@ impl ShellInput {
     pub(crate) fn pointer_move(&self) -> Option<PointerSample> {
         match self {
             Self::Pointer {
+                finger: None,
                 kind: PointerKind::Move,
                 sample,
                 ..

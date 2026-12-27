@@ -75,6 +75,7 @@ struct ShellCoordinator {
     requested_windows: Vec<u8>,
     /// The shell window the input being handled arrived through.
     input_window: u8,
+    fingers: std::collections::BTreeMap<(u8, u64), coordinator::Finger>,
     logins: Vec<crate::login::LoginWindowHost>,
     relay: Option<polymer_retroachievements::RelayLaunch>,
     prompt_input: Option<polymer_input::ListenerHandle>,
@@ -166,6 +167,7 @@ impl ShellCoordinator {
             windows: Vec::new(),
             requested_windows: Vec::new(),
             input_window: 0,
+            fingers: Default::default(),
             logins: Vec::new(),
             relay: None,
             prompt_input: None,

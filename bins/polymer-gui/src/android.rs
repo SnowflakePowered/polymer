@@ -373,18 +373,24 @@ extern "system" fn Java_gg_polymer_frontend_shell_ShellActivity_textChanged(
 extern "system" fn Java_gg_polymer_frontend_OverlayProvider_touched(
     _env: JNIEnv,
     _class: JClass,
+    id: jint,
     x: f32,
     y: f32,
-    pressed: jint,
+    action: jint,
 ) {
+    use winit::event::TouchPhase;
+    let phase = match action {
+        0 | 5 => TouchPhase::Started,
+        1 | 6 => TouchPhase::Ended,
+        2 => TouchPhase::Moved,
+        3 => TouchPhase::Cancelled,
+        _ => return,
+    };
     Activity::wake(UserEvent::SessionWindow(ShellWindowEvent::Touch {
+        id: id as u64,
         x: f64::from(x),
         y: f64::from(y),
-        pressed: match pressed {
-            1 => Some(true),
-            0 => Some(false),
-            _ => None,
-        },
+        phase,
     }));
 }
 

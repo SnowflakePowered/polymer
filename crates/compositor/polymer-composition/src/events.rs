@@ -66,13 +66,11 @@ pub enum ShellWindowEvent {
         vertical: i32,
     },
     Ime(ShellImeEvent),
-    /// A touch, which the shell treats as the primary mouse button. `pressed`
-    /// is set when the finger goes down or lifts, and unset while it moves.
-    /// Windows already turns touches into mouse messages, so it has none.
     Touch {
+        id: u64,
         x: f64,
         y: f64,
-        pressed: Option<bool>,
+        phase: winit::event::TouchPhase,
     },
     RedrawRequested,
     Other,
@@ -170,15 +168,10 @@ pub fn translate_window_event(event: WindowEvent) -> ShellWindowEvent {
         }),
         #[cfg(not(windows))]
         WindowEvent::Touch(touch) => ShellWindowEvent::Touch {
+            id: touch.id,
             x: touch.location.x,
             y: touch.location.y,
-            pressed: match touch.phase {
-                winit::event::TouchPhase::Started => Some(true),
-                winit::event::TouchPhase::Moved => None,
-                winit::event::TouchPhase::Ended | winit::event::TouchPhase::Cancelled => {
-                    Some(false)
-                }
-            },
+            phase: touch.phase,
         },
         WindowEvent::RedrawRequested => ShellWindowEvent::RedrawRequested,
         _ => ShellWindowEvent::Other,
