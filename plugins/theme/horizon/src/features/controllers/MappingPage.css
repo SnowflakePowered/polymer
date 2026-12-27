@@ -1,32 +1,36 @@
 @layer horizon {
 .horizon-mapping-shell { display: flex; min-width: 0; flex: 1; }
 .hz-screen.horizon-mapping-screen { min-width: 0; flex: 1; padding: 0 3.6%; }
-.horizon-mapping-screen .hz-screen-header { padding: .75rem 2.6%; }
+.horizon-mapping-screen .hz-screen-header { flex: none; padding: .75rem 2.6%; }
+.horizon-mapping-screen .hz-hints { flex: none; }
+.horizon-mapping-screen .hz-screen-header :is(h1, p) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .horizon-mapping-screen .hz-screen-header > div { min-width: 0; }
-.horizon-mapping-screen .hz-screen-header p { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .horizon-mapping-icon { width: 2.4rem; height: 2.4rem; flex: none; }
-.horizon-mapping-sources, .horizon-mapping-editing { flex: 1; min-height: 0; overflow: auto; padding: 3vh 3%; }
-.horizon-mapping-sources { width: min(46rem, 100%); margin-inline: auto; }
+.horizon-mapping-sources { flex: 1; min-height: 0; overflow: auto; padding: 3vh 3%; width: min(46rem, 100%); margin-inline: auto; }
 .horizon-mapping-sources button, .horizon-layout-result { display: flex; width: 100%; gap: 1em; align-items: center; padding: .8em; color: inherit; background: transparent; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; border: 0; border-top: 1px solid var(--hz-divider); --hz-ring-radius: var(--hz-radius-card); --hz-ring-fill: var(--hz-panel); }
 .horizon-mapping-sources button:last-child, .horizon-layout-result:last-child { border-bottom: 1px solid var(--hz-divider); }
 .horizon-mapping-sources button > svg { width: 2em; height: 2em; flex: none; }
 .horizon-mapping-sources small, .horizon-layout-controller { margin-left: auto; color: var(--hz-muted); text-align: right; }
-.horizon-mapping-layout { flex: 1; display: grid; min-height: 0; grid-template-columns: 33% minmax(0, 1fr); }
-.horizon-mapping-overview { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 1.5rem; padding: 1rem 8%; border-right: 1px solid var(--hz-divider); text-align: center; overflow-wrap: anywhere; }
-.horizon-outline-preview { width: min(22rem, 100%); aspect-ratio: 500 / 370; }
+.horizon-mapping-layout { flex: 1; display: grid; min-height: 0; grid-template-rows: minmax(0, 1fr); grid-template-columns: 33% minmax(0, 1fr); }
+.horizon-mapping-overview { min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 1.5rem; padding: 1rem 8%; border-right: 1px solid var(--hz-divider); text-align: center; overflow-wrap: anywhere; }
+.horizon-outline-preview { min-height: 0; width: min(22rem, 100%); aspect-ratio: 500 / 370; }
 .horizon-outline-preview svg { width: 100%; height: 100%; }
-.horizon-mapping-overview > svg { width: 45%; height: auto; }
-.horizon-mapping-editing > * + * { margin-top: 1rem; }
-.horizon-mapping-editing-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
-.horizon-mapping-editing-actions .hz-button { flex: 1; max-width: 28rem; min-height: 3.5rem; white-space: normal; }
-.horizon-button-guide { position: relative; width: 100%; }
+.horizon-mapping-overview > svg { width: 45%; min-height: 0; height: auto; }
+.horizon-mapping-overview > span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.horizon-mapping-editing { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 1.5vh; padding: 2vh 2.6%; }
+.horizon-mapping-guide { flex: 1; min-height: 0; overflow: auto; }
+.horizon-mapping-editing-actions { display: flex; flex: none; align-items: center; justify-content: center; gap: .75rem; }
+.horizon-mapping-editing-actions .hz-setting-row { flex: 1; min-width: 0; min-height: 0; padding: .25rem .6rem; border: 0; }
+.horizon-mapping-editing-actions .hz-button { flex: 0 1 12em; padding-inline: .75em; min-height: 3rem; }
+.horizon-button-guide { position: relative; width: 100%; height: 100%; min-height: calc(var(--guide-rows) * 16px); }
+.horizon-mapping-dialog .horizon-button-guide { height: min(54vh, 32rem); }
 .horizon-guide-outline { position: absolute; pointer-events: none; color: var(--hz-text); }
 .horizon-guide-outline svg { width: 100%; height: 100%; }
 .horizon-guide-lines { position: absolute; inset: 0; pointer-events: none; }
 .horizon-callout { font: inherit; cursor: pointer; position: absolute; transform: translate(-50%, -50%); display: inline-flex; align-items: center; justify-content: center; gap: .3rem; padding: 0 .35rem; box-sizing: border-box; border-radius: .2rem; background: #111; color: #fff; border: 2px solid var(--hz-text); }
 .horizon-callout[data-changed] { border-color: var(--hz-action); }
 .horizon-callout .hz-button-glyph { width: auto; height: calc(var(--chip-height, 2.6rem) * .7); }
-.horizon-callout kbd { font: inherit; font-size: .9em; min-width: 1.4em; padding: .1em .3em; border: 1.5px solid #fff; border-radius: .35em; text-align: center; }
+.horizon-callout kbd { font: inherit; font-size: min(.9em, calc(var(--chip-height, 2.6rem) * .58)); min-width: 1.4em; padding: .1em .3em; border: 1.5px solid #fff; border-radius: .35em; text-align: center; }
 .horizon-source-cluster { display: grid; grid-template-columns: repeat(3, auto); gap: 1px; }
 .horizon-source-cluster > :first-child { grid-column: 2; grid-row: 1; }
 .horizon-source-cluster > :not(:first-child) { grid-row: 2; }
@@ -41,20 +45,44 @@
 .horizon-capture-chip { position: static; transform: none; min-width: 3rem; height: 3rem; cursor: default; }
 .horizon-capture-target { width: 1.2em; height: 1.2em; vertical-align: -.2em; }
 .horizon-capture-cancel .hz-button-glyph { width: 2rem; height: 2rem; }
-.horizon-layout-picker { display: flex; flex-direction: column; min-height: 0; padding: 2vh 4% 0; }
+.horizon-layout-picker { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 2vh 4% 0; }
 .horizon-layout-picker > .hz-setting-row { flex: none; border: 0; }
 .horizon-layout-picker .hz-field { grid-template-columns: 1fr; }
-.horizon-layout-results { overflow: auto; padding-block: .5rem 2vh; }
+.horizon-layout-results { flex: 1; min-height: 0; overflow: auto; padding-block: .5rem 2vh; }
+.horizon-layout-result > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.horizon-layout-controller { flex-shrink: 0; max-width: 48%; }
 .horizon-layout-result[aria-current="true"], .horizon-layout-result[aria-current="true"] .horizon-layout-controller { color: var(--hz-action); }
 button.horizon-callout { position: absolute; --hz-ring-inset: -2px; }
+button.horizon-callout kbd { line-height: 1; padding-block: 0; border: 0; }
+button.horizon-callout .horizon-source-cluster kbd { font-size: min(.85em, calc(var(--chip-height) * .35)); }
 button.horizon-callout[data-focus-ring] { border-color: transparent; }
 .horizon-binding-row[data-select-ring] { --hz-ring-fill: var(--hz-raised); --hz-ring-radius: var(--hz-radius); }
+@media (max-width: 850px), (max-height: 540px) {
+  .horizon-mapping-screen .hz-screen-header { min-height: 0; padding-block: .6rem; }
+  .horizon-mapping-screen .hz-screen-header h1 { font-size: 1.35em; }
+  .horizon-mapping-screen .hz-screen-header p { margin-top: .15em; }
+  .horizon-mapping-editing-actions .hz-button { flex-basis: 9.5em; }
+}
 @media (max-width: 640px) {
   .horizon-mapping-layout { grid-template-columns: minmax(0, 1fr); }
   .horizon-mapping-overview { display: none; }
   .horizon-layout-picker { padding-inline: 0; }
-  .horizon-mapping-screen .hz-screen-header h1 { font-size: 1.3em; }
+  .horizon-mapping-editing-actions .hz-setting-row .hz-field { grid-template-columns: auto minmax(0, 1fr); }
+  .horizon-mapping-editing-actions .hz-button { flex-basis: auto; min-width: 5rem; }
   .horizon-binding-list { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  .horizon-mapping-editing-actions { gap: .5rem; }
+  .horizon-mapping-editing-actions .hz-setting-row .hz-field { grid-template-columns: minmax(0, 1fr); }
+  .horizon-mapping-editing-actions .hz-field > label { display: none; }
+  .horizon-mapping-editing-actions .hz-button { min-width: 0; padding-inline: .5em; white-space: normal; }
+}
+@media (max-height: 420px) {
+  .horizon-mapping-screen .hz-screen-header { padding-block: .35rem; }
+  .horizon-mapping-screen .hz-screen-header > div { display: flex; align-items: baseline; gap: .75rem; }
+  .horizon-mapping-screen .hz-screen-header h1 { flex: none; font-size: 1.15em; }
+  .horizon-mapping-screen .hz-hints { height: 3rem; }
+  .horizon-mapping-editing { gap: 1vh; padding-block: 1vh; }
 }
 .horizon-port-mapping-actions { display: flex; gap: 1rem; margin-top: .75rem; }
 .horizon-mapping-dialog { width: min(72rem, 92vw); }

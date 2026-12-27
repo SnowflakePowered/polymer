@@ -16,13 +16,15 @@ function Configuration(props: { layout: InputLayout; device?: ManagedControllerD
     kind: "source", source: deviceId ? { kind: "device", deviceId } : { kind: "keyboardMouse" },
   }), () => props.layout, () => !!deviceId);
   return <div class="horizon-mapping-editing">
-    <Show when={!editor.mapping() && !editor.error()}><Spinner label="Loading mapping" /></Show>
-    <MappingGuide editor={editor} layout={props.layout} device={props.device} />
-    <Show when={props.device && editor.mapping()}>
-      <SettingRow><Select label="Button layout" placeholder="Default" value={editor.mapping()?.mode ?? null} items={[{ value: "name", label: "Match names" }, { value: "position", label: "Match positions" }]} onValueChange={mode => editor.setMode(mode as ProjectionMode | null)} /></SettingRow>
-    </Show>
+    <div class="horizon-mapping-guide">
+      <Show when={!editor.mapping() && !editor.error()}><Spinner label="Loading mapping" /></Show>
+      <MappingGuide editor={editor} layout={props.layout} device={props.device} />
+    </div>
     <div class="horizon-mapping-editing-actions">
-      <Show when={editor.customized()}><Button onClick={editor.reset}>Reset to default</Button></Show>
+      <Show when={props.device}>
+        <SettingRow><Select label="Button layout" placeholder="Default" disabled={!editor.mapping()} value={editor.mapping()?.mode ?? null} items={[{ value: "name", label: "Match names" }, { value: "position", label: "Match positions" }]} onValueChange={mode => editor.setMode(mode as ProjectionMode | null)} /></SettingRow>
+      </Show>
+      <Button disabled={!editor.customized()} onClick={editor.reset}>Reset to default</Button>
       <Button data-input-default onClick={props.onDone}>Done</Button>
     </div>
   </div>;
@@ -43,7 +45,7 @@ export function MappingPage() {
     ...controllers.availability.keyboardMouse === "available" ? [{ id: KEYBOARD, name: "Keyboard & Mouse", status: "" }] : [],
     ...devices().map(item => ({ id: item.id, name: item.name, status: item.connected ? "Connected" : "Not connected" })),
   ]);
-  let root!: HTMLDivElement;
+  let root!: HTMLDivElement, layoutScroll = 0;
   createEffect(on(step, () => queueMicrotask(() => {
     const target = root.querySelector<HTMLElement>("[data-input-default]") ?? root.querySelector<HTMLElement>("button, input");
     target?.focus();
@@ -63,7 +65,7 @@ export function MappingPage() {
         <nav class="horizon-mapping-sources" aria-label="Devices">
           <Index each={sources()} fallback={<EmptyState title="No devices available" description="Connect a controller to configure its buttons." />}>{item =>
             <button type="button" data-select-ring data-input-default={item().id === source() ? "" : undefined}
-              onClick={() => { setSource(item().id); setQuery(""); setStep("layout"); }}>
+              onClick={() => { setSource(item().id); setQuery(""); layoutScroll = 0; setStep("layout"); }}>
               <Icon name={item().id === KEYBOARD ? "keyboard" : "gamepad"} />
               <span>{item().name}</span><small>{item().status}</small>
             </button>}
@@ -72,7 +74,7 @@ export function MappingPage() {
       </Match>
       <Match when={step() === "layout"}>
         <LayoutPicker layouts={controllers.layouts} value={layoutId()} query={query()} onQuery={setQuery}
-          onValueChange={setLayoutId} onSelect={id => { setLayoutId(id); setStep("configuration"); }} />
+          scrollTop={layoutScroll} onValueChange={setLayoutId} onSelect={(id, scrollTop) => { layoutScroll = scrollTop; setLayoutId(id); setStep("configuration"); }} />
       </Match>
       <Match when={step() === "configuration" && layout()}>{current =>
         <Show when={source() === KEYBOARD || device()} fallback={<EmptyState title="Device unavailable" description="Reconnect the device or go back to choose another one." />}>

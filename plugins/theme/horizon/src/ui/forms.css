@@ -3,6 +3,9 @@
 .hz-field > [data-part='label'] { font-size: inherit; }
 .hz-field > [data-part='helper-text'], .hz-field > [data-part='error-text'] { grid-column: 1 / -1; font-size: .8em; color: var(--hz-muted); }
 .hz-field > [data-part='error-text'] { color: var(--hz-danger); }
+.hz-textbox { display: block; flex: 1; min-width: 0; border-radius: var(--hz-radius); --hz-ring-inset: 0; }
+.hz-textbox[data-focus-ring]::after { z-index: 1; }
+.hz-field .hz-textbox[data-focus-ring] input:focus { outline: none; }
 .hz-field input:not(.hz-hidden-input) { width: 100%; min-width: 0; min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid var(--hz-divider); border-radius: var(--hz-radius); color: var(--hz-text); background: var(--hz-panel); font: inherit; }
 /* Ark's clip-based hiding is insufficient in Blitz. Keep native form/focus behavior
    while removing UA input paint and keeping the hidden box inside its control. */

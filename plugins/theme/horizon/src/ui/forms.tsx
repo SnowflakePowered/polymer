@@ -18,7 +18,7 @@ export function Field(props: ParentProps<FieldProps>) {
 }
 export function TextField(props: FieldProps & { value: string; placeholder?: string; onValueChange(value: string): void }) {
   const field = fieldAccessibility(props);
-  return <Field {...props} id={field.id}><ArkField.Input {...field.attributes()} name={props.name} value={props.value} placeholder={props.placeholder} onInput={event => props.onValueChange(event.currentTarget.value)} /></Field>;
+  return <Field {...props} id={field.id}><span class="hz-textbox" data-select-ring="frame"><ArkField.Input {...field.attributes()} name={props.name} value={props.value} placeholder={props.placeholder} onInput={event => props.onValueChange(event.currentTarget.value)} /></span></Field>;
 }
 export function NumberField(props: FieldProps & { value: number; min?: number; max?: number; step?: number; onValueChange(value: number): void }) {
   const field = fieldAccessibility(props);
@@ -30,7 +30,7 @@ export function NumberField(props: FieldProps & { value: number; min?: number; m
     if (action.direction === "right") { api().increment(); return true; }
     return false;
   } }));
-  return <Field {...props} id={field.id}><NumberInput.RootProvider ref={root} value={api} class="hz-number"><NumberInput.Control><NumberInput.DecrementTrigger aria-label={`Decrease ${props.label}`}>−</NumberInput.DecrementTrigger><NumberInput.Input {...field.attributes()} /><NumberInput.IncrementTrigger aria-label={`Increase ${props.label}`}>+</NumberInput.IncrementTrigger></NumberInput.Control></NumberInput.RootProvider></Field>;
+  return <Field {...props} id={field.id}><NumberInput.RootProvider ref={root} value={api} class="hz-number"><NumberInput.Control><NumberInput.DecrementTrigger aria-label={`Decrease ${props.label}`}>−</NumberInput.DecrementTrigger><span class="hz-textbox" data-select-ring="frame"><NumberInput.Input {...field.attributes()} /></span><NumberInput.IncrementTrigger aria-label={`Increase ${props.label}`}>+</NumberInput.IncrementTrigger></NumberInput.Control></NumberInput.RootProvider></Field>;
 }
 const nativeCheckedInput = (props: FieldProps, setChecked: (checked: boolean) => void) => (event: InputEvent) => {
   if (!props.disabled && !props.readOnly && (event.data === "true" || event.data === "false")) setChecked(event.data === "true");
