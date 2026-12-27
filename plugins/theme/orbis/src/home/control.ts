@@ -135,8 +135,8 @@ export class HomeControl {
 
   remove(paths: ReadonlySet<string>) {
     const current = this.area();
-    this.signals.areas[1](areas => areas.filter(path => !paths.has(path)));
-    const view = current ? this.areas().indexOf(current) + 1 : 0;
+    const remaining = this.signals.areas[1](areas => areas.filter(path => !paths.has(path)));
+    const view = current ? remaining.indexOf(current) + 1 : 0;
     this.signals.view[1](view);
     this.camera.jump(view);
   }

@@ -48,8 +48,8 @@ function TitleSearchPage(props: { onClose(): void; onOpen(path: string): void })
   const results = createMemo(() => !text().trim() && recent().length ? recent() : search.find(shell.state.games, text()));
   const choose = (game: LibraryEntry) => { search.remember(game.path); props.onOpen(game.path); };
   onSettled(() => {
-    shell.update("covered", true);
-    return () => queueMicrotask(() => shell.update("covered", false));
+    shell.update(state => { state.covered = true; });
+    return () => queueMicrotask(() => shell.update(state => { state.covered = false; }));
   });
   return <SearchPanel placeholder="Search titles" text={text()} onText={setText} results={results()} idle={recent().length ? "Recent" : "All titles"} empty="No titles match your search." onClose={props.onClose}>
     {game => <button type="button" class="ob-found" onClick={() => choose(game)}>

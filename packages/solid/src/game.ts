@@ -1,4 +1,4 @@
-import { createMemo, createSignal, createTrackedEffect, onCleanup, snapshot } from "solid-js";
+import { createMemo, createSignal, createEffect, onCleanup, snapshot } from "solid-js";
 import type { AudioState, GameLauncher } from "@polymer-fe/frontend/launch";
 import type { PauseRegistry } from "@polymer-fe/frontend/pause";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
@@ -33,10 +33,10 @@ export function useGameSession(options: GameSessionOptions) {
     });
   };
 
-  createTrackedEffect(() => { const launch = options.launch(); if (launch) bind(launch); });
-  createTrackedEffect(() => {
-    const request = options.request(), current = ++sequence;
-    if (!request || options.launch()) return;
+  createEffect(options.launch, launch => { if (launch) bind(launch); });
+  createEffect(() => options.launch() ? null : options.request(), request => {
+    const current = ++sequence;
+    if (!request) return;
     options.games.start(snapshot(request), index => elements.get(index), () => current !== sequence || options.request() !== request)
       .then(instance => { if (instance) { options.launched(instance); bind(instance); } }, options.failed);
   });
@@ -53,9 +53,8 @@ export function useGameSession(options: GameSessionOptions) {
 }
 
 export function usePauseLease(pauses: PauseRegistry, launch: () => LaunchInstance | null, active: () => unknown) {
-  createTrackedEffect(() => {
-    const instance = launch();
-    if (!instance || !active()) return;
+  createEffect(() => active() ? launch() : null, instance => {
+    if (!instance) return;
     const release = pauses.acquire(instance);
     return () => void release().catch(error => console.error("Failed to resume emulator", error));
   });
@@ -64,8 +63,7 @@ export function usePauseLease(pauses: PauseRegistry, launch: () => LaunchInstanc
 /** The index of the disc `launch` plays, following its disc changes. */
 export function useCurrentDisc(launch: () => LaunchInstance | null) {
   const [current, setCurrent] = createSignal(0);
-  createTrackedEffect(() => {
-    const instance = launch();
+  createEffect(launch, instance => {
     if (!instance) return;
     setCurrent(instance.currentDiscIndex);
     const changed = (event: Event) => setCurrent((event as CustomEvent<{ index: number }>).detail.index);

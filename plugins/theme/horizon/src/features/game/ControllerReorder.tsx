@@ -52,7 +52,7 @@ export function ControllerReorder(props: { onClose?: () => void }) {
   const closeOverlay = () => {
     if (props.onClose) props.onClose();
     else {
-      shell.setModel("pauseOpen", false);
+      shell.setModel(state => { state.pauseOpen = false; });
       shell.navigate(shell.gamePath("play"), true);
     }
   };

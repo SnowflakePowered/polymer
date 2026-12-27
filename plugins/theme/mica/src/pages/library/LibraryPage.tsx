@@ -20,7 +20,7 @@ export function LibraryPage() {
   };
   return <Page class="mc-library" focusWhen={() => shell.state.games.length} hints={[{ action: "activate", label: "Select" }, { action: "details", label: "Sort" }, { action: "back", label: "Back" }]} onAction={action => {
     if (action.type === "details") { setSortOpen(true); return true; }
-    if (action.type === "back") { shell.update("menu", "main"); return true; }
+    if (action.type === "back") { shell.update(state => { state.menu = "main"; }); return true; }
     return false;
   }}>
     <header class="mc-library-header">

@@ -13,8 +13,8 @@ export function GamePage() {
     games: shell.games,
     request: () => shell.state.request,
     launch: () => shell.state.launch,
-    launched: instance => shell.update("launch", instance),
-    audio: state => shell.update("audio", state),
+    launched: instance => shell.update(state => { state.launch = instance; }),
+    audio: state => shell.update(draft => { Object.assign(draft.audio, state); }),
     failed: error => shell.finished(error instanceof Error ? error.message : String(error)),
     ready: instance => shell.started(instance),
     finished: error => shell.finished(error),
@@ -22,7 +22,7 @@ export function GamePage() {
 
   useInputScope(() => ({ root: document.body, handle: action => {
     if (!shell.state.launch || shell.state.phase.kind === "closing" || action.type !== "pause" && !(action.type === "back" && action.origin === "keyboard")) return false;
-    shell.update("menu", (menu: string | null) => menu ? null : "pause");
+    shell.update(state => { state.menu = state.menu ? null : "pause"; });
     return true;
   } }));
 

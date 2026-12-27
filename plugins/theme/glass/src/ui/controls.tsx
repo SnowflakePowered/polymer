@@ -1,6 +1,6 @@
 import { For, Show, createContext, createTrackedEffect, createMemo, createSignal, onCleanup, useContext, type ParentProps } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { Dynamic, insert, Portal } from "@solidjs/web";
+import { dynamic, insert, Portal } from "@solidjs/web";
 import { windowCaption } from "@polymer-fe/frontend/platform";
 import { useInputScope, useNavigation, type ActionName, type InputAction } from "./input";
 import button_a from "@polymer-fe/controller-assets/prompts/pads/xbox_button_a.svg";
@@ -162,11 +162,12 @@ export function Row(props: ParentProps<{ label: string; caption?: string; icon?:
     if (action.type !== "move" || action.direction !== "right" || !props.onActivate || props.disabled) return false;
     props.onActivate(); return true;
   } }));
-  return <Dynamic component={props.onActivate ? "button" : "div"} ref={(element: HTMLElement) => { root = element; }} type={props.onActivate ? "button" : undefined} class="gl-row" disabled={props.onActivate ? props.disabled : undefined} onClick={() => props.onActivate?.()}>
+  const RowElement = dynamic(() => props.onActivate ? "button" : "div");
+  return <RowElement ref={(element: HTMLElement) => { root = element; }} type={props.onActivate ? "button" : undefined} class="gl-row" disabled={props.onActivate ? props.disabled : undefined} onClick={() => props.onActivate?.()}>
     <Show when={props.image} fallback={<Show when={props.icon}>{icon => <Icon name={icon()} />}</Show>}>{src => <img class="gl-row-image" src={src()} alt="" />}</Show>
     <div class="gl-row-text"><span>{props.label}</span><Show when={props.caption}><small>{props.caption}</small></Show></div>
     <div class="gl-row-actions">{props.children}<Show when={props.onActivate}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></Show></div>
-  </Dynamic>;
+  </RowElement>;
 }
 
 export function Picker<T extends string>(props: { label: string; value: T; options: readonly { value: T; label: string }[]; onChange(value: T): void }) {

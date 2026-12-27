@@ -18,10 +18,10 @@ export function PauseOverlay() {
   const shell = useShell();
   const [confirmClose, setConfirmClose] = createSignal(false);
   const game = createMemo(() => shell.model.libraryGames.find(entry => entry.path === shell.model.draft?.path));
-  const resume = () => { setConfirmClose(false); shell.setModel("pauseOpen", false); };
+  const resume = () => { setConfirmClose(false); shell.setModel(state => { state.pauseOpen = false; }); };
   const dualScreen = useMatch(() => "/game/:platform/*", { platform: DUAL_SCREEN_PLATFORMS });
   const pointer = useMatch(() => "/game/:platform/*", { platform: [...POINTER_PLATFORMS] });
-  const setVolume = (value: number) => { shell.setModel("audio", "volume", value); shell.model.launch?.setVolume(value); };
+  const setVolume = (value: number) => { shell.setModel(state => { state.audio.volume = value; }); shell.model.launch?.setVolume(value); };
   const [panel, setPanel] = createSignal<Panel>("options");
   const tabs: Partial<Record<Panel, HTMLButtonElement>> = {};
   let menu!: HTMLElement, options!: HTMLElement;
@@ -67,8 +67,8 @@ export function PauseOverlay() {
                 <SettingRow><VolumeSlider value={shell.model.audio.volume} onChange={setVolume} /></SettingRow>
                 <Show when={(shell.model.launch?.getLaunchSet().length ?? 0) > 1 && shell.model.launch}>{launch => <DiscPicker launch={launch()} />}</Show>
                 <ScreenLayoutPicker />
-                <Show when={shell.model.surfaces.length > 1 && !dualScreen()}><SettingRow><Toggle label="Gamepad display" checked={shell.model.gamepadOpen} onCheckedChange={open => shell.setModel("gamepadOpen", open)} /></SettingRow></Show>
-                <Show when={pointer()}><SettingRow><Toggle label="Show mouse cursor" checked={shell.model.cursorVisible} onCheckedChange={visible => shell.setModel("cursorVisible", visible)} /></SettingRow></Show>
+                <Show when={shell.model.surfaces.length > 1 && !dualScreen()}><SettingRow><Toggle label="Gamepad display" checked={shell.model.gamepadOpen} onCheckedChange={open => shell.setModel(state => { state.gamepadOpen = open; })} /></SettingRow></Show>
+                <Show when={pointer()}><SettingRow><Toggle label="Show mouse cursor" checked={shell.model.cursorVisible} onCheckedChange={visible => shell.setModel(state => { state.cursorVisible = visible; })} /></SettingRow></Show>
               </Show>
               <Show when={panel() === "shader"}><ShaderPanel /></Show>
               <Show when={(panel() === "load" || panel() === "save") && shell.model.launch?.saveStates} keyed>{store => <SuspendPoints store={store} mode={panel() === "save" ? "save" : "load"} onRestored={resume} />}</Show>

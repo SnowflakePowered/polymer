@@ -1,5 +1,5 @@
 import { For, Show, createTrackedEffect, createMemo, createSignal, createUniqueId, onSettled, omit, untrack, type ParentProps } from "solid-js";
-import { Dynamic, type JSX } from "@solidjs/web";
+import { dynamic, type JSX } from "@solidjs/web";
 import { Select as ArkSelect, Slider as ArkSlider, Switch, createListCollection, useSelect, useSlider, useSwitch } from "@ark-ui/solid";
 import { useFocusRing, useInputScope, useNavigation, type Direction } from "@polymer-fe/solid/navigation";
 import { Icon, useFocused } from "./icons";
@@ -31,7 +31,8 @@ export function Field(props: ParentProps<FieldProps & { icon?: JSX.Element; onAc
     row.addEventListener("keydown", leaveInput);
     return () => row.removeEventListener("keydown", leaveInput);
   });
-  return <Dynamic component={props.onActivate ? "button" : "div"} ref={(element: HTMLElement) => { row = element; }} type={props.onActivate ? "button" : undefined} class="mc-field" data-nav-group
+  const RowElement = dynamic(() => props.onActivate ? "button" : "div");
+  return <RowElement ref={(element: HTMLElement) => { row = element; }} type={props.onActivate ? "button" : undefined} class="mc-field" data-nav-group
     data-separator={props.bottomSeparator ?? "standard"} data-below={props.childrenBelow || undefined} data-icon={props.icon ? "" : undefined} data-disabled={props.disabled || undefined}
     disabled={props.onActivate ? props.disabled : undefined} tabindex={props.focusable && !props.disabled ? 0 : undefined} onClick={() => props.onActivate?.()}>
     <Show when={props.icon}><div class="mc-field-icon">{props.icon}</div></Show>
@@ -39,7 +40,7 @@ export function Field(props: ParentProps<FieldProps & { icon?: JSX.Element; onAc
     <Show when={props.children}>{children => <div class="mc-field-children">{children()}</div>}</Show>
     <Show when={props.onActivate}><svg class="mc-field-next" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></Show>
     <Show when={props.description}><div class="mc-field-description">{props.description}</div></Show>
-  </Dynamic>;
+  </RowElement>;
 }
 
 const nativeInput = (disabled: () => boolean | undefined, set: (checked: boolean) => void) => (event: InputEvent) => {

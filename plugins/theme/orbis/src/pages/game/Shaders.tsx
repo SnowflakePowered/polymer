@@ -13,9 +13,9 @@ export function Shaders() {
   const shell = useShell();
   const [query, setQuery] = createSignal("");
   const [results] = createResource(() => query().trim() || SUGGESTED, text => window.Polymer.shaders.search(text, { limit: EVERY }), { initialValue: [] });
-  const back = () => shell.update("menu", "pause");
+  const back = () => shell.update(state => { state.menu = "pause"; });
   const choose = (entry: ShaderPresetEntry) => {
-    void shell.shaders.apply(entry).then(setting => shell.update("shader", setting), shell.fail);
+    void shell.shaders.apply(entry).then(setting => shell.update(state => { Object.assign(state.shader, setting); }), shell.fail);
     back();
   };
   return <Portal><SearchPanel full placeholder="Search shaders" text={query()} onText={setQuery} results={results()} idle="Suggested" empty={results.loading ? "" : "No shaders match your search."} onClose={back}>

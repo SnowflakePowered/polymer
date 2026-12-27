@@ -6,7 +6,7 @@ import { useShell } from "../../app/shell-context";
 
 export function PlatformSettings() {
   const shell = useShell();
-  const { platforms, choose: update } = usePlatformConfigurations(error => shell.setModel("error", error instanceof Error ? error.message : String(error)));
+  const { platforms, choose: update } = usePlatformConfigurations(error => shell.setModel(state => { state.error = error instanceof Error ? error.message : String(error); }));
   return <Section title="Platforms">
     <Show when={platforms()} fallback={<p role="status">Loading…</p>}>
       <For keyed={false} each={platforms()}>{(platform) => <SettingRow>

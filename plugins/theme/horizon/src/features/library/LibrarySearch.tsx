@@ -19,7 +19,7 @@ export function LibrarySearch() {
   const navigation = useNavigation();
   let root!: HTMLDivElement;
   const close = () => {
-    shell.setModel("librarySearchOpen", false);
+    shell.setModel(state => { state.librarySearchOpen = false; });
     shell.queryLibrary({ text: "" });
   };
   onSettled(() => void requestAnimationFrame(() => {

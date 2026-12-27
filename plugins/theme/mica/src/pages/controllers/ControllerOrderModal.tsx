@@ -83,5 +83,5 @@ export function ControllerOrderModal() {
   const shell = useShell();
   const open = () => shell.state.menu === "order";
   usePauseLease(shell.pauses, () => shell.state.launch, open);
-  return <Show when={open()}><Order onDone={() => shell.update("menu", null)} /></Show>;
+  return <Show when={open()}><Order onDone={() => shell.update(state => { state.menu = null; })} /></Show>;
 }

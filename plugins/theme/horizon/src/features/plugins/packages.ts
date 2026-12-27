@@ -1,5 +1,4 @@
-import { createTrackedEffect, createSignal, onSettled } from "solid-js";
-import { createStore, reconcile } from "@polymer-fe/solid/state";
+import { createStore, reconcile, createTrackedEffect, createSignal, onSettled } from "solid-js";
 import type { Job, PluginPackage, PluginPermission } from "@polymer-fe/frontend";
 
 export type Review = {
@@ -33,7 +32,7 @@ export function usePackages() {
     const result = refresh ? await api.refresh(owner ? { owner } : undefined) : await api.list();
     if (disposed || request !== revision) return;
     const rows = owner ? [...items.filter(item => item.owner !== owner), ...result] : [...result];
-    setItems(reconcile(rows.sort((a, b) => a.name.localeCompare(b.name)), { key: "id" }));
+    setItems(reconcile(rows.sort((a, b) => a.name.localeCompare(b.name)), "id"));
   };
   const run = async (label: string, operation: () => Promise<string | void>, reload = true) => {
     if (busy() || disposed) return;

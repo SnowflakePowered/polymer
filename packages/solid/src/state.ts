@@ -1,20 +1,4 @@
-import { createEffect, createSignal, createStore as store, onCleanup, reconcile as reconcileStore, type NoFn } from "solid-js";
-import { storePath } from "@solidjs/signals";
-
-export function createStore<T extends object>(initial: T) {
-  const [state, set] = store<T>(initial as NoFn<T>);
-  const path = storePath as (...args: unknown[]) => (draft: T) => void;
-  const update = (...args: unknown[]) => set(path(...args));
-  return [state, update] as const;
-}
-
-export function reconcile<T>(value: T, options?: { key: string }) {
-  const apply = reconcileStore(value, options?.key);
-  return (draft: T) => {
-    apply(draft);
-    return draft;
-  };
-}
+import { createEffect, createSignal, onCleanup } from "solid-js";
 
 type Source<S> = () => S | undefined | null | false;
 type Fetcher<T, S> = (source: S) => T | Promise<T>;

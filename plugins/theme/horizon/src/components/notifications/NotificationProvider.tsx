@@ -1,5 +1,4 @@
-import { createTrackedEffect, onCleanup, onSettled, untrack, type ParentProps } from "solid-js";
-import { createStore, reconcile } from "@polymer-fe/solid/state";
+import { createStore, reconcile, createTrackedEffect, onCleanup, onSettled, untrack, type ParentProps } from "solid-js";
 import { NotificationCenter, type Notification } from "@polymer-fe/frontend/notifications";
 import { useShell } from "../../app/shell-context";
 import { NotificationContext } from "./notification-context";

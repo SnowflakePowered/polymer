@@ -21,7 +21,7 @@ function Platforms() {
 function Controllers() {
   const devices = useControllerDevices();
   const shell = useShell();
-  return <><Field label="Controller order" onActivate={() => shell.update("menu", "order")} />
+  return <><Field label="Controller order" onActivate={() => shell.update(state => { state.menu = "order"; })} />
   <Field label="Button mapping" onActivate={() => shell.navigate("/mapping")} />
   <h3 class="vp-section-title">Connected</h3>
   <Show when={devices().length} fallback={<Field label="No controllers" />}>

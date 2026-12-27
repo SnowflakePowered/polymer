@@ -1,5 +1,5 @@
-import { onSettled, createSignal, onCleanup } from "solid-js";
-import { createResource, createStore, reconcile } from "./state";
+import { createStore, reconcile, onSettled, createSignal, onCleanup } from "solid-js";
+import { createResource } from "./state";
 import type { FirmwareDescription, ImportedKey, Job, LibrarySource, ManagedControllerDevice, PlatformConfiguration, Plugin, PluginOption } from "@polymer-fe/frontend";
 import { UserInfoProvider } from "@polymer-fe/frontend/user-info";
 import { android, systemKeyboard, setSystemKeyboard } from "@polymer-fe/frontend/platform";
@@ -27,13 +27,13 @@ export function usePluginOptions(plugin: Plugin, failed: (error: unknown) => voi
   const [options, setOptions] = createStore<{ -readonly [Key in keyof PluginOption]: PluginOption[Key] }[]>([...(initial ?? [])]);
   const [loading, setLoading] = createSignal(!initial);
   const [saving, setSaving] = createSignal<string | null>(null);
-  onSettled(() => { if (!initial) void plugin.config().then(values => setOptions(reconcile([...values], { key: "key" })), failed).finally(() => setLoading(false)); });
+  onSettled(() => { if (!initial) void plugin.config().then(values => setOptions(reconcile([...values], "key")), failed).finally(() => setLoading(false)); });
   const configure = async (option: PluginOption, value: unknown) => {
     if (saving() !== null) return;
     setSaving(option.key);
     try {
       await plugin.configure(option.key, value);
-      setOptions((item: PluginOption) => item.key === option.key, "value", () => value);
+      setOptions(items => { const item = items.find(entry => entry.key === option.key); if (item) item.value = value; });
     } catch (error) { failed(error); }
     finally { setSaving(null); }
   };

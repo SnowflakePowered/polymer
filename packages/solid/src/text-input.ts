@@ -1,4 +1,4 @@
-import { createTrackedEffect, onSettled, createSignal } from "solid-js";
+import { createEffect, onSettled, createSignal } from "solid-js";
 import { createResource } from "./state";
 import { TextEntry, TextInputQueue, type EntryResult, type KeyDefinition, type TextInputSource } from "@polymer-fe/frontend/text-input";
 import { systemKeyboard as getSystemKeyboard } from "@polymer-fe/frontend/platform";
@@ -14,7 +14,7 @@ export function useTextEntry(request: () => TextInputRequest, finished: (result:
   const snapshot = () => ({ text: entry.text, caret: entry.caret, shift: entry.shift, symbols: entry.symbols });
   const [state, setState] = createSignal(snapshot());
   entry.addEventListener("change", () => setState(snapshot()));
-  createTrackedEffect(() => entry.reset(request().initialText ?? "", request().maxLength ?? null));
+  createEffect(() => [request().initialText ?? "", request().maxLength ?? null] as const, ([text, limit]) => entry.reset(text, limit));
   const finish = (result: EntryResult) => finished(result, entry.text);
   const press = (key: KeyDefinition) => { const result = entry.press(key); if (result) finish(result); };
   onSettled(() => entry.listen(window, finish));
@@ -32,6 +32,6 @@ export function useTextInputQueue(source: () => TextInputSource | null) {
   const queue = new TextInputQueue();
   const [request, setRequest] = createSignal(queue.current);
   queue.addEventListener("change", () => setRequest(queue.current));
-  createTrackedEffect(() => queue.watch(source()));
+  createEffect(source, current => queue.watch(current));
   return { queue, request };
 }

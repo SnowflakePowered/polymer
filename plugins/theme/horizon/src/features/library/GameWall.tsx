@@ -28,8 +28,8 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void }) {
   const gameFor = (id: string | null) => props.games.find((game) => gameId(game) === id);
 
   createTrackedEffect(() => {
-    if (!shell.model.selectedGame && props.games[0]) shell.setModel("selectedGame", gameId(props.games[0]));
-    if (shell.model.selectedGame && !gameFor(shell.model.selectedGame) && props.games[0]) shell.setModel("selectedGame", gameId(props.games[0]));
+    if (!shell.model.selectedGame && props.games[0]) shell.setModel(state => { state.selectedGame = gameId(props.games[0]); });
+    if (shell.model.selectedGame && !gameFor(shell.model.selectedGame) && props.games[0]) shell.setModel(state => { state.selectedGame = gameId(props.games[0]); });
   });
 
   createTrackedEffect(() => {
@@ -38,7 +38,7 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void }) {
   });
 
   const choose = (id: string) => {
-    shell.setModel("selectedGame", id);
+    shell.setModel(state => { state.selectedGame = id; });
     requestAnimationFrame(() => elements.get(id)?.focus());
   };
   const reveal = (id: string) => requestAnimationFrame(() => {
@@ -117,7 +117,7 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void }) {
         reveal(next);
         return true;
       }
-      if (action.type === "activate" && action.origin === "keyboard" && (action.event as KeyboardEvent).key === " " || action.type === "option" && action.origin === "controller") { shell.setModel("librarySearchOpen", true); return true; }
+      if (action.type === "activate" && action.origin === "keyboard" && (action.event as KeyboardEvent).key === " " || action.type === "option" && action.origin === "controller") { shell.setModel(state => { state.librarySearchOpen = true; }); return true; }
       if (action.type === "activate") { const game = gameFor(current); if (game) shell.launchRecent(game); return true; }
       if (action.type === "details") { const game = gameFor(current); if (game) shell.showDetails(game); return true; }
       return false;
@@ -134,7 +134,7 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void }) {
     <div class="horizon-game-wall-canvas" style={{ height: `${layout().height}px` }}>
     <For each={props.games}>{(game, index) => {
       const id = () => gameId(game);
-      return <GameTile game={game} selected={selected() === id()} players={playersFor(id())} placement={layout().placements[index()]} onRatio={ratio => setRatios(values => ({ ...values, [game.artwork || id()]: ratio }))} register={(key, element) => element ? elements.set(key, element) : elements.delete(key)} onActivate={() => selected() === id() ? launch() : choose(id())} onContextMenu={() => { shell.setModel("selectedGame", id()); setContext({ game }); }} />;
+      return <GameTile game={game} selected={selected() === id()} players={playersFor(id())} placement={layout().placements[index()]} onRatio={ratio => setRatios(values => ({ ...values, [game.artwork || id()]: ratio }))} register={(key, element) => element ? elements.set(key, element) : elements.delete(key)} onActivate={() => selected() === id() ? launch() : choose(id())} onContextMenu={() => { shell.setModel(state => { state.selectedGame = id(); }); setContext({ game }); }} />;
     }}</For>
     </div>
     <Show when={context()}>{value => <GameContextMenu {...value()} onClose={() => setContext(undefined)} />}</Show>

@@ -1,7 +1,7 @@
 import { For, Show, createTrackedEffect, createMemo, onSettled, type ParentProps } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { useSounds } from "./sounds";
-import { Dynamic, Portal } from "@solidjs/web";
+import { dynamic, Portal } from "@solidjs/web";
 import { useInputScope, useNavigation, type ActionName, type InputAction } from "@polymer-fe/solid/navigation";
 import button_a from "@polymer-fe/controller-assets/prompts/pads/xbox_button_a.svg";
 import button_b from "@polymer-fe/controller-assets/prompts/pads/xbox_button_b.svg";
@@ -107,11 +107,12 @@ export function Row(props: ParentProps<{ label: string; caption?: string; icon?:
     if (action.type !== "move" || action.direction !== "right" || !props.onActivate || props.disabled) return false;
     props.onActivate(); return true;
   } }));
-  return <Dynamic component={props.onActivate ? "button" : "div"} ref={(element: HTMLElement) => { root = element; }} type={props.onActivate ? "button" : undefined} class="sk-row" disabled={props.onActivate ? props.disabled : undefined} onClick={() => props.onActivate?.()}>
+  const RowElement = dynamic(() => props.onActivate ? "button" : "div");
+  return <RowElement ref={(element: HTMLElement) => { root = element; }} type={props.onActivate ? "button" : undefined} class="sk-row" disabled={props.onActivate ? props.disabled : undefined} onClick={() => props.onActivate?.()}>
     <Show when={props.image} fallback={<Show when={props.icon}>{icon => <Icon name={icon()} />}</Show>}>{image => <img class="sk-row-banner" src={image()} alt="" />}</Show>
     <div class="sk-row-text"><Show when={props.caption}><small>{props.caption}</small></Show><span>{props.label}</span></div>
     <div class="sk-row-actions">{props.children}<Show when={props.onActivate}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></Show></div>
-  </Dynamic>;
+  </RowElement>;
 }
 
 /** Cycles through options with the d-pad or a click, like the option strips in the Socket app it's modelled on. */

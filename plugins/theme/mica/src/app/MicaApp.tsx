@@ -37,7 +37,7 @@ function Frame(props: ParentProps) {
   const jobs = useJobs();
   const navigation = useNavigation();
   let root!: HTMLDivElement;
-  const toggleMenu = () => shell.update("menu", (menu: string | null) => menu === "order" ? menu : menu ? null : playing() ? "quick" : "main");
+  const toggleMenu = () => shell.update(state => { state.menu = state.menu === "order" ? state.menu : state.menu ? null : playing() ? "quick" : "main"; });
   useInputScope(() => ({ root: document.body, handle: action => {
     if (playing()) return false;
     const active = document.activeElement;

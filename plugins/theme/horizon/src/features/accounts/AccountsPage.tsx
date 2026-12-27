@@ -18,7 +18,7 @@ const status = (account: CredentialSummary) => ({
 
 export function AccountsPage() {
   const shell = useShell();
-  const failed = (error: unknown) => shell.setModel("error", error instanceof Error ? error.message : String(error));
+  const failed = (error: unknown) => shell.setModel(state => { state.error = error instanceof Error ? error.message : String(error); });
   const { accounts, busy, login, logout } = useCredentials(failed);
   const profiles = useUserInfoProviders(failed);
   return <div class={shellLayout}><Screen class={screen} hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]} onAction={action => { if (action.type !== "back") return false; shell.leavePage(); return true; }}>

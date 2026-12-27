@@ -78,8 +78,8 @@ function SettingsBody(props: { path: string; unprepared: boolean; onClose(): voi
   };
   sounds.play("dialog");
   onSettled(() => {
-    shell.update("covered", true);
-    return () => queueMicrotask(() => shell.update("covered", false));
+    shell.update(state => { state.covered = true; });
+    return () => queueMicrotask(() => shell.update(state => { state.covered = false; }));
   });
   useInputScope(() => ({ root, overlay: true, navigation: true, handle: action => {
     if (action.type !== "back") return false;

@@ -82,7 +82,7 @@ export function StoragePage() {
     const target = shell.state.storage;
     if (!target) return;
     setPlatform(target);
-    shell.update("storage", null);
+    shell.update(state => { state.storage = null; });
   });
   onSettled(() => {
     const changed = (event: Event) => {

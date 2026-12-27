@@ -1,4 +1,4 @@
-import { createContext, useContext, type Accessor, type Context } from "solid-js";
+import { createContext, useContext, type StoreSetter, type Accessor, type Context } from "solid-js";
 import type { PackageConfiguration } from "@polymer-fe/frontend";
 import type { LaunchDownload } from "@polymer-fe/frontend/launch";
 import type { PlatformShaders } from "@polymer-fe/frontend/shaders";
@@ -9,7 +9,7 @@ export type ShellContextValue = {
   model: ShellModel;
   launchDownload: Accessor<LaunchDownload | null>;
   shaders: PlatformShaders;
-  setModel: (...path: any[]) => void;
+  setModel: StoreSetter<ShellModel>;
   navigate(path: string, replace?: boolean): void;
   leavePage(): void;
   returnPath(): string;

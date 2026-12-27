@@ -22,7 +22,7 @@ function Shaders(props: { onDone(): void }) {
     return true;
   } }));
   const [results] = createResource(() => query().trim(), text => text ? window.Polymer.shaders.search(text, { limit: RESULT_LIMIT }) : [], { initialValue: [] });
-  const update = (pending: Promise<PlatformShader>) => pending.then(setting => shell.update("shader", setting), shell.fail);
+  const update = (pending: Promise<PlatformShader>) => pending.then(setting => shell.update(state => { Object.assign(state.shader, setting); }), shell.fail);
   const current = () => shell.state.shader.preset?.split("/").pop()?.replace(/\.slangp$/i, "");
   const apply = (entry: ShaderPresetEntry) => update(shell.shaders.apply(entry));
   onSettled(() => {
@@ -56,5 +56,5 @@ export function ShaderModal() {
   const shell = useShell();
   const open = () => shell.state.menu === "shader" && !!shell.state.launch;
   usePauseLease(shell.pauses, () => shell.state.launch, open);
-  return <Show when={open()}><Shaders onDone={() => shell.update("menu", "quick")} /></Show>;
+  return <Show when={open()}><Shaders onDone={() => shell.update(state => { state.menu = "quick"; })} /></Show>;
 }

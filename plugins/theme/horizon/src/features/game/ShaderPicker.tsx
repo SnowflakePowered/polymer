@@ -19,7 +19,7 @@ export function ShaderPanel() {
   const [typing, setTyping] = createSignal(false);
   const search = () => query().trim();
   const [results] = createResource(search, text => window.Polymer.shaders.search(text, { limit: RESULT_LIMIT }), { initialValue: [] });
-  const update = (pending: Promise<PlatformShader>) => pending.then(setting => shell.setModel("shader", setting), error => console.error("Failed to change shader", error));
+  const update = (pending: Promise<PlatformShader>) => pending.then(setting => shell.setModel(state => { Object.assign(state.shader, setting); }), error => console.error("Failed to change shader", error));
   const current = () => currentShader(shell.model.shader.preset);
   const navigation = useNavigation();
   let panel!: HTMLDivElement;

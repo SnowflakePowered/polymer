@@ -1,5 +1,4 @@
-import { For, Show, createTrackedEffect, createMemo, createSignal } from "solid-js";
-import { createStore } from "@polymer-fe/solid/state";
+import { createStore, For, Show, createTrackedEffect, createMemo, createSignal } from "solid-js";
 import type { LibraryEntry, LibraryShowcase } from "@polymer-fe/frontend/library-state";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { useShell } from "../../app/shell";
@@ -21,8 +20,8 @@ export function HomePage() {
   createTrackedEffect(() => {
     for (const { path } of [...recent(), ...rest().filter(game => game.path === focused())]) {
       if (path in showcases) continue;
-      setShowcases(path, {});
-      void shell.library.showcase(path).then(showcase => setShowcases(path, showcase)).catch(() => {});
+      setShowcases(state => { state[path] = {}; });
+      void shell.library.showcase(path).then(showcase => setShowcases(state => { state[path] = showcase; })).catch(() => {});
     }
   });
   const background = (game?: LibraryEntry) => game ? showcases[game.path]?.background : undefined;

@@ -136,7 +136,7 @@ function Frame(props: ParentProps) {
   const hover = (event: MouseEvent) => reveal(windowCaption && event.clientY < (revealed ? CAPTION : 0) + REACH);
   createTrackedEffect(() => {
     document.getElementById("root")!.style.paddingTop = `${inset().toFixed(1)}px`;
-    shell.update("unit", (height() - inset()) / 100);
+    shell.update(state => { state.unit = (height() - inset()) / 100; });
   });
   onSettled(() => {
     window.addEventListener("resize", measure);

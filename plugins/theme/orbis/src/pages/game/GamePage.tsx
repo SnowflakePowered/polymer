@@ -15,20 +15,20 @@ export function GamePage() {
     games: shell.games,
     request: () => shell.state.request,
     launch: () => shell.state.launch,
-    launched: instance => shell.update("launch", instance),
-    audio: state => shell.update("audio", state),
+    launched: instance => shell.update(state => { state.launch = instance; }),
+    audio: state => shell.update(draft => { Object.assign(draft.audio, state); }),
     failed: error => shell.finished(error instanceof Error ? error.message : String(error)),
     ready: instance => {
       shell.started(instance);
       const platform = instance.request.machine ?? shell.state.draft?.platform;
-      if (platform) shell.shaders.start(platform, () => frame).then(setting => shell.update("shader", setting), shell.fail);
+      if (platform) shell.shaders.start(platform, () => frame).then(setting => shell.update(state => { Object.assign(state.shader, setting); }), shell.fail);
     },
     finished: error => shell.finished(error),
   });
 
   useInputScope(() => ({ root: document.body, handle: action => {
     if (!shell.state.launch || action.type !== "pause" && !(action.type === "back" && action.origin === "keyboard")) return false;
-    shell.update("menu", (menu: string | null) => menu ? null : "pause");
+    shell.update(state => { state.menu = state.menu ? null : "pause"; });
     return true;
   } }));
 

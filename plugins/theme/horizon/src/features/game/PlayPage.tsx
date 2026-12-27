@@ -10,7 +10,7 @@ export function PlayPage() {
       navigation.sounds.played = true;
       return false;
     }
-    shell.setModel("pauseOpen", (open: boolean) => !open);
+    shell.setModel(state => { state.pauseOpen = !state.pauseOpen; });
     return true;
   } }));
   return <PauseOverlay />;

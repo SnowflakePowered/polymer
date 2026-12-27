@@ -54,14 +54,14 @@ export function KeySettings(props: { kind: "firmware" | "keys" }) {
       await window.Polymer.library.keys.remove(selected, key.namespace, key.id);
       setRemoving(null);
     } catch (error) {
-      shell.setModel("error", error instanceof Error ? error.message : String(error));
+      shell.setModel(state => { state.error = error instanceof Error ? error.message : String(error); });
     } finally {
       setPending(false);
     }
   };
 
   return <>
-    <ActionRow next onClick={() => void importSystemFiles({ import: shell.importFile }, error => shell.setModel("error", error instanceof Error ? error.message : String(error)))}>Import {props.kind}</ActionRow>
+    <ActionRow next onClick={() => void importSystemFiles({ import: shell.importFile }, error => shell.setModel(state => { state.error = error instanceof Error ? error.message : String(error); }))}>Import {props.kind}</ActionRow>
     <Show when={platforms().length} fallback={<p class="hz-description">Nothing has been imported.</p>}>
       <SettingRow>
         <Select label="Platform" items={platforms()} value={platform()} onValueChange={setPlatform} />

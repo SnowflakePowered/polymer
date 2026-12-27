@@ -55,7 +55,7 @@ function PluginPage(props: { entry: Entry; back(): void; failed(error: unknown):
 
 export function PluginSettings(props: { manage(): void }) {
   const shell = useShell();
-  const failed = (error: unknown) => shell.setModel("error", error instanceof Error ? error.message : String(error));
+  const failed = (error: unknown) => shell.setModel(state => { state.error = error instanceof Error ? error.message : String(error); });
   const plugins = usePlugins(failed);
   const [selected, setSelected] = createSignal<Entry | null>(null);
   let root!: HTMLDivElement;

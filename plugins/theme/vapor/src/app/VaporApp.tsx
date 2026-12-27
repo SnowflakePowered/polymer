@@ -37,11 +37,11 @@ function Frame(props: ParentProps) {
   const jobs = useJobs();
   const navigation = useNavigation();
   createTrackedEffect(() => { navigation.quiet = playing() && !shell.state.menu; });
-  const toggleMenu = () => shell.update("menu", (menu: string | null) => menu === "order" ? menu : menu ? null : playing() ? "quick" : "main");
+  const toggleMenu = () => shell.update(state => { state.menu = state.menu === "order" ? state.menu : state.menu ? null : playing() ? "quick" : "main"; });
   useInputScope(() => ({ root: document.body, handle: action => {
     if (playing()) return false;
     if (action.type === "move" && action.direction === "left" && !document.activeElement?.matches("input, textarea")) {
-      shell.update("menu", "main");
+      shell.update(state => { state.menu = "main"; });
       return true;
     }
     if (action.type !== "pause") return false;

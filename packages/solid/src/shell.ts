@@ -1,5 +1,4 @@
-import { createSignal, createTrackedEffect, onSettled, snapshot } from "solid-js";
-import { createStore, reconcile } from "./state";
+import { createStore, reconcile, type NoFn, type StoreSetter, createSignal, createEffect, onSettled, snapshot } from "solid-js";
 import { LibraryState, type LibraryActivity, type LibraryEntry, type LibrarySnapshot } from "@polymer-fe/frontend/library-state";
 import { GameLauncher, type LaunchDownload } from "@polymer-fe/frontend/launch";
 import { NotificationCenter, type Notification } from "@polymer-fe/frontend/notifications";
@@ -7,7 +6,7 @@ import { PauseRegistry } from "@polymer-fe/frontend/pause";
 import { PlayerAssignments } from "@polymer-fe/frontend/players";
 import { RecentGames } from "@polymer-fe/frontend/recent";
 import type { StartupRequest, StartupRequests } from "@polymer-fe/frontend/startup";
-import type { LaunchInstance, PackageConfiguration } from "@polymer-fe/frontend";
+import type { EmulatorConfiguration, LaunchInstance, PackageConfiguration } from "@polymer-fe/frontend";
 
 export type ShellCoreState = {
   phase: { kind: string };
@@ -27,7 +26,7 @@ const message = (error: unknown) => error instanceof Error ? error.message : Str
 
 export abstract class ShellCore<S extends ShellCoreState> {
   readonly state: S;
-  protected readonly set: (...args: any[]) => void;
+  readonly update: StoreSetter<S>;
   private readonly progress = createSignal<LaunchDownload | null>(null);
   readonly download = this.progress[0];
   readonly games = new GameLauncher(window.Polymer, this.progress[1]);
@@ -40,41 +39,48 @@ export abstract class ShellCore<S extends ShellCoreState> {
   abstract readonly accept: (request: StartupRequest) => void;
 
   constructor(initial: S, recent: RecentOptions) {
-    const [state, set] = createStore<S>(initial);
+    const [state, set] = createStore<S>(initial as NoFn<S>);
     this.state = state;
-    this.set = set as (...args: any[]) => void;
+    this.update = set;
     this.recents = new RecentGames(recent.key, recent.limit);
     this.library = new LibraryState(window.Polymer.library, window.Polymer.jobs, snapshot => this.snapshot(snapshot), this.fail);
-    this.notifications = new NotificationCenter(window.Polymer, items => this.set("notifications", reconcile(Object.fromEntries(items.map(item => [item.id, item])))));
+    this.notifications = new NotificationCenter(window.Polymer, items => this.update(state => { reconcile(Object.fromEntries(items.map(item => [item.id, item])))(state.notifications); }));
   }
 
   protected snapshot(snapshot: LibrarySnapshot) {
-    this.set("games", reconcile(snapshot.games, { key: "path" }));
-    this.set("total", snapshot.total);
-    this.set("activities", reconcile(snapshot.activities, { key: "id" }));
+    this.update(state => {
+      reconcile(snapshot.games, "path")(state.games);
+      state.total = snapshot.total;
+      reconcile(snapshot.activities, "id")(state.activities);
+    });
   }
 
   protected playerMessage(index: number) {
     return `Player ${index + 1}`;
   }
 
-  update(...args: any[]) { this.set(...args); }
-
   readonly fail = (error: unknown) => {
-    this.set("phase", { kind: "idle" });
+    this.update(state => { state.phase = { kind: "idle" }; });
     this.notifications.upsert({ id: "error", title: "Something went wrong", message: message(error), state: "error" });
   };
+
+  protected editEmulator(id: string, change: (emulator: EmulatorConfiguration) => void) {
+    this.update(state => {
+      const candidate = state.draft?.candidates.find(item => item.id === id);
+      if (candidate) change(candidate);
+    });
+  }
 
   protected remember() {
     const draft = this.state.draft;
     if (!draft) return;
     const known = this.state.games.find(game => game.path === draft.path) ?? this.state.recent.find(game => game.path === draft.path);
     const entries = this.recents.add(snapshot(this.state.recent), draft, known?.name);
-    this.set("recent", reconcile(entries, { key: "path" }));
+    this.update(state => { reconcile(entries, "path")(state.recent); });
   }
 
   setVolume(volume: number) {
-    this.set("audio", "volume", volume);
+    this.update(state => { state.audio.volume = volume; });
     this.state.launch?.setVolume(volume);
   }
 
@@ -86,7 +92,7 @@ export abstract class ShellCore<S extends ShellCoreState> {
     onSettled(() => {
       this.library.start();
       this.notifications.start();
-      void this.recents.load().then(recent => { if (recent) this.set("recent", recent); });
+      void this.recents.load().then(recent => { if (recent) this.update(state => { state.recent = recent; }); });
       window.Polymer.controllers.addEventListener("playerchange", this.playerChanged);
       const cleanup = ready?.();
       const stop = startup.accept(this.accept);
@@ -98,9 +104,9 @@ export abstract class ShellCore<S extends ShellCoreState> {
         window.Polymer.controllers.removeEventListener("playerchange", this.playerChanged);
       };
     });
-    createTrackedEffect(() => this.recents.save(this.state.recent));
-    createTrackedEffect(() => {
-      for (const activity of this.state.activities.map(activity => ({ ...activity }))) this.notifications.upsert({ ...activity, id: `library:${activity.id}` });
+    createEffect(() => this.state.recent.map(entry => ({ ...entry })), entries => this.recents.save(entries));
+    createEffect(() => this.state.activities.map(activity => ({ ...activity })), activities => {
+      for (const activity of activities) this.notifications.upsert({ ...activity, id: `library:${activity.id}` });
     });
   }
 }
