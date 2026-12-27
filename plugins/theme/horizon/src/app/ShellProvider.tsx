@@ -9,7 +9,7 @@ import { NotificationProvider } from "../components/notifications/NotificationPr
 import { ToastRegion } from "../components/notifications/ToastRegion";
 import { InputNavigation } from "../components/InputNavigation";
 import { ColorModeProvider, useNavigation } from "../ui";
-import { GameLauncher, LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
+import { GameLauncher, LAUNCH_BLOCKED_CODES, type LaunchDownload } from "@polymer-fe/frontend/launch";
 import { PlayerAssignments } from "@polymer-fe/frontend/players";
 import { PlatformShaders } from "@polymer-fe/frontend/shaders";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
@@ -101,7 +101,8 @@ export function ShellProvider(props: ParentProps) {
       setModel("recent", recent);
     });
   });
-  const games = new GameLauncher(window.Polymer);
+  const [launchDownload, setLaunchDownload] = createSignal<LaunchDownload | null>(null);
+  const games = new GameLauncher(window.Polymer, setLaunchDownload);
   const shaders = new PlatformShaders();
   let detection: AbortController | null = null;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -295,6 +296,7 @@ export function ShellProvider(props: ParentProps) {
   return (
     <ShellContext.Provider value={{
       shaders,
+      launchDownload,
       model,
       setModel,
       navigate: go,

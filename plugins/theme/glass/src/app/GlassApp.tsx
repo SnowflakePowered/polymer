@@ -74,7 +74,12 @@ function Frame(props: ParentProps) {
     <Show when={shell.gameWindow()} keyed>{opened => <GameWindow window={opened} />}</Show>
     <Show when={shell.settingsWindow()} keyed>{opened => <SettingsHost window={opened} />}</Show>
     <div class="gl-fade" data-on={shell.state.cover || undefined}>
-      <Show when={shell.state.cover && loading()}>{label => <p>{label()}…</p>}</Show>
+      <Show when={shell.download()} fallback={<Show when={shell.state.cover && loading()}>{label => <p>{label()}…</p>}</Show>}>{download =>
+        <div class="gl-download" role="progressbar" aria-label={download().label} aria-valuenow={download().percent ?? undefined}>
+          <p>{download().label}{download().percent === null ? "…" : ` · ${download().percent}%`}</p>
+          <div class="gl-progress" data-indeterminate={download().percent === null || undefined}><div style={{ width: `${download().percent ?? 100}%` }} /></div>
+        </div>
+      }</Show>
     </div>
     <TextPrompt source={useNavigation().fields} />
     <Toasts />

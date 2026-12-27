@@ -32,7 +32,7 @@ export function InspectPage() {
   const time = CartStage.clock();
   const label = CartStage.label(shell.library, () => game() ?? (draft() ? { path: draft()!.path } : undefined));
   const turn = CartStage.turning(time);
-  const pose = createMemo(() => CartStage.pose(0, time(), turn()));
+  const pose = createMemo(() => shell.download() ? CartStage.downloading(draft()!.platform, time()) : CartStage.pose(0, time(), turn()));
   const look = () => CartStage.look(draft()?.path) ?? {};
   const title = (id: string) => id.split("_").map(word => word[0].toUpperCase() + word.slice(1)).join(" ");
   const finishes = () => [{ value: "", label: "Original" }, ...(model().disc ? CartStage.discFinishes : CartStage.finishes.map(finish => finish.id)).map(id => ({ value: id, label: title(id) }))];

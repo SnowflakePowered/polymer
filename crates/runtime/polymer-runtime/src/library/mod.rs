@@ -15,7 +15,7 @@ pub struct LibraryService {
     licenses: Addr<LicenseReader>,
     sources: Addr<crate::sources::SourceActor>,
     source_events: tokio::sync::broadcast::Sender<serde_json::Value>,
-    scraping: polymer_scraping::ScrapingEngine,
+    pub(crate) scraping: polymer_scraping::ScrapingEngine,
 }
 
 // Both mailboxes share one system, which lives until both actors have stopped.

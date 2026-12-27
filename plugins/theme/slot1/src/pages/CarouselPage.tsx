@@ -60,6 +60,7 @@ function Cart(props: { slot: number; game: LibraryEntry; position: () => number;
     props.selected && shell.state.inserting === props.game.path ? start ?? untrack(props.time) : undefined);
   const pose = createMemo(() => {
     const start = inserted();
+    if (start !== undefined && shell.download()) return CartStage.downloading(props.game.platform, props.time());
     if (start !== undefined) return CartStage.inserting(props.game.platform, start, props.time() - start);
     return props.selected ? CartStage.pose(props.slot - props.position(), props.time(), props.turn()) : CartStage.pose(props.slot - props.position(), 0);
   });

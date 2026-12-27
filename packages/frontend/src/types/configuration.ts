@@ -1,5 +1,6 @@
 import type { ConfigurationLayout, UserConfiguration } from "@polymer-fe/types";
 import type { LaunchRequest } from "./emulator";
+import type { Job } from "./jobs";
 
 export type ConfigurationPort = {
   index: number;
@@ -58,7 +59,11 @@ export type ConfigurationSelection = {
   storage?: Record<string, string | string[]>;
 };
 
-export interface ConfigurationApi {
+export type EmulatorNotReady = Readonly<{ refresh: string; name: string; notification: Job }>;
+
+export interface ConfigurationApi extends EventTarget {
+  addEventListener(type: "emulatornotready", listener: (event: CustomEvent<EmulatorNotReady>) => void, options?: AddEventListenerOptions | boolean): void;
+  addEventListener(type: string, listener: EventListenerOrEventListenerObject | null, options?: AddEventListenerOptions | boolean): void;
   describe(launchableId: string, options?: { emulator?: string }): Promise<PackageConfiguration>;
   configure(
     launchableId: string,
@@ -72,5 +77,9 @@ export interface ConfigurationApi {
     update(platform: string, settings: PlatformSettings): Promise<PlatformConfiguration>;
   };
   prepare(launchableId: string, selection: ConfigurationSelection): Promise<unknown>;
-  onLaunch(launchableId: string | readonly string[], selection: ConfigurationSelection): Promise<LaunchRequest>;
+  onLaunch(
+    launchableId: string | readonly string[],
+    selection: ConfigurationSelection,
+    onEmulatorNotReady?: (event: CustomEvent<EmulatorNotReady>) => Promise<void>,
+  ): Promise<LaunchRequest>;
 }

@@ -143,13 +143,11 @@ export class Shell extends ShellCore<ShellState> {
     if (!launchableId || !draft) return;
     this.set("phase", { kind: "launching", name: draft.name });
     try {
-      const request = this.games.launch(launchableId, structuredClone(unwrap(draft)));
-      request.catch(() => {});
-      await inserted;
+      const [request] = await Promise.all([this.games.launch(launchableId, structuredClone(unwrap(draft))), inserted]);
       this.set("cover", true);
       await new Promise(resolve => setTimeout(resolve, WIPE_MS));
       this.navigate("/game", true);
-      this.set("request", await request);
+      this.set("request", request);
     } catch (error) {
       this.fail(error);
       this.uncover(error);

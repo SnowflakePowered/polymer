@@ -525,6 +525,10 @@ impl PolymerHost for FrontendServices {
         mut arguments: Vec<Value>,
     ) -> ApiFuture<Value> {
         let handle = self.plugins.handle();
+        let updates = self
+            .library
+            .as_ref()
+            .map(|library| library.scraping.plugins().clone());
         let storage = self.storage.clone();
         let catalog = self.library.as_ref().map(LibraryService::catalog);
         let prepared_filesystems = self.prepared_filesystems.clone();
@@ -534,6 +538,11 @@ impl PolymerHost for FrontendServices {
         Box::pin(async move {
             let launch = polymer_pluginhost::runtime::ExportInvocation::is_emulator_launch(&path);
             if launch {
+                if let Some(updates) = updates
+                    && let Err(error) = updates.require_emulator_ready(&plugin).await
+                {
+                    return serde_json::json!({ "ok": false, "error": error });
+                }
                 arguments = match Self::prepare_launch_packages(arguments).await {
                     Ok(arguments) => arguments,
                     Err(error) => {

@@ -1,4 +1,4 @@
-import type { ConfigurationApi, ConfigurationSelection, EmulatorApi, LaunchInstance, LaunchOptions, LaunchRequest, LibraryApi, PackageConfiguration } from "./polymer";
+import type { ConfigurationApi, ConfigurationSelection, EmulatorApi, EmulatorNotReady, Job, JobsApi, LaunchInstance, LaunchOptions, LaunchRequest, LibraryApi, PackageConfiguration } from "./polymer";
 
 export const DUAL_SCREEN_PLATFORMS = ["NINTENDO_3DS", "NINTENDO_N3DS"];
 export const LAUNCH_BLOCKED_CODES = ["PREFLIGHT_BLOCKED", "PLATFORM_UNAVAILABLE", "NAND_REQUIRED"];
@@ -7,6 +7,15 @@ const WII = "NINTENDO_WII";
 const WII_REMOTE = "WII_REMOTE_CONTROLLER";
 
 export type ResolvedGame = { launchableId: string; draft: PackageConfiguration };
+export type LaunchDownload = Readonly<{
+  id: string;
+  name: string;
+  icon: string | null;
+  label: string;
+  stage: "preparing" | "downloading" | "extracting";
+  percent: number | null;
+  notification: Job;
+}>;
 export type AudioState = Readonly<{ available: boolean; volume: number; muted: boolean }>;
 export type LaunchHandlers = {
   ready(): void;
@@ -17,10 +26,14 @@ export type LaunchHandlers = {
 };
 
 const ATTACH_FRAMES = 180;
+const DOWNLOAD_STAGES = { preparing: "Preparing", downloading: "Downloading", extracting: "Extracting" };
 
 /** Resolves library paths into editable launch configurations and launch requests. */
 export class GameLauncher {
-  constructor(private polymer: Readonly<{ library: LibraryApi; configuration: ConfigurationApi; emulator: EmulatorApi }>) {}
+  constructor(
+    private polymer: Readonly<{ library: LibraryApi; configuration: ConfigurationApi; emulator: EmulatorApi; jobs: JobsApi }>,
+    private onDownload?: (progress: LaunchDownload | null) => void,
+  ) {}
 
   async resolve(path: string, emulator?: string, signal?: AbortSignal): Promise<ResolvedGame> {
     const launchable = await this.polymer.library.launchables.find(path);
@@ -51,7 +64,42 @@ export class GameLauncher {
     const discs = (library?.launchables ?? [])
       .filter((disc, index, all) => all.findIndex(other => other.binaryId === disc.binaryId) === index)
       .map(disc => disc.binaryId === launchable?.binaryId ? launchableId : disc.id);
-    return this.polymer.configuration.onLaunch(discs.length > 1 ? discs : launchableId, selection);
+    return this.polymer.configuration.onLaunch(discs.length > 1 ? discs : launchableId, selection,
+      event => this.waitForDownload(emulator.id, event.detail));
+  }
+
+  private async waitForDownload(id: string, { refresh, name, notification }: EmulatorNotReady) {
+    const { jobs } = this.polymer;
+    const { icon } = notification;
+    const report = (job: Job) => {
+      const stage = job.kind === "download" ? "downloading" : job.kind === "extract" ? "extracting" : "preparing";
+      const percent = job.total ? Math.min(100, Math.floor(100 * (job.completed ?? 0) / job.total)) : null;
+      const label = `${DOWNLOAD_STAGES[stage]} ${name}`;
+      this.onDownload?.({ id, name, icon, label, stage, percent, notification: job });
+    };
+    const parents = new Set([refresh, notification.id, notification.parent]);
+    const changed = async (event: Event) => {
+      const job = (event as CustomEvent<Job>).detail;
+      if (!job.parent || job.subject.pluginId !== id) return;
+      if (job.kind === "plugin" && parents.has(job.parent)) parents.add(job.id);
+      if (job.kind !== "download" && job.kind !== "extract") return;
+      if (!parents.has(job.parent)) {
+        const parent = await jobs.get(job.parent).catch(() => null);
+        if (!parent?.parent || !parents.has(parent.parent)) return;
+        parents.add(job.parent);
+      }
+      report(job);
+    };
+    jobs.addEventListener("jobchange", changed);
+    try {
+      report(notification);
+      const result = await jobs.wait(refresh);
+      if (result.state !== "completed") throw new Error(result.error || `${name} download ${result.state}`);
+    } finally {
+      parents.clear();
+      jobs.removeEventListener("jobchange", changed);
+      this.onDownload?.(null);
+    }
   }
 
   /**

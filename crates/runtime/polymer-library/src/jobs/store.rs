@@ -193,6 +193,24 @@ impl JobStore {
         Ok(Some(job))
     }
 
+    pub async fn active_child(&self, parent: Uuid) -> Result<Option<Job>, JobError> {
+        if let Some(job) = self
+            .ephemeral
+            .iter()
+            .find(|job| job.parent == Some(parent) && job.state.active())
+        {
+            return Ok(Some(job.clone()));
+        }
+        let connection = self.connection().await?;
+        let mut rows = connection
+            .query(
+                &format!("SELECT {COLUMNS} FROM jobs WHERE parent = ?1 AND state IN ('queued', 'running', 'paused') ORDER BY created_at DESC LIMIT 1"),
+                [Self::id(parent)],
+            )
+            .await?;
+        rows.next().await?.as_ref().map(Self::job).transpose()
+    }
+
     pub async fn list(&self) -> Result<Vec<Job>, JobError> {
         let connection = self.connection().await?;
         let mut rows = connection

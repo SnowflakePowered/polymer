@@ -28,6 +28,7 @@ export interface JobsApi extends EventTarget {
   /** Every known job, newest first; `jobchange` fires with each updated job. */
   list(): Promise<Job[]>;
   get(id: string): Promise<Job | null>;
+  wait(id: string): Promise<Job>;
   /** Cancels a queued or paused job. */
   cancel(id: string): Promise<Job>;
   /** Starts a new job with a finished job's parameters. */

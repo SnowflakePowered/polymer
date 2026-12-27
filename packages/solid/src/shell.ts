@@ -1,7 +1,7 @@
-import { createEffect, onCleanup, onMount } from "solid-js";
+import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { LibraryState, type LibraryActivity, type LibraryEntry, type LibrarySnapshot } from "@polymer-fe/frontend/library-state";
-import { GameLauncher } from "@polymer-fe/frontend/launch";
+import { GameLauncher, type LaunchDownload } from "@polymer-fe/frontend/launch";
 import { NotificationCenter, type Notification } from "@polymer-fe/frontend/notifications";
 import { PauseRegistry } from "@polymer-fe/frontend/pause";
 import { PlayerAssignments } from "@polymer-fe/frontend/players";
@@ -28,7 +28,9 @@ const message = (error: unknown) => error instanceof Error ? error.message : Str
 export abstract class ShellCore<S extends ShellCoreState> {
   readonly state: S;
   protected readonly set: (...args: any[]) => void;
-  readonly games = new GameLauncher(window.Polymer);
+  private readonly progress = createSignal<LaunchDownload | null>(null);
+  readonly download = this.progress[0];
+  readonly games = new GameLauncher(window.Polymer, this.progress[1]);
   readonly pauses = new PauseRegistry();
   readonly recents: RecentGames;
   readonly library: LibraryState;

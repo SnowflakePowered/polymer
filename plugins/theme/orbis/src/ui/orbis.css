@@ -202,6 +202,10 @@ img.ob-wallpaper { width: 100%; height: 100%; object-fit: cover; }
 .ob-splash-title { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.2rem; font-size: 1.1rem; text-align: center; animation: ob-settle .7s ease-out; }
 .ob-splash-title > img { width: 30rem; height: 14rem; object-fit: contain; }
 .ob-splash-bubble { position: relative; width: 14rem; height: 14rem; }
+.ob-download .ob-row { min-height: 5rem; padding: 0.25rem 0.5rem; background: none; }
+.ob-download .ob-row-banner, .ob-download .ob-row > .ob-icon { width: 4rem; height: 4rem; }
+.ob-download .ob-row-text { overflow: visible; }
+.ob-download .ob-percent { width: 4rem; text-align: right; }
 .ob-busy { --ob-ball: 0.5rem; position: relative; display: block; flex: none; width: 2rem; height: 2rem; }
 .ob-busy[data-large] { --ob-ball: 1rem; width: 4.5rem; height: 4.5rem; }
 .ob-busy > span { position: absolute; inset: calc(var(--ob-ball) / 2); }

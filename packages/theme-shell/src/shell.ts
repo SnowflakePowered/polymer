@@ -1,7 +1,7 @@
 import type { ControllerMapping, LaunchInstance, LaunchRequest, LibraryGame, ShaderPresetEntry } from "@polymer-fe/frontend";
 import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
 import { InputActionSource } from "@polymer-fe/frontend/input-actions";
-import { GameLauncher, LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
+import { GameLauncher, LAUNCH_BLOCKED_CODES, type LaunchDownload } from "@polymer-fe/frontend/launch";
 import { NavigationRouter, type InputAction } from "@polymer-fe/frontend/navigation";
 import { PauseRegistry } from "@polymer-fe/frontend/pause";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
@@ -11,7 +11,7 @@ import { TextInputQueue } from "@polymer-fe/frontend/text-input";
 import { android, systemKeyboard, setSystemKeyboard } from "@polymer-fe/frontend/platform";
 import { AchievementsOverlay } from "./achievements";
 import { FolderMenu } from "./folders";
-import { GameView, SCREEN_LAYOUTS, type ScreenLayout } from "./game";
+import { DownloadOverlay, GameView, SCREEN_LAYOUTS, type ScreenLayout } from "./game";
 import { FirmwareMenu } from "./firmware";
 import { MappingMenu } from "./mapping";
 import { CaptureOverlay, KeyboardOverlay, MenuOverlay, MenuStyle, type MenuEntry, type MenuPage, type ShellScreen } from "./menu";
@@ -35,7 +35,9 @@ export type SelectedGame = Readonly<{ path: string; game: LibraryGame }>;
 export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends ShellView = ShellView> {
   protected router = new NavigationRouter();
   private startup = new StartupRequests(window.Polymer.scraping);
-  readonly launcher = new GameLauncher(window.Polymer);
+  readonly launcher = new GameLauncher(window.Polymer, progress => this.showLaunchDownload(progress));
+  private downloadOverlay?: DownloadOverlay;
+  private launching = false;
   readonly shaders = new PlatformShaders();
   private pauses = new PauseRegistry();
   private textInput = new TextInputQueue();
@@ -334,8 +336,20 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     this.themeChanged(theme);
   }
 
+  protected showLaunchDownload(progress: LaunchDownload | null) {
+    if (progress) {
+      this.downloadOverlay ??= new DownloadOverlay(this.screen, this.style, this.router, this.host);
+      this.downloadOverlay.update(progress);
+    } else {
+      this.downloadOverlay?.close();
+      this.downloadOverlay = undefined;
+    }
+  }
+
   protected async launchPath(path: string, title: string, emulator?: string) {
+    if (this.launching) return;
     if (window.Polymer.emulator.activeLaunch) return this.message("Game running", "Close the running game before starting another one.");
+    this.launching = true;
     let platform = "";
     try {
       const { launchableId, draft } = await this.launcher.resolve(path, emulator);
@@ -348,6 +362,8 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
         { kind: "submenu", label: "System storage", open: () => this.storageMenu().page(platform) },
         { kind: "action", label: "OK", run: () => box.close() },
       ] });
+    } finally {
+      this.launching = false;
     }
   }
 

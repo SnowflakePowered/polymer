@@ -4,7 +4,7 @@ import type { ShaderTarget } from "@polymer-fe/frontend/shaders";
 import { DUAL_SCREEN_PLATFORMS } from "@polymer-fe/frontend/launch";
 import { useGameSession } from "@polymer-fe/solid/game";
 import { useShell } from "../../app/shell";
-import { Icon, Throbber, useInputScope } from "../../ui";
+import { Icon, ProgressBar, Throbber, useInputScope } from "../../ui";
 import { QuickAccess } from "./QuickAccess";
 import "./game.css";
 
@@ -76,7 +76,10 @@ export function GamePage() {
         <Show when={art()?.background ?? art()?.cover}>{image => <img class="mc-launching-backdrop" src={image()} alt="" />}</Show>
         <div class="mc-launching-content">
           <Show when={art()?.cover}>{cover => <img class="mc-launching-cover" src={cover()} alt="" />}</Show>
-          <Throbber /><p>{status()}</p>
+          <Show when={shell.download()} fallback={<><Throbber /><p>{status()}</p></>}>{download =>
+            <ProgressBar label={download().label} value={download().percent === null ? undefined : download().percent! / 100}
+              detail={download().percent === null ? undefined : `${download().percent}%`} />
+          }</Show>
         </div>
       </section>
     </Show>

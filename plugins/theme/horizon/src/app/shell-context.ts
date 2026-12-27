@@ -1,11 +1,13 @@
-import { createContext, useContext, type Context } from "solid-js";
+import { createContext, useContext, type Accessor, type Context } from "solid-js";
 import type { PackageConfiguration } from "@polymer-fe/frontend";
+import type { LaunchDownload } from "@polymer-fe/frontend/launch";
 import type { PlatformShaders } from "@polymer-fe/frontend/shaders";
 import type { LibraryShowcase } from "@polymer-fe/frontend/library-state";
 import type { LibraryQueryState, RecentGame, ShellModel } from "./models";
 
 export type ShellContextValue = {
   model: ShellModel;
+  launchDownload: Accessor<LaunchDownload | null>;
   shaders: PlatformShaders;
   setModel: (...path: any[]) => void;
   navigate(path: string, replace?: boolean): void;

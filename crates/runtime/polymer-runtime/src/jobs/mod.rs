@@ -113,6 +113,14 @@ impl Handler<JobsGet> for JobActor {
     }
 }
 
+impl Handler<JobsWait> for JobActor {
+    type Result = ResponseFuture<Result<Job, JobsError>>;
+
+    fn handle(&mut self, JobsWait { id }: JobsWait, _: &mut Context<Self>) -> Self::Result {
+        self.execute(move |store| async move { store.wait(Self::parse(&id)?).await })
+    }
+}
+
 impl Handler<JobsCancel> for JobActor {
     type Result = ResponseFuture<Result<Job, JobsError>>;
 

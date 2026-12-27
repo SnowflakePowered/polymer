@@ -28,6 +28,45 @@ impl JobRunner for UpdateRunner {
 }
 
 impl PluginRuntimeHandle {
+    pub async fn require_emulator_ready(&self, id: &str) -> Result<(), PluginInvocationError> {
+        let plugin = self.instance(id)?;
+        let lifecycle = self.lifecycle(plugin.clone());
+        if lifecycle.loaded.get().is_none() {
+            self.exports(id).await?;
+        }
+        if lifecycle.ready.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let mut notification = self
+            .refresh_contents(id)
+            .await
+            .map_err(PluginInvocationError::worker)?;
+        let refresh = notification.id.simple().to_string();
+        if let Some(jobs) = self.jobs() {
+            while let Some(child) = jobs
+                .active_child(notification.id)
+                .await
+                .map_err(PluginInvocationError::worker)?
+            {
+                notification = child;
+            }
+        }
+        notification.icon = self.icon(id).await.unwrap_or_default();
+        if lifecycle.ready.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let name = plugin.meta().name.as_deref().unwrap_or(id);
+        let mut error = PluginInvocationError::new(
+            "emulatornotready",
+            "EMULATOR_NOT_READY",
+            format!("{name} is downloading"),
+        );
+        error.details = Some(Box::new(serde_json::json!({
+            "refresh": refresh, "name": name, "notification": notification,
+        })));
+        Err(error)
+    }
+
     pub async fn supports_updates(&self, plugin_id: &str) -> Result<bool, PluginInvocationError> {
         let exports = self.exports(plugin_id).await?;
         Ok(exports.contains("onCheckUpdates") && exports.contains("onFetchUpdate"))

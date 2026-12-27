@@ -172,6 +172,10 @@ impl ScrapingEngine {
         &self.inner.jobs
     }
 
+    pub fn plugins(&self) -> &PluginRuntimeHandle {
+        &self.inner.handle
+    }
+
     pub fn subscribe(&self) -> tokio::sync::broadcast::Receiver<ScrapingEvent> {
         self.inner.events.subscribe()
     }
