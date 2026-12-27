@@ -1,5 +1,5 @@
 import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
-import { createResource } from "@polymer-fe/solid/solid2";
+import { createResource } from "@polymer-fe/solid/state";
 import { SaveLibrary, type SaveEntry } from "@polymer-fe/frontend/saves";
 import { Screen, ScreenHeader, ActionDialog, ConfirmDialog, EmptyState, ErrorState, Spinner, type MenuAction } from "../../ui";
 import { SettingsLayout } from "../settings/SettingsLayout";

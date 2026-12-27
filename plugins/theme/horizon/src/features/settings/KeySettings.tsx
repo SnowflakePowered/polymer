@@ -1,5 +1,5 @@
 import { For, Show, createTrackedEffect, createMemo, createSignal, onCleanup } from "solid-js";
-import { createResource } from "@polymer-fe/solid/solid2";
+import { createResource } from "@polymer-fe/solid/state";
 import { formatBytes } from "@polymer-fe/frontend/format";
 import { ActionRow, Button, SettingRow, Section, DetailList, ListRow, Select, TextField, ConfirmDialog } from "../../ui";
 import { importSystemFiles } from "@polymer-fe/solid/settings";

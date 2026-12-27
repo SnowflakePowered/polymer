@@ -1,4 +1,5 @@
-import { For, Show, createEffect, createResource, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createTrackedEffect, createSignal, onSettled } from "solid-js";
+import { createResource } from "@polymer-fe/solid/state";
 import type { ConsoleStorageVolume, DepotType, Job, StorageArtifact, StorageInspection, StorageRemovalPlan } from "@polymer-fe/frontend";
 import { platformName, useShell } from "../app/shell";
 import { Alert, Button, Picker, Row } from "../ui/controls";
@@ -77,13 +78,13 @@ export function StoragePage() {
   };
   const systems = () => [...new Set([...(volumes() ?? []).map(volume => volume.platform), ...installs().flatMap(job => job.subject.platform ?? []), ...platform() ? [platform()] : []])];
   const active = () => platform() || systems()[0];
-  createEffect(() => {
+  createTrackedEffect(() => {
     const target = shell.state.storage;
     if (!target) return;
     setPlatform(target);
     shell.update("storage", null);
   });
-  onMount(() => {
+  onSettled(() => {
     const changed = (event: Event) => {
       const job = (event as CustomEvent<Job>).detail;
       if (job.kind !== "install") return;
@@ -91,10 +92,10 @@ export function StoragePage() {
       if (!installing(job)) { setRevision(value => value + 1); void load().catch(shell.fail); }
     };
     window.Polymer.jobs.addEventListener("jobchange", changed);
-    onCleanup(() => window.Polymer.jobs.removeEventListener("jobchange", changed));
     void window.Polymer.jobs.list().then(jobs => setInstalls(jobs.filter(installing))).catch(shell.fail);
     void window.Polymer.consolestorage.platforms().then(items => setBootstrappable(items.map(item => item.platform))).catch(shell.fail);
     void load().catch(shell.fail);
+    return () => window.Polymer.jobs.removeEventListener("jobchange", changed);
   });
   return <Show when={volumes()} fallback={<Row icon="refresh" label="Checking system storage…" />}>
     <Show when={systems().length} fallback={<Row icon="storage" label="No system storage" caption="System storage is created when you install a title or set up a console." />}>

@@ -1,4 +1,4 @@
-import { Index, Show } from "solid-js";
+import { For, Show } from "solid-js";
 import { useCurrentDisc, usePauseLease, useSaveStateSlots } from "@polymer-fe/solid/game";
 import type { SaveState, SaveStateStore } from "@polymer-fe/frontend";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
@@ -13,12 +13,12 @@ function SaveStates(props: { store: SaveStateStore }) {
   return <Dialog open title="Save states" class="sk-states" onClose={() => shell.update("menu", "pause")}
     buttons={<ActionButton action="back" tone="red" label="Close" focusable onClick={() => shell.update("menu", "pause")} />}>
     <p>Save states are lost when the game closes.</p>
-    <Index each={slots()}>{item => <div class="sk-state">
+    <For keyed={false} each={slots()}>{item => <div class="sk-state">
       <div class="sk-state-thumb"><Show when={item().entry && SaveStateSlots.screenshot(item().entry!)} fallback={<span>{item().entry ? "No preview" : "Empty"}</span>}>{url => <img src={url()} alt="" />}</Show></div>
       <div class="sk-state-text"><span>{item().entry?.label ?? `Slot ${item().slot + 1}`}</span><small>{pending() === item().slot ? "Working…" : item().entry ? when(item().entry!) : "No save"}</small></div>
       <ActionButton tone="cyan" icon="save" label={item().entry ? "Overwrite" : "Save"} focusable data-autofocus={item().slot === 0} onClick={() => run(item().slot, () => SaveStateSlots.save(props.store, item().slot))} />
       <Show when={item().entry}><ActionButton tone="green" label="Load" focusable onClick={() => run(item().slot, () => props.store.restore(item().slot).then(() => shell.update("menu", null)))} /></Show>
-    </div>}</Index>
+    </div>}</For>
   </Dialog>;
 }
 

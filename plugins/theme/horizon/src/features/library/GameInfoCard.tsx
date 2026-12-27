@@ -1,5 +1,5 @@
 import { Show, createSignal, onSettled } from "solid-js";
-import { createResource } from "@polymer-fe/solid/solid2";
+import { createResource } from "@polymer-fe/solid/state";
 import type { RecentGame } from "../../app/models";
 import { useShell } from "../../app/shell-context";
 import { CoverArt, DialogParts as Dialog, OverlayPortal, type ActionHint } from "../../ui";

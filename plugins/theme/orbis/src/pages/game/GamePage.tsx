@@ -48,8 +48,8 @@ export function GamePage() {
     }>
       <section class="ob-dual">
         <tracked-surface-group ref={frame} class="ob-dual-frame">
-          <tracked-surface ref={register(0)} src="0" data-index="0" attr:data-screen="top" />
-          <tracked-surface ref={register(1)} src="1" data-index="1" attr:data-screen="bottom" />
+          <tracked-surface ref={register(0)} src="0" data-index="0" data-screen="top" />
+          <tracked-surface ref={register(1)} src="1" data-index="1" data-screen="bottom" />
         </tracked-surface-group>
       </section>
     </Show>

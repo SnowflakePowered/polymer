@@ -1,5 +1,5 @@
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type ParentProps } from "solid-js";
-import { MemoryRouter, Route, createMemoryHistory, useLocation } from "@solidjs/router";
+import { For, Show, createTrackedEffect, createEffect, createMemo, createSignal, onSettled, type ParentProps } from "solid-js";
+import { createRouter, memoryHistory, useLocation } from "@solidjs/router";
 import { InputActionSource } from "@polymer-fe/frontend/input-actions";
 import { NavigationProvider, useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
 import { OrbisNavigation, useSounds } from "../ui/sounds";
@@ -14,7 +14,7 @@ import { ANDROID } from "./platform";
 import { FONTS, Font } from "./font";
 import { ShellProvider, useShell } from "./shell";
 
-const history = createMemoryHistory();
+const history = memoryHistory("/");
 const SLIDE_MS = 200;
 const REACH = 64;
 const CHROME_SETTLE_MS = 200;
@@ -34,11 +34,11 @@ function Toasts() {
     return items.filter(item => !item.dismissed).at(-1);
   });
   const [shown, setShown] = createSignal<Notification>();
-  createEffect(() => {
+  createTrackedEffect(() => {
     const item = latest();
-    if (item) return setShown(() => item);
+    if (item) { setShown(() => item); return; }
     const timer = setTimeout(() => setShown(undefined), SLIDE_MS);
-    onCleanup(() => clearTimeout(timer));
+    return () => clearTimeout(timer);
   });
   return <Show when={shown()} keyed>{item => <div class="ob-toast" data-leaving={latest() ? undefined : ""}><NoticeView item={item} onDismiss={() => shell.dismissNotice(item.id)} /></div>}</Show>;
 }
@@ -50,14 +50,14 @@ function Frame(props: ParentProps) {
   const settings = () => location.pathname === "/settings";
   const sounds = useSounds();
   const [captioned, setCaptioned] = createSignal(false);
-  createEffect(on(() => location.pathname, path => { if (path === "/settings") sounds.play("open"); }, { defer: true }));
+  createEffect(() => location.pathname, path => { if (path === "/settings") sounds.play("open"); }, { defer: true });
   useInputScope(() => ({ root: document.body, handle: action => {
     if (action.type !== "pause" && action.type !== "confirm" || playing() || shell.state.splash) return false;
     shell.navigate(settings() ? "/" : "/settings");
     return true;
   } }));
-  createEffect(() => { document.documentElement.style.fontSize = `${(shell.home.unit() * 16).toFixed(3)}px`; });
-  createEffect(() => {
+  createTrackedEffect(() => { document.documentElement.style.fontSize = `${(shell.home.unit() * 16).toFixed(3)}px`; });
+  createTrackedEffect(() => {
     const rem = shell.home.unit() * 16;
     const font = FONTS.find(item => item.value === Font.current())!;
     const url = (path: string) => new URL(path, window.location.href).href;
@@ -70,13 +70,13 @@ function Frame(props: ParentProps) {
       focusRing: "#00000000", buttonRounding: rem * 0.75, buttonOrder: "cancel-first",
       choice: { rounding: 0, marker: false, badge: "#ffffff24", hover: "#ffffff14", glow: "#ffffff8c", height: 4 },
     }).catch(error => console.warn("orbis: chrome style", error)), CHROME_SETTLE_MS);
-    onCleanup(() => clearTimeout(timer));
+    return () => clearTimeout(timer);
   });
   const hover = (event: MouseEvent) => setCaptioned(!ANDROID && event.clientY < REACH);
-  onMount(() => {
+  onSettled(() => {
     void Font.restore();
     window.addEventListener("mousemove", hover);
-    onCleanup(() => window.removeEventListener("mousemove", hover));
+    return () => window.removeEventListener("mousemove", hover);
   });
   return <div class="ob-screen" data-editing={shell.home.editing() && !playing() && !settings() ? "" : undefined}>
     {props.children}
@@ -95,14 +95,19 @@ function Frame(props: ParentProps) {
 function Root(props: ParentProps) {
   const navigation = new OrbisNavigation();
   const source = new InputActionSource(window.Polymer, navigation);
-  onMount(() => { source.start(); onCleanup(() => source.dispose()); });
+  onSettled(() => { source.start(); return () => source.dispose(); });
   return <NavigationProvider controller={navigation}><ShellProvider><Frame>{props.children}</Frame></ShellProvider></NavigationProvider>;
 }
 
+const Router = createRouter({
+  history,
+  routes: [
+    { path: "/", component: HomePage },
+    { path: "/settings", component: SettingsPage },
+    { path: "/game", component: GamePage },
+  ],
+});
+
 export function OrbisApp() {
-  return <MemoryRouter history={history} root={Root}>
-    <Route path="/" component={HomePage} />
-    <Route path="/settings" component={SettingsPage} />
-    <Route path="/game" component={GamePage} />
-  </MemoryRouter>;
+  return <Router>{Root}</Router>;
 }

@@ -25,9 +25,9 @@ export function useItem(item: () => Item) {
 /** The glass every home screen icon sits in, shaded by bubble.wgsl and lit from the middle of the screen, which `at` is measured from in Vita pixels. */
 export function Glass(props: { image?: string; color?: string; glass?: number; turn?: number; at?: readonly [number, number] }) {
   const params = () => `${((props.at?.[0] ?? 0) / 480).toFixed(3)} ${props.glass ?? 0} ${props.image ? 1 : 0} ${((props.at?.[1] ?? 0) / 272).toFixed(3)}`;
-  return <model-viewer class="ob-glass" attr:src="/models/bubble.glb" attr:data-icon-shader="/finishes/bubble.wgsl" attr:data-icon-src={props.image}
-    attr:data-icon-color={props.color ?? PLAIN} attr:data-icon-params={params()} attr:field-of-view="20deg" attr:camera-orbit="0deg 90deg 71%"
-    attr:orientation={`0deg 0deg ${(props.turn ?? 0).toFixed(1)}deg`} />;
+  return <model-viewer class="ob-glass" src="/models/bubble.glb" data-icon-shader="/finishes/bubble.wgsl" data-icon-src={props.image}
+    data-icon-color={props.color ?? PLAIN} data-icon-params={params()} field-of-view="20deg" camera-orbit="0deg 90deg 71%"
+    orientation={`0deg 0deg ${(props.turn ?? 0).toFixed(1)}deg`} />;
 }
 
 /** A flat icon inside a folder, centered on a point in Vita pixels. */

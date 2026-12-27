@@ -1,5 +1,5 @@
-import { createTrackedEffect, onSettled, createStore, reconcile } from "#runtime";
-import { createSignal } from "solid-js";
+import { createTrackedEffect, onSettled, createSignal } from "solid-js";
+import { createStore, reconcile } from "./state";
 import { LibraryState, type LibraryActivity, type LibraryEntry, type LibrarySnapshot } from "@polymer-fe/frontend/library-state";
 import { GameLauncher, type LaunchDownload } from "@polymer-fe/frontend/launch";
 import { NotificationCenter, type Notification } from "@polymer-fe/frontend/notifications";
@@ -81,16 +81,17 @@ export abstract class ShellCore<S extends ShellCoreState> {
     for (const player of this.assignments.changed()) this.notifications.upsert({ id: "controller", title: player.controller.name, message: this.playerMessage(player.index), state: "info" });
   };
 
-  mount(startup: StartupRequests, ready?: () => void) {
+  mount(startup: StartupRequests, ready?: () => void | (() => void)) {
     onSettled(() => {
       this.library.start();
       this.notifications.start();
       void this.recents.load().then(recent => { if (recent) this.set("recent", recent); });
       window.Polymer.controllers.addEventListener("playerchange", this.playerChanged);
-      ready?.();
+      const cleanup = ready?.();
       const stop = startup.accept(this.accept);
       return () => {
         stop();
+        cleanup?.();
         this.library.dispose();
         this.notifications.dispose();
         window.Polymer.controllers.removeEventListener("playerchange", this.playerChanged);

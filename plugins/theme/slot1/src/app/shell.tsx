@@ -1,5 +1,4 @@
-import { createContext, createEffect, onCleanup, useContext, type ParentProps } from "solid-js";
-import { produce, unwrap } from "solid-js/store";
+import { createContext, createTrackedEffect, useContext, type ParentProps, snapshot } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import type { LibraryActivity, LibraryEntry } from "@polymer-fe/frontend/library-state";
 import type { Notification } from "@polymer-fe/frontend/notifications";
@@ -77,9 +76,9 @@ export class Shell extends ShellCore<ShellState> {
     if (!this.state.platform || !platforms.includes(this.state.platform)) this.choosePlatform(platforms[0] ?? null);
   }
 
-  choosePlatform(platform: string | null) {
+  choosePlatform(platform: string | null, text = this.state.search) {
     this.set("platform", platform);
-    this.library.setQuery({ platforms: platform ? [platform] : [], sort: "title", text: this.state.search });
+    this.library.setQuery({ platforms: platform ? [platform] : [], sort: "title", text });
   }
 
   setMode(mode: ColorMode) {
@@ -94,12 +93,12 @@ export class Shell extends ShellCore<ShellState> {
 
   setAppearance<K extends keyof AppearanceSettings>(key: K, value: AppearanceSettings[K]) {
     this.set("appearance", key, value);
-    void Promise.resolve(localStorage.setItem(APPEARANCE_KEY, JSON.stringify(this.state.appearance))).catch(() => {});
+    void Promise.resolve(localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ ...this.state.appearance, [key]: value }))).catch(() => {});
   }
 
   search(text: string) {
     this.set("search", text);
-    this.choosePlatform(this.state.platform);
+    this.choosePlatform(this.state.platform, text);
   }
 
   stepPlatform(step: number) {
@@ -129,7 +128,7 @@ export class Shell extends ShellCore<ShellState> {
       this.set("launchableId", resolved.launchableId);
       this.set("draft", resolved.draft);
       this.set("phase", { kind: "idle" });
-      if (then === "launch") await this.launch(inserted);
+      if (then === "launch") await this.launch(inserted, resolved);
       else this.navigate("/inspect");
     } catch (error) {
       if (preparation.signal.aborted) return;
@@ -138,12 +137,11 @@ export class Shell extends ShellCore<ShellState> {
     }
   }
 
-  async launch(inserted?: Promise<void>) {
-    const { launchableId, draft } = this.state;
+  async launch(inserted?: Promise<void>, { launchableId, draft }: Pick<ShellState, "launchableId" | "draft"> = this.state) {
     if (!launchableId || !draft) return;
     this.set("phase", { kind: "launching", name: draft.name });
     try {
-      const [request] = await Promise.all([this.games.launch(launchableId, structuredClone(unwrap(draft))), inserted]);
+      const [request] = await Promise.all([this.games.launch(launchableId, structuredClone(snapshot(draft))), inserted]);
       this.set("cover", true);
       await new Promise(resolve => setTimeout(resolve, WIPE_MS));
       this.navigate("/game", true);
@@ -160,33 +158,33 @@ export class Shell extends ShellCore<ShellState> {
   }
 
   private uncover(error: unknown) {
-    this.set(produce((state: ShellState) => { state.inserting = null; state.cover = false; }));
+    this.set((state: ShellState) => { state.inserting = null; state.cover = false; });
     const platform = this.state.draft?.platform ?? (this.state.phase.kind === "preparing" ? this.state.phase.platform : undefined);
     const blocked = platform && LAUNCH_BLOCKED_CODES.includes((error as { code?: string })?.code ?? "");
     this.navigate(blocked ? `/settings?section=storage&platform=${encodeURIComponent(platform)}` : "/", true);
   }
 
   started(instance: LaunchInstance) {
-    this.set(produce((state: ShellState) => { state.launch = instance; state.phase = { kind: "idle" }; state.inserting = null; state.cover = false; }));
+    this.set((state: ShellState) => { state.launch = instance; state.phase = { kind: "idle" }; state.inserting = null; state.cover = false; });
     this.remember();
   }
 
   finished(error?: string) {
     if (error) this.fail(new Error(error));
-    this.set(produce((state: ShellState) => { state.request = null; state.launch = null; state.menu = null; state.phase = { kind: "idle" }; state.inserting = null; state.cover = false; }));
+    this.set((state: ShellState) => { state.request = null; state.launch = null; state.menu = null; state.phase = { kind: "idle" }; state.inserting = null; state.cover = false; });
     this.navigate("/", true);
   }
 
   exitGame(resumable = false) {
     const launch = this.state.launch;
     if (!launch) return;
-    this.set(produce((state: ShellState) => { state.menu = null; state.cover = true; state.phase = { kind: "closing", name: state.draft?.name ?? "", resumable }; }));
+    this.set((state: ShellState) => { state.menu = null; state.cover = true; state.phase = { kind: "closing", name: state.draft?.name ?? "", resumable }; });
     launch.close({ resumable });
   }
 
   closeInspect() {
     this.preparation?.abort();
-    this.set(produce((state: ShellState) => { state.launchableId = null; state.draft = null; state.phase = { kind: "idle" }; }));
+    this.set((state: ShellState) => { state.launchableId = null; state.draft = null; state.phase = { kind: "idle" }; });
     this.navigate("/", true);
   }
 
@@ -218,12 +216,12 @@ export function ShellProvider(props: ParentProps) {
     contentChanged();
     window.Polymer.library.addEventListener("contentchange", contentChanged);
     if (shell.state.launch) navigate("/game", { replace: true });
-    onCleanup(() => window.Polymer.library.removeEventListener("contentchange", contentChanged));
+    return () => window.Polymer.library.removeEventListener("contentchange", contentChanged);
   });
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (shell.state.games.length < shell.state.total) shell.library.loadMore();
   });
-  return <ShellContext.Provider value={shell}>{props.children}</ShellContext.Provider>;
+  return <ShellContext value={shell}>{props.children}</ShellContext>;
 }
 
 export function useShell() {

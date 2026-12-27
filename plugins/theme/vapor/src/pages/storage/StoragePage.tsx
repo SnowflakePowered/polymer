@@ -1,5 +1,5 @@
 import { For, Show, createSignal, onSettled } from "solid-js";
-import { createResource } from "@polymer-fe/solid/solid2";
+import { createResource } from "@polymer-fe/solid/state";
 import { useSearchParams } from "@solidjs/router";
 import type { ConsoleStorageVolume, DepotType, Job, StorageArtifact, StorageInspection, StorageRemovalPlan } from "@polymer-fe/frontend";
 import { useShell } from "../../app/shell";

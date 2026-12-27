@@ -16,8 +16,7 @@
     "noEmit": true,
     "jsx": "preserve",
     "jsxImportSource": "@solidjs/web",
-    "customConditions": ["solid2"],
-    "types": ["vite/client", "@polymer-fe/solid/web"]
+    "types": ["vite/client", "@polymer-fe/solid"]
   },
   "include": ["src", "styled-system"]
 }

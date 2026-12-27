@@ -1,5 +1,5 @@
 import { For, Show, omit, type ParentProps } from "solid-js";
-import { type JSX } from "@solidjs/web";
+import type { JSX } from "@solidjs/web";
 import { useFocusRing, useInputScope, useNavigation, type ActionHint, type InputAction } from "./input";
 import { ButtonGlyph, KeyGlyph, type KeyName } from "./media";
 

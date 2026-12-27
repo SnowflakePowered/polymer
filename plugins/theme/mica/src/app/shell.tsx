@@ -1,5 +1,5 @@
-import { createContext, useContext, type ParentProps } from "solid-js";
-import { reconcile, unwrap } from "@polymer-fe/solid/solid2";
+import { snapshot, createContext, useContext, type ParentProps } from "solid-js";
+import { reconcile } from "@polymer-fe/solid/state";
 import { useNavigate } from "@solidjs/router";
 import type { LibraryActivity, LibraryEntry, LibrarySnapshot } from "@polymer-fe/frontend/library-state";
 import { LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
@@ -94,7 +94,7 @@ export class Shell extends ShellCore<ShellState> {
     this.set("phase", { kind: "launching", name: draft.name });
     this.navigate("/game", true);
     try {
-      this.set("request", await this.games.launch(launchableId, structuredClone(unwrap(draft))));
+      this.set("request", await this.games.launch(launchableId, structuredClone(snapshot(draft))));
     } catch (error) {
       this.fail(error);
       this.leave(error);
@@ -161,7 +161,7 @@ export class Shell extends ShellCore<ShellState> {
     const { launchableId } = this.state;
     const emulator = this.emulator();
     if (!launchableId || !emulator) return;
-    const values = structuredClone(unwrap(emulator.userConfiguration)) as Record<string, Record<string, boolean | number | string | null>>;
+    const values = structuredClone(snapshot(emulator.userConfiguration)) as Record<string, Record<string, boolean | number | string | null>>;
     (values[group] ||= {})[option] = value;
     this.editEmulator(emulator.id, candidate => { candidate.userConfiguration = values; });
     void window.Polymer.configuration.configure(launchableId, emulator.id, values).then(result => {

@@ -1,5 +1,5 @@
-import { createTrackedEffect, createResource, onSettled } from "#runtime";
-import { createSignal } from "solid-js";
+import { createTrackedEffect, onSettled, createSignal } from "solid-js";
+import { createResource } from "./state";
 import { TextEntry, TextInputQueue, type EntryResult, type KeyDefinition, type TextInputSource } from "@polymer-fe/frontend/text-input";
 import { systemKeyboard as getSystemKeyboard } from "@polymer-fe/frontend/platform";
 import type { TextInputRequest } from "@polymer-fe/frontend";

@@ -1,4 +1,4 @@
-import { createStore, produce, unwrap, type SetStoreFunction } from "solid-js/store";
+import { createStore } from "solid-js";
 import type { LibraryEntry } from "@polymer-fe/frontend/library-state";
 import { WALLPAPERS } from "./wallpaper";
 
@@ -19,7 +19,7 @@ const byTitle = (a: LibraryEntry, b: LibraryEntry) => a.name.localeCompare(b.nam
 /** The home screen's pages and folders: ten slots each, in rows of three, four and three. */
 export class HomeLayout {
   readonly state: HomeState;
-  private readonly set: SetStoreFunction<HomeState>;
+  private readonly set: (edit: (state: HomeState) => void) => void;
 
   constructor() {
     [this.state, this.set] = createStore<HomeState>({ ready: false, pages: [], folders: {} });
@@ -35,13 +35,15 @@ export class HomeLayout {
     const saved = await Promise.resolve(localStorage.getItem(KEY)).catch(() => null);
     let stored: Partial<HomeState> = {};
     try { stored = JSON.parse(saved ?? "{}"); } catch { console.warn("orbis: the saved home screen could not be read"); }
-    this.set({ ready: true, pages: stored.pages ?? [], folders: stored.folders ?? {} });
+    this.set(state => { state.ready = true; state.pages = stored.pages ?? []; state.folders = stored.folders ?? {}; });
   }
 
   private change(edit: (state: HomeState) => void) {
-    this.set(produce(edit));
-    const { pages, folders } = unwrap(this.state);
-    void Promise.resolve(localStorage.setItem(KEY, JSON.stringify({ pages, folders }))).catch(error => console.warn("orbis: home screen", error));
+    this.set(state => {
+      edit(state);
+      const { pages, folders } = state;
+      void Promise.resolve(localStorage.setItem(KEY, JSON.stringify({ pages, folders }))).catch(error => console.warn("orbis: home screen", error));
+    });
   }
 
   slots(container: string): Item[] {

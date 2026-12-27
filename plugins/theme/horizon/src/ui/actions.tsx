@@ -1,5 +1,5 @@
 import { omit, Show, type ParentProps } from "solid-js";
-import { type JSX } from "@solidjs/web";
+import type { JSX } from "@solidjs/web";
 import { Icon, type IconName } from "./media";
 import type { Tone } from "./palette";
 import { useInputScope } from "./input";

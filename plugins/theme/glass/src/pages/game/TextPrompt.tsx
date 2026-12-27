@@ -1,6 +1,6 @@
-import { For, Index, Show, useContext } from "solid-js";
+import { For, Show, useContext } from "solid-js";
 import { useTextEntry, useTextInputQueue } from "@polymer-fe/solid/text-input";
-import { Portal } from "solid-js/web";
+import { Portal } from "@solidjs/web";
 import type { TextInputRequest } from "@polymer-fe/frontend";
 import { KEY_SYMBOLS, type TextInputSource, type EntryResult, type KeyCommand, type KeyDefinition, type KeyboardLayout } from "@polymer-fe/frontend/text-input";
 import { useShell } from "../../app/shell";
@@ -47,8 +47,8 @@ function Keyboard(props: { request: TextInputRequest; onFinish(result: EntryResu
       <Show when={props.request.maxLength}>{max => <small>{state().text.length}/{max()}</small>}</Show>
     </div>
     <Show when={props.request.error}>{error => <p class="gl-osk-error">{error()}</p>}</Show>
-    <Index each={systemKeyboard() ? [] : state().symbols ? LAYOUT.symbols : LAYOUT.letters}>{row => <div class="gl-osk-row">
-      <Index each={row()}>{key => {
+    <For keyed={false} each={systemKeyboard() ? [] : state().symbols ? LAYOUT.symbols : LAYOUT.letters}>{row => <div class="gl-osk-row">
+      <For keyed={false} each={row()}>{key => {
         const command = () => { const current = key(); return "command" in current ? current.command : undefined; };
         const symbol = () => command() && !(key() as { label?: string }).label ? KEY_SYMBOLS[command()!] : undefined;
         const active = () => command() === "shift" && state().shift !== "off";
@@ -56,8 +56,8 @@ function Keyboard(props: { request: TextInputRequest; onFinish(result: EntryResu
           <ControlGlass />
           <Show when={symbol()} fallback={label(key())}>{path => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={active() ? "#ffffff" : INK} stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={path()} /></svg>}</Show>
         </button>;
-      }}</Index>
-    </div>}</Index>
+      }}</For>
+    </div>}</For>
   </div></div></Portal>;
 }
 

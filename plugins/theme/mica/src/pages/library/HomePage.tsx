@@ -1,5 +1,5 @@
 import { For, Show, createTrackedEffect, createMemo, createSignal } from "solid-js";
-import { createStore } from "@polymer-fe/solid/solid2";
+import { createStore } from "@polymer-fe/solid/state";
 import type { LibraryEntry, LibraryShowcase } from "@polymer-fe/frontend/library-state";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { useShell } from "../../app/shell";

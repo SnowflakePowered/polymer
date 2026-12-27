@@ -1,5 +1,5 @@
 import { For, Show, createTrackedEffect, createEffect, createMemo, createSignal, onSettled } from "solid-js";
-import { createResource } from "@polymer-fe/solid/solid2";
+import { createResource } from "@polymer-fe/solid/state";
 import type { PluginPackage } from "@polymer-fe/frontend";
 import { ActionDialog, ActionRow, Button, EmptyState, ErrorState, Progress, Screen, ScreenHeader, Select, SettingRow, TextField, useNavigation } from "../../ui";
 import { SettingsLayout } from "../settings/SettingsLayout";

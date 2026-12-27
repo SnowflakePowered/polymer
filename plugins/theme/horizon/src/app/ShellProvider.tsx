@@ -1,5 +1,5 @@
 import { createTrackedEffect, createSignal, onCleanup, onSettled, type ParentProps } from "solid-js";
-import { createStore, reconcile } from "@polymer-fe/solid/solid2";
+import { createStore, reconcile } from "@polymer-fe/solid/state";
 import { ShellContext } from "./shell-context";
 import { LibraryState } from "@polymer-fe/frontend/library-state";
 import { useLocation, useNavigate } from "@solidjs/router";

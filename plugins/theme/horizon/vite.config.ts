@@ -17,6 +17,6 @@ export default defineConfig({
 ${css}`;
     },
   }],
-  resolve: { conditions: ["solid2", "module", "browser", "development|production"], dedupe: ["solid-js", "@solidjs/web", "@polymer-fe/frontend"] },
+  resolve: { dedupe: ["solid-js", "@solidjs/web", "@polymer-fe/frontend"] },
   build: { modulePreload: { polyfill: false } },
 });

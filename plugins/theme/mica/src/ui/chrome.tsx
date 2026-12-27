@@ -1,5 +1,5 @@
 import { For, Show, type ParentProps } from "solid-js";
-import { type JSX } from "@solidjs/web";
+import type { JSX } from "@solidjs/web";
 import { Icon, type IconName } from "./icons";
 import { useInputScope, useNavigation, type ActionHint, type ActionName } from "@polymer-fe/solid/navigation";
 import { useUserInfo } from "@polymer-fe/solid/settings";

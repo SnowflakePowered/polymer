@@ -1,4 +1,6 @@
-import { For, Match, Show, Switch, createEffect, createMemo, createResource, createSignal, on, onCleanup, type JSX } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { createResource } from "@polymer-fe/solid/state";
+import type { JSX } from "@solidjs/web";
 import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
 import type { LibraryEntry } from "@polymer-fe/frontend/library-state";
 import type { Job } from "@polymer-fe/frontend";
@@ -240,7 +242,7 @@ function Achievements(props: { path: string }) {
   const [game] = createResource(() => ({ path: props.path, version: version() }), ({ path }) => library.load(path));
   return <Show when={game()}>{set => <section class="gl-achievements">
     <h2>Achievements <span>{set().completion.unlocked} of {set().completion.total} earned</span></h2>
-    <For each={set().achievements}>{achievement => <div class="gl-achievement" tabIndex={0} classList={{ "gl-achievement-locked": !achievement.unlocked }}>
+    <For each={set().achievements}>{achievement => <div class={["gl-achievement", { "gl-achievement-locked": !achievement.unlocked }]} tabindex={0}>
       <img src={achievement.unlocked ? achievement.badgeUrl : achievement.badgeLockedUrl} alt="" />
       <div class="gl-achievement-text">
         <strong>{achievement.title}</strong>
@@ -306,7 +308,7 @@ export function LibraryPage() {
   const shell = useShell();
   const games = createMemo(() => shell.visible());
   const [scale, setScale] = createSignal(shell.state.scale);
-  createEffect(on(() => shell.state.scale, target => {
+  createEffect(() => shell.state.scale, target => {
     const from = scale();
     const started = performance.now();
     let frame = 0;
@@ -316,8 +318,8 @@ export function LibraryPage() {
       if (t < 1) frame = requestAnimationFrame(step);
     };
     step();
-    onCleanup(() => cancelAnimationFrame(frame));
-  }, { defer: true }));
+    return () => cancelAnimationFrame(frame);
+  }, { defer: true });
   const focused = () => {
     const path = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-path]")?.dataset.path;
     return games().find(game => game.path === path);

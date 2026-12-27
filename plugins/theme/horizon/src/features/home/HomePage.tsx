@@ -1,5 +1,5 @@
 import { For, Show, createTrackedEffect, createSignal, onCleanup } from "solid-js";
-import { createResource } from "@polymer-fe/solid/solid2";
+import { createResource } from "@polymer-fe/solid/state";
 import { useShell } from "../../app/shell-context";
 import { AvatarButton } from "../../components/AvatarButton";
 import { ActionHints, Icon, ScrollingText, useInputScope, useNavigation, type Direction, type IconName, type Tone } from "../../ui";

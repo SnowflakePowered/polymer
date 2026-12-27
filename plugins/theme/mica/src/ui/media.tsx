@@ -1,5 +1,5 @@
 import { For, Show, createSignal, omit, type ParentProps } from "solid-js";
-import { type JSX } from "@solidjs/web";
+import type { JSX } from "@solidjs/web";
 import { usePluginIcon } from "@polymer-fe/solid/jobs";
 import { Icon } from "./icons";
 

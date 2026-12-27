@@ -1,4 +1,3 @@
-import { onCleanup } from "solid-js";
 import { NavigationController, useNavigation, type ActionName, type InputAction } from "@polymer-fe/solid/navigation";
 import cancel from "../assets/sounds/cancel.wav";
 import close from "../assets/sounds/close.wav";
@@ -62,8 +61,9 @@ export class OrbisNavigation extends NavigationController {
   }
 
   override attach(target: Document) {
-    super.attach(target);
-    onCleanup(this.sounds.mount(target.body));
+    const detach = super.attach(target);
+    const unmount = this.sounds.mount(target.body);
+    return () => { unmount(); detach(); };
   }
 }
 

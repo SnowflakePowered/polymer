@@ -1,5 +1,5 @@
 import { For, Show, createMemo, createSignal, type ParentProps } from "solid-js";
-import { type JSX } from "@solidjs/web";
+import type { JSX } from "@solidjs/web";
 import { Tabs as ArkTabs, Listbox, createListCollection, useTabs, useListbox } from "@ark-ui/solid";
 import { useFocusRing, useInputScope, useNavigation } from "./input";
 import { ScrollingText } from "./media";

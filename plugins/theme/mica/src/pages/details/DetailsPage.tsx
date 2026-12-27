@@ -1,5 +1,5 @@
 import { For, Match, Show, Switch, createMemo, createSignal, onCleanup } from "solid-js";
-import { createResource } from "@polymer-fe/solid/solid2";
+import { createResource } from "@polymer-fe/solid/state";
 import type { ConfigurationLayoutOption } from "@polymer-fe/frontend";
 import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
 import { emulatorName } from "@polymer-fe/frontend/emulators";

@@ -1,5 +1,5 @@
 import { For, Show, createSignal, onSettled } from "solid-js";
-import { createResource } from "@polymer-fe/solid/solid2";
+import { createResource } from "@polymer-fe/solid/state";
 import { usePauseLease } from "@polymer-fe/solid/game";
 import type { ShaderPresetEntry } from "@polymer-fe/frontend";
 import type { PlatformShader } from "@polymer-fe/frontend/shaders";

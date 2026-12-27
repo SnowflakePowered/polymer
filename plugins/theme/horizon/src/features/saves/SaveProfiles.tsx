@@ -1,5 +1,5 @@
 import { For, Show, createContext, createEffect, createMemo, createSignal, useContext, type ParentProps } from "solid-js";
-import { createResource } from "@polymer-fe/solid/solid2";
+import { createResource } from "@polymer-fe/solid/state";
 import { useLocation, useNavigate } from "@solidjs/router";
 import type { ConsoleStorageVolume } from "@polymer-fe/frontend";
 import { SaveLibrary, type SaveEntry } from "@polymer-fe/frontend/saves";

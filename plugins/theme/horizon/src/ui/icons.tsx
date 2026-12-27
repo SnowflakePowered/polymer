@@ -1,4 +1,4 @@
-import { type JSX } from "@solidjs/web";
+import type { JSX } from "@solidjs/web";
 import { useTone, type Tone } from "./theme";
 
 export type IconName = "user" | "friends" | "network" | "library" | "saves" | "storage" | "settings" | "back" | "play" | "info" | "close" | "gamepad" | "keyboard" | "volume" | "theme" | "key" | "trash" | "search" | "disc" | "pause";

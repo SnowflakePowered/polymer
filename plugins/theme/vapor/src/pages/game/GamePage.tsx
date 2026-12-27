@@ -1,5 +1,5 @@
 import { For, Show, createTrackedEffect, createMemo, createSignal } from "solid-js";
-import { createResource } from "@polymer-fe/solid/solid2";
+import { createResource } from "@polymer-fe/solid/state";
 import type { LibraryShowcase } from "@polymer-fe/frontend/library-state";
 import type { ShaderTarget } from "@polymer-fe/frontend/shaders";
 import { DUAL_SCREEN_PLATFORMS } from "@polymer-fe/frontend/launch";

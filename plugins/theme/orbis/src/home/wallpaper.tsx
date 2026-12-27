@@ -1,4 +1,4 @@
-import { createSignal, onCleanup, onMount } from "solid-js";
+import { createSignal, onSettled } from "solid-js";
 
 export type Wallpaper = { id: string; name: string; base: string; crest: string };
 
@@ -62,13 +62,13 @@ export function WaveWallpaper(props: { wallpaper: Wallpaper }) {
   const [tall, setTall] = createSignal(1);
   const measure = () => setTall(Math.max(1, window.innerHeight / window.innerWidth));
   const crest = () => [1, 3, 5].map(at => (parseInt(props.wallpaper.crest.slice(at, at + 2), 16) / 255).toFixed(3)).join(" ");
-  onMount(() => {
+  onSettled(() => {
     measure();
     window.addEventListener("resize", measure);
-    onCleanup(() => window.removeEventListener("resize", measure));
+    return () => window.removeEventListener("resize", measure);
   });
   return <div class="ob-wallpaper" style={{ "background-image": `linear-gradient(180deg, ${mix("#000000", props.wallpaper.base, 0.65)} 0%, ${mix(props.wallpaper.base, props.wallpaper.crest, 0.35)} 72%, ${props.wallpaper.crest} 100%)` }}>
-    <model-viewer class="ob-glass" attr:src="/models/quad.glb" attr:data-wave-shader="/finishes/wave.wgsl" attr:data-wave-color={props.wallpaper.base}
-      attr:data-wave-params={`${crest()} ${tall().toFixed(3)}`} attr:field-of-view="20deg" attr:camera-orbit="0deg 90deg 10%" />
+    <model-viewer class="ob-glass" src="/models/quad.glb" data-wave-shader="/finishes/wave.wgsl" data-wave-color={props.wallpaper.base}
+      data-wave-params={`${crest()} ${tall().toFixed(3)}`} field-of-view="20deg" camera-orbit="0deg 90deg 10%" />
   </div>;
 }

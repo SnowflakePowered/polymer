@@ -1,5 +1,5 @@
 import { For, Show, createTrackedEffect, createMemo, type ParentProps } from "solid-js";
-import { type JSX } from "@solidjs/web";
+import type { JSX } from "@solidjs/web";
 import { Glyph } from "./chrome";
 import { Icon, useFocused, type IconName } from "./icons";
 import { useInputScope, useNavigation, type ActionHint, type InputAction } from "./input";

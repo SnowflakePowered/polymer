@@ -1,4 +1,5 @@
-import { For, Match, Show, Switch, createResource, createSignal } from "solid-js";
+import { For, Match, Show, Switch, createSignal } from "solid-js";
+import { createResource } from "@polymer-fe/solid/state";
 import type { Plugin, PluginOption } from "@polymer-fe/frontend";
 import { useShell } from "../app/shell";
 import { OptionStrip, Row } from "../ui/controls";

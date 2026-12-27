@@ -1,4 +1,5 @@
-import { For, Index, Show, createMemo, createResource, createSignal, onCleanup, useContext } from "solid-js";
+import { For, Show, createMemo, createSignal, onCleanup, useContext } from "solid-js";
+import { createResource } from "@polymer-fe/solid/state";
 import type { HTMLTrackedSurfaceGroupElement, SaveState, SaveStateStore, ShaderPresetEntry } from "@polymer-fe/frontend";
 import type { PlatformShader } from "@polymer-fe/frontend/shaders";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
@@ -21,7 +22,7 @@ function SaveStates(props: { store: SaveStateStore }) {
   return <Sheet open title="Save States" class="gl-states" onClose={back} buttons={<><div class="gl-spacer" /><Button label="Done" onClick={back} /></>}>
     <p class="gl-note">Save states are lost when the game closes.</p>
     <div class="gl-state-grid">
-      <Index each={slots()}>{item => <div class="gl-state">
+      <For keyed={false} each={slots()}>{item => <div class="gl-state">
         <div class="gl-state-thumb"><Show when={item().entry && SaveStateSlots.screenshot(item().entry!)} fallback={<span>{item().entry ? "No Preview" : "Empty"}</span>}>{url => <img src={url()} alt="" />}</Show></div>
         <span class="gl-state-title">{item().entry?.label ?? `Slot ${item().slot + 1}`}</span>
         <small>{pending() === item().slot ? "Working…" : item().entry ? when(item().entry!) : "No save"}</small>
@@ -29,7 +30,7 @@ function SaveStates(props: { store: SaveStateStore }) {
           <Button icon="save" label={item().entry ? "Overwrite" : "Save"} data-autofocus={item().slot === 0} onClick={() => run(item().slot, () => SaveStateSlots.save(props.store, item().slot))} />
           <Show when={item().entry}><Button tone="prominent" icon="play" iconColor="#ffffff" label="Load" onClick={() => run(item().slot, () => props.store.restore(item().slot).then(() => shell.update("menu", null)))} /></Show>
         </div>
-      </div>}</Index>
+      </div>}</For>
     </div>
   </Sheet>;
 }
@@ -52,7 +53,7 @@ function Shaders() {
     </label>
     <div class="gl-shader-results">
       <For each={results()}>{(entry: ShaderPresetEntry) =>
-        <button type="button" class="gl-line gl-shader-result" aria-current={shell.state.shader.preset === entry.relativePath || undefined} onClick={() => update(shell.shaders.apply(entry))}>
+        <button type="button" class="gl-line gl-shader-result" aria-current={shell.state.shader.preset === entry.relativePath ? "true" : undefined} onClick={() => update(shell.shaders.apply(entry))}>
           <span class="gl-line-name">{entry.name}</span><span class="gl-line-system">{entry.category}</span>
         </button>
       }</For>
@@ -138,8 +139,8 @@ export function GamePage() {
     }>
       <section class="gl-dual">
         <tracked-surface-group ref={frame} class="gl-dual-frame">
-          <tracked-surface ref={register(0)} src="0" data-index="0" attr:data-screen="top" />
-          <tracked-surface ref={register(1)} src="1" data-index="1" attr:data-screen="bottom" />
+          <tracked-surface ref={register(0)} src="0" data-index="0" data-screen="top" />
+          <tracked-surface ref={register(1)} src="1" data-index="1" data-screen="bottom" />
         </tracked-surface-group>
       </section>
     </Show>

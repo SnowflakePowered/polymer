@@ -1,5 +1,6 @@
-import { Show, createResource, createSignal } from "solid-js";
-import { Portal } from "solid-js/web";
+import { createResource } from "@polymer-fe/solid/state";
+import { createSignal } from "solid-js";
+import { Portal } from "@solidjs/web";
 import type { ShaderPresetEntry } from "@polymer-fe/frontend";
 import { useShell } from "../../app/shell";
 import { Icon } from "../../ui/controls";
@@ -17,7 +18,7 @@ export function Shaders() {
     void shell.shaders.apply(entry).then(setting => shell.update("shader", setting), shell.fail);
     back();
   };
-  return <Portal><SearchPanel full placeholder="Search shaders" text={query()} onText={setQuery} results={results.latest} idle="Suggested" empty={results.loading ? "" : "No shaders match your search."} onClose={back}>
+  return <Portal><SearchPanel full placeholder="Search shaders" text={query()} onText={setQuery} results={results()} idle="Suggested" empty={results.loading ? "" : "No shaders match your search."} onClose={back}>
     {entry => <button type="button" class="ob-found" onClick={() => choose(entry)}>
       <span class="ob-found-icon"><Icon name={shell.state.shader.preset === entry.relativePath ? "check" : "palette"} /></span>
       <span class="ob-found-name">{entry.name}</span>

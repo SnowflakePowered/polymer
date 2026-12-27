@@ -1,5 +1,5 @@
-import { createResource, onSettled } from "#runtime";
-import { createSignal, type Accessor } from "solid-js";
+import { onSettled, createSignal, type Accessor } from "solid-js";
+import { createResource } from "./state";
 import type { Job } from "@polymer-fe/frontend";
 
 export const active = (job: Job) => job.state === "running";

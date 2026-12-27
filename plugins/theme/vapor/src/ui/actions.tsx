@@ -1,5 +1,5 @@
 import { Show, omit } from "solid-js";
-import { type JSX } from "@solidjs/web";
+import type { JSX } from "@solidjs/web";
 import { Icon, useFocused, type IconName } from "./icons";
 
 export type ButtonProps = JSX.ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean; danger?: boolean; "data-autofocus"?: boolean };

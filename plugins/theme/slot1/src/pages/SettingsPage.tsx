@@ -1,5 +1,6 @@
+import { For, Show, createSignal } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { formatBytes } from "@polymer-fe/frontend/format";
-import { For, Index, Show, createSignal, type JSX } from "solid-js";
 import { importSystemFiles, useControllerDevices, useLibrarySources, usePlatformConfigurations, useSystemFiles, useSystemKeyboard } from "@polymer-fe/solid/settings";
 import type { ImportedKey, LibrarySource } from "@polymer-fe/frontend";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
@@ -62,8 +63,8 @@ function SystemFiles() {
 function Platforms() {
   const shell = useShell();
   const { platforms, choose } = usePlatformConfigurations(shell.fail);
-  return <Index each={platforms()}>{platform => <OptionStrip label={platformName(platform().platform)} value={platform().settings.emulator ?? ""}
-    options={[{ value: "", label: `Automatic (${platform().emulators[0] ? emulatorName(platform().emulators[0]) : "none"})` }, ...platform().emulators.map(id => ({ value: id, label: emulatorName(id) }))]} onChange={value => choose(platform(), value)} />}</Index>;
+  return <For keyed={false} each={platforms()}>{platform => <OptionStrip label={platformName(platform().platform)} value={platform().settings.emulator ?? ""}
+    options={[{ value: "", label: `Automatic (${platform().emulators[0] ? emulatorName(platform().emulators[0]) : "none"})` }, ...platform().emulators.map(id => ({ value: id, label: emulatorName(id) }))]} onChange={value => choose(platform(), value)} />}</For>;
 }
 
 function Controllers() {
@@ -152,8 +153,8 @@ export function SettingsPage() {
     <section class="sk-panel sk-sheet sk-settings">
       <div class="sk-chips">
         <nav ref={chips} class="sk-panel-scroll" aria-label="Settings">
-          <Index each={SECTIONS}>{item => <button type="button" class="sk-chip" aria-current={item().id === section() ? "page" : undefined} data-autofocus={item().id === section() || undefined}
-            onFocus={() => setSection(item().id)} onClick={() => setSection(item().id)}><Icon name={item().icon} /><span>{item().title}</span></button>}</Index>
+          <For keyed={false} each={SECTIONS}>{item => <button type="button" class="sk-chip" aria-current={item().id === section() ? "page" : undefined} data-autofocus={item().id === section() || undefined}
+            onFocus={() => setSection(item().id)} onClick={() => setSection(item().id)}><Icon name={item().icon} /><span>{item().title}</span></button>}</For>
         </nav>
         <ActionButton action="back" tone="red" label="Close" onClick={() => shell.navigate("/", true)} />
       </div>

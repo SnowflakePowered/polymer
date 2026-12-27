@@ -1,5 +1,5 @@
 import { For, Show, createSignal, onSettled, type ParentProps } from "solid-js";
-import { type JSX } from "@solidjs/web";
+import type { JSX } from "@solidjs/web";
 import { useUserInfo } from "@polymer-fe/solid/settings";
 import { Icon, type IconName } from "./icons";
 import { useNavigation, type ActionHint, type ActionName } from "./input";

@@ -1,5 +1,5 @@
 import { createTrackedEffect, createSignal, onSettled } from "solid-js";
-import { createStore, reconcile } from "@polymer-fe/solid/solid2";
+import { createStore, reconcile } from "@polymer-fe/solid/state";
 import type { Job, PluginPackage, PluginPermission } from "@polymer-fe/frontend";
 
 export type Review = {

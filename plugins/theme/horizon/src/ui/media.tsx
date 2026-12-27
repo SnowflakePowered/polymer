@@ -1,5 +1,5 @@
 import { For, Show, createTrackedEffect, createSignal, onSettled, omit, type ParentProps } from "solid-js";
-import { type JSX } from "@solidjs/web";
+import type { JSX } from "@solidjs/web";
 import { Icon } from "./icons";
 import type { Tone } from "./palette";
 export { Icon, type IconName } from "./icons";

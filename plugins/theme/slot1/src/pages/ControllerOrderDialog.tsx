@@ -1,4 +1,4 @@
-import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createSignal, onSettled } from "solid-js";
 import { ControllerOrder } from "@polymer-fe/frontend/controller-order";
 import type { ControllerMapping } from "@polymer-fe/frontend";
 import { ActionButton, Dialog, OptionStrip, Row } from "../ui/controls";
@@ -20,7 +20,7 @@ export function ControllerOrderDialog(props: { mappings: readonly ControllerMapp
     setBusy(true);
     try { await order.commit(); props.onDone(); } catch (reason) { fail(reason); setBusy(false); }
   };
-  onMount(() => {
+  onSettled(() => {
     const changed = () => setRevision(value => value + 1);
     const failed = (event: Event) => fail((event as CustomEvent<unknown>).detail);
     const keyboard = (event: KeyboardEvent) => {
@@ -31,12 +31,12 @@ export function ControllerOrderDialog(props: { mappings: readonly ControllerMapp
     order.addEventListener("error", failed);
     window.addEventListener("keydown", keyboard);
     void order.start().catch(fail);
-    onCleanup(() => {
+    return () => {
       window.removeEventListener("keydown", keyboard);
       order.removeEventListener("change", changed);
       order.removeEventListener("error", failed);
       order.dispose();
-    });
+    };
   });
   return <Dialog open title="Controller order" class="sk-order" onClose={() => void done()}
     buttons={<ActionButton tone="green" label={busy() ? "Applying…" : "Done"} focusable data-autofocus onClick={() => void done()} />}>

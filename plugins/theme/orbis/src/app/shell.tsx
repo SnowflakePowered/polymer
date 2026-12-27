@@ -1,5 +1,5 @@
-import { createContext, createEffect, onCleanup, untrack, useContext, type ParentProps } from "solid-js";
-import { produce, reconcile, unwrap } from "solid-js/store";
+import { createContext, createTrackedEffect, onCleanup, untrack, useContext, type ParentProps, snapshot } from "solid-js";
+import { reconcile } from "@polymer-fe/solid/state";
 import { useNavigate } from "@solidjs/router";
 import type { LibraryActivity, LibraryEntry } from "@polymer-fe/frontend/library-state";
 import type { Notification } from "@polymer-fe/frontend/notifications";
@@ -83,13 +83,12 @@ export class Shell extends ShellCore<ShellState> {
     const resolved = await this.games.resolve(game.path, game.emulator || undefined, preparation.signal)
       .catch(error => { if (preparation.signal.aborted) return null; throw error; });
     if (!resolved || preparation.signal.aborted) return null;
-    const { launchableId, draft } = resolved;
-    this.set("prepared", game.path, { launchableId, draft });
-    return this.state.prepared[game.path];
+    this.set("prepared", game.path, resolved);
+    return resolved;
   }
 
   forget(path: string) {
-    this.set("prepared", produce((prepared: Record<string, Prepared>) => { delete prepared[path]; }));
+    this.set((state: ShellState) => { delete state.prepared[path]; });
   }
 
   async removeGame(path: string) {
@@ -98,12 +97,12 @@ export class Shell extends ShellCore<ShellState> {
     if (!game) throw new Error("This game is no longer in the library.");
     await window.Polymer.library.games.delete(game.id);
     const paths = new Set(game.launchables.map(item => item.uri));
-    this.set(produce((state: ShellState) => {
+    this.set((state: ShellState) => {
       if (state.games.some(entry => paths.has(entry.path))) state.total = Math.max(0, state.total - 1);
       state.games = state.games.filter(entry => !paths.has(entry.path));
       state.recent = state.recent.filter(entry => !paths.has(entry.path));
       for (const path of paths) delete state.prepared[path];
-    }));
+    });
     this.home.remove(paths);
     this.home.layout.reconcile(this.state.games);
     this.home.layout.removeEmptyPages();
@@ -121,9 +120,9 @@ export class Shell extends ShellCore<ShellState> {
     const shown = new Promise(resolve => setTimeout(resolve, SPLASH_MS));
     try {
       const prepared = await this.prepare(game);
-      if (!prepared) { this.set(produce((state: ShellState) => { state.splash = null; state.phase = { kind: "idle" }; })); return; }
-      const draft = structuredClone(unwrap(prepared.draft));
-      this.set(produce((state: ShellState) => { state.launchableId = prepared.launchableId; state.draft = draft; state.phase = { kind: "launching", name: game.name }; }));
+      if (!prepared) { this.set((state: ShellState) => { state.splash = null; state.phase = { kind: "idle" }; }); return; }
+      const draft = structuredClone(snapshot(prepared.draft));
+      this.set((state: ShellState) => { state.launchableId = prepared.launchableId; state.draft = draft; state.phase = { kind: "launching", name: game.name }; });
       const request = this.games.launch(prepared.launchableId, structuredClone(draft));
       request.catch(() => {});
       await shown;
@@ -139,7 +138,7 @@ export class Shell extends ShellCore<ShellState> {
   }
 
   started(instance: LaunchInstance) {
-    this.set(produce((state: ShellState) => { state.launch = instance; state.phase = { kind: "idle" }; state.splash = null; }));
+    this.set((state: ShellState) => { state.launch = instance; state.phase = { kind: "idle" }; state.splash = null; });
     this.remember();
   }
 
@@ -160,7 +159,7 @@ export class Shell extends ShellCore<ShellState> {
 
   private leave(closing: string | null) {
     this.shaders.stop();
-    this.set(produce((state: ShellState) => { state.closing = closing; state.request = null; state.launch = null; state.menu = null; state.splash = null; state.phase = { kind: "idle" }; }));
+    this.set((state: ShellState) => { state.closing = closing; state.request = null; state.launch = null; state.menu = null; state.splash = null; state.phase = { kind: "idle" }; });
     this.navigate("/", true);
   }
 
@@ -178,7 +177,7 @@ export class Shell extends ShellCore<ShellState> {
     const prepared = this.state.prepared[path];
     const emulator = prepared?.draft.candidates.find(item => item.id === prepared.draft.selectedEmulator);
     if (!prepared || !emulator) return;
-    const values = structuredClone(unwrap(emulator.userConfiguration)) as Record<string, Record<string, OptionValue>>;
+    const values = structuredClone(snapshot(emulator.userConfiguration)) as Record<string, Record<string, OptionValue>>;
     (values[group] ||= {})[option] = value;
     const chosen = (candidate: EmulatorConfiguration) => candidate.id === emulator.id;
     this.set("prepared", path, "draft", "candidates", chosen, "userConfiguration", reconcile(values));
@@ -208,16 +207,16 @@ export function ShellProvider(props: ParentProps) {
     if (shell.state.launch) navigate("/game", { replace: true });
   });
   onCleanup(() => shell.home.dispose());
-  createEffect(() => {
+  createTrackedEffect(() => {
     const current = Object.fromEntries(Object.entries(shell.state.notifications).map(([id, item]) => [id, { ...item }]));
     untrack(() => shell.notices.follow(current));
   });
-  createEffect(() => {
+  createTrackedEffect(() => {
     const { games, total } = shell.state;
     if (games.length < total) return shell.library.loadMore();
     if (shell.home.layout.state.ready && total) shell.home.layout.reconcile(games);
   });
-  return <ShellContext.Provider value={shell}>{props.children}</ShellContext.Provider>;
+  return <ShellContext value={shell}>{props.children}</ShellContext>;
 }
 
 export function useShell() {

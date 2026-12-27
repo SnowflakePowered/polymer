@@ -1,5 +1,5 @@
 import { For, Show, createTrackedEffect, createSignal, omit, type ParentProps } from "solid-js";
-import { type JSX } from "@solidjs/web";
+import type { JSX } from "@solidjs/web";
 import { Dialog as ArkDialog, Popover as ArkPopover, FloatingPanel as ArkFloating, Menu, useDialogContext, usePopoverContext, useFloatingPanelContext, useMenu } from "@ark-ui/solid";
 import { Button, ActionRow } from "./actions";
 import { embeddedRuntime, useInputScope, type ActionHint, type InputAction } from "./input";

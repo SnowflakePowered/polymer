@@ -1,5 +1,4 @@
-import { createTrackedEffect, unwrap } from "#runtime";
-import { createSignal, onCleanup } from "solid-js";
+import { createTrackedEffect, snapshot, createSignal, onCleanup } from "solid-js";
 import type { AudioState, GameLauncher } from "@polymer-fe/frontend/launch";
 import type { PauseRegistry } from "@polymer-fe/frontend/pause";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
@@ -38,7 +37,7 @@ export function useGameSession(options: GameSessionOptions) {
   createTrackedEffect(() => {
     const request = options.request(), current = ++sequence;
     if (!request || options.launch()) return;
-    options.games.start(unwrap(request), index => elements.get(index), () => current !== sequence || options.request() !== request)
+    options.games.start(snapshot(request), index => elements.get(index), () => current !== sequence || options.request() !== request)
       .then(instance => { if (instance) { options.launched(instance); bind(instance); } }, options.failed);
   });
 

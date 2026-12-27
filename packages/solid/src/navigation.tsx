@@ -1,5 +1,4 @@
-import { createContext, createSignal, onCleanup, useContext, type Accessor, type ParentProps } from "solid-js";
-import { createTrackedEffect, onSettled, provider } from "#runtime";
+import { createContext, createSignal, onCleanup, useContext, type Accessor, type ParentProps, createTrackedEffect, onSettled } from "solid-js";
 import { NavigationRouter, type ScopeOptions } from "@polymer-fe/frontend/navigation";
 export { embeddedRuntime } from "@polymer-fe/frontend/navigation";
 export type { ActionHint, ActionName, Direction, FocusRingDelegate, InputAction, ScopeOptions } from "@polymer-fe/frontend/navigation";
@@ -22,27 +21,19 @@ export class NavigationController extends NavigationRouter {
     this.addEventListener("active", () => this.signals.active[1](this.active));
   }
 
-  detach = () => {};
-
   attach(target: Document) {
     const focusout = () => queueMicrotask(this.updateRing);
     target.addEventListener("keydown", this.trapTab);
     target.addEventListener("focusout", focusout);
-    this.detach = () => { target.removeEventListener("keydown", this.trapTab); target.removeEventListener("focusout", focusout); };
+    return () => { target.removeEventListener("keydown", this.trapTab); target.removeEventListener("focusout", focusout); };
   }
 }
 
 const NavigationContext = createContext<NavigationController>();
 
-const Provider = provider(NavigationContext);
-
 export function NavigationProvider(props: ParentProps<{ controller: NavigationController }>) {
-  onSettled(() => {
-    const controller = props.controller;
-    controller.attach(document);
-    return controller.detach;
-  });
-  return <Provider value={props.controller}>{props.children}</Provider>;
+  onSettled(() => props.controller.attach(document));
+  return <NavigationContext value={props.controller}>{props.children}</NavigationContext>;
 }
 
 export function useNavigation<T extends NavigationController = NavigationController>() {

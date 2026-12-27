@@ -1,4 +1,4 @@
-import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createSignal, onSettled } from "solid-js";
 import type { ControllerMapping } from "@polymer-fe/frontend";
 import { ControllerOrder } from "@polymer-fe/frontend/controller-order";
 import { padIcon } from "@polymer-fe/controller-assets/icons";
@@ -24,7 +24,7 @@ export function OrderSheet(props: { mappings: readonly ControllerMapping[]; onDo
     try { await order.commit(); props.onDone(); } catch (reason) { fail(reason); setBusy(false); }
   };
   let root!: HTMLDivElement;
-  onMount(() => {
+  onSettled(() => {
     const owner = root.ownerDocument;
     const changed = () => setRevision(value => value + 1);
     const failed = (event: Event) => fail((event as CustomEvent<unknown>).detail);
@@ -36,12 +36,12 @@ export function OrderSheet(props: { mappings: readonly ControllerMapping[]; onDo
     order.addEventListener("error", failed);
     owner.addEventListener("keydown", keyboard);
     void order.start().catch(fail);
-    onCleanup(() => {
+    return () => {
       owner.removeEventListener("keydown", keyboard);
       order.removeEventListener("change", changed);
       order.removeEventListener("error", failed);
       order.dispose();
-    });
+    };
   });
   return <Sheet open title="Controllers" class="gl-order" onClose={() => void done()} buttons={<>
     <div class="gl-order-status">

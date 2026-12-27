@@ -1,6 +1,6 @@
-import { For, Show, createEffect, createMemo, onCleanup, onMount, type ParentProps } from "solid-js";
-import { DelegatedEvents, Portal, delegateEvents } from "solid-js/web";
-import { MemoryRouter, Route, createMemoryHistory, useLocation } from "@solidjs/router";
+import { For, Show, createTrackedEffect, createMemo, onSettled, type ParentProps } from "solid-js";
+import { Portal } from "@solidjs/web";
+import { createRouter, memoryHistory, useLocation } from "@solidjs/router";
 import { InputActionSource } from "@polymer-fe/frontend/input-actions";
 import { NavigationController, NavigationProvider, useNavigation } from "../ui/input";
 import { TextPrompt } from "../pages/game/TextPrompt";
@@ -10,18 +10,18 @@ import { SettingsWindow } from "../pages/SettingsPage";
 import { MACOS, OverlayMount, dragArea } from "../ui/controls";
 import { ShellProvider, useShell } from "./shell";
 
-const history = createMemoryHistory();
+const history = memoryHistory("/");
 const TOAST_MS = 4000;
 const HEADER = 78;
 
 function Toasts() {
   const shell = useShell();
   const visible = createMemo(() => Object.values(shell.state.notifications).filter(item => !item.dismissed).slice(-3));
-  createEffect(() => {
+  createTrackedEffect(() => {
     const settled = visible().filter(item => item.state !== "running");
     if (!settled.length) return;
     const timer = setTimeout(() => settled.forEach(item => shell.notifications.dismiss(item.id)), TOAST_MS);
-    onCleanup(() => clearTimeout(timer));
+    return () => clearTimeout(timer);
   });
   return <div class="gl-toasts"><For each={visible()}>{item =>
     <div class="gl-toast" data-state={item.state}>
@@ -45,19 +45,18 @@ function adopt(target: Document, className: string) {
   }
   target.body.className = className;
   useNavigation().track(target);
-  delegateEvents([...DelegatedEvents], target);
 }
 
 function GameWindow(props: { window: Window }) {
   const target = props.window.document;
   adopt(target, "gl-game-window");
-  return <Portal mount={target.body}><OverlayMount.Provider value={target.body}><GamePage /></OverlayMount.Provider></Portal>;
+  return <Portal mount={target.body}><OverlayMount value={target.body}><GamePage /></OverlayMount></Portal>;
 }
 
 function SettingsHost(props: { window: Window }) {
   const target = props.window.document;
   adopt(target, "gl-settings-window");
-  return <Portal mount={target.body}><OverlayMount.Provider value={target.body}><SettingsWindow window={props.window} /></OverlayMount.Provider></Portal>;
+  return <Portal mount={target.body}><OverlayMount value={target.body}><SettingsWindow window={props.window} /></OverlayMount></Portal>;
 }
 
 function Frame(props: ParentProps) {
@@ -88,14 +87,20 @@ function Frame(props: ParentProps) {
 
 function Root(props: ParentProps) {
   const navigation = new NavigationController();
+  navigation.track(document);
   const source = new InputActionSource(window.Polymer, navigation);
-  onMount(() => { source.start(); onCleanup(() => source.dispose()); });
+  onSettled(() => { source.start(); return () => source.dispose(); });
   return <NavigationProvider controller={navigation}><ShellProvider><Frame>{props.children}</Frame></ShellProvider></NavigationProvider>;
 }
 
+const Router = createRouter({
+  history,
+  routes: [
+    { path: "/", component: LibraryPage },
+    { path: "/game", component: GamePage },
+  ],
+});
+
 export function GlassApp() {
-  return <MemoryRouter history={history} root={Root}>
-    <Route path="/" component={LibraryPage} />
-    <Route path="/game" component={GamePage} />
-  </MemoryRouter>;
+  return <Router>{Root}</Router>;
 }

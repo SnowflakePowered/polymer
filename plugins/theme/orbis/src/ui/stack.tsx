@@ -1,5 +1,6 @@
-import { For, Show, batch, createEffect, createSignal, on, onMount, type JSX } from "solid-js";
-import { Portal } from "solid-js/web";
+import { For, Show, createEffect, createSignal, onSettled } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { Portal } from "@solidjs/web";
 import { useInputScope, useNavigation, type InputAction } from "@polymer-fe/solid/navigation";
 import { useShell } from "../app/shell";
 import { Glide } from "../home/motion";
@@ -78,13 +79,11 @@ export class Pages {
     const layer = this.current();
     if (this.layers().length < 2) return false;
     layer.leave?.();
-    batch(() => {
-      this.closing[1](layers => [...layers, layer]);
-      this.show(this.layers().slice(0, -1));
-      layer.sink(-1, () => {
-        layer.turn.stop();
-        this.closing[1](layers => layers.filter(other => other !== layer));
-      });
+    this.closing[1](layers => [...layers, layer]);
+    this.show(this.layers().slice(0, -1));
+    layer.sink(-1, () => {
+      layer.turn.stop();
+      this.closing[1](layers => layers.filter(other => other !== layer));
     });
     return true;
   }
@@ -106,10 +105,9 @@ export function PageStack(props: { pages: Pages; corner: boolean; onBack(): void
     if (target) target.focus({ preventScroll: target === layer.focused });
     else (document.activeElement as HTMLElement | null)?.blur();
   };
-  onMount(() => {
-    const scroll = new TouchScroll(view, shell.home.unit, () => current().root.firstElementChild as HTMLElement);
-    createEffect(on(current, () => { scroll.halt(); requestAnimationFrame(focus); }));
-  });
+  let scroll: TouchScroll | undefined;
+  onSettled(() => { scroll = new TouchScroll(view, shell.home.unit, () => current().root.firstElementChild as HTMLElement); });
+  createEffect(current, () => { scroll?.halt(); requestAnimationFrame(focus); });
   const reach = (item: HTMLElement | undefined) => {
     item?.focus();
     item?.scrollIntoView({ block: "nearest" });

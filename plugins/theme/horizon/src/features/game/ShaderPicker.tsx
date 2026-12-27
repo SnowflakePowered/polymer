@@ -1,5 +1,5 @@
 import { For, Show, createSignal, onSettled } from "solid-js";
-import { createResource } from "@polymer-fe/solid/solid2";
+import { createResource } from "@polymer-fe/solid/state";
 import type { PlatformShader } from "@polymer-fe/frontend/shaders";
 import { useShell } from "../../app/shell-context";
 import { SettingRow, TextField, Toggle, useInputScope, useNavigation } from "../../ui";

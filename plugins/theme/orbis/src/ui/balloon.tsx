@@ -1,5 +1,5 @@
-import { For, onMount } from "solid-js";
-import { Portal } from "solid-js/web";
+import { For, onSettled } from "solid-js";
+import { Portal } from "@solidjs/web";
 import { useInputScope } from "@polymer-fe/solid/navigation";
 import { useShell } from "../app/shell";
 import { useSounds } from "./sounds";
@@ -17,7 +17,7 @@ export function Balloon(props: BalloonProps) {
 function BalloonBody(props: BalloonProps) {
   let root!: HTMLElement;
   const home = useShell().home, sounds = useSounds();
-  onMount(() => sounds.play("dialog"));
+  onSettled(() => sounds.play("dialog"));
   useInputScope(() => ({ root, overlay: true, navigation: true, initialFocus: () => root.querySelector<HTMLElement>("button"), handle: action => {
     if (action.type !== "back") return false;
     props.onClose();

@@ -1,4 +1,5 @@
-import { createEffect, createResource, createSignal, on, onCleanup, type Accessor } from "solid-js";
+import { createEffect, createSignal, onCleanup, type Accessor } from "solid-js";
+import { createResource } from "@polymer-fe/solid/state";
 import type { LibraryShowcase, LibraryState } from "@polymer-fe/frontend/library-state";
 
 type Vector = [number, number, number];
@@ -26,7 +27,7 @@ const SIZE = 0.7 * Math.hypot(SELECTED_POSITION[1] - CAMERA[1], CAMERA[2]) / SEL
 export type CartModel = { src: string; disc: boolean };
 export type CartLabel = { src?: string; scan?: boolean };
 export type CartLook = { finish?: string; color?: string };
-type Bindings = Record<`attr:data-${string}`, string | undefined>;
+type Bindings = Record<`data-${string}`, string | undefined>;
 export type CartPose = { x: number; y: number; depth: number; orbit: string; orientation: string };
 type Ease = (t: number) => number;
 type Segment<T> = [start: number, duration: number, target: T, ease: Ease];
@@ -74,15 +75,15 @@ export class CartStage {
     if (model.disc) {
       const shader = `${finishes}${CartStage.discFinishes.includes(look?.finish ?? "") ? `disc_${look!.finish}` : "disc"}.wgsl`;
       return {
-        "attr:data-disc-shader": shader, "attr:data-disc-params": "1",
-        "attr:data-disc_label-shader": shader, "attr:data-disc_label-params": `2 ${label.scan ? 1 : 0}`, "attr:data-disc_label-src": label.src,
+        "data-disc-shader": shader, "data-disc-params": "1",
+        "data-disc_label-shader": shader, "data-disc_label-params": `2 ${label.scan ? 1 : 0}`, "data-disc_label-src": label.src,
       };
     }
     const finish = CartStage.finishes.find(entry => entry.id === look?.finish);
     return {
-      "attr:data-label-src": label.src,
-      "attr:data-casing-shader": finish && `${finishes}${finish.id}.wgsl`,
-      "attr:data-casing-color": finish && (CartStage.colors[look?.color ?? ""] ?? finish.color),
+      "data-label-src": label.src,
+      "data-casing-shader": finish && `${finishes}${finish.id}.wgsl`,
+      "data-casing-color": finish && (CartStage.colors[look?.color ?? ""] ?? finish.color),
     };
   }
 
@@ -142,7 +143,7 @@ export class CartStage {
    */
   static turning(time: Accessor<number>, settle = false): Accessor<[number, number]> {
     const [turn, setTurn] = createSignal<[number, number]>([0, 0]);
-    createEffect(on(time, (now, before = now) => {
+    createEffect(time, (now, before = now) => {
       const elapsed = now - before;
       const stick = window.Polymer.controllers.players.map(player => window.Polymer.input.get(player.index)?.rightStick).find(value => value && Math.hypot(...value) > 8000);
       if (stick) {
@@ -155,8 +156,7 @@ export class CartStage {
           return Math.abs(tilt) + Math.abs(rest) < 0.05 ? [0, 0] : [tilt * keep, rest * keep];
         });
       }
-      return now;
-    }));
+    });
     return turn;
   }
 

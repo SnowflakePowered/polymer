@@ -1,5 +1,4 @@
-import { Show, createMemo } from "solid-js";
-import { unwrap } from "@polymer-fe/solid/solid2";
+import { snapshot, Show, createMemo } from "solid-js";
 import { DialogParts as Dialog, Button, ActionHints } from "../../ui";
 import { Icon } from "../../ui";
 import { OverlayPortal } from "../../ui";
@@ -37,7 +36,7 @@ export function GameDetailsPage() {
     const launchableId = shell.model.launchableId;
     const current = emulator();
     if (!launchableId || !current) return;
-    const values = structuredClone(unwrap(current.userConfiguration)) as Record<string, Record<string, boolean | number | string | null>>;
+    const values = structuredClone(snapshot(current.userConfiguration)) as Record<string, Record<string, boolean | number | string | null>>;
     (values[group] ||= {})[option] = value;
     updateEmulator((candidate) => {
       candidate.userConfiguration = values;

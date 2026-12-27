@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js";
-import { type JSX } from "@solidjs/web";
+import type { JSX } from "@solidjs/web";
 
 export type IconName = "play" | "pause" | "stop" | "home" | "library" | "settings" | "power" | "search" | "controller" | "volume" | "close" | "back" | "storage" | "info" | "more" | "display" | "notification" | "user" | "key" | "disc" | "check" | "download" | "theme";
 
