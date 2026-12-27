@@ -3,7 +3,8 @@ import { createSignal, flush, For, Show, type Accessor } from "solid-js";
 import { render } from "@solidjs/web";
 import { Clock, Wallpaper } from "./status";
 import { GameTile, DocketCard } from "./tiles";
-import { bindPinch } from "@polymer-fe/frontend/pinch";
+import { HomeGestures } from "./gestures";
+import { GridScroll } from "./grid-scroll";
 import { Glyph, Hint } from "./glyph";
 import type { InputAction } from "@polymer-fe/frontend/navigation";
 import type { Tile } from "./library";
@@ -17,6 +18,8 @@ import "./silk.css";
 
 type Actions = {
   navigate(): void;
+  loadTiles(offset: number, limit: number): Promise<Tile[]>;
+  page(): void;
   activate(tile: Tile, index: number): void;
   back(): void;
   move(index: number): void;
@@ -70,6 +73,11 @@ export class Home {
   private grid!: HTMLDivElement;
   private strip!: HTMLDivElement;
   private unmount: () => void;
+  private gestures: HomeGestures;
+  private scroll?: GridScroll;
+  private pendingOffset = -1;
+  private landed = false;
+  private updateWindow!: (tiles: Tile[], pages: string) => void;
   private updatePage!: (page: Page) => void;
   private land!: (item: Tile | undefined) => void;
   private showDock!: (name: string) => void;
@@ -84,7 +92,6 @@ export class Home {
   private dock: Dock;
   private layout: Layout;
   private motion: HomeMotion;
-  private releasePinch: () => void;
   private tiles: Tile[] = [];
   cursor = 0;
   private offset = 0;
@@ -96,17 +103,7 @@ export class Home {
     this.node.className = "silk";
     theme.apply(this.node);
     this.motion = new HomeMotion(theme);
-    let lastStep = 1;
-    this.releasePinch = bindPinch(this.node, {
-      change(scale) {
-        const ratio = scale / lastStep;
-        if (ratio < 0.7 || ratio > 1.3) {
-          actions.zoom(ratio < 0.7 ? 1 : -1);
-          lastStep = scale;
-        }
-      },
-      end() { lastStep = 1; },
-    });
+    this.gestures = new HomeGestures(this.node, actions.zoom, vertical => this.beginScroll(vertical));
     this.layout = new Layout(settings, window.innerWidth, window.innerHeight);
     this.dock = new Dock(theme, settings.dock, actions.shortcut, (name, index) => {
       const selected = this.buttons[this.cursor - this.offset];
@@ -138,6 +135,7 @@ export class Home {
     const [dockName, setDock] = createSignal("");
     const [moving, setMoving] = createSignal("");
     this.updatePage = setPage;
+    this.updateWindow = (tiles, pages) => setPage(previous => ({ ...previous, tiles, pages }));
     this.land = setItem;
     this.showDock = setDock;
     this.moving = setMoving;
@@ -177,7 +175,105 @@ export class Home {
     else this.actions.activate(this.tiles[index - this.offset], index);
   }
 
+  get panned() { return !!this.scroll; }
+
+  stopScrolling() {
+    this.gestures.stop();
+  }
+
+  private beginScroll(vertical: boolean) {
+    if (!this.total || this.node.hasAttribute("data-moving")) return;
+    const track = new GridScroll(this.layout, this.total, this.cursor, this.first, this.expanded, done => this.slide(track, done));
+    if (vertical !== track.vertical) return;
+    this.dock.focus(-1);
+    this.motion.settle();
+    this.motion.follow(this.tiles, this.positions, this.first);
+    if (this.scroll) track.position = this.scroll.position;
+    this.scroll = track;
+    this.pendingOffset = -1;
+    this.grid.style.left = "";
+    this.grid.style.willChange = "transform";
+    this.buttons.forEach(button => {
+      button.style.transform = "";
+      button.style.opacity = "";
+    });
+    return track;
+  }
+
+  private slide(track: GridScroll, done: boolean) {
+    if (this.scroll !== track) return;
+    this.landed = done;
+    const { offset, limit } = track.range();
+    const need = offset !== this.offset || this.tiles.length < Math.min(limit, this.total - offset);
+    if (!need) this.pendingOffset = -1;
+    else if (offset !== this.pendingOffset) void this.loadWindow(track, offset, limit);
+    this.paintScroll(track);
+  }
+
+  private async loadWindow(track: GridScroll, offset: number, limit: number) {
+    this.pendingOffset = offset;
+    try {
+      const tiles = await this.actions.loadTiles(offset, limit);
+      if (this.scroll !== track || offset !== this.pendingOffset) return;
+      this.pendingOffset = -1;
+      this.tiles = this.reuse(tiles, offset);
+      this.offset = offset;
+      flush(() => this.updateWindow(this.tiles, this.pageLabel(track.first)));
+      this.buttons = Array.from(this.grid.children) as HTMLElement[];
+      this.paintScroll(track);
+    } catch (error) {
+      if (this.scroll === track && this.pendingOffset === offset) this.pendingOffset = -1;
+      console.warn("silk: slide artwork", error);
+    }
+  }
+
+  private paintScroll(track: GridScroll) {
+    const index = track.index;
+    this.positions = track.place(this.grid, this.buttons, this.offset);
+    if (track.page && this.first !== track.first) {
+      this.actions.page();
+      this.updateWindow(this.tiles, this.pageLabel(track.first));
+    }
+    this.first = track.first;
+    if (this.buttons[index - this.offset]) this.followSelection(index);
+    if (this.rootPositions.length) {
+      this.effects.backdrop(this.layout, this.tiles.concat(this.visibleRoots), this.positions.concat(this.rootPositions), true);
+    } else this.effects.backdrop(this.layout, this.tiles, this.positions, true);
+    if (this.landed) {
+      this.grid.style.willChange = "";
+      this.motion.follow(this.tiles, this.positions, this.first);
+      if (this.current && this.pendingOffset < 0) this.showSelection();
+    }
+  }
+
+  private followSelection(index: number) {
+    const previous = this.buttons[this.cursor - this.offset];
+    const next = this.buttons[index - this.offset];
+    if (previous !== next || !next.hasAttribute("data-selected")) {
+      previous?.removeAttribute("data-selected");
+      next.setAttribute("data-selected", "");
+      this.motion.select(previous, next);
+      this.cursor = index;
+    }
+    this.focus();
+  }
+
+  private reuse(tiles: Tile[], offset: number) {
+    return tiles.map((tile, i) => {
+      const old = this.tiles[offset + i - this.offset];
+      return old?.id === tile.id ? old : tile;
+    });
+  }
+
+  private pageLabel(first: number) {
+    const { pages, rows, columns } = this.layout;
+    const size = rows * columns;
+    return pages && this.total > size ? (first / size + 1) + " / " + Math.ceil(this.total / size) : "";
+  }
+
   resize() {
+    this.gestures.stop(false);
+    this.scroll = undefined;
     this.layout = new Layout(this.settings, window.innerWidth, window.innerHeight);
     this.dock.focus(-1);
   }
@@ -203,10 +299,10 @@ export class Home {
     const layout = this.layout;
     layout.apply(this.node);
     this.buttons[this.cursor - this.offset]?.removeAttribute("data-selected");
-    this.tiles = scroll ? tiles.map((tile, i) => {
-      const old = this.tiles[offset + i - this.offset];
-      return old?.id === tile.id ? old : tile;
-    }) : tiles;
+    this.gestures.stop(false);
+    this.scroll = undefined;
+    this.grid.style.transform = this.grid.style.willChange = "";
+    this.tiles = scroll ? this.reuse(tiles, offset) : tiles;
     this.first = first;
     this.offset = offset;
     this.total = total;
@@ -215,13 +311,12 @@ export class Home {
     this.parentIndex = parent;
     this.node.toggleAttribute("data-expanded", this.expanded);
     this.grid.style.left = first === offset ? "" : this.gutter + "px";
-    const size = layout.rows * layout.columns;
     const start = Math.max(0, parent - 1);
     const docket = layout.docket;
     this.visibleRoots = docket && heading ? roots.slice(start, start + docket.columns + 2) : [];
     flush(() => this.updatePage({ heading, layout, tiles: this.tiles, roots: this.visibleRoots, start, parent,
       single: layout.rows === 1 && !layout.dual && !docket && this.settings.presentation !== "split",
-      clock24: this.settings.clock24, showTitles: this.settings.showTitles, pages: layout.pages && total > size ? (offset / size + 1) + " / " + Math.ceil(total / size) : "" }));
+      clock24: this.settings.clock24, showTitles: this.settings.showTitles, pages: this.pageLabel(first) }));
     this.buttons = Array.from(this.grid.children) as HTMLElement[];
     this.rootPositions = docket ? Array.from(this.strip.children, (button, i) => docket.place(button as HTMLElement, start + i - parent, false)) : [];
     this.select(cursor, true, !scroll);
@@ -299,6 +394,7 @@ export class Home {
   }
 
   handle(action: InputAction) {
+    this.stopScrolling();
     if (action.type === "next" && action.origin === "controller") {
       this.actions.notifications();
       return true;
@@ -324,8 +420,9 @@ export class Home {
   }
 
   dispose() {
+    this.gestures.dispose();
+    this.scroll = undefined;
     this.unmount();
-    this.releasePinch();
     this.motion.dispose();
     this.effects.dispose();
     this.node.remove();

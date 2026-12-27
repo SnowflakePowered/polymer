@@ -69,6 +69,12 @@ export class HomeMotion {
     });
   }
 
+  follow(tiles: Tile[], positions: number[][], first: number) {
+    this.grid.stop();
+    this.lastOffset = first;
+    this.points = new Map(tiles.map((tile, i) => [tile.id, positions[i]]));
+  }
+
   select(previous?: HTMLElement, next?: HTMLElement) {
     if (!this.force || previous === next || this.ratio === 1) return;
     const leaving = previous?.querySelector<HTMLElement>(".face:not([data-standalone]) .art");

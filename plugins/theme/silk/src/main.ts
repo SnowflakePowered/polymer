@@ -123,6 +123,8 @@ class Silk extends ThemeShell<Screen, Home> {
     });
     const home = new Home(theme, {
       navigate: () => this.screen.play("navigate"),
+      loadTiles: (offset, limit) => this.artwork(offset, limit),
+      page: () => this.screen.play("page_change"),
       back: () => this.back(), activate: (tile, index) => this.activate(tile, index),
       move: index => this.move(index), shortcut: (name, slot) => this.shortcut(name, slot),
       info: () => this.info(), notifications: () => this.notifications(),
@@ -432,7 +434,7 @@ class Silk extends ThemeShell<Screen, Home> {
       const from = this.items.findIndex(tile => tile.id === this.moving!.tile.id);
       this.items.splice(index, 0, ...this.items.splice(from, 1));
       this.page(index);
-    } else if (this.view && !shifted) {
+    } else if (this.view && !shifted && !this.view.panned) {
       this.revision++;
       this.view.select(index);
     } else this.page(index);
@@ -454,6 +456,10 @@ class Silk extends ThemeShell<Screen, Home> {
     } else this.message("Game unavailable", "No launchable was found for this game.");
   }
 
+  private artwork(offset: number, limit: number) {
+    return Promise.all(this.items.slice(offset, offset + limit).map(tile => this.library.artwork(tile)));
+  }
+
   private page(requested: number, reset = false) {
     const home = this.view;
     if (!home) return;
@@ -462,11 +468,10 @@ class Silk extends ThemeShell<Screen, Home> {
     const index = Math.max(0, Math.min(requested, total - 1));
     const folder = this.library.get(this.parent);
     const { first, offset, limit } = home.range(index, reset, !!folder);
-    const rows = this.items.slice(offset, offset + limit);
     const roots = folder && this.preferences.view === "docket" ? this.library.roots.filter(tile => tile.folder) : [];
     const parent = roots.findIndex(tile => tile.id === folder?.id);
     if (folder && parent < 0 && this.preferences.view === "docket") roots.unshift(folder);
-    void Promise.all(rows.map(tile => this.library.artwork(tile))).then(tiles => {
+    void this.artwork(offset, limit).then(tiles => {
       if (this.view !== home || revision !== this.revision) return;
       home.show(folder?.title ?? "", tiles, offset, total, index, roots, Math.max(0, parent), first, !reset && !this.moving);
     }).catch(error => this.message("Artwork unavailable", error));
@@ -569,6 +574,7 @@ class Silk extends ThemeShell<Screen, Home> {
   protected suspend(suspended: boolean) {
     this.screen.background(!!this.game, this.preferences.musicVolume);
     if (this.view) {
+      if (suspended) this.view.stopScrolling();
       this.view.effects.suspended = suspended;
       this.view.node.style.willChange = suspended && !this.game ? "transform" : "";
       if (!suspended) {

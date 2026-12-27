@@ -40,9 +40,9 @@ export function GameTile(props: {
 
 export function DocketCard(props: { tile?: Tile; hero: boolean; heading: string }) {
   return <div class="card surface">
-    <Show when={props.tile}>{tile => props.hero && tile().hero
-      ? <img class="cover" src={tile().hero} />
-      : <Artwork tile={tile()} class="icon" />}</Show>
+    <Show keyed when={props.tile}>{tile => props.hero && tile.hero
+      ? <img class="cover" src={tile.hero} />
+      : <Artwork tile={tile} class="icon" />}</Show>
     <div class="info">
       <div class="category">{props.tile?.subtitle ?? props.heading}</div>
       <div class="name">{props.tile?.title ?? "No games"}</div>

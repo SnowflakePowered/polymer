@@ -21,7 +21,7 @@ export class Layout {
   readonly pages: boolean;
   readonly labels: boolean;
   readonly docket?: Docket;
-  private readonly stride: number;
+  readonly stride: number;
 
   constructor(readonly settings: GridSettings, width: number, height: number) {
     const { view, presentation, splitPercent } = settings;
@@ -89,14 +89,14 @@ export class Layout {
   place(button: HTMLElement, distance: number, list: boolean) {
     if (this.docket) return this.docket.place(button, distance, list);
     const cover = this.settings.view === "cover";
-    const scale = distance === 0 ? 1 : cover ? 0.5 : 0.6;
+    const scale = 1 - Math.min(1, Math.abs(distance)) * (cover ? 0.5 : 0.4);
     const base = cover ? (this.width - this.cell) / 2 : this.gutter;
-    const x = base + distance * this.stride + (cover ? Math.sign(distance) * this.tile * 0.25 : 0);
+    const x = base + distance * this.stride + (cover ? Math.max(-1, Math.min(1, distance)) * this.tile * 0.25 : 0);
     const y = cover ? 0 : (1 - scale) * this.tile / 2;
-    button.style.visibility = !cover && distance < 0 ? "hidden" : "visible";
-    button.style.zIndex = String(1000 - Math.abs(distance));
+    button.style.visibility = !cover && distance <= -1 ? "hidden" : "visible";
+    button.style.zIndex = String(1000 - Math.round(Math.abs(distance)));
     button.style.transform = "translateX(" + x + "px) translateY(" + y + "px) scale(" + scale + ")";
-    return [x + this.cell / 2, this.top + y + this.cell / 2, !cover && distance < 0 ? 0 : this.tile * scale / 2, Math.abs(distance)];
+    return [x + this.cell / 2, this.top + y + this.cell / 2, !cover && distance <= -1 ? 0 : this.tile * scale / 2, Math.abs(distance)];
   }
 
   apply(node: HTMLElement) {
