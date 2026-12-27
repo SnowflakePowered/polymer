@@ -5,76 +5,113 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   inset: 0;
   overflow: hidden;
   color: var(--text_primary);
-  background-image: linear-gradient(155deg, var(--background_gradient_start), var(--background_gradient_end));
-  font-size: 2.5vmin;
+  background-image: linear-gradient(180deg, var(--background_gradient_start), var(--background_gradient_end));
+  --shift: 0px;
 }
-.silk .wallpaper, .silk .hero, .silk .shade, .silk .backdrop, .silk .overlay {
+.silk[data-dock-top] { --shift: 52em; }
+.silk .wallpaper, .silk .shade, .silk .backdrop, .silk .overlay {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-.silk .hero { overflow: hidden; }
+.silk .hero {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--shift);
+  height: var(--hero);
+  border-radius: 0 0 16em 16em;
+  overflow: hidden;
+}
 .silk[data-hero="NONE"] .hero { display: none; }
-.silk[data-hero="VIGNETTE"] .hero {
+.silk[data-hero="VIGNETTE"] .backdrop {
   left: auto;
   width: var(--vignette);
-  height: 66%;
-  mask-image: radial-gradient(ellipse at 65% 25%, black 8%, transparent 72%);
+  mask-image: linear-gradient(90deg, transparent, black 65%);
 }
 .silk[data-shade] .shade { background-image: linear-gradient(0deg, #000b, transparent); }
-.silk .bar, .silk .footer {
+.silk .hero[data-text] .backdrop { mask-image: linear-gradient(90deg, transparent, #0001 24%, black 68%); }
+.silk .surface {
+  background-image: linear-gradient(180deg, var(--card_gradient_start), var(--card_gradient_end));
+  box-shadow: 0 2px 5px var(--drop_shadow), inset 0 1px 2px #ffffff45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.silk .bar {
   position: absolute;
-  left: 4vw;
-  right: 4vw;
+  top: calc(var(--shift) + 8em);
+  left: 8em;
+  right: 8em;
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
-.silk .bar { top: 4vh; font-size: 3vmin; font-weight: 600; }
-.silk .heading, .silk .picker, .silk .title, .silk .subtitle {
+.silk .heading, .silk .clock, .silk .back, .silk .menu {
+  font-size: 15em;
+  font-weight: 600;
+  height: 2.8em;
+  min-width: 5em;
+  max-width: 23vw;
+  padding: 0 0.9em;
+  border-radius: 0.92em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.silk .picker {
-  max-width: 50%;
-  padding: 1.15vmin 2.4vmin;
-  border-radius: 4vmin;
-  font-size: 2.2vmin;
-  background-image: linear-gradient(160deg, var(--card_gradient_start), var(--card_gradient_end));
-  box-shadow: 0 0.45vmin 1.5vmin var(--drop_shadow);
+.silk .heading::before {
+  content: "";
+  width: 1.3em;
+  height: 1.3em;
+  border: 2px solid #ffffffbd;
+  border-radius: 50%;
+  margin-right: 0.6em;
+  background-image: linear-gradient(145deg, var(--accent_gradient_start), var(--accent_gradient_end));
 }
-.silk .caption { position: absolute; left: 4vw; top: 18vh; right: 6vw; }
-.silk .title { height: 15vh; font-size: 6.2vmin; font-weight: 700; display: block; }
-.silk .subtitle { color: var(--text_secondary); margin-bottom: 1vh; }
+.silk .caption {
+  position: absolute;
+  top: calc(var(--shift) + 8em);
+  left: 28%;
+  width: 44%;
+  height: 50em;
+  text-align: center;
+}
+.silk .title, .silk .subtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.silk .title { font-size: 21em; font-weight: 700; }
+.silk .subtitle { color: var(--text_secondary); font-size: 12em; margin-bottom: 0.22em; }
+.silk[data-layout="split"] .caption {
+  top: calc(var(--shift) + 56em);
+  left: 12em;
+  width: 56%;
+  height: calc(var(--hero) - 64em);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: left;
+}
+.silk[data-layout="split"] .title { font-size: 28em; }
+.silk .title:has(.logo) { height: 100%; }
 .silk .logo { height: 100%; object-fit: contain; object-position: left center; }
 .silk .grid {
   position: absolute;
-  top: 40vh;
-  left: 4vw;
-  right: 4vw;
-  height: 46vh;
+  top: calc(var(--top) + var(--shift));
+  left: var(--gutter);
   display: grid;
-  grid-template-rows: 1fr 1fr;
-  align-items: center;
-  justify-items: center;
+  grid-auto-flow: column;
+  grid-auto-columns: var(--cell);
+  grid-template-rows: repeat(var(--rows), var(--cell));
 }
 .silk .tile {
   position: relative;
-  width: 96%;
-  max-width: 21vh;
-  aspect-ratio: 1;
-  border-radius: var(--radius);
+  width: var(--cell);
+  height: var(--cell);
   transform: scale(var(--scale));
-  display: flex;
-  justify-content: center;
-  align-items: center;
 }
 .silk .face {
   position: absolute;
-  inset: var(--stroke);
+  inset: var(--inset);
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -83,15 +120,20 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   background-color: var(--tile_background);
   border: 1px solid var(--tile_border);
   border-radius: var(--radius);
-  box-shadow: 0 0.6vmin 1.4vmin var(--drop_shadow);
+  box-shadow: 0 3em 6em var(--drop_shadow), inset 0 1em 2em #ffffff40;
 }
-.silk .tile[data-selected] {
-  transform: scale(1);
-  background-image: linear-gradient(135deg, var(--selection_gradient_start), var(--selection_gradient_end));
-  box-shadow: 0 0 2.4vmin var(--accent_glow);
+.silk .tile[data-selected] { transform: scale(1); }
+.silk:not([data-docked]) .tile[data-selected]::before {
+  content: "";
+  position: absolute;
+  inset: 5%;
+  border-radius: var(--radius);
+  background-image: linear-gradient(165deg, var(--selection_gradient_start), var(--selection_gradient_end));
+  box-shadow: 0 0 9em var(--accent_glow);
 }
-.silk[data-cursor$="ANIMATED"] .tile[data-selected] { animation: silk-pulse 1.25s ease-in-out infinite alternate; }
-@keyframes silk-pulse { from { transform: scale(0.97); } to { transform: scale(1.02); } }
+.silk:not([data-docked]) .tile[data-selected] .face { inset: calc(5% + var(--stroke)); }
+.silk[data-cursor$="ANIMATED"] .tile[data-selected]::before { animation: silk-pulse 1.25s ease-in-out infinite alternate; }
+@keyframes silk-pulse { from { transform: scale(0.99); } to { transform: scale(1.045); } }
 .silk .art { width: var(--art); height: var(--art); object-fit: cover; mask-size: 100% 100%; }
 .silk .folder-art { object-fit: contain; }
 .silk .folder {
@@ -109,20 +151,54 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   width: 44%;
   height: 24%;
   background-color: var(--accent_gradient_start);
-  border-radius: 0.9vmin 0.9vmin 0 0;
+  border-radius: 4em 4em 0 0;
 }
 .silk .label {
-  width: 86%;
+  width: 90%;
   max-height: 40%;
   overflow: hidden;
   text-align: center;
   font-weight: 600;
-  font-size: 2.1vmin;
+  font-size: var(--label);
 }
-.silk[data-glass] .picker, .silk[data-glass="tiles"] .face {
+.silk .dock {
+  position: absolute;
+  bottom: 6em;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 14em;
+  height: 48em;
+  gap: 14em;
+  padding: 0 16em;
+}
+.silk .dock[data-top] { bottom: auto; top: 6em; }
+.silk .shortcut {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30em;
+  height: 30em;
+  border-radius: 50%;
+  box-shadow: 0 2em 4em var(--drop_shadow);
+}
+.silk .shortcut svg { width: 72%; height: 72%; }
+.silk .dock[data-shape="SQUIRCLE"] .shortcut { border-radius: 32%; }
+.silk .dock[data-shape="ROUNDED_SQUARE"] .shortcut { border-radius: 18%; }
+.silk .dock[data-shape="SQUARE"] .shortcut { border-radius: 0; }
+.silk .shortcut[data-active] { outline: 3em solid var(--selection_gradient_start); }
+.silk .dock-name, .silk[data-docked] .title, .silk[data-docked] .subtitle { display: none; }
+.silk[data-docked] .dock-name { display: block; font-size: 21em; font-weight: 700; line-height: 2em; }
+.silk .back, .silk .menu { position: absolute; bottom: 0.6em; font-size: 13em; }
+.silk .back { left: 0.6em; }
+.silk .menu { right: 0.6em; }
+.silk[data-dock-top] .back, .silk[data-dock-top] .menu { top: 0.6em; bottom: auto; }
+.silk[data-glass] .surface, .silk[data-glass="tiles"] .face {
   background-image: none;
   background-color: color-mix(in srgb, var(--card_gradient_start) calc(100% * var(--tint)), transparent);
   backdrop-filter: blur(var(--blur));
 }
-.silk .footer { bottom: 4vh; color: var(--text_secondary); font-size: 2.1vmin; }
-.silk .hints { white-space: pre; }
+.silk .dock[data-transparent] { background: none; box-shadow: none; backdrop-filter: none; }
+@media (max-aspect-ratio: 11/10) {
+  .silk .back, .silk .menu { display: none; }
+}

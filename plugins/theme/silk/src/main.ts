@@ -1,10 +1,11 @@
 import "@polymer-fe/frontend";
 import type { InputAction } from "@polymer-fe/frontend/navigation";
 import type { ScreenLayout } from "@polymer-fe/theme-shell/game";
-import { MenuStyle, type ShellScreen } from "@polymer-fe/theme-shell/menu";
+import { MenuStyle, type MenuEntry, type ShellScreen } from "@polymer-fe/theme-shell/menu";
 import { ThemeShell, type ShellPreferences } from "@polymer-fe/theme-shell/shell";
 import { ThemeStorage, type InstalledTheme } from "@polymer-fe/theme-shell/themes";
 import { Home } from "./home";
+import type { Shortcut } from "./dock";
 import { Library, type Tile } from "./library";
 import { Cocoon } from "./theme";
 
@@ -12,14 +13,17 @@ class Preferences implements ShellPreferences {
   theme = "";
   screens: ScreenLayout = "stacked";
   volume = 1;
+  rows = 3;
+  presentation = "auto";
+  splitPercent = 0;
 
   async load() {
     Object.assign(this, JSON.parse(await localStorage.getItem("silk.settings") ?? "{}"));
   }
 
   async save() {
-    const { theme, screens, volume } = this;
-    await localStorage.setItem("silk.settings", JSON.stringify({ theme, screens, volume }));
+    const { theme, screens, volume, rows, presentation, splitPercent } = this;
+    await localStorage.setItem("silk.settings", JSON.stringify({ theme, screens, volume, rows, presentation, splitPercent }));
   }
 }
 
@@ -42,6 +46,7 @@ class Screen implements ShellScreen {
 }
 
 class Silk extends ThemeShell<Screen, Home> {
+  declare protected preferences: Preferences;
   private library!: Library;
   private folder: Tile | null = null;
   private homeIndex = 0;
@@ -56,7 +61,10 @@ class Silk extends ThemeShell<Screen, Home> {
       clearTimeout(this.refreshTimer);
       this.refreshTimer = setTimeout(() => this.page(this.view?.cursor ?? 0), 150);
     };
-    window.addEventListener("resize", refresh);
+    window.addEventListener("resize", () => {
+      this.view?.resize();
+      refresh();
+    });
     window.Polymer.library.addEventListener("contentchange", refresh);
     window.Polymer.library.addEventListener("metadatachange", refresh);
   }
@@ -83,16 +91,46 @@ class Silk extends ThemeShell<Screen, Home> {
       activate: tile => this.activate(tile),
       move: index => {
         this.screen.play("navigate");
-        if (index >= home.offset && index < home.offset + home.columns * 2) {
+        if (home.range(index, false).offset === home.offset) {
           this.revision++;
           home.select(index);
         } else this.page(index);
       },
-      themes: () => this.open(this.themesPage()),
-    });
+      shortcut: name => this.shortcut(name),
+    }, this.preferences);
     this.host.append(home.node);
     this.replace(home);
     this.page(0);
+  }
+
+  private shortcut(name: Shortcut) {
+    switch (name) {
+      case "Home": return this.page(0, null);
+      case "Themes": return this.open(this.themesPage());
+      case "Main menu": return this.router.dispatch({ type: "pause", origin: "controller", sourceId: null, event: new Event("pause") });
+      default: {
+        this.homeIndex = name === "Favorites" ? 1 : 0;
+        this.page(0, this.library.collections()[this.homeIndex]);
+      }
+    }
+  }
+
+  protected menuEntries(): MenuEntry[] {
+    const update = () => {
+      this.view?.resize();
+      this.page(this.view?.cursor ?? 0);
+      void this.preferences.save();
+    };
+    return [
+      { kind: "slider", label: "Grid rows", value: this.preferences.rows, min: 1, max: 5, step: 1, format: String,
+        change: value => { this.preferences.rows = value; update(); } },
+      { kind: "choice", label: "Home layout", value: this.preferences.presentation,
+        choices: [{ value: "auto", label: "Automatic" }, { value: "split", label: "Split hero" }, { value: "wallpaper", label: "Wallpaper" }],
+        change: value => { this.preferences.presentation = value; update(); } },
+      { kind: "choice", label: "Hero split", value: String(this.preferences.splitPercent),
+        choices: [0, 35, 40, 45, 50, 55, 60, 65, 70].map(value => ({ value: String(value), label: value ? value + "%" : "Automatic" })),
+        change: value => { this.preferences.splitPercent = Number(value); update(); } },
+    ];
   }
 
   private activate(tile: Tile) {
@@ -110,8 +148,7 @@ class Silk extends ThemeShell<Screen, Home> {
     const home = this.view;
     if (!home) return;
     const revision = ++this.revision;
-    const limit = home.columns * 2;
-    const offset = Math.floor(index / limit) * limit;
+    const { offset, limit } = home.range(index, folder !== this.folder);
     const result = folder?.folder
       ? this.library.games(folder.folder, offset, limit)
       : this.library.folders().then(rows => ({ total: rows.length, tiles: rows.slice(offset, offset + limit) }));
@@ -119,7 +156,7 @@ class Silk extends ThemeShell<Screen, Home> {
       if (this.view !== home || revision !== this.revision) return;
       if (offset && offset >= total) return this.page(0, folder);
       this.folder = folder;
-      home.show(folder ? "‹  " + folder.title : "Home", tiles, offset, total, Math.max(0, Math.min(index, total - 1)));
+      home.show(folder?.title ?? "", tiles, offset, total, Math.max(0, Math.min(index, total - 1)));
     }).catch(error => {
       if (this.view === home && revision === this.revision) this.message("Library unavailable", error);
     });

@@ -76,18 +76,18 @@ export class Cocoon {
       if (/^[a-z_]+$/.test(key)) node.style.setProperty("--" + key, color);
     }
     const style = node.style;
-    style.setProperty("--radius", this.number("icon_roundness", 0.22, 0, 0.5) * 100 + "%");
-    style.setProperty("--scale", String(this.number("hover_scale", 0.91, 0.5)));
-    style.setProperty("--art", this.number("icon_scale", 1, 0.5) * 100 + "%");
-    style.setProperty("--stroke", this.number("highlight_thickness", 0.75, 0.5) * 0.8 + "vmin");
-    style.setProperty("--vignette", this.number("hero_vignette_size", 0.7, 0.3) * 100 + "%");
+    style.setProperty("--radius", this.number("icon_roundness", 4 / 23, 0, 0.5) * 100 + "%");
+    style.setProperty("--scale", String(this.number("hover_scale", 1, 0.5)));
+    style.setProperty("--art", this.number("icon_scale", 0.87, 0.5) * 100 + "%");
+    style.setProperty("--stroke", this.number("highlight_thickness", 1, 0.5) * 4 + "em");
+    style.setProperty("--vignette", this.number("hero_vignette_size", 0.5, 0.3) * 100 + "%");
     const glass = String(this.settings.surface_material).toUpperCase() === "GLASS";
     if (glass) {
-      node.setAttribute("data-glass", this.settings.glass_on_tiles ? "tiles" : "panel");
-      style.setProperty("--blur", this.number("glass_blur", 4, 0, 10) * 3 + "px");
-      style.setProperty("--tint", String(this.number("glass_tint", 0.4)));
+      node.setAttribute("data-glass", this.settings.glass_on_tiles === false ? "panel" : "tiles");
+      style.setProperty("--blur", this.number("glass_blur", 8, 0, 10) * 3 + "px");
+      style.setProperty("--tint", String(this.number("glass_tint", 0.25)));
     }
-    node.setAttribute("data-hero", String(this.settings.hero_display_style ?? "VIGNETTE").toUpperCase());
+    node.setAttribute("data-hero", String(this.settings.hero_display_style ?? "FULLSCREEN").toUpperCase());
     node.setAttribute("data-cursor", String(this.settings.cursor_style ?? "ANIMATED").toUpperCase());
     if (String(this.settings.hero_gradient_style).toUpperCase() === "BLACK_GRADIENT") node.setAttribute("data-shade", "");
   }

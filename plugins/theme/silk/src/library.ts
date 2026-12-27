@@ -26,11 +26,11 @@ export class Library {
     const systems = platforms.map(id => this.folder(window.Polymer.machine(id)?.name ?? id,
       "by_platform/" + Cocoon.platform(id), { platforms: [id] }));
     systems.sort((a, b) => a.title.localeCompare(b.title));
-    return [
-      this.folder("All games", "all", {}),
-      this.folder("Favorites", "favorites", { where: { "user.favorite": true } }),
-      ...systems,
-    ];
+    return [...this.collections(), ...systems];
+  }
+
+  collections() {
+    return [this.folder("All games", "all", {}), this.folder("Favorites", "favorites", { where: { "user.favorite": true } })];
   }
 
   private folder(title: string, key: string, folder: LibraryGameQuery): Tile {
