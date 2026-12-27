@@ -59,7 +59,7 @@ export class Text extends Item {
     maximumLineCount: { type: "int", value: 0 }, textFormat: { type: "int", value: 2 }, style: { type: "int" }, styleColor: { type: "color" },
     padding: { type: "real" }, leftPadding: { type: "real" }, rightPadding: { type: "real" }, topPadding: { type: "real" }, bottomPadding: { type: "real" },
     contentWidth: { type: "real" }, contentHeight: { type: "real" }, paintedWidth: { type: "real" }, paintedHeight: { type: "real" },
-    lineCount: { type: "int", value: 1 }, truncated: { type: "bool" }, fontSizeMode: { type: "int" }, minimumPixelSize: { type: "real" }, renderType: { type: "int" },
+    lineCount: { type: "int", value: 1 }, truncated: { type: "bool" }, fontSizeMode: { type: "int" }, minimumPixelSize: { type: "real", value: 12 }, renderType: { type: "int" },
     linkColor: { type: "color", value: "#0000ff" }, hoveredLink: { type: "string" },
   };
   static override readonly signals: typeof QObject.signals = { linkActivated: ["link"], linkHovered: ["link"] };
@@ -78,6 +78,7 @@ export class Text extends Item {
   private readonly inner = document.createElement("div");
   private readonly content = this.inner.appendChild(document.createElement("span"));
   private measurer: HTMLElement | null = null;
+  private natural: HTMLElement | null = null;
   private fit: { low: number; high: number; size: number } | null = null;
   private elisionFrame = 0;
   private elided: string | null = null;
@@ -95,7 +96,7 @@ export class Text extends Item {
     return this.fontGroup ??= new Font(this);
   }
 
-  private static readonly MEASURED = new Set(["text", "wrapMode", "elide", "lineHeight", "lineHeightMode", "padding", "leftPadding", "rightPadding", "topPadding", "bottomPadding", "textFormat", "maximumLineCount", "fontSizeMode", "minimumPixelSize"]);
+  private static readonly MEASURED = new Set(["text", "wrapMode", "elide", "elideWidth", "lineHeight", "lineHeightMode", "padding", "leftPadding", "rightPadding", "topPadding", "bottomPadding", "textFormat", "maximumLineCount", "fontSizeMode", "minimumPixelSize"]);
 
   override changed(name: string) {
     super.changed(name);
@@ -228,9 +229,22 @@ export class Text extends Item {
     this.typeset(node.style);
     node.style.setProperty("position", "absolute");
     const constrained = this.wraps && this.explicitWidth;
-    node.style.setProperty("width", constrained ? `${Math.max(0, this.read<number>("width") - this.paddings()[0] - this.paddings()[1])}px` : "auto");
-    node.textContent = this.rich ? "" : this.plain || " ";
-    if (this.rich) this.markup(node);
+    node.style.setProperty("max-width", constrained ? `${Math.max(0, this.read<number>("width") - this.paddings()[0] - this.paddings()[1])}px` : "none");
+    node.textContent = "";
+    const label = constrained ? node.appendChild(document.createElement("span")) : node;
+    if (this.rich) this.markup(label);
+    else label.textContent = this.plain || " ";
+    if (constrained || this.fit) {
+      const natural = this.natural ??= Text.measuringHost().appendChild(document.createElement("div"));
+      this.font.apply(natural.style, this.font.size);
+      natural.style.setProperty("position", "absolute");
+      natural.style.setProperty("white-space", "pre");
+      natural.textContent = this.rich ? "" : this.plain;
+      if (this.rich) this.markup(natural);
+    } else {
+      this.natural?.remove();
+      this.natural = null;
+    }
   }
 
   private fitSize(tooWide: boolean, tooTall: boolean) {
@@ -250,18 +264,30 @@ export class Text extends Item {
     return true;
   }
 
-  private elideLines(node: HTMLElement, height: number) {
+  private elideLines(node: HTMLElement, width: number, height: number) {
     const characters = Array.from(this.plain);
-    let low = 0, high = characters.length;
-    const label = (length: number) => characters.slice(0, length).join("").trimEnd() + "…";
+    const mode = this.read<number>("elide");
+    let low = -1, high = characters.length, measured = 0;
+    const label = (length: number) => {
+      if (length < 0) return "";
+      const prefix = mode === 0 ? 0 : mode === 2 ? Math.ceil(length / 2) : length;
+      const suffix = characters.length - length + prefix;
+      return characters.slice(0, prefix).join("").trimEnd() + "…" + characters.slice(suffix).join("").trimStart();
+    };
     const probe = () => {
       const middle = Math.floor((low + high) / 2);
       node.textContent = label(middle);
       this.elisionFrame = requestAnimationFrame(() => {
-        if (node.getBoundingClientRect().height > height + 0.5 || node.scrollWidth > node.clientWidth + 1) high = middle;
-        else low = middle;
+        const bounds = node.getBoundingClientRect();
+        if (bounds.height > height + 0.5 || Math.max(bounds.width, node.scrollWidth) > width) high = middle;
+        else {
+          low = middle;
+          measured = Math.ceil(bounds.width);
+        }
         if (high - low > 1) return probe();
         this.elided = label(low);
+        if (this instanceof TextMetrics) this.property("elidedText")!.store(this.elided);
+        else for (const name of ["contentWidth", "paintedWidth"]) this.property(name)!.store(measured);
         this.repaint();
       });
     };
@@ -269,17 +295,28 @@ export class Text extends Item {
   }
 
   private visibleLines(node: HTMLElement, lines: number, overflow: boolean, available: number) {
-    if (!this.wraps || !this.explicitWidth || this.read<number>("elide") !== 1 || this.rich) return lines;
+    const mode = this.read<number>("elide");
+    if (this instanceof TextMetrics) {
+      const width = this.read<number>("elideWidth");
+      if (mode !== 3 && width > 0 && node.getBoundingClientRect().width > width) this.elideLines(node, width, Infinity);
+      else this.property("elidedText")!.store(this.plain);
+      return lines;
+    }
+    if (!this.explicitWidth || mode === 3 || this.rich || this.wraps && mode !== 1) return lines;
     const height = this.lineHeightPx || 1;
-    const visible = Math.min(lines, Math.max(1, Math.floor((available + 0.5) / height)));
-    if (overflow || visible < lines) this.elideLines(node, visible * height);
+    const visible = this.wraps ? Math.min(lines, Math.max(1, Math.floor((available + 0.5) / height))) : lines;
+    const [left, right] = this.paddings();
+    if (overflow || visible < lines) this.elideLines(node, this.width - left - right, visible * height);
     return visible;
   }
 
   private collect() {
     if (this.destroyed || !this.measurer || Text.pending.has(this)) return;
     const [left, right, top, bottom] = this.paddings(), empty = !this.plain;
-    const bounds = this.measurer.getBoundingClientRect(), width = empty ? 0 : Math.ceil(bounds.width);
+    const bounds = this.measurer.getBoundingClientRect();
+    const wrapped = this.wraps && this.explicitWidth ? this.measurer.firstElementChild?.getBoundingClientRect() : null;
+    const width = empty ? 0 : Math.ceil(wrapped?.width || bounds.width);
+    const natural = this.natural?.getBoundingClientRect();
     const limit = this.read<number>("maximumLineCount"), lines = Math.max(1, Math.round(bounds.height / (this.lineHeightPx || 1)));
     const clipped = limit > 0 && lines > limit;
     const tooWide = this.explicitWidth && Math.max(bounds.width, this.measurer.scrollWidth) > this.width - left - right + 0.5;
@@ -291,7 +328,7 @@ export class Text extends Item {
     this.property("truncated")!.store(clipped || this.read<number>("elide") !== 3 && (tooWide || tooTall));
     for (const name of ["contentWidth", "paintedWidth"]) this.property(name)!.store(width);
     for (const name of ["contentHeight", "paintedHeight"]) this.property(name)!.store(height);
-    if (!(this.wraps && this.explicitWidth)) this.property("implicitWidth")!.store(width + left + right);
+    this.property("implicitWidth")!.store(Math.ceil(natural?.width ?? width) + left + right);
     this.property("implicitHeight")!.store(height + top + bottom);
   }
 
@@ -320,6 +357,7 @@ export class Text extends Item {
   override destroy() {
     cancelAnimationFrame(this.elisionFrame);
     this.measurer?.remove();
+    this.natural?.remove();
     Text.pending.delete(this);
     Text.live.delete(this);
     super.destroy();
@@ -335,7 +373,6 @@ export class TextMetrics extends Text {
     super();
     this.property("visible")!.store(false);
     this.property("advanceWidth")!.bind(() => this.property("contentWidth")!.get(), "advanceWidth");
-    this.property("elidedText")!.bind(() => this.property("text")!.get(), "elidedText");
     for (const name of ["boundingRect", "tightBoundingRect"]) this.property(name)!.bind(() => ({ x: 0, y: 0, width: this.property("width")!.get(), height: this.property("height")!.get() }), name);
   }
 }

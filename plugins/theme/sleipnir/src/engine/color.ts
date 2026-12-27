@@ -50,7 +50,16 @@ export class Color extends String {
 
   static scale(value: unknown, factor: number) {
     const [r, g, b, a] = Color.parse(value);
-    return Color.rgba(r * factor / 255, g * factor / 255, b * factor / 255, a);
+    const peak = Math.max(r, g, b);
+    if (!(factor > 0) || !peak) return String(value);
+    const level = Math.floor(peak * 257 * factor) / 65535;
+    if (level <= 1) return Color.rgba(r * factor / 255, g * factor / 255, b * factor / 255, a);
+    const range = peak - Math.min(r, g, b);
+    const saturation = Math.max(0, range / peak - (level - 1));
+    if (!saturation) return Color.rgba(1, 1, 1, a);
+    const sector = peak === r ? (g - b) / range : peak === g ? 2 + (b - r) / range : 4 + (r - g) / range;
+    const hue = Math.round((sector < 0 ? sector + 6 : sector) * 6000) / 36000;
+    return String(Color.hsla(hue, 1, 1 - saturation / 2, a));
   }
 
   static mix(from: unknown, to: unknown, progress: number) {

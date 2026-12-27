@@ -118,10 +118,12 @@ export class GridLayout extends Item {
     for (let pass = 0; pass < sizes.length && Math.abs(extra) > 0.01; pass++) {
       const open = sizes.flatMap((size, index) => extra > 0 ? size < limits[index] ? [index] : [] : size > floors[index] ? [index] : []);
       if (!open.length) return extra;
-      const weight = extra > 0 ? () => 1 / open.length : (index: number) => (sizes[index] - floors[index]) / open.reduce((sum, cell) => sum + sizes[cell] - floors[cell], 0);
+      const weights = open.map(index => extra > 0 ? sizes[index] : sizes[index] - floors[index]);
+      const total = weights.reduce((sum, value) => sum + value, 0);
       let spent = 0;
-      for (const index of open) {
-        const next = Math.max(floors[index], Math.min(limits[index], sizes[index] + extra * weight(index)));
+      for (const [slot, index] of open.entries()) {
+        const share = total ? weights[slot] / total : 1 / open.length;
+        const next = Math.max(floors[index], Math.min(limits[index], sizes[index] + extra * share));
         spent += next - sizes[index];
         sizes[index] = next;
       }

@@ -56,7 +56,7 @@ export class QtGlobal {
         return Color.hsla(h, saturation, l, a);
       },
       lighter: (color: unknown, factor = 1.5) => new Color(Color.scale(color, factor)),
-      darker: (color: unknown, factor = 2) => new Color(Color.scale(color, 1 / factor)),
+      darker: (color: unknown, factor = 2) => new Color(Color.scale(color, factor > 0 ? 1 / factor : 1)),
       tint: (base: unknown, tint: unknown) => new Color(Color.tint(base, tint)),
       alpha: (color: unknown, alpha: number) => {
         const [r, g, b] = Color.parse(color);
