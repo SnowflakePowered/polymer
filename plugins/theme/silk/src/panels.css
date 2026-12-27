@@ -35,9 +35,9 @@
 .info-head .page-title { flex: 1; color: var(--accent_gradient_end); }
 .info-play { width: 58em; height: 32em; justify-content: center; border-radius: 20em; background: var(--accent); box-shadow: var(--shadow); color: white; }
 .info-play .glyph { width: 20em; height: 20em; }
-.info-copy { height: var(--info-height, 0em); opacity: var(--info-alpha, 0); box-sizing: border-box; overflow: auto; display: flex; flex-direction: column; gap: 6em; padding-top: min(8em, var(--info-height, 0em)); }
+.info-copy { height: 0; box-sizing: border-box; overflow: auto; display: flex; flex-direction: column; gap: 6em; }
 .info-sub, .info-text { font-size: 12em; flex: none; }
-.info-sub { color: var(--text_secondary); }
+.info-sub { margin-top: 0.6667em; color: var(--text_secondary); }
 .info-tabs { padding: 4em 8em; align-self: flex-end; margin-right: 15.75%; }
 .info-tab { justify-content: center; height: 40em; padding: 0 10em; border-radius: 24em; opacity: 0.56; }
 .info-tab:first-child { padding: 0 6em; border-right: 2em solid var(--track); border-radius: 0; }

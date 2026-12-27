@@ -24,11 +24,15 @@ export type MenuEntry =
 export type MenuPage = Readonly<{ title: string; text?: string; initial?: number; horizontal?: boolean; entries: readonly MenuEntry[]; closed?: () => void }>;
 
 export type MenuFrame = {
-  panel: HTMLElement; title: HTMLElement; list: HTMLElement; page: MenuPage;
+  page: MenuPage; visible: number;
+  activate(index: number): void; hover(index: number): void;
+  drag(index: number, pointer: PointerEvent, track: HTMLElement, paint: (value: number) => void): void;
   entries: readonly MenuEntry[]; cursor: number; first: number;
   previous?: readonly MenuEntry[];
   push(page: MenuPage): void; back(): void; step(delta: number): void; adjust(index: number, delta: number): void; choose(index: number, value: string): void;
 };
+
+export type MenuView = { update(frame: MenuFrame): void; dispose(): void };
 
 export type MenuText = { font: string; size: number; color: number };
 export type MenuLook = Partial<Readonly<{
@@ -53,7 +57,7 @@ export class MenuStyle {
   visibleRows?(page: MenuPage): number;
   previewRows = 0;
   hover = true;
-  decorate?(frame: MenuFrame): void;
+  mount?(host: HTMLElement, frame: MenuFrame): MenuView;
   select?(entry: MenuEntry, focus: () => void, commit: () => void): void;
   openChoice?(index: number): boolean;
   shortcut?(page: MenuPage, action: InputAction): boolean;
@@ -143,7 +147,8 @@ type SliderEntry = Extract<MenuEntry, { kind: "slider" }>;
 
 export class MenuOverlay extends Overlay {
   private stack: { page: MenuPage; cursor: number; first?: number; pinned?: boolean }[];
-  private last?: { page: MenuPage; entries: readonly MenuEntry[] };
+  private last?: MenuFrame;
+  private view?: MenuView;
   private drag: { id: number; entry: SliderEntry; left: number; width: number; value: number; paint(value: number): void } | null = null;
 
   constructor(screen: ShellScreen, style: MenuStyle, router: NavigationRouter, host: HTMLElement, page: MenuPage, closed: () => void = () => {}) {
@@ -174,11 +179,17 @@ export class MenuOverlay extends Overlay {
   }
 
   refresh(style = this.style) {
+    if (style !== this.style) {
+      this.view?.dispose();
+      this.view = undefined;
+    }
     this.style = style;
     this.render();
   }
 
   close() {
+    this.view?.dispose();
+    this.view = undefined;
     for (const { page } of this.stack.splice(0).reverse()) page.closed?.();
     super.close();
   }
@@ -207,9 +218,9 @@ export class MenuOverlay extends Overlay {
 
   private pointed(change: () => void) {
     if (!this.stack.length) return;
-    const panel = this.node.firstChild;
+    const before = this.last;
     change();
-    if (this.stack.length && panel === this.node.firstChild) this.render();
+    if (this.stack.length && before === this.last) this.render();
   }
 
   private select(index: number, entry: MenuEntry, apply: () => void) {
@@ -253,7 +264,7 @@ export class MenuOverlay extends Overlay {
     const { page } = this.top;
     if (this.style.shortcut?.(page, action)) return true;
     const entry = page.entries[this.top.cursor];
-    const panel = this.node.firstChild;
+    const before = this.last;
     if (action.type === "back" || action.type === "pause" || action.type === "confirm") {
       this.back(action.type !== "back");
       return true;
@@ -273,7 +284,7 @@ export class MenuOverlay extends Overlay {
       return true;
     }
     else return true;
-    if (this.stack.length && panel === this.node.firstChild) this.render();
+    if (this.stack.length && before === this.last) this.render();
     return true;
   }
 
@@ -304,23 +315,40 @@ export class MenuOverlay extends Overlay {
     else if (entry.kind === "choice" && !this.style.openChoice?.(this.top.cursor)) this.cycle(entry, 1);
   }
 
+  private hover(index: number) {
+    if (!this.drag && this.top.cursor !== index) this.pointed(() => Object.assign(this.top, { cursor: index, pinned: true }));
+  }
+
+  private click(index: number, entry: MenuEntry) {
+    this.select(index, entry, () => {
+      if (entry.kind === "choice" && this.style.openChoice) this.top.pinned = true;
+      if (entry.kind !== "slider") this.activate(entry);
+    });
+  }
+
+  private startDrag(index: number, entry: MenuEntry, pointer: PointerEvent, track: HTMLElement, paint: (value: number) => void) {
+    const bounds = track.getBoundingClientRect();
+    if (this.drag || !bounds.width || entry.kind !== "slider") return;
+    this.top.cursor = index;
+    this.top.pinned = true;
+    this.drag = { id: pointer.pointerId, entry, left: bounds.left, width: bounds.width, value: entry.value, paint };
+    (pointer.currentTarget as HTMLElement).setPointerCapture(pointer.pointerId);
+    this.slide(pointer);
+  }
+
   private row(entry: MenuEntry, index: number, selected: boolean, height: number) {
     const { style } = this;
     const row = document.createElement("div");
     if (style.hover) row.addEventListener("pointerenter", event => {
-      if (event.pointerType === "touch") return;
-      if (!this.drag && this.top.cursor !== index) this.pointed(() => Object.assign(this.top, { cursor: index, pinned: true }));
+      if (event.pointerType !== "touch") this.hover(index);
     });
-    row.addEventListener("click", () => this.select(index, entry, () => {
-      if (entry.kind === "choice" && this.style.openChoice) this.top.pinned = true;
-      if (entry.kind !== "slider") this.activate(entry);
-    }));
+    row.addEventListener("click", () => this.click(index, entry));
     const color = selected ? style.selected : style.text.color;
     const background = selected ? `linear-gradient(to right, ${Color.css(style.selector)}, ${Color.css(style.selectorEnd)})` : "transparent";
     row.style.cssText = `display:flex;align-items:center;flex:none;height:${height}px;padding:0 ${height * 0.4}px;border-bottom:1px solid ${Color.css(style.separator)};background:${background};${style.font(style.text)};color:${Color.css(color)}`;
     const label = document.createElement("span");
     label.style.cssText = "flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
-    label.textContent = style.decorate ? entry.label : entry.label.toUpperCase();
+    label.textContent = entry.label.toUpperCase();
     row.appendChild(label);
     if (entry.kind === "choice") {
       const value = document.createElement("span");
@@ -339,7 +367,7 @@ export class MenuOverlay extends Overlay {
         });
       }
       const text = document.createElement("span");
-      text.textContent = style.decorate ? current : current.toUpperCase();
+      text.textContent = current.toUpperCase();
       value.append(left, text, right);
       row.appendChild(value);
     } else if (entry.kind === "slider") {
@@ -363,15 +391,7 @@ export class MenuOverlay extends Overlay {
         text.textContent = entry.format(current);
       };
       paint(entry.value);
-      value.addEventListener("pointerdown", event => {
-        const pointer = event as PointerEvent, bounds = track.getBoundingClientRect();
-        if (this.drag || !bounds.width) return;
-        this.top.cursor = index;
-        this.top.pinned = true;
-        this.drag = { id: pointer.pointerId, entry, left: bounds.left, width: bounds.width, value: entry.value, paint };
-        value.setPointerCapture(pointer.pointerId);
-        this.slide(pointer);
-      });
+      value.addEventListener("pointerdown", event => this.startDrag(index, entry, event, track, paint));
       value.append(track, text);
       row.appendChild(value);
     } else if (entry.kind === "submenu") {
@@ -389,28 +409,15 @@ export class MenuOverlay extends Overlay {
     const entries = page.entries;
     const cursor = this.top.cursor = Math.max(0, Math.min(this.top.cursor, entries.length - 1));
     const { style, screen } = this;
-    const width = Math.min(screen.height * 1.125, screen.width * 0.9);
-    const panel = style.panel(width);
-    const title = document.createElement("div");
-    title.style.cssText = `flex:none;text-align:center;padding:${style.title.size * 0.25}px 0;${style.font(style.title)}`;
-    title.textContent = page.title.toUpperCase();
-    panel.appendChild(title);
-    if (page.text) {
-      const text = document.createElement("div");
-      text.style.cssText = `flex:none;padding:0 ${style.text.size}px ${style.text.size * 0.5}px;white-space:pre-wrap;text-align:center;${style.font(style.text)}`;
-      text.textContent = page.text;
-      panel.appendChild(text);
-    }
     const rowHeight = style.text.size * 2;
     const visible = style.visibleRows?.(page) ?? Math.max(1, Math.floor((screen.height * 0.9 - style.title.size * 1.6) / rowHeight) - 1);
     const centered = cursor - Math.floor(visible / 2), pinned = this.top.pinned && this.top.first !== undefined ? Math.max(cursor - visible + 1, Math.min(cursor, this.top.first)) : centered;
     const first = this.top.first = Math.max(0, Math.min(pinned, entries.length - visible));
-    const list = document.createElement("div");
-    list.style.cssText = `display:flex;flex-direction:column;border-top:1px solid ${Color.css(style.separator)}`;
-    entries.slice(first, first + visible + style.previewRows).forEach((entry, index) => list.appendChild(this.row(entry, first + index, first + index === cursor, rowHeight)));
-    panel.appendChild(list);
-    style.decorate?.({
-      panel, title, list, page, entries, cursor, first,
+    const frame: MenuFrame = {
+      page, entries, cursor, first, visible,
+      activate: index => this.click(index, entries[index]),
+      hover: index => { if (style.hover) this.hover(index); },
+      drag: (index, pointer, track, paint) => this.startDrag(index, entries[index], pointer, track, paint),
       previous: this.last?.page === page ? this.last.entries : undefined,
       push: page => this.push(page),
       back: () => this.back(false),
@@ -428,8 +435,32 @@ export class MenuOverlay extends Overlay {
         const position = (key: string) => entry.choices.findIndex(choice => choice.value === key);
         this.cycle(entry, position(value) - position(entry.value));
       }),
-    });
-    this.last = { page, entries };
+    };
+    this.last = frame;
+    if (style.mount) {
+      if (this.view && frame.previous) this.view.update(frame);
+      else {
+        this.view?.dispose();
+        this.view = style.mount(this.node, frame);
+      }
+      return;
+    }
+    const width = Math.min(screen.height * 1.125, screen.width * 0.9);
+    const panel = style.panel(width);
+    const title = document.createElement("div");
+    title.style.cssText = `flex:none;text-align:center;padding:${style.title.size * 0.25}px 0;${style.font(style.title)}`;
+    title.textContent = page.title.toUpperCase();
+    panel.appendChild(title);
+    if (page.text) {
+      const text = document.createElement("div");
+      text.style.cssText = `flex:none;padding:0 ${style.text.size}px ${style.text.size * 0.5}px;white-space:pre-wrap;text-align:center;${style.font(style.text)}`;
+      text.textContent = page.text;
+      panel.appendChild(text);
+    }
+    const list = document.createElement("div");
+    list.style.cssText = `display:flex;flex-direction:column;border-top:1px solid ${Color.css(style.separator)}`;
+    entries.slice(first, first + visible + style.previewRows).forEach((entry, index) => list.appendChild(this.row(entry, first + index, first + index === cursor, rowHeight)));
+    panel.appendChild(list);
     this.node.replaceChildren(panel);
   }
 }

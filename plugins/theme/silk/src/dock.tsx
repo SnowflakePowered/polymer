@@ -1,0 +1,73 @@
+import { createSignal, For } from "solid-js";
+import type { InputAction } from "@polymer-fe/frontend/navigation";
+import type { Cocoon } from "./theme";
+import { Glyph } from "./glyph";
+import { Pods } from "./pods";
+
+export type Shortcut = "Home" | "Favorites" | "Main menu" | "Pods" | typeof Pods.items[number][1];
+
+export class Dock {
+  private cursor = -1;
+  private top: boolean;
+  readonly shape: string;
+  private slots: { title?: Shortcut; art?: string }[];
+  private selection = createSignal(-1);
+
+  constructor(theme: Cocoon, slots: string[], private run: (name: Shortcut, slot?: number) => void,
+    private changed: (name: string | undefined, index: number) => void) {
+    this.top = theme.settings.dock_on_top === true;
+    this.shape = String(theme.settings.dock_icon_shape ?? "CIRCLE").toUpperCase();
+    this.slots = Array.from({ length: 7 }, (_, i) => {
+      const pod = Pods.tiles().find(tile => tile.id === slots[i - 1]);
+      const title = i === 0 ? "All games" : i === 6 ? "Pods" : pod?.title;
+      return { title: title as Shortcut | undefined, art: i && i !== 6 ? pod?.art : undefined };
+    });
+  }
+
+  View = (props: { theme: Cocoon }) => {
+    const [selected] = this.selection;
+    return <div class="dock surface" data-shape={this.shape} data-top={this.top ? "" : undefined}
+      data-transparent={props.theme.settings.hide_dock_background === true ? "" : undefined}>
+      <For each={this.slots}>{(slot, index) =>
+        <div class="shortcut" aria-label={slot.title ?? "Add shortcut"} data-active={index() === selected() ? "" : undefined}
+          style={{ "background-image": slot.art ? 'url("' + slot.art + '")' : undefined }}
+          onClick={() => this.activate(index())}
+          onContextMenu={event => { event.preventDefault(); if (index() > 0 && index() < 6) this.run("Pods", index() - 1); }}>
+          {(index() === 0 || index() === 6) && <Glyph name={index() ? "pods" : "app_drawer"} theme={props.theme} />}
+        </div>
+      }</For>
+    </div>;
+  };
+
+  private activate(index: number) {
+    this.focus(-1);
+    const title = this.slots[index].title;
+    if (title) this.run(title);
+    else this.run("Pods", index - 1);
+  }
+
+  focus(index: number) {
+    if (index === this.cursor) return;
+    this.cursor = index;
+    this.selection[1](index);
+    this.changed(index < 0 ? undefined : this.slots[index].title ?? "Add shortcut", index);
+  }
+
+  handle(action: InputAction, edge: boolean) {
+    const direction = action.type === "move" ? action.direction : undefined;
+    if (this.cursor < 0) {
+      if (!edge || direction !== (this.top ? "up" : "down")) return false;
+      this.focus(0);
+    } else if (action.type === "back" || direction === (this.top ? "down" : "up")) {
+      this.focus(-1);
+    } else if (direction === "left" || direction === "right") {
+      const count = this.slots.length;
+      this.focus((this.cursor + (direction === "left" ? -1 : 1) + count) % count);
+    } else if (action.type === "activate" || action.type === "confirm") {
+      this.activate(this.cursor);
+    } else if (action.type === "option" && this.cursor > 0 && this.cursor < 6) {
+      this.run("Pods", this.cursor - 1);
+    }
+    return true;
+  }
+}

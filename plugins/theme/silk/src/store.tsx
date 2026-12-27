@@ -1,9 +1,10 @@
 import { Meter } from "./activity";
 import type { InputAction } from "@polymer-fe/frontend/navigation";
 import { Catalog, Downloads, features, type Listing } from "./catalog";
-import { Glyph } from "./glyph";
-import type { PanelHost } from "./panels";
-import { Storefront, sections } from "./storefront";
+import { createSignal, For, Match, Show, Switch } from "solid-js";
+import { Glyph, Hint } from "./glyph";
+import { Panel, type PanelHost } from "./panels";
+import { StoreHeader, ShopButton, More, Featured, Categories, Result, Description, sections } from "./storefront";
 import { Swipe } from "./swipe";
 import "./store.css";
 
@@ -17,7 +18,7 @@ type Actions = {
   search(value: string, change: (query: string) => void): void;
 };
 
-export class Store extends Storefront {
+export class Store extends Panel {
   private packages = window.Polymer.plugin.packages;
   private data = new Catalog();
   private page: "featured" | "categories" | "list" = "featured";
@@ -36,13 +37,11 @@ export class Store extends Storefront {
   private changed = () => {
     if (!this.busy && !this.actions.downloads.pending.size && !this.data.refreshing) this.installed();
   };
-  private redraw = () => this.render();
-  private updateMeters = () => {
-    for (const node of this.node.querySelectorAll<HTMLElement>("[data-package]")) {
-      const status = this.actions.downloads.pending.get(node.getAttribute("data-package")!);
-      if (status) Meter.draw(node, status);
-    }
-  };
+  private progress = createSignal<ReadonlyMap<string, import("./activity").Progress>>(new Map());
+  private arrow = createSignal<"up" | "down">();
+  private updateMeters = () => this.progress[1](new Map(this.actions.downloads.pending));
+  private redraw = () => { this.updateMeters(); this.render(); };
+  private publish!: (state: ReturnType<Store["snapshot"]>) => void;
 
   constructor(context: PanelHost, private actions: Actions) {
     super(context, "store");
@@ -56,6 +55,8 @@ export class Store extends Storefront {
       if (Math.abs(dx) > Math.abs(dy)) this.move(-Math.sign(dx), 0);
       else this.move(0, -Math.sign(dy));
     });
+    this.updateMeters();
+    this.mount(() => <this.View />);
     void this.start();
   }
 
@@ -253,124 +254,108 @@ export class Store extends Storefront {
     return rows;
   }
 
+  private snapshot() {
+    const item = this.detail;
+    const data = this.data;
+    const page = item ? "detail" : this.page;
+    const results = page === "list" ? data.results : [];
+    const visible = Math.max(1, Math.floor((this.screen.height / parseFloat(this.node.style.fontSize) - 56) / 119));
+    if (page === "list") this.cursor = Math.max(0, Math.min(results.length - 1, this.cursor));
+    const first = Math.max(0, this.cursor - visible + 1);
+    const choices = this.popup ? this.choices() : [];
+    this.choice = Math.max(0, Math.min(choices.length - 1, this.choice));
+    this.index = Math.max(0, Math.min(data.featured.length - 1, this.index));
+    return { page, item, photo: this.photo, linked: item ? data.linked(item) : [], favorite: !!item && data.favorites.has(item.id),
+      featured: data.featured, index: this.index, section: this.section, choice: this.choice, choices,
+      first, cursor: this.cursor, rows: results.slice(first, first + visible + 1), more: first + visible < results.length,
+      category: data.category, query: data.query, assets: data.assets, filtering: !!data.filters.size, liked: data.liked,
+      status: this.status || data.error, loading: data.refreshing || !data.error, refreshing: data.refreshing };
+  }
+
   private render() {
     clearTimeout(this.timer);
-    const item = this.detail;
-    const waves = this.element("shop-waves");
-    this.node.replaceChildren(waves);
-    this.node.setAttribute("data-page", item ? "detail" : this.page);
-    if (item) this.showDetail(item);
-    else if (this.page === "list") this.browse();
-    else if (this.page === "categories") this.categories(this.section, i => this.list(i));
-    else this.landing();
-    if (this.popup) this.showMenu();
-    const status = this.status || this.data.error;
-    if (status) this.node.append(this.element("shop-status", status, () => {
-      this.status = this.data.error = "";
-      void this.load(true);
-      this.render();
-    }));
-  }
-
-  private landing() {
-    const items = this.data.featured;
-    this.index = Math.max(0, Math.min(items.length - 1, this.index));
-    this.node.append(this.element("awning"));
-    this.header("Silk", () => this.leave());
-    if (items.length) {
-      this.featured(items, this.index, dx => dx ? this.move(dx, 0) : this.open(items[this.index]), this.actions.local);
-      if (items.length > 1 && this.context.theme.settings.animation_speed !== "NONE") {
-        this.timer = setTimeout(() => {
-          this.index = (this.index + 1) % items.length;
-          this.render();
-        }, 8000);
-      }
-    } else this.node.append(this.element("shop-empty", this.data.refreshing || !this.data.error ? "Loading themes…" : "Tap to retry", () => void this.load(true)));
-    this.arrow(false, () => this.move(0, 1));
-  }
-
-  private showMenu() {
-    const mask = this.element("shop-mask", "", () => this.leave());
-    const list = this.element("shop-options");
-    const choices = this.choices();
-    this.choice = Math.max(0, Math.min(choices.length - 1, this.choice));
-    choices.forEach(({ label, checked, run }, i) => {
-      const row = this.element("shop-option", "", run);
-      row.toggleAttribute("data-current", this.choice === i);
-      row.append(this.element("primary", label));
-      if (checked !== undefined) row.append(Glyph.icon(checked ? "check" : "add"));
-      list.append(row);
+    const state = this.snapshot();
+    this.node.setAttribute("data-page", state.page);
+    this.publish(state);
+    if (state.item) requestAnimationFrame(() => {
+      if (this.node.isConnected) requestAnimationFrame(() => { if (this.node.isConnected) this.scrollDetail(0); });
     });
-    this.node.append(mask, list);
-  }
-
-  private browse() {
-    const data = this.data;
-    const bar = this.header(data.query, () => this.leave());
-    const type = this.element("shop-switch", "", () => this.switchType());
-    type.append(Glyph.hint("L1"), this.element("primary", data.assets ? "Assets" : "Themes"), Glyph.hint("R1"));
-    bar.append(type, this.button("", data.assets ? "shapes" : "filter", () => this.menu("filters"), !!data.filters.size));
-    if (data.category === 2 || data.liked) bar.append(this.button("", "heart", () => {
-      data.liked = !data.liked;
-      this.cursor = 0;
-      this.render();
-    }, data.liked));
-    bar.append(this.button("X", "search", () => this.search()));
-    const rows = data.results;
-    this.cursor = Math.max(0, Math.min(rows.length - 1, this.cursor));
-    if (!rows.length) {
-      this.node.append(this.element("shop-empty", data.refreshing ? "Refreshing…" : "No matching results"));
-      return;
+    if (state.page === "featured" && state.featured.length > 1 && this.context.theme.settings.animation_speed !== "NONE") {
+      this.timer = setTimeout(() => {
+        this.index = (this.index + 1) % state.featured.length;
+        this.render();
+      }, 8000);
     }
-    const list = this.element("shop-list");
-    const visible = Math.max(1, Math.floor((this.screen.height / parseFloat(this.node.style.fontSize) - 56) / 119));
-    const first = Math.max(0, this.cursor - visible + 1);
-    rows.slice(first, first + visible + 1).forEach((row, i) => {
-      list.append(this.result(row, first + i === this.cursor, this.actions.downloads.pending.get(row.id), () => {
-        this.cursor = first + i;
-        this.open(row);
-      }));
-    });
-    this.node.append(list);
-    if (first + visible < rows.length) this.arrow(false, () => this.move(0, 1));
-    else if (first) this.arrow(true, () => this.move(0, -1));
   }
 
-  private showDetail(item: Listing) {
-    const bar = this.header(item.name, () => this.leave());
-    const pending = this.actions.downloads.pending.get(item.id);
-    if (item.installed && !pending) bar.append(this.button("X", "menu", () => this.menu("manage")));
-    bar.append(this.button("Y", "thumbs_up", () => this.favorite(item), this.data.favorites.has(item.id)));
-    if (pending) bar.append(super.progress(item, pending));
-    else bar.append(this.button("A", item.updateAvailable ? "refresh" : item.installed ? "check" : "download", () => this.download(item), true));
-    const content = this.element("shop-content");
-    const poster = this.element("shop-poster");
-    poster.append(this.preview(item, this.photo));
-    const strip = this.element("shop-strip");
-    strip.append(this.button("", "overflow_left", () => this.move(-1, 0)), this.preview(item, this.photo),
-      this.button("", "overflow_right", () => this.move(1, 0)));
-    const text = this.element("shop-description");
-    text.append(this.element("secondary", [item.authors.join(", "), item.metadata?.added, item.latest?.split(" · ")[0]].filter(Boolean).join("  •  ")),
-      this.badges(item), this.element("shop-body", item.description ?? ""));
-    const linked = this.data.linked(item);
-    if (linked.length) text.append(this.element("secondary", "Linked assets"));
-    for (const pack of linked) {
-      const row = this.element("shop-linked", "", () => this.open(pack));
-      row.append(this.preview(pack), this.element("secondary", pack.name), Glyph.icon("arrow_right"));
-      text.append(row);
-    }
-    content.append(poster, strip, text);
-    const viewport = this.element("shop-window");
-    viewport.append(content);
-    this.node.append(viewport);
-    content.style.transform = "translateY(-" + this.info + "px)";
-    this.arrow(false, () => this.move(0, 1));
-    requestAnimationFrame(() => {
-      if (content.isConnected) requestAnimationFrame(() => {
-        if (content.isConnected) this.scrollDetail(0);
-      });
-    });
-  }
+  private View = () => {
+    const [state, setState] = createSignal(this.snapshot());
+    this.publish = setState;
+    const [pending] = this.progress, [arrow] = this.arrow;
+    const move = (dy: number) => this.move(0, dy);
+    const back = () => this.leave();
+    const retry = () => { this.status = this.data.error = ""; void this.load(true); this.render(); };
+    const likes = () => { this.data.liked = !this.data.liked; this.cursor = 0; this.render(); };
+    return <>
+      <div class="shop-waves" />
+      <Switch>
+        <Match when={state().item}>{item => <>
+          <StoreHeader title={item().name} back={back}>
+            {item().installed && !pending().has(item().id) && <ShopButton hint="X" icon="menu" action={() => this.menu("manage")} />}
+            <ShopButton hint="Y" icon="thumbs_up" active={state().favorite} action={() => this.favorite(item())} />
+            <Show when={pending().get(item().id)} fallback={
+              <ShopButton hint="A" icon={item().updateAvailable ? "refresh" : item().installed ? "check" : "download"} active action={() => this.download(item())} />
+            }>{status => <Meter class="shop-pending" id={item().id} status={status()} />}</Show>
+          </StoreHeader>
+          <Description item={item()} linked={state().linked} photo={state().photo} open={pack => this.open(pack)} move={dx => this.move(dx, 0)} />
+          {arrow() && <More up={arrow() === "up"} move={move} />}
+        </>}</Match>
+        <Match when={state().page === "list"}>
+          <StoreHeader title={state().query} back={back}>
+            <div class="shop-switch" onClick={() => this.switchType()}>
+              <Hint name="L1" /><div class="primary">{state().assets ? "Assets" : "Themes"}</div><Hint name="R1" />
+            </div>
+            <ShopButton icon={state().assets ? "shapes" : "filter"} active={state().filtering} action={() => this.menu("filters")} />
+            {(state().category === 2 || state().liked) && <ShopButton icon="heart" active={state().liked} action={likes} />}
+            <ShopButton icon="search" hint="X" action={() => this.search()} />
+          </StoreHeader>
+          <Show when={state().rows.length} fallback={<div class="shop-empty">{state().refreshing ? "Refreshing…" : "No matching results"}</div>}>
+            <div class="shop-list">
+              <For each={state().rows}>{(item, i) =>
+                <Result item={item} active={state().first + i() === state().cursor} status={pending().get(item.id)}
+                  open={() => { this.cursor = state().first + i(); this.open(item); }} />
+              }</For>
+            </div>
+            {(state().more || state().first > 0) && <More up={!state().more} move={move} />}
+          </Show>
+        </Match>
+        <Match when={state().page === "categories"}>
+          <Categories cursor={state().section} choose={index => this.list(index)} />
+        </Match>
+        <Match when={state().page === "featured"}>
+          <div class="awning" /><StoreHeader title="Silk" back={back} />
+          <Show when={state().featured.length} fallback={<div class="shop-empty" onClick={retry}>{state().loading ? "Loading themes…" : "Tap to retry"}</div>}>
+            <Featured items={state().featured} index={state().index} width={Math.min(this.screen.width * 0.7, this.screen.height * 1.245)}
+              animate={this.context.theme.settings.animation_speed !== "NONE"} local={this.actions.local}
+              choose={dx => dx ? this.move(dx, 0) : this.open(this.data.featured[this.index])} />
+          </Show>
+          <More move={move} />
+        </Match>
+      </Switch>
+      <Show when={state().choices.length}>
+        <div class="shop-mask" onClick={back} />
+        <div class="shop-options">
+          <For each={state().choices} keyed={false}>{(choice, i) =>
+            <div class="shop-option" data-current={state().choice === i ? "" : undefined} onClick={() => choice().run()}>
+              <div class="primary">{choice().label}</div>
+              {choice().checked !== undefined && <Glyph name={choice().checked ? "check" : "add"} />}
+            </div>
+          }</For>
+        </div>
+      </Show>
+      {state().status && <div class="shop-status" onClick={retry}>{state().status}</div>}
+    </>;
+  };
 
   private scrollDetail(delta: number) {
     const content = this.node.querySelector<HTMLElement>(".shop-content");
@@ -380,10 +365,6 @@ export class Store extends Storefront {
     const extent = Math.max(0, content.getBoundingClientRect().height - viewport + 36 * parseFloat(this.node.style.fontSize));
     this.info = Math.max(0, Math.min(extent, this.info + delta * viewport * 0.72));
     content.style.transform = "translateY(-" + this.info + "px)";
-    this.node.querySelector(".shop-more")?.remove();
-    if (extent > 0) {
-      const up = this.info >= extent;
-      this.arrow(up, () => this.move(0, up ? -1 : 1));
-    }
+    this.arrow[1](extent <= 0 ? undefined : this.info >= extent ? "up" : "down");
   }
 }

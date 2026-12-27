@@ -14,7 +14,8 @@ import { Screen } from "./screen";
 import { Flutterkey } from "./keyboard";
 import { Downloads } from "./catalog";
 import { Store } from "./store";
-import { Info, LaunchProgress, Notifications } from "./panels";
+import { Info } from "./info";
+import { LaunchProgress, Notifications } from "./panels";
 import { Home } from "./home";
 import type { Shortcut } from "./dock";
 import { Library, type Tile } from "./library";
@@ -128,8 +129,7 @@ class Silk extends ThemeShell<Screen, Home> {
       edit: () => this.edit(), zoom: delta => {
         if (!this.overlay && !this.game && !this.moving) this.settings.zoom(delta);
       },
-    }, this.preferences);
-    home.clock.append(this.activity.indicator);
+    }, this.preferences, this.activity.count);
     if (this.view) this.host.insertBefore(home.node, this.view.node);
     else this.host.append(home.node);
     this.replace(home);
@@ -382,7 +382,7 @@ class Silk extends ThemeShell<Screen, Home> {
     this.screen.play("select");
     const host = this.panelHost();
     this.activity.read();
-    this.overlay = new Notifications({ ...host, closed: () => { this.activity.read(); host.closed(); } }, this.view.clock.cloneNode(true) as HTMLElement);
+    this.overlay = new Notifications({ ...host, closed: () => { this.activity.read(); host.closed(); } }, this.preferences.clock24);
     this.syncMedia();
   }
 
@@ -570,6 +570,7 @@ class Silk extends ThemeShell<Screen, Home> {
     this.screen.background(!!this.game, this.preferences.musicVolume);
     if (this.view) {
       this.view.effects.suspended = suspended;
+      this.view.node.style.willChange = suspended && !this.game ? "transform" : "";
       if (!suspended) {
         this.view.node.removeAttribute("data-blur");
         this.view.node.removeAttribute("data-lift");

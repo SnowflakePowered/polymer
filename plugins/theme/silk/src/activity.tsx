@@ -1,35 +1,39 @@
+import { createSignal, For, Show } from "solid-js";
+import { render } from "@solidjs/web";
 import type { AchievementUnlock, Job } from "@polymer-fe/frontend";
 import { NotificationCenter, type Notification } from "@polymer-fe/frontend/notifications";
 import type { Cocoon } from "./theme";
 
 export type Progress = { message: string; completed?: number | null; total?: number | null };
 
-export class Meter {
-  static draw(node: HTMLElement, status: Progress) {
-    const total = status.total ?? 0;
-    const done = status.completed ?? 0;
-    const percent = total > 0 ? Math.max(0, Math.min(100, done * 100 / total)) : undefined;
-    const amount = percent === undefined ? "" : "  " + Math.floor(percent) + "%";
-    node.classList.add("meter");
-    if (!node.firstElementChild) {
-      const label = document.createElement("div");
-      label.className = "secondary";
-      const track = document.createElement("div");
-      track.className = "meter-track";
-      track.append(document.createElement("div"));
-      node.append(label, track);
-    }
-    node.firstElementChild!.textContent = status.message + amount;
-    node.toggleAttribute("data-wait", percent === undefined);
-    node.style.setProperty("--done", (percent ?? 30) + "%");
-  }
+export function Meter(props: { status: Progress; class?: string; id?: string }) {
+  const percent = () => {
+    const total = props.status.total ?? 0;
+    return total > 0 ? Math.max(0, Math.min(100, (props.status.completed ?? 0) * 100 / total)) : undefined;
+  };
+  return <div class={"meter " + (props.class ?? "")} data-package={props.id}
+    data-wait={percent() === undefined ? "" : undefined} style={{ "--done": (percent() ?? 30) + "%" }}>
+    <div class="secondary">{props.status.message}{percent() === undefined ? "" : "  " + Math.floor(percent()!) + "%"}</div>
+    <div class="meter-track"><div /></div>
+  </div>;
+}
+
+export function JobCard(props: { title: string; message: string; progress?: Progress; active?: boolean; state?: string; dismiss(): void }) {
+  return <div class="job" role="status" data-active={props.active ? "" : undefined} data-state={props.state} onClick={props.dismiss}>
+    <div class="primary">{props.title}</div>
+    <Show when={props.progress} fallback={<div class="secondary">{props.message.split("\n")[0].replace(/^(Error: )+/, "")}</div>}>
+      {status => <Meter status={status()} />}
+    </Show>
+  </div>;
 }
 
 export class Activity {
-  readonly indicator = document.createElement("div");
+  private counter = createSignal("");
+  readonly count = this.counter[0];
   private center = new NotificationCenter(window.Polymer, items => this.render(items));
   private stack = document.createElement("div");
-  private visible = new Map<string, HTMLElement>();
+  private visible = new Map<string, string>();
+  private notices = createSignal<Notification[]>([]);
   private launchJob?: string;
   private unread = new Set<string>();
   private active = new Set<string>();
@@ -42,7 +46,7 @@ export class Activity {
   private badge() {
     const count = this.unread.size + this.active.size;
     const text = count > 99 ? "99+" : count ? String(count) : "";
-    if (this.indicator.textContent !== text) this.indicator.textContent = text;
+    this.counter[1](text);
   }
 
   set launching(job: Job | undefined) {
@@ -66,8 +70,12 @@ export class Activity {
   };
 
   constructor(host: HTMLElement, private sound: () => void) {
-    this.indicator.className = "clock-count";
-    this.indicator.setAttribute("role", "status");
+    const [notices] = this.notices;
+    const dispose = render(() => <For each={notices()} keyed={false}>{item =>
+      <JobCard title={item().title} message={item().message} state={item().state}
+        progress={item().state === "running" && item().total ? item() : undefined}
+        dismiss={() => this.center.dismiss(item().id)} />
+    }</For>, this.stack);
     this.stack.className = "silk-menu notices";
     host.append(this.stack);
     window.Polymer.jobs.addEventListener("jobchange", this.jobsChanged);
@@ -75,6 +83,7 @@ export class Activity {
     window.addEventListener("pagehide", () => {
       window.Polymer.jobs.removeEventListener("jobchange", this.jobsChanged);
       this.center.dispose();
+      dispose();
     }, { once: true });
   }
 
@@ -102,35 +111,8 @@ export class Activity {
       if (item.dismissed || item.id === this.launchJob || item.parent) return false;
       return !item.kind || !["download", "extract", "plugin", "update", "refresh"].includes(item.kind);
     }).slice(-3);
-    const next = new Map<string, HTMLElement>();
-    const nodes = shown.map(item => {
-      const existing = this.visible.get(item.id);
-      if (existing && item.state === "running" && existing.lastElementChild?.classList.contains("meter")) {
-        Meter.draw(existing.lastElementChild as HTMLElement, item);
-        next.set(item.id, existing);
-        return existing;
-      }
-      const node = document.createElement("div");
-      next.set(item.id, node);
-      node.className = "job";
-      node.setAttribute("role", "status");
-      node.setAttribute("data-state", item.state);
-      const title = document.createElement("div");
-      title.className = "primary";
-      title.textContent = item.title;
-      const body = document.createElement("div");
-      if (item.state === "running" && item.total) {
-        Meter.draw(body, item);
-      } else {
-        body.className = "secondary";
-        body.textContent = item.message.split("\n")[0].replace(/^(Error: )+/, "");
-      }
-      node.append(title, body);
-      node.addEventListener("click", () => this.center.dismiss(item.id));
-      return node;
-    });
-    if (shown.some(item => item.state !== "running" && this.visible.get(item.id)?.getAttribute("data-state") !== item.state)) this.sound();
-    this.visible = next;
-    if (nodes.length !== this.stack.children.length || nodes.some((node, i) => node !== this.stack.children[i])) this.stack.replaceChildren(...nodes);
+    if (shown.some(item => item.state !== "running" && this.visible.get(item.id) !== item.state)) this.sound();
+    this.visible = new Map(shown.map(item => [item.id, item.state]));
+    this.notices[1](shown.map(item => ({ ...item })));
   }
 }

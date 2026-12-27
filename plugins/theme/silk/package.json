@@ -10,10 +10,15 @@
   },
   "dependencies": {
     "@polymer-fe/frontend": "file:../../../packages/frontend",
+    "@polymer-fe/solid": "file:../../../packages/solid",
     "@polymer-fe/theme-shell": "file:../../../packages/theme-shell",
-    "@polymer-fe/types": "file:../../../packages/types"
+    "@polymer-fe/types": "file:../../../packages/types",
+    "@solidjs/web": "2.0.6",
+    "solid-js": "2.0.6",
+    "solid-motion": "https://codeload.github.com/solidjs-community/solid-motion/tar.gz/d1d43c97f271933fd2c9c9c01cff09a986574638"
   },
   "devDependencies": {
+    "@solidjs/vite-plugin": "3.0.1",
     "@types/node": "26.1.1",
     "typescript": "7.0.2",
     "vite": "8.1.5"

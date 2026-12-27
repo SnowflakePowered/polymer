@@ -24,18 +24,11 @@ const paths: Record<string, string> = {
   arcade: "M5 2h14l2 4-2 7 3 4v5H2v-5l3-4-2-7Zm1 4 1 7h10l1-7Zm0 11v2h6v-2Z",
 };
 
-export class Icons {
-  static symbol(key: string) {
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    const path = document.createElementNS(svg.namespaceURI, "path");
-    path.setAttribute("fill", "currentColor");
-    path.setAttribute("fill-rule", "evenodd");
-    path.setAttribute("d", paths[key] ?? paths.folder);
-    svg.append(path);
-    return svg;
-  }
+export function SymbolIcon(props: { name: string }) {
+  return <svg viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d={paths[props.name] ?? paths.folder} /></svg>;
+}
 
+export class Icons {
   static platform(id: string) {
     if (id.startsWith("ARCADE")) return "arcade";
     return /_(NSW|NS2|PSV|VB|SV)$/.test(id) ? "handheld" : "controller";

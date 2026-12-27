@@ -1,18 +1,23 @@
+import { createSignal, flush, For } from "solid-js";
+import { Motion } from "solid-motion";
 import type { InputAction } from "@polymer-fe/frontend/navigation";
 import type { MenuEntry } from "@polymer-fe/theme-shell/menu";
 import { Panel, type PanelHost } from "./panels";
-import { FocusMotion, Transition } from "./motion";
+import { Radio } from "./menu-row";
+import { FocusMotion } from "./motion";
 import { Swipe } from "./swipe";
 
 type Choice = Extract<MenuEntry, { kind: "choice" }>;
 
 export class Dropdown extends Panel {
-  private list = this.element("pick-list");
+  private list!: HTMLDivElement;
+  private page = createSignal({ first: 0, cursor: 0 });
   private cursor: number;
   private count: number;
   private first = 0;
   private motion: FocusMotion;
-  private selection = new Transition();
+  private select!: (value: string) => void;
+  private dismiss = 0;
   private picking = false;
 
   constructor(context: PanelHost, anchor: DOMRect, private entry: Choice, private choose: (value: string) => void) {
@@ -29,10 +34,24 @@ export class Dropdown extends Panel {
     const up = below < Math.min(4, entry.choices.length) * 40 * unit && above > below;
     this.count = Math.min(entry.choices.length, Math.max(1, Math.floor((up ? above : below) / (40 * unit))));
     const width = Math.min(this.screen.width - 24 * unit, Math.max(anchor.width, Math.min(310, Math.max(...entry.choices.map(choice => choice.label.length)) * 9 + 55) * unit));
-    this.list.style.width = width + "px";
-    this.list.style.left = Math.max(12 * unit, anchor.right - width) + "px";
-    this.list.style.top = (up ? anchor.top - (40 * this.count + 4) * unit : anchor.bottom + 4 * unit) + "px";
-    this.node.append(this.list);
+    const [page] = this.page;
+    const [selection, setSelection] = createSignal(entry.value);
+    this.select = setSelection;
+    this.mount(() => <Motion.div class="pick-list" ref={el => this.list = el}
+      initial={context.theme.settings.animation_speed === "NONE" ? false : { opacity: 0, scale: 0.85 }}
+      animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.16, ease: [0.4, 0, 0.2, 1] }}
+      style={{ width: width + "px", left: Math.max(12 * unit, anchor.right - width) + "px",
+        top: (up ? anchor.top - (40 * this.count + 4) * unit : anchor.bottom + 4 * unit) + "px",
+        "transform-origin": up ? "right bottom" : "right top" }}>
+      <For each={entry.choices.slice(page().first, page().first + this.count)}>{(item, offset) =>
+        <div class="sheet-row" role="radio" aria-checked={item.value === selection() ? "true" : "false"}
+          data-current={page().cursor === page().first + offset() ? "" : undefined}
+          onClick={() => this.pick(page().first + offset())}>
+          <div class="primary">{item.label}</div><Radio checked={item.value === selection()} animate={context.theme.settings.animation_speed !== "NONE"} />
+        </div>
+      }</For>
+    </Motion.div>);
+    flush();
     this.node.addEventListener("click", event => { if (event.target === this.node) this.close(); });
     this.node.addEventListener("wheel", event => this.move(Math.sign((event as WheelEvent).deltaY)));
     new Swipe(this.list, (_, y) => this.move(-Math.sign(y) * Math.max(1, Math.round(Math.abs(y) / (40 * unit)))));
@@ -66,38 +85,25 @@ export class Dropdown extends Panel {
       const value = this.entry.choices[index].value;
       this.picking = true;
       const animate = value !== this.entry.value && this.context.theme.settings.animation_speed !== "NONE";
-      const rows = Array.from(this.list.children) as HTMLElement[];
-      const old = rows.find(row => row.getAttribute("aria-checked") === "true");
-      const next = rows[index - this.first];
-      old?.setAttribute("aria-checked", "false");
-      next.setAttribute("aria-checked", "true");
-      this.selection.run(animate ? 1500 : 0, 1, (t, elapsed) => {
-        old?.style.setProperty("--dot", String(1 - t));
-        next.style.setProperty("--dot", String(t));
-        if (elapsed < 150) return;
+      this.select(value);
+      const commit = () => {
         this.close();
         this.choose(value);
-      });
+      };
+      if (animate) this.dismiss = setTimeout(commit, 150);
+      else commit();
     });
   }
 
   override close() {
     this.motion.clear();
-    this.selection.stop();
+    clearTimeout(this.dismiss);
     super.close();
   }
 
   private draw() {
     this.first = Math.max(0, Math.min(this.cursor, Math.max(this.first, this.cursor - this.count + 1)));
-    this.list.replaceChildren(...this.entry.choices.slice(this.first, this.first + this.count).map((item, offset) => {
-      const index = this.first + offset;
-      const row = this.element("sheet-row", "", () => this.pick(index));
-      row.toggleAttribute("data-current", this.cursor === index);
-      row.setAttribute("role", "radio");
-      row.setAttribute("aria-checked", String(item.value === this.entry.value));
-      row.append(this.element("primary", item.label), this.element("radio"));
-      return row;
-    }));
+    flush(() => this.page[1]({ first: this.first, cursor: this.cursor }));
     this.motion.select([(this.cursor - this.first) * 40 * parseFloat(this.node.style.fontSize)]);
     this.motion.redraw();
   }
