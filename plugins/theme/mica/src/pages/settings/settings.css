@@ -1,3 +1,6 @@
 .mc-settings { padding-top: 0; overflow: hidden; }
 .mc-settings-battery { width: 8rem; }
 .mc-settings-version { font-size: 1rem; color: var(--mc-tertiary); }
+
+.mc-plugin-heading { display: flex; align-items: center; gap: 0.75rem; }
+.mc-plugin-heading .mc-section-title { margin: 0; }
