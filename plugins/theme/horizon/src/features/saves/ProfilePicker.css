@@ -8,7 +8,7 @@
   --portrait: clamp(4.5rem, min(13.28vw, 23.6vh), 12rem);
   font-size: clamp(1rem, 1.85vw, 1.625rem);
 }
-.horizon-profile-picker [data-part=title] { margin: 0; padding: 5vh 2.5% 0; font-size: 1.1em; font-weight: 400; }
+.horizon-profile-picker [data-dialog-title] { margin: 0; padding: 5vh 2.5% 0; font-size: 1.1em; font-weight: 400; }
 .horizon-profile-picker [role=alert] { margin: .5em 2.5% 0; color: var(--hz-danger); }
 .horizon-profile-list { display: flex; align-items: center; gap: max(1em, var(--hz-ring-gap)); overflow: auto; padding: 7vh 1em; scroll-padding-inline: 1em; }
 .horizon-profile-list button { display: flex; flex-direction: column; align-items: center; width: var(--portrait); flex: none; color: inherit; font: inherit; background: none; border: 0; padding: 0; }

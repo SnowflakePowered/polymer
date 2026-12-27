@@ -3,14 +3,14 @@
 * { box-sizing: border-box; user-select: none; }
 input, textarea, [contenteditable] { user-select: text; }
 [hidden],
-[data-scope="select"][data-part="positioner"][data-state="closed"],
-[data-scope="select"][data-part="content"][data-state="closed"],
-[data-scope="collapsible"][data-part="content"][data-state="closed"],
-[data-scope="popover"][data-part="positioner"][data-state="closed"],
-[data-scope="popover"][data-part="content"][data-state="closed"],
-[data-scope="dialog"][data-part="positioner"][data-state="closed"],
-[data-scope="dialog"][data-part="content"][data-state="closed"],
-[data-scope="floating-panel"][data-part="positioner"][data-state="closed"] { display: none !important; }
+[data-select-positioner][data-state="closed"],
+[data-select-content][data-state="closed"],
+[data-collapsible-content][data-state="closed"],
+[data-popover-positioner][data-state="closed"],
+[data-popover-content][data-state="closed"],
+[data-dialog-positioner][data-state="closed"],
+[data-dialog-content][data-state="closed"],
+[data-floating-panel-positioner][data-state="closed"] { display: none !important; }
 button, input, select { font: inherit; }
 button:not(:disabled) { cursor: pointer; }
 button:focus, input:focus { outline: var(--hz-focus-width) solid var(--hz-focus); outline-offset: 2px; }

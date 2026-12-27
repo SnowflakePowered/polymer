@@ -1,4 +1,5 @@
-import { For, Index, Show, createSignal, type JSX } from "solid-js";
+import { For, Show, createSignal, untrack } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { useControllerDevices, useLibrarySources, usePlatformConfigurations, useSystemKeyboard } from "@polymer-fe/solid/settings";
 import type { LibrarySource, ManagedControllerDevice } from "@polymer-fe/frontend";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
@@ -40,8 +41,8 @@ function Library() {
 function Platforms() {
   const shell = useShell();
   const { platforms, choose } = usePlatformConfigurations(shell.fail);
-  return <Index each={platforms()}>{platform => <OptionStrip label={platformName(platform().platform)} value={platform().settings.emulator ?? ""}
-    options={[{ value: "", label: `Automatic (${platform().emulators[0] ? emulatorName(platform().emulators[0]) : "none"})` }, ...platform().emulators.map(id => ({ value: id, label: emulatorName(id) }))]} onChange={value => choose(platform(), value)} />}</Index>;
+  return <For keyed={false} each={platforms()}>{platform => <OptionStrip label={platformName(platform().platform)} value={platform().settings.emulator ?? ""}
+    options={[{ value: "", label: `Automatic (${platform().emulators[0] ? emulatorName(platform().emulators[0]) : "none"})` }, ...platform().emulators.map(id => ({ value: id, label: emulatorName(id) }))]} onChange={value => choose(platform(), value)} />}</For>;
 }
 
 function Controllers(props: DetailProps) {
@@ -119,7 +120,7 @@ export function SettingsPage() {
     <button type="button" class="ob-row ob-settings-entry" data-autofocus={item.id === query.section || undefined} onClick={() => pages.onOpen(item)}>
       <Icon name={item.icon} /><span class="ob-row-text">{item.title}</span><Arrow />
     </button>}</For> };
-  const pages = new Pages(sections, ...SECTIONS.filter(item => item.id === query.section));
+  const pages = new Pages(sections, ...untrack(() => SECTIONS.filter(item => item.id === query.section)));
   const back = () => { if (!pages.back()) shell.navigate("/", true); };
   return <Page class="ob-settings" onAction={action => {
     if (action.type === "back") back();

@@ -1,4 +1,5 @@
-import { createResource, createSignal, type Accessor } from "solid-js";
+import { createSignal, type Accessor } from "solid-js";
+import { createResource } from "./state";
 import type { InputLayout, InputMapping, MappingScope, ProjectionMode, ResolvedInputMapping } from "@polymer-fe/frontend";
 
 export class MappingEditor {

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <defs>
+    <linearGradient id="sky" x2=".7" y2="1">
+      <stop stop-color="#16409b"/><stop offset=".52" stop-color="#39bbd6"/><stop offset="1" stop-color="#104e9c"/>
+    </linearGradient>
+    <linearGradient id="screen" x2=".4" y2="1">
+      <stop stop-color="#ecffff"/><stop offset="1" stop-color="#75d7f3"/>
+    </linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="22"/></filter>
+  </defs>
+  <rect width="1280" height="720" fill="url(#sky)"/>
+  <g filter="url(#soft)" transform="rotate(-19 640 360)">
+    <rect x="280" y="-206" width="720" height="1132" rx="92" fill="#102d66" opacity=".72"/>
+    <g fill="url(#screen)" stroke="#429dc9" stroke-width="25">
+      <rect x="320" y="-165" width="640" height="485" rx="55"/>
+      <rect x="320" y="403" width="640" height="485" rx="55"/>
+    </g>
+    <path d="M-150 162H194M20-10V334" stroke="#b0ebfc" stroke-width="108" opacity=".52"/>
+    <circle cx="1175" cy="446" r="74" fill="#c2f7ff"/><circle cx="1339" cy="608" r="74" fill="#81d2ff"/>
+    <circle cx="130" cy="596" r="105" fill="#51e2cf"/>
+  </g>
+</svg>

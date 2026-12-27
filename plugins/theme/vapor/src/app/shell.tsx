@@ -1,5 +1,4 @@
-import { createContext, useContext, type ParentProps } from "solid-js";
-import { produce, reconcile, unwrap } from "solid-js/store";
+import { reconcile, snapshot, createContext, useContext, type ParentProps } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import type { LibraryActivity, LibraryEntry, LibrarySnapshot } from "@polymer-fe/frontend/library-state";
 import { LAUNCH_BLOCKED_CODES } from "@polymer-fe/frontend/launch";
@@ -7,7 +6,7 @@ import type { Notification } from "@polymer-fe/frontend/notifications";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
 import { ShellCore } from "@polymer-fe/solid/shell";
 import { PlatformShaders, type PlatformShader } from "@polymer-fe/frontend/shaders";
-import type { EmulatorConfiguration, LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
+import type { LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
 import { useNavigation, type SoundBoard } from "../ui";
 
 const RECENT_KEY = "polymer.vapor.recent";
@@ -60,7 +59,7 @@ export class Shell extends ShellCore<ShellState> {
   }
 
   query(change: Partial<ShellState["query"]>) {
-    this.set("query", change);
+    this.update(state => { Object.assign(state.query, change); });
     clearTimeout(this.queryTimer);
     this.queryTimer = setTimeout(() => {
       const { text, platform, sort } = this.state.query;
@@ -72,15 +71,17 @@ export class Shell extends ShellCore<ShellState> {
     if (window.Polymer.emulator.activeLaunch) return this.fail(new Error("Close the running game before opening another one"));
     this.preparation?.abort();
     const preparation = this.preparation = new AbortController();
-    this.set("phase", { kind: "preparing", name: game.name, path: game.path });
+    this.update(state => { state.phase = { kind: "preparing", name: game.name, path: game.path }; });
     if (then === "launch") this.navigate("/game");
     try {
       const resolved = await this.games.resolve(game.path, game.emulator || undefined, preparation.signal);
       if (preparation.signal.aborted) return;
-      this.set("launchableId", resolved.launchableId);
-      this.set("draft", resolved.draft);
-      this.set("phase", { kind: "idle" });
-      if (then === "launch") await this.launch();
+      this.update(state => {
+        state.launchableId = resolved.launchableId;
+        state.draft = resolved.draft;
+        state.phase = { kind: "idle" };
+      });
+      if (then === "launch") await this.launch(resolved);
       else this.navigate("/details");
     } catch (error) {
       if (preparation.signal.aborted) return;
@@ -89,14 +90,14 @@ export class Shell extends ShellCore<ShellState> {
     }
   }
 
-  async launch() {
-    const { launchableId, draft } = this.state;
+  async launch({ launchableId, draft }: Pick<ShellState, "launchableId" | "draft"> = this.state) {
     if (!launchableId || !draft) return;
     this.sounds.play("launch");
-    this.set("phase", { kind: "launching", name: draft.name });
+    this.update(state => { state.phase = { kind: "launching", name: draft.name }; });
     this.navigate("/game", true);
     try {
-      this.set("request", await this.games.launch(launchableId, structuredClone(unwrap(draft))));
+      const request = await this.games.launch(launchableId, structuredClone(snapshot(draft)));
+      this.update(state => { state.request = request; });
     } catch (error) {
       this.fail(error);
       this.leave(error);
@@ -111,14 +112,16 @@ export class Shell extends ShellCore<ShellState> {
   }
 
   started(instance: LaunchInstance) {
-    this.set("launch", instance);
-    this.set("phase", { kind: "idle" });
+    this.update(state => {
+      state.launch = instance;
+      state.phase = { kind: "idle" };
+    });
     this.remember();
   }
 
   finished(error?: string) {
     if (error) this.fail(new Error(error));
-    this.set(produce((state: ShellState) => { state.request = null; state.launch = null; state.menu = null; state.phase = { kind: "idle" }; }));
+    this.update(state => { state.request = null; state.launch = null; state.menu = null; state.phase = { kind: "idle" }; });
     this.navigate("/", true);
   }
 
@@ -126,13 +129,13 @@ export class Shell extends ShellCore<ShellState> {
     const launch = this.state.launch;
     if (!launch) return;
     this.shaders.stop();
-    this.set(produce((state: ShellState) => { state.menu = null; state.phase = { kind: "closing", name: state.draft?.name ?? "", resumable }; }));
+    this.update(state => { state.menu = null; state.phase = { kind: "closing", name: state.draft?.name ?? "", resumable }; });
     launch.close({ resumable });
   }
 
   closeDetails() {
     this.preparation?.abort();
-    this.set(produce((state: ShellState) => { state.launchableId = null; state.draft = null; state.phase = { kind: "idle" }; }));
+    this.update(state => { state.launchableId = null; state.draft = null; state.phase = { kind: "idle" }; });
     this.navigate("/", true);
   }
 
@@ -141,16 +144,11 @@ export class Shell extends ShellCore<ShellState> {
     return draft?.candidates.find(item => item.id === draft.selectedEmulator) ?? draft?.candidates[0];
   }
 
-  private editEmulator(id: string, change: (emulator: EmulatorConfiguration) => void) {
-    const index = this.state.draft?.candidates.findIndex(item => item.id === id) ?? -1;
-    if (index >= 0) this.set("draft", "candidates", index, produce(change));
-  }
-
   selectEmulator(value: string | null) {
     const { draft, launchableId } = this.state;
     if (!draft || !launchableId) return;
     const fallback = draft.candidates.find(item => item.id === draft.platformEmulator)?.id ?? draft.candidates[0]?.id ?? "";
-    this.set("draft", { gameEmulator: value, selectedEmulator: value ?? fallback });
+    this.update(state => { if (state.draft) Object.assign(state.draft, { gameEmulator: value, selectedEmulator: value ?? fallback }); });
     void window.Polymer.configuration.select(launchableId, value).catch(this.fail);
   }
 
@@ -163,28 +161,31 @@ export class Shell extends ShellCore<ShellState> {
     const { launchableId } = this.state;
     const emulator = this.emulator();
     if (!launchableId || !emulator) return;
-    const values = structuredClone(unwrap(emulator.userConfiguration)) as Record<string, Record<string, boolean | number | string | null>>;
+    const values = structuredClone(snapshot(emulator.userConfiguration)) as Record<string, Record<string, boolean | number | string | null>>;
     (values[group] ||= {})[option] = value;
     this.editEmulator(emulator.id, candidate => { candidate.userConfiguration = values; });
     void window.Polymer.configuration.configure(launchableId, emulator.id, values).then(result => {
-      const index = this.state.draft?.candidates.findIndex(item => item.id === emulator.id) ?? -1;
-      if (!result || index < 0) return;
-      this.set("draft", "candidates", index, "configuration", reconcile(result.configuration, { key: "key" }));
-      this.set("draft", "candidates", index, "userConfiguration", reconcile(result.userConfiguration));
+      if (!result || this.state.launchableId !== launchableId) return;
+      this.editEmulator(emulator.id, candidate => {
+        reconcile(result.configuration, "key")(candidate.configuration);
+        reconcile(result.userConfiguration)(candidate.userConfiguration);
+      });
     }).catch(this.fail);
   }
 
   readonly accept = (request: StartupRequest) => {
     if (request.kind === "scrape") return void this.library.import(request.path);
     if (request.kind === "package") return void this.open({ path: request.path, name: request.path.split(/[\\/]/).pop() ?? request.path, emulator: request.emulator ?? "" }, "launch");
-    this.set("request", request.options);
-    this.set("phase", { kind: "launching", name: request.options.command });
+    this.update(state => {
+      state.request = request.options;
+      state.phase = { kind: "launching", name: request.options.command };
+    });
     this.navigate("/game", true);
   };
 
   protected override snapshot(snapshot: LibrarySnapshot) {
     super.snapshot(snapshot);
-    this.set("filtered", snapshot.filtered);
+    this.update(state => { state.filtered = snapshot.filtered; });
   }
 
   protected override playerMessage(index: number) {
@@ -198,10 +199,10 @@ export function ShellProvider(props: ParentProps) {
   const navigate = useNavigate();
   const shell = new Shell((path, replace = false) => navigate(path, { replace }), useNavigation().sounds);
   shell.mount(startup, () => {
-    void window.Polymer.library.games.platforms().then(platforms => shell.update("platforms", platforms)).catch(() => {});
+    void window.Polymer.library.games.platforms().then(platforms => shell.update(state => { state.platforms = platforms; })).catch(() => {});
     if (shell.state.launch) navigate("/game", { replace: true });
   });
-  return <ShellContext.Provider value={shell}>{props.children}</ShellContext.Provider>;
+  return <ShellContext value={shell}>{props.children}</ShellContext>;
 }
 
 export function useShell() {

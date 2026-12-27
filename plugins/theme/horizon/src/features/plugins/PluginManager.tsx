@@ -1,4 +1,5 @@
-import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from "solid-js";
+import { For, Show, createTrackedEffect, createEffect, createMemo, createSignal, onSettled } from "solid-js";
+import { createResource } from "@polymer-fe/solid/state";
 import type { PluginPackage } from "@polymer-fe/frontend";
 import { ActionDialog, ActionRow, Button, EmptyState, ErrorState, Progress, Screen, ScreenHeader, Select, SettingRow, TextField, useNavigation } from "../../ui";
 import { SettingsLayout } from "../settings/SettingsLayout";
@@ -61,8 +62,8 @@ export function PluginManager(props: { onClose(): void }) {
   });
   const panel = () => root.querySelector<HTMLElement>(".horizon-settings-panel")!;
   const focusCategory = () => root.querySelector<HTMLElement>(".hz-categories [aria-current=true]")?.focus();
-  createEffect(on([category, filter, query], () => setLimit(pageSize)));
-  onMount(() => {
+  createEffect(() => [category(), filter(), query()], () => { setLimit(pageSize); });
+  onSettled(() => {
     const list = panel();
     const more = () => {
       if (!selected() && limit() < rows().length && list.scrollTop + 2 * list.clientHeight >= list.scrollHeight) {
@@ -70,7 +71,7 @@ export function PluginManager(props: { onClose(): void }) {
       }
     };
     list.addEventListener("scroll", more);
-    onCleanup(() => list.removeEventListener("scroll", more));
+    return () => list.removeEventListener("scroll", more);
   });
   const changeCategory = (value: string) => {
     if (value === category()) return;
@@ -85,16 +86,16 @@ export function PluginManager(props: { onClose(): void }) {
       else focusCategory();
     });
   };
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!categories().some(item => item.value === category())) changeCategory("installed");
     if (selected() && !current()) backToList();
   });
-  createEffect(on(selected, id => {
+  createEffect(selected, id => {
     if (id) queueMicrotask(() => {
       panel().scrollTop = 0;
       panel().querySelector<HTMLElement>("button")?.focus();
     });
-  }));
+  });
   const back = () => {
     if (selected()) backToList();
     else if (panel().contains(document.activeElement)) focusCategory();

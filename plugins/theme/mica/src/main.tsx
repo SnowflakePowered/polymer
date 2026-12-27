@@ -1,5 +1,5 @@
 import { EnvironmentProvider } from "@ark-ui/solid";
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 import "@polymer-fe/frontend";
 import { windowCaption } from "@polymer-fe/frontend/platform";
 import "./ui/mica.css";

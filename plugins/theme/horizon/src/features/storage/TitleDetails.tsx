@@ -1,4 +1,4 @@
-import { Show, createSignal, onMount } from "solid-js";
+import { Show, createSignal, onSettled } from "solid-js";
 import type { ConsoleStorageVolume, StorageArtifact, StorageRemovalPlan } from "@polymer-fe/frontend";
 import { Button, DetailList, Dialog, ErrorState, Screen, ScreenHeader } from "../../ui";
 import { ManagementIcon } from "./ManagementRow";
@@ -13,7 +13,7 @@ export function TitleDetails(props: { title: InstalledTitle; onClose(): void; on
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
   let back!: HTMLButtonElement, remove!: HTMLButtonElement, cancel!: HTMLButtonElement;
-  onMount(() => queueMicrotask(() => back.focus()));
+  onSettled(() => queueMicrotask(() => back.focus()));
   const close = () => {
     if (busy()) return;
     if (!plan()) return props.onClose();

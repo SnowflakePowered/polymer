@@ -1,5 +1,6 @@
+import { For, Show, createTrackedEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { createResource } from "@polymer-fe/solid/state";
 import { formatBytes } from "@polymer-fe/frontend/format";
-import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup } from "solid-js";
 import { ActionRow, Button, SettingRow, Section, DetailList, ListRow, Select, TextField, ConfirmDialog } from "../../ui";
 import { importSystemFiles } from "@polymer-fe/solid/settings";
 import type { ImportedKey, Job } from "@polymer-fe/frontend";
@@ -19,7 +20,7 @@ export function KeySettings(props: { kind: "firmware" | "keys" }) {
     ...(stored() ?? []),
     ...props.kind === "keys" ? shell.model.libraryGames.filter(game => game.missingKey).map(game => game.platform) : [],
   ])].sort().map(value => ({ value, label: window.Polymer.machine(value)?.name ?? value })));
-  createEffect(() => {
+  createTrackedEffect(() => {
     const items = platforms();
     if (!items.some(item => item.value === platform())) setPlatform(items[0]?.value ?? null);
   });
@@ -29,7 +30,7 @@ export function KeySettings(props: { kind: "firmware" | "keys" }) {
     const query = filter().trim().toLowerCase();
     return (keys() ?? []).filter(key => !query || key.id.toLowerCase().includes(query) || key.titleId?.toLowerCase().includes(query));
   });
-  createEffect(() => { platform(); filter(); setVisible(VISIBLE_KEYS); });
+  createTrackedEffect(() => { platform(); filter(); setVisible(VISIBLE_KEYS); });
   const missing = () => shell.model.libraryGames.flatMap(game => game.platform === platform() && game.missingKey
     ? [{ label: game.name, value: game.missingKey.id }] : []);
 
@@ -53,14 +54,14 @@ export function KeySettings(props: { kind: "firmware" | "keys" }) {
       await window.Polymer.library.keys.remove(selected, key.namespace, key.id);
       setRemoving(null);
     } catch (error) {
-      shell.setModel("error", error instanceof Error ? error.message : String(error));
+      shell.setModel(state => { state.error = error instanceof Error ? error.message : String(error); });
     } finally {
       setPending(false);
     }
   };
 
   return <>
-    <ActionRow next onClick={() => void importSystemFiles({ import: shell.importFile }, error => shell.setModel("error", error instanceof Error ? error.message : String(error)))}>Import {props.kind}</ActionRow>
+    <ActionRow next onClick={() => void importSystemFiles({ import: shell.importFile }, error => shell.setModel(state => { state.error = error instanceof Error ? error.message : String(error); }))}>Import {props.kind}</ActionRow>
     <Show when={platforms().length} fallback={<p class="hz-description">Nothing has been imported.</p>}>
       <SettingRow>
         <Select label="Platform" items={platforms()} value={platform()} onValueChange={setPlatform} />

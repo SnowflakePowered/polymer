@@ -1,4 +1,4 @@
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 import "@polymer-fe/frontend";
 import "./ui/slot1.css";
 import { Slot1App } from "./app/Slot1App";

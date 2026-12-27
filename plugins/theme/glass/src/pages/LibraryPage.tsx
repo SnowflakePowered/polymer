@@ -1,4 +1,6 @@
-import { For, Match, Show, Switch, createEffect, createMemo, createResource, createSignal, on, onCleanup, type JSX } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
+import { createResource } from "@polymer-fe/solid/state";
+import type { JSX } from "@solidjs/web";
 import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
 import type { LibraryEntry } from "@polymer-fe/frontend/library-state";
 import type { Job } from "@polymer-fe/frontend";
@@ -26,7 +28,7 @@ function SystemIcon(props: { platform: string; class?: string }) {
 
 function Source(props: { section: Section; label: string; children: JSX.Element }) {
   const shell = useShell();
-  return <button type="button" class="gl-source" aria-current={shell.state.section === props.section ? "page" : undefined} onClick={() => { shell.update("activity", false); shell.choose(props.section); }}>
+  return <button type="button" class="gl-source" aria-current={shell.state.section === props.section ? "page" : undefined} onClick={() => { shell.update(state => { state.activity = false; }); shell.choose(props.section); }}>
     {props.children}<span>{props.label}</span>
   </button>;
 }
@@ -48,7 +50,7 @@ function Sidebar() {
       </Show>
     </div>
     <Show when={working()[0]}>{first =>
-      <button type="button" class="gl-jobs" aria-current={shell.state.activity ? "page" : undefined} onClick={() => { shell.closeDetails(); shell.update("settings", false); shell.update("activity", true); }}>
+      <button type="button" class="gl-jobs" aria-current={shell.state.activity ? "page" : undefined} onClick={() => { shell.closeDetails(); shell.update(state => { state.settings = false; }); shell.update(state => { state.activity = true; }); }}>
         <Icon name="refresh" color={ACCENT} class="gl-jobs-icon" />
         <span class="gl-jobs-text">
           <span>{first().title}</span>
@@ -96,7 +98,7 @@ function Toolbar(props: { count: number }) {
   const tint = (on: boolean) => on ? ACCENT : undefined;
   const account = useUserInfo();
   const subpage = () => !!shell.state.details || shell.state.settings || shell.state.activity;
-  const back = () => shell.state.details ? shell.closeDetails() : shell.update(shell.state.settings ? "settings" : "activity", false);
+  const back = () => shell.state.details ? shell.closeDetails() : shell.update(state => { state[shell.state.settings ? "settings" : "activity"] = false; });
   return <header class="gl-toolbar">
     <Show when={subpage()} fallback={<div class="gl-heading">
       <h1>{sectionTitle(shell.state.section)}</h1>
@@ -240,7 +242,7 @@ function Achievements(props: { path: string }) {
   const [game] = createResource(() => ({ path: props.path, version: version() }), ({ path }) => library.load(path));
   return <Show when={game()}>{set => <section class="gl-achievements">
     <h2>Achievements <span>{set().completion.unlocked} of {set().completion.total} earned</span></h2>
-    <For each={set().achievements}>{achievement => <div class="gl-achievement" tabIndex={0} classList={{ "gl-achievement-locked": !achievement.unlocked }}>
+    <For each={set().achievements}>{achievement => <div class={["gl-achievement", { "gl-achievement-locked": !achievement.unlocked }]} tabindex={0}>
       <img src={achievement.unlocked ? achievement.badgeUrl : achievement.badgeLockedUrl} alt="" />
       <div class="gl-achievement-text">
         <strong>{achievement.title}</strong>
@@ -305,9 +307,9 @@ function Details() {
 export function LibraryPage() {
   const shell = useShell();
   const games = createMemo(() => shell.visible());
-  const [scale, setScale] = createSignal(shell.state.scale);
-  createEffect(on(() => shell.state.scale, target => {
-    const from = scale();
+  const [scale, setScale] = createSignal(untrack(() => shell.state.scale));
+  createEffect(() => shell.state.scale, target => {
+    const from = untrack(scale);
     const started = performance.now();
     let frame = 0;
     const step = () => {
@@ -316,18 +318,18 @@ export function LibraryPage() {
       if (t < 1) frame = requestAnimationFrame(step);
     };
     step();
-    onCleanup(() => cancelAnimationFrame(frame));
-  }, { defer: true }));
+    return () => cancelAnimationFrame(frame);
+  }, { defer: true });
   const focused = () => {
     const path = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-path]")?.dataset.path;
     return games().find(game => game.path === path);
   };
   return <Page class="gl-library" focusWhen={() => [shell.state.section, shell.state.details, shell.state.settings, shell.state.activity]} onAction={action => {
     if (action.type === "back" && shell.state.details) { shell.closeDetails(); return true; }
-    if (action.type === "back" && shell.state.settings) { shell.update("settings", false); return true; }
-    if (action.type === "back" && shell.state.activity) { shell.update("activity", false); return true; }
+    if (action.type === "back" && shell.state.settings) { shell.update(state => { state.settings = false; }); return true; }
+    if (action.type === "back" && shell.state.activity) { shell.update(state => { state.activity = false; }); return true; }
     if (shell.state.settings && (action.type === "previous" || action.type === "next")) { SettingsPage.step(action.type === "next" ? 1 : -1); return true; }
-    if (action.type === "pause") { if (shell.state.settings) shell.update("settings", false); else shell.openSettings(); return true; }
+    if (action.type === "pause") { if (shell.state.settings) shell.update(state => { state.settings = false; }); else shell.openSettings(); return true; }
     if (action.type !== "details" && action.type !== "option") return false;
     const game = focused();
     if (game) void shell.open(game, "details");

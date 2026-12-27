@@ -1,4 +1,3 @@
-import { onCleanup } from "solid-js";
 import { NavigationController, useNavigation, type ActionName, type InputAction } from "@polymer-fe/solid/navigation";
 import click from "../assets/sounds/click.wav";
 import open from "../assets/sounds/open.wav";
@@ -56,8 +55,9 @@ export class Slot1Navigation extends NavigationController {
   }
 
   override attach(target: Document) {
-    super.attach(target);
-    onCleanup(this.sounds.mount(target.body));
+    const detach = super.attach(target);
+    const unmount = this.sounds.mount(target.body);
+    return () => { unmount(); detach(); };
   }
 }
 

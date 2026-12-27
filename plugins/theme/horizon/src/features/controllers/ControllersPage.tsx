@@ -1,4 +1,4 @@
-import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createSignal, onSettled } from "solid-js";
 import type { ManagedControllerDevice } from "@polymer-fe/frontend";
 import { css } from "../../../styled-system/css";
 import { Button, ControllerIllustration, Icon, Screen, ScreenHeader } from "../../ui";
@@ -33,15 +33,15 @@ export function ControllersPage() {
   };
 
   let first!: HTMLButtonElement;
-  onMount(() => {
+  onSettled(() => {
     queueMicrotask(() => first.focus());
     const changed = () => setRevision(value => value + 1);
     window.Polymer.controllers.addEventListener("statechange", changed);
     window.Polymer.controllers.addEventListener("playerchange", changed);
-    onCleanup(() => {
+    return () => {
       window.Polymer.controllers.removeEventListener("statechange", changed);
       window.Polymer.controllers.removeEventListener("playerchange", changed);
-    });
+    };
   });
 
   return <div class={shellLayout}><Screen class={screen} hints={[{ action: "back", label: "Back" }, { action: "activate", label: "OK" }]} onAction={action => { if (action.type !== "back") return false; shell.leavePage(); return true; }}>

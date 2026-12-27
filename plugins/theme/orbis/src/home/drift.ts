@@ -1,4 +1,4 @@
-import { createSignal, onCleanup } from "solid-js";
+import { createSignal } from "solid-js";
 import { CANVAS, type HomeControl } from "./control";
 import { SLOTS } from "./layout";
 
@@ -22,12 +22,13 @@ export class Drift {
 
   attach(element: HTMLElement, slot: () => number) {
     this.elements.set(element, slot);
-    onCleanup(() => this.elements.delete(element));
-    if (this.frame) return;
-    this.last = performance.now();
-    this.place = this.screen();
-    this.speed = [0, 0];
-    this.frame = requestAnimationFrame(this.tick);
+    if (!this.frame) {
+      this.last = performance.now();
+      this.place = this.screen();
+      this.speed = [0, 0];
+      this.frame = requestAnimationFrame(this.tick);
+    }
+    return () => { this.elements.delete(element); };
   }
 
   private screen() { return [-this.home.camera.value() * CANVAS.width, -this.home.scroll.value() * CANVAS.height]; }

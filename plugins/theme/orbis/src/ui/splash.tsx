@@ -1,4 +1,5 @@
-import { Show, createEffect, createResource, createSignal, on } from "solid-js";
+import { Show, createEffect, createSignal } from "solid-js";
+import { createResource } from "@polymer-fe/solid/state";
 import { useShell, type ShellState } from "../app/shell";
 import { Glide } from "../home/motion";
 import { Busy } from "./busy";
@@ -31,10 +32,10 @@ export function Splash() {
   const shell = useShell();
   const fade = new Glide(0);
   const [shown, setShown] = createSignal<ShellState["splash"]>(null);
-  createEffect(on(() => shell.state.splash?.path, path => {
-    if (path) { setShown({ ...shell.state.splash! }); fade.run(1, FADE_IN_MS); }
+  createEffect(() => shell.state.splash && { ...shell.state.splash }, splash => {
+    if (splash) { setShown(splash); fade.run(1, FADE_IN_MS); }
     else fade.run(0, FADE_OUT_MS, () => setShown(null));
-  }, { defer: true }));
+  }, { defer: true });
   const [showcase] = createResource(() => shown()?.path, path => shell.library.showcase(path).catch(() => undefined));
   const cover = () => gameImage(shell.game(shown()?.path)) ?? showcase()?.cover;
   return <Show when={shown()}>{splash => <div class="ob-splash" style={{ opacity: fade.value().toFixed(3) }}>

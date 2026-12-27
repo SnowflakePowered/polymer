@@ -1,4 +1,5 @@
-import { For, Index, Show, createEffect, createMemo, type JSX, type ParentProps } from "solid-js";
+import { For, Show, createTrackedEffect, createMemo, type ParentProps } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { Glyph } from "./chrome";
 import { Icon, useFocused, type IconName } from "./icons";
 import { useInputScope, useNavigation, type ActionHint, type InputAction } from "@polymer-fe/solid/navigation";
@@ -8,21 +9,21 @@ export function Page(props: ParentProps<{ class?: string; hints?: readonly Actio
   const navigation = useNavigation();
   useInputScope(() => ({ root, navigation: true, hints: () => props.hints ?? [], handle: action => props.onAction?.(action) ?? false }));
   const overlay = createMemo(() => navigation.hasOverlay());
-  createEffect(() => {
+  createTrackedEffect(() => {
     props.focusWhen?.();
     if (overlay()) return;
     requestAnimationFrame(() => {
       if (root.isConnected && !navigation.overlayOpen() && !root.contains(document.activeElement) && !document.activeElement?.matches("input, textarea")) (root.querySelector<HTMLElement>("[data-autofocus]") ?? navigation.items(root)[0])?.focus();
     });
   });
-  return <main ref={root} class={`mc-page ${props.class ?? ""}`}>{props.children}</main>;
+  return <main ref={root} class={["mc-page", props.class]}>{props.children}</main>;
 }
 
 export type Tab = { id: string; title: string; badge?: JSX.Element; disabled?: boolean };
 
 export function Tabs(props: { tabs: readonly Tab[]; active: string; onChange(id: string): void; glyphs?: boolean }) {
   let root!: HTMLDivElement, list!: HTMLDivElement;
-  createEffect(() => { props.active; props.tabs; queueMicrotask(() => list.querySelector("[aria-pressed='true']")?.scrollIntoView?.({ block: "nearest", inline: "nearest" })); });
+  createTrackedEffect(() => { props.active; props.tabs; queueMicrotask(() => list.querySelector("[aria-pressed='true']")?.scrollIntoView?.({ block: "nearest", inline: "nearest" })); });
   useInputScope(() => ({ root: root.closest<HTMLElement>(".mc-page") ?? root, handle: action => {
     if (action.type !== "previous" && action.type !== "next") return false;
     const tabs = props.tabs.filter(tab => !tab.disabled), index = tabs.findIndex(tab => tab.id === props.active);
@@ -32,7 +33,7 @@ export function Tabs(props: { tabs: readonly Tab[]; active: string; onChange(id:
   } }));
   return <div ref={root} class="mc-tabs">
     <Show when={props.glyphs !== false}><Glyph name="lb" /></Show>
-    <div ref={list} class="mc-tabs-list"><For each={props.tabs}>{tab => <button type="button" class="mc-tab" tabIndex={-1} aria-pressed={tab.id === props.active} disabled={tab.disabled} onMouseDown={event => event.preventDefault()} onClick={() => props.onChange(tab.id)}><span>{tab.title}</span><Show when={tab.badge}><span class="mc-tab-badge">{tab.badge}</span></Show></button>}</For></div>
+    <div ref={list} class="mc-tabs-list"><For each={props.tabs}>{tab => <button type="button" class="mc-tab" tabindex={-1} aria-pressed={tab.id === props.active ? "true" : "false"} disabled={tab.disabled} onMouseDown={event => event.preventDefault()} onClick={() => props.onChange(tab.id)}><span>{tab.title}</span><Show when={tab.badge}><span class="mc-tab-badge">{tab.badge}</span></Show></button>}</For></div>
     <Show when={props.glyphs !== false}><Glyph name="rb" /></Show>
   </div>;
 }
@@ -60,12 +61,12 @@ export function PagedSettings(props: { title?: string; pages: readonly SettingsP
   return <div class="mc-paged">
     <nav ref={list} class="mc-paged-list" aria-label={props.title ?? "Settings"}>
       <Show when={props.title}><h1 class="mc-paged-heading">{props.title}</h1></Show>
-      <Index each={props.pages}>{page => <>
+      <For keyed={false} each={props.pages}>{page => <>
         <Show when={page().separatorBefore}><hr class="mc-paged-separator" /></Show>
         <button type="button" class="mc-paged-item" aria-current={page().id === active()?.id ? "page" : undefined} data-autofocus={page().id === active()?.id || undefined} onFocus={() => props.onChange(page().id)} onClick={() => props.onChange(page().id)}>
           <span class="mc-paged-item-inner"><Show when={page().icon}>{icon => <Icon name={icon()} size={20} color={page().id === active()?.id ? "#ffffff" : "#c5c7cb"} />}</Show><span>{page().title}</span></span>
         </button>
-      </>}</Index>
+      </>}</For>
     </nav>
     <section ref={content} class="mc-paged-content"><h2 class="mc-paged-title">{active()?.title}</h2>{active()?.content()}</section>
   </div>;

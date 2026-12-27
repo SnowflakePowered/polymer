@@ -1,5 +1,5 @@
 import { For, Show } from "solid-js";
-import { Portal } from "solid-js/web";
+import { Portal } from "@solidjs/web";
 import { useInputScope } from "@polymer-fe/solid/navigation";
 import { useTextEntry, useTextInputQueue } from "@polymer-fe/solid/text-input";
 import type { TextInputRequest } from "@polymer-fe/frontend";

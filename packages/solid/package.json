@@ -14,12 +14,14 @@
     "./shell": "./src/shell.ts",
     "./game": "./src/game.ts",
     "./text-input": "./src/text-input.ts",
-    "./settings": "./src/settings.ts"
+    "./settings": "./src/settings.ts",
+    "./state": "./src/state.ts"
   },
   "dependencies": {
     "@polymer-fe/frontend": "file:../frontend"
   },
   "peerDependencies": {
-    "solid-js": ">=1.8.0"
+    "@solidjs/web": "^2.0.6",
+    "solid-js": "^2.0.6"
   }
 }

@@ -1,4 +1,4 @@
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 import "@polymer-fe/frontend";
 import "./ui/glass.css";
 import { GlassApp } from "./app/GlassApp";

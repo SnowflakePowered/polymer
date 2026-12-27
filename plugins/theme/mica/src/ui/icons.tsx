@@ -73,7 +73,7 @@ const filled: Record<IconName, string> = {
 export function Icon(props: { name: IconName; color?: string; size?: number; filled?: boolean; class?: string }) {
   return <>{(() => {
     const paint = props.color ?? "#ffffff", shape = (props.filled ? filled : regular)[props.name];
-    return <svg class={`mc-icon ${props.class ?? ""}`} width={props.size ?? 24} height={props.size ?? 24} viewBox="0 0 24 24" fill={paint} aria-hidden="true"><path d={shape} /></svg>;
+    return <svg class={["mc-icon", props.class]} width={props.size ?? 24} height={props.size ?? 24} viewBox="0 0 24 24" fill={paint} aria-hidden="true"><path d={shape} /></svg>;
   })()}</>;
 }
 

@@ -1,9 +1,10 @@
-import { For, Show, createEffect, createMemo, createSignal, createUniqueId, onMount, type JSX, type ParentProps } from "solid-js";
+import { For, Show, createTrackedEffect, createMemo, createSignal, createUniqueId, onSettled, type ParentProps } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { useSounds } from "./sounds";
 import { useShell } from "../app/shell";
 import { Busy } from "./busy";
 import { TouchScroll } from "./scroll";
-import { Portal } from "solid-js/web";
+import { Portal } from "@solidjs/web";
 import { useInputScope, useNavigation, type ActionName, type InputAction } from "@polymer-fe/solid/navigation";
 import button_a from "@polymer-fe/controller-assets/prompts/pads/xbox_button_a.svg";
 import button_b from "@polymer-fe/controller-assets/prompts/pads/xbox_button_b.svg";
@@ -79,7 +80,7 @@ const TURN_SHADOW = Array.from({ length: 15 }, (_, spread) => {
 /** The triangle at the edge of the screen which turns to the page beside it. */
 export function TurnButton(props: { side: "left" | "right"; label: string; onClick(): void }) {
   const id = createUniqueId();
-  return <button type="button" class={`ob-turn ob-turn-${props.side}`} tabIndex={-1} aria-label={props.label} onClick={props.onClick}>
+  return <button type="button" class={`ob-turn ob-turn-${props.side}`} tabindex={-1} aria-label={props.label} onClick={props.onClick}>
     <svg viewBox="0 0 60 60" aria-hidden="true">
       <defs>
         <linearGradient id={id} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="60" y2="0"><For each={TURN_FADE}>{([x, opacity]) => <stop offset={x / 60} stop-color="#ffffff" stop-opacity={opacity} />}</For></linearGradient>
@@ -94,13 +95,13 @@ export function TurnButton(props: { side: "left" | "right"; label: string; onCli
 }
 
 export function CloseButton(props: { onClick(): void }) {
-  return <button type="button" class="ob-quick-close" tabIndex={-1} aria-label="Close" onClick={props.onClick}><Icon name="close" /></button>;
+  return <button type="button" class="ob-quick-close" tabindex={-1} aria-label="Close" onClick={props.onClick}><Icon name="close" /></button>;
 }
 
 /** The glass disc in the bottom left corner which goes back. */
 export function CornerButton(props: { ref?(button: HTMLButtonElement): void; focusable?: boolean; onClick(): void }) {
   const sounds = useSounds();
-  return <button type="button" ref={props.ref} class="ob-back" tabIndex={props.focusable ? 0 : -1} aria-label="Back" onMouseDown={event => event.preventDefault()} onClick={() => { sounds.play("cancel"); props.onClick(); }}>
+  return <button type="button" ref={props.ref} class="ob-back" tabindex={props.focusable ? 0 : -1} aria-label="Back" onMouseDown={event => event.preventDefault()} onClick={() => { sounds.play("cancel"); props.onClick(); }}>
     <svg viewBox="0 0 64 64"><g transform="translate(2 3)"><path d="M15 31 28.4 17.8V44z" fill="#000000" fill-opacity="0.3" /><path d="M27 30.8H40.5a8.5 8.5 0 0 1 0 17H40" fill="none" stroke="#000000" stroke-opacity="0.3" stroke-width="6" stroke-linecap="round" /></g><path d="M15 31 28.4 17.8V44z" fill="currentColor" /><path d="M27 30.8H40.5a8.5 8.5 0 0 1 0 17H40" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" /></svg><i />
   </button>;
 }
@@ -110,7 +111,7 @@ export type Tone = "gray" | "white" | "red" | "green" | "cyan" | "yellow" | "bla
 /** A Orbis action button: a glyph for the input that triggers it, then its label. */
 export function ActionButton(props: { action?: ActionName; icon?: IconName; tone?: Tone; label: string; focusable?: boolean; class?: string; "data-autofocus"?: boolean; onClick(): void }) {
   const sounds = useSounds();
-  return <button type="button" class={`ob-button ${props.class ?? ""}`} data-tone={props.tone ?? "gray"} tabIndex={props.focusable ? 0 : -1} data-autofocus={props["data-autofocus"] || undefined}
+  return <button type="button" class={["ob-button", props.class]} data-tone={props.tone ?? "gray"} tabindex={props.focusable ? 0 : -1} data-autofocus={props["data-autofocus"] || undefined}
     onMouseDown={event => { if (!props.focusable) event.preventDefault(); }} onClick={() => { sounds.play(props.action === "back" ? "cancel" : "decide"); props.onClick(); }}>
     <Show when={props.action}>{action => <Glyph action={action()} />}</Show>
     <Show when={props.icon}>{icon => <Icon name={icon()} />}</Show>
@@ -123,7 +124,7 @@ export function Page(props: ParentProps<{ class?: string; focusWhen?: () => unkn
   const navigation = useNavigation();
   useInputScope(() => ({ root, navigation: true, handle: action => props.onAction?.(action) ?? false }));
   const overlay = createMemo(() => navigation.hasOverlay());
-  createEffect(() => {
+  createTrackedEffect(() => {
     props.focusWhen?.();
     if (overlay()) return;
     requestAnimationFrame(() => {
@@ -133,7 +134,7 @@ export function Page(props: ParentProps<{ class?: string; focusWhen?: () => unkn
       }
     });
   });
-  return <main ref={root} class={`ob-page ${props.class ?? ""}`}>{props.children}</main>;
+  return <main ref={root} class={["ob-page", props.class]}>{props.children}</main>;
 }
 
 export function Dialog(props: ParentProps<{ open: boolean; title: string; class?: string; side?: boolean; buttons?: JSX.Element; onClose(): void; onAction?: (action: InputAction) => boolean }>) {
@@ -144,7 +145,7 @@ function DialogBody(props: ParentProps<{ title: string; class?: string; side?: b
   let root!: HTMLElement;
   const sounds = useSounds();
   const home = useShell().home;
-  onMount(() => {
+  onSettled(() => {
     sounds.play("dialog");
     new TouchScroll(root, home.unit, () => root.querySelector<HTMLElement>(".ob-dialog-body")!, false);
   });
@@ -154,7 +155,7 @@ function DialogBody(props: ParentProps<{ title: string; class?: string; side?: b
     props.onClose();
     return true;
   } }));
-  return <div class="ob-scrim" data-side={props.side ? "" : undefined} onClick={event => { if (props.side && event.target === event.currentTarget) props.onClose(); }}><section ref={root} class={`ob-dialog ${props.class ?? ""}`} role="dialog" aria-label={props.title}>
+  return <div class="ob-scrim" data-side={props.side ? "" : undefined} onClick={event => { if (props.side && event.target === event.currentTarget) props.onClose(); }}><section ref={root} class={["ob-dialog", props.class]} role="dialog" aria-label={props.title}>
     <Show when={!props.side}><h2 class="ob-dialog-title">{props.title}</h2></Show>
     <div class="ob-dialog-body">{props.children}</div>
     <Show when={props.buttons}><div class="ob-dialog-buttons">{props.buttons}</div></Show>
@@ -162,7 +163,7 @@ function DialogBody(props: ParentProps<{ title: string; class?: string; side?: b
 }
 
 export function Row(props: ParentProps<{ label: string; caption?: string; icon?: IconName; image?: string | null; focusable?: boolean; busy?: boolean }>) {
-  return <div class="ob-row" tabIndex={props.focusable ? 0 : undefined}>
+  return <div class="ob-row" tabindex={props.focusable ? 0 : undefined}>
     <Show when={props.image} fallback={<Show when={props.busy} fallback={<Show when={props.icon}>{icon => <Icon name={icon()} />}</Show>}><Busy /></Show>}>{image => <img class="ob-row-banner" src={image()} alt="" />}</Show>
     <div class="ob-row-text"><Show when={props.caption}><small>{props.caption}</small></Show><span>{props.label}</span></div>
     <div class="ob-row-actions">{props.children}</div>
@@ -172,7 +173,7 @@ export function Row(props: ParentProps<{ label: string; caption?: string; icon?:
 /** A row which turns a setting on or off. */
 export function CheckRow(props: { label: string; caption?: string; icon: IconName; checked: boolean; onChange(checked: boolean): void }) {
   const sounds = useSounds();
-  return <button type="button" class="ob-row" role="checkbox" aria-checked={props.checked} onClick={() => { sounds.play("decide"); props.onChange(!props.checked); }}>
+  return <button type="button" class="ob-row" role="checkbox" aria-checked={props.checked ? "true" : "false"} onClick={() => { sounds.play("decide"); props.onChange(!props.checked); }}>
     <Icon name={props.icon} /><span class="ob-row-text"><span>{props.label}</span><Show when={props.caption}><small>{props.caption}</small></Show></span>
     <span class="ob-check"><Show when={props.checked}><svg viewBox="0 0 56 56" aria-hidden="true"><path fill="#ffffff" d={TICK} /></svg></Show></span>
   </button>;
@@ -207,8 +208,8 @@ export function Slider(props: { value: number; label: string; onChange(value: nu
     set(props.value + (action.direction === "left" ? -0.1 : 0.1));
     return true;
   } }));
-  return <div ref={root} class="ob-slider" role="slider" tabIndex={0} aria-label={props.label} aria-valuenow={Math.round(props.value * 100)}
-    on:pointerdown={grab} on:pointermove={slide} on:pointerup={drop} on:pointercancel={drop}><i style={{ left: `${Math.round(props.value * 100)}%` }} /></div>;
+  return <div ref={root} class="ob-slider" role="slider" tabindex={0} aria-label={props.label} aria-valuenow={Math.round(props.value * 100)}
+    onPointerDown={grab} onPointerMove={slide} onPointerUp={drop} onPointerCancel={drop}><i style={{ left: `${Math.round(props.value * 100)}%` }} /></div>;
 }
 
 const TICK = "M17 20L27 30.5Q37 15 52 9V19.5Q37 26 27 40.5L17 28Z";
@@ -235,7 +236,7 @@ export function OptionStrip<T extends string>(props: { label: string; icon?: Ico
       <Show when={props.icon}>{icon => <Icon name={icon()} />}</Show><span class="ob-strip-label">{props.label}</span><span class="ob-strip-value">{props.options[index()]?.label ?? "None"}</span><Arrow />
     </button>
     <Dialog open={listing()} title={props.label} class="ob-choices" side onClose={() => { setListing(false); root.focus(); }}>
-      <For each={props.options}>{(option, position) => <button type="button" class="ob-choice" aria-current={position() === index() || undefined} data-autofocus={position() === index() || undefined}
+      <For each={props.options}>{(option, position) => <button type="button" class="ob-choice" aria-current={position() === index() ? "true" : undefined} data-autofocus={position() === index() || undefined}
         onClick={() => { sounds.play("decide"); setListing(false); root.focus(); props.onChange(option.value); }}>
         <svg class="ob-tick" viewBox="0 0 56 56" aria-hidden="true"><Show when={position() === index()}><path fill="#000000" fill-opacity="0.45" d={TICK} transform="translate(2 4)" /><path fill="#f4f7fa" d={TICK} /></Show></svg><span>{option.label}</span>
       </button>}</For>

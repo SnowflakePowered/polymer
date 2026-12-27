@@ -1,17 +1,16 @@
-import { For, Match, Show, Switch, createEffect, createSignal, onMount } from "solid-js";
+import { For, Match, Show, Switch, createSignal, onSettled } from "solid-js";
 import type { Plugin, PluginOption } from "@polymer-fe/frontend";
 import { usePluginOptions, usePlugins } from "@polymer-fe/solid/settings";
 import { useShell } from "../../app/shell";
 import { Button, DropdownField, Field, Icon, PluginIcon, Throbber, ToggleField, useInputScope } from "../../ui";
 
 function ValueOption(props: { option: PluginOption; disabled: boolean; save(value: unknown): void }) {
-  const [value, setValue] = createSignal("");
-  createEffect(() => setValue(String(props.option.value ?? "")));
+  const [value, setValue] = createSignal(() => String(props.option.value ?? ""));
   const numeric = () => typeof props.option.default === "number";
   const parsed = () => numeric() ? Number(value()) : value();
   const invalid = () => numeric() && (!value().trim() || !Number.isFinite(parsed()));
   return <Field label={props.option.display} childrenBelow>
-    <input class="vp-text-input" aria-label={props.option.display} inputMode={numeric() ? "decimal" : "text"} value={value()} aria-invalid={invalid()} disabled={props.disabled} onInput={event => setValue(event.currentTarget.value)} />
+    <input class="vp-text-input" aria-label={props.option.display} inputmode={numeric() ? "decimal" : "text"} value={value()} aria-invalid={invalid() ? "true" : "false"} disabled={props.disabled} onInput={event => setValue(event.currentTarget.value)} />
     <Button disabled={props.disabled || invalid() || parsed() === props.option.value} onClick={() => props.save(parsed())}>Save</Button>
   </Field>;
 }
@@ -25,7 +24,7 @@ function PluginPage(props: { plugin: Plugin; options: readonly PluginOption[]; b
     props.back();
     return true;
   } }));
-  onMount(() => requestAnimationFrame(() => root.querySelector<HTMLElement>("button")?.focus()));
+  onSettled(() => void requestAnimationFrame(() => root.querySelector<HTMLElement>("button")?.focus()));
   return <section ref={root} class="vp-plugin-settings">
     <Button onClick={props.back}>Back to plugins</Button>
     <h3 class="vp-section-title">{props.plugin.name}</h3>

@@ -1,4 +1,5 @@
-import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup } from "solid-js";
+import { For, Show, createMemo, createTrackedEffect, createSignal, untrack } from "solid-js";
+import { createResource } from "@polymer-fe/solid/state";
 import type { LibraryShowcase } from "@polymer-fe/frontend/library-state";
 import type { ShaderTarget } from "@polymer-fe/frontend/shaders";
 import { DUAL_SCREEN_PLATFORMS } from "@polymer-fe/frontend/launch";
@@ -10,28 +11,27 @@ import "./game.css";
 
 export function GamePage() {
   const shell = useShell();
-  const surfaces = createMemo(() => shell.state.request?.surfaces ?? shell.state.launch?.request.surfaces ?? []);
   const dualScreen = () => DUAL_SCREEN_PLATFORMS.includes(shell.state.draft?.platform ?? "");
   let group: HTMLElement | undefined;
-  const shaderTarget = () => (dualScreen() ? group : elements.get(surfaces()[0]?.index ?? 0)) as unknown as ShaderTarget | undefined;
-  const elements = useGameSession({
+  const shaderTarget = () => (dualScreen() ? group : elements.get(indices()[0])) as unknown as ShaderTarget | undefined;
+  const { elements, indices, register } = useGameSession({
     games: shell.games,
     request: () => shell.state.request,
     launch: () => shell.state.launch,
-    launched: instance => shell.update("launch", instance),
-    audio: state => shell.update("audio", state),
+    launched: instance => shell.update(state => { state.launch = instance; }),
+    audio: state => shell.update(draft => { Object.assign(draft.audio, state); }),
     failed: error => shell.finished(error instanceof Error ? error.message : String(error)),
     ready: instance => {
       shell.started(instance);
       const platform = instance.request.machine ?? shell.state.draft?.platform;
-      if (platform) shell.shaders.start(platform, shaderTarget).then(setting => shell.update("shader", setting), shell.fail);
+      if (platform) shell.shaders.start(platform, shaderTarget).then(setting => shell.update(state => { Object.assign(state.shader, setting); }), shell.fail);
     },
     finished: error => { shell.shaders.stop(); shell.finished(error); },
   });
 
   useInputScope(() => ({ root: document.body, handle: action => {
     if (!shell.state.launch || shell.state.phase.kind === "closing" || action.type !== "pause" && !(action.type === "back" && action.origin === "keyboard")) return false;
-    shell.update("menu", (menu: string | null) => menu === "quick" ? null : "quick");
+    shell.update(state => { state.menu = state.menu === "quick" ? null : "quick"; });
     return true;
   } }));
 
@@ -42,31 +42,30 @@ export function GamePage() {
     return `${verb} ${phase.name}`;
   });
   const [art] = createResource(path, path => shell.library.showcase(path).catch(() => ({} as LibraryShowcase)));
-  const [shown, setShown] = createSignal(loading());
-  createEffect(() => {
-    if (loading()) return setShown(true);
+  const [shown, setShown] = createSignal(untrack(loading));
+  createTrackedEffect(() => {
+    if (loading()) { setShown(true); return; }
     const timer = setTimeout(() => setShown(false), 600);
-    onCleanup(() => clearTimeout(timer));
+    return () => clearTimeout(timer);
   });
 
-  const register = (index: number) => (element: HTMLElement) => { element.setAttribute("src", String(index)); elements.set(index, element); };
   return <main class="mc-game">
     <Show when={dualScreen()} fallback={<>
-      <For each={surfaces().length ? surfaces().slice(0, 1) : [{ index: 0 }]}>{surface =>
-        <tracked-surface ref={register(surface.index)} src={String(surface.index)} class="mc-game-surface" data-index={String(surface.index)} />
+      <For each={indices().slice(0, 1)}>{index =>
+        <tracked-surface ref={register(index)} src={String(index)} class="mc-game-surface" data-index={String(index)} />
       }</For>
       <Show when={shell.state.secondScreen}>
-        <For each={surfaces().slice(1)}>{surface =>
-          <SurfaceWidget ref={register(surface.index)} index={surface.index} onClose={() => shell.update("secondScreen", false)} />
+        <For each={indices().slice(1)}>{index =>
+          <SurfaceWidget ref={register(index)} index={index} onClose={() => shell.update(state => { state.secondScreen = false; })} />
         }</For>
       </Show>
     </>}>
       <section class="mc-dual-screen">
-        <tracked-surface-group ref={element => { group = element; }} class="mc-dual-screen-frame" attr:data-layout={shell.state.screenLayout}>
-          <tracked-surface ref={register(0)} src="0" data-index="0" class="mc-dual-screen-surface" attr:data-screen="top" />
-          <tracked-surface ref={register(1)} src="1" data-index="1" class="mc-dual-screen-surface" attr:data-screen="bottom" />
+        <tracked-surface-group ref={element => { group = element; }} class="mc-dual-screen-frame" data-layout={shell.state.screenLayout}>
+          <tracked-surface ref={register(0)} src="0" data-index="0" class="mc-dual-screen-surface" data-screen="top" />
+          <tracked-surface ref={register(1)} src="1" data-index="1" class="mc-dual-screen-surface" data-screen="bottom" />
           <Show when={shell.state.screenLayout === "hybrid"}>
-            <tracked-surface attr:src="0" class="mc-dual-screen-surface" attr:data-screen="mirror" />
+            <tracked-surface src="0" class="mc-dual-screen-surface" data-screen="mirror" />
           </Show>
         </tracked-surface-group>
       </section>

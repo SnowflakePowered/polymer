@@ -18,10 +18,10 @@ export function PauseOverlay() {
   const shell = useShell();
   const [confirmClose, setConfirmClose] = createSignal(false);
   const game = createMemo(() => shell.model.libraryGames.find(entry => entry.path === shell.model.draft?.path));
-  const resume = () => shell.setModel("pauseOpen", false);
+  const resume = () => { setConfirmClose(false); shell.setModel(state => { state.pauseOpen = false; }); };
   const dualScreen = useMatch(() => "/game/:platform/*", { platform: DUAL_SCREEN_PLATFORMS });
   const pointer = useMatch(() => "/game/:platform/*", { platform: [...POINTER_PLATFORMS] });
-  const setVolume = (value: number) => { shell.setModel("audio", "volume", value); shell.model.launch?.setVolume(value); };
+  const setVolume = (value: number) => { shell.setModel(state => { state.audio.volume = value; }); shell.model.launch?.setVolume(value); };
   const [panel, setPanel] = createSignal<Panel>("options");
   const tabs: Partial<Record<Panel, HTMLButtonElement>> = {};
   let menu!: HTMLElement, options!: HTMLElement;
@@ -32,9 +32,9 @@ export function PauseOverlay() {
     return true;
   };
   const enter = (next: Panel) => { setPanel(next); requestAnimationFrame(() => options.querySelector<HTMLElement>(".hz-field > input, .horizon-suspend-slot:not(:disabled)")?.focus()); };
-  const tab = (next: Panel, label: string) => <button ref={element => tabs[next] = element} type="button" class="horizon-pause-item" aria-selected={panel() === next} onFocus={() => setPanel(next)} onClick={() => enter(next)}>{label}</button>;
+  const tab = (next: Panel, label: string) => <button ref={element => tabs[next] = element} type="button" class="horizon-pause-item" aria-selected={panel() === next ? "true" : "false"} onFocus={() => setPanel(next)} onClick={() => enter(next)}>{label}</button>;
   return <Show when={shell.model.pauseOpen}><PauseDecorator>
-    <Dialog.Root open closeOnEscape={false} onInteractOutside={event => { if (event.detail.target instanceof Element && event.detail.target.closest(".hz-osk")) event.preventDefault(); }} onEscapeKeyDown={() => { if (!back()) resume(); }} initialFocusEl={() => menu.querySelector<HTMLButtonElement>("button")} onOpenChange={details => { if (!details.open) resume(); }}>
+    <Dialog.Root open dismissable={({ reason, target }) => !confirmClose() && (reason === "escape-key" ? !back() : !(target instanceof Element && target.closest(".hz-osk")))} initialFocusEl={() => menu.querySelector<HTMLButtonElement>("button")} onOpenChange={details => { if (!details.open) resume(); }}>
       <OverlayPortal>
         <Dialog.Backdrop class="horizon-pause-backdrop" />
         <Dialog.Positioner class="horizon-pause-shell">
@@ -67,8 +67,8 @@ export function PauseOverlay() {
                 <SettingRow><VolumeSlider value={shell.model.audio.volume} onChange={setVolume} /></SettingRow>
                 <Show when={(shell.model.launch?.getLaunchSet().length ?? 0) > 1 && shell.model.launch}>{launch => <DiscPicker launch={launch()} />}</Show>
                 <ScreenLayoutPicker />
-                <Show when={shell.model.surfaces.length > 1 && !dualScreen()}><SettingRow><Toggle label="Gamepad display" checked={shell.model.gamepadOpen} onCheckedChange={open => shell.setModel("gamepadOpen", open)} /></SettingRow></Show>
-                <Show when={pointer()}><SettingRow><Toggle label="Show mouse cursor" checked={shell.model.cursorVisible} onCheckedChange={visible => shell.setModel("cursorVisible", visible)} /></SettingRow></Show>
+                <Show when={shell.model.surfaces.length > 1 && !dualScreen()}><SettingRow><Toggle label="Gamepad display" checked={shell.model.gamepadOpen} onCheckedChange={open => shell.setModel(state => { state.gamepadOpen = open; })} /></SettingRow></Show>
+                <Show when={pointer()}><SettingRow><Toggle label="Show mouse cursor" checked={shell.model.cursorVisible} onCheckedChange={visible => shell.setModel(state => { state.cursorVisible = visible; })} /></SettingRow></Show>
               </Show>
               <Show when={panel() === "shader"}><ShaderPanel /></Show>
               <Show when={(panel() === "load" || panel() === "save") && shell.model.launch?.saveStates} keyed>{store => <SuspendPoints store={store} mode={panel() === "save" ? "save" : "load"} onRestored={resume} />}</Show>
@@ -77,7 +77,7 @@ export function PauseOverlay() {
           </Dialog.Content>
         </Dialog.Positioner>
       </OverlayPortal>
+      <ConfirmDialog open={confirmClose()} onClose={() => setConfirmClose(false)} title="Close this game?" description="Unsaved progress in the game will be lost." confirmLabel="Close game" onConfirm={() => shell.closeGame()} />
     </Dialog.Root>
-    <ConfirmDialog open={confirmClose()} onClose={() => setConfirmClose(false)} title="Close this game?" description="Unsaved progress in the game will be lost." confirmLabel="Close game" onConfirm={() => shell.closeGame()} />
   </PauseDecorator></Show>;
 }

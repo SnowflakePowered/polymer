@@ -5,6 +5,7 @@ export type ThemeFormat = Readonly<{
   builtIn?: string;
   index: string;
   preload: readonly string[];
+  artwork?: (path: string) => string | undefined;
 }>;
 
 /** The files of the theme set being rendered, kept in the theme's own storage under `<id>/`. */
@@ -83,7 +84,8 @@ export class ThemeStorage {
   }
 
   exists(path: string) {
-    return path.startsWith("theme:") || this.index.has(this.normalize(path));
+    const file = this.normalize(path);
+    return path.startsWith("theme:") || this.index.has(file) || !!this.format.artwork?.(file);
   }
 
   parent(path: string) {
@@ -108,7 +110,12 @@ export class ThemeStorage {
 
   url(path: string) {
     if (/^[a-z]+:/i.test(path)) return path;
-    const file = this.normalize(path).split("/").map(encodeURIComponent).join("/");
+    const normalized = this.normalize(path);
+    if (!this.index.has(normalized)) {
+      const fallback = this.format.artwork?.(normalized);
+      if (fallback !== undefined) return fallback;
+    }
+    const file = normalized.split("/").map(encodeURIComponent).join("/");
     return `theme-data:///${encodeURIComponent(this.active?.resourceId ?? "")}/${file}`;
   }
 }

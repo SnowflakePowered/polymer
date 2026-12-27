@@ -1,8 +1,7 @@
+import { createStore, reconcile, createEffect, createMemo, createSignal, onCleanup, onSettled, type ParentProps } from "solid-js";
 import { ShellContext } from "./shell-context";
 import { LibraryState } from "@polymer-fe/frontend/library-state";
 import { useLocation, useNavigate } from "@solidjs/router";
-import { batch, createEffect, createSignal, onCleanup, onMount, type ParentProps } from "solid-js";
-import { createStore, reconcile } from "solid-js/store";
 import type { LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
 import type { ControllerDevice } from "@polymer-fe/frontend";
 import { NotificationProvider } from "../components/notifications/NotificationProvider";
@@ -13,7 +12,7 @@ import { GameLauncher, LAUNCH_BLOCKED_CODES, type LaunchDownload } from "@polyme
 import { PlayerAssignments } from "@polymer-fe/frontend/players";
 import { PlatformShaders } from "@polymer-fe/frontend/shaders";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
-import type { LibraryQueryState, RecentGame, ShellModel } from "./models";
+import type { LauncherState, LibraryQueryState, RecentGame, ShellModel } from "./models";
 import "./ShellProvider.css";
 
 const RECENT_KEY = "polymer.recentGames.v2";
@@ -48,10 +47,12 @@ async function readAppearance(key: string) {
 export function ShellProvider(props: ParentProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  const [returnPath, setReturnPath] = createSignal("/");
-  createEffect(() => { if (location.pathname === "/" || location.pathname === "/home") setReturnPath(location.pathname); });
+  const returnPath = createMemo<string>((previous = "/") => {
+    const path = location.pathname;
+    return path === "/" || path === "/home" ? path : previous;
+  });
   const navigation = useNavigation();
-  const [model, updateModel] = createStore<ShellModel>({
+  const [model, setModel] = createStore<ShellModel>({
     launcher: { kind: "idle" },
     launchableId: null,
     draft: null,
@@ -77,28 +78,27 @@ export function ShellProvider(props: ParentProps) {
     cursorStyle: "switch2",
     moireBackground: true,
   });
-  const setModel = (...path: any[]) => (updateModel as (...args: any[]) => void)(...path);
   let recentLoaded = false;
   let colorModeLoaded = false;
   let cursorStyleLoaded = false;
   let moireLoaded = false;
-  onMount(() => {
+  onSettled(() => {
     void readAppearance(COLOR_MODE_KEY).then(mode => {
       colorModeLoaded = true;
-      setModel("colorMode", mode === "dark" ? "dark" : "light");
+      setModel(state => { state.colorMode = mode === "dark" ? "dark" : "light"; });
     });
     void readAppearance(CURSOR_STYLE_KEY).then(style => {
       cursorStyleLoaded = true;
-      setModel("cursorStyle", style === "switch1" ? "switch1" : "switch2");
+      setModel(state => { state.cursorStyle = style === "switch1" ? "switch1" : "switch2"; });
     });
     void readAppearance(MOIRE_KEY).then(enabled => {
       moireLoaded = true;
-      setModel("moireBackground", enabled !== "off");
+      setModel(state => { state.moireBackground = enabled !== "off"; });
     });
     if (model.launch) navigate(gamePath("play"), { replace: true });
     void readRecent().then((recent) => {
       recentLoaded = true;
-      setModel("recent", recent);
+      setModel(state => { state.recent = recent; });
     });
   });
   const [launchDownload, setLaunchDownload] = createSignal<LaunchDownload | null>(null);
@@ -108,16 +108,17 @@ export function ShellProvider(props: ParentProps) {
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
   const go = (path: string, replace = false) => navigate(path, { replace });
-  const gamePath = (page: "launching" | "play" | "reorder") => {
-    const request = model.request ?? model.launch?.request;
-    const platform = request?.machine ?? model.draft?.platform ?? "";
-    const game = (request ? request.launchSet?.[request.initialDiscIndex ?? 0]?.id : model.launchableId) ?? "external";
+  const gamePath = (page: "launching" | "play" | "reorder", request: LaunchRequest | null | undefined = model.request ?? model.launch?.request, draft = model.draft, id = model.launchableId) => {
+    const platform = request?.machine ?? draft?.platform ?? "";
+    const game = (request ? request.launchSet?.[request.initialDiscIndex ?? 0]?.id : id) ?? "external";
     return `/game/${encodeURIComponent(platform)}/${encodeURIComponent(game)}/${page}`;
   };
   const fail = (error: unknown) => {
     const message = error instanceof Error ? error.message : String(error);
-    setModel("error", message);
-    setModel("launcher", { kind: "error", message });
+    setModel(state => {
+      state.error = message;
+      state.launcher = { kind: "error", message };
+    });
     const code = (error as { code?: string })?.code;
     if (LAUNCH_BLOCKED_CODES.includes(code || "") && model.draft) {
       go(`/storage?platform=${encodeURIComponent(model.draft.platform)}`, true);
@@ -126,8 +127,8 @@ export function ShellProvider(props: ParentProps) {
 
   const showControllerToast = (source: ControllerDevice, index: number) => {
     if (toastTimer) clearTimeout(toastTimer);
-    setModel("controllerToast", { name: source.name, index });
-    toastTimer = setTimeout(() => setModel("controllerToast", null), 3200);
+    setModel(state => { state.controllerToast = { name: source.name, index }; });
+    toastTimer = setTimeout(() => setModel(state => { state.controllerToast = null; }), 3200);
   };
   const assignments = new PlayerAssignments(window.Polymer.controllers);
   const playersChanged = () => {
@@ -137,26 +138,32 @@ export function ShellProvider(props: ParentProps) {
 
   const prepare = async (path: string, emulator: string | undefined, destination: "details" | "launch") => {
     if (window.Polymer.emulator.activeLaunch) {
-      setModel("error", "Close the active game before opening another one");
+      setModel(state => { state.error = "Close the active game before opening another one"; });
       return;
     }
     detection?.abort();
     const preparation = new AbortController();
     detection = preparation;
-    setModel("error", "");
-    setModel("launcher", { kind: "detecting", name: path.split(/[\\/]/).pop() || path, path });
+    setModel(state => {
+      state.error = "";
+      state.launcher = { kind: "detecting", name: path.split(/[\\/]/).pop() || path, path };
+    });
     if (destination === "launch") {
-      setModel("request", null);
-      setModel("surfaces", []);
+      setModel(state => {
+        state.request = null;
+        state.surfaces = [];
+      });
       go("/game/launching");
     }
     try {
       const resolved = await games.resolve(path, emulator, preparation.signal);
       if (preparation.signal.aborted) return;
-      setModel("launchableId", resolved.launchableId);
-      setModel("draft", resolved.draft);
+      setModel(state => {
+        state.launchableId = resolved.launchableId;
+        state.draft = resolved.draft;
+      });
       if (destination === "details") {
-        setModel("launcher", { kind: "details", path });
+        setModel(state => { reconcile({ kind: "details", path } satisfies LauncherState)(state.launcher); });
         go("/details");
       } else {
         await beginLaunch(resolved.launchableId, resolved.draft, preparation.signal);
@@ -167,14 +174,18 @@ export function ShellProvider(props: ParentProps) {
   };
 
   const beginLaunch = async (launchableId: NonNullable<ShellModel["launchableId"]>, draft: PackageConfiguration, signal?: AbortSignal) => {
-    setModel("request", null);
-    setModel("launcher", { kind: "launching", name: draft.name });
-    go(gamePath("launching"), true);
+    setModel(state => {
+      state.request = null;
+      reconcile({ kind: "launching", name: draft.name } satisfies LauncherState)(state.launcher);
+    });
+    go(gamePath("launching", null, draft, launchableId), true);
     try {
       const request = await games.launch(launchableId, draft);
       if (signal?.aborted) return;
-      setModel("surfaces", structuredClone(request.surfaces));
-      setModel("request", request);
+      setModel(state => {
+        state.surfaces = structuredClone(request.surfaces);
+        state.request = request;
+      });
     } catch (error) {
       if (!signal?.aborted) fail(error);
     }
@@ -190,20 +201,22 @@ export function ShellProvider(props: ParentProps) {
   const showDetails = (game: RecentGame) => void prepare(game.path, game.emulator || undefined, "details");
   const cancelDetails = () => {
     detection?.abort();
-    setModel("launcher", { kind: "idle" });
-    setModel("launchableId", null);
-    setModel("draft", null);
-    setModel("error", "");
+    setModel(state => {
+      state.launcher = { kind: "idle" };
+      state.launchableId = null;
+      state.draft = null;
+      state.error = "";
+    });
     go("/", true);
   };
   const closeGame = (resumable = false) => {
     const launch = model.launch;
     if (!launch) return;
     shaders.stop();
-    batch(() => {
-      setModel("pauseOpen", false);
-      setModel("gamepadOpen", false);
-      setModel("launcher", { kind: "closing", name: model.draft?.name ?? "", resumable });
+    setModel(state => {
+      state.pauseOpen = false;
+      state.gamepadOpen = false;
+      state.launcher = { kind: "closing", name: model.draft?.name ?? "", resumable };
     });
     launch.close({ resumable });
   };
@@ -218,23 +231,29 @@ export function ShellProvider(props: ParentProps) {
       emulator,
       playedAt: Date.now(),
     };
-    setModel("recent", (entries: RecentGame[]) => [
-      recent,
-      ...entries.filter((entry) => entry.path !== recent.path || entry.emulator !== recent.emulator),
-    ].slice(0, RECENT_LIMIT));
+    setModel(state => {
+      const index = state.recent.findIndex(entry => entry.path === recent.path && entry.emulator === recent.emulator);
+      const entry = index < 0 ? recent : Object.assign(state.recent[index], recent);
+      if (index === 0) return;
+      if (index > 0) state.recent.splice(index, 1);
+      state.recent.unshift(entry);
+      state.recent.splice(RECENT_LIMIT);
+    });
   };
 
   const libraryState = new LibraryState(window.Polymer.library, window.Polymer.jobs, snapshot => {
-    setModel("libraryGames", reconcile(snapshot.games, { key: "path" }));
-    setModel("libraryTotal", snapshot.total);
-    setModel("libraryFiltered", snapshot.filtered);
-    setModel("libraryActivities", reconcile(snapshot.activities, { key: "id" }));
+    setModel(state => {
+      reconcile(snapshot.games, "path")(state.libraryGames);
+      state.libraryTotal = snapshot.total;
+      state.libraryFiltered = snapshot.filtered;
+      reconcile(snapshot.activities, "id")(state.libraryActivities);
+    });
   }, fail);
   libraryState.start();
   onCleanup(() => libraryState.dispose());
   let queryTimer: ReturnType<typeof setTimeout> | undefined;
   const queryLibrary = (query: Partial<LibraryQueryState>) => {
-    setModel("libraryQuery", query);
+    setModel(state => { Object.assign(state.libraryQuery, query); });
     clearTimeout(queryTimer);
     queryTimer = setTimeout(() => {
       const { text, platforms, sort } = model.libraryQuery;
@@ -245,7 +264,7 @@ export function ShellProvider(props: ParentProps) {
 
   const acceptStartup = (request: StartupRequest) => {
     if (request.kind === "scrape") {
-      setModel("error", "");
+      setModel(state => { state.error = ""; });
       void libraryState.import(request.path);
       return;
     }
@@ -253,35 +272,33 @@ export function ShellProvider(props: ParentProps) {
       void prepare(request.path, request.emulator, "launch");
       return;
     }
-    setModel("request", request.options);
-    setModel("surfaces", structuredClone(request.options.surfaces));
-    setModel("launcher", { kind: "launching", name: request.options.command });
-    go(gamePath("launching"), true);
+    setModel(state => {
+      state.request = request.options;
+      state.surfaces = structuredClone(request.options.surfaces);
+      state.launcher = { kind: "launching", name: request.options.command };
+    });
+    go(gamePath("launching", request.options), true);
   };
-  onCleanup(startup.accept(acceptStartup));
+  onSettled(() => startup.accept(acceptStartup));
 
-  createEffect(() => {
-    const entries = model.recent;
+  createEffect(() => JSON.stringify({ version: 2, entries: model.recent }), serialized => {
     if (recentLoaded) {
-      void Promise.resolve(localStorage.setItem(RECENT_KEY, JSON.stringify({ version: 2, entries })))
+      void Promise.resolve(localStorage.setItem(RECENT_KEY, serialized))
         .catch(() => {});
     }
   });
-  createEffect(() => {
-    const mode = model.colorMode;
+  createEffect(() => model.colorMode, mode => {
     if (colorModeLoaded) {
       void Promise.resolve(localStorage.setItem(COLOR_MODE_KEY, mode)).catch(() => {});
     }
   });
-  createEffect(() => {
-    const style = model.cursorStyle;
+  createEffect(() => model.cursorStyle, style => {
     document.documentElement.setAttribute("data-cursor-style", style);
     if (cursorStyleLoaded) {
       void Promise.resolve(localStorage.setItem(CURSOR_STYLE_KEY, style)).catch(() => {});
     }
   });
-  createEffect(() => {
-    const enabled = model.moireBackground;
+  createEffect(() => model.moireBackground, enabled => {
     if (moireLoaded) {
       void Promise.resolve(localStorage.setItem(MOIRE_KEY, enabled ? "on" : "off")).catch(() => {});
     }
@@ -294,7 +311,7 @@ export function ShellProvider(props: ParentProps) {
   });
 
   return (
-    <ShellContext.Provider value={{
+    <ShellContext value={{
       shaders,
       launchDownload,
       model,
@@ -319,6 +336,6 @@ export function ShellProvider(props: ParentProps) {
         <InputNavigation />
         <ToastRegion />
       </div></NotificationProvider></ColorModeProvider>
-    </ShellContext.Provider>
+    </ShellContext>
   );
 }

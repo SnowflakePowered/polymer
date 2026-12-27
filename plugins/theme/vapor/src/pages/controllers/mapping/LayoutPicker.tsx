@@ -23,7 +23,7 @@ export function LayoutPicker(props: { layouts: readonly InputLayout[]; value: st
     <div class="vp-layout-results" role="list" aria-label="Layouts">
       <Show when={matches().length} fallback={<p class="vp-layout-empty">No layouts match “{query().trim()}”.</p>}>
         <For each={matches()}>{layout =>
-          <button type="button" role="listitem" class="vp-layout-result" aria-current={layout.id === props.value || undefined} onClick={() => props.onValueChange(layout.id)}>
+          <button type="button" role="listitem" class="vp-layout-result" aria-current={layout.id === props.value ? "true" : undefined} onClick={() => props.onValueChange(layout.id)}>
             <span>{consoleOf(layout)}</span><span class="vp-layout-controller">{controllerOf(layout)}</span>
           </button>
         }</For>

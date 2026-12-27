@@ -1,6 +1,6 @@
+import { For, Show, createTrackedEffect, createMemo, createSignal, createUniqueId, onSettled, omit, untrack, type ParentProps } from "solid-js";
+import { dynamic, type JSX } from "@solidjs/web";
 import { Select as ArkSelect, Slider as ArkSlider, Switch, createListCollection, useSelect, useSlider, useSwitch } from "@ark-ui/solid";
-import { For, Show, createEffect, createMemo, createSignal, createUniqueId, onCleanup, onMount, splitProps, type JSX, type ParentProps } from "solid-js";
-import { Dynamic } from "solid-js/web";
 import { useFocusRing, useInputScope, useNavigation, type Direction } from "@polymer-fe/solid/navigation";
 import { Icon, useFocused } from "./icons";
 import { OverlayPortal, useClickOutside } from "./overlays";
@@ -23,23 +23,24 @@ export function Field(props: ParentProps<FieldProps & { icon?: JSX.Element; onAc
     sibling.scrollIntoView?.({ block: "nearest" });
     return true;
   } }));
-  onMount(() => {
+  onSettled(() => {
     const leaveInput = (event: KeyboardEvent) => {
       if ((event.key !== "ArrowUp" && event.key !== "ArrowDown") || !(event.target as HTMLElement).matches("input.mc-text-input")) return;
       navigation.dispatch({ type: "move", direction: event.key === "ArrowUp" ? "up" : "down", origin: "keyboard", sourceId: null, event });
     };
     row.addEventListener("keydown", leaveInput);
-    onCleanup(() => row.removeEventListener("keydown", leaveInput));
+    return () => row.removeEventListener("keydown", leaveInput);
   });
-  return <Dynamic component={props.onActivate ? "button" : "div"} ref={(element: HTMLElement) => { row = element; }} type={props.onActivate ? "button" : undefined} class="mc-field" data-nav-group
+  const RowElement = dynamic(() => props.onActivate ? "button" : "div");
+  return <RowElement ref={(element: HTMLElement) => { row = element; }} type={props.onActivate ? "button" : undefined} class="mc-field" data-nav-group
     data-separator={props.bottomSeparator ?? "standard"} data-below={props.childrenBelow || undefined} data-icon={props.icon ? "" : undefined} data-disabled={props.disabled || undefined}
-    disabled={props.onActivate ? props.disabled : undefined} tabIndex={props.focusable && !props.disabled ? 0 : undefined} onClick={() => props.onActivate?.()}>
+    disabled={props.onActivate ? props.disabled : undefined} tabindex={props.focusable && !props.disabled ? 0 : undefined} onClick={() => props.onActivate?.()}>
     <Show when={props.icon}><div class="mc-field-icon">{props.icon}</div></Show>
     <div class="mc-field-label">{props.label}</div>
-    <Show when={props.children}><div class="mc-field-children">{props.children}</div></Show>
+    <Show when={props.children}>{children => <div class="mc-field-children">{children()}</div>}</Show>
     <Show when={props.onActivate}><svg class="mc-field-next" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></Show>
     <Show when={props.description}><div class="mc-field-description">{props.description}</div></Show>
-  </Dynamic>;
+  </RowElement>;
 }
 
 const nativeInput = (disabled: () => boolean | undefined, set: (checked: boolean) => void) => (event: InputEvent) => {
@@ -60,24 +61,24 @@ export function Toggle(props: { checked: boolean; disabled?: boolean; label: str
 }
 
 export function ToggleField(props: FieldProps & { checked: boolean; label: string; onChange(checked: boolean): void }) {
-  const [local, field] = splitProps(props, ["checked", "onChange"]);
-  return <Field {...field}><Toggle label={props.label} checked={local.checked} disabled={props.disabled} onChange={local.onChange} /></Field>;
+  const field = omit(props, "checked", "onChange");
+  return <Field {...field}><Toggle label={props.label} checked={props.checked} disabled={props.disabled} onChange={props.onChange} /></Field>;
 }
 
 export function Slider(props: { label: string; value: number; min?: number; max?: number; step?: number; notches?: readonly string[]; disabled?: boolean; format?: (value: number) => string; onChange(value: number): void }) {
   const navigation = useNavigation();
   let root!: HTMLDivElement;
-  const [value, setValue] = createSignal(props.value);
-  const api = useSlider(() => ({ thumbAlignment: "contain", thumbSize: { width: 24, height: 24 }, value: [value()], min: props.min ?? 0, max: props.max ?? 100, step: props.step ?? 1, disabled: props.disabled,
+  const [value, setValue] = createSignal(untrack(() => props.value));
+  const api = useSlider(() => ({ getAriaLabel: () => props.label, thumbAlignment: "contain", thumbSize: { width: 24, height: 24 }, value: [value()], min: props.min ?? 0, max: props.max ?? 100, step: props.step ?? 1, disabled: props.disabled,
     onValueChange: details => { setValue(details.value[0]); props.onChange(details.value[0]); } }));
-  createEffect(() => { const next = props.value; if (!api().dragging) setValue(next); });
+  createTrackedEffect(() => { const next = props.value; if (!api().dragging) setValue(next); });
   useInputScope(() => ({ root, handle: action => {
     if (action.type !== "move" || props.disabled) return false;
     if (action.direction === "left") { api().decrement(0); return true; }
     if (action.direction === "right") { api().increment(0); return true; }
     return false;
   } }));
-  onMount(() => {
+  onSettled(() => {
     const directions: Record<string, Direction> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
     const keydown = (event: KeyboardEvent) => {
       if (!directions[event.key]) return;
@@ -87,7 +88,7 @@ export function Slider(props: { label: string; value: number; min?: number; max?
     const focusin = (event: FocusEvent) => { event.stopPropagation(); navigation.focusChanged(); };
     root.addEventListener("keydown", keydown, true);
     root.addEventListener("focusin", focusin, true);
-    onCleanup(() => { root.removeEventListener("keydown", keydown, true); root.removeEventListener("focusin", focusin, true); });
+    return () => { root.removeEventListener("keydown", keydown, true); root.removeEventListener("focusin", focusin, true); };
   });
   return <ArkSlider.RootProvider ref={root} value={api} class="mc-slider">
     <ArkSlider.Control class="mc-slider-control">
@@ -100,8 +101,8 @@ export function Slider(props: { label: string; value: number; min?: number; max?
 }
 
 export function SliderField(props: FieldProps & Parameters<typeof Slider>[0]) {
-  const [local, field] = splitProps(props, ["value", "min", "max", "step", "notches", "format", "onChange"]);
-  return <Field {...field} childrenBelow><Slider label={props.label} disabled={props.disabled} {...local} /></Field>;
+  const field = omit(props, "value", "min", "max", "step", "notches", "format", "onChange");
+  return <Field {...field} childrenBelow><Slider {...props} /></Field>;
 }
 
 export type DropdownOption = { value: string; label: string; disabled?: boolean };
@@ -114,14 +115,14 @@ export function Dropdown(props: { label: string; value: string | null; options: 
   const [place, setPlace] = createSignal<{ top: number; left: number; width: number }>();
   const [focused, focus] = useFocused();
   const collection = createMemo(() => createListCollection({ items: [...props.options] }));
-  const api = useSelect<DropdownOption>(() => ({ ids: { trigger: `${id}-trigger` }, collection: collection(), value: props.value === null ? [] : [props.value], open: open(), composite: false, disabled: props.disabled, closeOnInteractOutside: false, onPointerDownOutside: event => event.preventDefault(), onFocusOutside: event => event.preventDefault(),
+  const api = useSelect<DropdownOption>(() => ({ ids: { trigger: `${id}-trigger` }, collection: collection(), value: props.value === null ? [] : [props.value], open: open(), popupType: "dialog", disabled: props.disabled, dismissable: details => details.reason === "escape-key",
     scrollToIndexFn: details => details.getElement()?.scrollIntoView?.({ block: "nearest" }),
     onOpenChange: details => setOpen(details.open), onValueChange: details => { setOpen(false); const value = details.value[0]; if (value !== undefined) props.onChange(value); } }));
   const selected = () => props.options.find(option => option.value === props.value)?.label ?? props.placeholder ?? "";
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!open()) return;
-    let active = true; onCleanup(() => { active = false; });
-    queueMicrotask(() => { if (active) api().setHighlightValue(props.value ?? props.options.find(option => !option.disabled)?.value ?? ""); });
+    let active = true;
+    queueMicrotask(() => { if (active) api().setHighlightedValue(props.value ?? props.options.find(option => !option.disabled)?.value ?? ""); });
     requestAnimationFrame(() => {
       if (!active) return;
       const anchor = trigger.getBoundingClientRect(), menu = popup.getBoundingClientRect();
@@ -129,7 +130,7 @@ export function Dropdown(props: { label: string; value: string | null; options: 
       const top = anchor.top - (item ? item.top - menu.top + (item.height - anchor.height) / 2 : 0);
       setPlace({ top: Math.max(8, Math.min(top, window.innerHeight - menu.height - 8)), left: Math.max(8, Math.min(anchor.left, window.innerWidth - Math.max(menu.width, anchor.width) - 8)), width: anchor.width });
     });
-    onCleanup(() => setPlace(undefined));
+    return () => { active = false; setPlace(undefined); };
   });
   useFocusRing(() => list, () => { api().highlightedValue; return open() ? list?.querySelector("[data-highlighted]") : null; });
   useClickOutside(() => popup, open, () => setOpen(false));
@@ -149,10 +150,10 @@ export function Dropdown(props: { label: string; value: string | null; options: 
       if (!step) return false;
       const index = enabled.findIndex(option => option.value === api().highlightedValue);
       const next = enabled[Math.max(0, Math.min(enabled.length - 1, index + step))];
-      if (next) api().setHighlightValue(next.value);
+      if (next) api().setHighlightedValue(next.value);
       return true;
     } }));
-  onMount(() => {
+  onSettled(() => {
     const closedArrows = (event: KeyboardEvent) => {
       const directions: Record<string, Direction> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
       if (open() || !directions[event.key]) return;
@@ -160,15 +161,15 @@ export function Dropdown(props: { label: string; value: string | null; options: 
       event.preventDefault();
     };
     trigger.addEventListener("keydown", closedArrows, true);
-    onCleanup(() => trigger.removeEventListener("keydown", closedArrows, true));
+    return () => trigger.removeEventListener("keydown", closedArrows, true);
   });
   return <ArkSelect.RootProvider ref={root} value={api} class="mc-dropdown">
-    <ArkSelect.Control><ArkSelect.Trigger ref={trigger} {...focus} class="mc-dropdown-button" aria-label={props.label}><span class="mc-dropdown-label">{selected()}</span>{(() => { return <Icon name="chevron" size={16} color={focused() || open() ? "#ffffff" : "#c5c7cb"} class="mc-dropdown-caret" />; })()}</ArkSelect.Trigger></ArkSelect.Control>
+    <ArkSelect.Control><ArkSelect.Trigger {...focus} ref={element => { trigger = element; }} class="mc-dropdown-button" aria-label={props.label}><span class="mc-dropdown-label">{selected()}</span>{(() => { return <Icon name="chevron" size={16} color={focused() || open() ? "#ffffff" : "#c5c7cb"} class="mc-dropdown-caret" />; })()}</ArkSelect.Trigger></ArkSelect.Control>
     <ArkSelect.HiddenSelect class="mc-hidden-input" ref={element => {
       const select = element as HTMLElement;
       if (!("options" in select)) Object.defineProperty(select, "options", { get: () => [...select.children].filter(child => child.tagName === "OPTION") });
     }} />
-    <OverlayPortal><div class="mc-menu-layer" data-anchored data-open={open() || undefined}><ArkSelect.Content ref={popup} class="mc-menu" tabIndex={-1}
+    <OverlayPortal><div class="mc-menu-layer" data-anchored data-open={open() || undefined}><ArkSelect.Content ref={popup} class="mc-menu" tabindex={-1}
       style={place() ? { top: `${place()!.top}px`, left: `${place()!.left}px`, "min-width": `${place()!.width}px` } : { visibility: "hidden" }}>
       <ArkSelect.List ref={list} class="mc-menu-list">
         <For each={props.options}>{option => <ArkSelect.Item item={option} class="mc-menu-item"><ArkSelect.ItemText>{option.label}</ArkSelect.ItemText></ArkSelect.Item>}</For>
@@ -178,8 +179,8 @@ export function Dropdown(props: { label: string; value: string | null; options: 
 }
 
 export function DropdownField(props: FieldProps & Parameters<typeof Dropdown>[0]) {
-  const [local, field] = splitProps(props, ["value", "options", "placeholder", "onChange"]);
-  return <Field {...field}><Dropdown label={props.label} disabled={props.disabled} {...local} /></Field>;
+  const field = omit(props, "value", "options", "placeholder", "onChange");
+  return <Field {...field}><Dropdown {...props} /></Field>;
 }
 
 export function TextField(props: FieldProps & { label: string; value: string; placeholder?: string; onChange(value: string): void }) {
@@ -200,7 +201,7 @@ export function NumberField(props: FieldProps & { label: string; value: number; 
   } }));
   return <Field label={props.label} description={props.description} bottomSeparator={props.bottomSeparator}>
     <div ref={root} class="mc-number"><button type="button" class="mc-number-step" aria-label={`Decrease ${props.label}`} disabled={props.disabled} onClick={() => props.onChange(clamp(props.value - step()))}><span>−</span></button>
-      <input class="mc-text-input" inputMode="decimal" aria-label={props.label} value={String(props.value)} disabled={props.disabled} onChange={event => { const value = Number(event.currentTarget.value); if (Number.isFinite(value)) props.onChange(clamp(value)); }} />
+      <input class="mc-text-input" inputmode="decimal" aria-label={props.label} value={String(props.value)} disabled={props.disabled} onChange={event => { const value = Number(event.currentTarget.value); if (Number.isFinite(value)) props.onChange(clamp(value)); }} />
       <button type="button" class="mc-number-step" aria-label={`Increase ${props.label}`} disabled={props.disabled} onClick={() => props.onChange(clamp(props.value + step()))}><span>+</span></button></div>
   </Field>;
 }

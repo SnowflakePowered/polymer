@@ -1,4 +1,4 @@
-import { createEffect, onCleanup, onMount } from "solid-js";
+import { createTrackedEffect, onSettled } from "solid-js";
 import type { HTMLTrackedSurfaceElement } from "@polymer-fe/frontend";
 import { useShell } from "../../app/shell-context";
 import "./ClassicSurfaceBackdrop.css";
@@ -28,12 +28,12 @@ export function ClassicSurfaceBackdrop(props: { surface?: () => HTMLElement | un
     if (frame) cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => { frame = 0; update(); });
   };
-  createEffect(() => { props.revision; props.surface?.(); schedule(); });
-  onMount(() => {
+  createTrackedEffect(() => { props.revision; props.surface?.(); schedule(); });
+  onSettled(() => {
     const observer = new ResizeObserver(schedule);
     observer.observe(backdrop);
     schedule();
-    onCleanup(() => { observer.disconnect(); if (frame) cancelAnimationFrame(frame); });
+    return () => { observer.disconnect(); if (frame) cancelAnimationFrame(frame); };
   });
   return <div ref={backdrop} class="horizon-classic-backdrop" data-moire={shell.model.moireBackground ? undefined : "off"} aria-hidden="true"><span class="horizon-moire-left" /><span /><span class="horizon-moire-right" /></div>;
 }

@@ -1,4 +1,4 @@
-import { Show, createSignal, onCleanup, onMount, type ParentProps } from "solid-js";
+import { Show, createSignal, onSettled, type ParentProps } from "solid-js";
 import { useLocation } from "@solidjs/router";
 import { ActionHints, EmptyState } from "../../ui";
 import { useShell } from "../../app/shell-context";
@@ -12,10 +12,10 @@ export function LibraryPage(props: ParentProps) {
   const location = useLocation();
   const settingsOpen = () => location.pathname === "/details";
   const [dropActive, setDropActive] = createSignal(window.Polymer.scraping.dropActive);
-  onMount(() => {
+  onSettled(() => {
     const changed = (event: Event) => setDropActive((event as CustomEvent<boolean>).detail);
     window.Polymer.scraping.addEventListener("dropactivechange", changed);
-    onCleanup(() => window.Polymer.scraping.removeEventListener("dropactivechange", changed));
+    return () => window.Polymer.scraping.removeEventListener("dropactivechange", changed);
   });
   const filtered = () => shell.model.libraryFiltered;
   const games = () => filtered() ? shell.model.libraryGames : [...shell.model.libraryGames, ...shell.model.recent.filter(game => !shell.model.libraryGames.some(item => item.path === game.path))];

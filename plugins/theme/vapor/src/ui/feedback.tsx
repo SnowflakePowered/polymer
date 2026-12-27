@@ -14,7 +14,7 @@ export function ProgressBar(props: { value?: number; label?: string; detail?: st
 }
 
 export function Toast(props: ParentProps<{ title: string; body?: string; icon?: IconName; image?: string; pluginId?: string; tone?: "info" | "error" | "success"; onClick?: () => void }>) {
-  return <button type="button" tabIndex={-1} class="vp-toast" data-tone={props.tone ?? "info"} role={props.tone === "error" ? "alert" : "status"} onClick={() => props.onClick?.()}>
+  return <button type="button" tabindex={-1} class="vp-toast" data-tone={props.tone ?? "info"} role={props.tone === "error" ? "alert" : "status"} onClick={() => props.onClick?.()}>
     <span class="vp-toast-icon"><PluginIcon image={props.image} pluginId={props.pluginId} fallback={<Icon name={props.icon ?? "notification"} size={28} />} /></span>
     <span class="vp-toast-text"><strong>{props.title}</strong><Show when={props.body}><span>{props.body}</span></Show>{props.children}</span>
   </button>;

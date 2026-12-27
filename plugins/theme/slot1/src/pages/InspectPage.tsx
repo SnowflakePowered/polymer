@@ -1,4 +1,5 @@
-import { For, Show, createMemo, createResource, createSignal, onCleanup } from "solid-js";
+import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
+import { createResource } from "@polymer-fe/solid/state";
 import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { platformName, useShell } from "../app/shell";
@@ -12,7 +13,7 @@ function Achievements(props: { path: string }) {
   const [game] = createResource(() => ({ path: props.path, version: version() }), ({ path }) => library.load(path));
   return <Show when={game()}>{set => <>
     <h2 class="sk-heading">Achievements · {set().completion.unlocked} of {set().completion.total} earned</h2>
-    <For each={set().achievements}>{achievement => <div class="sk-row sk-achievement" classList={{ "sk-achievement-locked": !achievement.unlocked }} tabIndex={0}>
+    <For each={set().achievements}>{achievement => <div class={["sk-row sk-achievement", { "sk-achievement-locked": !achievement.unlocked }]} tabindex={0}>
       <img src={achievement.unlocked ? achievement.badgeUrl : achievement.badgeLockedUrl} alt="" />
       <div class="sk-row-text">
         <Show when={achievement.unlocked}>{unlocked => <small>Earned {new Date(unlocked().at).toLocaleDateString()}{unlocked().hardcore ? " · Hardcore" : ""}</small>}</Show>
@@ -46,8 +47,8 @@ export function InspectPage() {
   }}>
     <Show when={draft()}>{draft => <div class="sk-sheet">
       <div class="sk-inspect-cart">
-        <model-viewer attr:src={model().src} {...CartStage.bindings(model(), label(), look())} attr:field-of-view="20deg"
-          attr:camera-orbit={pose().orbit} attr:orientation={pose().orientation} />
+        <model-viewer src={model().src} {...CartStage.bindings(model(), label(), look())} field-of-view="20deg"
+          camera-orbit={pose().orbit} orientation={pose().orientation} />
       </div>
       <section class="sk-panel sk-inspect-panel">
         <h2 class="sk-panel-title">Inspect</h2>

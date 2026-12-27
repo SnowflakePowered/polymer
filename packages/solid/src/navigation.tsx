@@ -1,4 +1,4 @@
-import { createContext, createEffect, createSignal, onCleanup, onMount, useContext, type Accessor, type ParentProps } from "solid-js";
+import { createContext, createSignal, onCleanup, useContext, type Accessor, type ParentProps, createTrackedEffect, onSettled } from "solid-js";
 import { NavigationRouter, type ScopeOptions } from "@polymer-fe/frontend/navigation";
 export { embeddedRuntime } from "@polymer-fe/frontend/navigation";
 export type { ActionHint, ActionName, Direction, FocusRingDelegate, InputAction, ScopeOptions } from "@polymer-fe/frontend/navigation";
@@ -25,15 +25,15 @@ export class NavigationController extends NavigationRouter {
     const focusout = () => queueMicrotask(this.updateRing);
     target.addEventListener("keydown", this.trapTab);
     target.addEventListener("focusout", focusout);
-    onCleanup(() => { target.removeEventListener("keydown", this.trapTab); target.removeEventListener("focusout", focusout); });
+    return () => { target.removeEventListener("keydown", this.trapTab); target.removeEventListener("focusout", focusout); };
   }
 }
 
 const NavigationContext = createContext<NavigationController>();
 
 export function NavigationProvider(props: ParentProps<{ controller: NavigationController }>) {
-  onMount(() => props.controller.attach(document));
-  return <NavigationContext.Provider value={props.controller}>{props.children}</NavigationContext.Provider>;
+  onSettled(() => props.controller.attach(document));
+  return <NavigationContext value={props.controller}>{props.children}</NavigationContext>;
 }
 
 export function useNavigation<T extends NavigationController = NavigationController>() {
@@ -44,14 +44,14 @@ export function useNavigation<T extends NavigationController = NavigationControl
 
 export function useInputScope(options: Accessor<ScopeOptions>) {
   const navigation = useNavigation();
-  createEffect(() => {
+  createTrackedEffect(() => {
     const scope = options();
-    if (scope.root && scope.enabled !== false) onCleanup(navigation.register(scope));
+    if (scope.root && scope.enabled !== false) return navigation.register(scope);
   });
 }
 
 export function useFocusRing(root: () => Element | undefined, target: () => Element | null | undefined) {
   const navigation = useNavigation();
   onCleanup(navigation.delegateRing({ root, target }));
-  createEffect(() => { target(); queueMicrotask(navigation.updateRing); });
+  createTrackedEffect(() => { target(); queueMicrotask(navigation.updateRing); });
 }

@@ -1,6 +1,7 @@
-import { For, Show, createEffect, createMemo, onMount, type JSX, type ParentProps } from "solid-js";
+import { For, Show, createTrackedEffect, createMemo, onSettled, type ParentProps } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { useSounds } from "./sounds";
-import { Dynamic, Portal } from "solid-js/web";
+import { dynamic, Portal } from "@solidjs/web";
 import { useInputScope, useNavigation, type ActionName, type InputAction } from "@polymer-fe/solid/navigation";
 import button_a from "@polymer-fe/controller-assets/prompts/pads/xbox_button_a.svg";
 import button_b from "@polymer-fe/controller-assets/prompts/pads/xbox_button_b.svg";
@@ -56,7 +57,7 @@ export type Tone = "gray" | "white" | "red" | "green" | "cyan" | "yellow" | "bla
 /** A SLOT-1 action button: a glyph for the input that triggers it, then its label. */
 export function ActionButton(props: { action?: ActionName; icon?: IconName; tone?: Tone; label: string; focusable?: boolean; class?: string; "data-autofocus"?: boolean; onClick(): void }) {
   const sounds = useSounds();
-  return <button type="button" class={`sk-button ${props.class ?? ""}`} data-tone={props.tone ?? "gray"} tabIndex={props.focusable ? 0 : -1} data-autofocus={props["data-autofocus"] || undefined}
+  return <button type="button" class={["sk-button", props.class]} data-tone={props.tone ?? "gray"} tabindex={props.focusable ? 0 : -1} data-autofocus={props["data-autofocus"] || undefined}
     onMouseDown={event => { if (!props.focusable) event.preventDefault(); }} onClick={() => { sounds.play("click"); props.onClick(); }}>
     <Show when={props.action}>{action => <Glyph action={action()} />}</Show>
     <Show when={props.icon}>{icon => <Icon name={icon()} />}</Show>
@@ -69,14 +70,14 @@ export function Page(props: ParentProps<{ class?: string; focusWhen?: () => unkn
   const navigation = useNavigation();
   useInputScope(() => ({ root, navigation: true, handle: action => props.onAction?.(action) ?? false }));
   const overlay = createMemo(() => navigation.hasOverlay());
-  createEffect(() => {
+  createTrackedEffect(() => {
     props.focusWhen?.();
     if (overlay()) return;
     requestAnimationFrame(() => {
       if (root.isConnected && !navigation.overlayOpen() && !root.contains(document.activeElement)) (root.querySelector<HTMLElement>("[data-autofocus]") ?? navigation.items(root)[0])?.focus();
     });
   });
-  return <main ref={root} class={`sk-page ${props.class ?? ""}`}>{props.children}</main>;
+  return <main ref={root} class={["sk-page", props.class]}>{props.children}</main>;
 }
 
 export function Dialog(props: ParentProps<{ open: boolean; title: string; class?: string; buttons?: JSX.Element; onClose(): void; onAction?: (action: InputAction) => boolean }>) {
@@ -86,14 +87,14 @@ export function Dialog(props: ParentProps<{ open: boolean; title: string; class?
 function DialogBody(props: ParentProps<{ title: string; class?: string; buttons?: JSX.Element; onClose(): void; onAction?: (action: InputAction) => boolean }>) {
   let root!: HTMLElement;
   const sounds = useSounds();
-  onMount(() => sounds.play("open"));
+  onSettled(() => sounds.play("open"));
   useInputScope(() => ({ root, overlay: true, navigation: true, initialFocus: () => root.querySelector<HTMLElement>("[data-autofocus]"), handle: action => {
     if (props.onAction?.(action)) return true;
     if (action.type !== "back") return false;
     props.onClose();
     return true;
   } }));
-  return <div class="sk-scrim"><section ref={root} class={`sk-dialog ${props.class ?? ""}`} role="dialog" aria-label={props.title}>
+  return <div class="sk-scrim"><section ref={root} class={["sk-dialog", props.class]} role="dialog" aria-label={props.title}>
     <h2 class="sk-dialog-title">{props.title}</h2>
     <div class="sk-dialog-body">{props.children}</div>
     <Show when={props.buttons}><div class="sk-dialog-buttons">{props.buttons}</div></Show>
@@ -106,18 +107,19 @@ export function Row(props: ParentProps<{ label: string; caption?: string; icon?:
     if (action.type !== "move" || action.direction !== "right" || !props.onActivate || props.disabled) return false;
     props.onActivate(); return true;
   } }));
-  return <Dynamic component={props.onActivate ? "button" : "div"} ref={(element: HTMLElement) => { root = element; }} type={props.onActivate ? "button" : undefined} class="sk-row" disabled={props.onActivate ? props.disabled : undefined} onClick={() => props.onActivate?.()}>
+  const RowElement = dynamic(() => props.onActivate ? "button" : "div");
+  return <RowElement ref={(element: HTMLElement) => { root = element; }} type={props.onActivate ? "button" : undefined} class="sk-row" disabled={props.onActivate ? props.disabled : undefined} onClick={() => props.onActivate?.()}>
     <Show when={props.image} fallback={<Show when={props.icon}>{icon => <Icon name={icon()} />}</Show>}>{image => <img class="sk-row-banner" src={image()} alt="" />}</Show>
     <div class="sk-row-text"><Show when={props.caption}><small>{props.caption}</small></Show><span>{props.label}</span></div>
     <div class="sk-row-actions">{props.children}<Show when={props.onActivate}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></Show></div>
-  </Dynamic>;
+  </RowElement>;
 }
 
 /** Cycles through options with the d-pad or a click, like the option strips in the Socket app it's modelled on. */
 /** A grid of color swatches, outlining the chosen one. */
 export function Swatches(props: { label: string; value: string | undefined; colors: Readonly<Record<string, string>>; onChange(color: string): void }) {
   return <div class="sk-swatches" role="radiogroup" aria-label={props.label}>
-    <For each={Object.entries(props.colors)}>{([name, color]) => <button type="button" class="sk-swatch" role="radio" aria-label={name} aria-checked={props.value === name}
+    <For each={Object.entries(props.colors)}>{([name, color]) => <button type="button" class="sk-swatch" role="radio" aria-label={name} aria-checked={props.value === name ? "true" : "false"}
       style={{ background: color }} onClick={() => props.onChange(name)} />}</For>
   </div>;
 }
@@ -149,13 +151,13 @@ export function Slider(props: { label: string; value: number; min: number; max: 
   } }));
   return <div class="sk-slider-field">
     <small class="sk-slider-label">{props.label}</small>
-    <div ref={root} class="sk-slider" tabIndex={0}>
-      <button type="button" tabIndex={-1} class="sk-slider-step" onClick={() => step(-1)}><Icon name="left" /></button>
+    <div ref={root} class="sk-slider" tabindex={0}>
+      <button type="button" tabindex={-1} class="sk-slider-step" onClick={() => step(-1)}><Icon name="left" /></button>
       <div class="sk-ruler">
         <For each={ticks()}>{tick => <><i class="sk-tick" style={{ left: tick.left, background: tick.background, top: "0.15rem" }} /><i class="sk-tick" style={{ left: tick.left, background: tick.background, bottom: "0.15rem" }} /></>}</For>
         <span class="sk-ruler-value">{props.value.toFixed(2)}</span>
       </div>
-      <button type="button" tabIndex={-1} class="sk-slider-step" onClick={() => step(1)}><Icon name="right" /></button>
+      <button type="button" tabindex={-1} class="sk-slider-step" onClick={() => step(1)}><Icon name="right" /></button>
     </div>
   </div>;
 }

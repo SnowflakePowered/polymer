@@ -48,6 +48,6 @@ export function FolderName(props: { folder: string; onClose(): void }) {
     <ActionButton label="Cancel" focusable onClick={props.onClose} />
     <ActionButton tone="cyan" label="OK" focusable onClick={save} />
   </>}>
-    <input class="ob-input" type="text" aria-label="Folder name" maxLength={32} data-autofocus="" value={name()} onInput={event => setName(event.currentTarget.value)} onKeyDown={event => { if (event.key === "Enter") save(); }} />
+    <input class="ob-input" type="text" aria-label="Folder name" maxlength={32} data-autofocus="" value={name()} onInput={event => setName(event.currentTarget.value)} onKeyDown={event => { if (event.key === "Enter") save(); }} />
   </Dialog>;
 }

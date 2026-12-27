@@ -13,7 +13,7 @@ const STATES: Record<LibrarySource["state"], string> = {
 
 export function SourceSettings() {
   const shell = useShell();
-  const fail = (error: unknown) => shell.setModel("error", error instanceof Error ? error.message : String(error));
+  const fail = (error: unknown) => shell.setModel(state => { state.error = error instanceof Error ? error.message : String(error); });
   const { list, migrators, migrating, migrate, add: browse, remove: drop, scan } = useLibrarySources(fail);
   const [adding, setAdding] = createSignal(false);
   const [removing, setRemoving] = createSignal<LibrarySource | null>(null);

@@ -1,4 +1,5 @@
-import { For, Show, createSignal, onCleanup, onMount, type JSX, type ParentProps } from "solid-js";
+import { For, Show, createSignal, onSettled, type ParentProps } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { useUserInfo } from "@polymer-fe/solid/settings";
 import { Icon, type IconName } from "./icons";
 import { useNavigation, type ActionHint, type ActionName } from "./input";
@@ -36,16 +37,16 @@ export function FooterLegend(props: { hints?: readonly ActionHint[]; menuLabel?:
   const hints = () => (props.hints ?? navigation.hints()).filter(hint => hint.action !== "move");
   const controller = () => navigation.origin() === "controller";
   return <footer class="vp-footer">
-    <Show when={props.menuLabel}><button type="button" tabIndex={-1} class="vp-footer-hint vp-footer-menu" onClick={() => props.onMenu?.()}><Glyph name="polymer" /><span>{props.menuLabel}</span></button></Show>
+    <Show when={props.menuLabel}><button type="button" tabindex={-1} class="vp-footer-hint vp-footer-menu" onClick={() => props.onMenu?.()}><Glyph name="polymer" /><span>{props.menuLabel}</span></button></Show>
     <div class="vp-footer-spacer" />
-    <For each={hints()}>{hint => <span class="vp-footer-hint"><Show when={controller()} fallback={<Show when={hint.keyboard} fallback={<img class="vp-glyph" data-glyph="key" src={keyboard[KEYS[hint.action]]} alt={KEYS[hint.action]} />}><KeyCap>{hint.keyboard}</KeyCap></Show>}><Glyph name={GLYPHS[hint.action]} /></Show><span>{hint.label}</span></span>}</For>
+    <For keyed={false} each={hints()}>{hint => <span class="vp-footer-hint"><Show when={controller()} fallback={<Show when={hint().keyboard} fallback={<img class="vp-glyph" data-glyph="key" src={keyboard[KEYS[hint().action]]} alt={KEYS[hint().action]} />}><KeyCap>{hint().keyboard}</KeyCap></Show>}><Glyph name={GLYPHS[hint().action]} /></Show><span>{hint().label}</span></span>}</For>
   </footer>;
 }
 
 export function Clock() {
   const format = () => new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const [time, setTime] = createSignal(format());
-  onMount(() => { const timer = setInterval(() => setTime(format()), 10_000); onCleanup(() => clearInterval(timer)); });
+  onSettled(() => { const timer = setInterval(() => setTime(format()), 10_000); return () => clearInterval(timer); });
   return <span class="vp-clock">{time()}</span>;
 }
 
@@ -53,7 +54,7 @@ export function TopBar(props: { title?: JSX.Element; actions?: readonly { icon: 
   const account = useUserInfo();
   return <header class="vp-topbar">
     <div class="vp-topbar-title">{props.title}</div>
-    <For each={props.actions}>{action => <button type="button" tabIndex={-1} class="vp-topbar-icon" aria-label={action.label} title={action.label} onClick={action.run}><Icon name={action.icon} size={26} /></button>}</For>
+    <For each={props.actions}>{action => <button type="button" tabindex={-1} class="vp-topbar-icon" aria-label={action.label} title={action.label} onClick={action.run}><Icon name={action.icon} size={26} /></button>}</For>
     <Show when={account()?.avatarUrl}>{avatar => <img class="vp-topbar-avatar" src={avatar()} alt={account()!.username} title={account()!.username} />}</Show>
     <Clock />
   </header>;

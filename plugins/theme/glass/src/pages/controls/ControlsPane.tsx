@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { For, Show, createTrackedEffect, createMemo, createSignal } from "solid-js";
 import type { InputLayout, InputSourceSelector } from "@polymer-fe/frontend";
 import { InputCapture, isMotion, sourceLabel } from "@polymer-fe/frontend/mapping";
 import { MappingEditor } from "@polymer-fe/solid/mapping";
@@ -71,15 +71,15 @@ export function ControlsPane() {
   const switchTo = (change: () => void) => { editor.close(); change(); };
 
   let root!: HTMLDivElement, list!: HTMLDivElement;
-  createEffect(() => { if (selected()) list.querySelector<HTMLElement>(".gl-binding[aria-current]")?.scrollIntoView?.({ block: "nearest" }); });
+  createTrackedEffect(() => { if (selected()) list.querySelector<HTMLElement>(".gl-binding[aria-current]")?.scrollIntoView?.({ block: "nearest" }); });
   useInputScope(() => ({ root, enabled: selected() !== undefined, overlay: true, handle: action => {
     if (action.type === "back" && action.origin === "keyboard") editor.close();
     return true;
   } }));
-  createEffect(() => { const error = editor.error(); if (error) shell.fail(error); });
-  createEffect(() => {
+  createTrackedEffect(() => { const error = editor.error(); if (error) shell.fail(error); });
+  createTrackedEffect(() => {
     if (!selected()) return;
-    onCleanup(new InputCapture({ device: device(), control: selected(), target: root.ownerDocument, ignore: ".gl-prefs", onCapture: editor.capture, onClose: editor.close }).dispose);
+    return new InputCapture({ device: device(), control: selected(), target: root.ownerDocument, ignore: ".gl-prefs", onCapture: editor.capture, onClose: editor.close }).dispose;
   });
 
   const pick = (event: MouseEvent) => {
@@ -110,7 +110,7 @@ export function ControlsPane() {
         <Dropdown label="Controller" glass={false} value={layout()?.id ?? ""} options={choices().map(item => ({ value: item.id, label: layoutName(item) }))} onChange={id => switchTo(() => setChosen(id))} />
         <div class="gl-controls-heading"><span>Gameplay Buttons</span><Show when={editor.customized()}><Button tone="bare" label="Reset" onClick={() => { editor.close(); editor.reset(); }} /></Show></div>
         <div ref={list} class="gl-controls-list">
-          <For each={elements()}>{element => <button type="button" class="gl-binding" aria-current={selected() === element.key || undefined}
+          <For each={elements()}>{element => <button type="button" class="gl-binding" aria-current={selected() === element.key ? "true" : undefined}
             onClick={() => select(selected() === element.key ? undefined : element.key)}>
             <span class="gl-binding-label">{element.label}:</span>
             <span class="gl-binding-value">{selected() === element.key ? prompt() : describe(editor.mapping()?.bindings[element.key])}</span>

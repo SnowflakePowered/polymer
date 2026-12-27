@@ -1,4 +1,4 @@
-import { For, Index, Show } from "solid-js";
+import { For, Show } from "solid-js";
 import { useTextEntry, useTextInputQueue } from "@polymer-fe/solid/text-input";
 import type { TextInputRequest } from "@polymer-fe/frontend";
 import type { TextInputSource } from "@polymer-fe/frontend/text-input";
@@ -51,9 +51,9 @@ function Keyboard(props: { request: TextInputRequest; onFinish(result: EntryResu
       <div class="sk-osk-hints"><For each={navigation.origin() === "controller" ? PAD_HINTS : KEY_HINTS}>{([action, label]) =>
         <span class="sk-osk-hint"><Glyph action={action} />{label}</span>}</For></div>
     </div>
-    <Index each={systemKeyboard() ? [] : state().symbols ? SYMBOLS : LETTERS}>{row =>
-      <div class="sk-osk-row"><Index each={row()}>{key =>
-        <button type="button" class="sk-key" onClick={() => press(key())}>{charLabel(key())}</button>}</Index></div>}</Index>
+    <For keyed={false} each={systemKeyboard() ? [] : state().symbols ? SYMBOLS : LETTERS}>{row =>
+      <div class="sk-osk-row"><For keyed={false} each={row()}>{key =>
+        <button type="button" class="sk-key" onClick={() => press(key())}>{charLabel(key())}</button>}</For></div>}</For>
     <Show when={!systemKeyboard()}><div class="sk-osk-row"><For each={BOTTOM}>{key =>
       <button type="button" class="sk-key" data-command={key.command} style={{ "flex-grow": key.span }}
         data-active={key.command === "shift" && state().shift !== "off" || key.command === "symbols" && state().symbols || undefined}

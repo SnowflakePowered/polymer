@@ -1,4 +1,4 @@
-import { For, Show, createResource, createSignal, onCleanup } from "solid-js";
+import { For, Show, createMemo, refresh, createSignal, onCleanup } from "solid-js";
 import { useShell } from "../app/shell";
 import { gameImage, tint } from "./bubble";
 import type { Notification } from "@polymer-fe/frontend/notifications";
@@ -32,10 +32,10 @@ const CHARGES = [
 ];
 
 function useStatus<T>(read: () => Promise<T | null>) {
-  const [status, { refetch }] = createResource(() => read().catch(() => null));
-  const timer = setInterval(() => void refetch(), STATUS_MS);
+  const status = createMemo(() => read().catch(() => null), { loadingValue: null });
+  const timer = setInterval(() => refresh(status), STATUS_MS);
   onCleanup(() => clearInterval(timer));
-  return () => status.latest;
+  return status;
 }
 
 function Network() {
@@ -86,8 +86,8 @@ export function StatusBar(props: { captioned: boolean; onNavigate(): void }) {
   const look = (view: number) => { props.onNavigate(); home.look(view); };
   return <header class="ob-status" data-captioned={props.captioned ? "" : undefined}>
     <nav class="ob-status-areas" aria-label="Open screens">
-      <button type="button" tabIndex={-1} aria-label="Home" aria-current={home.view() ? undefined : "page"} onClick={() => look(0)}><svg viewBox="0 0 24 24"><path d={HOME} fill="#ffffff" /></svg></button>
-      <For each={home.areas()}>{(path, index) => <button type="button" tabIndex={-1} aria-label={shell.game(path)?.name ?? path} aria-current={home.view() === index() + 1 ? "page" : undefined}
+      <button type="button" tabindex={-1} aria-label="Home" aria-current={home.view() ? undefined : "page"} onClick={() => look(0)}><svg viewBox="0 0 24 24"><path d={HOME} fill="#ffffff" /></svg></button>
+      <For each={home.areas()}>{(path, index) => <button type="button" tabindex={-1} aria-label={shell.game(path)?.name ?? path} aria-current={home.view() === index() + 1 ? "page" : undefined}
         style={{ "background-color": tint(shell.game(path)?.name ?? path) }} onClick={() => look(index() + 1)}><Show when={gameImage(shell.game(path))}>{src => <img src={src()} alt="" />}</Show></button>}</For>
     </nav>
     <div class="ob-status-network"><Network /></div>
@@ -120,11 +120,11 @@ export function NoticeView(props: { item: Notification; seen?: boolean; onDismis
 export function Notifications() {
   const shell = useShell(), { notices } = shell;
   const [open, setOpen] = createSignal(false);
-  const toggle = () => { if (open()) notices.see(); setOpen(value => !value); };
+  const toggle = () => { if (open()) queueMicrotask(() => notices.see()); setOpen(value => !value); };
   const waiting = () => open() ? 0 : notices.unseen();
-  onCleanup(() => { if (open()) notices.see(); });
+  onCleanup(() => { if (open()) queueMicrotask(() => notices.see()); });
   return <>
-    <button type="button" class="ob-blob" tabIndex={-1} aria-label="Notifications" data-waiting={waiting() ? "" : undefined} onClick={toggle}><Show when={waiting()}><span>{waiting()}</span></Show></button>
+    <button type="button" class="ob-blob" tabindex={-1} aria-label="Notifications" data-waiting={waiting() ? "" : undefined} onClick={toggle}><Show when={waiting()}><span>{waiting()}</span></Show></button>
     <Show when={open()}><div class="ob-notices" onClick={event => { if (event.target === event.currentTarget) toggle(); }}>
       <div class="ob-notices-sheet">
         <i class="ob-notices-tail" />

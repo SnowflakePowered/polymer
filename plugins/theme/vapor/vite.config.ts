@@ -1,9 +1,10 @@
-import solid from "vite-plugin-solid";
+import solid from "@solidjs/vite-plugin";
 import { defineConfig } from "vite";
+import { arkPopupIds } from "../ark-popup-ids.ts";
 
 export default defineConfig({
   base: "./",
-  plugins: [solid()],
-  resolve: { dedupe: ["solid-js", "@polymer-fe/frontend"] },
+  plugins: [arkPopupIds, solid()],
+  resolve: { dedupe: ["solid-js", "@solidjs/web", "@polymer-fe/frontend"] },
   build: { modulePreload: { polyfill: false } },
 });

@@ -1,4 +1,4 @@
-import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createSignal, onSettled } from "solid-js";
 import { usePauseLease } from "@polymer-fe/solid/game";
 import { ControllerOrder } from "@polymer-fe/frontend/controller-order";
 import type { ManagedControllerDevice } from "@polymer-fe/frontend";
@@ -30,7 +30,7 @@ function Order(props: { onDone(): void }) {
     setBusy(true);
     try { await order.commit(); props.onDone(); } catch (reason) { fail(reason); setBusy(false); }
   };
-  onMount(() => {
+  onSettled(() => {
     const changed = () => setRevision(value => value + 1);
     const failed = (event: Event) => fail((event as CustomEvent<unknown>).detail);
     const keyboard = (event: KeyboardEvent) => {
@@ -41,20 +41,20 @@ function Order(props: { onDone(): void }) {
     order.addEventListener("error", failed);
     window.addEventListener("keydown", keyboard);
     void order.start().catch(fail);
-    onCleanup(() => {
+    return () => {
       window.removeEventListener("keydown", keyboard);
       order.removeEventListener("change", changed);
       order.removeEventListener("error", failed);
       order.dispose();
-    });
+    };
   });
   return <Modal open class="vp-order" onClose={() => void done()} title="Controller order" initialFocus={() => document.querySelector<HTMLElement>(".vp-order [data-autofocus]")}
     onAction={action => { if (action.type !== "activate" || document.activeElement?.closest(".vp-order-candidates, .vp-order-groups")) return false; void done(); return true; }}
     description="Press a button on each controller in the order players should join. Press any key to join with the keyboard."
     buttons={<Button primary data-autofocus disabled={busy() || !ready()} onClick={() => void done()}>{busy() ? "Applying…" : "Done"}</Button>}>
     <Show when={order.groups.length > 1}><div class="vp-order-groups vp-actions">
-      <Button aria-pressed={lesser() === null} onClick={() => order.setLesserGroup(null)}>{order.groups[0][0].target.group}</Button>
-      <For each={order.groups.slice(1)}>{group => <Button aria-pressed={lesser() === group[0].target.group} onClick={() => order.setLesserGroup(group[0].target.group)}>{group[0].target.group}</Button>}</For>
+      <Button aria-pressed={lesser() === null ? "true" : "false"} onClick={() => order.setLesserGroup(null)}>{order.groups[0][0].target.group}</Button>
+      <For each={order.groups.slice(1)}>{group => <Button aria-pressed={lesser() === group[0].target.group ? "true" : "false"} onClick={() => order.setLesserGroup(group[0].target.group)}>{group[0].target.group}</Button>}</For>
     </div></Show>
     <div class="vp-order-players" role="list" aria-label="Player order"><For each={slots()}>{(index, position) => <div class="vp-order-player" role="listitem" data-connected={!!at(index) || undefined}>
       <small>Player {position() + 1}</small>
@@ -83,5 +83,5 @@ export function ControllerOrderModal() {
   const shell = useShell();
   const open = () => shell.state.menu === "order";
   usePauseLease(shell.pauses, () => shell.state.launch, open);
-  return <Show when={open()}><Order onDone={() => shell.update("menu", null)} /></Show>;
+  return <Show when={open()}><Order onDone={() => shell.update(state => { state.menu = null; })} /></Show>;
 }

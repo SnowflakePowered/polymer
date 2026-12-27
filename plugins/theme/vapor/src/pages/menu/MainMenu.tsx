@@ -5,10 +5,10 @@ import { MenuItem, SidePanel } from "../../ui";
 export function MainMenu() {
   const shell = useShell();
   const location = useLocation();
-  const go = (path: string) => { shell.update("menu", null); shell.navigate(path); };
-  return <SidePanel side="left" open={shell.state.menu === "main"} onClose={() => shell.update("menu", null)} class="vp-main-menu" onAction={action => {
+  const go = (path: string) => { shell.update(state => { state.menu = null; }); shell.navigate(path); };
+  return <SidePanel side="left" open={shell.state.menu === "main"} onClose={() => shell.update(state => { state.menu = null; })} class="vp-main-menu" onAction={action => {
     if (action.type !== "move" || action.direction !== "right") return false;
-    shell.update("menu", null);
+    shell.update(state => { state.menu = null; });
     return true;
   }}>
     <MenuItem icon="home" label="Home" active={location.pathname === "/"} data-autofocus={location.pathname === "/"} onClick={() => go("/")} />

@@ -1,4 +1,4 @@
-import { Index, Show, createSignal } from "solid-js";
+import { For, Show, createSignal } from "solid-js";
 import { useSaveStateSlots } from "@polymer-fe/solid/game";
 import type { SaveStateStore } from "@polymer-fe/frontend";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
@@ -16,8 +16,8 @@ export function SuspendPoints(props: { store: SaveStateStore; mode: "load" | "sa
     <p class="horizon-suspend-warning">⚠️ Save states are lost when the game is closed</p>
     <Show when={error()}><p class="horizon-suspend-error" role="alert">{error()}</p></Show>
     <div class="horizon-suspend-slots" role="list">
-      <Index each={slots()}>{item =>
-        <button type="button" role="listitem" class="horizon-suspend-slot" data-select-ring disabled={props.mode === "load" && !item().entry} aria-busy={pending() === item().slot || undefined} onClick={() => void run(item().slot)}>
+      <For keyed={false} each={slots()}>{item =>
+        <button type="button" role="listitem" class="horizon-suspend-slot" data-select-ring disabled={props.mode === "load" && !item().entry} aria-busy={pending() === item().slot ? "true" : undefined} onClick={() => void run(item().slot)}>
           <span class="horizon-suspend-thumb">
             <Show when={item().entry && SaveStateSlots.screenshot(item().entry!)} fallback={<span>{item().entry ? "No image." : "No data."}</span>}>{url => <img src={url()} alt="" />}</Show>
           </span>
@@ -28,7 +28,7 @@ export function SuspendPoints(props: { store: SaveStateStore; mode: "load" | "sa
             </Show>
           </span>
         </button>
-      }</Index>
+      }</For>
     </div>
   </div>;
 }

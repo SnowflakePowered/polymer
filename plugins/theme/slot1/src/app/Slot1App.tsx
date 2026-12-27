@@ -1,5 +1,5 @@
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack, type ParentProps } from "solid-js";
-import { MemoryRouter, Route, createMemoryHistory, useLocation } from "@solidjs/router";
+import { For, Show, createTrackedEffect, createEffect, createMemo, createSignal, onSettled, untrack, type ParentProps } from "solid-js";
+import { createRouter, memoryHistory, useLocation } from "@solidjs/router";
 import { InputActionSource } from "@polymer-fe/frontend/input-actions";
 import { windowCaption } from "@polymer-fe/frontend/platform";
 import { NavigationProvider, useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
@@ -13,7 +13,7 @@ import { CartStage } from "../ui/cart";
 import { Appearance } from "../ui/appearance";
 import { FONTS, ShellProvider, WIPE_MS, useShell } from "./shell";
 
-const history = createMemoryHistory();
+const history = memoryHistory("/");
 const TOAST_MS = 4000;
 const font = (file: string) => new URL(`${import.meta.env.BASE_URL}fonts/${file}`, location.href).href;
 const CAPTION = 32, EDGE = windowCaption ? 4 : 0, REACH = 48, REVEAL_MS = 150;
@@ -28,11 +28,11 @@ function CaptionButtons(props: { reveal: number }) {
 function Toasts() {
   const shell = useShell();
   const visible = createMemo(() => Object.values(shell.state.notifications).filter(item => !item.dismissed).slice(-3));
-  createEffect(() => {
+  createTrackedEffect(() => {
     const settled = visible().filter(item => item.state !== "running");
     if (!settled.length) return;
     const timer = setTimeout(() => settled.forEach(item => shell.notifications.dismiss(item.id)), TOAST_MS);
-    onCleanup(() => clearTimeout(timer));
+    return () => clearTimeout(timer);
   });
   return <div class="sk-toasts"><For each={visible()}>{item =>
     <div class="sk-toast" data-state={item.state}>
@@ -61,7 +61,7 @@ function DownloadStatus() {
 function Iris() {
   const shell = useShell();
   const [progress, setProgress] = createSignal(0);
-  createEffect(() => {
+  createTrackedEffect(() => {
     const target = shell.state.cover ? 1 : 0, from = untrack(progress), start = performance.now();
     if (from === target) return;
     let frame = requestAnimationFrame(function wipe(now) {
@@ -69,7 +69,7 @@ function Iris() {
       setProgress(from + (target - from) * CartStage.ease(t));
       if (t < 1) frame = requestAnimationFrame(wipe);
     });
-    onCleanup(() => cancelAnimationFrame(frame));
+    return () => cancelAnimationFrame(frame);
   });
   const loading = () => {
     const phase = shell.state.phase;
@@ -90,13 +90,13 @@ function Frame(props: ParentProps) {
   const location = useLocation();
   const playing = () => location.pathname === "/game";
   const sounds = useSounds();
-  createEffect(on(() => location.pathname, path => { if (path === "/inspect" || path === "/settings") sounds.play("open"); }, { defer: true }));
+  createEffect(() => location.pathname, path => { if (path === "/inspect" || path === "/settings") sounds.play("open"); }, { defer: true });
   useInputScope(() => ({ root: document.body, handle: action => {
     if (action.type !== "pause" && action.type !== "confirm" || playing()) return false;
     shell.navigate(location.pathname === "/settings" ? "/" : "/settings");
     return true;
   } }));
-  createEffect(() => {
+  createTrackedEffect(() => {
     const mode = shell.state.mode, appearance = new Appearance(shell.state.appearance, mode), tones = appearance.chrome(), face = font(FONTS[shell.state.font]);
     const root = document.documentElement, platform = shell.state.platform;
     const game = platform ? shell.state.games[shell.state.selected[platform] ?? 0] : undefined;
@@ -134,14 +134,14 @@ function Frame(props: ParentProps) {
     });
   };
   const hover = (event: MouseEvent) => reveal(windowCaption && event.clientY < (revealed ? CAPTION : 0) + REACH);
-  createEffect(() => {
+  createTrackedEffect(() => {
     document.getElementById("root")!.style.paddingTop = `${inset().toFixed(1)}px`;
-    shell.update("unit", (height() - inset()) / 100);
+    shell.update(state => { state.unit = (height() - inset()) / 100; });
   });
-  onMount(() => {
+  onSettled(() => {
     window.addEventListener("resize", measure);
     window.addEventListener("mousemove", hover);
-    onCleanup(() => { window.removeEventListener("resize", measure); window.removeEventListener("mousemove", hover); cancelAnimationFrame(frame); });
+    return () => { window.removeEventListener("resize", measure); window.removeEventListener("mousemove", hover); cancelAnimationFrame(frame); };
   });
   return <><Show when={windowCaption}><CaptionButtons reveal={(inset() - EDGE) / (CAPTION - EDGE)} /></Show><div class="sk-screen" data-playing={playing() || undefined} data-inserting={shell.state.inserting ? "" : undefined}>
     {props.children}
@@ -155,15 +155,20 @@ function Frame(props: ParentProps) {
 function Root(props: ParentProps) {
   const navigation = new Slot1Navigation();
   const source = new InputActionSource(window.Polymer, navigation);
-  onMount(() => { source.start(); onCleanup(() => source.dispose()); });
+  onSettled(() => { source.start(); return () => source.dispose(); });
   return <NavigationProvider controller={navigation}><ShellProvider><Frame>{props.children}</Frame></ShellProvider></NavigationProvider>;
 }
 
+const Router = createRouter({
+  history,
+  routes: [
+    { path: "/", component: CarouselPage },
+    { path: "/inspect", component: InspectPage },
+    { path: "/settings", component: SettingsPage },
+    { path: "/game", component: GamePage },
+  ],
+});
+
 export function Slot1App() {
-  return <MemoryRouter history={history} root={Root}>
-    <Route path="/" component={CarouselPage} />
-    <Route path="/inspect" component={InspectPage} />
-    <Route path="/settings" component={SettingsPage} />
-    <Route path="/game" component={GamePage} />
-  </MemoryRouter>;
+  return <Router>{Root}</Router>;
 }

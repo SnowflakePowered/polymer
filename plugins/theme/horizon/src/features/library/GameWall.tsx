@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createTrackedEffect, createMemo, createSignal, onSettled } from "solid-js";
 import type { RecentGame } from "../../app/models";
 import { useShell } from "../../app/shell-context";
 import { useInputScope, useNavigation } from "../../ui";
@@ -27,18 +27,18 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void }) {
   const selected = () => shell.model.selectedGame || (props.games[0] ? gameId(props.games[0]) : null);
   const gameFor = (id: string | null) => props.games.find((game) => gameId(game) === id);
 
-  createEffect(() => {
-    if (!shell.model.selectedGame && props.games[0]) shell.setModel("selectedGame", gameId(props.games[0]));
-    if (shell.model.selectedGame && !gameFor(shell.model.selectedGame) && props.games[0]) shell.setModel("selectedGame", gameId(props.games[0]));
+  createTrackedEffect(() => {
+    if (!shell.model.selectedGame && props.games[0]) shell.setModel(state => { state.selectedGame = gameId(props.games[0]); });
+    if (shell.model.selectedGame && !gameFor(shell.model.selectedGame) && props.games[0]) shell.setModel(state => { state.selectedGame = gameId(props.games[0]); });
   });
 
-  createEffect(() => {
+  createTrackedEffect(() => {
     props.games;
     requestAnimationFrame(() => { if (document.activeElement === document.body || !document.activeElement?.isConnected) elements.get(selected() || "")?.focus(); });
   });
 
   const choose = (id: string) => {
-    shell.setModel("selectedGame", id);
+    shell.setModel(state => { state.selectedGame = id; });
     requestAnimationFrame(() => elements.get(id)?.focus());
   };
   const reveal = (id: string) => requestAnimationFrame(() => {
@@ -73,10 +73,9 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void }) {
     setZoom((value) => Math.min(1.8, Math.max(0.65, Math.round((value + direction * 0.1) * 10) / 10)));
   };
 
-  onMount(() => {
+  onSettled(() => {
     const observer = new ResizeObserver(([entry]) => setViewport({ width: Math.max(1, entry.contentRect.width), height: wall.parentElement!.clientHeight - wall.offsetHeight + entry.contentRect.height }));
     observer.observe(wall);
-    onCleanup(() => observer.disconnect());
     const keydown = (event: KeyboardEvent) => {
       const focused = [...elements].find(([, element]) => element === event.target)?.[0];
       const game = event.key === "Tab" && !event.shiftKey && !navigation.hasOverlay() && gameFor(focused ?? null);
@@ -85,8 +84,8 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void }) {
       setInfo(game);
     };
     wall.addEventListener("keydown", keydown);
-    onCleanup(() => wall.removeEventListener("keydown", keydown));
     requestAnimationFrame(() => { if ((document.activeElement === document.body || document.activeElement === document.documentElement)) elements.get(selected() || "")?.focus(); });
+    return () => { observer.disconnect(); wall.removeEventListener("keydown", keydown); };
   });
   useInputScope(() => ({ root: wall, navigation: true,
     hints: () => navigation.origin() === "keyboard"
@@ -118,7 +117,7 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void }) {
         reveal(next);
         return true;
       }
-      if (action.type === "activate" && action.origin === "keyboard" && (action.event as KeyboardEvent).key === " " || action.type === "option" && action.origin === "controller") { shell.setModel("librarySearchOpen", true); return true; }
+      if (action.type === "activate" && action.origin === "keyboard" && (action.event as KeyboardEvent).key === " " || action.type === "option" && action.origin === "controller") { shell.setModel(state => { state.librarySearchOpen = true; }); return true; }
       if (action.type === "activate") { const game = gameFor(current); if (game) shell.launchRecent(game); return true; }
       if (action.type === "details") { const game = gameFor(current); if (game) shell.showDetails(game); return true; }
       return false;
@@ -135,7 +134,7 @@ export function GameWall(props: { games: RecentGame[]; onEnd?: () => void }) {
     <div class="horizon-game-wall-canvas" style={{ height: `${layout().height}px` }}>
     <For each={props.games}>{(game, index) => {
       const id = () => gameId(game);
-      return <GameTile game={game} selected={selected() === id()} players={playersFor(id())} placement={layout().placements[index()]} onRatio={ratio => setRatios(values => ({ ...values, [game.artwork || id()]: ratio }))} register={(key, element) => element ? elements.set(key, element) : elements.delete(key)} onActivate={() => selected() === id() ? launch() : choose(id())} onContextMenu={() => { shell.setModel("selectedGame", id()); setContext({ game }); }} />;
+      return <GameTile game={game} selected={selected() === id()} players={playersFor(id())} placement={layout().placements[index()]} onRatio={ratio => setRatios(values => ({ ...values, [game.artwork || id()]: ratio }))} register={(key, element) => element ? elements.set(key, element) : elements.delete(key)} onActivate={() => selected() === id() ? launch() : choose(id())} onContextMenu={() => { shell.setModel(state => { state.selectedGame = id(); }); setContext({ game }); }} />;
     }}</For>
     </div>
     <Show when={context()}>{value => <GameContextMenu {...value()} onClose={() => setContext(undefined)} />}</Show>

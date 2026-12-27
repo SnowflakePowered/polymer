@@ -12,23 +12,23 @@ export function QuickAccess() {
   const game = createMemo(() => shell.state.games.find(entry => entry.path === shell.state.draft?.path));
   const discs = () => shell.state.launch?.getLaunchSet() ?? [];
   const disc = useCurrentDisc(() => shell.state.launch);
-  const close = () => shell.update("menu", null);
+  const close = () => shell.update(state => { state.menu = null; });
   return <>
     <SidePanel side="center" open={open()} onClose={close} class="mc-quick-access" onAction={action => { if (action.type !== "pause") return false; close(); return true; }}>
       <h2 class="mc-quick-access-title"><Show when={game()?.icon}>{icon => <img src={icon()} alt="" />}</Show><span>{game()?.name ?? shell.state.draft?.name ?? "Now playing"}</span></h2>
       <PanelSection title="Game">
         <Button primary data-autofocus onClick={close}>Resume game</Button>
-        <Show when={shell.state.launch?.saveStates}><Button onClick={() => shell.update("menu", "states")}>Save states</Button></Show>
-        <Show when={!shell.state.secondScreen}><Button onClick={() => { shell.update("secondScreen", true); close(); }}>Show second screen</Button></Show>
-        <Button onClick={() => shell.update("menu", "order")}>Controller order</Button>
-        <Button onClick={() => shell.update("menu", "shader")}>Shader</Button>
+        <Show when={shell.state.launch?.saveStates}><Button onClick={() => shell.update(state => { state.menu = "states"; })}>Save states</Button></Show>
+        <Show when={!shell.state.secondScreen}><Button onClick={() => { shell.update(state => { state.secondScreen = true; }); close(); }}>Show second screen</Button></Show>
+        <Button onClick={() => shell.update(state => { state.menu = "order"; })}>Controller order</Button>
+        <Button onClick={() => shell.update(state => { state.menu = "shader"; })}>Shader</Button>
         <Show when={shell.state.launch?.resumable}><Button onClick={() => shell.exitGame(true)}>Suspend game</Button></Show>
         <Button danger onClick={() => setConfirm(true)}>Exit game</Button>
       </PanelSection>
       <Show when={DUAL_SCREEN_PLATFORMS.includes(shell.state.draft?.platform ?? "")}>
         <PanelSection title="Screens">
           <DropdownField label="Screen layout" bottomSeparator="none" value={shell.state.screenLayout} options={Object.entries(SCREEN_LAYOUTS).map(([value, label]) => ({ value, label }))}
-            onChange={value => shell.update("screenLayout", value as ScreenLayout)} />
+            onChange={value => shell.update(state => { state.screenLayout = value as ScreenLayout; })} />
         </PanelSection>
       </Show>
       <PanelSection title="Audio">

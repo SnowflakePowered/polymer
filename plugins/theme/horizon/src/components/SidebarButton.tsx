@@ -1,4 +1,4 @@
-import type { ParentProps } from "solid-js";
+import { type ParentProps } from "solid-js";
 import { css } from "../../styled-system/css";
 import { Icon, type IconName } from "../ui";
 import "./SidebarButton.css";
@@ -28,7 +28,7 @@ const button = css({
 
 export function SidebarButton(props: ParentProps<{ icon: IconName; iconSize?: number; label: string; active?: boolean; expanded?: boolean; onClick?: () => void }>) {
   const stroke = () => props.iconSize ? 60 / props.iconSize : undefined;
-  return <button type="button" class={`${button} horizon-sidebar-button`} disabled={!props.onClick} data-active={props.active || undefined} aria-label={props.label} aria-current={props.active && props.expanded === undefined ? "page" : undefined} aria-expanded={props.expanded} title={props.label} onClick={props.onClick}>
+  return <button type="button" class={`${button} horizon-sidebar-button`} disabled={!props.onClick} data-active={props.active || undefined} aria-label={props.label} aria-current={props.active && props.expanded === undefined ? "page" : undefined} aria-expanded={props.expanded === undefined ? undefined : props.expanded ? "true" : "false"} title={props.label} onClick={props.onClick}>
     <span data-tone="rest"><Icon name={props.icon} tone="onBrand" strokeWidth={stroke()} /></span>
     <span data-tone="inverted"><Icon name={props.icon} tone="brand" strokeWidth={stroke()} /></span>
     <span data-label><span data-tone="rest">{props.label}</span><span data-tone="inverted">{props.label}</span></span>

@@ -1,4 +1,5 @@
-import { For, Index, Show, createEffect, createMemo, type JSX, type ParentProps } from "solid-js";
+import { For, Show, createTrackedEffect, createMemo, type ParentProps } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { Glyph } from "./chrome";
 import { Icon, useFocused, type IconName } from "./icons";
 import { useInputScope, useNavigation, type ActionHint, type InputAction } from "./input";
@@ -8,14 +9,14 @@ export function Page(props: ParentProps<{ class?: string; hints?: readonly Actio
   const navigation = useNavigation();
   useInputScope(() => ({ root, navigation: true, hints: () => props.hints ?? [], handle: action => props.onAction?.(action) ?? false }));
   const overlay = createMemo(() => navigation.hasOverlay());
-  createEffect(() => {
+  createTrackedEffect(() => {
     props.focusWhen?.();
     if (overlay()) return;
     requestAnimationFrame(() => {
       if (root.isConnected && !navigation.overlayOpen() && !root.contains(document.activeElement)) (root.querySelector<HTMLElement>("[data-autofocus]") ?? navigation.items(root)[0])?.focus();
     });
   });
-  return <main ref={root} class={`vp-page ${props.class ?? ""}`}>{props.children}</main>;
+  return <main ref={root} class={["vp-page", props.class]}>{props.children}</main>;
 }
 
 export type Tab = { id: string; title: string; badge?: JSX.Element; disabled?: boolean };
@@ -31,7 +32,7 @@ export function Tabs(props: { tabs: readonly Tab[]; active: string; onChange(id:
   } }));
   return <div ref={root} class="vp-tabs">
     <Show when={props.glyphs !== false}><Glyph name="lb" /></Show>
-    <For each={props.tabs}>{tab => <button type="button" class="vp-tab" tabIndex={-1} aria-pressed={tab.id === props.active} disabled={tab.disabled} onMouseDown={event => event.preventDefault()} onClick={() => props.onChange(tab.id)}><span>{tab.title}</span><Show when={tab.badge}><span class="vp-tab-badge">{tab.badge}</span></Show></button>}</For>
+    <For each={props.tabs}>{tab => <button type="button" class="vp-tab" tabindex={-1} aria-pressed={tab.id === props.active ? "true" : "false"} disabled={tab.disabled} onMouseDown={event => event.preventDefault()} onClick={() => props.onChange(tab.id)}><span>{tab.title}</span><Show when={tab.badge}><span class="vp-tab-badge">{tab.badge}</span></Show></button>}</For>
     <Show when={props.glyphs !== false}><Glyph name="rb" /></Show>
   </div>;
 }
@@ -60,12 +61,12 @@ export function PagedSettings(props: { title?: string; pages: readonly SettingsP
   return <div class="vp-paged">
     <nav ref={list} class="vp-paged-list" aria-label={props.title ?? "Settings"}>
       <Show when={props.title}><h1 class="vp-paged-heading">{props.title}</h1></Show>
-      <Index each={props.pages}>{page => <>
+      <For keyed={false} each={props.pages}>{page => <>
         <Show when={page().separatorBefore}><hr class="vp-paged-separator" /></Show>
         <button type="button" class="vp-paged-item" aria-current={page().id === active()?.id ? "page" : undefined} data-autofocus={page().id === active()?.id || undefined} onFocus={() => props.onChange(page().id)} onClick={() => props.onChange(page().id)}>
           <span class="vp-paged-item-inner"><Show when={page().icon}>{icon => <Icon name={icon()} size={20} color={page().id === active()?.id ? "#ffffff" : "#b8bcbf"} />}</Show><span>{page().title}</span></span>
         </button>
-      </>}</Index>
+      </>}</For>
     </nav>
     <section ref={content} class="vp-paged-content"><h2 class="vp-paged-title">{active()?.title}</h2>{active()?.content()}</section>
   </div>;

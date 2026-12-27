@@ -1,4 +1,5 @@
-import { For, Show, createEffect, createSignal, onCleanup, onMount, splitProps, type JSX, type ParentProps } from "solid-js";
+import { For, Show, createTrackedEffect, createSignal, onSettled, omit, type ParentProps } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { Icon } from "./icons";
 import type { Tone } from "./palette";
 export { Icon, type IconName } from "./icons";
@@ -51,13 +52,13 @@ export function Avatar(props: { src?: string; label: string; tone?: Tone }) {
 export function CoverArt(props: { src?: string; blurhash?: string; alt?: string; class?: string; onRatio?: (ratio: number) => void; onReady?: (ready: boolean) => void }) {
   const [failed, setFailed] = createSignal<string>();
   const source = () => props.src !== failed() ? props.src : undefined;
-  return <Show when={source()}>{url => <img class={`hz-cover-art ${props.class ?? ""}`} data-blurhash={props.blurhash} src={url()} alt={props.alt ?? ""} loading="lazy" decoding="async"
+  return <Show when={source()}>{url => <img class={["hz-cover-art", props.class]} data-blurhash={props.blurhash} src={url()} alt={props.alt ?? ""} loading="lazy" decoding="async"
     onLoad={event => { const image = event.currentTarget; if (!image.naturalHeight) return; props.onRatio?.(image.naturalWidth / image.naturalHeight); props.onReady?.(true); }}
     onError={() => { setFailed(url()); props.onReady?.(false); }} />}</Show>;
 }
 export function Tile(props: JSX.ButtonHTMLAttributes<HTMLButtonElement> & { selected?: boolean }) {
-  const [local, rest] = splitProps(props, ["selected", "class", "classList"]);
-  return <button type="button" {...rest} class={`hz-tile ${local.class ?? ""}`} classList={local.classList} data-selected={local.selected || undefined} aria-pressed={local.selected} />;
+  const rest = omit(props, "selected", "class");
+  return <button type="button" {...rest} class={["hz-tile", props.class]} data-selected={props.selected || undefined} aria-pressed={props.selected === undefined ? undefined : props.selected ? "true" : "false"} />;
 }
 export function EmptySlot(props: { label: string }) { return <div class="hz-empty-slot">{props.label}</div>; }
 export function PlayerBadge(props: { player: number }) { return <span class="hz-player-badge" data-player={props.player}>P{props.player + 1}</span>; }
@@ -72,7 +73,7 @@ export function ScrollingText(props: { children: string; active?: boolean }) {
   let root!: HTMLSpanElement, text!: HTMLSpanElement;
   const [overflow, setOverflow] = createSignal(0);
   const measure = () => setOverflow(Math.max(0, text.scrollWidth - root.clientWidth));
-  createEffect(() => { props.children; let active = true; onCleanup(() => { active = false; }); queueMicrotask(() => { if (active) measure(); }); });
-  onMount(() => { const observer = new ResizeObserver(measure); observer.observe(root); onCleanup(() => observer.disconnect()); });
+  createTrackedEffect(() => { props.children; let active = true; queueMicrotask(() => { if (active) measure(); }); return () => { active = false; }; });
+  onSettled(() => { const observer = new ResizeObserver(measure); observer.observe(root); return () => observer.disconnect(); });
   return <span ref={root} class="hz-scrolling-text" title={props.children} data-active={props.active && overflow() > 0 || undefined} style={{ "--hz-overflow": `${-overflow()}px` }}><span ref={text}>{props.children}</span></span>;
 }

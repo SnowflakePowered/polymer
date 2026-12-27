@@ -1,4 +1,4 @@
-import { Index, Match, Show, Switch, createEffect, createMemo, createSignal, on } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal } from "solid-js";
 import type { InputLayout, ManagedControllerDevice, ProjectionMode } from "@polymer-fe/frontend";
 import { MappingEditor } from "@polymer-fe/solid/mapping";
 import { useControllerDevices } from "@polymer-fe/solid/settings";
@@ -46,10 +46,10 @@ export function MappingPage() {
     ...devices().map(item => ({ id: item.id, name: item.name, status: item.connected ? "Connected" : "Not connected" })),
   ]);
   let root!: HTMLDivElement, layoutScroll = 0;
-  createEffect(on(step, () => queueMicrotask(() => {
+  createEffect(step, () => queueMicrotask(() => {
     const target = root.querySelector<HTMLElement>("[data-input-default]") ?? root.querySelector<HTMLElement>("button, input");
     target?.focus();
-  })));
+  }));
   const back = () => {
     if (step() === "configuration") setStep("layout");
     else if (step() === "layout") setStep("device");
@@ -63,13 +63,13 @@ export function MappingPage() {
     <Switch>
       <Match when={step() === "device"}>
         <nav class="horizon-mapping-sources" aria-label="Devices">
-          <Index each={sources()} fallback={<EmptyState title="No devices available" description="Connect a controller to configure its buttons." />}>{item =>
+          <For keyed={false} each={sources()} fallback={<EmptyState title="No devices available" description="Connect a controller to configure its buttons." />}>{item =>
             <button type="button" data-select-ring data-input-default={item().id === source() ? "" : undefined}
               onClick={() => { setSource(item().id); setQuery(""); layoutScroll = 0; setStep("layout"); }}>
               <Icon name={item().id === KEYBOARD ? "keyboard" : "gamepad"} />
               <span>{item().name}</span><small>{item().status}</small>
             </button>}
-          </Index>
+          </For>
         </nav>
       </Match>
       <Match when={step() === "layout"}>

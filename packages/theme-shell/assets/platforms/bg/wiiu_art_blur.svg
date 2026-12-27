@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <defs>
+    <linearGradient id="aqua" x2=".25" y2="1">
+      <stop stop-color="#056f9e"/><stop offset=".56" stop-color="#41c4db"/><stop offset="1" stop-color="#017fad"/>
+    </linearGradient>
+    <linearGradient id="tile" x2="0" y2="1">
+      <stop stop-color="#fbffff"/><stop offset="1" stop-color="#a3e7f1"/>
+    </linearGradient>
+    <filter id="soft" x="-25%" y="-35%" width="150%" height="170%"><feGaussianBlur stdDeviation="20"/></filter>
+    <rect id="channel" width="346" height="242" rx="70"/>
+  </defs>
+  <rect width="1280" height="720" fill="url(#aqua)"/>
+  <g filter="url(#soft)" transform="rotate(-12 640 360)" fill="url(#tile)">
+    <use href="#channel" x="-94" y="-74"/><use href="#channel" x="294" y="-74" fill="#39dfc3"/>
+    <use href="#channel" x="682" y="-74"/><use href="#channel" x="1070" y="-74" fill="#65d6ff"/>
+    <use href="#channel" x="-172" y="218" fill="#82c5ff"/><use href="#channel" x="216" y="218"/>
+    <use href="#channel" x="604" y="218" fill="#079dc7"/><use href="#channel" x="992" y="218"/>
+    <use href="#channel" x="-94" y="510"/><use href="#channel" x="294" y="510" fill="#6bd7f6"/>
+    <use href="#channel" x="682" y="510"/><use href="#channel" x="1070" y="510" fill="#2dd4cc"/>
+  </g>
+</svg>

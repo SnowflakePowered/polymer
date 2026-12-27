@@ -1,4 +1,5 @@
-import { For, Show, createMemo, createResource, createSignal } from "solid-js";
+import { For, Show, createMemo, createSignal } from "solid-js";
+import { createResource } from "@polymer-fe/solid/state";
 import type { ConsoleStorageVolume, StorageSave } from "@polymer-fe/frontend";
 import { SaveLibrary, SAVE_OPERATIONS, type SaveEntry as Entry } from "@polymer-fe/frontend/saves";
 import { platformName, useShell } from "../app/shell";

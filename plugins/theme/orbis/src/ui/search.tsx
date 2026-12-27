@@ -1,4 +1,5 @@
-import { For, Show, createEffect, createSignal, on, onMount, type JSX } from "solid-js";
+import { For, Show, createEffect, createSignal, onSettled } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
 import { useShell } from "../app/shell";
 import { CornerButton } from "./controls";
@@ -13,12 +14,14 @@ export function SearchPanel<T>(props: { placeholder: string; text: string; onTex
   const shell = useShell(), sounds = useSounds(), navigation = useNavigation();
   const [shown, setShown] = createSignal(SHOWN);
   const count = () => !props.text.trim() ? props.idle : props.results.length === 1 ? "1 result" : `${props.results.length} results`;
-  createEffect(on(() => props.text, () => setShown(SHOWN)));
+  createEffect(() => props.text, () => { setShown(SHOWN); });
   const more = () => { if (list.scrollTop + list.clientHeight * 2 > list.scrollHeight) setShown(rows => Math.min(rows + SHOWN, Math.max(SHOWN, props.results.length))); };
   const type = () => navigation.fields.open(field);
-  onMount(() => requestAnimationFrame(() => { field.focus(); type(); }));
+  onSettled(() => void requestAnimationFrame(() => { field.focus(); type(); }));
   sounds.play("dialog");
-  onMount(() => { const scroll = new TouchScroll(list.parentElement!, shell.home.unit); createEffect(on(() => props.results, () => scroll.halt())); });
+  let scroll: TouchScroll | undefined;
+  onSettled(() => { scroll = new TouchScroll(list.parentElement!, shell.home.unit); });
+  createEffect(() => props.results, () => scroll?.halt());
   useInputScope(() => ({ root, overlay: true, navigation: true, handle: action => {
     if (action.type === "back") props.onClose();
     else if (action.type === "details") type();

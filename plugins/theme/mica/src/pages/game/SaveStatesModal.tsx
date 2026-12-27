@@ -1,4 +1,4 @@
-import { Index, Show } from "solid-js";
+import { For, Show } from "solid-js";
 import { usePauseLease, useSaveStateSlots } from "@polymer-fe/solid/game";
 import type { SaveState, SaveStateStore } from "@polymer-fe/frontend";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
@@ -13,7 +13,7 @@ function SaveStates(props: { store: SaveStateStore; onDone(): void; onRestored()
     buttons={<Button primary onClick={props.onDone}>Done</Button>}>
     <p class="mc-save-state-warning">⚠️ Save states are lost when the game is closed</p>
     <div class="mc-save-state-list">
-      <Index each={slots()}>{item =>
+      <For keyed={false} each={slots()}>{item =>
         <div class="mc-save-state" data-empty={!item().entry || undefined}>
           <div class="mc-save-state-thumb">
             <Show when={item().entry && SaveStateSlots.screenshot(item().entry!)} fallback={<span>{item().entry ? "No preview" : "Empty"}</span>}>{url => <img src={url()} alt="" />}</Show>
@@ -27,7 +27,7 @@ function SaveStates(props: { store: SaveStateStore; onDone(): void; onRestored()
             <Button primary disabled={!item().entry} onClick={() => run(item().slot, () => props.store.restore(item().slot).then(props.onRestored))}>Load</Button>
           </div>
         </div>
-      }</Index>
+      }</For>
     </div>
   </Modal>;
 }
@@ -36,5 +36,5 @@ export function SaveStatesModal() {
   const shell = useShell();
   const store = () => shell.state.menu === "states" ? shell.state.launch?.saveStates : null;
   usePauseLease(shell.pauses, () => shell.state.launch, store);
-  return <Show when={store()} keyed>{current => <SaveStates store={current} onDone={() => shell.update("menu", "quick")} onRestored={() => shell.update("menu", null)} />}</Show>;
+  return <Show when={store()} keyed>{current => <SaveStates store={current} onDone={() => shell.update(state => { state.menu = "quick"; })} onRestored={() => shell.update(state => { state.menu = null; })} />}</Show>;
 }

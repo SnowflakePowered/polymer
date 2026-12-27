@@ -3,7 +3,7 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   base: "./",
-  plugins: [themeWorker(import.meta.url, ["files.ts", "repositories.ts"])],
+  plugins: [themeWorker(import.meta.url, ["files.ts", "repositories.ts", "PLATFORM-ART-LICENSE.txt"])],
   resolve: { dedupe: ["@polymer-fe/frontend"] },
   build: { modulePreload: { polyfill: false } },
 });

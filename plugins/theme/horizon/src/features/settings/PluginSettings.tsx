@@ -1,4 +1,4 @@
-import { For, Match, Show, Switch, createEffect, createSignal, onMount } from "solid-js";
+import { For, Match, Show, Switch, createSignal, onSettled } from "solid-js";
 import type { Plugin, PluginOption } from "@polymer-fe/frontend";
 import { usePluginOptions, usePlugins } from "@polymer-fe/solid/settings";
 import { ActionRow, Button, Section, Select, SettingRow, TextField, Toggle, useInputScope } from "../../ui";
@@ -8,8 +8,7 @@ import "./PluginSettings.css";
 type Entry = { plugin: Plugin; options: readonly PluginOption[] };
 
 function ValueOption(props: { option: PluginOption; disabled: boolean; save(value: unknown): void }) {
-  const [value, setValue] = createSignal("");
-  createEffect(() => setValue(String(props.option.value ?? "")));
+  const [value, setValue] = createSignal(() => String(props.option.value ?? ""));
   const numeric = () => typeof props.option.default === "number";
   const parsed = () => numeric() ? Number(value()) : value();
   const invalid = () => numeric() && (!value().trim() || !Number.isFinite(parsed()));
@@ -30,7 +29,7 @@ function PluginPage(props: { entry: Entry; back(): void; failed(error: unknown):
     props.back();
     return true;
   } }));
-  onMount(() => requestAnimationFrame(() => root.querySelector<HTMLElement>("button")?.focus()));
+  onSettled(() => void requestAnimationFrame(() => root.querySelector<HTMLElement>("button")?.focus()));
   return <section ref={root} class="horizon-plugin-settings">
     <ActionRow onClick={props.back}>Back to plugins</ActionRow>
     <Section title={props.entry.plugin.name} description={props.entry.plugin.version}>
@@ -56,7 +55,7 @@ function PluginPage(props: { entry: Entry; back(): void; failed(error: unknown):
 
 export function PluginSettings(props: { manage(): void }) {
   const shell = useShell();
-  const failed = (error: unknown) => shell.setModel("error", error instanceof Error ? error.message : String(error));
+  const failed = (error: unknown) => shell.setModel(state => { state.error = error instanceof Error ? error.message : String(error); });
   const plugins = usePlugins(failed);
   const [selected, setSelected] = createSignal<Entry | null>(null);
   let root!: HTMLDivElement;

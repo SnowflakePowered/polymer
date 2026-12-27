@@ -1,5 +1,5 @@
-import { Show, createMemo, createSignal, onCleanup } from "solid-js";
-import { Portal } from "solid-js/web";
+import { Show, createMemo, createSignal, onSettled } from "solid-js";
+import { Portal } from "@solidjs/web";
 import type { LibraryEntry } from "@polymer-fe/frontend/library-state";
 import { useShell } from "../app/shell";
 import { gameImage, tint } from "../ui/bubble";
@@ -47,8 +47,10 @@ function TitleSearchPage(props: { onClose(): void; onOpen(path: string): void })
   const recent = createMemo(() => search.recent(shell.state.games));
   const results = createMemo(() => !text().trim() && recent().length ? recent() : search.find(shell.state.games, text()));
   const choose = (game: LibraryEntry) => { search.remember(game.path); props.onOpen(game.path); };
-  shell.update("covered", true);
-  onCleanup(() => shell.update("covered", false));
+  onSettled(() => {
+    shell.update(state => { state.covered = true; });
+    return () => queueMicrotask(() => shell.update(state => { state.covered = false; }));
+  });
   return <SearchPanel placeholder="Search titles" text={text()} onText={setText} results={results()} idle={recent().length ? "Recent" : "All titles"} empty="No titles match your search." onClose={props.onClose}>
     {game => <button type="button" class="ob-found" onClick={() => choose(game)}>
       <span class="ob-found-icon" style={{ "background-color": tint(game.name) }}><Show when={gameImage(game)} fallback={game.name.slice(0, 2)}>{src => <img src={src()} alt="" />}</Show></span>
@@ -64,7 +66,7 @@ export function SearchPage(props: { onClose(): void; onOpen(path: string): void 
 
 /** The glass disc in the bottom right corner which opens the search. */
 export function SearchButton(props: { onClick(): void }) {
-  return <button type="button" class="ob-back ob-find" tabIndex={-1} aria-label="Search" data-still="" onMouseDown={event => event.preventDefault()} onClick={props.onClick}>
+  return <button type="button" class="ob-back ob-find" tabindex={-1} aria-label="Search" data-still="" onMouseDown={event => event.preventDefault()} onClick={props.onClick}>
     <svg viewBox="0 0 64 64"><g transform="translate(2 3)"><path d="M37 37 48 48" stroke="#000000" stroke-opacity="0.3" stroke-width="7.5" stroke-linecap="round" /><circle cx="29" cy="29" r="10.5" fill="none" stroke="#000000" stroke-opacity="0.3" stroke-width="5" /></g><path d="M37 37 48 48" stroke="#f4f4f4" stroke-width="7.5" stroke-linecap="round" /><circle cx="29" cy="29" r="10.5" fill="none" stroke="#f4f4f4" stroke-width="5" /></svg>
   </button>;
 }

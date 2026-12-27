@@ -1,5 +1,4 @@
-import { createEffect, createSignal, onCleanup } from "solid-js";
-import { unwrap } from "solid-js/store";
+import { createMemo, createSignal, createEffect, onCleanup, snapshot } from "solid-js";
 import type { AudioState, GameLauncher } from "@polymer-fe/frontend/launch";
 import type { PauseRegistry } from "@polymer-fe/frontend/pause";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
@@ -34,36 +33,42 @@ export function useGameSession(options: GameSessionOptions) {
     });
   };
 
-  createEffect(() => { const launch = options.launch(); if (launch) bind(launch); });
-  createEffect(() => {
-    const request = options.request(), current = ++sequence;
-    if (!request || options.launch()) return;
-    options.games.start(unwrap(request), index => elements.get(index), () => current !== sequence || options.request() !== request)
+  createEffect(options.launch, launch => { if (launch) bind(launch); });
+  createEffect(() => options.launch() ? null : options.request(), request => {
+    const current = ++sequence;
+    if (!request) return;
+    options.games.start(snapshot(request), index => elements.get(index), () => current !== sequence || options.request() !== request)
       .then(instance => { if (instance) { options.launched(instance); bind(instance); } }, options.failed);
   });
 
-  return elements;
+  const indices = createMemo(() => {
+    const surfaces = options.request()?.surfaces ?? options.launch()?.request.surfaces;
+    return surfaces?.length ? surfaces.map(surface => surface.index) : [0];
+  });
+  const register = (index: number) => (element: HTMLElement) => {
+    element.setAttribute("src", String(index));
+    elements.set(index, element);
+  };
+  return { elements, indices, register };
 }
 
 export function usePauseLease(pauses: PauseRegistry, launch: () => LaunchInstance | null, active: () => unknown) {
-  createEffect(() => {
-    const instance = launch();
-    if (!instance || !active()) return;
+  createEffect(() => active() ? launch() : null, instance => {
+    if (!instance) return;
     const release = pauses.acquire(instance);
-    onCleanup(() => void release().catch(error => console.error("Failed to resume emulator", error)));
+    return () => void release().catch(error => console.error("Failed to resume emulator", error));
   });
 }
 
 /** The index of the disc `launch` plays, following its disc changes. */
 export function useCurrentDisc(launch: () => LaunchInstance | null) {
   const [current, setCurrent] = createSignal(0);
-  createEffect(() => {
-    const instance = launch();
+  createEffect(launch, instance => {
     if (!instance) return;
     setCurrent(instance.currentDiscIndex);
     const changed = (event: Event) => setCurrent((event as CustomEvent<{ index: number }>).detail.index);
     instance.addEventListener("discchange", changed);
-    onCleanup(() => instance.removeEventListener("discchange", changed));
+    return () => instance.removeEventListener("discchange", changed);
   });
   return current;
 }

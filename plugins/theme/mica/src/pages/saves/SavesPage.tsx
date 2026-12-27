@@ -1,4 +1,5 @@
-import { For, Show, createEffect, createMemo, createResource, createSignal, on } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, untrack } from "solid-js";
+import { createResource } from "@polymer-fe/solid/state";
 import type { ConsoleStorageVolume, StorageSave } from "@polymer-fe/frontend";
 import { SaveLibrary, SAVE_OPERATIONS, type SaveEntry as Entry } from "@polymer-fe/frontend/saves";
 import { useShell } from "../../app/shell";
@@ -20,8 +21,7 @@ function SaveIcon(props: { save: StorageSave }) {
 }
 
 function NameModal(props: { request: Naming | null; busy: boolean; onClose(): void }) {
-  const [label, setLabel] = createSignal("");
-  createEffect(() => setLabel(props.request?.label ?? ""));
+  const [label, setLabel] = createSignal(() => props.request?.label ?? "");
   const submit = async () => { if (label().trim()) { await props.request!.submit(label().trim()); props.onClose(); } };
   return <Modal open={!!props.request} onClose={props.onClose} title={props.request?.title ?? ""}
     buttons={<><Button primary disabled={props.busy || !label().trim()} onClick={() => void submit()}>{props.request?.confirm}</Button><Button disabled={props.busy} onClick={props.onClose}>Cancel</Button></>}>
@@ -33,7 +33,7 @@ function SaveModal(props: { entry: Entry | null; subtitle: string; busy: boolean
   const [history, { refetch }] = createResource(() => props.entry ?? false, entry => SaveLibrary.history(entry.volume, entry.save.id));
   const [chosenId, setChosenId] = createSignal<string | null>(null);
   const [confirming, setConfirming] = createSignal(false);
-  createEffect(on(() => props.entry, () => setChosenId(null)));
+  createEffect(() => props.entry, () => { setChosenId(null); });
   const chosen = () => history()?.find(commit => commit.id === chosenId()) ?? history()?.[0];
   const restore = async () => {
     const commit = chosen();
@@ -59,7 +59,7 @@ function SaveModal(props: { entry: Entry | null; subtitle: string; busy: boolean
       <h3 class="mc-section-title">Checkpoints</h3>
       <Show when={history()} fallback={<Throbber size="small" />}>
         <div class="mc-checkpoints" role="group" aria-label="Checkpoints"><For each={history()}>{(commit, index) =>
-          <button type="button" class="mc-checkpoint" data-autofocus={index() === 0} aria-pressed={commit === chosen()} onFocus={() => setChosenId(commit.id)} onClick={() => setChosenId(commit.id)}>
+          <button type="button" class="mc-checkpoint" data-autofocus={index() === 0} aria-pressed={commit === chosen() ? "true" : "false"} onFocus={() => setChosenId(commit.id)} onClick={() => setChosenId(commit.id)}>
             <Show when={commit.screenshot} fallback={<span class="mc-checkpoint-art"><SaveIcon save={entry().save} /></span>}>{shot => <img src={shot()} alt="" />}</Show>
             <span>{when(commit.timestamp)}</span><small>{index() === 0 ? "Current" : SAVE_OPERATIONS[commit.operation]}</small>
           </button>
@@ -120,7 +120,7 @@ function Saves(props: { platform: string; volumes: ConsoleStorageVolume[]; busy:
 export function SavesPage() {
   const shell = useShell();
   const [volumes, { refetch }] = createResource(() => SaveLibrary.volumes());
-  const [platform, setPlatform] = createSignal(shell.state.draft?.platform ?? "");
+  const [platform, setPlatform] = createSignal(untrack(() => shell.state.draft?.platform ?? ""));
   const [busy, setBusy] = createSignal(false);
   const platforms = createMemo(() => [...new Set((volumes() ?? []).map(volume => volume.platform))]);
   const run = async (action: () => Promise<unknown>) => {

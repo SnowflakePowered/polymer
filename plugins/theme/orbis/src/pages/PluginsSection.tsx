@@ -1,4 +1,5 @@
-import { For, Index, Match, Show, Switch, createResource } from "solid-js";
+import { For, Match, Show, Switch } from "solid-js";
+import { createResource } from "@polymer-fe/solid/state";
 import type { Plugin, PluginOption } from "@polymer-fe/frontend";
 import { usePlugins } from "@polymer-fe/solid/settings";
 import { useShell } from "../app/shell";
@@ -27,8 +28,8 @@ function PluginPage(props: { plugin: Plugin }) {
   const configure = (option: PluginOption, value: unknown) => void props.plugin.configure(option.key, value).then(() => refetch()).catch(shell.fail);
   return <>
     <Row icon="extension" caption={`${props.plugin.class} plugin · ${props.plugin.id}`} label={`Version ${props.plugin.version}`} focusable />
-    <Show when={options.latest} fallback={<Row icon="settings" busy={!options.error} label={options.error ? String(options.error) : "Loading settings…"} />}>
-      <Index each={options.latest} fallback={<Row icon="settings" label="This plugin has no settings." />}>{option => <Option option={option()} onChange={value => configure(option(), value)} />}</Index>
+    <Show when={options()} fallback={<Row icon="settings" busy={!options.error} label={options.error ? String(options.error) : "Loading settings…"} />}>
+      <For keyed={false} each={options()} fallback={<Row icon="settings" label="This plugin has no settings." />}>{option => <Option option={option()} onChange={value => configure(option(), value)} />}</For>
     </Show>
   </>;
 }

@@ -1,4 +1,5 @@
-import { Show, createMemo, createResource } from "solid-js";
+import { Show, createMemo } from "solid-js";
+import { createResource } from "@polymer-fe/solid/state";
 import type { LaunchDownload } from "@polymer-fe/frontend/launch";
 import type { LibraryShowcase } from "@polymer-fe/frontend/library-state";
 import { BannerImage, Icon, Progress, Spinner } from "../../ui";

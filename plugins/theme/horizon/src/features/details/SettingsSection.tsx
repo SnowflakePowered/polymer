@@ -1,4 +1,5 @@
-import { For, Show, createMemo, createResource, createSignal, onCleanup } from "solid-js";
+import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
+import { createResource } from "@polymer-fe/solid/state";
 import type { EmulatorConfiguration, PackageConfiguration } from "@polymer-fe/frontend";
 import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
@@ -53,7 +54,7 @@ export function SettingsSection(props: {
     </SettingRow>}</For>
     <Show when={(active().key === "achievements" || active().key === "configuration:achievements") && achievements()}>{set => <>
       <p class="horizon-settings-description">{set().completion.unlocked} of {set().completion.total} earned</p>
-      <For each={set().achievements}>{achievement => <div class="horizon-achievement" tabIndex={0} data-select-ring>
+      <For each={set().achievements}>{achievement => <div class="horizon-achievement" tabindex={0} data-select-ring>
         <img src={achievement.unlocked ? achievement.badgeUrl : achievement.badgeLockedUrl} alt="" />
         <span>
           <strong>{achievement.title}</strong>

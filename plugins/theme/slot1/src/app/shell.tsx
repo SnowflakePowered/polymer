@@ -1,5 +1,4 @@
-import { createContext, createEffect, onCleanup, useContext, type ParentProps } from "solid-js";
-import { produce, unwrap } from "solid-js/store";
+import { createContext, createTrackedEffect, useContext, type ParentProps, snapshot } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import type { LibraryActivity, LibraryEntry } from "@polymer-fe/frontend/library-state";
 import type { Notification } from "@polymer-fe/frontend/notifications";
@@ -66,40 +65,40 @@ export class Shell extends ShellCore<ShellState> {
       launchableId: null, draft: null, request: null, launch: window.Polymer.emulator.activeLaunch, inserting: null, cover: false, unit: window.innerHeight / 100,
       audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null,
     }, { key: RECENT_KEY, limit: RECENT_LIMIT });
-    void Promise.resolve(localStorage.getItem(MODE_KEY)).then(mode => { if (mode === "dark") this.set("mode", "dark"); }, () => {});
-    void Promise.resolve(localStorage.getItem(FONT_KEY)).then(font => { if (font && font in FONTS) this.set("font", font as FontName); }, () => {});
-    void Promise.resolve(localStorage.getItem(APPEARANCE_KEY)).then(saved => { if (saved) this.set("appearance", { ...Appearance.defaults, ...JSON.parse(saved) }); }).catch(() => {});
+    void Promise.resolve(localStorage.getItem(MODE_KEY)).then(mode => { if (mode === "dark") this.update(state => { state.mode = "dark"; }); }, () => {});
+    void Promise.resolve(localStorage.getItem(FONT_KEY)).then(font => { if (font && font in FONTS) this.update(state => { state.font = font as FontName; }); }, () => {});
+    void Promise.resolve(localStorage.getItem(APPEARANCE_KEY)).then(saved => { if (saved) this.update(state => { state.appearance = { ...Appearance.defaults, ...JSON.parse(saved) }; }); }).catch(() => {});
   }
 
   async refreshPlatforms() {
     const platforms = await window.Polymer.library.games.platforms();
-    this.set("platforms", platforms);
+    this.update(state => { state.platforms = platforms; });
     if (!this.state.platform || !platforms.includes(this.state.platform)) this.choosePlatform(platforms[0] ?? null);
   }
 
-  choosePlatform(platform: string | null) {
-    this.set("platform", platform);
-    this.library.setQuery({ platforms: platform ? [platform] : [], sort: "title", text: this.state.search });
+  choosePlatform(platform: string | null, text = this.state.search) {
+    this.update(state => { state.platform = platform; });
+    this.library.setQuery({ platforms: platform ? [platform] : [], sort: "title", text });
   }
 
   setMode(mode: ColorMode) {
     void Promise.resolve(localStorage.setItem(MODE_KEY, mode)).catch(() => {});
-    this.set("mode", mode);
+    this.update(state => { state.mode = mode; });
   }
 
   setFont(font: FontName) {
     void Promise.resolve(localStorage.setItem(FONT_KEY, font)).catch(() => {});
-    this.set("font", font);
+    this.update(state => { state.font = font; });
   }
 
   setAppearance<K extends keyof AppearanceSettings>(key: K, value: AppearanceSettings[K]) {
-    this.set("appearance", key, value);
-    void Promise.resolve(localStorage.setItem(APPEARANCE_KEY, JSON.stringify(this.state.appearance))).catch(() => {});
+    this.update(state => { state.appearance[key] = value; });
+    void Promise.resolve(localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ ...this.state.appearance, [key]: value }))).catch(() => {});
   }
 
   search(text: string) {
-    this.set("search", text);
-    this.choosePlatform(this.state.platform);
+    this.update(state => { state.search = text; });
+    this.choosePlatform(this.state.platform, text);
   }
 
   stepPlatform(step: number) {
@@ -110,7 +109,7 @@ export class Shell extends ShellCore<ShellState> {
   }
 
   select(index: number) {
-    if (this.state.platform) this.set("selected", this.state.platform, index);
+    this.update(state => { if (state.platform) state.selected[state.platform] = index; });
   }
 
   lastPlayed(path: string) {
@@ -121,15 +120,17 @@ export class Shell extends ShellCore<ShellState> {
     if (window.Polymer.emulator.activeLaunch) return this.fail(new Error("Close the running game before opening another one"));
     this.preparation?.abort();
     const preparation = this.preparation = new AbortController();
-    this.set("phase", { kind: "preparing", name: game.name, path: game.path, platform: game.platform });
+    this.update(state => { state.phase = { kind: "preparing", name: game.name, path: game.path, platform: game.platform }; });
     const inserted = then === "launch" ? this.insert(game) : undefined;
     try {
       const resolved = await this.games.resolve(game.path, game.emulator || undefined, preparation.signal);
       if (preparation.signal.aborted) return;
-      this.set("launchableId", resolved.launchableId);
-      this.set("draft", resolved.draft);
-      this.set("phase", { kind: "idle" });
-      if (then === "launch") await this.launch(inserted);
+      this.update(state => {
+        state.launchableId = resolved.launchableId;
+        state.draft = resolved.draft;
+        state.phase = { kind: "idle" };
+      });
+      if (then === "launch") await this.launch(inserted, resolved);
       else this.navigate("/inspect");
     } catch (error) {
       if (preparation.signal.aborted) return;
@@ -138,16 +139,15 @@ export class Shell extends ShellCore<ShellState> {
     }
   }
 
-  async launch(inserted?: Promise<void>) {
-    const { launchableId, draft } = this.state;
+  async launch(inserted?: Promise<void>, { launchableId, draft }: Pick<ShellState, "launchableId" | "draft"> = this.state) {
     if (!launchableId || !draft) return;
-    this.set("phase", { kind: "launching", name: draft.name });
+    this.update(state => { state.phase = { kind: "launching", name: draft.name }; });
     try {
-      const [request] = await Promise.all([this.games.launch(launchableId, structuredClone(unwrap(draft))), inserted]);
-      this.set("cover", true);
+      const [request] = await Promise.all([this.games.launch(launchableId, structuredClone(snapshot(draft))), inserted]);
+      this.update(state => { state.cover = true; });
       await new Promise(resolve => setTimeout(resolve, WIPE_MS));
       this.navigate("/game", true);
-      this.set("request", request);
+      this.update(state => { state.request = request; });
     } catch (error) {
       this.fail(error);
       this.uncover(error);
@@ -155,38 +155,38 @@ export class Shell extends ShellCore<ShellState> {
   }
 
   private insert(game: Pick<LibraryEntry, "path" | "platform">) {
-    this.set("inserting", game.path);
+    this.update(state => { state.inserting = game.path; });
     return new Promise<void>(resolve => setTimeout(resolve, CartStage.insertDuration(game.platform) * 1000));
   }
 
   private uncover(error: unknown) {
-    this.set(produce((state: ShellState) => { state.inserting = null; state.cover = false; }));
+    this.update(state => { state.inserting = null; state.cover = false; });
     const platform = this.state.draft?.platform ?? (this.state.phase.kind === "preparing" ? this.state.phase.platform : undefined);
     const blocked = platform && LAUNCH_BLOCKED_CODES.includes((error as { code?: string })?.code ?? "");
     this.navigate(blocked ? `/settings?section=storage&platform=${encodeURIComponent(platform)}` : "/", true);
   }
 
   started(instance: LaunchInstance) {
-    this.set(produce((state: ShellState) => { state.launch = instance; state.phase = { kind: "idle" }; state.inserting = null; state.cover = false; }));
+    this.update(state => { state.launch = instance; state.phase = { kind: "idle" }; state.inserting = null; state.cover = false; });
     this.remember();
   }
 
   finished(error?: string) {
     if (error) this.fail(new Error(error));
-    this.set(produce((state: ShellState) => { state.request = null; state.launch = null; state.menu = null; state.phase = { kind: "idle" }; state.inserting = null; state.cover = false; }));
+    this.update(state => { state.request = null; state.launch = null; state.menu = null; state.phase = { kind: "idle" }; state.inserting = null; state.cover = false; });
     this.navigate("/", true);
   }
 
   exitGame(resumable = false) {
     const launch = this.state.launch;
     if (!launch) return;
-    this.set(produce((state: ShellState) => { state.menu = null; state.cover = true; state.phase = { kind: "closing", name: state.draft?.name ?? "", resumable }; }));
+    this.update(state => { state.menu = null; state.cover = true; state.phase = { kind: "closing", name: state.draft?.name ?? "", resumable }; });
     launch.close({ resumable });
   }
 
   closeInspect() {
     this.preparation?.abort();
-    this.set(produce((state: ShellState) => { state.launchableId = null; state.draft = null; state.phase = { kind: "idle" }; }));
+    this.update(state => { state.launchableId = null; state.draft = null; state.phase = { kind: "idle" }; });
     this.navigate("/", true);
   }
 
@@ -194,15 +194,17 @@ export class Shell extends ShellCore<ShellState> {
     const { draft, launchableId } = this.state;
     if (!draft || !launchableId) return;
     const automatic = value === (draft.candidates.find(item => item.id === draft.platformEmulator)?.id ?? draft.candidates[0]?.id);
-    this.set("draft", { gameEmulator: automatic ? null : value, selectedEmulator: value });
+    this.update(state => { if (state.draft) Object.assign(state.draft, { gameEmulator: automatic ? null : value, selectedEmulator: value }); });
     void window.Polymer.configuration.select(launchableId, automatic ? null : value).catch(this.fail);
   }
 
   readonly accept = (request: StartupRequest) => {
     if (request.kind === "scrape") return void this.library.import(request.path);
     if (request.kind === "package") return void this.open({ path: request.path, name: request.path.split(/[\\/]/).pop() ?? request.path, emulator: request.emulator ?? "", platform: "" }, "launch");
-    this.set("request", request.options);
-    this.set("phase", { kind: "launching", name: request.options.command });
+    this.update(state => {
+      state.request = request.options;
+      state.phase = { kind: "launching", name: request.options.command };
+    });
     this.navigate("/game", true);
   };
 
@@ -218,12 +220,12 @@ export function ShellProvider(props: ParentProps) {
     contentChanged();
     window.Polymer.library.addEventListener("contentchange", contentChanged);
     if (shell.state.launch) navigate("/game", { replace: true });
-    onCleanup(() => window.Polymer.library.removeEventListener("contentchange", contentChanged));
+    return () => window.Polymer.library.removeEventListener("contentchange", contentChanged);
   });
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (shell.state.games.length < shell.state.total) shell.library.loadMore();
   });
-  return <ShellContext.Provider value={shell}>{props.children}</ShellContext.Provider>;
+  return <ShellContext value={shell}>{props.children}</ShellContext>;
 }
 
 export function useShell() {

@@ -1,6 +1,6 @@
+import { For, Show, createTrackedEffect, createMemo, createSignal, createUniqueId, onSettled, omit, untrack, type ParentProps } from "solid-js";
+import { dynamic, type JSX } from "@solidjs/web";
 import { Select as ArkSelect, Slider as ArkSlider, Switch, createListCollection, useSelect, useSlider, useSwitch } from "@ark-ui/solid";
-import { For, Show, createEffect, createMemo, createSignal, createUniqueId, onCleanup, onMount, splitProps, type JSX, type ParentProps } from "solid-js";
-import { Dynamic } from "solid-js/web";
 import { useFocusRing, useInputScope, useNavigation, type Direction } from "./input";
 import { useFocused } from "./icons";
 import { OverlayPortal, useClickOutside } from "./overlays";
@@ -24,23 +24,24 @@ export function Field(props: ParentProps<FieldProps & { icon?: JSX.Element; onAc
     next.scrollIntoView?.({ block: "nearest" });
     return true;
   } }));
-  onMount(() => {
+  onSettled(() => {
     const leaveInput = (event: KeyboardEvent) => {
       if ((event.key !== "ArrowUp" && event.key !== "ArrowDown") || !(event.target as HTMLElement).matches("input.vp-text-input")) return;
       navigation.dispatch({ type: "move", direction: event.key === "ArrowUp" ? "up" : "down", origin: "keyboard", sourceId: null, event });
     };
     row.addEventListener("keydown", leaveInput);
-    onCleanup(() => row.removeEventListener("keydown", leaveInput));
+    return () => row.removeEventListener("keydown", leaveInput);
   });
-  return <Dynamic component={props.onActivate ? "button" : "div"} ref={(element: HTMLElement) => { row = element; }} type={props.onActivate ? "button" : undefined} class="vp-field" data-nav-group
+  const RowElement = dynamic(() => props.onActivate ? "button" : "div");
+  return <RowElement ref={(element: HTMLElement) => { row = element; }} type={props.onActivate ? "button" : undefined} class="vp-field" data-nav-group
     data-separator={props.bottomSeparator ?? "standard"} data-below={props.childrenBelow || undefined} data-icon={props.icon ? "" : undefined} data-disabled={props.disabled || undefined}
-    disabled={props.onActivate ? props.disabled : undefined} tabIndex={props.focusable && !props.disabled ? 0 : undefined} onClick={() => props.onActivate?.()}>
+    disabled={props.onActivate ? props.disabled : undefined} tabindex={props.focusable && !props.disabled ? 0 : undefined} onClick={() => props.onActivate?.()}>
     <Show when={props.icon}><div class="vp-field-icon">{props.icon}</div></Show>
     <div class="vp-field-label">{props.label}</div>
-    <Show when={props.children}><div class="vp-field-children">{props.children}</div></Show>
+    <Show when={props.children}>{children => <div class="vp-field-children">{children()}</div>}</Show>
     <Show when={props.onActivate}><svg class="vp-field-next" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></Show>
     <Show when={props.description}><div class="vp-field-description">{props.description}</div></Show>
-  </Dynamic>;
+  </RowElement>;
 }
 
 const nativeInput = (disabled: () => boolean | undefined, set: (checked: boolean) => void) => (event: InputEvent) => {
@@ -61,24 +62,24 @@ export function Toggle(props: { checked: boolean; disabled?: boolean; label: str
 }
 
 export function ToggleField(props: FieldProps & { checked: boolean; label: string; onChange(checked: boolean): void }) {
-  const [local, field] = splitProps(props, ["checked", "onChange"]);
-  return <Field {...field}><Toggle label={props.label} checked={local.checked} disabled={props.disabled} onChange={local.onChange} /></Field>;
+  const field = omit(props, "checked", "onChange");
+  return <Field {...field}><Toggle label={props.label} checked={props.checked} disabled={props.disabled} onChange={props.onChange} /></Field>;
 }
 
 export function Slider(props: { label: string; value: number; min?: number; max?: number; step?: number; notches?: readonly string[]; disabled?: boolean; format?: (value: number) => string; onChange(value: number): void }) {
   const navigation = useNavigation();
   let root!: HTMLDivElement;
-  const [value, setValue] = createSignal(props.value);
-  const api = useSlider(() => ({ thumbAlignment: "contain", thumbSize: { width: 24, height: 24 }, value: [value()], min: props.min ?? 0, max: props.max ?? 100, step: props.step ?? 1, disabled: props.disabled,
+  const [value, setValue] = createSignal(untrack(() => props.value));
+  const api = useSlider(() => ({ getAriaLabel: () => props.label, thumbAlignment: "contain", thumbSize: { width: 24, height: 24 }, value: [value()], min: props.min ?? 0, max: props.max ?? 100, step: props.step ?? 1, disabled: props.disabled,
     onValueChange: details => { setValue(details.value[0]); props.onChange(details.value[0]); } }));
-  createEffect(() => { const next = props.value; if (!api().dragging) setValue(next); });
+  createTrackedEffect(() => { const next = props.value; if (!api().dragging) setValue(next); });
   useInputScope(() => ({ root, handle: action => {
     if (action.type !== "move" || props.disabled) return false;
     if (action.direction === "left") { api().decrement(0); return true; }
     if (action.direction === "right") { api().increment(0); return true; }
     return false;
   } }));
-  onMount(() => {
+  onSettled(() => {
     const directions: Record<string, Direction> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
     const keydown = (event: KeyboardEvent) => {
       if (!directions[event.key]) return;
@@ -88,7 +89,7 @@ export function Slider(props: { label: string; value: number; min?: number; max?
     const focusin = (event: FocusEvent) => { event.stopPropagation(); navigation.focusChanged(); };
     root.addEventListener("keydown", keydown, true);
     root.addEventListener("focusin", focusin, true);
-    onCleanup(() => { root.removeEventListener("keydown", keydown, true); root.removeEventListener("focusin", focusin, true); });
+    return () => { root.removeEventListener("keydown", keydown, true); root.removeEventListener("focusin", focusin, true); };
   });
   return <ArkSlider.RootProvider ref={root} value={api} class="vp-slider">
     <ArkSlider.Control class="vp-slider-control">
@@ -101,8 +102,8 @@ export function Slider(props: { label: string; value: number; min?: number; max?
 }
 
 export function SliderField(props: FieldProps & Parameters<typeof Slider>[0]) {
-  const [local, field] = splitProps(props, ["value", "min", "max", "step", "notches", "format", "onChange"]);
-  return <Field {...field} childrenBelow><Slider label={props.label} disabled={props.disabled} {...local} /></Field>;
+  const field = omit(props, "value", "min", "max", "step", "notches", "format", "onChange");
+  return <Field {...field} childrenBelow><Slider {...props} /></Field>;
 }
 
 export type DropdownOption = { value: string; label: string; disabled?: boolean };
@@ -115,14 +116,13 @@ export function Dropdown(props: { label: string; value: string | null; options: 
   const [open, setOpen] = createSignal(false);
   const [focused, focus] = useFocused();
   const collection = createMemo(() => createListCollection({ items: [...props.options, CANCEL] }));
-  const api = useSelect<DropdownOption>(() => ({ ids: { trigger: `${id}-trigger` }, collection: collection(), value: props.value === null ? [] : [props.value], open: open(), composite: false, disabled: props.disabled, closeOnInteractOutside: false, onPointerDownOutside: event => event.preventDefault(), onFocusOutside: event => event.preventDefault(),
+  const api = useSelect<DropdownOption>(() => ({ ids: { trigger: `${id}-trigger` }, collection: collection(), value: props.value === null ? [] : [props.value], open: open(), popupType: "dialog", disabled: props.disabled, dismissable: details => details.reason === "escape-key",
     scrollToIndexFn: details => details.getElement()?.scrollIntoView?.({ block: "nearest" }),
     onOpenChange: details => setOpen(details.open), onValueChange: details => { setOpen(false); const value = details.value[0]; if (value !== undefined && value !== CANCEL.value) props.onChange(value); } }));
   const selected = () => props.options.find(option => option.value === props.value)?.label ?? props.placeholder ?? "";
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!open()) return;
-    let active = true; onCleanup(() => { active = false; });
-    queueMicrotask(() => { if (active) api().setHighlightValue(props.value ?? props.options.find(option => !option.disabled)?.value ?? ""); });
+    queueMicrotask(() => { if (open()) api().setHighlightedValue(props.value ?? props.options.find(option => !option.disabled)?.value ?? ""); });
   });
   useFocusRing(() => list, () => { api().highlightedValue; return open() ? list?.querySelector("[data-highlighted]") : null; });
   useClickOutside(() => popup, open, () => setOpen(false));
@@ -142,10 +142,10 @@ export function Dropdown(props: { label: string; value: string | null; options: 
       if (!step) return false;
       const index = enabled.findIndex(option => option.value === api().highlightedValue);
       const next = enabled[Math.max(0, Math.min(enabled.length - 1, index + step))];
-      if (next) api().setHighlightValue(next.value);
+      if (next) api().setHighlightedValue(next.value);
       return true;
     } }));
-  onMount(() => {
+  onSettled(() => {
     const closedArrows = (event: KeyboardEvent) => {
       const directions: Record<string, Direction> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
       if (open() || !directions[event.key]) return;
@@ -153,15 +153,15 @@ export function Dropdown(props: { label: string; value: string | null; options: 
       event.preventDefault();
     };
     trigger.addEventListener("keydown", closedArrows, true);
-    onCleanup(() => trigger.removeEventListener("keydown", closedArrows, true));
+    return () => trigger.removeEventListener("keydown", closedArrows, true);
   });
   return <ArkSelect.RootProvider ref={root} value={api} class="vp-dropdown">
-    <ArkSelect.Control><ArkSelect.Trigger ref={trigger} {...focus} class="vp-dropdown-button" aria-label={props.label}><span class="vp-dropdown-label">{selected()}</span>{(() => { const paint = focused() || open() ? "#23262e" : "#dcdedf"; return <svg class="vp-dropdown-caret" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 8h18l-9 9z" fill={paint} /></svg>; })()}</ArkSelect.Trigger></ArkSelect.Control>
+    <ArkSelect.Control><ArkSelect.Trigger {...focus} ref={element => { trigger = element; }} class="vp-dropdown-button" aria-label={props.label}><span class="vp-dropdown-label">{selected()}</span>{(() => { const paint = focused() || open() ? "#23262e" : "#dcdedf"; return <svg class="vp-dropdown-caret" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 8h18l-9 9z" fill={paint} /></svg>; })()}</ArkSelect.Trigger></ArkSelect.Control>
     <ArkSelect.HiddenSelect class="vp-hidden-input" ref={element => {
       const select = element as HTMLElement;
       if (!("options" in select)) Object.defineProperty(select, "options", { get: () => [...select.children].filter(child => child.tagName === "OPTION") });
     }} />
-    <OverlayPortal><div class="vp-menu-layer" data-open={open() || undefined}><ArkSelect.Content ref={popup} class="vp-menu" tabIndex={-1}>
+    <OverlayPortal><div class="vp-menu-layer" data-open={open() || undefined}><ArkSelect.Content ref={popup} class="vp-menu" tabindex={-1}>
       <ArkSelect.List ref={list} class="vp-menu-list">
         <For each={props.options}>{option => <ArkSelect.Item item={option} class="vp-menu-item"><ArkSelect.ItemText>{option.label}</ArkSelect.ItemText></ArkSelect.Item>}</For>
         <div class="vp-menu-separator" />
@@ -172,8 +172,8 @@ export function Dropdown(props: { label: string; value: string | null; options: 
 }
 
 export function DropdownField(props: FieldProps & Parameters<typeof Dropdown>[0]) {
-  const [local, field] = splitProps(props, ["value", "options", "placeholder", "onChange"]);
-  return <Field {...field}><Dropdown label={props.label} disabled={props.disabled} {...local} /></Field>;
+  const field = omit(props, "value", "options", "placeholder", "onChange");
+  return <Field {...field}><Dropdown {...props} /></Field>;
 }
 
 export function TextField(props: FieldProps & { label: string; value: string; placeholder?: string; onChange(value: string): void }) {
@@ -194,7 +194,7 @@ export function NumberField(props: FieldProps & { label: string; value: number; 
   } }));
   return <Field label={props.label} description={props.description} bottomSeparator={props.bottomSeparator}>
     <div ref={root} class="vp-number"><button type="button" class="vp-number-step" aria-label={`Decrease ${props.label}`} disabled={props.disabled} onClick={() => props.onChange(clamp(props.value - step()))}><span>−</span></button>
-      <input class="vp-text-input" inputMode="decimal" aria-label={props.label} value={String(props.value)} disabled={props.disabled} onChange={event => { const value = Number(event.currentTarget.value); if (Number.isFinite(value)) props.onChange(clamp(value)); }} />
+      <input class="vp-text-input" inputmode="decimal" aria-label={props.label} value={String(props.value)} disabled={props.disabled} onChange={event => { const value = Number(event.currentTarget.value); if (Number.isFinite(value)) props.onChange(clamp(value)); }} />
       <button type="button" class="vp-number-step" aria-label={`Increase ${props.label}`} disabled={props.disabled} onClick={() => props.onChange(clamp(props.value + step()))}><span>+</span></button></div>
   </Field>;
 }

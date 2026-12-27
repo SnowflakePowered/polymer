@@ -13,7 +13,7 @@ export function GameContextMenu(props: { game: RecentGame; onClose(): void }) {
       const game = await find();
       if (game) await window.Polymer.scraping.start(game.id);
     } catch (error) {
-      shell.setModel("error", `Could not rescrape ${props.game.name}: ${String(error)}`);
+      shell.setModel(state => { state.error = `Could not rescrape ${props.game.name}: ${String(error)}`; });
     }
   };
   const remove = async () => {
@@ -22,10 +22,12 @@ export function GameContextMenu(props: { game: RecentGame; onClose(): void }) {
       const game = await find();
       if (game) await window.Polymer.library.games.delete(game.id);
       const paths = new Set(game?.launchables.map(item => item.uri) ?? [selected.path]);
-      shell.setModel("recent", (entries: RecentGame[]) => entries.filter(entry => !paths.has(entry.path)));
-      shell.setModel("libraryGames", (entries: RecentGame[]) => entries.filter(entry => !paths.has(entry.path)));
+      shell.setModel(state => {
+        state.recent = state.recent.filter(entry => !paths.has(entry.path));
+        state.libraryGames = state.libraryGames.filter(entry => !paths.has(entry.path));
+      });
     } catch (error) {
-      shell.setModel("error", `Could not delete ${selected.name}: ${String(error)}`);
+      shell.setModel(state => { state.error = `Could not delete ${selected.name}: ${String(error)}`; });
     }
   };
   return <ActionDialog open title={props.game.name} description={window.Polymer.machine(props.game.platform)?.name ?? props.game.platform} onClose={props.onClose}

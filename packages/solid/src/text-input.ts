@@ -1,4 +1,4 @@
-import { createEffect, createResource, createSignal, onCleanup, onMount } from "solid-js";
+import { createEffect, createMemo, onSettled, createSignal } from "solid-js";
 import { TextEntry, TextInputQueue, type EntryResult, type KeyDefinition, type TextInputSource } from "@polymer-fe/frontend/text-input";
 import { systemKeyboard as getSystemKeyboard } from "@polymer-fe/frontend/platform";
 import type { TextInputRequest } from "@polymer-fe/frontend";
@@ -8,21 +8,21 @@ import type { TextInputRequest } from "@polymer-fe/frontend";
  * of its keys: the system keyboard types into the field, and the field and the entry follow each other.
  */
 export function useTextEntry(request: () => TextInputRequest, finished: (result: EntryResult, text: string) => void) {
-  const [systemKeyboard] = createResource(getSystemKeyboard, { initialValue: false });
+  const systemKeyboard = createMemo(() => getSystemKeyboard().catch(() => false), { loadingValue: false });
   const entry = new TextEntry();
   const snapshot = () => ({ text: entry.text, caret: entry.caret, shift: entry.shift, symbols: entry.symbols });
   const [state, setState] = createSignal(snapshot());
   entry.addEventListener("change", () => setState(snapshot()));
-  createEffect(() => entry.reset(request().initialText ?? "", request().maxLength ?? null));
+  createEffect(() => [request().initialText ?? "", request().maxLength ?? null] as const, ([text, limit]) => entry.reset(text, limit));
   const finish = (result: EntryResult) => finished(result, entry.text);
   const press = (key: KeyDefinition) => { const result = entry.press(key); if (result) finish(result); };
-  onMount(() => onCleanup(entry.listen(window, finish)));
+  onSettled(() => entry.listen(window, finish));
   const field = (input: HTMLInputElement) => {
     input.setAttribute("data-system-keyboard", "");
     input.value = entry.text;
     input.addEventListener("input", () => entry.reset(input.value, request().maxLength ?? null));
     entry.addEventListener("change", () => { if (input.value !== entry.text) input.value = entry.text; });
-    onMount(() => input.focus());
+    onSettled(() => input.focus());
   };
   return { entry, state, finish, press, systemKeyboard, field };
 }
@@ -31,6 +31,6 @@ export function useTextInputQueue(source: () => TextInputSource | null) {
   const queue = new TextInputQueue();
   const [request, setRequest] = createSignal(queue.current);
   queue.addEventListener("change", () => setRequest(queue.current));
-  createEffect(() => onCleanup(queue.watch(source())));
+  createEffect(source, current => queue.watch(current));
   return { queue, request };
 }

@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createResource, createSignal, onCleanup } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { useShell } from "../../app/shell-context";
 import { AvatarButton } from "../../components/AvatarButton";
 import { ActionHints, Icon, ScrollingText, useInputScope, useNavigation, type Direction, type IconName, type Tone } from "../../ui";
@@ -20,7 +20,7 @@ export function HomePage() {
   const profiles = useSaveProfiles();
   const navigation = useNavigation();
   let root!: HTMLElement, track!: HTMLDivElement;
-  const [platforms] = createResource(() => window.Polymer.library.games.platforms(), { initialValue: [] });
+  const platforms = createMemo(() => window.Polymer.library.games.platforms().catch(() => []), { loadingValue: undefined });
   const current = () => shell.model.libraryQuery.platforms[0] ?? null;
   const [focused, setFocused] = createSignal<string>();
   const [closing, setClosing] = createSignal<"select" | "back">();
@@ -67,15 +67,16 @@ export function HomePage() {
       return true;
     },
   }));
-  createEffect(() => {
-    if (platforms.loading) return;
-    requestAnimationFrame(() => (track.querySelector<HTMLElement>("[aria-pressed='true']") ?? track.querySelector<HTMLElement>("button"))?.focus());
+  createEffect(platforms, items => {
+    if (!items) return;
+    const frame = requestAnimationFrame(() => (track.querySelector<HTMLElement>("[aria-pressed='true']") ?? track.querySelector<HTMLElement>("button"))?.focus());
+    return () => cancelAnimationFrame(frame);
   });
   return <main ref={root} class="horizon-home" data-closing={closing()}
     onFocusOut={event => event.target.removeAttribute("data-bump")}>
     <header class="horizon-home-header" data-home-row><AvatarButton /><StatusBar /></header>
     <div ref={track} class="horizon-home-track" data-home-row role="group" aria-label="Systems" onWheel={event => { track.scrollLeft += event.deltaY || event.deltaX; }}>
-      <button type="button" class="horizon-home-tile" aria-pressed={current() === null} onFocus={event => reveal(event.currentTarget)} onClick={() => openLibrary(null)}>
+      <button type="button" class="horizon-home-tile" aria-pressed={current() === null ? "true" : "false"} onFocus={event => reveal(event.currentTarget)} onClick={() => openLibrary(null)}>
         <span class="horizon-home-name">All systems</span>
         <span class="horizon-home-square" data-all data-select-ring="outer" aria-hidden="true">
           <Icon name="library" tone="onBrand" />
@@ -83,7 +84,7 @@ export function HomePage() {
       </button>
       <For each={platforms()}>{platform => {
         const name = window.Polymer.machine(platform)?.name ?? platform, art = platformArt(platform);
-        return <button type="button" class="horizon-home-tile" aria-label={name} aria-pressed={current() === platform} onFocus={event => { setFocused(platform); reveal(event.currentTarget); }} onBlur={() => setFocused(undefined)} onClick={() => openLibrary(platform)}>
+        return <button type="button" class="horizon-home-tile" aria-label={name} aria-pressed={current() === platform ? "true" : "false"} onFocus={event => { setFocused(platform); reveal(event.currentTarget); }} onBlur={() => setFocused(undefined)} onClick={() => openLibrary(platform)}>
           <span class="horizon-home-name"><ScrollingText active={focused() === platform}>{name}</ScrollingText></span>
           <span class="horizon-home-square" style={{ "background-color": art.color }} data-select-ring="outer" aria-hidden="true">
             <span class="horizon-home-photo"><Show when={art.photo} fallback={<Icon name="gamepad" tone="onBrand" strokeWidth={1.2} />}>{src => <img src={src()} alt="" />}</Show></span>

@@ -163,7 +163,7 @@ export class NavigationRouter extends EventTarget {
   visible(element: HTMLElement, root: HTMLElement = document.body) {
     const rect = element.getBoundingClientRect();
     const hidden = element.closest("[inert], [aria-hidden='true']");
-    return !element.closest("[hidden], [data-part='content'][data-state='closed'], [data-part='positioner'][data-state='closed']") && !(hidden && root.contains(hidden)) && rect.width > 0 && rect.height > 0;
+    return !element.closest("[hidden], :is([data-dialog-content], [data-popover-content], [data-menu-content], [data-select-content], [data-combobox-content], [data-floating-panel-positioner])[data-state='closed']") && !(hidden && root.contains(hidden)) && rect.width > 0 && rect.height > 0;
   }
 
   items(root: HTMLElement) {

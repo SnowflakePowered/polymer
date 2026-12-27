@@ -1,5 +1,5 @@
-import { For, Match, Show, Switch, createSignal, onCleanup } from "solid-js";
-import { Portal } from "solid-js/web";
+import { For, Match, Show, Switch, createSignal, onSettled } from "solid-js";
+import { Portal } from "@solidjs/web";
 import type { EmulatorConfiguration } from "@polymer-fe/frontend";
 import { useInputScope } from "@polymer-fe/solid/navigation";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
@@ -34,7 +34,7 @@ function Typed(props: { option: Option; value: OptionValue; onChange(value: Opti
       <ActionButton tone="cyan" label="OK" focusable onClick={save} />
     </>}>
       <Show when={props.option.description}><p>{props.option.description}</p></Show>
-      <input class="ob-input" type="text" inputMode={number() ? "decimal" : "text"} aria-label={props.option.title} data-autofocus="" value={text()!}
+      <input class="ob-input" type="text" inputmode={number() ? "decimal" : "text"} aria-label={props.option.title} data-autofocus="" value={text()!}
         onInput={event => setText(event.currentTarget.value)} onKeyDown={event => { if (event.key === "Enter") save(); }} />
     </Dialog>
   </>;
@@ -76,9 +76,11 @@ function SettingsBody(props: { path: string; unprepared: boolean; onClose(): voi
     setLeaving(true);
     setTimeout(props.onClose, LEAVE_MS);
   };
-  shell.update("covered", true);
   sounds.play("dialog");
-  onCleanup(() => shell.update("covered", false));
+  onSettled(() => {
+    shell.update(state => { state.covered = true; });
+    return () => queueMicrotask(() => shell.update(state => { state.covered = false; }));
+  });
   useInputScope(() => ({ root, overlay: true, navigation: true, handle: action => {
     if (action.type !== "back") return false;
     if (!pages.back()) close();

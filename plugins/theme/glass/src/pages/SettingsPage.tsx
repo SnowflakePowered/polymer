@@ -1,5 +1,6 @@
+import { For, Show, createTrackedEffect, createSignal } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { formatBytes } from "@polymer-fe/frontend/format";
-import { For, Index, Show, createEffect, createSignal, type JSX } from "solid-js";
 import { importSystemFiles, useControllerDevices, useLibrarySources, usePlatformConfigurations, useSystemFiles, useSystemKeyboard } from "@polymer-fe/solid/settings";
 import type { ImportedKey, LibrarySource } from "@polymer-fe/frontend";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
@@ -50,8 +51,8 @@ function SystemFiles() {
 function Cores() {
   const shell = useShell();
   const { platforms, choose } = usePlatformConfigurations(shell.fail);
-  return <Index each={platforms()}>{platform => <Row label={platformName(platform().platform)}><Dropdown label={platformName(platform().platform)} value={platform().settings.emulator ?? ""}
-    options={[{ value: "", label: `Automatic (${platform().emulators[0] ? emulatorName(platform().emulators[0]) : "none"})` }, ...platform().emulators.map(id => ({ value: id, label: emulatorName(id) }))]} onChange={value => choose(platform(), value)} /></Row>}</Index>;
+  return <For keyed={false} each={platforms()}>{platform => <Row label={platformName(platform().platform)}><Dropdown label={platformName(platform().platform)} value={platform().settings.emulator ?? ""}
+    options={[{ value: "", label: `Automatic (${platform().emulators[0] ? emulatorName(platform().emulators[0]) : "none"})` }, ...platform().emulators.map(id => ({ value: id, label: emulatorName(id) }))]} onChange={value => choose(platform(), value)} /></Row>}</For>;
 }
 
 function Controls() {
@@ -95,7 +96,7 @@ const [tab, setTab] = createSignal(TABS[0].id);
 
 export function SettingsPage() {
   const shell = useShell();
-  createEffect(() => { if (shell.state.storage) setTab("storage"); });
+  createTrackedEffect(() => { if (shell.state.storage) setTab("storage"); });
   const active = () => TABS.find(item => item.id === tab()) ?? TABS[0];
   const wooden = () => tab() === "controls";
   return <section class="gl-subpage gl-settings" data-wood={wooden() || undefined}>

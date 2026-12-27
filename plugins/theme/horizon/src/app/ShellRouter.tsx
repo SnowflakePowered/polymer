@@ -1,5 +1,5 @@
 import { Show } from "solid-js";
-import { MemoryRouter, Route, createMemoryHistory, type RouteSectionProps } from "@solidjs/router";
+import { createRouter, memoryHistory, type RouteSectionProps } from "@solidjs/router";
 import { css } from "../../styled-system/css";
 import { AppSidebar } from "../components/AppSidebar";
 import { useNavigation } from "../ui";
@@ -22,8 +22,7 @@ import "./ShellRouter.css";
 import { InputProvider } from "./InputProvider";
 import { useShell } from "./shell-context";
 
-const history = createMemoryHistory();
-history.set({ value: "/home", replace: true, scroll: false });
+const history = memoryHistory("/home");
 
 const sidebarLayout = css({ display: "flex", height: "100%", color: "text", bg: "surface" });
 
@@ -37,30 +36,35 @@ function NotFound() {
   return null;
 }
 
+const Router = createRouter({
+  history,
+  routes: [
+    { path: "/", component: SidebarLayout, children: [
+      { path: "/", component: LibraryPage, children: [
+        { path: "/", component: () => null },
+        { path: "/details", component: GameDetailsPage },
+      ] },
+      { path: "/saves", component: SavesPage },
+      { path: "/storage", component: StoragePage },
+      { path: "/controllers", component: ControllersPage },
+      { path: "/controllers/mapping", component: MappingPage },
+      { path: "/accounts", component: AccountsPage },
+      { path: "/settings", component: SettingsPage },
+    ] },
+    { path: "/home", component: HomePage },
+    { path: "/controllers/order", component: () => { const shell = useShell(); return <ControllerReorder onClose={() => shell.navigate("/controllers", true)} />; } },
+    { path: "/game", component: GameLayout, children: [
+      { path: "/launching", component: () => null },
+      { path: "/:platform/:game", children: [
+        { path: "/launching", component: () => null },
+        { path: "/play/:layout?", component: PlayPage },
+        { path: "/reorder", component: () => <ControllerReorder /> },
+      ] },
+    ] },
+    { path: "*404", component: NotFound },
+  ],
+});
+
 export function ShellRouter() {
-  return <MemoryRouter history={history} root={(props) => <InputProvider><ShellProvider><SaveProfilesProvider>{props.children}</SaveProfilesProvider><TextInputPrompt source={useNavigation().fields} /></ShellProvider></InputProvider>}>
-    <Route path="/" component={SidebarLayout}>
-      <Route path="/" component={LibraryPage}>
-        <Route path="/" component={() => null} />
-        <Route path="/details" component={GameDetailsPage} />
-      </Route>
-      <Route path="/saves" component={SavesPage} />
-      <Route path="/storage" component={StoragePage} />
-      <Route path="/controllers" component={ControllersPage} />
-      <Route path="/controllers/mapping" component={MappingPage} />
-      <Route path="/accounts" component={AccountsPage} />
-      <Route path="/settings" component={SettingsPage} />
-    </Route>
-    <Route path="/home" component={HomePage} />
-    <Route path="/controllers/order" component={() => { const shell = useShell(); return <ControllerReorder onClose={() => shell.navigate("/controllers", true)} />; }} />
-    <Route path="/game" component={GameLayout}>
-      <Route path="/launching" component={() => null} />
-      <Route path="/:platform/:game">
-        <Route path="/launching" component={() => null} />
-        <Route path="/play/:layout?" component={PlayPage} />
-        <Route path="/reorder" component={() => <ControllerReorder />} />
-      </Route>
-    </Route>
-    <Route path="*404" component={NotFound} />
-  </MemoryRouter>;
+  return <Router>{(props) => <InputProvider><ShellProvider><SaveProfilesProvider>{props.children}</SaveProfilesProvider><TextInputPrompt source={useNavigation().fields} /></ShellProvider></InputProvider>}</Router>;
 }

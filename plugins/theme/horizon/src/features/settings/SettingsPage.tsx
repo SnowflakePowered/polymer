@@ -1,5 +1,5 @@
-import { useSystemKeyboard } from "@polymer-fe/solid/settings";
 import { Match, Show, Switch, createSignal } from "solid-js";
+import { useSystemKeyboard } from "@polymer-fe/solid/settings";
 import { css } from "../../../styled-system/css";
 import { Screen, ScreenHeader, Section, SettingRow, Select, Toggle, Icon, ActionRow } from "../../ui";
 import { useShell } from "../../app/shell-context";
@@ -14,7 +14,7 @@ const headerIcon = css({ width: "2.4rem", height: "2.4rem", flex: "none" });
 
 export function SettingsPage() {
   const shell = useShell();
-  const keyboard = useSystemKeyboard(error => shell.setModel("error", String(error)));
+  const keyboard = useSystemKeyboard(error => shell.setModel(state => { state.error = String(error); }));
   const [category, setCategory] = createSignal("themes");
   const [managing, setManaging] = createSignal(false);
   const closeManager = () => {
@@ -29,14 +29,14 @@ export function SettingsPage() {
           <Section title="Appearance">
             <SettingRow><Toggle label="System keyboard" checked={keyboard.enabled()} onCheckedChange={keyboard.change} /></SettingRow>
             <SettingRow>
-              <Toggle label="Dark mode" checked={shell.model.colorMode === "dark"} onCheckedChange={checked => shell.setModel("colorMode", checked ? "dark" : "light")} />
+              <Toggle label="Dark mode" checked={shell.model.colorMode === "dark"} onCheckedChange={checked => shell.setModel(state => { state.colorMode = checked ? "dark" : "light"; })} />
             </SettingRow>
             <SettingRow>
               <Select label="Cursor style" value={shell.model.cursorStyle} items={[{ value: "switch1", label: "Switch 1" }, { value: "switch2", label: "Switch 2" }]}
-                onValueChange={value => { if (value) shell.setModel("cursorStyle", value); }} />
+                onValueChange={value => { if (value === "switch1" || value === "switch2") shell.setModel(state => { state.cursorStyle = value; }); }} />
             </SettingRow>
             <SettingRow>
-              <Toggle label="Moire background" checked={shell.model.moireBackground} onCheckedChange={checked => shell.setModel("moireBackground", checked)} />
+              <Toggle label="Moire background" checked={shell.model.moireBackground} onCheckedChange={checked => shell.setModel(state => { state.moireBackground = checked; })} />
             </SettingRow>
             <ActionRow next onClick={() => void window.Polymer.plugin.pickTheme().catch(error => console.warn("horizon: switch theme", error))}>Switch Polymer theme</ActionRow>
           </Section>

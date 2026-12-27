@@ -1,4 +1,4 @@
-import { For, Index, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createMemo, createSignal, onSettled } from "solid-js";
 import type { InputLayout } from "@polymer-fe/frontend";
 import { BindingList } from "./BindingList";
 import { SourceChip } from "./SourceChip";
@@ -13,12 +13,12 @@ const ELBOW = 26;
 function OutlineGuide(props: GuideProps & { outline: Outline }) {
   let root!: HTMLDivElement;
   const [size, setSize] = createSignal({ width: 0, height: 0 });
-  onMount(() => {
+  onSettled(() => {
     const measure = () => setSize({ width: root.clientWidth, height: root.clientHeight });
     const observer = new ResizeObserver(measure);
     observer.observe(root);
     measure();
-    onCleanup(() => observer.disconnect());
+    return () => observer.disconnect();
   });
   const width = () => size().width;
   const height = () => size().height;
@@ -49,10 +49,10 @@ function OutlineGuide(props: GuideProps & { outline: Outline }) {
     <svg class="horizon-guide-lines" width={width()} height={height()} viewBox={`0 0 ${width()} ${height()}`}>
       <For each={placed()}>{item => <polyline points={points(item)} fill="none" stroke="currentColor" stroke-width="1" style={{ color: changed(item.callout) ? "var(--hz-action)" : "var(--hz-muted)" }} />}</For>
     </svg>
-    <Index each={placed()}>{item => <button type="button" data-select-ring="frame" class="horizon-callout" onClick={() => props.onSelect(item().callout.keys)} data-changed={changed(item().callout) || undefined}
+    <For keyed={false} each={placed()}>{item => <button type="button" data-select-ring="frame" class="horizon-callout" onClick={() => props.onSelect(item().callout.keys)} data-changed={changed(item().callout) || undefined}
       style={{ [item().callout.side]: "0", top: `${item().y - chipHeight() / 2}px`, width: `${chipWidth()}px`, height: `${chipHeight()}px` }}>
       <SourceChip family={props.family} sources={item().callout.keys.map(key => props.bindings[key] ?? "none")} />
-    </button>}</Index>
+    </button>}</For>
   </div>;
 }
 

@@ -1,4 +1,5 @@
 import type { InputAction } from "@polymer-fe/frontend/navigation";
+import { platformArtwork } from "@polymer-fe/theme-shell/artwork";
 import { ThemeShell, type SelectedGame } from "@polymer-fe/theme-shell/shell";
 import { ThemeStorage, type InstalledTheme } from "@polymer-fe/theme-shell/themes";
 import { Keys, KEYS } from "../input/keys";
@@ -18,7 +19,7 @@ export class Shell extends ThemeShell<SleipnirScreen, PegasusRuntime> {
 
   constructor(host: HTMLElement) {
     super(host, new SleipnirScreen(), new ThemeStorage({
-      owner: "sleipnir", index: ".sleipnir-index.json",
+      owner: "sleipnir", index: ".sleipnir-index.json", artwork: platformArtwork,
       preload: [".qml", ".js", ".mjs", "qmldir", "theme.cfg", ".json", ".txt"],
     }), new Preferences());
     window.addEventListener("resize", () => this.view?.resize(window.innerWidth, window.innerHeight));
@@ -29,7 +30,7 @@ export class Shell extends ThemeShell<SleipnirScreen, PegasusRuntime> {
     if (!this.storage.current || !this.api) {
       this.replace(null);
       this.notice.textContent = "No Pegasus theme is installed. Press Start or F1 to install one.";
-      this.open(this.themesPage());
+      if (!this.overlay) this.open(this.themesPage());
       return;
     }
     if (this.view) return;

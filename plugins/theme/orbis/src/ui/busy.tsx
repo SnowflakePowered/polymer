@@ -1,4 +1,4 @@
-import { For, onCleanup, onMount } from "solid-js";
+import { For, onSettled } from "solid-js";
 
 const SPEED = 6;
 const SPACING = 0.2 * Math.PI;
@@ -11,7 +11,7 @@ type Ball = { angle: number; reach: number; swell: number };
 /** The balls the system runs in a circle while it is busy: one leads, and drops the others behind it to fade. */
 export function Busy(props: { large?: boolean }) {
   const balls: HTMLElement[] = [];
-  onMount(() => {
+  onSettled(() => {
     const started = performance.now(), trail: Ball[] = [];
     let frame = 0, dropped = 0;
     const place = (element: HTMLElement, ball: Ball, alpha: number) => {
@@ -37,7 +37,7 @@ export function Busy(props: { large?: boolean }) {
       frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
-    onCleanup(() => cancelAnimationFrame(frame));
+    return () => cancelAnimationFrame(frame);
   });
   return <span class="ob-busy" data-large={props.large ? "" : undefined} aria-label="Loading"><span>
     <For each={Array.from({ length: TRAIL + 1 }, (_, index) => index)}>{index => <span ref={element => { balls[index] = element; }}><i /></span>}</For>

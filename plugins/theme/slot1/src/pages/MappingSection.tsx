@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { For, Show, createTrackedEffect, createMemo, createSignal } from "solid-js";
 import { useControllerDevices } from "@polymer-fe/solid/settings";
 import type { InputSourceSelector, ManagedControllerDevice, ProjectionMode } from "@polymer-fe/frontend";
 import { InputCapture, capturePrompt, isMotion, sourceLabel } from "@polymer-fe/frontend/mapping";
@@ -15,9 +15,9 @@ const describe = (source: string | undefined) => !source || source === "none" ? 
 function Capture(props: { editor: MappingEditor; device?: ManagedControllerDevice }) {
   const player = () => props.device ? InputCapture.player(props.device) : undefined;
   const target = () => { const rebind = props.editor.rebind(); return rebind && rebind.keys[rebind.step]; };
-  createEffect(() => {
+  createTrackedEffect(() => {
     if (!target()) return;
-    onCleanup(new InputCapture({ device: props.device, control: target(), ignore: ".sk-dialog-buttons", onCapture: source => void props.editor.capture(source), onClose: props.editor.close }).dispose);
+    return new InputCapture({ device: props.device, control: target(), ignore: ".sk-dialog-buttons", onCapture: source => void props.editor.capture(source), onClose: props.editor.close }).dispose;
   });
   const step = () => { const rebind = props.editor.rebind(); return rebind && rebind.keys.length > 1 ? ` (${rebind.step + 1} of ${rebind.keys.length})` : ""; };
   const prompt = () => props.device

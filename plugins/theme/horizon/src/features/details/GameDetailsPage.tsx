@@ -1,6 +1,5 @@
+import { snapshot, Show, createMemo } from "solid-js";
 import { DialogParts as Dialog, Button, ActionHints } from "../../ui";
-import { Show, createMemo } from "solid-js";
-import { produce, unwrap } from "solid-js/store";
 import { Icon } from "../../ui";
 import { OverlayPortal } from "../../ui";
 import { useShell } from "../../app/shell-context";
@@ -11,14 +10,13 @@ import "./GameDetailsPage.css";
 export function GameDetailsPage() {
   const shell = useShell();
   let panel: HTMLDivElement | undefined, start!: HTMLButtonElement;
-  const game = createMemo<PackageConfiguration | null>((previous) => shell.model.draft ?? previous, null);
+  const game = createMemo<PackageConfiguration | null>((previous) => shell.model.draft ?? previous ?? null);
   const emulator = () => game()?.candidates.find((item) => item.id === game()?.selectedEmulator) || game()?.candidates[0];
   const updateEmulatorById = (id: string, change: (emulator: EmulatorConfiguration) => void) => {
-    const current = game();
-    if (!current) return;
-    const index = current.candidates.findIndex((item) => item.id === id);
-    if (index < 0) return;
-    shell.setModel("draft", "candidates", index, produce(change));
+    shell.setModel(state => {
+      const candidate = state.draft?.candidates.find(item => item.id === id);
+      if (candidate) change(candidate);
+    });
   };
   const updateEmulator = (change: (emulator: EmulatorConfiguration) => void) => {
     const current = emulator();
@@ -29,28 +27,28 @@ export function GameDetailsPage() {
     const launchableId = shell.model.launchableId;
     if (!current || !launchableId) return;
     const fallback = current.candidates.find((item) => item.id === current.platformEmulator)?.id ?? current.candidates[0]?.id ?? "";
-    shell.setModel("draft", { gameEmulator: value, selectedEmulator: value ?? fallback });
+    shell.setModel(state => { if (state.draft) Object.assign(state.draft, { gameEmulator: value, selectedEmulator: value ?? fallback }); });
     void window.Polymer.configuration.select(launchableId, value)
-      .catch((error) => shell.setModel("error", error instanceof Error ? error.message : String(error)));
+      .catch((error) => shell.setModel(state => { state.error = error instanceof Error ? error.message : String(error); }));
   };
   const updateConfiguration = (group: string, option: string, value: boolean | number | string | null) => {
     const launchableId = shell.model.launchableId;
     const current = emulator();
     if (!launchableId || !current) return;
-    const values = structuredClone(unwrap(current.userConfiguration)) as Record<string, Record<string, boolean | number | string | null>>;
+    const values = structuredClone(snapshot(current.userConfiguration)) as Record<string, Record<string, boolean | number | string | null>>;
     (values[group] ||= {})[option] = value;
     updateEmulator((candidate) => {
       candidate.userConfiguration = values;
     });
     void window.Polymer.configuration.configure(launchableId, current.id, values)
       .then((result) => {
-        if (!result) return;
+        if (!result || shell.model.launchableId !== launchableId) return;
         updateEmulatorById(current.id, (candidate) => {
           candidate.configuration = result.configuration;
           candidate.userConfiguration = result.userConfiguration;
         });
       })
-      .catch((error) => shell.setModel("error", error instanceof Error ? error.message : String(error)));
+      .catch((error) => shell.setModel(state => { state.error = error instanceof Error ? error.message : String(error); }));
   };
   return <Show when={game() && emulator()} fallback={<main class="horizon-details-missing"><Button onClick={shell.cancelDetails}>Return to library</Button></main>}>
     <Dialog.Root open initialFocusEl={() => panel?.querySelector<HTMLButtonElement>(".hz-categories button") ?? null} onOpenChange={(details) => { if (!details.open) shell.cancelDetails(); }}>

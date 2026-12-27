@@ -6,7 +6,7 @@ export type ChoiceItem = { value: string; label: string; description?: string; d
 export type ChoiceProps = FieldProps & { items: readonly ChoiceItem[]; placeholder?: string; loading?: boolean; loadError?: string };
 export type SingleChoiceProps = ChoiceProps & { value: string | null; onValueChange(value: string | null): void };
 export type MultipleChoiceProps = ChoiceProps & { value: readonly string[]; onValueChange(value: string[]): void };
-export type PickerApi = { setHighlightValue(value: string): void; selectValue(value: string): void; highlightedValue: string | null };
+export type PickerApi = { setHighlightedValue(value: string): void; selectValue(value: string): void; highlightedValue: string | null };
 
 /** Transaction state is separate from Ark's selection and highlighted option. */
 export class ChoiceSession {
@@ -19,9 +19,8 @@ export class ChoiceSession {
   readonly query = this.search[0];
   readonly setQuery = this.search[1];
   constructor(private values: () => readonly string[], private multiple: () => boolean, private commit: (values: string[]) => void) {
-    createEffect(() => {
-      const current = JSON.stringify(values());
-      if (this.open() && current !== this.snapshot) this.close();
+    createEffect(() => this.open() ? JSON.stringify(values()) : undefined, current => {
+      if (current !== undefined && current !== this.snapshot) this.close();
     });
   }
   begin() {
@@ -54,7 +53,7 @@ export class ChoiceSession {
     if (step > 0 && index === enabled.length - 1 && footer && !inFooter) { footer.querySelector<HTMLButtonElement>("button")?.focus(); return true; }
     if (inFooter && step > 0) return false;
     const item = enabled[Math.max(0, Math.min(enabled.length - 1, inFooter ? enabled.length - 1 : index + step))];
-    if (item) api.setHighlightValue(item.value);
+    if (item) api.setHighlightedValue(item.value);
     return true;
   }
 }

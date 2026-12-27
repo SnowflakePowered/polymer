@@ -1,4 +1,4 @@
-import { Show, batch, createMemo, createSignal, type ParentProps } from "solid-js";
+import { Show, createMemo, createSignal, type ParentProps } from "solid-js";
 import { useMatch } from "@solidjs/router";
 import { GameLauncher } from "@polymer-fe/frontend/launch";
 import type { ShaderTarget } from "@polymer-fe/frontend/shaders";
@@ -29,37 +29,41 @@ export function GameLayout(props: ParentProps) {
 
   const finish = (message?: string) => {
     shell.shaders.stop();
-    batch(() => {
-      if (message) shell.setModel("error", message);
-      shell.setModel("request", null);
-      shell.setModel("launch", null);
-      shell.setModel("surfaces", []);
-      shell.setModel("pauseOpen", false);
-      shell.setModel("gamepadOpen", false);
-      shell.setModel("launcher", { kind: "idle" });
+    if (message) shell.setModel(state => { state.error = message; });
+    shell.setModel(state => {
+      state.request = null;
+      state.launch = null;
+      state.surfaces = [];
+      state.pauseOpen = false;
+      state.gamepadOpen = false;
+      state.launcher = { kind: "idle" };
     });
     shell.navigate("/", true);
   };
-  const elements = useGameSession({
+  const { elements } = useGameSession({
     games,
     request: () => shell.model.request,
     launch: () => shell.model.launch,
-    launched: instance => shell.setModel("launch", instance),
+    launched: instance => shell.setModel(state => { state.launch = instance; }),
     ready: () => {
-      shell.setModel("launcher", { kind: "idle" });
-      shell.setModel("error", "");
+      shell.setModel(state => {
+        state.launcher = { kind: "idle" };
+        state.error = "";
+      });
       shell.rememberGame();
       shell.navigate(shell.gamePath("play"), true);
       const platform = shell.model.request?.machine ?? shell.model.draft?.platform;
-      if (platform) shell.shaders.start(platform, shaderTarget).then(setting => shell.setModel("shader", setting), error => console.error("Failed to apply shader", error));
+      if (platform) shell.shaders.start(platform, shaderTarget).then(setting => shell.setModel(state => { Object.assign(state.shader, setting); }), error => console.error("Failed to apply shader", error));
     },
-    audio: state => shell.setModel("audio", state),
+    audio: state => shell.setModel(draft => { Object.assign(draft.audio, state); }),
     surfaces: () => setRevision((value) => value + 1),
     finished: finish,
     failed: error => {
-      shell.setModel("request", null);
-      shell.setModel("launcher", { kind: "idle" });
-      shell.setModel("error", error instanceof Error ? error.message : String(error));
+      shell.setModel(state => {
+        state.request = null;
+        state.launcher = { kind: "idle" };
+        state.error = error instanceof Error ? error.message : String(error);
+      });
       shell.navigate("/", true);
     },
   });

@@ -1,4 +1,4 @@
-import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createSignal, onSettled } from "solid-js";
 import type { InputLayout } from "@polymer-fe/frontend";
 import { BindingList } from "./BindingList";
 import { SourceChip } from "./SourceChip";
@@ -20,13 +20,13 @@ function OutlineGuide(props: GuideProps & { outline: Outline }) {
   let root!: HTMLDivElement;
   const [width, setWidth] = createSignal(0);
   const [viewport, setViewport] = createSignal(window.innerHeight);
-  onMount(() => {
+  onSettled(() => {
     const observer = new ResizeObserver(() => setWidth(root.clientWidth));
     observer.observe(root);
     setWidth(root.clientWidth);
     const resize = () => setViewport(window.innerHeight);
     window.addEventListener("resize", resize);
-    onCleanup(() => { observer.disconnect(); window.removeEventListener("resize", resize); });
+    return () => { observer.disconnect(); window.removeEventListener("resize", resize); };
   });
   const columns = () => ({ left: props.outline.callouts.filter(callout => callout.side === "left"), right: props.outline.callouts.filter(callout => callout.side === "right") });
   const scaleUi = () => uiScale(viewport());

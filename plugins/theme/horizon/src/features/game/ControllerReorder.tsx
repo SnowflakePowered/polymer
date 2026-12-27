@@ -1,5 +1,5 @@
+import { For, Show, createSignal, onSettled } from "solid-js";
 import { Button, Spinner, ControllerIllustration, Screen, type InputAction } from "../../ui";
-import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
 import type { InputSourceSelector, ManagedControllerDevice } from "@polymer-fe/frontend";
 import { ControllerOrder } from "@polymer-fe/frontend/controller-order";
 import buttonA from "../../assets/prompts/switch/a.svg";
@@ -52,7 +52,7 @@ export function ControllerReorder(props: { onClose?: () => void }) {
   const closeOverlay = () => {
     if (props.onClose) props.onClose();
     else {
-      shell.setModel("pauseOpen", false);
+      shell.setModel(state => { state.pauseOpen = false; });
       shell.navigate(shell.gamePath("play"), true);
     }
   };
@@ -89,7 +89,7 @@ export function ControllerReorder(props: { onClose?: () => void }) {
     }
   };
 
-  onMount(() => {
+  onSettled(() => {
     let known = new Set<string>();
     const changed = () => {
       const connected = order.players.flatMap((player) => player.controller ? [player.controller] : []);
@@ -102,11 +102,11 @@ export function ControllerReorder(props: { onClose?: () => void }) {
     order.addEventListener("change", changed);
     order.addEventListener("error", failed);
     void order.start().then(() => requestAnimationFrame(() => content?.querySelector<HTMLElement>(".horizon-order-main")?.focus()), fail);
-    onCleanup(() => {
+    return () => {
       order.removeEventListener("change", changed);
       order.removeEventListener("error", failed);
       order.dispose();
-    });
+    };
   });
 
   const Glyph = (props: { button: keyof typeof GLYPHS }) => {
@@ -155,9 +155,8 @@ export function ControllerReorder(props: { onClose?: () => void }) {
             <div class="horizon-order-lesser-groups">
               <For each={groups().slice(1)}>{(group) => <Button
                 type="button"
-                class="horizon-order-lesser"
-                classList={{ selected: lesserGroup() === group[0].target.group }}
-                aria-pressed={lesserGroup() === group[0].target.group}
+                class={["horizon-order-lesser", { selected: lesserGroup() === group[0].target.group }]}
+                aria-pressed={lesserGroup() === group[0].target.group ? "true" : "false"}
                 aria-label={`Connect ${group[0].target.group} controllers`}
                 onClick={() => order.setLesserGroup(lesserGroup() === group[0].target.group ? null : group[0].target.group)}
               >
@@ -192,8 +191,8 @@ export function ControllerReorder(props: { onClose?: () => void }) {
               <span>Discovered:</span>
               <For each={candidates()}>{(candidate) => <Button
                 type="button"
-                classList={{ pairing: isPairing(candidate) }}
-                aria-busy={isPairing(candidate)}
+                class={{ pairing: isPairing(candidate) }}
+                aria-busy={isPairing(candidate) ? "true" : "false"}
                 disabled={pending() || isPairing(candidate)}
                 onClick={() => void connect(candidate)}
               >
@@ -212,8 +211,8 @@ export function ControllerReorder(props: { onClose?: () => void }) {
 
         <footer class="horizon-order-footer">
           <div class="horizon-order-radio-status" aria-label="Controller connection availability">
-            <span classList={{ unavailable: availability().edr === "unavailable" }}><img src={controllerSwitch} alt="" /> Bluetooth</span>
-            <span classList={{ unavailable: availability().ble === "unavailable" }}><img src={controllerPro} alt="" /> Bluetooth LE</span>
+            <span class={{ unavailable: availability().edr === "unavailable" }}><img src={controllerSwitch} alt="" /> Bluetooth</span>
+            <span class={{ unavailable: availability().ble === "unavailable" }}><img src={controllerPro} alt="" /> Bluetooth LE</span>
             <Show when={discoveryActive()}><strong><i /> Searching</strong></Show>
           </div>
           <Button type="button" class="horizon-order-back" onClick={() => void commit()}><Glyph button="b" /> Back</Button>

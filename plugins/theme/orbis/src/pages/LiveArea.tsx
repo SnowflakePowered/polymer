@@ -1,4 +1,5 @@
-import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup } from "solid-js";
+import { For, Show, createTrackedEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { createResource } from "@polymer-fe/solid/state";
 import { LibraryAchievements } from "@polymer-fe/frontend/achievements";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { platformName, useShell } from "../app/shell";
@@ -53,7 +54,7 @@ export function LiveArea(props: { path: string; index: number; onClose(): void }
   const fold = createMemo(() => new Fold(home.unit(), turning() ? home.peel.corner() : Fold.rest));
   const prepared = () => shell.state.prepared[props.path];
   const played = () => shell.lastPlayed(props.path);
-  createEffect(() => {
+  createTrackedEffect(() => {
     const entry = game();
     if (current() && entry && !prepared()) void shell.prepare(entry).catch(error => { setUnprepared(true); shell.fail(error); });
   });
@@ -96,7 +97,7 @@ export function LiveArea(props: { path: string; index: number; onClose(): void }
           <AreaFrame caption={platformName(game()!.platform)} value={emulatorName(emulator()) || (prepared() || unprepared() ? "Choose an emulator" : "")} image={EMULATOR_ICONS[`../../../../${emulator()}/icon.png`]} onClick={() => setPanel("settings")} />
         </div>
       </div>
-      <button type="button" class="ob-corner" tabIndex={-1} data-still="" aria-label="Close" on:pointerdown={grab} on:pointermove={event => home.peel.pull(event)} on:pointerup={drop} on:pointercancel={() => home.peel.release()} />
+      <button type="button" class="ob-corner" tabindex={-1} data-still="" aria-label="Close" onPointerDown={grab} onPointerMove={event => home.peel.pull(event)} onPointerUp={drop} onPointerCancel={() => home.peel.release()} />
       <Dialog open={panel() === "info"} title={game()!.name} onClose={() => setPanel(null)} buttons={<ActionButton action="back" label="Close" focusable data-autofocus onClick={() => setPanel(null)} />}>
         <Row icon="gamepad" caption="Platform" label={platformName(game()!.platform)} />
         <Row icon="refresh" caption="Last played" label={played() ? new Date(played()).toLocaleString() : "Never"} />
@@ -105,7 +106,7 @@ export function LiveArea(props: { path: string; index: number; onClose(): void }
       </Dialog>
       <Show when={panel() === "settings"}><GameSettings path={props.path} unprepared={unprepared()} onClose={() => setPanel(null)} /></Show>
       <Dialog open={panel() === "achievements"} title="Achievements" class="ob-states" onClose={() => setPanel(null)} buttons={<ActionButton action="back" label="Close" focusable onClick={() => setPanel(null)} />}>
-        <For each={achievements()?.achievements}>{item => <div class="ob-row ob-achievement" data-locked={item.unlocked ? undefined : ""} tabIndex={0}>
+        <For each={achievements()?.achievements}>{item => <div class="ob-row ob-achievement" data-locked={item.unlocked ? undefined : ""} tabindex={0}>
           <img src={item.unlocked ? item.badgeUrl : item.badgeLockedUrl} alt="" />
           <div class="ob-row-text"><span>{item.title}</span><small>{item.description}</small></div>
           <span>{item.points}</span>

@@ -1,4 +1,5 @@
-import { For, Show, createResource, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createSignal, onSettled } from "solid-js";
+import { createResource } from "@polymer-fe/solid/state";
 import { useSearchParams } from "@solidjs/router";
 import type { ConsoleStorageVolume, DepotType, Job, StorageArtifact, StorageRemovalPlan } from "@polymer-fe/frontend";
 import { platformName, useShell } from "../app/shell";
@@ -79,7 +80,7 @@ export function StorageSection() {
   const systems = () => [...new Set([...(volumes() ?? []).map(volume => volume.platform), ...installs().flatMap(job => job.subject.platform ?? []), ...requested ? [requested] : []])];
   const system = () => systems().includes(chosen()) ? chosen() : systems()[0] ?? "";
   const volume = () => volumes()?.find(item => item.platform === system());
-  onMount(() => {
+  onSettled(() => {
     const changed = (event: Event) => {
       const job = (event as CustomEvent<Job>).detail;
       if (job.kind !== "install") return;
@@ -87,10 +88,10 @@ export function StorageSection() {
       if (!installing(job)) { setRevision(value => value + 1); void load().catch(shell.fail); }
     };
     window.Polymer.jobs.addEventListener("jobchange", changed);
-    onCleanup(() => window.Polymer.jobs.removeEventListener("jobchange", changed));
     void window.Polymer.jobs.list().then(jobs => setInstalls(jobs.filter(installing))).catch(shell.fail);
     void window.Polymer.consolestorage.platforms().then(items => setBootstrappable(items.map(item => item.platform))).catch(shell.fail);
     void load().catch(shell.fail);
+    return () => window.Polymer.jobs.removeEventListener("jobchange", changed);
   });
   return <Show when={volumes()} fallback={<Row icon="storage" label="Checking system storage…" />}>
     <Show when={systems().length} fallback={<Row icon="storage" label="System storage is created when you install a title or set up a console." />}>
