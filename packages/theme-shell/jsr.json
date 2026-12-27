@@ -4,6 +4,7 @@
   "license": "MIT",
   "exports": {
     "./achievements": "./src/achievements.ts",
+    "./artwork": "./src/artwork.ts",
     "./color": "./src/color.ts",
     "./folders": "./src/folders.ts",
     "./game": "./src/game.ts",

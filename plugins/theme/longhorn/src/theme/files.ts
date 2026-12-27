@@ -1,3 +1,4 @@
+import { platformArtwork } from "@polymer-fe/theme-shell/artwork";
 import { ThemeStorage, type InstalledTheme } from "@polymer-fe/theme-shell/themes";
 import { XmlParser, type XmlNode } from "./xml";
 
@@ -41,6 +42,6 @@ class EsThemeFiles extends ThemeStorage {
 }
 
 export const ThemeFiles = new EsThemeFiles({
-  owner: "longhorn", index: ".longhorn-index.json",
+  owner: "longhorn", index: ".longhorn-index.json", artwork: platformArtwork,
   preload: [".xml"],
 });

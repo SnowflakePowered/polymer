@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <defs>
+    <radialGradient id="night" cx=".78" cy=".3" r=".87">
+      <stop stop-color="#5a6497"/><stop offset=".46" stop-color="#253560"/><stop offset="1" stop-color="#080e21"/>
+    </radialGradient>
+    <linearGradient id="silk" x2="0" y2="1">
+      <stop stop-color="#c2efff" stop-opacity=".76"/><stop offset=".6" stop-color="#729dff" stop-opacity=".16"/><stop offset="1" stop-color="#5642ba" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="soft" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="18"/></filter>
+  </defs>
+  <rect width="1280" height="720" fill="url(#night)"/>
+  <g filter="url(#soft)">
+    <path d="M-80 75C300 85 440 790 1400 340V800H-80Z" fill="url(#silk)"/>
+    <path d="M-80 570C420 750 824 92 1380 187V765H-80Z" fill="url(#silk)"/>
+    <g fill="none" stroke-linecap="round">
+      <path d="M-80 600C540 744 860 65 1390 190" stroke="#bbdfff" stroke-width="26"/>
+      <path d="M-80 46C440 140 500 836 1390 306" stroke="#828efa" stroke-width="20"/>
+      <path d="M-60 653C550 770 850 0 1400 155" stroke="#ddbbff" stroke-width="9"/>
+    </g>
+  </g>
+</svg>
