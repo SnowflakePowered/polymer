@@ -26,7 +26,7 @@ export interface GlslShaderModule {
 }
 
 export interface GlslApi {
-  createShaderModule(descriptor: GlslShaderModuleDescriptor): GlslShaderModule;
+  createShaderModule(descriptor: GlslShaderModuleDescriptor | { label?: string; code: string }): GlslShaderModule;
 }
 
 /** A compiled module attached to an `<img>` or `<video>`, drawing the element's content as `sampler2D` inputs. */

@@ -26,7 +26,12 @@ impl GlslRunner {
                 source: wgpu::ShaderSource::Naga(Cow::Owned(compiled.module.clone())),
             }))
         };
-        let (vertex, fragment) = (stage(Stage::Vertex)?, stage(Stage::Fragment)?);
+        let vertex = stage(Stage::Vertex)?;
+        let fragment = if module.modules().len() == 1 {
+            vertex.clone()
+        } else {
+            stage(Stage::Fragment)?
+        };
         let reflection = module.reflect();
         let visibility = wgpu::ShaderStages::VERTEX_FRAGMENT;
         let entries: Vec<wgpu::BindGroupLayoutEntry> = reflection
@@ -160,13 +165,13 @@ impl GlslRunner {
                 layout: Some(&self.pipeline_layout),
                 vertex: wgpu::VertexState {
                     module: &self.vertex,
-                    entry_point: Some("main"),
+                    entry_point: None,
                     compilation_options: Default::default(),
                     buffers: &buffers,
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &self.fragment,
-                    entry_point: Some("main"),
+                    entry_point: None,
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: FORMAT,

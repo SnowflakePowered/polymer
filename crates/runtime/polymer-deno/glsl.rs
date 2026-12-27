@@ -48,21 +48,29 @@ pub(super) struct GlslCompilation {
 #[op2]
 #[serde]
 pub(super) async fn op_glsl_compile(
-    #[string] vertex: String,
-    #[string] fragment: String,
+    #[string] source: String,
+    #[string] fragment: Option<String>,
 ) -> Result<GlslCompilation, JsErrorBox> {
     tokio::task::spawn_blocking(move || {
         let module = ShaderModule::new(&ShaderModuleDescriptor {
             label: None,
-            code: ShaderCode::GlslEs100 {
-                vertex: &vertex,
-                fragment: &fragment,
+            code: match fragment.as_deref() {
+                Some(fragment) => ShaderCode::GlslEs100 {
+                    vertex: &source,
+                    fragment,
+                },
+                None => ShaderCode::Wgsl(&source),
             },
         });
-        let messages = module.compilation_info().iter().map(Into::into).collect();
-        let compiled = module.modules().len() == 2;
+        let mut messages: Vec<_> = module.compilation_info().iter().map(Into::into).collect();
+        let validation = module.validate_image();
+        if let Err(error) = &validation
+            && messages.is_empty()
+        {
+            messages.push(error.into());
+        }
         GlslCompilation {
-            id: compiled.then(|| module.register()),
+            id: validation.ok().map(|()| module.register()),
             messages,
         }
     })
