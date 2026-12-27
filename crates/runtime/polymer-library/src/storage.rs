@@ -178,8 +178,8 @@ impl StorageManager {
     }
 
     pub async fn inspect(&self, platform: &str, id: Uuid) -> Result<StorageInspection, Error> {
-        let nand = self
-            .open(StorageKind::Nand, platform, id)
+        let volume = self.repository(platform)?.volume(StorageKind::Nand, id);
+        let nand = ConsoleStorage::open(StorageKind::Nand, volume.clone())
             .await?
             .as_nand()
             .ok_or_else(|| Error::Unsupported("device is not a NAND".into()))?;
@@ -187,7 +187,7 @@ impl StorageManager {
             id: id.simple().to_string(),
             platform: nand.platform().into(),
             minimal: nand.is_complete(NandCompletion::Minimal),
-            dirty: nand.is_dirty()?,
+            dirty: volume.needs_recovery(),
             artifacts: nand.artifacts().await?,
         })
     }

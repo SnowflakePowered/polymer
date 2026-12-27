@@ -9,6 +9,7 @@ use polymer_consolestorage::nand::VirtualNand;
 use polymer_consolestorage::{
     Error, GitVolumeStorage, PlatformRepository, Storage, StorageKind, VolumeStorage,
 };
+use polymer_library::StorageManager;
 use polymer_library::keys::{KeyStore, PlatformKeys};
 use uuid::Uuid;
 
@@ -23,9 +24,12 @@ struct VitaFixture {
 impl VitaFixture {
     async fn new() -> Self {
         let directory = tempfile::tempdir().unwrap();
-        let platform =
-            PlatformRepository::open(directory.path().join("platform"), VitaNand::PLATFORM)
-                .unwrap();
+        let manager = StorageManager::new(directory.path());
+        let platform = PlatformRepository::open(
+            manager.platform_path(VitaNand::PLATFORM),
+            VitaNand::PLATFORM,
+        )
+        .unwrap();
         let id = Uuid::new_v4();
         let volume = platform.volume(StorageKind::Nand, id);
         let nand = VitaNand::new_empty(volume.clone(), id, None).await.unwrap();
@@ -116,6 +120,54 @@ impl VitaFixture {
             .unwrap();
         bytes
     }
+}
+
+#[tokio::test]
+async fn inspection_lists_copied_titles_and_reports_conflicts_found_before_removal() {
+    let fixture = VitaFixture::new().await;
+    let manager = StorageManager::new(fixture.directory.path());
+    let id = fixture.volume.id();
+    let package = fixture.package(
+        "PCSE00001",
+        "gd",
+        "01.00",
+        "BASE000000000000",
+        &[("eboot.bin", b"original")],
+    );
+    let artifact = fixture.install(&package).await.unwrap();
+    let path = fixture
+        .volume
+        .checkout_path()
+        .join("ux0/app/PCSE00001/eboot.bin");
+    let copied = fs::File::options().write(true).open(&path).unwrap();
+    copied
+        .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000))
+        .unwrap();
+    drop(copied);
+    #[cfg(windows)]
+    let exclusive = {
+        use std::os::windows::fs::OpenOptionsExt;
+        fs::File::options()
+            .read(true)
+            .share_mode(0)
+            .open(&path)
+            .unwrap()
+    };
+    let inspection = manager.inspect(VitaNand::PLATFORM, id).await.unwrap();
+    assert!(!inspection.dirty);
+    assert_eq!(inspection.artifacts[0].id, artifact.id());
+    #[cfg(windows)]
+    drop(exclusive);
+    fs::write(&path, b"modified").unwrap();
+    assert!(fixture.nand.uninstall(&[artifact.id()]).await.is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"modified");
+    drop(fixture.volume);
+    drop(fixture.nand);
+    assert!(manager.inspect(VitaNand::PLATFORM, id).await.unwrap().dirty);
+    let volume = fixture.platform.volume(StorageKind::Nand, id);
+    volume.recover().unwrap();
+    assert!(!manager.inspect(VitaNand::PLATFORM, id).await.unwrap().dirty);
+    assert_eq!(fs::read(&path).unwrap(), b"original");
 }
 
 #[tokio::test]

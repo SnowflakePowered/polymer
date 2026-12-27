@@ -122,13 +122,14 @@ impl<'a> ComponentHistory<'a> {
         self.recover()?;
         let tip = GitOps::tip(self.repo, &self.storage.ref_name())?.ok_or(Error::UnclaimedNand)?;
         let root = GitVolumeStorage::root_tree(self.repo, Some(tip))?;
-        if !self.storage.inner.working.read().is_empty()
+        let dirty = !self.storage.inner.working.read().is_empty()
             || !self.storage.checkout_matches_commit(
                 self.repo,
                 &root,
                 &self.storage.target_index(self.repo, &root)?,
-            )?
-        {
+            )?;
+        self.storage.inner.set_nand_dirty(dirty)?;
+        if dirty {
             return Err(Error::HistoryConflict(
                 "NAND has uncommitted changes".into(),
             ));
