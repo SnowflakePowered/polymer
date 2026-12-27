@@ -2,7 +2,6 @@
 .horizon-home { --home-tile: min(35.56vh, 26vw); --home-margin: 8vw; --home-gap: max(12px, 1.94vh); --home-dock: clamp(3rem, 9vh, 6rem); display: flex; flex-direction: column; overflow: hidden; color: var(--hz-text); background: var(--hz-panel); font-family: var(--hz-font); }
 .horizon-home-header { display: flex; flex: none; align-items: center; justify-content: space-between; padding: 5vh 3.6vw 0; }
 .horizon-home-header .horizon-avatar { width: clamp(3rem, 8.5vh, 5.5rem); height: clamp(3rem, 8.5vh, 5.5rem); }
-.horizon-home-header .horizon-avatar:focus { outline-color: var(--hz-focus); }
 .horizon-home-status { display: flex; align-items: center; gap: 1.6vw; font-size: clamp(1.25rem, 3.8vh, 2.5rem); }
 .horizon-home-status svg { width: auto; height: clamp(1.5rem, 4.2vh, 2.75rem); flex: none; }
 .horizon-home-track { display: flex; flex: none; gap: var(--home-gap); margin-top: 4vh; animation: horizon-home-in 200ms both; padding: 0 0 2vh var(--home-margin); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }

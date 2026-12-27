@@ -25,7 +25,7 @@ function OutlineGuide(props: GuideProps & { outline: Outline }) {
   const chipHeight = () => chipWidth() * 0.42;
   const pitch = () => chipHeight() * PITCH;
   const rows = () => Math.max(columns().left.length, columns().right.length);
-  const availableWidth = () => Math.max(0, Math.min(width() - 2 * (chipWidth() + 90), width() * 0.5));
+  const availableWidth = () => Math.max(0, Math.min(width() - 2 * (chipWidth() + Math.min(90, width() * .1)), width() * 0.5));
   const scale = () => Math.min(availableWidth() / props.outline.size[0], MAX_HEIGHT / props.outline.size[1]);
   const outlineWidth = () => props.outline.size[0] * scale();
   const outlineHeight = () => props.outline.size[1] * scale();
@@ -49,7 +49,7 @@ function OutlineGuide(props: GuideProps & { outline: Outline }) {
     <svg class="horizon-guide-lines" width={width()} height={height()} viewBox={`0 0 ${width()} ${height()}`}>
       <For each={placed()}>{item => <polyline points={points(item)} fill="none" stroke="currentColor" stroke-width="1" style={{ color: changed(item.callout) ? "var(--hz-action)" : "var(--hz-muted)" }} />}</For>
     </svg>
-    <For each={placed()}>{item => <button type="button" class="horizon-callout" onClick={() => props.onSelect(item.callout.keys)} data-changed={changed(item.callout) || undefined}
+    <For each={placed()}>{item => <button type="button" data-select-ring="frame" class="horizon-callout" onClick={() => props.onSelect(item.callout.keys)} data-changed={changed(item.callout) || undefined}
       style={{ left: `${item.x}px`, top: `${item.y}px`, width: `${chipWidth()}px`, height: `${chipHeight()}px` }}>
       <SourceChip family={props.family} sources={item.callout.keys.map(key => props.bindings[key] ?? "none")} />
     </button>}</For>

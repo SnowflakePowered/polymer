@@ -27,18 +27,21 @@ function ChoiceSelect(props: Props) {
     if (!session.open() || document.documentElement.getAttribute("data-cursor-style") !== "switch2") return;
     const anchor = trigger.closest(".hz-setting-row") ?? trigger;
     const position = () => {
+      if (!popup.offsetWidth || !popup.offsetHeight) return;
       const bounds = document.body.getBoundingClientRect();
       const rect = anchor.getBoundingClientRect();
       const top = (rect.top + rect.bottom - popup.offsetHeight) / 2 - bounds.top;
       const right = bounds.right - rect.right - 6;
       popup.style.setProperty("--hz-picker-top", `${Math.max(12, Math.min(top, bounds.height - popup.offsetHeight - 12))}px`);
       popup.style.setProperty("--hz-picker-right", `${Math.max(12, Math.min(right, bounds.width - popup.offsetWidth - 12))}px`);
+      popup.setAttribute("data-positioned", "");
     };
+    position();
     const observer = new ResizeObserver(position);
     observer.observe(popup);
     observer.observe(document.body);
     const frame = requestAnimationFrame(position);
-    onCleanup(() => { cancelAnimationFrame(frame); observer.disconnect(); });
+    onCleanup(() => { cancelAnimationFrame(frame); observer.disconnect(); popup.removeAttribute("data-positioned"); });
   });
   createEffect(() => {
     api().highlightedValue;

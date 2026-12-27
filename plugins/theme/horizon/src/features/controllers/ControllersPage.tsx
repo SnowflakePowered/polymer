@@ -1,7 +1,7 @@
 import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
 import type { ManagedControllerDevice } from "@polymer-fe/frontend";
 import { css } from "../../../styled-system/css";
-import { ActionRow, ControllerIllustration, Icon, Screen, ScreenHeader } from "../../ui";
+import { Button, ControllerIllustration, Icon, Screen, ScreenHeader } from "../../ui";
 import { useShell } from "../../app/shell-context";
 
 const PLAYER_LIGHTS = ["1000", "1100", "1110", "1111", "1001", "1010", "1011", "0110"];
@@ -9,14 +9,14 @@ const PLAYER_LIGHTS = ["1000", "1100", "1110", "1111", "1001", "1010", "1011", "
 const shellLayout = css({ display: "flex", minWidth: "0", flex: "1" });
 const screen = css({ minWidth: "0", flex: "1" });
 const headerIcon = css({ width: "2.4rem", height: "2.4rem", flex: "none" });
-const layout = css({ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "2rem", minHeight: "0", flex: "1", overflowY: "auto" });
-const grid = css({ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "1.5rem 1rem", minHeight: "12rem", alignContent: "start" });
-const slot = css({ display: "flex", flexDirection: "column", alignItems: "center", gap: ".5rem", minWidth: "0", textAlign: "center", "& .hz-controller-illustration": { width: "6rem", height: "4.5rem" } });
+const layout = css({ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "clamp(1rem, 4vh, 2rem)", padding: "clamp(1rem, 4vh, 3rem) 3%", minHeight: "0", flex: "1", overflowY: "auto" });
+const grid = css({ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "1.5rem 1rem", alignContent: "start", flexShrink: "0" });
+const slot = css({ display: "flex", flexDirection: "column", alignItems: "center", gap: ".5rem", minWidth: "0", textAlign: "center", "& .hz-controller-illustration": { width: "min(100%, 6rem)", height: "4.5rem" } });
 const lights = css({ display: "flex", gap: ".25rem", "& i": { width: ".55rem", height: ".55rem", bg: "track" }, "& i[data-lit]": { bg: "#3fd61c" } });
 const name = css({ maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: ".85em", color: "muted" });
 const battery = css({ display: "inline-flex", alignItems: "center", gap: ".25rem", fontSize: ".8em", color: "muted", "& > span": { position: "relative", width: "1.6rem", height: ".8rem", border: "2px solid currentColor", borderRadius: ".15rem", overflow: "hidden" }, "& > span > i": { position: "absolute", inset: "1px", right: "auto", bg: "text" }, "&[data-low] > span > i": { bg: "#f06a1d" }, "&[data-charging] > span > i": { bg: "#3fd61c" } });
 const empty = css({ gridColumn: "1 / -1", color: "muted", margin: "0" });
-const menu = css({ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "1rem", "& .hz-action-row": { minHeight: "4.5rem", padding: "1rem 1.5rem", border: "2px solid token(colors.text)", borderRadius: ".4rem", bg: "surface", justifyContent: "center", textAlign: "center" } });
+const menu = css({ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "1rem", "& .hz-button": { minHeight: "clamp(3rem, 9vh, 4.5rem)", padding: ".75rem 1rem", whiteSpace: "normal", overflowWrap: "anywhere", borderRadius: ".4rem" } });
 
 function BatteryMeter(props: { device: ManagedControllerDevice }) {
   return <Show when={props.device.battery?.level != null ? props.device.battery : null}>{state => <span class={battery} data-low={state().level! <= 20 || undefined} data-charging={state().charging || undefined} aria-label={`Battery ${state().level}%${state().charging ? ", charging" : ""}`}>
@@ -32,7 +32,9 @@ export function ControllersPage() {
     return window.Polymer.controllers.players.filter(player => player.controller);
   };
 
+  let first!: HTMLButtonElement;
   onMount(() => {
+    queueMicrotask(() => first.focus());
     const changed = () => setRevision(value => value + 1);
     window.Polymer.controllers.addEventListener("statechange", changed);
     window.Polymer.controllers.addEventListener("playerchange", changed);
@@ -54,8 +56,8 @@ export function ControllersPage() {
         </div>}</For>
       </section>
       <nav class={menu} aria-label="Controller actions">
-        <ActionRow data-input-default onClick={() => shell.navigate("/controllers/order")}>Change Grip/Order</ActionRow>
-        <ActionRow onClick={() => shell.navigate("/controllers/mapping")}>Button Mapping</ActionRow>
+        <Button ref={first} data-input-default onClick={() => shell.navigate("/controllers/order")}>Change Grip/Order</Button>
+        <Button onClick={() => shell.navigate("/controllers/mapping")}>Button Mapping</Button>
       </nav>
     </div>
   </Screen></div>;

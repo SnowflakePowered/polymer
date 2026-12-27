@@ -69,6 +69,7 @@
 @media (prefers-reduced-motion: reduce) { .hz-option-mark [data-part='item-indicator'] { animation: none; } }
 [data-cursor-style="switch2"] .hz-choice-backdrop { background: transparent; animation: none; }
 [data-cursor-style="switch2"] .hz-setting-row:has(.hz-choice-trigger[data-state='open']) { border-radius: var(--hz-radius-card); box-shadow: inset 0 0 0 var(--hz-focus-width) #398de8; }
+[data-cursor-style="switch2"] .hz-choice-sheet:not([data-positioned]) { opacity: 0; pointer-events: none; }
 [data-cursor-style="switch2"] .hz-choice-sheet {
   inset: var(--hz-picker-top, 12px) var(--hz-picker-right, 12px) auto auto;
   width: max-content; min-width: min(14em, calc(100% - 1.5rem)); max-width: min(26em, calc(100% - 1.5rem)); max-height: calc(100% - 1.5rem);
