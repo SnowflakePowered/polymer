@@ -3,9 +3,12 @@ package gg.polymer.frontend.shell
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.PixelFormat
+import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.Settings
@@ -35,6 +38,14 @@ import com.google.androidgamesdk.gametextinput.Settings as TextInputSettings
 open class ShellActivity : GameActivity() {
     private var pickIntent: Intent? = null
     private var keyboard: InputConnection? = null
+
+    private val vibrator by lazy { getSystemService(Vibrator::class.java) }
+    private val touchAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
+    private var focused = false
+    private var vibrating = false
 
     private val documents = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data
@@ -90,9 +101,28 @@ open class ShellActivity : GameActivity() {
     /** The system shows its bars again when focus returns, so hide them each time. */
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) {
-            hideSystemBars()
+        synchronized(this) {
+            focused = hasFocus
+            if (!hasFocus && vibrating) vibrate(intArrayOf())
         }
+        if (hasFocus) hideSystemBars()
+    }
+
+    @Suppress("DEPRECATION")
+    @Synchronized
+    fun vibrate(pattern: IntArray): Boolean {
+        val motor = vibrator ?: return false
+        if (!motor.hasVibrator()) return false
+        if (pattern.indices.none { it % 2 == 0 && pattern[it] > 0 }) {
+            if (vibrating) motor.cancel()
+            vibrating = false
+            return true
+        }
+        if (!focused) return false
+        val timings = LongArray(pattern.size + 1) { if (it == 0) 0 else pattern[it - 1].toLong() }
+        motor.vibrate(VibrationEffect.createWaveform(timings, -1), touchAttributes)
+        vibrating = true
+        return true
     }
 
     private fun hideSystemBars() {

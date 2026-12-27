@@ -8,6 +8,19 @@ pub struct EventResult {
     pub propagation_stopped: bool,
 }
 
+#[op2]
+pub(super) fn op_navigator_vibrate(#[serde] pattern: Vec<i32>) -> bool {
+    #[cfg(target_os = "android")]
+    {
+        crate::android::Activity::vibrate(&pattern)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = pattern;
+        false
+    }
+}
+
 #[op2(fast)]
 pub(super) fn op_event_result(
     state: &mut OpState,

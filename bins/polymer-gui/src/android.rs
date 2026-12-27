@@ -143,6 +143,16 @@ impl Activity {
         })
     }
 
+    pub(crate) fn vibrate(pattern: &[i32]) -> bool {
+        Self::with_env(|env, activity| {
+            let timings = env.new_int_array(pattern.len() as i32)?;
+            env.set_int_array_region(&timings, 0, pattern)?;
+            env.call_method(activity, "vibrate", "([I)Z", &[JValue::Object(&timings)])?
+                .z()
+        })
+        .unwrap_or(false)
+    }
+
     /// Hands the event loop `event`, from a thread of Android's.
     fn wake(event: UserEvent) -> bool {
         WAKE.get()

@@ -18,7 +18,7 @@ use super::dom::{
     op_dom_take_layout, op_dom_template_content, op_dom_text, op_dom_text_content,
 };
 use super::filesystem::{op_fs_pick, op_fs_storage};
-use super::input::{EventResult, op_event_result};
+use super::input::{EventResult, op_event_result, op_navigator_vibrate};
 use super::media::{
     op_media_configure, op_media_load, op_media_pause, op_media_play, op_media_seek, op_media_state,
 };
@@ -113,6 +113,7 @@ deno_core::extension!(
         op_shell_resolve_asset,
         op_shell_read_asset,
         op_event_result,
+        op_navigator_vibrate,
         op_fs_pick,
         op_fs_storage,
     ],
@@ -155,6 +156,13 @@ pub struct Runtime {
     inspector_address: std::net::SocketAddr,
     #[allow(clippy::type_complexity)]
     layouts: std::collections::HashMap<u8, (LayoutCache, Option<(u32, u32, u32)>)>,
+}
+
+#[cfg(target_os = "android")]
+impl Drop for Runtime {
+    fn drop(&mut self) {
+        crate::android::Activity::vibrate(&[]);
+    }
 }
 
 impl Runtime {
