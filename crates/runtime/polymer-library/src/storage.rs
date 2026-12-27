@@ -317,10 +317,11 @@ impl StorageManager {
         for platform in Self::platforms(&self.root.join("platforms")).await {
             let repository = self.repository(&platform)?;
             for kind in StorageKind::ALL {
+                if !ConsoleStorage::supports(kind, &platform) {
+                    continue;
+                }
                 for id in repository.ids(kind)? {
-                    if let Ok(storage) = self.open(kind, &platform, id).await
-                        && let Ok(metadata) = storage.metadata().await
-                    {
+                    if let Ok(metadata) = repository.volume(kind, id).require_volumeinfo().await {
                         storages.push((kind, metadata));
                     }
                 }
