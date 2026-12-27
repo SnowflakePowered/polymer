@@ -113,7 +113,7 @@ export class Shell extends ShellCore<ShellState> {
   }
 
   async open(game: Pick<LibraryEntry, "path" | "name" | "emulator">, then: "details" | "launch") {
-    if (then === "launch" && !await window.Polymer.emulator.confirmLaunch()) return;
+    if (then === "launch" && !await this.games.confirmLaunch()) return;
     this.preparation?.abort();
     const preparation = this.preparation = new AbortController();
     this.update(state => {
@@ -136,7 +136,7 @@ export class Shell extends ShellCore<ShellState> {
 
   async launch({ launchableId, draft }: Pick<ShellState, "launchableId" | "draft"> = this.state, signal?: AbortSignal) {
     if (!launchableId || !draft) return;
-    if (!signal && !await window.Polymer.emulator.confirmLaunch()) return;
+    if (!signal && !await this.games.confirmLaunch()) return;
     const title = this.state.title ?? draft.name;
     this.update(state => { state.phase = { kind: "launching", name: title }; state.cover = true; });
     try {

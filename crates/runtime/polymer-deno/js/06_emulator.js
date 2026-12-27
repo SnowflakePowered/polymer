@@ -1,6 +1,6 @@
 import {
   op_emulator_close,
-  op_emulator_confirm_launch,
+  op_emulator_close_active,
   op_emulator_input,
   op_emulator_launch,
   op_emulator_message,
@@ -425,10 +425,9 @@ export function createEmulator() {
   Object.defineProperties(Emulator, {
     LaunchInstance: { value: LaunchInstance },
     activeLaunch: { get: () => activeLaunch },
-    confirmLaunch: { value: async () => {
+    closeActive: { value: async ({ owner, prepared }) => {
       const previous = activeLaunch;
-      if (previous?.state === "closing") await previous.closed;
-      if (!await op_emulator_confirm_launch()) return false;
+      if (!await op_emulator_close_active(owner, prepared)) return false;
       if (previous && activeLaunch === previous) await previous.closed;
       return !activeLaunch;
     } },

@@ -117,7 +117,7 @@ export class Shell extends ShellCore<ShellState> {
   }
 
   async open(game: Pick<LibraryEntry, "path" | "name" | "emulator" | "platform">, then: "inspect" | "launch") {
-    if (then === "launch" && !await window.Polymer.emulator.confirmLaunch()) return;
+    if (then === "launch" && !await this.games.confirmLaunch()) return;
     this.preparation?.abort();
     const preparation = this.preparation = new AbortController();
     this.update(state => { state.phase = { kind: "preparing", name: game.name, path: game.path, platform: game.platform }; });
@@ -141,7 +141,7 @@ export class Shell extends ShellCore<ShellState> {
 
   async launch(inserted?: Promise<void>, { launchableId, draft }: Pick<ShellState, "launchableId" | "draft"> = this.state, signal?: AbortSignal) {
     if (!launchableId || !draft) return;
-    if (!signal && !await window.Polymer.emulator.confirmLaunch()) return;
+    if (!signal && !await this.games.confirmLaunch()) return;
     this.update(state => { state.phase = { kind: "launching", name: draft.name }; });
     try {
       const [request] = await Promise.all([this.games.launch(launchableId, structuredClone(snapshot(draft))), inserted]);

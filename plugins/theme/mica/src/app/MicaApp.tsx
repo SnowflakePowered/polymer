@@ -1,7 +1,7 @@
 import { For, Show, createMemo, onSettled, type ParentProps } from "solid-js";
 import { createRouter, memoryHistory, useLocation } from "@solidjs/router";
 import { InputActionSource } from "@polymer-fe/frontend/input-actions";
-import { NavRail, NavigationController, NavigationProvider, Toast, TopBar, useInputScope, useNavigation } from "../ui";
+import { NavRail, Button, Modal, NavigationController, NavigationProvider, Toast, TopBar, useInputScope, useNavigation } from "../ui";
 import { HomePage } from "../pages/library/HomePage";
 import { LibraryPage } from "../pages/library/LibraryPage";
 import { DetailsPage } from "../pages/details/DetailsPage";
@@ -69,6 +69,10 @@ function Frame(props: ParentProps) {
     <SaveStatesModal />
     <TextInputModal />
     <TextInputModal source={useNavigation().fields} />
+    <Show when={shell.launchConfirmation()}>{prompt => <Modal open title={prompt().title} description={prompt().description} onClose={() => prompt().answer(false)} buttons={<>
+      <Button data-autofocus onClick={() => prompt().answer(false)}>Cancel</Button>
+      <Button danger onClick={() => prompt().answer(true)}>{prompt().confirm}</Button>
+    </>} />}</Show>
     <Toasts />
   </div>;
 }

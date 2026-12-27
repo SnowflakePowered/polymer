@@ -29,7 +29,7 @@ pub struct CredentialRecipients {
 
 #[derive(Clone)]
 pub struct EmulatorRecipients {
-    pub confirm_launch: Recipient<emulator::ConfirmLaunch>,
+    pub close_active: Recipient<emulator::CloseActive>,
     pub launch: Recipient<emulator::Launch>,
     pub close: Recipient<emulator::Close>,
     pub set_volume: Recipient<emulator::SetVolume>,

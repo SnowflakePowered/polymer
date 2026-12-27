@@ -12,6 +12,22 @@ pub(super) struct PreparedLaunch {
 }
 
 impl PreparedLaunch {
+    pub fn conflict(
+        owner: &tokio::sync::watch::Receiver<String>,
+        prepared: Option<&Self>,
+    ) -> Value {
+        let mut error = polymer_pluginhost::runtime::PluginInvocationError::new(
+            "gameactive",
+            "GAME_ACTIVE",
+            "Another game is already starting or running.",
+        );
+        error.details = Some(Box::new(serde_json::json!({
+            "owner": owner.borrow().as_str(),
+            "prepared": prepared.is_some_and(|request| request.permit.owns(owner)),
+        })));
+        serde_json::json!(error)
+    }
+
     pub fn register(
         &self,
         object: &mut serde_json::Map<String, Value>,

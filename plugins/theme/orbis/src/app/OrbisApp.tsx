@@ -5,6 +5,7 @@ import { NavigationProvider, useInputScope, useNavigation } from "@polymer-fe/so
 import { OrbisNavigation, useSounds } from "../ui/sounds";
 import { NoticeView, Notifications, StatusBar } from "../ui/status";
 import { DownloadDialog, Splash } from "../ui/splash";
+import { ActionButton, Dialog } from "../ui/controls";
 import { TextInputPrompt } from "../pages/game/Keyboard";
 import { HomePage } from "../pages/HomePage";
 import { SettingsPage } from "../pages/SettingsPage";
@@ -87,6 +88,10 @@ function Frame(props: ParentProps) {
     <Splash />
     <DownloadDialog />
     <TextInputPrompt source={useNavigation().fields} />
+    <Show when={shell.launchConfirmation()}>{prompt => <Dialog open title={prompt().title} onClose={() => prompt().answer(false)} buttons={<>
+      <ActionButton action="back" tone="gray" label="Cancel" focusable data-autofocus onClick={() => prompt().answer(false)} />
+      <ActionButton tone="red" label={prompt().confirm} focusable onClick={() => prompt().answer(true)} />
+    </>}><p>{prompt().description}</p></Dialog>}</Show>
     <Toasts />
     <Show when={captioned()}><CaptionButtons /></Show>
   </div>;

@@ -4,40 +4,21 @@ use actix::{Context, Handler, ResponseActFuture, WrapFuture};
 use polymer_runtime::frontend::emulator::*;
 use std::time::Instant;
 
-impl Handler<ConfirmLaunch> for GuiActor {
-    type Result = actix::ResponseFuture<Result<bool, String>>;
+impl Handler<CloseActive> for GuiActor {
+    type Result = Result<bool, String>;
 
-    fn handle(&mut self, message: ConfirmLaunch, _: &mut Context<Self>) -> Self::Result {
-        let state = self.state.clone();
-        Box::pin(async move {
-            if !message.prepared {
-                let owns = state.with(|state| Ok(state.game_host.owns_launch(&message.owner)))?;
-                if !owns {
-                    return Ok(message.owner.has_changed().is_err());
-                }
-                if state.with(|state| {
-                    Ok(state.game_host.launch_token().is_none()
-                        || state.game_host.has_exited()
-                        || state.quitting)
-                })? {
-                    return Ok(true);
-                }
+    fn handle(&mut self, message: CloseActive, _: &mut Context<Self>) -> Self::Result {
+        self.state.with(|state| {
+            if !state.game_host.owns_launch(&message.owner) {
+                return Ok(message.owner.has_changed().is_err());
             }
-            let confirmed = state.with(|state| Ok(state.confirm_game_close(message.prepared)))?;
-            if !confirmed.await.unwrap_or(false) {
-                return Ok(false);
+            if !state.quitting
+                && !state.game_host.has_exited()
+                && let Some(token) = state.game_host.launch_token()
+            {
+                state.begin_quit(token, false);
             }
-            if message.prepared {
-                return Ok(true);
-            }
-            state.with(|state| {
-                if state.game_host.owns_launch(&message.owner)
-                    && let Some(token) = state.game_host.launch_token()
-                {
-                    state.begin_quit(token, false);
-                }
-                Ok(true)
-            })
+            Ok(true)
         })
     }
 }

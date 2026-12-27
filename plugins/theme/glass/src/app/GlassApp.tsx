@@ -7,7 +7,7 @@ import { TextPrompt } from "../pages/game/TextPrompt";
 import { LibraryPage } from "../pages/LibraryPage";
 import { GamePage } from "../pages/game/GamePage";
 import { SettingsWindow } from "../pages/SettingsPage";
-import { MACOS, OverlayMount, dragArea } from "../ui/controls";
+import { Button, MACOS, OverlayMount, Sheet, dragArea } from "../ui/controls";
 import { ShellProvider, useShell } from "./shell";
 
 const history = memoryHistory("/");
@@ -75,6 +75,10 @@ function Frame(props: ParentProps) {
       }</Show>
     </div>
     <TextPrompt source={useNavigation().fields} />
+    <Show when={shell.launchConfirmation()}>{prompt => <Sheet open title={prompt().title} onClose={() => prompt().answer(false)} buttons={<>
+      <Button label="Cancel" data-autofocus onClick={() => prompt().answer(false)} />
+      <Button tone="destructive" label={prompt().confirm} onClick={() => prompt().answer(true)} />
+    </>}><p>{prompt().description}</p></Sheet>}</Show>
     <Toasts />
   </div>;
 }

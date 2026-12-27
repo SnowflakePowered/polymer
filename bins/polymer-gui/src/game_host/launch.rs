@@ -206,7 +206,7 @@ impl GameHost {
             .or_else(|| self.active_token())
     }
 
-    pub fn owns_launch(&self, owner: &tokio::sync::watch::Receiver<()>) -> bool {
+    pub fn owns_launch(&self, owner: &tokio::sync::watch::Receiver<String>) -> bool {
         self.launching
             .as_ref()
             .map(|pending| &pending.permit)

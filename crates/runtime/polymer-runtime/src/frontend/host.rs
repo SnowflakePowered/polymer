@@ -536,13 +536,12 @@ impl PolymerHost for FrontendServices {
         Box::pin(async move {
             let launch = polymer_pluginhost::runtime::ExportInvocation::is_emulator_launch(&path);
             let permit = if launch {
-                let Some(permit) = emulator::LaunchPermit::acquire() else {
-                    let error = polymer_pluginhost::runtime::PluginInvocationError::new(
-                        "InvalidStateError",
-                        "GAME_ACTIVE",
-                        "Another game is already starting or running.",
-                    );
-                    return serde_json::json!({ "ok": false, "error": error });
+                let permit = match emulator::LaunchPermit::acquire() {
+                    Ok(permit) => permit,
+                    Err(owner) => {
+                        let error = PreparedLaunch::conflict(&owner, prepared.lock().as_ref());
+                        return serde_json::json!({ "ok": false, "error": error });
+                    }
                 };
                 if let Some(updates) = updates
                     && let Err(error) = updates.require_emulator_ready(&plugin).await
@@ -676,39 +675,45 @@ impl PolymerHost for FrontendServices {
             .ok_or_else(|| "library service is unavailable".to_owned())
     }
 
-    fn emulator_confirm_launch(&self) -> ApiFuture<Result<bool, String>> {
+    fn launch_conflict(&self) -> Value {
+        emulator::LaunchPermit::current().map_or(Value::Null, |owner| {
+            PreparedLaunch::conflict(&owner, self.prepared.lock().as_ref())
+        })
+    }
+
+    fn emulator_close_active(&self, id: String, prepared: bool) -> ApiFuture<Result<bool, String>> {
         let Some(mut owner) = emulator::LaunchPermit::current() else {
             return Box::pin(async { Ok(true) });
         };
-        let prepared = self.prepared.clone();
-        let pending = prepared
-            .lock()
-            .as_ref()
-            .is_some_and(|request| request.permit.owns(&owner));
-        let confirm = self.commands.request(
-            |recipients| &recipients.emulator.confirm_launch,
-            emulator::ConfirmLaunch {
-                owner: owner.clone(),
-                prepared: pending,
-            },
-            "emulator host is unavailable",
-        );
-        Box::pin(async move {
-            if !confirm.await? {
-                return Ok(false);
-            }
-            if pending {
-                let request = prepared
-                    .lock()
-                    .take_if(|request| request.permit.owns(&owner));
+        if *owner.borrow() != id {
+            return Box::pin(async { Ok(false) });
+        }
+        if prepared {
+            let request = self
+                .prepared
+                .lock()
+                .take_if(|request| request.permit.owns(&owner));
+            return Box::pin(async move {
                 if let Some(request) = request {
                     tokio::task::spawn_blocking(move || request.discard())
                         .await
                         .map_err(|error| error.to_string())?;
                 }
-            } else {
-                let _ = owner.changed().await;
+                Ok(emulator::LaunchPermit::current().is_none())
+            });
+        }
+        let close = self.commands.request(
+            |recipients| &recipients.emulator.close_active,
+            emulator::CloseActive {
+                owner: owner.clone(),
+            },
+            "emulator host is unavailable",
+        );
+        Box::pin(async move {
+            if !close.await? {
+                return Ok(false);
             }
+            let _ = owner.changed().await;
             Ok(emulator::LaunchPermit::current().is_none())
         })
     }

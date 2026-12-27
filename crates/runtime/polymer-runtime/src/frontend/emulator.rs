@@ -3,40 +3,36 @@ use serde_json::Value;
 use std::time::Duration;
 use tokio::sync::watch;
 
-static GAME: parking_lot::Mutex<Option<watch::Receiver<()>>> = parking_lot::Mutex::new(None);
+static GAME: parking_lot::Mutex<Option<watch::Receiver<String>>> = parking_lot::Mutex::new(None);
 
-pub struct LaunchPermit(watch::Sender<()>);
+pub struct LaunchPermit(watch::Sender<String>);
 
 impl LaunchPermit {
-    pub(super) fn acquire() -> Option<Self> {
+    pub(super) fn acquire() -> Result<Self, watch::Receiver<String>> {
         let mut current = GAME.lock();
-        if current
-            .as_ref()
-            .is_some_and(|owner| owner.has_changed().is_ok())
-        {
-            return None;
+        if let Some(owner) = current.as_ref().filter(|owner| owner.has_changed().is_ok()) {
+            return Err(owner.clone());
         }
-        let (permit, owner) = watch::channel(());
+        let (permit, owner) = watch::channel(uuid::Uuid::new_v4().to_string());
         *current = Some(owner);
-        Some(Self(permit))
+        Ok(Self(permit))
     }
 
-    pub(super) fn current() -> Option<watch::Receiver<()>> {
+    pub(super) fn current() -> Option<watch::Receiver<String>> {
         GAME.lock()
             .clone()
             .filter(|owner| owner.has_changed().is_ok())
     }
 
-    pub fn owns(&self, owner: &watch::Receiver<()>) -> bool {
+    pub fn owns(&self, owner: &watch::Receiver<String>) -> bool {
         self.0.subscribe().same_channel(owner)
     }
 }
 
 #[derive(actix::Message)]
 #[rtype(result = "Result<bool, String>")]
-pub struct ConfirmLaunch {
-    pub owner: watch::Receiver<()>,
-    pub prepared: bool,
+pub struct CloseActive {
+    pub owner: watch::Receiver<String>,
 }
 
 #[derive(actix::Message)]

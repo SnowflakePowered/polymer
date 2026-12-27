@@ -1,4 +1,4 @@
-import type { ConfigurationApi, ConfigurationSelection, EmulatorApi, EmulatorNotReady, Job, JobsApi, LaunchInstance, LaunchOptions, LaunchRequest, LibraryApi, PackageConfiguration } from "./polymer";
+import type { ConfigurationApi, ConfigurationSelection, EmulatorApi, EmulatorNotReady, GameActive, Job, JobsApi, LaunchInstance, LaunchOptions, LaunchRequest, LibraryApi, PackageConfiguration } from "./polymer";
 
 export const DUAL_SCREEN_PLATFORMS = ["NINTENDO_3DS", "NINTENDO_N3DS"];
 export const LAUNCH_BLOCKED_CODES = ["PREFLIGHT_BLOCKED", "PLATFORM_UNAVAILABLE", "NAND_REQUIRED"];
@@ -7,6 +7,13 @@ const WII = "NINTENDO_WII";
 const WII_REMOTE = "WII_REMOTE_CONTROLLER";
 
 export type ResolvedGame = { launchableId: string; draft: PackageConfiguration };
+export class LaunchCancelled extends Error {}
+export type LaunchConfirmation = Readonly<{
+  title: string;
+  description: string;
+  confirm: string;
+  answer(approved: boolean): void;
+}>;
 export type LaunchDownload = Readonly<{
   id: string;
   name: string;
@@ -30,10 +37,45 @@ const DOWNLOAD_STAGES = { preparing: "Preparing", downloading: "Downloading", ex
 
 /** Resolves library paths into editable launch configurations and launch requests. */
 export class GameLauncher {
+  private confirming = false;
+
   constructor(
     private polymer: Readonly<{ library: LibraryApi; configuration: ConfigurationApi; emulator: EmulatorApi; jobs: JobsApi }>,
     private onDownload?: (progress: LaunchDownload | null) => void,
+    private onConflict?: (confirmation: LaunchConfirmation | null) => void,
   ) {}
+
+  async confirmLaunch(): Promise<boolean> {
+    if (this.confirming) return false;
+    const previous = this.polymer.emulator.activeLaunch;
+    if (previous?.state === "closing") await previous.closed;
+    try {
+      this.polymer.configuration.checkLaunch();
+      return true;
+    } catch (error) {
+      if (!(error instanceof Error) || error.name !== "gameactive") throw error;
+      return this.replaceActiveGame((error as Error & { details: GameActive }).details);
+    }
+  }
+
+  private async replaceActiveGame(conflict: GameActive): Promise<boolean> {
+    const show = this.onConflict;
+    if (!show || this.confirming) return false;
+    this.confirming = true;
+    try {
+      const approved = await new Promise<boolean>(answer => show({
+        title: conflict.prepared ? "Cancel the pending launch?" : "Force close the current game?",
+        description: conflict.prepared ? "Another game is waiting to start. Cancel that launch and start this game instead?"
+          : "Starting another game will close the current game. Any unsaved progress will be lost.",
+        confirm: conflict.prepared ? "Cancel launch" : "Force close",
+        answer,
+      }));
+      return approved && await this.polymer.emulator.closeActive(conflict);
+    } finally {
+      show(null);
+      this.confirming = false;
+    }
+  }
 
   async resolve(path: string, emulator?: string, signal?: AbortSignal): Promise<ResolvedGame> {
     const launchable = await this.polymer.library.launchables.find(path);
@@ -65,7 +107,10 @@ export class GameLauncher {
       .filter((disc, index, all) => all.findIndex(other => other.binaryId === disc.binaryId) === index)
       .map(disc => disc.binaryId === launchable?.binaryId ? launchableId : disc.id);
     return this.polymer.configuration.onLaunch(discs.length > 1 ? discs : launchableId, selection,
-      event => this.waitForDownload(emulator.id, event.detail));
+      event => this.waitForDownload(emulator.id, event.detail),
+      this.onConflict && (async event => {
+        if (!await this.replaceActiveGame(event.detail)) throw new LaunchCancelled();
+      }));
   }
 
   private async waitForDownload(id: string, { refresh, name, notification }: EmulatorNotReady) {

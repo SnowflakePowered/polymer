@@ -59,9 +59,11 @@ export type ConfigurationSelection = {
   storage?: Record<string, string | string[]>;
 };
 
+export type GameActive = Readonly<{ owner: string; prepared: boolean }>;
 export type EmulatorNotReady = Readonly<{ refresh: string; name: string; notification: Job }>;
 
 export interface ConfigurationApi extends EventTarget {
+  addEventListener(type: "gameactive", listener: (event: CustomEvent<GameActive>) => void, options?: AddEventListenerOptions | boolean): void;
   addEventListener(type: "emulatornotready", listener: (event: CustomEvent<EmulatorNotReady>) => void, options?: AddEventListenerOptions | boolean): void;
   addEventListener(type: string, listener: EventListenerOrEventListenerObject | null, options?: AddEventListenerOptions | boolean): void;
   describe(launchableId: string, options?: { emulator?: string }): Promise<PackageConfiguration>;
@@ -77,9 +79,11 @@ export interface ConfigurationApi extends EventTarget {
     update(platform: string, settings: PlatformSettings): Promise<PlatformConfiguration>;
   };
   prepare(launchableId: string, selection: ConfigurationSelection): Promise<unknown>;
+  checkLaunch(): void;
   onLaunch(
     launchableId: string | readonly string[],
     selection: ConfigurationSelection,
     onEmulatorNotReady?: (event: CustomEvent<EmulatorNotReady>) => Promise<void>,
+    onGameActive?: (event: CustomEvent<GameActive>) => Promise<void>,
   ): Promise<LaunchRequest>;
 }

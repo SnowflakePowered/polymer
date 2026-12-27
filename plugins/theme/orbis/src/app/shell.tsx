@@ -115,7 +115,7 @@ export class Shell extends ShellCore<ShellState> {
   async start(game: Title) {
     if (this.state.splash) return;
     await this.closed;
-    if (!await window.Polymer.emulator.confirmLaunch() || this.state.splash) return;
+    if (!await this.games.confirmLaunch() || this.state.splash) return;
     this.update(state => {
       state.splash = { path: game.path, name: game.name };
       state.phase = { kind: "preparing", name: game.name, path: game.path, platform: game.platform };
