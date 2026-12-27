@@ -1,4 +1,4 @@
-import type { HookApi, HookChannel, JavaObject } from "polymer:hook";
+import type { HookApi, HookChannel, HookInputDefinition, JavaObject } from "polymer:hook";
 
 /**
  * Drives Lemuroid through its `GLRetroView`: Polymer's pads and touches become the libretro pads and pointer, and a
@@ -6,7 +6,7 @@ import type { HookApi, HookChannel, JavaObject } from "polymer:hook";
  * with a state's path. Lemuroid writes save memory only when a game is left, so pausing writes it to `memory`. The
  * reply is `[1]` once done, or `[0]` while no game runs.
  */
-export function android(hook: HookApi, channel?: HookChannel) {
+export function android(hook: HookApi, channel: HookChannel | undefined, { input }: { input: HookInputDefinition }) {
     const java = hook.java!;
     const LIBRETRO = "com.swordfish.libretrodroid.LibretroDroid";
     const VIEW = "com.swordfish.libretrodroid.GLRetroView";
@@ -67,7 +67,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
             stick[event.component === "x" ? 0 : 1] = event.value;
             java.call(view, "sendMotionEvent", "(IFFI)V", event.id, stick[0], stick[1], event.player);
         }
-    });
+    }, input);
 
     const path = (name: string): JavaObject => java.call(
         java.call("java.nio.file.Paths", "get", "(Ljava/net/URI;)Ljava/nio/file/Path;",

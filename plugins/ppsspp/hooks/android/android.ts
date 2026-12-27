@@ -1,4 +1,4 @@
-import type { HookApi, HookChannel } from "polymer:hook";
+import type { HookApi, HookChannel, HookInputDefinition } from "polymer:hook";
 
 /**
  * Delivers Polymer's pads, and the keys of the plugin's hotkeys, through `NativeApp`, PPSSPP's Android input
@@ -7,7 +7,7 @@ import type { HookApi, HookChannel } from "polymer:hook";
  * `load_state_N` or `pause` with the state it sets; the reply is `[1]` once PPSSPP has it, or `[0]` to leave
  * the action to its hotkeys.
  */
-export function android(hook: HookApi, channel?: HookChannel) {
+export function android(hook: HookApi, channel: HookChannel | undefined, { input }: { input: HookInputDefinition }) {
     const java = hook.java!;
     const APP = "org.ppsspp.ppsspp.NativeApp";
     const PAD = 10;
@@ -26,7 +26,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
         } else if (event.kind === "control" && event.group === "axis") {
             java.call(APP, "joystickAxis", "(I[I[FI)V", PAD + event.player, [event.id], [event.value], 1);
         }
-    });
+    }, input);
 
     const HANDLED = new Uint8Array([1]);
     const UNHANDLED = new Uint8Array([0]);

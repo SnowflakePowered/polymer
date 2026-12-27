@@ -1,7 +1,7 @@
-import type { HookApi, HookChannel } from "polymer:hook";
+import type { HookApi, HookChannel, HookInputDefinition } from "polymer:hook";
 
 /** A request on `channel` names how the picture is scaled: `fit`, `integer` or `stretch`. */
-export function android(hook: HookApi, channel?: HookChannel) {
+export function android(hook: HookApi, channel: HookChannel | undefined, { input }: { input: HookInputDefinition }) {
     /** My Boy! puts A on the right face button and B on the bottom one. */
     const java = hook.java!;
     const windows = java.call("android.view.WindowManagerGlobal", "getInstance", "()Landroid/view/WindowManagerGlobal;");
@@ -44,7 +44,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
         java.call(view, "dispatchKeyEvent", "(Landroid/view/KeyEvent;)Z", key);
         java.release(key);
         java.release(view);
-    });
+    }, input);
 
     channel?.handle((request) => {
         scaling = String.fromCharCode(...request);

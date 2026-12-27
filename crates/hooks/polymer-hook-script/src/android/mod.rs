@@ -127,9 +127,14 @@ impl Android {
             "input",
             Function::new(
                 ctx.clone(),
-                move |ctx: Ctx<'js>, handler: Function<'js>, definition: Opt<String>| {
-                    Input::subscribe(Held::new(engine, &ctx, handler.into_value()), definition.0)
-                        .map_err(|error| Exception::throw_type(&ctx, &error))
+                move |ctx: Ctx<'js>,
+                      handler: Function<'js>,
+                      definition: Opt<Option<Object<'js>>>| {
+                    Input::subscribe(
+                        &ctx,
+                        Held::new(engine, &ctx, handler.into_value()),
+                        definition.0.flatten(),
+                    )
                 },
             )?,
         )?;

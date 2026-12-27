@@ -1,11 +1,11 @@
-import type { HookApi, HookChannel } from "polymer:hook";
+import type { HookApi, HookChannel, HookInputDefinition } from "polymer:hook";
 
 /**
  * Drives ARMSX3 through its core: Polymer's pads become its overlay pads, and a request on `channel` names an
  * action, `{ paused }` or `{ suspend }`, which writes a state and stops the game. The reply is `[1]` once done,
  * or `[0]` when no game runs.
  */
-export function android(hook: HookApi, channel?: HookChannel) {
+export function android(hook: HookApi, channel: HookChannel | undefined, { input }: { input: HookInputDefinition }) {
     const java = hook.java!;
     const CORE = "com.armsx3.core.ARMSX3";
     const RUNNING = 3;
@@ -31,7 +31,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
             java.call(instance(), "overlayPadPressure", "(I[I)Z", event.player, pad.pressures);
         }
         java.call(instance(), "overlayPadData", "(IIIIIII)Z", event.player, pad.digital1, pad.digital2, ...pad.sticks);
-    });
+    }, input);
 
     channel?.handle((request) => {
         const { paused, suspend } = JSON.parse(String.fromCharCode(...request));

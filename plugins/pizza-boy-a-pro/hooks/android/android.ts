@@ -1,4 +1,4 @@
-import type { HookApi, HookChannel, JavaObject } from "polymer:hook";
+import type { HookApi, HookChannel, HookInputDefinition, JavaObject } from "polymer:hook";
 
 /**
  * Drives Pizza Boy through its `MainActivity`: Polymer's first pad becomes key events, and a request on `channel`
@@ -6,7 +6,7 @@ import type { HookApi, HookChannel, JavaObject } from "polymer:hook";
  * States pass through the emulator's own directory at `native`, and are kept at `stored`. The reply is `[1]` once done,
  * or `[0]` while no game runs or a state is still being written.
  */
-export function android(hook: HookApi, channel?: HookChannel) {
+export function android(hook: HookApi, channel: HookChannel | undefined, { input }: { input: HookInputDefinition }) {
     const java = hook.java!;
     const ACTIVITY = "it.dbtecno.pizzaboygbapro.MainActivity";
     const FRAMEBUFFER_BINDING = 0x8ca6;
@@ -52,7 +52,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
             now, now, event.down ? 0 : 1, event.id, 0, 0, -1, 0, 0, 0x401, null);
         java.call(main!, "dispatchKeyEvent", "(Landroid/view/KeyEvent;)Z", key);
         java.release(key);
-    });
+    }, input);
 
     const path = (name: string): JavaObject => java.call(
         java.call("java.nio.file.Paths", "get", "(Ljava/net/URI;)Ljava/nio/file/Path;",

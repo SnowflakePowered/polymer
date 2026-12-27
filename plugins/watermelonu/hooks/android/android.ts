@@ -1,4 +1,4 @@
-import type { HookApi, HookChannel, JavaObject } from "polymer:hook";
+import type { HookApi, HookChannel, HookInputDefinition, JavaObject } from "polymer:hook";
 
 /**
  * Drives WatermelonU through its `NativeEmulation` and `NativeInput`. The GamePad's picture goes to screen 1,
@@ -6,7 +6,7 @@ import type { HookApi, HookChannel, JavaObject } from "polymer:hook";
  * the emulated controller and layout of each player, or `{ paused }`; its reply is `[1]` once done, or `[0]`
  * while no title runs.
  */
-export function android(hook: HookApi, channel?: HookChannel) {
+export function android(hook: HookApi, channel: HookChannel | undefined, { input }: { input: HookInputDefinition }) {
     const java = hook.java!;
     const EMULATION = "info.cemu.cemu.nativeinterface.NativeEmulation";
     const INPUT = "info.cemu.cemu.nativeinterface.NativeInput";
@@ -64,7 +64,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
         } else if (event.group === "axis") {
             java.call(INPUT, "onOverlayAxis", "(IIF)V", controller.index, event.id, event.value);
         }
-    });
+    }, input);
 
     channel?.handle((request) => {
         const message = JSON.parse(String.fromCharCode(...request));

@@ -1,11 +1,11 @@
-import type { HookApi, HookChannel } from "polymer:hook";
+import type { HookApi, HookChannel, HookInputDefinition } from "polymer:hook";
 
 /**
  * Drives SeedlessDS through its `SeedlessCore`: Polymer's first pad and touches on the bottom screen become its
  * input, and a request on `channel` names an action, `{ paused }`, `{ save }` or `{ load }` with a slot, or
  * `{ saved }`, which asks whether the last state is written. The reply is `[1]` once done, `[0]` otherwise.
  */
-export function android(hook: HookApi, channel?: HookChannel) {
+export function android(hook: HookApi, channel: HookChannel | undefined, { input }: { input: HookInputDefinition }) {
     const java = hook.java!;
     const NATIVE = "com.seedlessds.core.SeedlessCore";
     const TOUCHED = 1 << 31;
@@ -45,7 +45,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
             return;
         }
         java.call(NATIVE, "input", "(III)V", buttons, touch, 0);
-    });
+    }, input);
 
     channel?.handle((request) => {
         const { paused, save, saved, load } = JSON.parse(String.fromCharCode(...request));

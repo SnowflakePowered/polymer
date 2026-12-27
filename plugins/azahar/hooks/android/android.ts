@@ -1,4 +1,4 @@
-import type { HookApi, HookChannel } from "polymer:hook";
+import type { HookApi, HookChannel, HookInputDefinition } from "polymer:hook";
 
 /**
  * Drives Azahar's Android build through its `NativeLibrary`: Polymer's pads become its 3DS buttons, circle pad
@@ -6,7 +6,7 @@ import type { HookApi, HookChannel } from "polymer:hook";
  * `{ action, paused? }`, naming one of the plugin's actions with the state `pause` sets, or `{ resume }`, a
  * save-state slot to load; its reply is `[1]` once done, or `[0]` while Azahar is not running yet.
  */
-export function android(hook: HookApi, channel?: HookChannel) {
+export function android(hook: HookApi, channel: HookChannel | undefined, { input }: { input: HookInputDefinition }) {
     const java = hook.java!;
     const NATIVE = "org.citra.citra_emu.NativeLibrary";
     const DEVICE = "Polymer";
@@ -36,7 +36,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
             stick[event.component as "x" | "y"] = event.value;
             java.call(native(), "onGamePadMoveEvent", "(Ljava/lang/String;IFF)Z", DEVICE, event.id, stick.x, stick.y);
         }
-    });
+    }, input);
 
     channel?.handle((request) => {
         const message = JSON.parse(String.fromCharCode(...request));

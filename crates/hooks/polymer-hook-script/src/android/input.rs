@@ -5,7 +5,7 @@ use polymer_hook_input::{
 };
 use polymer_ipc::input::InputMessage;
 use polymer_protocol::input::{GamepadButton, GamepadReport, KeyCode, PointerKind, PointerReport};
-use rquickjs::{Ctx, Function, Object, Value};
+use rquickjs::{Ctx, Exception, Function, Object, Value};
 use std::{
     sync::{Arc, Mutex, OnceLock},
     thread,
@@ -65,14 +65,24 @@ enum Event {
 impl Input {
     const PLAYERS: usize = 8;
 
-    pub(super) fn subscribe(handler: Held, definition: Option<String>) -> Result<(), String> {
+    pub(super) fn subscribe<'js>(
+        ctx: &Ctx<'js>,
+        handler: Held,
+        definition: Option<Object<'js>>,
+    ) -> rquickjs::Result<()> {
         let mapping = definition
-            .as_deref()
-            .map(Definition::from_json)
+            .map(|definition| {
+                let json = ctx
+                    .json_stringify(definition)?
+                    .ok_or_else(|| Exception::throw_type(ctx, "hook input must be serializable"))?
+                    .to_string()?;
+                Definition::from_json(&json).map_err(|error| Exception::throw_type(ctx, &error))
+            })
             .transpose()?
             .map(Mapping::new)
             .map(Mutex::new);
-        let hub = Self::hub().ok_or("Hook.input has no session to read")?;
+        let hub = Self::hub()
+            .ok_or_else(|| Exception::throw_internal(ctx, "Hook.input has no session to read"))?;
         let mut started = false;
         let handlers = INPUT.get_or_init(|| {
             started = true;
@@ -93,7 +103,7 @@ impl Input {
         thread::Builder::new()
             .name("polymer-hook-input".into())
             .spawn(move || input.run())
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| Exception::throw_internal(ctx, &error.to_string()))?;
         Ok(())
     }
 

@@ -1,4 +1,4 @@
-import type { HookApi, HookChannel, JavaObject } from "polymer:hook";
+import type { HookApi, HookChannel, HookInputDefinition, JavaObject } from "polymer:hook";
 
 /**
  * Drives Pizza Boy Double Slice through its `MainActivity`: Polymer's first pad becomes key events, and a request on
@@ -9,7 +9,7 @@ import type { HookApi, HookChannel, JavaObject } from "polymer:hook";
  * The emulator draws each DS screen to a view of its own. The bottom one moves to a virtual display, and the top one is
  * told to draw both screens stacked, centred on Polymer's screen, whose lower half is the DS touch screen.
  */
-export function android(hook: HookApi, channel?: HookChannel) {
+export function android(hook: HookApi, channel: HookChannel | undefined, { input }: { input: HookInputDefinition }) {
     const java = hook.java!;
     const ACTIVITY = "com.pizzaemulators.pbds.MainActivity";
     const BOTTOM = { width: 1024, height: 768, density: 160 };
@@ -105,7 +105,7 @@ export function android(hook: HookApi, channel?: HookChannel) {
             now, now, event.down ? 0 : 1, event.id, 0, 0, -1, 0, 0, 0x401, null);
         java.call(main!, "dispatchKeyEvent", "(Landroid/view/KeyEvent;)Z", key);
         java.release(key);
-    });
+    }, input);
 
     const path = (name: string): JavaObject => java.call(
         java.call("java.nio.file.Paths", "get", "(Ljava/net/URI;)Ljava/nio/file/Path;",

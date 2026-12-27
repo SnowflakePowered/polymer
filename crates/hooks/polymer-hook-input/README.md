@@ -15,8 +15,21 @@ import input from "pkg:hooks/android/input.toml";
 scripts: [{ script: android, channel, input }]
 ```
 
-The channel is optional. Registration serializes the definition alongside the
-function's source, so the hook does not need to capture module imports.
+The channel is optional. Registration collects all properties except `script`
+and `channel` into a JSON-compatible object and passes it as the third argument.
+Hooks destructure these keyword arguments by name. TOML imports are already
+JavaScript objects; registration does not interpret their contents. The hook
+passes its input definition directly to `Hook.input`:
+
+```ts
+export function android(hook: HookApi, channel: HookChannel | undefined, { input }: { input: HookInputDefinition }) {
+    hook.input!((event) => {
+        if (event.kind === "control") deliver(event);
+    }, input);
+}
+```
+
+The Rust input bridge validates and compiles the object when subscribing.
 
 ## Binding definitions
 
