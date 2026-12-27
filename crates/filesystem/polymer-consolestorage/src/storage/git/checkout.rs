@@ -123,10 +123,12 @@ impl GitVolumeStorage {
         index.set_path(&self.inner.index_path);
         index
             .write(gix::index::write::Options::default())
-            .map_err(|error| Error::git("write volume checkout index", error))
+            .map_err(|error| Error::git("write volume checkout index", error))?;
+        self.inner.set_nand_dirty(!pending.is_empty())
     }
 
     pub(super) fn remove_from_index(&self, object_hash: gix::hash::Kind) -> Result<(), Error> {
+        self.inner.set_nand_dirty(false)?;
         if !self.inner.index_path.is_file() {
             return Ok(());
         }

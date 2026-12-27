@@ -34,8 +34,7 @@ impl Storage for GitVolumeStorage {
                 .insert(directory.as_str().to_owned(), OverlayEntry::Directory);
         }
         drop(working);
-        self.inner.touch(path);
-        Ok(())
+        self.inner.touch(path)
     }
 
     fn create(&self, path: &str) -> Result<Arc<dyn StorageFile>, Error> {
@@ -50,7 +49,7 @@ impl Storage for GitVolumeStorage {
             .write()
             .entries
             .insert(path.to_owned(), OverlayEntry::File);
-        self.inner.touch(path);
+        self.inner.touch(path)?;
         self.inner.changes.notify_one();
         Ok(Arc::new(GitVolumeFile {
             file,
@@ -93,7 +92,7 @@ impl Storage for GitVolumeStorage {
             .write()
             .entries
             .insert(path.to_owned(), OverlayEntry::Deleted);
-        self.inner.touch(path);
+        self.inner.touch(path)?;
         self.inner.changes.notify_one();
         Ok(())
     }
@@ -112,7 +111,7 @@ impl Storage for GitVolumeStorage {
             .write()
             .entries
             .insert(dest.to_owned(), OverlayEntry::File);
-        self.inner.touch(dest);
+        self.inner.touch(dest)?;
         self.inner.changes.notify_one();
         Ok(result)
     }
@@ -132,7 +131,7 @@ impl Storage for GitVolumeStorage {
                 .write()
                 .entries
                 .insert(dest.clone(), OverlayEntry::File);
-            self.inner.touch(&dest);
+            self.inner.touch(&dest)?;
             self.inner.changes.notify_one();
             Ok(result)
         })
@@ -184,8 +183,8 @@ impl MountableStorage for GitVolumeStorage {
             }
         }
         drop(working);
-        self.inner.touch(from);
-        self.inner.touch(to);
+        self.inner.touch(from)?;
+        self.inner.touch(to)?;
         self.inner.changes.notify_one();
         Ok(())
     }
@@ -214,8 +213,9 @@ pub(super) struct GitVolumeFile {
 struct WriteCall<'a>(&'a GitVolumeFile);
 
 impl<'a> WriteCall<'a> {
-    fn begin(file: &'a GitVolumeFile) -> Self {
+    fn begin(file: &'a GitVolumeFile) -> Result<Self, Error> {
         let mut working = file.volume.working.write();
+        file.volume.set_nand_dirty(true)?;
         working
             .entries
             .entry(file.path.clone())
@@ -227,7 +227,7 @@ impl<'a> WriteCall<'a> {
             .or_default()
             .writing += 1;
         drop(working);
-        Self(file)
+        Ok(Self(file))
     }
 }
 
@@ -251,12 +251,12 @@ impl StorageFile for GitVolumeFile {
     }
 
     fn write_at(&self, offset: u64, buffer: &[u8]) -> Result<usize, Error> {
-        let _call = WriteCall::begin(self);
+        let _call = WriteCall::begin(self)?;
         self.file.write_at(offset, buffer)
     }
 
     fn set_len(&self, len: u64) -> Result<(), Error> {
-        let _call = WriteCall::begin(self);
+        let _call = WriteCall::begin(self)?;
         self.file.set_len(len)
     }
 
@@ -285,7 +285,9 @@ impl VolumeStorage for GitVolumeStorage {
         if !self.inner.working.read().is_empty() {
             return Ok(true);
         }
-        Ok(!self.checkout_matches_index(&repo, &root)?)
+        let dirty = !self.checkout_matches_index(&repo, &root)?;
+        self.inner.set_nand_dirty(dirty)?;
+        Ok(dirty)
     }
 
     fn recover(&self) -> Result<(), Error> {

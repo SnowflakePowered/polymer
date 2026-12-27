@@ -137,6 +137,10 @@ impl PlatformRepository {
         self.0.path.join("files")
     }
 
+    pub(super) fn nand_dirty_marker(&self, id: Uuid) -> PathBuf {
+        self.git_dir().join(format!("nand-{}.dirty", id.simple()))
+    }
+
     pub(super) fn checkout_path(&self, kind: StorageKind, id: Uuid) -> PathBuf {
         self.checkout_root()
             .join(kind.checkout_namespace())

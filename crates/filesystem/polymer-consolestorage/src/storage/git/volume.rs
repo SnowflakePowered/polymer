@@ -51,6 +51,7 @@ pub(super) struct GitVolumeInner {
     pub(super) working: RwLock<WorkingState>,
     pub(super) checkout: DirectoryStorage,
     pub(super) index_path: PathBuf,
+    nand_dirty: Mutex<bool>,
     pub(super) cache_ready: Mutex<bool>,
     pub(super) changes: Arc<Notify>,
     pub(super) activity: Mutex<BTreeMap<String, PathActivity>>,
@@ -69,12 +70,37 @@ impl Drop for WritePass {
 }
 
 impl GitVolumeInner {
-    pub(super) fn touch(&self, path: &str) {
+    pub(super) fn set_nand_dirty(&self, dirty: bool) -> Result<(), Error> {
+        if self.kind != StorageKind::Nand {
+            return Ok(());
+        }
+        let mut recorded = self.nand_dirty.lock();
+        if *recorded == dirty {
+            return Ok(());
+        }
+        let path = self.platform.nand_dirty_marker(self.id);
+        if dirty {
+            if let Err(error) = fs::File::create_new(&path)
+                && error.kind() != std::io::ErrorKind::AlreadyExists
+            {
+                return Err(Error::io(&path, error));
+            }
+        } else if let Err(error) = fs::remove_file(&path)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(Error::io(&path, error));
+        }
+        *recorded = dirty;
+        Ok(())
+    }
+
+    pub(super) fn touch(&self, path: &str) -> Result<(), Error> {
         self.activity
             .lock()
             .entry(path.to_owned())
             .or_default()
             .generation += 1;
+        self.set_nand_dirty(true)
     }
 
     pub(super) fn activity(&self, root: &str) -> PathActivity {
@@ -123,6 +149,7 @@ impl GitVolumeStorage {
         let inner = entry.upgrade().unwrap_or_else(|| {
             let checkout_root = platform.checkout_path(kind, id);
             let index_path = platform.repository().git_dir().join("index");
+            let dirty = kind == StorageKind::Nand && platform.nand_dirty_marker(id).is_file();
             let inner = Arc::new(GitVolumeInner {
                 platform,
                 kind,
@@ -130,6 +157,7 @@ impl GitVolumeStorage {
                 working: RwLock::new(WorkingState::default()),
                 checkout: DirectoryStorage::unmanaged(checkout_root),
                 index_path,
+                nand_dirty: Mutex::new(dirty),
                 cache_ready: Mutex::new(false),
                 changes: Arc::new(Notify::new()),
                 activity: Mutex::new(BTreeMap::new()),
@@ -173,6 +201,13 @@ impl GitVolumeStorage {
 
     pub fn index_path(&self) -> &Path {
         &self.inner.index_path
+    }
+
+    pub fn needs_recovery(&self) -> bool {
+        !self.inner.working.read().is_empty()
+            || *self.inner.nand_dirty.lock()
+            || !self.checkout_path().is_dir()
+            || !self.index_path().is_file()
     }
 
     pub(crate) fn ref_name(&self) -> String {
