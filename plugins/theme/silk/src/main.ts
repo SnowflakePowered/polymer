@@ -1,5 +1,5 @@
 import type { LaunchDownload } from "@polymer-fe/frontend/launch";
-import { LaunchCover } from "./motion";
+import { LaunchCover } from "./launch";
 import { Integrations } from "./integrations";
 import { ThemeMix } from "./mix";
 import { Activity } from "./activity";
@@ -277,7 +277,7 @@ class Silk extends ThemeShell<Screen, Home> {
   protected override launchCover(title: string) {
     this.screen.play("launch");
     const home = this.view?.current?.title === title ? this.view : undefined;
-    return new LaunchCover(home, title, this.library.theme.settings.animation_speed !== "NONE");
+    return new LaunchCover(home, title, this.library.theme);
   }
 
   protected override showLaunchDownload(progress: LaunchDownload | null) {

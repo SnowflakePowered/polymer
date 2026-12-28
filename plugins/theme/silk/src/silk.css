@@ -17,9 +17,34 @@
 .silk[data-pattern] .paper, .silk[data-pattern].paper { background-image: url("./ui/bg.png"); background-size: cover; background-position: center; }
 html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; font-family: Nunito, sans-serif; }
 #screen { position: relative; background: #16182a; color: white; }
-.launch-cover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.launch-title { position: relative; font-size: 5vmin; text-align: center; color: white; }
-.launch-art, .launch-title { will-change: transform, opacity; }
+.launch-cover, .launch-veil, .launch-splash, .launch-shade { position: absolute; inset: 0; overflow: hidden; }
+.launch-veil { background: black; }
+.launch-art { will-change: transform, opacity; }
+.launch-splash {
+  z-index: 1;
+  will-change: opacity;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(155deg, var(--background_gradient_start), var(--background_gradient_end));
+}
+.launch-cover[data-pattern] .launch-splash { background: url("./ui/bg.png") center / cover; }
+.launch-cover[data-flash] .launch-splash { opacity: 0; }
+.launch-background { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.launch-shade { background: linear-gradient(180deg, #0001, #0005 52%, #0007); }
+.launch-logo { position: relative; width: 55%; height: 40%; object-fit: contain; filter: drop-shadow(0 0.5vmin 1vmin #0009); }
+.launch-title { position: relative; max-width: 84%; font-size: 7vmin; text-align: center; color: white; text-shadow: 0 0.4vmin 1vmin #000a; }
+.launch-spinner {
+  position: absolute;
+  right: 4vmin;
+  bottom: 4vmin;
+  width: 6vmin;
+  height: 6vmin;
+  background: url("./ui/launch-spinner.svg") center / contain no-repeat;
+  will-change: transform;
+}
+.launch-cover:not([data-flash]) .launch-spinner { animation: launch-spin 1s linear infinite; }
+@keyframes launch-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 .silk {
   position: absolute;
   z-index: 0;
