@@ -10,7 +10,7 @@ use std::{io::Cursor, time::Duration};
 const TIME_UPDATE_PERIOD: Duration = Duration::from_millis(250);
 
 pub(super) struct DecodedSource {
-    decoder: Decoder<Cursor<Bytes>>,
+    decoder: Box<dyn Source + Send>,
     offset: Duration,
     duration: Option<Duration>,
 }
@@ -40,12 +40,16 @@ impl DecodedSource {
         }))
     }
 
-    fn decoder(bytes: &Bytes) -> Option<Decoder<Cursor<Bytes>>> {
+    fn decoder(bytes: &Bytes) -> Option<Box<dyn Source + Send>> {
+        if let Some(source) = super::atrac::Atrac::open(bytes) {
+            return Some(Box::new(source));
+        }
         Decoder::builder()
             .with_byte_len(bytes.len() as u64)
             .with_data(Cursor::new(bytes.clone()))
             .with_seekable(true)
             .build()
+            .map(|source| Box::new(source) as Box<dyn Source + Send>)
             .inspect_err(|error| tracing::warn!(%error, "polymer: decoding shell audio failed"))
             .ok()
     }
