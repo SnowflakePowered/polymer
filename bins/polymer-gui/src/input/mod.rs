@@ -6,8 +6,10 @@ use polymer_ipc::input::host::RawHidChannel;
 use polymer_renderer::egui::InputDiagnostics;
 use polymer_renderer::{input::PointerRoutingState, pointer::PointerProjector};
 use polymer_runtime::ControllerManager;
-#[cfg(not(target_os = "android"))]
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use std::time::{Duration, Instant};
 
 #[cfg_attr(target_os = "android", path = "bluetooth/android.rs")]
@@ -39,7 +41,29 @@ pub(crate) struct InputConfigurationPublication {
     pub layouts: serde_json::Value,
 }
 
+struct PublicationWake {
+    pending: AtomicBool,
+    wake: Box<dyn Fn() + Send + Sync>,
+}
+
+impl PublicationWake {
+    fn request(&self) {
+        if !self.pending.swap(true, Ordering::AcqRel) {
+            (self.wake)();
+        }
+    }
+}
+
+impl polymer_input::InputListener for PublicationWake {
+    fn on_input(&self, _: polymer_input::InputEvent<'_>) {
+        self.request();
+    }
+}
+
 pub(crate) struct InputRouter {
+    publication: Arc<PublicationWake>,
+    _publication_listener: polymer_input::ListenerHandle,
+    discovering: bool,
     hub: InputHub,
     pub(crate) controllers: ControllerManager,
     controller_api: polymer_runtime::ControllerApiState,
@@ -76,7 +100,12 @@ impl InputRouter {
     pub async fn runtime(
         hub: InputHub,
         controller_api: polymer_runtime::ControllerApiState,
+        wake: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, String> {
+        let publication = Arc::new(PublicationWake {
+            pending: AtomicBool::new(true),
+            wake: Box::new(wake),
+        });
         let directories =
             polymer_library::Directories::discover().map_err(|error| error.to_string())?;
         #[cfg(not(target_os = "android"))]
@@ -111,6 +140,19 @@ impl InputRouter {
                     .map_err(|error| error.to_string())?,
             );
             let bluetooth_ui = BluetoothUi::new(&bluetooth);
+            let mut events = bluetooth.discovery();
+            let listener = Arc::downgrade(&publication);
+            tokio::spawn(async move {
+                while !matches!(
+                    events.recv().await,
+                    Err(tokio::sync::broadcast::error::RecvError::Closed)
+                ) {
+                    let Some(listener) = listener.upgrade() else {
+                        break;
+                    };
+                    listener.request();
+                }
+            });
             hub.register_backend(bluetooth.clone())
                 .map_err(|error| error.to_string())?;
             (sdl, bluetooth, bluetooth_ui)
@@ -119,7 +161,7 @@ impl InputRouter {
         let mut bluetooth_ui = {
             hub.register_backend(polymer_input_android::AndroidInputBackend::shared())
                 .map_err(|error| error.to_string())?;
-            BluetoothUi::start()
+            BluetoothUi::start(Arc::downgrade(&publication))
         };
         let controller_manager = ControllerManager::open(
             directories.storage().join("input.db"),
@@ -131,6 +173,9 @@ impl InputRouter {
         bluetooth_ui.merge(&mut controllers);
         controller_api.publish(&controllers, controller_manager.assignment_snapshot());
         Ok(Self {
+            _publication_listener: hub.add_listener(publication.clone()),
+            publication,
+            discovering: false,
             hub,
             controllers: controller_manager,
             controller_api,
@@ -334,14 +379,32 @@ impl InputRouter {
         self.hub.publish_host(HostInputEvent::FocusLost);
     }
 
-    pub const fn next_publication(&self) -> Instant {
-        self.next_publish
+    pub fn request_publication(&self) {
+        self.publication.request();
+    }
+
+    pub fn next_publication(&self) -> Option<Instant> {
+        use polymer_controllers::topology::{PointerMode, PointerSource};
+        let active = self.publication.pending.load(Ordering::Acquire)
+            || self.discovering
+            || (self.priority == InputPriority::Game
+                && self.topology.as_ref().is_some_and(|t| {
+                    t.ports.iter().any(|port| {
+                        port.pointer.mode == PointerMode::AbsoluteScreen
+                            && !matches!(
+                                port.pointer.source,
+                                PointerSource::None | PointerSource::HostMouse
+                            )
+                    })
+                }));
+        active.then_some(self.next_publish)
     }
 
     pub fn publication_due(&mut self, now: Instant) -> bool {
-        if now < self.next_publish {
+        if self.next_publication().is_none_or(|next| now < next) {
             false
         } else {
+            self.publication.pending.swap(false, Ordering::AcqRel);
             self.next_publish = now + Duration::from_millis(16);
             true
         }

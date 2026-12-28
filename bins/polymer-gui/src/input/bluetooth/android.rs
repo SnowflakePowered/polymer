@@ -7,6 +7,7 @@ use parking_lot::Mutex;
 use polymer_jni::JavaClass;
 
 static BLUETOOTH: JavaClass = JavaClass::new("gg.polymer.frontend.input.Bluetooth");
+static WAKE: Mutex<std::sync::Weak<super::PublicationWake>> = Mutex::new(std::sync::Weak::new());
 static RADIO: Mutex<Option<Radio>> = Mutex::new(None);
 
 /// The device's Bluetooth radio, as `gg.polymer.frontend.input.Bluetooth` last reported it.
@@ -19,7 +20,8 @@ struct Radio {
 pub(super) struct BluetoothUi;
 
 impl BluetoothUi {
-    pub(super) fn start() -> Self {
+    pub(super) fn start(wake: std::sync::Weak<super::PublicationWake>) -> Self {
+        *WAKE.lock() = wake;
         let started = BLUETOOTH.with(|env, context, class| {
             env.call_static_method(
                 class,
@@ -80,4 +82,7 @@ extern "system" fn Java_gg_polymer_frontend_input_Bluetooth_changed(
         edr: edr != 0,
         name,
     });
+    if let Some(wake) = WAKE.lock().upgrade() {
+        wake.request();
+    }
 }

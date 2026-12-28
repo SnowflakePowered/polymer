@@ -59,6 +59,7 @@ pub(super) async fn op_channel_prompt(
     let (sender, receiver) = oneshot::channel();
     PROMPTS.waiting.insert(id, sender);
     PROMPTS.requests.lock().push((id, request));
+    super::ChannelRequests::queued();
     receiver
         .await
         .map_err(|_| JsErrorBox::generic("the prompt was abandoned"))

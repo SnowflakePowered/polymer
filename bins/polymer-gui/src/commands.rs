@@ -26,6 +26,8 @@ pub(crate) enum UserEvent {
     Prompt(polymer_composition::overlay::PromptAction),
     /// Interrupts native waiting so the main-thread Actix executor can run.
     WakeActors,
+    GuestChanged,
+    SessionClosed,
     /// The window a running session embeds the shell in appeared or went away.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     SessionWindowChanged,

@@ -28,11 +28,12 @@ impl GuiState {
             .upgrade()
             .ok_or_else(|| "GUI host is unavailable".to_owned())?;
         let mut state = state.borrow_mut();
-        operation(
-            state
-                .as_mut()
-                .ok_or_else(|| "GUI host is unavailable".to_owned())?,
-        )
+        let state = state
+            .as_mut()
+            .ok_or_else(|| "GUI host is unavailable".to_owned())?;
+        let result = operation(state);
+        state.input.request_publication();
+        result
     }
 
     fn with_active<R>(

@@ -145,6 +145,12 @@ impl GameHost {
         true
     }
 
+    pub fn on_guest_change(&self, wake: impl Fn() + Send + Sync + 'static) {
+        if let Some(instance) = self.session.instance() {
+            instance.on_guest_change(std::sync::Arc::new(wake));
+        }
+    }
+
     pub fn input_endpoint(&self) -> Option<polymer_ipc::input::host::InputIpcListener> {
         self.session.instance().map(|instance| instance.input())
     }
@@ -164,14 +170,16 @@ impl GameHost {
         let thread = std::thread::Builder::new()
             .name("polymer-session-finish".to_owned())
             .spawn(move || {
-                if let Some(controller) = controller
-                    && let Err(error) = controller.shutdown_blocking()
-                {
-                    tracing::warn!(%error, "could not stop the emulator plugin");
-                }
-                let finished = session.finish(reason);
+                let finished = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    if let Some(controller) = controller
+                        && let Err(error) = controller.shutdown_blocking()
+                    {
+                        tracing::warn!(%error, "could not stop the emulator plugin");
+                    }
+                    session.finish(reason)
+                }));
                 wake();
-                finished
+                finished.unwrap_or_else(|err| std::panic::resume_unwind(err))
             })
             .expect("session finalization thread spawns");
         self.closing = Some(ClosingGame {
@@ -184,15 +192,6 @@ impl GameHost {
     pub fn reap_closed_game(
         &mut self,
     ) -> Option<(crate::shell::runtime::InstanceToken, Option<String>)> {
-        if !self
-            .closing
-            .as_ref()?
-            .thread
-            .as_ref()
-            .is_none_or(std::thread::JoinHandle::is_finished)
-        {
-            return None;
-        }
         let mut closing = self.closing.take()?;
         let error = closing.join();
         self.permit = None;
@@ -228,6 +227,11 @@ impl GameHost {
 
     pub fn set_muted(&self, token: crate::shell::runtime::InstanceToken, muted: bool) -> bool {
         self.session.set_muted(token.0, muted)
+    }
+
+    pub fn next_resend(&self) -> Option<std::time::Instant> {
+        self.session.instance()?;
+        polymer_pluginhost::channel::ChannelRequests::next_resend()
     }
 
     pub fn exchange_guest_messages(

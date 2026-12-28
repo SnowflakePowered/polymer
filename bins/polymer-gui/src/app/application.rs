@@ -2,6 +2,14 @@ use super::actor::GuiActors;
 use super::*;
 use std::{cell::RefCell, rc::Rc};
 
+struct ActorWake(EventLoopProxy<UserEvent>);
+
+impl std::task::Wake for ActorWake {
+    fn wake(self: std::sync::Arc<Self>) {
+        let _ = self.0.send_event(UserEvent::WakeActors);
+    }
+}
+
 pub(crate) struct ShellApplication {
     proxy: EventLoopProxy<UserEvent>,
     options: Option<ShellOptions>,
@@ -11,6 +19,8 @@ pub(crate) struct ShellApplication {
     pending_window: Option<Window>,
     state: Rc<RefCell<Option<ShellCoordinator>>>,
     command_actors: GuiActors,
+    actor_tasks: tokio::task::LocalSet,
+    actor_waker: std::task::Waker,
     commands: FrontendCommands,
     exit_requested: bool,
     error: Option<Box<dyn Error>>,
@@ -25,9 +35,15 @@ impl ShellApplication {
         compositor_factory: CompositorFactory,
     ) -> Self {
         let state = Rc::new(RefCell::new(None));
-        let command_actors = GuiActors::start_for(&state);
+        let actor_tasks = tokio::task::LocalSet::new();
+        let command_actors = {
+            let _guard = actor_tasks.enter();
+            GuiActors::start_for(&state)
+        };
         let commands = command_actors.commands(proxy.clone());
         Self {
+            actor_tasks,
+            actor_waker: std::sync::Arc::new(ActorWake(proxy.clone())).into(),
             proxy,
             options: Some(options),
             statistics_recorder: Some(statistics_recorder),
@@ -110,6 +126,9 @@ impl ShellApplication {
                 state.reload_shell(self.commands.clone()).await;
                 *self.state.borrow_mut() = Some(state);
             }
+        }
+        if needs_state && (self.error.is_some() || self.state.borrow().is_some()) || reload {
+            let _ = self.proxy.send_event(UserEvent::WakeActors);
         }
         if let Some(started) = timing {
             let elapsed = started.elapsed();
@@ -311,6 +330,8 @@ impl ShellApplication {
             UserEvent::InspectorWindowRequested { .. }
             | UserEvent::LoginWindowRequested(_)
             | UserEvent::ShellWindowRequested { .. } => {}
+            UserEvent::GuestChanged => state.guest_changed(),
+            UserEvent::SessionClosed => state.reap_closed_game(),
             UserEvent::WakeActors | UserEvent::SessionWindow(_) => {}
             UserEvent::SessionWindowChanged => {
                 if let Err(error) = state.compositor.borrow_mut().retarget() {
@@ -414,7 +435,14 @@ impl ShellApplication {
         false
     }
 
+    pub(crate) fn drive_actors(&mut self) {
+        let mut context = std::task::Context::from_waker(&self.actor_waker);
+        let _ = std::pin::Pin::new(&mut self.actor_tasks).poll(&mut context);
+    }
+
     pub(crate) fn about_to_wait(&mut self) -> LoopDirective {
+        #[cfg(windows)]
+        self.drive_actors();
         if self.error.is_some() {
             return LoopDirective::Exit;
         }
@@ -428,7 +456,8 @@ impl ShellApplication {
             return LoopDirective::Exit;
         }
         let now = Instant::now();
-        let mut deadline = now + Duration::from_millis(100);
+        let mut deadline: Option<Instant> = None;
+        let mut schedule = |when| deadline = Some(deadline.map_or(when, |d| d.min(when)));
         if let Some(state) = self.state.borrow_mut().as_mut() {
             if state.game_host.has_capture_work() {
                 state.process_capture();
@@ -444,11 +473,11 @@ impl ShellApplication {
             // itself unhealthy, which is what turns this fallback back on.
             if state.has_pending_surfaces() && !state.compositor.borrow_mut().is_pacing() {
                 state.draw_pending_surfaces();
-                deadline = deadline.min(now + PENDING_SURFACE_RETRY);
+                schedule(now + PENDING_SURFACE_RETRY);
             }
             if state.compositor.borrow().scene_pending() {
                 state.draw_pending_chrome();
-                deadline = deadline.min(now + PENDING_SURFACE_RETRY);
+                schedule(now + PENDING_SURFACE_RETRY);
             }
             state.deliver_native_controls();
             let entered = state.profile.enter();
@@ -457,11 +486,19 @@ impl ShellApplication {
                 self.command_actors.adopt_assignments();
             }
             state.profile.record(TurnPhase::Input, entered);
-            deadline = deadline.min(state.input.next_publication());
-            state.poll_target();
+            if let Some(next) = state.input.next_publication() {
+                schedule(next);
+            }
+            if state.next_resend.is_some_and(|when| when <= now) {
+                state.publish_text_input();
+            }
+            if let Some(next) = state.next_resend {
+                schedule(next);
+            }
+            state.publish_audio_state(false);
             state.release_held_input(now);
             if let Some(held) = state.held.deadline() {
-                deadline = deadline.min(held);
+                schedule(held);
             }
             if state.compositor.borrow_mut().overlay_repaint_due(now) {
                 state.compositor.borrow_mut().request_redraw();
@@ -470,9 +507,9 @@ impl ShellApplication {
                 // feed that expired instant back into ControlFlow::WaitUntil,
                 // or the outer pump spins thousands of empty turns while the
                 // redraw request is pending.
-                deadline = deadline.min(now + Duration::from_millis(16));
+                schedule(now + Duration::from_millis(16));
             } else if let Some(repaint) = state.compositor.borrow_mut().next_overlay_repaint() {
-                deadline = deadline.min(repaint);
+                schedule(repaint);
             }
             // The clock is useful only while a new captured frame is waiting
             // for a present permit. Keeping it active for an idle connected
@@ -481,7 +518,7 @@ impl ShellApplication {
             let pending = state.has_pending_surfaces();
             state.compositor.borrow().set_clock_active(pending);
             if state.game_host.has_capture_work() {
-                deadline = deadline.min(now + PENDING_SURFACE_RETRY);
+                schedule(now + PENDING_SURFACE_RETRY);
             }
             state.profile.finish_turn(Instant::now());
             state
@@ -489,7 +526,7 @@ impl ShellApplication {
                 .borrow_mut()
                 .set_overlay_note(state.profile.report());
         }
-        LoopDirective::WaitUntil(deadline)
+        LoopDirective::Wait(deadline)
     }
 }
 

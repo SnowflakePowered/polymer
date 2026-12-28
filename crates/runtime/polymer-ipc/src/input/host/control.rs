@@ -16,7 +16,11 @@ use std::{
 
 const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
 
-pub(super) type GuestBlobs = Mutex<Vec<(BlobKind, Vec<u8>)>>;
+#[derive(Default)]
+pub(super) struct GuestBlobs {
+    pub messages: Mutex<Vec<(BlobKind, Vec<u8>)>>,
+    pub wake: std::sync::OnceLock<Arc<dyn Fn() + Send + Sync>>,
+}
 
 #[derive(Default)]
 pub struct Control {
@@ -94,7 +98,10 @@ impl Control {
                     kind: kind @ (BlobKind::TextInputRequest | BlobKind::ChannelReply),
                     data,
                 } => {
-                    guest.lock().push((kind, data));
+                    guest.messages.lock().push((kind, data));
+                    if let Some(wake) = guest.wake.get() {
+                        wake();
+                    }
                     continue;
                 }
                 _ => continue,

@@ -447,8 +447,7 @@ impl ShellCoordinator {
         self.emit_instance_event(token, "surfacesChanged", &payload);
     }
 
-    pub(in crate::app) fn poll_target(&mut self) {
-        self.reap_closed_game();
+    pub(in crate::app) fn guest_changed(&mut self) {
         if !self.game_host.has_active_game() {
             return;
         }
