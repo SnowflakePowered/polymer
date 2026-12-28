@@ -1,15 +1,19 @@
 import type { AchievementUnlock, LaunchInstance, LaunchRequest } from "@polymer-fe/frontend";
 import { errorMessage } from "@polymer-fe/frontend/format";
-import { SCREEN_LAYOUTS, type GameLauncher, type LaunchDownload, type LaunchIssueKind, type ScreenLayout } from "@polymer-fe/frontend/launch";
+import { SCREEN_LAYOUTS, type GameLauncher, type LaunchDownload, type LaunchIssueKind, type ScreenLayout as DualScreenLayout } from "@polymer-fe/frontend/launch";
 import type { NavigationRouter } from "@polymer-fe/frontend/navigation";
 import type { PlatformShaders, ShaderTarget } from "@polymer-fe/frontend/shaders";
 import { Overlay, type MenuStyle, type ShellScreen } from "./menu";
 
-export { SCREEN_LAYOUTS, type ScreenLayout };
+export { SCREEN_LAYOUTS };
 
-type Layouts = Record<ScreenLayout, Readonly<{ aspect: number; frame: string; top: string; bottom: string; mirror?: string }>>;
+const WII_U_SCREEN_LAYOUTS = { ...SCREEN_LAYOUTS, tv: "TV only", gamepad: "GamePad only" } as const;
+export type ScreenLayout = keyof typeof WII_U_SCREEN_LAYOUTS;
+export type ScreenPreferences = { screens: ScreenLayout; wiiUScreens: ScreenLayout };
 
-function screenLayouts(top: number, bottom: number, height: number): Layouts {
+type Layout = Readonly<{ aspect: number; frame: string; top: string; bottom: string; mirror?: string }>;
+
+function screenLayouts(top: number, bottom: number, height: number): Record<DualScreenLayout, Layout> {
   const width = bottom / top * 100;
   return {
     stacked: {
@@ -28,7 +32,11 @@ function screenLayouts(top: number, bottom: number, height: number): Layouts {
 }
 
 const THREE_DS_LAYOUTS = screenLayouts(5, 4, 3);
-const WII_U_LAYOUTS = screenLayouts(16, 16, 9);
+const WII_U_LAYOUTS: Record<ScreenLayout, Layout> = {
+  ...screenLayouts(16, 16, 9),
+  tv: { aspect: 16 / 9, frame: "grid-template:1fr / 1fr", top: "", bottom: "display:none" },
+  gamepad: { aspect: 16 / 9, frame: "grid-template:1fr / 1fr", top: "display:none", bottom: "" },
+};
 const SCREEN = "display:block;background:transparent;width:100%;height:100%;min-width:0;min-height:0;object-fit:cover;object-position:center";
 
 export type GameCover = Readonly<{ node: HTMLElement; reveal(): void; dispose(): void }>;
@@ -76,6 +84,9 @@ export class GameView {
   private target: HTMLElement | undefined;
   private group: HTMLElement | undefined;
   private mirror: HTMLElement | undefined;
+  readonly screenLayouts;
+  readonly layoutPreference: keyof ScreenPreferences;
+  private readonly layouts: Partial<Record<ScreenLayout, Layout>>;
   private screens: ScreenLayout;
   readonly platform: string;
   private fit = () => this.layout();
@@ -85,9 +96,14 @@ export class GameView {
   private cancelled = false;
   instance: LaunchInstance | null = null;
 
-  constructor(private host: GameHost, parent: HTMLElement, title: string, request: LaunchRequest, screens: ScreenLayout = "stacked") {
+  constructor(private host: GameHost, parent: HTMLElement, title: string, request: LaunchRequest, preferences: ScreenPreferences) {
     this.platform = request.machine;
-    this.screens = screens in SCREEN_LAYOUTS ? screens : "stacked";
+    const wiiU = this.platform === "NINTENDO_WIIU";
+    this.layoutPreference = wiiU ? "wiiUScreens" : "screens";
+    this.layouts = wiiU ? WII_U_LAYOUTS : THREE_DS_LAYOUTS;
+    this.screenLayouts = wiiU ? WII_U_SCREEN_LAYOUTS : SCREEN_LAYOUTS;
+    const screens = preferences[this.layoutPreference];
+    this.screens = Object.hasOwn(this.screenLayouts, screens) ? screens : "stacked";
     this.node.style.cssText = "position:absolute;inset:0;background:#000";
     if (request.surfaces.length > 1) this.dualScreen();
     else this.target = this.surface(request.surfaces[0]?.index ?? 0, "position:absolute;inset:0;width:100%;height:100%;object-fit:contain");
@@ -133,8 +149,7 @@ export class GameView {
   private layout() {
     const group = this.group;
     if (!group) return;
-    const layouts = this.platform === "NINTENDO_WIIU" ? WII_U_LAYOUTS : THREE_DS_LAYOUTS;
-    const layout = layouts[this.screens];
+    const layout = this.layouts[this.screens] ?? THREE_DS_LAYOUTS.stacked;
     const width = Math.min(innerWidth, innerHeight * layout.aspect), height = width / layout.aspect;
     group.style.cssText = `position:absolute;left:${(innerWidth - width) / 2}px;top:${(innerHeight - height) / 2}px;width:${width}px;height:${height}px;display:grid;${layout.frame}`;
     this.surfaces.get(0)!.style.cssText = `${SCREEN};${layout.top}`;

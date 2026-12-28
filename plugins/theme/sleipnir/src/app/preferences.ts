@@ -8,13 +8,14 @@ export class Preferences implements ShellPreferences {
   theme = "";
   volume = 1;
   screens: ScreenLayout = "stacked";
+  wiiUScreens: ScreenLayout = "stacked";
 
   async load() {
     Object.assign(this, JSON.parse(await localStorage.getItem(KEY) ?? "{}") as Partial<Preferences>);
   }
 
   async save() {
-    const { theme, volume, screens } = this;
-    await localStorage.setItem(KEY, JSON.stringify({ theme, volume, screens }));
+    const { theme, volume, screens, wiiUScreens } = this;
+    await localStorage.setItem(KEY, JSON.stringify({ theme, volume, screens, wiiUScreens }));
   }
 }

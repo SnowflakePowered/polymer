@@ -12,7 +12,7 @@ import { TextInputQueue } from "@polymer-fe/frontend/text-input";
 import { android, systemKeyboard, setSystemKeyboard } from "@polymer-fe/frontend/platform";
 import { AchievementsOverlay } from "./achievements";
 import { FolderMenu } from "./folders";
-import { DownloadOverlay, type GameCover, GameView, SCREEN_LAYOUTS, type ScreenLayout } from "./game";
+import { DownloadOverlay, type GameCover, GameView, type ScreenLayout, type ScreenPreferences } from "./game";
 import { FirmwareMenu } from "./firmware";
 import { MappingMenu, type MappingHost } from "./mapping";
 import { CaptureOverlay, KeyboardOverlay, MenuOverlay, MenuStyle, type MenuEntry, type MenuPage, type Overlay, type ShellScreen } from "./menu";
@@ -21,10 +21,9 @@ import { SaveMenu } from "./saves";
 import { StorageMenu } from "./storage";
 import type { InstalledTheme, ThemeStorage } from "./themes";
 
-export interface ShellPreferences {
+export interface ShellPreferences extends ScreenPreferences {
   theme: string;
   volume: number;
-  screens: ScreenLayout;
   load(): Promise<void>;
   save(): Promise<void>;
 }
@@ -428,13 +427,13 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
   }
 
   private play(request: LaunchRequest, title: string, cover = this.launchCover?.(title)) {
-    this.game = new GameView(this, this.host, title, request, this.preferences.screens);
+    this.game = new GameView(this, this.host, title, request, this.preferences);
     this.syncMedia();
     void this.game.launch(request, cover);
   }
 
   private resume(instance: LaunchInstance) {
-    this.game = new GameView(this, this.host, "", instance.request, this.preferences.screens);
+    this.game = new GameView(this, this.host, "", instance.request, this.preferences);
     this.syncMedia();
     this.game.attach(instance);
   }
@@ -524,7 +523,14 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     const options = (): MenuEntry[] => {
       const entries: MenuEntry[] = [];
       if (launch.audio.available) entries.push({ kind: "slider", label: "Volume", value: Math.round(launch.audio.volume * 100), min: 0, max: 100, step: 5, format: value => `${value}%`, change: value => { launch.setVolume(value / 100); shell.refresh(); } });
-      if (game.dual) entries.push({ kind: "choice", label: "Screen layout", value: game.screenLayout, choices: Object.entries(SCREEN_LAYOUTS).map(([value, label]) => ({ value, label })), change: value => { game.screenLayout = shell.preferences.screens = value as ScreenLayout; void shell.preferences.save(); } });
+      if (game.dual) entries.push({
+        kind: "choice", label: "Screen layout", value: game.screenLayout,
+        choices: Object.entries(game.screenLayouts).map(([value, label]) => ({ value, label })),
+        change: value => {
+          game.screenLayout = shell.preferences[game.layoutPreference] = value as ScreenLayout;
+          void shell.preferences.save();
+        },
+      });
       if (store) entries.push({ kind: "submenu", label: "Save state", open: () => slots(false) }, { kind: "submenu", label: "Load state", open: () => slots(true) });
       entries.push({ kind: "submenu", label: "Controller order", open: () => shell.orderMenu(launch.request.controllerTopology.mappings) });
       return entries;

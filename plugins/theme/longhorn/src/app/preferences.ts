@@ -10,6 +10,7 @@ export class Preferences {
   region = "eu";
   volume = 1;
   screens: ScreenLayout = "stacked";
+  wiiUScreens: ScreenLayout = "stacked";
   subsets: Record<string, string> = {};
   esde: Record<string, Selection> = {};
 
@@ -23,7 +24,7 @@ export class Preferences {
   }
 
   async save() {
-    const { theme, view, region, volume, screens, subsets, esde } = this;
-    await localStorage.setItem(KEY, JSON.stringify({ theme, view, region, volume, screens, subsets, esde }));
+    const { theme, view, region, volume, screens, wiiUScreens, subsets, esde } = this;
+    await localStorage.setItem(KEY, JSON.stringify({ theme, view, region, volume, screens, wiiUScreens, subsets, esde }));
   }
 }
