@@ -1,9 +1,9 @@
-import { For, Show, createEffect, createSignal, onSettled } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { Portal } from "@solidjs/web";
 import { useInputScope, useNavigation, type InputAction } from "@polymer-fe/solid/navigation";
 import { useShell } from "../app/shell";
-import { Glide } from "../home/motion";
+import { Motion, Presence } from "solid-motion";
 import { CornerButton } from "./controls";
 import { TouchScroll } from "./scroll";
 import { useSounds } from "./sounds";
@@ -12,45 +12,25 @@ export type Detail = { id: string; title: string; barred?: boolean; content(prop
 /** What a page can do in its stack. A `barred` page has a bar of its own in place of the back button. */
 export type DetailProps = { onOpen(detail: Detail): void; onClose(): void; onLeave(leave: () => void): void; Bar(props: { children: JSX.Element }): JSX.Element };
 
-const TURN_MS = 500;
-const FADE_MS = 400;
-const GHOST = 0.15;
-const TITLE_SHIFT = 12;
-const settle = (time: number) => 1 - (1 - time) ** 4;
+const TURN = { duration: 0.5, ease: (time: number) => 1 - (1 - time) ** 4 };
+const FADE = { duration: 0.4, ease: "linear" } as const;
+const ENTER = { transform: "translateX(100%) translate3d(0rem, 0, 20.625rem) rotateY(-90deg)" };
+const FRONT = { transform: "translateX(0%) translate3d(0rem, 0, 0rem) rotateY(0deg)" };
+const TITLE = { opacity: 0, x: "12rem" };
 
-/** A page on its way through the stack: a wall on the right before it is opened, flat while shown, and a wall on the left once another page covers it. */
 class Layer {
-  readonly turn: Glide;
-  readonly fade: Glide;
   focused: HTMLElement | null = null;
   leave: (() => void) | undefined;
   root!: HTMLDivElement;
   bar!: HTMLDivElement;
 
-  constructor(readonly page: Detail, depth: number) {
-    this.turn = new Glide(depth);
-    this.fade = new Glide(depth < 0 ? 0 : Layer.alpha(depth));
+  constructor(readonly page: Detail, readonly entering = false) {}
+
+  static pose(depth: number) {
+    if (!depth) return { turn: FRONT, opacity: 1 };
+    const angle = 90 + 16.2 * (depth - 1);
+    return { turn: { transform: `translateX(-50%) translate3d(-7.25rem, 0, -9.375rem) rotateY(${angle}deg)` }, opacity: depth === 1 ? 0.15 : 0 };
   }
-
-  private static alpha(depth: number) { return depth === 0 ? 1 : depth === 1 ? GHOST : 0; }
-
-  sink(depth: number, finished?: () => void) {
-    if (this.turn.goal === depth) return;
-    this.turn.run(depth, TURN_MS, undefined, settle);
-    this.fade.run(Layer.alpha(depth), FADE_MS, finished);
-  }
-
-  readonly transform = () => {
-    const depth = this.turn.value(), wall = Math.min(1, Math.abs(depth));
-    if (!depth) return "none";
-    if (depth < 0) return `translate3d(${(100 * wall).toFixed(3)}%, 0, ${(20.625 * wall).toFixed(4)}rem) rotateY(${(-90 * wall).toFixed(3)}deg)`;
-    return `translateX(${(-50 * wall).toFixed(3)}%) translate3d(${(-7.25 * wall).toFixed(4)}rem, 0, ${(-9.375 * wall).toFixed(4)}rem) rotateY(${(90 * wall + 16.2 * Math.max(0, depth - 1)).toFixed(3)}deg)`;
-  };
-
-  readonly title = (): JSX.CSSProperties => {
-    const depth = this.turn.value(), shown = depth > 0 ? Math.max(0, 1 - depth) : this.fade.value();
-    return { opacity: shown.toFixed(3), transform: `translateX(${((depth > 0 ? shown - 1 : 1 - shown) * TITLE_SHIFT).toFixed(3)}rem)` };
-  };
 }
 
 /** The pages opened on top of each other, first to last. */
@@ -60,18 +40,15 @@ export class Pages {
 
   constructor(first: Detail, ...opened: Detail[]) {
     const pages = [first, ...opened];
-    this.state = createSignal<readonly Layer[]>(pages.map((page, index) => new Layer(page, pages.length - 1 - index)));
+    this.state = createSignal<readonly Layer[]>(pages.map(page => new Layer(page)));
     this.layers = this.state[0];
   }
 
-  private readonly closing = createSignal<readonly Layer[]>([]);
-
-  readonly shown = () => [...this.layers(), ...this.closing[0]()];
   readonly current = () => this.layers().at(-1)!;
 
   open(page: Detail) {
     this.current().focused = document.activeElement as HTMLElement | null;
-    this.show([...this.layers(), new Layer(page, -1)]);
+    this.state[1]([...this.layers(), new Layer(page, true)]);
   }
 
   /** Goes back a page, or answers false on the first. */
@@ -79,18 +56,9 @@ export class Pages {
     const layer = this.current();
     if (this.layers().length < 2) return false;
     layer.leave?.();
-    this.closing[1](layers => [...layers, layer]);
-    this.show(this.layers().slice(0, -1));
-    layer.sink(-1, () => {
-      layer.turn.stop();
-      this.closing[1](layers => layers.filter(other => other !== layer));
-    });
+    layer.root.parentElement?.setAttribute("aria-hidden", "true");
+    this.state[1](this.layers().slice(0, -1));
     return true;
-  }
-
-  private show(layers: readonly Layer[]) {
-    this.state[1](layers);
-    layers.forEach((layer, index) => layer.sink(layers.length - 1 - index));
   }
 }
 
@@ -139,14 +107,22 @@ export function PageStack(props: { pages: Pages; corner: boolean; onBack(): void
     Bar: bar => <Portal mount={layer.bar}>{bar.children}</Portal>,
   });
   return <div ref={root} class="ob-stack">
-    <div class="ob-settings-title"><For each={props.pages.shown()}>{layer => <h1 style={layer.title()}>{layer.page.title}</h1>}</For></div>
+    <div class="ob-settings-title"><Presence><For each={props.pages.layers()}>{layer =>
+      <Motion.h1 initial={layer.entering ? TITLE : false} animate={layer === current() ? { opacity: 1, x: "0rem" } : { opacity: 0, x: "-12rem" }}
+        transition={layer === current() ? FADE : TURN} exit={{ ...TITLE, transition: FADE }}>{layer.page.title}</Motion.h1>
+    }</For></Presence></div>
     <div ref={view} class="ob-settings-view">
-      <For each={props.pages.shown()}>{layer => <div class="ob-layer" aria-hidden={layer === current() ? undefined : "true"} style={{ opacity: layer.fade.value().toFixed(3) }}>
-        <div ref={layer.root} class="ob-layer-page" style={{ transform: layer.transform() }}>
-          <div class="ob-settings-list">{layer.page.content(use(layer))}</div>
-          <div ref={layer.bar} class="ob-bar" />
-        </div>
-      </div>}</For>
+      <Presence><For each={props.pages.layers()}>{(layer, index) => {
+        const pose = createMemo(() => Layer.pose(props.pages.layers().length - 1 - index()));
+        return <Motion.div class="ob-layer" aria-hidden={layer === current() ? undefined : "true"}
+          initial={layer.entering ? { opacity: 0 } : false} animate={{ opacity: pose().opacity }} exit={{ opacity: 0 }} transition={FADE}>
+          <Motion.div ref={element => { layer.root = element; }} class="ob-layer-page"
+            initial={layer.entering ? ENTER : false} animate={pose().turn} transition={TURN} exit={ENTER}>
+            <div class="ob-settings-list">{layer.page.content(use(layer))}</div>
+            <div ref={layer.bar} class="ob-bar" />
+          </Motion.div>
+        </Motion.div>;
+      }}</For></Presence>
     </div>
     <Show when={(props.corner || props.pages.layers().length > 1) && !current().page.barred}><CornerButton ref={button => { corner = button; }} focusable onClick={props.onBack} /></Show>
   </div>;

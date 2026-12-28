@@ -10,13 +10,12 @@ import { TextInputPrompt } from "../pages/game/Keyboard";
 import { HomePage } from "../pages/HomePage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { GamePage } from "../pages/game/GamePage";
-import type { Notification } from "@polymer-fe/frontend/notifications";
+import { Motion, Presence } from "solid-motion";
 import { ANDROID } from "./platform";
 import { FONTS, Font } from "./font";
 import { ShellProvider, useShell } from "./shell";
 
 const history = memoryHistory("/");
-const SLIDE_MS = 200;
 const REACH = 64;
 const CHROME_SETTLE_MS = 200;
 const GLOSSY = { fill: "#00000000", text: "#ffffff", stroke: "#ffffff29", focusFill: "#00000000", focusText: "#ffffff", gloss: "#ffffff80", glow: "#ffffffd9", strong: true };
@@ -34,14 +33,12 @@ function Toasts() {
     const items = Object.values(shell.state.notifications);
     return items.filter(item => !item.dismissed).at(-1);
   });
-  const [shown, setShown] = createSignal<Notification>();
-  createTrackedEffect(() => {
-    const item = latest();
-    if (item) { setShown(() => item); return; }
-    const timer = setTimeout(() => setShown(undefined), SLIDE_MS);
-    return () => clearTimeout(timer);
-  });
-  return <Show when={shown()} keyed>{item => <div class="ob-toast" data-leaving={latest() ? undefined : ""}><NoticeView item={item} onDismiss={() => shell.dismissNotice(item.id)} /></div>}</Show>;
+  return <Presence><Show when={latest()} keyed>{item =>
+    <Motion.div class="ob-toast" initial={{ x: "27rem" }} animate={{ x: "0rem" }} transition={{ duration: 0.2, ease: "easeOut" }}
+      exit={{ x: "27rem", transition: { duration: 0.2, ease: "easeIn" } }}>
+      <NoticeView item={item} onDismiss={() => shell.dismissNotice(item.id)} />
+    </Motion.div>
+  }</Show></Presence>;
 }
 
 function Frame(props: ParentProps) {

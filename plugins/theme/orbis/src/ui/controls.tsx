@@ -1,4 +1,5 @@
 import { For, Show, createTrackedEffect, createMemo, createSignal, createUniqueId, onSettled, type ParentProps } from "solid-js";
+import { Motion } from "solid-motion";
 import type { JSX } from "@solidjs/web";
 import { useSounds } from "./sounds";
 import { useShell } from "../app/shell";
@@ -147,7 +148,16 @@ function DialogBody(props: ParentProps<{ title: string; class?: string; side?: b
   const home = useShell().home;
   onSettled(() => {
     sounds.play("dialog");
+    const { frames, duration } = props.side
+      ? { frames: { transform: ["translateX(100%)", "translateX(0%)"] }, duration: 220 }
+      : root.classList.contains("ob-wallpapers")
+      ? { frames: { opacity: [0, 1], transform: ["translateY(14rem)", "translateY(0rem)"] }, duration: 280 }
+      : root.classList.contains("ob-quick")
+      ? { frames: { opacity: [0, 1] }, duration: 160 }
+      : { frames: { opacity: [0, 1], transform: ["scale(0.94)", "scale(1)"] }, duration: 180 };
+    const animation = root.animate(frames, { duration, easing: "ease-out" });
     new TouchScroll(root, home.unit, () => root.querySelector<HTMLElement>(".ob-dialog-body")!, false);
+    return () => animation.cancel();
   });
   useInputScope(() => ({ root, overlay: true, navigation: true, initialFocus: () => root.querySelector<HTMLElement>("[data-autofocus]"), handle: action => {
     if (props.onAction?.(action)) return true;
@@ -155,11 +165,11 @@ function DialogBody(props: ParentProps<{ title: string; class?: string; side?: b
     props.onClose();
     return true;
   } }));
-  return <div class="ob-scrim" data-side={props.side ? "" : undefined} onClick={event => { if (props.side && event.target === event.currentTarget) props.onClose(); }}><section ref={root} class={["ob-dialog", props.class]} role="dialog" aria-label={props.title}>
+  return <Motion.div initial={props.side ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.16, ease: "easeOut" }} class="ob-scrim" data-side={props.side ? "" : undefined} onClick={event => { if (props.side && event.target === event.currentTarget) props.onClose(); }}><section ref={root} class={["ob-dialog", props.class]} role="dialog" aria-label={props.title}>
     <Show when={!props.side}><h2 class="ob-dialog-title">{props.title}</h2></Show>
     <div class="ob-dialog-body">{props.children}</div>
     <Show when={props.buttons}><div class="ob-dialog-buttons">{props.buttons}</div></Show>
-  </section></div>;
+  </section></Motion.div>;
 }
 
 export function Row(props: ParentProps<{ label: string; caption?: string; icon?: IconName; image?: string | null; focusable?: boolean; busy?: boolean }>) {
