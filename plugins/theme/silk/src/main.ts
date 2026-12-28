@@ -244,14 +244,8 @@ class Silk extends ThemeShell<Screen, Home> {
       if (game && !this.game) previous?.close();
       this.syncMedia();
     };
-    if (this.useSystemKeyboard) {
-      return super.keyboard(title, text, maxLength, (result, value) => {
-        restore();
-        finish(result, value);
-      });
-    }
     this.overlay = new Flutterkey(this.screen, this.style, this.router, this.host, this.library.theme,
-      this.preferences.keyboardLayout, title, text, maxLength, finish, restore);
+      this.preferences.keyboardLayout, title, text, maxLength, finish, restore, this.useSystemKeyboard);
     this.syncMedia();
   }
 

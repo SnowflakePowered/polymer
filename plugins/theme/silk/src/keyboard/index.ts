@@ -20,12 +20,12 @@ export class Flutterkey extends Overlay {
 
   constructor(screen: ShellScreen, style: MenuStyle, router: NavigationRouter, host: HTMLElement,
     theme: Cocoon, layout: string, title: string, text: string, limit: number | null,
-    private finish: (result: EntryResult, value: string) => void, closed: () => void) {
-    super(screen, style, router, host, closed);
+    private finish: (result: EntryResult, value: string) => void, closed: () => void, private system: boolean) {
+    super(screen, style, router, host, closed, system);
     this.layout = new KeyLayout(layout);
     this.entry.reset(text, limit);
     this.lastText = this.entry.text;
-    this.view = new KeyboardView(title, this.entry, this.layout, {
+    this.view = new KeyboardView(title, this.entry, this.layout, system, {
       press: (row, column) => {
         this.variants = [];
         this.layout.focus(row, column);
@@ -35,23 +35,27 @@ export class Flutterkey extends Overlay {
       accents: (row, column) => this.accents(row, column),
       variant: index => this.commitVariant(index),
       cancel: () => this.done("cancel"),
+      submit: () => this.done("submit"),
       paste: () => void this.paste(),
     });
     theme.apply(this.view.panel);
     this.resize();
     this.node.append(this.view.panel);
     this.node.tabIndex = -1;
-    this.node.focus();
+    if (system) queueMicrotask(() => this.view.panel.querySelector("input")?.focus());
+    else this.node.focus();
     this.node.addEventListener("click", event => { if (event.target === this.node) this.done("cancel"); });
     this.entry.addEventListener("change", () => this.update());
     this.stop = this.entry.listen(window, result => this.done(result));
     window.addEventListener("resize", this.resize);
-    window.addEventListener("keydown", this.physical, true);
-    window.Polymer.input.addEventListener("input", this.triggers);
+    if (!system) {
+      window.addEventListener("keydown", this.physical, true);
+      window.Polymer.input.addEventListener("input", this.triggers);
+    }
   }
 
   private resize = () => {
-    this.view.panel.style.fontSize = Math.min(this.screen.width / 560, this.screen.height / 465) + "px";
+    this.view.panel.style.fontSize = Math.min(this.screen.width / 640, this.screen.height / 364) + "px";
   };
 
   private triggers = (event: Event) => {
@@ -160,7 +164,12 @@ export class Flutterkey extends Overlay {
   }
 
   protected handle(action: InputAction) {
-    if (this.variants.length) this.choose(action);
+    if (action.origin === "keyboard" && (action.type === "activate" || action.type === "back")) return false;
+    if (this.system) {
+      if (action.type === "back") this.done("cancel");
+      else if (action.type === "pause" || action.type === "confirm") this.done("submit");
+      else return false;
+    } else if (this.variants.length) this.choose(action);
     else if (action.type === "move" && action.direction) {
       if (action.stick === "right" && (action.direction === "left" || action.direction === "right")) {
         this.press({ command: action.direction });

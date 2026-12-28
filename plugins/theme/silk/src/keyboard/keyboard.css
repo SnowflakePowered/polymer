@@ -1,40 +1,54 @@
 .flutterkey {
   position: absolute;
-  left: 0;
-  bottom: 0;
-  right: 0;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
   color: var(--text_primary);
-  background-image: linear-gradient(180deg, var(--background_gradient_start), var(--background_gradient_end));
-  border-top: 1px solid var(--tile_border);
-  box-shadow: 0 -8em 34em #0003;
   font-family: Nunito, Roboto, sans-serif;
 }
+.flutterkey .fk-editor {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  margin: 12em 16em;
+  border-radius: 28em;
+  padding: 8em 8em 16em;
+  background-image: linear-gradient(180deg, var(--card_gradient_start), var(--card_gradient_end));
+  box-shadow: 0 2em 5em var(--drop_shadow), inset 0 2em 2em #ffffff26;
+}
 .flutterkey .fk-body {
-  max-width: 840em;
-  padding: 10em 10em 14em;
-  margin: 0 auto;
+  flex: none;
+  padding: 0 2em;
+  background-image: linear-gradient(180deg, var(--background_gradient_start), var(--background_gradient_end));
 }
 .flutterkey .fk-header, .flutterkey .fk-tools, .flutterkey .fk-chip,
-.flutterkey .fk-field, .flutterkey .fk-key, .flutterkey .fk-hint {
+.flutterkey .fk-button, .flutterkey .fk-key, .flutterkey .fk-hint {
   display: flex;
   align-items: center;
 }
-.flutterkey .fk-header { gap: 14em; padding: 0 4em 8em; }
-.flutterkey .fk-title { flex: 1; font-size: 20em; font-weight: 700; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.flutterkey .fk-count { font-size: 13em; color: var(--text_secondary); }
-.flutterkey .fk-field {
-  background-color: color-mix(in srgb, var(--tile_background) 70%, transparent);
-  height: 48em;
-  border: 1px solid var(--tile_border);
-  border-radius: 14em;
-  padding: 0 14em;
-  overflow: hidden;
+.flutterkey .fk-header { flex: none; height: 32em; gap: 8em; margin-bottom: 8em; }
+.flutterkey .fk-button { width: 58em; height: 32em; border-radius: 16em; gap: 5em; justify-content: center; background: #80808040; }
+.flutterkey .fk-button .glyph { width: 24em; height: 24em; }
+.flutterkey .fk-submit {
+  color: white;
+  background-image: linear-gradient(165deg, var(--selection_gradient_start), var(--selection_gradient_end));
+  box-shadow: 0 2em 4em var(--drop_shadow);
 }
-.flutterkey .fk-before, .flutterkey .fk-after { font-size: 23em; white-space: pre; overflow: hidden; }
-.flutterkey .fk-before { display: flex; justify-content: flex-end; flex: none; max-width: 98%; }
-.flutterkey .fk-text { flex: none; }
-.flutterkey .fk-caret { height: 26em; width: 2em; margin: 0 1em; flex: none; background: var(--selection_gradient_start); }
-.flutterkey .fk-tools { gap: 8em; height: 48em; }
+.flutterkey .fk-title { flex: 1; font-size: 20em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.flutterkey .fk-field {
+  flex: 1;
+  min-height: 0;
+  background-image: linear-gradient(180deg, var(--background_gradient_start), var(--background_gradient_end));
+  border-radius: 20em;
+  box-shadow: inset 0 1em 4em var(--drop_shadow);
+  margin: 0 8em;
+  padding: 0 16em;
+  overflow: auto;
+}
+.flutterkey .fk-text { font-size: 16em; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.flutterkey .fk-caret { display: inline-block; vertical-align: middle; height: 1.3em; width: 0.125em; background: var(--accent_gradient_end); }
+.flutterkey .fk-tools { gap: 8em; height: 52em; padding: 0 6em; }
 .flutterkey .fk-chip, .flutterkey .fk-key {
   justify-content: center;
   cursor: pointer;
@@ -44,16 +58,18 @@
   font-weight: 600;
   box-shadow: inset 0 1px 1px #ffffff38, 0 2px 3px var(--drop_shadow);
 }
-.flutterkey .fk-chip { gap: 0.45em; padding: 0 0.9em; height: 2.35em; font-size: 13em; border-radius: 1.2em; }
+.flutterkey .fk-chip { gap: 0.45em; padding: 0 0.9em; height: 2.77em; font-size: 13em; border-radius: 1.08em; }
 .flutterkey .fk-chip svg { width: 1.2em; height: 1.2em; }
 .flutterkey .fk-chip[data-muted] { opacity: 0.55; }
 .flutterkey .fk-variant { font-size: 18em; height: 2em; border-radius: 0.65em; }
-.flutterkey .fk-grid { display: flex; flex-direction: column; gap: 5em; }
-.flutterkey .fk-row { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5em; height: 48em; }
-.flutterkey .fk-key { min-width: 0; font-size: 22em; border-radius: 0.63em; gap: 0.25em; }
+.flutterkey .fk-grid { display: flex; flex-direction: column; gap: 4em; }
+.flutterkey .fk-row { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4em; height: 48em; }
+.flutterkey .fk-key { position: relative; min-width: 0; font-size: 20em; border-radius: 0.8em; gap: 0.25em; }
+.flutterkey .fk-alternate { position: absolute; top: 0.45em; right: 0.6em; opacity: 0.4; font-size: 0.45em; }
 .flutterkey .fk-key svg { height: 0.96em; width: 0.96em; }
-.flutterkey .fk-key[data-key] { font-size: 19em; border-radius: 0.74em; }
-.flutterkey .fk-key[data-key="space"] .fk-hint { font-size: 0.8em; }
+.flutterkey .fk-key[data-key] { font-size: 16em; border-radius: 1em; }
+.flutterkey .fk-key[data-key="space"] .fk-hint { position: absolute; left: 1em; font-size: 0.8em; }
+.flutterkey .fk-key[data-key="shift"], .flutterkey .fk-key[data-key="backspace"] { flex-direction: column; gap: 0.1em; }
 .flutterkey .fk-hint {
   justify-content: center;
   min-width: 1.4em;
@@ -63,10 +79,10 @@
   font-size: 0.6em;
   font-weight: 700;
   color: var(--text_secondary);
-  border: 1px solid var(--text_secondary);
+  background: var(--divider);
 }
 .flutterkey .fk-chip .fk-hint { font-size: 0.82em; }
-.flutterkey [data-shift], .flutterkey [data-key="submit"] { color: var(--accent_gradient_start); }
+.flutterkey [data-shift] { color: var(--accent_gradient_start); }
 .flutterkey [data-current] {
   border: 2px solid var(--selection_gradient_start);
   box-shadow: inset 0 1px 2px #ffffff50, 0 0 10px var(--accent_glow);
@@ -75,3 +91,6 @@
 .flutterkey .fk-key:hover, .flutterkey .fk-chip:hover { border-color: var(--accent_gradient_end); }
 .flutterkey .fk-key:active, .flutterkey .fk-chip:active { transform: scale(0.95); }
 .flutterkey .fk-paste { width: 100%; font-size: 19em; color: var(--text_primary); background: var(--tile_background); border: none; }
+
+.flutterkey[data-system] { bottom: min(53.33%, 256em); }
+.flutterkey .fk-system { width: 100%; height: 1.5em; padding: 0; border: none; outline: none; color: var(--text_primary); caret-color: var(--accent_gradient_end); background: transparent; font: 16em Nunito, sans-serif; }

@@ -61,7 +61,7 @@ export class Editor {
     const actions: MenuEntry[] = [
       ...(tile.folder ? [{ kind: "submenu" as const, label: "Folder details", open: () => this.details(tile) }] : []),
       { kind: "action", label: "Move tile", run: () => { this.actions.close(); this.actions.move(tile); } },
-      { kind: "action", label: "Rename", run: () => this.actions.prompt("Display name", tile.title, name => {
+      { kind: "action", label: "Rename", run: () => this.actions.prompt(tile.folder ? "Folder name" : tile.game ? "Game name" : "Shortcut name", tile.title, name => {
         if (custom) custom.name = name;
         else this.prefs.names[tile.id] = name;
         this.actions.change();
