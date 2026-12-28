@@ -104,7 +104,8 @@ export function MenuRow(props: RowProps) {
   const sub = () => entry().kind === "submenu" ? entry() as Extract<MenuEntry, { kind: "submenu" }> : undefined;
   const folder = () => folderArtwork(sub()?.platform ?? "");
   const name = () => sub()?.icon !== undefined ? "save" : section()?.[0] ?? symbols.find(([pattern]) => pattern.test(label()))?.[1] ?? "settings";
-  const sticker = () => props.layout === "drawer" || props.layout === "context" || props.layout === "settings" && selected();
+  const search = () => props.layout === "settings" && label() === "Search";
+  const sticker = () => props.layout === "drawer" || props.layout === "context" || props.layout === "settings" && selected() && !search();
   const choice = () => entry().kind === "choice" ? entry() as Extract<MenuEntry, { kind: "choice" }> : undefined;
   const slider = () => entry().kind === "slider" ? entry() as Extract<MenuEntry, { kind: "slider" }> : undefined;
   const colors = () => label() === "Accent color";
@@ -131,7 +132,7 @@ export function MenuRow(props: RowProps) {
   </>;
   const entrance = untrack(() => props.entrance);
   const classes = () => "sheet-row" + (slider() ? " slider-row" : colors() ? " palette" :
-    props.layout === "settings" && label() === "Search" ? " search" : "");
+    search() ? " search" : "");
   const attrs = {
     get class() { return classes(); },
     get "aria-label"() { return label(); },

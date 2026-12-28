@@ -20,7 +20,8 @@ export class Flutterkey extends Overlay {
 
   constructor(screen: ShellScreen, style: MenuStyle, router: NavigationRouter, host: HTMLElement,
     theme: Cocoon, layout: string, title: string, text: string, limit: number | null,
-    private finish: (result: EntryResult, value: string) => void, closed: () => void, private system: boolean, private change?: (text: string) => void) {
+    private finish: (result: EntryResult, value: string) => void, closed: () => void, private system: boolean,
+    private change?: (text: string) => void, private field?: HTMLElement | null) {
     super(screen, style, router, host, closed, system);
     this.layout = new KeyLayout(layout);
     this.entry.reset(text, limit);
@@ -37,9 +38,10 @@ export class Flutterkey extends Overlay {
       cancel: () => this.done("cancel"),
       submit: () => this.done("submit"),
       paste: () => void this.paste(),
-    }, !!change);
+    }, !!change, !!field);
     theme.apply(this.view.panel);
-    if (change) this.node.style.background = "transparent";
+    if (change || field) this.node.style.background = "transparent";
+    field?.setAttribute("data-editing", "");
     this.resize();
     this.node.append(this.view.panel);
     this.node.tabIndex = -1;
@@ -56,7 +58,12 @@ export class Flutterkey extends Overlay {
   }
 
   private resize = () => {
-    this.view.panel.style.fontSize = Math.min(this.screen.width / 640, this.screen.height / 364) + "px";
+    this.view.panel.style.fontSize = Math.min(this.screen.width / 640, this.screen.height / (this.field ? 360 : 364)) + "px";
+    if (this.field) {
+      const rect = this.field.getBoundingClientRect();
+      const editor = this.view.panel.querySelector<HTMLElement>(".fk-editor")!;
+      Object.assign(editor.style, { top: rect.top + "px", left: rect.left + "px", width: rect.width + "px", height: rect.height + "px" });
+    }
   };
 
   private triggers = (event: Event) => {
@@ -113,6 +120,7 @@ export class Flutterkey extends Overlay {
   }
 
   override close() {
+    this.field?.removeAttribute("data-editing");
     this.stop();
     this.view.dispose();
     window.removeEventListener("resize", this.resize);

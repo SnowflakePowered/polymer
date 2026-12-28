@@ -50,10 +50,11 @@ export class KeyboardView {
   private cursor = createSignal({ row: 0, column: 0, variants: [] as string[], index: 0, accents: false });
   private paste = createSignal<((text: string) => void)>();
 
-  constructor(title: string, private entry: TextEntry, private layout: KeyLayout, system: boolean, private actions: Actions, search = false) {
+  constructor(title: string, private entry: TextEntry, private layout: KeyLayout, system: boolean, private actions: Actions, search = false, inline = false) {
     this.panel.className = "flutterkey";
     this.panel.toggleAttribute("data-system", system);
     this.panel.toggleAttribute("data-search", search);
+    this.panel.toggleAttribute("data-inline", inline);
     const [field] = this.field, [keys] = this.keysState, [cursor] = this.cursor, [paste, setPaste] = this.paste;
     const current = (row: number, col: number) => !cursor().variants.length && cursor().row === row && cursor().column === col;
     const cancelHold = () => clearTimeout(this.hold);
@@ -70,6 +71,7 @@ export class KeyboardView {
             <div class="fk-button fk-submit" role="button" aria-label="Confirm" onClick={actions.submit}><Hint name="▶" /><Glyph name="check" /></div>
           </div>
           <div class="fk-field">
+            {inline && !field().text && !paste() && <div class="fk-placeholder">{title}...</div>}
             {system ? <input class="fk-system" data-system-keyboard="" aria-label={title || "Text"}
               placeholder={search ? "Search" : undefined} value={field().text} maxlength={entry.maxLength ?? undefined} onInput={event => entry.reset(event.currentTarget.value, entry.maxLength)} />
               : <Show when={paste()} fallback={

@@ -255,7 +255,7 @@ class Silk extends ThemeShell<Screen, Home> {
     }
   }
 
-  protected override keyboard(title: string, text: string, maxLength: number | null, finish: (result: EntryResult, text: string) => void, change?: (text: string) => void) {
+  protected override keyboard(title: string, text: string, maxLength: number | null, finish: (result: EntryResult, text: string) => void, change?: (text: string) => void, field?: HTMLElement | null) {
     const previous = this.overlay;
     const game = this.game;
     const restore = () => {
@@ -264,7 +264,7 @@ class Silk extends ThemeShell<Screen, Home> {
       this.syncMedia();
     };
     this.overlay = new Flutterkey(this.screen, this.style, this.router, this.host, this.library.theme,
-      this.preferences.keyboardLayout, title, text, maxLength, finish, restore, this.useSystemKeyboard, change);
+      this.preferences.keyboardLayout, title, text, maxLength, finish, restore, this.useSystemKeyboard, change, field);
     this.syncMedia();
   }
 
@@ -536,7 +536,7 @@ class Silk extends ThemeShell<Screen, Home> {
       });
       menu.push({ title: "Search results", text: entries().length ? undefined : "No matching settings",
         get entries() { return entries(); } });
-    });
+    }, undefined, menu.node.querySelector(".settings .search"));
   }
 
   private musicSlider(): MenuEntry {
