@@ -34,8 +34,8 @@ function Toasts() {
     return items.filter(item => !item.dismissed).at(-1);
   });
   return <Presence><Show when={latest()} keyed>{item =>
-    <Motion.div class="ob-toast" initial={{ x: "27rem" }} animate={{ x: "0rem" }} transition={{ duration: 0.2, ease: "easeOut" }}
-      exit={{ x: "27rem", transition: { duration: 0.2, ease: "easeIn" } }}>
+    <Motion.div class="ob-toast" initial={{ transform: "translateX(27rem)" }} animate={{ transform: "translateX(0rem)" }} transition={{ duration: 0.2, ease: "easeOut" }}
+      exit={{ transform: "translateX(27rem)", transition: { duration: 0.2, ease: "easeIn" } }}>
       <NoticeView item={item} onDismiss={() => shell.dismissNotice(item.id)} />
     </Motion.div>
   }</Show></Presence>;
