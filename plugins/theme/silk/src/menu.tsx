@@ -186,11 +186,11 @@ export class SilkMenu extends MenuStyle {
     this.list = list;
     if (preview && enter) MenuMotion.lift(preview.icon, preview.origin, { title, list }, this.display, this.unit, !!returning);
     new Swipe(list, (_, dy) => {
-      const { entries, cursor, step, visible } = frame();
-      if (entries.length <= visible) return;
+      const { entries, cursor, step } = frame();
+      if (!dy || entries.length < 2) return;
       const distance = Math.max(1, Math.round(Math.abs(dy) / (this.unit * 60)));
       step(Math.max(0, Math.min(entries.length - 1, cursor - Math.sign(dy) * distance)) - cursor);
-    });
+    }, this.unit * 60);
     const update = (next: MenuFrame) => {
       this.frame = next;
       if (next !== initial) flush(() => setFrame(next));

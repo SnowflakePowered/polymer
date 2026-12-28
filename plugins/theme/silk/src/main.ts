@@ -125,6 +125,7 @@ class Silk extends ThemeShell<Screen, Home> {
       navigate: () => this.screen.play("navigate"),
       loadTiles: (offset, limit) => this.artwork(offset, limit),
       page: () => this.screen.play("page_change"),
+      scroll: () => this.screen.play("log_scroll_tick"),
       back: () => this.back(), activate: (tile, index) => this.activate(tile, index),
       move: index => this.move(index), shortcut: (name, slot) => this.shortcut(name, slot),
       info: () => this.info(), notifications: () => this.notifications(),

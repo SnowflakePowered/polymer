@@ -10,7 +10,7 @@ const cues: Record<MenuCue, string> = {
   delete: "flutterkey_delete", submit: "flutterkey_enter",
 };
 const fallback: Record<string, string> = {
-  folder_close: "back", launch: "game_launch", error: "notification",
+  folder_close: "back", log_scroll_tick: "navigate", launch: "game_launch", error: "notification",
 };
 const formats = ["ogg", "wav", "mp3", "m4a", "flac"];
 
@@ -95,18 +95,18 @@ export class Screen implements ShellScreen {
       this.host.append(music);
       this.background(this.suspended, this.musicLevel);
     }
-    for (const name of ["navigate", "select", "back", "folder_open"]) this.pool(name);
+    for (const name of ["navigate", "select", "back", "folder_open", "log_scroll_tick", "open_edit"]) this.pool(name);
   }
 
   private pool(name: string) {
     const key = fallback[name] ?? name;
     const url = this.theme?.asset("sounds/" + name, formats)
       ?? (key !== name ? this.theme?.asset("sounds/" + key, formats) : undefined)
-      ?? effects["./sounds/" + key + ".ogg"];
+      ?? effects["./sounds/" + name + ".ogg"] ?? effects["./sounds/" + key + ".ogg"];
     if (!url) return;
     const existing = this.voices.get(url);
     if (existing) return existing;
-    const group = Array.from({ length: name === "navigate" || name === "flutterkey_key" ? 3 : 1 }, () => {
+    const group = Array.from({ length: ["navigate", "log_scroll_tick", "flutterkey_key", "silk_carousel_move"].includes(name) ? 3 : 1 }, () => {
       const audio = document.createElement("audio");
       audio.preload = "auto";
       audio.setAttribute("src", url);
@@ -123,13 +123,13 @@ export class Screen implements ShellScreen {
   }
 
   play(name: string) {
+    if (this.focused && this.preferences.navigationHaptics &&
+        ["navigate", "log_scroll_tick", "page_change", "silk_carousel_move", "increase", "decrease", "enable", "disable"].includes(name)) {
+      navigator.vibrate?.(10);
+    }
     if (!this.pending) queueMicrotask(() => {
       const cue = this.pending!;
       this.pending = undefined;
-      if (this.focused && this.preferences.navigationHaptics
-          && (cue === "navigate" || cue === "page_change" || cue === "silk_carousel_move")) {
-        navigator.vibrate?.(10);
-      }
       if (!this.gain) return;
       const voices = this.pool(cue);
       if (!voices) return;

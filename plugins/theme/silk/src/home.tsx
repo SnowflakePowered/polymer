@@ -21,6 +21,7 @@ type Actions = {
   navigate(): void;
   loadTiles(offset: number, limit: number): Promise<Tile[]>;
   page(): void;
+  scroll(): void;
   activate(tile: Tile, index: number): void;
   back(): void;
   move(index: number): void;
@@ -239,7 +240,10 @@ export class Home {
       this.updateWindow(this.tiles, this.pageLabel(track.first));
     }
     this.first = track.first;
-    if (this.buttons[index - this.offset]) this.followSelection(index);
+    if (this.buttons[index - this.offset]) {
+      if (!track.page && this.cursor !== index) this.actions.scroll();
+      this.followSelection(index);
+    }
     if (!this.landed) this.artwork.stage(this.layout, this.tiles, this.offset, this.total);
     if (this.rootPositions.length) {
       this.effects.backdrop(this.layout, this.tiles.concat(this.visibleRoots), this.positions.concat(this.rootPositions), true);

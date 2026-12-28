@@ -40,10 +40,13 @@ export class Editor {
         if (tile.folder) this.actions.open(tile);
         else this.actions.launch(tile);
       } },
-      { kind: "submenu", label: "Edit", open: (): EditPage => ({
-        modal: true, title: tile.folder ? "Edit folder" : tile.game ? "Edit game" : "Edit shortcut",
-        get entries() { return editor.fields(editor.library.get(tile.id) ?? tile); },
-      }) },
+      { kind: "submenu", label: "Edit", open: (): EditPage => {
+        this.actions.play("open_edit");
+        return {
+          modal: true, title: tile.folder ? "Edit folder" : tile.game ? "Edit game" : "Edit shortcut",
+          get entries() { return editor.fields(editor.library.get(tile.id) ?? tile); },
+        };
+      } },
     ];
     if (tile.selected) actions.push(this.emulator(tile));
     if (tile.game) actions.push(...this.game(tile, parent));
