@@ -1,8 +1,8 @@
 import { createSignal, onSettled } from "solid-js";
 import { DeviceStatusMonitor } from "@polymer-fe/frontend/device-status";
 
-export function useDeviceStatus(intervalMs = 5000) {
-  const monitor = DeviceStatusMonitor.shared(window.Polymer.sys, intervalMs);
+export function useDeviceStatus() {
+  const monitor = DeviceStatusMonitor.shared();
   const [status, setStatus] = createSignal(monitor.status);
   onSettled(() => {
     const changed = () => setStatus(monitor.status);

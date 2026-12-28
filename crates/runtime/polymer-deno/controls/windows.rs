@@ -23,7 +23,10 @@ use windows::Win32::{
         DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS, HPOWERNOTIFY, PowerSettingRegisterNotification,
         PowerSettingUnregisterNotification,
     },
-    System::SystemServices::GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS,
+    System::SystemServices::{
+        GUID_ACDC_POWER_SOURCE, GUID_BATTERY_PERCENTAGE_REMAINING,
+        GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS,
+    },
     UI::WindowsAndMessaging::DEVICE_NOTIFY_CALLBACK,
 };
 use windows::core::implement;
@@ -74,7 +77,7 @@ impl Controls {
 
     pub(super) fn listen(volume: bool) -> Option<Unsubscribe> {
         if !volume {
-            return Self::watch_display();
+            return Self::watch_power(&GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS);
         }
         let output =
             DefaultOutputWatcher::for_role(eMultimedia, || Self::changed(true, true)).ok()?;
@@ -89,23 +92,41 @@ impl Controls {
         }))
     }
 
-    fn watch_display() -> Option<Unsubscribe> {
-        unsafe extern "system" fn brightness_changed(
-            _: *const c_void,
+    pub(super) fn watch_battery() -> Option<Unsubscribe> {
+        let subscriptions = [
+            Self::watch_power(&GUID_ACDC_POWER_SOURCE),
+            Self::watch_power(&GUID_BATTERY_PERCENTAGE_REMAINING),
+        ];
+        Some(Box::new(move || {
+            for stop in subscriptions.into_iter().flatten() {
+                stop();
+            }
+        }))
+    }
+
+    fn watch_power(setting: &'static windows::core::GUID) -> Option<Unsubscribe> {
+        unsafe extern "system" fn power_changed(
+            context: *const c_void,
             _: u32,
             _: *const c_void,
         ) -> u32 {
-            Controls::changed(false, false);
+            if unsafe { *context.cast::<windows::core::GUID>() }
+                == GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS
+            {
+                Controls::changed(false, false);
+            } else {
+                Controls::status_changed(false);
+            }
             0
         }
         let mut parameters = DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS {
-            Callback: Some(brightness_changed),
-            Context: ptr::null_mut(),
+            Callback: Some(power_changed),
+            Context: ptr::from_ref(setting).cast_mut().cast(),
         };
         let mut handle = ptr::null_mut();
         unsafe {
             PowerSettingRegisterNotification(
-                &GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS,
+                setting,
                 DEVICE_NOTIFY_CALLBACK,
                 HANDLE(ptr::from_mut(&mut parameters).cast()),
                 &mut handle,

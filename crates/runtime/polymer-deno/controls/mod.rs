@@ -19,7 +19,7 @@ type Unsubscribe = Box<dyn FnOnce()>;
 
 #[derive(Default)]
 pub(crate) struct Controls {
-    subscriptions: [Option<Unsubscribe>; 2],
+    subscriptions: [Option<Unsubscribe>; 3],
 }
 
 impl Drop for Controls {
@@ -47,6 +47,10 @@ impl Controls {
 
     fn changed(volume: bool, rebind: bool) {
         Self::notify(PolymerNotification::SystemLevelChanged { volume, rebind });
+    }
+
+    pub(crate) fn status_changed(network: bool) {
+        Self::notify(PolymerNotification::SystemStatusChanged { network });
     }
 
     #[cfg(any(windows, target_os = "linux"))]
@@ -100,6 +104,27 @@ pub(super) fn op_system_level(volume: bool, value: Option<f32>) -> Result<Option
         Err(_) if value.is_none() => Ok(None),
         Err(error) => Err(JsErrorBox::from_err(error)),
     }
+}
+
+#[op2(fast)]
+pub(super) fn op_system_status_watch(state: &mut OpState, network: bool, enabled: bool) {
+    #[cfg(windows)]
+    if network && enabled {
+        polymer_os_windows::SystemStatus::on_network_change(|| Controls::status_changed(true));
+    }
+    if network {
+        return;
+    }
+    let battery = &mut state.borrow_mut::<Controls>().subscriptions[2];
+    if let Some(stop) = battery.take() {
+        stop();
+    }
+    #[cfg(any(windows, target_os = "linux"))]
+    if enabled {
+        *battery = Controls::watch_battery();
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    let _ = enabled;
 }
 
 #[op2(fast)]

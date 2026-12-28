@@ -6,7 +6,7 @@
 
 use crate::controls::{
     Controls, op_android_call, op_android_snapshot, op_system_level, op_system_read,
-    op_system_watch,
+    op_system_status_watch, op_system_watch,
 };
 use deno_core::{OpState, op2};
 use deno_error::JsErrorBox;
@@ -254,6 +254,9 @@ pub struct InstanceToken(pub u32);
     rename_all_fields = "camelCase"
 )]
 pub enum PolymerNotification {
+    SystemStatusChanged {
+        network: bool,
+    },
     SystemLevelChanged {
         volume: bool,
         rebind: bool,
@@ -557,6 +560,7 @@ deno_core::extension!(
         op_system_level,
         op_system_read,
         op_system_watch,
+        op_system_status_watch,
         op_android_snapshot,
         op_android_call,
         op_credentials_list,

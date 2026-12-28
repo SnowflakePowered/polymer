@@ -91,7 +91,7 @@ export class Home {
     const power = this.element("power");
     const time = this.element("time");
     this.clock.append(Glyph.hint("R1"), signal, power, time);
-    const status = DeviceStatusMonitor.shared(window.Polymer.sys, 15000);
+    const status = DeviceStatusMonitor.shared();
     const renderStatus = () => {
       const { network, battery } = status.status;
       if (network) signal.replaceChildren(Glyph.icon(network.connected ? "wifi" : "no_internet", theme, network.connected));
@@ -378,7 +378,7 @@ export class Home {
 
   dispose() {
     clearInterval(this.timer);
-    DeviceStatusMonitor.shared(window.Polymer.sys, 15000).removeEventListener("change", this.onStatus);
+    DeviceStatusMonitor.shared().removeEventListener("change", this.onStatus);
     this.releaseStatus();
     this.effects.dispose();
     this.node.remove();

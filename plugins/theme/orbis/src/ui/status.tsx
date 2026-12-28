@@ -23,7 +23,6 @@ function Controllers() {
   return <Show when={count()}><span class="ob-status-pads"><Icon name="gamepad" />{count()}</span></Show>;
 }
 
-const STATUS_MS = 10000;
 const WAVES = ["M4 11.2a6.5 6.5 0 0 1 6.5 6.5", "M4 6.2a11.5 11.5 0 0 1 11.5 11.5", "M4 1.7a16 16 0 0 1 16 16"];
 const LAN = "M13.5 2.2h6v5.6h-6zM16.5 8v3.8M2 11.8h29M7.5 12v4M25.5 12v4M4.5 16.2h6v5.6h-6zM22.5 16.2h6v5.6h-6z";
 const CHARGES = [
@@ -32,7 +31,7 @@ const CHARGES = [
 ];
 
 function Network() {
-  const status = useDeviceStatus(STATUS_MS);
+  const status = useDeviceStatus();
   const network = () => status().network;
   const waves = () => Math.ceil((network()?.strength ?? 1) * WAVES.length);
   return <Show when={network()?.connected}>
@@ -65,7 +64,7 @@ function Charge(props: { frame: number }) {
 }
 
 function Battery() {
-  const status = useDeviceStatus(STATUS_MS);
+  const status = useDeviceStatus();
   const battery = () => status().battery;
   const level = () => battery()?.level ?? 1;
   return <Show when={battery()}>

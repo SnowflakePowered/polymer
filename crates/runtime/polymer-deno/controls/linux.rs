@@ -8,15 +8,31 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 
 impl Controls {
     pub(super) fn listen(volume: bool) -> Option<Unsubscribe> {
-        let mut command = if volume {
-            let mut command = tokio::process::Command::new("pactl");
-            command.arg("subscribe");
-            command
+        Self::monitor(
+            if volume { None } else { Some("backlight") },
+            move |restart| Self::changed(volume, restart),
+        )
+    }
+
+    pub(super) fn watch_battery() -> Option<Unsubscribe> {
+        Self::monitor(Some("power_supply"), |_| Self::status_changed(false))
+    }
+
+    fn monitor(
+        subsystem: Option<&str>,
+        changed: impl Fn(bool) + Send + 'static,
+    ) -> Option<Unsubscribe> {
+        let mut command = tokio::process::Command::new(if subsystem.is_some() {
+            "udevadm"
         } else {
-            let mut command = tokio::process::Command::new("udevadm");
-            command.args(["monitor", "--kernel", "--subsystem-match=backlight"]);
-            command
-        };
+            "pactl"
+        });
+        if let Some(name) = subsystem {
+            command.args(["monitor", "--kernel", &format!("--subsystem-match={name}")]);
+        } else {
+            command.arg("subscribe");
+        }
+        let volume = subsystem.is_none();
         let mut child = command
             .env("LC_ALL", "C")
             .stdout(Stdio::piped())
@@ -33,12 +49,12 @@ impl Controls {
                     line.starts_with("KERNEL")
                 };
                 if relevant {
-                    Self::changed(volume, false);
+                    changed(false);
                 }
             }
             drop(child);
             tokio::time::sleep(Duration::from_secs(5)).await;
-            Self::changed(volume, true);
+            changed(true);
         });
         Some(Box::new(move || task.abort()))
     }

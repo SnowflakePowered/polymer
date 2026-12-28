@@ -1,6 +1,10 @@
 package gg.polymer.frontend.system
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -19,6 +23,25 @@ object Connectivity {
     private var started = false
     private var default: NetworkCapabilities? = null
     private var rssi: Int? = null
+
+    @JvmStatic private external fun batteryChanged(present: Boolean, level: Float, charging: Boolean, pluggedIn: Boolean)
+
+    @JvmStatic fun startBattery(context: Context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 0)
+                val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                batteryChanged(
+                    intent.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true),
+                    if (scale > 0 && level >= 0) level.toFloat() / scale else -1f,
+                    intent.getIntExtra(BatteryManager.EXTRA_STATUS, 0) == BatteryManager.BATTERY_STATUS_CHARGING,
+                    intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0,
+                )
+            }
+        }
+        val app = context.applicationContext
+        app.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { receiver.onReceive(app, it) }
+    }
 
     @JvmStatic
     fun start(context: Context) {
