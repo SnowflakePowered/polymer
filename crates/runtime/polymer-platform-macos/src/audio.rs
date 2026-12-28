@@ -1,12 +1,28 @@
 //! macOS audio controls intentionally target the default system output device.
 
 use objc2_core_audio::*;
+use polymer_os_macos::DefaultOutputWatcher;
 use polymer_platform::{AudioState, NormalizedVolume};
 use std::{io, mem::size_of, ptr::NonNull};
 
 pub struct SystemAudioState;
 
 impl SystemAudioState {
+    pub fn watch_volume(on_change: fn()) -> io::Result<Vec<DefaultOutputWatcher>> {
+        let device = OutputDevice::default_output()?;
+        device
+            .elements(kAudioDevicePropertyVolumeScalar)?
+            .into_iter()
+            .map(|element| {
+                DefaultOutputWatcher::property(
+                    device.0,
+                    OutputDevice::address(kAudioDevicePropertyVolumeScalar, element),
+                    on_change,
+                )
+            })
+            .collect()
+    }
+
     /// Resolves the current default output on every operation, including after
     /// headphones or a Bluetooth device replace the previous output.
     pub fn read() -> io::Result<AudioState> {

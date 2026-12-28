@@ -1,9 +1,11 @@
-use deno_core::op2;
+use crate::polymer::{PolymerNotification, PolymerNotificationSender};
+use deno_core::{OpState, op2};
 use deno_error::JsErrorBox;
-use std::io;
+use std::{io, sync::Mutex};
+use tokio::sync::mpsc::WeakUnboundedSender;
 
 #[cfg(target_os = "android")]
-pub(super) mod android;
+mod android;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
@@ -11,9 +13,42 @@ mod macos;
 #[cfg(windows)]
 mod windows;
 
-struct Controls;
+static CLIENTS: Mutex<Vec<WeakUnboundedSender<PolymerNotification>>> = Mutex::new(Vec::new());
+
+type Unsubscribe = Box<dyn FnOnce()>;
+
+#[derive(Default)]
+pub(crate) struct Controls {
+    subscriptions: [Option<Unsubscribe>; 2],
+}
+
+impl Drop for Controls {
+    fn drop(&mut self) {
+        for stop in self.subscriptions.iter_mut().filter_map(Option::take) {
+            stop();
+        }
+    }
+}
 
 impl Controls {
+    pub(crate) fn subscribe(sender: &PolymerNotificationSender) {
+        let mut clients = CLIENTS.lock().unwrap();
+        clients.retain(|client| client.strong_count() > 0);
+        clients.push(sender.downgrade());
+    }
+
+    fn notify(event: PolymerNotification) {
+        CLIENTS.lock().unwrap().retain(|client| {
+            client
+                .upgrade()
+                .is_some_and(|sender| sender.send(event.clone()).is_ok())
+        });
+    }
+
+    fn changed(volume: bool, rebind: bool) {
+        Self::notify(PolymerNotification::SystemLevelChanged { volume, rebind });
+    }
+
     #[cfg(any(windows, target_os = "linux"))]
     fn brightness(value: Option<f32>) -> io::Result<f32> {
         use brightness::blocking::{Brightness, brightness_devices};
@@ -67,9 +102,25 @@ pub(super) fn op_system_level(volume: bool, value: Option<f32>) -> Result<Option
     }
 }
 
+#[op2(fast)]
+pub(super) fn op_system_watch(state: &mut OpState, volume: bool, enabled: bool) -> bool {
+    let subscription = &mut state.borrow_mut::<Controls>().subscriptions[volume as usize];
+    if let Some(stop) = subscription.take() {
+        stop();
+    }
+    if !enabled {
+        return false;
+    }
+    *subscription = Controls::listen(volume);
+    #[cfg(windows)]
+    if !volume && !Controls::internal_displays_only() {
+        return false;
+    }
+    subscription.is_some() && !(cfg!(target_os = "android") && volume)
+}
+
 #[op2]
-pub(super) async fn op_system_poll(volume: bool) -> Option<f32> {
-    tokio::time::sleep(std::time::Duration::from_millis(750)).await;
+pub(super) async fn op_system_read(volume: bool) -> Option<f32> {
     tokio::task::spawn_blocking(move || Controls::level(volume, None).ok())
         .await
         .ok()

@@ -52,6 +52,9 @@ const Polymer = Object.freeze({
 
 function dispatch(event) {
   switch (event?.type) {
+    case "systemLevelChanged":
+      void sys.refresh(event.detail);
+      break;
     case "android":
       android.dispatch(event.detail);
       break;

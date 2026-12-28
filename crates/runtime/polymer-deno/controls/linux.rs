@@ -1,7 +1,48 @@
-use super::Controls;
-use std::{io, process::Command};
+use super::{Controls, Unsubscribe};
+use std::{
+    io,
+    process::{Command, Stdio},
+    time::Duration,
+};
+use tokio::io::{AsyncBufReadExt, BufReader};
 
 impl Controls {
+    pub(super) fn listen(volume: bool) -> Option<Unsubscribe> {
+        let mut command = if volume {
+            let mut command = tokio::process::Command::new("pactl");
+            command.arg("subscribe");
+            command
+        } else {
+            let mut command = tokio::process::Command::new("udevadm");
+            command.args(["monitor", "--kernel", "--subsystem-match=backlight"]);
+            command
+        };
+        let mut child = command
+            .env("LC_ALL", "C")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .ok()?;
+        let mut lines = BufReader::new(child.stdout.take()?).lines();
+        let task = tokio::spawn(async move {
+            while let Ok(Some(line)) = lines.next_line().await {
+                let relevant = if volume {
+                    line.contains(" on sink ") || line.contains(" on server ")
+                } else {
+                    line.starts_with("KERNEL")
+                };
+                if relevant {
+                    Self::changed(volume, false);
+                }
+            }
+            drop(child);
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            Self::changed(volume, true);
+        });
+        Some(Box::new(move || task.abort()))
+    }
+
     pub(super) fn volume(value: Option<f32>) -> io::Result<f32> {
         Self::sink("wpctl", "@DEFAULT_AUDIO_SINK@", "volume", value)
             .or_else(|_| Self::sink("pactl", "@DEFAULT_SINK@", "sink-volume", value))

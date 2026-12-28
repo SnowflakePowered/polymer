@@ -46,8 +46,12 @@ brightness = { version = "0.8", default-features = false }
 [target.'cfg(target_os = "android")'.dependencies]
 polymer-jni.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+tokio = { version = "1.53.0", features = ["process", "io-util"] }
+
 [target.'cfg(windows)'.dependencies]
-windows.workspace = true
+windows = { workspace = true, features = ["Win32_Devices_Display", "Win32_System_Power", "Win32_System_SystemServices"] }
+windows-core.workspace = true
 polymer-os-windows = { workspace = true, features = ["graphics"] }
 
 [build-dependencies]

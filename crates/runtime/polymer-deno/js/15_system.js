@@ -1,15 +1,15 @@
 import { core } from "ext:core/mod.js";
-import { op_android_call, op_android_snapshot, op_system_level, op_system_poll, op_window_control } from "ext:core/ops";
+import { op_android_call, op_android_snapshot, op_system_level, op_system_read, op_system_watch, op_window_control } from "ext:core/ops";
 
-const { listenerCount } = core.loadExtScript("ext:deno_web/02_event.js");
+const { listenerCount, setEventTargetData } = core.loadExtScript("ext:deno_web/02_event.js");
 const changes = ["systembrightnesschanged", "systemvolumechanged"];
 
 class System extends EventTarget {
   #watchers = new Map();
 
-  get brightness() { return op_system_level(false, undefined); }
+  get brightness() { return this.#watchers.get(changes[0])?.level ?? op_system_level(false, undefined); }
   set brightness(value) { this.#write(false, value); }
-  get volume() { return op_system_level(true, undefined); }
+  get volume() { return this.#watchers.get(changes[1])?.level ?? op_system_level(true, undefined); }
   set volume(value) { this.#write(true, value); }
 
   quit() { return op_window_control("close"); }
@@ -17,7 +17,31 @@ class System extends EventTarget {
   addEventListener(type, callback, options) {
     super.addEventListener(type, callback, options);
     if (changes.includes(type) && !this.#watchers.has(type) && listenerCount(this, type)) {
-      void this.#watch(type, type === changes[1]);
+      const volume = type === changes[1];
+      const watcher = { volume, revision: 0 };
+      this.#watchers.set(type, watcher);
+      this.#bind(watcher);
+      watcher.level = op_system_level(volume, undefined);
+    }
+  }
+
+  removeEventListener(type, callback, options) {
+    super.removeEventListener(type, callback, options);
+    this.#release(type);
+  }
+
+  #release(type) {
+    const watcher = this.#watchers.get(type);
+    if (!watcher || listenerCount(this, type)) return;
+    this.#watchers.delete(type);
+    clearInterval(watcher.timer);
+    op_system_watch(watcher.volume, false);
+  }
+
+  #bind(watcher) {
+    clearInterval(watcher.timer);
+    if (!op_system_watch(watcher.volume, true)) {
+      watcher.timer = setInterval(() => this.refresh(watcher), 5000);
     }
   }
 
@@ -38,21 +62,33 @@ class System extends EventTarget {
     if (level === watcher.level) return;
     watcher.level = level;
     this.dispatchEvent(new CustomEvent(type, { detail: level }));
+    this.#release(type);
   }
 
-  async #watch(type, volume) {
-    const watcher = { level: op_system_level(volume, undefined), revision: 0 };
-    this.#watchers.set(type, watcher);
-    while (listenerCount(this, type)) {
-      const revision = watcher.revision;
-      const level = await op_system_poll(volume);
-      if (revision === watcher.revision) this.#update(type, watcher, level);
+  async refresh({ volume, rebind }) {
+    const type = changes[Number(volume)];
+    const watcher = this.#watchers.get(type);
+    if (!watcher) return;
+    if (rebind) this.#bind(watcher);
+    if (watcher.reading) {
+      watcher.pending = true;
+      return;
     }
-    this.#watchers.delete(type);
+    watcher.reading = true;
+    do {
+      watcher.pending = false;
+      const revision = watcher.revision;
+      const level = await op_system_read(volume);
+      if (this.#watchers.get(type) !== watcher) return;
+      if (revision === watcher.revision) this.#update(type, watcher, level);
+    } while (watcher.pending);
+    watcher.reading = false;
   }
 }
 
-export const sys = Object.freeze(Object.assign(new System(), globalThis.__polymerSys));
+export const sys = Object.assign(new System(), globalThis.__polymerSys);
+setEventTargetData(sys);
+Object.freeze(sys);
 
 async function call(method, args = {}) {
   return JSON.parse(await op_android_call(method, JSON.stringify(args))) ?? undefined;
@@ -76,6 +112,7 @@ class Android extends EventTarget {
 
   constructor() {
     super();
+    setEventTargetData(this);
     op_android_snapshot("start");
   }
 
