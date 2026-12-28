@@ -274,16 +274,10 @@ class Silk extends ThemeShell<Screen, Home> {
     this.open(this.settings.sort(this.parent));
   }
 
-  async launchCover(node: HTMLElement, title: string) {
+  protected override launchCover(title: string) {
     this.screen.play("launch");
-    const home = this.view;
-    if (!home || home.current?.title !== title || this.library.theme.settings.animation_speed === "NONE") {
-      node.style.background = "#000";
-      return () => node.remove();
-    }
-    const cover = new LaunchCover(node, home);
-    await cover.play();
-    return () => cover.reveal();
+    const home = this.view?.current?.title === title ? this.view : undefined;
+    return new LaunchCover(home, title, this.library.theme.settings.animation_speed !== "NONE");
   }
 
   protected override showLaunchDownload(progress: LaunchDownload | null) {

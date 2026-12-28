@@ -12,7 +12,7 @@ import { TextInputQueue } from "@polymer-fe/frontend/text-input";
 import { android, systemKeyboard, setSystemKeyboard } from "@polymer-fe/frontend/platform";
 import { AchievementsOverlay } from "./achievements";
 import { FolderMenu } from "./folders";
-import { DownloadOverlay, GameView, SCREEN_LAYOUTS, type ScreenLayout } from "./game";
+import { DownloadOverlay, type GameCover, GameView, SCREEN_LAYOUTS, type ScreenLayout } from "./game";
 import { FirmwareMenu } from "./firmware";
 import { MappingMenu } from "./mapping";
 import { CaptureOverlay, KeyboardOverlay, MenuOverlay, MenuStyle, type MenuEntry, type MenuPage, type Overlay, type ShellScreen } from "./menu";
@@ -78,6 +78,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     this.textInput.addEventListener("change", () => this.textRequested());
   }
 
+  protected launchCover?(title: string): GameCover;
   protected abstract browse(): void;
   protected abstract input(action: InputAction): boolean;
   protected abstract suspend(suspended: boolean): void;
@@ -135,10 +136,11 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
   }
 
   protected syncMedia() {
-    this.suspend(!!this.game || !!this.overlay);
+    this.suspend(!!this.game || !!this.overlay || this.launching && !!this.launchCover);
   }
 
   private handle(action: InputAction) {
+    if (this.launching && this.launchCover) return true;
     if (this.game) {
       if (action.type !== "pause" && !(action.type === "back" && action.origin === "keyboard")) return false;
       this.gameMenu();
@@ -392,11 +394,18 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     if (this.launching) return;
     this.launching = true;
     let platform = "";
+    let cover: GameCover | undefined;
     try {
+      if (!this.game && this.launchCover) {
+        cover = this.launchCover(title);
+        this.host.appendChild(cover.node);
+        this.syncMedia();
+      }
       if (!await this.launcher.confirmLaunch()) return;
       const { launchableId, draft } = await this.launcher.resolve(path, emulator);
       platform = draft.platform;
-      this.play(await this.launcher.launch(launchableId, draft), title || draft.name, draft.platform);
+      this.play(await this.launcher.launch(launchableId, draft), title || draft.name, draft.platform, cover);
+      cover = undefined;
     } catch (error) {
       if (error instanceof LaunchCancelled) return;
       const blocked = GameLauncher.isBlocked(error);
@@ -407,13 +416,17 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
       ] });
     } finally {
       this.launching = false;
+      if (cover) {
+        cover.dispose();
+        this.syncMedia();
+      }
     }
   }
 
-  private play(request: LaunchRequest, title: string, platform: string) {
+  private play(request: LaunchRequest, title: string, platform: string, cover = this.launchCover?.(title)) {
     this.game = new GameView(this, this.host, title, platform, this.preferences.screens);
     this.syncMedia();
-    void this.game.launch(request);
+    void this.game.launch(request, cover);
   }
 
   private resume(instance: LaunchInstance) {

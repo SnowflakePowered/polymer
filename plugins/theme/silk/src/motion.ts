@@ -131,23 +131,40 @@ export class FocusMotion {
 }
 
 export class LaunchCover {
-  private layers: { art: HTMLElement; echo: HTMLElement }[] = [];
+  private layers: { art: HTMLElement; echo?: HTMLElement }[] = [];
 
-  constructor(private node: HTMLElement, home: Home) {
-    const stage = home.node.cloneNode(false) as HTMLElement;
-    stage.style.background = "transparent";
-    stage.removeAttribute("data-blur");
-    const tile = home.preview();
-    if (tile) this.capture(stage, tile.icon, tile.origin);
-    const logo = home.node.querySelector(".logo");
-    if (logo) this.capture(stage, logo.cloneNode(true) as HTMLElement, logo.getBoundingClientRect());
-    node.append(stage);
+  readonly node = document.createElement("div");
+  private frame = 0;
+
+  constructor(home: Home | undefined, title: string, private animate: boolean) {
+    this.node.className = "launch-cover";
+    this.node.setAttribute("role", "status");
+    this.node.setAttribute("aria-label", "Launching " + title);
+    if (home) {
+      const stage = home.node.cloneNode(false) as HTMLElement;
+      stage.style.background = "transparent";
+      stage.removeAttribute("data-blur");
+      const tile = home.preview();
+      if (tile) this.capture(stage, tile.icon, tile.origin);
+      const logo = home.node.querySelector(".logo");
+      if (logo) this.capture(stage, logo.cloneNode(true) as HTMLElement, logo.getBoundingClientRect());
+      this.node.append(stage);
+    }
+    if (!this.layers.length) {
+      const fallback = document.createElement("div");
+      fallback.className = "launch-title";
+      fallback.textContent = title || "Launching…";
+      this.node.append(fallback);
+      this.layers.push({ art: fallback });
+    }
+    if (animate) this.play();
+    else this.node.style.backgroundColor = "black";
   }
 
   private capture(stage: HTMLElement, artwork: HTMLElement, rect: DOMRect) {
     if (!rect.width || !rect.height) return;
     const art = document.createElement("div");
-    art.className = "tile";
+    art.className = "tile launch-art";
     art.setAttribute("data-selected", "");
     art.style.cssText = `position:absolute;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;--inset:0px`;
     artwork.style.width = artwork.style.height = "100%";
@@ -158,35 +175,44 @@ export class LaunchCover {
     this.layers.push({ art, echo });
   }
 
-  play() {
-    return new Promise<void>(resolve => {
-      const start = performance.now();
-      const frame = (now: number) => {
-        const elapsed = now - start;
-        this.node.style.backgroundColor = "rgba(0,0,0," + FocusMotion.smoothstep(elapsed / 240) + ")";
-        const t = Math.max(0, Math.min(1, (elapsed - 240) / 460));
-        for (const { art, echo } of this.layers) {
-          art.style.opacity = String(1 - FocusMotion.smoothstep((elapsed - 470) / 230));
-          echo.style.opacity = String(elapsed < 240 ? 0 : 0.7 * (1 - t));
-          echo.style.transform = "scale(" + (1 + 0.55 * t * (2 - t)) + ")";
-        }
-        if (elapsed < 700 && this.node.isConnected) return requestAnimationFrame(frame);
-        this.node.replaceChildren();
-        this.layers = [];
-        resolve();
-      };
-      requestAnimationFrame(frame);
-    });
+  private play() {
+    const start = performance.now();
+    const frame = (now: number) => {
+      if (!this.node.isConnected) return;
+      const elapsed = now - start;
+      const age = Math.max(0, elapsed - 240);
+      const first = age < 460;
+      const phase = first ? age / 460 : ((age - 460) % 1500) / 1500;
+      const pulse = Math.sin(Math.PI * phase) ** 2;
+      if (elapsed < 240) this.node.style.backgroundColor = "rgba(0,0,0," + FocusMotion.smoothstep(elapsed / 240) + ")";
+      else if (this.node.style.backgroundColor !== "black") this.node.style.backgroundColor = "black";
+      for (const { art, echo } of this.layers) {
+        art.style.opacity = String(first ? 1 : 1 - pulse * 0.32);
+        if (!echo) continue;
+        echo.style.opacity = String(first ? elapsed < 240 ? 0 : 0.7 * (1 - phase) : pulse * 0.25);
+        echo.style.transform = "scale(" + (1 + (first ? 0.55 : 0.24) * phase * (2 - phase)) + ")";
+      }
+      this.frame = requestAnimationFrame(frame);
+    };
+    this.frame = requestAnimationFrame(frame);
   }
 
   reveal() {
+    cancelAnimationFrame(this.frame);
+    if (!this.animate) return this.dispose();
     const start = performance.now();
     const frame = (now: number) => {
       const t = (now - start) / 360;
       this.node.style.opacity = String(1 - FocusMotion.smoothstep(t));
-      if (t < 1 && this.node.isConnected) requestAnimationFrame(frame);
-      else this.node.remove();
+      if (t < 1 && this.node.isConnected) this.frame = requestAnimationFrame(frame);
+      else this.dispose();
     };
-    requestAnimationFrame(frame);
+    this.frame = requestAnimationFrame(frame);
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.frame);
+    this.node.remove();
+    this.layers = [];
   }
 }

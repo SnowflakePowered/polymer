@@ -17,6 +17,9 @@
 .silk[data-pattern] .paper, .silk[data-pattern].paper { background-image: url("./ui/bg.png"); background-size: cover; background-position: center; }
 html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; font-family: Nunito, sans-serif; }
 #screen { position: relative; background: #16182a; color: white; }
+.launch-cover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.launch-title { font-size: 5vmin; text-align: center; color: white; }
+.launch-art, .launch-title { will-change: transform, opacity; }
 .silk {
   position: absolute;
   z-index: 0;
