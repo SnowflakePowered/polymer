@@ -96,6 +96,7 @@ struct WireBlob {
 #[derive(FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
 struct WireMapOffer {
+    wake: I64,
     handle: I64,
     mapping_len: U64,
 }
@@ -176,6 +177,7 @@ pub(super) fn encode(message: &Message) -> io::Result<WireMessage> {
                 &mut wire,
                 MESSAGE_MAP_OFFER,
                 &WireMapOffer {
+                    wake: I64::new(value.wake),
                     handle: I64::new(value.handle),
                     mapping_len: U64::new(value.mapping_len),
                 },
@@ -268,6 +270,7 @@ pub(super) fn decode(wire: &WireMessage, data: Vec<u8>) -> io::Result<Message> {
         MESSAGE_MAP_OFFER => {
             let value = payload::<WireMapOffer>(wire)?;
             Ok(Message::MapOffer(MapOffer {
+                wake: value.wake.get(),
                 handle: value.handle.get(),
                 mapping_len: value.mapping_len.get(),
             }))

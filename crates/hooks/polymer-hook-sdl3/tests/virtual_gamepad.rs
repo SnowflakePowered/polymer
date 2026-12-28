@@ -54,9 +54,8 @@ fn guest_receives_virtual_controller_and_returns_feedback() {
     let Message::Hello(hello) = socket.receive().unwrap() else {
         panic!("expected input hello");
     };
-    socket
-        .send(Message::MapOffer(publisher.map_offer(&hello).unwrap()))
-        .unwrap();
+    let (offer, _wake) = publisher.map_offer(&hello).unwrap();
+    socket.send(Message::MapOffer(offer)).unwrap();
     assert_eq!(socket.receive().unwrap(), Message::MapAccepted);
     let topology = InputTopology {
         revision: 1,

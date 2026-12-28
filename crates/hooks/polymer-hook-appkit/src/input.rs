@@ -3,7 +3,7 @@ use polymer_ipc::input::{InputMessage, InputSubscriber};
 use polymer_os_macos::GuestEvents;
 use polymer_protocol::GuestInput;
 use polymer_protocol::input::{HostInputEvent, HostPointerInput, KeyCode};
-use std::{io, time::Duration};
+use std::io;
 
 pub(super) struct Input;
 impl Input {
@@ -78,7 +78,7 @@ impl Input {
                     }
                 });
             })?;
-            std::thread::sleep(Duration::from_millis(4));
+            subscriber.wait()?;
         }
     }
 }

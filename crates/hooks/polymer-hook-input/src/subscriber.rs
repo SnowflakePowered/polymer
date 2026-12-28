@@ -1,25 +1,42 @@
 use crate::HookInput;
 use parking_lot::Mutex;
 use polymer_controllers::topology::InputTopology;
-use polymer_ipc::{BlobKind, Message, WireFeedback, input::InputSubscriber};
+use polymer_ipc::{
+    BlobKind, Message, WireFeedback,
+    input::{InputSubscriber, InputWake},
+};
 use polymer_protocol::input::Feedback;
 use std::{
-    sync::{Arc, mpsc},
+    sync::{Arc, Weak, mpsc},
     thread,
     time::Duration,
 };
 
-#[derive(Clone)]
-pub struct ControlSender(Arc<Mutex<mpsc::Sender<(u8, Feedback)>>>);
+pub struct ControlSender {
+    sender: mpsc::Sender<(u8, Feedback)>,
+    wake: Mutex<Weak<InputWake>>,
+}
 
 impl ControlSender {
     pub fn new() -> (Self, mpsc::Receiver<(u8, Feedback)>) {
         let (sender, receiver) = mpsc::channel();
-        (Self(Arc::new(Mutex::new(sender))), receiver)
+        (
+            Self {
+                sender,
+                wake: Mutex::default(),
+            },
+            receiver,
+        )
     }
 
     pub fn feedback(&self, player: u8, feedback: Feedback) -> bool {
-        self.0.lock().send((player, feedback)).is_ok()
+        if self.sender.send((player, feedback)).is_err() {
+            return false;
+        }
+        self.wake
+            .lock()
+            .upgrade()
+            .is_none_or(|wake| wake.notify().is_ok())
     }
 }
 
@@ -33,6 +50,7 @@ impl Subscriber {
                 loop {
                     match InputSubscriber::connect(&name) {
                         Ok(mut subscriber) => {
+                            *input.control.wake.lock() = Arc::downgrade(subscriber.waker());
                             input.set_connected(true);
                             Self::run(&mut subscriber, &input, &feedback);
                             input.set_connected(false);
@@ -74,14 +92,11 @@ impl Subscriber {
                     return;
                 }
             }
-            let _ = subscriber
-                .control
-                .set_read_timeout(Some(Duration::from_millis(1)));
-            match subscriber.control.receive() {
-                Ok(Message::Blob {
+            match subscriber.wait() {
+                Ok(Some(Message::Blob {
                     kind: BlobKind::Topology,
                     data: bytes,
-                }) => {
+                })) => {
                     if let Ok((value, _)) = bincode::serde::decode_from_slice::<InputTopology, _>(
                         &bytes,
                         bincode::config::standard(),
@@ -89,15 +104,9 @@ impl Subscriber {
                         input.set_topology(value);
                     }
                 }
-                Err(error)
-                    if matches!(
-                        error.kind(),
-                        std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
-                    ) => {}
                 Err(_) => return,
                 Ok(_) => {}
             }
-            thread::yield_now();
         }
     }
 }

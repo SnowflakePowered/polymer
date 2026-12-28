@@ -4,7 +4,9 @@ use crate::{
     shared,
 };
 use polymer_protocol::{ConsumerApi, Handshake, PROTOCOL_VERSION};
-use std::{io, mem};
+use std::{io, mem, sync::Arc};
+mod wake;
+pub use wake::InputWake;
 use zerocopy::{
     FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned,
     byteorder::little_endian::{F32, I16, I32, I64, U16, U32, U64},
@@ -354,6 +356,7 @@ impl WireInputMessage {
 }
 
 pub struct InputPublisher {
+    wakes: wake::Subscribers,
     shared: shared::Publisher,
     latest: [Option<WireInputMessage>; 8],
     connected: [Option<WireInputMessage>; 8],
@@ -364,23 +367,27 @@ impl InputPublisher {
     pub fn new() -> io::Result<Self> {
         Ok(Self {
             shared: shared::Publisher::create("input")?,
+            wakes: Default::default(),
             latest: [None; 8],
             connected: [None; 8],
             scratch: WireInputMessage::empty(0, 0),
         })
     }
 
-    pub fn map_offer(&self, hello: &Handshake) -> io::Result<MapOffer> {
+    pub fn map_offer(&mut self, hello: &Handshake) -> io::Result<(MapOffer, Arc<InputWake>)> {
         if hello.protocol_version != PROTOCOL_VERSION {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "input protocol mismatch",
             ));
         }
-        Ok(MapOffer {
+        let wake = self.wakes.subscribe(&self.shared)?;
+        let offer = MapOffer {
             handle: self.shared.duplicate_for(hello.process_id)?,
             mapping_len: self.shared.mapping_len(),
-        })
+            wake: wake.duplicate_for(hello.process_id)?,
+        };
+        Ok((offer, wake))
     }
 
     pub fn replay(&mut self) -> io::Result<()> {
@@ -392,7 +399,7 @@ impl InputPublisher {
         {
             self.shared.publish(wire.as_bytes())?;
         }
-        Ok(())
+        self.wakes.notify()
     }
 
     pub fn publish(&mut self, message: InputMessage) -> io::Result<()> {
@@ -407,11 +414,13 @@ impl InputPublisher {
             DEVICE_STATE if index < 8 => self.latest[index] = Some(self.scratch),
             _ => {}
         }
-        self.shared.publish(self.scratch.as_bytes())
+        self.shared.publish(self.scratch.as_bytes())?;
+        self.wakes.notify()
     }
 }
 
 pub struct InputSubscriber {
+    waiter: wake::Waiter,
     pub control: LocalSocket,
     shared: shared::Subscriber,
     scratch: Vec<u8>,
@@ -431,13 +440,27 @@ impl InputSubscriber {
                 "expected input map offer",
             ));
         };
-        let shared = unsafe { shared::Subscriber::from_handle(offer.handle, offer.mapping_len)? };
+        let shared = unsafe { shared::Subscriber::from_handle(offer.handle, offer.mapping_len) };
+        #[cfg(not(target_os = "macos"))]
+        let waiter = wake::Waiter::new(offer.wake)?;
+        let shared = shared?;
+        #[cfg(target_os = "macos")]
+        let waiter = wake::Waiter::new(&control, &shared)?;
         control.send(Message::MapAccepted)?;
         Ok(Self {
             control,
             shared,
+            waiter,
             scratch: Vec::with_capacity(mem::size_of::<WireInputMessage>()),
         })
+    }
+
+    pub fn waker(&self) -> &Arc<InputWake> {
+        &self.waiter.wake
+    }
+
+    pub fn wait(&mut self) -> io::Result<Option<Message>> {
+        self.waiter.wait(&mut self.control)
     }
 
     pub fn drain(&mut self, mut receive: impl FnMut(InputMessage)) -> io::Result<usize> {

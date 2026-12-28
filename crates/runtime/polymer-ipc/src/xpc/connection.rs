@@ -82,11 +82,15 @@ unsafe impl ManualBlockEncoding for DataReply {
 #[derive(Default)]
 struct Incoming {
     packets: Queue<Packet>,
+    wake: std::sync::OnceLock<Box<dyn Fn() + Send + Sync>>,
     calls: Queue<Call>,
 }
 impl Incoming {
     fn close(&self) {
         self.packets.close();
+        if let Some(wake) = self.wake.get() {
+            wake();
+        }
         self.calls.close();
     }
 }
@@ -125,7 +129,10 @@ define_class!(
                 return;
             };
             let status = match self.packet(data, file, surfaces, event, consumer_event) {
-                Ok(packet) => if self.ivars().packets.push(packet) { 0 } else { libc::ENOBUFS },
+                Ok(packet) => if self.ivars().packets.push(packet) {
+                    if let Some(wake) = self.ivars().wake.get() { wake(); }
+                    0
+                } else { libc::ENOBUFS },
                 Err(error) => error.raw_os_error().unwrap_or(libc::EINVAL),
             };
             reply.call((status,));
@@ -270,6 +277,10 @@ impl Connection {
             }
         }
     }
+    pub(crate) fn on_packet(&self, wake: impl Fn() + Send + Sync + 'static) {
+        let _ = self.0.incoming.wake.set(Box::new(wake));
+    }
+
     pub fn receive(&self, timeout: Option<Duration>) -> io::Result<Packet> {
         self.0.incoming.packets.receive(timeout)
     }

@@ -25,7 +25,7 @@ impl LocalSocketListener {
     }
 }
 pub struct LocalSocket {
-    connection: Connection,
+    pub(crate) connection: Connection,
     resources: Option<crate::xpc::MetalResources>,
     read_timeout: Option<Duration>,
     write_timeout: Option<Duration>,

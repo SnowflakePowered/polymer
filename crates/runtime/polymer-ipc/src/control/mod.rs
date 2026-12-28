@@ -79,6 +79,7 @@ pub struct StreamReady {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct MapOffer {
+    pub wake: i64,
     pub handle: i64,
     pub mapping_len: u64,
 }
@@ -101,7 +102,7 @@ pub enum Message {
 
 #[cfg(windows)]
 pub struct LocalSocket {
-    stream: Stream,
+    pub(crate) stream: Stream,
     incoming: Vec<u8>,
     resources: Option<Win32Resources>,
 }

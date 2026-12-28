@@ -24,7 +24,13 @@ fn input_ring_and_feedback_cross_processes() {
         .set_read_timeout(Some(Duration::from_secs(10)))
         .unwrap();
     let mut input = InputPublisher::new().unwrap();
-    assert_eq!(input.accept(&mut socket).unwrap(), child.id());
+    let Message::Hello(hello) = socket.receive().unwrap() else {
+        panic!("expected input hello");
+    };
+    assert_eq!(hello.process_id, child.id());
+    let (offer, _wake) = input.map_offer(&hello).unwrap();
+    socket.send(Message::MapOffer(offer)).unwrap();
+    assert_eq!(socket.receive().unwrap(), Message::MapAccepted);
     input
         .publish(InputMessage::DeviceConnected(WireDeviceConnected {
             index: 2,

@@ -150,7 +150,7 @@ impl FdResources {
 }
 
 pub struct LocalSocket {
-    stream: UnixStream,
+    pub(crate) stream: UnixStream,
     incoming: Vec<u8>,
     descriptors: Vec<OwnedFd>,
     resources: Option<FdResources>,
@@ -206,7 +206,9 @@ impl LocalSocket {
     /// fields are zeroed on the wire.
     pub fn send(&mut self, mut message: Message) -> io::Result<()> {
         let attached: Vec<i64> = match &mut message {
-            Message::MapOffer(offer) => vec![mem::take(&mut offer.handle)],
+            Message::MapOffer(offer) => {
+                vec![mem::take(&mut offer.handle), mem::take(&mut offer.wake)]
+            }
             Message::StreamReady(ready) if ready.image_kind == ExternalImageKind::ImageReader => {
                 Vec::new()
             }
@@ -265,11 +267,22 @@ impl LocalSocket {
     }
 
     pub fn receive(&mut self) -> io::Result<Message> {
+        self.receive_with(RecvFlags::CMSG_CLOEXEC)
+    }
+
+    pub(crate) fn try_receive(&mut self) -> io::Result<Option<Message>> {
+        match self.receive_with(RecvFlags::CMSG_CLOEXEC | RecvFlags::DONTWAIT) {
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => Ok(None),
+            message => message.map(Some),
+        }
+    }
+
+    fn receive_with(&mut self, flags: RecvFlags) -> io::Result<Message> {
         let header_len = mem::size_of::<WireMessage>();
-        self.read_control_until(header_len)?;
+        self.read_control_until(header_len, flags)?;
         let wire = WireMessage::ref_from_bytes(&self.incoming[..header_len])
             .map_err(|_| invalid_data("invalid wire message layout"))?;
-        self.read_control_until(header_len + wire.data_len()?)?;
+        self.read_control_until(header_len + wire.data_len()?, flags)?;
         let bytes = mem::take(&mut self.incoming);
         let (wire, data) = WireMessage::ref_from_prefix(&bytes)
             .map_err(|_| invalid_data("invalid wire message layout"))?;
@@ -277,9 +290,10 @@ impl LocalSocket {
         let descriptors = mem::take(&mut self.descriptors);
         match &mut message {
             Message::MapOffer(offer) => {
-                let [file] = <[OwnedFd; 1]>::try_from(descriptors)
+                let [file, wake] = <[OwnedFd; 2]>::try_from(descriptors)
                     .map_err(|_| invalid_data("unexpected mapping attachment"))?;
                 offer.handle = i64::from(file.into_raw_fd());
+                offer.wake = i64::from(wake.into_raw_fd());
             }
             Message::StreamReady(ready) if ready.image_kind == ExternalImageKind::ImageReader => {
                 if !descriptors.is_empty() {
@@ -306,7 +320,7 @@ impl LocalSocket {
     // Preserve partial reads across timeouts and polling calls, including blobs
     // larger than the socket receive buffer. Reads never cross into the next
     // message, so descriptors queued here belong to the message being read.
-    fn read_control_until(&mut self, length: usize) -> io::Result<()> {
+    fn read_control_until(&mut self, length: usize, flags: RecvFlags) -> io::Result<()> {
         let mut buffer = [0; 8192];
         let mut space =
             [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(MAX_RECEIVED_DESCRIPTORS))];
@@ -317,7 +331,7 @@ impl LocalSocket {
                 &self.stream,
                 &mut [IoSliceMut::new(&mut buffer[..count])],
                 &mut control,
-                RecvFlags::CMSG_CLOEXEC,
+                flags,
             ) {
                 Ok(received) => received,
                 Err(Errno::INTR) => continue,
