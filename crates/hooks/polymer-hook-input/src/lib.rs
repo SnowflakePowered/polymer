@@ -15,10 +15,40 @@ use std::sync::atomic::{AtomicBool, Ordering};
 #[derive(Default)]
 pub struct HookInputSlot {
     started: AtomicBool,
-    input: RwLock<Option<Arc<HookInput>>>,
+    input: Arc<RwLock<Option<Arc<HookInput>>>>,
 }
 
 impl HookInputSlot {
+    pub fn start_worker<T: Send + Sync + 'static>(
+        &self,
+        session: &str,
+        name: &str,
+        owner: &Arc<T>,
+        drain: fn(&T),
+    ) {
+        if !self.start(session) {
+            return;
+        }
+        let Some(input) = self.read().clone() else {
+            return;
+        };
+        let slot = self.input.clone();
+        let owner = Arc::downgrade(owner);
+        let _ = std::thread::Builder::new()
+            .name(name.into())
+            .spawn(move || {
+                let mut seen = 0;
+                loop {
+                    seen = input.wait_change(seen);
+                    if slot.read().is_none() {
+                        break;
+                    }
+                    let Some(owner) = owner.upgrade() else { break };
+                    drain(&owner);
+                }
+            });
+    }
+
     pub fn start(&self, session: &str) -> bool {
         if self.started.swap(true, Ordering::AcqRel) {
             return false;
@@ -39,7 +69,15 @@ impl HookInputSlot {
     }
 
     pub fn take(&self) -> Option<Arc<HookInput>> {
-        self.input.write().take()
+        let input = self.input.write().take()?;
+        input.change();
+        Some(input)
+    }
+}
+
+impl Drop for HookInputSlot {
+    fn drop(&mut self) {
+        self.take();
     }
 }
 
