@@ -48,14 +48,20 @@ impl SystemInfo {
     fn battery() -> Option<BatteryStatus> {
         #[cfg(windows)]
         return polymer_os_windows::SystemStatus::battery();
-        #[cfg(any(target_os = "linux", target_os = "android"))]
+        #[cfg(target_os = "android")]
+        {
+            static STARTED: std::sync::Once = std::sync::Once::new();
+            STARTED.call_once(|| Self::observe("startBattery"));
+            return *BATTERY.lock().unwrap();
+        }
+        #[cfg(target_os = "linux")]
         return Self::power_supply();
         #[cfg(not(any(windows, target_os = "linux", target_os = "android")))]
         None
     }
 
     /// The battery as the kernel's power supply class reports it.
-    #[cfg(any(target_os = "linux", target_os = "android"))]
+    #[cfg(target_os = "linux")]
     fn power_supply() -> Option<BatteryStatus> {
         let read = |path: &std::path::Path, name: &str| {
             std::fs::read_to_string(path.join(name))
@@ -95,22 +101,48 @@ impl SystemInfo {
     /// The network `gg.polymer.frontend.system.Connectivity` last reported, starting its callbacks on the first call.
     #[cfg(target_os = "android")]
     fn connectivity() -> Option<NetworkStatus> {
+        static STARTED: std::sync::Once = std::sync::Once::new();
+        STARTED.call_once(|| Self::observe("start"));
+        *NETWORK.lock().expect("network status lock")
+    }
+
+    #[cfg(target_os = "android")]
+    fn observe(method: &str) {
         use polymer_jni::jni::objects::JValue;
         static CONNECTIVITY: polymer_jni::JavaClass =
             polymer_jni::JavaClass::new("gg.polymer.frontend.system.Connectivity");
-        static STARTED: std::sync::Once = std::sync::Once::new();
-        STARTED.call_once(|| {
-            let _ = CONNECTIVITY.with(|env, context, class| {
-                env.call_static_method(
-                    class,
-                    "start",
-                    "(Landroid/content/Context;)V",
-                    &[JValue::Object(context)],
-                )
-                .map(drop)
-            });
+        let _ = CONNECTIVITY.with(|env, context, class| {
+            env.call_static_method(
+                class,
+                method,
+                "(Landroid/content/Context;)V",
+                &[JValue::Object(context)],
+            )
+            .map(drop)
         });
-        *NETWORK.lock().expect("network status lock")
+    }
+}
+
+#[cfg(target_os = "android")]
+static BATTERY: std::sync::Mutex<Option<BatteryStatus>> = std::sync::Mutex::new(None);
+
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+extern "system" fn Java_gg_polymer_frontend_system_Connectivity_batteryChanged(
+    _env: polymer_jni::jni::JNIEnv,
+    _class: polymer_jni::jni::objects::JClass,
+    present: polymer_jni::jni::sys::jboolean,
+    level: f32,
+    charging: polymer_jni::jni::sys::jboolean,
+    plugged_in: polymer_jni::jni::sys::jboolean,
+) {
+    let status = (present != 0).then_some(BatteryStatus {
+        level: (level >= 0.).then_some(level.min(1.)),
+        charging: charging != 0,
+        plugged_in: plugged_in != 0,
+    });
+    if std::mem::replace(&mut *BATTERY.lock().unwrap(), status) != status {
+        crate::controls::Controls::status_changed(false);
     }
 }
 
@@ -134,7 +166,7 @@ extern "system" fn Java_gg_polymer_frontend_system_Connectivity_changed(
         NetworkKind::Cellular,
         NetworkKind::Other,
     ];
-    *NETWORK.lock().expect("network status lock") = Some(NetworkStatus {
+    let status = Some(NetworkStatus {
         connected: connected != 0,
         internet: internet != 0,
         kind: usize::try_from(kind)
@@ -142,6 +174,9 @@ extern "system" fn Java_gg_polymer_frontend_system_Connectivity_changed(
             .and_then(|kind| kinds.get(kind).copied()),
         strength: (strength >= 0.0).then_some(strength),
     });
+    if std::mem::replace(&mut *NETWORK.lock().unwrap(), status) != status {
+        crate::controls::Controls::status_changed(true);
+    }
 }
 
 #[op2]

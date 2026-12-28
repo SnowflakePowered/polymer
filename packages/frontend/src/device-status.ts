@@ -8,21 +8,17 @@ export type DeviceStatus = Readonly<{
 export class DeviceStatusMonitor extends EventTarget {
   private static instances = new WeakMap<SystemApi, DeviceStatusMonitor>();
   private current: DeviceStatus = { battery: null, network: null };
-  private serialized = "";
-  private timer: ReturnType<typeof setInterval> | undefined;
+  private listeners?: AbortController;
   private refs = 0;
 
-  constructor(
-    private readonly sys: SystemApi = window.Polymer.sys,
-    private readonly intervalMs = 5000,
-  ) {
+  constructor(private readonly sys: SystemApi = window.Polymer.sys) {
     super();
   }
 
-  static shared(sys: SystemApi = window.Polymer.sys, intervalMs = 5000): DeviceStatusMonitor {
+  static shared(sys: SystemApi = window.Polymer.sys): DeviceStatusMonitor {
     let instance = DeviceStatusMonitor.instances.get(sys);
     if (!instance) {
-      instance = new DeviceStatusMonitor(sys, intervalMs);
+      instance = new DeviceStatusMonitor(sys);
       DeviceStatusMonitor.instances.set(sys, instance);
     }
     return instance;
@@ -34,32 +30,30 @@ export class DeviceStatusMonitor extends EventTarget {
 
   retain(): () => void {
     if (this.refs++ === 0) {
-      void this.poll();
-      this.timer = setInterval(() => void this.poll(), this.intervalMs);
+      this.listeners = new AbortController();
+      const { signal } = this.listeners;
+      const initial = this.current;
+      this.sys.addEventListener("systembatterychanged", event => this.update({ battery: event.detail }), { signal });
+      this.sys.addEventListener("systemnetworkchanged", event => this.update({ network: event.detail }), { signal });
+      void this.sys.battery().then(battery => {
+        if (!signal.aborted && this.current.battery === initial.battery) this.update({ battery });
+      });
+      void this.sys.network().then(network => {
+        if (!signal.aborted && this.current.network === initial.network) this.update({ network });
+      });
     }
     let released = false;
     return () => {
       if (released) return;
       released = true;
       if (--this.refs === 0) {
-        clearInterval(this.timer);
-        this.timer = undefined;
+        this.listeners?.abort();
       }
     };
   }
 
-  async poll(): Promise<DeviceStatus> {
-    const [battery, network] = await Promise.all([
-      this.sys.battery().catch(() => null),
-      this.sys.network().catch(() => null),
-    ]);
-    const next: DeviceStatus = { battery, network };
-    const encoded = JSON.stringify(next);
-    if (encoded !== this.serialized) {
-      this.serialized = encoded;
-      this.current = next;
-      this.dispatchEvent(new Event("change"));
-    }
-    return this.current;
+  private update(change: Partial<DeviceStatus>) {
+    this.current = { ...this.current, ...change };
+    this.dispatchEvent(new Event("change"));
   }
 }

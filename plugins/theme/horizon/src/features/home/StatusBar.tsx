@@ -39,7 +39,7 @@ function BatteryIcon(props: { battery: BatteryStatus }) {
 
 export function StatusBar() {
   const [now, setNow] = createSignal(clock());
-  const status = useDeviceStatus(2500);
+  const status = useDeviceStatus();
   const timer = setInterval(() => setNow(clock()), 1000);
   onCleanup(() => clearInterval(timer));
   return <div class="horizon-home-status">

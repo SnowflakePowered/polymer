@@ -1,4 +1,4 @@
-import { DeviceStatusMonitor } from "@polymer-fe/frontend/device-status";
+import type { BatteryStatus } from "@polymer-fe/frontend";
 import { platformName } from "@polymer-fe/frontend/platform";
 import { themeFolders } from "@polymer-fe/theme-shell/systems";
 import { Cell } from "../engine/reactive";
@@ -90,15 +90,14 @@ export class PegasusApi {
     return this.status.read();
   }
 
-  async refreshBattery() {
-    const { battery } = await DeviceStatusMonitor.shared().poll();
+  updateBattery(battery: BatteryStatus | null) {
     const previous = this.status.peek(), level = battery?.level ?? Number.NaN, charging = battery?.charging ?? false;
     if (previous.battery === !!battery && Object.is(previous.batteryPercent, level) && previous.batteryCharging === charging) return;
     this.status.write({ ...previous, battery: !!battery, batteryPercent: level, batteryCharging: charging });
   }
 
   async load() {
-    await Promise.all([this.memory.load(), this.refreshBattery()]);
+    await Promise.all([this.memory.load(), window.Polymer.sys.battery().then(battery => this.updateBattery(battery))]);
     const platforms = await window.Polymer.library.games.platforms();
     const collections = await Promise.all(platforms.map(async platform => {
       const result = await window.Polymer.library.games.list({ platforms: [platform], sort: "title", limit: 10000, metadataKeys: METADATA_KEYS });

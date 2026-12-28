@@ -17,6 +17,8 @@ export interface SystemApi extends EventTarget {
   set brightness(value: number);
   get volume(): number | null;
   set volume(value: number);
+  addEventListener(type: "systembatterychanged", listener: (event: CustomEvent<BatteryStatus | null>) => void, options?: AddEventListenerOptions | boolean): void;
+  addEventListener(type: "systemnetworkchanged", listener: (event: CustomEvent<NetworkStatus | null>) => void, options?: AddEventListenerOptions | boolean): void;
   addEventListener(type: "systembrightnesschanged" | "systemvolumechanged", listener: (event: CustomEvent<number | null>) => void, options?: AddEventListenerOptions | boolean): void;
   addEventListener(type: string, listener: EventListenerOrEventListenerObject | null, options?: AddEventListenerOptions | boolean): void;
   readonly osIdentifier: string;

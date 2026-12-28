@@ -1,11 +1,9 @@
 import type { BatteryStatus, NetworkStatus } from "@polymer-fe/frontend";
 import { DeviceStatusMonitor } from "@polymer-fe/frontend/device-status";
 
-const POLL_INTERVAL = 2500;
-
 export class DeviceStatus {
   static readonly shared = new DeviceStatus();
-  private readonly monitor = DeviceStatusMonitor.shared(window.Polymer.sys, POLL_INTERVAL);
+  private readonly monitor = DeviceStatusMonitor.shared();
 
   private constructor() {
     this.monitor.retain();

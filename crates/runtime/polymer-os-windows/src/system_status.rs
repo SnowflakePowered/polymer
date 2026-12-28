@@ -21,6 +21,7 @@ const SIGNAL_BARS: f32 = 5.0;
 const SIGNAL_REFRESH: Duration = Duration::from_secs(30);
 
 static NETWORK: OnceLock<Option<NetworkCache>> = OnceLock::new();
+static NETWORK_CHANGE: OnceLock<fn()> = OnceLock::new();
 
 /// The last network status read, dropped whenever Windows reports a change.
 struct NetworkCache {
@@ -35,6 +36,9 @@ impl NetworkCache {
             if let Some(cache) = NETWORK.get().and_then(Option::as_ref) {
                 *cache.latest.lock() = None;
             }
+            if let Some(changed) = NETWORK_CHANGE.get() {
+                changed();
+            }
             Ok(())
         });
         Some(Self {
@@ -48,6 +52,11 @@ impl NetworkCache {
 pub struct SystemStatus;
 
 impl SystemStatus {
+    pub fn on_network_change(changed: fn()) {
+        let _ = NETWORK_CHANGE.set(changed);
+        NETWORK.get_or_init(NetworkCache::watch);
+    }
+
     pub fn battery() -> Option<BatteryStatus> {
         let mut status = SYSTEM_POWER_STATUS::default();
         unsafe { GetSystemPowerStatus(&mut status) }.ok()?;

@@ -1,8 +1,9 @@
 import { core } from "ext:core/mod.js";
-import { op_android_call, op_android_snapshot, op_system_level, op_system_read, op_system_watch, op_window_control } from "ext:core/ops";
+import { op_android_call, op_android_snapshot, op_system_level, op_system_read, op_system_status_watch, op_system_watch, op_window_control } from "ext:core/ops";
 
 const { listenerCount, setEventTargetData } = core.loadExtScript("ext:deno_web/02_event.js");
 const changes = ["systembrightnesschanged", "systemvolumechanged"];
+const statusEvents = ["systembatterychanged", "systemnetworkchanged"];
 
 class System extends EventTarget {
   #watchers = new Map();
@@ -16,7 +17,13 @@ class System extends EventTarget {
 
   addEventListener(type, callback, options) {
     super.addEventListener(type, callback, options);
-    if (changes.includes(type) && !this.#watchers.has(type) && listenerCount(this, type)) {
+    if (this.#watchers.has(type) || !listenerCount(this, type)) return;
+    if (statusEvents.includes(type)) {
+      const network = type === statusEvents[1];
+      this.#watchers.set(type, { network, revision: 0 });
+      op_system_status_watch(network, true);
+      void this.refreshStatus(network);
+    } else if (changes.includes(type)) {
       const volume = type === changes[1];
       const watcher = { volume, revision: 0 };
       this.#watchers.set(type, watcher);
@@ -34,8 +41,27 @@ class System extends EventTarget {
     const watcher = this.#watchers.get(type);
     if (!watcher || listenerCount(this, type)) return;
     this.#watchers.delete(type);
+    if (statusEvents.includes(type)) {
+      op_system_status_watch(watcher.network, false);
+      return;
+    }
     clearInterval(watcher.timer);
     op_system_watch(watcher.volume, false);
+  }
+
+  async refreshStatus(network) {
+    const type = statusEvents[Number(network)];
+    const watcher = this.#watchers.get(type);
+    if (!watcher) return;
+    const revision = ++watcher.revision;
+    const detail = await (network ? this.network() : this.battery());
+    if (this.#watchers.get(type) !== watcher || revision !== watcher.revision) return;
+    const encoded = JSON.stringify(detail);
+    if (watcher.previous === encoded) return;
+    watcher.previous = encoded;
+    if (revision === 1) return;
+    this.dispatchEvent(new CustomEvent(type, { detail }));
+    this.#release(type);
   }
 
   #bind(watcher) {
