@@ -306,6 +306,17 @@
   };
 
   class Element extends Node {
+    animate(keyframes, options) {
+      const animation = new Animation(new KeyframeEffect(this, keyframes, options));
+      animation.id = String(options?.id ?? "");
+      animation.play();
+      return animation;
+    }
+
+    getAnimations(options) {
+      return Animation.forTarget(this, options?.subtree);
+    }
+
     constructor(id, info) {
       super(id);
       this.namespaceURI = info.namespace || HTML_NAMESPACE;
@@ -448,6 +459,7 @@
     setAttribute(name, value) {
       name = this.__attributeName(name);
       ops.op_dom_set_attribute(this.__id, name, String(value));
+      if (name === "style") Animation.render(this);
       notifyMutation(this, { type: "attributes", attributeName: name });
     }
 
@@ -463,6 +475,7 @@
       name = this.__attributeName(name);
       if (!this.hasAttribute(name)) return;
       ops.op_dom_remove_attribute(this.__id, name);
+      if (name === "style") Animation.render(this);
       notifyMutation(this, { type: "attributes", attributeName: name });
     }
 
