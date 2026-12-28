@@ -36,6 +36,24 @@ impl RasterBatch {
         if self.pending.is_empty() {
             return Ok(());
         }
+        if let [draw] = self.pending.as_slice()
+            && draw.region.x0 == 0.
+            && draw.region.y0 == 0.
+            && draw.region.x1 == f64::from(draw.target.width())
+            && draw.region.y1 == f64::from(draw.target.height())
+        {
+            let result = Self::flush(
+                device,
+                queue,
+                renderer,
+                &draw.target,
+                &draw.scene,
+                &[],
+                (draw.target.width(), draw.target.height()),
+            );
+            self.pending.clear();
+            return result;
+        }
         let limit = device.limits().max_texture_dimension_2d;
         let side = 2048.min(limit);
         let (width, height) = self
@@ -144,6 +162,9 @@ impl RasterBatch {
                 antialiasing_method: AaConfig::Area,
             },
         )?;
+        if copies.is_empty() {
+            return Ok(());
+        }
         let mut encoder = device.create_command_encoder(&Default::default());
         for Copy { at, draw } in copies {
             encoder.copy_texture_to_texture(
