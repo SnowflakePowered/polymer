@@ -176,6 +176,7 @@
       const entry = declarationsFor(element);
       const previous = entry.values.get(name) || "";
       if (previous === value) return previous;
+      if (name === "animation" || name === "animation-name") Animation.resetCSS(element);
       if (value) entry.values.set(name, value);
       else entry.values.delete(name);
       if (entry.key !== name || !value) {

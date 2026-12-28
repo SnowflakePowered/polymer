@@ -19,6 +19,7 @@ pub(crate) struct Playback {
 #[derive(Deserialize)]
 struct Motion {
     duration: f64,
+    sample: Option<f64>,
     offset: f64,
     curve: [f64; 4],
     opacity: Option<[f64; 2]>,
@@ -72,6 +73,14 @@ impl Animations {
             },
         );
         native
+    }
+
+    pub(crate) fn sample(&mut self, id: u32, progress: f64) {
+        if let Some(item) = self.0.get_mut(&id)
+            && let Some(motion) = &mut item.motion
+        {
+            motion.sample = Some(progress);
+        }
     }
 
     pub(super) fn next_deadline(&self) -> Option<Instant> {
@@ -212,7 +221,7 @@ impl ShellDocument {
         (ids, events)
     }
 
-    fn tracks(&self, id: NodeId) -> impl Iterator<Item = CompositionTrack> + '_ {
+    fn tracks(&self, id: NodeId) -> impl Iterator<Item = (CompositionTrack, Option<f64>)> + '_ {
         self.animations
             .0
             .values()
@@ -221,24 +230,32 @@ impl ShellDocument {
                 item.motion.iter().flat_map(move |motion| {
                     motion
                         .properties(self.base().get_node(id))
-                        .map(move |property| CompositionTrack {
-                            start: item.start,
-                            duration: motion.duration / 1000.,
-                            offset: motion.offset,
-                            curve: motion.curve,
-                            property,
+                        .map(move |property| {
+                            (
+                                CompositionTrack {
+                                    start: item.start,
+                                    duration: motion.duration / 1000.,
+                                    offset: motion.offset,
+                                    curve: motion.curve,
+                                    property,
+                                },
+                                motion.sample,
+                            )
                         })
                 })
             })
     }
 
-    pub(super) fn composition_tracks(&self, group: u64) -> Vec<CompositionTrack> {
-        if self.animations.0.is_empty() || group & TRANSFORM_GROUP != TRANSFORM_GROUP {
-            return Vec::new();
+    pub(super) fn apply_tracks(&self, frame: &mut ShellFrame) {
+        if self.animations.0.is_empty() {
+            return;
         }
         let scale = f64::from(self.scale_factor);
-        self.tracks(NodeId::from_u64(group & !TRANSFORM_GROUP))
-            .map(|mut track| {
+        for group in &mut frame.composition_groups {
+            if group.id & TRANSFORM_GROUP != TRANSFORM_GROUP {
+                continue;
+            }
+            for (mut track, sample) in self.tracks(NodeId::from_u64(group.id & !TRANSFORM_GROUP)) {
                 match &mut track.property {
                     CompositionProperty::Translation(values) => {
                         values.iter_mut().flatten().for_each(|v| *v *= scale)
@@ -248,9 +265,17 @@ impl ShellDocument {
                     }
                     _ => {}
                 }
-                track
-            })
-            .collect()
+                if let Some(t) = sample {
+                    if let CompositionProperty::Opacity([a, b]) = track.property {
+                        group.opacity *= (a + (b - a) * t).clamp(0., 1.) as f32;
+                    } else if let Some(transform) = track.property.transform(t) {
+                        group.transform *= transform;
+                    }
+                } else {
+                    group.animations.push(track);
+                }
+            }
+        }
     }
 
     pub(crate) fn animated_value(&self, id: NodeId, name: &str) -> Option<String> {
@@ -268,21 +293,25 @@ impl ShellDocument {
         if name != "opacity" {
             return None;
         }
-        self.tracks(id).find_map(|track| match track.property {
-            CompositionProperty::Opacity([a, b]) => Some(
-                (a + (b - a) * track.sample_at(Instant::now()))
-                    .clamp(0., 1.)
-                    .to_string(),
-            ),
-            _ => None,
-        })
+        self.tracks(id)
+            .find_map(|(track, sample)| match track.property {
+                CompositionProperty::Opacity([a, b]) => Some(
+                    (a + (b - a) * sample.unwrap_or_else(|| track.sample_at(Instant::now())))
+                        .clamp(0., 1.)
+                        .to_string(),
+                ),
+                _ => None,
+            })
     }
 
     pub(super) fn animated_transform(&self, id: NodeId) -> Option<Affine> {
         if self.animations.0.is_empty() {
             return None;
         }
-        self.tracks(id)
-            .find_map(|track| track.property.transform(track.sample_at(Instant::now())))
+        self.tracks(id).find_map(|(track, sample)| {
+            track
+                .property
+                .transform(sample.unwrap_or_else(|| track.sample_at(Instant::now())))
+        })
     }
 }

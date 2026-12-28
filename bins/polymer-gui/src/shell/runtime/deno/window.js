@@ -193,7 +193,7 @@
       setTimeout(() => this.dispatchEvent(new MessageEvent("message", { data, source: windowObject })), 0);
     }
 
-    getComputedStyle(element) { return windowObject.getComputedStyle(element); }
+    getComputedStyle(element, pseudo) { return windowObject.getComputedStyle(element, pseudo); }
     requestAnimationFrame(callback) { return windowObject.requestAnimationFrame(callback); }
     cancelAnimationFrame(id) { windowObject.cancelAnimationFrame(id); }
   }
@@ -214,6 +214,8 @@
 
   function syncLayout(snapshot) {
     setView(snapshot.slot, snapshot.width, snapshot.height, snapshot.devicePixelRatio);
+    if (StyleAnimation.attached.size) StyleAnimation.prune(snapshot.slot);
+    if (ScrollTimeline.active.size) ScrollTimeline.update(snapshot.slot);
     const scrolled = [];
     for (const id of snapshot.scrolled) {
       const node = wrappers.get(id);
@@ -276,7 +278,11 @@
     AnimationEvent,
     TransitionEvent,
     KeyframeEffect,
+    AnimationTimeline,
     DocumentTimeline,
+    ScrollTimeline,
+    ViewTimeline,
+    CSSUnitValue,
     Node,
     Text,
     Comment,
@@ -313,9 +319,10 @@
     scroll(...args) { documentNode.documentElement?.scrollTo(...args); },
     scrollTo(...args) { documentNode.documentElement?.scrollTo(...args); },
     scrollBy(...args) { documentNode.documentElement?.scrollBy(...args); },
-    getComputedStyle: (element) => new Proxy(Object.freeze({
+    getComputedStyle: (element, pseudo = "") => new Proxy(Object.freeze({
       getPropertyValue: (name) =>
-        ops.op_dom_computed_style(element.__id, String(name)) ?? element.style.getPropertyValue(name),
+        ops.op_dom_computed_style(element.__id, String(name), pseudo || element.pseudo || "", false) ??
+            (pseudo || element.pseudo ? "" : element.style.getPropertyValue(name)),
     }), {
       get: (target, property) => typeof property !== "string" || property in target
         ? Reflect.get(target, property)
@@ -392,6 +399,8 @@
   }));
   Object.defineProperty(globalThis, "navigator", { value: shellNavigator, configurable: false });
   Object.defineProperty(globalThis, "CSS", { value: Object.freeze({
+    percent: value => new CSSUnitValue(value, "percent"),
+    px: value => new CSSUnitValue(value, "px"),
     escape(value) { return String(value).replace(/[^a-zA-Z0-9_-]/g, (character) => `\\${character}`); },
   }) });
   const nativeFetch = globalThis.fetch;

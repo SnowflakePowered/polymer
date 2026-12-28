@@ -21,7 +21,7 @@
         values.push({ offset: frame.computedOffset, parts, operation, numbers: text.match(EffectStack.number).map(Number), easing });
       }
       if (values[0]?.offset !== 0 || values.at(-1).offset !== 1) return null;
-      return { item, values, local: item.currentTime, rate: item.playState === "running" ? item.playbackRate : 0 };
+      return { item, values, local: item.localTime, rate: !item.scrollLinked && item.playState === "running" ? item.playbackRate : 0 };
     }
 
     static sample({ item, values, local, rate }, time) {
@@ -62,7 +62,7 @@
       if (tracks.some(track => !track)) return null;
       const moving = tracks.filter(track => track.rate);
       const duration = moving.length ? Math.min(...moving.map(({ item, local, rate }) =>
-        (rate < 0 ? -local : item.effect.getComputedTiming().endTime - local) / rate)) : 0;
+        (rate < 0 ? -local : item.effect.computed().endTime - local) / rate)) : 0;
       if (!Number.isFinite(duration) || duration < 0) return null;
       const count = Math.min(240, Math.max(1, Math.ceil(duration / 8)));
       let css = "";

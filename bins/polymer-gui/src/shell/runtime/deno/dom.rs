@@ -312,15 +312,41 @@ pub(super) fn op_dom_computed_style(
     state: &OpState,
     node: f64,
     #[string] name: String,
+    #[string] pseudo: &str,
+    underlying: bool,
 ) -> Option<String> {
     state
         .borrow::<ShellDocuments>()
         .with_node(node, |shell, id| {
-            if let Some(value) = shell.animated_value(id, &name) {
+            let doc = shell.base();
+            let id = match pseudo {
+                "::before" => doc.get_node(id)?.before()?,
+                "::after" => doc.get_node(id)?.after()?,
+                "" => id,
+                _ => return None,
+            };
+            if !underlying && let Some(value) = shell.animated_value(id, &name) {
                 return Some(value);
             }
-            let styles = shell.base().get_node(id)?.primary_styles()?;
+            let styles = doc.get_node(id)?.primary_styles()?;
             let property = PropertyId::parse_enabled_for_all_content(&name).ok()?;
+            if underlying {
+                use style::rule_tree::CascadeOrigin;
+                let guard = doc.guard().read();
+                return styles
+                    .rules
+                    .as_ref()?
+                    .self_and_ancestors()
+                    .filter(|rule| rule.cascade_level().origin() != CascadeOrigin::Transitions)
+                    .find_map(|rule| {
+                        let mut text = String::new();
+                        rule.style_source()?
+                            .read(&guard)
+                            .property_value_to_css(&property, &mut text)
+                            .ok()?;
+                        (!text.is_empty()).then_some(text)
+                    });
+            }
             let declaration = match &property {
                 PropertyId::Custom(name) => PropertyDeclarationId::Custom(name),
                 PropertyId::NonCustom(_) => {
@@ -466,6 +492,34 @@ pub(super) fn op_dom_rect(state: &OpState, node: f64) -> Vec<f32> {
 
 #[op2]
 #[serde]
+pub(super) fn op_dom_view_rect(state: &OpState, node: f64, source: f64) -> Option<[f32; 4]> {
+    state
+        .borrow::<ShellDocuments>()
+        .with_node(node, |shell, id| {
+            let doc = shell.base();
+            let mut current = doc.get_node(id)?;
+            if !current.has_boxes() {
+                return None;
+            }
+            let size = current.final_layout().size;
+            let mut rect = [0., 0., size.width, size.height];
+            while current.id.to_script(shell) != source {
+                let offset = current.final_layout().location;
+                rect[0] += offset.x;
+                rect[1] += offset.y;
+                current = doc.get_node(current.layout_parent.get().or(current.parent)?)?;
+                if current.id.to_script(shell) != source {
+                    rect[0] -= current.scroll_offset().x as f32;
+                    rect[1] -= current.scroll_offset().y as f32;
+                }
+            }
+            Some(rect)
+        })
+        .flatten()
+}
+
+#[op2]
+#[serde]
 pub(super) fn op_dom_scroll_metrics(state: &OpState, node: f64) -> ScrollSnapshot {
     state
         .borrow::<ShellDocuments>()
@@ -584,6 +638,8 @@ shell_ops! {
         |shell, id| shell.set_attribute(id, name, value);
     fn op_dom_style_property(node: f64, #[string] name: &str, #[string] value: &str, #[string] text: &str) =>
         |shell, id| shell.style_property(id, name, value, Some(text));
+    fn op_dom_sample(node: f64, id: u32, progress: f64) =>
+        |shell, _node| shell.animations.sample(id, progress);
     fn op_dom_animation(node: f64, #[string] animation: &str, #[string] will_change: &str, #[string] opacity: &str, #[string] transform: &str) =>
         |shell, id| {
             if animation != "-" { shell.style_property(id, "animation", animation, None); }
@@ -603,13 +659,15 @@ pub(super) struct LayoutSnapshot {
     width: u32,
     height: u32,
     device_pixel_ratio: f32,
+    #[serde(skip)]
+    moved: bool,
     resized: Vec<f64>,
     scrolled: Vec<f64>,
     images: Vec<f64>,
     failed_images: Vec<f64>,
 }
 
-pub(super) type LayoutCache = HashMap<NodeId, ([f32; 4], u64, ScrollSnapshot)>;
+pub(super) type LayoutCache = HashMap<NodeId, ([f32; 6], u64, ScrollSnapshot)>;
 
 impl LayoutSnapshot {
     fn image_size(node: &Node) -> [f32; 2] {
@@ -663,7 +721,8 @@ impl LayoutSnapshot {
     }
 
     pub(super) fn has_changes(&self) -> bool {
-        !self.resized.is_empty()
+        self.moved
+            || !self.resized.is_empty()
             || !self.scrolled.is_empty()
             || !self.images.is_empty()
             || !self.failed_images.is_empty()
@@ -701,7 +760,8 @@ impl LayoutSnapshot {
                 [0.0; 2]
             };
             let image = Self::image_size(node);
-            let geometry = [size[0], size[1], image[0], image[1]];
+            let pos = node.final_layout().location;
+            let geometry = [size[0], size[1], image[0], image[1], pos.x, pos.y];
             let scroll = ScrollSnapshot::from_node(document, node);
             let identity = Self::image_identity(document, failed, node);
             let (old_geometry, old_identity, old_scroll) =
@@ -713,7 +773,19 @@ impl LayoutSnapshot {
             if (old_scroll.left, old_scroll.top) != (scroll.left, scroll.top) {
                 snapshot.scrolled.push(script_id);
             }
-            if old_geometry[2..] != geometry[2..] || old_identity != identity {
+            snapshot.moved |= old_geometry[4..] != geometry[4..]
+                || (
+                    old_scroll.width,
+                    old_scroll.height,
+                    old_scroll.client_width,
+                    old_scroll.client_height,
+                ) != (
+                    scroll.width,
+                    scroll.height,
+                    scroll.client_width,
+                    scroll.client_height,
+                );
+            if old_geometry[2..4] != geometry[2..4] || old_identity != identity {
                 snapshot.images.push(script_id);
             }
             if identity & Self::FAILED_IMAGE != 0 && old_identity != identity {
@@ -721,6 +793,7 @@ impl LayoutSnapshot {
             }
             current.insert(id, (geometry, identity, scroll));
         }
+        snapshot.moved |= previous.len() != current.len();
         *previous = current;
         snapshot
     }

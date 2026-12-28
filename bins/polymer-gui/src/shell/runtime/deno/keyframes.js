@@ -82,10 +82,23 @@
   class KeyframeEffect {
     constructor(target, frames, options = {}) {
       this.target = target;
+      this.pseudoElement = options?.pseudoElement ?? null;
+      this.autoDuration = typeof options !== "number" && options?.duration == null;
       this.composite = options?.composite ?? "replace";
       this.timing = { delay: 0, endDelay: 0, duration: 0, iterations: 1, iterationStart: 0, direction: "normal", fill: "auto", easing: "linear" };
       this.updateTiming(typeof options === "number" ? { duration: options } : options);
       this.setKeyframes(frames);
+    }
+
+    get subject() { return this._subject; }
+    get pseudoElement() { return this._pseudo; }
+    set pseudoElement(value) {
+      const pseudo = PseudoTarget.parse(value);
+      if (this._pseudo === pseudo) return;
+      const old = this._subject;
+      this._pseudo = pseudo;
+      this._subject = pseudo ? PseudoTarget.for(this.target, pseudo) : this.target;
+      if (this.animation) this.animation.retarget(old);
     }
 
     get composite() { return this.operation; }
@@ -156,10 +169,11 @@
     }
 
     getKeyframes() { return this.frames.map(frame => ({ ...frame })); }
-    getTiming() { return { ...this.timing }; }
+    getTiming() { return { ...this.timing, duration: this.autoDuration ? "auto" : this.timing.duration }; }
 
     updateTiming(options) {
       const next = { ...this.timing };
+      const auto = options?.duration === undefined ? this.autoDuration : options.duration === "auto";
       for (const name of Object.keys(next)) {
         const value = options?.[name];
         if (value === undefined) continue;
@@ -172,16 +186,27 @@
           !["normal", "reverse", "alternate", "alternate-reverse"].includes(next.direction) ||
           !["auto", "both", "backwards", "forwards", "none"].includes(next.fill)) throw new TypeError("Invalid animation timing");
       this.easing = new AnimationEasing(next.easing);
+      this.autoDuration = auto;
       this.timing = next;
       this.animation?.sync();
     }
 
     getComputedTiming() {
-      return this.timingAt(this.animation?.currentTime ?? null);
+      const timing = this.computed();
+      if (this.animation?.scrollLinked) {
+        const end = timing.endTime;
+        for (const key of ["duration", "delay", "endDelay", "localTime", "activeDuration", "endTime"]) {
+          if (timing[key] !== null) timing[key] = CSS.percent(end ? timing[key] * 100 / end : 0);
+        }
+      }
+      return timing;
     }
 
+    computed() { return this.timingAt(this.animation?.localTime ?? null); }
+
     timingAt(localTime) {
-      const { delay, duration, iterations, iterationStart, endDelay, direction, fill } = this.timing;
+      const { delay, iterations, iterationStart, endDelay, direction, fill } = this.timing;
+      const duration = this.autoDuration && this.animation?.scrollLinked ? 100 / (iterations || 1) : this.timing.duration;
       const activeDuration = duration ? duration * iterations : 0;
       const endTime = Math.max(0, delay + activeDuration + endDelay);
       const backwards = this.animation?.playbackRate < 0;
@@ -197,7 +222,7 @@
       const iteration = Math.max(0, Math.floor(position) - Number(atEnd));
       const reverse = direction === "reverse" || direction === "alternate" && iteration % 2 || direction === "alternate-reverse" && !(iteration % 2);
       const fraction = position - iteration;
-      return { ...this.timing, fill: fill === "auto" ? "none" : fill, activeDuration, endTime, localTime, currentIteration: active ? iteration : null,
+      return { ...this.timing, duration, fill: fill === "auto" ? "none" : fill, activeDuration, endTime, localTime, currentIteration: active ? iteration : null,
         progress: active ? this.easing.sample(reverse ? 1 - fraction : fraction) : null };
     }
   }

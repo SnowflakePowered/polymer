@@ -258,6 +258,9 @@ impl SharedShellDocument {
             }
         }
         runtime.publish_layout();
+        if let Some(frame) = &mut frame {
+            self.0.borrow().apply_tracks(frame);
+        }
         self.flush_events(runtime);
         frame
     }
@@ -957,7 +960,7 @@ impl ShellDocument {
                 opacity: group.opacity,
                 blend: group.blend,
                 hinted: group.hinted,
-                animations: self.composition_tracks(group.id),
+                animations: Vec::new(),
                 shadow: group.shadow.map(|mut shadow| {
                     shadow.offset[0] *= self.scale_factor;
                     shadow.offset[1] *= self.scale_factor;

@@ -1,5 +1,5 @@
-  class DocumentTimeline {
-    constructor({ originTime = 0 } = {}) { this.originTime = originTime; }
+  class DocumentTimeline extends AnimationTimeline {
+    constructor({ originTime = 0 } = {}) { super(); this.originTime = originTime; }
     get currentTime() { return performance.now() - this.originTime; }
   }
 
@@ -14,11 +14,12 @@
     }
   }
 
-  class Animation extends EventTarget {
+  class Animation extends TimelinePlayback {
     static serial = 0;
     static spare = new WeakMap();
     static scheduled = new Map();
     static overrides = new WeakMap();
+    static ownedCSS = new WeakMap();
 
     static dispatch(events) {
       for (const [id, event] of events) {
@@ -36,7 +37,7 @@
     static cleanup(target) {
       const covered = new Set();
       for (const item of [...(animationTargets.get(target) ?? [])].reverse()) {
-        if (item.playState !== "finished" || item.effect.getComputedTiming().progress === null) continue;
+        if (item.scrollLinked || item.playState !== "finished" || item.effect.computed().progress === null) continue;
         const properties = item.effect.properties;
         if (item.replaceState === "active" && [...properties].every(name => covered.has(name))) {
           item.replaceState = "removed";
@@ -63,27 +64,38 @@
     motion(timing) {
       const { frames, properties, target, easing } = this.effect;
       const duration = timing.duration / Math.abs(this.rate);
-      if (this.effect.composes || !easing.curve || duration < 1 || duration > 86400000 || timing.delay || timing.endDelay ||
+      if (!this.scrollLinked && (!easing.curve || duration < 1 || duration > 86400000 || timing.delay || timing.endDelay ||
           timing.iterations !== 1 || timing.iterationStart || timing.direction !== "normal" ||
-          timing.localTime < 0 || timing.localTime > timing.duration ||
-          frames.length !== 2 || frames[0].computedOffset !== 0 || frames[1].computedOffset !== 1 ||
+          timing.localTime < 0 || timing.localTime > timing.duration)) return null;
+      if (this.effect.composes || frames.length !== 2 || frames[0].computedOffset !== 0 || frames[1].computedOffset !== 1 ||
           frames[0].easing || !properties.size || [...properties].some(name => name !== "transform" && name !== "opacity")) return null;
-      const reverse = this.rate < 0;
+      const reverse = !this.scrollLinked && this.rate < 0;
       const ordered = reverse ? [...frames].reverse() : frames;
       const opacity = properties.has("opacity") ? ordered.map(frame => Number(frame.opacity)) : null;
       if (opacity && !opacity.every(n => n >= 0 && n <= 1)) return null;
       const transform = properties.has("transform") ? Animation.transform(ordered, target) : null;
       if (properties.has("transform") && !transform) return null;
+      if (this.scrollLinked) return { duration: 0, offset: 0, sample: timing.progress, opacity, transform, curve: AnimationEasing.curves.linear };
       const [x1, y1, x2, y2] = easing.curve;
       const offset = timing.localTime / timing.duration;
       return { duration, offset: reverse ? 1 - offset : offset, opacity, transform,
         curve: reverse ? [1 - x2, 1 - y2, 1 - x1, 1 - y1] : easing.curve };
     }
 
+    static resetCSS(target) {
+      if (!Animation.ownedCSS.delete(target)) return;
+      for (const item of [...(animationTargets.get(target) ?? [])]) {
+        if (item instanceof CSSAnimation) item.cancel();
+      }
+      if (target instanceof PseudoTarget) target.render("-");
+      else ops.op_dom_animation(target.__id, target.style.animation, target.style.willChange, "-", "-");
+      Animation.render(target);
+    }
+
     static render(target) {
       const items = animationTargets.get(target);
       if (!items) return;
-      const declarations = [target.style.animation];
+      const declarations = [Animation.ownedCSS.get(target) ?? target.style.animation];
       const previous = Animation.overrides.get(target);
       const native = new Set();
       let promote = false;
@@ -94,8 +106,11 @@
       }
       EffectStack.append(target, items, declarations);
       if (declarations.length > 1) native.add("animation");
-      const css = native.has("animation") || previous?.has("animation") ? declarations.filter(Boolean).join(", ") : "-";
-      ops.op_dom_animation(target.__id, css,
+      const owned = Animation.ownedCSS.has(target);
+      const css = owned || native.has("animation") || previous?.has("animation")
+        ? declarations.filter(Boolean).join(", ") || (owned ? "none" : "") : "-";
+      if (target instanceof PseudoTarget) target.render(css);
+      else ops.op_dom_animation(target.__id, css,
         promote ? "transform, opacity" : target.style.willChange,
         native.has("opacity") ? "1" : previous?.has("opacity") ? target.style.opacity : "-",
         native.has("transform") ? "none" : previous?.has("transform") ? target.style.transform : "-");
@@ -104,25 +119,37 @@
       if (!items.size) animationTargets.delete(target);
     }
 
-    static forTarget(target, subtree) {
-      const css = CSSDiscovery.read(target, !!subtree);
+    static forTarget(target, subtree, pseudo = null) {
+      const selector = PseudoTarget.parse(pseudo);
+      const css = CSSDiscovery.read(target, !!subtree && !selector);
       const animations = [];
-      const append = element => {
-        if (css.has(element.__id)) animations.push(...CSSDiscovery.list(element));
-        else CSSDiscovery.targets.delete(element);
-        const group = animationTargets.get(element);
+      const collect = subject => {
+        if (css.has(subject.__id)) animations.push(...CSSDiscovery.list(subject));
+        else CSSDiscovery.targets.delete(subject);
+        const group = animationTargets.get(subject);
         if (group) animations.push(...group);
       };
-      append(target);
-      if (subtree) for (const child of target.querySelectorAll("*")) append(child);
+      const append = element => {
+        collect(element);
+        if (!subtree || !(element instanceof Element)) return;
+        for (const name of ["::before", "::after"]) {
+          const existing = PseudoTarget.targets.get(element)?.get(name);
+          if (existing || css.has(element.__id) && getComputedStyle(element, name).animationName) {
+            collect(existing ?? PseudoTarget.for(element, name));
+          }
+        }
+      };
+      if (selector) collect(PseudoTarget.for(target, selector));
+      else {
+        append(target);
+        if (subtree) for (const child of target.querySelectorAll("*")) append(child);
+      }
       return animations;
     }
 
     constructor(effect, timeline = documentTimeline) {
-      super();
+      super(effect, timeline);
       this.id = "";
-      this.timeline = timeline;
-      this.effect = effect;
       effect.animation = this;
       this.ready = Promise.resolve(this);
       this.pending = false;
@@ -135,7 +162,7 @@
     }
 
     notify(type) {
-      const event = new AnimationPlaybackEvent(type, { currentTime: this.currentTime, timelineTime: this.timeline.currentTime });
+      const event = new AnimationPlaybackEvent(type, { currentTime: this.currentTime, timelineTime: this.timeline?.currentTime });
       queueMicrotask(() => this.dispatchEvent(event));
     }
 
@@ -165,30 +192,12 @@
       this.finished.catch(() => {});
     }
 
-    get currentTime() { return this.start === null ? this.hold : (this.timeline.currentTime - this.start) * this.rate; }
-    set currentTime(time) {
-      if (!Number.isFinite(time)) throw new TypeError("Invalid animation time");
-      if (this.playState === "finished") this.renew();
-      if (this.playState !== "running") this.playState = "paused";
-      this.hold = time;
-      this.start = this.playState === "running" && this.rate ? this.timeline.currentTime - time / this.rate : null;
-      this.sync();
-    }
-    get startTime() { return this.start; }
-    set startTime(time) {
-      if (time === null) return this.pause();
-      if (this.playState === "finished") this.renew();
-      if (!Number.isFinite(time)) throw new TypeError("Invalid start time");
-      this.start = time;
-      this.playState = "running";
-      this.sync();
-    }
     get playbackRate() { return this.rate; }
     set playbackRate(rate) {
       if (!Number.isFinite(rate)) throw new TypeError("Invalid playback rate");
-      const time = this.currentTime;
+      const time = this.localTime;
       this.rate = rate;
-      if (this.playState === "running") this.currentTime = time;
+      if (this.playState === "running" && time !== null) this.seek(time);
     }
     updatePlaybackRate(rate) {
       if (!Number.isFinite(rate)) throw new TypeError("Invalid playback rate");
@@ -198,28 +207,37 @@
 
     play() {
       if (this.playState === "running") return;
-      const end = this.effect.getComputedTiming().endTime;
-      let time = this.currentTime;
+      if (this.scrollLinked && (this.playState === "idle" || this.playState === "finished")) {
+        if (!Number.isFinite(this.endTime)) throw new TypeError("Scroll timelines require a finite effect");
+        if (this.playState === "finished") this.renew();
+        this.defer();
+        this.playState = "running";
+        this.start = this.rate < 0 ? this.endTime : 0;
+        this.sync();
+        return;
+      }
+      const end = this.endTime;
+      let time = this.localTime;
       if (this.rate < 0 && (time === null || time <= 0)) time = end;
       else if (time === null || time >= end && this.rate >= 0) time = 0;
       if (this.playState === "finished") this.renew();
       if (this.replaceState === "removed") this.replaceState = "active";
       this.defer();
       this.playState = "running";
-      this.currentTime = time;
+      this.seek(time);
     }
 
     pause() {
       if (this.playState === "paused") return;
       this.defer();
-      const time = this.currentTime ?? (this.rate < 0 ? this.effect.getComputedTiming().endTime : 0);
+      const time = this.localTime ?? (this.rate < 0 ? this.effect.computed().endTime : 0);
       if (this.playState === "finished") this.renew();
       this.playState = "paused";
-      this.currentTime = time;
+      this.seek(time);
     }
 
     reverse() {
-      if (this.rate >= 0 && !Number.isFinite(this.effect.getComputedTiming().endTime) && !(this.currentTime > 0)) {
+      if (this.rate >= 0 && !Number.isFinite(this.effect.computed().endTime) && !(this.localTime > 0)) {
         throw new DOMException("Cannot reverse from an infinite end", "InvalidStateError");
       }
       this.updatePlaybackRate(-this.rate || -1);
@@ -228,7 +246,7 @@
 
     finish() {
       if (this.playState === "finished") return;
-      const end = this.rate < 0 ? 0 : this.effect.getComputedTiming().endTime;
+      const end = this.rate < 0 ? 0 : this.effect.computed().endTime;
       if (!this.rate || !Number.isFinite(end)) throw new DOMException("Cannot finish animation", "InvalidStateError");
       this.hold = end;
       this.start = null;
@@ -237,7 +255,7 @@
       this.sync();
       this.resolve(this);
       this.notify("finish");
-      Animation.cleanup(this.effect.target);
+      Animation.cleanup(this.effect.subject);
     }
 
     cancel() {
@@ -252,10 +270,17 @@
       this.notify("cancel");
     }
 
+    retarget(old) {
+      animationTargets.get(old)?.delete(this);
+      Animation.render(old);
+      this.sync();
+    }
+
     commitStyles() {
+      if (this.effect.pseudoElement) throw new DOMException("Pseudo-elements have no inline style", "NoModificationAllowedError");
       const element = this.effect.target;
       const computed = getComputedStyle(element);
-      const progress = this.effect.getComputedTiming().progress;
+      const progress = this.effect.computed().progress;
       const endpoint = !this.effect.composes && this.effect.frames.find(frame => frame.computedOffset === progress);
       for (const name of this.effect.properties) {
         const value = endpoint?.[dashToCamel(name)] ?? endpoint?.[name] ?? computed.getPropertyValue(name);
@@ -264,14 +289,15 @@
     }
 
     sync(fallback = false) {
-      const { target, properties } = this.effect;
+      const { subject: target, properties } = this.effect;
       if (this.ticket) {
         ops.op_dom_playback(target.__id, this.ticket, null);
         Animation.scheduled.delete(this.ticket);
         this.ticket = null;
       }
-      const timing = this.effect.getComputedTiming();
-      const playing = this.playState === "running" && this.rate !== 0;
+      const timing = this.effect.computed();
+      if (this.scrollLinked || this.scrollRef) this.updateScroll(timing);
+      const playing = !!this.timeline && !this.scrollLinked && this.playState === "running" && this.rate !== 0;
       const keep = this.replaceState !== "removed" && this.playState !== "idle" &&
         (this.playState !== "finished" || timing.progress !== null);
       const peers = animationTargets.get(target);
@@ -283,9 +309,14 @@
             if (peer.native) peer.sync(true);
           }
         }
-        if (playing || this.pending) this.schedule(timing, playing, fallback);
+        if (this.scrollLinked ? timing.progress !== null : playing || this.pending) {
+          this.schedule(timing, playing, fallback || !!this.effect.pseudoElement);
+        }
         if (this.native) this.release();
-        else this.mount(timing, playing);
+        else if (this.scrollLinked && timing.progress === null || !this.timeline && timing.localTime === null) {
+          this.release();
+          this.declaration = "";
+        } else this.mount(timing, playing);
         if (!peers) animationTargets.set(target, new Set());
         animationTargets.get(target).add(this);
       } else {
@@ -298,23 +329,28 @@
     schedule(timing, playing, fallback) {
       const remaining = (this.rate < 0 ? -timing.localTime : timing.endTime - timing.localTime) / this.rate;
       this.hasDeadline = playing && Number.isFinite(remaining);
-      if (!this.hasDeadline && !this.pending) return;
+      const motion = !fallback && (playing || this.scrollLinked) ? this.motion(timing) : null;
+      if (!this.hasDeadline && !this.pending && !motion) return;
       this.ticket = ++Animation.serial;
-      const motion = !fallback && playing ? this.motion(timing) : null;
       this.native = ops.op_dom_playback(this.effect.target.__id, this.ticket, {
         ready: this.pending, remaining: this.hasDeadline ? Math.max(0, remaining) : null, motion,
       });
-      Animation.scheduled.set(this.ticket, this);
+      if (this.native || this.pending || this.hasDeadline) Animation.scheduled.set(this.ticket, this);
+      else this.ticket = null;
     }
 
     mount(timing, playing) {
       const { target, css } = this.effect;
       const doc = target.ownerDocument;
-      const name = "polymer-wa-" + ++Animation.serial;
-      this.release();
-      this.rule = Animation.installRule(doc, "@keyframes " + name + "{" + css + "}");
-      const speed = Math.abs(this.rate) || 1;
-      const reverse = this.rate < 0;
+      if (!this.scrollLinked || !this.rule || this.ruleCss !== css) {
+        this.release();
+        this.ruleName = "polymer-wa-" + ++Animation.serial;
+        this.ruleCss = css;
+        this.rule = Animation.installRule(doc, "@keyframes " + this.ruleName + "{" + css + "}");
+      }
+      const name = this.ruleName;
+      const speed = playing ? Math.abs(this.rate) : 1;
+      const reverse = playing && this.rate < 0;
       const directions = { normal: "reverse", reverse: "normal", alternate: "alternate-reverse", "alternate-reverse": "alternate" };
       const fills = { auto: "none", backwards: "forwards", forwards: "backwards", both: "both", none: "none" };
       const shift = timing.iterationStart * timing.duration;
