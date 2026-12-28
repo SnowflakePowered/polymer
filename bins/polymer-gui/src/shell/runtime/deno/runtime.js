@@ -59,8 +59,16 @@
     }
   }
 
-  function serializeDeclarations(declarations) {
-    return [...declarations].map(([name, value]) => `${name}: ${value}`).join("; ");
+  const inlineStyles = new WeakMap();
+
+  function declarationsFor(element) {
+    const text = element.getAttribute("style") || "";
+    let entry = inlineStyles.get(element);
+    if (entry?.text !== text) {
+      entry = { text, values: parseDeclarations(text) };
+      inlineStyles.set(element, entry);
+    }
+    return entry;
   }
 
   class DOMTokenList {
@@ -147,7 +155,7 @@
     }
 
     getPropertyValue(name) {
-      return parseDeclarations(this.element.getAttribute("style")).get(String(name)) || "";
+      return declarationsFor(this.element).values.get(String(name)) || "";
     }
 
     setProperty(name, value, priority = "") {
@@ -155,17 +163,41 @@
         this.removeProperty(name);
         return;
       }
-      const declarations = parseDeclarations(this.element.getAttribute("style"));
       const suffix = String(priority).toLowerCase() === "important" ? " !important" : "";
-      declarations.set(String(name), `${String(value)}${suffix}`);
-      this.element.setAttribute("style", serializeDeclarations(declarations));
+      this.__change(String(name), String(value) + suffix);
     }
 
     removeProperty(name) {
-      const declarations = parseDeclarations(this.element.getAttribute("style"));
-      const previous = declarations.get(String(name)) || "";
-      declarations.delete(String(name));
-      this.element.setAttribute("style", serializeDeclarations(declarations));
+      return this.__change(String(name), "");
+    }
+
+    __change(name, value) {
+      const element = this.element;
+      const entry = declarationsFor(element);
+      const previous = entry.values.get(name) || "";
+      if (previous === value) return previous;
+      if (value) entry.values.set(name, value);
+      else entry.values.delete(name);
+      if (entry.key !== name || !value) {
+        entry.key = value ? name : null;
+        let text = "", start = 0;
+        for (const [key, item] of entry.values) {
+          if (text) text += "; ";
+          text += key + ": ";
+          if (key === name) start = text.length;
+          text += item;
+        }
+        entry.prefix = text.slice(0, start);
+        entry.suffix = text.slice(start + value.length);
+      }
+      entry.text = entry.prefix + value + entry.suffix;
+      if (/!\s*important/i.test(previous + value) || /[;{}]/.test(value)) {
+        element.setAttribute("style", entry.text);
+      } else {
+        ops.op_dom_style_property(element.__id, name, value, entry.text);
+        if (name === "will-change" || name.startsWith("animation")) Animation.render(element);
+        notifyMutation(element, { type: "attributes", attributeName: "style" });
+      }
       return previous;
     }
 
@@ -178,11 +210,11 @@
     }
 
     get length() {
-      return parseDeclarations(this.element.getAttribute("style")).size;
+      return declarationsFor(this.element).values.size;
     }
 
     item(index) {
-      return [...parseDeclarations(this.element.getAttribute("style")).keys()][index] || "";
+      return [...declarationsFor(this.element).values.keys()][index] || "";
     }
   }
 

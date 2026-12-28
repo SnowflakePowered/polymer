@@ -311,6 +311,38 @@ impl ShellDocument {
             name != "style" || style_change_requires_geometry(previous, current);
     }
 
+    pub(crate) fn style_property(
+        &mut self,
+        node: NodeId,
+        name: &str,
+        value: &str,
+        text: Option<&str>,
+    ) {
+        let document = self.document.as_mut();
+        let Some(element) = document
+            .get_node_mut(node)
+            .and_then(|node| node.element_data_mut())
+        else {
+            return;
+        };
+        if let Some(text) = text {
+            element
+                .attrs
+                .set(QualName::new(None, ns!(), local_name!("style")), text);
+        }
+        if value.is_empty() {
+            document.mutate().remove_style_property(node, name);
+        } else {
+            document.mutate().set_style_property(node, name, value);
+        }
+        self.dirty = true;
+        self.needs_resolve = true;
+        self.needs_geometry_sync |= !matches!(
+            name,
+            "transform" | "transform-origin" | "opacity" | "will-change"
+        );
+    }
+
     pub(crate) fn set_attribute(&mut self, node: NodeId, name: &str, value: &str) {
         let name = LocalName::from(name);
         let previous = self.attribute(node, &name);

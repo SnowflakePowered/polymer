@@ -474,6 +474,13 @@ shell_ops! {
         |shell, id| shell.set_text(id, text);
     fn op_dom_set_attribute(node: f64, #[string] name: &str, #[string] value: &str) =>
         |shell, id| shell.set_attribute(id, name, value);
+    fn op_dom_style_property(node: f64, #[string] name: &str, #[string] value: &str, #[string] text: &str) =>
+        |shell, id| shell.style_property(id, name, value, Some(text));
+    fn op_dom_animation(node: f64, #[string] animation: &str, #[string] will_change: &str) =>
+        |shell, id| {
+            shell.style_property(id, "animation", animation, None);
+            shell.style_property(id, "will-change", will_change, None);
+        };
     fn op_dom_remove_attribute(node: f64, #[string] name: &str) =>
         |shell, id| shell.remove_attribute(id, name);
     fn op_dom_focus(node: f64) -> bool => |shell, id| shell.focus(id);

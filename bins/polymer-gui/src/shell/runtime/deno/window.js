@@ -1,4 +1,7 @@
   class Document extends Node {
+    get timeline() { return documentTimeline; }
+    getAnimations() { return Animation.forTarget(this, true); }
+
     get nodeType() {
       return 9;
     }
@@ -266,6 +269,9 @@
     MouseEvent,
     WheelEvent,
     KeyboardEvent,
+    Animation,
+    KeyframeEffect,
+    DocumentTimeline,
     Node,
     Text,
     Comment,
