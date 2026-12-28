@@ -942,6 +942,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "atrac9"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1c554a46d5a4e6dfd1cf8c4ec8cc0f79cde48dd8aa75ab036ac4e9ea3a434f19"
+
+[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8470,6 +8476,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "744a4c881f502e98c2241d2e5f50040ac73b30194d64452bb6260393b53f0dc9"
 
 [[package]]
+name = "libatrac"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "26f692960e9ea6a1dd5967f0fb50f6aeba2037b73ca7bccc14a2f3e557914176"
+
+[[package]]
 name = "libbz2-rs-sys"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11891,6 +11903,7 @@ dependencies = [
  "android_log-sys",
  "anyrender",
  "arboard",
+ "atrac9",
  "base64 0.22.1",
  "blitz-dom",
  "blitz-html",
@@ -11914,6 +11927,7 @@ dependencies = [
  "jni 0.22.4",
  "keyboard-types",
  "kurbo",
+ "libatrac",
  "libc",
  "libwdi-sys",
  "mime_guess",

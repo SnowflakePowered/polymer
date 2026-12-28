@@ -1,3 +1,4 @@
+mod atrac;
 mod audio;
 mod feed;
 mod output;
