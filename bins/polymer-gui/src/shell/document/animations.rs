@@ -1,4 +1,4 @@
-use super::{ShellDocument, ShellFrame, bands::TRANSFORM_GROUP};
+use super::{DomTreeExt, ShellDocument, ShellFrame, bands::TRANSFORM_GROUP};
 use blitz_dom::NodeId;
 use kurbo::Affine;
 use polymer_composition::{CompositionProperty, CompositionTrack};
@@ -160,6 +160,58 @@ impl Motion {
 }
 
 impl ShellDocument {
+    pub(crate) fn css_targets(
+        &mut self,
+        scope: NodeId,
+        subtree: bool,
+    ) -> (Vec<f64>, Vec<blitz_traits::events::DomEvent>) {
+        if self.needs_resolve {
+            self.resolve_document(false);
+        }
+        let doc = self.document.as_mut();
+        let mut events = Vec::new();
+        let mut pending = Vec::new();
+        while let Some(event) = doc.pop_pending_event() {
+            if matches!(
+                event.name(),
+                "animationstart"
+                    | "animationiteration"
+                    | "animationend"
+                    | "animationcancel"
+                    | "transitionrun"
+                    | "transitionstart"
+                    | "transitionend"
+                    | "transitioncancel"
+            ) {
+                events.push(event);
+            } else {
+                pending.push(event);
+            }
+        }
+        for event in pending {
+            doc.queue_event(event);
+        }
+        let doc = self.base();
+        let candidate = |node: &blitz_dom::Node| {
+            node.element_data().is_some_and(|el| {
+                el.may_have_animations
+                    .load(std::sync::atomic::Ordering::Relaxed)
+            })
+        };
+        let ids = if subtree {
+            doc.tree()
+                .iter()
+                .filter(|(id, node)| candidate(node) && doc.is_descendant(*id, scope, true))
+                .map(|(id, _)| self.script_id(id) as f64)
+                .collect()
+        } else if doc.get_node(scope).is_some_and(candidate) {
+            vec![self.script_id(scope) as f64]
+        } else {
+            Vec::new()
+        };
+        (ids, events)
+    }
+
     fn tracks(&self, id: NodeId) -> impl Iterator<Item = CompositionTrack> + '_ {
         self.animations
             .0

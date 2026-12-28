@@ -201,6 +201,96 @@ pub(super) fn op_dom_get_attribute(
         .flatten()
 }
 
+#[derive(Default, Serialize)]
+pub(super) struct CssDiscovery {
+    targets: Vec<f64>,
+    events: Vec<(String, f64, serde_json::Value)>,
+}
+
+#[op2]
+#[serde]
+pub(super) fn op_dom_css_discovery(state: &OpState, scope: f64, subtree: bool) -> CssDiscovery {
+    state
+        .borrow::<ShellDocuments>()
+        .with_node_mut(scope, |shell, id| {
+            let (targets, events) = shell.css_targets(id, subtree);
+            let events = events
+                .iter()
+                .map(|event| {
+                    let (_, init) = crate::shell::runtime::events::event_init(&event.data);
+                    (event.name().to_owned(), event.target.to_script(shell), init)
+                })
+                .collect();
+            CssDiscovery { targets, events }
+        })
+        .unwrap_or_default()
+}
+
+#[op2]
+#[serde]
+pub(super) fn op_dom_css_keyframes(
+    state: &OpState,
+    node: f64,
+    #[string] name: &str,
+) -> Vec<(f32, String)> {
+    use style::stylesheets::{
+        CssRule, Origin, StylesheetInDocument,
+        keyframes_rule::{KeyframesAnimation, KeyframesStepValue},
+    };
+
+    state
+        .borrow::<ShellDocuments>()
+        .with_node(node, |shell, _| {
+            let doc = shell.base();
+            let guard = doc.guard().read();
+            let stylist = doc.stylist();
+            let origin = Origin::Author;
+            let media = stylist
+                .cascade_data()
+                .borrow_for_origin(origin)
+                .custom_media_map();
+            let name = style::Atom::from(name);
+            let rule = (0..stylist.sheet_count(origin)).rev().find_map(|index| {
+                let sheet = stylist.sheet_at(origin, index)?;
+                if !sheet.enabled()
+                    || !sheet.is_effective_for_device(stylist.device(), media, &guard)
+                {
+                    return None;
+                }
+                sheet
+                    .contents(&guard)
+                    .effective_rules(stylist.device(), media, &guard)
+                    .filter_map(|rule| match rule {
+                        CssRule::Keyframes(rule) => Some(rule.read_with(&guard)),
+                        _ => None,
+                    })
+                    .filter(|rule| rule.name.as_atom() == &name)
+                    .last()
+            })?;
+            let animation = KeyframesAnimation::from_keyframes(
+                &rule.keyframes,
+                rule.vendor_prefix.clone(),
+                &guard,
+            );
+            Some(
+                animation
+                    .steps
+                    .into_iter()
+                    .filter_map(|step| {
+                        let KeyframesStepValue::Declarations { block } = step.value else {
+                            return None;
+                        };
+                        let mut text = String::new();
+                        block.read_with(&guard).to_css(&mut text).ok()?;
+                        Some((step.start_offset.percentage.0, text))
+                    })
+                    .collect(),
+            )
+        })
+        .flatten()
+        .unwrap_or_default()
+}
+
 #[op2]
 pub(super) fn op_dom_playback(
     state: &OpState,

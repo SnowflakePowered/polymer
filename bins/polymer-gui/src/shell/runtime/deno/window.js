@@ -271,6 +271,10 @@
     KeyboardEvent,
     Animation,
     AnimationPlaybackEvent,
+    CSSAnimation,
+    CSSTransition,
+    AnimationEvent,
+    TransitionEvent,
     KeyframeEffect,
     DocumentTimeline,
     Node,
@@ -477,6 +481,11 @@
       if (!activated && (type === "keydown" || type === "mousedown" || type === "pointerdown" || type === "pointerup")) {
         activated = true;
         Polymer.input.removeEventListener("input", activateFromController);
+      }
+      if (init.animationName != null || init.propertyName != null) {
+        CSSDiscovery.event(type, target, init);
+        runMicrotasks();
+        return;
       }
       if (type === "scroll" && target instanceof Element) {
         target.__notifiedScroll = [init.scrollLeft, init.scrollTop];
