@@ -3,7 +3,7 @@ use crate::library::LicenseReader;
 use actix::{AtomicResponse, Context, Handler, ResponseActFuture, WrapFuture};
 use polymer_consolestorage::impls::ctr::{CtrNand, seeddb::CtrSeedDb};
 use polymer_consolestorage::impls::ps3::{Ps3Nand, depots::Ps3PupDepot, rap::Rap};
-use polymer_consolestorage::impls::vita::{VitaNand, VitaPupDepot};
+use polymer_consolestorage::impls::vita::{VitaNand, VitaPkgDepot, VitaPupDepot, VitaRif};
 use polymer_consolestorage::impls::wiiu::{depots::WiiUMetaXmlDepot, nand::WiiUNand};
 use polymer_consolestorage::installable::{Depot, DepotType};
 use polymer_consolestorage::keys::{KeyIdentity, KeyQuery, KeyReader, KeyRecord, KeyWriter};
@@ -30,12 +30,32 @@ impl Handler<LibraryImport> for LibraryBackend {
         self.mutate(async move {
             let path = PathBuf::from(path);
             let _guard = locks.lock(&path).await;
-            if path.is_file() && path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("rap")) {
-                let record = Rap::read(&path).map_err(|error| error.to_string())?;
+            let license = if path.is_file() && path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("rap")) {
+                Some((Ps3Nand::PLATFORM, Rap::read(&path).map_err(|error| error.to_string())?))
+            } else {
+                VitaRif::read(&path).map(|record| (VitaNand::PLATFORM, record))
+            };
+            if let Some((platform, record)) = license {
                 let store = polymer_library::keys::KeyStore::open(key_root).await.map_err(|error| error.to_string())?;
-                store.for_platform(Ps3Nand::PLATFORM).map_err(|error| error.to_string())?
+                store.for_platform(platform).map_err(|error| error.to_string())?
                     .put(&[record]).await.map_err(|error| error.to_string())?;
-                return Ok(json!({ "kind": "keys", "platform": Ps3Nand::PLATFORM, "count": 1 }));
+                return Ok(json!({ "kind": "keys", "platform": platform, "count": 1 }));
+            }
+            if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("pkg")) {
+                let probe = path.clone();
+                let pkg = tokio::task::spawn_blocking(move || VitaPkgDepot::open(&probe))
+                    .await.map_err(|error| format!("package detection task failed: {error}"))?;
+                if let Ok(pkg) = pkg {
+                    return Ok(json!({
+                        "kind": "installables",
+                        "installables": [{
+                            "path": path,
+                            "filename": path.file_name().map(|name| name.to_string_lossy()),
+                            "platform": VitaNand::PLATFORM,
+                            "titleId": pkg.title_id(),
+                        }],
+                    }));
+                }
             }
             let probe = path.clone();
             let component = tokio::task::spawn_blocking(move || WiiUMetaXmlDepot::open(&probe))
@@ -143,16 +163,21 @@ impl Handler<LibraryImportKey> for LibraryBackend {
                     "namespace must be system or content".into(),
                 ));
             }
-            let id = supplied_id
-                .map(str::to_owned)
-                .unwrap_or_else(|| blake3::hash(&key).to_hex().to_string());
-            let record = KeyRecord {
-                identity: KeyIdentity {
-                    namespace: namespace.clone(),
-                    id,
-                },
-                title_id: (namespace == "content").then_some(title_id).flatten(),
-                bytes: key,
+            let record = if platform == VitaNand::PLATFORM && namespace == "content" {
+                VitaRif::decode(key)
+                    .ok_or_else(|| LibraryError::Type("Expected a Vita work.bin license".into()))?
+            } else {
+                let id = supplied_id
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| blake3::hash(&key).to_hex().to_string());
+                KeyRecord {
+                    identity: KeyIdentity {
+                        namespace: namespace.clone(),
+                        id,
+                    },
+                    title_id: (namespace == "content").then_some(title_id).flatten(),
+                    bytes: key,
+                }
             };
             let description = ImportedKey {
                 namespace: record.identity.namespace.clone(),

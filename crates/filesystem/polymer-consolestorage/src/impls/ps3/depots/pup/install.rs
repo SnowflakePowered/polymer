@@ -99,7 +99,7 @@ impl PupExtraction {
                 .ok_or_else(|| Error::malformed("flash TAR", "non-UTF-8 path"))?
                 .trim_end_matches('/')
                 .to_owned();
-            super::super::pkg::Ps3PkgDepot::validate_path(&path)?;
+            crate::impls::sony::pkg::SonyPkg::validate_path(&path)?;
             if path != "dev_flash" && !path.starts_with("dev_flash/") {
                 return Err(Error::InvalidPath(path));
             }

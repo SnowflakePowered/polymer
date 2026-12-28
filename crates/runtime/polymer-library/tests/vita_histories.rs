@@ -708,3 +708,172 @@ async fn saves_describe_themselves_by_slot_and_by_their_launched_game() {
     let icon = saves.save_icon(depot).await.unwrap().unwrap();
     assert_eq!(icon.data_url().unwrap(), game_icon);
 }
+
+#[tokio::test]
+async fn vita_pkg_publishes_a_verified_application_and_preserves_it_on_corruption() {
+    use aes::cipher::{BlockEncrypt, KeyInit, KeyIvInit, StreamCipher};
+    use sha1::{Digest, Sha1};
+
+    let fixture = VitaFixture::new().await;
+    let root = fixture.package("PCSE00001", "gd", "01.00", "BASE000000000000", &[]);
+    let sfo = fs::read(root.join("sce_sys/param.sfo")).unwrap();
+    let executable = vec![0x5a; 300_001];
+    let mut data = vec![0; 112];
+    for (index, name, offset, bytes) in [
+        (0, "sce_sys/param.sfo", 64, &sfo),
+        (32, "eboot.bin", 96, &executable),
+    ] {
+        let start = data.len() as u64;
+        data[index..index + 4].copy_from_slice(&(offset as u32).to_be_bytes());
+        data[index + 4..index + 8].copy_from_slice(&(name.len() as u32).to_be_bytes());
+        data[index + 8..index + 16].copy_from_slice(&start.to_be_bytes());
+        data[index + 16..index + 24].copy_from_slice(&(bytes.len() as u64).to_be_bytes());
+        data[index + 27] = 3;
+        data[offset..offset + name.len()].copy_from_slice(name.as_bytes());
+        data.extend_from_slice(bytes);
+        data.resize(data.len().next_multiple_of(16), 0);
+    }
+    let mut pkg = vec![0; 0x120];
+    pkg[..8].copy_from_slice(b"\x7fPKG\x80\0\0\x02");
+    pkg[0x30..0x54].copy_from_slice(b"EP0000-PCSE00001_00-BASE000000000000");
+    pkg[0xc0..0xc4].copy_from_slice(b"\x7fext");
+    pkg[0xe7] = 2;
+    for (offset, value) in [
+        (8, 0x100u32),
+        (12, 2),
+        (16, 28),
+        (20, 2),
+        (28, 0x140 + data.len() as u32),
+        (36, 0x120),
+        (44, data.len() as u32),
+    ] {
+        pkg[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
+    }
+    for (offset, value) in [2u32, 4, 0x15, 13, 8, 0, 112].into_iter().enumerate() {
+        let at = 0x100 + offset * 4;
+        pkg[at..at + 4].copy_from_slice(&value.to_be_bytes());
+    }
+    let mut key = Default::default();
+    aes::Aes128::new(&0xe31a70c9ce1dd72bf3c0622963f2eccbu128.to_be_bytes().into())
+        .encrypt_block(&mut key);
+    ctr::Ctr128BE::<aes::Aes128>::new(&key, &Default::default()).apply_keystream(&mut data);
+    pkg.extend(data);
+    pkg.extend_from_slice(&Sha1::digest(&pkg));
+    pkg.extend([0; 12]);
+    let path = root.join("game.pkg");
+    fs::write(&path, &pkg).unwrap();
+    let artifact = fixture.install(&path).await.unwrap();
+    assert_eq!(
+        artifact.id(),
+        "ux0/app/PCSE00001:EP0000-PCSE00001_00-BASE000000000000"
+    );
+    let installed = "ux0/app/PCSE00001/eboot.bin";
+    assert_eq!(fixture.read(installed), executable);
+    pkg[4096] ^= 1;
+    fs::write(&path, pkg).unwrap();
+    assert!(matches!(
+        fixture.install(&path).await,
+        Err(Error::IntegrityMatchFailed { .. })
+    ));
+    assert_eq!(fixture.read(installed), executable);
+}
+
+#[tokio::test]
+async fn vita_mount_unlocks_existing_pfs_on_remount_and_verifies_random_reads() {
+    use polymer_consolestorage::impls::vita::VitaRif;
+    use polymer_consolestorage::keys::KeyWriter;
+    use std::sync::Arc;
+    let fixture = VitaFixture::new().await;
+    let mut db = vec![0; 2048];
+    db[..8].copy_from_slice(b"SCENGPFS");
+    for (offset, value) in [
+        (8, 3u32),
+        (12, 1),
+        (16, 1024),
+        (20, 10),
+        (40, 1024),
+        (1032, 1),
+        (1688, 1),
+        (1696, 37),
+    ] {
+        db[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+    }
+    db[76..96].copy_from_slice(&[
+        117, 192, 107, 238, 92, 95, 106, 248, 31, 253, 188, 32, 249, 30, 212, 220, 184, 8, 14, 67,
+    ]);
+    db[1044..1053].copy_from_slice(b"eboot.bin");
+    let mut tables = vec![0; 3072];
+    tables[..8].copy_from_slice(b"SCEIRODB");
+    tables[1024..1032].copy_from_slice(b"SCEIFTBL");
+    for (offset, value) in [
+        (8, 1u32),
+        (12, 1024),
+        (24, 2048),
+        (1032, 1),
+        (1036, 1024),
+        (1040, 50),
+        (1044, 3),
+        (1048, 16),
+        (2052, 20),
+        (2056, 3),
+    ] {
+        tables[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+    }
+    tables[2064..2124].copy_from_slice(&[
+        181, 26, 178, 254, 19, 176, 78, 114, 5, 233, 178, 195, 252, 17, 219, 67, 190, 222, 218, 24,
+        140, 49, 44, 87, 153, 206, 179, 43, 29, 173, 244, 159, 129, 119, 14, 235, 240, 140, 131,
+        217, 245, 226, 49, 63, 0, 122, 241, 119, 197, 220, 94, 90, 143, 253, 199, 120, 235, 74, 2,
+        167,
+    ]);
+    let encrypted = [
+        175, 159, 135, 183, 101, 148, 8, 111, 14, 153, 90, 131, 181, 184, 222, 125, 205, 129, 84,
+        211, 175, 188, 166, 149, 71, 75, 72, 96, 165, 52, 91, 169, 213, 54, 153, 224, 48,
+    ];
+    let source = fixture.package(
+        "PCSE00001",
+        "gd",
+        "01.00",
+        "BASE000000000000",
+        &[
+            ("eboot.bin", &encrypted),
+            ("sce_pfs/files.db", &db),
+            ("sce_pfs/unicv.db", &tables),
+        ],
+    );
+    fixture.install(&source).await.unwrap();
+    let path = "ux0/app/PCSE00001/eboot.bin";
+    let keys = Arc::new(fixture.keys.clone());
+    let locked = fixture.nand.compose(None, keys.clone()).await.unwrap();
+    assert!(locked.open(path, false).is_err());
+    let mut rif = vec![0; 512];
+    rif[8..16].copy_from_slice(&0x0123456789abcdefu64.to_le_bytes());
+    rif[16..52].copy_from_slice(b"EP0000-PCSE00001_00-BASE000000000000");
+    keys.put(&[VitaRif::decode(rif.clone()).unwrap()])
+        .await
+        .unwrap();
+    let wrong = fixture.nand.compose(None, keys.clone()).await.unwrap();
+    assert!(wrong.open(path, false).is_err());
+    rif[80..96].fill(7);
+    keys.put(&[VitaRif::decode(rif).unwrap()]).await.unwrap();
+    let mounted = fixture.nand.compose(None, keys).await.unwrap();
+    assert_eq!(fixture.read(path), encrypted);
+    assert!(!mounted.exists("ux0/app/PCSE00001/sce_pfs"));
+    assert!(mounted.open(path, true).is_err());
+    let file = mounted.open(path, false).unwrap();
+    let mut buffer = [0; 32];
+    assert_eq!(file.read_at(13, &mut buffer).unwrap(), 24);
+    assert_eq!(&buffer[..24], &(13..37).collect::<Vec<u8>>());
+    assert_eq!(file.read_at(37, &mut buffer).unwrap(), 0);
+    assert_eq!(file.read_at(4, &mut buffer[..6]).unwrap(), 6);
+    assert_eq!(&buffer[..6], &[4, 5, 6, 7, 8, 9]);
+    fixture
+        .volume
+        .open(path, true)
+        .unwrap()
+        .write_all_at(16, &[encrypted[16] ^ 1])
+        .unwrap();
+    assert!(matches!(
+        file.read_at(16, &mut buffer),
+        Err(Error::IntegrityMatchFailed { .. })
+    ));
+}

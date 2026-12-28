@@ -35,8 +35,9 @@ bitflags = "2.13.1"
 uuid = { version = "1.24.1", features = ["serde", "v4", "v7"] }
 parking_lot.workspace = true
 dashmap.workspace = true
-zerocopy.workspace = true
+zerocopy = { workspace = true, features = ["std"] }
 orbis-unpkg = "0.1.1"
+pkg2zip = { version = "0.2.1", default-features = false }
 pkgrip = "2.0.0"
 csis = "0.1.0"
 exfat = "0.1.0"

@@ -20,11 +20,12 @@ the selected user's directory remains system-volume state rather than
 per-title save history.
 
 `VitaDirectoryDepot::open` accepts a directory containing `sce_sys/param.sfo`,
-either decrypted or a NoNpDrm PFS dump. PFS dumps are decrypted during
-installation with the klicensee of `sce_sys/package/work.bin`. Each license is
-imported into the key store under its content ID and projected into the NAND
-as `ux0/license/<title>/<content id>.rif`; patches without their own license
-use the stored one. Categories `gd`, `gp`, and `ac` install under `ux0/app`,
+either decrypted or a NoNpDrm PFS dump. The installer keeps PFS files encrypted
+and excludes `sce_sys/package/work.bin` from the game tree. The host imports
+a matching embedded license into the key store under its content ID. You can
+also import a 512-byte NoNpDrm license separately before or after installation.
+The next NAND mount exposes it as `ux0/license/<title>/<content id>.rif`.
+Patches can use a stored application license. Categories `gd`, `gp`, and `ac` install under `ux0/app`,
 `ux0/patch`, and `ux0/addcont`, respectively. Applications and patches require
 `eboot.bin`; add-ons require a content ID whose title matches `TITLE_ID`.
 Links are rejected. Drive installation with
@@ -58,8 +59,18 @@ its SPKG packages into FAT16 (`os0`, `vs0`, `sa0`) and exFAT (`pd0`) images,
 whose files install as system components: `psv:firmware` owns `os0` and `vs0`,
 `psv:fonts` owns `sa0`, and `psv:preinstall` owns `pd0`.
 
-This backend does not extract archives or encrypted PKGs, and does not install
-savedata.
+`VitaPkgDepot::open` accepts retail Vita application, patch, and add-on PKGs.
+The installer checks the package digest and extracts into a temporary directory
+before using the same component installation path as directory imports.
+Allow space for the unpacked package in the system temporary directory.
+
+The read-only PFS overlay opens each image on first access. It authenticates
+the file database against licenses for the title, exposes only the PFS tree,
+and verifies signed sectors before decrypting them. Each open file caches
+its most recently read sector. Missing or incorrect licenses leave that
+image locked without affecting other games or modifying the checkout.
+
+This backend does not install savedata.
 `Minimal` completion checks the layout and a nonempty firmware font library;
 it is only a presence check. `Full` and `Verified` remain false.
 

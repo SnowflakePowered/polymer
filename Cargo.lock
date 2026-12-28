@@ -11696,6 +11696,7 @@ dependencies = [
  "jiff",
  "orbis-unpkg",
  "parking_lot 0.13.0",
+ "pkg2zip",
  "pkgrip",
  "polymer-banner",
  "quick-xml 0.39.4",

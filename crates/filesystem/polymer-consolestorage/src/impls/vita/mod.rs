@@ -3,11 +3,13 @@
 pub(super) mod composer;
 mod depots;
 mod nand;
+mod rif;
 mod save_repo;
 mod sdslot;
 
-pub use depots::{VitaDirectoryDepot, VitaPupDepot};
+pub use depots::{VitaDirectoryDepot, VitaPkgDepot, VitaPupDepot};
 pub use nand::VitaNand;
+pub use rif::VitaRif;
 pub use save_repo::VitaSaveRepo;
 
 pub const GUEST_USER_ROOT: &str = "ux0/user/00";
