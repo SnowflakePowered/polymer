@@ -186,6 +186,9 @@ impl EmulatorInstance {
     }
 
     pub fn on_guest_change(&self, wake: Arc<dyn Fn() + Send + Sync>) {
+        if let Some(guest) = self.lifecycle.guest.0.lock().as_mut() {
+            guest.on_audio_change(wake.clone());
+        }
         self.lifecycle.input.on_guest_message(wake.clone());
         let _ = self.lifecycle.wake_guest.set(wake.clone());
         polymer_pluginhost::channel::ChannelRequests::on_request(Arc::downgrade(&wake));

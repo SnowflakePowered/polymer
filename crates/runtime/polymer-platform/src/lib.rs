@@ -75,6 +75,7 @@ pub trait Guest: Send {
     fn architecture(&self) -> ProcessArchitecture;
     fn subscribe_exit(&self) -> io::Result<ProcessExitReceiver>;
     fn send_input(&self, input: GuestInput) -> io::Result<()>;
+    fn on_audio_change(&mut self, _wake: std::sync::Arc<dyn Fn() + Send + Sync>) {}
     fn audio_state(&self) -> io::Result<AudioState>;
     fn set_volume(&self, volume: NormalizedVolume) -> io::Result<()>;
     fn set_muted(&self, muted: bool) -> io::Result<()>;

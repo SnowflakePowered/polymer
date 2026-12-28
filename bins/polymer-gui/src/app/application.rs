@@ -495,7 +495,6 @@ impl ShellApplication {
             if let Some(next) = state.next_resend {
                 schedule(next);
             }
-            state.publish_audio_state(false);
             state.release_held_input(now);
             if let Some(held) = state.held.deadline() {
                 schedule(held);

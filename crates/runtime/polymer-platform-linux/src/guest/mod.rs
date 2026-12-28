@@ -279,6 +279,10 @@ impl Guest for LinuxGuest {
             GuestInput::Hotkey { window, chord } => self.send_hotkey(window, chord),
         }
     }
+    fn on_audio_change(&mut self, wake: std::sync::Arc<dyn Fn() + Send + Sync>) {
+        self.audio.on_change(wake);
+    }
+
     fn audio_state(&self) -> io::Result<AudioState> {
         Ok(self.audio.state())
     }

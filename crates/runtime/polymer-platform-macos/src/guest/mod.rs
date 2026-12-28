@@ -7,6 +7,7 @@ use std::{io, path::Path, process::Command};
 
 pub struct GuestPlatform;
 struct MacGuest {
+    audio: Option<crate::audio::GuestAudioWatcher>,
     process: Process,
     architecture: ProcessArchitecture,
     input: InputIpcListener,
@@ -103,6 +104,7 @@ impl GuestPlatform {
         }
         let process = Process::spawn(&mut command)?;
         Ok(Box::new(MacGuest {
+            audio: None,
             process,
             architecture,
             input,
@@ -165,7 +167,13 @@ impl Guest for MacGuest {
             }
         }
     }
+    fn on_audio_change(&mut self, wake: std::sync::Arc<dyn Fn() + Send + Sync>) {
+        self.audio = crate::audio::GuestAudioWatcher::new(wake).ok();
+    }
     fn audio_state(&self) -> io::Result<AudioState> {
+        if let Some(watcher) = &self.audio {
+            watcher.bind();
+        }
         SystemAudioState::read()
     }
     fn set_volume(&self, volume: NormalizedVolume) -> io::Result<()> {
