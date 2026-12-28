@@ -12,11 +12,11 @@ use super::dom::{
     op_dom_closest, op_dom_computed_style, op_dom_create_comment, op_dom_create_element,
     op_dom_create_fragment, op_dom_create_text, op_dom_element_by_id, op_dom_element_from_point,
     op_dom_focus, op_dom_focused, op_dom_get_attribute, op_dom_image_size, op_dom_insert_before,
-    op_dom_is_connected, op_dom_matches, op_dom_node_info, op_dom_query, op_dom_rect,
-    op_dom_relative, op_dom_remove_attribute, op_dom_remove_child, op_dom_replace_children,
-    op_dom_scroll_metrics, op_dom_set_attribute, op_dom_set_inner_html, op_dom_set_text,
-    op_dom_style_property, op_dom_take_layout, op_dom_template_content, op_dom_text,
-    op_dom_text_content,
+    op_dom_is_connected, op_dom_matches, op_dom_node_info, op_dom_playback, op_dom_query,
+    op_dom_rect, op_dom_relative, op_dom_remove_attribute, op_dom_remove_child,
+    op_dom_replace_children, op_dom_scroll_metrics, op_dom_set_attribute, op_dom_set_inner_html,
+    op_dom_set_text, op_dom_style_property, op_dom_take_layout, op_dom_template_content,
+    op_dom_text, op_dom_text_content,
 };
 use super::filesystem::{op_fs_pick, op_fs_storage};
 use super::input::{EventResult, op_event_result, op_navigator_vibrate};
@@ -41,6 +41,8 @@ const BOOTSTRAP: &str = concat!(
     include_str!("runtime.js"),
     include_str!("observers.js"),
     include_str!("dom.js"),
+    include_str!("keyframes.js"),
+    include_str!("composition.js"),
     include_str!("animations.js"),
     include_str!("media.js"),
     include_str!("shaders.js"),
@@ -85,6 +87,7 @@ deno_core::extension!(
         op_dom_set_attribute,
         op_dom_style_property,
         op_dom_animation,
+        op_dom_playback,
         op_dom_remove_attribute,
         op_dom_focus,
         op_dom_scroll,
@@ -312,6 +315,20 @@ impl Runtime {
             .borrow_mut::<BridgeState>()
             .layout
             .insert(slot, layout);
+    }
+
+    pub fn animation_events(
+        &mut self,
+        events: &[(u32, &'static str)],
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        self.worker.js_runtime_mut().execute_script(
+            "polymer:shell/animations.js",
+            format!(
+                "__polymerDom.animations({});",
+                serde_json::to_string(events)?
+            ),
+        )?;
+        Ok(())
     }
 
     pub fn publish_layout(&mut self) -> Result<(), Box<dyn std::error::Error>> {

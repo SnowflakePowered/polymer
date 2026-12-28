@@ -270,6 +270,7 @@
     WheelEvent,
     KeyboardEvent,
     Animation,
+    AnimationPlaybackEvent,
     KeyframeEffect,
     DocumentTimeline,
     Node,
@@ -437,6 +438,10 @@
   };
 
   globalThis.__polymerDom = Object.freeze({
+    animations(events) {
+      Animation.dispatch(events);
+      runMicrotasks();
+    },
     install(documentId, width, height, scaleFactor) {
       dimensions = { width, height };
       setDeviceScaleFactor(scaleFactor);

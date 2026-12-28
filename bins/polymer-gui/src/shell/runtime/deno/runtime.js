@@ -195,7 +195,7 @@
         element.setAttribute("style", entry.text);
       } else {
         ops.op_dom_style_property(element.__id, name, value, entry.text);
-        if (name === "will-change" || name.startsWith("animation")) Animation.render(element);
+        if (name === "will-change" || name.startsWith("animation") || Animation.overrides.get(element)?.has(name)) Animation.render(element);
         notifyMutation(element, { type: "attributes", attributeName: "style" });
       }
       return previous;

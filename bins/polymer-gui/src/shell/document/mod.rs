@@ -10,6 +10,8 @@
 //! around them.
 
 mod animated_images;
+mod animations;
+pub(crate) use animations::Playback;
 mod bands;
 pub(crate) mod css;
 mod events;
@@ -213,6 +215,7 @@ pub struct ShellDocument {
     /// but script derives their translated geometry from the inline style.
     needs_geometry_sync: bool,
     scroll_animating: bool,
+    pub(crate) animations: animations::Animations,
     animation_epoch: std::time::Instant,
     last_animation_frame: std::time::Instant,
     pending_scrolls: Vec<(NodeId, ScrollCommand)>,
@@ -246,7 +249,14 @@ impl blitz_dom::Document for SharedShellDocument {
 
 impl SharedShellDocument {
     pub fn produce_frame(&self, runtime: &mut ShellRuntime) -> Option<ShellFrame> {
-        let frame = self.0.borrow_mut().produce_frame(runtime);
+        let mut frame = self.0.borrow_mut().produce_frame(runtime);
+        let events = self.0.borrow_mut().animations.events(frame.as_ref());
+        if !events.is_empty() {
+            runtime.animation_events(&events);
+            if events.iter().any(|(_, event)| *event == "fallback") {
+                frame = self.0.borrow_mut().produce_frame(runtime).or(frame);
+            }
+        }
         runtime.publish_layout();
         frame
     }
@@ -449,6 +459,7 @@ impl ShellDocumentFactory {
             needs_resolve: true,
             needs_geometry_sync: true,
             scroll_animating: false,
+            animations: Default::default(),
             animation_epoch: std::time::Instant::now(),
             last_animation_frame: std::time::Instant::now(),
             pending_scrolls: Vec::new(),
@@ -601,10 +612,14 @@ impl ShellDocument {
             .as_ref()
             .is_animating()
             .then(|| self.last_animation_frame + ANIMATION_FRAME_INTERVAL);
-        match (blitz, self.next_image_frame) {
-            (Some(blitz), Some(image)) => Some(blitz.min(image)),
-            (blitz, image) => blitz.or(image),
-        }
+        [
+            blitz,
+            self.next_image_frame,
+            self.animations.next_deadline(),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
     }
 
     fn image_frame_due(&self) -> bool {
@@ -941,6 +956,8 @@ impl ShellDocument {
                 opacity: group.opacity,
                 blend: group.blend,
                 hinted: group.hinted,
+                #[cfg(windows)]
+                animations: self.composition_tracks(group.id),
                 shadow: group.shadow.map(|mut shadow| {
                     shadow.offset[0] *= self.scale_factor;
                     shadow.offset[1] *= self.scale_factor;

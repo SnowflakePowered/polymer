@@ -60,7 +60,7 @@ const DYNAMIC_GROUP: u64 = 1 << 60;
 
 /// Compositing group ids for `will-change: transform` elements, painted in their own
 /// space and moved by the compositor, keyed by node.
-const TRANSFORM_GROUP: u64 = DYNAMIC_GROUP | 1 << 53;
+pub(super) const TRANSFORM_GROUP: u64 = DYNAMIC_GROUP | 1 << 53;
 
 /// Compositing group ids for screen-blended layers, which the compositor mixes with what
 /// lies beneath them, since that may be in another chunk.

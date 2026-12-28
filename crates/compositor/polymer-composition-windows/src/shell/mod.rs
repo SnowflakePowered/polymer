@@ -1,5 +1,6 @@
 //! Retained shell raster and WUC composition ownership.
 
+mod animations;
 mod backdrop;
 mod chrome;
 mod chunk;
@@ -80,6 +81,8 @@ struct CompositionLayer {
 }
 
 struct CompositionGroup {
+    animations: Vec<polymer_composition::CompositionTrack>,
+    bounds_origin: [f64; 2],
     id: u64,
     parent: Option<u64>,
     z_order: i32,
@@ -116,6 +119,7 @@ struct CompositionVisual {
 }
 
 struct CompositionGroupVisual {
+    animations: animations::Playing,
     visual: LayerVisual,
     clip: InsetClip,
     shadow: Option<DropShadow>,
@@ -392,6 +396,8 @@ impl ShellCompositor {
                 let at = group.transform * group.bounds.origin();
                 let [a, b, c, d, ..] = group.transform.as_coeffs().map(|value| value as f32);
                 CompositionGroup {
+                    animations: group.animations.clone(),
+                    bounds_origin: [group.bounds.x0, group.bounds.y0],
                     id: group.id,
                     parent: group.parent,
                     z_order: group.z_order,
@@ -562,6 +568,7 @@ impl ShellCompositor {
                 let clip = self.compositor.CreateInsetClip()?;
                 visual.SetClip(&clip)?;
                 entry.insert(CompositionGroupVisual {
+                    animations: Default::default(),
                     visual,
                     clip,
                     shadow: None,
@@ -607,10 +614,11 @@ impl ShellCompositor {
                 opacity: 1.0,
             };
         }
-        retained.visual.SetOffset(placement.offset)?;
         retained.visual.SetTransformMatrix(placement.transform)?;
         retained.visual.SetSize(placement.size)?;
-        retained.visual.SetOpacity(placement.opacity)?;
+        retained
+            .animations
+            .apply(&self.compositor, &retained.visual, group, placement)?;
         self.layer_filters.apply(
             &self.compositor,
             group.id,

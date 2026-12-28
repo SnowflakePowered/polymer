@@ -155,6 +155,12 @@ impl ShellRuntime {
         }
     }
 
+    pub fn animation_events(&mut self, events: &[(u32, &'static str)]) {
+        if let Err(error) = self.runtime.animation_events(events) {
+            tracing::error!("polymer: dispatching animation events failed: {error}");
+        }
+    }
+
     pub fn publish_layout(&mut self) {
         if let Err(error) = self.runtime.publish_layout() {
             tracing::error!("polymer: synchronizing the shell DOM failed: {error}");
