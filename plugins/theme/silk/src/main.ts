@@ -59,7 +59,7 @@ class Silk extends ThemeShell<Screen, Home> {
 
   constructor(host: HTMLElement, preferences = new Preferences()) {
     super(host, new Screen(host, preferences), new SilkStorage({
-      owner: "silk", builtIn: "Silk", index: ".silk-index.json", preload: ["theme.json"],
+      owner: "silk", builtIn: "Silk", index: ".silk-index.json", preload: ["theme.json", ".silk-music.json"],
     }), preferences);
     this.settings = new Settings(this.preferences, () => this.library.theme, (change, cue) => {
       if (cue) this.screen.play(cue);
@@ -358,9 +358,11 @@ class Silk extends ThemeShell<Screen, Home> {
           else packs[category] = id;
           await this.storage.mount(packs);
           this.overlay?.close();
+          const current = this.view?.current?.id;
+          this.mount();
           this.screen.load(this.library.theme);
           this.library.organize();
-          this.rebuild();
+          this.rebuild(current);
           await this.preferences.save();
           return;
         }

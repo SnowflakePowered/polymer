@@ -123,7 +123,8 @@ export class SilkStorage extends ThemeStorage {
     if (this.musicId?.startsWith("local:")) return this.local.get(this.musicId.slice(6)) ?? [];
     const source = this.assetSource("music");
     const files = [...source.paths()].filter(path => /^music\//i.test(path) && audio.test(path)).sort();
-    if (files.length) return files.map(path => source.url(path));
+    const linked = link ? files.filter(path => path.startsWith("music/" + link + "/")) : [];
+    if (files.length) return (linked.length ? linked : files).map(path => source.url(path));
     return link ? this.local.get(link) ?? [] : [];
   }
 }

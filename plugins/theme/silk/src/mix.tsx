@@ -51,7 +51,7 @@ export class ThemeMix implements MenuPage {
       this.preview[1](preview);
       this.storage = storage;
       this.status[1](preview.musicPack && !storage.tracks(preview.musicPack).length
-        ? "Import your Cocoon folder to use this theme’s music." : "");
+        ? "Update the theme or import your Cocoon folder for music." : "");
     } catch (error) {
       if (request === this.revision) this.status[1](String(error));
     }

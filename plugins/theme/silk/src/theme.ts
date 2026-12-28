@@ -32,6 +32,7 @@ type Manifest = {
 export class Cocoon {
   private data: Manifest;
   private readonly soundtrack: Manifest;
+  readonly musicPack?: string;
   readonly palette: Record<string, string>;
   readonly settings: Record<string, unknown>;
   readonly name: string;
@@ -41,7 +42,12 @@ export class Cocoon {
     this.name = this.data.name || "Silk";
     const colors: Manifest = JSON.parse(storage.assetSource("colors").source("theme.json") ?? "{}");
     const display: Manifest = JSON.parse(storage.assetSource("settings").source("theme.json") ?? "{}");
-    this.soundtrack = JSON.parse(storage.assetSource("music").source("theme.json") ?? "{}");
+    const music = storage.assetSource("music");
+    this.soundtrack = JSON.parse(music.source("theme.json") ?? "{}");
+    this.musicPack = this.soundtrack.asset_refs?.find(ref => ref.category === "music")?.id
+      ?? music.current?.resourceId.match(/^asset-(.+)$/)?.[1];
+    const pack = this.musicPack && music.source("music/" + this.musicPack + "/.silk-music.json");
+    if (pack) this.soundtrack.settings = { ...JSON.parse(pack).settings, ...this.soundtrack.settings };
     this.data.sfx_volume = JSON.parse(storage.assetSource("sounds").source("theme.json") ?? "{}").sfx_volume;
     this.data.color_scheme = colors.color_scheme;
     this.data.theme_mode = colors.theme_mode;
@@ -137,14 +143,10 @@ export class Cocoon {
     return path && source.url(path);
   }
 
-  get musicPack() {
-    return this.soundtrack.asset_refs?.find(ref => ref.category === "music")?.id;
-  }
-
   music() {
     const data = this.soundtrack;
     const mode = String(data.music_mode ?? data.settings?.music_mode ?? "").toUpperCase();
-    if (mode === "NONE" || mode === "OFF") return [];
+    if (mode === "NONE" || mode === "OFF" || mode === "DISABLED") return [];
     const tracks = this.storage.tracks(this.musicPack);
     const playlist = String(data.music_playlist ?? data.settings?.music_playlist ?? "").split("||").filter(Boolean);
     const selected = playlist.flatMap(name => tracks.filter(url => decodeURIComponent(url.split("/").at(-1)!) === name.split("/").at(-1)));

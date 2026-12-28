@@ -8,7 +8,8 @@ export type Listing = PluginPackage & { metadata: {
 
 export const features = [
   ["wallpapers", "Wallpaper", "four_point_star"], ["smart_folders", "Smart folder assets", "folder"],
-  ["icon_overlays", "Icon overlays", "cursor_place"], ["sounds", "Sounds", "music"],
+  ["icon_overlays", "Icon overlays", "cursor_place"], ["sounds", "Sounds", "volume"],
+  ["music", "Background music", "music"],
   ["colour_scheme", "Color scheme", "palette"],
 ];
 
