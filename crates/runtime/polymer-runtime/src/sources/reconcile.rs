@@ -10,7 +10,7 @@ use polymer_scraping::{Ingestor, Package, ScrapingEngine};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
-use tokio::sync::{Mutex, OwnedMutexGuard, Semaphore, mpsc};
+use tokio::sync::{Mutex, OwnedMutexGuard, Semaphore, mpsc, watch};
 
 /// Per-path locks shared by source reconciles and explicit imports, so an
 /// identification is never committed over a newer one for the same path.
@@ -45,9 +45,15 @@ impl Drop for PathGuard {
     }
 }
 
-enum KeyState {
+enum Phase {
     Queued,
-    Running { dirty: bool },
+    Running,
+    Dirty,
+}
+
+struct KeyState {
+    phase: Phase,
+    scans: Vec<watch::Sender<u64>>,
 }
 
 /// Brings the catalog in line with the disk one path at a time. A path
@@ -111,50 +117,56 @@ impl Reconciler {
     }
 
     pub fn request(&self, path: PathBuf) {
+        self.enqueue(path, None);
+    }
+
+    pub fn scan(&self, units: Vec<PathBuf>) -> watch::Receiver<u64> {
+        let (completed, progress) = watch::channel(0);
+        for unit in units {
+            self.enqueue(unit, Some(completed.clone()));
+        }
+        progress
+    }
+
+    fn enqueue(&self, path: PathBuf, scan: Option<watch::Sender<u64>>) {
         match self.inner.states.entry(LibrarySource::key(&path)) {
             Entry::Vacant(entry) => {
-                entry.insert(KeyState::Queued);
+                entry.insert(KeyState {
+                    phase: Phase::Queued,
+                    scans: scan.into_iter().collect(),
+                });
                 let _ = self.inner.queue.send(path);
             }
             Entry::Occupied(mut entry) => {
-                if let KeyState::Running { dirty } = entry.get_mut() {
-                    *dirty = true;
+                let state = entry.get_mut();
+                if matches!(state.phase, Phase::Running) {
+                    state.phase = Phase::Dirty;
                 }
+                state.scans.extend(scan);
             }
         }
     }
 
-    /// How many of `paths` still have a reconcile queued or running.
-    pub fn pending(&self, paths: &[PathBuf]) -> usize {
-        paths
-            .iter()
-            .filter(|path| self.inner.states.contains_key(&LibrarySource::key(path)))
-            .count()
-    }
-
     async fn run(&self, path: PathBuf) {
         let key = LibrarySource::key(&path);
-        self.inner
-            .states
-            .insert(key.clone(), KeyState::Running { dirty: false });
+        if let Some(mut state) = self.inner.states.get_mut(&key) {
+            state.phase = Phase::Running;
+        }
         let guard = self.inner.locks.lock(&path).await;
         if let Err(error) = self.reconcile(&path).await {
             tracing::warn!(%error, path = %path.display(), "could not reconcile library source path");
         }
         drop(guard);
-        let rerun = match self.inner.states.entry(key) {
-            Entry::Occupied(entry) if matches!(entry.get(), KeyState::Running { dirty: true }) => {
-                entry.replace_entry(KeyState::Queued);
-                true
-            }
-            Entry::Occupied(entry) => {
-                entry.remove();
-                false
-            }
-            Entry::Vacant(_) => false,
+        let Entry::Occupied(mut entry) = self.inner.states.entry(key) else {
+            return;
         };
-        if rerun {
+        if matches!(entry.get().phase, Phase::Dirty) {
+            entry.get_mut().phase = Phase::Queued;
             let _ = self.inner.queue.send(path);
+        } else {
+            for scan in entry.remove().scans {
+                scan.send_modify(|completed| *completed += 1);
+            }
         }
     }
 

@@ -42,14 +42,6 @@ pub(crate) struct SourceActor {
 
 #[derive(Message)]
 #[rtype(result = "()")]
-pub(super) struct SourceChanged {
-    pub id: Uuid,
-    pub rescan: bool,
-    pub paths: Vec<PathBuf>,
-}
-
-#[derive(Message)]
-#[rtype(result = "()")]
 struct ScanFinished(Uuid);
 
 impl Actor for SourceActor {
@@ -71,7 +63,6 @@ impl SourceActor {
     /// Windows drops watches and overflowed changes without reporting either,
     /// so every watch is periodically rebuilt and its source rescanned.
     const REARM: Duration = Duration::from_secs(30 * 60);
-    const SCAN_POLL: Duration = Duration::from_millis(500);
 
     pub(crate) fn new(
         catalog: Arc<GameCatalog>,
@@ -197,23 +188,24 @@ impl SourceActor {
                         .await
                         .map_err(|error| error.to_string())?,
                 );
-                for unit in &units {
-                    reconciler.request(unit.clone());
-                }
                 let total = units.len() as u64;
+                let mut progress = reconciler.scan(units);
                 loop {
-                    let pending = reconciler.pending(&units) as u64;
+                    let completed = *progress.borrow_and_update();
                     let _ = job
                         .progress(JobProgress {
-                            completed: Some(total - pending),
+                            completed: Some(completed),
                             total: Some(total),
                             ..Default::default()
                         })
                         .await;
-                    if pending == 0 {
+                    if completed == total {
                         break;
                     }
-                    tokio::time::sleep(Self::SCAN_POLL).await;
+                    progress
+                        .changed()
+                        .await
+                        .map_err(|error| error.to_string())?;
                 }
                 job.finish(JobState::Completed, None)
                     .await
@@ -260,22 +252,6 @@ impl SourceActor {
 
     fn parse(id: &str) -> Result<Uuid, LibraryError> {
         Uuid::parse_str(id).map_err(|_| LibraryError::Type(format!("`{id}` is not a source id")))
-    }
-}
-
-impl Handler<SourceChanged> for SourceActor {
-    type Result = ();
-
-    fn handle(&mut self, change: SourceChanged, ctx: &mut Context<Self>) {
-        if change.rescan {
-            if let Some(source) = self.sources.iter().find(|source| source.id == change.id) {
-                self.scan(&source.clone(), ctx);
-            }
-            return;
-        }
-        for path in change.paths {
-            self.reconciler.request(path);
-        }
     }
 }
 
