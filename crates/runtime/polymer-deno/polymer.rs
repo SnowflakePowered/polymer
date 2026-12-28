@@ -4,7 +4,10 @@
 //! Plugin workers therefore retain the curated web platform without gaining
 //! access to the application-facing `Polymer` global.
 
-use crate::controls::{op_android_call, op_android_snapshot, op_system_level, op_system_poll};
+use crate::controls::{
+    Controls, op_android_call, op_android_snapshot, op_system_level, op_system_read,
+    op_system_watch,
+};
 use deno_core::{OpState, op2};
 use deno_error::JsErrorBox;
 use serde_json::Value;
@@ -251,6 +254,10 @@ pub struct InstanceToken(pub u32);
     rename_all_fields = "camelCase"
 )]
 pub enum PolymerNotification {
+    SystemLevelChanged {
+        volume: bool,
+        rebind: bool,
+    },
     #[cfg(target_os = "android")]
     Android(Value),
     OpenRequested(Value),
@@ -298,8 +305,7 @@ type PolymerNotificationInbox = RefCell<tokio::sync::mpsc::UnboundedReceiver<Pol
 
 fn notification_channel() -> (PolymerNotificationSender, PolymerNotificationInbox) {
     let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
-    #[cfg(target_os = "android")]
-    crate::controls::android::Home::subscribe(&sender);
+    Controls::subscribe(&sender);
     (sender, RefCell::new(receiver))
 }
 
@@ -549,7 +555,8 @@ deno_core::extension!(
         op_chrome_set_style,
         op_window_control,
         op_system_level,
-        op_system_poll,
+        op_system_read,
+        op_system_watch,
         op_android_snapshot,
         op_android_call,
         op_credentials_list,
@@ -663,6 +670,7 @@ deno_core::extension!(
             }))
         }));
         state.put(options.host);
+        state.put(Controls::default());
         state.put(Rc::new(options.notifications));
     },
 );

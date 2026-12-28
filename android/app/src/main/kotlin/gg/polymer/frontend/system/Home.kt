@@ -2,11 +2,14 @@ package gg.polymer.frontend.system
 
 import android.content.Context
 import android.content.Intent
+import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.util.Base64
 import java.io.ByteArrayOutputStream
@@ -16,6 +19,27 @@ object Home {
     @Volatile private var started = false
 
     @JvmStatic private external fun changed(json: String)
+    @JvmStatic private external fun levelChanged(volume: Boolean)
+
+    private class LevelObserver(private val volume: Boolean) : ContentObserver(Handler(Looper.getMainLooper())) {
+        private var clients = 0
+
+        override fun onChange(selfChange: Boolean) = levelChanged(volume)
+
+        @Synchronized fun watch(context: Context, enable: Boolean) {
+            val resolver = context.contentResolver
+            if (enable && clients == 0) {
+                val uri = if (volume) Settings.System.CONTENT_URI else Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS)
+                resolver.registerContentObserver(uri, volume, this)
+            } else if (!enable && clients == 1) {
+                resolver.unregisterContentObserver(this)
+            }
+            clients += if (enable) 1 else -1
+        }
+    }
+
+    private val brightnessObserver = LevelObserver(false)
+    private val volumeObserver = LevelObserver(true)
 
     fun emit(type: String, detail: JSONObject? = null) {
         if (started) changed(JSONObject().put("type", type).put("detail", detail).toString())
@@ -30,6 +54,10 @@ object Home {
                 started = true
             }
             "applications" -> Applications.list(app)
+            "watch", "unwatch" -> {
+                val observer = if (args.getBoolean("volume")) volumeObserver else brightnessObserver
+                observer.watch(app, method == "watch")
+            }
             "launchIntent" -> Applications.launch(app, args)
             else -> Notifications.call(app, method, args)
         }

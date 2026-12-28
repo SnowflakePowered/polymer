@@ -1,4 +1,5 @@
-use crate::polymer::{PolymerNotification, PolymerNotificationSender};
+use super::{Controls, Unsubscribe};
+use crate::polymer::PolymerNotification;
 use polymer_jni::{
     JavaClass,
     jni::{
@@ -6,21 +7,27 @@ use polymer_jni::{
         objects::{JClass, JString, JValue},
     },
 };
-use std::{io, sync::Mutex};
-use tokio::sync::mpsc::WeakUnboundedSender;
+use std::io;
 
 static HOME: JavaClass = JavaClass::new("gg.polymer.frontend.system.Home");
-static CLIENTS: Mutex<Vec<WeakUnboundedSender<PolymerNotification>>> = Mutex::new(Vec::new());
 
 pub(crate) struct Home;
 
-impl Home {
-    pub(crate) fn subscribe(sender: &PolymerNotificationSender) {
-        let mut clients = CLIENTS.lock().unwrap();
-        clients.retain(|client| client.strong_count() > 0);
-        clients.push(sender.downgrade());
+impl Controls {
+    pub(super) fn listen(volume: bool) -> Option<Unsubscribe> {
+        let args = if volume {
+            r#"{"volume":true}"#
+        } else {
+            r#"{"volume":false}"#
+        };
+        Home::call("watch", args).ok()?;
+        Some(Box::new(move || {
+            let _ = Home::call("unwatch", args);
+        }))
     }
+}
 
+impl Home {
     pub(super) fn level(volume: bool, value: Option<f32>) -> io::Result<f32> {
         HOME.with(|env, context, class| {
             env.call_static_method(
@@ -61,10 +68,14 @@ extern "system" fn Java_gg_polymer_frontend_system_Home_changed(
     let Ok(detail) = serde_json::from_str(&text) else {
         return;
     };
-    let event = PolymerNotification::Android(detail);
-    CLIENTS.lock().unwrap().retain(|client| {
-        client
-            .upgrade()
-            .is_some_and(|sender| sender.send(event.clone()).is_ok())
-    });
+    Controls::notify(PolymerNotification::Android(detail));
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_gg_polymer_frontend_system_Home_levelChanged(
+    _env: JNIEnv,
+    _class: JClass,
+    volume: polymer_jni::jni::sys::jboolean,
+) {
+    Controls::changed(volume != 0, false);
 }

@@ -9,6 +9,8 @@ type ChangeCallback = Box<dyn Fn() + Send + Sync>;
 
 /// Reports changes of the default output device until dropped.
 pub struct DefaultOutputWatcher {
+    object: AudioObjectID,
+    address: AudioObjectPropertyAddress,
     callback: Box<ChangeCallback>,
 }
 
@@ -20,15 +22,28 @@ impl DefaultOutputWatcher {
     };
 
     pub fn new(on_change: impl Fn() + Send + Sync + 'static) -> io::Result<Self> {
+        Self::property(
+            kAudioObjectSystemObject as AudioObjectID,
+            Self::ADDRESS,
+            on_change,
+        )
+    }
+
+    pub fn property(
+        object: AudioObjectID,
+        mut address: AudioObjectPropertyAddress,
+        on_change: impl Fn() + Send + Sync + 'static,
+    ) -> io::Result<Self> {
         let watcher = Self {
+            object,
+            address,
             callback: Box::new(Box::new(on_change)),
         };
-        let mut address = Self::ADDRESS;
         // SAFETY: the client data is the boxed callback, which outlives the
         // registration because Drop removes it before the box is released.
         let status = unsafe {
             AudioObjectAddPropertyListener(
-                kAudioObjectSystemObject as AudioObjectID,
+                object,
                 NonNull::from(&mut address),
                 Some(Self::changed),
                 watcher.client_data(),
@@ -63,11 +78,11 @@ impl DefaultOutputWatcher {
 
 impl Drop for DefaultOutputWatcher {
     fn drop(&mut self) {
-        let mut address = Self::ADDRESS;
+        let mut address = self.address;
         // SAFETY: removes the listener registered in `new` with the same arguments.
         unsafe {
             AudioObjectRemovePropertyListener(
-                kAudioObjectSystemObject as AudioObjectID,
+                self.object,
                 NonNull::from(&mut address),
                 Some(Self::changed),
                 self.client_data(),
