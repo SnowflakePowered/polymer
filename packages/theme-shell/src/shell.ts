@@ -431,7 +431,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
   issue(kind: LaunchIssueKind, message: string) {
     const titles: Record<LaunchIssueKind, string> = {
       quickresume: "Suspend failed",
-      pauseresume: "Pause failed",
+      pauseresume: "Resume failed",
       controllerchange: "Controller update failed",
     };
     this.message(titles[kind], message || titles[kind]);
@@ -519,7 +519,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
       launch.resumable ? { kind: "action", label: "Suspend game", run: () => { close(); shell.quit(launch, true); } } : undefined,
     );
     this.screen.feedback?.("pause");
-    this.open({ title: "Game options", get entries() { return entries(); } }, () => void release());
+    this.open({ title: "Game options", get entries() { return entries(); } }, () => void release().catch(error => console.error("Failed to resume emulator", error)));
   }
 
   private quit(launch: LaunchInstance, resumable = false) {

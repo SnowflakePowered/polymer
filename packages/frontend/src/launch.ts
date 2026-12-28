@@ -1,3 +1,4 @@
+import { PauseRegistry } from "./pause";
 import type { AchievementSession, AchievementUnlock, ConfigurationApi, ConfigurationSelection, EmulatorApi, EmulatorNotReady, GameActive, Job, JobsApi, LaunchInstance, LaunchOptions, LaunchRequest, LibraryApi, PackageConfiguration } from "./polymer";
 
 export const DUAL_SCREEN_PLATFORMS = ["NINTENDO_3DS", "NINTENDO_N3DS"];
@@ -210,7 +211,11 @@ export class GameLauncher {
     const message = (event: Event) => handlers.message?.((event as CustomEvent<LaunchMessage>).detail);
     const suspend = (event: Event) => handlers.suspend?.((event as CustomEvent<LaunchSuspend>).detail);
     const issues = ISSUE_EVENTS.map(([name, kind]) => {
-      const listener = (event: Event) => handlers.issue?.(kind, (event as CustomEvent<{ message?: string }>).detail?.message || "");
+      const listener = (event: Event) => {
+        const detail = (event as CustomEvent<{ message?: string; pause?: boolean }>).detail;
+        if (kind === "pauseresume" && detail?.pause !== false) return PauseRegistry.disabled(instance);
+        handlers.issue?.(kind, detail?.message || "");
+      };
       instance.addEventListener(name, listener);
       return [name, listener] as const;
     });

@@ -169,7 +169,10 @@ impl Handler<PauseState> for GuiActor {
             tracing::info!(state = ?pause, elapsed_ms = started.elapsed().as_millis(), success = result.is_ok(), "polymer: pause/resume plugin callback completed");
             state.with_active(message.token, |state| {
                 if let Err(error) = &result {
-                    state.emit_instance_event(message.token, "pauseresumeerror", &instance_events::error(error));
+                    state.emit_instance_event(message.token, "pauseresumeerror", &serde_json::json!({
+                        "message": error,
+                        "pause": message.pause,
+                    }));
                 }
                 result
             })

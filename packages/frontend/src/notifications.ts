@@ -6,7 +6,7 @@ export type Notification = { id: string; title: string; message: string; state: 
 
 const ISSUE_TITLES = {
   quickresumeerror: "Suspend failed",
-  pauseresumeerror: "Pause failed",
+  pauseresumeerror: "Resume failed",
   controllerchangeerror: "Controller update failed",
 } as const;
 
@@ -45,7 +45,9 @@ export class NotificationCenter {
     };
     const issueListeners = (Object.entries(ISSUE_TITLES) as [keyof typeof ISSUE_TITLES, string][]).map(([name, title]) => {
       const listener = (event: Event) => {
-        const message = (event as CustomEvent<{ message?: string }>).detail?.message || title;
+        const detail = (event as CustomEvent<{ message?: string; pause?: boolean }>).detail;
+        if (name === "pauseresumeerror" && detail?.pause !== false) return;
+        const message = detail?.message || title;
         this.upsert({ id: `launch:${name}`, title, message, state: "error" });
       };
       instance.addEventListener(name, listener);
