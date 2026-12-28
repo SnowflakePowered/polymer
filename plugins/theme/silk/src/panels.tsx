@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, onSettled, Show } from "solid-js";
 import { render, type JSX } from "@solidjs/web";
 import { Motion } from "solid-motion";
 import type { LaunchDownload } from "@polymer-fe/frontend/launch";
@@ -69,6 +69,8 @@ export class LaunchProgress extends Panel {
 export class Notifications extends Panel {
   private readonly registry = JobRegistry.shared();
   private clearing = false;
+  private closing = false;
+  private entrance?: Animation;
   private page = createSignal({ clear: false, message: "", cursor: 0, jobs: [] as Job[] });
   private items: Job[] = [];
   private cursor = 0;
@@ -118,39 +120,60 @@ export class Notifications extends Panel {
 
   constructor(context: PanelHost, clock24: boolean) {
     super(context, "notifications");
-    this.node.addEventListener("click", event => { if (event.target === this.node) this.close(); });
+    this.node.addEventListener("click", event => { if (event.target === this.node) this.collapse(); });
     this.node.addEventListener("wheel", event => this.move(Math.sign((event as WheelEvent).deltaY)));
     const [page] = this.page;
-    this.mount(() => <div class="notice-panel">
-      <Clock theme={context.theme} clock24={clock24} open={() => this.close()} />
-      <div class="notice-header">
-        <div class="notice-title">Notifications</div>
-        <Show when={page().clear}>
-          <div class="notice-clear" role="button" onClick={() => void this.dismiss(this.items)}>
-            <Hint name="Y" /><div class="primary">Clear all</div>
-          </div>
-        </Show>
-      </div>
-      <For each={page().jobs} keyed={false} fallback={
-        <div class="notice-empty"><Glyph name="grub" theme={context.theme} /><div class="notice-title">{page().message}</div></div>
-      }>{(job, i) =>
-        <JobCard title={job().title} active={page().cursor === i} dismiss={() => void this.dismiss([job()])}
-          message={job().error ?? job().message ?? job().state} progress={this.progress(job())} />
-      }</For>
-    </div>);
+    this.mount(() => {
+      let panel!: HTMLDivElement;
+      onSettled(() => {
+        if (context.theme.settings.animation_speed === "NONE") return;
+        this.entrance = panel.animate([
+          { transform: "scale(0.56, 0.14)", opacity: 0.75 },
+          { transform: "scale(1, 1)", opacity: 1 },
+        ], { duration: 240, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "both" });
+      });
+      return <div class="notice-panel" ref={el => panel = el}>
+        <Clock theme={context.theme} clock24={clock24} open={() => this.collapse()} />
+        <div class="notice-header">
+          <div class="notice-title">Notifications</div>
+          <Show when={page().clear}>
+            <div class="notice-clear" role="button" onClick={() => void this.dismiss(this.items)}>
+              <Hint name="Y" /><div class="primary">Clear all</div>
+            </div>
+          </Show>
+        </div>
+        <For each={page().jobs} keyed={false} fallback={
+          <div class="notice-empty"><Glyph name="grub" theme={context.theme} /><div class="notice-title">{page().message}</div></div>
+        }>{(job, i) =>
+          <JobCard title={job().title} active={page().cursor === i} dismiss={() => void this.dismiss([job()])}
+            message={job().error ?? job().message ?? job().state} progress={this.progress(job())} />
+        }</For>
+      </div>;
+    });
     this.registry.addEventListener("change", this.changed);
     this.release = this.registry.retain();
     this.update();
   }
 
+  private collapse() {
+    if (this.closing) return;
+    this.closing = true;
+    this.screen.feedback?.("back");
+    if (!this.entrance) return this.close();
+    this.entrance.onfinish = () => this.close();
+    this.entrance.reverse();
+  }
+
   override close() {
+    this.entrance?.cancel();
     this.registry.removeEventListener("change", this.changed);
     this.release();
     super.close();
   }
 
   protected handle(action: InputAction) {
-    if (["back", "next", "pause"].includes(action.type)) this.close();
+    if (this.closing) return true;
+    if (["back", "next", "pause"].includes(action.type)) this.collapse();
     else if (action.type === "activate") void this.dismiss(this.items.slice(this.cursor, this.cursor + 1));
     else if (action.type === "option") void this.dismiss(this.items);
     else if (action.type === "move") this.move(action.direction === "up" ? -1 : 1);

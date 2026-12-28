@@ -45,6 +45,7 @@
 .info-tab .glyph, .notice-panel .glyph { width: 24em; height: 24em; }
 .tab-name, .notice-panel .time { font-size: 16em; }
 .notice-panel {
+  transform-origin: top right; overflow: hidden; will-change: transform, opacity;
   position: absolute; right: 13em; top: 10em; bottom: 16em; width: min(320em, 94vw); border-radius: 16em;
   display: flex; flex-direction: column; gap: 8em; padding: 0 8em 8em; box-sizing: border-box;
 }
