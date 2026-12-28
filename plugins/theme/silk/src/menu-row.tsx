@@ -5,10 +5,12 @@ import type { PluginPackage } from "@polymer-fe/frontend";
 import type { MenuEntry, MenuFrame } from "@polymer-fe/theme-shell/menu";
 import { Glyph, Hint } from "./glyph";
 import { sections, symbols } from "./menu-icons";
+import { BindingSource, ControllerIcon, type ControllerEntry } from "./controllers";
+import { folderArtwork } from "./platforms";
 import { Pods } from "./pods";
 import { accents, type Cocoon } from "./theme";
 
-type Entry = MenuEntry & { package?: PluginPackage; checked?: boolean };
+type Entry = ControllerEntry & { package?: PluginPackage; checked?: boolean };
 type RowProps = {
   entry: Entry; index: number; frame: MenuFrame; layout: string; theme: Cocoon; entrance?: number;
 };
@@ -21,11 +23,11 @@ export function IconSamples() {
   </span>;
 }
 
-function RowIcon(props: { item?: PluginPackage; name: string; theme?: Cocoon }) {
+function RowIcon(props: { src?: string | null; item?: PluginPackage; name: string; theme?: Cocoon }) {
   const [url, setUrl] = createSignal<string>();
-  createEffect(() => props.item, item => {
+  createEffect(() => [props.item, props.src] as const, ([item, image]) => {
     let disposed = false;
-    const src = item?.icon ?? item?.images?.[0];
+    const src = image ?? item?.icon ?? item?.images?.[0];
     setUrl(src ?? undefined);
     if (!src && item?.loaded) void PluginIconCache.load(item.id).then(icon => {
       if (!disposed) setUrl(icon ?? undefined);
@@ -99,20 +101,28 @@ export function MenuRow(props: RowProps) {
   const selected = () => props.frame.cursor === props.index;
   const label = () => entry().label;
   const section = () => sections[label()];
-  const name = () => section()?.[0] ?? symbols.find(([pattern]) => pattern.test(label()))?.[1] ?? "settings";
+  const sub = () => entry().kind === "submenu" ? entry() as Extract<MenuEntry, { kind: "submenu" }> : undefined;
+  const folder = () => folderArtwork(sub()?.platform ?? "");
+  const name = () => sub()?.icon !== undefined ? "save" : section()?.[0] ?? symbols.find(([pattern]) => pattern.test(label()))?.[1] ?? "settings";
   const sticker = () => props.layout === "drawer" || props.layout === "context" || props.layout === "settings" && selected();
   const choice = () => entry().kind === "choice" ? entry() as Extract<MenuEntry, { kind: "choice" }> : undefined;
   const slider = () => entry().kind === "slider" ? entry() as Extract<MenuEntry, { kind: "slider" }> : undefined;
   const colors = () => label() === "Accent color";
   const pod = () => Pods.tiles().find(tile => tile.title === label())?.art;
   const body = () => <>
-    <RowIcon name={name()} item={entry().package} theme={sticker() ? props.theme : undefined} />
+    <Show when={folder()} fallback={
+      <Show when={entry().controller || entry().layoutId || entry().binding} fallback={
+        <RowIcon name={name()} src={sub()?.icon} item={entry().package} theme={sticker() ? props.theme : undefined} />
+      }><ControllerIcon entry={entry()} /></Show>
+    }>{art => <span class="glyph console-folder" style={{ "background-image": 'url("' + art().background + '")' }}
+      innerHTML={art().glyph} />}</Show>
     <span class="sheet-copy">
       <span class="primary">{label()}</span>
       {section()?.[1] && <span class="secondary">{section()?.[1]}</span>}
       <Show when={slider()}>{field => <Slider {...props} entry={field()} />}</Show>
       <Show when={colors() && choice()}>{field => <Choices {...props} entry={field()} />}</Show>
     </span>
+    <Show when={entry().binding}>{binding => <BindingSource binding={binding()} />}</Show>
     {entry().checked !== undefined && <Radio checked={!!entry().checked} checkmark={props.layout === "drawer"}
       animate={props.theme.settings.animation_speed !== "NONE"} />}
     {props.layout === "context" && label() === "Edit" ? <Hint name="Y" />

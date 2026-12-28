@@ -6,6 +6,8 @@ import { android } from "@polymer-fe/frontend/platform";
 import { createSignal, flush, For, Show } from "solid-js";
 import { render } from "@solidjs/web";
 import { Motion } from "solid-motion";
+import { PlayerSlots } from "./controllers";
+import type { OrderPage } from "@polymer-fe/theme-shell/order";
 import { MenuRow, IconSamples } from "./menu-row";
 import type { ChromeStyle } from "@polymer-fe/frontend";
 import { Color } from "@polymer-fe/theme-shell/color";
@@ -73,7 +75,7 @@ export class SilkMenu extends MenuStyle {
     if (page.title === "Settings") return "settings";
     if ("modal" in page) return "modal";
     if ("tile" in page) return "context";
-    return page.text ? "dialog" : "detail";
+    return page.text && !page.detail ? "dialog" : "detail";
   }
 
   visibleRows(page: MenuPage) {
@@ -86,10 +88,11 @@ export class SilkMenu extends MenuStyle {
         return Math.max(1, Math.floor((h - 60 - Math.min(sliders, Math.floor((h - 60) / 86)) * 36) / 50));
       }
       case "settings": return Math.floor((h - 68) / 62);
-      case "dialog": return Math.max(1, Math.floor((h - 180) / 58));
+      case "dialog": return Math.max(1, Math.floor(("players" in page ? h * 0.92 - 246 : h - 180) / 58));
       default: {
         const icons = page.title === "Icon settings" || page.title === "Icons & focus";
-        const available = ("modal" in page ? h * 0.88 - 12 : h) - 56 - (icons ? 84 : page.title === "Look & feel" ? 38 : 0);
+        const available = ("modal" in page ? h * 0.88 - 12 : h) - 56 - (page.detail && page.text ? Math.max(2, page.text.split("\n").length) * 21 : 0)
+          - (icons ? 84 : page.title === "Look & feel" ? 38 : 0);
         const sliders = page.entries.filter(entry => entry.kind === "slider").length;
         if (sliders * 86 > available) return Math.max(1, Math.floor(available / 86));
         return Math.max(1, Math.floor((available - 28 * sliders) / 58));
@@ -144,7 +147,7 @@ export class SilkMenu extends MenuStyle {
     home?.node.toggleAttribute("data-blur", dismiss || modal || layout === "dialog");
     home?.node.toggleAttribute("data-lift", context);
     const [frame, setFrame] = createSignal(initial);
-    const count = () => frame().visible + (context || modal ? 0 : this.previewRows);
+    const count = () => frame().visible + (context || modal || layout === "dialog" ? 0 : this.previewRows);
     const rows = () => frame().entries.slice(frame().first, frame().first + count());
     const more = () => frame().first + frame().visible < frame().entries.length;
     const scroll = () => frame().step((more() ? frame().first + frame().visible : frame().first - 1) - frame().cursor);
@@ -164,7 +167,9 @@ export class SilkMenu extends MenuStyle {
         <span class="page-title">{frame().page.title}</span>
         {(modal || mix) && <div class="mix-apply" onClick={() => mix ? mix.commit() : initial.back()}><Hint name="Y" /><Glyph name="check" /></div>}
       </Motion.div>
-      <Show when={frame().page.text}>{text => <div class="sheet-message">{text()}</div>}</Show>
+      {"players" in page ? <PlayerSlots players={(frame().page as OrderPage).players}
+        status={(frame().page as OrderPage).status} /> :
+        <Show when={frame().page.text}>{text => <div class="sheet-message">{text()}</div>}</Show>}
       {(page.title === "Icon settings" || page.title === "Icons & focus") && <IconSamples />}
       <Motion.div class="sheet-list" ref={el => list = el}
         initial={modal && enter ? { opacity: 0 } : false} animate={modal ? { opacity: 1 } : {}}

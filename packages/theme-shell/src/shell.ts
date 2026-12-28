@@ -14,7 +14,7 @@ import { AchievementsOverlay } from "./achievements";
 import { FolderMenu } from "./folders";
 import { DownloadOverlay, type GameCover, GameView, SCREEN_LAYOUTS, type ScreenLayout } from "./game";
 import { FirmwareMenu } from "./firmware";
-import { MappingMenu } from "./mapping";
+import { MappingMenu, type MappingHost } from "./mapping";
 import { CaptureOverlay, KeyboardOverlay, MenuOverlay, MenuStyle, type MenuEntry, type MenuPage, type Overlay, type ShellScreen } from "./menu";
 import { OrderMenu } from "./order";
 import { SaveMenu } from "./saves";
@@ -266,11 +266,15 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
   }
 
   private mappingMenu(): MenuPage {
-    return new MappingMenu({
+    return this.mappingPage({
       capture: page => new CaptureOverlay(this.screen, this.style, this.router, this.host, page),
       refresh: () => this.refresh(),
       failed: (title, error) => this.message(title, error),
-    }, this.consoleName()).page();
+    });
+  }
+
+  protected mappingPage(host: MappingHost): MenuPage {
+    return new MappingMenu(host, this.consoleName()).page();
   }
 
   protected themesPage(): MenuPage {

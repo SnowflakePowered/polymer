@@ -1,4 +1,6 @@
 import type { LaunchDownload } from "@polymer-fe/frontend/launch";
+import type { MappingHost } from "@polymer-fe/theme-shell/mapping";
+import { controllerMapping } from "./controllers";
 import { LaunchCover } from "./launch";
 import { Integrations } from "./integrations";
 import { ThemeMix } from "./mix";
@@ -466,6 +468,10 @@ class Silk extends ThemeShell<Screen, Home> {
     }).catch(error => this.message("Artwork unavailable", error));
   }
 
+  protected override mappingPage(host: MappingHost) {
+    return controllerMapping(host, this.consoleName());
+  }
+
   protected mainEntries(appearance: MenuEntry, volume: MenuEntry, system: MenuEntry[], title: string): MenuEntry[] {
     const action = (label: string, run: () => void): MenuEntry => ({
       kind: "action", label, run: () => { this.overlay?.close(); run(); },
@@ -473,9 +479,12 @@ class Silk extends ThemeShell<Screen, Home> {
     if (title === "Settings") {
       const sections = [
         ...this.displayEntries(),
-        Settings.section("Library & data", () => [Settings.section("Folders", () => this.editor.folders()), ...system.slice(0, 3)]),
+        Settings.section("Library & data", () => [Settings.section("Folders", () => this.editor.folders()), ...system.slice(0, 4)]),
         Settings.section("Integrations", () => this.integrations.entries()),
-        Settings.section("System & advance", () => [volume, this.musicSlider(), appearance, ...system.slice(3).filter(entry => entry.label !== "Plugins")]),
+        Settings.section("System & advance", () => [
+          volume.kind === "slider" ? { ...volume, value: Math.round(this.screen.volume * 100) } : volume,
+          this.musicSlider(), appearance, ...system.slice(4).filter(entry => entry.label !== "Plugins"),
+        ]),
         { kind: "submenu" as const, label: "About Silk", open: () => ({
           title: "About Silk", text: "Silk for Polymer\nInspired by Cocoon FE 3.13", entries: [
             { kind: "submenu" as const, label: "Themes", open: () => this.themesPage() },

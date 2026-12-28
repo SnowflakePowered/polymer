@@ -77,7 +77,7 @@ export class StorageMenu {
   private titlePage(volume: ConsoleStorageVolume, artifact: StorageArtifact): MenuPage {
     const menu = this;
     return {
-      title: artifact.label,
+      title: artifact.label, detail: true,
       text: [DEPOTS[artifact.depotType], artifact.version, formatBytes(artifact.byteLength),
         Date.parse(artifact.installed) > 0 && new Date(artifact.installed).toLocaleDateString()].filter(Boolean).join("\n"),
       get entries(): MenuEntry[] {
@@ -97,7 +97,7 @@ export class StorageMenu {
       }
     });
     return {
-      title: platformName(platform),
+      title: platformName(platform), detail: true,
       closed,
       get text() {
         const current = menu.controller.volume(platform), inspection = current && menu.controller.inspection(current.id);
@@ -126,14 +126,14 @@ export class StorageMenu {
     const menu = this;
     if (platform) return this.platformPage(platform, () => this.stop());
     return {
-      title: "System storage",
+      title: "System storage", detail: true,
       closed: () => menu.stop(),
       get text() {
         if (!menu.controller.volumes) return "Loading…";
         return menu.controller.volumes.length || menu.controller.installs.length ? undefined : "System storage is created when you install a title or set up a console.";
       },
       get entries(): MenuEntry[] {
-        return menu.controller.platforms().map((item): MenuEntry => ({ kind: "submenu", label: platformName(item), open: () => menu.platformPage(item) }));
+        return menu.controller.platforms().map((item): MenuEntry => ({ kind: "submenu", label: platformName(item), platform: item, open: () => menu.platformPage(item) }));
       },
     };
   }

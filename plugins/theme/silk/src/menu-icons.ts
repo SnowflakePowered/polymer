@@ -1,4 +1,5 @@
 export const sections: Record<string, [string, string?]> = {
+  "Done": ["check"], "Configure all": ["gamepad_mapping"], "Button layout": ["gamepad"],
   "Emulator settings": ["gamepad"], "Shader": ["effect"], "Quit game": ["stop_circle"], "Suspend game": ["pause"],
   "Look & feel": ["appearance", "Make Silk yours"],
   "Grid & layout": ["grid_layout", "Configure display behavior"],

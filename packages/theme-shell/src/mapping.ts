@@ -10,15 +10,25 @@ export type MappingHost = Readonly<{
   failed(title: string, error: unknown): void;
 }>;
 
+export type MappingBinding = Readonly<{ layout: string; key: string; source: string; device: string }>;
+
 export class MappingMenu {
   private readonly controllers = window.Polymer.controllers;
   private readonly editor = new MappingController(this.controllers);
   private source = window.Polymer.controllers.availability.keyboardMouse === "available" ? KEYBOARD : window.Polymer.controllers.devices[0]?.id ?? KEYBOARD;
   private layout: InputLayout | undefined;
 
-  constructor(private host: MappingHost, console?: string) {
-    const layouts = this.controllers.layouts;
-    this.layout = layouts.find(layout => console && layout.consoles.includes(console)) ?? layouts[0];
+  private fixed: boolean;
+
+  constructor(private host: MappingHost, target?: string | { source: string; layout: InputLayout }) {
+    this.fixed = typeof target === "object";
+    if (typeof target === "object") {
+      this.layout = target.layout;
+      this.source = target.source;
+    } else {
+      const layouts = this.controllers.layouts;
+      this.layout = layouts.find(layout => target && layout.consoles.includes(target)) ?? layouts[0];
+    }
     this.editor.addEventListener("change", this.changed);
     void this.load();
   }
@@ -43,19 +53,28 @@ export class MappingMenu {
   page(): MenuPage {
     const menu = this;
     return {
-      title: "Controller mapping",
+      title: menu.fixed ? menu.layout!.name : "Controller mapping",
+      detail: menu.fixed,
+      get text() { return menu.fixed && !menu.editor.mapping ? menu.editor.error ?? "Loading buttons…" : undefined; },
       closed: () => menu.editor.removeEventListener("change", menu.changed),
       get entries(): MenuEntry[] {
         const { controllers, layout } = menu;
         const mapping = menu.editor.mapping;
-        const entries: MenuEntry[] = [
+        const entries: (MenuEntry & { binding?: MappingBinding })[] = menu.fixed ? [] : [
           { kind: "choice", label: "Controller", value: menu.source, choices: [...(controllers.availability.keyboardMouse === "available" ? [{ value: KEYBOARD, label: "Keyboard and mouse" }] : []), ...controllers.devices.map(device => ({ value: device.id, label: device.name }))], change: value => { menu.source = value; void menu.load(); } },
           { kind: "choice", label: "Layout", value: layout?.id ?? "", choices: controllers.layouts.map(candidate => ({ value: candidate.id, label: candidate.name })), change: value => { menu.layout = controllers.layouts.find(candidate => candidate.id === value); void menu.load(); } },
         ];
         if (!layout || !mapping) return entries;
         if (menu.device) entries.push({ kind: "choice", label: "Button layout", value: mapping.mode ?? "name", choices: [{ value: "name", label: "Match names" }, { value: "position", label: "Match positions" }], change: value => void menu.editor.setMode(value as "name" | "position") });
         entries.push({ kind: "action", label: "Configure all", run: () => menu.capture(layout.elements.map(element => element.key).filter(key => !isMotion(key)), 0) });
-        for (const element of layout.elements) entries.push({ kind: "action", label: `${element.label}: ${sourceLabel(mapping.bindings[element.key] ?? "none")}`, run: () => menu.capture([element.key], 0) });
+        for (const element of layout.elements) {
+          const source = mapping.bindings[element.key] ?? "none";
+          entries.push({
+            kind: "action", label: menu.fixed ? element.label : element.label + ": " + sourceLabel(source),
+            binding: { layout: layout.id, key: element.key, source, device: menu.source },
+            run: () => menu.capture([element.key], 0),
+          });
+        }
         if (menu.editor.customized) entries.push({ kind: "action", label: "Reset to default", run: () => void menu.editor.reset() });
         return entries;
       },

@@ -47,7 +47,7 @@ export class SaveMenu {
     const menu = this, key = `${volume.id}:${save.id}`;
     this.loadHistory(volume, save);
     return {
-      title: "Restore checkpoint",
+      title: "Restore checkpoint", detail: true,
       get text() { return menu.history.get(key) ? "The current save is kept as a checkpoint." : "Loading…"; },
       get entries(): MenuEntry[] {
         return (menu.history.get(key) ?? []).map((commit, index): MenuEntry => ({
@@ -62,7 +62,7 @@ export class SaveMenu {
     const menu = this;
     const current = () => menu.saves.has(volume.id) ? menu.saves.get(volume.id)!.find(item => item.id === save.id) : save;
     return {
-      title: save.title,
+      title: save.title, detail: true,
       get text() {
         const latest = current();
         if (!latest) return "Deleted. Its checkpoints are kept.";
@@ -84,13 +84,13 @@ export class SaveMenu {
     const menu = this;
     this.load(volume);
     return {
-      title: SaveLibrary.profileName(volume),
+      title: SaveLibrary.profileName(volume), detail: true,
       get text() {
         const saves = menu.saves.get(volume.id);
         return !saves ? "Loading…" : saves.length ? undefined : "No saves yet.";
       },
       get entries(): MenuEntry[] {
-        return (menu.saves.get(volume.id) ?? []).map((save): MenuEntry => ({ kind: "submenu", label: save.title, open: () => menu.savePage(volume, save) }));
+        return (menu.saves.get(volume.id) ?? []).map((save): MenuEntry => ({ kind: "submenu", label: save.title, icon: save.icon, open: () => menu.savePage(volume, save) }));
       },
     };
   }
@@ -98,7 +98,7 @@ export class SaveMenu {
   private platformPage(platform: string): MenuPage {
     const menu = this;
     return {
-      title: platformName(platform),
+      title: platformName(platform), detail: true,
       get entries(): MenuEntry[] {
         return (menu.volumes ?? []).filter(volume => volume.platform === platform).map((volume): MenuEntry => ({ kind: "submenu", label: SaveLibrary.profileName(volume), open: () => menu.volumePage(volume) }));
       },
@@ -108,10 +108,10 @@ export class SaveMenu {
   page(): MenuPage {
     const menu = this;
     return {
-      title: "Saves",
+      title: "Saves", detail: true,
       get text() { return !menu.volumes ? "Loading…" : menu.volumes.length ? undefined : "Saves appear here after you play a game."; },
       get entries(): MenuEntry[] {
-        return [...new Set((menu.volumes ?? []).map(volume => volume.platform))].map((platform): MenuEntry => ({ kind: "submenu", label: platformName(platform), open: () => menu.platformPage(platform) }));
+        return [...new Set((menu.volumes ?? []).map(volume => volume.platform))].map((platform): MenuEntry => ({ kind: "submenu", label: platformName(platform), platform, open: () => menu.platformPage(platform) }));
       },
     };
   }

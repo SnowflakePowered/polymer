@@ -221,7 +221,7 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   box-shadow: none;
   overflow: visible;
 }
-.silk .console-folder {
+.silk .console-folder, .silk-menu .console-folder {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -230,7 +230,7 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   background-size: contain;
   filter: drop-shadow(0 2em 2em var(--drop_shadow));
 }
-.silk .console-folder svg {
+.silk .console-folder svg, .silk-menu .console-folder svg {
   width: 92%;
   height: 92%;
   transform: translateY(5%);
