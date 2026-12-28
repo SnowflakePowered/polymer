@@ -1,6 +1,81 @@
   class EffectStack {
-    static rules = new WeakMap();
+    static targets = new WeakMap();
+    static composited = new Set(["opacity", "transform"]);
     static number = /-?(?:\d*\.)?\d+(?:e[+-]?\d+)?/gi;
+
+    static for(target) {
+      return this.targets.getOrInsertComputed(target, element => new EffectStack(element));
+    }
+
+    constructor(target) {
+      this.target = target;
+      this.items = new Set();
+      this.overrides = Object.create(null);
+      this.ownedCSS = null;
+    }
+
+    overlaps(item) {
+      let conflict = false;
+      for (const peer of this.items) {
+        if (peer === item || peer.effect.properties.isDisjointFrom(item.effect.properties)) continue;
+        conflict = true;
+        if (peer.native) peer.sync(true);
+      }
+      return conflict;
+    }
+
+    resetCSS() {
+      if (this.ownedCSS === null) return;
+      this.ownedCSS = null;
+      for (const item of this.items) if (item instanceof CSSAnimation) item.cancel();
+      this.render();
+    }
+
+    cleanup() {
+      if (this.items.size < 2) return;
+      const covered = new Set();
+      for (const item of [...this.items].reverse()) {
+        if (item.scrollLinked || item.playState !== "finished" || item.effect.computed().progress === null) continue;
+        const properties = item.effect.properties;
+        if (item.replaceState === "active" && properties.isSubsetOf(covered)) {
+          item.replaceState = "removed";
+          item.sync();
+          item.notify("remove");
+        } else if (!item.effect.composes) {
+          for (const name of properties) covered.add(name);
+        }
+      }
+    }
+
+    render() {
+      const { target, items, ownedCSS, overrides } = this;
+      const declarations = [];
+      let opacity = false, transform = false, promote = false;
+      for (const item of items) {
+        const { properties } = item.effect;
+        if (item.native) {
+          opacity ||= properties.has("opacity");
+          transform ||= properties.has("transform");
+        } else declarations.push(item.declaration);
+        promote ||= !properties.isDisjointFrom(EffectStack.composited);
+      }
+      this.compose(declarations);
+      const animation = declarations.length > 0 || ownedCSS !== null;
+      let css = "-";
+      if (animation || overrides.animation) {
+        const base = ownedCSS ?? target.style.animation;
+        if (base) declarations.unshift(base);
+        css = declarations.filter(Boolean).join(", ") || (ownedCSS === null ? "" : "none");
+      }
+      if (target instanceof PseudoTarget) target.render(css);
+      else ops.op_dom_animation(target.__id, css, promote ? "transform, opacity" : target.style.willChange,
+        opacity ? "1" : overrides.opacity ? target.style.opacity : "-",
+        transform ? "none" : overrides.transform ? target.style.transform : "-");
+      overrides.opacity = opacity;
+      overrides.transform = transform;
+      overrides.animation = animation;
+      if (!items.size && ownedCSS === null) EffectStack.targets.delete(target);
+    }
 
     static track(item, property) {
       const { frames, composite } = item.effect;
@@ -21,7 +96,7 @@
         values.push({ offset: frame.computedOffset, parts, operation, numbers: text.match(EffectStack.number).map(Number), easing });
       }
       if (values[0]?.offset !== 0 || values.at(-1).offset !== 1) return null;
-      return { item, values, local: item.currentTime, rate: item.playState === "running" ? item.playbackRate : 0 };
+      return { item, values, local: item.localTime, rate: !item.scrollLinked && item.playState === "running" ? item.playbackRate : 0 };
     }
 
     static sample({ item, values, local, rate }, time) {
@@ -62,7 +137,7 @@
       if (tracks.some(track => !track)) return null;
       const moving = tracks.filter(track => track.rate);
       const duration = moving.length ? Math.min(...moving.map(({ item, local, rate }) =>
-        (rate < 0 ? -local : item.effect.getComputedTiming().endTime - local) / rate)) : 0;
+        (rate < 0 ? -local : item.endTime - local) / rate)) : 0;
       if (!Number.isFinite(duration) || duration < 0) return null;
       const count = Math.min(240, Math.max(1, Math.ceil(duration / 8)));
       let css = "";
@@ -74,17 +149,14 @@
       return { css, duration };
     }
 
-    static append(target, items, declarations) {
-      const previous = EffectStack.rules.get(target);
-      if (previous) {
-        Animation.releaseRule(previous);
-        EffectStack.rules.delete(target);
-      }
+    compose(declarations) {
+      const { items, target } = this;
+      if (this.rule) Animation.releaseRule(this.rule);
+      this.rule = null;
       if (items.size < 2) return;
       const properties = new Map();
       for (const item of items) for (const key of item.effect.properties) {
-        if (!properties.has(key)) properties.set(key, []);
-        properties.get(key).push(item);
+        properties.getOrInsertComputed(key, () => []).push(item);
       }
       let css = "";
       for (const [property, group] of properties) {
@@ -95,6 +167,6 @@
         css += "@keyframes " + name + "{" + result.css + "}";
         declarations.push(name + " " + Math.max(1, result.duration) + "ms linear both");
       }
-      if (css) EffectStack.rules.set(target, Animation.installRule(target.ownerDocument, css));
+      if (css) this.rule = Animation.installRule(target.ownerDocument, css);
     }
   }

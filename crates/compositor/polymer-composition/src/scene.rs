@@ -138,6 +138,14 @@ pub enum CompositionProperty {
 }
 
 impl CompositionProperty {
+    pub fn apply(self, progress: f64, transform: &mut kurbo::Affine, opacity: &mut f32) {
+        if let Self::Opacity([a, b]) = self {
+            *opacity *= (a + (b - a) * progress).clamp(0., 1.) as f32;
+        } else if let Some(delta) = self.transform(progress) {
+            *transform *= delta;
+        }
+    }
+
     pub fn transform(self, t: f64) -> Option<kurbo::Affine> {
         use kurbo::Affine;
         match self {

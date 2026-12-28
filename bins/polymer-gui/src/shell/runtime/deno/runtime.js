@@ -176,6 +176,7 @@
       const entry = declarationsFor(element);
       const previous = entry.values.get(name) || "";
       if (previous === value) return previous;
+      if (name === "animation" || name === "animation-name") EffectStack.targets.get(element)?.resetCSS();
       if (value) entry.values.set(name, value);
       else entry.values.delete(name);
       if (entry.key !== name || !value) {
@@ -195,7 +196,8 @@
         element.setAttribute("style", entry.text);
       } else {
         ops.op_dom_style_property(element.__id, name, value, entry.text);
-        if (name === "will-change" || name.startsWith("animation") || Animation.overrides.get(element)?.has(name)) Animation.render(element);
+        const stack = EffectStack.targets.get(element);
+        if (stack && (name === "will-change" || name.startsWith("animation") || stack.overrides[name])) stack.render();
         notifyMutation(element, { type: "attributes", attributeName: "style" });
       }
       return previous;
