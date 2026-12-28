@@ -1,4 +1,5 @@
 import { For, Show } from "solid-js";
+import { Motion } from "solid-motion";
 import { Portal } from "@solidjs/web";
 import { useInputScope } from "@polymer-fe/solid/navigation";
 import { useTextEntry, useTextInputQueue } from "@polymer-fe/solid/text-input";
@@ -24,7 +25,7 @@ function SystemField(props: { typing: ReturnType<typeof useTextEntry>; label: st
 /** The keyboard with the text being entered above it, or a field for the system keyboard where there is one. */
 function KeyboardPrompt(props: { request: TextInputRequest; onFinish(result: EntryResult, text: string): void }) {
   const typing = useTextEntry(() => props.request, (result, text) => props.onFinish(result, text));
-  return <Portal><div class="ob-ime" role="dialog" aria-label={props.request.title || "Keyboard"}>
+  return <Portal><Motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2, ease: "easeOut" }} class="ob-ime" role="dialog" aria-label={props.request.title || "Keyboard"}>
     <div class="ob-ime-text">
       <Show when={props.request.title}><h2>{props.request.title}</h2></Show>
       <Show when={!typing.systemKeyboard()} fallback={<SystemField typing={typing} label={props.request.title || "Text"} placeholder={props.request.text} />}>
@@ -33,7 +34,7 @@ function KeyboardPrompt(props: { request: TextInputRequest; onFinish(result: Ent
       <div class="ob-ime-notes"><span data-error="">{props.request.error}</span><Show when={props.request.maxLength}>{max => <span>{typing.state().text.length}/{max()}</span>}</Show></div>
     </div>
     <Show when={!typing.systemKeyboard()}><Keyboard typing={typing} /></Show>
-  </div></Portal>;
+  </Motion.div></Portal>;
 }
 
 /** Answers the text and message requests `source` raises: a running game, or a text field a controller activated. */

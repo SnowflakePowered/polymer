@@ -11,7 +11,7 @@ import { PageStack, Pages, type Detail } from "../ui/stack";
 type Group = NonNullable<EmulatorConfiguration["configuration"]>["groups"][number];
 type Option = Group["options"][number];
 
-const LEAVE_MS = 250;
+const SHEET = { opacity: [0, 1], transform: ["translateY(100%)", "translateY(0%)"] };
 
 /** A row which opens a dialog to type a text or a number in. */
 function Typed(props: { option: Option; value: OptionValue; onChange(value: OptionValue): void }) {
@@ -54,7 +54,7 @@ function OptionRow(props: { option: Option; value: OptionValue; onChange(value: 
 function SettingsBody(props: { path: string; unprepared: boolean; onClose(): void }) {
   let root!: HTMLElement;
   const shell = useShell(), sounds = useSounds();
-  const [leaving, setLeaving] = createSignal(false);
+  let slide: Animation;
   const draft = () => shell.state.prepared[props.path]?.draft;
   const candidates = () => draft()?.candidates ?? [];
   const emulator = () => candidates().find(candidate => candidate.id === draft()!.selectedEmulator);
@@ -72,21 +72,26 @@ function SettingsBody(props: { path: string; unprepared: boolean; onClose(): voi
     <For each={groups()}>{group => <LinkRow icon="settings" label={group.title} onClick={() => stack.onOpen(options(group))} />}</For>
   </> });
   const close = () => {
-    if (leaving()) return;
-    setLeaving(true);
-    setTimeout(props.onClose, LEAVE_MS);
+    if (slide.playbackRate < 0) return;
+    slide.updatePlaybackRate(-300 / 250);
+    slide.play();
+    slide.onfinish = props.onClose;
   };
   sounds.play("dialog");
   onSettled(() => {
+    slide = root.animate(SHEET, { duration: 300, easing: "ease-out" });
     shell.update(state => { state.covered = true; });
-    return () => queueMicrotask(() => shell.update(state => { state.covered = false; }));
+    return () => {
+      slide.cancel();
+      queueMicrotask(() => shell.update(state => { state.covered = false; }));
+    };
   });
   useInputScope(() => ({ root, overlay: true, navigation: true, handle: action => {
     if (action.type !== "back") return false;
     if (!pages.back()) close();
     return true;
   } }));
-  return <section ref={root} class="ob-settings ob-sheet" role="dialog" aria-label="Settings" data-leaving={leaving() ? "" : undefined}>
+  return <section ref={root} class="ob-settings ob-sheet" role="dialog" aria-label="Settings">
     <PageStack pages={pages} corner={false} onBack={() => pages.back()} />
     <CloseButton onClick={() => { sounds.play("cancel"); close(); }} />
   </section>;

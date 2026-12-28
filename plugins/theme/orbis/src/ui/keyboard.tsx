@@ -1,4 +1,4 @@
-import { For, Match, Show, Switch, createSignal } from "solid-js";
+import { For, Match, Show, Switch, createSignal, onSettled } from "solid-js";
 import { useInputScope, type ActionName } from "@polymer-fe/solid/navigation";
 import type { useTextEntry } from "@polymer-fe/solid/text-input";
 import type { KeyCommand, KeyDefinition } from "@polymer-fe/frontend/text-input";
@@ -64,6 +64,10 @@ function Face(props: { of: Key; page: Page; shift: "off" | "once" | "locked"; la
 /** The Vita's keyboard panel, which types into `typing`. */
 export function Keyboard(props: { typing: ReturnType<typeof useTextEntry> }) {
   let root!: HTMLDivElement;
+  onSettled(() => {
+    const slide = root.animate({ transform: ["translateY(6rem)", "translateY(0rem)"] }, { duration: 200, easing: "ease-out" });
+    return () => slide.cancel();
+  });
   const [page, setPage] = createSignal<Page>("letters");
   const { entry, state, press } = props.typing;
   const rows = () => ({ letters: () => characters(ARRANGEMENTS[arrangement()]), symbols: () => characters(SYMBOLS, MORE_SYMBOLS), accents: () => characters(ACCENTS) })[page()]();
